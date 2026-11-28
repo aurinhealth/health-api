@@ -196,7 +196,7 @@ async function signIn(){$("signin-error").textContent="";try{
  const credential={id:c.id,rawId:b64(c.rawId),type:c.type,response:{clientDataJSON:b64(c.response.clientDataJSON),authenticatorData:b64(c.response.authenticatorData),signature:b64(c.response.signature),userHandle:c.response.userHandle?b64(c.response.userHandle):null}};
  const r=await fetch("/auth/passkey/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential})});
  if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||"Přihlášení se nepovedlo.");load();
-}catch(e){$("signin-error").textContent=e.message||"Přihlášení se nepovedlo.";}}
+}catch(e){$("signin-error").textContent=e.name==="NotAllowedError"?"Přihlášení se zrušilo nebo vypršelo. Na počítači zvol v okně přístupového klíče telefon (iPhone) a naskenuj QR kód fotoaparátem, klíč je v iPhonu.":e.message||"Přihlášení se nepovedlo.";}}
 $("signin-button").onclick=signIn;
 async function load(){const r=await fetch("/app/owner/data",{headers:{Accept:"application/json"}});
  if(r.status===401||r.status===403){$("signin").hidden=false;$("main").hidden=true;$("loading").hidden=true;return;}
