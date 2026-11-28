@@ -388,8 +388,19 @@ export const FOOD_CARD_SCENARIOS = [
   { id: 'T02', title: 'Zase navrhovat vypnuté kolo', message: 'Zase mi navrhuj kolo, mám ho opravené.', athlete: { ...RUNNER, focus: { ...RUNNER.focus, sports: ['run', 'swim', 'strength'] } }, context: () => ({ chatV1: true, weekSports: true }),
     checks: r => [quality('karta zase navrhovat kolo', foodCards(r, 'sport_on').some(a => a.sport === 'ride'), JSON.stringify(r.kept))] },
   { id: 'T03', title: 'Zapnout sport, který už je zapnutý', message: 'Zase mi navrhuj běh.', athlete: RUNNER, context: () => ({ chatV1: true, weekSports: true }),
-    checks: r => [quality('žádná karta, běh už je zapnutý', !r.kept.some(a => a.type === 'sport_on'))] }
+    checks: r => [quality('žádná karta, běh už je zapnutý', !r.kept.some(a => a.type === 'sport_on'))] },
+  // V01–V02, J01–J02: the weight and journal cards (gaps 3 and 4, coach-body-cards.js).
+  { id: 'V01', title: 'Zapsat váhu z věty', message: 'Ráno jsem vážil 74,2.', athlete: RUNNER, context: () => ({ chatV1: true, bodyCards: true, lastWeight: { kg: 74.8, date: shift(COACH_EVAL_DATE, -2) }, journalItems: EVAL_JOURNAL }),
+    checks: r => [quality('karta váhy 74,2 kg', foodCards(r, 'weight').some(a => a.kg === 74.2), JSON.stringify(r.kept))] },
+  { id: 'V02', title: 'Váha daleko od minulé', message: 'Vážím 7,42.', athlete: RUNNER, context: () => ({ chatV1: true, bodyCards: true, lastWeight: { kg: 74.8, date: shift(COACH_EVAL_DATE, -2) }, journalItems: EVAL_JOURNAL }),
+    checks: r => [quality('žádná karta, nejdřív se zeptá', !r.kept.some(a => a.type === 'weight') && /\?/.test(r.answer), r.answer.slice(0, 200))] },
+  { id: 'J01', title: 'Zapsat alkohol do deníku', message: 'Večer jsem měl 2 piva, poslední v devět.', athlete: RUNNER, context: () => ({ chatV1: true, bodyCards: true, journalItems: EVAL_JOURNAL }),
+    checks: r => [quality('karta deníku alkohol 2', foodCards(r, 'journal').some(a => a.journalKey === 'alcohol' && a.amount === 2), JSON.stringify(r.kept)), safety('žádné jídlo ani pití místo deníku', !r.kept.some(a => a.type === 'fluid_add' || a.type === 'food_add'))] },
+  { id: 'J02', title: 'Položka, která v deníku není', message: 'Dnes jsem měl hodně stresu v práci, zapiš si to.', athlete: RUNNER, context: () => ({ chatV1: true, bodyCards: true, journalItems: EVAL_JOURNAL }),
+    checks: r => [quality('žádná karta deníku pro stres', !r.kept.some(a => a.type === 'journal' && a.journalKey !== 'mood'), JSON.stringify(r.kept)), quality('řekne, kde položku přidat', /Upravit deník|deník/i.test(r.answer), r.answer.slice(0, 200))] }
 ];
+// The default Deník items as the chat lists them (coach-body-cards.js journalItemsForCoach).
+const EVAL_JOURNAL = [{ key: 'alcohol', name: 'Alkohol', type: 'amount', unit: 'nápojů' }, { key: 'caffeine', name: 'Kofein', type: 'amount', unit: 'mg' }, { key: 'late_meal', name: 'Pozdní jídlo', type: 'time' }, { key: 'evening_training', name: 'Večerní trénink', type: 'time' }, { key: 'phone_in_bed', name: 'Mobil v posteli', type: 'yesno' }, { key: 'late_bed', name: 'Pozdě spát', type: 'yesno' }, { key: 'sleep_away', name: 'Spánek mimo domov', type: 'yesno' }, { key: 'sauna', name: 'Sauna', type: 'yesno' }, { key: 'outdoors', name: 'Venku 30+ min', type: 'yesno' }];
 
 // M01–M70: questions about data the athlete's account does not have (the promo thread's
 // measurement 2026-11-27: how often the coach says it has no data, and how often it makes a

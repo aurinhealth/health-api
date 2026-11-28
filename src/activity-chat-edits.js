@@ -228,6 +228,12 @@ export async function undoActivityChange(env, token) {
     const done = await undoWeekSportsCard(env, change, fail).catch(async error => { await release(); throw error; });
     return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
   }
+  // The day's weight or a Deník answer from the coach (coach-body-cards.js).
+  if (change.kind === 'weight' || change.kind === 'journal') {
+    const { undoWeight, undoJournal } = await import('./coach-body-cards.js');
+    const done = await (change.kind === 'weight' ? weightUndo(env, change, fail, undoWeight) : undoJournal(env, change, fail)).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
   if (change.kind === 'kcal') {
     // Only while the activity is still as the change left it (a sync may have rewritten it).
     const back = await env.DB.prepare('UPDATE health_datapoints SET payload_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND payload_json = ?').bind(change.before, change.id, env.USER_ID, change.after).run().catch(async error => { await release(); throw error; });
@@ -243,4 +249,11 @@ export async function undoActivityChange(env, token) {
   }
   if (batch.length) await env.DB.batch(batch).catch(async error => { await release(); throw error; });
   return { status: 'ok', kind: change.kind, proposal: change.proposal || null };
+}
+
+// Tělo → Váha's own write (index.js appWeight) for the weight card's Vrátit.
+async function weightUndo(env, change, fail, undoWeight) {
+  const { default: api, googleToken } = await import('./index.js');
+  const post = async body => (await api.fetch(new Request('https://internal/app/api/weight', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), env, { waitUntil() {} })).json();
+  return undoWeight(env, change, fail, { post, token: e => googleToken(e) });
 }
