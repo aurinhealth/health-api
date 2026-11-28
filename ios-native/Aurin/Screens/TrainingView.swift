@@ -608,7 +608,7 @@ struct NextSession: View {
             let work = WorkoutCardParts.workMinutes(blocks, sport: sport)
             if work > 0 { cells.append(.init(label: L10n.tr("Práce"), value: String(work), unit: "min")) }
         }
-        if let strain = strainValue { cells.append(.init(label: L10n.tr("Námaha"), value: Fmt.decimal(strain, digits: 1), unit: L10n.tr("odh."))) }
+        if let strain = strainValue { cells.append(.init(label: L10n.tr(session.date == today && strainNow != nil ? "Námaha dne" : "Námaha"), value: Fmt.decimal(strain, digits: 1), unit: L10n.tr("odh."))) }
         return cells
     }
 
