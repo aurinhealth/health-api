@@ -224,6 +224,14 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     var from: String? = nil
     /// Pocit z tréninku: RPE 1 to 10.
     var rpe: Double? = nil
+    /// Zapsat váhu: the weight in kg and the last one logged before it.
+    var kg: Double? = nil
+    var lastKg: Double? = nil
+    /// Zapsat do deníku: the Deník item's name and kind (yesno, amount, scale,
+    /// time) and the answer: 1 or 0, the amount, 1 to 5; a time item's time is `time`.
+    var journalName: String? = nil
+    var itemType: String? = nil
+    var amount: Double? = nil
 
     /// The food and drink cards change Jídlo: it loads again after them.
     var changesFood: Bool { ["food_delete", "food_move", "food_portion", "fluid_add", "fluid_delete"].contains(type) }
@@ -330,6 +338,8 @@ struct CoachAction: Decodable, Equatable, Identifiable {
         case "fluid_delete": return L10n.tr("Smazat z pití")
         case "feeling": return L10n.tr("Ranní odpověď")
         case "effort": return L10n.tr("Pocit z tréninku")
+        case "weight": return L10n.tr("Zapsat váhu")
+        case "journal": return L10n.tr("Zapsat do deníku")
         case "activity_kcal":
             let what = activityName.flatMap { $0.isEmpty ? nil : L10n.f("„%@“", $0) } ?? L10n.tr("aktivity")
             return L10n.f("Kalorie %@ (%@): %@ kcal", what, day, Fmt.int(kcal))
@@ -337,6 +347,12 @@ struct CoachAction: Decodable, Equatable, Identifiable {
             return L10n.f(eventKind == "match" ? "%@: zápas" : "%@: trénink", otherName ?? otherType ?? "")
         case "week_sport":
             let title = ["ride": "Přidat kolo do týdenního plánu", "run": "Přidat běh do týdenního plánu", "gym": "Přidat posilovnu do týdenního plánu"][sport ?? ""]
+            return title.map { L10n.tr($0) } ?? type
+        case "week_sport_remove":
+            let title = ["ride": "Odebrat kolo z týdenního plánu", "run": "Odebrat běh z týdenního plánu", "swim": "Odebrat plavání z týdenního plánu", "gym": "Odebrat posilovnu z týdenního plánu"][sport ?? ""]
+            return title.map { L10n.tr($0) } ?? type
+        case "sport_on":
+            let title = ["ride": "Zase navrhovat kolo", "run": "Zase navrhovat běh", "swim": "Zase navrhovat plavání", "gym": "Zase navrhovat posilovnu"][sport ?? ""]
             return title.map { L10n.tr($0) } ?? type
         case "status":
             // Sick and Injured ask, so the card never reads as already decided (kouc-4).
@@ -372,9 +388,21 @@ struct CoachAction: Decodable, Equatable, Identifiable {
             return [name(feeling), name(from).map { L10n.f("místo %@", $0) }].compactMap { $0 }.joined(separator: ", ")
         // "Sweet spot 3×15, pá 27. 11., 17:30, 8 z 10"
         case "effort": return [activityName, day, time.map { ClockText.format($0) }, rpe.map { L10n.f("%d z 10", Int($0)) }].compactMap { $0 }.joined(separator: ", ")
+        // "74,2 kg, minule 74,8 kg"
+        case "weight": return [kg.map { Fmt.decimal($0) + " kg" }, lastKg.map { L10n.f("minule %@", Fmt.decimal($0) + " kg") }].compactMap { $0 }.joined(separator: ", ")
+        // "Alkohol 2, do 21:40", "Sauna Ano", "Nálada 4 z 5"
+        case "journal":
+            let value: String? = switch itemType {
+            case "yesno": amount.map { L10n.tr($0 > 0 ? "Ano" : "Ne") }
+            case "scale": amount.map { L10n.f("%d z 5", Int($0)) }
+            case "time": time.map { ClockText.format($0) }
+            default: amount.map { Fmt.decimal($0, digits: $0 == $0.rounded() ? 0 : 1) + (time.map { ", " + L10n.f("poslední %@", ClockText.format($0)) } ?? "") }
+            }
+            return [[journalName, value].compactMap { $0 }.joined(separator: " "), date.flatMap { $0 == AppModel.localDate(Date()) ? nil : L10n.tr("včera") }].compactMap { $0 }.joined(separator: ", ")
         case "activity_time": return [activityName, [fromTime, time].compactMap { $0 }.joined(separator: " → ")].compactMap { $0 }.joined(separator: ", ")
         // A sport added to the week plan holds for that one week only.
-        case "week_sport": return day.map { $0 + ", " + L10n.tr("jen tento týden") }
+        case "week_sport", "week_sport_remove": return day.map { $0 + ", " + L10n.tr("jen tento týden") }
+        case "sport_on": return L10n.tr("Kouč i Týdenní plán ho budou nabízet jako dřív")
         case "other_event": return [day, minutes.map { planDuration(Int($0)) }, L10n.tr("jen tento týden")].compactMap { $0 }.joined(separator: ", ")
         // "3× 8–12, 5. cvik ze 6": the dose and the place the plan gives it.
         case "gym_add":
