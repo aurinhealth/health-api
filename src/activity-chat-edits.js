@@ -241,6 +241,13 @@ export async function undoActivityChange(env, token) {
     const done = await run().catch(async error => { await release(); throw error; });
     return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
   }
+  // The cycle, a threshold, a send to Wahoo or an app setting from the coach (coach-settings-cards.js).
+  if (['cycle_start', 'threshold', 'wahoo_send', 'app_setting'].includes(change.kind)) {
+    const m = await import('./coach-settings-cards.js');
+    const run = { cycle_start: () => m.undoCycleStart(env, change), threshold: () => m.undoThreshold(env, change, fail), wahoo_send: () => m.undoWahooSend(env, change, fail), app_setting: async () => ({ setting: change.setting, notifyKind: change.notifyKind }) }[change.kind];
+    const done = await run().catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
   // Tonight's wake time or a done activity's type from the coach (coach-sleep-type-cards.js).
   if (change.kind === 'sleep_wake' || change.kind === 'activity_type') {
     const { undoSleepWake, undoActivityType } = await import('./coach-sleep-type-cards.js');

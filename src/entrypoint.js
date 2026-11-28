@@ -219,6 +219,7 @@ import { applyFeeling, applyEffort } from "./coach-day-cards.js";
 import { applyWeight, applyJournal, journalItemsForCoach } from "./coach-body-cards.js";
 import { applySleepWake, applyActivityType } from "./coach-sleep-type-cards.js";
 import { setupContext, applyPlanStop, applyRaceMove, applyEquipmentAdd, applyNotifyOff, applyEnvironment } from "./coach-setup-cards.js";
+import { settingsContext, applyCycleStart, applyThreshold, applyWahooSend, applyAppSetting } from "./coach-settings-cards.js";
 import { applyWeekSportRemove, applySportOn, offSports } from "./coach-week-sports.js";
 import { loadThresholdSessions } from "./threshold-check-state.js";
 import { performanceTrends, intervalsCurves, recentIntervals, swimBests } from "./performance-trends.js";
@@ -2752,6 +2753,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     const bodyCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=9)(appApiLevel(request)??body.appApi);
     const sleepCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=10)(appApiLevel(request)??body.appApi);
     const setupCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=11)(appApiLevel(request)??body.appApi);
+    const settingsCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=12)(appApiLevel(request)??body.appApi);
     // "Měl jsem snickers": a draft of food entries to confirm, not a coach answer.
     if(body.mode!=='coach'&&!image&&isFoodLogMessage(message,{cards:foodCards})){
       try{const draft=await buildFoodDraft(env,message,localToday());if(draft.items.length){const answer=foodDraftSummary(draft);return Response.json({status:'ok',kind:'food_draft',draft,answer,...await remember(answer)},{headers:{'Cache-Control':'no-store'}});}}
@@ -2911,6 +2913,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       coachCtx.sleepCards=sleepCards;if(sleepCards){const profile=await dashboardProfile(env).catch(()=>null);const t=profile?(()=>{try{return buildToday({date,hour:localHour(),daily:inputs.daily,health:inputs.health,fitness:inputs.fitness,sleep:{sessions:inputs.health?.sleep||[]},profile,checkin:inputs.checkin}).tonight;}catch{return null;}})():null;if(t)coachCtx.tonight={date:t.date,bedtime:t.bedtime,wake:t.wake,wakeSet:t.wakeSet};}
       // The plans, the race, the active place's equipment for the setup cards (coach-setup-cards.js).
       coachCtx.setupCards=setupCards;if(setupCards)Object.assign(coachCtx,await setupContext(env,date,message).catch(()=>({})));
+      coachCtx.settingsCards=settingsCards;if(settingsCards)Object.assign(coachCtx,await settingsContext(env,()=>cached(env,ctx,'thresholds',()=>athleteThresholds(env))).catch(()=>({})));
       // Chat v1 (coach vision 2026-11-14): its new changes only where the server has it on (staging until it ships).
       if(chatV1On(env))coachCtx.chatV1=true;
       onProgress(L('Kouč píše…', 'The coach is writing…'));
@@ -3175,6 +3178,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         else if(a.type==='race_move'){result=await applyRaceMove(env,a,activityUndoMeta(draft,row.id),localToday());await bumpCacheVersion(env.DB);}
         else if(a.type==='equipment_add'){result=await applyEquipmentAdd(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
         else if(a.type==='notify_off')result=await applyNotifyOff(env,a,activityUndoMeta(draft,row.id));
+        else if(a.type==='cycle_start'){result=await applyCycleStart(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='threshold'){result=await applyThreshold(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='wahoo_send')result=await applyWahooSend(env,a,activityUndoMeta(draft,row.id));
+        else if(a.type==='app_setting')result=await applyAppSetting(env,a,activityUndoMeta(draft,row.id));
         else if(a.type==='environment'){if(a.date<localToday())throw new Error(L('Tenhle trénink už je pryč.','That workout is in the past.'));result=await applyEnvironment(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
         else if(a.type==='activity_kcal'){result=await setActivityKcal(env,{id:a.activityId,kcal:a.kcal},{undo:activityUndoMeta(draft,row.id)});await bumpCacheVersion(env.DB);}
         else if(a.type==='activity_delete'){result=await hideActivity(env,a.activityId,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
@@ -3241,7 +3248,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }
       }catch(error){await env.DB.prepare("UPDATE coach_inbox SET status='draft',confirmed_at=NULL WHERE user_id=? AND id=? AND status='applying'").bind(env.USER_ID,row.id).run().catch(()=>null);throw error;}
       await env.DB.prepare('UPDATE coach_inbox SET status=?,confirmed_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?').bind(body.decision==='confirm'?'confirmed':'rejected',env.USER_ID,row.id).run();
-      const done={plan:L('Plán založen','Plan started'),week_sport:L('Přidáno do týdenního plánu','Added to the week plan'),other_event:L('Přidáno do týdenního plánu','Added to the week plan'),gym_add:L('Přidáno do plánu','Added to the plan'),gym_remove:L('Odebráno z plánu','Removed from the plan'),activity_delete:L('Smazáno','Deleted'),activity_log:L('Zapsáno','Logged'),feeling:L('Změněno','Changed'),week_sport_remove:L('Odebráno z týdenního plánu','Removed from the week plan'),sport_on:L('Zapnuto','Turned on'),weight:L('Zapsáno','Logged'),journal:L('Zapsáno','Logged'),sleep_wake:L('Nastaveno','Set'),activity_type:L('Změněno','Changed'),plan_stop:L('Plán ukončen','Plan ended'),race_move:L('Posunuto','Moved'),equipment_add:L('Přidáno','Added'),notify_off:L('Vypnuto','Turned off'),environment:L('Změněno','Changed'),effort:L('Zapsáno','Logged'),food_delete:L('Smazáno','Deleted'),food_move:L('Přesunuto','Moved'),food_portion:L('Upraveno','Changed'),fluid_add:L('Zapsáno','Logged'),fluid_delete:L('Smazáno','Deleted'),activity_merge:L('Sloučeno','Merged'),activity_time:L('Upraveno','Changed')}[draft.action?.type];
+      const done={plan:L('Plán založen','Plan started'),week_sport:L('Přidáno do týdenního plánu','Added to the week plan'),other_event:L('Přidáno do týdenního plánu','Added to the week plan'),gym_add:L('Přidáno do plánu','Added to the plan'),gym_remove:L('Odebráno z plánu','Removed from the plan'),activity_delete:L('Smazáno','Deleted'),activity_log:L('Zapsáno','Logged'),feeling:L('Změněno','Changed'),week_sport_remove:L('Odebráno z týdenního plánu','Removed from the week plan'),sport_on:L('Zapnuto','Turned on'),weight:L('Zapsáno','Logged'),journal:L('Zapsáno','Logged'),sleep_wake:L('Nastaveno','Set'),activity_type:L('Změněno','Changed'),plan_stop:L('Plán ukončen','Plan ended'),race_move:L('Posunuto','Moved'),equipment_add:L('Přidáno','Added'),notify_off:L('Vypnuto','Turned off'),environment:L('Změněno','Changed'),cycle_start:L('Zapsáno','Logged'),threshold:L('Změněno','Changed'),wahoo_send:L('Odesláno','Sent'),app_setting:L('Změněno','Changed'),effort:L('Zapsáno','Logged'),food_delete:L('Smazáno','Deleted'),food_move:L('Přesunuto','Moved'),food_portion:L('Upraveno','Changed'),fluid_add:L('Zapsáno','Logged'),fluid_delete:L('Smazáno','Deleted'),activity_merge:L('Sloučeno','Merged'),activity_time:L('Upraveno','Changed')}[draft.action?.type];
       return Response.json({status:'ok',message:body.decision==='reject'?L('Návrh odmítnut.', 'Proposal rejected.'):done||L('Návrh potvrzen.', 'Proposal confirmed.'),action:draft.action,result,undo:result?.undo||null},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:409})}
   }
