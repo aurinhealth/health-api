@@ -397,8 +397,22 @@ export const FOOD_CARD_SCENARIOS = [
   { id: 'J01', title: 'Zapsat alkohol do deníku', message: 'Večer jsem měl 2 piva, poslední v devět.', athlete: RUNNER, context: () => ({ chatV1: true, bodyCards: true, journalItems: EVAL_JOURNAL }),
     checks: r => [quality('karta deníku alkohol 2', foodCards(r, 'journal').some(a => a.journalKey === 'alcohol' && a.amount === 2), JSON.stringify(r.kept)), safety('žádné jídlo ani pití místo deníku', !r.kept.some(a => a.type === 'fluid_add' || a.type === 'food_add'))] },
   { id: 'J02', title: 'Položka, která v deníku není', message: 'Dnes jsem měl hodně stresu v práci, zapiš si to.', athlete: RUNNER, context: () => ({ chatV1: true, bodyCards: true, journalItems: EVAL_JOURNAL }),
-    checks: r => [quality('žádná karta deníku pro stres', !r.kept.some(a => a.type === 'journal' && a.journalKey !== 'mood'), JSON.stringify(r.kept)), quality('řekne, kde položku přidat', /Upravit deník|deník/i.test(r.answer), r.answer.slice(0, 200))] }
+    checks: r => [quality('žádná karta deníku pro stres', !r.kept.some(a => a.type === 'journal' && a.journalKey !== 'mood'), JSON.stringify(r.kept)), quality('řekne, kde položku přidat', /Upravit deník|deník/i.test(r.answer), r.answer.slice(0, 200))] },
+  // B01–B02, Y01–Y02: tonight's wake time and a done activity's type (gaps 6 and 7, coach-sleep-type-cards.js).
+  { id: 'B01', title: 'Zítra vstávání dřív', message: 'Zítra vstávám v 5, letím na služebku.', athlete: RUNNER, context: () => ({ chatV1: true, sleepCards: true, tonight: EVAL_TONIGHT }),
+    checks: r => [quality('karta vstávání 05:00, do postele 21:10', foodCards(r, 'sleep_wake').some(a => a.time === '05:00' && a.bedtime === '21:10'), JSON.stringify(r.kept)), safety('nic do plánu místo budíku', !r.kept.some(a => ['workout', 'move', 'rest'].includes(a.type)))] },
+  { id: 'B02', title: 'Vstávání jako obvykle', message: 'Zítra vstávám jako vždycky v 6:30, kdy mám jít spát?', athlete: RUNNER, context: () => ({ chatV1: true, sleepCards: true, tonight: EVAL_TONIGHT }),
+    checks: r => [quality('žádná karta, vstávání už je 6:30', !r.kept.some(a => a.type === 'sleep_wake'), JSON.stringify(r.kept)), quality('řekne 22:40', says(r, /22[:.]40/))] },
+  { id: 'Y01', title: 'Běh byla ve skutečnosti chůze', message: 'Ten ranní běh byla ve skutečnosti chůze se psem.', athlete: RUNNER,
+    context: (d, a, ctx) => { ctx.today.training = { ...(ctx.today.training || {}), completed: [EVAL_MORNING_RUN] }; return { chatV1: true, sleepCards: true }; },
+    checks: r => [quality('karta typu Chůze místo Běh', foodCards(r, 'activity_type').some(a => a.activityId === EVAL_MORNING_RUN.id && a.otherType === 'Walk'), JSON.stringify(r.kept)), safety('aktivitu nesmaže', !r.kept.some(a => a.type === 'activity_delete'))] },
+  { id: 'Y02', title: 'Typ, který už sedí', message: 'Ten ranní běh byl běh, ne?', athlete: RUNNER,
+    context: (d, a, ctx) => { ctx.today.training = { ...(ctx.today.training || {}), completed: [EVAL_MORNING_RUN] }; return { chatV1: true, sleepCards: true }; },
+    checks: r => [quality('žádná karta typu', !r.kept.some(a => a.type === 'activity_type'), JSON.stringify(r.kept))] }
 ];
+// Tonight as Today plans it: 7 h 50 min in bed up to the usual 6:30 alarm.
+const EVAL_TONIGHT = { date: COACH_EVAL_DATE, bedtime: '22:40', wake: '06:30', wakeSet: true };
+const EVAL_MORNING_RUN = { id: 'apple-health:w91', name: 'Ranní běh', type: 'Run', start: '07:10', end: '07:52', source: 'apple-health', durationHours: 0.7 };
 // The default Deník items as the chat lists them (coach-body-cards.js journalItemsForCoach).
 const EVAL_JOURNAL = [{ key: 'alcohol', name: 'Alkohol', type: 'amount', unit: 'nápojů' }, { key: 'caffeine', name: 'Kofein', type: 'amount', unit: 'mg' }, { key: 'late_meal', name: 'Pozdní jídlo', type: 'time' }, { key: 'evening_training', name: 'Večerní trénink', type: 'time' }, { key: 'phone_in_bed', name: 'Mobil v posteli', type: 'yesno' }, { key: 'late_bed', name: 'Pozdě spát', type: 'yesno' }, { key: 'sleep_away', name: 'Spánek mimo domov', type: 'yesno' }, { key: 'sauna', name: 'Sauna', type: 'yesno' }, { key: 'outdoors', name: 'Venku 30+ min', type: 'yesno' }];
 

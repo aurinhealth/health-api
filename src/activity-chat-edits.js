@@ -234,6 +234,12 @@ export async function undoActivityChange(env, token) {
     const done = await (change.kind === 'weight' ? weightUndo(env, change, fail, undoWeight) : undoJournal(env, change, fail)).catch(async error => { await release(); throw error; });
     return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
   }
+  // Tonight's wake time or a done activity's type from the coach (coach-sleep-type-cards.js).
+  if (change.kind === 'sleep_wake' || change.kind === 'activity_type') {
+    const { undoSleepWake, undoActivityType } = await import('./coach-sleep-type-cards.js');
+    const done = await (change.kind === 'sleep_wake' ? undoSleepWake(env, change, fail) : undoActivityType(env, change)).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
   if (change.kind === 'kcal') {
     // Only while the activity is still as the change left it (a sync may have rewritten it).
     const back = await env.DB.prepare('UPDATE health_datapoints SET payload_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND payload_json = ?').bind(change.before, change.id, env.USER_ID, change.after).run().catch(async error => { await release(); throw error; });
