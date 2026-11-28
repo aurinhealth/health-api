@@ -126,7 +126,7 @@ struct GymSessionView: View {
         .sheet(isPresented: $reordering) {
             if let day {
                 EditExercisesSheet(day: day, catalog: catalog, current: nil,
-                                   kgFor: { GymCoach.suggest($0, history: history, before: date, catalog: catalog.first { c in c.name == $0 }).work.first?.kg }) { edited, original in
+                                   kgFor: { name in GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { c in c.name == name }).work.first?.kg }) { edited, original in
                     self.day = self.day.map { edited.carryingProgress(from: $0, since: original) } ?? edited
                     Task { await save() }
                 }
