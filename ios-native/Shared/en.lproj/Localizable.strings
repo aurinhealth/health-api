@@ -5447,3 +5447,8 @@
 "minule %@" = "last %@";
 "%d z 5" = "%d of 5";
 "poslední %@" = "last %@";
+"Nastavit" = "Set";
+"Zítra vstávání v %@" = "Wake up tomorrow at %@";
+"Zítra vstávání" = "Wake up tomorrow";
+"jen pro dnešní noc" = "tonight only";
+"%@ místo %@" = "%@ instead of %@";

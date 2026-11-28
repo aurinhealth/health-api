@@ -232,9 +232,18 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     var journalName: String? = nil
     var itemType: String? = nil
     var amount: Double? = nil
+    /// Zítra vstávání: tonight's bedtime with the new wake time (`time`), and the wake time before.
+    var bedtime: String? = nil
+    var fromWake: String? = nil
+    /// Změnit typ aktivity: the new type (`otherType`) and the old one by name, and what the load does.
+    var typeName: String? = nil
+    var fromTypeName: String? = nil
+    var loadText: String? = nil
 
     /// The food and drink cards change Jídlo: it loads again after them.
     var changesFood: Bool { ["food_delete", "food_move", "food_portion", "fluid_add", "fluid_delete"].contains(type) }
+    /// Zítra vstávání changes tonight's sleep: the iPhone's alarm and Spánek follow it.
+    var changesSleep: Bool { type == "sleep_wake" }
     /// workout: the session the server prepared for the card, a ride or run
     /// (POST /app/api/workouts/generate) or the gym exercises (/gym/generate).
     var preview: Preview? = nil
@@ -340,6 +349,8 @@ struct CoachAction: Decodable, Equatable, Identifiable {
         case "effort": return L10n.tr("Pocit z tréninku")
         case "weight": return L10n.tr("Zapsat váhu")
         case "journal": return L10n.tr("Zapsat do deníku")
+        case "sleep_wake": return time.map { L10n.f("Zítra vstávání v %@", ClockText.format($0)) } ?? L10n.tr("Zítra vstávání")
+        case "activity_type": return L10n.tr("Změnit typ aktivity")
         case "activity_kcal":
             let what = activityName.flatMap { $0.isEmpty ? nil : L10n.f("„%@“", $0) } ?? L10n.tr("aktivity")
             return L10n.f("Kalorie %@ (%@): %@ kcal", what, day, Fmt.int(kcal))
@@ -399,6 +410,10 @@ struct CoachAction: Decodable, Equatable, Identifiable {
             default: amount.map { Fmt.decimal($0, digits: $0 == $0.rounded() ? 0 : 1) + (time.map { ", " + L10n.f("poslední %@", ClockText.format($0)) } ?? "") }
             }
             return [[journalName, value].compactMap { $0 }.joined(separator: " "), date.flatMap { $0 == AppModel.localDate(Date()) ? nil : L10n.tr("včera") }].compactMap { $0 }.joined(separator: ", ")
+        // "Do postele 21:10, jen pro dnešní noc"
+        case "sleep_wake": return [bedtime.map { L10n.f("Do postele %@", ClockText.format($0)) }, L10n.tr("jen pro dnešní noc")].compactMap { $0 }.joined(separator: ", ")
+        // "Ranní běh 07:10, Chůze místo Běh, Už se nepočítá do běhu"
+        case "activity_type": return [activityName, typeName.map { name in fromTypeName.map { L10n.f("%@ místo %@", name, $0) } ?? name }, loadText].compactMap { $0 }.joined(separator: ", ")
         case "activity_time": return [activityName, [fromTime, time].compactMap { $0 }.joined(separator: " → ")].compactMap { $0 }.joined(separator: ", ")
         // A sport added to the week plan holds for that one week only.
         case "week_sport", "week_sport_remove": return day.map { $0 + ", " + L10n.tr("jen tento týden") }
