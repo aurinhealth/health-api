@@ -216,6 +216,7 @@ import { hideActivity, mergeActivities, setActivityTime, undoActivityChange, rem
 import { FOOD_CARD_TYPES, applyFoodCard } from "./coach-food-cards.js";
 import { applyActivityLog } from "./coach-manual-workout.js";
 import { applyFeeling, applyEffort } from "./coach-day-cards.js";
+import { applyWeekSportRemove, applySportOn } from "./coach-week-sports.js";
 import { loadThresholdSessions } from "./threshold-check-state.js";
 import { performanceTrends, intervalsCurves, recentIntervals, swimBests } from "./performance-trends.js";
 import { saveReadOff } from "./source-reading.js";
@@ -2740,6 +2741,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     // The Zapsat trénink card from API 6: the app writes it to Apple Health and takes it back on Vrátit.
     const activityLog=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=6)(appApiLevel(request)??body.appApi);
     const dayCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=7)(appApiLevel(request)??body.appApi);
+    const weekSports=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=8)(appApiLevel(request)??body.appApi);
     // "Měl jsem snickers": a draft of food entries to confirm, not a coach answer.
     if(body.mode!=='coach'&&!image&&isFoodLogMessage(message,{cards:foodCards})){
       try{const draft=await buildFoodDraft(env,message,localToday());if(draft.items.length){const answer=foodDraftSummary(draft);return Response.json({status:'ok',kind:'food_draft',draft,answer,...await remember(answer)},{headers:{'Cache-Control':'no-store'}});}}
@@ -2892,7 +2894,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(undoneInChat){const {activityKeys,...told}=undoneInChat;coachCtx.undoneInChat=told;}
       // An iPhone app before API 2 cannot show the add and remove cards (app-version.js).
       if(oldAppCards)coachCtx.oldAppCards=true;
-      coachCtx.foodCards=foodCards;coachCtx.activityLog=activityLog;coachCtx.dayCards=dayCards;
+      coachCtx.foodCards=foodCards;coachCtx.activityLog=activityLog;coachCtx.dayCards=dayCards;coachCtx.weekSports=weekSports;
       // Chat v1 (coach vision 2026-11-14): its new changes only where the server has it on (staging until it ships).
       if(chatV1On(env))coachCtx.chatV1=true;
       onProgress(L('Kouč píše…', 'The coach is writing…'));
@@ -3143,6 +3145,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // Today's morning answer (advice only, never the readiness) and a done activity's effort, with Vrátit (coach-day-cards.js).
         else if(a.type==='feeling'){result=await applyFeeling(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
         else if(a.type==='effort'){const ruleEnv={...env};delete ruleEnv.OPENAI_API_KEY;result=await applyEffort(env,a,activityUndoMeta(draft,row.id),input=>createReflection(ruleEnv,input,day=>reflectionData(env,ctx,internalAuth,day,input.workoutId)));await bumpCacheVersion(env.DB);}
+        // A sport off one day of this week (training must be allowed, as adding), or back on in Settings → Sports.
+        else if(a.type==='week_sport_remove'){if(!validTrainingDay(a.date)||a.date<localToday())throw new Error(L('Z minulého dne už sport odebrat nejde.','You can\'t remove a sport from a past day.'));result=await applyWeekSportRemove(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='sport_on'){result=await applySportOn(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
         else if(a.type==='activity_kcal'){result=await setActivityKcal(env,{id:a.activityId,kcal:a.kcal},{undo:activityUndoMeta(draft,row.id)});await bumpCacheVersion(env.DB);}
         else if(a.type==='activity_delete'){result=await hideActivity(env,a.activityId,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
         else if(a.type==='activity_merge'){result=await mergeActivities(env,[a.activityId,a.otherActivityId],activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
@@ -3208,7 +3213,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }
       }catch(error){await env.DB.prepare("UPDATE coach_inbox SET status='draft',confirmed_at=NULL WHERE user_id=? AND id=? AND status='applying'").bind(env.USER_ID,row.id).run().catch(()=>null);throw error;}
       await env.DB.prepare('UPDATE coach_inbox SET status=?,confirmed_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?').bind(body.decision==='confirm'?'confirmed':'rejected',env.USER_ID,row.id).run();
-      const done={plan:L('Plán založen','Plan started'),week_sport:L('Přidáno do týdenního plánu','Added to the week plan'),other_event:L('Přidáno do týdenního plánu','Added to the week plan'),gym_add:L('Přidáno do plánu','Added to the plan'),gym_remove:L('Odebráno z plánu','Removed from the plan'),activity_delete:L('Smazáno','Deleted'),activity_log:L('Zapsáno','Logged'),feeling:L('Změněno','Changed'),effort:L('Zapsáno','Logged'),food_delete:L('Smazáno','Deleted'),food_move:L('Přesunuto','Moved'),food_portion:L('Upraveno','Changed'),fluid_add:L('Zapsáno','Logged'),fluid_delete:L('Smazáno','Deleted'),activity_merge:L('Sloučeno','Merged'),activity_time:L('Upraveno','Changed')}[draft.action?.type];
+      const done={plan:L('Plán založen','Plan started'),week_sport:L('Přidáno do týdenního plánu','Added to the week plan'),other_event:L('Přidáno do týdenního plánu','Added to the week plan'),gym_add:L('Přidáno do plánu','Added to the plan'),gym_remove:L('Odebráno z plánu','Removed from the plan'),activity_delete:L('Smazáno','Deleted'),activity_log:L('Zapsáno','Logged'),feeling:L('Změněno','Changed'),week_sport_remove:L('Odebráno z týdenního plánu','Removed from the week plan'),sport_on:L('Zapnuto','Turned on'),effort:L('Zapsáno','Logged'),food_delete:L('Smazáno','Deleted'),food_move:L('Přesunuto','Moved'),food_portion:L('Upraveno','Changed'),fluid_add:L('Zapsáno','Logged'),fluid_delete:L('Smazáno','Deleted'),activity_merge:L('Sloučeno','Merged'),activity_time:L('Upraveno','Changed')}[draft.action?.type];
       return Response.json({status:'ok',message:body.decision==='reject'?L('Návrh odmítnut.', 'Proposal rejected.'):done||L('Návrh potvrzen.', 'Proposal confirmed.'),action:draft.action,result,undo:result?.undo||null},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:409})}
   }
