@@ -194,12 +194,12 @@ export async function ownerDataResponse(env) {
 const CSS = `:root{--bg:#f6f7f5;--panel:#fff;--fg:#1b211d;--muted:#66706a;--line:#e2e6e3;--green:#2f7d55;--amber:#c8600a;--rose:#b4415c;--indigo:#4b55b8;--soft:#eef3ef;--sky:#2b7fc0;--onaccent:#fff;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;--serif:"New York","Iowan Old Style","Palatino Linotype",Palatino,serif;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#121513;--panel:#1b1f1c;--fg:#e9ece9;--muted:#9aa49d;--line:#2c322e;--green:#5fc28d;--amber:#ff9238;--rose:#e57a93;--indigo:#8f98f0;--soft:#203027;--sky:#7cc8ff;--onaccent:#121513}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.45;padding:20px 16px 48px}
-[hidden]{display:none!important}.wrap{max-width:1100px;margin:0 auto;display:grid;gap:18px}
+[hidden]{display:none!important}.wrap{max-width:1800px;margin:0 auto;display:grid;gap:18px}
 h1{font-family:var(--serif);font-weight:600;margin:0;font-size:26px}.note{color:var(--muted);margin:4px 0 0;max-width:75ch}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs a{padding:10px 14px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}.tabs a[aria-current="page"]{color:var(--fg);border-color:var(--amber)}
 .screen{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:16px;min-width:0}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi{background:var(--soft);border-radius:10px;padding:12px 14px}.kpi{display:grid;gap:2px;min-width:0}.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.kpi b.long{font-size:16px}.kpi span{color:var(--muted);font-size:12px}.kr{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:6px}.spark{width:96px;height:30px}.delta.up{color:var(--green);font-weight:600}.delta.down{color:var(--rose);font-weight:600}td.c{text-align:center}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.chart{border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.chart h3{margin:0 0 2px;font-size:14px}.chart p{margin:0 0 8px;color:var(--muted);font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(480px,100%),1fr));gap:16px}.chart{border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.chart h3{margin:0 0 2px;font-size:15px}.chart p{margin:0 0 10px;color:var(--muted);font-size:12.5px;max-width:80ch}.chart svg{display:block}
 svg text{fill:var(--muted);font-size:10px;font-family:var(--font)}.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.chip{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;min-height:32px}.chip b{color:var(--muted);font-weight:500;margin-left:4px}.chip[aria-pressed="true"]{background:var(--fg);color:var(--bg)}.chip[aria-pressed="true"] b{color:var(--bg)}
 input{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:6px 10px;font:inherit;width:150px}
@@ -232,9 +232,11 @@ async function load(){const r=await fetch("/app/owner/data",{headers:{Accept:"ap
 const NS="http://www.w3.org/2000/svg";
 const el=(svg,tag,a,text)=>{const e=document.createElementNS(NS,tag);for(const x in a)e.setAttribute(x,a[x]);if(text!=null)e.textContent=text;svg.appendChild(e);return e;};
 const nice=m=>{const s=[2,4,6,10,20,40,60,100,200,400,600,1000,2000,4000,10000];return s.find(v=>v>=m)||Math.ceil(m);};
-function axes(svg,max){for(const t of[0,max/2,max]){const y=134-t/max*110;el(svg,"line",{x1:34,y1:y,x2:330,y2:y,stroke:"var(--line)"});el(svg,"text",{x:2,y:y+3},t);}}
+// Each small chart fills its card: the viewBox is as wide as the card (1 unit ≈ 1.3 px, so text stays ~13 px).
+const fit=svg=>{const W=Math.max(340,Math.round((svg.clientWidth||svg.parentNode.clientWidth||442)/1.3));svg.setAttribute("viewBox","0 0 "+W+" 160");return W;};
+function axes(svg,max){const W=fit(svg);for(const t of[0,max/2,max]){const y=134-t/max*110;el(svg,"line",{x1:34,y1:y,x2:W-10,y2:y,stroke:"var(--line)"});el(svg,"text",{x:2,y:y+3},t);}}
 function bars(id,cols,labels,side,line){const svg=$(id);svg.textContent="";const tot=c=>c.reduce((a,[v])=>a+v,0);
- const max=nice(Math.max(1,...cols.map(tot),...(side||[]).map(x=>x[0]),...(line||[])));axes(svg,max);const w=Math.min(56,290/Math.max(1,cols.length)),bw=side?w*.5:w*.7;
+ const max=nice(Math.max(1,...cols.map(tot),...(side||[]).map(x=>x[0]),...(line||[])));axes(svg,max);const w=Math.min(90,(fit(svg)-50)/Math.max(1,cols.length)),bw=side?w*.5:w*.7;
  cols.forEach((c,i)=>{let y=134;for(const[v,color]of c){const h=v/max*110;y-=h;el(svg,"rect",{x:40+i*w,y,width:bw,height:h,fill:color,rx:1.5});}
   if(side){const h=side[i][0]/max*110;el(svg,"rect",{x:40+i*w+bw+w*.05,y:134-h,width:w*.25,height:h,fill:side[i][1],rx:1.5});}
   if(labels&&labels[i])el(svg,"text",{x:40+i*w+w*.35,y:150,"text-anchor":"middle"},labels[i]);});
@@ -297,13 +299,13 @@ function draw2(){const {from,to,len}=period(),pf=from-len,s=D.stats,n=D.numbers;
  const lbl=B.map((b,i)=>B.length>12&&i%Math.ceil(B.length/8)?"":b[2]);
  // Active subscriptions and trials, from the daily snapshots.
  {const rows=D.days.filter(x=>inP(x.day,from,to)),svg=$("c3");svg.textContent="";
-  if(rows.length<2)el(svg,"text",{x:100,y:80},"Zatím málo dat (snímky od prvního dne)");else{
+  if(rows.length<2){fit(svg);el(svg,"text",{x:100,y:80},"Zatím málo dat (snímky od prvního dne)");}else{
   const m=rows.map(x=>PLAN==="y"?0:Number(x.paid_monthly)||0),y=rows.map(x=>PLAN==="m"?0:Number(x.paid_yearly)||0),t=rows.map(x=>Number(x.trials)||0),max=nice(Math.max(1,...rows.map((x,i)=>Math.max(m[i]+y[i],t[i]))));axes(svg,max);
-  const X=i=>40+i*(290/(rows.length-1)),Y=v=>134-v/max*110;
+  const X=i=>40+i*((fit(svg)-50)/(rows.length-1)),Y=v=>134-v/max*110;
   const area=(lo,hi,c)=>{el(svg,"path",{d:"M"+lo.map((v,i)=>X(i)+","+Y(v)).join("L")+"L"+hi.map((v,i)=>i).reverse().map(i=>X(i)+","+Y(hi[i])).join("L")+"Z",fill:c,opacity:.85});};
   area(m.map(()=>0),m,"var(--green)");area(m,m.map((v,i)=>v+y[i]),"var(--indigo)");
   el(svg,"path",{d:"M"+t.map((v,i)=>X(i)+","+Y(v)).join("L"),fill:"none",stroke:"var(--amber)","stroke-width":2});
-  [0,rows.length-1].forEach(i=>el(svg,"text",{x:X(i),y:150,"text-anchor":"middle"},fmt(rows[i].day)));}}
+  [0,rows.length-1].forEach(i=>el(svg,"text",{x:X(i),y:150,"text-anchor":i?"end":"start"},fmt(rows[i].day)));}}
  // Trials by the week (or month) they started.
  bars("c7",B.map(b=>{const l=s.trials.filter(t=>okPlan(t[3])&&inP(t[0],b[0],b[1]));return[[l.filter(t=>t[2]==="paid").length,"var(--green)"],[l.filter(t=>t[2]==="cancelled").length,"var(--rose)"],[l.filter(t=>t[2]==="running").length,"var(--amber)"]];}),lbl);
  // Churn by reason; rescued payments as a bar of their own beside it.
@@ -314,8 +316,8 @@ function draw2(){const {from,to,len}=period(),pf=from-len,s=D.stats,n=D.numbers;
  {const c=[0,0,0,0,0,0,0];for(const t of s.trials)if(okPlan(t[3])&&t[4]&&inP(t[0],from,to))c[Math.min(7,t[4])-1]++;bars("c5",c.map((v,i)=>[[v,"var(--amber)"]]),c.map((v,i)=>(i+1)+"."));
   $("c5-note").textContent="Den trialu, kdy ho člověk naposledy zrušil, za "+name+".";}
  // Countries, summed up only.
- {const svg=$("c10");svg.textContent="";if(!s.countries){el(svg,"text",{x:40,y:80},"Zatím málo dat (zobrazí se od "+s.countriesFrom+" platících)");}else{const top=s.countries.slice(0,7),rest=s.countries.slice(7).reduce((a,c)=>a+c[1],0);if(rest)top.push(["ostatní",rest]);const max=Math.max(...top.map(c=>c[1]));
-  top.forEach(([c,v],i)=>{const w=v/max*180;el(svg,"text",{x:100,y:18+i*18,"text-anchor":"end"},COUNTRY[c]||c);el(svg,"rect",{x:106,y:8+i*18,width:Math.max(2,w),height:13,rx:3,fill:"var(--indigo)"});el(svg,"text",{x:112+w,y:18+i*18},v);});}}
+ {const svg=$("c10");svg.textContent="";if(!s.countries){fit(svg);el(svg,"text",{x:40,y:80},"Zatím málo dat (zobrazí se od "+s.countriesFrom+" platících)");}else{const top=s.countries.slice(0,7),rest=s.countries.slice(7).reduce((a,c)=>a+c[1],0);if(rest)top.push(["ostatní",rest]);const max=Math.max(...top.map(c=>c[1])),bw=fit(svg)-160;
+  top.forEach(([c,v],i)=>{const w=v/max*bw;el(svg,"text",{x:100,y:18+i*18,"text-anchor":"end"},COUNTRY[c]||c);el(svg,"rect",{x:106,y:8+i*18,width:Math.max(2,w),height:13,rx:3,fill:"var(--indigo)"});el(svg,"text",{x:112+w,y:18+i*18},v);});}}
  // AI cost against MRR per payer, by month.
  {const months=buckets(T(D.today)-200*DAY,T(D.today)+DAY).slice(-6);const vals=months.map(b=>{const p=paidIn(snap(b[1]))||0;return[p?mrrAt(b[1])/p:0,p?ai(b[0],b[1])/p:0];});
   bars("c11",vals.map(v=>[[Math.round(v[0]*10)/10,"var(--green)"]]),months.map(b=>b[2]),vals.map(v=>[Math.round(v[1]*10)/10,"var(--indigo)"]));}
@@ -323,10 +325,10 @@ function draw2(){const {from,to,len}=period(),pf=from-len,s=D.stats,n=D.numbers;
  $("feed").innerHTML=D.feed.map(e=>"<tr><td>"+new Date(e[0]).toLocaleString("cs-CZ",{timeZone:"Europe/Prague",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})+"</td><td>#"+e[1]+"</td><td>"+esc(e[2])+"</td><td>"+e[3]+"</td></tr>").join("")||'<tr><td colspan="4">Zatím žádné události</td></tr>';
  // Registrations, the way to paying and AI against the limits stay from v4.
  bars("c1",B.map(b=>[[D.accounts.filter(a=>inP(a.created,b[0],b[1])).length,"var(--green)"]]),lbl);
- {const svg=$("c4");svg.textContent="";const f=D.funnel,top=Math.max(1,f[0]);[["Registrace",f[0]],["Zkušební období",f[1]],["Zaplatili",f[2]]].forEach(([name,v],i)=>{const w=Math.max(2,v/top*200);el(svg,"rect",{x:120,y:14+i*36,width:w,height:24,rx:4,fill:["var(--green)","var(--amber)","var(--indigo)"][i]});el(svg,"text",{x:4,y:30+i*36,"font-size":11},name);el(svg,"text",{x:126+w,y:30+i*36,"font-size":11},v);});}
+ {const svg=$("c4");svg.textContent="";const f=D.funnel,top=Math.max(1,f[0]),fw=fit(svg)-170;[["Registrace",f[0]],["Zkušební období",f[1]],["Zaplatili",f[2]]].forEach(([name,v],i)=>{const w=Math.max(2,v/top*fw);el(svg,"rect",{x:120,y:14+i*36,width:w,height:24,rx:4,fill:["var(--green)","var(--amber)","var(--indigo)"][i]});el(svg,"text",{x:4,y:30+i*36,"font-size":11},name);el(svg,"text",{x:126+w,y:30+i*36,"font-size":11},v);});}
  bars("c6",D.aiBuckets.map((v,i)=>[[v,i===4?"var(--rose)":i===0?"var(--line)":"var(--indigo)"]]),["nic","do 25 %","do 50 %","do 75 %","75 % +"]);}
 // MRR: the line on its own labelled axis above, what moved it below on one scale around zero.
-function mrrChart(B){const svg=$("mrr");svg.textContent="";const W=700,left=50,bw=(W-left-10)/B.length;
+function mrrChart(B){const svg=$("mrr");svg.textContent="";const W=Math.max(700,Math.round(svg.clientWidth/1.3));svg.setAttribute("viewBox","0 0 "+W+" 270");const left=50,bw=(W-left-10)/B.length;
  const pos=[["new","var(--green)"],["return","var(--indigo)"],["change","var(--amber)"]],neg=[["churn","var(--rose)"],["refund","var(--muted)"],["change","var(--amber)"]];
  const sum=(b,k,sign)=>D.stats.movements.filter(m=>okPlan(m[2])&&m[1]===k&&inP(m[0],b[0],b[1])&&Math.sign(m[3])===sign).reduce((a,m)=>a+m[3],0);
  const up=B.map(b=>pos.map(([k])=>sum(b,k,1))),dn=B.map(b=>neg.map(([k])=>-sum(b,k,-1)));
@@ -334,10 +336,10 @@ function mrrChart(B){const svg=$("mrr");svg.textContent="";const W=700,left=50,b
  for(const v of[lo,hi]){el(svg,"line",{x1:left,y1:ly(v),x2:W-6,y2:ly(v),stroke:"var(--line)"});el(svg,"text",{x:left-6,y:ly(v)+3,"text-anchor":"end"},num(v));}
  el(svg,"path",{d:"M"+line.map((v,i)=>(left+i*bw+bw/2)+","+ly(v)).join("L"),fill:"none",stroke:"var(--fg)","stroke-width":2});
  const lx=left+(B.length-1)*bw+bw/2;el(svg,"circle",{cx:lx,cy:ly(line[line.length-1]),r:3.5,fill:"var(--fg)"});el(svg,"text",{x:lx-8,y:ly(line[line.length-1])+16,"text-anchor":"end",style:"font-weight:700;fill:var(--fg)"},"MRR "+usd(line[line.length-1]));
- const mx=nice(Math.max(1,...up.map(c=>c.reduce((a,v)=>a+v,0)),...dn.map(c=>c.reduce((a,v)=>a+v,0)))),bh=70,base=100+bh,Y=v=>base-v/mx*bh;
+ const mx=nice(Math.max(1,...up.map(c=>c.reduce((a,v)=>a+v,0)),...dn.map(c=>c.reduce((a,v)=>a+v,0)))),bh=70,base=100+bh,cw=Math.min(bw*.6,48),Y=v=>base-v/mx*bh;
  for(const v of[-mx,0,mx]){el(svg,"line",{x1:left,y1:Y(v),x2:W-6,y2:Y(v),stroke:"var(--line)"});el(svg,"text",{x:left-6,y:Y(v)+3,"text-anchor":"end"},(v>0?"+":v<0?"−":"")+num(Math.abs(v)));}
- B.forEach((b,i)=>{let y=base;up[i].forEach((v,j)=>{const h=v/mx*bh;y-=h;el(svg,"rect",{x:left+i*bw+bw*.2,y,width:bw*.6,height:h,fill:pos[j][1]});});
-  let y2=base;dn[i].forEach((v,j)=>{const h=v/mx*bh;el(svg,"rect",{x:left+i*bw+bw*.2,y:y2,width:bw*.6,height:h,fill:neg[j][1]});y2+=h;});
+ B.forEach((b,i)=>{let y=base;up[i].forEach((v,j)=>{const h=v/mx*bh;y-=h;el(svg,"rect",{x:left+i*bw+(bw-cw)/2,y,width:cw,height:h,fill:pos[j][1]});});
+  let y2=base;dn[i].forEach((v,j)=>{const h=v/mx*bh;el(svg,"rect",{x:left+i*bw+(bw-cw)/2,y:y2,width:cw,height:h,fill:neg[j][1]});y2+=h;});
   if(B.length<=12||i%Math.ceil(B.length/10)===0)el(svg,"text",{x:left+i*bw+bw/2,y:262,"text-anchor":"middle"},b[2]);});}
 let COH="pct";
 function cohortTable(){const c=D.stats.cohorts,total=D.stats.ltv.reduce((a,x)=>a+x.n,0);
@@ -348,7 +350,7 @@ function cohortTable(){const c=D.stats.cohorts,total=D.stats.ltv.reduce((a,x)=>a
   h+='<td class="c" style="background:color-mix(in srgb,var(--green) '+Math.round(p*.45)+'%,transparent)">'+(COH==="pct"&&r.n>=30?p+" %":v+" z "+r.n)+"</td>";}h+="</tr>";}
  $("cohort").innerHTML=h+"</tbody>";}
 function ltvChart(){const l=D.stats.ltv,total=l.reduce((a,x)=>a+x.n,0),svg=$("ltv");svg.textContent="";
- if(total<100){el(svg,"text",{x:40,y:80},"Zatím málo dat: od 100 platících (teď "+total+")");return;}
+ if(total<100){fit(svg);el(svg,"text",{x:40,y:80},"Zatím málo dat: od 100 platících (teď "+total+")");return;}
  const rows=l.slice(-6);bars("ltv",rows.map(r=>[[r.m1||0,"var(--green)"],[r.m3!=null&&r.m1!=null?Math.max(0,r.m3-r.m1):0,"color-mix(in srgb,var(--green) 50%,transparent)"]]),rows.map(r=>r.month.slice(5)+"/"+r.month.slice(2,4)));}
 
 const REFUND={CONSUMPTION_REQUEST:"žádost",REFUND:"vráceno",REFUND_DECLINED:"zamítnuto"};
@@ -368,8 +370,8 @@ function draw(){const f=filters.find(x=>x[0]===filter)[2];const list=users.filte
  $("count").textContent=list.length?(page*per+1)+"–"+(page*per+shown.length)+" z "+num(list.length):"Nic neodpovídá filtru";$("prev").disabled=page===0;$("next").disabled=page>=pages-1;}
 $("rows").onclick=e=>{const tr=e.target.closest("tr.row");if(!tr)return;const id=Number(tr.dataset.id);open=open===id?null:id;draw();};
 $("rows").onkeydown=e=>{if(e.key==="Enter")e.target.click();};
-const tabs=["prehled","prijmy","kohorty","uzivatele"];const show=()=>{const t=tabs.includes(location.hash.slice(1))?location.hash.slice(1):"prehled";for(const x of tabs)$("tab-"+x).hidden=x!==t;document.querySelectorAll(".tabs a").forEach(a=>a.dataset.tab===t?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));};
-addEventListener("hashchange",show);show();load();
+const tabs=["prehled","prijmy","kohorty","uzivatele"];const show=()=>{const t=tabs.includes(location.hash.slice(1))?location.hash.slice(1):"prehled";for(const x of tabs)$("tab-"+x).hidden=x!==t;if(D)draw2();document.querySelectorAll(".tabs a").forEach(a=>a.dataset.tab===t?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));};
+addEventListener("hashchange",show);let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>D&&draw2(),150);});show();load();
 })();`;
 const SCRIPT_TAG = `<script>${SCRIPT}</script>`;
 
@@ -407,7 +409,7 @@ ${chart("c6", "AI útrata vůči limitu", "Tento měsíc, každý vůči svému 
 <section class="screen" id="tab-kohorty" hidden><div class="tools" id="coh-view" role="group" aria-label="Zobrazení"><button class="chip" data-v="pct" aria-pressed="true">Procenta</button><button class="chip" data-v="cnt" aria-pressed="false">Počty</button><span class="note">Plán: měsíční</span></div>
 <div class="scroll"><table id="cohort"></table></div>
 <p class="note">Řádek = měsíc prvního zaplacení, buňka = kolik z nich ještě platí po k měsících. Buňka se vyplní, až od konce měsíce kohorty uplyne k celých měsíců. Pod 30 lidí v řádku počty místo procent.</p>
-<div style="max-width:560px">${chart("ltv", "Realizovaná tržba na platícího (LTV)", "USD bez DPH a po provizi, podle měsíce prvního zaplacení. Tmavá část = po 1 měsíci, světlá = přírůstek do 3 měsíců. Jen uplynulé doby, od 100 platících.", legend([["green", "po 1 měsíci"]]))}</div>
+<div class="grid2">${chart("ltv", "Realizovaná tržba na platícího (LTV)", "USD bez DPH a po provizi, podle měsíce prvního zaplacení. Tmavá část = po 1 měsíci, světlá = přírůstek do 3 měsíců. Jen uplynulé doby, od 100 platících.", legend([["green", "po 1 měsíci"]]))}</div>
 </section>
 <section class="screen" id="tab-uzivatele" hidden><div class="tools" id="filters" role="group" aria-label="Filtr"></div>
 <div class="tools"><label for="q" class="note" style="margin:0">Účet</label><input id="q" type="search" placeholder="#123" inputmode="numeric"></div>
