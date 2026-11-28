@@ -300,7 +300,10 @@ export function groupStrengthSessions(rows, today = null) {
     if (!days.has(date)) days.set(date, []);
     (rowsOf.get(name) || rowsOf.set(name, []).get(name)).push(row);
     const target = Number(String(row.planned_reps ?? "").match(/^\s*(\d+)/)?.[1]) || null;
-    days.get(date).push({ kg: numberOrNull(row.actual_kg), reps: numberOrNull(row.actual_reps), target, rpe: numberOrNull(row.rpe) });
+    // top: the upper end of the planned reps ("8-10" → 10), what the app's
+    // own rule needs to reach before it steps up (GymCoach.progressed).
+    const top = Number(String(row.planned_reps ?? "").match(/(\d+)\s*$/)?.[1]) || null;
+    days.get(date).push({ kg: numberOrNull(row.actual_kg), reps: numberOrNull(row.actual_reps), target, rpe: numberOrNull(row.rpe), top });
   }
   return [...byExercise.entries()].map(([name, days]) => {
     const sessions = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([date, sets]) => ({ date, sets }));
