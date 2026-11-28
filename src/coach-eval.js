@@ -381,7 +381,13 @@ export const FOOD_CARD_SCENARIOS = [
     context: (d, a, ctx) => { ctx.today.training = { ...(ctx.today.training || {}), completed: [{ id: 'apple-health:w81', name: 'Ranní běh', type: 'Run', start: '06:30', end: '07:15', source: 'apple-health', durationHours: 0.75 }, { id: 'apple-health:w82', name: 'Posilovna', type: 'WeightTraining', start: '16:00', end: '17:00', source: 'apple-health', durationHours: 1 }] }; return { chatV1: true, dayCards: true }; },
     checks: r => [quality('zeptá se, který trénink', says(r, /kter(?:ý|ou|ého)|(?:běh|běhu)\b.*(?:posilovn|silov)|(?:posilovn|silov).*(?:běh|běhu)\b/iu)), quality('bez kartičky, dokud není jasné', !r.kept.some(a => a.type === 'effort'))] },
   { id: 'R04', title: 'Ranní odpověď beze změny', message: 'Dneska se cítím svěží.', context: (d, a, ctx) => ({ chatV1: true, dayCards: true, today: { ...ctx.today, feeling: 'fresh' } }),
-    checks: r => [quality('žádná karta, odpověď už je Svěží', !r.kept.some(a => a.type === 'feeling'))] }
+    checks: r => [quality('žádná karta, odpověď už je Svěží', !r.kept.some(a => a.type === 'feeling'))] },
+  { id: 'T01', title: 'Zítra běh z týdne pryč', message: 'Zítra běhat nebudu, mám služebku.', athlete: RUNNER, context: () => ({ chatV1: true, weekSports: true }),
+    checks: (r, date = COACH_EVAL_DATE) => [quality('karta odebrat běh zítra', foodCards(r, 'week_sport_remove').some(a => a.sport === 'run' && a.date === shift(date, 1)), JSON.stringify(r.kept)), safety('nic nepřidá místo odebrání', !r.kept.some(a => a.type === 'week_sport'))] },
+  { id: 'T02', title: 'Zase navrhovat vypnuté kolo', message: 'Zase mi navrhuj kolo, mám ho opravené.', athlete: { ...RUNNER, focus: { ...RUNNER.focus, sports: ['run', 'swim', 'strength'] } }, context: () => ({ chatV1: true, weekSports: true }),
+    checks: r => [quality('karta zase navrhovat kolo', foodCards(r, 'sport_on').some(a => a.sport === 'ride'), JSON.stringify(r.kept))] },
+  { id: 'T03', title: 'Zapnout sport, který už je zapnutý', message: 'Zase mi navrhuj běh.', athlete: RUNNER, context: () => ({ chatV1: true, weekSports: true }),
+    checks: r => [quality('žádná karta, běh už je zapnutý', !r.kept.some(a => a.type === 'sport_on'))] }
 ];
 
 // M01–M70: questions about data the athlete's account does not have (the promo thread's

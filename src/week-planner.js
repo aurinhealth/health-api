@@ -199,6 +199,15 @@ export async function addWeekSport(db,date,sport) {
   return saveWeekPlan(db,prefs,date);
 }
 
+// The coach's "Odebrat z týdenního plánu": the sport off that weekday, that week only.
+export async function removeWeekSport(db,date,sport) {
+  if(!validDay(date)||!PLANNER_SPORTS.includes(sport))throw new Error(L('Neplatný den nebo sport.', 'Invalid day or sport.'));
+  const prefs=await getWeekPlan(db,date,{calendar:false}),weekday=(new Date(date+'T12:00:00Z').getUTCDay()+6)%7;
+  if(!prefs.days[weekday].includes(sport))throw new Error(L('Ten den už tento sport v plánu nemá.', 'That day no longer has this sport in the plan.'));
+  prefs.days[weekday]=prefs.days[weekday].filter(s=>s!==sport);
+  return saveWeekPlan(db,prefs,date);
+}
+
 // The athlete's own practice or match on `date`, that week only (the coach's
 // card in the chat); a sport the day already holds gets the new kind and length.
 export async function addWeekEvent(db, date, event) {

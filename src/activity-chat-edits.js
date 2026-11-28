@@ -222,6 +222,12 @@ export async function undoActivityChange(env, token) {
     const done = await undoDayCard(env, change, fail).catch(async error => { await release(); throw error; });
     return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
   }
+  // A sport off a day of the week plan, or back on in Settings → Sports (coach-week-sports.js).
+  if (change.kind === 'week_sport' || change.kind === 'sport_choice') {
+    const { undoWeekSportsCard } = await import('./coach-week-sports.js');
+    const done = await undoWeekSportsCard(env, change, fail).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
   if (change.kind === 'kcal') {
     // Only while the activity is still as the change left it (a sync may have rewritten it).
     const back = await env.DB.prepare('UPDATE health_datapoints SET payload_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND payload_json = ?').bind(change.before, change.id, env.USER_ID, change.after).run().catch(async error => { await release(); throw error; });
