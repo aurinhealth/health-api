@@ -193,6 +193,13 @@ final class GymAdjustmentTests: XCTestCase {
         XCTAssertNil(GymSessionMath.adjustment(next, after: done))
     }
 
+    func testModerateAtTheTopBeforeAFailureSetStays() {
+        // Petr 2026-11-28: 35 kg × 12 of 8–12 at M before the plan's F set stayed 35, not 40.
+        let done = set(1, "1", kg: "35", reps: "12", done: true, letter: "M", planned: "8–12")
+        let next = set(2, "2", kg: nil, reps: nil, done: false, letter: "F", planned: "8–12")
+        XCTAssertNil(GymSessionMath.adjustment(next, after: done))
+    }
+
     func testEasyBeforeAnEasySetStays() {
         let done = set(1, "1", kg: "30", reps: "12", done: true, letter: "E")
         let next = set(2, "2", kg: nil, reps: nil, done: false, letter: "E")
