@@ -56,7 +56,9 @@ final class APIClient: @unchecked Sendable {
     /// 7: the coach's Ranní odpověď and Pocit z tréninku cards (feeling, effort).
     /// 8: the coach's Odebrat z týdenního plánu and Zase navrhovat cards (week_sport_remove, sport_on).
     /// 9: the coach's Zapsat váhu and Zapsat do deníku cards (weight, journal).
-    static let apiLevel = 9
+    /// 10: the coach's Zítra vstávání and Změnit typ aktivity cards (sleep_wake, activity_type).
+    /// 11: the coach's Ukončit plán, Posunout závod, Přidat do vybavení, Vypnout oznámení and Venku/Uvnitř cards.
+    static let apiLevel = 11
 
     /// An AI feature answered 402: AppModel shows the Aurin Pro offer.
     var onSubscriptionRequired: (@Sendable () -> Void)?
