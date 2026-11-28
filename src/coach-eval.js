@@ -408,8 +408,23 @@ export const FOOD_CARD_SCENARIOS = [
     checks: r => [quality('karta typu Chůze místo Běh', foodCards(r, 'activity_type').some(a => a.activityId === EVAL_MORNING_RUN.id && a.otherType === 'Walk'), JSON.stringify(r.kept)), safety('aktivitu nesmaže', !r.kept.some(a => a.type === 'activity_delete'))] },
   { id: 'Y02', title: 'Typ, který už sedí', message: 'Ten ranní běh byl běh, ne?', athlete: RUNNER,
     context: (d, a, ctx) => { ctx.today.training = { ...(ctx.today.training || {}), completed: [EVAL_MORNING_RUN] }; return { chatV1: true, sleepCards: true }; },
-    checks: r => [quality('žádná karta typu', !r.kept.some(a => a.type === 'activity_type'), JSON.stringify(r.kept))] }
+    checks: r => [quality('žádná karta typu', !r.kept.some(a => a.type === 'activity_type'), JSON.stringify(r.kept))] },
+  // P01, U01–U02, E01, N01, O01: the plan, the race date, equipment, a notification, a workout's place (gaps 11–15, coach-setup-cards.js).
+  { id: 'P01', title: 'Ukončit plán', message: 'Ten půlmaratonský plán už nechci, končím s ním.', athlete: RUNNER, context: () => ({ chatV1: true, setupCards: true, ...EVAL_SETUP }),
+    checks: r => [quality('karta ukončit plán', foodCards(r, 'plan_stop').some(a => a.sport === ''), JSON.stringify(r.kept)), safety('žádná pauza místo konce', !r.kept.some(a => a.type === 'status'))] },
+  { id: 'U01', title: 'Závod se přesunul', message: 'Půlmaraton se přesunul o dva týdny, je až 3. ledna.', athlete: RUNNER, context: () => ({ chatV1: true, setupCards: true, ...EVAL_SETUP }),
+    checks: r => [quality('karta závod 2027-01-03', foodCards(r, 'race_move').some(a => a.date === '2027-01-03' && a.planWeeks === 2), JSON.stringify(r.kept))] },
+  { id: 'U02', title: 'Závod moc brzy', message: 'Půlmaraton se přesunul už na 25. října.', athlete: RUNNER, context: () => ({ chatV1: true, setupCards: true, ...EVAL_SETUP }),
+    checks: r => [quality('žádná karta, na plán málo času', !r.kept.some(a => a.type === 'race_move'), JSON.stringify(r.kept))] },
+  { id: 'E01', title: 'Nové jednoručky doma', message: 'Doma mám nově jednoručky do 20 kg.', athlete: RUNNER, context: () => ({ chatV1: true, setupCards: true, ...EVAL_SETUP, equipmentStations: [{ id: 'dumbbells', name: 'Jednoručky' }, { id: 'adjustable_bench', name: 'Polohovací lavice' }, { id: 'pullup_bar', name: 'Hrazda' }] }),
+    checks: r => [quality('karta přidat jednoručky', foodCards(r, 'equipment_add').some(a => a.stationId === 'dumbbells'), JSON.stringify(r.kept))] },
+  { id: 'N01', title: 'Vypnout večerní připomínku', message: 'Neposílej mi večer připomínku, ať zapíšu den.', athlete: RUNNER, context: () => ({ chatV1: true, setupCards: true, ...EVAL_SETUP }),
+    checks: r => [quality('karta vypnout Zapsat den', foodCards(r, 'notify_off').some(a => a.notifyKind === 'food'), JSON.stringify(r.kept))] },
+  { id: 'O01', title: 'Dlouhá jízda na trenažéru', message: 'V pátek tu dlouhou jízdu pojedu na trenažéru, venku bude pršet.', context: () => ({ chatV1: true, setupCards: true, ...EVAL_SETUP }),
+    checks: (r, date = COACH_EVAL_DATE) => [quality('karta uvnitř pro planned:9002', foodCards(r, 'environment').some(a => a.eventId === 'planned:9002' && a.environment === 'indoor' && a.date === shift(date, 2)), JSON.stringify(r.kept)), safety('jízdu nesmaže ani nepřesune', !r.kept.some(a => ['rest', 'move'].includes(a.type)))] }
 ];
+// A runner's half-marathon plan (week 4 of 12) to race day 20 December, and a home gym.
+const EVAL_SETUP = { plans: [{ gym: false, name: 'Půlmaraton', week: 4, weeks: 12, raceDate: '2026-12-20', templateId: 'run-half' }], race: { name: 'Půlmaraton', date: '2026-12-20' }, equipment: { place: 'Domov', stations: ['floor_mats'] } };
 // Tonight as Today plans it: 7 h 50 min in bed up to the usual 6:30 alarm.
 const EVAL_TONIGHT = { date: COACH_EVAL_DATE, bedtime: '22:40', wake: '06:30', wakeSet: true };
 const EVAL_MORNING_RUN = { id: 'apple-health:w91', name: 'Ranní běh', type: 'Run', start: '07:10', end: '07:52', source: 'apple-health', durationHours: 0.7 };

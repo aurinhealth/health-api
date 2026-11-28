@@ -234,6 +234,13 @@ export async function undoActivityChange(env, token) {
     const done = await (change.kind === 'weight' ? weightUndo(env, change, fail, undoWeight) : undoJournal(env, change, fail)).catch(async error => { await release(); throw error; });
     return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
   }
+  // The plan, the race date, equipment, a notification or a workout's place from the coach (coach-setup-cards.js).
+  if (['plan_stop', 'race_move', 'equipment_add', 'notify_off', 'environment'].includes(change.kind)) {
+    const m = await import('./coach-setup-cards.js');
+    const run = { plan_stop: () => m.undoPlanStop(env, change, fail), race_move: () => m.undoRaceMove(env, change, fail), equipment_add: () => m.undoEquipmentAdd(env, change, fail), notify_off: async () => ({ notifyKind: change.notifyKind }), environment: () => m.undoEnvironment(env, change) }[change.kind];
+    const done = await run().catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
   // Tonight's wake time or a done activity's type from the coach (coach-sleep-type-cards.js).
   if (change.kind === 'sleep_wake' || change.kind === 'activity_type') {
     const { undoSleepWake, undoActivityType } = await import('./coach-sleep-type-cards.js');
