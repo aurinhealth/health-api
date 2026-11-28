@@ -426,10 +426,10 @@ struct TrainingModeView: View {
                 .presentationDetents([.medium, .large])
         }
         .sheet(item: Binding(get: { swapping.map { Named(name: $0) } }, set: { swapping = $0?.name })) { item in
+            let lines = AlternativesSheet.lines(item.name, day: day, catalog: catalog)
             AlternativesSheet(date: date, exercise: item.name, inPlan: day?.exercises.map(\.name) ?? [],
-                              subtitle: swapSubtitle(item.name),
-                              footnote: L10n.f("Hotové série zůstanou u cviku %@.", ExerciseCatalog.shownName(item.name)), choose: { _ in },
-                              chooseAlternative: { alt in Task { await swapExercise(item.name, for: alt) } }, limit: 3,
+                              subtitle: lines.subtitle, footnote: lines.footnote,
+                              choose: { alt in Task { await swapExercise(item.name, for: alt) } },
                               chooseOther: {
                                   // After this sheet is gone: one sheet at a time.
                                   Task { try? await Task.sleep(for: .milliseconds(450)); replacing = item.name }
@@ -439,13 +439,7 @@ struct TrainingModeView: View {
         .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
             GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? []),
                               title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
-                let kg = GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name }).work.first?.kg
-                Task {
-                    // Never done here: the server's estimate (a similar exercise or the catalogue's start).
-                    let estimate = kg == nil && !model.demo ? await model.api.gymEstimate(exercise: name) : nil
-                    let alt = GymAlternative(name: name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, kg: kg ?? estimate)
-                    await swapExercise(item.name, for: alt)
-                }
+                Task { await swapExercise(item.name, for: await AlternativesSheet.alternative(name, date: date, history: history, catalog: catalog, model: model)) }
             }
         }
         .sheet(item: Binding(get: { noteFor.map { Named(name: $0) } }, set: { noteFor = $0?.name })) { item in
@@ -2443,15 +2437,6 @@ struct TrainingModeView: View {
             self.error = L10n.f("Plán se nepodařilo uložit: %@", error.localizedDescription)
         }
         await loadMuscles(edited)
-    }
-
-    /// Under the name in "Nahradit cvik": its muscle and the sets still to do.
-    private func swapSubtitle(_ name: String) -> String? {
-        let left = day?.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done && !$0.warmup }.count ?? 0
-        let sets = left > 0 ? L10n.plural("Zbývá %lld sérií", left) : nil
-        let muscle = catalog.first { $0.name == name }?.muscle?.nilIfBlank
-        let line = [muscle, sets].compactMap { $0 }.joined(separator: ", ")
-        return line.isEmpty ? nil : line
     }
 
     /// "Nahradit cvik": its sets still to do become the alternative, with

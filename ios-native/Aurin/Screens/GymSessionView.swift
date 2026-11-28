@@ -18,6 +18,8 @@ struct GymSessionView: View {
     @State private var error: String?
     @State private var technique: String?
     @State private var alternativesFor: String?
+    /// "Vybrat jiný cvik" from Nahradit: any exercise of the catalog in its place.
+    @State private var replacingAny: String?
     @State private var minutes = 60
     /// The day's parts as changed in Dnešní trénink (GymDayParts).
     @AppStorage(GymDayParts.storageKey) private var dayParts = ""
@@ -147,8 +149,22 @@ struct GymSessionView: View {
             techniqueSheet(item.name)
         }
         .sheet(item: Binding(get: { alternativesFor.map { Named(name: $0) } }, set: { alternativesFor = $0?.name })) { item in
-            AlternativesSheet(date: date, exercise: item.name, choose: { _ in },
-                              chooseAlternative: { alt in Task { await replace(item.name, with: alt) } })
+            let lines = AlternativesSheet.lines(item.name, day: day, catalog: catalog)
+            AlternativesSheet(date: date, exercise: item.name, inPlan: day?.exercises.map(\.name) ?? [],
+                              subtitle: lines.subtitle, footnote: lines.footnote,
+                              choose: { alt in Task { await replace(item.name, with: alt) } },
+                              chooseOther: {
+                                  // After this sheet is gone: one sheet at a time.
+                                  Task { try? await Task.sleep(for: .milliseconds(450)); replacingAny = item.name }
+                              })
+            .task { await loadCatalog() }
+        }
+        // "Vybrat jiný cvik": any exercise from the catalog takes its sets still to do.
+        .sheet(item: Binding(get: { replacingAny.map { Named(name: $0) } }, set: { replacingAny = $0?.name })) { item in
+            GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? []),
+                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
+                Task { await replace(item.name, with: await AlternativesSheet.alternative(name, date: date, history: history, catalog: catalog, model: model)) }
+            }
         }
         .sheet(isPresented: $changing) {
             GymPlanActionsSheet(date: date, title: day?.planName, cancelled: day?.cancelled == true) { Task { await load() } }
@@ -1285,29 +1301,56 @@ struct TechniqueSheet: View {
     }
 }
 
-/// "Nahradit cvik": the replacements as cards (the dumbbell, a short line on
-/// how it differs, the estimated load, "i"), and in Režim tréninku "Vybrat jiný
-/// cvik" for any exercise from the catalog.
+/// "Nahradit cvik", the one swap sheet of the planned workout, the builder's
+/// proposal and Režim tréninku: the coach's three replacements as cards (the
+/// dumbbell, a short line on how it differs, the estimated load, "i"), then
+/// "Vybrat jiný cvik" for any exercise of the catalog (GymExerciseSearch).
 struct AlternativesSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let date: String
     let exercise: String
-    /// The proposal's other exercises (not saved yet), so they are not offered.
+    /// The workout's other exercises, so they are not offered.
     var inPlan: [String] = []
-    /// Under the exercise's name: "Zadní ramena, Zbývají 2 série".
+    /// Under the exercise's name: "Lýtka, Zbývají 4 série" (AlternativesSheet.subtitle).
     var subtitle: String? = nil
-    var footnote: String? = "Nahradí jen série, které ještě nejsou hotové."
-    var choose: (String) -> Void
-    /// The whole alternative (its estimated load), for a proposal not saved yet.
-    var chooseAlternative: ((GymAlternative) -> Void)? = nil
-    /// Only the first few (Režim tréninku: three), each with its estimated load.
-    var limit: Int? = nil
+    /// Once a set of it is done: "Hotové série zůstanou u cviku …".
+    var footnote: String? = nil
+    /// The whole alternative (its estimated load).
+    var choose: (GymAlternative) -> Void
     /// "Vybrat jiný cvik": the whole catalog instead (the sheet closes first).
-    var chooseOther: (() -> Void)? = nil
+    var chooseOther: () -> Void
     @State private var items: [GymAlternative] = []
     @State private var loading = true
     @State private var technique: String?
+
+    /// Under the name: its muscle and its sets, "Zbývají 4 série" once one of them is done.
+    static func subtitle(muscle: String?, sets: Int, started: Bool) -> String? {
+        let count = sets > 0 ? L10n.plural(started ? "Zbývá %lld sérií" : "%lld sérií", sets) : nil
+        let line = [muscle?.nilIfBlank, count].compactMap { $0 }.joined(separator: ", ")
+        return line.isEmpty ? nil : line
+    }
+
+    /// Both lines for an exercise of a workout: its work sets still to do and whether one is done.
+    static func lines(_ name: String, day: GymDay?, catalog: [GymCatalogExercise]) -> (subtitle: String?, footnote: String?) {
+        let sets = day?.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.warmup } ?? []
+        let started = sets.contains { $0.done }
+        let muscle = catalog.first { $0.name == name }?.muscle
+        return (subtitle(muscle: muscle, sets: sets.filter { !$0.done }.count, started: started), footnote(name, started: started))
+    }
+
+    /// Under the buttons, once a set of it is done: those stay with it.
+    static func footnote(_ name: String, started: Bool) -> String? {
+        started ? L10n.f("Hotové série zůstanou u cviku %@.", ExerciseCatalog.shownName(name)) : nil
+    }
+
+    /// "Vybrat jiný cvik" picked: its weight as the coach suggests from the
+    /// history, else the server's estimate (a similar exercise or the catalogue's start).
+    @MainActor static func alternative(_ name: String, date: String, history: GymHistory, catalog: [GymCatalogExercise], model: AppModel) async -> GymAlternative {
+        let kg = GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name }).work.first?.kg
+        let estimate = kg == nil && !model.demo ? await model.api.gymEstimate(exercise: name) : nil
+        return GymAlternative(name: name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, kg: kg ?? estimate)
+    }
 
     var body: some View {
         ScrollView {
@@ -1318,16 +1361,14 @@ struct AlternativesSheet: View {
                 } else if items.isEmpty {
                     Text("Žádná náhrada se nenašla.").font(Typo.small).foregroundStyle(Palette.muted).padding(.vertical, 8)
                 }
-                ForEach(limit.map { Array(items.prefix($0)) } ?? items) { alt in
+                ForEach(items.prefix(3)) { alt in
                     card(alt)
                 }
-                if let chooseOther {
-                    SecondaryButton(title: "Vybrat jiný cvik", systemImage: "magnifyingglass") {
-                        dismiss()
-                        chooseOther()
-                    }
-                    .padding(.top, 2)
+                SecondaryButton(title: "Vybrat jiný cvik", systemImage: "magnifyingglass") {
+                    dismiss()
+                    chooseOther()
                 }
+                .padding(.top, 2)
                 if let footnote {
                     Label(L10n.tr(footnote), systemImage: "checkmark")
                         .font(Typo.caption).foregroundStyle(Palette.faint)
@@ -1378,8 +1419,7 @@ struct AlternativesSheet: View {
     private func card(_ alt: GymAlternative) -> some View {
         HStack(spacing: 12) {
             Button {
-                choose(alt.name)
-                chooseAlternative?(alt)
+                choose(alt)
                 dismiss()
             } label: {
                 HStack(spacing: 12) {
@@ -1395,7 +1435,7 @@ struct AlternativesSheet: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    if limit != nil, let kg = alt.kg, kg > 0 {
+                    if let kg = alt.kg, kg > 0 {
                         NumberText(value: GymCoach.shown(kg), unit: Units.weightUnit, size: 24).fixedSize()
                     }
                 }
