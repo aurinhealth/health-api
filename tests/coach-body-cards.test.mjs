@@ -28,10 +28,10 @@ const dayWeight = async (env, date) => (await env.DB.prepare("SELECT value_numer
 
 test("the weight card shows the last weight; only a real body weight", () => {
   const a = checkWeight({ kg: 74.24 }, context, "Píšeš 74,2.", DAY)[0];
-  assert.deepEqual([a.kg, a.from, a.date], [74.2, 74.8, DAY]);
+  assert.deepEqual([a.kg, a.lastKg, a.date], [74.2, 74.8, DAY]);
   assert.equal(actionSummary(a), "Zapsat váhu 74,2 kg (minule 74,8 kg)");
   assert.equal(checkWeight({ kg: 7.42 }, context, "r", DAY).length, 0);
-  assert.equal(checkWeight({ kg: 74 }, {}, "r", DAY)[0].from, undefined);
+  assert.equal(checkWeight({ kg: 74 }, {}, "r", DAY)[0].lastKg, undefined);
 });
 
 test("a journal card only for the athlete's own items, today or yesterday", () => {

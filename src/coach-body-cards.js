@@ -21,10 +21,10 @@ export function checkWeight(a, context = {}, reason, today) {
   const kg = Math.round(Number(a.kg) * 10) / 10;
   if (!Number.isFinite(kg) || kg < 30 || kg > 300) return [];
   const last = Number(context.lastWeight?.kg);
-  return [{ type: 'weight', kg, date: today, ...(last >= 30 ? { from: last, fromDate: context.lastWeight.date || null } : {}), reason }];
+  return [{ type: 'weight', kg, date: today, ...(last >= 30 ? { lastKg: last, lastDate: context.lastWeight.date || null } : {}), reason }];
 }
 
-export const weightSummary = a => L('Zapsat váhu ', 'Log weight ') + kgText(a.kg) + (a.from ? L(' (minule ', ' (last ') + kgText(a.from) + ')' : '');
+export const weightSummary = a => L('Zapsat váhu ', 'Log weight ') + kgText(a.kg) + (a.lastKg ? L(' (minule ', ' (last ') + kgText(a.lastKg) + ')' : '');
 
 const manualWeight = (env, date) => env.DB.prepare("SELECT value_numeric FROM health_datapoints WHERE user_id = ? AND source_family = 'manual' AND data_type = 'weight' AND external_id = ?").bind(env.USER_ID, 'manual-weight:' + date).first();
 
@@ -91,7 +91,7 @@ export function checkJournal(a, context = {}, reason, today) {
   const item = (context.journalItems || []).find(i => i.key === String(a.journalKey || ''));
   const date = a.date === addDays(today, -1) ? a.date : today, amount = Number(a.amount), time = isTime(a.time) ? a.time : null;
   if (!item) return [];
-  const card = { type: 'journal', journalKey: item.key, name: item.name, itemType: item.type, date, reason };
+  const card = { type: 'journal', journalKey: item.key, journalName: item.name, itemType: item.type, date, reason };
   if (item.type === 'yesno') return amount === 0 || amount === 1 ? [{ ...card, amount }] : [];
   if (item.type === 'scale') return Number.isInteger(amount) && amount >= 1 && amount <= 5 ? [{ ...card, amount }] : [];
   if (item.type === 'time') return time ? [{ ...card, time }] : [];
@@ -105,7 +105,7 @@ export function journalValue(a) {
   if (a.itemType === 'time') return a.time;
   return num(a.amount, 1) + (a.time ? L(', do ', ', last ') + a.time : '');
 }
-export const journalSummary = (a, today = null) => L('Do deníku: ', 'Journal: ') + a.name + ' ' + journalValue(a) + (today && a.date !== today ? L(' (včera)', ' (yesterday)') : '');
+export const journalSummary = (a, today = null) => L('Do deníku: ', 'Journal: ') + a.journalName + ' ' + journalValue(a) + (today && a.date !== today ? L(' (včera)', ' (yesterday)') : '');
 
 const entryOf = async (db, date, key) => (await listJournalEntries(db, date, date)).find(e => e.key === key) || null;
 const sameEntry = (x, y) => Boolean(x && y) && x.answer === y.answer && (x.amount ?? null) === (y.amount ?? null) && (x.time ?? null) === (y.time ?? null);
