@@ -10,6 +10,7 @@ import UIKit
 struct LiveGymView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     let date: String
     /// Start with the exercises of the last workout ("Zopakovat minulou").
     var repeatLast = false
@@ -83,6 +84,8 @@ struct LiveGymView: View {
         .onChange(of: restEnd) { _, end in Task { await Reminders.restEnds(at: end) }; syncActivity() }
         .onChange(of: day) { _, _ in syncActivity() }
         .onChange(of: summary) { _, _ in syncActivity() }
+        // Back in the app: a Live Activity iOS refused in the background starts now.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { syncActivity() } }
         .confirmationDialog("Ukončit trénink?", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Pokračovat později") { dismiss() }
             Button("Zahodit trénink", role: .destructive) { Task { await discard() } }
