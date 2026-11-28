@@ -27,6 +27,23 @@ final class TodayRedesignTests: XCTestCase {
         XCTAssertNil(ReadinessText.numbersLine("legs"))
     }
 
+    /// The zone's word before the line (Petr 2026-11-28): always relative to
+    /// the athlete's usual, none with temperature/breathing signs or a pause.
+    func testVerdictWordFollowsZone() {
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        XCTAssertEqual(ReadinessText.verdictWord("green", key: "hard")?.0, "Good.")
+        XCTAssertEqual(ReadinessText.verdictWord("yellow", key: "steady")?.0, "Lower than usual.")
+        XCTAssertEqual(ReadinessText.verdictWord("red", key: "easy")?.0, "Low for you today.")
+        XCTAssertEqual(ReadinessText.verdictWord("green", key: nil)?.0, "Good.")
+        XCTAssertNil(ReadinessText.verdictWord("yellow", key: "signs"))
+        XCTAssertNil(ReadinessText.verdictWord("green", key: "paused"))
+        XCTAssertNil(ReadinessText.verdictWord(nil, key: "usual"))
+    }
+
     /// The old advice key alone (an older server) shows no line: the verdict
     /// is advice, and the redesign never says it under the number.
     func testVerdictAloneShowsNoLine() throws {
