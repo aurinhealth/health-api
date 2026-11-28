@@ -34,7 +34,7 @@ export async function planForWeek(env,ctx,start){
   if(plan&&!plan.pauseFrom&&!(plan.reviewed>=thisMonday)){
     const last=shiftDate(thisMonday,-7);
     const keyDates=await planKeyDates(env,plan,last).catch(()=>[]);
-    plan=(await reviewPlan(env.DB,plan,thisMonday,{keyDates,doneDates:await planSportDates(env,plan,last,thisMonday).catch(()=>[])}).catch(()=>({plan}))).plan;
+    plan=(await reviewPlan(env.DB,plan,thisMonday,{keyDates,doneDates:await planSportDates(env,plan,last,thisMonday,{completedOnly:true}).catch(()=>[])}).catch(()=>({plan}))).plan;
   }
   const pw=plan&&!plan.pauseFrom?planWeek(plan,start):null;
   if(!pw)return {plan:null,pw:null,roles:await weekRoleOptions(env,ctx,null,null),load:null,apply:t=>t};
@@ -77,10 +77,15 @@ export async function syncedPlans(env,today=localToday()){
 // Days with an activity of the plan's sports (`of`: a plan or a sport), from (inclusive) to (exclusive).
 // The families that store workouts named first, so the read seeks
 // idx_health_datapoints_user_1 by start_time instead of reading every workout ever.
-export async function planSportDates(env,of,from,to){
+// completedOnly: a day whose planned workout the athlete rated failed or
+// finished less than 85 % of (workout_feedback, an Intervals pairing too) is
+// not done: a key session cut short no longer moves the plan on (Petr
+// 2026-11-28; cycling and running coach: 85 % of the work).
+export async function planSportDates(env,of,from,to,{completedOnly=false}={}){
   const sports=planDoneSports(of);
+  const short=completedOnly?await env.DB.prepare(`SELECT DISTINCT scheduled_date d FROM workout_feedback WHERE user_id=? AND scheduled_date>=? AND scheduled_date<? AND sport IN (${sports.map(()=>'?').join(',')}) AND (survey='failed' OR completed_percent<85)`).bind(env.USER_ID,from,to,...sports).all().then(r=>new Set((r.results||[]).map(x=>x.d))).catch(()=>new Set()):new Set();
   const rows=(await env.DB.prepare("SELECT data_type,source_family,start_time,end_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate')").bind(env.USER_ID,shiftDate(from,-1),shiftDate(to,1)).all()).results||[];
-  return [...new Set(rows.map(activityFromRow).filter(a=>a&&sports.includes(a.kind)&&a.date>=from&&a.date<to&&(a.minutes==null||a.minutes>=15)).map(a=>a.date))];
+  return [...new Set(rows.map(activityFromRow).filter(a=>a&&sports.includes(a.kind)&&a.date>=from&&a.date<to&&(a.minutes==null||a.minutes>=15)&&!short.has(a.date)).map(a=>a.date))];
 }
 // Minutes of the sport done, from (inclusive) to (exclusive): a plan's result.
 export async function planSportMinutes(env,of,from,to){
@@ -100,13 +105,15 @@ export async function planTrendCheck(env,plan,monday,{hrvDown=false,hrv=null,thr
   let keysDone=false,rpe=[];
   if(!hrvDown){
     const from=shiftDate(monday,-21),[done,keys,rows]=await Promise.all([
-      planSportDates(env,plan,from,monday).catch(()=>[]),
+      planSportDates(env,plan,from,monday,{completedOnly:true}).catch(()=>[]),
       Promise.all([1,2,3].map(k=>planKeyDates(env,plan,shiftDate(monday,-7*k)).catch(()=>[]))),
-      env.DB.prepare("SELECT rpe FROM workout_feedback WHERE user_id=? AND survey<>'auto_completed' AND rpe IS NOT NULL AND scheduled_date>=? AND scheduled_date<?").bind(env.USER_ID,from,monday).all().then(r=>r.results||[]).catch(()=>[])
+      env.DB.prepare("SELECT rpe,sport,scheduled_date FROM workout_feedback WHERE user_id=? AND survey<>'auto_completed' AND rpe IS NOT NULL AND scheduled_date>=? AND scheduled_date<?").bind(env.USER_ID,from,monday).all().then(r=>r.results||[]).catch(()=>[])
     ]);
-    const all=keys.flat();
+    const all=keys.flat(),sports=planDoneSports(plan);
     keysDone=keys.every(k=>k.length>0)&&all.every(d=>done.includes(d));
-    rpe=rows.map(r=>Number(r.rpe));
+    // Only the plan's own key sessions say how hard the plan felt: easy days
+    // rated 3 no longer hide key sessions rated 9.
+    rpe=rows.filter(r=>all.includes(r.scheduled_date)&&sports.includes(r.sport)).map(r=>Number(r.rpe));
   }
   const next=planTrend(plan,monday,{hrvDown,hrv,keysDone,rpe,estimate,thresholdPace:template?.sport==='run'?thresholdPace:null});
   await savePlanState(env.DB,next);
