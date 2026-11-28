@@ -559,12 +559,12 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   // count as one set. A plan phase at RPE 8.5 or more asks for H on every
   // set: there only a set to failure is harder than planned.
   const hardAt = Number(phaseRpe) >= 8.5 ? 9.5 : 9;
-  const hardSets = new Set(atTop.map((s, i) => s.failure || (s.rpe != null && s.rpe >= hardAt) ? s.set ?? "i" + i : null).filter(x => x != null)).size;
+  const hardSets = new Set(atTop.map((s, i) => s.failure || (s.rpe != null && s.rpe >= hardAt) ? s.set || "i" + i : null).filter(x => x != null)).size;
   const harderThanPlanned = hardSets >= 2;
   // A weight heavier than planned, tried on fewer than half of the work sets,
   // is held, not stepped up from (4 × 20 kg and 2 × 22.5 kg for a planned 20:
   // next time 22.5, not 25). A planned top set with back-off sets still steps.
-  const tried = atTop.some(s => s.planned > 0 && s.kg > s.planned) && atTop.length * 2 < sessions.get(dates[0]).length;
+  const tried = meta?.loadUnit !== LOAD_UNITS.ASSISTANCE_KG && atTop.some(s => s.planned > 0 && s.kg > s.planned) && atTop.length * 2 < sessions.get(dates[0]).length;
   let decision = "hold", kg = topKg;
   if (tooHeavy && !fatigueHold) {
     decision = "decrease";

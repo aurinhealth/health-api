@@ -61,3 +61,8 @@ test("the app's history carries the server's next weight", async () => {
   assert.deepEqual(groupStrengthSessions(rows(9), "2026-11-29")[0].next, { kg: 30, decision: "hold", reps: "5–8" });
   assert.equal(groupStrengthSessions(rows(7.5), "2026-11-29")[0].next.kg, 32.5);
 });
+
+test("without set numbers every hard set counts", () => {
+  const rows = day("2026-11-27", [[30, 8, 9], [30, 8, 9], [30, 8, 9]]).map(r => ({ ...r, set_no: null }));
+  assert.equal(progressionDecision(rows, "Shoulder press Prime", "5–8", 1, "2026-11-29").decision, "hold");
+});
