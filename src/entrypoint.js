@@ -216,7 +216,7 @@ import { hideActivity, mergeActivities, setActivityTime, undoActivityChange, rem
 import { FOOD_CARD_TYPES, applyFoodCard } from "./coach-food-cards.js";
 import { applyActivityLog } from "./coach-manual-workout.js";
 import { applyFeeling, applyEffort } from "./coach-day-cards.js";
-import { applyWeekSportRemove, applySportOn } from "./coach-week-sports.js";
+import { applyWeekSportRemove, applySportOn, offSports } from "./coach-week-sports.js";
 import { loadThresholdSessions } from "./threshold-check-state.js";
 import { performanceTrends, intervalsCurves, recentIntervals, swimBests } from "./performance-trends.js";
 import { saveReadOff } from "./source-reading.js";
@@ -2894,7 +2894,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(undoneInChat){const {activityKeys,...told}=undoneInChat;coachCtx.undoneInChat=told;}
       // An iPhone app before API 2 cannot show the add and remove cards (app-version.js).
       if(oldAppCards)coachCtx.oldAppCards=true;
-      coachCtx.foodCards=foodCards;coachCtx.activityLog=activityLog;coachCtx.dayCards=dayCards;coachCtx.weekSports=weekSports;
+      coachCtx.foodCards=foodCards;coachCtx.activityLog=activityLog;coachCtx.dayCards=dayCards;coachCtx.weekSports=weekSports;if(weekSports)coachCtx.offSports=offSports(focus);
       // Chat v1 (coach vision 2026-11-14): its new changes only where the server has it on (staging until it ships).
       if(chatV1On(env))coachCtx.chatV1=true;
       onProgress(L('Kouč píše…', 'The coach is writing…'));

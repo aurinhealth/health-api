@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
 import { withTimeZone } from "../src/user-time.js";
-import { checkWeekSportRemove, checkSportOn, applyWeekSportRemove, applySportOn } from "../src/coach-week-sports.js";
+import { checkWeekSportRemove, checkSportOn, applyWeekSportRemove, applySportOn, offSports } from "../src/coach-week-sports.js";
 import { getWeekPlan, saveWeekPlan } from "../src/week-planner.js";
 import { saveSportChoice, suggestedSports } from "../src/sport-choice.js";
 import { undoActivityChange } from "../src/activity-chat-edits.js";
@@ -13,7 +13,7 @@ import { UNDO_KINDS } from "../src/coach-chat-confirm.js";
 
 const TODAY = "2026-11-28", THURSDAY = "2026-12-03";
 const meta = { chatId: 7, messageId: 70, draftId: 12, proposal: "p" };
-const offRide = { focus: { sports: ["run", "swim", "strength"] } };
+const offRide = { offSports: offSports({ sports: ["run", "swim", "strength"] }) };
 
 function setup() {
   const raw = createD1();
@@ -31,6 +31,8 @@ test("a sport off a day of the next two weeks; on again only when it is off", ()
   assert.equal(actionSummary(on), "Zase navrhovat kolo");
   assert.equal(checkSportOn({ sport: "run" }, offRide, "r").length, 0, "already on");
   assert.equal(checkSportOn({ sport: "ride" }, {}, "r").length, 0, "never chose: all on");
+  assert.deepEqual(offSports({ sports: ["ride", "run"] }), ["swim", "gym"]);
+  assert.deepEqual(offSports({}), []);
 });
 
 test("only from the athlete's own message, in an app that shows them", () => {

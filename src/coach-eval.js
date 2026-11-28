@@ -8,6 +8,7 @@ import { askCoach, callOpenAI, coachContext, assistantTask, coachInstructionsFor
 import { composeWorkout, dailyOwnWorkout, shortRecoveries, libraryKind } from './ai-workout-compose.js';
 import { workoutLoadCheck, hardCapFor } from './ai-workout-pick.js';
 import { usageCost } from './ai-usage.js';
+import { offSports } from './coach-week-sports.js';
 import { validateCoachActions, hardDayConflict, eventSport, coachPlanTemplates, actionInstructions, actionsNote } from './coach-actions.js';
 import { buildCyclingCoachV2 } from './cycling-coach-v2.js';
 import { FOCUS_OF, kindOfSystem } from './week-ai.js';
@@ -1119,6 +1120,7 @@ export function scenarioById(id) { return COACH_EVAL_SCENARIOS.find(s => s.id ==
 export function scenarioContext(scenario, date = COACH_EVAL_DATE, now = COACH_EVAL_NOW) {
   const a = evalAthlete(date, scenario.athlete || {}), conversation = scenario.conversation ? scenario.conversation(date) : [];
   const ctx = coachContext({ ...a, now, checkin: null, message: scenario.message });
+  if (a.focus?.sports) ctx.offSports = offSports(a.focus);
   Object.assign(ctx, { userInitiated: true, athleteState: 'active', preferenceMemory: ['Kolo nejradši venku', 'Posilovna 2× týdně', ...(a.athleteState.memories || [])], conversation, appContext: { view: 'today', date } });
   // A machine said to be broken brings the station list, as in the chat (point 11).
   if (BROKEN_WORDS.test(scenario.message)) ctx.gymStations = stationList();

@@ -19,10 +19,13 @@ export function checkWeekSportRemove(a, reason, today) {
   return [{ type: 'week_sport_remove', date: a.date, sport: a.sport, reason }];
 }
 
+// The sports turned off in Settings → Sports (the profile's sports), as the
+// coach's context names them; none when the athlete never chose.
+export const offSports = focus => Array.isArray(focus?.sports) ? PLANNER_SPORTS.filter(s => !focus.sports.includes(kindOf(s))) : [];
+
 // Only a sport that is turned off now.
 export function checkSportOn(a, context, reason) {
-  const kind = kindOf(a.sport), sports = context.focus?.sports;
-  if (!PLANNER_SPORTS.includes(a.sport) || !Array.isArray(sports) || sports.includes(kind)) return [];
+  if (!PLANNER_SPORTS.includes(a.sport) || !(context.offSports || []).includes(a.sport)) return [];
   return [{ type: 'sport_on', sport: a.sport, reason }];
 }
 
