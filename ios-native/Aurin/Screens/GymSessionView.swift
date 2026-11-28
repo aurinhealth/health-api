@@ -1040,6 +1040,7 @@ struct TechniqueSheet: View {
         .task {
             if history == nil { fetched = await model.gymHistory() }
         }
+        .task { await MuscleModelStore.shared.load(api: model.demo ? nil : model.api) }
         .task {
             await ExerciseNotes.shared.load(api: model.api, demo: model.demo)
             guard !model.demo else { error = "V ukázce se technika nenačítá."; return }
@@ -1145,12 +1146,27 @@ struct TechniqueSheet: View {
         if !primary.isEmpty || !secondary.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "Svaly")
-                BodyMap(load: Self.load(primary: primary, secondary: secondary), height: 220)
+                if let figure = MuscleModelStore.shared.figure {
+                    // Our 3D figure from the front and from behind (Petr 2026-11-28); the flat map until it loads.
+                    MuscleFigureFixedPair(figure: figure, colors: Self.figureColors(primary: primary, secondary: secondary))
+                        .frame(height: 260)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(BodyMap.accessibilityText(load: Self.load(primary: primary, secondary: secondary)))
+                } else {
+                    BodyMap(load: Self.load(primary: primary, secondary: secondary), height: 220)
+                }
                 muscleChips("Hlavní svaly", primary, primary: true)
                 muscleChips("Pomocné svaly", secondary, primary: false)
             }
             .padding(.top, 6)
         }
+    }
+
+    /// The 3D figure's colours: main muscles rust, helping ones amber, as on the flat map.
+    static func figureColors(primary: [String], secondary: [String]) -> [String: Color] {
+        var out = MuscleFigureFixedPair.colors(Dictionary(secondary.map { ($0, Palette.amberBar) }, uniquingKeysWith: { a, _ in a }))
+        out.merge(MuscleFigureFixedPair.colors(Dictionary(primary.map { ($0, Palette.rust) }, uniquingKeysWith: { a, _ in a }))) { _, main in main }
+        return out
     }
 
     static func load(primary: [String], secondary: [String]) -> [String: Double] {
