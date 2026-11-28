@@ -522,18 +522,20 @@ function selectReference(rows, targetReps) {
 // its load once down to 3 reps under the range (2 under a range from below 8).
 function stepDown(value, step, min = 0) { return Math.max(min, Math.floor(value / step + 1e-9) * step); }
 const PRE_FATIGUE_SETS = 4, SIMILAR_FATIGUE = 2;
-export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, today = null, prior = null) {
+export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, today = null, prior = null, phaseRpe = null) {
   const sessions = new Map();
   for (const r of rows || []) {
     const kg = n(r.actual_kg), reps = n(r.actual_reps), date = dateKey(r.workout_date);
     if (kg == null || reps == null || !date) continue;
     // A set the plan sent to failure is stored as RPE 10; that is the plan,
     // not a sign the load was too heavy, so its RPE doesn't decide the step.
-    (sessions.get(date) || sessions.set(date, []).get(date)).push({ kg, reps, planned: n(r.planned_kg), set: n(r.set_no), rpe: strengthSetOptions(r).toFailure ? null : normalizeRpe(r.rpe) });
+    (sessions.get(date) || sessions.set(date, []).get(date)).push({ kg, reps, planned: n(r.planned_kg), set: n(r.set_no), failure: strengthSetOptions(r).toFailure, rpe: strengthSetOptions(r).toFailure ? null : normalizeRpe(r.rpe) });
   }
   const dates = [...sessions.keys()].sort((a, b) => b.localeCompare(a));
   if (!dates.length) return null;
-  const range = parseRepRange(targetReps), meta = EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)], rule = loadRule(meta), step = stackStep(meta, rule, sessions, dates);
+  // A single number ("8") is a range of one: hitting it progresses too.
+  const one = Number(String(targetReps ?? "").match(/^\s*(\d+)\s*$/)?.[1]) || null;
+  const range = parseRepRange(targetReps) || (one ? { min: one, max: one } : null), meta = EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)], rule = loadRule(meta), step = stackStep(meta, rule, sessions, dates);
   // The working load is the heaviest one that reached the bottom of the range,
   // its sets in the order they were done.
   const topSets = list => {
@@ -550,11 +552,24 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   const similar = dates.slice(1).filter(d => Math.abs(fatigueOf(d) - fatigue) <= SIMILAR_FATIGUE);
   const tooHeavy = range ? short(atTop, 1) || (!accessory && atTop[0].rpe != null && atTop[0].rpe >= 9.5) : maxRpe != null && maxRpe >= 9.5;
   const fatigueHold = tooHeavy && Boolean(range) && accessory && fatigue >= PRE_FATIGUE_SETS && !similar.length && !short(atTop, range.min >= 8 ? 3 : 2);
+  // RPE brake: the plan asks for M on every work set but the last (H, or F
+  // on a set to failure); two or more sets at H or harder were harder than
+  // planned, so the load holds (Boostcamp's auto-progression holds when the
+  // logged RPE is above the prescribed one). Both sides of a one-side set
+  // count as one set. A plan phase at RPE 8.5 or more asks for H on every
+  // set: there only a set to failure is harder than planned.
+  const hardAt = Number(phaseRpe) >= 8.5 ? 9.5 : 9;
+  const hardSets = new Set(atTop.map((s, i) => s.failure || (s.rpe != null && s.rpe >= hardAt) ? s.set ?? "i" + i : null).filter(x => x != null)).size;
+  const harderThanPlanned = hardSets >= 2;
+  // A weight heavier than planned, tried on fewer than half of the work sets,
+  // is held, not stepped up from (4 × 20 kg and 2 × 22.5 kg for a planned 20:
+  // next time 22.5, not 25). A planned top set with back-off sets still steps.
+  const tried = atTop.some(s => s.planned > 0 && s.kg > s.planned) && atTop.length * 2 < sessions.get(dates[0]).length;
   let decision = "hold", kg = topKg;
   if (tooHeavy && !fatigueHold) {
     decision = "decrease";
     kg = Math.min(topKg - step, stepDown(topKg * 0.925, step, rule.min));
-  } else if (!tooHeavy && ((range && minReps >= range.max && (maxRpe == null || maxRpe <= 9)) || (range && minReps >= range.min && maxRpe != null && maxRpe <= 7))) {
+  } else if (!tooHeavy && !harderThanPlanned && !tried && ((range && minReps >= range.max && (maxRpe == null || maxRpe <= 9)) || (range && minReps >= range.min && maxRpe != null && maxRpe <= 7))) {
     decision = "increase";
     const easy = maxRpe != null && maxRpe <= 6.5 && (!range || minReps >= range.max);
     kg = topKg + Math.max(step, stepDown(topKg * (easy ? 0.05 : 0.025), step));
@@ -605,8 +620,8 @@ export function priorMuscleSets(history, exercise) {
   return out;
 }
 
-function estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today = null, prior = null) {
-  const result = progressionDecision(own, exercise, targetReps, loadFactor, today, prior);
+function estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today = null, prior = null, phaseRpe = null) {
+  const result = progressionDecision(own, exercise, targetReps, loadFactor, today, prior, phaseRpe);
   if (!result) return null;
   const confidence = clamp(0.72 + Math.min(result.sessions, 5) * 0.055, 0.72, 1);
   return {
@@ -643,13 +658,13 @@ function oneArmOf(from, to) {
     && (b.variantOf === from || (b.variants || []).includes(from) || (a.variants || []).includes(to)));
 }
 
-export function estimateStartingLoad({ exercise, history = [], targetReps = "8–15", fallbackKg = null, loadFactor = 1, today = null }) {
+export function estimateStartingLoad({ exercise, history = [], targetReps = "8–15", fallbackKg = null, loadFactor = 1, today = null, phaseRpe = null }) {
   exercise = normalizeExerciseName(exercise);
   const def = EXERCISE_INTELLIGENCE[exercise];
   if (!def) return { kg: fallbackKg, source: fallbackKg == null ? "unknown" : "fallback", confidence: fallbackKg == null ? 0 : 0.2 };
   const family = historyFamily(exercise);
   const own = family.flatMap(name => completedRowsForExercise(history, name));
-  const ownEstimate = own.length ? estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today, priorMuscleSets(history, exercise)) : null;
+  const ownEstimate = own.length ? estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today, priorMuscleSets(history, exercise), phaseRpe) : null;
   if (ownEstimate) return ownEstimate;
   const candidates = [];
   for (const name of Object.keys(EXERCISE_INTELLIGENCE)) {
