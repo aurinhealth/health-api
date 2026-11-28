@@ -7,9 +7,9 @@ final class SwipeTapGateTests: XCTestCase {
     func testTapsActOnlyOutsideASwipe() {
         let gate = SwipeTapGate()
         XCTAssertTrue(gate.lets)
-        gate.blockedUntil = Date().addingTimeInterval(0.5)
+        gate.swiping = true
         XCTAssertFalse(gate.lets)
-        gate.blockedUntil = Date().addingTimeInterval(-0.01)
+        gate.swiping = false
         XCTAssertTrue(gate.lets)
     }
 }

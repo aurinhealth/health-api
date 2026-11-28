@@ -717,11 +717,13 @@ struct MinimizedGymBar: View {
 /// the row moves with the finger, so the finger lifts over the same button and
 /// a plain Button would fire (an exercise opened instead of Odebrat, Petr 2026-11-28).
 @MainActor final class SwipeTapGate {
-    /// Taps before this are part of a swipe (renewed with each move of one).
-    var blockedUntil = Date.distantPast
+    /// A swipe is under way, or ended a moment ago (its lift).
+    var swiping = false
+    /// Counts swipes, so the clearing after one leaves a newer one alone.
+    var count = 0
 
     /// A tap that should act: not the end of a swipe.
-    var lets: Bool { Date() >= blockedUntil }
+    var lets: Bool { !swiping }
 }
 
 extension EnvironmentValues {
@@ -730,7 +732,8 @@ extension EnvironmentValues {
 
 /// A set row swiped left: Smazat shows behind it, a long swipe deletes at once.
 /// An exercise (`exercise`): Odebrat with a minus, only on a tap, never by a long swipe.
-/// While open, a tap on the row closes it instead of opening what is under it.
+/// An exercise row while open: a tap on it closes it instead of opening the exercise.
+@MainActor
 struct SwipeToDelete: ViewModifier {
     let enabled: Bool
     var exercise = false
@@ -739,13 +742,15 @@ struct SwipeToDelete: ViewModifier {
     /// Where the row was when the drag began: closed or open on Smazat.
     @State private var base: CGFloat?
     @State private var gate = SwipeTapGate()
+    /// The drag is on: false again when it ends or the scroll takes it over.
+    @GestureState private var dragging = false
     private let width: CGFloat = 84
 
     func body(content: Content) -> some View {
         content
             .environment(\.swipeTapGate, gate)
             .overlay {
-                if offset < 0 {
+                if exercise, offset < 0 {
                     Color.clear.contentShape(Rectangle())
                         .onTapGesture { withMotion(.snappy) { offset = 0 } }
                         .accessibilityHidden(true)
@@ -773,23 +778,31 @@ struct SwipeToDelete: ViewModifier {
                 if base == nil {
                     guard abs(dx) > abs(drag.translation.height) else { return }
                     base = offset
+                    gate.swiping = true
+                    gate.count += 1
                 }
-                // Each move of a swipe holds taps off a moment; a swipe the scroll
-                // took over (no onEnded) frees them again by itself.
-                gate.blockedUntil = Date().addingTimeInterval(0.5)
                 offset = max(exercise ? -width * 1.4 : -.infinity, min(0, (base ?? 0) + dx))
-            }.onEnded { drag in
+            }.updating($dragging) { _, state, _ in state = true }.onEnded { drag in
                 let dx = drag.translation.width
                 guard base != nil else { return }
                 base = nil
-                // The lift that ends the swipe is not a tap on the row.
-                gate.blockedUntil = Date().addingTimeInterval(0.5)
                 withMotion(.snappy) {
                     if !exercise, offset < -width * 2.4 { offset = 0; onDelete() }
                     else { offset = offset < -width / 2 && dx < 0 ? -width : 0 }
                 }
             } : nil)
             .onChange(of: enabled) { _, on in if !on { offset = 0 } }
+            // The lift that ends a swipe is not a tap on the row: taps act again a
+            // moment after the drag is over (also when the scroll took it over, without onEnded).
+            .onChange(of: dragging) { _, on in
+                guard !on, gate.swiping else { return }
+                if base != nil { base = nil; withMotion(.snappy) { offset = offset < -width / 2 ? -width : 0 } }
+                let gate = gate, count = gate.count
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if gate.count == count { gate.swiping = false }
+                }
+            }
             // Without a swipe (VoiceOver, Switch Control): the same delete as an action.
             // An exercise names its own action where it is used.
             .accessibilityActions {
