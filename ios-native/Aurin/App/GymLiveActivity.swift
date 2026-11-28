@@ -80,15 +80,17 @@ enum GymLiveActivity {
         activity.activityState == .active || activity.activityState == .stale
     }
 
-    static func end() {
+    /// `all`: the workout's screen closed, so also one taken over from before
+    /// iOS closed the app that no sync reached yet. Not from a sync with no set
+    /// (the screen still loading after a relaunch): that one is still taken up.
+    static func end(all: Bool = false) {
         GymRestShared.set(nil)
         last = nil
         dismissed = false
         lastAttempt = .distantPast
-        // Also one taken over from before iOS closed the app, never synced since.
         if let current = activity { Task { await current.end(nil, dismissalPolicy: .immediate) } }
         activity = nil
-        endOrphans()
+        if all { endOrphans() }
     }
 
     /// Left from an app that closed mid-workout: no screen answers their buttons.

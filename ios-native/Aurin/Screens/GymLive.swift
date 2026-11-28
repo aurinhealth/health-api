@@ -79,7 +79,7 @@ struct LiveGymView: View {
         .onDisappear {
             ScreenAwake.release("gymLive"); model.immersive = false; Task { await Reminders.restEnds(at: nil) }
             GymActivityInbox.handler = nil
-            GymLiveActivity.end()
+            GymLiveActivity.end(all: true)
         }
         .onChange(of: restEnd) { _, end in Task { await Reminders.restEnds(at: end) }; syncActivity() }
         .onChange(of: day) { _, _ in syncActivity() }

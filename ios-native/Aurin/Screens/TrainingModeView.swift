@@ -371,7 +371,7 @@ struct TrainingModeView: View {
             } else {
                 Task { await Reminders.restEnds(at: nil) }
                 GymActivityInbox.handler = nil
-                GymLiveActivity.end()
+                GymLiveActivity.end(all: true)
                 if !live.running { HeartRateSensor.shared.disconnect() }
             }
         }
