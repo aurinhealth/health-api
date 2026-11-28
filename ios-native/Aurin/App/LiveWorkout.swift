@@ -214,6 +214,11 @@ final class LiveWorkout: NSObject {
         static func clear() { UserDefaults.standard.removeObject(forKey: key) }
     }
 
+    /// A workout iOS closed the app in: its checkpoint is under 4 hours old, so it goes on.
+    nonisolated static var resumable: Bool {
+        Checkpoint.load().map { Date().timeIntervalSince($0.start) < 4 * 3600 } ?? false
+    }
+
     private func keep() {
         guard let start else { return }
         let point = Checkpoint(start: start, at: Date(), paused: paused, kcal: kcal ?? 0, hrSum: hrSum, hrCount: hrCount, maxHr: maxHeartRate,

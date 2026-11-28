@@ -40,14 +40,17 @@ enum GymLiveActivity {
         if activity?.activityState == .dismissed { dismissed = true; activity = nil }
         guard !dismissed else { return }
         if quiet && Date().timeIntervalSince(lastUpdate) < 15 { return }
-        last = state
-        lastUpdate = Date()
         GymRestShared.set(state.restEnd)
         // A part counting down turns stale at its end, as a rest does.
         let content = ActivityContent(state: state, staleDate: state.restEnd ?? state.partEnd)
+        // The app closed by iOS mid-workout and opened again (by the watch, in
+        // the background): its activity is still on screen, taken up again.
+        if activity == nil { activity = Activity<GymActivityAttributes>.activities.first(where: Self.alive) }
         // Stale (the rest ran out on the lock screen) is still the same
         // activity: updated, never a second one under it.
-        if let activity, activity.activityState == .active || activity.activityState == .stale {
+        if let activity, alive(activity) {
+            last = state
+            lastUpdate = Date()
             Task { await activity.update(content) }
             return
         }
@@ -56,7 +59,18 @@ enum GymLiveActivity {
         endOrphans()
         // The clock of the recording, the same as the screen's Čas.
         let attributes = GymActivityAttributes(startedAt: LiveWorkout.shared.clockStart ?? day.startedAt ?? Date(), labels: labels)
+        // Only once it is on screen does this state count as sent: a request
+        // refused (the app in the background) is tried again with the next sync,
+        // not only when the set changes (the Dynamic Island stayed empty, Petr 2026-11-28).
         activity = try? Activity.request(attributes: attributes, content: content)
+        if activity != nil {
+            last = state
+            lastUpdate = Date()
+        }
+    }
+
+    private static func alive(_ activity: Activity<GymActivityAttributes>) -> Bool {
+        activity.activityState == .active || activity.activityState == .stale
     }
 
     static func end() {
