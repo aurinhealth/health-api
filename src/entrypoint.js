@@ -193,7 +193,7 @@ import { activityCompareRoute } from "./activity-compare.js";
 import { heatAdvice } from "./heat-advice.js";
 import { ownFitness, watchOnlyFitness, fitnessDays } from "./own-fitness.js";
 import { handleStrengthAutomation, handleAdminApi } from "./routes-admin.js";
-import { ownerPageResponse, ownerDataResponse, accessAllowed } from "./owner-overview.js";
+import { ownerPageResponse, ownerDataResponse, accessAllowed, ownerAccess } from "./owner-overview.js";
 import { handleAccountApi } from "./routes-account.js";
 import { pausedRefusal, consentRefusal, finishHealthPauses } from "./health-pause.js";
 import { firstImport } from "./first-imports.js";
@@ -613,6 +613,10 @@ const worker = {
     if (url.pathname.startsWith("/support/report/")) return handleReportView(request, rawEnv, url, { reportDb: async id => { const account = await findUser(rawEnv.DB, id, rawEnv); return account ? (await userDataEnvironment(rawEnv, account)).DB : null; } });
     // Unsubscribing from product news by the signed link in each such e-mail (product-emails.js).
     if (url.pathname.startsWith("/email/unsubscribe/")) return handleUnsubscribe(request, rawEnv, url, { userExists: async id => Boolean(await findUser(rawEnv.DB, id, rawEnv)) });
+    // The owner's overview from any browser (Petr 2026-11-28): Cloudflare Access's one-time code to
+    // the owner's e-mail and its signed token for OWNER_EMAIL are the sign-in, no session or passkey.
+    // Without Access set up (the test server, locally) the owner's session decides below.
+    if (url.pathname === "/app/owner/data" && request.method === "GET" && await ownerAccess(request, rawEnv)) return ownerDataResponse(rawEnv);
     if (!isPublic && !principal) {
       // A browser opening an address that isn't a page (a mistyped or old link) gets the site's 404 page.
       if ((request.method === 'GET' || request.method === 'HEAD') && /text\/html/.test(request.headers.get('Accept') || '')) {
