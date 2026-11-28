@@ -388,10 +388,12 @@ struct LiveFoldedCard: View {
     var onSwap: (() -> Void)? = nil
     var onTechnique: (() -> Void)? = nil
     let open: () -> Void
+    /// Under SwipeToDelete: the lift that ends a swipe opens nothing.
+    @Environment(\.swipeTapGate) private var gate
 
     var body: some View {
         HStack(spacing: 4) {
-            Button(action: open) {
+            Button { tapped(open) } label: {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
@@ -408,7 +410,7 @@ struct LiveFoldedCard: View {
             .accessibilityHint(L10n.tr("Otevře cvik"))
             if let onSwap { round("arrow.up.arrow.down", label: "Nahradit cvik", action: onSwap) }
             if let onTechnique { round("info", label: "Technika", action: onTechnique) }
-            Button(action: open) {
+            Button { tapped(open) } label: {
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
                     .frame(width: 28, height: 44).contentShape(Rectangle())
             }
@@ -419,8 +421,12 @@ struct LiveFoldedCard: View {
         .cardSurface(cornerRadius: 16)
     }
 
+    private func tapped(_ action: () -> Void) {
+        if gate?.lets ?? true { action() }
+    }
+
     private func round(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { tapped(action) } label: {
             Image(systemName: systemImage).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
                 .frame(width: 32, height: 32).background(Palette.track, in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())

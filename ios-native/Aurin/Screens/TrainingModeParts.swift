@@ -713,8 +713,24 @@ struct MinimizedGymBar: View {
     }
 }
 
+/// Tells the buttons of a row under SwipeToDelete that the touch was a swipe:
+/// the row moves with the finger, so the finger lifts over the same button and
+/// a plain Button would fire (an exercise opened instead of Odebrat, Petr 2026-11-28).
+@MainActor final class SwipeTapGate {
+    /// Taps before this are part of a swipe (renewed with each move of one).
+    var blockedUntil = Date.distantPast
+
+    /// A tap that should act: not the end of a swipe.
+    var lets: Bool { Date() >= blockedUntil }
+}
+
+extension EnvironmentValues {
+    @Entry var swipeTapGate: SwipeTapGate? = nil
+}
+
 /// A set row swiped left: Smazat shows behind it, a long swipe deletes at once.
 /// An exercise (`exercise`): Odebrat with a minus, only on a tap, never by a long swipe.
+/// While open, a tap on the row closes it instead of opening what is under it.
 struct SwipeToDelete: ViewModifier {
     let enabled: Bool
     var exercise = false
@@ -722,10 +738,19 @@ struct SwipeToDelete: ViewModifier {
     @State private var offset: CGFloat = 0
     /// Where the row was when the drag began: closed or open on Smazat.
     @State private var base: CGFloat?
+    @State private var gate = SwipeTapGate()
     private let width: CGFloat = 84
 
     func body(content: Content) -> some View {
         content
+            .environment(\.swipeTapGate, gate)
+            .overlay {
+                if offset < 0 {
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { withMotion(.snappy) { offset = 0 } }
+                        .accessibilityHidden(true)
+                }
+            }
             .offset(x: offset)
             .background(alignment: .trailing) {
                 if offset < 0 {
@@ -749,11 +774,16 @@ struct SwipeToDelete: ViewModifier {
                     guard abs(dx) > abs(drag.translation.height) else { return }
                     base = offset
                 }
+                // Each move of a swipe holds taps off a moment; a swipe the scroll
+                // took over (no onEnded) frees them again by itself.
+                gate.blockedUntil = Date().addingTimeInterval(0.5)
                 offset = max(exercise ? -width * 1.4 : -.infinity, min(0, (base ?? 0) + dx))
             }.onEnded { drag in
                 let dx = drag.translation.width
                 guard base != nil else { return }
                 base = nil
+                // The lift that ends the swipe is not a tap on the row.
+                gate.blockedUntil = Date().addingTimeInterval(0.5)
                 withMotion(.snappy) {
                     if !exercise, offset < -width * 2.4 { offset = 0; onDelete() }
                     else { offset = offset < -width / 2 && dx < 0 ? -width : 0 }
