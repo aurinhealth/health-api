@@ -607,12 +607,13 @@ test("every notification Apple signed for the app is kept once in the history, a
   const token = await appAccountToken(env);
   const central = { DB: raw };
   const events = () => raw.sqlite.prepare("SELECT * FROM store_events ORDER BY signed_at").all();
-  const trial = notification("SUBSCRIBED", transaction({ appAccountToken: token, offerType: 1, environment: "Production" }), { signedRenewalInfo: jws({ originalTransactionId: "2000000000", autoRenewStatus: 1, signedDate: now }) });
+  const trial = notification("SUBSCRIBED", transaction({ appAccountToken: token, offerType: 1, environment: "Production", price: 249000, currency: "CZK", storefront: "CZE", transactionReason: "PURCHASE" }), { signedRenewalInfo: jws({ originalTransactionId: "2000000000", autoRenewStatus: 1, signedDate: now }) });
   trial.subtype = "INITIAL_BUY";
   await notify(trial, central);
   await notify(trial, central);
   assert.equal(events().length, 1, "Apple's resend is the same notificationUUID");
   assert.deepEqual([events()[0].user_id, events()[0].type, events()[0].subtype, events()[0].free_trial, events()[0].auto_renew, events()[0].environment], [1, "SUBSCRIBED", "INITIAL_BUY", 1, 1, "Production"]);
+  assert.deepEqual([events()[0].price, events()[0].currency, events()[0].storefront, events()[0].reason], [249000, "CZK", "CZE", "PURCHASE"]);
 
   // The trial is cancelled: found through the subscription (no token in a later record).
   const off = notification("DID_CHANGE_RENEWAL_STATUS", transaction({ signedDate: now + 2000 }), { signedRenewalInfo: jws({ originalTransactionId: "2000000000", autoRenewStatus: 0, signedDate: now + 2000 }) });

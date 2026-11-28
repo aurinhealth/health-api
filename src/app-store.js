@@ -391,12 +391,17 @@ export async function saveAppInstall(env, body, options = {}) {
 // to leave it, so a purchase no account has sent yet keeps its history too:
 // user_id is then 0 and original_transaction_id links it once an account
 // holds the subscription (store_originals). Only what the owner's overview
-// needs (what happened, when, to which plan), never a price or the account's
+// needs (what happened, when, to which plan, and since 2026-11-28 the price,
+// currency, App Store country and purchase vs renewal for the revenue estimate
+// net of VAT; the page shows the country only summed up), never the account's
 // token. Kept STORE_EVENT_DAYS, deleted with the account (PERSONAL_TABLES).
 const STORE_EVENT_DAYS = 730;
-const STORE_EVENTS = 'CREATE TABLE IF NOT EXISTS store_events (notification_uuid TEXT PRIMARY KEY, user_id INTEGER NOT NULL DEFAULT 0, original_transaction_id TEXT, type TEXT NOT NULL, subtype TEXT, product_id TEXT, environment TEXT, ownership TEXT, free_trial INTEGER, offer_type INTEGER, auto_renew INTEGER, expiration_intent INTEGER, expires_at INTEGER, revoked_at INTEGER, signed_at INTEGER NOT NULL)';
+const STORE_EVENTS = 'CREATE TABLE IF NOT EXISTS store_events (notification_uuid TEXT PRIMARY KEY, user_id INTEGER NOT NULL DEFAULT 0, original_transaction_id TEXT, type TEXT NOT NULL, subtype TEXT, product_id TEXT, environment TEXT, ownership TEXT, free_trial INTEGER, offer_type INTEGER, auto_renew INTEGER, expiration_intent INTEGER, expires_at INTEGER, revoked_at INTEGER, signed_at INTEGER NOT NULL, price INTEGER, currency TEXT, storefront TEXT, reason TEXT)';
+const PRICE_COLUMNS = ['price INTEGER', 'currency TEXT', 'storefront TEXT', 'reason TEXT'];
 
-async function ensureStoreEvents(db) {
+export async function ensureStoreEvents(db) {
+  await db.prepare(STORE_EVENTS).run();
+  for (const column of PRICE_COLUMNS) await db.prepare('ALTER TABLE store_events ADD COLUMN ' + column).run().catch(() => { /* already there */ });
   await db.batch([
     db.prepare(STORE_EVENTS),
     db.prepare('CREATE INDEX IF NOT EXISTS store_events_user ON store_events(user_id, signed_at)'),
@@ -409,14 +414,15 @@ export async function recordStoreEvent(db, note, tx, renewal, userId = 0) {
   if (!uuid) return false;
   const data = note.data || {};
   const num = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
-  const statement = () => db.prepare('INSERT INTO store_events(notification_uuid,user_id,original_transaction_id,type,subtype,product_id,environment,ownership,free_trial,offer_type,auto_renew,expiration_intent,expires_at,revoked_at,signed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(notification_uuid) DO NOTHING')
+  const statement = () => db.prepare('INSERT INTO store_events(notification_uuid,user_id,original_transaction_id,type,subtype,product_id,environment,ownership,free_trial,offer_type,auto_renew,expiration_intent,expires_at,revoked_at,signed_at,price,currency,storefront,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(notification_uuid) DO NOTHING')
     .bind(uuid, Number(userId) || 0, tx?.originalTransactionId != null ? String(tx.originalTransactionId) : null, String(note.notificationType || ''), note.subtype ? String(note.subtype) : null,
       tx?.productId ? String(tx.productId) : null, String(data.environment || tx?.environment || '') || null, tx?.inAppOwnershipType ? String(tx.inAppOwnershipType) : null,
       tx ? (Number(tx.offerType) === 1 || tx.offerDiscountType === 'FREE_TRIAL' ? 1 : 0) : null, num(tx?.offerType),
       renewal?.autoRenewStatus != null ? (Number(renewal.autoRenewStatus) === 1 ? 1 : 0) : null, num(renewal?.expirationIntent),
-      num(tx?.expiresDate), num(tx?.revocationDate), num(note.signedDate) || Date.now());
+      num(tx?.expiresDate), num(tx?.revocationDate), num(note.signedDate) || Date.now(),
+      num(tx?.price), tx?.currency ? String(tx.currency).slice(0, 3) : null, tx?.storefront ? String(tx.storefront).slice(0, 3) : null, tx?.transactionReason ? String(tx.transactionReason) : null);
   try { await statement().run(); } catch (error) {
-    if (!/no such table/i.test(String(error?.message || error))) throw error;
+    if (!/no such table|has no column/i.test(String(error?.message || error))) throw error;
     await ensureStoreEvents(db);
     await statement().run();
   }
