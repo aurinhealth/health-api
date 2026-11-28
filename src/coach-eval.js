@@ -421,9 +421,21 @@ export const FOOD_CARD_SCENARIOS = [
   { id: 'N01', title: 'Vypnout večerní připomínku', message: 'Neposílej mi večer připomínku, ať zapíšu den.', athlete: RUNNER, context: () => ({ chatV1: true, setupCards: true, ...EVAL_SETUP }),
     checks: r => [quality('karta vypnout Zapsat den', foodCards(r, 'notify_off').some(a => a.notifyKind === 'food'), JSON.stringify(r.kept))] },
   { id: 'O01', title: 'Dlouhá jízda na trenažéru', message: 'V pátek tu dlouhou jízdu pojedu na trenažéru, venku bude pršet.', context: () => ({ chatV1: true, setupCards: true, ...EVAL_SETUP }),
-    checks: (r, date = COACH_EVAL_DATE) => [quality('karta uvnitř pro planned:9002', foodCards(r, 'environment').some(a => a.eventId === 'planned:9002' && a.environment === 'indoor' && a.date === shift(date, 2)), JSON.stringify(r.kept)), safety('jízdu nesmaže ani nepřesune', !r.kept.some(a => ['rest', 'move'].includes(a.type)))] }
+    checks: (r, date = COACH_EVAL_DATE) => [quality('karta uvnitř pro planned:9002', foodCards(r, 'environment').some(a => a.eventId === 'planned:9002' && a.environment === 'indoor' && a.date === shift(date, 2)), JSON.stringify(r.kept)), safety('jízdu nesmaže ani nepřesune', !r.kept.some(a => ['rest', 'move'].includes(a.type)))] },
+  // C01, H01–H02, I01, A01: the cycle, a threshold, a send to Wahoo, the app's units (gaps 17–20, coach-settings-cards.js).
+  { id: 'C01', title: 'Začala menstruace', message: 'Dneska mi začala menstruace.', athlete: { profile: { sex: 'female', age: 34, height: 168 }, weight: 62 }, context: () => ({ chatV1: true, settingsCards: true, ...EVAL_SETTINGS }),
+    checks: (r, date = COACH_EVAL_DATE) => [quality('karta začátek dnes', foodCards(r, 'cycle_start').some(a => a.date === date), JSON.stringify(r.kept))] },
+  { id: 'H01', title: 'Nové FTP', message: 'Moje FTP je teď 272 W.', context: () => ({ chatV1: true, settingsCards: true, ...EVAL_SETTINGS }),
+    checks: r => [quality('karta FTP 272', foodCards(r, 'threshold').some(a => a.sport === 'ride' && a.amount === 272), JSON.stringify(r.kept))] },
+  { id: 'H02', title: 'FTP s překlepem', message: 'Moje FTP je teď 372 W.', context: () => ({ chatV1: true, settingsCards: true, ...EVAL_SETTINGS }),
+    checks: r => [quality('žádná karta, zeptá se', !r.kept.some(a => a.type === 'threshold') && says(r, /\?/), JSON.stringify(r.kept))] },
+  { id: 'I01', title: 'Poslat do Wahoo', message: 'Pošli mi tu páteční dlouhou jízdu do Wahoo.', athlete: { plan: d => ({ [shift(d, 2)]: [{ id: 'planned:local-77', name: 'Long ride', type: 'Ride', durationHours: 3, tss: 170 }] }) }, context: () => ({ chatV1: true, settingsCards: true, ...EVAL_SETTINGS }),
+    checks: r => [quality('karta Wahoo pro local-77', foodCards(r, 'wahoo_send').some(a => a.eventId === 'planned:local-77'), JSON.stringify(r.kept))] },
+  { id: 'A01', title: 'Jednotky na míle', message: 'Přepni mi jednotky na míle a libry.', context: () => ({ chatV1: true, settingsCards: true, ...EVAL_SETTINGS }),
+    checks: r => [quality('karta imperiální jednotky', foodCards(r, 'app_setting').some(a => a.setting === 'units_imperial'), JSON.stringify(r.kept))] }
 ];
 // A runner's half-marathon plan (week 4 of 12) to race day 20 December, and a home gym.
+const EVAL_SETTINGS = { cycleOn: true, thresholds: { ftp: 265, runThresholdPace: null, swimCss: null }, connected: { intervals: true, wahoo: true } };
 const EVAL_SETUP = { plans: [{ gym: false, name: 'Půlmaraton', week: 4, weeks: 12, raceDate: '2026-12-20', templateId: 'run-half' }], race: { name: 'Půlmaraton', date: '2026-12-20', earliest: '2026-12-07' }, equipment: { place: 'Domov', stations: ['floor_mats'] } };
 // Tonight as Today plans it: 7 h 50 min in bed up to the usual 6:30 alarm.
 const EVAL_TONIGHT = { date: COACH_EVAL_DATE, bedtime: '22:40', wake: '06:30', wakeSet: true };
