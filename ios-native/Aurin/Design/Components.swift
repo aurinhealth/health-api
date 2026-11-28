@@ -516,10 +516,12 @@ private struct PinnedBarBackground: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            Palette.background.opacity(0.7)
+            // Nearly the paper itself: at 0.7 a card's text still read under the
+            // title and the back button (Build workout, Gemini 3, 622.2 check).
+            Palette.background.opacity(0.92)
         }
         .padding(.bottom, -18)
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .black.opacity(0), location: 1)],
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8), .init(color: .black.opacity(0), location: 1)],
                              startPoint: .top, endPoint: .bottom))
         .ignoresSafeArea(edges: .top)
     }

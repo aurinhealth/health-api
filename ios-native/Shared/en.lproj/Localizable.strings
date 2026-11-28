@@ -382,6 +382,8 @@
 "Odesílám…" = "Sending…";
 "Odhlásit" = "Sign out";
 "Odhlásit se" = "Sign out";
+"Odhlásit se?" = "Sign out?";
+"Data zůstanou v účtu. Přihlásíš se znovu stejně jako dosud." = "Your data stays in your account. Sign in again the same way as before.";
 "Odkaz na připojení je neplatný." = "The connection link is invalid.";
 "Odkaz vypršel. Zkus to znovu." = "The link has expired. Try again.";
 "Odkud" = "From";
