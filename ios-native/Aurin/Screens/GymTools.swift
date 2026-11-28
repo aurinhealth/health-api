@@ -31,7 +31,7 @@ struct TrainingTools: View {
             LazyVGrid(columns: columns, spacing: 10) {
                 tile(.weekPlan, "calendar.badge.plus", "Plán týdne", Palette.green)
                 TrainingPlanTile()
-                tile(.equipment, "dumbbell", "Vybavení", Palette.Sport.gym)
+                tile(.equipment, "dumbbell", "Vybavení", Palette.indigo)
                 tile(.insights, "trophy.fill", "Rekordy", Palette.gold)
             }
             Button(action: addWorkout) {
