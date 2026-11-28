@@ -35,10 +35,22 @@ export async function setupContext(env, today, message = '') {
   const place = (setup?.places || []).find(p => p.id === setup.activePlace);
   return {
     plans,
-    race: DAY.test(String(profile.eventDate || '')) ? { name: String(profile.eventName || ''), date: profile.eventDate } : null,
+    race: DAY.test(String(profile.eventDate || '')) ? { name: String(profile.eventName || ''), date: profile.eventDate, ...earliestRace(plans, today) } : null,
     equipment: place ? { place: place.name, stations: place.stations } : null,
     ...(place && /čink|jednoruč|lavic|tyč|kettlebel|bradl|hrazd|stroj|vybaven|trenažér|rack|kladk|gum|dumbbell|bench|barbell|equipment|machine|cable|band/iu.test(message) ? { equipmentStations: stationList() } : {})
   };
+}
+
+// The first race date the race plan still fits (planStart), so the coach can
+// say it when the athlete names an earlier one.
+function earliestRace(plans, today) {
+  const plan = plans.find(p => !p.gym && p.raceDate), template = plan && getTemplate(plan.templateId);
+  if (!template) return {};
+  for (let i = 1; i <= 400; i++) {
+    const date = new Date(Date.parse(today + 'T12:00:00Z') + i * 864e5).toISOString().slice(0, 10);
+    try { planStart(template, { today, raceDate: date }); return { earliest: date }; } catch { /* too close */ }
+  }
+  return {};
 }
 
 // ---- Ukončit plán ----

@@ -54,7 +54,9 @@ test("a workout's place: only a ride, run or swim ahead, and only a change", () 
 test("Ukončit plán ends it, Vrátit turns the same plan back on", async () => {
   const env = setup();
   await startPlan(env.DB, { templateId: "run-half", startDate: "2026-09-28", raceDate: "2026-12-20" });
-  assert.equal((await setupContext(env, DAY)).plans[0].week, 4);
+  const seen = await setupContext(env, DAY);
+  assert.equal(seen.plans[0].week, 4);
+  assert.equal(seen.race.earliest, "2026-12-07", "the first race date the plan still fits");
   const done = await applyPlanStop(env, { sport: "" }, meta);
   assert.equal(await activePlan(env.DB, DAY), null);
   assert.equal((await undoActivityChange(env, done.undo)).kind, "plan_stop");
