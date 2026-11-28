@@ -377,8 +377,10 @@ final class LiveWorkout: NSObject {
             // The watch asks "Still working out?" itself.
             Task { await IdleWorkout.plan(after: nil) }
         }
-        if sensor.liveBpm == nil, let bpm = live.heartRate, bpm > 0 {
-            note(bpm)
+        // A beat the watch measured before (taken off, it sends its last one
+        // on): only a new one counts, at the time it was measured.
+        if sensor.liveBpm == nil, let bpm = live.heartRate, bpm > 0, !Self.isStale(live.heartAt), Self.isNew(live.heartAt, after: trail.last?.date) {
+            note(bpm, at: live.heartAt ?? Date())
             heartSource = "Apple Watch"
         }
         if live.calories > 0 { kcal = live.calories; liveKcal = true }
@@ -648,16 +650,29 @@ final class LiveWorkout: NSObject {
         if sensor.liveBpm == nil {
             let latest = await latestHeartRate(since: Date().addingTimeInterval(-120))
             // Also with the live session when it brings no beat (AirPods without
-            // a heart sensor): the newest beat Apple Health has, e.g. synced from the watch.
+            // a heart sensor): the newest beat Apple Health has, e.g. synced from the watch,
+            // at the time it was measured, and only once.
             let quiet = trail.last.map { Date().timeIntervalSince($0.date) > 30 } ?? true
-            if let latest, builder == nil || quiet { note(latest.bpm) }
+            if let latest, builder == nil || quiet, !Self.isStale(latest.date), Self.isNew(latest.date, after: trail.last?.date) { note(latest.bpm, at: latest.date) }
             // The live session's beats come from a device iOS reads (AirPods, the watch).
             // AirPods leave no name on the beats: the headphones playing now say it.
             if heartRate != nil { heartSource = latest?.source ?? (builder != nil ? Self.heartHeadphones() : nil) }
         }
         // Nothing has measured the heart for a minute (AirPods or the watch taken
         // off, the strap out of range): no number rather than the last one forever.
-        if heartRate != nil, let last = trail.last?.date, Date().timeIntervalSince(last) > 60 { heartRate = nil }
+        if heartRate != nil, Self.isStale(trail.last?.date) { heartRate = nil; heartSource = nil }
+    }
+
+    /// A beat newer than the last one noted (no time: an older watch app, taken as new).
+    nonisolated static func isNew(_ at: Date?, after last: Date?) -> Bool {
+        guard let at, let last else { return true }
+        return at > last
+    }
+
+    /// Nothing measured for a minute: no heart rate, and no source, rather than the last one.
+    nonisolated static func isStale(_ last: Date?, now: Date = Date()) -> Bool {
+        guard let last else { return false }
+        return now.timeIntervalSince(last) > 60
     }
 
     private func sensorBeat(_ bpm: Double) {
@@ -707,8 +722,8 @@ final class LiveWorkout: NSObject {
 
     /// The newest beat in Apple Health and what measured it (the device's name,
     /// else the app that wrote it).
-    private func latestHeartRate(since: Date) async -> (bpm: Double, source: String?)? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<(bpm: Double, source: String?)?, Never>) in
+    private func latestHeartRate(since: Date) async -> (bpm: Double, source: String?, date: Date)? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<(bpm: Double, source: String?, date: Date)?, Never>) in
             let predicate = HKQuery.predicateForSamples(withStart: since, end: nil)
             let query = HKSampleQuery(sampleType: HKQuantityType(.heartRate), predicate: predicate, limit: 1,
                                       sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]) { _, samples, _ in
@@ -717,7 +732,7 @@ final class LiveWorkout: NSObject {
                 // The live session writes the beats as this app: then only the device says what measured.
                 let app = sample.sourceRevision.source.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : sample.sourceRevision.source.name
                 let name = [sample.device?.name, app].compactMap { $0 }.first { !$0.isEmpty }
-                continuation.resume(returning: (bpm, name))
+                continuation.resume(returning: (bpm, name, sample.endDate))
             }
             store.execute(query)
         }
