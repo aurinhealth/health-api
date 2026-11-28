@@ -55,7 +55,8 @@ final class APIClient: @unchecked Sendable {
     /// 6: the coach's Zapsat trénink card (activity_log); the app writes it to Apple Health and takes it back on Vrátit.
     /// 7: the coach's Ranní odpověď and Pocit z tréninku cards (feeling, effort).
     /// 8: the coach's Odebrat z týdenního plánu and Zase navrhovat cards (week_sport_remove, sport_on).
-    static let apiLevel = 8
+    /// 9: the coach's Zapsat váhu and Zapsat do deníku cards (weight, journal).
+    static let apiLevel = 9
 
     /// An AI feature answered 402: AppModel shows the Aurin Pro offer.
     var onSubscriptionRequired: (@Sendable () -> Void)?
