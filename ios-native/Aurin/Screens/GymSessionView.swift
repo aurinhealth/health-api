@@ -821,6 +821,8 @@ struct ExerciseCard: View {
     var onRemoveSet: ((GymSet) -> Void)? = nil
     /// Cards start folded (Petr 2026-11-16); the sets unfold under the name.
     @State var open = false
+    /// Under SwipeToDelete (the builder): the lift that ends a swipe opens nothing.
+    @Environment(\.swipeTapGate) private var gate
     @State private var kg = ""
     @State private var reps = ""
 
@@ -845,7 +847,7 @@ struct ExerciseCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                Button { withMotion(.snappy) { open.toggle() } } label: {
+                Button { tapped { withMotion(.snappy) { open.toggle() } } } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(exercise.name).font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                         Text(verbatim: started ? L10n.plural("%lld/%lld sérií", exercise.doneCount, exercise.workCount) : Self.summary(exercise))
@@ -858,7 +860,7 @@ struct ExerciseCard: View {
                 .accessibilityHint(L10n.tr(open ? "Sbalí cvik" : "Otevře cvik"))
                 round("arrow.up.arrow.down", label: "Nahradit cvik", action: onAlternatives)
                 round("info", label: "Technika", action: onTechnique)
-                Button { withMotion(.snappy) { open.toggle() } } label: {
+                Button { tapped { withMotion(.snappy) { open.toggle() } } } label: {
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
                         .frame(width: 28, height: 44).contentShape(Rectangle())
                 }
@@ -902,8 +904,12 @@ struct ExerciseCard: View {
         .cardSurface(cornerRadius: 16)
     }
 
+    private func tapped(_ action: () -> Void) {
+        if gate?.lets ?? true { action() }
+    }
+
     private func round(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { tapped(action) } label: {
             Image(systemName: systemImage).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
                 .frame(width: 32, height: 32).background(Palette.track, in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())

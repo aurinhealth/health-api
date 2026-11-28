@@ -791,7 +791,7 @@ struct SwipeToDelete: ViewModifier {
                     else { offset = offset < -width / 2 && dx < 0 ? -width : 0 }
                 }
             } : nil)
-            .onChange(of: enabled) { _, on in if !on { offset = 0 } }
+            .onChange(of: enabled) { _, on in if !on { offset = 0; gate.swiping = false } }
             // The lift that ends a swipe is not a tap on the row: taps act again a
             // moment after the drag is over (also when the scroll took it over, without onEnded).
             .onChange(of: dragging) { _, on in
