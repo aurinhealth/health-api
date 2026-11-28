@@ -461,7 +461,8 @@ struct TrainingModeView: View {
         }
         .sheet(isPresented: $editing) {
             if let day {
-                EditExercisesSheet(day: day, catalog: catalog, current: index) { edited, original in
+                EditExercisesSheet(day: day, catalog: catalog, current: index,
+                                   kgFor: { GymCoach.suggest($0, history: history, before: date, catalog: catalog.first { c in c.name == $0 }).work.first?.kg }) { edited, original in
                     // Sets ticked on the watch while the sheet was open stay ticked.
                     let merged = self.day.map { edited.carryingProgress(from: $0, since: original) } ?? edited
                     Task { await saveEdited(merged) }

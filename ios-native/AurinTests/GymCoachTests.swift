@@ -177,6 +177,36 @@ final class GymCoachTests: XCTestCase {
         XCTAssertEqual(free.kg, 55)
     }
 
+    // Petr 2026-11-28: the bottom of the range and sets rated hard no longer add 2.5 kg.
+    func testBottomOfTheRangeOrHardSetsHoldTheWeight() {
+        let set = { (reps: Double, rpe: Double?) in GymHistory.Lift(kg: 60, reps: reps, target: 5, rpe: rpe, top: 8) }
+        let bottom = GymCoach.suggest("Barbell bench press", history: history([set(6, 7.5), set(6, 7.5), set(5, 9)]), before: "2026-10-08", catalog: nil)
+        XCTAssertEqual(bottom.work.first?.kg, 60)
+        let hard = GymCoach.suggest("Barbell bench press", history: history([set(8, 9), set(8, 9), set(8, 9)]), before: "2026-10-08", catalog: nil)
+        XCTAssertEqual(hard.work.first?.kg, 60)
+        let planned = GymCoach.suggest("Barbell bench press", history: history([set(8, 7.5), set(8, 7.5), set(8, 9)]), before: "2026-10-08", catalog: nil)
+        XCTAssertEqual(planned.work.first?.kg, 62.5)
+    }
+
+    // The server's next weight wins when it was made from the last session.
+    func testTheServersNextWeightWins() {
+        var h = history([lift(40, 15, 10), lift(40, 15, 10)], name: "Leg extension Prime")
+        h.exercises[0].next = GymHistory.Next(kg: 40, decision: "hold")
+        XCTAssertEqual(GymCoach.suggest("Leg extension Prime", history: h, before: "2026-10-08", catalog: nil).work.first?.kg, 40)
+        h.exercises[0].next = GymHistory.Next(kg: 37.5, decision: "decrease")
+        let down = GymCoach.suggest("Leg extension Prime", history: h, before: "2026-10-08", catalog: nil)
+        XCTAssertEqual(down.work.first?.kg, 37.5)
+        XCTAssertTrue(down.line.contains("37"))
+    }
+
+    // An exercise added in Edit exercises gets its weight (Petr 2026-11-28: Leg extension came empty).
+    func testAnExerciseAddedInEditGetsAWeight() {
+        var day = GymDay(date: "2026-10-08", values: [], cancelled: nil)
+        day.ensureHeader(date: "2026-10-08")
+        day.insertExercise("Leg extension Prime", sets: 3, reps: "10–15", kg: "40", catalog: [])
+        XCTAssertEqual(day.exercises.first?.sets.first?.plannedKg, "40")
+    }
+
     /// At the same weight the best set's reps, not the sum over different numbers of sets.
     func testChangeAtTheSameWeightIgnoresTheNumberOfSets() {
         let three = GymHistory.Session(date: "2026-11-22", sets: [lift(40, 12), lift(40, 12), lift(40, 12)])

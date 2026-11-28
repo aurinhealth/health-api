@@ -1553,6 +1553,7 @@
 "Naposledy před %@ dny. Dnes zůstaň na %@ %@." = "Last time was %@ days ago. Stay at %@ %@ today.";
 "Naposledy před %@ dny. Dnes stejně jako minule." = "Last time was %@ days ago. Same as last time today.";
 "Minule %@ × %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování." = "Last time %@ × %@. Today stay at %@ %@ and get all the reps.";
+"Minule %@ × %@. Dnes uber na %@ %@." = "Last time %@ × %@. Today go down to %@ %@.";
 "Minule %@ opakování a šlo to. Dnes zkus o jedno víc." = "Last time %@ reps and it went well. Today try one more.";
 "Minule %@ opakování. Dnes je zkus dotáhnout." = "Last time %@ reps. Today try to get them all.";
 "návrh %@ %@ × %@, %@" = "suggested %@ %@ × %@, %@";
@@ -1595,6 +1596,7 @@
 "Příště" = "Next time";
 "Minule %@ × %@ a šlo to. Příště zkus %@ %@." = "Last time %@ × %@ and it went well. Next time try %@ %@.";
 "Minule %@ × %@. Příště zůstaň na %@ %@ a dotáhni všechna opakování." = "Last time %@ × %@. Next time stay at %@ %@ and get all the reps.";
+"Minule %@ × %@. Příště uber na %@ %@." = "Last time %@ × %@. Next time go down to %@ %@.";
 "Minule %@ opakování a šlo to. Příště zkus o jedno víc." = "Last time %@ reps and it went well. Next time try one more.";
 "Minule %@ opakování. Příště je zkus dotáhnout." = "Last time %@ reps. Next time try to get them all.";
 "Nejtěžší série" = "Heaviest set";
