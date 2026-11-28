@@ -113,6 +113,8 @@ struct TrainingModeView: View {
     @State private var minimizing = false
     /// An exercise other than the one under way opened in place (concept part 4).
     @State private var viewing: Int?
+    /// The keyboard is up (a weight or reps typed): the pinned button steps aside.
+    @State private var keyboardUp = false
     /// Bumped to bring the set at hand to the middle of the list: Set done on
     /// the phone, another exercise coming on, a tap on the header (Petr 2026-11-27).
     @State private var focusTick = 0
@@ -268,10 +270,15 @@ struct TrainingModeView: View {
                         VStack(spacing: 8) {
                             // Undo of a removed exercise over the buttons, out of the list's scroll (617 C7).
                             undoRemoveRow(day)
-                            pinned(day, exercise, parts)
+                            // While a number is typed the keyboard lifts the pinned button over the
+                            // next rows (Petr 2026-11-28): it steps aside, the set's own tick
+                            // beside the fields is Set done, the rest counts down between the rows.
+                            if !keyboardUp { pinned(day, exercise, parts) }
                         }
                         .background { LivePinnedBackground().padding(.horizontal, -20) }
                     }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
                 } else if finishedSession {
                     // The summary (concept 08): Close stays at the bottom.
                     ScrollView { doneSummary(day).padding(.bottom, 24) }
