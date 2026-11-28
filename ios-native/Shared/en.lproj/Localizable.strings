@@ -5462,6 +5462,11 @@
 "plán o %d týd. dřív" = "plan %d wk earlier";
 "plán se přepočítá" = "plan recalculated";
 "ostatní zůstanou zapnuté" = "others stay on";
+"Začátek menstruace" = "Period started";
+"Změnit práh" = "Change threshold";
+"Odeslat do Wahoo" = "Send to Wahoo";
+"pošle se do %@" = "sent to %@";
+"jen v Aurinu" = "in Aurin only";
 "Ukončit" = "End";
 "Posunout" = "Move";
 "Vypnout" = "Turn off";
