@@ -812,6 +812,8 @@ final class SnapshotTests: XCTestCase {
     }
 
     func testSignInScreen() throws {
+        // A sign-out in another test opens LoginView on the sign-in page: the welcome's first page here.
+        UserDefaults.standard.removeObject(forKey: LoginView.returningKey)
         try render("login", height: 844) { LoginView().environment(AppModel()) }
         // The welcome's pages as they end, in Czech and in English.
         for language in ["cs", "en"] {

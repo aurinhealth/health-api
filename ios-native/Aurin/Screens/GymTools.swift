@@ -164,6 +164,7 @@ struct PrimaryButton: View {
     var systemImage: String? = nil
     var busy = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
@@ -171,11 +172,20 @@ struct PrimaryButton: View {
                 if busy { ProgressView().tint(Palette.onButton) } else if let systemImage { Image(systemName: systemImage) }
                 Text(title)
             }
-            .font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+            // Disabled (busy keeps the dark button): a light capsule with readable
+            // text instead of the system's faded black one (Gemini 13, "Send code").
+            .font(Typo.bodyStrong).foregroundStyle(enabled || busy ? Palette.onButton : Palette.muted)
             .frame(maxWidth: .infinity).frame(height: 50)
-            .background(Palette.button, in: Capsule())
+            .background(enabled || busy ? Palette.button : Palette.ink.opacity(0.08), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrimaryPress())
+    }
+}
+
+/// No fade when disabled (PrimaryButton draws that itself); a light dim while pressed.
+private struct PrimaryPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -525,7 +535,7 @@ struct GymBuilderView: View {
 
             RouteLink(route: .equipment) {
                 HStack(spacing: 12) {
-                    Image(systemName: "dumbbell").foregroundStyle(Palette.indigo)
+                    Image(systemName: "dumbbell").foregroundStyle(Palette.Sport.gym)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Vybavení").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         Text(needsPlace ? L10n.tr("vyber, kde cvičíš") : Fmt.capitalized(EquipmentView.summary(equipment))).font(Typo.caption).foregroundStyle(Palette.muted)

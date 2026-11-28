@@ -15,7 +15,7 @@ const comma = (v, digits) => L(v.toFixed(digits).replace('.', ','), v.toFixed(di
 const signed = (v, digits) => (v >= 0 ? '+' : '−') + comma(Math.abs(v), digits);
 const vsUsual = () => L(' proti obvyklému', ' vs usual');
 const hrvLow = c => c.hrv?.z != null && c.hrv.z <= -1 && c.hrv.baseline > 0;
-const hrvRow = c => ({ id: 'hrv', label: 'HRV', value: signed((c.hrv.value / c.hrv.baseline - 1) * 100, 0) + ' %' + vsUsual() });
+const hrvRow = c => ({ id: 'hrv', label: 'HRV', value: signed((c.hrv.value / c.hrv.baseline - 1) * 100, 0) + L(' %', '%') + vsUsual() });
 const restingRow = c => ({ id: 'restingHR', label: L('Klidový tep', 'Resting heart rate'), value: signed(c.restingHR.value - c.restingHR.baseline, 0) + L(' tepů/min', ' bpm') + vsUsual() });
 
 // The values outside the usual range in the readiness (recovery-model.js

@@ -21,6 +21,7 @@ test('a raised temperature with another value shows the easier-day card with eac
   assert.deepEqual(card.rows.map(r => r.id), ['temperature', 'respiration', 'hrv', 'restingHR']);
   assert.deepEqual(card.rows.map(r => r.value), ['+1,1 °C proti obvyklému', '+2,0 /min proti obvyklému', '−24 % proti obvyklému', '+7 tepů/min proti obvyklému']);
   assert.equal(withLang('en', () => easierDayCard({ date, readiness: off })).rows[0].value, '+1.1 °C vs usual');
+  assert.equal(withLang('en', () => easierDayCard({ date, readiness: off })).rows[2].value, '−24% vs usual');
   // The verdict's threshold (audit 25.1): +0.8 °C with the other values is no card.
   assert.equal(easierDayCard({ date, readiness: { components: { ...off.components, wristTemp: { deviation: 0.8, raised: true, elevated: false } } } }).rows[0].id, 'respiration');
   assert.equal(easierDayCard({ date, readiness: { components: { ...off.components, wristTemp: { deviation: 0.8, raised: true, elevated: false }, respiration: undefined } } }).signal, 'restingHR');
