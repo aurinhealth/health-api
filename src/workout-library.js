@@ -529,7 +529,7 @@ export function calculateCapabilityUpdate(current,workout,feedback={}){
     // and anaerobic work, so there only 9.5 or more (cycling and running
     // coach 2026-11-28; Petr 2026-11-28: the load went up whatever he felt).
     const hardWork=["vo2max","anaerobic","sprint","neuromuscular"].includes(String(workout?.primary_system||"").toLowerCase());
-    if(rpe!=null&&rpe>=(hardWork?9.5:9))delta=0;
+    if(rpe!=null&&rpe>=(hardWork?9.5:9)){delta=0;success=false;}
   } else if(completed>=.75){delta=-.08}
   else delta=-.22;
   if(rpe!=null&&rpe>=9.5&&completed<.95)delta-=.08;

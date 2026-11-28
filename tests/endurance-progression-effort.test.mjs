@@ -37,11 +37,20 @@ test("the trend reads the key sessions' median and takes a step up back when the
 
 test("a key day rated failed or under 85 % is not done", async () => {
   const env = { USER_ID: 1, DB: { prepare: sql => ({ bind: () => ({ all: async () => /workout_feedback/.test(sql)
-    ? { results: [{ d: "2026-10-14" }] }
+    ? { results: [{ d: "2026-10-14", survey: "completed", p: 60 }] }
     : { results: ["2026-10-13", "2026-10-14"].map(d => ({ data_type: "activity", source_family: "intervals", start_time: d + "T07:00:00Z", end_time: d + "T08:00:00Z", payload_json: JSON.stringify({ type: "Run", moving_time: 3600, start_date_local: d + "T08:00:00" }) })) } }) }) } };
   const plan = { templateId: "run-10k", startDate: "2026-10-12" };
   const all = await planSportDates(env, plan, "2026-10-12", "2026-10-19");
   const done = await planSportDates(env, plan, "2026-10-12", "2026-10-19", { completedOnly: true });
   assert.ok(all.includes("2026-10-14"));
   assert.ok(!done.includes("2026-10-14") && done.includes("2026-10-13"));
+});
+
+test("the athlete's own full rating beats a short Intervals pairing of the same day", async () => {
+  const feedback = [{ d: "2026-10-14", survey: "auto_completed", p: 83 }, { d: "2026-10-14", survey: "completed", p: 100 }, { d: "2026-10-13", survey: "failed", p: 100 }];
+  const env = { USER_ID: 1, DB: { prepare: sql => ({ bind: () => ({ all: async () => /workout_feedback/.test(sql)
+    ? { results: feedback }
+    : { results: ["2026-10-13", "2026-10-14"].map(d => ({ data_type: "activity", source_family: "intervals", start_time: d + "T07:00:00Z", end_time: d + "T08:00:00Z", payload_json: JSON.stringify({ type: "Run", moving_time: 3600, start_date_local: d + "T08:00:00" }) })) } }) }) } };
+  const done = await planSportDates(env, { templateId: "run-10k", startDate: "2026-10-12" }, "2026-10-12", "2026-10-19", { completedOnly: true });
+  assert.deepEqual(done, ["2026-10-14"]);
 });

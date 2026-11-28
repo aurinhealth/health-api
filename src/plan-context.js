@@ -83,7 +83,12 @@ export async function syncedPlans(env,today=localToday()){
 // 2026-11-28; cycling and running coach: 85 % of the work).
 export async function planSportDates(env,of,from,to,{completedOnly=false}={}){
   const sports=planDoneSports(of);
-  const short=completedOnly?await env.DB.prepare(`SELECT DISTINCT scheduled_date d FROM workout_feedback WHERE user_id=? AND scheduled_date>=? AND scheduled_date<? AND sport IN (${sports.map(()=>'?').join(',')}) AND (survey='failed' OR completed_percent<85)`).bind(env.USER_ID,from,to,...sports).all().then(r=>new Set((r.results||[]).map(x=>x.d))).catch(()=>new Set()):new Set();
+  // The athlete's own rating wins over an Intervals pairing of the same day;
+  // the day's best session decides (a short swim beside a full key ride).
+  const short=completedOnly?await env.DB.prepare(`SELECT scheduled_date d,survey,completed_percent p FROM workout_feedback WHERE user_id=? AND scheduled_date>=? AND scheduled_date<? AND sport IN (${sports.map(()=>'?').join(',')})`).bind(env.USER_ID,from,to,...sports).all().then(r=>{
+    const byDay=new Map();for(const x of r.results||[])(byDay.get(x.d)||byDay.set(x.d,[]).get(x.d)).push(x);
+    return new Set([...byDay].filter(([,list])=>{const own=list.filter(x=>x.survey!=='auto_completed'),use=own.length?own:list;return Math.max(...use.map(x=>x.survey==='failed'?0:Number(x.p??100)))<85;}).map(([d])=>d));
+  }).catch(()=>new Set()):new Set();
   const rows=(await env.DB.prepare("SELECT data_type,source_family,start_time,end_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate')").bind(env.USER_ID,shiftDate(from,-1),shiftDate(to,1)).all()).results||[];
   return [...new Set(rows.map(activityFromRow).filter(a=>a&&sports.includes(a.kind)&&a.date>=from&&a.date<to&&(a.minutes==null||a.minutes>=15)&&!short.has(a.date)).map(a=>a.date))];
 }
