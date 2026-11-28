@@ -5430,3 +5430,12 @@
 "Pocit z tréninku" = "Workout effort";
 "místo %@" = "instead of %@";
 "%d z 10" = "%d of 10";
+"Odebrat kolo z týdenního plánu" = "Remove the ride from the week plan";
+"Odebrat běh z týdenního plánu" = "Remove the run from the week plan";
+"Odebrat plavání z týdenního plánu" = "Remove the swim from the week plan";
+"Odebrat posilovnu z týdenního plánu" = "Remove the gym from the week plan";
+"Zase navrhovat kolo" = "Suggest rides again";
+"Zase navrhovat běh" = "Suggest runs again";
+"Zase navrhovat plavání" = "Suggest swims again";
+"Zase navrhovat posilovnu" = "Suggest the gym again";
+"Kouč i Týdenní plán ho budou nabízet jako dřív" = "The coach and the Week plan will offer it again";

@@ -338,6 +338,12 @@ struct CoachAction: Decodable, Equatable, Identifiable {
         case "week_sport":
             let title = ["ride": "Přidat kolo do týdenního plánu", "run": "Přidat běh do týdenního plánu", "gym": "Přidat posilovnu do týdenního plánu"][sport ?? ""]
             return title.map { L10n.tr($0) } ?? type
+        case "week_sport_remove":
+            let title = ["ride": "Odebrat kolo z týdenního plánu", "run": "Odebrat běh z týdenního plánu", "swim": "Odebrat plavání z týdenního plánu", "gym": "Odebrat posilovnu z týdenního plánu"][sport ?? ""]
+            return title.map { L10n.tr($0) } ?? type
+        case "sport_on":
+            let title = ["ride": "Zase navrhovat kolo", "run": "Zase navrhovat běh", "swim": "Zase navrhovat plavání", "gym": "Zase navrhovat posilovnu"][sport ?? ""]
+            return title.map { L10n.tr($0) } ?? type
         case "status":
             // Sick and Injured ask, so the card never reads as already decided (kouc-4).
             if status == "sick" { return L10n.tr("Nastavit stav Nemoc?") }
@@ -374,7 +380,8 @@ struct CoachAction: Decodable, Equatable, Identifiable {
         case "effort": return [activityName, day, time.map { ClockText.format($0) }, rpe.map { L10n.f("%d z 10", Int($0)) }].compactMap { $0 }.joined(separator: ", ")
         case "activity_time": return [activityName, [fromTime, time].compactMap { $0 }.joined(separator: " → ")].compactMap { $0 }.joined(separator: ", ")
         // A sport added to the week plan holds for that one week only.
-        case "week_sport": return day.map { $0 + ", " + L10n.tr("jen tento týden") }
+        case "week_sport", "week_sport_remove": return day.map { $0 + ", " + L10n.tr("jen tento týden") }
+        case "sport_on": return L10n.tr("Kouč i Týdenní plán ho budou nabízet jako dřív")
         case "other_event": return [day, minutes.map { planDuration(Int($0)) }, L10n.tr("jen tento týden")].compactMap { $0 }.joined(separator: ", ")
         // "3× 8–12, 5. cvik ze 6": the dose and the place the plan gives it.
         case "gym_add":
