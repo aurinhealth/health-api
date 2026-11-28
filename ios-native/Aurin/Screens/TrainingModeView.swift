@@ -2852,13 +2852,27 @@ struct TrainingModeView: View {
         kept = Set(kept.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
         typed.move { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
         moveRests { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
+        // As after Set done: the next exercise with sets left, else the stretching
+        // or cardio after the exercises, never back to the first one (Petr 2026-11-28).
+        var part: GymDayPart?
         if !next.exercises.isEmpty {
-            index = min(index, next.exercises.count - 1)
-            if !next.exercises[index].sets.contains(where: { !$0.done }) {
-                index = next.exercises.firstIndex { $0.sets.contains { !$0.done } } ?? 0
+            if let at = Self.indexAfterDelete(next.exercises, index: index) {
+                index = at
+            } else {
+                index = min(index, next.exercises.count - 1)
+                part = nextAfterPart(next)
             }
         }
         await saveDay(next)
+        if let part { go(.part(part), auto: false) }
+    }
+
+    /// The exercise on screen after a set is deleted: the same one while it has
+    /// a set left, else the next one with sets left; nil when all are done.
+    static func indexAfterDelete(_ list: [GymExercise], index: Int) -> Int? {
+        guard !list.isEmpty else { return nil }
+        let at = min(index, list.count - 1)
+        return list[at].sets.contains { !$0.done } ? at : nextUndone(list, after: at)
     }
 
     /// A letter chosen for a set; D adds a drop set after it.
