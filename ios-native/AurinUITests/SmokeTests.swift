@@ -181,7 +181,7 @@ final class SmokeTests: XCTestCase {
         // so the week rings sit wholly under the date pill (promo slide 1).
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
         let row = app.descendants(matching: .any)["today-weather.capsule"].firstMatch
-        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.5)
         for _ in 0..<8 where row.exists && !(85...115).contains(row.frame.minY) {
             let dy: CGFloat = row.frame.minY > 115 ? -10 : 10
             from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.5)
