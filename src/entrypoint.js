@@ -204,6 +204,7 @@ import { handleTrainingEditsApi, handleThresholdApi } from "./routes-training.js
 import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-workout.js";
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
 import { handleRecipesApi, recipesOn, recipeIndex, recipeMarks } from "./recipes.js";
+import { foodWorkouts, workoutHistory } from "./food-workouts.js";
 import { planMeals } from "./meal-plan.js";
 import { handleCycleApi } from "./routes-cycle.js";
 import { handleJournalApi, journalForCoach } from "./routes-journal.js";
@@ -3478,6 +3479,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const built=buildFood({date,hour:date===localToday()?localHour():null,daily,food,fluids,slots:profile?.meals,forecast:place.forecast});
       // The food version (Close testers, RECIPES_ENABLED): a recipe for each main meal still ahead (meal-plan.js).
       if(recipesOn(env)&&date>=localToday())await suggestRecipes(env,built,profile,date).catch(error=>console.error('Meal plan failed',error.message));
+      // The day's workouts between the meals, a session without a time at its usual time (food-workouts.js).
+      if(recipesOn(env))built.workouts=await foodWorkouts(date,daily?.training,()=>workoutHistory(env.DB,env.USER_ID,date)).catch(()=>[]);
       // Up to three nutrients a Pro account pinned under the macros (micronutrients.js).
       const [pro,favorites]=await Promise.all([isPro(env),nutrientFavorites(env.DB,env.USER_ID??env.DB.userId)]);
       if(pro&&favorites.length){const items=buildNutrients({days:[{date,food}],profile,kcalTarget:numOrNull(daily?.nutrition?.calorieTarget),pro}).items;built.nutrients=favorites.map(k=>items.find(i=>i.key===k)).filter(Boolean);}
