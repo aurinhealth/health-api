@@ -56,8 +56,8 @@ struct FoodWorkoutRow: View {
                 Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted)
                 if let fuel = workout.fuel, fuel.eatKcal != nil || fuel.drinkMlPerHour != nil {
                     HStack(spacing: 16) {
-                        if let kcal = fuel.eatKcal { fuelValue("Sněz", Fmt.int(kcal) + "\u{00A0}kcal", Palette.ink) }
-                        if let ml = fuel.drinkMlPerHour { fuelValue("Pij", Fmt.int(ml) + "\u{00A0}ml/h", Palette.blue) }
+                        if let kcal = fuel.eatKcal { fuelValue("Sněz", Fmt.int(Double(kcal)) + "\u{00A0}kcal", Palette.ink) }
+                        if let ml = fuel.drinkMlPerHour { fuelValue("Pij", Fmt.int(Double(ml)) + "\u{00A0}ml/h", Palette.blue) }
                     }
                     .padding(.top, 2)
                 }
