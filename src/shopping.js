@@ -1,0 +1,73 @@
+// The shopping list of the food version (zadani-receptu.md, Petr 2026-11-18):
+// the raw grams of the chosen dishes summed per ingredient, by shop section,
+// with the pantry staples (salt, oil, spices) apart and water left out.
+// GET /app/api/recipes/shopping?items=<id>:<servings>[:<carb servings>],…
+// The carb side has its own servings: a batch weighs it per day (NAVRH.md §2).
+import { lang } from './lang.js';
+import { recipeDetail } from './recipes.js';
+
+export const MAX_ITEMS = 20, MAX_SERVINGS = 64;
+export const PANTRY = /\b(salt|black pepper|pepper, ground|oil|vinegar|cumin|paprika|cinnamon|curry powder|oregano|thyme|bay lea(f|ves)|nutmeg|turmeric|chilli flakes|garam masala|spice|baking (powder|soda)|vanilla|stock cube|bouillon|sugar|cornflour|cornstarch)\b/i;
+const WATER = /^water\b/i;
+
+// The first section whose words match the English name.
+export const SECTIONS = [
+  ['produce', /\b(apple|banana|orange|mandarin|pear|grape|berr(y|ies)|cherr|plum|apricot|peach|nectarine|kiwi|pineapple|mango|melon|grapefruit|lemon|lime|avocado|pomegranate|tomato(?!.*(canned|paste|passata))|cucumber|pepper, (red|green)|carrot|onion|garlic|broccoli|cauliflower|spinach|lettuce|rocket|cabbage|beetroot|courgette|aubergine|mushroom|green beans|asparagus|celer|radish|pumpkin|kale|leek|sprouts|potato(?!.*(flakes|chips))|sweet potato|parsnip|kohlrabi|fennel|pak choi|ginger|parsley|dill|basil|mint|coriander leaves|spring onion|chilli pepper)/i],
+  ['meat', /\b(chicken|turkey|beef|pork|lamb|bacon|ham|salami|sausage|frankfurter|liver|mince|salmon|tuna(?! in)|cod|trout|mackerel|herring|sardine|shrimp|prawn|pollock|fish(?! sauce))/i],
+  ['dairy', /\b(milk(?! chocolate)|kefir|yogurt|yoghurt|cottage|quark|ricotta|mozzarella|cheddar|cheese|parmesan|feta|gouda|edam|camembert|butter(?!milk)|buttermilk|cream|egg|tofu|tempeh)/i],
+  ['bakery', /\b(bread|roll|bagel|croissant|tortilla|pita|crispbread|rusk)/i],
+  ['dry', /\b(oats|granola|flakes|rice|pasta|noodles|couscous|quinoa|bulgur|buckwheat|millet|barley|flour|semolina|polenta|cornmeal|lentil|chickpea|beans|peas|breadcrumbs|soy (chunks|protein))/i],
+  ['jars', /\b(canned|passata|paste|ketchup|mustard|mayonnaise|sauce|pesto|olives|pickle|sauerkraut|coconut milk|honey|jam|syrup|tahini|miso|gochujang|hummus)/i],
+  ['nuts', /\b(almond|walnut|hazelnut|cashew|peanut|pistachio|brazil|chia|flax|seeds|coconut, desiccated|raisin|prune|dates|dried)/i]
+];
+const TITLES = {
+  produce: ['Ovoce a zelenina', 'Fruit and vegetables'], meat: ['Maso a ryby', 'Meat and fish'],
+  dairy: ['Mléčné, vejce a tofu', 'Dairy, eggs and tofu'], bakery: ['Pečivo', 'Bread'],
+  dry: ['Rýže, těstoviny a luštěniny', 'Rice, pasta and pulses'], jars: ['Konzervy a omáčky', 'Tins, jars and sauces'],
+  nuts: ['Ořechy a sušené ovoce', 'Nuts and dried fruit'], other: ['Ostatní', 'Other']
+};
+export const sectionOf = en => (SECTIONS.find(([, re]) => re.test(en)) || ['other'])[0];
+// Up to 100 g to 5 g, above to 10 g, never below 1 g.
+export const roundGrams = g => Math.max(1, g < 20 ? Math.round(g) : g < 100 ? Math.ceil(g / 5) * 5 : Math.ceil(g / 10) * 10);
+
+// "a1:6,b2:6:7" → [{ id, servings, carb }]; null when it is not that.
+export function parseItems(text) {
+  const parts = String(text || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!parts.length || parts.length > MAX_ITEMS) return null;
+  const items = [];
+  for (const part of parts) {
+    const [id, a, b] = part.split(':'), servings = Number(a), carb = b == null ? servings : Number(b);
+    if (!id || !(servings > 0 && servings <= MAX_SERVINGS) || !(carb >= 0 && carb <= MAX_SERVINGS)) return null;
+    items.push({ id, servings, carb });
+  }
+  return items;
+}
+
+// The list for parsed items: { sections: [{ key, title, items: [{ k, name, grams }] }], pantry: [{ k, name }] }.
+export async function shoppingList(bucket, index, items) {
+  index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
+  // An ingredient without a catalogue food ("u:" key) comes by its name in the app's language.
+  const untracked = new Map(index.ingredients.filter(i => i.k.startsWith('u:')).map(i => [lang() === 'en' ? i.en : i.cs, i.k]));
+  const sums = new Map();
+  for (const { id, servings, carb } of items) {
+    const recipe = await recipeDetail(bucket, index, id);
+    if (!recipe) continue;
+    const base = Math.max(1, Number(recipe.servings_base) || 1);
+    for (const component of recipe.components || []) for (const item of component.items || []) {
+      const key = item.k || untracked.get(item.untracked) || 'x:' + (item.untracked || item.display || '');
+      const known = index.names.get(key), en = known?.en || '', name = known ? (lang() === 'en' ? known.en : known.cs) : item.untracked || item.display || '';
+      if (key === 'x:' || WATER.test(en)) continue;
+      const grams = (Number(item.grams) || 0) * (component.role === 'carb' ? carb : servings) / base;
+      const row = sums.get(key) || { k: key, name, en, grams: 0 };
+      row.grams += grams;
+      sums.set(key, row);
+    }
+  }
+  const rows = [...sums.values()].sort((a, b) => a.name.localeCompare(b.name, lang() === 'en' ? 'en' : 'cs'));
+  const pantry = rows.filter(r => PANTRY.test(r.en)).map(({ k, name }) => ({ k, name }));
+  const sections = Object.keys(TITLES).map(key => ({
+    key, title: TITLES[key][lang() === 'en' ? 1 : 0],
+    items: rows.filter(r => !PANTRY.test(r.en) && sectionOf(r.en) === key && r.grams > 0).map(r => ({ k: r.k, name: r.name, grams: roundGrams(r.grams) }))
+  })).filter(s => s.items.length);
+  return { sections, pantry };
+}

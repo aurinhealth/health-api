@@ -15,6 +15,7 @@
 // "exclude" takes EU allergens, ingredient keys and the groups of foods people
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
+import { parseItems, shoppingList } from './shopping.js';
 
 export const RECIPES_FORMAT = 1;
 export const DIETS = ['everything', 'pescatarian', 'vegetarian', 'vegan'];
@@ -164,6 +165,7 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   const path = url.pathname;
   if (path !== '/app/api/recipes' && !path.startsWith('/app/api/recipes/')) return undefined;
   const marks = path === '/app/api/recipes/marks', plan = path === '/app/api/recipes/plan';
+  const shopping = path === '/app/api/recipes/shopping';
   if (!recipesOn(env) || !(request.method === 'GET' ? !plan : (marks || plan) && request.method === 'PUT')) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
   if (!session.signedIn) return json({ message: L('Přihlas se do aplikace.', 'Sign in to the app.') }, 401);
   if (marks && request.method === 'GET') return json({ status: 'ok', ...await recipeMarks(env.DB, env.USER_ID) });
@@ -185,6 +187,12 @@ export async function handleRecipesApi(request, env, url, session = {}) {
       const body = await request.json().catch(() => ({}));
       return json({ status: 'ok', ...await setRecipeMark(env.DB, env.USER_ID, index, body) });
     } catch (error) { if (error.status) return json({ message: error.message }, error.status); throw error; }
+  }
+  // The shopping list of the chosen dishes (shopping.js).
+  if (shopping) {
+    const items = parseItems(url.searchParams.get('items'));
+    if (!items) return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
+    return json({ status: 'ok', ...await shoppingList(bucket, index, items) });
   }
   if (path === '/app/api/recipes/index') {
     // Compression on the way out may turn the tag weak (W/"..."); the app may send several.

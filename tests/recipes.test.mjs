@@ -193,3 +193,22 @@ test('"I don\'t eat" in the profile: cleaned, at most 40', async () => {
   assert.deepEqual(normalizeDiet({}).dietAvoid, []);
   assert.equal(normalizeDiet({ dietAvoid: Array.from({ length: 60 }, (_, i) => 'u:item' + i) }).dietAvoid.length, AVOID_MAX);
 });
+
+test('shopping list: grams summed by servings, carb side apart, by section, pantry and water apart', async () => {
+  const { sectionOf, roundGrams, parseItems, PANTRY } = await import('../src/shopping.js');
+  const e = env();
+  const list = await (await call(e, '/app/api/recipes/shopping?items=a1:3:4,a4:2,a3:1', { lang: 'cs' })).json();
+  const all = list.sections.flatMap(s => s.items);
+  // Rice is the carb side: 75 g x 4; ham 50 g x 2; coriander leaves 5 g.
+  assert.equal(all.find(i => i.k === 'usda_sr_legacy:168877').grams, 300);
+  assert.equal(all.find(i => i.k === 'usda_sr_legacy:173864').grams, 100);
+  assert.equal(list.sections[0].key, "produce", JSON.stringify(list));
+  assert.equal((await call(e, '/app/api/recipes/shopping?items=a1:0')).status, 400);
+  assert.equal((await call(e, '/app/api/recipes/shopping')).status, 400);
+  assert.deepEqual(parseItems('a:2,b:3:5'), [{ id: 'a', servings: 2, carb: 2 }, { id: 'b', servings: 3, carb: 5 }]);
+  assert.equal(parseItems(Array.from({ length: 21 }, (_, i) => `r${i}:1`).join(',')), null);
+  assert.deepEqual(['Rice, white, raw', 'Chicken breast, raw', 'Greek yogurt', 'Tomatoes, canned, chopped', 'Tomato', 'Almonds'].map(sectionOf),
+    ['dry', 'meat', 'dairy', 'jars', 'produce', 'nuts']);
+  assert.ok(PANTRY.test('Olive oil') && PANTRY.test('Salt') && !PANTRY.test('Almond butter'));
+  assert.deepEqual([3.2, 22, 151].map(roundGrams), [3, 25, 160]);
+});
