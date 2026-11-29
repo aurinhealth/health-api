@@ -9,9 +9,21 @@ final class FormAnalysisTests: XCTestCase {
 
     /// Side view: thigh angle from vertical goes 0 -> peak -> 0 in each rep, 30 frames a second.
     private func sideSquats(_ peaks: [Double], down: Double = 1.5, up: Double = 1.0) -> [FormFrame] {
-        var frames: [FormFrame] = []
-        var t = 0.0
-        func add(_ thighDeg: Double) {
+        var angles = Array(repeating: 0.0, count: 20)
+        for peak in peaks { angles += squat(peak, down: down, up: up) + Array(repeating: 0, count: 20) }
+        return sideFrames(angles)
+    }
+
+    /// Thigh angles of one rep, holding `hold` seconds at the bottom.
+    private func squat(_ peak: Double, down: Double = 1.5, up: Double = 1.0, hold: Double = 0) -> [Double] {
+        (0..<Int(down * 30)).map { peak * Double($0) / (down * 30) }
+            + Array(repeating: peak, count: Int(hold * 30))
+            + (0...Int(up * 30)).map { peak * (1 - Double($0) / (up * 30)) }
+    }
+
+    private func sideFrames(_ angles: [Double]) -> [FormFrame] {
+        angles.enumerated().map { i, thighDeg in
+            let t = Double(i) / 30
             let tr = thighDeg * .pi / 180, s = tr * 0.4, r = tr * 0.45
             let ankle = CGPoint(x: 0.5, y: 0.1)
             let knee = CGPoint(x: ankle.x + shin * sin(s), y: ankle.y + shin * cos(s))
@@ -19,20 +31,12 @@ final class FormAnalysisTests: XCTestCase {
             let shoulder = CGPoint(x: hip.x + torso * sin(r), y: hip.y + torso * cos(r))
             // The far side sits a little behind and Vision misses it half the time.
             var p: [FormJoint: CGPoint] = [.leftAnkle: ankle, .leftKnee: knee, .leftHip: hip, .leftShoulder: shoulder]
-            if Int(t * 30) % 2 == 0 {
+            if i % 2 == 0 {
                 p[.rightShoulder] = CGPoint(x: shoulder.x + 0.01, y: shoulder.y)
                 p[.rightHip] = CGPoint(x: hip.x + 0.01, y: hip.y)
             }
-            frames.append(FormFrame(time: t, points: p))
-            t += 1.0 / 30
+            return FormFrame(time: t, points: p)
         }
-        for _ in 0..<20 { add(0) }
-        for peak in peaks {
-            for i in 0..<Int(down * 30) { add(peak * Double(i) / (down * 30)) }
-            for i in 0...Int(up * 30) { add(peak * (1 - Double(i) / (up * 30))) }
-            for _ in 0..<20 { add(0) }
-        }
-        return frames
     }
 
     /// Front or back view, one rep; knees move `kneeIn` towards the middle at the bottom.
@@ -130,5 +134,36 @@ final class FormAnalysisTests: XCTestCase {
         let result = FormAnalysis.squat(frames)
         XCTAssertEqual(result.view, .oblique)
         XCTAssertTrue(result.reps.isEmpty)
+    }
+
+    func testAPauseAtTheBottomLongerThanTheWindowIsStillOneRep() {
+        // Four seconds still at the bottom of each rep: the bottom alone fills the look-around window.
+        let still = Array(repeating: 0.0, count: 20)
+        var angles = still
+        for _ in 0..<3 { angles += squat(100, hold: 4) + still }
+        XCTAssertEqual(FormAnalysis.squat(sideFrames(angles)).reps.count, 3)
+    }
+
+    func testGettingIntoAndOutOfAMachineIsNotARep() {
+        // Starts sitting on the machine's stop, stands up, four reps, then sits back on the stop to rack it.
+        let still = Array(repeating: 0.0, count: 20)
+        var angles = Array(repeating: 100.0, count: 100) + squat(100, down: 0.1, up: 1).suffix(31) + still
+        for _ in 0..<4 { angles += squat(100) + still }
+        angles += squat(100, hold: 1.5) + still
+        XCTAssertEqual(FormAnalysis.squat(sideFrames(angles)).reps.count, 4)
+    }
+
+    func testWalkingToThePhoneFaceOnDoesNotChangeTheView() {
+        // Two seconds standing face on (shoulders wide apart), then a set filmed from the side.
+        let walk = (0..<60).map { i in
+            FormFrame(time: Double(i) / 30, points: [
+                .leftShoulder: CGPoint(x: 0.6, y: 0.75), .rightShoulder: CGPoint(x: 0.4, y: 0.75),
+                .leftHip: CGPoint(x: 0.55, y: 0.5), .rightHip: CGPoint(x: 0.45, y: 0.5),
+            ])
+        }
+        let set = sideSquats([100, 100, 100]).map { FormFrame(time: $0.time + 2, points: $0.points) }
+        let result = FormAnalysis.squat(walk + set)
+        XCTAssertEqual(result.view, .side)
+        XCTAssertEqual(result.reps.count, 3)
     }
 }

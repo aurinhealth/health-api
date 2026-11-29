@@ -68,52 +68,93 @@ enum FormAnalysis {
     static let topWindow = 1.5
     /// Reps further apart than this many times the usual gap belong to setup, not the set.
     static let setGap = 1.6
+    /// A first or last rep paused at the bottom this many times longer than usual is
+    /// getting into or out of a machine. Test videos: 1.0-3.7 s against 0.5-0.8 s.
+    static let edgePause = 1.6
 
     /// `aspect` is the video's width over height: Vision's 0...1 points stretch a
     /// portrait video sideways, so x is scaled back before any angle is measured.
     static func squat(_ frames: [FormFrame], aspect: Double = 1) -> FormResult {
         let frames = scaled(frames, aspect)
-        let view = self.view(frames)
-        guard view != .unknown, view != .oblique else { return FormResult(view: view, reps: []) }
-        let hips = frames.compactMap { f in mid(f, .leftHip, .rightHip).map { (f, Double($0.y)) } }
+        // The hip nearer the camera only: Vision misses the far one now and then, and
+        // switching between the two makes the curve jump.
+        let leftHips = frames.filter { $0.points[.leftHip] != nil }.count
+        let near: FormJoint = leftHips >= frames.filter { $0.points[.rightHip] != nil }.count ? .leftHip : .rightHip
+        let hips = frames.compactMap { f in f.points[near].map { (f, Double($0.y)) } }
         guard let thigh = median(frames.compactMap(thighLength)), thigh > 0, hips.count > 2 else {
-            return FormResult(view: view, reps: [])
+            return FormResult(view: self.view(frames), reps: [])
         }
         let smooth = movingAverage(hips.map(\.1), 5)
         let times = hips.map(\.0.time)
-        var reps: [FormRep] = []
+        var found: [Found] = []
         var startIndex = 0
         var lowest: Int?
+        var standing: Double?
         var lo = 0, hi = 0
         for i in smooth.indices {
             while times[lo] < times[i] - topWindow { lo += 1 }
             while hi + 1 < smooth.count, times[hi + 1] <= times[i] + topWindow { hi += 1 }
-            let top = smooth[lo...hi].max()!
+            var top = smooth[lo...hi].max()!
+            // A slow rep or a pause at the bottom longer than the window: keep the last
+            // standing height, or the bottom would pass for standing.
+            if let s = standing, top < s - repDrop * thigh / 2 { top = s }
             if smooth[i] >= top - standingBand * thigh {
                 if let low = lowest {
-                    reps.append(rep(hips.map(\.0), start: startIndex, bottom: low, end: i, view: view, thigh: thigh))
+                    found.append(Found(start: startIndex, bottom: low, end: i, time: times[low],
+                                       pause: pauseAtBottom(smooth, times, low, top: top)))
                     lowest = nil
                 }
                 startIndex = i
+                standing = smooth[i]
             } else if smooth[i] < top - repDrop * thigh {
                 if lowest == nil || smooth[i] < smooth[lowest!] { lowest = i }
             }
         }
-        return FormResult(view: view, reps: theSet(reps))
+        let run = theSet(found)
+        // The view from the set only: walking to the phone face on does not count.
+        let inSet = run.isEmpty ? frames : frames.filter { $0.time >= times[run.first!.start] && $0.time <= times[run.last!.end] }
+        let view = self.view(inSet)
+        guard view != .unknown, view != .oblique else { return FormResult(view: view, reps: []) }
+        let hipFrames = hips.map(\.0)
+        return FormResult(view: view, reps: run.map { rep(hipFrames, start: $0.start, bottom: $0.bottom, end: $0.end, view: view, thigh: thigh) })
+    }
+
+    /// A rep found in the hip curve: frame indices, the time of its lowest point and
+    /// the seconds spent near it.
+    struct Found: Equatable {
+        var start: Int, bottom: Int, end: Int
+        var time: Double
+        var pause: Double
     }
 
     /// The longest run of reps with no long pause: walking to the phone, setting up
-    /// the machine and walking off afterwards fall away.
-    static func theSet(_ reps: [FormRep]) -> [FormRep] {
+    /// the machine and walking off afterwards fall away. A first or last rep that sits
+    /// at the bottom much longer than the others is getting into or out of a machine
+    /// (sitting down on its stop), not a rep.
+    static func theSet(_ reps: [Found]) -> [Found] {
         guard reps.count > 2 else { return reps }
-        let gaps = zip(reps.dropFirst(), reps).map { $0.bottom - $1.bottom }
+        let gaps = zip(reps.dropFirst(), reps).map { $0.time - $1.time }
         let limit = setGap * median(gaps)!
         var best = 0..<1, start = 0
         for i in 1..<reps.count {
             if gaps[i - 1] > limit { start = i }
             if i + 1 - start > best.count { best = start..<(i + 1) }
         }
-        return Array(reps[best])
+        var run = Array(reps[best])
+        guard run.count > 2 else { return run }
+        let usual = median(run.map(\.pause))!
+        while run.count > 2, let first = run.first, first.pause > edgePause * usual { run.removeFirst() }
+        while run.count > 2, let last = run.last, last.pause > edgePause * usual { run.removeLast() }
+        return run
+    }
+
+    /// Seconds the hip stays within a tenth of the rep's drop from its lowest point.
+    private static func pauseAtBottom(_ y: [Double], _ t: [Double], _ low: Int, top: Double) -> Double {
+        let band = y[low] + 0.1 * (top - y[low])
+        var a = low, b = low
+        while a > 0, y[a - 1] <= band { a -= 1 }
+        while b + 1 < y.count, y[b + 1] <= band { b += 1 }
+        return t[b] - t[a]
     }
 
     private static func scaled(_ frames: [FormFrame], _ aspect: Double) -> [FormFrame] {
