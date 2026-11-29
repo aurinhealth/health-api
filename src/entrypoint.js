@@ -203,7 +203,8 @@ import { handleGymToolsApi, handleGymPlanApi } from "./routes-gym.js";
 import { handleTrainingEditsApi, handleThresholdApi } from "./routes-training.js";
 import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-workout.js";
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
-import { handleRecipesApi } from "./recipes.js";
+import { handleRecipesApi, recipesOn, recipeIndex, recipeMarks } from "./recipes.js";
+import { planMeals } from "./meal-plan.js";
 import { handleCycleApi } from "./routes-cycle.js";
 import { handleJournalApi, journalForCoach } from "./routes-journal.js";
 import { saunaRisks } from "./journal-store.js";
@@ -3448,6 +3449,15 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
 
+  // The recipes of the day's open meals: the user's diet, "I don't eat" and marks.
+  async function suggestRecipes(env,built,profile,date){
+    const index=env.FOOD_CATALOG_R2?await recipeIndex(env.FOOD_CATALOG_R2):null;
+    if(!index)return;
+    const marks=await recipeMarks(env.DB,env.USER_ID);
+    const style=profile?.dietStyle;
+    planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',marks,seed:`${env.USER_ID}:${date}`});
+  }
+
   // The native app's Food screen (app-food.js): the day's food log against the
   // same target as Today (energy budget), with water.
   if(url.pathname==='/app/api/food-today'&&request.method==='GET'){
@@ -3466,6 +3476,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       ]);
       applyEnergyBudget(daily,profile,health);
       const built=buildFood({date,hour:date===localToday()?localHour():null,daily,food,fluids,slots:profile?.meals,forecast:place.forecast});
+      // The food version (Close testers, RECIPES_ENABLED): a recipe for each main meal still ahead (meal-plan.js).
+      if(recipesOn(env)&&date>=localToday())await suggestRecipes(env,built,profile,date).catch(error=>console.error('Meal plan failed',error.message));
       // Up to three nutrients a Pro account pinned under the macros (micronutrients.js).
       const [pro,favorites]=await Promise.all([isPro(env),nutrientFavorites(env.DB,env.USER_ID??env.DB.userId)]);
       if(pro&&favorites.length){const items=buildNutrients({days:[{date,food}],profile,kcalTarget:numOrNull(daily?.nutrition?.calorieTarget),pro}).items;built.nutrients=favorites.map(k=>items.find(i=>i.key===k)).filter(Boolean);}
