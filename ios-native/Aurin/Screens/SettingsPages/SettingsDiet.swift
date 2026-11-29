@@ -59,6 +59,8 @@ struct DietSettingsView: View {
     @State private var saved = DietChoice()
     @State private var pro = false
     @State private var sheet: DietSheet?
+    /// "Nejím" only in the food version (the recipe library answers there).
+    @State private var avoidOn = false
 
     enum DietSheet: String, Identifiable {
         case style, protein, custom
@@ -87,6 +89,14 @@ struct DietSettingsView: View {
                 }
             }
             .buttonStyle(.plain)
+            if avoidOn {
+                SettingsGroup {
+                    NavigationLink { AvoidSettingsView() } label: {
+                        SettingsRow(title: "Nejím", value: avoidCount > 0 ? String(avoidCount) : nil)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
             if let macros = model.food?.macros {
                 DietTodayCells(macros: macros, kcal: model.food?.target)
             }
@@ -109,7 +119,13 @@ struct DietSettingsView: View {
             diet = DietChoice(s.profile)
             saved = diet
             if !model.demo { pro = (try? await model.api.subscription())?.hasAI == true }
+            if !model.demo { avoidOn = (try? await model.api.recipeMarks()) != nil }
         }
+    }
+
+    private var avoidCount: Int {
+        if case .array(let values)? = store?.profile["dietAvoid"] { return values.count }
+        return 0
     }
 
     /// "Auto, 2,0 g/kg" or one's own "2,2 g/kg".
