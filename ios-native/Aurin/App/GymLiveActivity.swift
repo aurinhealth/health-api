@@ -11,6 +11,8 @@ enum GymLiveActivity {
     private static var activity: Activity<GymActivityAttributes>?
     private static var last: GymActivityAttributes.ContentState?
     private static var lastUpdate = Date.distantPast
+    /// The last refused start: a heart rate tick tries again at most every 15 s.
+    private static var lastAttempt = Date.distantPast
     /// The user swiped the activity away: no new one until the workout ends.
     private static var dismissed = false
 
@@ -39,15 +41,18 @@ enum GymLiveActivity {
         // Swiped away on the lock screen: it stays away for this workout.
         if activity?.activityState == .dismissed { dismissed = true; activity = nil }
         guard !dismissed else { return }
-        if quiet && Date().timeIntervalSince(lastUpdate) < 15 { return }
-        last = state
-        lastUpdate = Date()
+        if quiet && Date().timeIntervalSince(max(lastUpdate, lastAttempt)) < 15 { return }
         GymRestShared.set(state.restEnd)
         // A part counting down turns stale at its end, as a rest does.
         let content = ActivityContent(state: state, staleDate: state.restEnd ?? state.partEnd)
+        // The app closed by iOS mid-workout and opened again (by the watch, in
+        // the background): its activity is still on screen, taken up again.
+        if activity == nil { activity = Activity<GymActivityAttributes>.activities.first(where: Self.alive) }
         // Stale (the rest ran out on the lock screen) is still the same
         // activity: updated, never a second one under it.
-        if let activity, activity.activityState == .active || activity.activityState == .stale {
+        if let activity, alive(activity) {
+            last = state
+            lastUpdate = Date()
             Task { await activity.update(content) }
             return
         }
@@ -56,16 +61,36 @@ enum GymLiveActivity {
         endOrphans()
         // The clock of the recording, the same as the screen's Čas.
         let attributes = GymActivityAttributes(startedAt: LiveWorkout.shared.clockStart ?? day.startedAt ?? Date(), labels: labels)
-        activity = try? Activity.request(attributes: attributes, content: content)
+        // Only once it is on screen does this state count as sent: a request
+        // refused (the app in the background) is tried again with the next sync,
+        // not only when the set changes (the Dynamic Island stayed empty, Petr 2026-11-28).
+        lastAttempt = Date()
+        do {
+            activity = try Activity.request(attributes: attributes, content: content)
+        } catch {
+            print("GymLiveActivity request refused: \(error)")
+        }
+        if activity != nil {
+            last = state
+            lastUpdate = Date()
+        }
     }
 
-    static func end() {
+    private static func alive(_ activity: Activity<GymActivityAttributes>) -> Bool {
+        activity.activityState == .active || activity.activityState == .stale
+    }
+
+    /// `all`: the workout's screen closed, so also one taken over from before
+    /// iOS closed the app that no sync reached yet. Not from a sync with no set
+    /// (the screen still loading after a relaunch): that one is still taken up.
+    static func end(all: Bool = false) {
         GymRestShared.set(nil)
         last = nil
         dismissed = false
-        guard let current = activity else { return }
+        lastAttempt = .distantPast
+        if let current = activity { Task { await current.end(nil, dismissalPolicy: .immediate) } }
         activity = nil
-        Task { await current.end(nil, dismissalPolicy: .immediate) }
+        if all { endOrphans() }
     }
 
     /// Left from an app that closed mid-workout: no screen answers their buttons.

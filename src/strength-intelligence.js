@@ -232,7 +232,7 @@ export const EXERCISE_INTELLIGENCE = {
   "Dumbbell Single Leg Hip Thrust": { muscle: "glutes", pattern: "hip_extension", equipment: "dumbbell", unilateral: true, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.55, variants: ["Barbell hip thrust","Hip thrust"], variantOf: "Barbell hip thrust" },
   "Dumbbell Squat": { muscle: "quads", pattern: "knee_dominant", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.85, variants: ["Goblet squat"] },
   "Dumbbell Thruster": { muscle: "quads", pattern: "squat", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 1, variants: ["Goblet squat","DB shoulder press"] },
-  "Dumbbell Tibialis Raise": { muscle: "calves", pattern: "plantar_flexion", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.2, variants: ["Standing calf raise"] },
+  "Dumbbell Tibialis Raise": { muscle: "calves", pattern: "dorsiflexion", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.2, variants: ["Tibialis Raise"] },
   "Dumbbell Walking Lunges": { muscle: "glutes", pattern: "lunge", equipment: "dumbbell", unilateral: true, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.8, variants: ["DB reverse lunge"] },
   "Heel Elevated Dumbbell Front Squat": { muscle: "quads", pattern: "knee_dominant", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.8, variants: ["Dumbbell Front Squat"], variantOf: "Dumbbell Front Squat" },
   "Dumbbell Russian Twist": { muscle: "core", pattern: "rotation", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.3, variants: ["Cable woodchop"] },
@@ -293,7 +293,7 @@ export const EXERCISE_INTELLIGENCE = {
   "Band Pull-Through": { muscle: "glutes", pattern: "hip_hinge", equipment: "band", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.4, variants: ["Cable pull-through"], variantOf: "Cable pull-through" },
   "Band Romanian Deadlift": { muscle: "hamstrings", pattern: "hip_hinge", equipment: "band", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.4, variants: ["DB Romanian deadlift"], variantOf: "DB Romanian deadlift" },
   "Band Squat": { muscle: "quads", pattern: "knee_dominant", equipment: "band", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.5, variants: ["Bodyweight squat","Goblet squat"] },
-  "Banded Eccentric Tibialis Raise": { muscle: "calves", pattern: "plantar_flexion", equipment: "band", unilateral: true, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.15, variants: ["Tibialis Raise"], variantOf: "Tibialis Raise" },
+  "Banded Eccentric Tibialis Raise": { muscle: "calves", pattern: "dorsiflexion", equipment: "band", unilateral: true, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.15, variants: ["Tibialis Raise"], variantOf: "Tibialis Raise" },
   "Band Hip Abduction": { muscle: "abductors", pattern: "abduction", equipment: "band", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.25, variants: ["Abduction machine","Cable hip abduction"] },
   "Banded Clamshell": { muscle: "abductors", pattern: "abduction", equipment: "band", unilateral: true, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.2, variants: ["Band Hip Abduction"], variantOf: "Band Hip Abduction" },
   "Plate Front Raise": { muscle: "shoulders", pattern: "front_raise", equipment: "barbell", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 0.35, variants: ["Dumbbell Front Raise"], variantOf: "Dumbbell Front Raise" },
@@ -323,7 +323,7 @@ export const EXERCISE_INTELLIGENCE = {
   "Nordic Hamstring Curl": { muscle: "hamstrings", pattern: "knee_flexion", equipment: "bodyweight", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.6, variants: ["Prone leg curl Prime","Seated leg curl"] },
   "Single Leg Glute Bridge": { muscle: "glutes", pattern: "hip_extension", equipment: "bodyweight", unilateral: true, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.35, variants: ["Glute bridge"], variantOf: "Glute bridge" },
   "Single-Leg Step-Down": { muscle: "quads", pattern: "lunge", equipment: "bodyweight", unilateral: true, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.4, variants: ["DB step-up","Box step-up"] },
-  "Tibialis Raise": { muscle: "calves", pattern: "plantar_flexion", equipment: "bodyweight", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.15, variants: ["Standing calf raise"] },
+  "Tibialis Raise": { muscle: "calves", pattern: "dorsiflexion", equipment: "bodyweight", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.15, variants: ["Dumbbell Tibialis Raise"] },
   "Walking Lunge": { muscle: "glutes", pattern: "lunge", equipment: "bodyweight", unilateral: true, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.5, variants: ["Dumbbell Walking Lunges"], variantOf: "Dumbbell Walking Lunges" },
   "Bicycle Crunches": { muscle: "core", pattern: "rotation", equipment: "bodyweight", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.3, variants: ["Cable woodchop"] },
   "Bird Dog": { muscle: "core", pattern: "trunk", equipment: "bodyweight", unilateral: true, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.2, variants: ["Dead bug"] },
@@ -685,12 +685,18 @@ export function estimateStartingLoad({ exercise, history = [], targetReps = "8â€
   return { kg: null, source: "no-reference", confidence: 0 };
 }
 
+// Movements filed under a muscle they do not train: a tibialis raise lifts the
+// toes with the front of the shin, filed under the lower leg as "calves". They
+// stand in only for each other, never for a calf raise, nor the other way.
+const OWN_SWAP_PATTERNS = new Set(["dorsiflexion"]);
+const swapFits = (base, meta) => !base || (OWN_SWAP_PATTERNS.has(base.pattern) || OWN_SWAP_PATTERNS.has(meta.pattern) ? base.pattern === meta.pattern : true);
+
 export function findExerciseAlternatives(exercise, history = [], requestedMuscle = null) {
   exercise = normalizeExerciseName(exercise);
   const base = EXERCISE_INTELLIGENCE[exercise];
   const targetMuscle = requestedMuscle || base?.muscle;
   return Object.entries(EXERCISE_INTELLIGENCE)
-    .filter(([name, meta]) => name !== exercise && (!targetMuscle || meta.muscle === targetMuscle))
+    .filter(([name, meta]) => name !== exercise && (!targetMuscle || meta.muscle === targetMuscle) && swapFits(base, meta))
     .map(([name, meta]) => ({ name, muscle: meta.muscle, pattern: meta.pattern, equipment: meta.equipment, unilateral: meta.unilateral, loadUnit: meta.loadUnit, similarity: base ? scoreSimilarity(exercise, name) : 0 }))
     .sort((a, b) => b.similarity - a.similarity);
 }

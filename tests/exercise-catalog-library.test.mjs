@@ -33,7 +33,8 @@ const ADDED = [
   "Reverse Crunch", "Supermans", "V-Up", "Stability Ball Leg Curl", "Slider Leg Curl", "Barbell Close Grip Bench Press", "Reverse-Grip Barbell Bench Press", "Wide-Grip Barbell Bench Press",
   "Barbell High Incline Bench Press", "Decline Barbell Bench Press", "Dumbbell Decline Bench Press", "Band Assisted Pull-Up", "Neutral-Grip Pull-Up", "Weighted Pull Ups", "Wide-Grip Pull-Up"];
 const NEW_STATIONS = ["mini_band", "weight_plates", "gym_ball", "sliders", "decline_bench"];
-const PATTERNS = new Set(Object.entries(EXERCISES).filter(([n]) => !ADDED.includes(n)).map(([, d]) => d.pattern));
+// "dorsiflexion": the tibialis raises lift the toes, never a stand-in for a calf raise (strength-intelligence.js).
+const PATTERNS = new Set([...Object.entries(EXERCISES).filter(([n]) => !ADDED.includes(n)).map(([, d]) => d.pattern), "dorsiflexion"]);
 const MUSCLES = new Set(Object.entries(EXERCISES).filter(([n]) => !ADDED.includes(n)).map(([, d]) => d.muscle));
 
 test("every new free-weight, band and bodyweight exercise is complete", () => {

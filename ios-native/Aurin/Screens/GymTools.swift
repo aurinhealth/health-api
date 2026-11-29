@@ -365,21 +365,21 @@ struct GymBuilderView: View {
         .task { await MuscleModelStore.shared.load(api: model.demo ? nil : model.api) }
         .onChange(of: proposal) { _, p in keep(p) }
         .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
-            AlternativesSheet(date: isoDay, exercise: item.name, inPlan: proposal?.exercises.map(\.name) ?? [], footnote: nil,
-                              choose: { _ in }, chooseAlternative: { alt in replace(item.name, with: alt) },
+            let planned = proposal?.exercises.first { $0.name == item.name }
+            AlternativesSheet(date: isoDay, exercise: item.name, inPlan: proposal?.exercises.map(\.name) ?? [],
+                              subtitle: AlternativesSheet.subtitle(muscle: catalog.first { $0.name == item.name }?.muscle, sets: planned?.sets ?? 0, started: false),
+                              choose: { alt in replace(item.name, with: alt) },
                               chooseOther: {
                                   // After this sheet is gone: one sheet at a time.
                                   Task { try? await Task.sleep(for: .milliseconds(450)); replacingAny = item.name }
                               })
         }
-        // "Vybrat jiný cvik": any exercise of the catalog takes the sets of the one replaced.
+        // "Vybrat jiný cvik": any exercise of the gym takes the sets of the one replaced.
         .sheet(item: Binding(get: { replacingAny.map { Named(name: $0) } }, set: { replacingAny = $0?.name })) { item in
-            ExercisePicker(catalog: catalog.filter { $0.fits ?? EquipmentView.fits($0, equipment) },
-                           used: Set(proposal?.exercises.map(\.name) ?? []), title: "Vybrat jiný cvik") { ex in
-                Task {
-                    let kg = model.demo ? nil : await model.api.gymEstimate(exercise: ex.name)
-                    replace(item.name, with: GymAlternative(name: ex.name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, kg: kg))
-                }
+            GymExerciseSearch(date: isoDay, history: .empty, catalog: catalog.filter { $0.fits ?? EquipmentView.fits($0, equipment) },
+                              used: Set(proposal?.exercises.map(\.name) ?? []),
+                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
+                Task { replace(item.name, with: await AlternativesSheet.alternative(name, date: isoDay, history: .empty, catalog: catalog, model: model)) }
             }
         }
         .sheet(isPresented: $adding) {

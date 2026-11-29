@@ -31,4 +31,13 @@ final class SwapSheetTests: XCTestCase {
         XCTAssertEqual(AlternativesSheet.shortLine(alt("Cable curl", muscle: "Biceps", note: "Biceps; kg = cable stack weight")), "Multi-station cables")
         XCTAssertEqual(AlternativesSheet.shortLine(alt("Pec deck", muscle: "Chest", note: "", station: nil)), "Chest")
     }
+
+    /// The same lines wherever the sheet opens: sets left once one is done, else the planned sets.
+    func testSubtitleAndFootnoteFollowTheDoneSets() {
+        XCTAssertEqual(AlternativesSheet.subtitle(muscle: "Calves", sets: 4, started: true), "Calves, " + L10n.plural("Zbývá %lld sérií", 4))
+        XCTAssertEqual(AlternativesSheet.subtitle(muscle: "Calves", sets: 3, started: false), "Calves, " + L10n.plural("%lld sérií", 3))
+        XCTAssertNil(AlternativesSheet.subtitle(muscle: nil, sets: 0, started: false))
+        XCTAssertNil(AlternativesSheet.footnote("Face pull", started: false))
+        XCTAssertEqual(AlternativesSheet.footnote("Face pull", started: true), L10n.f("Hotové série zůstanou u cviku %@.", "Face pull"))
+    }
 }
