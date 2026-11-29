@@ -141,6 +141,33 @@ test("dumbbell exercises ask for a dumbbell the athlete has", async () => {
   assert.equal(rows[2][3], "8", "between two, the lighter one");
 });
 
+test("a drop set takes a lighter dumbbell the athlete has, or goes", async () => {
+  const { snapDumbbells } = await import("../src/strength-generator.js");
+  const drop = kg => ["DROP", "DB lateral raise", "2", kg, "max"];
+  // 10 kg planned with drops of 8 and 6: the lightest dumbbell is 10 kg, so no drop set (Petr 2026-11-29).
+  const none = snapDumbbells([["WORK", "DB lateral raise", "2", "10", "8"], drop("8"), drop("6")], [10, 12.5, 15]);
+  assert.deepEqual(none.map(r => r[0] + " " + r[3]), ["WORK 10"]);
+  // 12,5 kg: one lighter dumbbell (10), so one drop set; the second would be as heavy.
+  const one = snapDumbbells([["WORK", "DB lateral raise", "2", "12,5", "8"], drop("10"), drop("7,5")], [10, 12.5, 15]);
+  assert.deepEqual(one.map(r => r[0] + " " + r[3]), ["WORK 12,5", "DROP 10"]);
+  // Enough dumbbells: each drop the nearest one lighter than the row before.
+  const two = snapDumbbells([["WORK", "DB lateral raise", "2", "12,5", "8"], drop("10"), drop("7,5")], [6, 8, 10, 12.5]);
+  assert.deepEqual(two.map(r => r[0] + " " + r[3]), ["WORK 12,5", "DROP 10", "DROP 8"]);
+  // No dumbbell list: a drop as heavy as its set still goes (any equipment).
+  const machine = snapDumbbells([["WORK", "Lat pulldown", "3", "40", "10"], ["DROP", "Lat pulldown", "3", "40", "max"], ["DROP", "Lat pulldown", "3", "30", "max"]], []);
+  assert.deepEqual(machine.map(r => r[0] + " " + r[3]), ["WORK 40", "DROP 30"]);
+});
+
+test("the plan's drop sets after the dumbbells are snapped: never as heavy as the set (Petr 2026-11-29)", async () => {
+  const { snapDumbbells } = await import("../src/strength-generator.js");
+  const { configureStrengthCoaching } = await import("../src/strength-timing.js");
+  const plan = () => configureStrengthCoaching([1, 2].map(n => ["WORK", "DB lateral raise", String(n), "10", "8-12", "", "", "", "FALSE", "", "", "FALSE", "", "", ""]), EXERCISES, { goal: "muscle", recoveryScore: 85 });
+  assert.deepEqual(plan().filter(r => r[0] === "DROP").map(r => r[3]), ["7,5", "5"]);
+  // Before the fix both drops snapped to 10 kg, the lightest dumbbell there was.
+  assert.deepEqual(snapDumbbells(plan(), [10, 12.5, 15]).map(r => r[0] + " " + r[3]), ["WORK 10", "WORK 10"]);
+  assert.deepEqual(snapDumbbells(plan(), [5, 7.5, 10]).map(r => r[0] + " " + r[3]), ["WORK 10", "WORK 10", "DROP 7,5", "DROP 5"]);
+});
+
 test("a prescribed failure set (stored as RPE 10) doesn't take a step back", () => {
   const rows = [{ actual_kg: 40, actual_reps: 12, rpe: 10, note: "[Do selhání]", workout_date: "2026-10-01" }, { actual_kg: 40, actual_reps: 12, rpe: 8, workout_date: "2026-10-01" }];
   assert.equal(progressionDecision(rows, "Leg extension", "10–12").decision, "increase");

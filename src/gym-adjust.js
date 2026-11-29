@@ -10,7 +10,7 @@ import { estimateStrengthTiming } from './strength-timing.js';
 import { EXERCISE_INTELLIGENCE, resolveLoad } from './strength-intelligence.js';
 import { adjustInstructions } from './private/gym-adjust.js';
 import { INTENSITIES, intensityOf, assignIntensities } from './gym-intensity.js';
-import { painfulExercises } from './strength-generator.js';
+import { painfulExercises, snapDumbbells } from './strength-generator.js';
 
 const MAX_ROWS = 80, MAX_EXERCISES = 14, MAX_SETS = 8;
 // A known exercise's weight goes to its equipment's step (a bar 17,5 kg, not
@@ -95,17 +95,9 @@ export function fitGymMinutes(rows, minutes, catalog = EXERCISE_INTELLIGENCE) {
   return out;
 }
 
-// Dumbbells the athlete has (kg per hand), the nearest one.
-export function snapGymDumbbells(rows, weights) {
-  const have = (Array.isArray(weights) ? weights : []).map(Number).filter(kg => kg > 0);
-  if (!have.length) return rows;
-  for (const r of rows) {
-    const kg = Number(String(r[3] || '').replace(',', '.'));
-    if (EXERCISE_INTELLIGENCE[r[1]]?.loadUnit !== 'per_hand_kg' || !(kg > 0)) continue;
-    r[3] = kgText(have.reduce((a, b) => Math.abs(b - kg) < Math.abs(a - kg) ? b : a));
-  }
-  return rows;
-}
+// Dumbbells the athlete has (kg per hand), the nearest one; a drop set the
+// nearest lighter one, or none (snapDumbbells).
+export const snapGymDumbbells = snapDumbbells;
 
 // Work sets left without a weight get an estimate from the athlete's history of
 // the exercise or a variant; a warm-up before them half and three quarters of it.
