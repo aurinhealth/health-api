@@ -205,10 +205,12 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
       // left, unlike its row): the sentence, the chip and the coach say the row's kcal.
       suggestion: isOpen && left != null && shares > 0 ? {
         kcal: capped(slice(less(left, extraLeft * 4), m, 10, extra * 4 * (split[m.type] || 0)), part(target - extra * 4, m, 10, extra * 4 * (split[m.type] || 0))),
-        // The macros still catch up (protein left goes into the next meal).
-        protein: slice(proteinLeft, m, 5),
-        carbs: slice(less(carbsLeft, extraLeft), m, 5, extra * (split[m.type] || 0)),
-        fat: slice(fatLeft, m, 5)
+        // The macros catch up too, but like the kcal never past the meal's own
+        // share of the day: with nothing logged all day, dinner got the whole
+        // day's 440 g carbs on an 810 kcal target (Petr 2026-11-29).
+        protein: capped(slice(proteinLeft, m, 5), part(num(macros.protein_g), m, 5)),
+        carbs: capped(slice(less(carbsLeft, extraLeft), m, 5, extra * (split[m.type] || 0)), part(less(num(macros.carbs_g), extra), m, 5, extra * (split[m.type] || 0))),
+        fat: capped(slice(fatLeft, m, 5), part(num(macros.fat_g), m, 1))
       } : null
     };
   });

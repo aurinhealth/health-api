@@ -73,7 +73,7 @@ test('within the kcal fit, carbs, protein and fat over the meal decide', () => {
   }
 });
 
-test('the meals chosen in Settings get a recipe, snacks a snack recipe', () => {
+test('the meals chosen in Settings get a recipe, snacks never do', () => {
   const idx = indexOf([r('l500', 'lunch', 500), r('s200', 'snack', 200), r('d600', 'dinner', 600)]);
   const food = { date: '2026-12-01', meals: [
     { type: 'snack_am', suggestion: { kcal: 200 } },
@@ -81,7 +81,7 @@ test('the meals chosen in Settings get a recipe, snacks a snack recipe', () => {
     { type: 'dinner', suggestion: { kcal: 600 } }
   ] };
   planMeals(idx, food, { seed: 's', meals: ['snack_am', 'lunch'] });
-  assert.equal(food.meals[0].recipe.id, 's200');
+  assert.equal(food.meals[0].recipe, undefined);
   assert.equal(food.meals[1].recipe.id, 'l500');
   assert.equal(food.meals[2].recipe, undefined);
   const none = { date: '2026-12-01', meals: [{ type: 'lunch', suggestion: { kcal: 500 } }] };
