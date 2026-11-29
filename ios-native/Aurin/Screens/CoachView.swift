@@ -784,6 +784,8 @@ struct CoachView: View {
             if confirm, action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: false) }
             if confirm, action.type == "app_setting" { await applySetting(action, undo: false) }
             if confirm { await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
+            // The pill and the period on Health and in the calendar follow the card.
+            if confirm, action.changesCycle { await model.loadCycle() }
         } catch {
             edit(bubble) { $0.failedActions[draftId] = error.localizedDescription }
         }
@@ -817,6 +819,7 @@ struct CoachView: View {
             if action.type == "app_setting" { await applySetting(action, undo: true) }
             await model.refreshTraining(); await model.refresh()
             if action.changesFood { await model.refreshFood() }
+            if action.changesCycle { await model.loadCycle() }
         } catch {
             self.error = error.localizedDescription
         }
@@ -1182,7 +1185,7 @@ struct ActionCard: View {
     /// a card over more days or one that deletes needs the tap.
     static func yesConfirms(_ a: CoachAction, today: String = AppModel.localDate(Date())) -> Bool {
         guard a.draftId != nil, a.date == today else { return false }
-        return !["rest", "activity_delete", "activity_merge", "food_delete", "fluid_delete", "activity_log", "feeling", "effort", "week_sport_remove", "sport_on", "weight", "journal", "sleep_wake", "activity_type", "plan_stop", "race_move", "equipment_add", "notify_off", "environment", "cycle_start", "threshold", "wahoo_send", "app_setting", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
+        return !["rest", "activity_delete", "activity_merge", "food_delete", "fluid_delete", "activity_log", "feeling", "effort", "week_sport_remove", "sport_on", "weight", "journal", "sleep_wake", "activity_type", "plan_stop", "race_move", "equipment_add", "notify_off", "environment", "cycle_start", "pill_log", "pill_clear", "threshold", "wahoo_send", "app_setting", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
     }
 
     private var health: Bool { action.type == "status" || action.type == "plan_around" }
@@ -1301,7 +1304,7 @@ struct ActionCard: View {
         // "Add for Saturday" (the concept's card).
         if action.type == "other_event", let date = action.date { return OtherSports.addFor(date) }
         // The food and drink cards say what they do (the concept's mockup).
-        if let title = ["food_delete": "Smazat", "food_move": "Přesunout", "food_portion": "Upravit", "fluid_add": "Zapsat", "fluid_delete": "Smazat", "activity_log": "Zapsat", "feeling": "Změnit", "effort": "Zapsat", "week_sport_remove": "Odebrat", "sport_on": "Zapnout", "weight": "Zapsat", "journal": "Zapsat", "sleep_wake": "Nastavit", "activity_type": "Změnit", "plan_stop": "Ukončit", "race_move": "Posunout", "equipment_add": "Přidat", "notify_off": "Vypnout", "environment": "Změnit", "cycle_start": "Zapsat", "threshold": "Změnit", "wahoo_send": "Odeslat", "app_setting": action.setting == "notify_on" ? "Zapnout" : "Změnit"][action.type] { return L10n.tr(title) }
+        if let title = ["food_delete": "Smazat", "food_move": "Přesunout", "food_portion": "Upravit", "fluid_add": "Zapsat", "fluid_delete": "Smazat", "activity_log": "Zapsat", "feeling": "Změnit", "effort": "Zapsat", "week_sport_remove": "Odebrat", "sport_on": "Zapnout", "weight": "Zapsat", "journal": "Zapsat", "sleep_wake": "Nastavit", "activity_type": "Změnit", "plan_stop": "Ukončit", "race_move": "Posunout", "equipment_add": "Přidat", "notify_off": "Vypnout", "environment": "Změnit", "cycle_start": "Zapsat", "pill_log": "Zapsat", "pill_clear": "Zrušit záznam", "threshold": "Změnit", "wahoo_send": "Odeslat", "app_setting": action.setting == "notify_on" ? "Zapnout" : "Změnit"][action.type] { return L10n.tr(title) }
         guard action.type == "status" else { return L10n.tr("Potvrdit") }
         switch action.status {
         case "sick": return L10n.tr("Nastavit Nemoc")
