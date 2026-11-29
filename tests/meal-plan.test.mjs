@@ -61,3 +61,14 @@ test('main meals still ahead get a recipe in the app language; snacks and eaten 
   assert.ok(['d600', 'd610'].includes(food.meals[3].recipe.id));
   assert.notEqual(food.meals[2].recipe.id, food.meals[3].recipe.id);
 });
+
+test('within the kcal fit, carbs, protein and fat over the meal decide', () => {
+  const idx = indexOf([
+    r('fatty', 'lunch', 780, { carbs: 105, protein: 33, fat: 25 }),
+    r('fits', 'lunch', 800, { carbs: 143, protein: 29, fat: 15 })
+  ]);
+  for (let day = 1; day <= 10; day++) {
+    const p = pickRecipe(idx, { slot: 'lunch', want: { kcal: 870, carbs: 175, protein: 80, fat: 20 }, seed: `d${day}` });
+    assert.equal(p.recipe.id, 'fits');
+  }
+});

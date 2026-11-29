@@ -23,11 +23,13 @@ function hash(text) {
   return h >>> 0;
 }
 
-// How far a recipe is from the meal: kcal first, carbs second.
+// How far a recipe is from the meal: kcal first, then carbs and protein, and
+// fat only above the meal's (a hard day's meal has little room for fat; Petr
+// 2026-11-29: arancini for a 175 g carb, 80 g protein lunch).
 function distance(r, want) {
-  const kcal = Math.abs(r.kcal - want.kcal) / want.kcal;
-  const carbs = want.carbs > 0 ? Math.abs(r.carbs - want.carbs) / want.carbs : 0;
-  return kcal + carbs / 2;
+  const off = (have, target) => (target > 0 ? Math.abs(have - target) / target : 0);
+  const fatOver = want.fat > 0 ? Math.max(0, r.fat - want.fat) / want.fat : 0;
+  return off(r.kcal, want.kcal) + off(r.carbs, want.carbs) / 2 + off(r.protein, want.protein) / 2 + fatOver / 2;
 }
 
 const row = (r, saved) => ({ id: r.id, title: r.title?.[lang() === 'en' ? 'en' : 'cs'] ?? r.title, minutes: r.minutes, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat, ...(saved.has(r.id) ? { saved: true } : {}) });
