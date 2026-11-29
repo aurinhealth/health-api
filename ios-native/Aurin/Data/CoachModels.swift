@@ -232,9 +232,45 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     var journalName: String? = nil
     var itemType: String? = nil
     var amount: Double? = nil
+    /// Zítra vstávání: tonight's bedtime with the new wake time (`time`), and the wake time before.
+    var bedtime: String? = nil
+    var fromWake: String? = nil
+    /// Změnit typ aktivity: the new type (`otherType`) and the old one by name, and what the load does.
+    var typeName: String? = nil
+    var fromTypeName: String? = nil
+    var loadText: String? = nil
+    /// Ukončit plán: the plan's week of its weeks.
+    var week: Int? = nil
+    var weeks: Int? = nil
+    /// Posunout závod: the race, its old date and how many weeks the race plan moves (+ later).
+    var raceName: String? = nil
+    var fromDate: String? = nil
+    var planWeeks: Int? = nil
+    /// Přidat do vybavení: the station and the place.
+    var stationName: String? = nil
+    var placeName: String? = nil
+    /// Vypnout oznámení: the kind (Reminders) and its name.
+    var notifyKind: String? = nil
+    var notifyName: String? = nil
+    /// Venku nebo uvnitř: indoor or outdoor, and before.
+    var environment: String? = nil
+    var fromEnvironment: String? = nil
+    /// Změnit práh: its name, the new and the old value as text, and where it is sent.
+    var thresholdName: String? = nil
+    var thresholdValue: String? = nil
+    var thresholdFrom: String? = nil
+    var sentTo: String? = nil
+    /// Nastavení aplikace: units_imperial, units_metric, language_en, language_cs
+    /// or notify_on (with notifyKind), and its name.
+    var setting: String? = nil
+    var settingName: String? = nil
 
     /// The food and drink cards change Jídlo: it loads again after them.
     var changesFood: Bool { ["food_delete", "food_move", "food_portion", "fluid_add", "fluid_delete"].contains(type) }
+    /// Zítra vstávání changes tonight's sleep: the iPhone's alarm and Spánek follow it.
+    var changesSleep: Bool { type == "sleep_wake" }
+    /// Vypnout oznámení: the app switches it on the phone (Reminders), and on again on Vrátit.
+    var changesNotification: Bool { type == "notify_off" }
     /// workout: the session the server prepared for the card, a ride or run
     /// (POST /app/api/workouts/generate) or the gym exercises (/gym/generate).
     var preview: Preview? = nil
@@ -340,6 +376,17 @@ struct CoachAction: Decodable, Equatable, Identifiable {
         case "effort": return L10n.tr("Pocit z tréninku")
         case "weight": return L10n.tr("Zapsat váhu")
         case "journal": return L10n.tr("Zapsat do deníku")
+        case "sleep_wake": return time.map { L10n.f("Zítra vstávání v %@", ClockText.format($0)) } ?? L10n.tr("Zítra vstávání")
+        case "activity_type": return L10n.tr("Změnit typ aktivity")
+        case "plan_stop": return L10n.tr("Ukončit plán")
+        case "race_move": return L10n.tr("Posunout závod")
+        case "equipment_add": return L10n.tr("Přidat do vybavení")
+        case "notify_off": return L10n.tr("Vypnout oznámení")
+        case "environment": return L10n.tr(environment == "indoor" ? "Uvnitř místo venku" : "Venku místo uvnitř")
+        case "cycle_start": return L10n.tr("Začátek menstruace")
+        case "threshold": return L10n.tr("Změnit práh")
+        case "wahoo_send": return L10n.tr("Odeslat do Wahoo")
+        case "app_setting": return settingName ?? L10n.tr("Nastavení")
         case "activity_kcal":
             let what = activityName.flatMap { $0.isEmpty ? nil : L10n.f("„%@“", $0) } ?? L10n.tr("aktivity")
             return L10n.f("Kalorie %@ (%@): %@ kcal", what, day, Fmt.int(kcal))
@@ -399,6 +446,31 @@ struct CoachAction: Decodable, Equatable, Identifiable {
             default: amount.map { Fmt.decimal($0, digits: $0 == $0.rounded() ? 0 : 1) + (time.map { ", " + L10n.f("poslední %@", ClockText.format($0)) } ?? "") }
             }
             return [[journalName, value].compactMap { $0 }.joined(separator: " "), date.flatMap { $0 == AppModel.localDate(Date()) ? nil : L10n.tr("včera") }].compactMap { $0 }.joined(separator: ", ")
+        // "Do postele 21:10, jen pro dnešní noc"
+        case "sleep_wake": return [bedtime.map { L10n.f("Do postele %@", ClockText.format($0)) }, L10n.tr("jen pro dnešní noc")].compactMap { $0 }.joined(separator: ", ")
+        // "Ranní běh 07:10, Chůze místo Běh, Už se nepočítá do běhu"
+        case "activity_type": return [activityName, typeName.map { name in fromTypeName.map { L10n.f("%@ místo %@", name, $0) } ?? name }, loadText].compactMap { $0 }.joined(separator: ", ")
+        // "Půlmaraton, týden 4 z 12"
+        case "plan_stop": return [planName, week.flatMap { w in weeks.map { L10n.f("týden %d z %d", w, $0) } }].compactMap { $0 }.joined(separator: ", ")
+        // "Půlmaraton, 3. 1. místo 20. 12., plán o 2 týdny později"
+        case "race_move":
+            let moved = [date, fromDate].compactMap { $0 }.map { Fmt.dayMonth($0) }
+            let plan: String? = planName == nil ? nil : planWeeks.flatMap { $0 == 0 ? nil : L10n.f($0 > 0 ? "plán o %d týd. později" : "plán o %d týd. dřív", abs($0)) } ?? L10n.tr("plán se přepočítá")
+            return [raceName.flatMap { $0.isEmpty ? nil : $0 }, moved.count == 2 ? L10n.f("%@ místo %@", moved[0], moved[1]) : nil, plan].compactMap { $0 }.joined(separator: ", ")
+        // "Činkárna – sada jednoruček, Domov"
+        case "equipment_add": return [stationName, placeName].compactMap { $0 }.joined(separator: ", ")
+        // "Zapsat den, ostatní zůstanou zapnuté"
+        case "notify_off": return [notifyName, L10n.tr("ostatní zůstanou zapnuté")].compactMap { $0 }.joined(separator: ", ")
+        // "Long ride, pá 23. 10."
+        case "environment": return [activityName, day].compactMap { $0 }.joined(separator: ", ")
+        // "so 28. 11., Cyklus"
+        case "cycle_start": return [day, L10n.tr("Cyklus")].compactMap { $0 }.joined(separator: ", ")
+        // "FTP 272 W místo 265 W, pošle se do Intervals.icu, Wahoo"
+        case "threshold":
+            let value = [thresholdName, thresholdFrom.flatMap { $0.isEmpty ? nil : L10n.f("%@ místo %@", thresholdValue ?? "", $0) } ?? thresholdValue].compactMap { $0 }.joined(separator: " ")
+            return [value, sentTo.flatMap { $0.isEmpty ? nil : L10n.f("pošle se do %@", $0) } ?? L10n.tr("jen v Aurinu")].joined(separator: ", ")
+        case "wahoo_send": return [activityName, day].compactMap { $0 }.joined(separator: ", ")
+        case "app_setting": return notifyName
         case "activity_time": return [activityName, [fromTime, time].compactMap { $0 }.joined(separator: " → ")].compactMap { $0 }.joined(separator: ", ")
         // A sport added to the week plan holds for that one week only.
         case "week_sport", "week_sport_remove": return day.map { $0 + ", " + L10n.tr("jen tento týden") }

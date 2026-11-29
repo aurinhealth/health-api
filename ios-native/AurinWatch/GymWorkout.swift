@@ -14,6 +14,8 @@ final class GymWorkout: NSObject, ObservableObject {
     // The readings come every few seconds: the screen is told only when a
     // number it shows changes (collected), not at each reading.
     private(set) var heartRate: Double?
+    /// When the heart rate shown was measured (its newest sample's end).
+    private(set) var heartAt: Date?
     private(set) var calories: Double = 0
     private(set) var averageHeartRate: Double?
     private(set) var maxHeartRate: Double?
@@ -309,6 +311,7 @@ final class GymWorkout: NSObject, ObservableObject {
         builder = nil
         start = nil
         heartRate = nil
+        heartAt = nil
         calories = 0
         averageHeartRate = nil
         maxHeartRate = nil
@@ -335,6 +338,7 @@ final class GymWorkout: NSObject, ObservableObject {
     /// What the builder measured so far, read off its statistics.
     struct Reading: Sendable {
         var heartRate: Double?
+        var heartAt: Date?
         var average: Double?
         var max: Double?
         var calories: Double?
@@ -349,6 +353,7 @@ final class GymWorkout: NSObject, ObservableObject {
             objectWillChange.send()
         }
         heartRate = heart
+        if r.heartRate != nil { heartAt = r.heartAt ?? Date() }
         if let bpm = r.heartRate, bpm > 0, !segments.isEmpty {
             segments[segments.count - 1].beats += bpm
             segments[segments.count - 1].count += 1
@@ -369,7 +374,7 @@ final class GymWorkout: NSObject, ObservableObject {
         guard let start, force || !announced || Date().timeIntervalSince(lastLive) >= 5, WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated,
-              let data = WatchGym.Live(start: start, heartRate: heartRate, calories: calories).encoded() else { return }
+              let data = WatchGym.Live(start: start, heartRate: heartRate, calories: calories, heartAt: heartAt).encoded() else { return }
         guard session.isReachable else {
             if !queued {
                 queued = true
@@ -474,6 +479,7 @@ extension GymWorkout: HKLiveWorkoutBuilderDelegate {
         let bpm = HKUnit.count().unitDivided(by: .minute())
         if collectedTypes.contains(HKQuantityType(.heartRate)), let s = workoutBuilder.statistics(for: HKQuantityType(.heartRate)) {
             r.heartRate = s.mostRecentQuantity()?.doubleValue(for: bpm)
+            r.heartAt = s.mostRecentQuantityDateInterval()?.end
             r.average = s.averageQuantity()?.doubleValue(for: bpm)
             r.max = s.maximumQuantity()?.doubleValue(for: bpm)
         }
