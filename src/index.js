@@ -2325,6 +2325,9 @@ async function energyForDate(env, date) {
       floorApplied: floorGapKcal > 0,
       floorGapKcal,
       fuelRaiseKcal,
+      // The food version's portions (meal-plan.js portion): a hard or long day
+      // (or the day before a long one) never gets a smaller portion.
+      hardDay: Boolean(fuel?.noDeficit),
       trendAdjustment: trend.adjustment,
       trendReason: trend.reason,
       // From 10 h of sport a week losing goes at most 0.5 % a week (energy-profile.js).

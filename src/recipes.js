@@ -208,5 +208,11 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   try { id = decodeURIComponent(path.slice('/app/api/recipes/'.length)); } catch { id = null; }
   const recipe = id ? await recipeDetail(bucket, index, id) : null;
   if (!recipe) return json({ message: L('Recept nebyl nalezen.', "The recipe wasn't found.") }, 404);
+  // Each item's plain name (the app writes "rýže 120 g" for today's portion).
+  index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
+  for (const item of (recipe.components || []).flatMap(c => c.items || [])) {
+    const known = index.names.get(item.k);
+    if (known) item.name = lang() === 'en' ? known.en : known.cs;
+  }
   return json({ status: 'ok', version: index.version, recipe });
 }

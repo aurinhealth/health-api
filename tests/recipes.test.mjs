@@ -48,6 +48,7 @@ test('build: index, offsets, groups and the untracked key', () => {
   assert.deepEqual(b.index.groups.coriander, ['u:coriander_leaves']);
   assert.deepEqual(b.index.groups.pork, ['usda_sr_legacy:173864']);
   assert.equal(b.index.recipes.find(r => r.id === 'a1').kcal, 600);
+  assert.equal(b.index.recipes.find(r => r.id === 'a1').onePot, false);
 });
 
 test('build: reports a duplicate id, an unknown allergen and an unnamed ingredient', () => {
@@ -99,6 +100,9 @@ test('routes: 404 while off, 401 signed out, list with pages, detail in the lang
   const cs = await (await call(e, '/app/api/recipes/a2', { lang: 'cs' })).json();
   assert.equal(cs.recipe.title, 'Ovesná kaše');
   assert.deepEqual(cs.recipe.phases[0].steps, ['Uvařte.']);
+  // Each tracked item carries its plain name for today's portion.
+  const rice = await (await call(e, '/app/api/recipes/a1', { lang: 'cs' })).json();
+  assert.ok(rice.recipe.components[0].items[0].name);
   assert.equal((await call(e, '/app/api/recipes/nope')).status, 404);
 });
 

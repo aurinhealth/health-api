@@ -6,8 +6,10 @@
 // mixed in, so a user with few saved recipes still gets variety. Hidden
 // recipes, the diet and "I don't eat" are never offered. The pick is the same
 // all day (seeded by account, date and meal) and changes day to day.
-// Portions follow the recipe as it is (a recipe within 15 % of the meal's
-// target counts as fitting); adjusting the carb side comes later.
+// Portions by day (NAVRH.md §2): a recipe within 15 % of the meal's kcal is
+// eaten as it is; further off, only the carb side changes (0.6× to 2× of the
+// recipe's), and a one-pot dish or one without a carb side changes as a whole
+// (0.8× to 1.25×). A hard or long day never goes below the recipe.
 //
 // Batch cooking (zadani-receptu.md, Petr 2026-11-18, 2026-11-29): by default
 // the user cooks twice a week, on Sunday for Monday to Wednesday and on
@@ -54,6 +56,20 @@ function distance(r, want) {
   return off(r.kcal, want.kcal) + off(r.carbs, want.carbs) / 2 + off(r.protein, want.protein) / 2 + fatOver / 2;
 }
 
+export const SIDE_MIN = 0.6, SIDE_MAX = 2, WHOLE_MIN = 0.8, WHOLE_MAX = 1.25;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// Today's portion of a recipe, or null for the recipe as it is: { side } is
+// the carb side's factor, { whole } the whole dish's, with the macros eaten.
+export function portion(r, want, { hard = false } = {}) {
+  if (!(want?.kcal > 0) || !(r.kcal > 0) || Math.abs(r.kcal - want.kcal) / want.kcal <= FIT) return null;
+  const side = r.carbSide, split = side?.kcal > 0 && !r.onePot;
+  const raw = split ? 1 + (want.kcal - r.kcal) / side.kcal : want.kcal / r.kcal;
+  const f = Math.round(clamp(raw, split ? (hard ? 1 : SIDE_MIN) : (hard ? 1 : WHOLE_MIN), split ? SIDE_MAX : WHOLE_MAX) * 100) / 100;
+  if (f === 1) return null;
+  const eaten = key => Math.round(split ? r[key] + (side[key] || 0) * (f - 1) : r[key] * f);
+  return { [split ? 'side' : 'whole']: f, kcal: eaten('kcal'), carbs: eaten('carbs'), protein: eaten('protein'), fat: eaten('fat') };
+}
+
 const row = (r, saved) => ({ id: r.id, title: r.title?.[lang() === 'en' ? 'en' : 'cs'] ?? r.title, minutes: r.minutes, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat, ...(saved.has(r.id) ? { saved: true } : {}) });
 
 // The recipe and the swaps for one meal, or null when nothing fits at all.
@@ -90,7 +106,7 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
 // says when it is cooked and for how many days ("batch"); a meal with no
 // dish that keeps gets a dish of the day. Returns the picks to store:
 // { mealType: recipeId } for meals the period had no dish for yet.
-export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks = {}, seed, meals = null, date = food.date, often = 'twice', stored = {} }) {
+export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks = {}, seed, meals = null, date = food.date, often = 'twice', stored = {}, hard = false }) {
   const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set(), fresh = {};
   const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
   const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice');
@@ -103,7 +119,8 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks =
     if (!picked) continue;
     taken.add(picked.recipe.id);
     if (picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
-    meal.recipe = batch ? { ...picked.recipe, batch: { cook: period.cook, from: period.start, days: period.days } } : picked.recipe;
+    const today = portion(index.byId.get(picked.recipe.id), meal.suggestion, { hard });
+    meal.recipe = { ...picked.recipe, ...(batch ? { batch: { cook: period.cook, from: period.start, days: period.days } } : {}), ...(today ? { portion: today } : {}) };
     meal.swaps = picked.swaps;
   }
   return fresh;

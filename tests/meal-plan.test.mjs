@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickRecipe, planMeals, cookPeriod, FIT } from '../src/meal-plan.js';
+import { pickRecipe, planMeals, cookPeriod, portion, FIT } from '../src/meal-plan.js';
 import { withLang } from '../src/lang.js';
 
 const r = (id, slot, kcal, o = {}) => ({ id, slot, kcal, carbs: Math.round(kcal / 8), protein: 30, fat: 15, minutes: 20, diet: 'everything',
@@ -131,4 +131,24 @@ test('a stored dish that is now hidden or does not keep is replaced and the new 
   const food = { date: '2026-12-03', meals: [{ type: 'lunch', suggestion: { kcal: 500 } }] };
   const fresh = planMeals(idx, food, { seed: 's', date: food.date, stored: { lunch: 'a' }, marks: { hidden: ['a'] } });
   assert.deepEqual(fresh, { lunch: 'b' });
+});
+
+test('portions: as it is within 15 %, else the carb side 0.6x to 2x, a one-pot dish 0.8x to 1.25x, never smaller on a hard day', () => {
+  const dish = { kcal: 600, carbs: 70, protein: 35, fat: 18, carbSide: { kcal: 300, carbs: 66, protein: 6, fat: 1 } };
+  assert.equal(portion(dish, { kcal: 650 }), null);
+  assert.deepEqual(portion(dish, { kcal: 900 }), { side: 2, kcal: 900, carbs: 136, protein: 41, fat: 19 });
+  assert.deepEqual(portion(dish, { kcal: 1500 }).side, 2);
+  assert.equal(portion(dish, { kcal: 300 }).side, 0.6);
+  assert.equal(portion(dish, { kcal: 450 }, { hard: true }), null);
+  const pot = { ...dish, onePot: true };
+  assert.deepEqual(portion(pot, { kcal: 900 }), { whole: 1.25, kcal: 750, carbs: 88, protein: 44, fat: 23 });
+  assert.equal(portion(pot, { kcal: 400 }).whole, 0.8);
+  assert.equal(portion({ ...dish, carbSide: null }, { kcal: 500 }).whole, 0.83);
+});
+
+test('a batch dish on a bigger day gets a bigger carb side', () => {
+  const idx = indexOf([r('keeps', 'lunch', 600, { fridgeDays: 4, carbSide: { kcal: 300, carbs: 66, protein: 6, fat: 1 } })]);
+  const food = { date: '2026-12-05', meals: [{ type: 'lunch', suggestion: { kcal: 780 } }] };
+  planMeals(idx, food, { seed: 's', date: food.date, stored: { lunch: 'keeps' } });
+  assert.equal(food.meals[0].recipe.portion.side, 1.6);
 });

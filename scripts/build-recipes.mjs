@@ -71,6 +71,8 @@ export function build(recipes, { extra = [] } = {}) {
       difficulty: r.difficulty ?? null, role: r.training_role || null,
       // Days it keeps in the fridge, and whether it can be frozen (batch cooking, meal-plan.js).
       fridgeDays: r.meal_prep?.fridge_days ?? 0, freezer: !!r.meal_prep?.freezer,
+      // The carb side (portions by day, meal-plan.js portion) and whether it cooks in one pot with the rest.
+      carbSide: carbSide(r), onePot: !!r.one_pot,
       kcal: round(n.kcal), protein: round(n.protein), carbs: round(n.carbs), fat: round(n.fat),
       at: [offset, length]
     });
@@ -86,6 +88,14 @@ export function build(recipes, { extra = [] } = {}) {
 
 // Recipes a user of each diet can be offered: a vegan dish suits everyone.
 const fits = (recipeDiet, userDiet) => DIETS.indexOf(recipeDiet) >= DIETS.indexOf(userDiet);
+// The carb components' nutrition per serving, or null when the dish has none.
+function carbSide(r) {
+  const parts = (r.nutrition_per_component || []).filter(c => c.role === 'carb');
+  if (!parts.length) return null;
+  const sum = key => round(parts.reduce((total, c) => total + (Number(c[key]) || 0), 0));
+  return { kcal: sum('kcal'), carbs: sum('carbs'), protein: sum('protein'), fat: sum('fat') };
+}
+
 export function coverage(index) {
   const rows = [];
   for (const region of REGIONS) for (const slot of SLOTS) for (const diet of DIETS) {
