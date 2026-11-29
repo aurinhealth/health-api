@@ -38,6 +38,11 @@ test('the day before a long or hard session gets more; short, gym and short swim
   assert.equal(dayBefore([{ type: 'Swim', durationHours: 1 }]), null);
   assert.equal(dayBefore([run(40, { name: 'Parkrun race' })]), 'race');
   assert.equal(fuelDay([], [run(40, { name: 'Parkrun race' })]).carbsPerKg, 7);
+  // An Intervals race by its category; openers and race pace are not a race.
+  assert.equal(dayBefore([ride(60, { name: 'GP Brno', category: 'RACE_A' })]), 'race');
+  assert.equal(dayBefore([ride(40, { name: 'Pre-race openers' })]), null);
+  assert.equal(dayBefore([ride(40, { name: 'Předzávodní rozjetí' })]), null);
+  assert.equal(dayBefore([run(40, { name: 'Race pace 3x10' })]), null);
 });
 
 test('the day\'s carbs are a minimum for balanced, while keto keeps its own limit', () => {

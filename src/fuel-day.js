@@ -27,7 +27,9 @@ function sport(w) {
 }
 
 const minutes = w => Math.round(num(w.durationHours) * 60 || num(w.minutes));
-const race = w => /\brace\b|zavod|race_[abc]/.test(fold(`${w.name ?? ""} ${w.type ?? ""} ${w.category ?? ""}`));
+// A race by its Intervals category or name; openers and race pace are not one.
+const race = w => /\brace\b|\bzavod|race_[abc]/.test(fold(`${w.name ?? ""} ${w.type ?? ""} ${w.category ?? ""}`)
+  .replace(/pre-?race|race[ -]?pace|zavodni tempo|predzavod\w*/g, ""));
 
 // One session's type.
 export function sessionType(w) {
