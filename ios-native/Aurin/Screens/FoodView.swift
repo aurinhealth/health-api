@@ -234,7 +234,7 @@ struct FoodContent: View {
             .padding(.horizontal, 4)
             VStack(spacing: 0) {
                 ForEach(Array(food.meals.enumerated()), id: \.element.id) { index, meal in
-                    MealRow(meal: meal, showTargets: food.target != nil, add: { add(meal.type) })
+                    MealRow(meal: meal, showTargets: food.target != nil, date: food.date, next: meal.id == food.meals.first { $0.entries.isEmpty && $0.recipe != nil }?.id, add: { add(meal.type) })
                     pendingRows(pending.filter { $0.meal == meal.type })
                     if index < food.meals.count - 1 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 }
@@ -716,6 +716,9 @@ struct MealRow: View {
     let meal: FoodSnapshot.Meal
     /// false without a day's target: only the name, the time and +.
     var showTargets = true
+    /// The day, and whether this is the first meal still ahead (its recipe gets "Log" and "Swap").
+    var date = ""
+    var next = false
     var add: () -> Void = {}
 
     private var empty: Bool { meal.entries.isEmpty }
@@ -745,6 +748,7 @@ struct MealRow: View {
                 // One link per meal for VoiceOver: the macros are read with the summary.
                 .accessibilityHidden(true)
             }
+            if empty, meal.recipe != nil { MealRecipe(meal: meal, date: date, next: next) }
         }
         .padding(.vertical, 14)
     }

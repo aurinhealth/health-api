@@ -255,8 +255,12 @@ struct RecipeDetailView: View {
     @State private var error: String?
     @State private var logging = false
 
-    init(row: LibraryRecipe, changed: @escaping (RecipeMarks) -> Void = { _ in }) {
+    /// The meal it was suggested for (Food's meal row); else the meal of the time of day.
+    var meal: String? = nil
+
+    init(row: LibraryRecipe, meal: String? = nil, changed: @escaping (RecipeMarks) -> Void = { _ in }) {
         self.row = row
+        self.meal = meal
         self.changed = changed
     }
 
@@ -304,7 +308,7 @@ struct RecipeDetailView: View {
         .sheet(isPresented: $logging) {
             if let recipe {
                 NavigationStack {
-                    FoodAmountView(product: recipe.product, meal: MealSlot.now(slots: model.food?.mealSlots), done: { logging = false })
+                    FoodAmountView(product: recipe.product, meal: meal ?? MealSlot.now(slots: model.food?.mealSlots), done: { logging = false })
                 }
             }
         }

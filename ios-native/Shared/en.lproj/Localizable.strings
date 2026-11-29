@@ -8,6 +8,8 @@
 "Odebrat z uložených" = "Remove from saved";
 "Postup" = "Method";
 "Obsahuje: %@. Zkontroluj etiketu." = "Contains: %@. Check the label.";
+"Vyměnit recept" = "Swap recipe";
+"Recept teď nejde načíst." = "The recipe can't be loaded right now.";
 "lepek" = "gluten";
 "korýši" = "crustaceans";
 "vejce" = "eggs";

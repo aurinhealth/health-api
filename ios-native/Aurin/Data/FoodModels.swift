@@ -130,6 +130,10 @@ struct FoodSnapshot: Decodable, Equatable {
         let suggestion: Suggestion?
         /// The meal's part of the whole day's target.
         var target: Suggestion? = nil
+        /// The food version (src/meal-plan.js): a library recipe for a main
+        /// meal still ahead, and others to swap it for.
+        var recipe: LibraryRecipe? = nil
+        var swaps: [LibraryRecipe]? = nil
         var id: String { type }
     }
 

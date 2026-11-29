@@ -1,0 +1,145 @@
+import SwiftUI
+
+/// The food version's recipe in a meal still ahead (src/meal-plan.js, mockup
+/// jidlo-meals-detail-v10): the recipe's name and kcal open the recipe; the
+/// next meal also has "Log" (one portion into this meal) and "Swap" (the
+/// saved recipes first, then the library). A swap is kept on this phone for
+/// that day and meal, since the server's pick stays the same all day.
+struct MealRecipe: View {
+    @Environment(AppModel.self) private var model
+    let meal: FoodSnapshot.Meal
+    let date: String
+    /// The first meal still ahead: it gets the buttons.
+    var next = false
+    @State private var swapping = false
+    @State private var detail: LibraryRecipeDetail?
+    @State private var loading = false
+    @State private var failed: String?
+    @AppStorage(RecipeSwaps.key) private var stored = ""
+
+    private var choices: [LibraryRecipe] { [meal.recipe].compactMap { $0 } + (meal.swaps ?? []) }
+    /// The recipe shown: the one swapped in on this phone, else the server's.
+    private var shown: LibraryRecipe? {
+        let id = RecipeSwaps.read(stored)[RecipeSwaps.slot(date, meal.type)]
+        return choices.first { $0.id == id } ?? meal.recipe
+    }
+
+    var body: some View {
+        if let recipe = shown {
+            VStack(alignment: .leading, spacing: 12) {
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+                NavigationLink { RecipeDetailView(row: recipe, meal: meal.type) } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: recipe.title).font(Typo.body).foregroundStyle(Palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let kcal = recipe.kcal {
+                            Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if next {
+                    HStack(spacing: 10) {
+                        Button { Task { await log(recipe) } } label: {
+                            Group {
+                                if loading { ProgressView().tint(Palette.onButton) } else { Text("Zapsat") }
+                            }
+                            .font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                            .frame(maxWidth: .infinity).frame(height: 48)
+                            .background(Palette.button, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(loading || model.demo)
+                        if choices.count > 1 {
+                            Button { swapping = true } label: {
+                                Text("Vyměnit").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                    .padding(.horizontal, 22).frame(height: 48)
+                                    .background(Palette.track, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                if let failed { Text(failed).font(Typo.small).foregroundStyle(Palette.muted) }
+            }
+            .sheet(isPresented: $swapping) {
+                NavigationStack {
+                    SwapRecipeList(choices: choices, current: recipe.id) { picked in
+                        stored = RecipeSwaps.write(stored, date: date, meal: meal.type, id: picked.id == meal.recipe?.id ? nil : picked.id)
+                        swapping = false
+                    }
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $detail) { recipe in
+                NavigationStack {
+                    FoodAmountView(product: recipe.product, meal: meal.type, done: { detail = nil })
+                }
+            }
+        }
+    }
+
+    private func log(_ recipe: LibraryRecipe) async {
+        loading = true
+        defer { loading = false }
+        do {
+            failed = nil
+            detail = try await model.api.libraryRecipe(id: recipe.id)
+        } catch {
+            if !(error is CancellationError) { failed = L10n.tr("Recept teď nejde načíst.") }
+        }
+    }
+}
+
+extension LibraryRecipeDetail: Identifiable {}
+
+/// "Swap": the recipes that fit this meal today, saved ones first.
+private struct SwapRecipeList: View {
+    @Environment(\.dismiss) private var dismiss
+    let choices: [LibraryRecipe]
+    let current: String
+    let pick: (LibraryRecipe) -> Void
+
+    var body: some View {
+        List(choices) { recipe in
+            Button { pick(recipe) } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: recipe.title).font(Typo.body).foregroundStyle(Palette.ink)
+                        if let kcal = recipe.kcal {
+                            Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if recipe.id == current { Image(systemName: "checkmark").foregroundStyle(Palette.ink) }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .navigationTitle(L10n.tr("Vyměnit recept"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(L10n.tr("Zavřít")) { dismiss() } }
+        }
+    }
+}
+
+/// The recipes swapped in on this phone: "2026-11-29:lunch" → recipe id, as JSON;
+/// days gone by are dropped on every write.
+enum RecipeSwaps {
+    static let key = "recipeSwaps"
+    static func slot(_ date: String, _ meal: String) -> String { date + ":" + meal }
+    static func read(_ text: String) -> [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: Data(text.utf8))) ?? [:]
+    }
+    static func write(_ text: String, date: String, meal: String, id: String?) -> String {
+        var all = read(text).filter { String($0.key.prefix(10)) >= date }
+        all[slot(date, meal)] = id
+        let data = (try? JSONEncoder().encode(all)) ?? Data("{}".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+}
