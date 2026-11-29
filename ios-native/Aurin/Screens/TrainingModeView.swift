@@ -330,6 +330,12 @@ struct TrainingModeView: View {
             // (here, not on the chain below: it is at the type checker's limit).
             Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
                 .onChange(of: activityPart) { _, _ in syncActivity() }
+            // Another exercise came on without Set done (a set or drop set swiped
+            // away, the watch, a step tapped): its own weight and reps in the
+            // fields, never the last exercise's (Petr 2026-11-29: 10 kg of the
+            // lateral raise in the first set of the triceps extension at 30 kg).
+            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+                .onChange(of: Self.atHandExercise(day?.exercises, index)) { _, name in refillFields(for: name) }
             // The Apple Watch's gym, 1:1 (its own view: the chain below is long enough).
             WatchGymHooks(live: live, restEnd: restEnd, sendRest: sendRest, received: receiveRest, ended: finishIfEndedOnWatch,
                           back: { Task { await catchUpWithWatch() } })
@@ -388,14 +394,6 @@ struct TrainingModeView: View {
         // A set ticked or a change: "Still working out?" waits another 10 min (IdleWorkout).
         .onChange(of: day) { _, _ in syncActivity(); live.worked() }
         .onChange(of: index) { _, _ in syncActivity(); live.worked() }
-        // Another exercise came on without Set done (a set or drop set swiped
-        // away, the watch, a step tapped): its own weight and reps in the
-        // fields, never the last exercise's (Petr 2026-11-29: 10 kg of the
-        // lateral raise in the first set of the triceps extension at 30 kg).
-        .onChange(of: Self.atHandExercise(day?.exercises, index)) { _, name in
-            guard Self.fieldsStale(fieldsFor, atHand: name), let exercise = day.flatMap(current), let set = atHand else { return }
-            prefill(set, in: exercise)
-        }
         .onChange(of: finishedSession) { _, _ in syncActivity() }
         // Each part's and exercise's own time (LiveWorkout.segments).
         // Keyed with the recording too: it starts a moment after Začít trénink.
@@ -2136,6 +2134,12 @@ struct TrainingModeView: View {
         let carry = carried(set, in: exercise)
         kg = LiftWeight.shown(set.kg ?? carry?.kg ?? set.plannedKg, machineLb: lb(exercise.name)) ?? ""
         reps = set.reps ?? carry?.reps ?? ""
+    }
+
+    /// The fields of another exercise at hand, unless they are already its own.
+    private func refillFields(for name: String?) {
+        guard Self.fieldsStale(fieldsFor, atHand: name), let exercise = day.flatMap(current), let set = atHand else { return }
+        prefill(set, in: exercise)
     }
 
     /// The set before changed after its tick (its weight, reps or letter):
