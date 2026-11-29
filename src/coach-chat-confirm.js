@@ -96,7 +96,7 @@ export function chatUndo(message) {
 // What the chat's "vrať to" puts back: the gym plan, a planned ride, run or
 // swim of the app, and a done activity the coach hid, merged, re-timed or whose
 // calories it changed (activity-chat-edits.js).
-export const UNDO_KINDS = ['gym_plan', 'planned', 'hide', 'merge', 'time', 'kcal', 'food', 'fluid', 'manual', 'feeling', 'effort', 'week_sport', 'sport_choice', 'weight', 'journal', 'sleep_wake', 'activity_type', 'plan_stop', 'race_move', 'equipment_add', 'notify_off', 'environment', 'cycle_start', 'threshold', 'wahoo_send', 'app_setting'];
+export const UNDO_KINDS = ['gym_plan', 'planned', 'hide', 'merge', 'time', 'kcal', 'food', 'fluid', 'manual', 'feeling', 'effort', 'week_sport', 'sport_choice', 'weight', 'journal', 'sleep_wake', 'activity_type', 'plan_stop', 'race_move', 'equipment_add', 'notify_off', 'environment', 'cycle_start', 'pill', 'threshold', 'wahoo_send', 'app_setting'];
 // The last change of today's gym plan confirmed in this chat that can still
 // go back. Stale when a later change of this chat's plan was confirmed (its
 // undo used already): an older one goes back only by its own card's button.
