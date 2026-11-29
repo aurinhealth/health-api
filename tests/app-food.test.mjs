@@ -158,3 +158,19 @@ test("Food: the target in its parts (base, workouts done, planned)", () => {
   assert.equal(targetParts({ ...n, ownTarget: true }), null, "an own goal has no parts");
   assert.equal(targetParts({}), null);
 });
+
+test("The day before a long ride: the extra carbs go to dinner and lunch, the other meals keep their part", () => {
+  const nutrition = { calorieTarget: 3000, macros: { protein_g: 140, carbs_g: 500, fat_g: 70 } };
+  const plain = buildFood({ date: DATE, hour: 6, daily: { nutrition } });
+  const raised = buildFood({ date: DATE, hour: 6, daily: { nutrition: { ...nutrition, calorieBreakdown: { eveningCarbsG: 200 } } } });
+  const meal = (f, t) => f.meals.find(m => m.type === t);
+  // 300 g over the day by the shares, then 80 % of 200 g at dinner, 20 % at lunch.
+  assert.equal(meal(raised, "dinner").target.carbs, 235);
+  assert.equal(meal(raised, "lunch").target.carbs, 130);
+  assert.equal(meal(raised, "breakfast").target.carbs, 75);
+  assert.ok(meal(raised, "breakfast").target.carbs < meal(plain, "breakfast").target.carbs);
+  assert.ok(meal(raised, "dinner").suggestion.carbs > meal(plain, "dinner").suggestion.carbs);
+  const sum = key => raised.meals.reduce((s, m) => s + m.target[key], 0);
+  assert.ok(Math.abs(sum("carbs") - 500) <= 10, String(sum("carbs")));
+  assert.ok(Math.abs(sum("kcal") - 3000) <= 30, String(sum("kcal")));
+});

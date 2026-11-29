@@ -6,8 +6,24 @@
 import { daySessions } from "./app-training.js";
 import { clockOf } from "./app-today.js";
 import { groupOfType } from "./activity-type.js";
+import { carbsPerHour } from "./workout-explanation.js";
+import { isHardSession } from "./session-intensity.js";
 
 export const HISTORY_DAYS = 56, FALLBACK_TIME = "17:00";
+// The ride and run cell (nutritionist 2026-11-26, Petr: "Eat kcal"): what to
+// eat on the way, the same carbs per hour as the workout card (carbsPerHour),
+// and from an hour on what to drink per hour.
+// Ride 600 ml/h, run 400 (ACSM, Sawka 2007: about 400–800 ml/h; drinking is easier on the bike).
+export const DRINK_ML_PER_HOUR = { ride: 600, run: 400 }, DRINK_FROM_MIN = 61;
+export function workoutFuel(s, levels = {}) {
+  const sport = s.sport === "ride" || s.sport === "run" ? s.sport : null, m = Number(s.minutes) || 0;
+  if (!sport || !m) return null;
+  const system = isHardSession({ name: s.title, tss: s.tss, durationHours: m / 60 }, sport) ? "threshold" : "endurance";
+  const perHour = carbsPerHour(m, system, sport, levels[sport]?.level ?? null) || 0;
+  const eat = perHour ? Math.round(perHour * m / 60 * 4 / 10) * 10 : 0;
+  const fuel = { ...(eat ? { eatKcal: eat } : {}), ...(m >= DRINK_FROM_MIN ? { drinkMlPerHour: DRINK_ML_PER_HOUR[sport] } : {}) };
+  return Object.keys(fuel).length ? fuel : null;
+}
 const weekday = date => new Date(date + "T12:00:00Z").getUTCDay();
 const sportOf = type => groupOfType(type) || "other";
 const minutes = clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
@@ -26,13 +42,15 @@ export function usualTime(history, sport, date) {
 
 // history(): [{ date, time, sport }] of done activities before the day, read
 // only when a session has no time.
-export async function foodWorkouts(date, training, history = async () => []) {
+// levels: the athlete's experience by sport (Profile → Experience), which caps the carbs per hour.
+export async function foodWorkouts(date, training, history = async () => [], levels = {}) {
   const sessions = daySessions(date, date, training || {}, null).sessions.filter(s => s.status !== "missed");
   const past = sessions.some(s => !s.time) ? await history().catch(() => []) : [];
   return sessions
     .map(s => {
       const time = s.time || usualTime(past, s.sport, date);
-      return { id: s.id, title: s.title, sport: s.sport, status: s.status, minutes: s.minutes || null, time: time || FALLBACK_TIME, guessed: !s.time };
+      const fuel = workoutFuel(s, levels);
+      return { id: s.id, title: s.title, sport: s.sport, status: s.status, minutes: s.minutes || null, time: time || FALLBACK_TIME, guessed: !s.time, ...(fuel ? { fuel } : {}) };
     })
     .sort((a, b) => a.time.localeCompare(b.time));
 }
