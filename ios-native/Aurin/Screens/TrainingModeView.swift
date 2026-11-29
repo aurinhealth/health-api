@@ -1938,7 +1938,7 @@ struct TrainingModeView: View {
     private var closeButton: some View {
         VStack(spacing: 8) {
             PrimaryButton(title: L10n.tr("Zavřít")) { close() }
-                .disabled(closeLocked).opacity(closeLocked ? 0.4 : 1)
+                .disabled(closeLocked)
             if closeLocked {
                 Text("Ukládám…")
             } else if saving {
