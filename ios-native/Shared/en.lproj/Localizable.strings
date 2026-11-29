@@ -9,6 +9,12 @@
 "Postup" = "Method";
 "Obsahuje: %@. Zkontroluj etiketu." = "Contains: %@. Check the label.";
 "Vyměnit recept" = "Swap recipe";
+"Režim vaření" = "Cooking mode";
+"Nákupní seznam" = "Shopping list";
+"Na příští vaření zatím nic." = "Nothing for the next cooking yet.";
+"Sdílet seznam" = "Share list";
+"Ze spíže" = "From the pantry";
+"Seznam teď nejde načíst." = "The list can't be loaded right now.";
 "Tvoje porce dnes" = "Your portion today";
 "Na uvaření" = "To cook";
 "Víc přílohy na dnešní trénink." = "More of the side for today's training.";

@@ -289,6 +289,7 @@ struct RecipeDetailView: View {
     /// "Na uvaření": the ingredients for this many servings (1 to 8).
     @State private var cooking = false
     @State private var servings: Int?
+    @State private var cookMode = false
 
     /// The meal it was suggested for (Food's meal row); else the meal of the time of day.
     var meal: String? = nil
@@ -430,7 +431,24 @@ struct RecipeDetailView: View {
                 .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10).padding(.horizontal, 4)
         }
-        SectionLabel(text: "Postup").padding(.top, 26).padding(.horizontal, 4)
+        HStack(alignment: .firstTextBaseline) {
+            SectionLabel(text: "Postup")
+            Spacer()
+            if !(recipe.phases ?? []).isEmpty {
+                Button { cookMode = true } label: {
+                    HStack(spacing: 6) {
+                        Text("Režim vaření")
+                        Image(systemName: "chevron.right").scaledFont(12, weight: .semibold)
+                    }
+                    .linkPill()
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 26).padding(.horizontal, 4)
+        .fullScreenCover(isPresented: $cookMode) {
+            CookModeView(recipe: recipe, ingredients: RecipePortion.cook(recipe, servings: cookServings))
+        }
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array((recipe.phases ?? []).enumerated()), id: \.offset) { _, phase in
                 VStack(alignment: .leading, spacing: 8) {

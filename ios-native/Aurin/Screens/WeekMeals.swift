@@ -16,6 +16,17 @@ struct WeekMealsView: View {
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     NutrientsTopBar(title: "Týden", back: { dismiss() })
+                    if !days.isEmpty {
+                        NavigationLink { ShoppingListView(items: shopping) } label: {
+                            HStack(spacing: 6) {
+                                Text("Nákupní seznam")
+                                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold)
+                            }
+                            .linkPill()
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 12)
+                    }
                     if days.isEmpty {
                         Group {
                             if failed { Text("Plán teď nejde načíst.").font(Typo.small).foregroundStyle(Palette.muted) } else { ProgressView() }
@@ -34,6 +45,34 @@ struct WeekMealsView: View {
         .floatingBack(title: "Týden", pinTitle: true, coach: CoachEntry(view: "food")) { dismiss() }
         .navBarVisibility(.hidden)
         .task { await load() }
+    }
+
+    /// What the coming cooking needs: each dish not cooked yet, for everyone
+    /// at home and every day it covers; the user's carb side by each day's
+    /// portion (a day past this week counts as the recipe's).
+    private var shopping: [ShoppingItem] {
+        let today = AppModel.localDate(Date())
+        var dishes: [String: (id: String, days: Int, people: Int, mine: [Double])] = [:], order: [String] = []
+        for day in days {
+            let people = max(1, day.household ?? 1)
+            for meal in day.meals {
+                guard let recipe = meal.recipe else { continue }
+                let cook = recipe.batch?.cook ?? day.date
+                guard cook >= today else { continue }
+                let key = recipe.id + ":" + (recipe.batch?.from ?? day.date)
+                if dishes[key] == nil { dishes[key] = (recipe.id, recipe.batch?.days ?? 1, people, []); order.append(key) }
+                dishes[key]?.mine.append(recipe.portion?.side ?? recipe.portion?.whole ?? 1)
+            }
+        }
+        var items: [ShoppingItem] = []
+        for key in order {
+            guard let dish = dishes[key] else { continue }
+            let servings = Double(dish.days * dish.people)
+            let carb = Double((dish.people - 1) * dish.days) + dish.mine.reduce(0, +) + Double(max(0, dish.days - dish.mine.count))
+            if let i = items.firstIndex(where: { $0.id == dish.id }) { items[i].servings += servings; items[i].carb += carb }
+            else { items.append(ShoppingItem(id: dish.id, servings: servings, carb: carb)) }
+        }
+        return items
     }
 
     /// The dishes cooked on this day, each once: what the batch covers.
