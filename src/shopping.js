@@ -7,6 +7,8 @@ import { lang } from './lang.js';
 import { recipeDetail } from './recipes.js';
 
 export const MAX_ITEMS = 20, MAX_SERVINGS = 64;
+// A drained tin gives about 60 % of its weight (a 400 g tin of chickpeas, 240 g; recipe rules).
+export const DRAINED = 0.6;
 export const PANTRY = /\b(clove|cardamom|cayenne|salt|black pepper|pepper, ground|oil|vinegar|cumin|paprika|cinnamon|curry powder|oregano|thyme|bay lea(f|ves)|nutmeg|turmeric|chilli flakes|garam masala|spice|baking (powder|soda)|vanilla|stock cube|bouillon|sugar|cornflour|cornstarch)\b/i;
 const WATER = /^water\b/i;
 
@@ -29,6 +31,13 @@ const TITLES = {
 export const sectionOf = en => (SECTIONS.find(([, re]) => re.test(en)) || ['other'])[0];
 // Up to 100 g to 5 g, above to 10 g, never below 1 g.
 export const roundGrams = g => Math.max(1, g < 20 ? Math.round(g) : g < 100 ? Math.ceil(g / 5) * 5 : Math.ceil(g / 10) * 10);
+// "2 plechovky po 400 g" / "2 tins of 400 g": how many tins cover the grams.
+export function tins(grams, tin) {
+  if (!tin?.size || !(grams > 0)) return null;
+  const n = Math.ceil(grams / (tin.size * (tin.drained ? DRAINED : 1)) - 1e-9), size = `${tin.size} ${tin.unit}`;
+  if (lang() === 'en') return `${n} ${n === 1 ? 'tin' : 'tins'} of ${size}`;
+  return `${n} ${n === 1 ? 'plechovka' : n <= 4 ? 'plechovky' : 'plechovek'} po ${size}`;
+}
 
 // "a1:6,b2:6:7" → [{ id, servings, carb }]; null when it is not that.
 export function parseItems(text) {
@@ -68,7 +77,10 @@ export async function shoppingList(bucket, index, items) {
   const pantry = rows.filter(staple).map(({ k, name }) => ({ k, name }));
   const sections = Object.keys(TITLES).map(key => ({
     key, title: TITLES[key][lang() === 'en' ? 1 : 0],
-    items: rows.filter(r => !staple(r) && sectionOf(r.en) === key && r.grams > 0).map(r => ({ k: r.k, name: r.name, grams: roundGrams(r.grams) }))
+    items: rows.filter(r => !staple(r) && sectionOf(r.en) === key && r.grams > 0).map(r => {
+      const packs = tins(r.grams, index.names.get(r.k)?.tin);
+      return { k: r.k, name: r.name, grams: roundGrams(r.grams), ...(packs ? { packs } : {}) };
+    })
   })).filter(s => s.items.length);
   return { sections, pantry };
 }
