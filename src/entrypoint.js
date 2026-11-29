@@ -6,6 +6,7 @@ import { trainingSetup } from './onboarding.js';
 import { BROKEN_WORDS, stationList } from './gym-equipment.js';
 import { subscriptionStatus, assertAIAccess, plansUnlocked, assertPlanAccess, paywallOn } from './subscription.js';
 import { claimCoachMessage, claimFreeReply, recordCoachMessage, releaseCoachMessage } from './coach-allowance.js';
+import { DATA_INTENTS, dataAnswer, dataAnswerText, dataQuestion, dataRange } from './coach-data-answers.js';
 import { takeChipAnswer, giveChipBack, questionChips } from './coach-questions.js';
 import { buildNutrients, buildNutrientDetail, nutrientFavorites, saveNutrientFavorites, microTop, FREE_KEYS } from './micronutrients.js';
 import { listRecipes, saveRecipe, deleteRecipe } from './personal-recipes.js';
@@ -3087,6 +3088,33 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(posted)chat.card={kind:posted[0]==='week'?'week_summary':'race_week',messageId:posted[1].messageId,key:posted[1].key};
     }
     return chat?Response.json({status:'ok',chat},{headers:{'Cache-Control':'no-store'}}):Response.json({message:'Chat neexistuje.'},{status:404});
+  }
+  // A topic question tapped in the coach's chat (coach-data-answers.js): its
+  // intent answered from the athlete's own data, no AI, not counted, kept in
+  // the chat as a question and its answer. Chat v1 only (CHAT_V1).
+  if(url.pathname==='/app/api/assistant/data-answer'&&request.method==='POST'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    if(!chatV1On(env))return Response.json({status:'unavailable'},{status:404});
+    const limited=await limitBody(request,1024);
+    if(limited.response)return limited.response;
+    let body;try{body=JSON.parse(await limited.request.text())||{};}catch{body={};}
+    const intent=String(body.intent||'');
+    if(!DATA_INTENTS.includes(intent))return Response.json({message:L('Neznámá otázka.', 'Unknown question.')},{status:400});
+    try{
+      const date=localToday(),range=dataRange(intent,String(body.range||''));
+      const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
+      const card=await dataAnswer({intent,range,date,load:{
+        sleep:(start,end)=>api('/app/api/sleep?start='+start+'&end='+end),
+        series:(metric,r)=>api('/app/api/health/series?metric='+metric+'&range='+r),
+        training:()=>api('/app/api/training'),
+        health:()=>api('/app/api/health')
+      }});
+      const question=dataQuestion(intent,range);
+      const ghost=body.ghost===true||Boolean(body.chatId&&(await ensureAssistantChats(env.DB).then(()=>ownedChat(env.DB,body.chatId)).catch(()=>null))?.ghost);
+      const saved=await appendChatTurnIds(env.DB,body.chatId,question,dataAnswerText(card),{ghost}).catch(error=>{console.error('Chat save failed',error.message);return {chatId:null,messageId:null};});
+      return Response.json({status:'ok',kind:'data',question,card,...saved},{headers:{'Cache-Control':'no-store'}});
+    }catch(error){console.error('Data answer failed',error.message);return Response.json({message:L('Odpověď z dat se teď nepodařilo načíst.', 'Couldn\'t load the answer from your data.')},{status:500});}
   }
   // The thumbs under a coach answer: the answer's id, up or down and a reason
   // from a short list; no AI, no message counted (assistant-chats.js).
