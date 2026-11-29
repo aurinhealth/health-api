@@ -125,6 +125,8 @@ struct MealSlotsSettingsView: View {
     @State private var chosen: Set<String> = Set(MealSlot.usual)
     @State private var original: Set<String> = Set(MealSlot.usual)
     @State private var saved = false
+    /// A switch moved before the profile came in: the profile then doesn't overwrite it.
+    @State private var touched = false
     /// Food's "Časy jídel" link opens it under that name.
     var title = "Jídla dne"
 
@@ -138,12 +140,14 @@ struct MealSlotsSettingsView: View {
                         get: { chosen.contains(slot.id) },
                         set: { on in
                             if on { chosen.insert(slot.id) } else if chosen.count > 1 { chosen.remove(slot.id) }
+                            touched = true
                             saved = false
                         }))
                 }
             }
-            // Taps before the profile is in would be overwritten by it.
-            .disabled(store == nil)
+            // Never greyed while the profile loads (Petr 2026-11-29): the
+            // switches start from Food's meals and a tap before the profile
+            // is in is kept.
             if saved {
                 Label("Uloženo. Cíle jídel se přepočítaly.", systemImage: "checkmark.circle.fill")
                     .font(Typo.small).foregroundStyle(Palette.green)
@@ -164,8 +168,8 @@ struct MealSlotsSettingsView: View {
             var list: [String] = []
             if case .array(let values)? = s.profile["meals"] { list = values.compactMap(\.string) }
             let known = Set(list).intersection(MealSlot.all.map(\.id))
-            chosen = known.isEmpty ? Set(model.food?.mealSlots ?? MealSlot.usual) : known
-            original = chosen
+            original = known.isEmpty ? Set(model.food?.mealSlots ?? MealSlot.usual) : known
+            if !touched { chosen = original }
         }
     }
 
