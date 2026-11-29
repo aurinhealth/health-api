@@ -11,6 +11,7 @@ struct ShoppingListView: View {
     @State private var list: ShoppingList?
     @State private var failed = false
     @AppStorage(ShoppingTicks.key) private var ticks = ""
+    @AppStorage(ShoppingTicks.forKey) private var ticksFor = ""
 
     var body: some View {
         ZStack {
@@ -52,6 +53,9 @@ struct ShoppingListView: View {
         .navBarVisibility(.hidden)
         .task {
             guard !items.isEmpty else { return }
+            // A new shopping (other dishes) starts with nothing ticked; last week's ticks stayed before (Petr 2026-11-29).
+            let shopping = ShoppingTicks.shopping(items)
+            if ticksFor != shopping { ticks = ""; ticksFor = shopping }
             do { list = try await model.api.shoppingList(items) } catch { failed = true }
         }
     }
@@ -108,7 +112,9 @@ struct ShoppingList: Decodable {
 
 /// The ticked ingredients, as a JSON list of keys.
 enum ShoppingTicks {
-    static let key = "shoppingTicks"
+    static let key = "shoppingTicks", forKey = "shoppingTicksFor"
+    /// Which shopping the ticks belong to: the dishes on the list.
+    static func shopping(_ items: [ShoppingItem]) -> String { Set(items.map(\.id)).sorted().joined(separator: ",") }
     static func read(_ text: String) -> Set<String> {
         Set((try? JSONDecoder().decode([String].self, from: Data(text.utf8))) ?? [])
     }

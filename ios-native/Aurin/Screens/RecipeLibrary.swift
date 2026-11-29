@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The recipe library of the food version (src/recipes.js): Jídlo → Recepty
 /// lists the saved recipes and the library with search; a recipe shows its
-/// portion, ingredients, steps and allergens, saves with the heart and logs one
+/// portion, ingredients, steps and allergens, saves with the bookmark and logs one
 /// portion. The server answers only where the library is on (staging, and the
 /// owner's account on the live server until the food version ships), so Jídlo
 /// shows "Recepty" only when the saved recipes load (Petr 2026-11-27, build N.2).
@@ -188,7 +188,7 @@ struct RecipesView: View {
         .task { await loadSaved() }
     }
 
-    /// The saved rows after a heart on a recipe page, without reading them again.
+    /// The saved rows after a bookmark on a recipe page, without reading them again.
     private func keep(_ rows: [LibraryRecipe], _ recipe: LibraryRecipe, _ marks: RecipeMarks) -> [LibraryRecipe] {
         let all = rows.contains { $0.id == recipe.id } ? rows : [recipe] + rows
         return all.filter { marks.saved.contains($0.id) }
@@ -271,7 +271,7 @@ struct RecipeRow: View {
             }
             Spacer(minLength: 8)
             if saved {
-                Image(systemName: "heart.fill").scaledFont(14).foregroundStyle(Palette.ink)
+                Image(systemName: "bookmark.fill").scaledFont(14).foregroundStyle(Palette.ink)
                     .accessibilityLabel(L10n.tr("Uložený"))
             }
             if let kcal = recipe.kcal {
@@ -288,12 +288,12 @@ struct RecipeRow: View {
 }
 
 /// One library recipe: the portion's kcal and macros, the ingredients, what it
-/// contains, the steps; the heart saves it, "Zapsat" logs one portion.
+/// contains, the steps; the bookmark saves it, "Zapsat" logs one portion.
 struct RecipeDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let row: LibraryRecipe
-    /// nil until the saved recipes load; the heart waits for it.
+    /// nil until the saved recipes load; the bookmark waits for it.
     @State private var saved: Bool?
     var changed: (RecipeMarks) -> Void = { _ in }
     @State private var recipe: LibraryRecipeDetail?
@@ -311,8 +311,10 @@ struct RecipeDetailView: View {
     /// After logging, from the "+" sheet: close the sheet too.
     var done: (() -> Void)? = nil
 
-    init(row: LibraryRecipe, meal: String? = nil, done: (() -> Void)? = nil, changed: @escaping (RecipeMarks) -> Void = { _ in }) {
+    /// cook: opened from "Uvařit" (Food, Week), so it starts on "Na uvaření" for the whole household.
+    init(row: LibraryRecipe, meal: String? = nil, cook: Bool = false, done: (() -> Void)? = nil, changed: @escaping (RecipeMarks) -> Void = { _ in }) {
         self.row = row
+        _cooking = State(initialValue: cook)
         self.meal = meal
         self.done = done
         self.changed = changed
@@ -358,7 +360,7 @@ struct RecipeDetailView: View {
             }
         }
         .floatingBack(title: "",
-                      trailing: ChromeAction(systemImage: saved == true ? "heart.fill" : "heart",
+                      trailing: ChromeAction(systemImage: saved == true ? "bookmark.fill" : "bookmark",
                                              label: saved == true ? "Odebrat z uložených" : "Uložit recept", text: nil,
                                              enabled: saved != nil && !model.demo) { Task { await toggleSaved() } },
                       coach: CoachEntry(view: "food")) { dismiss() }
@@ -497,7 +499,7 @@ struct RecipeDetailView: View {
         if let hidden, !model.demo {
             VStack(alignment: .leading, spacing: 6) {
                 if hidden {
-                    Text("Tenhle recept už nenabídneme. Vrátit ho jde i v Nastavení → Strava → Skryté recepty.")
+                    Text("Tenhle recept už nenabídneme. Vrátit ho jde i v Nastavení → Výživa → Strava → Skryté recepty.")
                         .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Button { Task { await toggleHidden() } } label: {

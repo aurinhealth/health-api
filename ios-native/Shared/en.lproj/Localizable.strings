@@ -18,7 +18,7 @@
 "Skryté recepty" = "Hidden recipes";
 "Znovu nabízet" = "Suggest again";
 "Nenabízet tento recept" = "Don't suggest this recipe";
-"Tenhle recept už nenabídneme. Vrátit ho jde i v Nastavení → Strava → Skryté recepty." = "We won't suggest this recipe again. You can bring it back in Settings → Diet → Hidden recipes.";
+"Tenhle recept už nenabídneme. Vrátit ho jde i v Nastavení → Výživa → Strava → Skryté recepty." = "We won't suggest this recipe again. You can bring it back in Settings → Nutrition → Diet → Hidden recipes.";
 "Žádný skrytý recept. V receptu ho skryješ tlačítkem Nenabízet tento recept." = "No hidden recipes. Hide one with Don't suggest this recipe on its page.";
 "Přílohu vař každý den zvlášť, podle porce toho dne." = "Cook the side fresh each day, to that day's portion.";
 "Na víc než 8 porcí uvař dvakrát." = "For more than 8 servings, cook twice.";
@@ -940,6 +940,7 @@
 "Vyfotit jídlo" = "Photo of meal";
 "Vyfoť talíř nebo naskenuj kód. Večerka podle budíku a potřeby spánku." = "Snap your plate or scan a barcode. Bedtime based on your alarm and sleep need.";
 "Vyměnit" = "Swap";
+"Uvařit" = "Cook";
 "Vysoká" = "High";
 "Vytrvalost" = "Endurance";
 "Vytrvalost za rok" = "Endurance this year";

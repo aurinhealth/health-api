@@ -56,6 +56,10 @@ struct MealRecipe: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(loading || model.demo)
+                        if recipe.batch?.cook == date {
+                            NavigationLink { RecipeDetailView(row: recipe, meal: meal.type, cook: true) } label: { CookPill(height: 48) }
+                                .buttonStyle(.plain)
+                        }
                         if choices.count > 1 {
                             Button { swapping = true } label: {
                                 Text("Vyměnit").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
@@ -159,5 +163,15 @@ enum RecipeSwaps {
         all[slot(date, meal)] = id
         let data = (try? JSONEncoder().encode(all)) ?? Data("{}".utf8)
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// "Uvařit" (Food, Week): opens the recipe on "Na uvaření", servings for the whole household.
+struct CookPill: View {
+    var height: CGFloat = 44
+    var body: some View {
+        Text("Uvařit").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            .padding(.horizontal, 22).frame(height: height)
+            .background(Palette.track, in: Capsule())
     }
 }

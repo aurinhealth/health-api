@@ -151,7 +151,7 @@ struct MealSlotsSettingsView: View {
                     SettingsToggle(title: slot.label, subtitle: Self.hint(slot.id), isOn: Binding(
                         get: { chosen.contains(slot.id) },
                         set: { on in
-                            if on { chosen.insert(slot.id) } else if chosen.count > 1 { chosen.remove(slot.id) }
+                            if on { chosen.insert(slot.id) } else if chosen.count > 2 { chosen.remove(slot.id) }
                             touched = true
                             saved = false
                         }))
@@ -159,7 +159,8 @@ struct MealSlotsSettingsView: View {
             }
             if recipesOn {
                 SettingsGroup(title: "Doporučovat recept", footer: L10n.tr("U vybraných jídel Aurin navrhne recept z knihovny, který sedí na tvůj cíl.")) {
-                    let shown = MealSlot.all.filter { chosen.contains($0.id) }
+                    // Snacks are simple foods, never a recipe (approved plan; Petr 2026-11-29).
+                    let shown = MealSlot.all.filter { chosen.contains($0.id) && !$0.id.hasPrefix("snack") }
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, slot in
                         if index > 0 { SettingsDivider() }
                         SettingsToggle(title: slot.label, isOn: Binding(

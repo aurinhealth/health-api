@@ -102,8 +102,15 @@ struct WeekMealsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Vaříš").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     ForEach(cook) { recipe in
-                        Text(verbatim: recipe.title + ", " + RecipePortion.servings(max(1, day.household ?? 1) * (recipe.batch?.days ?? 1)))
-                            .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 12) {
+                            Text(verbatim: recipe.title + ", " + RecipePortion.servings(max(1, day.household ?? 1) * (recipe.batch?.days ?? 1)))
+                                .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            NavigationLink { RecipeDetailView(row: recipe, cook: true) } label: {
+                                CookPill()
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
                 .padding(.vertical, 14)
