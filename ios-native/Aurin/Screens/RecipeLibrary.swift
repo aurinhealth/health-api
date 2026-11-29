@@ -12,7 +12,7 @@ extension EnvironmentValues {
     @Entry var recipesOn = false
 }
 
-struct LibraryRecipe: Decodable, Equatable, Identifiable {
+struct LibraryRecipe: Decodable, Hashable, Identifiable {
     let id: String
     let title: String
     let slot: String?
@@ -158,7 +158,7 @@ struct RecipesView: View {
             ForEach(Array(recipes.enumerated()), id: \.element.id) { index, recipe in
                 // The Food tab's path holds AppRoute only, so the detail is pushed as a destination.
                 NavigationLink {
-                    RecipeDetailView(row: recipe) { new in marks = new; saved = keep(saved, recipe, new) }
+                    RecipeDetailView(row: recipe, changed: { new in marks = new; saved = keep(saved, recipe, new) })
                 } label: { RecipeRow(recipe: recipe, saved: marks?.saved.contains(recipe.id) == true) }
                     .buttonStyle(.plain)
                 if index < recipes.count - 1 || more { Rectangle().fill(Palette.hairline).frame(height: 1) }
@@ -257,10 +257,13 @@ struct RecipeDetailView: View {
 
     /// The meal it was suggested for (Food's meal row); else the meal of the time of day.
     var meal: String? = nil
+    /// After logging, from the "+" sheet: close the sheet too.
+    var done: (() -> Void)? = nil
 
-    init(row: LibraryRecipe, meal: String? = nil, changed: @escaping (RecipeMarks) -> Void = { _ in }) {
+    init(row: LibraryRecipe, meal: String? = nil, done: (() -> Void)? = nil, changed: @escaping (RecipeMarks) -> Void = { _ in }) {
         self.row = row
         self.meal = meal
+        self.done = done
         self.changed = changed
     }
 
@@ -308,7 +311,7 @@ struct RecipeDetailView: View {
         .sheet(isPresented: $logging) {
             if let recipe {
                 NavigationStack {
-                    FoodAmountView(product: recipe.product, meal: meal ?? MealSlot.now(slots: model.food?.mealSlots), done: { logging = false })
+                    FoodAmountView(product: recipe.product, meal: meal ?? MealSlot.now(slots: model.food?.mealSlots), done: { logging = false; done?() })
                 }
             }
         }

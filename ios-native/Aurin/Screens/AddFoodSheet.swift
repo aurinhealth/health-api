@@ -19,6 +19,9 @@ struct AddFoodSheet: View {
     @State private var recent: [FoodProduct] = []
     @State private var frequent: [FoodProduct] = []
     @State private var recipes: [FoodRecipe] = []
+    /// The food version's library under the own recipes (src/recipes.js); it
+    /// stays empty where the library is off (the server answers an error).
+    @State private var library: [LibraryRecipe] = []
     /// The own foods (up to 100 of each list), matched on the phone while typing.
     @State private var saved: [FoodProduct] = []
     /// Answers of this sheet's searches, so backspace and typing again shows them at once.
@@ -198,6 +201,7 @@ struct AddFoodSheet: View {
                 case .items(let photoMeal): PhotoItemsView(meal: photoMeal, mealType: meal, done: finish)
                 case .manual: ManualFoodView(meal: meal, name: query, pick: pick, done: { dismiss() })
                 case .recipe: RecipeEditorView(saved: { Task { await loadRecent() }; path.removeLast() })
+                case .library(let row): RecipeDetailView(row: row, meal: meal, done: finish)
                 }
             }
         }
@@ -205,6 +209,10 @@ struct AddFoodSheet: View {
         .presentationBackground(Palette.sheet)
         .task(id: query) { await search() }
         .task { await loadRecent() }
+        .task(id: tab) {
+            guard tab == "recipes", pick == nil, library.isEmpty, !model.demo else { return }
+            library = (try? await model.api.libraryRecipes(query: ""))?.recipes ?? []
+        }
         // Again after each photo read, so the count follows.
         .task(id: readingPhoto) {
             guard !readingPhoto, !model.demo else { return }
@@ -440,6 +448,14 @@ struct AddFoodSheet: View {
                     } label: { Label("Smazat recept", systemImage: "trash") }
                 }
             }
+            // Under the own recipes, Aurin's library in one list (mockup
+            // jidlo-hledani-yazio/c-recepty): a recipe opens with "Zapsat" into this meal.
+            ForEach(library) { row in
+                Button { path.append(.library(row)) } label: {
+                    RecipeRow(recipe: row).overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -566,6 +582,7 @@ enum FoodRoute: Hashable {
     case items(PhotoMeal)
     case manual
     case recipe
+    case library(LibraryRecipe)
 }
 
 extension FoodProduct: Hashable {
