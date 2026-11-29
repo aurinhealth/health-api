@@ -113,6 +113,8 @@ struct TrainingModeView: View {
     @State private var minimizing = false
     /// An exercise other than the one under way opened in place (concept part 4).
     @State private var viewing: Int?
+    /// The keyboard is up (a weight or reps typed): the pinned button steps aside.
+    @State private var keyboardUp = false
     /// Bumped to bring the set at hand to the middle of the list: Set done on
     /// the phone, another exercise coming on, a tap on the header (Petr 2026-11-27).
     @State private var focusTick = 0
@@ -268,10 +270,15 @@ struct TrainingModeView: View {
                         VStack(spacing: 8) {
                             // Undo of a removed exercise over the buttons, out of the list's scroll (617 C7).
                             undoRemoveRow(day)
-                            pinned(day, exercise, parts)
+                            // While a number is typed the keyboard lifts the pinned button over the
+                            // next rows (Petr 2026-11-28): it steps aside, the set's own tick
+                            // beside the fields is Set done, the rest counts down between the rows.
+                            if !keyboardUp { pinned(day, exercise, parts) }
                         }
                         .background { LivePinnedBackground().padding(.horizontal, -20) }
                     }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
                 } else if finishedSession {
                     // The summary (concept 08): Close stays at the bottom.
                     ScrollView { doneSummary(day).padding(.bottom, 24) }
@@ -364,7 +371,7 @@ struct TrainingModeView: View {
             } else {
                 Task { await Reminders.restEnds(at: nil) }
                 GymActivityInbox.handler = nil
-                GymLiveActivity.end()
+                GymLiveActivity.end(all: true)
                 if !live.running { HeartRateSensor.shared.disconnect() }
             }
         }
@@ -386,6 +393,8 @@ struct TrainingModeView: View {
         // Back from the lock screen after the rest ran out: straight to the set.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, let end = restEnd, end <= Date() { restEnd = nil }
+            // Back in the app: a Live Activity iOS refused in the background starts now.
+            if phase == .active { syncActivity() }
         }
         .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { techniqueSheet($0) }
         .sheet(item: Binding(get: { historyFor.map { Named(name: $0) } }, set: { historyFor = $0?.name })) { techniqueSheet($0, history: true) }
@@ -426,10 +435,10 @@ struct TrainingModeView: View {
                 .presentationDetents([.medium, .large])
         }
         .sheet(item: Binding(get: { swapping.map { Named(name: $0) } }, set: { swapping = $0?.name })) { item in
+            let lines = AlternativesSheet.lines(item.name, day: day, catalog: catalog)
             AlternativesSheet(date: date, exercise: item.name, inPlan: day?.exercises.map(\.name) ?? [],
-                              subtitle: swapSubtitle(item.name),
-                              footnote: L10n.f("Hotové série zůstanou u cviku %@.", ExerciseCatalog.shownName(item.name)), choose: { _ in },
-                              chooseAlternative: { alt in Task { await swapExercise(item.name, for: alt) } }, limit: 3,
+                              subtitle: lines.subtitle, footnote: lines.footnote,
+                              choose: { alt in Task { await swapExercise(item.name, for: alt) } },
                               chooseOther: {
                                   // After this sheet is gone: one sheet at a time.
                                   Task { try? await Task.sleep(for: .milliseconds(450)); replacing = item.name }
@@ -439,13 +448,7 @@ struct TrainingModeView: View {
         .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
             GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? []),
                               title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
-                let kg = GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name }).work.first?.kg
-                Task {
-                    // Never done here: the server's estimate (a similar exercise or the catalogue's start).
-                    let estimate = kg == nil && !model.demo ? await model.api.gymEstimate(exercise: name) : nil
-                    let alt = GymAlternative(name: name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, kg: kg ?? estimate)
-                    await swapExercise(item.name, for: alt)
-                }
+                Task { await swapExercise(item.name, for: await AlternativesSheet.alternative(name, date: date, history: history, catalog: catalog, model: model)) }
             }
         }
         .sheet(item: Binding(get: { noteFor.map { Named(name: $0) } }, set: { noteFor = $0?.name })) { item in
@@ -461,7 +464,8 @@ struct TrainingModeView: View {
         }
         .sheet(isPresented: $editing) {
             if let day {
-                EditExercisesSheet(day: day, catalog: catalog, current: index) { edited, original in
+                EditExercisesSheet(day: day, catalog: catalog, current: index,
+                                   kgFor: { name in GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { c in c.name == name }).work.first?.kg }) { edited, original in
                     // Sets ticked on the watch while the sheet was open stay ticked.
                     let merged = self.day.map { edited.carryingProgress(from: $0, since: original) } ?? edited
                     Task { await saveEdited(merged) }
@@ -2445,15 +2449,6 @@ struct TrainingModeView: View {
         await loadMuscles(edited)
     }
 
-    /// Under the name in "Nahradit cvik": its muscle and the sets still to do.
-    private func swapSubtitle(_ name: String) -> String? {
-        let left = day?.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done && !$0.warmup }.count ?? 0
-        let sets = left > 0 ? L10n.plural("Zbývá %lld sérií", left) : nil
-        let muscle = catalog.first { $0.name == name }?.muscle?.nilIfBlank
-        let line = [muscle, sets].compactMap { $0 }.joined(separator: ", ")
-        return line.isEmpty ? nil : line
-    }
-
     /// "Nahradit cvik": its sets still to do become the alternative, with
     /// its estimated load; the done ones stay recorded under the old name.
     /// A rest under way goes on.
@@ -2858,13 +2853,27 @@ struct TrainingModeView: View {
         kept = Set(kept.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
         typed.move { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
         moveRests { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
+        // As after Set done: the next exercise with sets left, else the stretching
+        // or cardio after the exercises, never back to the first one (Petr 2026-11-28).
+        var part: GymDayPart?
         if !next.exercises.isEmpty {
-            index = min(index, next.exercises.count - 1)
-            if !next.exercises[index].sets.contains(where: { !$0.done }) {
-                index = next.exercises.firstIndex { $0.sets.contains { !$0.done } } ?? 0
+            if let at = Self.indexAfterDelete(next.exercises, index: index) {
+                index = at
+            } else {
+                index = min(index, next.exercises.count - 1)
+                part = nextAfterPart(next)
             }
         }
         await saveDay(next)
+        if let part { go(.part(part), auto: false) }
+    }
+
+    /// The exercise on screen after a set is deleted: the same one while it has
+    /// a set left, else the next one with sets left; nil when all are done.
+    static func indexAfterDelete(_ list: [GymExercise], index: Int) -> Int? {
+        guard !list.isEmpty else { return nil }
+        let at = min(index, list.count - 1)
+        return list[at].sets.contains { !$0.done } ? at : nextUndone(list, after: at)
     }
 
     /// A letter chosen for a set; D adds a drop set after it.

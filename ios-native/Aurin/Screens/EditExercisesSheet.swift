@@ -14,13 +14,18 @@ struct EditExercisesSheet: View {
     /// The exercise under way ("Now"), by name: its place changes as the list is edited.
     let currentName: String?
     let save: (_ edited: GymDay, _ original: GymDay) -> Void
+    /// The coach's weight for an exercise added here (GymCoach.suggest from
+    /// the history), so its sets don't come empty (Petr 2026-11-28).
+    var kgFor: (String) -> Double? = { _ in nil }
     /// The day as it came: Cancel shows once something changed.
     private let original: GymDay
     @State private var adding = false
     /// Make superset: the exercises picked so far (by id); nil while editing.
     @State private var picking: Set<String>?
 
-    init(day: GymDay, catalog: [GymCatalogExercise], current: Int? = nil, save: @escaping (_ edited: GymDay, _ original: GymDay) -> Void) {
+    init(day: GymDay, catalog: [GymCatalogExercise], current: Int? = nil, kgFor: @escaping (String) -> Double? = { _ in nil },
+         save: @escaping (_ edited: GymDay, _ original: GymDay) -> Void) {
+        self.kgFor = kgFor
         _day = State(initialValue: day)
         original = day
         self.catalog = catalog
@@ -114,7 +119,8 @@ struct EditExercisesSheet: View {
             }
             .sheet(isPresented: $adding) {
                 ExercisePicker(catalog: catalog, used: Set(day.exercises.map(\.name))) { ex in
-                    day.insertExercise(ex.name, sets: Self.count(ex.sets) ?? 3, reps: ex.reps?.string ?? "10", catalog: catalog, sides: GymSides.oneSided(ex.name))
+                    day.insertExercise(ex.name, sets: Self.count(ex.sets) ?? 3, reps: ex.reps?.string ?? "10", kg: kgFor(ex.name).map(GymCoach.kgText) ?? "",
+                                      catalog: catalog, sides: GymSides.oneSided(ex.name))
                 }
             }
         }

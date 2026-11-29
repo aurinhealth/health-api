@@ -141,7 +141,10 @@ enum GymSessionMath {
         // was too light, also on a first try of an exercise, where the plan's
         // weight is only a guess or there is none.
         let easy = reserve >= 4 && planned <= 2.5
-        if reserve >= planned, done >= Double(range.hi + 2) || (done >= Double(range.hi) && (reserve >= planned + 2 || easy)) {
+        // At the top of the range only a set rated E (4 or more left) is light:
+        // M before the plan's last H or F set is on plan, that set takes the
+        // reserve (Petr 2026-11-28: 35 × 12 at M before F went to 40).
+        if reserve >= planned, done >= Double(range.hi + 2) || (done >= Double(range.hi) && ((reserve >= planned + 2 && reserve >= 4) || easy)) {
             // At least one step; far too light, the weight the estimated max
             // allows for the top of the range, by at most a quarter more.
             let best = kg * (1 + (done + reserve) / 30)
@@ -713,8 +716,27 @@ struct MinimizedGymBar: View {
     }
 }
 
+/// Tells the buttons of a row under SwipeToDelete that the touch was a swipe:
+/// the row moves with the finger, so the finger lifts over the same button and
+/// a plain Button would fire (an exercise opened instead of Odebrat, Petr 2026-11-28).
+@MainActor final class SwipeTapGate {
+    /// A swipe is under way, or ended a moment ago (its lift).
+    var swiping = false
+    /// Counts swipes, so the clearing after one leaves a newer one alone.
+    var count = 0
+
+    /// A tap that should act: not the end of a swipe.
+    var lets: Bool { !swiping }
+}
+
+extension EnvironmentValues {
+    @Entry var swipeTapGate: SwipeTapGate? = nil
+}
+
 /// A set row swiped left: Smazat shows behind it, a long swipe deletes at once.
 /// An exercise (`exercise`): Odebrat with a minus, only on a tap, never by a long swipe.
+/// An exercise row while open: a tap on it closes it instead of opening the exercise.
+@MainActor
 struct SwipeToDelete: ViewModifier {
     let enabled: Bool
     var exercise = false
@@ -722,10 +744,21 @@ struct SwipeToDelete: ViewModifier {
     @State private var offset: CGFloat = 0
     /// Where the row was when the drag began: closed or open on Smazat.
     @State private var base: CGFloat?
+    @State private var gate = SwipeTapGate()
+    /// The drag is on: false again when it ends or the scroll takes it over.
+    @GestureState private var dragging = false
     private let width: CGFloat = 84
 
     func body(content: Content) -> some View {
         content
+            .environment(\.swipeTapGate, gate)
+            .overlay {
+                if exercise, offset < 0 {
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { withMotion(.snappy) { offset = 0 } }
+                        .accessibilityHidden(true)
+                }
+            }
             .offset(x: offset)
             .background(alignment: .trailing) {
                 if offset < 0 {
@@ -748,9 +781,11 @@ struct SwipeToDelete: ViewModifier {
                 if base == nil {
                     guard abs(dx) > abs(drag.translation.height) else { return }
                     base = offset
+                    gate.swiping = true
+                    gate.count += 1
                 }
                 offset = max(exercise ? -width * 1.4 : -.infinity, min(0, (base ?? 0) + dx))
-            }.onEnded { drag in
+            }.updating($dragging) { _, state, _ in state = true }.onEnded { drag in
                 let dx = drag.translation.width
                 guard base != nil else { return }
                 base = nil
@@ -759,7 +794,18 @@ struct SwipeToDelete: ViewModifier {
                     else { offset = offset < -width / 2 && dx < 0 ? -width : 0 }
                 }
             } : nil)
-            .onChange(of: enabled) { _, on in if !on { offset = 0 } }
+            .onChange(of: enabled) { _, on in if !on { offset = 0; gate.swiping = false } }
+            // The lift that ends a swipe is not a tap on the row: taps act again a
+            // moment after the drag is over (also when the scroll took it over, without onEnded).
+            .onChange(of: dragging) { _, on in
+                guard !on, gate.swiping else { return }
+                if base != nil { base = nil; withMotion(.snappy) { offset = offset < -width / 2 ? -width : 0 } }
+                let gate = gate, count = gate.count
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if gate.count == count { gate.swiping = false }
+                }
+            }
             // Without a swipe (VoiceOver, Switch Control): the same delete as an action.
             // An exercise names its own action where it is used.
             .accessibilityActions {
