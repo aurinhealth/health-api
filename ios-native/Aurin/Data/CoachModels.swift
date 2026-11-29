@@ -719,3 +719,30 @@ struct CoachLoggedWorkout: Decodable, Equatable {
     let start: String?
     let sends: [SyncSend]?
 }
+
+/// POST /app/api/assistant/data-answer (src/coach-data-answers.js): the
+/// question as the chat keeps it, the answer's card and where it was saved.
+struct DataAnswer: Decodable, Equatable {
+    let question: String?
+    let card: Card?
+    let chatId: Int?
+    let messageId: Int?
+
+    struct Card: Decodable, Equatable {
+        let intent: String
+        var empty: Bool? = nil
+        let value: String?
+        let sentence: String
+        let source: String?
+        let open: Open?
+        /// The "why" for the coach (AI) under the card.
+        let why: String?
+    }
+
+    /// The screen it comes from: a route ("sleep", "weight") or a metric with its chart period.
+    struct Open: Decodable, Equatable {
+        var route: String? = nil
+        var metric: String? = nil
+        var period: String? = nil
+    }
+}

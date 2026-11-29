@@ -260,6 +260,15 @@ final class APIClient: @unchecked Sendable {
         let _: JSONValue = try await send("/app/api/assistant/feedback", method: "POST", body: body)
     }
 
+    /// A topic question answered from the athlete's own data, no AI, not counted
+    /// (src/coach-data-answers.js); only its intent goes, never text.
+    func dataAnswer(intent: String, range: String?, chatId: Int?, ghost: Bool) async throws -> DataAnswer {
+        var body: JSONObject = ["intent": .string(intent), "ghost": .bool(ghost)]
+        if let range { body["range"] = .string(range) }
+        if let chatId { body["chatId"] = .number(Double(chatId)) }
+        return try await send("/app/api/assistant/data-answer", method: "POST", body: body)
+    }
+
     func deleteChat(id: Int) async throws {
         let _: JSONValue = try await send("/app/api/assistant/chats/\(id)", method: "DELETE", body: JSONObject())
     }
