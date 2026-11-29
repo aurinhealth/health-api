@@ -3,8 +3,8 @@ import SwiftUI
 /// The food version's recipe in a meal still ahead (src/meal-plan.js, mockup
 /// jidlo-meals-detail-v10): the recipe's name and kcal open the recipe; the
 /// next meal also has "Log" (one portion into this meal) and "Swap" (the
-/// saved recipes first, then the library). A swap is kept on this phone for
-/// that day and meal, since the server's pick stays the same all day.
+/// saved recipes first, then the library). A swap shows at once from this
+/// phone and is sent to the server, which keeps it for the cooking period.
 struct MealRecipe: View {
     @Environment(AppModel.self) private var model
     let meal: FoodSnapshot.Meal
@@ -34,6 +34,10 @@ struct MealRecipe: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if let kcal = recipe.kcal {
                             Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
+                        }
+                        if let batch = recipe.batch {
+                            Text(verbatim: Self.batchLine(batch, today: AppModel.localDate(Date()))).font(Typo.small).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,6 +73,11 @@ struct MealRecipe: View {
                     SwapRecipeList(choices: choices, current: recipe.id) { picked in
                         stored = RecipeSwaps.write(stored, date: date, meal: meal.type, id: picked.id == meal.recipe?.id ? nil : picked.id)
                         swapping = false
+                        let start = meal.recipe?.batch?.from ?? date, type = meal.type
+                        Task {
+                            guard (try? await model.api.planRecipe(start: start, meal: type, id: picked.id)) != nil else { return }
+                            await model.refreshFood()
+                        }
                     }
                 }
                 .presentationDetents([.medium, .large])
@@ -79,6 +88,15 @@ struct MealRecipe: View {
                 }
             }
         }
+    }
+
+    /// "Vař dnes na pondělí až středu", "Uvařeno v neděli na pondělí až středu".
+    static func batchLine(_ batch: LibraryRecipe.Batch, today: String) -> String {
+        let to = ISODay.shift(batch.from, batch.days - 1)
+        if batch.cook >= today {
+            return L10n.f("Vař %@ na %@ až %@", Fmt.relativeDay(batch.cook, today: today), Fmt.weekdayName(batch.from), Fmt.weekdayName(to))
+        }
+        return L10n.f("Uvařeno %@ na %@ až %@", Fmt.onWeekday(batch.cook), Fmt.weekdayName(batch.from), Fmt.weekdayName(to))
     }
 
     private func log(_ recipe: LibraryRecipe) async {

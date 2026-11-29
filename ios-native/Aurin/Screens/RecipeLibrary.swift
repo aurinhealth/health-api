@@ -22,6 +22,15 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     let protein: Double?
     let carbs: Double?
     let fat: Double?
+    /// A batch dish of the meal plan (src/meal-plan.js cookPeriod): cooked on
+    /// "cook" for "days" days from "from".
+    var batch: Batch? = nil
+
+    struct Batch: Decodable, Hashable {
+        let cook: String
+        let from: String
+        let days: Int
+    }
 }
 
 struct LibraryRecipePage: Decodable {
@@ -86,6 +95,13 @@ extension APIClient {
     func markRecipe(id: String, mark: String?) async throws -> RecipeMarks {
         let body: JSONObject = ["id": .string(id), "mark": mark.map { .string($0) } ?? .null]
         return try await send("/app/api/recipes/marks", method: "PUT", body: body)
+    }
+
+    /// Swap for the meal plan: this dish on the meal for its cooking period.
+    func planRecipe(start: String, meal: String, id: String) async throws {
+        struct Response: Decodable { let status: String? }
+        let body: JSONObject = ["start": .string(start), "meal": .string(meal), "id": .string(id)]
+        let _: Response = try await send("/app/api/recipes/plan", method: "PUT", body: body)
     }
 }
 

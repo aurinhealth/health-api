@@ -243,6 +243,14 @@ struct FoodContent: View {
                 // Meal times live in Nastavení → Jídla dne (Petr 2026-11-26); the recipe
                 // library only where the server has it on (RecipeLibrary.swift).
                 if recipesOn {
+                    NavigationLink { WeekMealsView() } label: {
+                        HStack(spacing: 6) {
+                            Text("Týden")
+                            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold)
+                        }
+                        .linkPill()
+                    }
+                    .buttonStyle(.plain)
                     NavigationLink { RecipesView() } label: {
                         HStack(spacing: 6) {
                             Text("Recepty")

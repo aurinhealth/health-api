@@ -132,6 +132,10 @@ struct MealSlotsSettingsView: View {
     @State private var recipesOn = false
     @State private var recipeMeals: Set<String> = ["breakfast", "lunch", "dinner"]
     @State private var recipeOriginal: Set<String> = ["breakfast", "lunch", "dinner"]
+    /// How often the user cooks (profile cookOften, src/meal-plan.js): twice a
+    /// week by default (batch cooking, Petr 2026-11-18).
+    @State private var cookOften = "twice"
+    @State private var cookOriginal = "twice"
     /// Food's "Časy jídel" link opens it under that name.
     var title = "Jídla dne"
 
@@ -163,6 +167,22 @@ struct MealSlotsSettingsView: View {
                             }))
                     }
                 }
+                SettingsGroup(title: "Jak často vaříš", footer: L10n.tr(Self.cookFooter(cookOften))) {
+                    ForEach(Array(["daily", "twice", "weekly"].enumerated()), id: \.element) { index, value in
+                        if index > 0 { SettingsDivider() }
+                        Button { cookOften = value; saved = false } label: {
+                            HStack {
+                                Text(Self.cookLabel(value)).font(.body).foregroundStyle(Palette.ink)
+                                Spacer()
+                                if cookOften == value { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green) }
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 50)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
             // Never greyed while the profile loads (Petr 2026-11-29): the
             // switches start from Food's meals and a tap before the profile
@@ -175,7 +195,7 @@ struct MealSlotsSettingsView: View {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
             }
         }
-        .settingsSaveBar(enabled: store != nil && (chosen != original || recipeMeals != recipeOriginal), saving: store?.saving == true) { Task { await save() } }
+        .settingsSaveBar(enabled: store != nil && (chosen != original || recipeMeals != recipeOriginal || cookOften != cookOriginal), saving: store?.saving == true) { Task { await save() } }
         .task {
             guard store == nil else { return }
             // The meals Food shows straight away, not the usual five while the
@@ -190,7 +210,24 @@ struct MealSlotsSettingsView: View {
             original = known.isEmpty ? Set(model.food?.mealSlots ?? MealSlot.usual) : known
             if !touched { chosen = original }
             if case .array(let values)? = s.profile["recipeMeals"] { recipeMeals = Set(values.compactMap(\.string)); recipeOriginal = recipeMeals }
+            if case .string(let value)? = s.profile["cookOften"], ["daily", "twice", "weekly"].contains(value) { cookOften = value; cookOriginal = value }
             if !model.demo { recipesOn = (try? await model.api.recipeMarks()) != nil }
+        }
+    }
+
+    static func cookLabel(_ value: String) -> LocalizedStringKey {
+        switch value {
+        case "daily": return "Každý den"
+        case "weekly": return "Jednou týdně"
+        default: return "Dvakrát týdně"
+        }
+    }
+
+    static func cookFooter(_ value: String) -> String {
+        switch value {
+        case "daily": return "Každý den jiné jídlo."
+        case "weekly": return "V neděli uvaříš na celý týden. Nabídnou se jen jídla, která jdou zamrazit."
+        default: return "V neděli uvaříš na pondělí až středu, ve středu na čtvrtek až neděli."
         }
     }
 
@@ -209,10 +246,14 @@ struct MealSlotsSettingsView: View {
         guard let store else { return }
         let ordered = MealSlot.all.map(\.id).filter { chosen.contains($0) }
         var changes: JSONObject = ["meals": .array(ordered.map { .string($0) })]
-        if recipesOn { changes["recipeMeals"] = .array(MealSlot.all.map(\.id).filter { recipeMeals.contains($0) }.map { .string($0) }) }
+        if recipesOn {
+            changes["recipeMeals"] = .array(MealSlot.all.map(\.id).filter { recipeMeals.contains($0) }.map { .string($0) })
+            changes["cookOften"] = .string(cookOften)
+        }
         guard await store.saveProfile(changes) else { return }
         original = chosen
         recipeOriginal = recipeMeals
+        cookOriginal = cookOften
         saved = true
         await model.refreshFood()
     }
