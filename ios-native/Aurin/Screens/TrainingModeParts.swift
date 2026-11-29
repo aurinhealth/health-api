@@ -141,7 +141,10 @@ enum GymSessionMath {
         // was too light, also on a first try of an exercise, where the plan's
         // weight is only a guess or there is none.
         let easy = reserve >= 4 && planned <= 2.5
-        if reserve >= planned, done >= Double(range.hi + 2) || (done >= Double(range.hi) && (reserve >= planned + 2 || easy)) {
+        // At the top of the range only a set rated E (4 or more left) is light:
+        // M before the plan's last H or F set is on plan, that set takes the
+        // reserve (Petr 2026-11-28: 35 × 12 at M before F went to 40).
+        if reserve >= planned, done >= Double(range.hi + 2) || (done >= Double(range.hi) && ((reserve >= planned + 2 && reserve >= 4) || easy)) {
             // At least one step; far too light, the weight the estimated max
             // allows for the top of the range, by at most a quarter more.
             let best = kg * (1 + (done + reserve) / 30)
