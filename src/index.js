@@ -10,6 +10,8 @@ import {energyChoices,applyEnergyChoice} from './activity-energy-choices.js';
 import { sleepSessionFromRow, joinSplitNights } from "./sleep-sessions.js";
 import { energyBaseline, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg, trendAdjustment, TREND_REASONS } from "./energy-profile.js";
 import { dayMacros, dietSummary } from "./diet.js";
+import { recipesOn } from "./recipes.js";
+import { fuelDay } from "./fuel-day.js";
 import { rideCarbsPerHour as rideCarbsPerHourFor, preRideCarbsGrams } from "./nutrition-intelligence.js";
 import { d1WeightTrend } from "./strength-context.js";
 import { loadEffectiveProfile } from "./profile-suggestions.js";
@@ -2006,6 +2008,12 @@ function activityIsStrength(activity) {
   return ["weight", "strength", "gym", "lifting", "bodybuilding"].some(x => text.includes(x));
 }
 
+// The sessions still planned for one day (fuel-day.js: what tomorrow asks of today).
+async function plannedOn(env, date) {
+  const rows = await readDay(env.DB, env.USER_ID, "planned", date, dateDaysFromDate(date, 1));
+  return rows.results.map(row => { try { return plannedWorkoutInfo(JSON.parse(row.payload_json || '{}')); } catch { return null; } }).filter(Boolean);
+}
+
 async function nearbyRideContext(env, date) {
   const start = dateDaysFromDate(date, 1);
   const end = dateDaysFromDate(date, 3);
@@ -2231,7 +2239,11 @@ async function energyForDate(env, date) {
 
   // Rest-day intake is the personal resting expenditure minus the weekly goal;
   // tracked training adds its cost, untracked sport its daily average.
-  const deficit = baseline.ready ? baseline.deficit : 0;
+  // The food version (Close testers, RECIPES_ENABLED): the day's carbohydrate
+  // by its training and tomorrow's (fuel-day.js); hard and long days, and the
+  // day before a long one, keep no deficit, so training counts in full.
+  const fuel = recipesOn(env) ? fuelDay([...completed, ...unmatchedPlanned], await plannedOn(env, nextDate)) : null;
+  const deficit = baseline.ready && !fuel?.noDeficit ? baseline.deficit : 0;
   // Today and ahead, the weight trend corrects the estimate by energy balance
   // (up to ±250 kcal) when the weight moves clearly off the chosen goal
   // (trendAdjustment).
@@ -2249,7 +2261,7 @@ async function energyForDate(env, date) {
   // begins (IOC REDs 2023). Lean mass is not measured, resting metabolism
   // stands in for it.
   const floorTarget = baseline.ready ? Math.round(baseline.floor + plannedTrainingCalories) : null;
-  const target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
+  let target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
   // The safety floor holds the target up: the chosen pace is not reachable.
   const floorGapKcal = baseline.ready && computedTarget < floorTarget ? floorTarget - computedTarget : 0;
   // The share of the training the target really carries: more than the rule
@@ -2264,6 +2276,15 @@ async function energyForDate(env, date) {
     ...(await nearbyRideContext(env, date))
   };
   const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
+  if (fuel) {
+    context.carbsPerKg = fuel.carbsPerKg;
+    // On hard and long days and the day before, the day's carbohydrate is a
+    // minimum the target makes room for (balanced and high protein only:
+    // keto, lower carb and custom keep their own carbohydrate).
+    const first = target != null && (fuel.type === "hard" || fuel.type === "long" || fuel.before) ? dayMacros(proteinKg, target, context, profile) : null;
+    const need = first?.carbs_min_g != null ? first.protein_g * 4 + first.fat_floor_g * 9 + first.carbs_min_g * 4 : 0;
+    if (need > target) target = Math.min(MAX_CALORIE_TARGET, Math.round(need));
+  }
   // Protein, carbs and fat by the athlete's diet (diet.js); the same split
   // for the Food screen, Today, the coach and the meal ideas.
   const macroTargets = dayMacros(proteinKg, target, context, profile);

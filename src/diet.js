@@ -130,7 +130,9 @@ export function dayMacros(kg, kcal, context = {}, profile = {}) {
     fat = Math.max(floor, Math.round(kg * fatPerKg));
     // An own fat (Custom) stays as chosen.
     if (d.dietStyle !== "custom") {
-      limits = { fat_base_g: fat, carbs_min_g: context.training ? Math.round(kg * CARBS_PER_KG.min) : 0, carbs_cap_g: Math.round(kg * CARBS_PER_KG.max) };
+      // The food version's day sets its own carbohydrate (fuel-day.js).
+      const minPerKg = context.carbsPerKg ?? (context.training ? CARBS_PER_KG.min : 0);
+      limits = { fat_base_g: fat, carbs_min_g: Math.round(kg * minPerKg), carbs_cap_g: Math.round(kg * CARBS_PER_KG.max) };
       fat = splitFat({ protein_g: protein, fat_floor_g: floor, ...limits }, kcal);
     }
     carbs = Math.max(0, Math.round((rest - fat * 9) / 4));
