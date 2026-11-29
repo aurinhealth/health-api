@@ -178,6 +178,8 @@ struct SmallValue {
     /// The day's goal in the same units as `fraction` (sleep: the need ± half
     /// an hour; strain: today's band), marked on the Day complication's steps.
     var goal: ClosedRange<Double>? = nil
+    /// Today as a dot on the arc (watch concept 01), not a filled arc.
+    var dot: Bool = false
 }
 
 enum Small {
@@ -209,14 +211,15 @@ enum Small {
     /// The word in the ring's gap.
     static func word(_ m: SmallMetric) -> String {
         switch m {
-        case .aurin, .readiness: tr("PŘIPR.", "READY")
+        // Readiness has no word, as the approved ring on the lock screen (watch concept 01, point 1).
+        case .aurin, .readiness: ""
         case .sleep: tr("SPÁNEK", "SLEEP")
         case .strain: tr("NÁMAHA", "STRAIN")
         case .calories: tr("ZBÝVÁ", "LEFT")
         case .protein: tr("BÍLK.", "PROTEIN")
         case .drinks: tr("VODA", "WATER")
         case .hrv: "HRV"
-        case .restingHR: tr("TEP", "REST HR")
+        case .restingHR: tr("TEP", "RHR")
         case .workout: tr("TRÉNINK", "WORKOUT")
         case .alarm: tr("BUDÍK", "ALARM")
         }
@@ -264,21 +267,24 @@ enum Small {
             }
         case .readiness:
             guard let r = today?.readiness else { return empty }
-            return SmallValue(fraction: Double(r) / 100, color: C.zone(today?.zone), word: word(m), text: "\(r)",
-                              line: name(m) + " \(r)", symbol: symbol(m))
+            // Below the usual range the dot is light, never red (watch concept 01, point 4).
+            return SmallValue(fraction: Double(r) / 100, color: today?.zone == "green" ? C.green : C.neutral, word: word(m), text: "\(r)",
+                              line: name(m) + " \(r)", symbol: symbol(m), dot: true)
         case .sleep:
             guard let minutes = today?.sleep?.minutes, minutes > 0 else { return empty }
             let need = max(today?.sleep?.need ?? 480, 31)
-            return SmallValue(fraction: minutes / need, color: C.sleep(minutes, need: need), word: word(m), text: Days.hm(minutes),
+            // The arc runs to 1.3 × the need, the band from the need to an hour over it, as the app's dial.
+            let top = max(need * 1.3, minutes)
+            return SmallValue(fraction: minutes / top, color: C.sleep(minutes, need: need), word: word(m), text: Days.hShort(minutes),
                               line: name(m) + " " + Days.duration(minutes), symbol: symbol(m),
-                              goal: (need - 30) / need...(need + 30) / need)
+                              goal: need / top...min(1, (need + 60) / top), dot: true)
         case .strain:
             guard let score = today?.strain.score else { return empty }
-            let top = max(today?.strain.high ?? 14, score, 1)
+            let top = max(21, score)
             var goal: ClosedRange<Double>? = nil
             if let low = today?.strain.low, let high = today?.strain.high, high >= low { goal = low / top...high / top }
             return SmallValue(fraction: score / top, color: C.strain(score, low: today?.strain.low, high: today?.strain.high, at: now),
-                              word: word(m), text: Days.one(score), line: name(m) + " " + Days.one(score), symbol: symbol(m), goal: goal)
+                              word: word(m), text: Days.one(score), line: name(m) + " " + Days.one(score), symbol: symbol(m), goal: goal, dot: true)
         case .calories:
             guard let food = today?.food, let kcal = food.kcal else { return empty }
             let target = food.target ?? 0
@@ -312,13 +318,15 @@ enum Small {
             // Before the night comes it is the night before's (Today audit 20).
             guard today?.awaitingNight != true, let metric = today?.hrv, let v = metric.value else { return empty }
             var value = SmallValue(fraction: band(v, metric), color: C.normal(v, metric, higherIsBetter: true), word: word(m),
-                                   text: Days.int(v), line: "HRV " + Days.int(v) + " ms", symbol: symbol(m))
+                                   text: Days.int(v), line: "HRV " + Days.int(v) + " ms", symbol: symbol(m),
+                                   goal: metric.low != nil && metric.high != nil ? 0.25...0.75 : nil, dot: true)
             value.arrow = arrow(metric, step: 3, higherIsBetter: true)
             return value
         case .restingHR:
             guard today?.awaitingNight != true, let metric = today?.restingHR, let v = metric.value else { return empty }
             var value = SmallValue(fraction: band(v, metric), color: C.normal(v, metric, higherIsBetter: false), word: word(m),
-                                   text: Days.int(v), line: name(m) + " " + Days.int(v), symbol: symbol(m))
+                                   text: Days.int(v), line: name(m) + " " + Days.int(v), symbol: symbol(m),
+                                   goal: metric.low != nil && metric.high != nil ? 0.25...0.75 : nil, dot: true)
             value.arrow = arrow(metric, step: 2, higherIsBetter: false)
             return value
         case .workout:
@@ -414,7 +422,7 @@ enum Small {
            let end = Days.at(s?.sleep?.end, on: key), now > end {
             let need = s?.sleep?.need ?? 480
             return SmallValue(fraction: slept / max(need, 1), color: C.sleep(slept, need: need), word: tr("SPAL", "SLEPT"),
-                              text: Days.hm(slept), line: tr("Spánek ", "Slept ") + Days.duration(slept), symbol: "sun.max.fill")
+                              text: Days.hShort(slept), line: tr("Spánek ", "Slept ") + Days.duration(slept), symbol: "sun.max.fill")
         }
         let evening = alarm.evening ?? key
         guard let bed = Days.at(alarm.bedtime, on: evening) else {
@@ -461,21 +469,16 @@ struct SmallView: View {
         case .accessoryInline:
             Label(inlineLine, systemImage: value.symbol)
         case .accessoryCorner:
-            // The icon in the corner says what it is; the edge keeps the bar and
-            // the value at its end (a name there was cut to "W…", "RE…").
-            Image(systemName: value.symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(value.color)
+            // The number in the corner and one system gauge along the edge, no
+            // curved text (watch concept 01, point 7).
+            valueText
+                .font(Serif.regular(20))
+                .minimumScaleFactor(0.6)
+                .foregroundStyle(C.num)
                 .widgetAccentable()
                 .widgetLabel {
                     Gauge(value: min(1, max(0, value.fraction))) {
-                        Text(value.word)
-                    } currentValueLabel: {
-                        Text(value.text)
-                    } minimumValueLabel: {
                         Text("")
-                    } maximumValueLabel: {
-                        valueText
                     }
                     .tint(value.color)
                 }
@@ -484,30 +487,32 @@ struct SmallView: View {
         }
     }
 
-    private var valueSize: CGFloat { value.text.count > 4 || value.until != nil ? 13 : 17 }
+    private var valueSize: CGFloat { value.text.count > 4 || value.until != nil ? 15 : 21 }
 
-    /// The ring with the value and the word in its gap, the arrow at the top right.
+    /// The app's dial (watch concept 01): the arc with the usual range or the
+    /// target and today as a dot, the number in the serif, the word in the gap.
     private var ring: some View {
         ZStack {
-            SegmentedArc(fraction: value.fraction, color: value.color)
+            ComplicationDial(fraction: value.fraction, color: value.color, band: value.goal, dot: value.dot)
             valueText
-                .font(.system(size: valueSize, weight: .bold, design: .rounded))
+                .font(Serif.regular(valueSize))
                 .monospacedDigit()
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 7)
-                .padding(.bottom, 3)
-            Text(value.word)
-                .font(.system(size: 7.5, weight: .bold))
-                .foregroundStyle(value.color)
-                .widgetAccentable()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .padding(.horizontal, 10)
-                // Clear of the round slot's edge, which cut "PROTEIN" and "WORKOUT".
-                .padding(.bottom, 4)
+                .foregroundStyle(C.num)
+                .padding(.horizontal, 8)
+                .padding(.bottom, value.word.isEmpty ? 0 : 3)
+            if !value.word.isEmpty {
+                Text(value.word)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(value.word == tr("NAVÍC", "OVER") ? C.amber : C.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.horizontal, 10)
+                    // Clear of the round slot's edge, which cut "PROTEIN" and "WORKOUT".
+                    .padding(.bottom, 1)
+            }
         }
         .overlay(alignment: .topTrailing) {
             if let arrow = value.arrow {
@@ -534,30 +539,61 @@ struct SmallView: View {
     }
 }
 
-/// The app's ring on the watch (WatchStyle Ring): ten thick arcs over three
-/// quarters of a circle, open at the bottom for the word, the rest in a dim
-/// shade of the same colour (mockup 45, A).
-struct SegmentedArc: View {
+/// The app's dial on the face (WatchDial, watch concept 01): a thin arc over
+/// three quarters of a circle, open at the bottom for the word. With a band:
+/// the usual range or the target in green and today as a dot; without one the
+/// arc fills to `fraction` in the value's colour (water, food, a countdown).
+/// Tinted faces keep the band and the dot as the accent (point 5).
+struct ComplicationDial: View {
     let fraction: Double
     let color: Color
-    var lineWidth: CGFloat = 5.5
-    private let count = 10
-    private let sweep = 0.75
+    var band: ClosedRange<Double>? = nil
+    var dot: Bool = false
+    var lineWidth: CGFloat = 3.5
+    private static let sweep = 0.75
 
     var body: some View {
-        let filled = Int((min(1, max(0, fraction)) * Double(count)).rounded())
-        ZStack {
-            ForEach(0..<count, id: \.self) { i in
-                Circle()
-                    .trim(from: sweep * Double(i) / Double(count) + 0.008, to: sweep * Double(i + 1) / Double(count) - 0.008)
-                    .stroke(i < filled ? color : color.opacity(0.28), style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
-                    // The trim starts at 3 o'clock; the open quarter goes to the bottom.
-                    .rotationEffect(.degrees(135))
-                    .widgetAccentable(i < filled)
+        GeometryReader { geo in
+            let size = min(geo.size.width, geo.size.height)
+            let radius = size / 2 - lineWidth * 1.3
+            let f = min(1, max(0, fraction))
+            ZStack {
+                arc(0, 1, radius, size).stroke(Color.white.opacity(0.2), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                if let band {
+                    arc(max(0, band.lowerBound), min(1, band.upperBound), radius, size)
+                        .stroke(C.band, style: StrokeStyle(lineWidth: lineWidth * 1.3, lineCap: .round))
+                        .widgetAccentable()
+                } else if f > 0 {
+                    arc(0, f, radius, size)
+                        .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                        .widgetAccentable()
+                }
+                if dot {
+                    let angle = (135 + 360 * Self.sweep * f) * .pi / 180
+                    Circle().fill(color)
+                        .overlay(Circle().stroke(Color.black, lineWidth: lineWidth * 0.55))
+                        .frame(width: lineWidth * 2.3, height: lineWidth * 2.3)
+                        .offset(x: radius * cos(angle), y: radius * sin(angle))
+                        .widgetAccentable()
+                }
             }
+            .frame(width: size, height: size)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .padding(2)
     }
+
+    private func arc(_ from: Double, _ to: Double, _ radius: CGFloat, _ size: CGFloat) -> Path {
+        Path { path in
+            path.addArc(center: CGPoint(x: size / 2, y: size / 2), radius: radius,
+                        startAngle: .degrees(135 + 360 * Self.sweep * from), endAngle: .degrees(135 + 360 * Self.sweep * to), clockwise: false)
+        }
+    }
+}
+
+/// The app's serif (Instrument Serif), bundled with the complications.
+enum Serif {
+    static func regular(_ size: CGFloat) -> Font { .custom("InstrumentSerif-Regular", fixedSize: size) }
+    static func italic(_ size: CGFloat) -> Font { .custom("InstrumentSerif-Italic", fixedSize: size) }
 }
 
 // MARK: - Wide
@@ -643,45 +679,42 @@ struct WideView: View {
         Text(text).font(.system(size: 8.5, weight: .bold)).tracking(0.4).foregroundStyle(color).lineLimit(1).widgetAccentable()
     }
 
-    /// Readiness in the app's ring with its word at the bottom.
+    /// Readiness in the app's dial, the number in the serif.
     private func readinessRing(_ value: SmallValue) -> some View {
         ZStack {
-            SegmentedArc(fraction: value.fraction, color: value.color, lineWidth: 5)
-            Text(value.text).font(.system(size: 17, weight: .bold, design: .rounded)).minimumScaleFactor(0.6).padding(.bottom, 2)
-            Text(value.word).font(.system(size: 7, weight: .bold)).foregroundStyle(value.color)
-                .widgetAccentable()
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .frame(maxHeight: .infinity, alignment: .bottom).padding(.horizontal, 8)
+            ComplicationDial(fraction: value.fraction, color: value.color, band: value.goal, dot: value.dot)
+            Text(value.text).font(Serif.regular(21)).foregroundStyle(C.num).minimumScaleFactor(0.6)
         }
         .frame(width: 46, height: 46)
     }
 
-    /// Today (new): readiness, the day's word and the next workout with its countdown.
+    /// Today (watch concept 01, point 2): "TODAY 17:30" in small capitals,
+    /// the workout's name and the coach's key sentence in green italics, at
+    /// most two lines; no ring, the readiness has its own complication.
     private var todayView: some View {
-        let r = shown(.readiness)
         let next = today.flatMap { Small.nextToday($0, at: entry.date) }
-        return HStack(spacing: 8) {
-            readinessRing(r)
-            VStack(alignment: .leading, spacing: 1) {
-                if let today {
-                    // The app's word for the zone (high, moderate, low), as on Today.
-                    head(tr("DNES", "TODAY") + (today.zone.map { ", " + zoneWord($0) } ?? ""), C.zone(today.zone))
-                    if let next {
-                        Text(next.name)
-                            .font(.system(size: 13, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8)
-                        startLine(next, on: today.date)
-                    } else if let headline = today.headline {
-                        Text(headline).font(.system(size: 13, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8)
-                    } else {
-                        Text(tr("Bez tréninku", "No workout today")).font(.system(size: 14, weight: .semibold))
-                    }
-                } else {
-                    head(tr("DNES", "TODAY"), C.stale)
-                    Text(tr("Čekám na dnešek", "Waiting for today")).font(.system(size: 14, weight: .semibold)).foregroundStyle(C.muted)
+        return VStack(alignment: .leading, spacing: 1) {
+            if let today {
+                head(Days.join([tr("DNES", "TODAY"), next?.time]).replacingOccurrences(of: ", ", with: " "), C.muted)
+                if let next {
+                    Text(next.name)
+                        .font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
+                if let headline = today.headline, !headline.isEmpty {
+                    Text(headline)
+                        .font(Serif.italic(15)).foregroundStyle(C.green).widgetAccentable()
+                        .lineLimit(2).minimumScaleFactor(0.85)
+                } else if let next {
+                    startLine(next, on: today.date)
+                } else {
+                    Text(tr("Bez tréninku", "No workout today")).font(.system(size: 14, weight: .semibold))
+                }
+            } else {
+                head(tr("DNES", "TODAY"), C.stale)
+                Text(tr("Čekám na dnešek", "Waiting for today")).font(.system(size: 14, weight: .semibold)).foregroundStyle(C.muted)
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The zone in the app's words: the numbers against their usual range
@@ -1161,6 +1194,9 @@ enum C {
     static let stale = Color(red: 0x6E / 255, green: 0x74 / 255, blue: 0x71 / 255)
     /// Strain under its target before the evening: fine for now.
     static let neutral = Color(red: 0xD9 / 255, green: 0xD6 / 255, blue: 0xD0 / 255)
+    /// The concept's numbers (WatchDial W.num) and the usual range on a dial (W.band).
+    static let num = Color(red: 0xFF / 255, green: 0xF4 / 255, blue: 0xE2 / 255)
+    static let band = Color(red: 0x5C / 255, green: 0x9C / 255, blue: 0x88 / 255)
     /// The state colours (Palette.Status, Shared/StatusHex.swift), dark.
     static let green = status(StatusHex.good.dark)
     static let amber = status(StatusHex.warn.dark)
@@ -1330,6 +1366,12 @@ enum Days {
     }
 
     /// "7:38", as on the small ones.
+    /// "6h54": the night only on the complications, so it doesn't read as a time (watch concept 01, point 3).
+    static func hShort(_ minutes: Double) -> String {
+        let m = Int(minutes.rounded())
+        return "\(m / 60)h\(String(format: "%02d", m % 60))"
+    }
+
     static func hm(_ minutes: Double) -> String {
         let m = Int(minutes.rounded())
         return "\(m / 60):\(String(format: "%02d", m % 60))"

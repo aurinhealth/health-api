@@ -73,6 +73,12 @@ struct CoachView: View {
     @State private var reportAfterPanel: String?
     @State private var reporting: ReportedAnswer?
     @FocusState private var focused: Bool
+    /// The topic tapped on the opening: its three questions instead of the cards.
+    @State private var topic: CoachTopic?
+    /// Aurin Pro (or the pilot): nil until known, the strip above the field only when false.
+    @State private var hasPro: Bool?
+    /// A data question put in the field with its arrow: sent unchanged, it is still answered from data.
+    @State private var filled: CoachTopicPrompt?
     /// The line that the coach is an AI (D-KOUC-1), under the field until the first message.
     @AppStorage("coach.aiNoteSeen") private var aiNoteSeen = false
 
@@ -131,6 +137,8 @@ struct CoachView: View {
         var raceWeek: RaceWeek? = nil
         var raceCard: Int? = nil
         var raceTapped: Set<Int> = []
+        /// An answer from the athlete's own data (no AI): its card instead of words.
+        var data: DataAnswer.Card? = nil
     }
 
     /// The answer sent to Nahlásit problém.
@@ -145,7 +153,11 @@ struct CoachView: View {
                         LazyVStack(alignment: .leading, spacing: 18) {
                             if ghost { ghostCard }
                             if messages.isEmpty {
-                                CoachOpening(headline: current == nil ? home?.morningSummary?.headline : nil, sessions: todaySessions, subject: current)
+                                if current != nil {
+                                    CoachOpening(headline: nil, sessions: todaySessions, subject: current)
+                                } else if topic == nil {
+                                    CoachDayOpening(headline: home?.morningSummary?.headline)
+                                }
                             } else if let subject = current { CoachSubjectCard(subject: subject) }
                             ForEach(messages) { bubble in
                                 BubbleView(bubble: bubble,
@@ -162,7 +174,10 @@ struct CoachView: View {
                                            openPlan: openPlan,
                                            found: bubble.id == found,
                                            answer: sending ? nil : { chip in answer(chip, to: bubble.serverId) },
-                                           raceChip: { chip in showRace(chip, from: bubble.id) })
+                                           raceChip: { chip in showRace(chip, from: bubble.id) },
+                                           proDot: hasPro == false,
+                                           openRoute: { route in dismiss(); model.open(route) },
+                                           askWhy: sending || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } })
                                     .id(bubble.id)
                             }
                             // Until the first step arrives: the two lights turning and what the coach does;
@@ -209,12 +224,21 @@ struct CoachView: View {
                     HStack(spacing: 6) {
                         TwoLights(size: 16, mode: sending ? .thinking : focused ? .typing : .idle)
                         if ghost { GhostGlyph(filled: true).frame(width: 13, height: 15) }
-                        Text(ghost ? "Dočasný chat" : "Kouč").font(.callout.weight(.medium)).foregroundStyle(Palette.ink)
+                        Text(ghost ? "Dočasný chat" : topic != nil && messages.isEmpty ? "Nový chat" : "Kouč").font(.callout.weight(.medium)).foregroundStyle(Palette.ink)
                     }
                     .accessibilityElement(children: .ignore)
                     // The header stays "Coach"; VoiceOver says it is an AI (D-KOUC-1).
                     .accessibilityLabel(L10n.tr(ghost ? "Dočasný chat, AI kouč" : "Kouč, AI"))
                     .accessibilityAddTraits(.isHeader)
+                }
+                // Dočasný chat straight from the header, as at Bevel.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        newChat()
+                        ghost = true
+                    } label: { GhostGlyph(filled: ghost).frame(width: 15, height: 17) }
+                    .disabled(sending || ghost)
+                    .accessibilityLabel(L10n.tr("Dočasný chat"))
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Image(systemName: "xmark").scaledFont(14, weight: .semibold) }
@@ -282,6 +306,7 @@ struct CoachView: View {
             if let openChat, chatId == nil { await open(openChat) }
             home = try? await model.api.coaches(date: AppModel.localDate(Date()))
             let status = try? await model.api.subscription()
+            if let status { hasPro = status.hasAI || status.mode == "pilot" }
             allowance = status?.coachAllowance
             packsOnSale = status?.packsBuyable == true
             if allowance?.usedUp == true { usedUp = true }
@@ -348,7 +373,23 @@ struct CoachView: View {
     private var prompts: [String] {
         guard messages.isEmpty, !sending, !usedUp, !needsConsent, !needsSubscription else { return [] }
         if let subject = current { return Array(subject.questions.map(L10n.tr).prefix(4)) }
-        return CoachSuggestions.forDay(today: model.today, sessions: model.training?.sessions ?? [], date: AppModel.localDate(Date()), limit: 4)
+        return []
+    }
+
+    /// The topics on the opening without a subject (the subject has its own questions).
+    private var showsTopics: Bool {
+        messages.isEmpty && current == nil && !sending && !usedUp && !needsConsent && !needsSubscription && !focused
+    }
+
+    /// The main endurance sport of the week, for the topics' questions.
+    private var mainSport: String {
+        let counts = Dictionary(grouping: (model.training?.sessions ?? []).map(\.sport).filter { ["ride", "run", "swim"].contains($0) }, by: { $0 })
+        return counts.max { $0.value.count < $1.value.count }?.key ?? "ride"
+    }
+
+    private func topicPrompts(_ topic: CoachTopic) -> [CoachTopicPrompt] {
+        topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
+                      planned: (model.training?.sessions ?? []).contains { $0.status != "done" })
     }
 
     /// The AI consent with the onboarding's full text (AIConsentCard); the
@@ -393,12 +434,24 @@ struct CoachView: View {
                 CoachPrompts(prompts: prompts) { prompt in input = prompt; Task { await send() } }
                     .padding(.bottom, 6)
             }
+            if showsTopics {
+                if let topic {
+                    CoachTopicQuestions(prompts: topicPrompts(topic), back: { withMotion { self.topic = nil } },
+                                        send: { prompt in Task { await ask(prompt) } },
+                                        fill: { prompt in input = prompt.text; filled = prompt; focused = true })
+                } else {
+                    CoachTopicCards { picked in withMotion { topic = picked } }.padding(.bottom, 4)
+                }
+            }
             if usedUp {
                 Text(CoachAllowance.placeholder).font(Typo.small).foregroundStyle(Palette.muted)
             } else if let allowance, allowance.left > 0, allowance.left <= 4 {
                 Text(allowance.counter).font(Typo.small).foregroundStyle(Palette.muted)
             }
-            composer
+            VStack(spacing: 0) {
+                if hasPro == false, !usedUp { CoachProStrip { Paywall.present(model) }.padding(.horizontal, 12) }
+                composer
+            }
             if !aiNoteSeen, messages.isEmpty {
                 Text("Kouč je AI. Může se splést, tak si důležité věci ověř.")
                     .font(Typo.caption).foregroundStyle(Palette.muted)
@@ -485,6 +538,11 @@ struct CoachView: View {
     private func send(replyTo: Int? = nil) async {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let picture = photo
+        // A data question from the arrow, sent as it was put in: still answered from data.
+        if let prompt = filled, replyTo == nil {
+            filled = nil
+            if prompt.intent != nil, picture == nil, text == prompt.text { await ask(prompt); return }
+        }
         // The demo has no account to ask with: a ready answer from the sample day.
         if model.demo {
             guard !text.isEmpty, !sending else { return }
@@ -784,6 +842,8 @@ struct CoachView: View {
             if confirm, action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: false) }
             if confirm, action.type == "app_setting" { await applySetting(action, undo: false) }
             if confirm { await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
+            // The pill and the period on Health and in the calendar follow the card.
+            if confirm, action.changesCycle { await model.loadCycle() }
         } catch {
             edit(bubble) { $0.failedActions[draftId] = error.localizedDescription }
         }
@@ -817,6 +877,7 @@ struct CoachView: View {
             if action.type == "app_setting" { await applySetting(action, undo: true) }
             await model.refreshTraining(); await model.refresh()
             if action.changesFood { await model.refreshFood() }
+            if action.changesCycle { await model.loadCycle() }
         } catch {
             self.error = error.localizedDescription
         }
@@ -934,6 +995,41 @@ struct CoachView: View {
     /// What the open conversation is about: nil for one opened from the panel.
     private var current: CoachSubject? { aboutSubject ? subject : nil }
 
+    /// A topic's question: one with an intent is answered from data (no AI,
+    /// not counted), the others go to the coach as typed.
+    private func ask(_ prompt: CoachTopicPrompt) async {
+        guard let intent = prompt.intent, !model.demo, !sending else {
+            input = prompt.text
+            await send()
+            return
+        }
+        input = ""
+        error = nil
+        aiNoteSeen = true
+        let mine = Bubble(mine: true, text: prompt.text)
+        messages.append(mine)
+        sending = true
+        let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: ghost)
+        sending = false
+        guard let result, let card = result.card else {
+            // An older server or Chat v1 off: the coach answers it as before.
+            messages.removeAll { $0.id == mine.id }
+            input = prompt.text
+            await send()
+            return
+        }
+        if let question = result.question { edit(mine.id) { $0.text = question } }
+        var reply = Bubble(mine: false, text: "")
+        reply.data = card
+        reply.serverId = result.messageId
+        reply.at = Date()
+        messages.append(reply)
+        if let chat = result.chatId {
+            chatId = chat
+            if aboutSubject && !ghost { keepChat(chat) }
+        }
+    }
+
     private func newChat() {
         leaveGhost()
         messages = []
@@ -941,6 +1037,8 @@ struct CoachView: View {
         error = nil
         unfinished = nil
         aboutSubject = true
+        topic = nil
+        filled = nil
         // A new conversation gets no extra messages.
         usedUp = allowance?.usedUp == true
     }
@@ -1057,6 +1155,12 @@ struct BubbleView: View {
     var answer: ((String) -> Void)? = nil
     /// A tap on a chip under the race-week message.
     var raceChip: (String) -> Void = { _ in }
+    /// Without Pro the "why" under a data answer has Pro's gold dot.
+    var proDot = false
+    /// "Open Sleep" under a data answer: the screen it comes from.
+    var openRoute: (AppRoute) -> Void = { _ in }
+    /// The "why" under a data answer goes to the coach; nil while an answer is on its way.
+    var askWhy: ((String) -> Void)? = nil
     /// The messages are long text: they follow the iPhone's text size past the
     /// screens' cap, the cards around them stay capped (audit 20.b1).
     @Environment(\.fullTypeSize) private var fullTypeSize
@@ -1104,6 +1208,12 @@ struct BubbleView: View {
                         .overlay { foundRing }
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .contextMenu { AnswerActions.menu(text: bubble.text, rating: bubble.rating, rate: rate) }
+                }
+            }
+            if let data = bubble.data {
+                CoachDataCard(card: data, open: openRoute)
+                if let why = data.why, let askWhy {
+                    CoachWhyChip(text: why, proDot: proDot) { askWhy(why) }
                 }
             }
             if !bubble.mine, let sources = bubble.sources {
@@ -1182,7 +1292,7 @@ struct ActionCard: View {
     /// a card over more days or one that deletes needs the tap.
     static func yesConfirms(_ a: CoachAction, today: String = AppModel.localDate(Date())) -> Bool {
         guard a.draftId != nil, a.date == today else { return false }
-        return !["rest", "activity_delete", "activity_merge", "food_delete", "fluid_delete", "activity_log", "feeling", "effort", "week_sport_remove", "sport_on", "weight", "journal", "sleep_wake", "activity_type", "plan_stop", "race_move", "equipment_add", "notify_off", "environment", "cycle_start", "threshold", "wahoo_send", "app_setting", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
+        return !["rest", "activity_delete", "activity_merge", "food_delete", "fluid_delete", "activity_log", "feeling", "effort", "week_sport_remove", "sport_on", "weight", "journal", "sleep_wake", "activity_type", "plan_stop", "race_move", "equipment_add", "notify_off", "environment", "cycle_start", "pill_log", "pill_clear", "threshold", "wahoo_send", "app_setting", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
     }
 
     private var health: Bool { action.type == "status" || action.type == "plan_around" }
@@ -1301,7 +1411,7 @@ struct ActionCard: View {
         // "Add for Saturday" (the concept's card).
         if action.type == "other_event", let date = action.date { return OtherSports.addFor(date) }
         // The food and drink cards say what they do (the concept's mockup).
-        if let title = ["food_delete": "Smazat", "food_move": "Přesunout", "food_portion": "Upravit", "fluid_add": "Zapsat", "fluid_delete": "Smazat", "activity_log": "Zapsat", "feeling": "Změnit", "effort": "Zapsat", "week_sport_remove": "Odebrat", "sport_on": "Zapnout", "weight": "Zapsat", "journal": "Zapsat", "sleep_wake": "Nastavit", "activity_type": "Změnit", "plan_stop": "Ukončit", "race_move": "Posunout", "equipment_add": "Přidat", "notify_off": "Vypnout", "environment": "Změnit", "cycle_start": "Zapsat", "threshold": "Změnit", "wahoo_send": "Odeslat", "app_setting": action.setting == "notify_on" ? "Zapnout" : "Změnit"][action.type] { return L10n.tr(title) }
+        if let title = ["food_delete": "Smazat", "food_move": "Přesunout", "food_portion": "Upravit", "fluid_add": "Zapsat", "fluid_delete": "Smazat", "activity_log": "Zapsat", "feeling": "Změnit", "effort": "Zapsat", "week_sport_remove": "Odebrat", "sport_on": "Zapnout", "weight": "Zapsat", "journal": "Zapsat", "sleep_wake": "Nastavit", "activity_type": "Změnit", "plan_stop": "Ukončit", "race_move": "Posunout", "equipment_add": "Přidat", "notify_off": "Vypnout", "environment": "Změnit", "cycle_start": "Zapsat", "pill_log": "Zapsat", "pill_clear": "Zrušit záznam", "threshold": "Změnit", "wahoo_send": "Odeslat", "app_setting": action.setting == "notify_on" ? "Zapnout" : "Změnit"][action.type] { return L10n.tr(title) }
         guard action.type == "status" else { return L10n.tr("Potvrdit") }
         switch action.status {
         case "sick": return L10n.tr("Nastavit Nemoc")
