@@ -1544,16 +1544,22 @@ export function strengthDeload(history, date, experience = "") {
   return { weeks: n, reason: L(cs + " po sobě s plným tréninkem: tento týden je odlehčený (méně sérií, stejná váha, RPE do 7), aby se síla mohla projevit.", en + " full training weeks in a row: this is a deload week (fewer sets, same weight, RPE up to 7) so the strength you've built can show.") };
 }
 // Dumbbell exercises ask for a dumbbell the athlete has: the nearest of their
-// weights (kg per hand), the lighter one when two are as near.
+// weights (kg per hand), the lighter one when two are as near. A drop set must
+// be lighter than the row before it: the nearest lighter dumbbell, and with
+// none lighter (or a drop as heavy as its set) the drop set goes; the set
+// before it stays the last one, to failure (Petr 2026-11-29).
 export function snapDumbbells(rows, weights) {
   const have = (Array.isArray(weights) ? weights : []).map(Number).filter(kg => kg > 0).sort((a, b) => a - b);
-  if (!have.length) return rows;
-  for (const row of rows) {
-    if (EXERCISE_INTELLIGENCE[row[1]]?.loadUnit !== "per_hand_kg") continue;
-    const kg = Number(String(row[3] ?? "").replace(",", "."));
-    if (!(kg > 0)) continue;
-    const best = have.reduce((a, b) => Math.abs(b - kg) < Math.abs(a - kg) ? b : a);
-    row[3] = String(best).replace(".", ",");
+  const kgOf = row => Number(String(row?.[3] ?? "").replace(",", "."));
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i], kg = kgOf(row), drop = row[0] === "DROP";
+    const before = drop && rows[i - 1]?.[1] === row[1] ? kgOf(rows[i - 1]) : null;
+    const options = drop ? have.filter(w => w < before) : have;
+    if (EXERCISE_INTELLIGENCE[row[1]]?.loadUnit === "per_hand_kg" && kg > 0 && have.length) {
+      if (options.length) row[3] = String(options.reduce((a, b) => Math.abs(b - kg) < Math.abs(a - kg) ? b : a)).replace(".", ",");
+      else { rows.splice(i--, 1); continue; }
+    }
+    if (drop && !(kgOf(row) < before)) rows.splice(i--, 1);
   }
   return rows;
 }
