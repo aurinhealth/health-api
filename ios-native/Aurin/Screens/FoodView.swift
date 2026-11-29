@@ -224,6 +224,11 @@ struct FoodContent: View {
                 .padding(.top, 20)
             }
 
+            // Food version: why the plan holds back and "Skip this week" (WeekMeals.swift).
+            if recipesOn, food.date == today {
+                FoodPlanNote(plan: food.plan) { await model.refreshFood() }.padding(.top, 14)
+            }
+
             // b09: meal reminders are off for a new install; after the first logged meal the page offers them once.
             if page == nil, food.date == today, MealRemindersOffer.due(loggedToday: (food.kcal ?? 0) > 0 || food.meals.contains { !$0.entries.isEmpty }) {
                 MealRemindersOffer(today: model.today).padding(.top, 14)

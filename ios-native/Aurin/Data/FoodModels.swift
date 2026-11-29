@@ -23,6 +23,15 @@ struct FoodSnapshot: Decodable, Equatable {
     /// The day's target in its parts: base, workouts done and planned
     /// (targetParts in src/app-food.js). None with an own calorie goal.
     var targetParts: TargetParts? = nil
+    /// Food version: why the plan holds back and "Skip this week" (src/deficit-guard.js).
+    var plan: Plan? = nil
+
+    struct Plan: Decodable, Equatable {
+        /// W1 to W3, in the app's language.
+        var note: String? = nil
+        /// Present for a losing goal: true while this week is skipped.
+        var skipWeek: Bool? = nil
+    }
 
     struct TargetParts: Decodable, Equatable {
         let base: Double

@@ -544,6 +544,11 @@ final class APIClient: @unchecked Sendable {
         try await get("/app/api/food-today" + (date.map { "?date=" + $0 } ?? ""), cacheKey: date == nil ? "food" : nil)
     }
 
+    /// "Skip this week" (food version): this week plans maintenance; false plans the goal again.
+    func skipFoodWeek(_ skip: Bool) async throws {
+        let _: JSONValue = try await send("/app/api/food-skip-week", method: "POST", body: ["skip": JSONValue.bool(skip)])
+    }
+
     func foodData(date: String? = nil) async throws -> (FoodSnapshot, Data) {
         try await getWithData("/app/api/food-today" + (date.map { "?date=" + $0 } ?? ""), cacheKey: SnapshotCache.dayKey("food", date))
     }

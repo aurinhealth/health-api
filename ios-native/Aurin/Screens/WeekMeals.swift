@@ -27,6 +27,7 @@ struct WeekMealsView: View {
                         .buttonStyle(.plain)
                         .padding(.top, 12)
                     }
+                    FoodPlanNote(plan: days.first?.plan) { days = []; await load() }.padding(.top, 12)
                     if days.isEmpty {
                         Group {
                             if failed { Text("Plán teď nejde načíst.").font(Typo.small).foregroundStyle(Palette.muted) } else { ProgressView() }
@@ -144,5 +145,49 @@ struct WeekMealsView: View {
             if Task.isCancelled { return }
         }
         failed = loaded.isEmpty
+    }
+}
+
+/// Food version: why the plan holds back (W1 to W3) and "Skip this week" for a
+/// losing goal (src/deficit-guard.js). Nothing without either.
+struct FoodPlanNote: View {
+    @Environment(AppModel.self) private var model
+    let plan: FoodSnapshot.Plan?
+    let changed: () async -> Void
+    @State private var busy = false
+
+    var body: some View {
+        let skipped = plan?.skipWeek == true
+        if let plan, plan.note != nil || plan.skipWeek != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                if let note = plan.note {
+                    Text(verbatim: note).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if skipped {
+                    Text("Tento týden plán drží udržování.").font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if plan.skipWeek != nil {
+                    Button {
+                        busy = true
+                        Task {
+                            try? await model.api.skipFoodWeek(!skipped)
+                            await changed()
+                            busy = false
+                        }
+                    } label: {
+                        Group {
+                            if skipped { Text("Zpět k cíli") } else { Text("Tento týden vynechat") }
+                        }
+                        .linkPill()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                    .frame(minHeight: 44)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface(cornerRadius: 22)
+        }
     }
 }

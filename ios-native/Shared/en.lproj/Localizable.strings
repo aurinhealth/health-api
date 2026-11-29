@@ -12,6 +12,9 @@
 "Obsahuje %@, které nejíš." = "Contains %@, which you don't eat.";
 "Sněz" = "Eat";
 "Pij" = "Drink";
+"Tento týden vynechat" = "Skip this week";
+"Tento týden plán drží udržování." = "This week the plan stays at maintenance.";
+"Zpět k cíli" = "Back to my goal";
 "Skryté recepty" = "Hidden recipes";
 "Znovu nabízet" = "Suggest again";
 "Nenabízet tento recept" = "Don't suggest this recipe";
