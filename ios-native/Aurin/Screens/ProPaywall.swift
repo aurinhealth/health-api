@@ -352,7 +352,7 @@ struct PaywallView: View {
             .buttonStyle(.plain)
             }
             HStack(spacing: 18) {
-                Link(destination: L10n.legalURL("terms")) { Text("Podmínky").underline().frame(minHeight: 44) }
+                Link(destination: L10n.legalURL("terms")) { Text("Podmínky užití").underline().frame(minHeight: 44) }
                 Link(destination: L10n.legalURL("privacy")) { Text("Soukromí").underline().frame(minHeight: 44) }
                 Button(action: restore) { Text("Obnovit").underline().frame(minHeight: 44) }.buttonStyle(.plain)
             }
@@ -891,7 +891,7 @@ struct AllProPlans: View {
                         .padding(.top, 12)
                 }
                 HStack(spacing: 16) {
-                    Link(destination: L10n.legalURL("terms")) { Text("Podmínky").underline().frame(minHeight: 44).contentShape(Rectangle()) }
+                    Link(destination: L10n.legalURL("terms")) { Text("Podmínky užití").underline().frame(minHeight: 44).contentShape(Rectangle()) }
                     Link(destination: L10n.legalURL("privacy")) { Text("Soukromí").underline().frame(minHeight: 44).contentShape(Rectangle()) }
                 }
                 .font(.caption2).foregroundStyle(Palette.muted).padding(.bottom, 6)
