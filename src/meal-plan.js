@@ -1,7 +1,8 @@
 // The food version's day plan (NAVRH.md, Petr 2026-11-24/25): each main meal
 // still ahead gets one recipe from the library that fits its share of the
-// day's target, and a few others for "Swap". Snacks stay simple foods, never
-// recipes. Saved recipes come first when one fits; the library is always
+// day's target, and a few others for "Swap". Which meals get one is the
+// user's choice (Settings → Meals, profile recipeMeals; Petr 2026-11-29),
+// breakfast, lunch and dinner by default; a snack gets a snack recipe. Saved recipes come first when one fits; the library is always
 // mixed in, so a user with few saved recipes still gets variety. Hidden
 // recipes, the diet and "I don't eat" are never offered. The pick is the same
 // all day (seeded by account, date and meal) and changes day to day.
@@ -10,7 +11,8 @@
 import { filterRecipes } from './recipes.js';
 import { lang } from './lang.js';
 
-export const RECIPE_MEALS = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner' };
+export const RECIPE_MEALS = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snack_am: 'snack', snack_pm: 'snack', snack_late: 'snack' };
+export const DEFAULT_RECIPE_MEALS = ['breakfast', 'lunch', 'dinner'];
 // A recipe this close to the meal's kcal fits it as it is (the target itself
 // is an estimate with an error of about this size).
 export const FIT = 0.15;
@@ -58,11 +60,12 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
 // Adds "recipe" and "swaps" to the Food screen's open main meals (app-food.js
 // buildFood: meals[].suggestion is the meal's share of what is left).
 // One recipe is never offered for two meals of the same day.
-export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks = {}, seed }) {
+export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks = {}, seed, meals = null }) {
   const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set();
+  const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
-    if (!slot || !meal.suggestion?.kcal) continue;
+    if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
     const picked = pickRecipe(index, { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, saved, hidden, taken, seed: `${seed}:${meal.type}` });
     if (!picked) continue;
     taken.add(picked.recipe.id);

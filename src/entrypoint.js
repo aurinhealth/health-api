@@ -3455,7 +3455,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     if(!index)return;
     const marks=await recipeMarks(env.DB,env.USER_ID);
     const style=profile?.dietStyle;
-    planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',marks,seed:`${env.USER_ID}:${date}`});
+    planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',marks,seed:`${env.USER_ID}:${date}`,meals:profile?.recipeMeals??null});
   }
 
   // The native app's Food screen (app-food.js): the day's food log against the

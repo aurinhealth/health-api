@@ -47,7 +47,7 @@ test('saved recipes come first on most days and the library stays mixed in', () 
   if (swap.recipe.id !== 'l520') assert.equal(swap.swaps[0].id, 'l520');
 });
 
-test('main meals still ahead get a recipe in the app language; snacks and eaten meals do not', () => {
+test('main meals still ahead get a recipe in the app language; snacks by default and eaten meals do not', () => {
   const food = { meals: [
     { type: 'breakfast', suggestion: null },
     { type: 'snack_am', suggestion: { kcal: 200 } },
@@ -71,4 +71,20 @@ test('within the kcal fit, carbs, protein and fat over the meal decide', () => {
     const p = pickRecipe(idx, { slot: 'lunch', want: { kcal: 870, carbs: 175, protein: 80, fat: 20 }, seed: `d${day}` });
     assert.equal(p.recipe.id, 'fits');
   }
+});
+
+test('the meals chosen in Settings get a recipe, snacks a snack recipe', () => {
+  const idx = indexOf([r('l500', 'lunch', 500), r('s200', 'snack', 200), r('d600', 'dinner', 600)]);
+  const food = { meals: [
+    { type: 'snack_am', suggestion: { kcal: 200 } },
+    { type: 'lunch', suggestion: { kcal: 500 } },
+    { type: 'dinner', suggestion: { kcal: 600 } }
+  ] };
+  planMeals(idx, food, { seed: 's', meals: ['snack_am', 'lunch'] });
+  assert.equal(food.meals[0].recipe.id, 's200');
+  assert.equal(food.meals[1].recipe.id, 'l500');
+  assert.equal(food.meals[2].recipe, undefined);
+  const none = { meals: [{ type: 'lunch', suggestion: { kcal: 500 } }] };
+  planMeals(idx, none, { seed: 's', meals: [] });
+  assert.equal(none.meals[0].recipe, undefined);
 });

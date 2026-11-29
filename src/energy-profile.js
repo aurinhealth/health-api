@@ -159,6 +159,9 @@ export function normalizeProfile(p = {}) {
     sleepTonight: sleepTonight(p.sleepTonight),
     // The meals of the day the app plans (app-food.js MEALS); empty is the usual five.
     meals: mealSlots(p.meals),
+    // The meals that get a recipe (food version, meal-plan.js); null is the
+    // default, breakfast, lunch and dinner (Petr 2026-11-29).
+    recipeMeals: Array.isArray(p.recipeMeals) ? mealSlots(p.recipeMeals) : null,
     // Own daily goals (Cíle): calories instead of the computed target; water as
     // Custom (waterGoal) or Build-up from waterStart since waterFrom (water-goal.js).
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),
