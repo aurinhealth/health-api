@@ -164,6 +164,7 @@ struct PrimaryButton: View {
     var systemImage: String? = nil
     var busy = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
@@ -171,11 +172,20 @@ struct PrimaryButton: View {
                 if busy { ProgressView().tint(Palette.onButton) } else if let systemImage { Image(systemName: systemImage) }
                 Text(title)
             }
-            .font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+            // Disabled (busy keeps the dark button): a light capsule with readable
+            // text instead of the system's faded black one (Gemini 13, "Send code").
+            .font(Typo.bodyStrong).foregroundStyle(enabled || busy ? Palette.onButton : Palette.muted)
             .frame(maxWidth: .infinity).frame(height: 50)
-            .background(Palette.button, in: Capsule())
+            .background(enabled || busy ? Palette.button : Palette.ink.opacity(0.08), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrimaryPress())
+    }
+}
+
+/// No fade when disabled (PrimaryButton draws that itself); a light dim while pressed.
+private struct PrimaryPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -309,7 +319,7 @@ struct GymBuilderView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .task {
                         try? await Task.sleep(for: .seconds(3))
-                        withAnimation(.snappy) { savedNote = false }
+                        withMotion(.snappy) { savedNote = false }
                     }
             }
         }
@@ -355,21 +365,21 @@ struct GymBuilderView: View {
         .task { await MuscleModelStore.shared.load(api: model.demo ? nil : model.api) }
         .onChange(of: proposal) { _, p in keep(p) }
         .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
-            AlternativesSheet(date: isoDay, exercise: item.name, inPlan: proposal?.exercises.map(\.name) ?? [], footnote: nil,
-                              choose: { _ in }, chooseAlternative: { alt in replace(item.name, with: alt) },
+            let planned = proposal?.exercises.first { $0.name == item.name }
+            AlternativesSheet(date: isoDay, exercise: item.name, inPlan: proposal?.exercises.map(\.name) ?? [],
+                              subtitle: AlternativesSheet.subtitle(muscle: catalog.first { $0.name == item.name }?.muscle, sets: planned?.sets ?? 0, started: false),
+                              choose: { alt in replace(item.name, with: alt) },
                               chooseOther: {
                                   // After this sheet is gone: one sheet at a time.
                                   Task { try? await Task.sleep(for: .milliseconds(450)); replacingAny = item.name }
                               })
         }
-        // "Vybrat jiný cvik": any exercise of the catalog takes the sets of the one replaced.
+        // "Vybrat jiný cvik": any exercise of the gym takes the sets of the one replaced.
         .sheet(item: Binding(get: { replacingAny.map { Named(name: $0) } }, set: { replacingAny = $0?.name })) { item in
-            ExercisePicker(catalog: catalog.filter { $0.fits ?? EquipmentView.fits($0, equipment) },
-                           used: Set(proposal?.exercises.map(\.name) ?? []), title: "Vybrat jiný cvik") { ex in
-                Task {
-                    let kg = model.demo ? nil : await model.api.gymEstimate(exercise: ex.name)
-                    replace(item.name, with: GymAlternative(name: ex.name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, kg: kg))
-                }
+            GymExerciseSearch(date: isoDay, history: .empty, catalog: catalog.filter { $0.fits ?? EquipmentView.fits($0, equipment) },
+                              used: Set(proposal?.exercises.map(\.name) ?? []),
+                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
+                Task { replace(item.name, with: await AlternativesSheet.alternative(name, date: isoDay, history: .empty, catalog: catalog, model: model)) }
             }
         }
         .sheet(isPresented: $adding) {
@@ -525,7 +535,7 @@ struct GymBuilderView: View {
 
             RouteLink(route: .equipment) {
                 HStack(spacing: 12) {
-                    Image(systemName: "dumbbell").foregroundStyle(Palette.indigo)
+                    Image(systemName: "dumbbell").foregroundStyle(Palette.Sport.gym)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Vybavení").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         Text(needsPlace ? L10n.tr("vyber, kde cvičíš") : Fmt.capitalized(EquipmentView.summary(equipment))).font(Typo.caption).foregroundStyle(Palette.muted)
@@ -728,7 +738,7 @@ struct GymBuilderView: View {
 
     /// The coach's reasons for this proposal: two lines, a tap shows them whole.
     private func reasons(_ text: String) -> some View {
-        Button { withAnimation(.snappy) { reasonsOpen.toggle() } } label: {
+        Button { withMotion(.snappy) { reasonsOpen.toggle() } } label: {
             HStack(alignment: .center, spacing: 10) {
                 Text(verbatim: text).font(Typo.body).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.leading)
@@ -765,7 +775,7 @@ struct GymBuilderView: View {
                 .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
             Spacer(minLength: 8)
             Button {
-                withAnimation(.snappy) { proposal = removed.before; lastRemoved = nil }
+                withMotion(.snappy) { proposal = removed.before; lastRemoved = nil }
             } label: {
                 Text(verbatim: L10n.tr("Vrátit")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     .padding(.horizontal, 14).frame(minHeight: 36)
@@ -781,7 +791,7 @@ struct GymBuilderView: View {
         .transition(.opacity)
         .task(id: removed.id) {
             try? await Task.sleep(for: .seconds(TrainingModeView.undoRemoveSeconds))
-            if lastRemoved?.id == removed.id { withAnimation(.snappy) { lastRemoved = nil } }
+            if lastRemoved?.id == removed.id { withMotion(.snappy) { lastRemoved = nil } }
         }
     }
 
@@ -819,7 +829,7 @@ struct GymBuilderView: View {
         guard let at = sheet.exercises.firstIndex(where: { $0.name == name }) else { return }
         sheet.deleteExercise(at: at)
         p.take(sheet, catalog: catalog)
-        withAnimation(.snappy) {
+        withMotion(.snappy) {
             proposal = p
             lastRemoved = RemovedExercise(name: name, before: before, after: p)
         }
@@ -964,7 +974,7 @@ struct GymBuilderView: View {
         await run("confirm") {
             try await model.api.confirmGym(draftId: id, rows: p.rows)
             saved = true
-            withAnimation(.snappy) { savedNote = true }
+            withMotion(.snappy) { savedNote = true }
             if template == nil { GymLength.remember(minutes); GymKeptProposal.clear() }
             async let training: Void = model.refreshTraining()
             await model.refresh()

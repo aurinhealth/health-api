@@ -67,10 +67,12 @@ struct LiveStatsPanel: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "123 to 139 bpm", the last zone "from 170 bpm".
+    /// "123 to 139 bpm", zone 1 "up to 122 bpm" (no lower bound, as in the
+    /// zone settings), the last zone "from 170 bpm".
     static func range(_ zone: Int, lows: [Double]) -> String {
         let low = Fmt.int(lows[zone])
         guard let next = lows[safe: zone + 1] else { return L10n.f("od %@ bpm", low) }
+        if lows[zone] <= 0 { return L10n.f("do %@ bpm", Fmt.int(next - 1)) }
         return L10n.f("%@ až %@ bpm", low, Fmt.int(next - 1))
     }
 
@@ -161,10 +163,16 @@ struct LiveRestGap: View {
         let running = fill != nil
         return HStack(spacing: 8) {
             hair(fill: fill.map { min(1, $0 * 2) })
+            // Before the hairlines: the HStack would otherwise give the text a
+            // third of the row and cut "2:30 before the next exercise". The
+            // priority goes on the outermost modifier: the HStack reads it only
+            // there, so on the Text under the padding it did nothing (Petr 2026-11-28).
             Text(verbatim: text).font(Typo.small.weight(strong ? .semibold : .medium)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(running ? Palette.onAccent : strong ? Palette.ink : Palette.muted)
                 .padding(.horizontal, strong ? 10 : 0).padding(.vertical, running ? 3 : 1)
                 .background(running ? Palette.green : strong ? Palette.track : .clear, in: Capsule())
+                .layoutPriority(1)
             hair(fill: fill.map { max(0, $0 * 2 - 1) })
         }
         .frame(height: running ? 34 : 24)
@@ -293,15 +301,12 @@ struct LiveSetCard<Table: View>: View {
 
     private func pair(_ left: String?, _ leftAction: @escaping () -> Void, _ right: String, _ rightAction: @escaping () -> Void) -> some View {
         HStack(spacing: 0) {
-            Group {
-                if let left {
-                    Button(action: leftAction) { label(left) }.buttonStyle(.plain)
-                } else {
-                    Color.clear
-                }
+            // Without a left button (no sides to pick) the right one takes the
+            // whole row: no divider beside an empty half (IMG_0529).
+            if let left {
+                Button(action: leftAction) { label(left) }.buttonStyle(.plain).frame(maxWidth: .infinity)
+                Rectangle().fill(Palette.hairline).frame(width: 1, height: 16)
             }
-            .frame(maxWidth: .infinity)
-            Rectangle().fill(Palette.hairline).frame(width: 1, height: 16)
             Button(action: rightAction) { label(right) }.buttonStyle(.plain).frame(maxWidth: .infinity)
         }
         .frame(height: 44)
@@ -386,10 +391,12 @@ struct LiveFoldedCard: View {
     var onSwap: (() -> Void)? = nil
     var onTechnique: (() -> Void)? = nil
     let open: () -> Void
+    /// Under SwipeToDelete: the lift that ends a swipe opens nothing.
+    @Environment(\.swipeTapGate) private var gate
 
     var body: some View {
         HStack(spacing: 4) {
-            Button(action: open) {
+            Button { tapped(open) } label: {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
@@ -406,7 +413,7 @@ struct LiveFoldedCard: View {
             .accessibilityHint(L10n.tr("Otevře cvik"))
             if let onSwap { round("arrow.up.arrow.down", label: "Nahradit cvik", action: onSwap) }
             if let onTechnique { round("info", label: "Technika", action: onTechnique) }
-            Button(action: open) {
+            Button { tapped(open) } label: {
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
                     .frame(width: 28, height: 44).contentShape(Rectangle())
             }
@@ -417,8 +424,12 @@ struct LiveFoldedCard: View {
         .cardSurface(cornerRadius: 16)
     }
 
+    private func tapped(_ action: () -> Void) {
+        if gate?.lets ?? true { action() }
+    }
+
     private func round(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { tapped(action) } label: {
             Image(systemName: systemImage).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
                 .frame(width: 32, height: 32).background(Palette.track, in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -532,7 +543,7 @@ struct StartCountdown: View {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
                 if left == 1 { onStart(); return }
-                withAnimation(.snappy) { left -= 1 }
+                withMotion(.snappy) { left -= 1 }
             }
         }
     }

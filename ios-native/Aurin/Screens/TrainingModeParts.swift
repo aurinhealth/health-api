@@ -141,7 +141,10 @@ enum GymSessionMath {
         // was too light, also on a first try of an exercise, where the plan's
         // weight is only a guess or there is none.
         let easy = reserve >= 4 && planned <= 2.5
-        if reserve >= planned, done >= Double(range.hi + 2) || (done >= Double(range.hi) && (reserve >= planned + 2 || easy)) {
+        // At the top of the range only a set rated E (4 or more left) is light:
+        // M before the plan's last H or F set is on plan, that set takes the
+        // reserve (Petr 2026-11-28: 35 × 12 at M before F went to 40).
+        if reserve >= planned, done >= Double(range.hi + 2) || (done >= Double(range.hi) && ((reserve >= planned + 2 && reserve >= 4) || easy)) {
             // At least one step; far too light, the weight the estimated max
             // allows for the top of the range, by at most a quarter more.
             let best = kg * (1 + (done + reserve) / 30)
@@ -376,7 +379,20 @@ struct GymSetRow: View {
     @State private var editKg = ""
     @State private var editReps = ""
     /// Live (large): SF Pro with tabular digits, read from afar; the gym day keeps the serif.
-    private var numberFont: Font { large ? Typo.tabular(.title2) : Typo.number(22) }
+    // The numbers' full size, growing with the text size as body (live) and the serif's largeTitle do.
+    // Live 17 pt, as calm as Bevel's set rows (Petr 2026-11-27, was 22).
+    @ScaledMetric(relativeTo: .body) private var liveNumberSize: CGFloat = 17
+    @ScaledMetric(relativeTo: .largeTitle) private var serifNumberSize: CGFloat = 22
+    /// One rule for the kg and reps fields: a number keeps its full size while
+    /// it fits the field and gets smaller only as far as its length needs, so
+    /// "10–12", "222,5" or "1000" lb show whole at any text size (a text field
+    /// does not shrink by itself: "10–…", tester 2026-11-27).
+    private func numberFont(_ text: String) -> Font {
+        // A digit is about 0.62 of the size in SF Pro semibold, 0.5 in the serif.
+        let fit = (kgWidth - 4) / (CGFloat(max(text.count, 1)) * (large ? 0.62 : 0.5))
+        if large { return .system(size: min(liveNumberSize, fit), weight: .semibold).monospacedDigit() }
+        return .custom("InstrumentSerif-Regular", fixedSize: min(serifNumberSize, fit))
+    }
 
     /// What VoiceOver calls the set: "Set 2", "Warm-up set", "Drop set".
     private var spokenSet: String {
@@ -403,7 +419,8 @@ struct GymSetRow: View {
                     Text(verbatim: GymSides.letter(side)).font(.caption.weight(.bold)).foregroundStyle(Palette.muted).frame(width: 12)
                 }
             }
-            Text(lastTime ?? "—").font(large ? Font.footnote.monospacedDigit() : .footnote).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.8)
+            // One line (Petr 2026-11-27): a long one ("222,5 × 12") smaller before it would be cut.
+            Text(lastTime ?? "—").font(large ? Font.footnote.monospacedDigit() : .footnote).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !noWeight { field(kg, kgText, keyboard: .decimalPad, edit: $editKg, field: .kg, hint: kgHint) }
             field(reps, repsText, keyboard: .numberPad, edit: $editReps, field: .reps, hint: repsHint).frame(width: repsWidth)
@@ -470,7 +487,7 @@ struct GymSetRow: View {
             TextField("–", text: edit)
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
-                .font(numberFont)
+                .font(numberFont(edit.wrappedValue))
                 .foregroundStyle(state == .next && focus != field ? Palette.faint : Palette.ink)
                 .focused($focus, equals: field)
                 .frame(width: kgWidth, height: fieldHeight)
@@ -484,7 +501,7 @@ struct GymSetRow: View {
         } else if field == .kg, state == .current, let onKgTap {
             Button(action: onKgTap) {
                 Text(binding?.wrappedValue.nilIfBlank ?? (value.isEmpty ? "–" : value))
-                    .font(numberFont)
+                    .font(numberFont(binding?.wrappedValue.nilIfBlank ?? value))
                     .foregroundStyle(Palette.ink)
                     .frame(width: kgWidth, height: fieldHeight)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -497,13 +514,14 @@ struct GymSetRow: View {
             TextField("–", text: binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(Palette.faint))
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
-                .font(numberFont)
+                .font(numberFont(binding.wrappedValue.nilIfBlank ?? hint ?? ""))
                 .foregroundStyle(Palette.ink)
                 .frame(width: kgWidth, height: fieldHeight)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityLabel(spokenField(field))
         } else {
-            Text(value.isEmpty ? "–" : value).font(numberFont)
+            Text(value.isEmpty ? "–" : value).font(numberFont(value))
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(state == .next ? Palette.faint : Palette.ink)
                 .frame(width: kgWidth)
                 .accessibilityLabel(spokenField(field))
@@ -698,8 +716,27 @@ struct MinimizedGymBar: View {
     }
 }
 
+/// Tells the buttons of a row under SwipeToDelete that the touch was a swipe:
+/// the row moves with the finger, so the finger lifts over the same button and
+/// a plain Button would fire (an exercise opened instead of Odebrat, Petr 2026-11-28).
+@MainActor final class SwipeTapGate {
+    /// A swipe is under way, or ended a moment ago (its lift).
+    var swiping = false
+    /// Counts swipes, so the clearing after one leaves a newer one alone.
+    var count = 0
+
+    /// A tap that should act: not the end of a swipe.
+    var lets: Bool { !swiping }
+}
+
+extension EnvironmentValues {
+    @Entry var swipeTapGate: SwipeTapGate? = nil
+}
+
 /// A set row swiped left: Smazat shows behind it, a long swipe deletes at once.
 /// An exercise (`exercise`): Odebrat with a minus, only on a tap, never by a long swipe.
+/// An exercise row while open: a tap on it closes it instead of opening the exercise.
+@MainActor
 struct SwipeToDelete: ViewModifier {
     let enabled: Bool
     var exercise = false
@@ -707,10 +744,21 @@ struct SwipeToDelete: ViewModifier {
     @State private var offset: CGFloat = 0
     /// Where the row was when the drag began: closed or open on Smazat.
     @State private var base: CGFloat?
+    @State private var gate = SwipeTapGate()
+    /// The drag is on: false again when it ends or the scroll takes it over.
+    @GestureState private var dragging = false
     private let width: CGFloat = 84
 
     func body(content: Content) -> some View {
         content
+            .environment(\.swipeTapGate, gate)
+            .overlay {
+                if exercise, offset < 0 {
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { withMotion(.snappy) { offset = 0 } }
+                        .accessibilityHidden(true)
+                }
+            }
             .offset(x: offset)
             .background(alignment: .trailing) {
                 if offset < 0 {
@@ -733,18 +781,31 @@ struct SwipeToDelete: ViewModifier {
                 if base == nil {
                     guard abs(dx) > abs(drag.translation.height) else { return }
                     base = offset
+                    gate.swiping = true
+                    gate.count += 1
                 }
                 offset = max(exercise ? -width * 1.4 : -.infinity, min(0, (base ?? 0) + dx))
-            }.onEnded { drag in
+            }.updating($dragging) { _, state, _ in state = true }.onEnded { drag in
                 let dx = drag.translation.width
                 guard base != nil else { return }
                 base = nil
-                withAnimation(.snappy) {
+                withMotion(.snappy) {
                     if !exercise, offset < -width * 2.4 { offset = 0; onDelete() }
                     else { offset = offset < -width / 2 && dx < 0 ? -width : 0 }
                 }
             } : nil)
-            .onChange(of: enabled) { _, on in if !on { offset = 0 } }
+            .onChange(of: enabled) { _, on in if !on { offset = 0; gate.swiping = false } }
+            // The lift that ends a swipe is not a tap on the row: taps act again a
+            // moment after the drag is over (also when the scroll took it over, without onEnded).
+            .onChange(of: dragging) { _, on in
+                guard !on, gate.swiping else { return }
+                if base != nil { base = nil; withMotion(.snappy) { offset = offset < -width / 2 ? -width : 0 } }
+                let gate = gate, count = gate.count
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if gate.count == count { gate.swiping = false }
+                }
+            }
             // Without a swipe (VoiceOver, Switch Control): the same delete as an action.
             // An exercise names its own action where it is used.
             .accessibilityActions {
@@ -755,7 +816,7 @@ struct SwipeToDelete: ViewModifier {
     }
 
     private func delete() {
-        withAnimation(.snappy) { offset = 0 }
+        withMotion(.snappy) { offset = 0 }
         onDelete()
     }
 }

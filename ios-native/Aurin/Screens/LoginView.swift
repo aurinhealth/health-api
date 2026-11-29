@@ -13,7 +13,10 @@ struct LoginView: View {
     }
 
     @Environment(AppModel.self) private var model
-    @State private var page = 0
+    /// After a sign-out on this iPhone the sign-in comes first, not the
+    /// welcome's pages again (Tapwright check of 622.2).
+    static let returningKey = "aurin.signedOutHere"
+    @State private var page = UserDefaults.standard.bool(forKey: LoginView.returningKey) ? WelcomePage.allCases.count : 0
     /// When the last page turn began: a second tap during the slide does
     /// not skip a page (device test of build 602: a double tap on "Get
     /// started" skipped the Readiness page).
@@ -38,7 +41,7 @@ struct LoginView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     if page == Self.signIn {
-                        Button { withAnimation { page = Self.signIn - 1 } } label: {
+                        Button { withMotion { page = Self.signIn - 1 } } label: {
                             Image(systemName: "chevron.left").scaledFont(17, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
                                 .frame(width: 40, height: 40).background(Palette.card.opacity(0.7), in: Circle())
                         }
@@ -62,12 +65,15 @@ struct LoginView: View {
                     Spacer()
                     if page < Self.signIn {
                         // Straight to the sign-in, for someone who has an account.
-                        Button("Přeskočit") { withAnimation { page = Self.signIn } }
+                        Button("Přeskočit") { withMotion { page = Self.signIn } }
                             .font(Typo.bodyStrong).foregroundStyle(Palette.muted)
                     }
                 }
                 .frame(height: 40)
                 .padding(.horizontal, PageGrid.margin)
+                // Under the e-mail sheet the screen behind shrinks: its "<" sat over the
+                // status bar's clock (Gemini 46, Tapwright check of 622.2).
+                .opacity(emailLogin ? 0 : 1)
 
                 TabView(selection: $page) {
                     ForEach(WelcomePage.allCases) { welcome in
@@ -88,7 +94,7 @@ struct LoginView: View {
                         PrimaryButton(title: L10n.tr(page == 0 ? "Pojďme na to" : "Pokračovat")) {
                             guard Date().timeIntervalSince(turnedAt) > 0.5 else { return }
                             turnedAt = Date()
-                            withAnimation { page += 1 }
+                            withMotion { page += 1 }
                         }
                     }
                     .padding(.horizontal, PageGrid.margin)

@@ -241,7 +241,7 @@ struct PaywallView: View {
     // MARK: - The demo
 
     /// One conversation with the coach in a loop (Pro concept, Petr 2026-11-14:
-    /// the demo always starts at the coach): a half marathon and its plan, the
+    /// the demo always starts at the coach): a marathon and its plan, the
     /// plan in Training, food after the run by photo, then how to tell it works,
     /// with Aurin age. Continue skips it any time (D-PRO-6).
     private var demoPhone: some View {
@@ -301,7 +301,7 @@ struct PaywallView: View {
         guard source != nil, !arrived else { return }
         // Until Continue has its place (at most about half a second).
         for _ in 0..<30 where continueFrame == .zero { try? await Task.sleep(for: .milliseconds(16)) }
-        withAnimation(.smooth(duration: 0.7)) { arrived = true }
+        withMotion(.smooth(duration: 0.7)) { arrived = true }
         try? await Task.sleep(for: .milliseconds(720))
         arrivedSettled = true
         started = Date()
@@ -411,7 +411,7 @@ struct PaywallView: View {
     }
 
     private func go(_ next: Int) {
-        if reduceMotion { step = next } else { withAnimation(.easeInOut(duration: 0.45)) { step = next } }
+        if reduceMotion { step = next } else { withMotion(.easeInOut(duration: 0.45)) { step = next } }
         started = Date()
     }
 
@@ -558,8 +558,8 @@ struct ProCoachScript: View {
     let shown: Int
 
     private static let messages: [(mine: Bool, text: String)] = [
-        (true, "Zvládnu půlmaraton za 1:45?"),
-        (false, "Na Pražský půlmaraton je 1:45 reálný cíl. Upravil jsem ti plán: dva tempové běhy týdně a sobotní dlouhý běh."),
+        (true, "Zvládnu maraton za 3:30?"),
+        (false, "Na tvůj maraton je 3:30 reálný cíl. Upravil jsem ti plán: tempový běh ve středu a sobotní dlouhý běh až 30 km."),
         (true, "Co sníst po běhu?"),
         (false, "Do hodiny bílkoviny se sacharidy, třeba kuře s rýží. Vyfoť oběd a zapíšu ho za tebe."),
         (true, "Jak poznám, že to funguje?"),

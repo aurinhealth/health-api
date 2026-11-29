@@ -253,7 +253,6 @@ struct ServiceConnectSheet: View {
             VStack(spacing: 14) {
                 PrimaryButton(title: L10n.f("Pokračovat na %@", service.name), busy: busy) { Task { await connect() } }
                     .disabled(busy || (service.google && !agree))
-                    .opacity(service.google && !agree ? 0.5 : 1)
                 Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy"))
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }
@@ -323,7 +322,7 @@ struct ServiceConnectSheet: View {
                 healthError = L10n.f("Zdravotní data se nepodařilo zapnout. Zapneš je v Nastavení → Zdroje dat → %@ → Zdravotní data.", service.name)
             }
         }
-        withAnimation { phase = .done }
+        withMotion { phase = .done }
         await connected()
     }
 }
@@ -344,7 +343,7 @@ private struct DownloadBar: View {
         }
         .frame(height: 6)
         // Reduce Motion: the bar stands still.
-        .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { moving = true } } }
+        .onAppear { if !reduceMotion { withMotion(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { moving = true } } }
         .accessibilityHidden(true)
     }
 }

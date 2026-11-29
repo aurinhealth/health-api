@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The rounded paper card every widget sits on.
 struct Card<Content: View>: View {
@@ -287,6 +288,21 @@ extension View {
     }
 }
 
+extension View {
+    /// A text link in a section's title row ("Plán týdne", "Časy jídel",
+    /// "Upravit") as a glass pill, 32 pt high and 44 pt to tap, so it reads as
+    /// a button (617 #35, designer 31).
+    func linkPill() -> some View {
+        font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 12).frame(height: 32)
+            .chromeGlass(in: Capsule())
+            // The row keeps 44 pt, so the tap area never reaches the card under it.
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
 /// The glass of the app's own bars and their buttons: Liquid Glass on iOS 26
 /// (it follows Nastavení → Displej a jas → Liquid Glass and Omezit
 /// průhlednost), a blurred light material before it.
@@ -387,7 +403,7 @@ struct ChromeButton: View {
     var enabled = true
     var tint: Color? = nil
     /// The tabs' pinned bar uses the header capsule's height (HeaderCapsule).
-    var height: CGFloat = 40
+    var height: CGFloat = 44
     var action: () -> Void
 
     var body: some View {
@@ -416,10 +432,9 @@ struct ChromeButton: View {
                 Image(systemName: systemImage)
                     .scaledFont(15, weight: .semibold, cap: .denseCap)
                     .foregroundStyle(tint ?? Palette.ink)
-                    .frame(width: 40, height: 40)
+                    // 44 pt, Apple's size for a bar button (Petr 2026-11-28; was 40).
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
-                    // 44 pt to tap around the 40 pt glass disc (617 #35).
-                    .tapTarget(width: 40, height: 40)
             }
             .buttonStyle(.plain)
             .chromeGlass(in: Circle())
@@ -500,10 +515,12 @@ private struct PinnedBarBackground: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            Palette.background.opacity(0.7)
+            // Nearly the paper itself: at 0.7 a card's text still read under the
+            // title and the back button (Build workout, Gemini 3, 622.2 check).
+            Palette.background.opacity(0.92)
         }
         .padding(.bottom, -18)
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .black.opacity(0), location: 1)],
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8), .init(color: .black.opacity(0), location: 1)],
                              startPoint: .top, endPoint: .bottom))
         .ignoresSafeArea(edges: .top)
     }
@@ -563,7 +580,7 @@ private struct PageHeader: ViewModifier {
             .environment(\.scrollReport, { (offset: CGFloat) in
                 parent?(offset)
                 let now = offset > 24
-                if now != scrolled { withAnimation(.easeOut(duration: 0.2)) { scrolled = now } }
+                if now != scrolled { withMotion(.easeOut(duration: 0.2)) { scrolled = now } }
             })
         #if compiler(>=6.2)
         if #available(iOS 26, *) {
@@ -627,7 +644,7 @@ private struct PageHeader: ViewModifier {
                                  tint: trailing.tint, action: trailing.action)
                 } else if extra == nil {
                     // Balances the back button; "Vybrat" alone sits at the edge itself.
-                    Color.clear.frame(width: 40, height: 40)
+                    Color.clear.frame(width: 44, height: 44)
                 }
             }
             .frame(minHeight: 44)
@@ -725,11 +742,11 @@ private struct TabTopBar<Bar: View>: ViewModifier {
             .environment(\.scrollReport, { (offset: CGFloat) in
                 parent?(offset)
                 let now = offset > 56
-                if now != scrolled { withAnimation(.easeOut(duration: 0.2)) { scrolled = now } }
+                if now != scrolled { withMotion(.easeOut(duration: 0.2)) { scrolled = now } }
             })
             .environment(\.widgetEditingReport, { (editing: Bool) in
                 parentEditing?(editing)
-                if editing != editingWidgets { withAnimation(.easeOut(duration: 0.2)) { editingWidgets = editing } }
+                if editing != editingWidgets { withMotion(.easeOut(duration: 0.2)) { editingWidgets = editing } }
             })
             .overlay(alignment: .top) {
                 if scrolled && !editingWidgets {
@@ -841,6 +858,16 @@ private extension View {
             self
         }
     }
+}
+
+/// `withAnimation` that keeps to Omezit pohyb (Reduce Motion, 617 #35): a
+/// spring, a bounce or a long move becomes a short ease, so nothing swings or
+/// overshoots; without it the animation stays as asked. Every animated state
+/// change in the app goes through it (with motionTransition for what appears).
+@MainActor @discardableResult
+func withMotion<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
+    let calm = UIAccessibility.isReduceMotionEnabled && animation != nil
+    return try withAnimation(calm ? .easeInOut(duration: 0.2) : animation, body)
 }
 
 extension View {

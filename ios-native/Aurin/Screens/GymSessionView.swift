@@ -18,6 +18,8 @@ struct GymSessionView: View {
     @State private var error: String?
     @State private var technique: String?
     @State private var alternativesFor: String?
+    /// "Vybrat jiný cvik" from Nahradit: any exercise of the catalog in its place.
+    @State private var replacingAny: String?
     @State private var minutes = 60
     /// The day's parts as changed in Dnešní trénink (GymDayParts).
     @AppStorage(GymDayParts.storageKey) private var dayParts = ""
@@ -125,7 +127,8 @@ struct GymSessionView: View {
         .sheet(isPresented: $whyOpen) { GymWhySheet(reasons: GymWhy.reasons(day?.note)) }
         .sheet(isPresented: $reordering) {
             if let day {
-                EditExercisesSheet(day: day, catalog: catalog, current: nil) { edited, original in
+                EditExercisesSheet(day: day, catalog: catalog, current: nil,
+                                   kgFor: { name in GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { c in c.name == name }).work.first?.kg }) { edited, original in
                     self.day = self.day.map { edited.carryingProgress(from: $0, since: original) } ?? edited
                     Task { await save() }
                 }
@@ -147,8 +150,22 @@ struct GymSessionView: View {
             techniqueSheet(item.name)
         }
         .sheet(item: Binding(get: { alternativesFor.map { Named(name: $0) } }, set: { alternativesFor = $0?.name })) { item in
-            AlternativesSheet(date: date, exercise: item.name, choose: { _ in },
-                              chooseAlternative: { alt in Task { await replace(item.name, with: alt) } })
+            let lines = AlternativesSheet.lines(item.name, day: day, catalog: catalog)
+            AlternativesSheet(date: date, exercise: item.name, inPlan: day?.exercises.map(\.name) ?? [],
+                              subtitle: lines.subtitle, footnote: lines.footnote,
+                              choose: { alt in Task { await replace(item.name, with: alt) } },
+                              chooseOther: {
+                                  // After this sheet is gone: one sheet at a time.
+                                  Task { try? await Task.sleep(for: .milliseconds(450)); replacingAny = item.name }
+                              })
+            .task { await loadCatalog() }
+        }
+        // "Vybrat jiný cvik": any exercise from the catalog takes its sets still to do.
+        .sheet(item: Binding(get: { replacingAny.map { Named(name: $0) } }, set: { replacingAny = $0?.name })) { item in
+            GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? []),
+                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
+                Task { await replace(item.name, with: await AlternativesSheet.alternative(name, date: date, history: history, catalog: catalog, model: model)) }
+            }
         }
         .sheet(isPresented: $changing) {
             GymPlanActionsSheet(date: date, title: day?.planName, cancelled: day?.cancelled == true) { Task { await load() } }
@@ -290,7 +307,7 @@ struct GymSessionView: View {
                     .accessibilityHint(L10n.tr("Proč tenhle trénink"))
                     .padding(.top, 14)
                 }
-                GymPartsCard(day: day, date: date, total: planEntry.minutes) { withAnimation(.snappy) { proxy.scrollTo(Self.exercisesID, anchor: .top) } }
+                GymPartsCard(day: day, date: date, total: planEntry.minutes) { withMotion(.snappy) { proxy.scrollTo(Self.exercisesID, anchor: .top) } }
                     .padding(.top, 22)
                 HStack(alignment: .firstTextBaseline) {
                     SectionLabel(text: "Cviky")
@@ -805,6 +822,8 @@ struct ExerciseCard: View {
     var onRemoveSet: ((GymSet) -> Void)? = nil
     /// Cards start folded (Petr 2026-11-16); the sets unfold under the name.
     @State var open = false
+    /// Under SwipeToDelete (the builder): the lift that ends a swipe opens nothing.
+    @Environment(\.swipeTapGate) private var gate
     @State private var kg = ""
     @State private var reps = ""
 
@@ -829,7 +848,7 @@ struct ExerciseCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                Button { withAnimation(.snappy) { open.toggle() } } label: {
+                Button { tapped { withMotion(.snappy) { open.toggle() } } } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(exercise.name).font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                         Text(verbatim: started ? L10n.plural("%lld/%lld sérií", exercise.doneCount, exercise.workCount) : Self.summary(exercise))
@@ -842,7 +861,7 @@ struct ExerciseCard: View {
                 .accessibilityHint(L10n.tr(open ? "Sbalí cvik" : "Otevře cvik"))
                 round("arrow.up.arrow.down", label: "Nahradit cvik", action: onAlternatives)
                 round("info", label: "Technika", action: onTechnique)
-                Button { withAnimation(.snappy) { open.toggle() } } label: {
+                Button { tapped { withMotion(.snappy) { open.toggle() } } } label: {
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
                         .frame(width: 28, height: 44).contentShape(Rectangle())
                 }
@@ -868,6 +887,8 @@ struct ExerciseCard: View {
                                 .modifier(SwipeToDelete(enabled: onRemoveSet != nil) { onRemoveSet?(set) })
                         }
                     }
+                    // Fixed columns: past xLarge the "Last time" column is left too narrow on a 402 pt iPhone.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .padding(.horizontal, -4)
                     if let onAddSet {
                         Button(action: onAddSet) {
@@ -884,8 +905,12 @@ struct ExerciseCard: View {
         .cardSurface(cornerRadius: 16)
     }
 
+    private func tapped(_ action: () -> Void) {
+        if gate?.lets ?? true { action() }
+    }
+
     private func round(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { tapped(action) } label: {
             Image(systemName: systemImage).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
                 .frame(width: 32, height: 32).background(Palette.track, in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -1038,6 +1063,7 @@ struct TechniqueSheet: View {
         .task {
             if history == nil { fetched = await model.gymHistory() }
         }
+        .task { await MuscleModelStore.shared.load(api: model.demo ? nil : model.api) }
         .task {
             await ExerciseNotes.shared.load(api: model.api, demo: model.demo)
             guard !model.demo else { error = "V ukázce se technika nenačítá."; return }
@@ -1143,12 +1169,27 @@ struct TechniqueSheet: View {
         if !primary.isEmpty || !secondary.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "Svaly")
-                BodyMap(load: Self.load(primary: primary, secondary: secondary), height: 220)
+                if let figure = MuscleModelStore.shared.figure {
+                    // Our 3D figure from the front and from behind (Petr 2026-11-28); the flat map until it loads.
+                    MuscleFigureFixedPair(figure: figure, colors: Self.figureColors(primary: primary, secondary: secondary))
+                        .frame(height: 260)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(BodyMap.accessibilityText(load: Self.load(primary: primary, secondary: secondary)))
+                } else {
+                    BodyMap(load: Self.load(primary: primary, secondary: secondary), height: 220)
+                }
                 muscleChips("Hlavní svaly", primary, primary: true)
                 muscleChips("Pomocné svaly", secondary, primary: false)
             }
             .padding(.top, 6)
         }
+    }
+
+    /// The 3D figure's colours: main muscles rust, helping ones amber, as on the flat map.
+    static func figureColors(primary: [String], secondary: [String]) -> [String: Color] {
+        var out = MuscleFigureFixedPair.colors(Dictionary(secondary.map { ($0, Palette.amberBar) }, uniquingKeysWith: { a, _ in a }))
+        out.merge(MuscleFigureFixedPair.colors(Dictionary(primary.map { ($0, Palette.rust) }, uniquingKeysWith: { a, _ in a }))) { _, main in main }
+        return out
     }
 
     static func load(primary: [String], secondary: [String]) -> [String: Double] {
@@ -1283,29 +1324,56 @@ struct TechniqueSheet: View {
     }
 }
 
-/// "Nahradit cvik": the replacements as cards (the dumbbell, a short line on
-/// how it differs, the estimated load, "i"), and in Režim tréninku "Vybrat jiný
-/// cvik" for any exercise from the catalog.
+/// "Nahradit cvik", the one swap sheet of the planned workout, the builder's
+/// proposal and Režim tréninku: the coach's three replacements as cards (the
+/// dumbbell, a short line on how it differs, the estimated load, "i"), then
+/// "Vybrat jiný cvik" for any exercise of the catalog (GymExerciseSearch).
 struct AlternativesSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let date: String
     let exercise: String
-    /// The proposal's other exercises (not saved yet), so they are not offered.
+    /// The workout's other exercises, so they are not offered.
     var inPlan: [String] = []
-    /// Under the exercise's name: "Zadní ramena, Zbývají 2 série".
+    /// Under the exercise's name: "Lýtka, Zbývají 4 série" (AlternativesSheet.subtitle).
     var subtitle: String? = nil
-    var footnote: String? = "Nahradí jen série, které ještě nejsou hotové."
-    var choose: (String) -> Void
-    /// The whole alternative (its estimated load), for a proposal not saved yet.
-    var chooseAlternative: ((GymAlternative) -> Void)? = nil
-    /// Only the first few (Režim tréninku: three), each with its estimated load.
-    var limit: Int? = nil
+    /// Once a set of it is done: "Hotové série zůstanou u cviku …".
+    var footnote: String? = nil
+    /// The whole alternative (its estimated load).
+    var choose: (GymAlternative) -> Void
     /// "Vybrat jiný cvik": the whole catalog instead (the sheet closes first).
-    var chooseOther: (() -> Void)? = nil
+    var chooseOther: () -> Void
     @State private var items: [GymAlternative] = []
     @State private var loading = true
     @State private var technique: String?
+
+    /// Under the name: its muscle and its sets, "Zbývají 4 série" once one of them is done.
+    static func subtitle(muscle: String?, sets: Int, started: Bool) -> String? {
+        let count = sets > 0 ? L10n.plural(started ? "Zbývá %lld sérií" : "%lld sérií", sets) : nil
+        let line = [muscle?.nilIfBlank, count].compactMap { $0 }.joined(separator: ", ")
+        return line.isEmpty ? nil : line
+    }
+
+    /// Both lines for an exercise of a workout: its work sets still to do and whether one is done.
+    static func lines(_ name: String, day: GymDay?, catalog: [GymCatalogExercise]) -> (subtitle: String?, footnote: String?) {
+        let sets = day?.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.warmup } ?? []
+        let started = sets.contains { $0.done }
+        let muscle = catalog.first { $0.name == name }?.muscle
+        return (subtitle(muscle: muscle, sets: sets.filter { !$0.done }.count, started: started), footnote(name, started: started))
+    }
+
+    /// Under the buttons, once a set of it is done: those stay with it.
+    static func footnote(_ name: String, started: Bool) -> String? {
+        started ? L10n.f("Hotové série zůstanou u cviku %@.", ExerciseCatalog.shownName(name)) : nil
+    }
+
+    /// "Vybrat jiný cvik" picked: its weight as the coach suggests from the
+    /// history, else the server's estimate (a similar exercise or the catalogue's start).
+    @MainActor static func alternative(_ name: String, date: String, history: GymHistory, catalog: [GymCatalogExercise], model: AppModel) async -> GymAlternative {
+        let kg = GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name }).work.first?.kg
+        let estimate = kg == nil && !model.demo ? await model.api.gymEstimate(exercise: name) : nil
+        return GymAlternative(name: name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, kg: kg ?? estimate)
+    }
 
     var body: some View {
         ScrollView {
@@ -1316,16 +1384,14 @@ struct AlternativesSheet: View {
                 } else if items.isEmpty {
                     Text("Žádná náhrada se nenašla.").font(Typo.small).foregroundStyle(Palette.muted).padding(.vertical, 8)
                 }
-                ForEach(limit.map { Array(items.prefix($0)) } ?? items) { alt in
+                ForEach(items.prefix(3)) { alt in
                     card(alt)
                 }
-                if let chooseOther {
-                    SecondaryButton(title: "Vybrat jiný cvik", systemImage: "magnifyingglass") {
-                        dismiss()
-                        chooseOther()
-                    }
-                    .padding(.top, 2)
+                SecondaryButton(title: "Vybrat jiný cvik", systemImage: "magnifyingglass") {
+                    dismiss()
+                    chooseOther()
                 }
+                .padding(.top, 2)
                 if let footnote {
                     Label(L10n.tr(footnote), systemImage: "checkmark")
                         .font(Typo.caption).foregroundStyle(Palette.faint)
@@ -1376,8 +1442,7 @@ struct AlternativesSheet: View {
     private func card(_ alt: GymAlternative) -> some View {
         HStack(spacing: 12) {
             Button {
-                choose(alt.name)
-                chooseAlternative?(alt)
+                choose(alt)
                 dismiss()
             } label: {
                 HStack(spacing: 12) {
@@ -1393,7 +1458,7 @@ struct AlternativesSheet: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    if limit != nil, let kg = alt.kg, kg > 0 {
+                    if let kg = alt.kg, kg > 0 {
                         NumberText(value: GymCoach.shown(kg), unit: Units.weightUnit, size: 24).fixedSize()
                     }
                 }

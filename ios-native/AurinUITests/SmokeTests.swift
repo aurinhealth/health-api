@@ -170,6 +170,39 @@ final class SmokeTests: XCTestCase {
             }
         }
 
+        // Today a little lower for the App Store: under the readiness the whole
+        // coach card down to its workout's Start, scrolled in short drags.
+        english("-tab", "today")
+        pause(6)
+        // First about 133 pt (one slow drag, no fling): the month and the week strip
+        // go, the readiness 78 stays above the tiles and the whole coach text.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -133)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        pause(1)
+        shot("dnes-78-kouc")
+        let start = app.buttons["Start"].firstMatch
+        for _ in 0..<6 where !(start.exists && start.isHittable && start.frame.maxY < app.frame.maxY * 0.8) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+            pause(1)
+        }
+        shot("dnes-kouc")
+
+        // The App Store's easier day: Today with the coach's offer (-scene easier-day),
+        // scrolled until the card's buttons show.
+        english("-tab", "today", "-scene", "easier-day")
+        pause(6)
+        shot("lehci-den")
+        // Short drags keep the tab bar out (a swipe hid it, and the two floating
+        // buttons then sat over the Food card's numbers).
+        let keep = app.buttons["Keep plan"]
+        for _ in 0..<10 where !(keep.exists && keep.isHittable && keep.frame.maxY < app.frame.maxY * 0.8) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+            pause(1)
+        }
+        shot("lehci-den-2")
+
         // What affects you: from the journal.
         english("-open", "journal")
         pause(4)

@@ -685,6 +685,8 @@ final class SnapshotTests: XCTestCase {
     func testSettingsScreens() throws {
         let store = SettingsStore(api: APIClient(), demo: true)
         try render("settings", height: 1700) { NavigationStack { SettingsMenu(store: store) }.environment(AppModel(demo: true)) }
+        // Nastavení follows the text size up to AX5 (617 #35).
+        try render("settings-ax5", height: 2600, typeSize: .accessibility5) { NavigationStack { SettingsMenu(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-profile", height: 900) { NavigationStack { ProfileSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-sources", height: 900) { NavigationStack { SourcesSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-sports", height: 900) { NavigationStack { SportsSettingsView(store: store) }.environment(AppModel(demo: true)) }
@@ -810,6 +812,8 @@ final class SnapshotTests: XCTestCase {
     }
 
     func testSignInScreen() throws {
+        // A sign-out in another test opens LoginView on the sign-in page: the welcome's first page here.
+        UserDefaults.standard.removeObject(forKey: LoginView.returningKey)
         try render("login", height: 844) { LoginView().environment(AppModel()) }
         // The welcome's pages as they end, in Czech and in English.
         for language in ["cs", "en"] {

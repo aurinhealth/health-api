@@ -249,6 +249,7 @@ extension AppModel {
     /// for signal, the photo and the account's name stay until the next
     /// sign-in shows whether it is the same account (signedIn()).
     func signOut(expired: Bool = false) {
+        if !demo { UserDefaults.standard.set(true, forKey: LoginView.returningKey) }
         api.signOut()
         // The session ran out, so the server cannot be asked to drop this phone's
         // token: the phone leaves Apple's push service and the morning pushes stop

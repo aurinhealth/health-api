@@ -240,7 +240,10 @@ struct BodyMap: View {
         return .clear
     }
 
-    private var accessibility: String {
+    private var accessibility: String { Self.accessibilityText(load: load, selected: selected) }
+
+    /// What VoiceOver reads for a figure with these muscles (also the 3D figure of the exercise detail).
+    static func accessibilityText(load: [String: Double], selected: Set<String> = []) -> String {
         let chosen = selected.map(BodyFigure.label)
         let main = load.filter { $0.value >= Self.primary }.keys.map(BodyFigure.label)
         let helping = load.filter { $0.value >= Self.secondary && $0.value < Self.primary }.keys.map(BodyFigure.label)

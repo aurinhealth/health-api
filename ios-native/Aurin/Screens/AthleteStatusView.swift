@@ -238,7 +238,6 @@ struct AthleteStatusSheet: View {
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
                 PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
                     .disabled(saving || !changed)
-                    .opacity(changed ? 1 : 0.5)
                     .padding(.top, 4)
             }
             .padding(20)

@@ -263,6 +263,10 @@ struct WatchGym: Codable, Equatable, Sendable {
         var start: Date
         var heartRate: Double?
         var calories: Double
+        /// When the watch measured that heart rate. The watch keeps the last
+        /// one when it stops measuring (taken off), so the iPhone needs its
+        /// time to tell a live beat from an old one. Nil from an older watch app.
+        var heartAt: Date? = nil
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
         static func decode(_ data: Data) -> Live? { try? JSONDecoder().decode(Live.self, from: data) }
