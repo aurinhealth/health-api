@@ -52,9 +52,13 @@ test("Food: eaten against the target, macros and meals in their slots", () => {
   // 617 #7: never more than the meal's own share of the day, as its row says.
   assert.equal(snack.suggestion.kcal, Math.min(Math.round(1475 * 0.1 / 0.35 / 10) * 10, snack.target.kcal));
   assert.equal(dinner.suggestion.kcal, dinner.target.kcal);
-  assert.equal(dinner.suggestion.protein, Math.round((150 - 58.8) * 0.25 / 0.35 / 5) * 5, "the protein still to eat");
-  assert.equal(dinner.suggestion.carbs, Math.round((330 - 146.9) * 0.25 / 0.35 / 5) * 5);
-  assert.equal(dinner.suggestion.fat, Math.round((80 - 29.4) * 0.25 / 0.35 / 5) * 5);
+  // The macros catch up too, but never past the meal's own share (Petr 2026-11-29: 440 g carbs on 810 kcal).
+  assert.equal(dinner.suggestion.protein, Math.min(Math.round((150 - 58.8) * 0.25 / 0.35 / 5) * 5, dinner.target.protein), "the protein still to eat");
+  assert.equal(dinner.suggestion.carbs, Math.min(Math.round((330 - 146.9) * 0.25 / 0.35 / 5) * 5, dinner.target.carbs));
+  assert.equal(dinner.suggestion.fat, Math.min(Math.round((80 - 29.4) * 0.25 / 0.35 / 5) * 5, dinner.target.fat));
+  // Nothing logged all day, 5 PM: dinner's macros match its kcal, not the whole day.
+  const late = buildFood({ ...input, hour: 17, food: { entries: [], totals: {} } }).meals.find(m => m.type === "dinner").suggestion;
+  assert.ok(late.carbs * 4 + late.protein * 4 + late.fat * 9 <= late.kcal * 1.1, JSON.stringify(late));
   assert.deepEqual(f.macros.fiber, { eaten: 0, target: 37 }, "14 g fibre per 1000 kcal");
   assert.equal(f.water.ml, 1800);
   assert.equal(f.water.entries, 1);
