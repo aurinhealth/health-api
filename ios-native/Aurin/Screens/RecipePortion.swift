@@ -25,7 +25,9 @@ enum RecipePortion {
         return (recipe.components ?? []).flatMap { component in
             (component.items ?? []).compactMap { item -> String? in
                 let n = component.role == "carb" ? (carbServings ?? servings) : servings
-                return n == Int(base) ? item.display : line(item, factor: Double(n) / base)
+                // Oil, salt and spices: each serving above 4 adds 0.7 of one (zadani-receptu.md scaling).
+                let count = item.pantry == true && n > 4 ? 4 + Double(n - 4) * 0.7 : Double(n)
+                return n == Int(base) ? item.display : line(item, factor: count / base)
             }
         }
     }

@@ -28,6 +28,8 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     /// Today's portion (src/meal-plan.js portion): the carb side's factor
     /// ("side") or the whole dish's ("whole"), and what it gives.
     var portion: Portion? = nil
+    /// What of the user's "Nejím" list the recipe has (src/recipes.js avoidHits).
+    var avoid: [String]? = nil
     /// The first day of the cooking period the dish belongs to (Swap keeps it there).
     var plan: String? = nil
 
@@ -72,9 +74,10 @@ struct LibraryRecipeDetail: Decodable, Equatable {
     let components: [Component]?
     let phases: [Phase]?
     let nutrition_per_serving: Nutrition?
+    var avoid: [String]? = nil
 
     struct Component: Decodable, Equatable { var role: String? = nil; let items: [Item]? }
-    struct Item: Decodable, Equatable { let display: String?; let grams: Double?; var name: String? = nil }
+    struct Item: Decodable, Equatable { let display: String?; let grams: Double?; var name: String? = nil; var pantry: Bool? = nil }
     struct Phase: Decodable, Equatable { let title: String?; let steps: [String]? }
     struct Nutrition: Decodable, Equatable { let kcal: Double?; let protein: Double?; let carbs: Double?; let fat: Double? }
 
@@ -261,6 +264,10 @@ struct RecipeRow: View {
                 if let minutes = recipe.minutes {
                     Text(Fmt.duration(minutes)).font(Typo.caption).foregroundStyle(Palette.muted)
                 }
+                if let avoid = recipe.avoid, !avoid.isEmpty {
+                    Text(RecipeDetailView.avoidLine(avoid)).font(Typo.caption).foregroundStyle(Palette.rust)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 8)
             if saved {
@@ -321,6 +328,10 @@ struct RecipeDetailView: View {
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                     if let minutes = recipe?.total_min ?? row.minutes {
                         Text(Fmt.duration(minutes)).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 6)
+                    }
+                    if let avoid = recipe?.avoid ?? row.avoid, !avoid.isEmpty {
+                        Text(Self.avoidLine(avoid)).font(Typo.small).foregroundStyle(Palette.rust)
+                            .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     }
                     macros.padding(.top, 18)
 
@@ -498,6 +509,16 @@ struct RecipeDetailView: View {
             }
             .padding(.top, 22)
         }
+    }
+
+    /// "Obsahuje lepek a vepřové, které nejíš." (Settings → Diet → I don't eat).
+    static func avoidLine(_ avoid: [String]) -> String {
+        let names = avoid.map { key in
+            AvoidSettingsView.allergens.contains(key) ? allergen(key)
+                : AvoidSettingsView.groups.contains(key) ? AvoidSettingsView.group(key).lowercased() : key
+        }
+        let list = names.count > 1 ? names.dropLast().joined(separator: ", ") + " " + L10n.tr("a") + " " + names[names.count - 1] : names.first ?? ""
+        return L10n.f("Obsahuje %@, které nejíš.", list)
     }
 
     static func allergen(_ key: String) -> String {

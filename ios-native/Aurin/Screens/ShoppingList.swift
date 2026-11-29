@@ -31,7 +31,7 @@ struct ShoppingListView: View {
                         }
                         ForEach(list.sections, id: \.key) { section in
                             SectionLabel(text: section.title).padding(.top, 24).padding(.horizontal, 4)
-                            card(section.items.map { ($0.k, $0.name, Fmt.int($0.grams) + "\u{00A0}g") })
+                            card(section.items.map { ($0.k, $0.name, Fmt.int($0.grams) + "\u{00A0}g" + ($0.packs.map { ", " + $0 } ?? "")) })
                         }
                         if !list.pantry.isEmpty {
                             SectionLabel(text: "Ze spíže").padding(.top, 24).padding(.horizontal, 4)
@@ -85,7 +85,7 @@ struct ShoppingListView: View {
     /// The list as text, what is not ticked yet.
     private func shareText(_ list: ShoppingList) -> String? {
         let ticked = ShoppingTicks.read(ticks)
-        let lines = list.sections.flatMap { s in s.items.filter { !ticked.contains($0.k) }.map { "- " + $0.name + " " + Fmt.int($0.grams) + " g" } }
+        let lines = list.sections.flatMap { s in s.items.filter { !ticked.contains($0.k) }.map { "- " + $0.name + " " + Fmt.int($0.grams) + " g" + ($0.packs.map { " (" + $0 + ")" } ?? "") } }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
@@ -99,7 +99,8 @@ struct ShoppingItem: Equatable {
 
 struct ShoppingList: Decodable {
     struct Section: Decodable { let key: String; let title: String; let items: [Item] }
-    struct Item: Decodable { let k: String; let name: String; let grams: Double }
+    /// packs: how many tins cover it ("2 plechovky po 400 g", src/shopping.js tins).
+    struct Item: Decodable { let k: String; let name: String; let grams: Double; var packs: String? = nil }
     struct Staple: Decodable { let k: String; let name: String }
     let sections: [Section]
     let pantry: [Staple]

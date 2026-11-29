@@ -9,6 +9,7 @@
 "Postup" = "Method";
 "Obsahuje: %@. Zkontroluj etiketu." = "Contains: %@. Check the label.";
 "Vyměnit recept" = "Swap recipe";
+"Obsahuje %@, které nejíš." = "Contains %@, which you don't eat.";
 "Sněz" = "Eat";
 "Pij" = "Drink";
 "Skryté recepty" = "Hidden recipes";
