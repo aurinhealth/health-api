@@ -127,6 +127,11 @@ struct MealSlotsSettingsView: View {
     @State private var saved = false
     /// A switch moved before the profile came in: the profile then doesn't overwrite it.
     @State private var touched = false
+    /// The meals that get a recipe (food version only, profile recipeMeals;
+    /// Petr 2026-11-29): breakfast, lunch and dinner by default.
+    @State private var recipesOn = false
+    @State private var recipeMeals: Set<String> = ["breakfast", "lunch", "dinner"]
+    @State private var recipeOriginal: Set<String> = ["breakfast", "lunch", "dinner"]
     /// Food's "Časy jídel" link opens it under that name.
     var title = "Jídla dne"
 
@@ -145,6 +150,20 @@ struct MealSlotsSettingsView: View {
                         }))
                 }
             }
+            if recipesOn {
+                SettingsGroup(title: "Doporučovat recept", footer: L10n.tr("U vybraných jídel Aurin navrhne recept z knihovny, který sedí na tvůj cíl.")) {
+                    let shown = MealSlot.all.filter { chosen.contains($0.id) }
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, slot in
+                        if index > 0 { SettingsDivider() }
+                        SettingsToggle(title: slot.label, isOn: Binding(
+                            get: { recipeMeals.contains(slot.id) },
+                            set: { on in
+                                if on { recipeMeals.insert(slot.id) } else { recipeMeals.remove(slot.id) }
+                                saved = false
+                            }))
+                    }
+                }
+            }
             // Never greyed while the profile loads (Petr 2026-11-29): the
             // switches start from Food's meals and a tap before the profile
             // is in is kept.
@@ -156,7 +175,7 @@ struct MealSlotsSettingsView: View {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
             }
         }
-        .settingsSaveBar(enabled: store != nil && chosen != original, saving: store?.saving == true) { Task { await save() } }
+        .settingsSaveBar(enabled: store != nil && (chosen != original || recipeMeals != recipeOriginal), saving: store?.saving == true) { Task { await save() } }
         .task {
             guard store == nil else { return }
             // The meals Food shows straight away, not the usual five while the
@@ -170,6 +189,8 @@ struct MealSlotsSettingsView: View {
             let known = Set(list).intersection(MealSlot.all.map(\.id))
             original = known.isEmpty ? Set(model.food?.mealSlots ?? MealSlot.usual) : known
             if !touched { chosen = original }
+            if case .array(let values)? = s.profile["recipeMeals"] { recipeMeals = Set(values.compactMap(\.string)); recipeOriginal = recipeMeals }
+            if !model.demo { recipesOn = (try? await model.api.recipeMarks()) != nil }
         }
     }
 
@@ -187,8 +208,11 @@ struct MealSlotsSettingsView: View {
     private func save() async {
         guard let store else { return }
         let ordered = MealSlot.all.map(\.id).filter { chosen.contains($0) }
-        guard await store.saveProfile(["meals": .array(ordered.map { .string($0) })]) else { return }
+        var changes: JSONObject = ["meals": .array(ordered.map { .string($0) })]
+        if recipesOn { changes["recipeMeals"] = .array(MealSlot.all.map(\.id).filter { recipeMeals.contains($0) }.map { .string($0) }) }
+        guard await store.saveProfile(changes) else { return }
         original = chosen
+        recipeOriginal = recipeMeals
         saved = true
         await model.refreshFood()
     }

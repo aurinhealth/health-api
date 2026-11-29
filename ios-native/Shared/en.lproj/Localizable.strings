@@ -9,6 +9,8 @@
 "Postup" = "Method";
 "Obsahuje: %@. Zkontroluj etiketu." = "Contains: %@. Check the label.";
 "Vyměnit recept" = "Swap recipe";
+"Doporučovat recept" = "Suggest a recipe";
+"U vybraných jídel Aurin navrhne recept z knihovny, který sedí na tvůj cíl." = "For the chosen meals, Aurin suggests a library recipe that fits your target.";
 "Nejím" = "I don't eat";
 "Alergeny" = "Allergens";
 "Další, co nejím" = "Other things I don't eat";
