@@ -838,14 +838,14 @@ final class HealthReader: @unchecked Sendable {
     }()
     private var calendar: Calendar { Calendar.current }
 
-    /// Reading the categories; `share` are the types Synchronizace writes
-    /// (AppleHealthExport), asked for only when the user switched them on.
     /// Sexual activity's permission, asked when its switch moves, before its consent sheet.
     func requestSexAccess() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         _ = try? await store.requestAuthorization(toShare: [], read: [HKCategoryType(.sexualActivity)])
     }
 
+    /// Reading the categories; `share` are the types Synchronizace writes
+    /// (AppleHealthExport), asked for only when the user switched them on.
     func requestAccess(_ categories: Set<HealthCategory>, share: Set<HKSampleType> = []) async throws {
         let read = categories.reduce(into: Set<HKObjectType>()) { $0.formUnion($1.types) }
         try await store.requestAuthorization(toShare: share, read: read)

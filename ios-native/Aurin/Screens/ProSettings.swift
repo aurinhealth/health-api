@@ -436,7 +436,7 @@ struct CoachPacksPage: View {
                 // Terms and Privacy by the purchase, 44 pt each (review 2026-11-25).
                 HStack(spacing: 20) {
                     Link(destination: L10n.legalURL("terms")) {
-                        Text("Podmínky").font(.caption).foregroundStyle(Night.muted).underline()
+                        Text("Podmínky užití").font(.caption).foregroundStyle(Night.muted).underline()
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     Link(destination: L10n.legalURL("privacy")) {
