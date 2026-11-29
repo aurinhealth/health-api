@@ -24,9 +24,11 @@ test('the switch is on only where the server says so', () => {
   assert.equal(chatV1On({ CHAT_V1: 'true' }), true);
   assert.equal(chatV1On({}), false);
   assert.equal(chatV1On({ CHAT_V1: 'false' }), false);
-  const staging = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
-  assert.equal((staging.match(/"CHAT_V1": "true"/g) || []).length, 1, 'staging only');
-  assert.ok(staging.indexOf('"CHAT_V1"') > staging.indexOf('"ENVIRONMENT": "staging"'));
+  const config = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  const stagingAt = config.indexOf('"ENVIRONMENT": "staging"');
+  const live = config.indexOf('"CHAT_V1": "true"');
+  assert.ok(live > 0 && live < stagingAt, 'on the live server (Petr 2026-11-29)');
+  assert.ok(config.indexOf('"CHAT_V1": "true"', stagingAt) > stagingAt, 'and on staging');
 });
 
 test('a longer session adds exercises for the halves the plan trains, the rest stays row for row', () => {

@@ -118,6 +118,11 @@
     "COACH_FIRST": "true",
     // The gym session too (src/gym-compose.js): eval run 98, G01–G06 × 3, 18/18; Petr "vydej" 2026-11-21.
     "COACH_FIRST_GYM": "true",
+    // Chat v1 (src/coach-actions.js chatV1On): the coach's cards that change food, drinks,
+    // workouts, the morning answer, weight, sleep, races and settings, each with Vrátit.
+    // Each card also needs the app's API level (5 to 12), so the live 1.0.x app (level 2)
+    // gets none; on for the redesign build (Petr 2026-11-29).
+    "CHAT_V1": "true",
     // The account the deploy smoke test acts as: its own, empty and disabled, never the
     // owner's (src/tenancy.js smokeUser; security audit 2026-11, SEC-010). Nobody receives mail there.
     "SMOKE_USER_EMAIL": "deploy-check@aurin.health",
@@ -228,7 +233,7 @@
         // No Cloudflare Access on the test account: the owner page here needs only the owner's session.
         "ACCESS_TEAM_DOMAIN": "",
         "ACCESS_AUD": "",
-        // Chat v1 (src/coach-actions.js chatV1On): on here, off on the live server until it ships.
+        // Chat v1 (src/coach-actions.js chatV1On), as on the live server (an env does not inherit vars).
         "CHAT_V1": "true",
         // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans): on here, off on the live server until the redesign app with its card ships.
         "PLAN_EASE": "true",
