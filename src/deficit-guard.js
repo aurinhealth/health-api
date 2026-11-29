@@ -43,7 +43,7 @@ export function deficitStop({ date, age, memories = [], skipWeek, eventDate, wee
 
 // What the Food screen says (the scientist's texts W1, W2, W3).
 export function planNote(stop, floorHolds, L) {
-  if (stop === 'low') return L('Plán možná nepokryje tvůj trénink tento týden, takže zůstává na udržování. Cíle jsou odhady.', 'Your plan may not cover your training this week, so it stays at maintenance for now. Targets are estimates.');
+  if (stop === 'low') return L('Plán možná nepokryje tvůj trénink tento týden, takže jsme přidali jídlo. Cíle jsou odhady.', "Your plan may not cover your training this week, so we've added a meal. Targets are estimates.");
   if (stop === 'fast') return L('Váha klesá rychleji než tvé zvolené tempo, takže plán zatím zůstává na udržování.', 'Weight is dropping faster than your chosen pace, so the plan stays at maintenance for now.');
   if (floorHolds) return L('Tento cíl je pod tím, co tvůj trénink podle odhadu potřebuje, takže plán níž nepůjde.', "This goal is below what your training is estimated to need, so the plan won't go lower.");
   return null;

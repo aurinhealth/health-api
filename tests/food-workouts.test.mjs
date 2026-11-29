@@ -43,7 +43,7 @@ test('a ride or run cell: what to eat on the way, and to drink per hour from an 
   assert.deepEqual(workoutFuel({ sport: 'ride', minutes: 120, title: 'Endurance' }), { eatKcal: 480, drinkMlPerHour: 600 });
   // A beginner's cap, as on the workout card.
   assert.deepEqual(workoutFuel({ sport: 'ride', minutes: 240, title: 'Endurance' }, { ride: { level: 'beginner' } }), { eatKcal: 960, drinkMlPerHour: 600 });
-  assert.deepEqual(workoutFuel({ sport: 'run', minutes: 75, title: 'Easy run' }).drinkMlPerHour, 400);
+  assert.deepEqual(workoutFuel({ sport: 'run', minutes: 75, title: 'Easy run' }).drinkMlPerHour, 500);
   assert.equal(workoutFuel({ sport: 'swim', minutes: 90, title: 'Swim' }), null);
   assert.equal(workoutFuel({ sport: 'strength', minutes: 60, title: 'Gym' }), null);
 });

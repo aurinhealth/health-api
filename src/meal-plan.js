@@ -21,7 +21,8 @@
 import { filterRecipes } from './recipes.js';
 import { lang, L } from './lang.js';
 
-export const RECIPE_MEALS = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snack_am: 'snack', snack_pm: 'snack', snack_late: 'snack' };
+// Snacks never get a recipe, they are simple foods (approved plan; Petr 2026-11-29).
+export const RECIPE_MEALS = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner' };
 export const DEFAULT_RECIPE_MEALS = ['breakfast', 'lunch', 'dinner'];
 // A recipe this close to the meal's kcal fits it as it is (the target itself
 // is an estimate with an error of about this size).

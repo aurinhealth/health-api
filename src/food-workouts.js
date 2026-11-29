@@ -13,8 +13,8 @@ export const HISTORY_DAYS = 56, FALLBACK_TIME = "17:00";
 // The ride and run cell (nutritionist 2026-11-26, Petr: "Eat kcal"): what to
 // eat on the way, the same carbs per hour as the workout card (carbsPerHour),
 // and from an hour on what to drink per hour.
-// Ride 600 ml/h, run 400 (ACSM, Sawka 2007: about 400–800 ml/h; drinking is easier on the bike).
-export const DRINK_ML_PER_HOUR = { ride: 600, run: 400 }, DRINK_FROM_MIN = 61;
+// Ride 600 ml/h, run 500 (ACSM, Sawka 2007: about 400–800 ml/h; approved plan 6.4).
+export const DRINK_ML_PER_HOUR = { ride: 600, run: 500 }, DRINK_FROM_MIN = 61;
 export function workoutFuel(s, levels = {}) {
   const sport = s.sport === "ride" || s.sport === "run" ? s.sport : null, m = Number(s.minutes) || 0;
   if (!sport || !m) return null;
