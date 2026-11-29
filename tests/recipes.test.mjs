@@ -49,6 +49,9 @@ test('build: index, offsets, groups and the untracked key', () => {
   assert.deepEqual(b.index.groups.pork, ['usda_sr_legacy:173864']);
   assert.equal(b.index.recipes.find(r => r.id === 'a1').kcal, 600);
   assert.equal(b.index.recipes.find(r => r.id === 'a1').onePot, false);
+  // The components hold the whole recipe: the carb side is per portion.
+  const batch = build([recipe('b4', { servings_base: 4, nutrition_per_component: [{ role: 'carb', kcal: 1200, carbs: 260, protein: 24, fat: 4 }, { role: 'protein', kcal: 800 }] })]);
+  assert.deepEqual(batch.index.recipes[0].carbSide, { kcal: 300, carbs: 65, protein: 6, fat: 1 });
 });
 
 test('build: reports a duplicate id, an unknown allergen and an unnamed ingredient', () => {
@@ -211,4 +214,5 @@ test('shopping list: grams summed by servings, carb side apart, by section, pant
     ['dry', 'meat', 'dairy', 'jars', 'produce', 'nuts']);
   assert.ok(PANTRY.test('Olive oil') && PANTRY.test('Salt') && !PANTRY.test('Almond butter'));
   assert.deepEqual([3.2, 22, 151].map(roundGrams), [3, 25, 160]);
+  assert.deepEqual(['Strawberries', 'Watermelon'].map(sectionOf), ['produce', 'produce']);
 });

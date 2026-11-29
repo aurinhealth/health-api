@@ -92,7 +92,9 @@ const fits = (recipeDiet, userDiet) => DIETS.indexOf(recipeDiet) >= DIETS.indexO
 function carbSide(r) {
   const parts = (r.nutrition_per_component || []).filter(c => c.role === 'carb');
   if (!parts.length) return null;
-  const sum = key => round(parts.reduce((total, c) => total + (Number(c[key]) || 0), 0));
+  // The components are for the whole recipe (servings_base portions); the side is per portion like nutrition_per_serving.
+  const base = Math.max(1, Number(r.servings_base) || 1);
+  const sum = key => round(parts.reduce((total, c) => total + (Number(c[key]) || 0), 0) / base);
   return { kcal: sum('kcal'), carbs: sum('carbs'), protein: sum('protein'), fat: sum('fat') };
 }
 

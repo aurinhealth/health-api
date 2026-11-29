@@ -133,17 +133,25 @@ test('a stored dish that is now hidden or does not keep is replaced and the new 
   assert.deepEqual(fresh, { lunch: 'b' });
 });
 
-test('portions: as it is within 15 %, else the carb side 0.6x to 2x, a one-pot dish 0.8x to 1.25x, never smaller on a hard day', () => {
+test('portions: carbs lead, the carb side 0.6x to 2x, a one-pot dish 0.8x to 1.25x, never smaller on a hard day', () => {
   const dish = { kcal: 600, carbs: 70, protein: 35, fat: 18, carbSide: { kcal: 300, carbs: 66, protein: 6, fat: 1 } };
-  assert.equal(portion(dish, { kcal: 650 }), null);
+  assert.equal(portion(dish, { kcal: 650, carbs: 75 }), null);
+  // kcal fits but the carbs do not: more of the side.
+  const p = portion(dish, { kcal: 650, carbs: 120 });
+  assert.equal(p.side, 1.76);
+  assert.equal(p.carbs, 120);
+  // Capped at 2x and still under 85 % of the carbs: the app suggests a side.
+  const big = portion(dish, { kcal: 1100, carbs: 200 });
+  assert.equal(big.side, 2);
+  assert.equal(big.short, true);
+  assert.equal(portion(dish, { kcal: 300, carbs: 20 }).side, 0.6);
+  assert.equal(portion(dish, { kcal: 450, carbs: 40 }, { hard: true }), null);
+  // No carb target: by kcal.
   assert.deepEqual(portion(dish, { kcal: 900 }), { side: 2, kcal: 900, carbs: 136, protein: 41, fat: 19 });
-  assert.deepEqual(portion(dish, { kcal: 1500 }).side, 2);
-  assert.equal(portion(dish, { kcal: 300 }).side, 0.6);
-  assert.equal(portion(dish, { kcal: 450 }, { hard: true }), null);
   const pot = { ...dish, onePot: true };
-  assert.deepEqual(portion(pot, { kcal: 900 }), { whole: 1.25, kcal: 750, carbs: 88, protein: 44, fat: 23 });
-  assert.equal(portion(pot, { kcal: 400 }).whole, 0.8);
-  assert.equal(portion({ ...dish, carbSide: null }, { kcal: 500 }).whole, 0.83);
+  assert.equal(portion(pot, { kcal: 900, carbs: 120 }).whole, 1.25);
+  assert.equal(portion(pot, { kcal: 400, carbs: 40 }).whole, 0.8);
+  assert.equal(portion({ ...dish, carbSide: null }, { kcal: 500, carbs: 60 }).whole, 0.86);
 });
 
 test('a batch dish on a bigger day gets a bigger carb side', () => {
@@ -151,4 +159,12 @@ test('a batch dish on a bigger day gets a bigger carb side', () => {
   const food = { date: '2026-12-05', meals: [{ type: 'lunch', suggestion: { kcal: 780 } }] };
   planMeals(idx, food, { seed: 's', date: food.date, stored: { lunch: 'keeps' } });
   assert.equal(food.meals[0].recipe.portion.side, 1.6);
+});
+
+test('a period first planned after it started is cooked that day; every dish names its period', () => {
+  const idx = indexOf([r('keeps', 'lunch', 500, { fridgeDays: 4 })]);
+  const fri = { date: '2026-12-04', meals: [{ type: 'lunch', suggestion: { kcal: 500 } }] };
+  planMeals(idx, fri, { seed: 's', date: fri.date });
+  assert.deepEqual(fri.meals[0].recipe.batch, { cook: '2026-12-04', from: '2026-12-03', days: 4 });
+  assert.equal(fri.meals[0].recipe.plan, '2026-12-03');
 });

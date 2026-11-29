@@ -7,12 +7,12 @@ import { lang } from './lang.js';
 import { recipeDetail } from './recipes.js';
 
 export const MAX_ITEMS = 20, MAX_SERVINGS = 64;
-export const PANTRY = /\b(salt|black pepper|pepper, ground|oil|vinegar|cumin|paprika|cinnamon|curry powder|oregano|thyme|bay lea(f|ves)|nutmeg|turmeric|chilli flakes|garam masala|spice|baking (powder|soda)|vanilla|stock cube|bouillon|sugar|cornflour|cornstarch)\b/i;
+export const PANTRY = /\b(clove|cardamom|cayenne|salt|black pepper|pepper, ground|oil|vinegar|cumin|paprika|cinnamon|curry powder|oregano|thyme|bay lea(f|ves)|nutmeg|turmeric|chilli flakes|garam masala|spice|baking (powder|soda)|vanilla|stock cube|bouillon|sugar|cornflour|cornstarch)\b/i;
 const WATER = /^water\b/i;
 
 // The first section whose words match the English name.
 export const SECTIONS = [
-  ['produce', /\b(apple|banana|orange|mandarin|pear|grape|berr(y|ies)|cherr|plum|apricot|peach|nectarine|kiwi|pineapple|mango|melon|grapefruit|lemon|lime|avocado|pomegranate|tomato(?!.*(canned|paste|passata))|cucumber|pepper, (red|green)|carrot|onion|garlic|broccoli|cauliflower|spinach|lettuce|rocket|cabbage|beetroot|courgette|aubergine|mushroom|green beans|asparagus|celer|radish|pumpkin|kale|leek|sprouts|potato(?!.*(flakes|chips))|sweet potato|parsnip|kohlrabi|fennel|pak choi|ginger|parsley|dill|basil|mint|coriander leaves|spring onion|chilli pepper)/i],
+  ['produce', /(apple|banana|orange|mandarin|pear|grape|berr(y|ies)|cherr|plum|apricot|peach|nectarine|kiwi|pineapple|mango|melon|grapefruit|lemon|lime|avocado|pomegranate|tomato(?!.*(canned|paste|passata))|cucumber|pepper, (red|green)|carrot|onion|garlic|broccoli|cauliflower|spinach|lettuce|rocket|cabbage|beetroot|courgette|aubergine|mushroom|green beans|asparagus|celer|radish|pumpkin|kale|leek|sprouts|potato(?!.*(flakes|chips))|sweet potato|parsnip|kohlrabi|fennel|pak choi|ginger|parsley|dill|basil|mint|coriander leaves|spring onion|chilli pepper)/i],
   ['meat', /\b(chicken|turkey|beef|pork|lamb|bacon|ham|salami|sausage|frankfurter|liver|mince|salmon|tuna(?! in)|cod|trout|mackerel|herring|sardine|shrimp|prawn|pollock|fish(?! sauce))/i],
   ['dairy', /\b(milk(?! chocolate)|kefir|yogurt|yoghurt|cottage|quark|ricotta|mozzarella|cheddar|cheese|parmesan|feta|gouda|edam|camembert|butter(?!milk)|buttermilk|cream|egg|tofu|tempeh)/i],
   ['bakery', /\b(bread|roll|bagel|croissant|tortilla|pita|crispbread|rusk)/i],
@@ -64,10 +64,11 @@ export async function shoppingList(bucket, index, items) {
     }
   }
   const rows = [...sums.values()].sort((a, b) => a.name.localeCompare(b.name, lang() === 'en' ? 'en' : 'cs'));
-  const pantry = rows.filter(r => PANTRY.test(r.en)).map(({ k, name }) => ({ k, name }));
+  const staple = r => PANTRY.test(r.en) && !/\bin oil\b/i.test(r.en);
+  const pantry = rows.filter(staple).map(({ k, name }) => ({ k, name }));
   const sections = Object.keys(TITLES).map(key => ({
     key, title: TITLES[key][lang() === 'en' ? 1 : 0],
-    items: rows.filter(r => !PANTRY.test(r.en) && sectionOf(r.en) === key && r.grams > 0).map(r => ({ k: r.k, name: r.name, grams: roundGrams(r.grams) }))
+    items: rows.filter(r => !staple(r) && sectionOf(r.en) === key && r.grams > 0).map(r => ({ k: r.k, name: r.name, grams: roundGrams(r.grams) }))
   })).filter(s => s.items.length);
   return { sections, pantry };
 }
