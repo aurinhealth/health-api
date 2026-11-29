@@ -15,7 +15,8 @@ export const PASSING_WORDS = word([...PAIN_PARTS, ...ILLNESS_PARTS, ...PREGNANCY
 // After how many days the coach asks whether such a memory still holds
 // (athlete-state.js memoryCheck; audit 2026-11-07, point 6): an illness
 // passes in days, a pain in a week or so, a pregnancy lasts months.
-const ILLNESS_WORDS = word(ILLNESS_PARTS), PREGNANCY_WORDS = word(PREGNANCY_PARTS);
+const ILLNESS_WORDS = word(ILLNESS_PARTS);
+export const PREGNANCY_WORDS = word(PREGNANCY_PARTS);
 // Chest pain, pressure or stabbing, a near blackout or fainting, a pounding or
 // irregular heartbeat: the coach asks the next day and after the next training
 // whether it is still there (Petr 2026-11-11), not in a week like other pains.

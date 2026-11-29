@@ -12,6 +12,7 @@ import { energyBaseline, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg,
 import { dayMacros, dietSummary } from "./diet.js";
 import { recipesOn } from "./recipes.js";
 import { fuelDay, dayBefore, eveningsKept } from "./fuel-day.js";
+import { deficitStop, planFloor } from "./deficit-guard.js";
 import { rideCarbsPerHour as rideCarbsPerHourFor, preRideCarbsGrams } from "./nutrition-intelligence.js";
 import { d1WeightTrend } from "./strength-context.js";
 import { loadEffectiveProfile } from "./profile-suggestions.js";
@@ -2042,6 +2043,18 @@ async function fuelInputs(env, date) {
   };
 }
 
+// The coach's memories, for a pregnancy (deficit-guard.js); none when unread.
+async function coachMemories(env) {
+  const row = await env.DB.prepare("SELECT json_extract(state_json,'$.memories') AS m FROM athlete_state WHERE user_id=?").bind(env.USER_ID).first().catch(() => null);
+  try { const m = JSON.parse(row?.m || "[]"); return Array.isArray(m) ? m : []; } catch { return []; }
+}
+// Each of the n days before the date: the kcal eaten (0 for a day with nothing logged).
+async function loggedKcalBefore(env, date, n) {
+  const rows = await env.DB.prepare("SELECT consumed_date AS d, SUM(kcal) AS k FROM food_logs WHERE user_id=? AND consumed_date>=? AND consumed_date<? AND (status IS NULL OR status='eaten') GROUP BY consumed_date")
+    .bind(env.USER_ID, dateDaysFromDate(date, -n), date).all().catch(() => ({ results: [] }));
+  return (rows.results || []).map(r => Number(r.k) || 0);
+}
+
 async function nearbyRideContext(env, date) {
   const start = dateDaysFromDate(date, 1);
   const end = dateDaysFromDate(date, 3);
@@ -2272,11 +2285,22 @@ async function energyForDate(env, date) {
   // day before a long one, keep no deficit, so training counts in full.
   const around = recipesOn(env) ? await fuelInputs(env, date) : null;
   const fuel = around ? fuelDay([...completed, ...energyPlanned], around.tomorrow, around) : null;
-  const deficit = baseline.ready && !fuel?.noDeficit ? baseline.deficit : 0;
+  const weightTrend = baseline.ready && !isCompleteDay ? await d1WeightTrend(env, date) : null;
+  const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
+  // The food version's floor follows lean mass (deficit-guard.js), and a
+  // losing goal stops for a reason it names (young, pregnant, skipped week,
+  // race, fast loss, little logged).
+  const restFloor = fuel && baseline.ready ? planFloor(baseline.floor, proteinKg, profile?.sex) : baseline.floor;
+  const deficitStopped = fuel && baseline.ready && baseline.deficit > 0 ? deficitStop({
+    date, age: profile?.age, memories: await coachMemories(env), skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
+    weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric,
+    loggedKcal: await loggedKcalBefore(env, date, 7), floor: restFloor
+  }) : null;
+  const deficit = baseline.ready && !fuel?.noDeficit && !deficitStopped ? baseline.deficit : 0;
   // Today and ahead, the weight trend corrects the estimate by energy balance
   // (up to ±250 kcal) when the weight moves clearly off the chosen goal
-  // (trendAdjustment).
-  const trend = baseline.ready && !isCompleteDay ? trendAdjustment(profile?.goal, await d1WeightTrend(env, date), weight?.value_numeric, profile?.height, baseline.weeklyHours) : { adjustment: 0, reason: null };
+  // (trendAdjustment). A stopped deficit plans plain maintenance.
+  const trend = baseline.ready && !isCompleteDay && !deficitStopped ? trendAdjustment(profile?.goal, weightTrend, weight?.value_numeric, profile?.height, baseline.weeklyHours) : { adjustment: 0, reason: null };
   const restIntakeTarget = baseline.ready ? baseline.baselineRestTDEE - deficit + trend.adjustment : null;
   const plannedTrainingCalories = baseline.ready && estimatedTDEE != null ? Math.max(0, estimatedTDEE - baseline.baselineRestTDEE - baseline.sportDaily) : 0;
   // Maintaining or gaining, training counts in full; losing, 70 % of it, a
@@ -2289,13 +2313,12 @@ async function energyForDate(env, date) {
   // stays near 30 kcal per kg of lean mass, where low energy availability
   // begins (IOC REDs 2023). Lean mass is not measured, resting metabolism
   // stands in for it.
-  const floorTarget = baseline.ready ? Math.round(baseline.floor + plannedTrainingCalories) : null;
+  const floorTarget = baseline.ready ? Math.round(restFloor + plannedTrainingCalories) : null;
   let target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
   const context = {
     ...nutritionContext({ completedActivities: completed, unmatchedPlannedWorkouts: energyPlanned }),
     ...(await nearbyRideContext(env, date))
   };
-  const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
   // Raised before the coverage below, so the breakdown describes the raised target.
   let fuelRaiseKcal = 0;
   if (fuel) {
@@ -2312,7 +2335,7 @@ async function energyForDate(env, date) {
   // The share of the training the target really carries: more than the rule
   // when the floor holds the day up (100 % when the floor alone decides), so
   // the Food screen's parts and "Tréninky se počítají ze …" stay true.
-  const everydayTarget = baseline.ready ? Math.max(baseline.floor, restIntakeTarget + baseline.sportDaily) : null;
+  const everydayTarget = baseline.ready ? Math.max(restFloor, restIntakeTarget + baseline.sportDaily) : null;
   const trainingCoverage = plannedTrainingCalories > 0 && target != null
     ? Math.round(Math.min(1, Math.max(ruleCoverage, (target - everydayTarget) / plannedTrainingCalories)) * 100) / 100
     : ruleCoverage;
@@ -2345,7 +2368,12 @@ async function energyForDate(env, date) {
       restIntakeTarget,
       weightLossDeficit: Math.round(deficit),
       uncappedTarget: estimatedTDEE != null && baseline.ready ? Math.round(estimatedTDEE - deficit) : null,
-      minTarget: baseline.floor ?? null,
+      minTarget: restFloor ?? null,
+      // Food version: why a losing goal plans no deficit today (deficit-guard.js),
+      // whether the week is skipped can be undone, and the floor an own goal keeps.
+      deficitStop: deficitStopped,
+      goalDeficit: fuel && baseline.ready ? baseline.deficit : 0,
+      planFloor: fuel && floorTarget != null ? floorTarget : null,
       // The day's own minimum: resting metabolism plus the day's training.
       floorTarget,
       maxTarget: MAX_CALORIE_TARGET,
