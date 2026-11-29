@@ -19,7 +19,7 @@
 // first pick of a period is stored (meal_plan, src/meal-plans.js), so the dish
 // stays even when the day's target changes; Swap replaces it for the period.
 import { filterRecipes } from './recipes.js';
-import { lang } from './lang.js';
+import { lang, L } from './lang.js';
 
 export const RECIPE_MEALS = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snack_am: 'snack', snack_pm: 'snack', snack_late: 'snack' };
 export const DEFAULT_RECIPE_MEALS = ['breakfast', 'lunch', 'dinner'];
@@ -81,6 +81,17 @@ export function portion(r, want, { hard = false } = {}) {
   return f === 1 && !result.short ? null : result;
 }
 
+// The one line why today's portion is bigger (NAVRH.md §2: "More rice for
+// today's 3-hour ride"); a smaller portion gets no line (never "eat less").
+const SPORTS = { ride: ['jízdu', 'ride'], run: ['běh', 'run'], swim: ['plavání', 'swim'], strength: ['posilovnu', 'gym session'] };
+const length = m => (m >= 60 ? `${Math.floor(m / 60)}\u00a0h${m % 60 ? ` ${m % 60}\u00a0min` : ''}` : `${m}\u00a0min`);
+export function portionReason(p, training) {
+  if (!p || !((p.side ?? p.whole) > 1) || !training) return null;
+  const [cs, en] = SPORTS[String(training.sport || '').toLowerCase()] || ['trénink', 'training'];
+  const time = training.minutes > 0 ? ` (${length(training.minutes)})` : '';
+  return L(`Víc přílohy na dnešní ${cs}${time}.`, `More of the side for today's ${en}${time}.`);
+}
+
 const row = (r, saved) => ({ id: r.id, title: r.title?.[lang() === 'en' ? 'en' : 'cs'] ?? r.title, minutes: r.minutes, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat, ...(saved.has(r.id) ? { saved: true } : {}) });
 
 // The recipe and the swaps for one meal, or null when nothing fits at all.
@@ -117,7 +128,7 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
 // says when it is cooked and for how many days ("batch"); a meal with no
 // dish that keeps gets a dish of the day. Returns the picks to store:
 // { mealType: recipeId } for meals the period had no dish for yet.
-export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks = {}, seed, meals = null, date = food.date, often = 'twice', stored = {}, hard = false }) {
+export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks = {}, seed, meals = null, date = food.date, often = 'twice', stored = {}, hard = false, training = null }) {
   const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set(), fresh = {};
   const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
   const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice');
@@ -131,6 +142,8 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks =
     taken.add(picked.recipe.id);
     if (picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
     const today = portion(index.byId.get(picked.recipe.id), meal.suggestion, { hard });
+    const why = portionReason(today, training);
+    if (why) today.reason = why;
     // A period's first pick after it started is cooked today (nothing was cooked before).
     const cook = batch && !stored[meal.type] && period.start < date ? date : period.cook;
     // plan: the period the dish belongs to (Swap stores it there).

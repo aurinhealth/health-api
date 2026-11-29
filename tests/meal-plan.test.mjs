@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickRecipe, planMeals, cookPeriod, portion, FIT } from '../src/meal-plan.js';
+import { pickRecipe, planMeals, cookPeriod, portion, portionReason, FIT } from '../src/meal-plan.js';
 import { withLang } from '../src/lang.js';
 
 const r = (id, slot, kcal, o = {}) => ({ id, slot, kcal, carbs: Math.round(kcal / 8), protein: 30, fat: 15, minutes: 20, diet: 'everything',
@@ -167,4 +167,11 @@ test('a period first planned after it started is cooked that day; every dish nam
   planMeals(idx, fri, { seed: 's', date: fri.date });
   assert.deepEqual(fri.meals[0].recipe.batch, { cook: '2026-12-04', from: '2026-12-03', days: 4 });
   assert.equal(fri.meals[0].recipe.plan, '2026-12-03');
+});
+
+test('a bigger portion names the day\'s training; a smaller one says nothing', () => {
+  assert.equal(withLang('cs', () => portionReason({ side: 1.5 }, { sport: 'ride', minutes: 180 })), 'Víc přílohy na dnešní jízdu (3\u00a0h).');
+  assert.equal(withLang('en', () => portionReason({ whole: 1.2 }, { sport: 'Run', minutes: 75 })), "More of the side for today's run (1\u00a0h 15\u00a0min).");
+  assert.equal(portionReason({ side: 0.8 }, { sport: 'ride', minutes: 60 }), null);
+  assert.equal(portionReason({ side: 1.4 }, null), null);
 });
