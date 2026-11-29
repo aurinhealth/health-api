@@ -37,3 +37,15 @@ test('a swapped-in exercise never done before still gets a weight (Petr 2026-11-
   const own=gymAlternatives('Barbell bench press',history).find(a=>a.name==='Barbell Floor Press');
   assert.equal(own.kg,70);assert.equal(own.source,'own-history');
 });
+
+test('a calf raise is never swapped for a tibialis raise, nor the other way',()=>{
+  const tibialis=['Dumbbell Tibialis Raise','Tibialis Raise','Banded Eccentric Tibialis Raise'];
+  const calf=gymAlternatives('Single-leg calf raise').map(a=>a.name);
+  assert.ok(calf.length>0);
+  assert.ok(!calf.some(n=>tibialis.includes(n)),calf.join(', '));
+  const shin=gymAlternatives('Tibialis Raise').map(a=>a.name);
+  assert.ok(shin.length>0&&shin.every(n=>tibialis.includes(n)),shin.join(', '));
+  // A calf raise's history gives no weight to a tibialis raise.
+  const history=[{workout_date:'2026-11-20',exercise:'Single-leg calf raise',actual_kg:20,actual_reps:12,rpe:8,set_type:'WORK',completed:1}];
+  assert.notEqual(gymAlternatives('Tibialis Raise',history).find(a=>a.name==='Dumbbell Tibialis Raise')?.source,'cross-exercise-estimate');
+});

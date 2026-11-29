@@ -253,7 +253,6 @@ struct ServiceConnectSheet: View {
             VStack(spacing: 14) {
                 PrimaryButton(title: L10n.f("Pokračovat na %@", service.name), busy: busy) { Task { await connect() } }
                     .disabled(busy || (service.google && !agree))
-                    .opacity(service.google && !agree ? 0.5 : 1)
                 Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy"))
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }

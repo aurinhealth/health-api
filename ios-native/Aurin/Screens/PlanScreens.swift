@@ -101,7 +101,7 @@ struct PlanPreviewContent: View {
                     ProPlanOffer().padding(.top, 18)
                 } else {
                     PrimaryButton(title: L10n.tr(replacing == nil ? "Začít plán" : "Začít tento plán"), systemImage: "flag", action: start)
-                        .disabled(!canStart).opacity(canStart ? 1 : 0.4)
+                        .disabled(!canStart)
                         .padding(.top, 18)
                 }
             }

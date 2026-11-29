@@ -110,7 +110,6 @@ struct ReportProblemView: View {
 
         PrimaryButton(title: sending ? "Odesílám…" : "Odeslat", busy: sending) { Task { await send() } }
             .disabled(sending || !canSend)
-            .opacity(canSend ? 1 : 0.5)
     }
 
     private var canSend: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 }

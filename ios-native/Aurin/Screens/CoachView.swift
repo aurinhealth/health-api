@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UserNotifications
 
 /// The AI coach (redesign concept 09-kouc-chat): the greeting and the day,
 /// prompts above the field, then the chat. The coach's words stand bare under
@@ -577,6 +578,8 @@ struct CoachView: View {
                         for i in messages.indices { for a in messages[i].actions where a.draftId.map(ids.contains) == true { messages[i].decided[a.draftId!] = L10n.tr("Hotovo.") } }
                         Task { await model.refreshTraining(); await model.refresh() }
                     }
+                    // "Vrať to" took back a workout the coach logged: its Apple Health copy goes too.
+                    if let keys = result.removedWorkouts, !keys.isEmpty { Task { for key in keys { await AppleHealthExport.shared.removeWorkout(key: key) } } }
                     // A sport turned off: Training and Aktivita dne without it.
                     if result.sportChanges?.removed?.isEmpty == false { Task { await model.refreshTraining(); await model.reloadToday() } }
                     if let chat = result.chatId {
@@ -771,9 +774,18 @@ struct CoachView: View {
                 $0.decided[draftId] = answer.message ?? (confirm ? "Hotovo." : "Zamítnuto.")
                 if let token = answer.undo { $0.undo[draftId] = token }
             }
-            if confirm { await model.refreshTraining(); await model.refresh() }
-            // The pill on Health and in the calendar follows the card.
-            if confirm, action.type.hasPrefix("pill_") { await model.loadCycle() }
+            // A workout the coach logged goes to Apple Health and the toast, as after Zapsat trénink.
+            if confirm, action.type == "activity_log", let logged = answer.logged, let key = logged.activityKey, let date = action.date {
+                let activity = ActivityToSync(key: key, sport: action.sport ?? "other", name: action.activityName ?? L10n.tr("Trénink"), date: date,
+                                              start: AppleHealthExport.serverDate(logged.start), minutes: Int(action.minutes ?? 0), notes: "", rpe: nil, type: action.sport == nil || action.sport == "other" ? logged.type : nil)
+                await model.shareActivity(activity, sends: logged.sends ?? [])
+            }
+            if confirm, action.changesSleep { await syncSleep() }
+            if confirm, action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: false) }
+            if confirm, action.type == "app_setting" { await applySetting(action, undo: false) }
+            if confirm { await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
+            // The pill and the period on Health and in the calendar follow the card.
+            if confirm, action.changesCycle { await model.loadCycle() }
         } catch {
             edit(bubble) { $0.failedActions[draftId] = error.localizedDescription }
         }
@@ -800,13 +812,59 @@ struct CoachView: View {
     private func undo(_ action: CoachAction, in bubble: UUID) async {
         guard let draftId = action.draftId, let token = messages.first(where: { $0.id == bubble })?.undo[draftId] else { return }
         do {
-            try await model.api.undoActivityChange(token: token)
+            if let key = try await model.api.undoActivityChange(token: token) { await AppleHealthExport.shared.removeWorkout(key: key) }
             edit(bubble) { $0.undo[draftId] = nil; $0.decided[draftId] = L10n.tr("Vráceno") }
+            if action.changesSleep { await syncSleep() }
+            if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
+            if action.type == "app_setting" { await applySetting(action, undo: true) }
             await model.refreshTraining(); await model.refresh()
-            if action.type.hasPrefix("pill_") { await model.loadCycle() }
+            if action.changesFood { await model.refreshFood() }
+            if action.changesCycle { await model.loadCycle() }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Vypnout oznámení and its Vrátit: the same switch as Nastavení → Oznámení
+    /// (Reminders' keys), then the reminders and the server's pushes follow it.
+    private func setNotification(_ kind: String, on: Bool) async {
+        UserDefaults.standard.set(on, forKey: kind == "morning" ? PushRegistration.morningKey : "remind." + kind)
+        if kind == "morning" || kind == "water" { await PushRegistration.refresh(api: model.api) }
+        if let today = model.today { await Reminders.reschedule(from: today) }
+    }
+
+    /// Units, language or one notification on from the coach, and its Vrátit:
+    /// the same switches as Nastavení → Jednotky, Jazyk and Oznámení. A
+    /// notification turned on asks iOS for the permission once; when iOS has
+    /// it turned off, the iPhone's Settings open.
+    private func applySetting(_ action: CoachAction, undo: Bool) async {
+        switch action.setting {
+        case "units_imperial", "units_metric":
+            Units.setSystem((action.setting == "units_imperial") != undo ? "imperial" : "metric")
+            WidgetBridge.reload()
+        case "language_en", "language_cs":
+            L10n.setLanguage((action.setting == "language_en") != undo ? "en" : "cs")
+            WidgetBridge.reload()
+            await model.refreshAll()
+        case "notify_on":
+            guard let kind = action.notifyKind else { return }
+            if !undo {
+                let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                if status == .notDetermined { _ = await Reminders.requestPermission() }
+                else if status == .denied, let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+            }
+            await setNotification(kind, on: !undo)
+        default: break
+        }
+    }
+
+    /// Zítra vstávání and its Vrátit: the iPhone's alarm rings at the saved
+    /// wake time, as after Spánek → only tonight, and Spánek shows the new bedtime.
+    private func syncSleep() async {
+        if UserDefaults.standard.bool(forKey: "systemAlarm"), let profile = try? await model.api.profile() {
+            _ = await SystemAlarm.sync(profile: profile)
+        }
+        await model.refreshHealth()
     }
 
     /// "Zpět" under an answer: what the coach remembered, forgot or rewrote goes back.
@@ -1127,7 +1185,7 @@ struct ActionCard: View {
     /// a card over more days or one that deletes needs the tap.
     static func yesConfirms(_ a: CoachAction, today: String = AppModel.localDate(Date())) -> Bool {
         guard a.draftId != nil, a.date == today else { return false }
-        return !["rest", "activity_delete", "activity_merge", "pill_clear", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
+        return !["rest", "activity_delete", "activity_merge", "food_delete", "fluid_delete", "activity_log", "feeling", "effort", "week_sport_remove", "sport_on", "weight", "journal", "sleep_wake", "activity_type", "plan_stop", "race_move", "equipment_add", "notify_off", "environment", "cycle_start", "pill_log", "pill_clear", "threshold", "wahoo_send", "app_setting", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
     }
 
     private var health: Bool { action.type == "status" || action.type == "plan_around" }
@@ -1245,6 +1303,8 @@ struct ActionCard: View {
     private var confirmTitle: String {
         // "Add for Saturday" (the concept's card).
         if action.type == "other_event", let date = action.date { return OtherSports.addFor(date) }
+        // The food and drink cards say what they do (the concept's mockup).
+        if let title = ["food_delete": "Smazat", "food_move": "Přesunout", "food_portion": "Upravit", "fluid_add": "Zapsat", "fluid_delete": "Smazat", "activity_log": "Zapsat", "feeling": "Změnit", "effort": "Zapsat", "week_sport_remove": "Odebrat", "sport_on": "Zapnout", "weight": "Zapsat", "journal": "Zapsat", "sleep_wake": "Nastavit", "activity_type": "Změnit", "plan_stop": "Ukončit", "race_move": "Posunout", "equipment_add": "Přidat", "notify_off": "Vypnout", "environment": "Změnit", "cycle_start": "Zapsat", "pill_log": "Zapsat", "pill_clear": "Zrušit záznam", "threshold": "Změnit", "wahoo_send": "Odeslat", "app_setting": action.setting == "notify_on" ? "Zapnout" : "Změnit"][action.type] { return L10n.tr(title) }
         guard action.type == "status" else { return L10n.tr("Potvrdit") }
         switch action.status {
         case "sick": return L10n.tr("Nastavit Nemoc")

@@ -21,6 +21,7 @@ struct ProfileSettingsView: View {
     @State private var original: JSONObject = [:]
     @State private var filled = false
     @State private var pickingBirth = false
+    @State private var confirmSignOut = false
     @AppStorage(AvatarStore.nameKey) private var accountName = ""
     @AppStorage(AvatarStore.emailKey) private var email = ""
 
@@ -78,7 +79,7 @@ struct ProfileSettingsView: View {
             }
 
             SettingsGroup {
-                Button(action: signOut) { SettingsRow(title: model.demo ? "Ukončit ukázku" : "Odhlásit se", chevron: false, titleColor: Palette.ink) }
+                Button { if model.demo { signOut() } else { confirmSignOut = true } } label: { SettingsRow(title: model.demo ? "Ukončit ukázku" : "Odhlásit se", chevron: false, titleColor: Palette.ink) }
                     .buttonStyle(.plain)
             }
 
@@ -91,6 +92,13 @@ struct ProfileSettingsView: View {
             }
         }
         .settingsSaveBar(enabled: changes != original, saving: store.saving) { Task { await save() } }
+        // A sign-out asks first (Tapwright check of 622.2: one tap signed out at once).
+        .confirmationDialog("Odhlásit se?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Odhlásit se", role: .destructive) { signOut() }
+            Button("Zrušit", role: .cancel) {}
+        } message: {
+            Text("Data zůstanou v účtu. Přihlásíš se znovu stejně jako dosud.")
+        }
         // Once: back from Zkušenost, Přihlášení a zabezpečení or Smazat účet, what was typed stays.
         .onAppear { if !filled { fill(); filled = true } }
     }

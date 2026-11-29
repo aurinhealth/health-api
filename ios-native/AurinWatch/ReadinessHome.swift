@@ -284,8 +284,8 @@ struct ReadinessHome: View {
     }
 
     /// The night against its need, as TodayDials: the band from the need to an
-    /// hour over it, the dot green at the need, amber under it, red under
-    /// three quarters of it.
+    /// hour over it, the dot green at the need, neutral down to 85 % of it
+    /// (the server's "Short sleep"), amber under that, red under three quarters.
     private var sleep: Dial {
         let title = W.tr("Spánek", "Sleep")
         guard let minutes = s.sleep?.minutes else {
@@ -296,7 +296,7 @@ struct ReadinessHome: View {
         guard let need = s.sleep?.need, need > 0 else { return d }
         d.scale = 0...max(need * 1.3, minutes)
         d.band = need...(need + 60)
-        d.dot = minutes >= need ? W.green : minutes >= need * 0.75 ? W.amber : W.red
+        d.dot = minutes >= need ? W.green : minutes >= need * 0.85 ? W.ink : minutes >= need * 0.75 ? W.amber : W.red
         d.said += ", " + W.tr("z potřebných ", "of ") + W.spoken(seconds: need * 60) + W.tr("", " needed")
         return d
     }

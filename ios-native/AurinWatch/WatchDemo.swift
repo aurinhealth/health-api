@@ -53,7 +53,7 @@ enum WatchDemo {
         let rhr = (0..<29).map { [53.0, 50, 51, 52][$0 % 4] } + [48]
         let hrv = (0..<27).map { [55.0, 62, 60, 58, 56, 54, 61, 59, 57][$0 % 9] } + [62, 62, 64]
         return WatchSnapshot(
-            date: day(0), updated: now, language: english ? "en" : "cs", readiness: 78, zone: "green", numbersLine: "hard", numbersOff: ["sleep"],
+            date: day(0), updated: now, language: english ? "en" : "cs", readiness: 78, zone: "green", numbersLine: "hard",
             headline: tr("Jak dnes začít", "How to start today"),
             summary: tr("Spánek 7 h 12 min, kousek pod potřebou. HRV je třetí den nad obvyklým rozmezím.",
                         "Sleep 7 h 12 min, a little under your need. HRV is above your usual range for the third day."),
@@ -84,11 +84,11 @@ enum WatchDemo {
             ("Sweet spot 3×12", "Sweet spot 3×12", "ride", 75),
             ("Posilovna, dolní tělo", "Gym, lower body", "strength", 60),
             ("Procházka", "Walk", "walk", 70),
-            ("Dlouhý běh", "Long run", "run", 96),
+            ("Dlouhý běh", "Long run", "run", 160),
             ("Lehká jízda Z2", "Easy ride Z2", "ride", 72)]
         let after: [(String, String, String, Int)] = [
             ("Lehká jízda Z2", "Easy ride Z2", "ride", 72),
-            ("Dlouhý běh", "Long run", "run", 96),
+            ("Dlouhý běh", "Long run", "run", 160),
             ("Procházka", "Walk", "walk", 70),
             ("Posilovna, dolní tělo", "Gym, lower body", "strength", 60),
             ("Sweet spot 3×12", "Sweet spot 3×12", "ride", 75),
@@ -154,7 +154,11 @@ enum WatchDemo {
         squat += sets(8, 4, 80, 3, "3", rest: 150)
         squat[1].done = true
         squat[1].intensity = "M"
-        return WatchGym(
+        // -superset: the squat and the bench press as superset A with last
+        // time's numbers, the longest set screen (CI screenshot 4-gym-superset).
+        let superset = flag("-superset")
+        if superset { for i in squat.indices where !squat[i].warmup { squat[i].last = WatchGym.Last(kg: 77.5, reps: 3) } }
+        var gym = WatchGym(
             date: day(0), title: tr("Celé tělo", "Full body"), minutes: 45, restExercises: 120,
             exercises: [
                 WatchGym.Exercise(name: "Dřep", shown: tr("Dřep", "Squat"), lifts: squat),
@@ -162,5 +166,7 @@ enum WatchDemo {
                 WatchGym.Exercise(name: "Přítahy", shown: tr("Přítahy", "Rows"), lifts: sets(16, 4, 50, 8, "8", rest: 90)),
                 WatchGym.Exercise(name: "Tlaky s jednoručkami nad hlavu", shown: tr("Tlaky s jednoručkami nad hlavu", "DB shoulder press"), lifts: sets(20, 3, 16, 10, "10", rest: 75)),
                 WatchGym.Exercise(name: "Pallof press", shown: "Pallof press", lifts: sets(23, 3, 10, 10, "10", rest: 60))])
+        if superset { gym.exercises[0].superset = "A"; gym.exercises[1].superset = "A" }
+        return gym
     }
 }

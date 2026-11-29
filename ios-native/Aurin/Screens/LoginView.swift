@@ -13,7 +13,10 @@ struct LoginView: View {
     }
 
     @Environment(AppModel.self) private var model
-    @State private var page = 0
+    /// After a sign-out on this iPhone the sign-in comes first, not the
+    /// welcome's pages again (Tapwright check of 622.2).
+    static let returningKey = "aurin.signedOutHere"
+    @State private var page = UserDefaults.standard.bool(forKey: LoginView.returningKey) ? WelcomePage.allCases.count : 0
     /// When the last page turn began: a second tap during the slide does
     /// not skip a page (device test of build 602: a double tap on "Get
     /// started" skipped the Readiness page).
@@ -68,6 +71,9 @@ struct LoginView: View {
                 }
                 .frame(height: 40)
                 .padding(.horizontal, PageGrid.margin)
+                // Under the e-mail sheet the screen behind shrinks: its "<" sat over the
+                // status bar's clock (Gemini 46, Tapwright check of 622.2).
+                .opacity(emailLogin ? 0 : 1)
 
                 TabView(selection: $page) {
                     ForEach(WelcomePage.allCases) { welcome in
