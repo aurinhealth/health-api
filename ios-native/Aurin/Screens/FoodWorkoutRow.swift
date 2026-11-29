@@ -12,6 +12,13 @@ struct FoodWorkout: Decodable, Equatable, Identifiable {
     let minutes: Int?
     let time: String
     let guessed: Bool?
+    /// A ride or run: what to eat on the way, and to drink per hour from an hour on (src/food-workouts.js workoutFuel).
+    let fuel: Fuel?
+
+    struct Fuel: Decodable, Equatable {
+        let eatKcal: Int?
+        let drinkMlPerHour: Int?
+    }
 }
 
 /// The times moved on this phone: "2026-11-29:planned:123" → "HH:MM", as JSON;
@@ -47,6 +54,13 @@ struct FoodWorkoutRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: workout.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(2)
                 Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted)
+                if let fuel = workout.fuel, fuel.eatKcal != nil || fuel.drinkMlPerHour != nil {
+                    HStack(spacing: 16) {
+                        if let kcal = fuel.eatKcal { fuelValue("Sněz", Fmt.int(kcal) + "\u{00A0}kcal", Palette.ink) }
+                        if let ml = fuel.drinkMlPerHour { fuelValue("Pij", Fmt.int(ml) + "\u{00A0}ml/h", Palette.blue) }
+                    }
+                    .padding(.top, 2)
+                }
                 if workout.guessed == true && !moved && workout.status == "planned" {
                     Text("Čas odhadnutý podle toho, kdy obvykle trénuješ").font(Typo.caption).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -70,6 +84,13 @@ struct FoodWorkoutRow: View {
                 moving = false
             }
             .presentationDetents([.medium])
+        }
+    }
+
+    private func fuelValue(_ label: LocalizedStringKey, _ value: String, _ color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(label).font(Typo.caption).foregroundStyle(Palette.muted)
+            Text(verbatim: value).font(Typo.caption.weight(.semibold)).foregroundStyle(color).fixedSize()
         }
     }
 
