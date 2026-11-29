@@ -17,7 +17,7 @@
 import { L } from './lang.js';
 import { localDateTime } from './user-time.js';
 import { googleExerciseActivity } from './index.js';
-import { DELETED } from './activity-edits.js';
+import { DELETED, deleteActivity } from './activity-edits.js';
 
 // The longest pause between two parts of one session.
 export const MERGE_GAP_MINUTES = 90;
@@ -93,17 +93,18 @@ export async function rememberChange(env, change) {
 }
 
 // "Smaž tu jízdu z úterý": hidden in Aurin only.
-export async function hideActivity(env, id) {
+// meta: the coach card's chatId, messageId, draftId and proposal, so the chat's "vrať to" finds it.
+export async function hideActivity(env, id, meta = {}) {
   const row = await rowOf(env, id);
   if (!row) throw notFound();
-  const undo = await rememberChange(env, { kind: 'hide', rows: [before(row)] });
+  const undo = await rememberChange(env, { kind: 'hide', rows: [before(row)], ...meta });
   await hide(env, row).run();
   return { status: 'ok', id: row.external_id, undo };
 }
 
 // "Ten prášek jsem zapsala omylem": the day's pill logged or taken back
 // (cycle-store.js), with a token that puts the record back as it was.
-export async function setPillByCoach(env, date, taken) {
+export async function setPillByCoach(env, date, taken, meta = {}) {
   const { listCycleDays, saveCycleDay, getCycleSettings } = await import('./cycle-store.js');
   const { localNow } = await import('./user-time.js');
   // As the card was proposed: the pill shared with the coach, the day still unlogged (log) or logged (clear).
@@ -114,12 +115,12 @@ export async function setPillByCoach(env, date, taken) {
   // Today's pill at the time now, as Vzato logs it; an earlier day without a time.
   const now = localNow();
   const day = await saveCycleDay(env.DB, { date, pill: !taken ? null : now.slice(0, 10) === date ? now.slice(11, 16) : true });
-  const undo = await rememberChange(env, { kind: 'pill', date, before, after: day.pill ?? null });
+  const undo = await rememberChange(env, { kind: 'pill', date, before, after: day.pill ?? null, ...meta });
   return { status: 'ok', date, pill: day.pill ?? null, undo };
 }
 
 // Two parts of one session become one activity in Aurin.
-export async function mergeActivities(env, ids) {
+export async function mergeActivities(env, ids, meta = {}) {
   const [first, second] = await Promise.all((ids || []).slice(0, 2).map(id => rowOf(env, id)));
   if (!first || !second || first.id === second.id) throw notFound();
   const parts = [activityFacts(first), activityFacts(second)];
@@ -137,12 +138,12 @@ export async function mergeActivities(env, ids) {
         payload_json = excluded.payload_json, record_role = 'primary', matched_activity_id = NULL, match_confidence = NULL, updated_at = CURRENT_TIMESTAMP`).bind(env.USER_ID, key, start, start, end, JSON.stringify(payload)),
     hide(env, first), hide(env, second)
   ]);
-  const undo = await rememberChange(env, { kind: 'merge', created: key, rows: [before(first), before(second)] });
+  const undo = await rememberChange(env, { kind: 'merge', created: key, rows: [before(first), before(second)], ...meta });
   return { status: 'ok', id: key, undo, merged: { start, end, distanceM: payload.distance ?? null, movingSec: payload.moving_time ?? null } };
 }
 
 // The new start "HH:MM" of an activity typed into Aurin, the same length.
-export async function setActivityTime(env, id, time) {
+export async function setActivityTime(env, id, time, meta = {}) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(time || ''))) throw fail(L('Zadej čas ve tvaru 18:00.', 'Enter the time as 18:00.'));
   const row = await rowOf(env, id);
   if (!row) throw notFound();
@@ -150,7 +151,7 @@ export async function setActivityTime(env, id, time) {
   if (row.source_family !== 'local' || payload.pairedWith) throw fail(L('Čas změřily hodinky, ten se nemění.', 'The watch measured the time; it doesn\'t change.'));
   const facts = activityFacts(row), start = facts.start.slice(0, 11) + time + ':00';
   const length = ms(facts.end) - ms(facts.start), end = row.end_time ? wall(ms(start) + length) : null;
-  const undo = await rememberChange(env, { kind: 'time', id: row.id, sample_time: row.sample_time, start_time: row.start_time, end_time: row.end_time, start_date_local: payload.start_date_local ?? null });
+  const undo = await rememberChange(env, { kind: 'time', id: row.id, sample_time: row.sample_time, start_time: row.start_time, end_time: row.end_time, start_date_local: payload.start_date_local ?? null, ...meta });
   await env.DB.prepare('UPDATE health_datapoints SET sample_time = ?, start_time = ?, end_time = ?, payload_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?')
     .bind(start, start, end, JSON.stringify({ ...payload, start_date_local: start }), row.id, env.USER_ID).run();
   return { status: 'ok', id: row.external_id, undo, from: facts.start.slice(11, 16), to: time };
@@ -221,6 +222,69 @@ export async function undoActivityChange(env, token) {
     }
     return { status: 'ok', kind: 'planned', op: change.op, proposal: change.proposal || null };
   }
+  // A done activity (hidden, merged, re-timed, its calories) or food: claimed first like
+  // the planned one, so a double tap acts once and the chat's "vrať to" never
+  // goes one change further back; the claim is undone when the change fails.
+  if (change.undone) throw fail(L('Tuhle změnu už vrátit nejde.', 'This change can no longer be undone.'));
+  const claim = await env.DB.prepare('UPDATE activity_undo SET change_json = ? WHERE user_id = ? AND token = ? AND change_json = ?').bind(JSON.stringify({ ...change, undone: true }), env.USER_ID, String(token), stored.change_json).run();
+  if (claim.meta?.changes !== 1) throw fail(L('Tuhle změnu už vrátit nejde.', 'This change can no longer be undone.'));
+  const release = () => env.DB.prepare('UPDATE activity_undo SET change_json = ? WHERE user_id = ? AND token = ?').bind(stored.change_json, env.USER_ID, String(token)).run().catch(() => null);
+  // A food or drink card of the coach (coach-food-cards.js); foodId goes to the Google export.
+  if (change.kind === 'food' || change.kind === 'fluid') {
+    const { undoFoodChange } = await import('./coach-food-cards.js');
+    const done = await undoFoodChange(env, change, fail).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
+  // A workout the coach logged (coach-manual-workout.js): gone from Aurin and
+  // Intervals.icu; the app takes its Apple Health copy away by activityKey.
+  if (change.kind === 'manual') {
+    const done = await deleteActivity(env, { id: change.id }).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: 'manual', proposal: change.proposal || null, activityKey: change.activityKey || null, removed: done.removed };
+  }
+  // The morning answer or a workout's effort from the coach (coach-day-cards.js).
+  if (change.kind === 'feeling' || change.kind === 'effort') {
+    const { undoDayCard } = await import('./coach-day-cards.js');
+    const done = await undoDayCard(env, change, fail).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
+  // A sport off a day of the week plan, or back on in Settings → Sports (coach-week-sports.js).
+  if (change.kind === 'week_sport' || change.kind === 'sport_choice') {
+    const { undoWeekSportsCard } = await import('./coach-week-sports.js');
+    const done = await undoWeekSportsCard(env, change, fail).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
+  // The day's weight or a Deník answer from the coach (coach-body-cards.js).
+  if (change.kind === 'weight' || change.kind === 'journal') {
+    const { undoWeight, undoJournal } = await import('./coach-body-cards.js');
+    const done = await (change.kind === 'weight' ? weightUndo(env, change, fail, undoWeight) : undoJournal(env, change, fail)).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
+  // The plan, the race date, equipment, a notification or a workout's place from the coach (coach-setup-cards.js).
+  if (['plan_stop', 'race_move', 'equipment_add', 'notify_off', 'environment'].includes(change.kind)) {
+    const m = await import('./coach-setup-cards.js');
+    const run = { plan_stop: () => m.undoPlanStop(env, change, fail), race_move: () => m.undoRaceMove(env, change, fail), equipment_add: () => m.undoEquipmentAdd(env, change, fail), notify_off: async () => ({ notifyKind: change.notifyKind }), environment: () => m.undoEnvironment(env, change) }[change.kind];
+    const done = await run().catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
+  // The cycle, a threshold, a send to Wahoo or an app setting from the coach (coach-settings-cards.js).
+  if (['cycle_start', 'threshold', 'wahoo_send', 'app_setting'].includes(change.kind)) {
+    const m = await import('./coach-settings-cards.js');
+    const run = { cycle_start: () => m.undoCycleStart(env, change), threshold: () => m.undoThreshold(env, change, fail), wahoo_send: () => m.undoWahooSend(env, change, fail), app_setting: async () => ({ setting: change.setting, notifyKind: change.notifyKind }) }[change.kind];
+    const done = await run().catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
+  // Tonight's wake time or a done activity's type from the coach (coach-sleep-type-cards.js).
+  if (change.kind === 'sleep_wake' || change.kind === 'activity_type') {
+    const { undoSleepWake, undoActivityType } = await import('./coach-sleep-type-cards.js');
+    const done = await (change.kind === 'sleep_wake' ? undoSleepWake(env, change, fail) : undoActivityType(env, change)).catch(async error => { await release(); throw error; });
+    return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
+  }
+  if (change.kind === 'kcal') {
+    // Only while the activity is still as the change left it (a sync may have rewritten it).
+    const back = await env.DB.prepare('UPDATE health_datapoints SET payload_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND payload_json = ?').bind(change.before, change.id, env.USER_ID, change.after).run().catch(async error => { await release(); throw error; });
+    if (back.meta?.changes !== 1) { await release(); throw fail(L('Aktivita se od té změny upravila, vrátit ji už nejde.', 'The activity has changed since, it can no longer be undone.')); }
+    return { status: 'ok', kind: 'kcal', proposal: change.proposal || null };
+  }
   for (const r of change.rows || []) batch.push(env.DB.prepare('UPDATE health_datapoints SET record_role = ?, matched_activity_id = ?, match_confidence = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?').bind(r.record_role, r.matched_activity_id, r.match_confidence, r.id, env.USER_ID));
   if (change.kind === 'merge') batch.push(env.DB.prepare("DELETE FROM health_datapoints WHERE user_id = ? AND source_family = 'local' AND data_type = 'activity' AND external_id = ?").bind(env.USER_ID, change.created));
   if (change.kind === 'time') {
@@ -228,7 +292,13 @@ export async function undoActivityChange(env, token) {
     if (row) batch.push(env.DB.prepare('UPDATE health_datapoints SET sample_time = ?, start_time = ?, end_time = ?, payload_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?')
       .bind(change.sample_time, change.start_time, change.end_time, JSON.stringify({ ...parse(row.payload_json), start_date_local: change.start_date_local }), change.id, env.USER_ID));
   }
-  batch.push(env.DB.prepare('DELETE FROM activity_undo WHERE user_id = ? AND token = ?').bind(env.USER_ID, String(token)));
-  await env.DB.batch(batch);
-  return { status: 'ok' };
+  if (batch.length) await env.DB.batch(batch).catch(async error => { await release(); throw error; });
+  return { status: 'ok', kind: change.kind, proposal: change.proposal || null };
+}
+
+// Tělo → Váha's own write (index.js appWeight) for the weight card's Vrátit.
+async function weightUndo(env, change, fail, undoWeight) {
+  const { default: api, googleToken } = await import('./index.js');
+  const post = async body => (await api.fetch(new Request('https://internal/app/api/weight', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), env, { waitUntil() {} })).json();
+  return undoWeight(env, change, fail, { post, token: e => googleToken(e) });
 }

@@ -84,6 +84,8 @@ export const PERSONAL_TABLES = {
   personal_recipes: {}, recipe_contributions: {}, food_contributions: {}, food_reports: {},
   // Saved and hidden recipes of the library (recipes.js).
   recipe_marks: {},
+  // The dish of each meal per cooking period (recipes.js meal_plans).
+  meal_plans: {},
   user_language: {}, user_time_zone: {}, recovery_sessions: {}, user_consents: {},
   // The coach's daily sentence per screen (screen-texts.js).
   ai_screen_texts: {},

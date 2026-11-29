@@ -15,6 +15,7 @@ import { GROUP_NAMES, aiSpendByGroup } from "./ai-total.js";
 import { MANY_QUERIES, MANY_ROWS, SLOW_REQUEST_MS, slowness, timed } from "./request-timing.js";
 import { opsReportHtml, money, monthText } from "./ops-report-html.js";
 import { storeData, storeCounts, storeReport, saveDailyStats } from "./store-report.js";
+import { refreshFxRates } from "./revenue.js";
 export { money };
 
 const scope = new AsyncLocalStorage();
@@ -322,6 +323,7 @@ export async function sendDailyOpsReport(env, now = new Date()) {
     .catch(error => { console.warn("Store report failed", error?.message || error); return null; });
   const store = storeReport(counts);
   await saveDailyStats(env.DB, yesterday, stats, counts).catch(error => console.warn("Daily stats not saved", error?.message || error));
+  await refreshFxRates(env.DB).catch(error => console.warn("Exchange rates not refreshed", error?.message || error));
   const report = opsReport(rows, capacity, yesterday, ai, stuck, accounts, store);
   const to = String(env.OWNER_EMAIL || "").trim();
   if (report && to && emailConfigured(env)) await sendEmail(env, { to, subject: report.subject, text: report.text, html: report.html });

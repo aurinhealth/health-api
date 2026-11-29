@@ -14,6 +14,14 @@ import { planTemplates, getTemplate, planStart } from './training-plans.js';
 import { actionInstructions } from './private/coach-actions.js';
 import { MAX_MINUTES } from './workout-model.js';
 import { EVENT_MINUTES } from './week-planner.js';
+import { FOOD_CARD_TYPES, MEAL_IDS, DRINKS, checkFoodCard, foodSummary } from './coach-food-cards.js';
+import { checkActivityLog, activityLogSummary } from './coach-manual-workout.js';
+import { checkFeeling, checkEffort, feelingSummary, effortSummary } from './coach-day-cards.js';
+import { checkWeekSportRemove, checkSportOn, weekSportRemoveSummary, sportOnSummary } from './coach-week-sports.js';
+import { checkWeight, checkJournal, weightSummary, journalSummary } from './coach-body-cards.js';
+import { checkSleepWake, checkActivityType, sleepWakeSummary, activityTypeSummary } from './coach-sleep-type-cards.js';
+import { checkPlanStop, checkRaceMove, checkEquipmentAdd, checkNotifyOff, checkEnvironment, planStopSummary, raceMoveSummary, equipmentAddSummary, notifyOffSummary, environmentSummary } from './coach-setup-cards.js';
+import { checkCycleStart, checkThreshold, checkWahooSend, checkAppSetting, cycleStartSummary, thresholdSummary, wahooSendSummary, appSettingSummary } from './coach-settings-cards.js';
 export { actionInstructions };
 
 // Pictures the app can draw under an answer from the athlete's real data.
@@ -24,7 +32,7 @@ export const WORKOUT_KINDS=['recovery','endurance','long','tempo','sweet_spot','
 // The muscle groups a gym card can be built around (strength-generator.js
 // FOCUS_GROUPS, the same ids; a test keeps them equal).
 export const GYM_MUSCLES=['chest','upper_back','lats','front_delts','side_delts','rear_delts','biceps','triceps','abs','obliques','quads','hamstrings','hips','calves','forearms','traps','lower_back'];
-export const COACH_ACTION_FORMAT={type:'json_schema',name:'coach_reply',strict:true,schema:{type:'object',additionalProperties:false,required:['answer','visuals','actions','memory'],properties:{answer:{type:'string'},memory:{type:'object',additionalProperties:false,required:['save','forget','update','used'],properties:{used:{type:'array',items:{type:'string'}},save:{type:'array',items:{type:'object',additionalProperties:false,required:['text','group','station','muscles','until'],properties:{text:{type:'string'},group:{type:'string',enum:['goals','training','health','life']},station:{type:'string'},muscles:{type:'array',items:{type:'string',enum:GYM_MUSCLES}},until:{type:'string'}}}},forget:{type:'array',items:{type:'string'}},update:{type:'array',items:{type:'object',additionalProperties:false,required:['from','to'],properties:{from:{type:'string'},to:{type:'string'}}}}}},visuals:{type:'array',items:{type:'string',enum:COACH_VISUALS}},actions:{type:'array',items:{type:'object',additionalProperties:false,required:['type','eventId','date','sport','minutes','status','statusUntil','reason','fromExercise','toExercise','workoutId','kind','place','activityId','otherActivityId','time','kcal','gymFocus','gymMuscles','insisted','planId','days','raceKm','otherType','eventKind'],properties:{type:{type:'string',enum:['status','move','rest','workout','gym_swap','gym_add','gym_remove','week_sport','other_event','activity_kcal','activity_delete','activity_merge','activity_time','pill_log','pill_clear','plan']},eventId:{type:'string'},date:{type:'string'},sport:{type:'string',enum:['ride','run','gym','swim','']},minutes:{type:'integer'},status:{type:'string',enum:[...Object.keys(ATHLETE_STATUSES),'']},statusUntil:{type:'string'},reason:{type:'string'},fromExercise:{type:'string'},toExercise:{type:'string'},workoutId:{type:'string'},kind:{type:'string',enum:['',...WORKOUT_KINDS]},place:{type:'string',enum:['','pool','open_water']},gymFocus:{type:'string',enum:['','upper','lower']},gymMuscles:{type:'array',items:{type:'string',enum:GYM_MUSCLES}},insisted:{type:'boolean'},activityId:{type:'string'},otherActivityId:{type:'string'},time:{type:'string'},kcal:{type:'integer'},planId:{type:'string'},days:{type:'array',items:{type:'integer'}},raceKm:{type:'number'},otherType:{type:'string'},eventKind:{type:'string',enum:['','match','training']}}}}}}};
+export const COACH_ACTION_FORMAT={type:'json_schema',name:'coach_reply',strict:true,schema:{type:'object',additionalProperties:false,required:['answer','visuals','actions','memory'],properties:{answer:{type:'string'},memory:{type:'object',additionalProperties:false,required:['save','forget','update','used'],properties:{used:{type:'array',items:{type:'string'}},save:{type:'array',items:{type:'object',additionalProperties:false,required:['text','group','station','muscles','until'],properties:{text:{type:'string'},group:{type:'string',enum:['goals','training','health','life']},station:{type:'string'},muscles:{type:'array',items:{type:'string',enum:GYM_MUSCLES}},until:{type:'string'}}}},forget:{type:'array',items:{type:'string'}},update:{type:'array',items:{type:'object',additionalProperties:false,required:['from','to'],properties:{from:{type:'string'},to:{type:'string'}}}}}},visuals:{type:'array',items:{type:'string',enum:COACH_VISUALS}},actions:{type:'array',items:{type:'object',additionalProperties:false,required:['type','eventId','date','sport','minutes','status','statusUntil','reason','fromExercise','toExercise','workoutId','kind','place','activityId','otherActivityId','time','kcal','gymFocus','gymMuscles','insisted','planId','days','raceKm','otherType','eventKind','foodId','meal','amount','drink','feeling','rpe','kg','journalKey','stationId','notifyKind','environment','setting'],properties:{type:{type:'string',enum:['status','move','rest','workout','gym_swap','gym_add','gym_remove','week_sport','other_event','activity_kcal','activity_delete','activity_merge','activity_time','activity_log','feeling','effort','week_sport_remove','sport_on','weight','journal','sleep_wake','activity_type','plan_stop','race_move','equipment_add','notify_off','environment','cycle_start','pill_log','pill_clear','threshold','wahoo_send','app_setting','plan',...FOOD_CARD_TYPES]},eventId:{type:'string'},date:{type:'string'},sport:{type:'string',enum:['ride','run','gym','swim','']},minutes:{type:'integer'},status:{type:'string',enum:[...Object.keys(ATHLETE_STATUSES),'']},statusUntil:{type:'string'},reason:{type:'string'},fromExercise:{type:'string'},toExercise:{type:'string'},workoutId:{type:'string'},kind:{type:'string',enum:['',...WORKOUT_KINDS]},place:{type:'string',enum:['','pool','open_water']},gymFocus:{type:'string',enum:['','upper','lower']},gymMuscles:{type:'array',items:{type:'string',enum:GYM_MUSCLES}},insisted:{type:'boolean'},activityId:{type:'string'},otherActivityId:{type:'string'},time:{type:'string'},kcal:{type:'integer'},planId:{type:'string'},days:{type:'array',items:{type:'integer'}},raceKm:{type:'number'},otherType:{type:'string'},eventKind:{type:'string',enum:['','match','training']},foodId:{type:'string'},meal:{type:'string',enum:['',...MEAL_IDS]},amount:{type:'number'},drink:{type:'string',enum:['',...DRINKS]},feeling:{type:'string',enum:['','fresh','normal','tired']},rpe:{type:'integer'},kg:{type:'number'},journalKey:{type:'string'},stationId:{type:'string'},notifyKind:{type:'string'},environment:{type:'string',enum:['','indoor','outdoor']},setting:{type:'string',enum:['','units_imperial','units_metric','language_en','language_cs','notify_on']}}}}}}};
 export const ACTION_INSTRUCTIONS=actionInstructions();
 // Words the athlete must have used before the coach may propose Sick or Injured.
 export const SICK_WORDS=/nemoc|horeč|horec|sick|chřip|chrip|nachl|rým|covid|vir[oó]z|viros|teplot|\bill\b|illness|unwell|fever|\bflu\b|\bcold\b|virus|sore throat|temperature/i;
@@ -53,8 +61,27 @@ export function planAroundCard(saves, { paused = [], date = null } = {}) {
 
 // One line per validated proposal, stored with the answer so later turns know it.
 export function actionSummary(a){
+  if(FOOD_CARD_TYPES.includes(a.type))return foodSummary(a);
   if(a.type==='plan_around')return L('Plánovat s ohledem na bolest '+a.label+'?','Plan around your '+a.label+'?');
   const workout=a.eventSnapshot?.name||L('trénink','workout');
+  if(a.type==='activity_log')return activityLogSummary(a);
+  if(a.type==='feeling')return feelingSummary(a);
+  if(a.type==='effort')return effortSummary(a);
+  if(a.type==='week_sport_remove')return weekSportRemoveSummary(a);
+  if(a.type==='sport_on')return sportOnSummary(a);
+  if(a.type==='weight')return weightSummary(a);
+  if(a.type==='journal')return journalSummary(a);
+  if(a.type==='sleep_wake')return sleepWakeSummary(a);
+  if(a.type==='activity_type')return activityTypeSummary(a);
+  if(a.type==='plan_stop')return planStopSummary(a);
+  if(a.type==='race_move')return raceMoveSummary(a);
+  if(a.type==='equipment_add')return equipmentAddSummary(a);
+  if(a.type==='notify_off')return notifyOffSummary(a);
+  if(a.type==='environment')return environmentSummary(a);
+  if(a.type==='cycle_start')return cycleStartSummary(a);
+  if(a.type==='threshold')return thresholdSummary(a);
+  if(a.type==='wahoo_send')return wahooSendSummary(a);
+  if(a.type==='app_setting')return appSettingSummary(a);
   if(a.type==='activity_delete')return L('Smazat ','Delete ')+(a.activityName||L('aktivitu','the activity'))+' ('+shortDate(a.date)+L(', jen v Aurinu)',', in Aurin only)');
   if(a.type==='pill_log')return L('Zapsat prášek ','Log pill ')+a.number+' ('+shortDate(a.date)+')';
   if(a.type==='pill_clear')return L('Zrušit záznam prášku ','Undo pill ')+a.number+' ('+shortDate(a.date)+')';
@@ -173,6 +200,8 @@ export function gymMusclesOf(a,message){
   if(out.length===1&&Number(a?.minutes)>=45)out=[...out,...COMPANIONS[out[0]]];
   return out;
 }
+// One card per setting: units, language, or the one notification turned on.
+const settingGroup=a=>String(a.setting||'')==='notify_on'?'notify:'+String(a.notifyKind||''):String(a.setting||'').split('_')[0];
 export function validateCoachActions(actions,context,today,{userInitiated=false}={}){
   // A sport off in Sports to suggest only when the athlete asks for it in this chat (sport-choice.js).
   const allowed=sport=>sportAllowed(context.focus,sport,[context.userMessage,...(context.conversation||[]).filter(t=>t.role==='user').map(t=>t.content)]);
@@ -212,6 +241,53 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
     if(['gym_add','gym_remove'].includes(a.type)&&!context.oldAppCards&&!trainingStatus(context.athleteState).paused&&validDay(a.date)&&a.date>=today&&context.gymPlan?.values?.length){
       if(taken().some(x=>x.type===a.type&&(x.toExercise||x.fromExercise)===(a.type==='gym_add'?a.toExercise:a.fromExercise)))return [];
       try{const change=a.type==='gym_add'?prepareGymAdd(context.gymPlan,a.toExercise,reason,context.preferenceMemory,context.outOfOrder||[]):prepareGymRemove(context.gymPlan,a.fromExercise,reason);return change.date===a.date?[change]:[];}catch{return [];}
+    }
+    // Food and drinks the athlete told about in this chat (coach-food-cards.js): never from a push.
+    if(FOOD_CARD_TYPES.includes(a.type)){
+      if(!userInitiated||context.foodCards===false||taken().some(x=>x.type===a.type&&x.foodId&&x.foodId===String(a.foodId||'')))return [];
+      return checkFoodCard(a,context.today?.nutrition?.foods||[],reason,today,context.today?.nutrition?.drinks?.entries||[]);
+    }
+    // A done workout the athlete told about in this chat, logged as Zapsat trénink (coach-manual-workout.js).
+    if(a.type==='activity_log'){
+      if(!userInitiated||context.activityLog===false||taken().some(x=>x.type==='activity_log'))return [];
+      return checkActivityLog(a,context,reason,today);
+    }
+    // Today's morning answer and the effort of a done activity, from the athlete's words (coach-day-cards.js).
+    if(a.type==='feeling'||a.type==='effort'){
+      if(!userInitiated||context.dayCards===false||taken().some(x=>x.type===a.type&&(a.type==='feeling'||x.activityId===String(a.activityId||''))))return [];
+      return a.type==='feeling'?checkFeeling(a,context,reason,today):checkEffort(a,context,reason,today);
+    }
+    // A sport off one day of this week, or back on after "nenavrhuj mi kolo" (coach-week-sports.js).
+    if(a.type==='week_sport_remove'||a.type==='sport_on'){
+      if(!userInitiated||context.weekSports===false||taken().some(x=>x.type===a.type&&x.sport===a.sport&&(a.type==='sport_on'||x.date===a.date)))return [];
+      return a.type==='sport_on'?checkSportOn(a,context,reason):checkWeekSportRemove(a,reason,today);
+    }
+    // The day's weight and an answer of the athlete's own Deník, from their words (coach-body-cards.js).
+    if(a.type==='weight'||a.type==='journal'){
+      if(!userInitiated||context.bodyCards===false||taken().some(x=>x.type===a.type&&(a.type==='weight'||x.journalKey===String(a.journalKey||''))))return [];
+      return a.type==='weight'?checkWeight(a,context,reason,today):checkJournal(a,context,reason,today);
+    }
+    // The plan, the race date, equipment, a notification and a workout's place, from their words (coach-setup-cards.js).
+    if(['plan_stop','race_move','equipment_add','notify_off','environment'].includes(a.type)){
+      if(!userInitiated||context.setupCards===false||taken().some(x=>x.type===a.type&&(a.type!=='equipment_add'||x.stationId===String(a.stationId||''))&&(a.type!=='notify_off'||x.notifyKind===String(a.notifyKind||''))&&(a.type!=='environment'||x.eventId===String(a.eventId||''))&&(a.type!=='plan_stop'||x.sport===(a.sport==='gym'?'gym':''))))return [];
+      if(a.type==='plan_stop')return checkPlanStop(a,context,reason);
+      if(a.type==='race_move')return checkRaceMove(a,context,reason,today);
+      if(a.type==='equipment_add')return checkEquipmentAdd(a,context,reason);
+      if(a.type==='notify_off')return checkNotifyOff(a,context,reason);
+      return checkEnvironment(a,events,reason,today);
+    }
+    // The cycle, a threshold, a send to Wahoo and the app's own settings, from their words (coach-settings-cards.js).
+    if(['cycle_start','threshold','wahoo_send','app_setting'].includes(a.type)){
+      if(!userInitiated||context.settingsCards===false||taken().some(x=>x.type===a.type&&(a.type!=='threshold'||x.sport===a.sport)&&(a.type!=='wahoo_send'||x.eventId===String(a.eventId||''))&&(a.type!=='app_setting'||settingGroup(x)===settingGroup(a))))return [];
+      if(a.type==='cycle_start')return checkCycleStart(a,context,reason,today);
+      if(a.type==='threshold')return checkThreshold(a,context,reason);
+      if(a.type==='wahoo_send')return checkWahooSend(a,events,context,reason,today);
+      return checkAppSetting(a,context,reason);
+    }
+    // Tonight's own wake time and a done activity's type, from their words (coach-sleep-type-cards.js).
+    if(a.type==='sleep_wake'||a.type==='activity_type'){
+      if(!userInitiated||context.sleepCards===false||taken().some(x=>x.type===a.type&&(a.type==='sleep_wake'||x.activityId===String(a.activityId||''))))return [];
+      return a.type==='sleep_wake'?checkSleepWake(a,context,reason):checkActivityType(a,context,reason,validDay);
     }
     // Calories of a done activity it was shown, set in Aurin only (activity-edits.js).
     if(a.type==='activity_kcal'){

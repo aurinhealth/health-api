@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
 import legacy from "../src/index.js";
-import { handleWahooOAuth, handleWahooWebhook, wahooActivityRow, wahooPlan, wahooPowerZones, writeWahooZones, syncWahoo, syncWahooWorkout, retryWahooExports, disconnectWahoo, wahooRideExpected } from "../src/wahoo.js";
+import { handleWahooOAuth, handleWahooWebhook, wahooActivityRow, wahooPlan, wahooPowerZones, writeWahooZones, syncWahoo, syncWahooWorkout, retryWahooExports, removeWahooWorkout, disconnectWahoo, wahooRideExpected } from "../src/wahoo.js";
 import { storeLocalEvent, syncLocalWorkout, editLocalWorkout } from "../src/local-workouts.js";
 import { saveSyncPrefs, syncOverview, readSyncPrefs } from "../src/sync-destinations.js";
 import { connectionStatus } from "../src/connections.js";
@@ -501,4 +501,19 @@ test("a refresh Wahoo refuses (a Sandbox connection after the switch to Producti
   const offline = async () => { throw new TypeError("fetch failed"); };
   assert.equal((await syncWahoo(env(db2, due), { days: 5, fetchImpl: offline, now: NOW })).status, "error");
   assert.notEqual(health(raw2), "broken");
+});
+
+test("the coach's Vrátit takes a sent plan off Wahoo, keeps it in the app and no retry sends it again", async () => {
+  const { db, raw } = setup();
+  const e = env(db);
+  const local = await storeLocalEvent(db, { external_id: "pfd-library:ss:2026-10-16", category: "WORKOUT", name: "Sweet spot", type: "Ride", start_date_local: "2026-10-16T00:00:00", moving_time: 3600, description: "- 60m 70%" });
+  const { calls, fetchImpl } = api();
+  await syncWahooWorkout(e, local.id, { fetchImpl, now: NOW, thresholds: { ftp: 260 } });
+  assert.deepEqual(await removeWahooWorkout(e, local.id, { fetchImpl, now: NOW }), { status: "removed" });
+  assert.deepEqual(calls.slice(2).map(c => c.method + " " + c.path), ["DELETE /v1/workouts/8001", "DELETE /v1/plans/7001"]);
+  assert.equal(raw.sqlite.prepare("SELECT status FROM local_workouts WHERE id=?").get(local.id).status, "scheduled");
+  await retryWahooExports(e, { fetchImpl, now: NOW, thresholds: { ftp: 260 } });
+  assert.equal((await syncWahooWorkout(e, local.id, { fetchImpl, now: NOW })).status, "off");
+  assert.equal(calls.length, 4, "nothing went out again");
+  assert.equal((await syncWahooWorkout(e, local.id, { fetchImpl, now: NOW, force: true, thresholds: { ftp: 260 } })).status, "synced", "Send again puts it back");
 });

@@ -48,6 +48,10 @@ test('build: index, offsets, groups and the untracked key', () => {
   assert.deepEqual(b.index.groups.coriander, ['u:coriander_leaves']);
   assert.deepEqual(b.index.groups.pork, ['usda_sr_legacy:173864']);
   assert.equal(b.index.recipes.find(r => r.id === 'a1').kcal, 600);
+  assert.equal(b.index.recipes.find(r => r.id === 'a1').onePot, false);
+  // The components hold the whole recipe: the carb side is per portion.
+  const batch = build([recipe('b4', { servings_base: 4, nutrition_per_component: [{ role: 'carb', kcal: 1200, carbs: 260, protein: 24, fat: 4 }, { role: 'protein', kcal: 800 }] })]);
+  assert.deepEqual(batch.index.recipes[0].carbSide, { kcal: 300, carbs: 65, protein: 6, fat: 1 });
 });
 
 test('build: reports a duplicate id, an unknown allergen and an unnamed ingredient', () => {
@@ -99,6 +103,9 @@ test('routes: 404 while off, 401 signed out, list with pages, detail in the lang
   const cs = await (await call(e, '/app/api/recipes/a2', { lang: 'cs' })).json();
   assert.equal(cs.recipe.title, 'Ovesná kaše');
   assert.deepEqual(cs.recipe.phases[0].steps, ['Uvařte.']);
+  // Each tracked item carries its plain name for today's portion.
+  const rice = await (await call(e, '/app/api/recipes/a1', { lang: 'cs' })).json();
+  assert.ok(rice.recipe.components[0].items[0].name);
   assert.equal((await call(e, '/app/api/recipes/nope')).status, 404);
 });
 
@@ -166,9 +173,46 @@ test('saved and hidden recipes: set, replace, remove, refuse unknown, origin', a
   assert.equal((await withLang('en', () => handleRecipesApi(new Request('https://x.test/app/api/recipes/a1', { method: 'PUT' }), e, new URL('https://x.test/app/api/recipes/a1'), { signedIn: true }))).status, 404);
 });
 
+test('Swap puts a dish on the meal for its cooking period; bad input and other origins are refused', async () => {
+  const { createD1 } = await import('./helpers/d1.mjs');
+  const { mealPlan } = await import('../src/recipes.js');
+  const e = { ...env(), DB: createD1(), USER_ID: 7 };
+  const put = (body, origin = 'https://x.test') => withLang('en', () => handleRecipesApi(new Request('https://x.test/app/api/recipes/plan', { method: 'PUT', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), e, new URL('https://x.test/app/api/recipes/plan'), { signedIn: true }));
+  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'a1' })).status, 200);
+  assert.deepEqual(await mealPlan(e.DB, 7, '2026-12-03'), { lunch: 'a1' });
+  assert.deepEqual(await mealPlan(e.DB, 8, '2026-12-03'), {});
+  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: null })).status, 200);
+  assert.deepEqual(await mealPlan(e.DB, 7, '2026-12-03'), {});
+  assert.equal((await put({ start: 'x', meal: 'lunch', id: 'a1' })).status, 400);
+  assert.equal((await put({ start: '2026-12-03', meal: 'brunch', id: 'a1' })).status, 400);
+  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'nope' })).status, 400);
+  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'a1' }, 'https://evil.test')).status, 403);
+  assert.equal((await call(e, '/app/api/recipes/plan')).status, 404);
+});
+
 test('"I don\'t eat" in the profile: cleaned, at most 40', async () => {
   const { normalizeDiet, AVOID_MAX } = await import('../src/diet.js');
   assert.deepEqual(normalizeDiet({ dietAvoid: ['Gluten', 'pork', 'usda_sr_legacy:169251', 'u:coriander_leaves', 'x', 'drop table', 'pork', 7] }).dietAvoid, ['gluten', 'pork', 'usda_sr_legacy:169251', 'u:coriander_leaves']);
   assert.deepEqual(normalizeDiet({}).dietAvoid, []);
   assert.equal(normalizeDiet({ dietAvoid: Array.from({ length: 60 }, (_, i) => 'u:item' + i) }).dietAvoid.length, AVOID_MAX);
+});
+
+test('shopping list: grams summed by servings, carb side apart, by section, pantry and water apart', async () => {
+  const { sectionOf, roundGrams, parseItems, PANTRY } = await import('../src/shopping.js');
+  const e = env();
+  const list = await (await call(e, '/app/api/recipes/shopping?items=a1:3:4,a4:2,a3:1', { lang: 'cs' })).json();
+  const all = list.sections.flatMap(s => s.items);
+  // Rice is the carb side: 75 g x 4; ham 50 g x 2; coriander leaves 5 g.
+  assert.equal(all.find(i => i.k === 'usda_sr_legacy:168877').grams, 300);
+  assert.equal(all.find(i => i.k === 'usda_sr_legacy:173864').grams, 100);
+  assert.equal(list.sections[0].key, "produce", JSON.stringify(list));
+  assert.equal((await call(e, '/app/api/recipes/shopping?items=a1:0')).status, 400);
+  assert.equal((await call(e, '/app/api/recipes/shopping')).status, 400);
+  assert.deepEqual(parseItems('a:2,b:3:5'), [{ id: 'a', servings: 2, carb: 2 }, { id: 'b', servings: 3, carb: 5 }]);
+  assert.equal(parseItems(Array.from({ length: 21 }, (_, i) => `r${i}:1`).join(',')), null);
+  assert.deepEqual(['Rice, white, raw', 'Chicken breast, raw', 'Greek yogurt', 'Tomatoes, canned, chopped', 'Tomato', 'Almonds'].map(sectionOf),
+    ['dry', 'meat', 'dairy', 'jars', 'produce', 'nuts']);
+  assert.ok(PANTRY.test('Olive oil') && PANTRY.test('Salt') && !PANTRY.test('Almond butter'));
+  assert.deepEqual([3.2, 22, 151].map(roundGrams), [3, 25, 160]);
+  assert.deepEqual(['Strawberries', 'Watermelon'].map(sectionOf), ['produce', 'produce']);
 });

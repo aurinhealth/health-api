@@ -514,12 +514,22 @@ export function calculateCapabilityUpdate(current,workout,feedback={}){
       if(ratio>=1.03)delta=.12;else if(ratio>=.97)delta=.06;else if(ratio<.9)delta=-.06;
       if(delta>0){success=true;delta*=clamp(.7+(difficulty-level)*.25,.5,1.35);}
     }
+    // Cut short and clearly below the planned intensity: half the step of the
+    // athlete's own rating (cycling coach 2026-11-28). A shorter session at
+    // the planned intensity, or one without a measured intensity (a wrong
+    // pairing), changes nothing.
+    else if(ratio!=null&&ratio<.9)delta=completed>=.75?-.04:-.11;
   } else if(completed>=.9&&survey!=="failed"){
     success=true;
     if(rpe!=null&&rpe<=6.5)delta=.30;
     else if(rpe!=null&&rpe<=8.5)delta=.18;
     else delta=.08;
     delta*=clamp(.7+(difficulty-level)*.25,.5,1.35);
+    // Done whole but at the limit: no step up. RPE 9 is the norm for VO2max
+    // and anaerobic work, so there only 9.5 or more (cycling and running
+    // coach 2026-11-28; Petr 2026-11-28: the load went up whatever he felt).
+    const hardWork=["vo2max","anaerobic","sprint","neuromuscular"].includes(String(workout?.primary_system||"").toLowerCase());
+    if(rpe!=null&&rpe>=(hardWork?9.5:9)){delta=0;success=false;}
   } else if(completed>=.75){delta=-.08}
   else delta=-.22;
   if(rpe!=null&&rpe>=9.5&&completed<.95)delta-=.08;

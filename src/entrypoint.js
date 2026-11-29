@@ -193,7 +193,7 @@ import { activityCompareRoute } from "./activity-compare.js";
 import { heatAdvice } from "./heat-advice.js";
 import { ownFitness, watchOnlyFitness, fitnessDays } from "./own-fitness.js";
 import { handleStrengthAutomation, handleAdminApi } from "./routes-admin.js";
-import { ownerPageResponse, ownerDataResponse, accessAllowed } from "./owner-overview.js";
+import { ownerPageResponse, ownerDataResponse, accessAllowed, ownerAccess } from "./owner-overview.js";
 import { handleAccountApi } from "./routes-account.js";
 import { pausedRefusal, consentRefusal, finishHealthPauses } from "./health-pause.js";
 import { firstImport } from "./first-imports.js";
@@ -203,7 +203,9 @@ import { handleGymToolsApi, handleGymPlanApi } from "./routes-gym.js";
 import { handleTrainingEditsApi, handleThresholdApi } from "./routes-training.js";
 import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-workout.js";
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
-import { handleRecipesApi } from "./recipes.js";
+import { handleRecipesApi, recipesOn, recipeIndex, recipeMarks, mealPlan, saveMealPlan } from "./recipes.js";
+import { foodWorkouts, workoutHistory } from "./food-workouts.js";
+import { planMeals, cookPeriod } from "./meal-plan.js";
 import { handleCycleApi } from "./routes-cycle.js";
 import { handleJournalApi, journalForCoach } from "./routes-journal.js";
 import { saunaRisks } from "./journal-store.js";
@@ -212,7 +214,15 @@ import { morningMetrics } from "./journal-impact.js";
 import { cycleForCoach, pillsForCoach } from "./cycle-model.js";
 import { ownerOnlyRefusal } from "./owner-only-routes.js";
 import { setActivityKcal } from "./activity-edits.js";
-import { hideActivity, mergeActivities, setActivityTime, setPillByCoach, undoActivityChange, rememberChange } from "./activity-chat-edits.js";
+import { hideActivity, mergeActivities, setActivityTime, undoActivityChange, rememberChange, setPillByCoach } from "./activity-chat-edits.js";
+import { FOOD_CARD_TYPES, applyFoodCard } from "./coach-food-cards.js";
+import { applyActivityLog } from "./coach-manual-workout.js";
+import { applyFeeling, applyEffort } from "./coach-day-cards.js";
+import { applyWeight, applyJournal, journalItemsForCoach } from "./coach-body-cards.js";
+import { applySleepWake, applyActivityType } from "./coach-sleep-type-cards.js";
+import { setupContext, applyPlanStop, applyRaceMove, applyEquipmentAdd, applyNotifyOff, applyEnvironment } from "./coach-setup-cards.js";
+import { settingsContext, applyCycleStart, applyThreshold, applyWahooSend, applyAppSetting } from "./coach-settings-cards.js";
+import { applyWeekSportRemove, applySportOn, offSports } from "./coach-week-sports.js";
 import { loadThresholdSessions } from "./threshold-check-state.js";
 import { performanceTrends, intervalsCurves, recentIntervals, swimBests } from "./performance-trends.js";
 import { saveReadOff } from "./source-reading.js";
@@ -608,6 +618,10 @@ const worker = {
     if (url.pathname.startsWith("/support/report/")) return handleReportView(request, rawEnv, url, { reportDb: async id => { const account = await findUser(rawEnv.DB, id, rawEnv); return account ? (await userDataEnvironment(rawEnv, account)).DB : null; } });
     // Unsubscribing from product news by the signed link in each such e-mail (product-emails.js).
     if (url.pathname.startsWith("/email/unsubscribe/")) return handleUnsubscribe(request, rawEnv, url, { userExists: async id => Boolean(await findUser(rawEnv.DB, id, rawEnv)) });
+    // The owner's overview from any browser (Petr 2026-11-28): Cloudflare Access's one-time code to
+    // the owner's e-mail and its signed token for OWNER_EMAIL are the sign-in, no session or passkey.
+    // Without Access set up (the test server, locally) the owner's session decides below.
+    if (url.pathname === "/app/owner/data" && request.method === "GET" && await ownerAccess(request, rawEnv)) return ownerDataResponse(rawEnv);
     if (!isPublic && !principal) {
       // A browser opening an address that isn't a page (a mistyped or old link) gets the site's 404 page.
       if ((request.method === 'GET' || request.method === 'HEAD') && /text\/html/.test(request.headers.get('Accept') || '')) {
@@ -2732,8 +2746,18 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     let answerChat=body.chatId;
     const remember=async (answer,model=null)=>appendChatTurnIds(env.DB,answerChat,saved,answer,{ghost,model}).catch(error=>{console.error('Chat save failed',error.message);return {chatId:null,messageId:null};});
     if(!env.OPENAI_API_KEY){if(!memory)return Response.json({status:'unavailable',message:L('AI teď není dostupná. Zkus to později.', 'AI isn\'t available right now. Try again later.')},{status:503});await saveMemory();return Response.json({status:'ok',answer:L('Zapamatoval jsem si: ','I\'ll remember: ')+memory,memorySaved:memory,...await remember('Zapamatoval jsem si: '+memory)});}
+    // Food and drink cards (coach-food-cards.js): Chat v1 and app API 5; elsewhere water and corrections log as before.
+    const foodCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=5)(appApiLevel(request)??body.appApi);
+    // The Zapsat trénink card from API 6: the app writes it to Apple Health and takes it back on Vrátit.
+    const activityLog=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=6)(appApiLevel(request)??body.appApi);
+    const dayCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=7)(appApiLevel(request)??body.appApi);
+    const weekSports=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=8)(appApiLevel(request)??body.appApi);
+    const bodyCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=9)(appApiLevel(request)??body.appApi);
+    const sleepCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=10)(appApiLevel(request)??body.appApi);
+    const setupCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=11)(appApiLevel(request)??body.appApi);
+    const settingsCards=chatV1On(env)&&(level=>level===null||level===undefined||Number(level)>=12)(appApiLevel(request)??body.appApi);
     // "Měl jsem snickers": a draft of food entries to confirm, not a coach answer.
-    if(body.mode!=='coach'&&!image&&isFoodLogMessage(message)){
+    if(body.mode!=='coach'&&!image&&isFoodLogMessage(message,{cards:foodCards})){
       try{const draft=await buildFoodDraft(env,message,localToday());if(draft.items.length){const answer=foodDraftSummary(draft);return Response.json({status:'ok',kind:'food_draft',draft,answer,...await remember(answer)},{headers:{'Cache-Control':'no-store'}});}}
       catch(error){console.error('Food sentence failed',error.message);}
     }
@@ -2799,7 +2823,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // "Vrať to zpátky" (Chat v1): the last change of the plan from this chat today goes back first.
       const undoAsked=!ghost&&!body.pushReply&&chatV1On(env)&&chatUndo(message);
       const last=undoAsked?await lastUndoInChat(env.DB,body.chatId,dayStartSql(date)).catch(()=>null):null;
-      const undoneInChat=!undoAsked?null:!last?{done:false,reason:L('V tomhle chatu dnes není žádná změna plánu, kterou by šlo vrátit.','There is no change of the plan in this chat today that could be undone.')}:last.stale?{proposal:last.proposal,done:false,reason:L('Poslední změna z tohohle chatu už je vrácená; starší změnu vrátí tlačítko Vrátit u její karty.','The last change from this chat is already undone; an older one goes back with the Undo button on its card.')}:await undoTokens(env,last);
+      const undoneInChat=!undoAsked?null:!last?{done:false,reason:L('V tomhle chatu dnes není žádná změna, kterou by šlo vrátit.','There is no change in this chat today that could be undone.')}:last.stale?{proposal:last.proposal,done:false,reason:L('Poslední změna z tohohle chatu už je vrácená; starší změnu vrátí tlačítko Vrátit u její karty.','The last change from this chat is already undone; an older one goes back with the Undo button on its card.')}:await undoTokens(env,last,ctx);
       if(undoneInChat?.done)madeInChat=[...madeInChat,{proposal:L('vráceno: ','undone: ')+undoneInChat.proposal,done:true}];
       // The steps the app shows under the question (CoachThinking), each one
       // what the server really does: the data, the day's ride or run review when
@@ -2843,8 +2867,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           coachCtx.otherSports={sports:ownSports.map(type=>({type,name:typeName(type)})),planned:selected.week.days.filter(d=>d.date>=date).flatMap(d=>((plans.get(mondayOfDate(d.date))?.events||[])[(new Date(d.date+'T12:00:00Z').getUTCDay()+6)%7]||[]).map(e=>({date:d.date,type:e.type,name:typeName(e.type),kind:e.kind,minutes:e.minutes})))};
           if(Number(appApiLevel(request)??body.appApi)>=4)coachCtx.otherEventCards=true;
         }
-        // Log or take back a pill of the last week (the cycle shared): an app that shows the card (API level 5).
-        if(coachCtx.cycle&&Number(appApiLevel(request)??body.appApi)>=5){const pills=pillsForCoach({...inputs.profile?.cycle,date});if(pills){coachCtx.cycle={...coachCtx.cycle,pills};coachCtx.pillCards=true;}}
+        // Log or take back a pill of the last week (the cycle shared): an app that shows the card (API level 13).
+        if(coachCtx.cycle&&chatV1On(env)&&Number(appApiLevel(request)??body.appApi)>=13){const pills=pillsForCoach({...inputs.profile?.cycle,date});if(pills){coachCtx.cycle={...coachCtx.cycle,pills};coachCtx.pillCards=true;}}
         Object.assign(coachCtx,{availability:prefs.availability,weeklyActivities:prefs.weeklyActivities,weather:{...(prefs.weather||{}),...openWeekWeather},coachProposals:earlierProposals},safety);
         // A triathlete's week split and why, so the coach can explain it ("why three swims?").
         if(focus?.sport==='triathlon')coachCtx.triathlonSplit=splitFacts(triathlonSplit({...await triathlonHistory(env).catch(()=>({})),sessions:prefs.weeklyActivities??6,minutes:(prefs.availability||[]).reduce((n,d)=>n+(Number(d?.minutes)||0),0)||null,daysToRace:focus.event?.daysLeft??null}));
@@ -2883,9 +2907,17 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const library=searched?await searchWorkoutLibrary(env.DB,libraryAsk.query,libraryAsk.filters):{workouts:[]};
       coachCtx.workoutLibraryRecommendations=(library.workouts||[]).map(w=>({id:w.id,name:w.name,sport:w.sport||sport,source:w.source_name,sourceKind:w.source_kind,system:w.primary_system,durationMinutes:w.duration_minutes,targetLoad:w.target_load,difficulty:w.difficulty,suitability:w.suitability,challengeGap:w.challenge_gap,structure:w.intervals_description,reasons:w.reasons}));
       if(confirmedInChat.length)coachCtx.confirmedInChat=confirmedInChat.map(({proposal,done,reason})=>({proposal,done,...(reason?{reason}:{})}));
-      if(undoneInChat)coachCtx.undoneInChat=undoneInChat;
+      if(undoneInChat){const {activityKeys,...told}=undoneInChat;coachCtx.undoneInChat=told;}
       // An iPhone app before API 2 cannot show the add and remove cards (app-version.js).
       if(oldAppCards)coachCtx.oldAppCards=true;
+      coachCtx.foodCards=foodCards;coachCtx.activityLog=activityLog;coachCtx.dayCards=dayCards;coachCtx.weekSports=weekSports;if(weekSports)coachCtx.offSports=offSports(focus);
+      // The last weight and the athlete's Deník items for the weight and journal cards (coach-body-cards.js).
+      coachCtx.bodyCards=bodyCards;if(bodyCards){const [w,items]=await Promise.all([latestStoredWeight(env.DB,env.USER_ID).catch(()=>null),journalItemsForCoach(env.DB).catch(()=>[])]);coachCtx.lastWeight=w?{kg:Math.round(Number(w.value_numeric)*10)/10,date:String(w.sample_time||'').slice(0,10)||null}:null;coachCtx.journalItems=items;}
+      // Tonight as Today plans it (the evening, bedtime, wake time) for the wake-time card (coach-sleep-type-cards.js).
+      coachCtx.sleepCards=sleepCards;if(sleepCards){const profile=await dashboardProfile(env).catch(()=>null);const t=profile?(()=>{try{return buildToday({date,hour:localHour(),daily:inputs.daily,health:inputs.health,fitness:inputs.fitness,sleep:{sessions:inputs.health?.sleep||[]},profile,checkin:inputs.checkin}).tonight;}catch{return null;}})():null;if(t)coachCtx.tonight={date:t.date,bedtime:t.bedtime,wake:t.wake,wakeSet:t.wakeSet};}
+      // The plans, the race, the active place's equipment for the setup cards (coach-setup-cards.js).
+      coachCtx.setupCards=setupCards;if(setupCards)Object.assign(coachCtx,await setupContext(env,date,message).catch(()=>({})));
+      coachCtx.settingsCards=settingsCards;if(settingsCards)Object.assign(coachCtx,await settingsContext(env,()=>cached(env,ctx,'thresholds',()=>athleteThresholds(env))).catch(()=>({})));
       // Chat v1 (coach vision 2026-11-14): its new changes only where the server has it on (staging until it ships).
       if(chatV1On(env))coachCtx.chatV1=true;
       onProgress(L('Kouč píše…', 'The coach is writing…'));
@@ -2957,7 +2989,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const sources=answer.status==='ok'&&!answer.fallback&&check?.status!=='fallback'?sourceLines(steps.list,{used:answer.memory?.used,memories:coachCtx.preferenceMemory||[]}):null;
       delete answer.memory;
       // AI Act art. 50(2): the answer says it is AI-generated, next to its model.
-      return {...answer,aiGenerated:true,chatId,messageId,actions:proposals,...(sources?{sources}:{}),...(confirmedInChat.some(c=>c.done)?{confirmedInChat:confirmedInChat.filter(c=>c.done).map(c=>({...c.action,draftId:c.draftId}))}:{}),coachAllowance,memorySaved:memory||saves[0]?.text||null,memoryChanges:{saved:memory||saves[0]?.text||null,saves:memory?[{text:memory,group:null}]:saves,forgotten:[],updated:[]},memoryProposals:changes,...(sportChanges?{sportChanges}:{}),...(check?{check}:{}),...(steps.list.length?{steps:steps.list}:{}),costUsd:usageCost(answer.model,answer.usage),timings:{contextMs,modelMs:answer.ms,totalMs:Date.now()-started}};
+      return {...answer,aiGenerated:true,chatId,messageId,actions:proposals,...(sources?{sources}:{}),...(undoneInChat?.activityKeys?{removedWorkouts:undoneInChat.activityKeys}:{}),...(confirmedInChat.some(c=>c.done)?{confirmedInChat:confirmedInChat.filter(c=>c.done).map(c=>({...c.action,draftId:c.draftId}))}:{}),coachAllowance,memorySaved:memory||saves[0]?.text||null,memoryChanges:{saved:memory||saves[0]?.text||null,saves:memory?[{text:memory,group:null}]:saves,forgotten:[],updated:[]},memoryProposals:changes,...(sportChanges?{sportChanges}:{}),...(check?{check}:{}),...(steps.list.length?{steps:steps.list}:{}),costUsd:usageCost(answer.model,answer.usage),timings:{contextMs,modelMs:answer.ms,totalMs:Date.now()-started}};
     };
     // A message whose answer failed goes back to the allowance, unless part of
     // the answer already reached the chat.
@@ -3045,7 +3077,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // "Plan around your knee?" is a card of the redesign app (API level 3) only.
       if(!(Number(appApiLevel(request))>=3))chat.actions=chat.actions.filter(a=>a.type!=='plan_around');
       if(!(Number(appApiLevel(request))>=4))chat.actions=chat.actions.filter(a=>a.type!=='other_event');
-      if(!(Number(appApiLevel(request))>=5))chat.actions=chat.actions.filter(a=>!['pill_log','pill_clear'].includes(a.type));
+      if(!(Number(appApiLevel(request))>=13))chat.actions=chat.actions.filter(a=>!['pill_log','pill_clear'].includes(a.type));
       // The chips of a server question under the chat's last coach message, until one is tapped (coach-questions.js).
       const lastCoach=chat.messages.filter(m=>m.role==='assistant').at(-1);
       const chips=lastCoach&&chat.messages.at(-1)===lastCoach?await questionChips(env.DB,chat.id,lastCoach.id).catch(()=>[]):[];
@@ -3072,7 +3104,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/activity/undo'&&request.method==='POST'){
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
-    try{const body=await request.json().catch(()=>({}));const r=await undoActivityChange(env,body.token);await bumpCacheVersion(env.DB);return Response.json(r,{headers:{'Cache-Control':'no-store'}});}
+    try{const body=await request.json().catch(()=>({}));const r=await undoActivityChange(env,body.token);await foodUndoGoogle(env,ctx,r);await bumpCacheVersion(env.DB);return Response.json(r,{headers:{'Cache-Control':'no-store'}});}
     catch(error){return Response.json({message:error.message},{status:error.status||400})}
   }
   if(url.pathname==='/app/api/assistant/action'&&request.method==='POST'){
@@ -3128,13 +3160,39 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const savedBody=await saved.json().catch(()=>({}));if(!saved.ok)throw new Error(savedBody.message||L('Plán se nepodařilo založit.', 'The plan couldn\'t be started.'));
           result={status:'ok',sport:template.sport,active:template.sport==='gym'?savedBody.activeGym:savedBody.active};
         }
-        else if(a.type==='activity_kcal'){result=await setActivityKcal(env,{id:a.activityId,kcal:a.kcal});await bumpCacheVersion(env.DB);}
-        // Done activities in Aurin only; the result carries the "Vrátit" token (activity-chat-edits.js).
-        else if(a.type==='activity_delete'){result=await hideActivity(env,a.activityId);await bumpCacheVersion(env.DB);}
-        // The pill of a day logged or taken back; the result carries the "Vrátit" token (activity-chat-edits.js).
-        else if(a.type==='pill_log'||a.type==='pill_clear'){result=await setPillByCoach(env,a.date,a.type==='pill_log');await bumpCacheVersion(env.DB);}
-        else if(a.type==='activity_merge'){result=await mergeActivities(env,[a.activityId,a.otherActivityId]);await bumpCacheVersion(env.DB);}
-        else if(a.type==='activity_time'){result=await setActivityTime(env,a.activityId,a.time);await bumpCacheVersion(env.DB);}
+        // Done activities in Aurin only; the result carries the "Vrátit" token (activity-chat-edits.js),
+        // with the card's chat, so the chat's "vrať to" finds it too (coach-chat-confirm.js).
+        // Food and drinks (coach-food-cards.js), with Vrátit; a food goes to Google Health as from Jídlo.
+        else if(FOOD_CARD_TYPES.includes(a.type)){result=await applyFoodCard(env,a,activityUndoMeta(draft,row.id));if(result.id!=null)result.google=await queueFoodGoogleSafely(env,ctx,result.id,{deleted:Boolean(result.deleted)});await bumpCacheVersion(env.DB);}
+        // A done workout as Plus → Log workout; the app writes Apple Health from result.activityKey.
+        else if(a.type==='activity_log'){const logUrl=new URL('https://internal/app/api/workouts/manual');result=await applyActivityLog(env,a,activityUndoMeta(draft,row.id),async sent=>{const r=await handleDashboardApi(new Request(logUrl,{method:'POST',headers:{Origin:logUrl.origin,'Content-Type':'application/json'},body:JSON.stringify(sent)}),env,ctx,logUrl,{signedIn:true});const out=await r.json().catch(()=>({}));if(!r.ok)throw new Error(out.message||L('Trénink se nepodařilo zapsat.','The workout couldn\'t be logged.'));return out;});await bumpCacheVersion(env.DB);}
+        // Today's morning answer (advice only, never the readiness) and a done activity's effort, with Vrátit (coach-day-cards.js).
+        else if(a.type==='feeling'){result=await applyFeeling(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='effort'){const ruleEnv={...env};delete ruleEnv.OPENAI_API_KEY;result=await applyEffort(env,a,activityUndoMeta(draft,row.id),input=>createReflection(ruleEnv,input,day=>reflectionData(env,ctx,internalAuth,day,input.workoutId)));await bumpCacheVersion(env.DB);}
+        // A sport off one day of this week (training must be allowed, as adding), or back on in Settings → Sports.
+        else if(a.type==='week_sport_remove'){if(!validTrainingDay(a.date)||a.date<localToday())throw new Error(L('Z minulého dne už sport odebrat nejde.','You can\'t remove a sport from a past day.'));result=await applyWeekSportRemove(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='sport_on'){result=await applySportOn(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        // The day's weight as Tělo → Váha writes it, and a Deník answer, with Vrátit (coach-body-cards.js).
+        else if(a.type==='weight'){if(a.date!==localToday())throw new Error(L('Váhu z karty jde zapsat jen v den návrhu.','The card\'s weight can only be logged on the day it was proposed.'));result=await applyWeight(env,a,activityUndoMeta(draft,row.id),async sent=>(await app.fetch(new Request(new URL('/app/api/weight',request.url),{method:'POST',headers:{...internalAuth,'Content-Type':'application/json'},body:JSON.stringify(sent)}),env,ctx)).json());await bumpCacheVersion(env.DB);}
+        else if(a.type==='journal'){result=await applyJournal(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        // Tonight's own wake time as Spánek sets it, and a done activity's type as its detail, with Vrátit (coach-sleep-type-cards.js).
+        else if(a.type==='sleep_wake'){const evening=localHour()<6?shiftDate(localToday(),-1):localToday();if(a.date!==evening&&a.date!==localToday())throw new Error(L('Tahle noc už je pryč, nastav vstávání znovu.','That night is over, set the wake time again.'));result=await applySleepWake(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='activity_type'){result=await applyActivityType(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        // The plan ended, the race date moved, equipment added, a notification off and a workout's place, with Vrátit (coach-setup-cards.js).
+        else if(a.type==='plan_stop'){result=await applyPlanStop(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='race_move'){result=await applyRaceMove(env,a,activityUndoMeta(draft,row.id),localToday());await bumpCacheVersion(env.DB);}
+        else if(a.type==='equipment_add'){result=await applyEquipmentAdd(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='notify_off')result=await applyNotifyOff(env,a,activityUndoMeta(draft,row.id));
+        else if(a.type==='cycle_start'){result=await applyCycleStart(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='pill_log'||a.type==='pill_clear'){result=await setPillByCoach(env,a.date,a.type==='pill_log',activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='threshold'){result=await applyThreshold(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='wahoo_send')result=await applyWahooSend(env,a,activityUndoMeta(draft,row.id));
+        else if(a.type==='app_setting')result=await applyAppSetting(env,a,activityUndoMeta(draft,row.id));
+        else if(a.type==='environment'){if(a.date<localToday())throw new Error(L('Tenhle trénink už je pryč.','That workout is in the past.'));result=await applyEnvironment(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='activity_kcal'){result=await setActivityKcal(env,{id:a.activityId,kcal:a.kcal},{undo:activityUndoMeta(draft,row.id)});await bumpCacheVersion(env.DB);}
+        else if(a.type==='activity_delete'){result=await hideActivity(env,a.activityId,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='activity_merge'){result=await mergeActivities(env,[a.activityId,a.otherActivityId],activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
+        else if(a.type==='activity_time'){result=await setActivityTime(env,a.activityId,a.time,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
         else if(a.type==='workout'){
           // The workout the chat showed is the one that gets planned: the ride
           // or run goes to the calendar (and Intervals.icu), the gym draft is saved.
@@ -3196,7 +3254,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }
       }catch(error){await env.DB.prepare("UPDATE coach_inbox SET status='draft',confirmed_at=NULL WHERE user_id=? AND id=? AND status='applying'").bind(env.USER_ID,row.id).run().catch(()=>null);throw error;}
       await env.DB.prepare('UPDATE coach_inbox SET status=?,confirmed_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?').bind(body.decision==='confirm'?'confirmed':'rejected',env.USER_ID,row.id).run();
-      const done={plan:L('Plán založen','Plan started'),week_sport:L('Přidáno do týdenního plánu','Added to the week plan'),other_event:L('Přidáno do týdenního plánu','Added to the week plan'),gym_add:L('Přidáno do plánu','Added to the plan'),gym_remove:L('Odebráno z plánu','Removed from the plan'),activity_delete:L('Smazáno','Deleted'),activity_merge:L('Sloučeno','Merged'),activity_time:L('Upraveno','Changed'),pill_log:L('Zapsáno','Logged'),pill_clear:L('Záznam zrušen','Undone')}[draft.action?.type];
+      const done={plan:L('Plán založen','Plan started'),pill_log:L('Zapsáno','Logged'),pill_clear:L('Záznam zrušen','Undone'),week_sport:L('Přidáno do týdenního plánu','Added to the week plan'),other_event:L('Přidáno do týdenního plánu','Added to the week plan'),gym_add:L('Přidáno do plánu','Added to the plan'),gym_remove:L('Odebráno z plánu','Removed from the plan'),activity_delete:L('Smazáno','Deleted'),activity_log:L('Zapsáno','Logged'),feeling:L('Změněno','Changed'),week_sport_remove:L('Odebráno z týdenního plánu','Removed from the week plan'),sport_on:L('Zapnuto','Turned on'),weight:L('Zapsáno','Logged'),journal:L('Zapsáno','Logged'),sleep_wake:L('Nastaveno','Set'),activity_type:L('Změněno','Changed'),plan_stop:L('Plán ukončen','Plan ended'),race_move:L('Posunuto','Moved'),equipment_add:L('Přidáno','Added'),notify_off:L('Vypnuto','Turned off'),environment:L('Změněno','Changed'),cycle_start:L('Zapsáno','Logged'),threshold:L('Změněno','Changed'),wahoo_send:L('Odesláno','Sent'),app_setting:L('Změněno','Changed'),effort:L('Zapsáno','Logged'),food_delete:L('Smazáno','Deleted'),food_move:L('Přesunuto','Moved'),food_portion:L('Upraveno','Changed'),fluid_add:L('Zapsáno','Logged'),fluid_delete:L('Smazáno','Deleted'),activity_merge:L('Sloučeno','Merged'),activity_time:L('Upraveno','Changed')}[draft.action?.type];
       return Response.json({status:'ok',message:body.decision==='reject'?L('Návrh odmítnut.', 'Proposal rejected.'):done||L('Návrh potvrzen.', 'Proposal confirmed.'),action:draft.action,result,undo:result?.undo||null},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:409})}
   }
@@ -3396,6 +3454,18 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
 
+  // The recipes of the day's open meals: the user's diet, "I don't eat" and marks.
+  async function suggestRecipes(env,built,profile,date,hard=false,training=null){
+    const index=env.FOOD_CATALOG_R2?await recipeIndex(env.FOOD_CATALOG_R2):null;
+    if(!index)return;
+    const often=profile?.cookOften||'twice',start=cookPeriod(date,often).start;
+    const [marks,stored]=await Promise.all([recipeMarks(env.DB,env.USER_ID),mealPlan(env.DB,env.USER_ID,start)]);
+    const style=profile?.dietStyle;
+    const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard,training});
+    // The period's first picks stay for its other days (meal-plan.js).
+    if(Object.keys(fresh).length)await saveMealPlan(env.DB,env.USER_ID,start,fresh).catch(error=>console.error('Meal plan save failed',error.message));
+  }
+
   // The native app's Food screen (app-food.js): the day's food log against the
   // same target as Today (energy budget), with water.
   if(url.pathname==='/app/api/food-today'&&request.method==='GET'){
@@ -3414,6 +3484,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       ]);
       applyEnergyBudget(daily,profile,health);
       const built=buildFood({date,hour:date===localToday()?localHour():null,daily,food,fluids,slots:profile?.meals,forecast:place.forecast});
+      // The food version (Close testers, RECIPES_ENABLED): a recipe for each main meal still ahead (meal-plan.js).
+      // The day's workouts between the meals, a session without a time at its usual time (food-workouts.js).
+      if(recipesOn(env))built.workouts=await foodWorkouts(date,daily?.training,()=>workoutHistory(env.DB,env.USER_ID,date)).catch(()=>[]);
+      // The longest one names the reason of a bigger portion.
+      const longest=(built.workouts||[]).filter(w=>w.status!=='missed').sort((a,b)=>(b.minutes||0)-(a.minutes||0))[0]||null;
+      if(recipesOn(env)&&date>=localToday())await suggestRecipes(env,built,profile,date,Boolean(daily?.nutrition?.calorieBreakdown?.hardDay),longest).catch(error=>console.error('Meal plan failed',error.message));
+      // How many people the user cooks for (Settings → Meals; the recipe's servings).
+      if(recipesOn(env))built.household=profile?.household||1;
       // Up to three nutrients a Pro account pinned under the macros (micronutrients.js).
       const [pro,favorites]=await Promise.all([isPro(env),nutrientFavorites(env.DB,env.USER_ID??env.DB.userId)]);
       if(pro&&favorites.length){const items=buildNutrients({days:[{date,food}],profile,kcalTarget:numOrNull(daily?.nutrition?.calorieTarget),pro}).items;built.nutrients=favorites.map(k=>items.find(i=>i.key===k)).filter(Boolean);}
@@ -4079,13 +4157,18 @@ async function pickDetails(env,ctx,ranked,date,gymPlan,{ai=true,aiBudgetMs=null}
 // confirmed change of the day's gym plan; its chat finds it again.
 // "Vrať to" of the chat: each change of the last answer back, one by one; what
 // went back is said even when another part could not (activity-chat-edits.js).
-async function undoTokens(env,last){
+// A food back from a coach card goes to Google Health again (routes-food.js).
+async function foodUndoGoogle(env,ctx,r){if(r?.foodId!=null&&ctx)await queueFoodGoogleSafely(env,ctx,r.foodId);}
+async function undoTokens(env,last,ctx=null){
   const done=[],failed=[];
-  for(const token of last.tokens||[last.token])await undoActivityChange(env,token).then(r=>done.push(r?.proposal||last.proposal),error=>failed.push(error.message));
+  const keys=[];
+  for(const token of last.tokens||[last.token])await undoActivityChange(env,token).then(async r=>{done.push(r?.proposal||last.proposal);if(r?.activityKey)keys.push(r.activityKey);await foodUndoGoogle(env,ctx,r);},error=>failed.push(error.message));
   if(!done.length)return {proposal:last.proposal,done:false,reason:failed[0]};
   await bumpCacheVersion(env.DB).catch(()=>null);
-  return {proposal:done.join(', '),done:true,...(failed.length?{reason:L('Část změny vrátit nešlo: ','Part of the change could not be undone: ')+failed[0]}:{})};
+  return {proposal:done.join(', '),done:true,...(keys.length?{activityKeys:keys}:{}),...(failed.length?{reason:L('Část změny vrátit nešlo: ','Part of the change could not be undone: ')+failed[0]}:{})};
 }
+// The card's chat for the undo of a done activity (kcal, hide, merge, time).
+const activityUndoMeta=(draft,draftId)=>({chatId:Number(draft.chatId)||null,messageId:Number(draft.messageId)||null,draftId:Number(draftId)||null,proposal:actionSummary(draft.action)});
 // The same for a planned ride, run or swim of the app (activity-chat-edits.js planned).
 async function plannedUndo(env,draft,change,draftId){
   if(!chatV1On(env)||!change.start&&!change.from)return {};

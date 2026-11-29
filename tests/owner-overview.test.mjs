@@ -132,3 +132,28 @@ test("with Cloudflare Access set up, the data also needs Access's signed token f
   assert.equal(await accessAllowed(new Request("https://aurin.health/", { headers: { "Cf-Access-Jwt-Assertion": forged.join(".") } }), env, certs), false, "a changed token");
   assert.equal(await accessAllowed(await request(null), { OWNER_EMAIL: "owner@example.com" }, certs), true, "before Access is set up the session decides");
 });
+
+test("with Cloudflare Access set up, Access's token for the owner alone opens the data from any browser", async () => {
+  const { default: worker } = await import("../src/entrypoint.js");
+  const { env } = await setup();
+  env.CONNECTION_KEY = "k".repeat(40);
+  env.SESSION_SECRET = "s".repeat(40);
+  const keys = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", keys.publicKey)), kid: "any-browser" };
+  const b64 = v => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const token = async claims => { const data = b64({ alg: "RS256", kid: "any-browser" }) + "." + b64(claims); return data + "." + Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.privateKey, new TextEncoder().encode(data))).toString("base64url"); };
+  Object.assign(env, { ACCESS_TEAM_DOMAIN: "browser-team.cloudflareaccess.com", ACCESS_AUD: "aud-browser" });
+  const good = { iss: "https://browser-team.cloudflareaccess.com", aud: ["aud-browser"], email: "owner@example.com", exp: Math.floor(Date.now() / 1000) + 60 };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ keys: [jwk] });
+  try {
+    const get = async claims => worker.fetch(new Request("https://aurin.health/app/owner/data", { headers: { Accept: "application/json", "Cf-Access-Jwt-Assertion": await token(claims) } }), env, { waitUntil() {} });
+    const mine = await get(good);
+    assert.equal(mine.status, 200);
+    assert.ok(Array.isArray((await mine.json()).accounts));
+    assert.notEqual((await get({ ...good, email: "paid@example.com" })).status, 200, "another e-mail");
+    assert.notEqual((await get({ ...good, aud: ["other"] })).status, 200, "another application");
+    const none = await worker.fetch(new Request("https://aurin.health/app/owner/data", { headers: { Accept: "application/json" } }), env, { waitUntil() {} });
+    assert.equal(none.status, 401, "no token, no session");
+  } finally { globalThis.fetch = realFetch; }
+});

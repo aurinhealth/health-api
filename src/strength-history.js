@@ -1,6 +1,7 @@
 import { intensityRpe } from './gym-intensity.js';
 import { normalizeExerciseName } from "./strength-normalization.js";
 import { strengthSetOptions, strengthOptionNote } from './gym-set-options.js';
+import { progressionDecision } from './strength-intelligence.js';
 
 const PLAN_TITLE = "Dnešní trénink";
 const VISIBLE_HEADER_ROW = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video"];
@@ -275,17 +276,21 @@ export async function strengthSessions(db, { days = 180, today = new Date().toIS
   const span = Math.min(Math.max(Number(days) || 180, 7), 730);
   const since = new Date(Date.parse(today + "T12:00:00Z") - span * 86400000).toISOString().slice(0, 10);
   const result = await db.prepare(`
-    SELECT workout_date, plan_row, exercise, actual_kg, actual_reps, planned_reps, rpe
+    SELECT workout_date, plan_row, exercise, set_no, planned_kg, actual_kg, actual_reps, planned_reps, rpe, note
     FROM strength_sets
     WHERE user_id = ? AND completed = 1 AND type = 'WORK' AND workout_date >= ?
     ORDER BY workout_date DESC, plan_row ASC
     LIMIT 4000
   `).bind(db.userId, since).all();
-  return groupStrengthSessions(result.results || []);
+  return groupStrengthSessions(result.results || [], today);
 }
 
-export function groupStrengthSessions(rows) {
-  const byExercise = new Map();
+// next: the weight the server's progression (progressionDecision) gives the
+// next session, so the app's "Příště" and an exercise added on the way say
+// the same as the plan (the phone's own rule used to add 2,5 kg as soon as
+// every set reached the bottom of the range, whatever the effort).
+export function groupStrengthSessions(rows, today = null) {
+  const byExercise = new Map(), rowsOf = new Map();
   for (const row of rows || []) {
     const name = normalizeExerciseName(text(row.exercise));
     const date = text(row.workout_date).slice(0, 10);
@@ -293,11 +298,19 @@ export function groupStrengthSessions(rows) {
     if (!byExercise.has(name)) byExercise.set(name, new Map());
     const days = byExercise.get(name);
     if (!days.has(date)) days.set(date, []);
+    (rowsOf.get(name) || rowsOf.set(name, []).get(name)).push(row);
     const target = Number(String(row.planned_reps ?? "").match(/^\s*(\d+)/)?.[1]) || null;
-    days.get(date).push({ kg: numberOrNull(row.actual_kg), reps: numberOrNull(row.actual_reps), target, rpe: numberOrNull(row.rpe) });
+    // top: the upper end of the planned reps ("8-10" → 10), what the app's
+    // own rule needs to reach before it steps up (GymCoach.progressed).
+    const top = Number(String(row.planned_reps ?? "").match(/(\d+)\s*$/)?.[1]) || null;
+    days.get(date).push({ kg: numberOrNull(row.actual_kg), reps: numberOrNull(row.actual_reps), target, rpe: numberOrNull(row.rpe), top });
   }
-  return [...byExercise.entries()].map(([name, days]) => ({
-    name,
-    sessions: [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([date, sets]) => ({ date, sets }))
-  })).sort((a, b) => b.sessions[0].date.localeCompare(a.sessions[0].date));
+  return [...byExercise.entries()].map(([name, days]) => {
+    const sessions = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([date, sets]) => ({ date, sets }));
+    const last = rowsOf.get(name).filter(r => text(r.workout_date).slice(0, 10) === sessions[0].date);
+    const reps = text(last.find(r => text(r.planned_reps))?.planned_reps);
+    let decision = null;
+    try { decision = reps ? progressionDecision(rowsOf.get(name), name, reps, 1, today) : null; } catch { decision = null; }
+    return decision?.kg != null ? { name, sessions, next: { kg: decision.kg, decision: decision.decision, reps } } : { name, sessions };
+  }).sort((a, b) => b.sessions[0].date.localeCompare(a.sessions[0].date));
 }

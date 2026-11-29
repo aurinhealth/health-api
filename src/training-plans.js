@@ -1354,9 +1354,11 @@ export function trendProposal(plan, monday, { hrvDown = false, hrv = null, keysD
     }
     return null;
   }
-  const ratings = rpe.map(Number).filter(v => v >= 1 && v <= 10), mean = ratings.reduce((a, b) => a + b, 0) / (ratings.length || 1);
+  // The key sessions' ratings, at least two, by their median: one easy
+  // rating does not outweigh two hard ones (cycling coach 2026-11-28).
+  const ratings = rpe.map(Number).filter(v => v >= 1 && v <= 10).sort((a, b) => a - b), mid = ratings.length / 2, median = ratings.length ? (ratings.length % 2 ? ratings[Math.floor(mid)] : (ratings[mid - 1] + ratings[mid]) / 2) : null;
   const next = planWeek(plan, shift(monday, 7)), by = (plan.stepUp?.by || 0) + 1;
-  if (!keysDone || ratings.length < 3 || mean > 6.5 || by > 2 || easy(next) || (plan.stepUp && daysBetween(plan.stepUp.from, monday) < 21)) return null;
+  if (!keysDone || ratings.length < 2 || median > 6.5 || by > 2 || easy(next) || (plan.stepUp && daysBetween(plan.stepUp.from, monday) < 21)) return null;
   return { type: "harder", applied: true, weekStart: monday, from: shift(monday, 7), by };
 }
 // The Monday's check on the plan (trendProposal): the plan with the change
@@ -1365,6 +1367,10 @@ export function trendProposal(plan, monday, { hrvDown = false, hrv = null, keysD
 // kept for the race goal card (race-estimate.js goalCheck): the week's estimate
 // and the threshold pace before and now.
 export function planTrend(plan, monday, data = {}) {
+  // A step up whose key sessions now feel very hard (median RPE over 8.5 from
+  // at least two) is taken back: the plan goes on at its own level.
+  const hard = (data.rpe || []).map(Number).filter(v => v >= 1 && v <= 10).sort((a, b) => a - b);
+  if (plan?.stepUp && hard.length >= 2 && hard[Math.floor((hard.length - 1) / 2)] > 8.5 && hard[Math.ceil((hard.length - 1) / 2)] > 8.5) plan = { ...plan, stepUp: null };
   const record = data.estimate > 0 ? { estimates: { ...(plan.estimates || {}), [monday]: Math.round(data.estimate) } } : {};
   if (Number(data.thresholdPace) > 0) record.threshold = { before: plan.threshold?.now ?? null, now: Math.round(Number(data.thresholdPace)), at: monday };
   const checked = { ...plan, trendChecked: monday, ...record }, proposal = trendProposal(checked, monday, data);

@@ -1,0 +1,47 @@
+// The day's workouts on the Food screen (food version; Petr 2026-11-29): each
+// session at its time between the meals. A planned session without a time
+// (Intervals.icu's "any time") goes where that sport usually starts on that
+// weekday over the last 8 weeks, else at 17:00, marked as a guess the app
+// lets the user move.
+import { daySessions } from "./app-training.js";
+import { clockOf } from "./app-today.js";
+import { groupOfType } from "./activity-type.js";
+
+export const HISTORY_DAYS = 56, FALLBACK_TIME = "17:00";
+const weekday = date => new Date(date + "T12:00:00Z").getUTCDay();
+const sportOf = type => groupOfType(type) || "other";
+const minutes = clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+const clock = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+// The median start of that sport on that weekday, to 15 minutes; null without one.
+export function usualTime(history, sport, date) {
+  const day = weekday(date);
+  const starts = history
+    .filter(h => h.sport === sport && h.time && weekday(h.date) === day)
+    .map(h => minutes(h.time)).sort((a, b) => a - b);
+  if (!starts.length) return null;
+  const mid = starts[Math.floor((starts.length - 1) / 2)];
+  return clock(Math.round(mid / 15) * 15 % (24 * 60));
+}
+
+// history(): [{ date, time, sport }] of done activities before the day, read
+// only when a session has no time.
+export async function foodWorkouts(date, training, history = async () => []) {
+  const sessions = daySessions(date, date, training || {}, null).sessions.filter(s => s.status !== "missed");
+  const past = sessions.some(s => !s.time) ? await history().catch(() => []) : [];
+  return sessions
+    .map(s => {
+      const time = s.time || usualTime(past, s.sport, date);
+      return { id: s.id, title: s.title, sport: s.sport, status: s.status, minutes: s.minutes || null, time: time || FALLBACK_TIME, guessed: !s.time };
+    })
+    .sort((a, b) => a.time.localeCompare(b.time));
+}
+
+// The done activities of the 8 weeks before the day, start and type only.
+export async function workoutHistory(db, userId, date) {
+  const from = new Date(Date.parse(date + "T00:00:00Z") - HISTORY_DAYS * 86400000).toISOString().slice(0, 10);
+  const rows = await db.prepare(`SELECT start_time, json_extract(payload_json, '$.type') AS type FROM health_datapoints
+    WHERE user_id = ? AND source_family IN ('intervals','local','wahoo') AND data_type = 'activity'
+      AND start_time >= ? AND start_time < ? AND (record_role IS NULL OR record_role != 'duplicate')`).bind(userId, from, date).all();
+  return (rows.results || []).map(r => ({ date: String(r.start_time || "").slice(0, 10), time: clockOf(r.start_time), sport: sportOf(r.type) }));
+}
