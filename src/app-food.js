@@ -9,6 +9,7 @@ import { L } from "./lang.js";
 import { daySessions } from "./app-training.js";
 import { heatAdvice, indoorText } from "./heat-advice.js";
 import { isHardSession } from "./session-intensity.js";
+import { mealSplit } from "./fuel-day.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
@@ -172,9 +173,17 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
   const shares = open.reduce((s, m) => s + m.share, 0);
   const leftOf = (key, eatenValue) => num(macros[key]) != null ? Math.max(0, num(macros[key]) - (eatenValue || 0)) : null;
   const proteinLeft = leftOf("protein_g", eaten.protein), carbsLeft = leftOf("carbs_g", eaten.carbs), fatLeft = leftOf("fat_g", eaten.fat);
-  const slice = (value, m, step) => value != null ? Math.round(value * m.share / shares / step) * step : null;
+  // The day before a hard or long session (food version): tomorrow's extra
+  // carbohydrate goes to the evening, 50 % dinner, 30 % a late snack, 20 %
+  // lunch (fuel-day.js mealSplit); the rest of the day keeps its shares.
+  const split = num(breakdown.eveningCarbsG) > 0 && target != null ? mealSplit(active.map(m => m.type)) : {};
+  const extra = Object.keys(split).length ? num(breakdown.eveningCarbsG) : 0;
+  const extraLeft = extra * open.reduce((sum, m) => sum + (split[m.type] || 0), 0);
+  // add: the meal's part of the extra, in the value's unit.
+  const slice = (value, m, step, add = 0) => value != null ? Math.round((value * m.share / shares + add) / step) * step : null;
   // The meal's part of the whole day's target: what to aim for at that meal.
-  const part = (value, m, step) => value != null && allShares > 0 ? Math.round(value * m.share / allShares / step) * step : null;
+  const part = (value, m, step, add = 0) => value != null && allShares > 0 ? Math.round((value * m.share / allShares + add) / step) * step : null;
+  const less = (value, by) => value != null ? Math.max(0, value - by) : null;
 
   const meals = active.map(m => {
     const items = entries.filter(e => e.meal === m.type).sort((a, b) => String(a.time || "").localeCompare(String(b.time || "")));
@@ -186,19 +195,19 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
       kcal: items.length ? round(items.reduce((s, e) => s + (e.kcal || 0), 0)) : null,
       entries: items,
       target: target != null ? {
-        kcal: part(target, m, 10),
+        kcal: part(target - extra * 4, m, 10, extra * 4 * (split[m.type] || 0)),
         protein: part(num(macros.protein_g), m, 5),
-        carbs: part(num(macros.carbs_g), m, 5),
+        carbs: part(less(num(macros.carbs_g), extra), m, 5, extra * (split[m.type] || 0)),
         fat: part(num(macros.fat_g), m, 1)
       } : null,
       // What is left spread over the open meals, never more than the meal's own
       // share of the day (617 #7: in the evening dinner got all 2,410 kcal
       // left, unlike its row): the sentence, the chip and the coach say the row's kcal.
       suggestion: isOpen && left != null && shares > 0 ? {
-        kcal: capped(slice(left, m, 10), part(target, m, 10)),
+        kcal: capped(slice(less(left, extraLeft * 4), m, 10, extra * 4 * (split[m.type] || 0)), part(target - extra * 4, m, 10, extra * 4 * (split[m.type] || 0))),
         // The macros still catch up (protein left goes into the next meal).
         protein: slice(proteinLeft, m, 5),
-        carbs: slice(carbsLeft, m, 5),
+        carbs: slice(less(carbsLeft, extraLeft), m, 5, extra * (split[m.type] || 0)),
         fat: slice(fatLeft, m, 5)
       } : null
     };

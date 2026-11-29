@@ -3514,7 +3514,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const built=buildFood({date,hour:date===localToday()?localHour():null,daily,food,fluids,slots:profile?.meals,forecast:place.forecast});
       // The food version (Close testers, RECIPES_ENABLED): a recipe for each main meal still ahead (meal-plan.js).
       // The day's workouts between the meals, a session without a time at its usual time (food-workouts.js).
-      if(recipesOn(env))built.workouts=await foodWorkouts(date,daily?.training,()=>workoutHistory(env.DB,env.USER_ID,date)).catch(()=>[]);
+      if(recipesOn(env)){
+        // The experience by sport caps the carbs per hour of a ride or run cell, as on the workout card.
+        const setup=await env.DB.prepare('SELECT training_json FROM user_setup WHERE user_id=?').bind(env.USER_ID).first().catch(()=>null);
+        let levels={};try{levels=JSON.parse(setup?.training_json||'{}').experienceBySport||{};}catch{}
+        built.workouts=await foodWorkouts(date,daily?.training,()=>workoutHistory(env.DB,env.USER_ID,date),levels).catch(()=>[]);
+      }
       // The longest one names the reason of a bigger portion.
       const longest=(built.workouts||[]).filter(w=>w.status!=='missed').sort((a,b)=>(b.minutes||0)-(a.minutes||0))[0]||null;
       if(recipesOn(env)&&date>=localToday())await suggestRecipes(env,built,profile,date,Boolean(daily?.nutrition?.calorieBreakdown?.hardDay),longest).catch(error=>console.error('Meal plan failed',error.message));
