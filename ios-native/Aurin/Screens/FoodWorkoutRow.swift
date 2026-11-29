@@ -52,7 +52,9 @@ struct FoodWorkoutRow: View {
         HStack(spacing: 12) {
             SportDisc(sport: workout.sport ?? "other", state: SportDisc.State(status: workout.status), size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: workout.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(2)
+                // The whole name (Petr 2026-11-29: "Strength — Push: chest,…" was cut).
+                Text(verbatim: workout.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted)
                 if let fuel = workout.fuel, fuel.eatKcal != nil || fuel.drinkMlPerHour != nil {
                     HStack(spacing: 16) {
@@ -77,7 +79,11 @@ struct FoodWorkoutRow: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 12)
+        // Its own cell, tinted with the sport's colour (jidlo-meals-detail-v10).
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SportDisc.color(workout.sport ?? "other").opacity(0.12), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
         .sheet(isPresented: $moving) {
             MoveWorkoutSheet(time: time) { picked in
                 stored = WorkoutTimes.write(stored, date: date, id: workout.id, time: picked)

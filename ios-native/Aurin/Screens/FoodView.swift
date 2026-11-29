@@ -152,7 +152,6 @@ struct FoodContent: View {
     @ViewBuilder private func workoutRows(_ list: [FoodWorkout]) -> some View {
         ForEach(list) { workout in
             FoodWorkoutRow(workout: workout, date: food.date)
-            Rectangle().fill(Palette.hairline).frame(height: 1)
         }
     }
 
@@ -268,27 +267,23 @@ struct FoodContent: View {
             }
             .padding(.top, wide ? 22 : 24)
             .padding(.horizontal, 4)
-            VStack(spacing: 0) {
+            // Every meal and every workout is its own cell (jidlo-meals-detail-v10).
+            VStack(spacing: 10) {
                 ForEach(Array(food.meals.enumerated()), id: \.element.id) { index, meal in
                     workoutRows(workouts(before: index))
                     MealRow(meal: meal, showTargets: food.target != nil, date: food.date, next: meal.id == food.meals.first { $0.entries.isEmpty && $0.recipe != nil }?.id, add: { add(meal.type) })
                     pendingRows(pending.filter { $0.meal == meal.type })
-                    if index < food.meals.count - 1 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 }
-                if !food.meals.isEmpty, !workouts(before: food.meals.count).isEmpty {
-                    Rectangle().fill(Palette.hairline).frame(height: 1)
-                    ForEach(workouts(before: food.meals.count)) { FoodWorkoutRow(workout: $0, date: food.date) }
-                }
+                if !food.meals.isEmpty { workoutRows(workouts(before: food.meals.count)) }
                 // A meal the day has no row for.
                 pendingRows(pending.filter { item in !food.meals.contains { $0.type == item.meal } })
                 if food.meals.isEmpty {
                     Text("Zatím nic. Přidej první jídlo dne.").font(Typo.small).foregroundStyle(Palette.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 14)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                        .cardSurface(cornerRadius: 22)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .cardSurface(cornerRadius: 22)
+            .padding(.top, 10)
             .sheet(item: $adding) { item in AddFoodSheet(meal: item.meal, pending: item) }
 
             // Every meal has its own +, so "Add food" under them only on a day
@@ -673,7 +668,8 @@ extension FoodContent {
     private func pendingRows(_ items: [PendingFood]) -> some View {
         ForEach(items) { item in
             PendingFoodRow(item: item, add: { adding = item }, discard: { model.removePendingFood(item.id) })
-                .padding(.bottom, 12)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .cardSurface(cornerRadius: 22)
         }
     }
 }
@@ -768,17 +764,21 @@ struct MealRow: View {
     /// 270 + 660 against 1 270 left); a meal with food keeps its target.
     private var goal: FoodSnapshot.Suggestion? { empty ? meal.suggestion ?? meal.target : meal.target ?? meal.suggestion }
 
+    // Each meal is its own cell (mockup jidlo-meals-detail-v10, Petr 2026-11-29):
+    // the name and time with +, then kcal, carbs, protein and fat as eaten / goal
+    // with a bar, then what was eaten or the recipe.
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
-                NavigationLink { MealDetailView(type: meal.type) } label: { summary }
+                NavigationLink { MealDetailView(type: meal.type) } label: { header }
                     .buttonStyle(.plain)
                     .accessibilityValue(showTargets ? macrosSpoken : "")
                 addButton
             }
             if showTargets {
                 NavigationLink { MealDetailView(type: meal.type) } label: {
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 12) {
+                        column("kcal", meal.kcal ?? 0, goal?.kcal, Palette.ink, unit: "", dot: false)
                         column("Sacharidy", sum(\.carbs), goal?.carbs, Palette.carbs)
                         column("Bílkoviny", sum(\.protein), goal?.protein, Palette.protein)
                         column("Tuky", sum(\.fat), goal?.fat, Palette.fat)
@@ -786,12 +786,25 @@ struct MealRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                // One link per meal for VoiceOver: the macros are read with the summary.
+                // One link per meal for VoiceOver: the macros are read with the header.
                 .accessibilityHidden(true)
             }
-            if empty, meal.recipe != nil { MealRecipe(meal: meal, date: date, next: next) }
+            if !empty {
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+                NavigationLink { MealDetailView(type: meal.type) } label: {
+                    Text(verbatim: meal.entries.map(\.name).joined(separator: ", "))
+                        .font(Typo.body).foregroundStyle(Palette.ink).lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+            } else if meal.recipe != nil {
+                MealRecipe(meal: meal, date: date, next: next)
+            }
         }
-        .padding(.vertical, 14)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(cornerRadius: 22)
     }
 
     private var mealName: some View {
@@ -802,43 +815,26 @@ struct MealRow: View {
         Text(ClockText.format(meal.time)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize()
     }
 
-    private var summary: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                // The time drops under the name rather than cutting it.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) { mealName; mealTime }
-                    VStack(alignment: .leading, spacing: 1) { mealName; mealTime }
-                }
-                Text(empty ? L10n.tr("Zatím nic") : meal.entries.map(\.name).joined(separator: ", "))
-                    .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
-            }
-            Spacer(minLength: 6)
-            if empty {
-                // "0 / 670 kcal": the meal's goal, read as nothing of it eaten yet (617 p8).
-                if showTargets, let goal { Text(verbatim: "0 / " + Fmt.int(goal.kcal) + " kcal").font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize() }
-            } else {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(verbatim: Fmt.int(meal.kcal ?? 0)).font(Typo.number(26)).foregroundStyle(Palette.ink)
-                    if showTargets, let goal { Text(verbatim: L10n.f("z %@ kcal", Fmt.int(goal.kcal))).font(Typo.caption).foregroundStyle(Palette.muted) }
-                    else { Text(verbatim: "kcal").font(Typo.caption).foregroundStyle(Palette.muted) }
-                }
-                .lineLimit(1)
-            }
+    private var header: some View {
+        // The time drops under the name rather than cutting it.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) { mealName; mealTime }
+            VStack(alignment: .leading, spacing: 1) { mealName; mealTime }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
-    private func column(_ title: String, _ eaten: Double, _ target: Double?, _ color: Color) -> some View {
+    private func column(_ title: String, _ eaten: Double, _ target: Double?, _ color: Color, unit: String = " g", dot: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Circle().fill(color).frame(width: 6, height: 6)
+                if dot { Circle().fill(color).frame(width: 6, height: 6) }
                 Text(L10n.tr(title)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
             }
+            (Text(verbatim: Fmt.int(eaten)).font(Typo.number(22)).foregroundColor(Palette.ink)
+             + Text(verbatim: target.map { " / " + Fmt.int($0) + unit } ?? unit).font(Typo.caption).foregroundColor(Palette.muted))
+                .lineLimit(1).minimumScaleFactor(0.7)
             OverBar(eaten: eaten, target: target, color: color, height: 3)
-            (Text(verbatim: Fmt.int(eaten)).fontWeight(.semibold).foregroundColor(Palette.ink)
-             + Text(verbatim: target.map { " / " + Fmt.int($0) + " g" } ?? " g").foregroundColor(Palette.muted))
-                .font(Typo.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

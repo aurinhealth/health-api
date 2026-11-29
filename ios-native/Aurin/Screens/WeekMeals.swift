@@ -16,17 +16,15 @@ struct WeekMealsView: View {
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     NutrientsTopBar(title: "Týden", back: { dismiss() })
-                    if !days.isEmpty {
-                        NavigationLink { ShoppingListView(items: shopping) } label: {
-                            HStack(spacing: 6) {
-                                Text("Nákupní seznam")
-                                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold)
-                            }
-                            .linkPill()
+                    // The shopping list, and the settings the plan follows (Petr 2026-11-29: hard to find in Settings).
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            if !days.isEmpty { pill("Nákupní seznam") { ShoppingListView(items: shopping) } }
+                            pill("Nejím") { AvoidSettingsView() }
+                            pill("Jídla dne") { MealSlotsSettingsView() }
                         }
-                        .buttonStyle(.plain)
-                        .padding(.top, 12)
                     }
+                    .padding(.top, 12)
                     FoodPlanNote(plan: days.first?.plan) { days = []; await load() }.padding(.top, 12)
                     if days.isEmpty {
                         Group {
@@ -46,6 +44,17 @@ struct WeekMealsView: View {
         .floatingBack(title: "Týden", pinTitle: true, coach: CoachEntry(view: "food")) { dismiss() }
         .navBarVisibility(.hidden)
         .task { await load() }
+    }
+
+    private func pill<Destination: View>(_ title: LocalizedStringKey, @ViewBuilder _ destination: @escaping () -> Destination) -> some View {
+        NavigationLink { destination() } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold)
+            }
+            .linkPill()
+        }
+        .buttonStyle(.plain)
     }
 
     /// What the coming cooking needs: each dish not cooked yet, for everyone
@@ -103,20 +112,16 @@ struct WeekMealsView: View {
             ForEach(Array(meals.enumerated()), id: \.element.id) { index, meal in
                 if let recipe = meal.recipe {
                     NavigationLink { RecipeDetailView(row: recipe, meal: meal.type) } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: meal.label + ", " + ClockText.format(meal.time)).font(Typo.caption).foregroundStyle(Palette.muted)
-                                Text(verbatim: recipe.title).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
-                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 8)
+                        // The same type as the recipe in a Food cell (MealRecipe): name, then kcal.
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: meal.label + ", " + ClockText.format(meal.time)).font(Typo.caption).foregroundStyle(Palette.muted)
+                            Text(verbatim: recipe.title).font(Typo.body).foregroundStyle(Palette.ink)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             if let kcal = recipe.portion?.kcal ?? recipe.kcal {
-                                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                    Text(Fmt.int(kcal)).font(Typo.number(20)).foregroundStyle(Palette.ink)
-                                    Text("kcal").font(Typo.caption).foregroundStyle(Palette.muted)
-                                }
+                                Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 14)
                         .contentShape(Rectangle())
                     }
