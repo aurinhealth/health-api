@@ -95,6 +95,11 @@ struct DietSettingsView: View {
                         SettingsRow(title: "Nejím", value: avoidCount > 0 ? String(avoidCount) : nil)
                     }
                     .buttonStyle(.plain)
+                    SettingsDivider()
+                    NavigationLink { HiddenRecipesView() } label: {
+                        SettingsRow(title: "Skryté recepty")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             if let macros = model.food?.macros {

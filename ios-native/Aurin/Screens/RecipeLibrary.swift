@@ -40,6 +40,8 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
         let fat: Double?
         /// Even the largest portion leaves the meal short of carbs: add a side.
         var short: Bool? = nil
+        /// Why it is bigger today ("Víc přílohy na dnešní jízdu (3 h).").
+        var reason: String? = nil
     }
 
     struct Batch: Decodable, Hashable {
@@ -294,6 +296,8 @@ struct RecipeDetailView: View {
     @State private var cooking = false
     @State private var servings: Int?
     @State private var cookMode = false
+    /// "Nenabízet" (NAVRH.md: Don't suggest again, with undo): nil until the marks load.
+    @State private var hidden: Bool?
 
     /// The meal it was suggested for (Food's meal row); else the meal of the time of day.
     var meal: String? = nil
@@ -422,6 +426,8 @@ struct RecipeDetailView: View {
         } else if row.portion?.short == true {
             Text("Přidej k jídlu banán nebo krajíc chleba, ať máš dost sacharidů na trénink.").font(Typo.small).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.horizontal, 4)
+        } else if let reason = row.portion?.reason {
+            Text(verbatim: reason).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 10).padding(.horizontal, 4)
         } else if let side = row.portion?.side, side > 1 {
             Text("Víc přílohy na dnešní trénink.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 10).padding(.horizontal, 4)
         }
@@ -477,6 +483,21 @@ struct RecipeDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(cornerRadius: 22)
         .padding(.top, 8)
+        if let hidden, !model.demo {
+            VStack(alignment: .leading, spacing: 6) {
+                if hidden {
+                    Text("Tenhle recept už nenabídneme. Vrátit ho jde i v Nastavení → Strava → Skryté recepty.")
+                        .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Button { Task { await toggleHidden() } } label: {
+                    Text(hidden ? "Znovu nabízet" : "Nenabízet tento recept").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity).frame(height: 48)
+                        .background(Palette.track, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 22)
+        }
     }
 
     static func allergen(_ key: String) -> String {
@@ -503,7 +524,20 @@ struct RecipeDetailView: View {
         async let marks = try? model.api.recipeMarks()
         do { recipe = try await model.api.libraryRecipe(id: row.id); error = nil }
         catch { self.error = error.localizedDescription }
-        if let marks = await marks { saved = marks.saved.contains(row.id) }
+        if let marks = await marks { saved = marks.saved.contains(row.id); hidden = marks.hidden.contains(row.id) }
+    }
+
+    /// Don't suggest again, or suggest again (the undo).
+    private func toggleHidden() async {
+        guard let now = hidden else { return }
+        hidden = !now
+        do {
+            let marks = try await model.api.markRecipe(id: row.id, mark: now ? nil : "hidden")
+            saved = marks.saved.contains(row.id)
+            changed(marks)
+            await model.refreshFood()
+        }
+        catch { hidden = now; self.error = error.localizedDescription }
     }
 
     private func toggleSaved() async {
