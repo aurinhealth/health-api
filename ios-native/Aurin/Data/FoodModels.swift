@@ -12,6 +12,8 @@ struct FoodSnapshot: Decodable, Equatable {
     let water: Water
     /// The meals of the day the athlete chose (Nastavení → Jídla dne).
     var mealSlots: [String]? = nil
+    /// The food version's workouts between the meals (src/food-workouts.js).
+    var workouts: [FoodWorkout]? = nil
     /// Up to three nutrients pinned under the macros (Pro; Živiny → Upravit).
     var nutrients: [NutrientItem]? = nil
     /// Nastavení → Výživa → Strava as it applies today (src/diet.js).

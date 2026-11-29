@@ -132,6 +132,29 @@ struct FoodContent: View {
     @State private var adding: PendingFood?
     @Environment(\.wideLayout) private var wide
     @Environment(\.recipesOn) private var recipesOn
+    /// Workout times moved on this phone (FoodWorkoutRow).
+    @AppStorage(WorkoutTimes.key) private var workoutTimes = ""
+
+    /// The day's workouts (food version) that go before the meal at index,
+    /// after the one before it; index == count: those after the last meal.
+    private func workouts(before index: Int) -> [FoodWorkout] {
+        let list = food.workouts ?? []
+        let time = { (w: FoodWorkout) in WorkoutTimes.time(workoutTimes, date: food.date, workout: w) }
+        let from = index > 0 ? food.meals[index - 1].time : nil
+        let to = index < food.meals.count ? food.meals[index].time : nil
+        return list.filter { w in
+            let t = time(w)
+            return (from.map { t >= $0 } ?? true) && (to.map { t < $0 } ?? true)
+        }
+        .sorted { time($0) < time($1) }
+    }
+
+    @ViewBuilder private func workoutRows(_ list: [FoodWorkout]) -> some View {
+        ForEach(list) { workout in
+            FoodWorkoutRow(workout: workout, date: food.date)
+            Rectangle().fill(Palette.hairline).frame(height: 1)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -234,9 +257,14 @@ struct FoodContent: View {
             .padding(.horizontal, 4)
             VStack(spacing: 0) {
                 ForEach(Array(food.meals.enumerated()), id: \.element.id) { index, meal in
+                    workoutRows(workouts(before: index))
                     MealRow(meal: meal, showTargets: food.target != nil, date: food.date, next: meal.id == food.meals.first { $0.entries.isEmpty && $0.recipe != nil }?.id, add: { add(meal.type) })
                     pendingRows(pending.filter { $0.meal == meal.type })
                     if index < food.meals.count - 1 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                }
+                if !food.meals.isEmpty, !workouts(before: food.meals.count).isEmpty {
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                    ForEach(workouts(before: food.meals.count)) { FoodWorkoutRow(workout: $0, date: food.date) }
                 }
                 // A meal the day has no row for.
                 pendingRows(pending.filter { item in !food.meals.contains { $0.type == item.meal } })
