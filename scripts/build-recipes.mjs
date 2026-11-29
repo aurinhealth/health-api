@@ -60,6 +60,12 @@ export function build(recipes, { extra = [] } = {}) {
       if (!name) { problems.push(`${r.id}: no name for ${k}`); continue; }
       const seen = ingredients.get(k) || { k, cs: name.cs, en: name.en, n: 0 };
       seen.n++;
+      // A tin's size from the display's bracket ("(okapaná, z plechovky 400 g)", "(plechovka 400 ml)"): the shopping list counts tins.
+      const tin = /plechovk\w*\s+(\d+)\s*(g|ml)\b/.exec((item.display?.cs || '').split('(').slice(1).join('('));
+      if (tin) {
+        const size = `${tin[1]} ${tin[2]}${/okapan/.test(item.display.cs) ? ' d' : ''}`;
+        (seen.tins ??= {})[size] = (seen.tins[size] || 0) + 1;
+      }
       ingredients.set(k, seen);
     }
     const line = JSON.stringify(r), length = Buffer.byteLength(line) + 1;
@@ -79,6 +85,13 @@ export function build(recipes, { extra = [] } = {}) {
     offset += length;
   }
   const list = [...ingredients.values()].sort((a, b) => b.n - a.n || a.en.localeCompare(b.en));
+  // The tin most recipes name: { size, unit, drained }.
+  for (const i of list) {
+    if (!i.tins) continue;
+    const [size, unit, d] = Object.entries(i.tins).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0].split(' ');
+    delete i.tins;
+    i.tin = { size: Number(size), unit, ...(d ? { drained: true } : {}) };
+  }
   const groups = Object.fromEntries(Object.entries(GROUPS).map(([g, re]) => [g, list.filter(i => re.test(i.en)).map(i => i.k)]));
   const details = lines.join('\n') + '\n';
   // The index's own fields count too: a new field is a new version.

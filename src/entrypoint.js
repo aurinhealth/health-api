@@ -49,6 +49,7 @@ import {buildDays,DAYS_MAX} from './app-days.js';
 import {buildFood} from './app-food.js';
 import {buildFoodWeek} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports} from './energy-profile.js';
+import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
 import {withoutProDiet} from './diet.js';
 import {athleteFocus,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
 import { splitFacts, triathlonSplit } from './triathlon-split.js';
@@ -2295,6 +2296,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/profile'){await env.DB.prepare("CREATE TABLE IF NOT EXISTS dashboard_profile (user_id INTEGER NOT NULL,id INTEGER NOT NULL,profile_json TEXT NOT NULL,PRIMARY KEY (user_id,id))").run();if(request.method==='POST'){const sent=await request.json().catch(()=>({}));let profile=normalizeProfile(sent);
     const before=await env.DB.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(env.USER_ID).first().then(r=>r?JSON.parse(r.profile_json):{}).catch(()=>({}));
     profile.otherSports=keptOtherSports(sent,before).filter(isOtherSport);
+    // "Skip this week" has its own route (food-skip-week): the app's Settings never send it.
+    if(!Object.hasOwn(sent||{},'deficitSkipWeek'))profile.deficitSkipWeek=normalizeProfile(before).deficitSkipWeek;
     // The main goal as a key (athlete-focus.js withGoalType): leaving Lose weight resets an unchanged losing calorie goal to maintain.
     profile=withGoalType(profile,before,sent?.goalType);
     // Custom macros, own protein and own nutrient targets are Aurin Pro (diet.js); checked only when one is set.
@@ -3496,6 +3499,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
 
   // The native app's Food screen (app-food.js): the day's food log against the
   // same target as Today (energy budget), with water.
+  // "Skip this week" (food version): this week plans maintenance; skip false plans the goal again.
+  if(url.pathname==='/app/api/food-skip-week'&&request.method==='POST'){
+    if(!recipesOn(env))return Response.json({error:'not_found'},{status:404});
+    const body=await request.json().catch(()=>({}));
+    const week=body?.skip===true?skipMonday(localToday()):'';
+    await env.DB.prepare("UPDATE dashboard_profile SET profile_json=json_set(profile_json,'$.deficitSkipWeek',?) WHERE user_id=? AND id=1").bind(week,env.USER_ID).run();
+    return Response.json({status:'ok',skipWeek:Boolean(week)});
+  }
   if(url.pathname==='/app/api/food-today'&&request.method==='GET'){
     try{
       // Up to two weeks ahead: meals planned or copied into the coming days.
@@ -3525,6 +3536,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(recipesOn(env)&&date>=localToday())await suggestRecipes(env,built,profile,date,Boolean(daily?.nutrition?.calorieBreakdown?.hardDay),longest).catch(error=>console.error('Meal plan failed',error.message));
       // How many people the user cooks for (Settings → Meals; the recipe's servings).
       if(recipesOn(env))built.household=profile?.household||1;
+      // Food version: why the plan holds back (W1 to W3, deficit-guard.js) and "Skip this week" for a losing goal.
+      if(recipesOn(env)){
+        const b=daily?.nutrition?.calorieBreakdown||{},stop=b.deficitStop||null;
+        built.plan={note:planNote(stop,Boolean((b.floorApplied&&Number(b.goalDeficit)>0)||daily?.nutrition?.ownBelowFloor),L),...(Number(b.goalDeficit)>0&&(!stop||stop==='skip')?{skipWeek:stop==='skip'}:{})};
+      }
       // Up to three nutrients a Pro account pinned under the macros (micronutrients.js).
       const [pro,favorites]=await Promise.all([isPro(env),nutrientFavorites(env.DB,env.USER_ID??env.DB.userId)]);
       if(pro&&favorites.length){const items=buildNutrients({days:[{date,food}],profile,kcalTarget:numOrNull(daily?.nutrition?.calorieTarget),pro}).items;built.nutrients=favorites.map(k=>items.find(i=>i.key===k)).filter(Boolean);}

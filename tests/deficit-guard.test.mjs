@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { deficitStop, planFloor, planNote, leanMassKg, mondayOf } from "../src/deficit-guard.js";
+import { applyEnergyBudget } from "../src/energy-budget.js";
+import { normalizeProfile } from "../src/energy-profile.js";
+
+const L = (cs, en) => en;
+const base = { date: "2026-12-02", age: 30, weightKg: 80, floor: 2040 };
+
+test("the floor is 30 kcal per kg of lean mass, never below the profile's own", () => {
+  assert.equal(leanMassKg(80, "male"), 68);
+  assert.equal(leanMassKg(60, "female"), 45);
+  assert.equal(leanMassKg(80, ""), null);
+  assert.equal(planFloor(1800, 80, "male"), 2040);
+  assert.equal(planFloor(1350, 55, "female"), 1350);
+  assert.equal(planFloor(1500, null, "male"), 1500);
+});
+
+test("a losing goal stops for each reason", () => {
+  assert.equal(deficitStop(base), null);
+  assert.equal(deficitStop({ ...base, age: 17 }), "young");
+  assert.equal(deficitStop({ ...base, memories: ["Jsem těhotná, 12. týden"] }), "pregnant");
+  assert.equal(deficitStop({ ...base, skipWeek: "2026-11-30" }), "skip");
+  assert.equal(deficitStop({ ...base, skipWeek: "2026-11-23" }), null);
+  assert.equal(deficitStop({ ...base, eventDate: "2026-12-16" }), "race");
+  assert.equal(deficitStop({ ...base, eventDate: "2026-12-17" }), null);
+  assert.equal(deficitStop({ ...base, eventDate: "2026-11-25" }), "race");
+  assert.equal(deficitStop({ ...base, eventDate: "2026-11-24" }), null);
+  assert.equal(deficitStop({ ...base, weeklyRateKg: -0.9, samples: 5 }), "fast");
+  assert.equal(deficitStop({ ...base, weeklyRateKg: -0.9, samples: 3 }), null);
+  assert.equal(deficitStop({ ...base, weeklyRateKg: -0.8, samples: 5 }), null);
+  // Under half of the floor (1020) on 3 logged days; a day with nothing logged does not count.
+  assert.equal(deficitStop({ ...base, loggedKcal: [900, 1000, 600, 2400] }), "low");
+  assert.equal(deficitStop({ ...base, loggedKcal: [900, 1000, 0, 2400] }), null);
+  assert.equal(mondayOf("2026-12-06"), "2026-11-30");
+});
+
+test("the plan's notes are W1, W2 and W3", () => {
+  assert.match(planNote("low", false, L), /may not cover your training/);
+  assert.match(planNote("fast", false, L), /faster than your chosen pace/);
+  assert.match(planNote(null, true, L), /won't go lower/);
+  assert.equal(planNote("skip", false, L), null);
+  assert.equal(planNote(null, false, L), null);
+});
+
+test("an own calorie goal keeps the food version's floor", () => {
+  const day = floor => ({ nutrition: { calorieTarget: 2600, calorieBreakdown: { planFloor: floor }, macros: { protein_g: 160, fat_g: 70 } }, calories: { target: 2600 } });
+  const held = applyEnergyBudget(day(2300), { kcalGoal: 1800 }, null);
+  assert.equal(held.nutrition.calorieTarget, 2300);
+  assert.equal(held.nutrition.ownBelowFloor, true);
+  const own = applyEnergyBudget(day(null), { kcalGoal: 1800 }, null);
+  assert.equal(own.nutrition.calorieTarget, 1800);
+  assert.equal(own.nutrition.ownBelowFloor, false);
+});
+
+test("Skip this week has its own route and survives a profile save", () => {
+  assert.equal(normalizeProfile({ deficitSkipWeek: "2026-11-30" }).deficitSkipWeek, "2026-11-30");
+  assert.equal(normalizeProfile({ deficitSkipWeek: "next" }).deficitSkipWeek, "");
+  const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  assert.match(src, /url\.pathname==='\/app\/api\/food-skip-week'&&request\.method==='POST'/);
+  assert.match(src, /if\(!Object\.hasOwn\(sent\|\|\{\},'deficitSkipWeek'\)\)profile\.deficitSkipWeek=normalizeProfile\(before\)\.deficitSkipWeek/);
+});

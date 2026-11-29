@@ -178,7 +178,11 @@ Zdroje byly ověřené přes abstrakty, bibliografické záznamy a primární do
   - Cíl je vyšší z očekávaného dne (Mifflin-St Jeor × aktivita − cíl + trénink) a průběžného rozpočtu z naměřené energie.
   - Tempo váhy je sklon lineární regrese všech vážení za 5 týdnů.
   - Korekce je podle energetické bilance: (skutečné − cílové tempo) × 7700 kcal/kg / 7, z toho polovina, nejvýš ±250 kcal, zaokrouhleno na 25 kcal. Uplatní se, když je tempo mimo pásmo cíle (`trendAdjustment`, `d1WeightTrend`).
+  - Úbytek nejvýš 1 % hmotnosti týdně, od 10 h sportu týdně 0,5 %, pod BMI 18,5 bez deficitu (`weeklyGoalKg`).
+  - Verze s jídlem (`deficit-guard.js`, odhad): příjem po odečtení plánovaného tréninku nikdy pod 30 kcal na kg beztukové hmoty. Beztuková hmota = referenční hmotnost pro bílkoviny × 0,85 (muži) nebo × 0,75 (ženy); nikdy pod klidový metabolismus a 1 500 / 1 200 kcal. Platí i pro vlastní cíl kalorií.
+  - Verze s jídlem plánuje udržování místo deficitu: pod 18 let, při těhotenství v paměti kouče, při „Skip this week“, 14 dní před hlavním závodem a 7 dní po něm, při úbytku nad 1 % hmotnosti týdně (aspoň 4 vážení) a když 3 z posledních 7 dní se zapsaným jídlem mají pod 50 % spodní meze.
 - **Zdroje:**
+  - Loucks AB, Thuma JR. J Clin Endocrinol Metab 2003;88:297–311 a Mountjoy M et al. Br J Sports Med 2018;52:687–697 / 2023;57:1073–1097 (REDs): pod 30 kcal/kg beztukové hmoty začíná nízká dostupnost energie.
   - Racette SB et al. Am J Physiol Endocrinol Metab 2012;302:E441–E448: příjem = výdej + změna zásob; regrese denních vážení je nejspolehlivější odhad změny zásob.
   - Hall KD et al. Lancet 2011;378:826–837: statické pravidlo 7700 kcal/kg přeceňuje dlouhodobý úbytek. Proto bereme polovinu a strop.
 - **Proti konkurenci:** Garmin a Whoop berou výdej z hodinek. Ten má chybu přes 20 % a navíc nemá jednotný směr (O'Driscoll R et al. Br J Sports Med 2020;54:332–340). Naše smyčka podle váhy tuto systematickou chybu postupně opraví, podobně jako aplikace s adaptivním výdejem.

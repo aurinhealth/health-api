@@ -174,6 +174,8 @@ export function normalizeProfile(p = {}) {
     waterGoal: inRange(p.waterGoal, 500, 6000),
     waterStart: inRange(p.waterStart, 500, 6000),
     waterFrom: /^\d{4}-\d{2}-\d{2}$/.test(String(p.waterFrom || "")) ? String(p.waterFrom) : "",
+    // Food version: "Skip this week" (deficit-guard.js), the Monday of the week planned at maintenance.
+    deficitSkipWeek: /^\d{4}-\d{2}-\d{2}$/.test(String(p.deficitSkipWeek || "")) ? String(p.deficitSkipWeek) : "",
     // Settings → Sports → Your other sports: Log workout types (football, boxing…)
     // the week plan can hold; the app's server keeps only real ones (activity-type.js isOtherSport).
     otherSports: [...new Set(Array.isArray(p.otherSports) ? p.otherSports.map(String).filter(t => /^[A-Za-z]{2,40}$/.test(t)) : [])].slice(0, MAX_OTHER_SPORTS),

@@ -15,7 +15,7 @@
 // "exclude" takes EU allergens, ingredient keys and the groups of foods people
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
-import { parseItems, shoppingList } from './shopping.js';
+import { parseItems, shoppingList, PANTRY } from './shopping.js';
 
 export const RECIPES_FORMAT = 1;
 export const DIETS = ['everything', 'pescatarian', 'vegetarian', 'vegan'];
@@ -86,6 +86,24 @@ const pick = value => value && typeof value === 'object' && !Array.isArray(value
 // What a row of the list shows.
 const row = r => ({ id: r.id, title: pick(r.title), slot: r.slot, region: r.region, diet: r.diet, cuisine: r.cuisine, minutes: r.minutes,
   difficulty: r.difficulty, allergens: r.allergens, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat });
+
+// What of the user's "I don't eat" list (profile dietAvoid) a recipe has:
+// allergen and group keys as they are (the app names them), an ingredient by its name.
+export function avoidHits(index, r, avoid = []) {
+  index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
+  const hits = [];
+  for (const t of avoid) {
+    if (ALLERGENS.includes(t)) { if (r.allergens.includes(t)) hits.push(t); }
+    else if (Object.hasOwn(index.groups || {}, t)) { if (index.groups[t].some(k => r.ingredients.includes(k))) hits.push(t); }
+    else if (r.ingredients.includes(t)) { const n = index.names.get(t); hits.push(n ? (lang() === 'en' ? n.en : n.cs) : t); }
+  }
+  return hits;
+}
+async function dietAvoid(db, userId) {
+  if (!db) return [];
+  const row = await Promise.resolve().then(() => db.prepare("SELECT json_extract(profile_json, '$.dietAvoid') AS avoid FROM dashboard_profile WHERE user_id = ? AND id = 1").bind(userId).first()).catch(() => null);
+  try { const list = JSON.parse(row?.avoid || '[]'); return Array.isArray(list) ? list.map(String) : []; } catch { return []; }
+}
 
 export async function recipeDetail(bucket, index, id) {
   const r = index.byId.get(String(id));
@@ -209,8 +227,10 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     try {
       found = filterRecipes(index, { slot, diet: p.get('diet'), exclude: p.get('exclude'), q: p.get('q'), keto: p.get('keto') === 'true', lowerCarb: p.get('lowerCarb') === 'true' });
     } catch (error) { if (error.status === 400) return json({ message: error.message }, 400); throw error; }
-    const page = found.slice(from, from + limit);
-    return json({ status: 'ok', version: index.version, total: found.length, recipes: page.map(row), next: from + limit < found.length ? String(from + limit) : null });
+    const page = found.slice(from, from + limit), avoid = await dietAvoid(env.DB, env.USER_ID);
+    // A recipe with something from "I don't eat" says so (it is never suggested, but the library shows it).
+    const shown = r => { const hits = avoidHits(index, r, avoid); return { ...row(r), ...(hits.length ? { avoid: hits } : {}) }; };
+    return json({ status: 'ok', version: index.version, total: found.length, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
   }
   let id;
   try { id = decodeURIComponent(path.slice('/app/api/recipes/'.length)); } catch { id = null; }
@@ -221,6 +241,10 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   for (const item of (recipe.components || []).flatMap(c => c.items || [])) {
     const known = index.names.get(item.k);
     if (known) item.name = lang() === 'en' ? known.en : known.cs;
+    // Oil, salt and spices grow slower than the rest when cooking for more (recipe rules: 0.7 above 4 servings).
+    const en = known?.en || index.ingredients.find(i => i.k.startsWith('u:') && (lang() === 'en' ? i.en : i.cs) === item.untracked)?.en || '';
+    if (PANTRY.test(en) && !/\bin oil\b/i.test(en)) item.pantry = true;
   }
-  return json({ status: 'ok', version: index.version, recipe });
+  const hits = avoidHits(index, index.byId.get(String(id)), await dietAvoid(env.DB, env.USER_ID));
+  return json({ status: 'ok', version: index.version, recipe: { ...recipe, ...(hits.length ? { avoid: hits } : {}) } });
 }

@@ -216,3 +216,35 @@ test('shopping list: grams summed by servings, carb side apart, by section, pant
   assert.deepEqual([3.2, 22, 151].map(roundGrams), [3, 25, 160]);
   assert.deepEqual(['Strawberries', 'Watermelon'].map(sectionOf), ['produce', 'produce']);
 });
+
+test('shopping list: tins by the recipes\' usual size, a drained tin at 60 % of its weight', async () => {
+  const { tins } = await import('../src/shopping.js');
+  assert.equal(tins(280, { size: 400, unit: 'g', drained: true }), '2 plechovky po 400 g');
+  assert.equal(tins(240, { size: 400, unit: 'g', drained: true }), '1 plechovka po 400 g');
+  assert.equal(tins(2100, { size: 400, unit: 'g' }), '6 plechovek po 400 g');
+  assert.equal(tins(120, { size: 400, unit: 'ml' }), '1 plechovka po 400 ml');
+  assert.equal(tins(120, null), null);
+  const { build } = await import('../scripts/build-recipes.mjs');
+  const item = (cs, grams) => ({ k: 'usda_sr_legacy:173801', grams, display: { cs, en: 'chickpeas' } });
+  const recipe = (id, cs) => ({ id, slot: 'lunch', region: 'cz', title: { cs: id, en: id }, diet: { eating: 'vegan' }, components: [{ items: [item(cs, 140)] }] });
+  const { index } = build([recipe('t1', 'cizrna z plechovky 140 g (okapaná, z plechovky 400 g)'), recipe('t2', 'cizrna 140 g (okapaná, plechovka 400 g)'), recipe('t3', 'cizrna 140 g (plechovka 240 g)')],
+    { extra: [{ k: 'usda_sr_legacy:173801', cs: 'cizrna', en: 'Chickpeas, canned' }] });
+  assert.deepEqual(index.ingredients[0].tin, { size: 400, unit: 'g', drained: true });
+});
+
+test('the library and a recipe say what of "I don\'t eat" they have', async () => {
+  const e = env();
+  e.USER_ID = 7;
+  e.DB = { prepare: () => ({ bind: () => ({ first: async () => ({ avoid: JSON.stringify(['fish', 'pork', 'u:coriander_leaves']) }) }) }) };
+  const list = await (await call(e, '/app/api/recipes?limit=10')).json();
+  const by = id => list.recipes.find(r => r.id === id);
+  assert.deepEqual(by('a3').avoid, ['fish', 'coriander leaves']);
+  assert.ok(by('a4').avoid.includes('pork'));
+  assert.equal(by('a2').avoid, undefined);
+  const detail = await (await call(e, '/app/api/recipes/a3')).json();
+  assert.deepEqual(detail.recipe.avoid, ['fish', 'coriander leaves']);
+  assert.equal((await (await call(e, '/app/api/recipes/a1')).json()).recipe.avoid, undefined);
+  // Without a profile nothing is said.
+  delete e.DB;
+  assert.equal((await (await call(e, '/app/api/recipes/a3')).json()).recipe.avoid, undefined);
+});
