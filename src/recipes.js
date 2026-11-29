@@ -15,6 +15,7 @@
 // "exclude" takes EU allergens, ingredient keys and the groups of foods people
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
+import { parseItems, shoppingList } from './shopping.js';
 
 export const RECIPES_FORMAT = 1;
 export const DIETS = ['everything', 'pescatarian', 'vegetarian', 'vegan'];
@@ -130,22 +131,68 @@ export async function setRecipeMark(db, userId, index, { id, mark } = {}) {
   return recipeMarks(db, userId);
 }
 
+// The dish of each meal for one cooking period (meal-plan.js cookPeriod): the
+// first pick, or the user's Swap. start = the period's first day. Kept while
+// health data is paused (a choice of dishes, like the marks); rows older than
+// four weeks go on the next write.
+const PLAN_MEALS = ['breakfast', 'lunch', 'dinner', 'snack_am', 'snack_pm', 'snack_late'];
+async function ensurePlans(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS meal_plans (
+    user_id INTEGER NOT NULL, start TEXT NOT NULL, meal TEXT NOT NULL, recipe_id TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, start, meal))`).run();
+}
+export async function mealPlan(db, userId, start) {
+  const rows = await db.prepare('SELECT meal, recipe_id FROM meal_plans WHERE user_id=? AND start=?').bind(userId, start).all()
+    .then(r => r.results || []).catch(error => { if (missingTable(error)) return []; throw error; });
+  return Object.fromEntries(rows.map(r => [r.meal, r.recipe_id]));
+}
+export async function saveMealPlan(db, userId, start, picks) {
+  const entries = Object.entries(picks || {}).filter(([meal]) => PLAN_MEALS.includes(meal));
+  if (!entries.length) return;
+  await ensurePlans(db);
+  const now = new Date().toISOString(), old = new Date(Date.parse(start + 'T12:00:00Z') - 28 * 864e5).toISOString().slice(0, 10);
+  await db.batch([
+    db.prepare('DELETE FROM meal_plans WHERE user_id=? AND start<?').bind(userId, old),
+    ...entries.map(([meal, id]) => id == null
+      ? db.prepare('DELETE FROM meal_plans WHERE user_id=? AND start=? AND meal=?').bind(userId, start, meal)
+      : db.prepare('INSERT INTO meal_plans(user_id,start,meal,recipe_id,created_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id,start,meal) DO UPDATE SET recipe_id=excluded.recipe_id,created_at=excluded.created_at')
+        .bind(userId, start, meal, String(id), now))
+  ]);
+}
+
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 export async function handleRecipesApi(request, env, url, session = {}) {
   const path = url.pathname;
   if (path !== '/app/api/recipes' && !path.startsWith('/app/api/recipes/')) return undefined;
-  const marks = path === '/app/api/recipes/marks';
-  if (!recipesOn(env) || !(request.method === 'GET' || (marks && request.method === 'PUT'))) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
+  const marks = path === '/app/api/recipes/marks', plan = path === '/app/api/recipes/plan';
+  const shopping = path === '/app/api/recipes/shopping';
+  if (!recipesOn(env) || !(request.method === 'GET' ? !plan : (marks || plan) && request.method === 'PUT')) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
   if (!session.signedIn) return json({ message: L('Přihlas se do aplikace.', 'Sign in to the app.') }, 401);
   if (marks && request.method === 'GET') return json({ status: 'ok', ...await recipeMarks(env.DB, env.USER_ID) });
   const bucket = env.FOOD_CATALOG_R2, index = bucket ? await recipeIndex(bucket).catch(() => null) : null;
   if (!index) return json({ message: L('Recepty teď nejdou načíst.', "Recipes can't be loaded right now.") }, 503);
+  // Swap: { start, meal, id } puts that dish on the meal for the period (null
+  // gives the period a new pick).
+  if (plan) {
+    if (request.headers.get('Origin') !== url.origin) return json({ message: L('Neplatný původ požadavku.', 'Invalid request origin.') }, 403);
+    const body = await request.json().catch(() => ({}));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.start)) || !PLAN_MEALS.includes(body.meal) || (body.id != null && !index.byId.has(String(body.id))))
+      return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
+    await saveMealPlan(env.DB, env.USER_ID, body.start, { [body.meal]: body.id ?? null });
+    return json({ status: 'ok' });
+  }
   if (marks) {
     if (request.headers.get('Origin') !== url.origin) return json({ message: L('Neplatný původ požadavku.', 'Invalid request origin.') }, 403);
     try {
       const body = await request.json().catch(() => ({}));
       return json({ status: 'ok', ...await setRecipeMark(env.DB, env.USER_ID, index, body) });
     } catch (error) { if (error.status) return json({ message: error.message }, error.status); throw error; }
+  }
+  // The shopping list of the chosen dishes (shopping.js).
+  if (shopping) {
+    const items = parseItems(url.searchParams.get('items'));
+    if (!items) return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
+    return json({ status: 'ok', ...await shoppingList(bucket, index, items) });
   }
   if (path === '/app/api/recipes/index') {
     // Compression on the way out may turn the tag weak (W/"..."); the app may send several.
@@ -169,5 +216,11 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   try { id = decodeURIComponent(path.slice('/app/api/recipes/'.length)); } catch { id = null; }
   const recipe = id ? await recipeDetail(bucket, index, id) : null;
   if (!recipe) return json({ message: L('Recept nebyl nalezen.', "The recipe wasn't found.") }, 404);
+  // Each item's plain name (the app writes "rýže 120 g" for today's portion).
+  index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
+  for (const item of (recipe.components || []).flatMap(c => c.items || [])) {
+    const known = index.names.get(item.k);
+    if (known) item.name = lang() === 'en' ? known.en : known.cs;
+  }
   return json({ status: 'ok', version: index.version, recipe });
 }

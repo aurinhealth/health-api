@@ -159,6 +159,14 @@ export function normalizeProfile(p = {}) {
     sleepTonight: sleepTonight(p.sleepTonight),
     // The meals of the day the app plans (app-food.js MEALS); empty is the usual five.
     meals: mealSlots(p.meals),
+    // The meals that get a recipe (food version, meal-plan.js); null is the
+    // default, breakfast, lunch and dinner (Petr 2026-11-29).
+    recipeMeals: Array.isArray(p.recipeMeals) ? mealSlots(p.recipeMeals) : null,
+    // How often the user cooks (meal-plan.js COOK_OFTEN): "" is the default,
+    // twice a week (batch cooking, Petr 2026-11-18).
+    cookOften: ['daily', 'twice', 'weekly'].includes(p.cookOften) ? p.cookOften : "",
+    // How many people the user cooks for, 1 to 8 (null = 1).
+    household: inRange(p.household, 1, 8) == null ? null : Math.round(p.household),
     // Own daily goals (Cíle): calories instead of the computed target; water as
     // Custom (waterGoal) or Build-up from waterStart since waterFrom (water-goal.js).
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),

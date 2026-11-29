@@ -25,7 +25,7 @@ export const KEPT_TABLES = new Set([
   'exercise_preferences', 'pinned_exercises', 'exercise_videos', 'personal_recipes', 'personal_foods',
   // Saved and hidden recipes: choices about food like own recipes (privacy review
   // 2026-11-25); the "I don't eat" list itself goes below.
-  'recipe_marks',
+  'recipe_marks', 'meal_plans',
   'saved_workouts', 'workout_shares',
   // Cleaned below instead: the profile keeps its settings, sync_status the
   // switches of what is read (source-reading.js) and the Apple Health connection.
