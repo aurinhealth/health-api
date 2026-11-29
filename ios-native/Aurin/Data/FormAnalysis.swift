@@ -10,6 +10,8 @@ import Foundation
 
 enum FormJoint: Hashable, CaseIterable, Sendable {
     case nose, leftShoulder, rightShoulder, leftHip, rightHip, leftKnee, rightKnee, leftAnkle, rightAnkle
+    // For the other gym moves (FormMovement.swift).
+    case leftElbow, rightElbow, leftWrist, rightWrist, leftEar, rightEar
 }
 
 /// One video frame: time in seconds and the points Vision is sure of, in image
