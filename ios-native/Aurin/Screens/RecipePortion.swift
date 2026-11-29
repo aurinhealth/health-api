@@ -4,23 +4,29 @@ import SwiftUI
 /// cooking (NAVRH.md §2, zadani-receptu.md: grams are master, the cooked
 /// weight is never shown as exact).
 enum RecipePortion {
-    /// Today's portion: the recipe's lines, with only the carb side (or the
-    /// whole one-pot dish) in today's grams.
+    /// One person's portion: the recipe's lines for one serving (a recipe
+    /// written for 4 shows a quarter), with only the carb side (or the whole
+    /// one-pot dish) in today's grams.
     static func today(_ recipe: LibraryRecipeDetail, portion: LibraryRecipe.Portion?) -> [String] {
-        (recipe.components ?? []).flatMap { component in
+        let base = max(1, recipe.servings_base ?? 1)
+        return (recipe.components ?? []).flatMap { component in
             (component.items ?? []).compactMap { item -> String? in
-                let factor = portion?.whole ?? (component.role == "carb" ? portion?.side : nil)
-                guard let factor, factor != 1 else { return item.display }
-                return line(item, factor: factor)
+                let factor = portion?.whole ?? (component.role == "carb" ? portion?.side : nil) ?? 1
+                return factor == 1 && base == 1 ? item.display : line(item, factor: factor / base)
             }
         }
     }
 
-    /// Everything for this many servings.
-    static func cook(_ recipe: LibraryRecipeDetail, servings: Int) -> [String] {
+    /// Everything for this many servings. A batch cooks the carb side each
+    /// day by that day's portion (NAVRH.md §2), so it is listed for one day
+    /// ("carbServings"), not for the whole batch.
+    static func cook(_ recipe: LibraryRecipeDetail, servings: Int, carbServings: Int? = nil) -> [String] {
         let base = max(1, recipe.servings_base ?? 1)
-        return (recipe.components ?? []).flatMap { $0.items ?? [] }.compactMap { item in
-            servings == Int(base) ? item.display : line(item, factor: Double(servings) / base)
+        return (recipe.components ?? []).flatMap { component in
+            (component.items ?? []).compactMap { item -> String? in
+                let n = component.role == "carb" ? (carbServings ?? servings) : servings
+                return n == Int(base) ? item.display : line(item, factor: Double(n) / base)
+            }
         }
     }
 

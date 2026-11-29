@@ -28,6 +28,8 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     /// Today's portion (src/meal-plan.js portion): the carb side's factor
     /// ("side") or the whole dish's ("whole"), and what it gives.
     var portion: Portion? = nil
+    /// The first day of the cooking period the dish belongs to (Swap keeps it there).
+    var plan: String? = nil
 
     struct Portion: Decodable, Hashable {
         let side: Double?
@@ -36,6 +38,8 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
         let carbs: Double?
         let protein: Double?
         let fat: Double?
+        /// Even the largest portion leaves the meal short of carbs: add a side.
+        var short: Bool? = nil
     }
 
     struct Batch: Decodable, Hashable {
@@ -395,7 +399,7 @@ struct RecipeDetailView: View {
     private var cookServings: Int { servings ?? min(8, household * (row.batch?.days ?? 1)) }
 
     @ViewBuilder private func content(_ recipe: LibraryRecipeDetail) -> some View {
-        let items = cooking ? RecipePortion.cook(recipe, servings: cookServings) : RecipePortion.today(recipe, portion: row.portion)
+        let items = cooking ? RecipePortion.cook(recipe, servings: cookServings, carbServings: row.batch == nil ? nil : household) : RecipePortion.today(recipe, portion: row.portion)
         SectionLabel(text: "Suroviny").padding(.top, 26).padding(.horizontal, 4)
         Picker("", selection: $cooking) {
             Text(row.portion == nil ? "Jedna porce" : "Tvoje porce dnes").tag(false)
@@ -408,11 +412,21 @@ struct RecipeDetailView: View {
                 .padding(.horizontal, 16)
                 .cardSurface(cornerRadius: 22)
                 .padding(.top, 8)
+            if row.batch != nil {
+                Text("Přílohu vař každý den zvlášť, podle porce toho dne.").font(Typo.small).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.horizontal, 4)
+            }
+            if household * (row.batch?.days ?? 1) > 8 {
+                Text("Na víc než 8 porcí uvař dvakrát.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 6).padding(.horizontal, 4)
+            }
+        } else if row.portion?.short == true {
+            Text("Přidej k jídlu banán nebo krajíc chleba, ať máš dost sacharidů na trénink.").font(Typo.small).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.horizontal, 4)
         } else if let side = row.portion?.side, side > 1 {
             Text("Víc přílohy na dnešní trénink.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 10).padding(.horizontal, 4)
         }
         if cooking, household > 1, let share = RecipePortion.share(mine: row.portion?.kcal ?? recipe.nutrition_per_serving?.kcal, base: recipe.nutrition_per_serving?.kcal, people: household) {
-            Text(L10n.f("Při dělení: ty cca %lld %%, každý další cca %lld %%.", share.mine, share.other))
+            Text(L10n.f("Dnes při dělení: ty cca %lld %%, každý další cca %lld %%.", share.mine, share.other))
                 .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10).padding(.horizontal, 4)
         }
@@ -447,7 +461,7 @@ struct RecipeDetailView: View {
         }
         .padding(.top, 26).padding(.horizontal, 4)
         .fullScreenCover(isPresented: $cookMode) {
-            CookModeView(recipe: recipe, ingredients: RecipePortion.cook(recipe, servings: cookServings))
+            CookModeView(recipe: recipe, ingredients: RecipePortion.cook(recipe, servings: cookServings, carbServings: row.batch == nil ? nil : household))
         }
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array((recipe.phases ?? []).enumerated()), id: \.offset) { _, phase in

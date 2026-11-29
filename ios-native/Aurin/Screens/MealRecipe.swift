@@ -73,7 +73,7 @@ struct MealRecipe: View {
                     SwapRecipeList(choices: choices, current: recipe.id) { picked in
                         stored = RecipeSwaps.write(stored, date: date, meal: meal.type, id: picked.id == meal.recipe?.id ? nil : picked.id)
                         swapping = false
-                        let start = meal.recipe?.batch?.from ?? date, type = meal.type
+                        let start = meal.recipe?.plan ?? meal.recipe?.batch?.from ?? date, type = meal.type
                         Task {
                             guard (try? await model.api.planRecipe(start: start, meal: type, id: picked.id)) != nil else { return }
                             await model.refreshFood()

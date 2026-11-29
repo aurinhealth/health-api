@@ -52,7 +52,7 @@ struct WeekMealsView: View {
     /// portion (a day past this week counts as the recipe's).
     private var shopping: [ShoppingItem] {
         let today = AppModel.localDate(Date())
-        var dishes: [String: (id: String, days: Int, people: Int, mine: [Double])] = [:], order: [String] = []
+        var dishes: [String: (id: String, days: Int, people: Int, mine: [Double], carbs: [Double])] = [:], order: [String] = []
         for day in days {
             let people = max(1, day.household ?? 1)
             for meal in day.meals {
@@ -60,15 +60,18 @@ struct WeekMealsView: View {
                 let cook = recipe.batch?.cook ?? day.date
                 guard cook >= today else { continue }
                 let key = recipe.id + ":" + (recipe.batch?.from ?? day.date)
-                if dishes[key] == nil { dishes[key] = (recipe.id, recipe.batch?.days ?? 1, people, []); order.append(key) }
-                dishes[key]?.mine.append(recipe.portion?.side ?? recipe.portion?.whole ?? 1)
+                if dishes[key] == nil { dishes[key] = (recipe.id, recipe.batch?.days ?? 1, people, [], []); order.append(key) }
+                // A one-pot dish changes as a whole, else only the carb side.
+                dishes[key]?.mine.append(recipe.portion?.whole ?? 1)
+                dishes[key]?.carbs.append(recipe.portion?.whole ?? recipe.portion?.side ?? 1)
             }
         }
         var items: [ShoppingItem] = []
         for key in order {
             guard let dish = dishes[key] else { continue }
-            let servings = Double(dish.days * dish.people)
-            let carb = Double((dish.people - 1) * dish.days) + dish.mine.reduce(0, +) + Double(max(0, dish.days - dish.mine.count))
+            let others = Double((dish.people - 1) * dish.days), rest = Double(max(0, dish.days - dish.mine.count))
+            let servings = others + dish.mine.reduce(0, +) + rest
+            let carb = others + dish.carbs.reduce(0, +) + rest
             if let i = items.firstIndex(where: { $0.id == dish.id }) { items[i].servings += servings; items[i].carb += carb }
             else { items.append(ShoppingItem(id: dish.id, servings: servings, carb: carb)) }
         }
@@ -89,7 +92,7 @@ struct WeekMealsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Vaříš").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     ForEach(cook) { recipe in
-                        Text(verbatim: recipe.title + ", " + RecipePortion.servings(min(8, max(1, day.household ?? 1) * (recipe.batch?.days ?? 1))))
+                        Text(verbatim: recipe.title + ", " + RecipePortion.servings(max(1, day.household ?? 1) * (recipe.batch?.days ?? 1)))
                             .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -132,13 +135,14 @@ struct WeekMealsView: View {
 
     private func load() async {
         let today = AppModel.localDate(Date()), api = model.api
-        let loaded = await withTaskGroup(of: FoodSnapshot?.self) { group in
-            for offset in 0..<7 { group.addTask { try? await api.food(date: ISODay.shift(today, offset)) } }
-            var all: [FoodSnapshot] = []
-            for await day in group { if let day { all.append(day) } }
-            return all.sorted { $0.date < $1.date }
+        // One day after another: the first day of a cooking period stores its
+        // dish, and the period's other days then read it (at once they would
+        // each pick their own).
+        var loaded: [FoodSnapshot] = []
+        for offset in 0..<7 {
+            if let day = try? await api.food(date: ISODay.shift(today, offset)) { loaded.append(day); days = loaded }
+            if Task.isCancelled { return }
         }
-        days = loaded
         failed = loaded.isEmpty
     }
 }

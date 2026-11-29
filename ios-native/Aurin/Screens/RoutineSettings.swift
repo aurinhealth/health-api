@@ -234,7 +234,7 @@ struct MealSlotsSettingsView: View {
     static func cookFooter(_ value: String) -> String {
         switch value {
         case "daily": return "Každý den jiné jídlo."
-        case "weekly": return "V neděli uvaříš na celý týden. Nabídnou se jen jídla, která jdou zamrazit."
+        case "weekly": return "V neděli uvaříš na celý týden. Nabídnou se jen jídla, která vydrží týden nebo jdou zamrazit."
         default: return "V neděli uvaříš na pondělí až středu, ve středu na čtvrtek až neděli."
         }
     }
