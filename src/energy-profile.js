@@ -162,6 +162,9 @@ export function normalizeProfile(p = {}) {
     // The meals that get a recipe (food version, meal-plan.js); null is the
     // default, breakfast, lunch and dinner (Petr 2026-11-29).
     recipeMeals: Array.isArray(p.recipeMeals) ? mealSlots(p.recipeMeals) : null,
+    // How often the user cooks (meal-plan.js COOK_OFTEN): "" is the default,
+    // twice a week (batch cooking, Petr 2026-11-18).
+    cookOften: ['daily', 'twice', 'weekly'].includes(p.cookOften) ? p.cookOften : "",
     // Own daily goals (Cíle): calories instead of the computed target; water as
     // Custom (waterGoal) or Build-up from waterStart since waterFrom (water-goal.js).
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),

@@ -8,6 +8,14 @@
 // all day (seeded by account, date and meal) and changes day to day.
 // Portions follow the recipe as it is (a recipe within 15 % of the meal's
 // target counts as fitting); adjusting the carb side comes later.
+//
+// Batch cooking (zadani-receptu.md, Petr 2026-11-18, 2026-11-29): by default
+// the user cooks twice a week, on Sunday for Monday to Wednesday and on
+// Wednesday for Thursday to Sunday, so each meal has the same dish for those
+// days; "weekly" cooks on Sunday for the whole week, "daily" a new dish each
+// day. A batch dish must keep that long (fridge days, or the freezer). The
+// first pick of a period is stored (meal_plan, src/meal-plans.js), so the dish
+// stays even when the day's target changes; Swap replaces it for the period.
 import { filterRecipes } from './recipes.js';
 import { lang } from './lang.js';
 
@@ -17,6 +25,18 @@ export const DEFAULT_RECIPE_MEALS = ['breakfast', 'lunch', 'dinner'];
 // is an estimate with an error of about this size).
 export const FIT = 0.15;
 export const SWAPS = 6;
+
+export const COOK_OFTEN = ['daily', 'twice', 'weekly'];
+const shift = (date, days) => new Date(Date.parse(date + 'T12:00:00Z') + days * 864e5).toISOString().slice(0, 10);
+// The days one cooking covers: { start, days, cook } (cook = the day it is cooked).
+export function cookPeriod(date, often) {
+  if (often === 'daily') return { start: date, days: 1, cook: date };
+  const weekday = (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7, monday = shift(date, -weekday);
+  if (often === 'weekly') return { start: monday, days: 7, cook: shift(monday, -1) };
+  return weekday < 3 ? { start: monday, days: 3, cook: shift(monday, -1) } : { start: shift(monday, 3), days: 4, cook: shift(monday, 2) };
+}
+// Keeps for the days after cooking (an index built before the field: unknown, allowed).
+const keeps = (r, days) => days <= 1 || r.fridgeDays == null || r.freezer || r.fridgeDays >= days;
 
 // A small stable hash (FNV-1a) of the seed.
 function hash(text) {
@@ -37,10 +57,17 @@ function distance(r, want) {
 const row = (r, saved) => ({ id: r.id, title: r.title?.[lang() === 'en' ? 'en' : 'cs'] ?? r.title, minutes: r.minutes, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat, ...(saved.has(r.id) ? { saved: true } : {}) });
 
 // The recipe and the swaps for one meal, or null when nothing fits at all.
-export function pickRecipe(index, { slot, want, diet, exclude, keto = false, lowerCarb = false, saved = new Set(), hidden = new Set(), taken = new Set(), seed }) {
+// days: how many days the dish must keep; fixed: the period's stored dish,
+// kept while it is still allowed.
+export function pickRecipe(index, { slot, want, diet, exclude, keto = false, lowerCarb = false, saved = new Set(), hidden = new Set(), taken = new Set(), seed, days = 1, fixed = null }) {
   if (!(want?.kcal > 0)) return null;
-  const all = filterRecipes(index, { slot, diet, exclude, keto, lowerCarb }).filter(r => !hidden.has(r.id) && !taken.has(r.id) && r.kcal > 0);
+  const all = filterRecipes(index, { slot, diet, exclude, keto, lowerCarb }).filter(r => !hidden.has(r.id) && !taken.has(r.id) && r.kcal > 0 && keeps(r, days));
   if (!all.length) return null;
+  const kept = fixed && all.find(r => r.id === fixed);
+  if (kept) {
+    const rest = [...all].sort((a, b) => (saved.has(b.id) - saved.has(a.id)) || distance(a, want) - distance(b, want) || a.id.localeCompare(b.id));
+    return { recipe: row(kept, saved), swaps: rest.filter(r => r.id !== kept.id).slice(0, SWAPS).map(r => row(r, saved)) };
+  }
   const fits = all.filter(r => Math.abs(r.kcal - want.kcal) / want.kcal <= FIT);
   // Nothing within 15 %: the closest ones, never an empty card.
   const pool = (fits.length ? fits : [...all].sort((a, b) => distance(a, want) - distance(b, want)).slice(0, 12))
@@ -59,18 +86,25 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
 
 // Adds "recipe" and "swaps" to the Food screen's open main meals (app-food.js
 // buildFood: meals[].suggestion is the meal's share of what is left).
-// One recipe is never offered for two meals of the same day.
-export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks = {}, seed, meals = null }) {
-  const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set();
+// One recipe is never offered for two meals of the same day. A batch dish
+// says when it is cooked and for how many days ("batch"); a meal with no
+// dish that keeps gets a dish of the day. Returns the picks to store:
+// { mealType: recipeId } for meals the period had no dish for yet.
+export function planMeals(index, food, { diet, exclude, keto, lowerCarb, marks = {}, seed, meals = null, date = food.date, often = 'twice', stored = {} }) {
+  const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set(), fresh = {};
   const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
+  const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice');
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
     if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
-    const picked = pickRecipe(index, { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, saved, hidden, taken, seed: `${seed}:${meal.type}` });
+    const ask = { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, saved, hidden, taken, fixed: stored[meal.type] ?? null };
+    let picked = pickRecipe(index, { ...ask, days: period.days, seed: `${seed}:${period.start}:${meal.type}` }), batch = period.days > 1 && picked;
+    if (!picked) picked = pickRecipe(index, { ...ask, seed: `${seed}:${date}:${meal.type}` });
     if (!picked) continue;
     taken.add(picked.recipe.id);
-    meal.recipe = picked.recipe;
+    if (picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
+    meal.recipe = batch ? { ...picked.recipe, batch: { cook: period.cook, from: period.start, days: period.days } } : picked.recipe;
     meal.swaps = picked.swaps;
   }
-  return food;
+  return fresh;
 }

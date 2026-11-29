@@ -69,6 +69,8 @@ export function build(recipes, { extra = [] } = {}) {
       id: r.id, region: r.region, slot: r.slot, title: r.title, diet: r.diet.eating, keto: !!r.diet.keto, lowerCarb: !!r.diet.lower_carb,
       allergens: r.allergens || [], ingredients: [...keys].sort(), cuisine: r.cuisine || null, minutes: r.total_min ?? r.time_min ?? null,
       difficulty: r.difficulty ?? null, role: r.training_role || null,
+      // Days it keeps in the fridge, and whether it can be frozen (batch cooking, meal-plan.js).
+      fridgeDays: r.meal_prep?.fridge_days ?? 0, freezer: !!r.meal_prep?.freezer,
       kcal: round(n.kcal), protein: round(n.protein), carbs: round(n.carbs), fat: round(n.fat),
       at: [offset, length]
     });
@@ -77,7 +79,8 @@ export function build(recipes, { extra = [] } = {}) {
   const list = [...ingredients.values()].sort((a, b) => b.n - a.n || a.en.localeCompare(b.en));
   const groups = Object.fromEntries(Object.entries(GROUPS).map(([g, re]) => [g, list.filter(i => re.test(i.en)).map(i => i.k)]));
   const details = lines.join('\n') + '\n';
-  const version = 'r' + createHash('sha256').update(details).digest('hex').slice(0, 12);
+  // The index's own fields count too: a new field is a new version.
+  const version = 'r' + createHash('sha256').update(details).update(JSON.stringify(index)).digest('hex').slice(0, 12);
   return { version, index: { format: RECIPES_FORMAT, version, recipes: index, ingredients: list, groups }, details, problems, coverage: coverage(index) };
 }
 

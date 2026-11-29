@@ -166,6 +166,23 @@ test('saved and hidden recipes: set, replace, remove, refuse unknown, origin', a
   assert.equal((await withLang('en', () => handleRecipesApi(new Request('https://x.test/app/api/recipes/a1', { method: 'PUT' }), e, new URL('https://x.test/app/api/recipes/a1'), { signedIn: true }))).status, 404);
 });
 
+test('Swap puts a dish on the meal for its cooking period; bad input and other origins are refused', async () => {
+  const { createD1 } = await import('./helpers/d1.mjs');
+  const { mealPlan } = await import('../src/recipes.js');
+  const e = { ...env(), DB: createD1(), USER_ID: 7 };
+  const put = (body, origin = 'https://x.test') => withLang('en', () => handleRecipesApi(new Request('https://x.test/app/api/recipes/plan', { method: 'PUT', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), e, new URL('https://x.test/app/api/recipes/plan'), { signedIn: true }));
+  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'a1' })).status, 200);
+  assert.deepEqual(await mealPlan(e.DB, 7, '2026-12-03'), { lunch: 'a1' });
+  assert.deepEqual(await mealPlan(e.DB, 8, '2026-12-03'), {});
+  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: null })).status, 200);
+  assert.deepEqual(await mealPlan(e.DB, 7, '2026-12-03'), {});
+  assert.equal((await put({ start: 'x', meal: 'lunch', id: 'a1' })).status, 400);
+  assert.equal((await put({ start: '2026-12-03', meal: 'brunch', id: 'a1' })).status, 400);
+  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'nope' })).status, 400);
+  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'a1' }, 'https://evil.test')).status, 403);
+  assert.equal((await call(e, '/app/api/recipes/plan')).status, 404);
+});
+
 test('"I don\'t eat" in the profile: cleaned, at most 40', async () => {
   const { normalizeDiet, AVOID_MAX } = await import('../src/diet.js');
   assert.deepEqual(normalizeDiet({ dietAvoid: ['Gluten', 'pork', 'usda_sr_legacy:169251', 'u:coriander_leaves', 'x', 'drop table', 'pork', 7] }).dietAvoid, ['gluten', 'pork', 'usda_sr_legacy:169251', 'u:coriander_leaves']);
