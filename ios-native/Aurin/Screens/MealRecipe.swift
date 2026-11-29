@@ -32,7 +32,7 @@ struct MealRecipe: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: recipe.title).font(Typo.body).foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                        if let kcal = recipe.kcal {
+                        if let kcal = recipe.portion?.kcal ?? recipe.kcal {
                             Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
                         }
                         if let batch = recipe.batch {
@@ -84,7 +84,7 @@ struct MealRecipe: View {
             }
             .sheet(item: $detail) { recipe in
                 NavigationStack {
-                    FoodAmountView(product: recipe.product, meal: meal.type, done: { detail = nil })
+                    FoodAmountView(product: recipe.product(shown?.portion), meal: meal.type, done: { detail = nil })
                 }
             }
         }

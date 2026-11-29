@@ -14,6 +14,8 @@ struct FoodSnapshot: Decodable, Equatable {
     var mealSlots: [String]? = nil
     /// The food version's workouts between the meals (src/food-workouts.js).
     var workouts: [FoodWorkout]? = nil
+    /// How many people the user cooks for (food version, Settings → Jídla dne).
+    var household: Int? = nil
     /// Up to three nutrients pinned under the macros (Pro; Živiny → Upravit).
     var nutrients: [NutrientItem]? = nil
     /// Nastavení → Výživa → Strava as it applies today (src/diet.js).

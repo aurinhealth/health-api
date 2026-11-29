@@ -25,6 +25,18 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     /// A batch dish of the meal plan (src/meal-plan.js cookPeriod): cooked on
     /// "cook" for "days" days from "from".
     var batch: Batch? = nil
+    /// Today's portion (src/meal-plan.js portion): the carb side's factor
+    /// ("side") or the whole dish's ("whole"), and what it gives.
+    var portion: Portion? = nil
+
+    struct Portion: Decodable, Hashable {
+        let side: Double?
+        let whole: Double?
+        let kcal: Double?
+        let carbs: Double?
+        let protein: Double?
+        let fat: Double?
+    }
 
     struct Batch: Decodable, Hashable {
         let cook: String
@@ -55,15 +67,19 @@ struct LibraryRecipeDetail: Decodable, Equatable {
     let phases: [Phase]?
     let nutrition_per_serving: Nutrition?
 
-    struct Component: Decodable, Equatable { let items: [Item]? }
-    struct Item: Decodable, Equatable { let display: String?; let grams: Double? }
+    struct Component: Decodable, Equatable { var role: String? = nil; let items: [Item]? }
+    struct Item: Decodable, Equatable { let display: String?; let grams: Double?; var name: String? = nil }
     struct Phase: Decodable, Equatable { let title: String?; let steps: [String]? }
     struct Nutrition: Decodable, Equatable { let kcal: Double?; let protein: Double?; let carbs: Double?; let fat: Double? }
 
     /// One portion to log, named as the recipe ("composed": not saved again as a food).
-    var product: FoodProduct {
+    var product: FoodProduct { product(nil) }
+
+    /// Today's portion when the plan changed it, else the recipe's.
+    func product(_ portion: LibraryRecipe.Portion?) -> FoodProduct {
         let n = nutrition_per_serving
-        var p = FoodProduct(name: title, calories_100g: n?.kcal, protein_100g: n?.protein, carbs_100g: n?.carbs, fat_100g: n?.fat)
+        var p = FoodProduct(name: title, calories_100g: portion?.kcal ?? n?.kcal, protein_100g: portion?.protein ?? n?.protein,
+                            carbs_100g: portion?.carbs ?? n?.carbs, fat_100g: portion?.fat ?? n?.fat)
         p.nutrition_basis = "portion"
         p.source = "composed"
         return p
@@ -270,6 +286,9 @@ struct RecipeDetailView: View {
     @State private var recipe: LibraryRecipeDetail?
     @State private var error: String?
     @State private var logging = false
+    /// "Na uvaření": the ingredients for this many servings (1 to 8).
+    @State private var cooking = false
+    @State private var servings: Int?
 
     /// The meal it was suggested for (Food's meal row); else the meal of the time of day.
     var meal: String? = nil
@@ -327,7 +346,7 @@ struct RecipeDetailView: View {
         .sheet(isPresented: $logging) {
             if let recipe {
                 NavigationStack {
-                    FoodAmountView(product: recipe.product, meal: meal ?? MealSlot.now(slots: model.food?.mealSlots), done: { logging = false; done?() })
+                    FoodAmountView(product: recipe.product(row.portion), meal: meal ?? MealSlot.now(slots: model.food?.mealSlots), done: { logging = false; done?() })
                 }
             }
         }
@@ -335,15 +354,15 @@ struct RecipeDetailView: View {
     }
 
     private var macros: some View {
-        let n = recipe?.nutrition_per_serving
+        let n = recipe?.nutrition_per_serving, p = row.portion
         let values: [(String, Double?, String, Color?)] = [
-            ("kcal", n?.kcal ?? row.kcal, "", nil),
-            ("Sacharidy", n?.carbs ?? row.carbs, " g", Palette.carbs),
-            ("Bílkoviny", n?.protein ?? row.protein, " g", Palette.protein),
-            ("Tuky", n?.fat ?? row.fat, " g", Palette.fat)
+            ("kcal", p?.kcal ?? n?.kcal ?? row.kcal, "", nil),
+            ("Sacharidy", p?.carbs ?? n?.carbs ?? row.carbs, " g", Palette.carbs),
+            ("Bílkoviny", p?.protein ?? n?.protein ?? row.protein, " g", Palette.protein),
+            ("Tuky", p?.fat ?? n?.fat ?? row.fat, " g", Palette.fat)
         ]
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Jedna porce").font(Typo.caption).foregroundStyle(Palette.muted)
+            Text(p == nil ? "Jedna porce" : "Tvoje porce dnes").font(Typo.caption).foregroundStyle(Palette.muted)
             HStack(alignment: .top, spacing: 0) {
                 ForEach(values.indices, id: \.self) { index in
                     let (label, value, unit, color) = values[index]
@@ -369,9 +388,33 @@ struct RecipeDetailView: View {
             .replacing(#/(\d)–(\d)/#) { "\($0.1)–\u{2060}\($0.2)" }
     }
 
+    /// How many people the user cooks for (Settings → Jídla dne).
+    private var household: Int { max(1, model.food?.household ?? 1) }
+    /// The servings to cook: everyone, for every day of the batch, at most 8.
+    private var cookServings: Int { servings ?? min(8, household * (row.batch?.days ?? 1)) }
+
     @ViewBuilder private func content(_ recipe: LibraryRecipeDetail) -> some View {
-        let items = (recipe.components ?? []).flatMap { $0.items ?? [] }.compactMap(\.display)
+        let items = cooking ? RecipePortion.cook(recipe, servings: cookServings) : RecipePortion.today(recipe, portion: row.portion)
         SectionLabel(text: "Suroviny").padding(.top, 26).padding(.horizontal, 4)
+        Picker("", selection: $cooking) {
+            Text(row.portion == nil ? "Jedna porce" : "Tvoje porce dnes").tag(false)
+            Text("Na uvaření").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .padding(.top, 8)
+        if cooking {
+            CountRow(title: "Porcí", value: cookServings, range: 1...8) { servings = $0 }
+                .padding(.horizontal, 16)
+                .cardSurface(cornerRadius: 22)
+                .padding(.top, 8)
+        } else if let side = row.portion?.side, side > 1 {
+            Text("Víc přílohy na dnešní trénink.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 10).padding(.horizontal, 4)
+        }
+        if cooking, household > 1, let share = RecipePortion.share(mine: row.portion?.kcal ?? recipe.nutrition_per_serving?.kcal, base: recipe.nutrition_per_serving?.kcal, people: household) {
+            Text(L10n.f("Při dělení: ty cca %lld %%, každý další cca %lld %%.", share.mine, share.other))
+                .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10).padding(.horizontal, 4)
+        }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 Text(Self.keepUnits(item)).font(Typo.body).foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading)

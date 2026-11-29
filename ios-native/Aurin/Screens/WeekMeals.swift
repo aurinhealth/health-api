@@ -50,7 +50,7 @@ struct WeekMealsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Vaříš").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     ForEach(cook) { recipe in
-                        Text(verbatim: recipe.title + ", " + Self.forDays(recipe.batch?.days ?? 1))
+                        Text(verbatim: recipe.title + ", " + RecipePortion.servings(min(8, max(1, day.household ?? 1) * (recipe.batch?.days ?? 1))))
                             .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -67,7 +67,7 @@ struct WeekMealsView: View {
                                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 8)
-                            if let kcal = recipe.kcal {
+                            if let kcal = recipe.portion?.kcal ?? recipe.kcal {
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                                     Text(Fmt.int(kcal)).font(Typo.number(20)).foregroundStyle(Palette.ink)
                                     Text("kcal").font(Typo.caption).foregroundStyle(Palette.muted)
@@ -89,11 +89,6 @@ struct WeekMealsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(cornerRadius: 22)
         .padding(.top, 8)
-    }
-
-    /// "na 3 dny", "na 7 dní" ("for 3 days").
-    static func forDays(_ days: Int) -> String {
-        days < 5 ? L10n.f("na %lld dny", days) : L10n.f("na %lld dní", days)
     }
 
     private func load() async {
