@@ -122,6 +122,12 @@ const placeOf = v => /^[a-z0-9-]{1,40}$/.test(String(v || "")) ? String(v) : nul
 // known ratio stay as they are. cable_units: the ratio the kg now are in;
 // cable_raw: the kg as logged, so a second pass (withHistoryOf adding older
 // sets) starts from them again.
+// The newest of the date-sorted list on or before the date, else the first (binary search).
+function nearestOlder(list, date) {
+  let lo = 0, hi = list.length - 1, found = 0;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (list[mid].date <= date) { found = mid; lo = mid + 1; } else hi = mid - 1; }
+  return list[found];
+}
 export function cableUnits(rows) {
   const known = new Map();
   for (const r of rows || []) {
@@ -134,13 +140,12 @@ export function cableUnits(rows) {
     const list = known.get(normalizeExerciseName(text(r.exercise)));
     if (!list) return r;
     const units = list[list.length - 1].ratio, date = text(r.workout_date), raw = r.cable_raw || r;
-    const ratio = cableRatio(r.cable_ratio) || ([...list].reverse().find(k => k.date <= date) || list[0]).ratio;
+    const ratio = cableRatio(r.cable_ratio) || nearestOlder(list, date).ratio;
     const scale = kg => kg == null || kg === "" || !Number.isFinite(Number(kg)) ? kg : Number(kg) * units / ratio;
     return { ...r, actual_kg: scale(raw.actual_kg), planned_kg: scale(raw.planned_kg), cable_units: units, cable_raw: { actual_kg: raw.actual_kg, planned_kg: raw.planned_kg } };
   });
 }
 
-const cableColumns = new WeakSet();
 export async function ensureStrengthTable(db) {
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS strength_sets (
@@ -171,11 +176,9 @@ export async function ensureStrengthTable(db) {
     )
   `).run();
 
-  // Tables made before the cable ratio (migration 0040): once per isolate.
-  if (!cableColumns.has(db)) {
-    cableColumns.add(db);
-    for (const column of ["cable_ratio REAL", "place_id TEXT"]) await db.prepare("ALTER TABLE strength_sets ADD COLUMN " + column).run().catch(() => { /* already there */ });
-  }
+  // Tables made before the cable ratio (migration 0040); tenancy.js runs a
+  // schema statement once per release and database.
+  for (const column of ["cable_ratio REAL", "place_id TEXT"]) await db.prepare("ALTER TABLE strength_sets ADD COLUMN " + column).run().catch(() => { /* already there */ });
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_strength_sets_user_exercise_date ON strength_sets(user_id, exercise, workout_date DESC)`).run();
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_strength_sets_user_date ON strength_sets(user_id, workout_date DESC)`).run();
 }
