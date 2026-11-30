@@ -223,7 +223,8 @@ const itemSeconds = s => holdSeconds(s) + TRANSITION_SECONDS * (s.sides ? 2 : 1)
 function workedMuscles(rows, muscleOf) {
   const sets = new Map();
   for (const r of rows || []) {
-    if (r?.[0] !== 'WORK') continue;
+    // A one-sided exercise stored as an L and a P row counts once per set.
+    if (r?.[0] !== 'WORK' || r[13] === 'P') continue;
     const muscle = muscleOf(r[1]);
     if (muscle) sets.set(muscle, (sets.get(muscle) || 0) + 1);
   }
@@ -286,9 +287,13 @@ function inTurn(catalog, sets, { date, sport, kind } = {}) {
     list = [...drawn, ...rest];
   }
   // The first two places stay with the muscles worked most; the third goes to
-  // the main sport's best move not among them.
-  const i = list.findIndex((x, j) => j >= 2 && sportIds.includes(x.s.id));
-  if (i > 2) list.splice(2, 0, ...list.splice(i, 1));
+  // a move for the main sport only when neither of them is one. With a date
+  // the sport's moves take turns (the same day stays the same), else its best.
+  if (!list.slice(0, 2).some(x => sportIds.includes(x.s.id))) {
+    const options = list.map((x, j) => j).filter(j => j >= 2 && sportIds.includes(list[j].s.id));
+    const i = options.length ? options[date ? Math.floor(seeded(date + '|' + kind + '|sport')() * options.length) : 0] : -1;
+    if (i > 2) list.splice(2, 0, ...list.splice(i, 1));
+  }
   return list;
 }
 /**

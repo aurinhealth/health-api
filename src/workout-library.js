@@ -212,15 +212,18 @@ export function diversifyWorkoutCandidates(ranked, filters = {}, limit = 30) {
   return chosen;
 }
 
-async function recentFamilies(db, sport, days = 14) {
-  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
-  const rows = await db.prepare("SELECT DISTINCT family FROM workout_schedule_links WHERE user_id=? AND sport=? AND scheduled_date>=? AND family IS NOT NULL").bind(db.userId, sport, since).all();
+// The families done or planned in the 14 days before the day the workout is
+// for (not that day itself or later; audit pestrosti 2026-11-30, chyba 22).
+async function recentFamilies(db, sport, date, days = 14) {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) ? String(date) : new Date().toISOString().slice(0, 10);
+  const since = new Date(Date.parse(day + "T00:00:00Z") - days * 86400000).toISOString().slice(0, 10);
+  const rows = await db.prepare("SELECT DISTINCT family FROM workout_schedule_links WHERE user_id=? AND sport=? AND scheduled_date>=? AND scheduled_date<? AND family IS NOT NULL").bind(db.userId, sport, since, day).all();
   return (rows.results || []).map(r => r.family);
 }
 
 export async function searchWorkoutLibrary(db, filters = {}, context = {}) {
   const sport = sportOf(filters.sport), environment = environmentOf(filters.environment);
-  const [workouts, capabilities, families] = await Promise.all([catalog(db, sport), getCapabilities(db, sport), recentFamilies(db, sport).catch(() => [])]);
+  const [workouts, capabilities, families] = await Promise.all([catalog(db, sport), getCapabilities(db, sport), recentFamilies(db, sport, context.date || filters.date).catch(() => [])]);
   // The outdoor warm-up and rounded steps can change the actual duration.
   // Apply the hard duration window to the workout the athlete will receive.
   // A pool swim in the athlete's pool (context.poolLength, workout-model.js fitToPool).
@@ -246,7 +249,7 @@ export async function generateWorkout(db, { sport = "ride", environment = "indoo
   // The swim catalog has endurance, threshold (CSS), speed and sprints.
   if (sport === "swim") kind = { tempo: "threshold", sweet_spot: "threshold", anaerobic: "vo2max" }[kind] || kind;
   const minutes = sport === "swim" ? clamp(n(availabilityMinutes, n(rec.durationMinutes, 40)), 15, 90) : sport === "run" ? clamp(n(availabilityMinutes, n(rec.durationMinutes, 60)), 20, MAX_MINUTES.run) : clamp(n(availabilityMinutes, n(rec.durationMinutes, 90)), 30, MAX_MINUTES.ride);
-  const context = { readiness: coach.readiness?.status || "green", hardBikeDaysRolling7d: coach.load?.hardBikeDaysRolling7d ?? 0, phase: coach.constraints?.phase === "auto" ? "" : coach.constraints?.phase, targetDifficulty: coach.recommendation?.progression?.targetDifficulty, poolLength: sport === "swim" ? thresholds?.poolLength : null };
+  const context = { readiness: coach.readiness?.status || "green", hardBikeDaysRolling7d: coach.load?.hardBikeDaysRolling7d ?? 0, phase: coach.constraints?.phase === "auto" ? "" : coach.constraints?.phase, targetDifficulty: coach.recommendation?.progression?.targetDifficulty, poolLength: sport === "swim" ? thresholds?.poolLength : null, date };
   // The swim catalogue's minutes are at 2:00/100 m: a slower swimmer's 45 min holds fewer metres.
   const css = sport === "swim" && Number(thresholds?.swimCss) >= 60 && Number(thresholds?.swimCss) <= 240 ? Number(thresholds.swimCss) : null;
   const searchMinutes = css ? Math.round(minutes * 120 / css) : minutes;

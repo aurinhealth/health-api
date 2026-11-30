@@ -1420,12 +1420,16 @@ function choosePlan(context, options = {}) {
   };
 }
 // Three ramp-up sets before the first main lift; later main lifts need one.
-function warmupRows(exercise, workKg = null, first = true, step = null) {
+export function warmupRows(exercise, workKg = null, first = true, step = null) {
   const def = EXERCISES[exercise]; if (!def?.warmup) return [];
   const reference = workKg ?? def.baseKg; if (reference == null) return [];
-  const rawKg = Math.max(2, reference * 0.4), rawKg2 = Math.max(2, reference * 0.65), rawKg3 = Math.max(2, reference * 0.8);
-  const kg = resolveLoad(exercise, rawKg, step), kg2 = resolveLoad(exercise, rawKg2, step), kg3 = resolveLoad(exercise, rawKg3, step);
-  const execution = def.unilateral ? "UNILATERAL" : DEFAULT_EXECUTION, fmt = x => String(x).replace(".", ",");
+  const execution = def.unilateral ? "UNILATERAL" : DEFAULT_EXECUTION, fmt = kgText;
+  // Bodyweight with kg = added weight (pull-ups, dips): no added weight in
+  // the warm-up, and without added work weight one easy set of 3 is enough.
+  const bodyweight = def.baseKg === 0;
+  if (bodyweight && !(reference > 0)) return [["WARMUP", exercise, "1", "0", "3", "", "", "", "FALSE", "[WARMUP]", "🎥 Video", "", execution]];
+  const load = f => bodyweight && reference * f < 2.5 ? 0 : resolveLoad(exercise, Math.max(2, reference * f), step);
+  const kg = load(0.4), kg2 = load(0.65), kg3 = load(0.8);
   if (!first) return [["WARMUP", exercise, "1", fmt(kg2), "5", "", "", "", "FALSE", "[WARMUP]", "🎥 Video", "", execution]];
   return [["WARMUP", exercise, "1", fmt(kg), "8", "", "", "", "FALSE", "[WARMUP]", "🎥 Video", "", execution], ["WARMUP", exercise, "2", fmt(kg2), "5", "", "", "", "FALSE", "[WARMUP]", "", "", execution], ["WARMUP", exercise, "3", fmt(kg3), "3", "", "", "", "FALSE", "[WARMUP]", "", "", execution]];
 }

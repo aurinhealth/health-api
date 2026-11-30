@@ -54,7 +54,7 @@ const FAMILIES = [
   { key: "run-hill-sprints", system: "sprint", label: l => `Sprinty do kopce ${l[0]}×10 s`, warmup: WU_STRIDES, tags: ["hills"],
     levels: [[6], [8], [10], [12]],
     core: ([r]) => [rep(r, [{ ...step(sec(10), 140, null, "sprint do kopce 8–10 %, naplno"), free: true }, step(2, 55, null, "chůze dolů, plná pauza")])],
-    desc: "Maximální 10s sprinty do prudkého kopce – síla a nábor svalových vláken s nízkým rizikem zranění." }
+    desc: "Maximální 10s sprinty do prudkého kopce – síla a nábor svalových vláken; kopec zkracuje krok a zpomaluje rychlost." }
 ];
 
 const TOTALS = { tempo: [45, 60, 75, 90], threshold: [45, 60, 75, 90], vo2max: [45, 60, 75], anaerobic: [45, 50, 60], sprint: [40, 50, 60] };
