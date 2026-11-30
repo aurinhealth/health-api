@@ -102,7 +102,6 @@ struct ShareTheme {
     var red: Color { pick(Palette.Status.bad) }
     var indigo: Color { pick(Palette.indigo) }
     var rust: Color { pick(Palette.rust) }
-    var red: Color { pick(Palette.Status.bad) }
     var blue: Color { pick(Palette.blue) }
     var protein: Color { pick(Palette.protein) }
     var carbs: Color { pick(Palette.carbs) }
