@@ -1261,8 +1261,10 @@ function choosePlan(context, options = {}) {
   // week plan) make a block: no exercise again within 48 hours, no movement
   // group of the day before or after, and the third day in a row is lighter.
   const gymDates = new Map();
-  const note = (date, exercise) => { const d = dateKey(date); if (!d || d === dateKey(context.date)) return; if (!gymDates.has(d)) gymDates.set(d, new Set()); if (exercise) gymDates.get(d).add(normalizeExerciseName(exercise)); };
-  for (const row of context?.strength?.recentCompletedSets || []) if (String(row.type || "WORK").toUpperCase() === "WORK") note(row.workout_date, row.exercise);
+  // Today counts only with sets already done (a second session after today's
+  // Pull, 636 check); today's planned session is the one being built.
+  const note = (date, exercise, done = false) => { const d = dateKey(date); if (!d || (d === dateKey(context.date) && !done)) return; if (!gymDates.has(d)) gymDates.set(d, new Set()); if (exercise) gymDates.get(d).add(normalizeExerciseName(exercise)); };
+  for (const row of context?.strength?.recentCompletedSets || []) if (String(row.type || "WORK").toUpperCase() === "WORK") note(row.workout_date, row.exercise, true);
   for (const session of context?.strength?.plannedSessions || []) { note(session.date); for (const ex of session.exercises || []) note(session.date, ex); }
   for (const d of options.blockDates || []) note(d);
   const adjacentExercises = new Set(), adjacentGroups = new Set();
@@ -1270,6 +1272,11 @@ function choosePlan(context, options = {}) {
   for (const [d, list] of gymDates) if (daysBetween(d, context.date) <= 1) for (const ex of list) { adjacentExercises.add(ex); if (EXERCISES[ex]?.variantOf) adjacentExercises.add(EXERCISES[ex].variantOf); if (groupOf[ex]) adjacentGroups.add(groupOf[ex]); }
   const shift = k => new Date(Date.parse(dateKey(context.date) + "T12:00:00Z") + k * 86400000).toISOString().slice(0, 10);
   const inBlock = [...gymDates.keys()].some(d => daysBetween(d, context.date) === 1);
+  // The movement groups and small muscles of sets done today: a second session
+  // today leaves them out while the slot has another (636: after the day's
+  // Pull, Build workout gave back and biceps again).
+  // A focus the athlete chose (upper, lower) keeps all its groups.
+  const doneToday = options.focus ? new Set() : new Set([...(gymDates.get(dateKey(context.date)) || [])].map(ex => groupOf[ex]).filter(Boolean));
   const thirdInRow = gymDates.has(shift(-1)) && gymDates.has(shift(-2));
   // Sets of each small muscle within three days either side.
   const nearbySets = {};
@@ -1304,6 +1311,9 @@ function choosePlan(context, options = {}) {
   const usedPatterns = new Set();
   let oneSidedPicked = 0;
   function pick(patterns) {
+    const all = [].concat(patterns), fresh = all.filter(p => !doneToday.has(p));
+    if (!fresh.length) return undefined;
+    patterns = fresh;
     // A disliked exercise only when the pattern has nothing else.
     const pool = withoutDisliked([].concat(patterns).flatMap(p => (candidatesByPattern[p] || []).map((ex, rank) => ({ ex, rank }))).filter(({ ex }) => EXERCISES[ex] && availableAt(ex) && fitsEquipment(ex,context.trainingSetup) && !used.has(ex)), disliked, x => x.ex);
     const ex = pool.slice().sort((a, b) => score(a.ex, a.rank) - score(b.ex, b.rank))[0]?.ex;

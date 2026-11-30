@@ -748,3 +748,14 @@ test("a similar exercise's weight holds after 14 days off and is lighter after 2
   assert.ok(held <= fresh, `${held} > ${fresh}`);
   assert.ok(back < held, `${back} >= ${held}`);
 });
+
+test('a second session today leaves out the groups of the sets already done today (636)', () => {
+  const sets=['Lat pulldown','Low row','DB curl','Face pull'].flatMap(exercise=>[1,2,3].map(()=>({workout_date:'2026-11-30',exercise,type:'WORK',reps:10,weight:40})));
+  const context={date:'2026-11-30',cycling:{recentRideTss:100,recentRideHours:2,recentActivities:[],nextRide:null},recovery:{},strength:{recentCompletedSets:sets}};
+  const names=[...new Set(generateStrengthPlan(context,{durationMinutes:60}).rows.map(r=>r[1]))];
+  assert.ok(names.length>=4);
+  for(const n of names) assert.ok(!['back','lats','biceps'].includes(EXERCISES[n]?.muscle),n);
+  // A focus the athlete chose keeps its pulls.
+  const upper=[...new Set(generateStrengthPlan(context,{durationMinutes:60,focus:'upper'}).rows.map(r=>r[1]))];
+  assert.ok(upper.some(n=>['back','lats'].includes(EXERCISES[n]?.muscle)));
+});
