@@ -20,6 +20,14 @@ final class LiveHeartRateTests: XCTestCase {
         XCTAssertTrue(LiveWorkout.isStale(now.addingTimeInterval(-61), now: now))
     }
 
+    func testTheLastBeatStaysFiveMinutesThroughAirPodsGaps() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertFalse(LiveWorkout.isGone(nil, now: now))
+        XCTAssertFalse(LiveWorkout.isGone(now.addingTimeInterval(-90), now: now))
+        XCTAssertFalse(LiveWorkout.isGone(now.addingTimeInterval(-300), now: now))
+        XCTAssertTrue(LiveWorkout.isGone(now.addingTimeInterval(-301), now: now))
+    }
+
     func testTheWatchReadingCarriesItsBeatTimeAndOldOnesStillDecode() throws {
         let at = Date(timeIntervalSince1970: 1_000_000)
         let live = WatchGym.Live(start: at, heartRate: 146, calories: 248, heartAt: at)
