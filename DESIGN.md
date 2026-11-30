@@ -50,7 +50,7 @@ palette changes, change `design-system.js` and this file together.
 | `--indigo` | #4F46C8 | Sleep and the coach |
 | `--rust` | #B4532F | Tired muscles, warnings (shapes and bars) |
 | `--rust-ink` | #A3482A | Small rust text inside data, such as form errors (5.2:1 on paper) |
-| `--red` (add) | #C2362B | Form errors only (from `Palette.red`) |
+| `--red` (add) | #C2362B | Form errors and the red readiness zone (from `Palette.red`, `StatusHex.bad`; never rust next to amber) |
 | `--protein` `--carbs` `--fat` | #2F7FD8, #D98A06, #7C5CE0 | Macros, only next to food data |
 | `--logo-load` `--logo-recovery` | #F2B46B, #3FA383 | The Aurin mark, nothing else |
 | `--sun` | #E09A55 | The rings and glow around the mark, the scanning beam, the progress pill's dot (`AurinMark.amber`) |
@@ -236,8 +236,9 @@ line breaks, separate labels), or write a comma or plain words when it reads as 
 ## App: readiness words
 
 One vocabulary on every surface (Today audit points 7, 26, D1). The label by the readiness number only
-describes the body, in the zone's colour: "within your usual range" (green), "below your usual range"
-(yellow and red), never "normal". What to do today is a separate line, one key from `src/day-verdict.js`
+describes the body, in the zone's colour: "within your usual range" (green), "partly below your usual range"
+(yellow, amber), "below your usual range" (red, state red), never "normal". Yellow and red never differ by
+colour alone, and no text names a zone by its colour. What to do today is a separate line, one key from `src/day-verdict.js`
 that the server sends and the app, the morning push and the AI facts all use: hard "Good day for a hard
 workout", steady "Keep it steady today", easy "Take it easy today", legs "Give your legs a break",
 no_intensity "No intensity today", rest "Rest today". Yellow and red never say to keep the plan; no word

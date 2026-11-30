@@ -363,7 +363,8 @@ struct WhyDetail: View {
     private var pill: (text: String, good: Bool)? {
         switch s.zone {
         case "green": (W.tr("v obvyklém rozmezí", "in your usual range"), true)
-        case "yellow", "red": (W.tr("pod obvyklým rozmezím", "below your usual range"), false)
+        case "yellow": (W.tr("část pod obvyklým rozmezím", "partly below your usual range"), false)
+        case "red": (W.tr("pod obvyklým rozmezím", "below your usual range"), false)
         default: nil
         }
     }

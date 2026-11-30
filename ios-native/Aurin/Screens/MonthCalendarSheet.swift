@@ -140,7 +140,7 @@ struct MonthCalendarSheet: View {
     private var legend: String {
         let dashed = " " + L10n.tr("Čárkovaný kroužek je den bez dat.")
         switch chosen {
-        case .readiness: return L10n.tr("Kroužek je připravenost 0 až 100. Oranžová je pod tvým obvyklým rozmezím.") + dashed
+        case .readiness: return L10n.tr("Kroužek je připravenost 0 až 100. Oranžová je nižší než obvykle, červená nízká na tvé poměry.") + dashed
         case .sleep: return L10n.tr("Kroužek je spánek proti tvé potřebě, plný při 100 %. Oranžový pod 85 %.") + dashed
         case .strain: return L10n.tr("Kroužek je námaha dne 0 až 21.") + dashed
         case .hrv: return L10n.tr("Kroužek je HRV proti obvyklému rozmezí. Oranžový pod ním.") + dashed
@@ -239,7 +239,7 @@ struct DayMark: Equatable {
         case .readiness:
             guard let r = values?.readiness else { return }
             fill = Double(r.score) / 100
-            color = r.zone == "green" ? Palette.green : r.zone == "yellow" || r.zone == "red" ? Palette.amber : Palette.muted
+            color = StatusHex.zone(r.zone) == nil ? Palette.muted : r.zone == "green" ? Palette.green : r.zone == "red" ? Palette.red : Palette.amber
             spoken = L10n.f("připravenost %@", String(r.score)) + (ReadinessText.pill(r.zone).map { ", " + $0.0 } ?? "")
         case .sleep:
             guard let s = values?.sleep else { return }

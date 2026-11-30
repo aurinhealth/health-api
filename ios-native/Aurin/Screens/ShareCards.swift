@@ -240,7 +240,7 @@ struct ShareStat: Identifiable {
 
 /// A number of the day for Čísla, Velké and Dlaždice.
 struct ShareMetric: Identifiable {
-    enum Tone { case green, amber, indigo, rust, blue, ink }
+    enum Tone { case green, amber, indigo, rust, red, blue, ink }
     let key: String
     let label: String
     let value: String
@@ -256,6 +256,7 @@ struct ShareMetric: Identifiable {
         case .amber: return t.amber
         case .indigo: return t.indigo
         case .rust: return t.rust
+        case .red: return t.red
         case .blue: return t.blue
         case .ink: return t.ink
         }
@@ -266,7 +267,7 @@ extension ShareDay {
     var readinessTone: ShareMetric.Tone {
         switch zone {
         case "yellow": return .amber
-        case "red": return .rust
+        case "red": return .red
         default: return .green
         }
     }

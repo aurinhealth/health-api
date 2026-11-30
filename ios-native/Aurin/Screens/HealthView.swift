@@ -247,10 +247,11 @@ enum ReadinessText {
     static func pill(_ zone: String?) -> (String, Color, Color)? {
         switch zone {
         case "green": return (L10n.tr("v obvyklém rozmezí"), Palette.green, Palette.greenSoft)
-        case "yellow": return (L10n.tr("pod obvyklým rozmezím"), Palette.amber, Palette.amberSoft)
+        case "yellow": return (L10n.tr("část pod obvyklým rozmezím"), Palette.amber, Palette.amberSoft)
         // The state red of Palette.Status, as the Watch and widgets (StatusHex.zone):
-        // rust sat too close to the amber of a yellow day (Petr 2026-11-30).
-        case "red": return (L10n.tr("pod obvyklým rozmezím"), Palette.red, Palette.red.opacity(0.14))
+        // rust sat too close to the amber of a yellow day, and yellow now has its
+        // own words, so colour is never the only difference (Petr 2026-11-30).
+        case "red": return (L10n.tr("pod obvyklým rozmezím"), Palette.red, Palette.redSoft)
         default: return nil
         }
     }

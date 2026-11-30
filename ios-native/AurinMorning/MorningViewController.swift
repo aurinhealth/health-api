@@ -110,7 +110,7 @@ struct TodayMorningView: View {
         switch zone {
         case "green": return (green, Self.color(0x21433A))
         case "yellow": return (Self.color(StatusHex.warn.dark), Self.color(0x45321A))
-        case "red": return (Self.color(StatusHex.bad.dark), Self.color(StatusHex.bad.dark).opacity(0.14))
+        case "red": return (Self.color(StatusHex.bad.dark), Self.color(0x42262A))
         default: return (muted, muted.opacity(0.16))
         }
     }

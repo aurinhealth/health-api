@@ -660,8 +660,8 @@ struct RecoveryTimeContent: View {
             out.append(Reason(icon: icon, color: color, title: Self.title(c), detail: Self.detail(c, today: today)))
         }
         if RecoveryTime.waitsForGreener(zone) {
-            out.append(Reason(icon: "gauge.with.dots.needle.33percent", color: zone == "red" ? Palette.rust : Palette.amber,
-                              title: L10n.tr(zone == "red" ? "Dnes červená připravenost" : "Dnes žlutá připravenost"),
+            out.append(Reason(icon: "gauge.with.dots.needle.33percent", color: zone == "red" ? Palette.red : Palette.amber,
+                              title: L10n.tr(zone == "red" ? "Dnes nízká připravenost" : "Dnes nižší připravenost"),
                               detail: L10n.tr("Tvrdý trénink potřebuje zelené ráno")))
         }
         return out
