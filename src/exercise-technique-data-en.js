@@ -2723,6 +2723,22 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull down, inhale on the way up."
  },
+ "Underhand Lat Pulldown": {
+  setup: [
+   "Attach a straight bar, sit with your thighs under the pad.",
+   "Take the bar underhand (palms towards you) at shoulder width."
+  ],
+  steps: [
+   "Pull the bar to your upper chest, elbows down to your sides.",
+   "Squeeze your shoulder blades down at the bottom.",
+   "Let it up slowly until your arms are straight."
+  ],
+  mistakes: [
+   "Leaning back.",
+   "Bent wrists."
+  ],
+  breathing: "Exhale as you pull down, inhale on the way up."
+ },
  "Single-Arm Lat Pulldown": {
   setup: [
    "Attach a single handle and sit under it.",

@@ -265,6 +265,7 @@ export const EXERCISE_STATIONS = {
   "Neutral-Grip Lat Pulldown": ["lat_pulldown_low_row"],
   "Single-Arm Lat Pulldown": ["lat_pulldown_low_row"],
   "Wide-Grip Lat Pulldown": ["lat_pulldown_low_row"],
+  "Underhand Lat Pulldown": ["lat_pulldown_low_row"],
   "Calf Press": ["pivot_leg_press"],
   "Single-Leg Press": ["pivot_leg_press"],
   "Reverse Hack Squat": ["hack_squat"],

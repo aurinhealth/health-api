@@ -133,7 +133,8 @@ export function rankWorkoutCandidates(workouts, filters = {}, context = {}, capa
   const maxDuration = n(filters.maxDurationMinutes);
   const targetLoad = n(filters.targetLoad), loadTolerance = n(filters.loadTolerance, 35), maxDifficulty = n(filters.maxDifficulty), minDifficulty = n(filters.minDifficulty);
   const readiness = String(context.readiness || "green").toLowerCase(), hardDays = n(context.hardBikeDaysRolling7d, 0), phase = String(context.phase || "").toLowerCase();
-  const recentFamilies = new Set(context.recentFamilies || []);
+  // Family → days since it was last done or planned (a plain list counts as recent).
+  const recentFamilies = new Map((context.recentFamilies || []).map(f => typeof f === "string" ? [f, 0] : [f.family, n(f.days, 0)]));
   const source = filters.source ? String(filters.source) : null;
   const preferred = !system && filters.preferredSystem ? String(filters.preferredSystem) : null;
   // Within an explicit window, all lengths are legitimate choices. A coach's
@@ -170,7 +171,9 @@ export function rankWorkoutCandidates(workouts, filters = {}, context = {}, capa
     if (readiness === "red" && isHardKind(w.primary_system)) { score -= 30; reasons.push(L("penalizace kvůli nízké připravenosti", "penalized for low readiness")); }
     if (readiness === "yellow" && intensityClass(w.primary_system) === "high") score -= 12;
     if (hardDays >= 2 && isHardKind(w.primary_system)) { score -= 24; reasons.push(L("penalizace po dvou kvalitních dnech", "penalized after two quality days")); }
-    if (w.family && recentFamilies.has(w.family)) { score -= 6; reasons.push(L("podobný trénink byl nedávno", "a similar workout was recent")); }
+    // The more recent the family, the bigger the penalty, so among equally good
+    // easy rides and runs the one not done for longest comes (audit pestrosti, bod 12).
+    if (w.family && recentFamilies.has(w.family)) { score -= 6 * clamp(1 - recentFamilies.get(w.family) / 15, .2, 1); reasons.push(L("podobný trénink byl nedávno", "a similar workout was recent")); }
     if (w.source_kind === "research") { score += 2; reasons.push(L("ověřený vědecký protokol", "proven research protocol")); }
     if (n(w.verified, 0)) score += 2;
     score += Math.min(3, Math.log10(1 + n(w.popularity, 0)) * 1.5);
@@ -217,8 +220,8 @@ export function diversifyWorkoutCandidates(ranked, filters = {}, limit = 30) {
 async function recentFamilies(db, sport, date, days = 14) {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) ? String(date) : new Date().toISOString().slice(0, 10);
   const since = new Date(Date.parse(day + "T00:00:00Z") - days * 86400000).toISOString().slice(0, 10);
-  const rows = await db.prepare("SELECT DISTINCT family FROM workout_schedule_links WHERE user_id=? AND sport=? AND scheduled_date>=? AND scheduled_date<? AND family IS NOT NULL").bind(db.userId, sport, since, day).all();
-  return (rows.results || []).map(r => r.family);
+  const rows = await db.prepare("SELECT family, MAX(scheduled_date) AS last FROM workout_schedule_links WHERE user_id=? AND sport=? AND scheduled_date>=? AND scheduled_date<? AND family IS NOT NULL GROUP BY family").bind(db.userId, sport, since, day).all();
+  return (rows.results || []).map(r => ({ family: r.family, days: Math.round((Date.parse(day + "T00:00:00Z") - Date.parse(String(r.last).slice(0, 10) + "T00:00:00Z")) / 86400000) }));
 }
 
 export async function searchWorkoutLibrary(db, filters = {}, context = {}) {

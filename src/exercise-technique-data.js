@@ -3349,6 +3349,23 @@ export const TECHNIQUE = {
   },
   "query": "neutral grip lat pulldown"
  },
+ "Underhand Lat Pulldown": {
+  "setup": [
+   "Na kladku dej rovnou tyč, sedni si, stehna pod opěrkou.",
+   "Chyť tyč podhmatem (dlaně k sobě) na šíři ramen."
+  ],
+  "steps": [
+   "Stáhni tyč k horní části hrudníku, lokty dolů k bokům.",
+   "Dole stáhni lopatky.",
+   "Pomalu povol nahoru do natažení paží."
+  ],
+  "mistakes": [
+   "Záklon trupu.",
+   "Ohnutá zápěstí."
+  ],
+  "breathing": "Výdech při stahování, nádech nahoru.",
+  "query": "underhand lat pulldown"
+ },
  "Single-Arm Lat Pulldown": {
   "setup": [
    "Na kladku připni jedno madlo, sedni si pod ni.",

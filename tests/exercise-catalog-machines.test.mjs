@@ -93,7 +93,7 @@ test("the generator keeps one variant for five weeks, then moves on", () => {
   const grips = weeks.map(d => variantFor("Lat pulldown", d)), gripRuns = [];
   for (const p of grips) if (gripRuns.length && gripRuns.at(-1).p === p) gripRuns.at(-1).n++; else gripRuns.push({ p, n: 1 });
   for (const r of gripRuns.slice(1, -1)) assert.equal(r.n, 3, "a grip stays three weeks");
-  assert.equal(new Set(grips).size, 4);
+  assert.equal(new Set(grips).size, 5);
   // In a plan the variant replaces its main exercise; never both.
   const plan = generateStrengthPlan({ date: "2026-10-18", cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: [], plannedSessions: [] } }, { focusMuscles: ["rear_delts"], durationMinutes: 60 });
   const names = new Set(plan.rows.filter(r => r[0] === "WORK").map(r => r[1]));

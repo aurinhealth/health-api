@@ -161,6 +161,7 @@ const searchTerms={
   "Neutral-Grip Lat Pulldown":"stahování neutrální úchop laty",
   "Single-Arm Lat Pulldown":"stahování jednoruč laty",
   "Wide-Grip Lat Pulldown":"stahování široký úchop laty",
+  "Underhand Lat Pulldown":"stahování podhmat laty",
   "Calf Press":"lýtka leg press výpony",
   "Single-Leg Press":"leg press jednonož stehna",
   "Reverse Hack Squat":"reverse hack dřep hýždě",

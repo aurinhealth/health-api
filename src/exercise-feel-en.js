@@ -157,6 +157,7 @@ export const FEEL_EN = {
   "Neutral-Grip Lat Pulldown": ["Lats, as your elbows go to your sides.", "Shoulders stay away from your ears; do not lean back."],
   "Single-Arm Lat Pulldown": ["Lat of the working side.", "Your torso does not lean sideways."],
   "Wide-Grip Lat Pulldown": ["Lats and upper back.", "No shoulder pain; the bar does not go behind your head."],
+  "Underhand Lat Pulldown": ["Lower lats and biceps, elbows to your sides.", "Don't lean back; keep your wrists straight."],
   "Calf Press": ["Calves, at the top and in the stretch at the bottom.", "Do not lock your knees hard; your feet do not slip."],
   "Single-Leg Press": ["Quad and glute of the working leg.", "Your knee does not cave in; your hips stay down."],
   "Reverse Hack Squat": ["Glutes and hamstrings, quads too at the bottom.", "No lower back pain; your chest stays on the pad."],

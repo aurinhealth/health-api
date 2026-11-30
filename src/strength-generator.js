@@ -180,7 +180,7 @@ const EXERCISES = {
   "Cable Bar Face Pull": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "12–15", baseKg: 20, warmup: false, note: "Zadní ramena; face pull s rovnou tyčí místo lana, kg = váha na kladce", fatigue: 0.35, variantOf: "Face pull" },
   "Cable Rope Kneeling Face Pull": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "12–15", baseKg: 15, warmup: false, note: "Zadní ramena; face pull v kleku, bez pomoci nohou, kg = váha na kladce", fatigue: 0.3, variantOf: "Face pull" },
   "Cable Seated Rope Face Pull": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "12–15", baseKg: 15, warmup: false, note: "Zadní ramena; face pull vsedě na lavici, kg = váha na kladce", fatigue: 0.3, variantOf: "Face pull" },
-  "Cable Single Leg Laying Leg Curl": { pattern: "hamstring", muscle: "hamstrings", unilateral: true, sets: 3, reps: "10–15", baseKg: 7.5, warmup: false, note: "Zadní stehna; zakopávání vleže na lavici s manžetou na kotníku, kg = váha na kladce", fatigue: 0.5, variantOf: "Prone leg curl Prime" },
+  "Cable Single Leg Laying Leg Curl": { pattern: "hamstring", muscle: "hamstrings", unilateral: true, sets: 3, reps: "10–15", baseKg: 12.5, warmup: false, note: "Zadní stehna; zakopávání vleže na lavici s manžetou na kotníku, kg = váha na kladce", fatigue: 0.5, variantOf: "Prone leg curl Prime" },
   "Cable Single Arm Underhand Grip Row": { pattern: "pull", muscle: "back", unilateral: true, sets: 3, reps: "10–12", baseKg: 20, warmup: false, note: "Záda; přítah jednoruč podhmatem, loket těsně u těla, kg = váha na kladce", fatigue: 0.6, variantOf: "Single-arm cable row" },
   "Straight Bar Bench Mid Rows": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "10–12", baseKg: 30, warmup: false, note: "Střed zad; přítah rovné tyče vsedě na lavici před spodní kladkou, kg = váha na kladce", fatigue: 0.65, variantOf: "Single-arm cable row" },
   "Decline Machine Chest Press": { pattern: "push", muscle: "chest", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: true, note: "Spodní hrudník; madla stroje níž u hrudníku, kg = celková zátěž stroje", fatigue: 0.9 },
@@ -188,6 +188,7 @@ const EXERCISES = {
   "Neutral-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: true, note: "Laty; stahování s neutrálním úchopem (dlaně proti sobě) na šíři ramen", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
   "Single-Arm Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: true, sets: 3, reps: "10–12", baseKg: 20, warmup: false, note: "Laty; stahování jednou rukou s madlem, kg = celková zátěž stroje", fatigue: 0.6 },
   "Wide-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: true, note: "Laty a horní záda; široký nadhmat na dlouhé tyči", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
+  "Underhand Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: true, note: "Laty a biceps; stahování podhmatem na šíři ramen", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
   "Calf Press": { pattern: "plantar_flexion", muscle: "calves", unilateral: false, sets: 3, reps: "12–20", baseKg: 100, warmup: false, note: "Lýtka; výpony špičkami na spodním okraji plošiny leg pressu, kg = celková zátěž stroje", fatigue: 0.45 },
   "Single-Leg Press": { pattern: "quad", muscle: "quads", unilateral: true, sets: 3, reps: "8–12", baseKg: 60, warmup: false, note: "Kvadricepsy a hýždě; leg press jednou nohou, kg = celková zátěž stroje", fatigue: 1, variantOf: "Pivot leg press" },
   "Reverse Hack Squat": { pattern: "hinge", muscle: "glutes", unilateral: false, sets: 3, reps: "8–12", baseKg: 30, warmup: false, note: "Hýždě a zadní stehna; čelem k opěrce hack stroje, boky jdou dozadu, kg = kotouče na stroji", fatigue: 1.1 },
@@ -551,6 +552,7 @@ const NOTE_EN = {
  "Neutral-Grip Lat Pulldown": "Lats; pulldown with a neutral grip (palms facing) at shoulder width",
  "Single-Arm Lat Pulldown": "Lats; one-arm pulldown with a handle, kg = total machine load",
  "Wide-Grip Lat Pulldown": "Lats and upper back; wide overhand grip on the long bar",
+ "Underhand Lat Pulldown": "Lats and biceps; pulldown with an underhand grip at shoulder width",
  "Calf Press": "Calves; calf presses with the balls of your feet on the bottom edge of the leg press platform, kg = total machine load",
  "Single-Leg Press": "Quads and glutes; one-leg leg press, kg = total machine load",
  "Reverse Hack Squat": "Glutes and hamstrings; facing the pad of the hack squat, hips go back, kg = plates on the machine",
@@ -1195,7 +1197,9 @@ function choosePlan(context, options = {}) {
   const anchors = blockAnchors(context?.strength?.recentCompletedSets, context.date);
   const score = (ex, rank = 0, withStall = true) => {
     const def = EXERCISES[ex], last = lastExerciseDate.get(ex);
-    const recent = last && daysBetween(last, context.date) <= 4 ? 3 : 0;
+    // An accessory (no warm-up sets) counts as recent for 7 days, so two of a
+    // muscle take turns and each comes back within 14 (audit pestrosti, bod 9).
+    const recent = last && daysBetween(last, context.date) <= (def?.warmup ? 4 : 7) ? 3 : 0;
     const anchor = anchors.has(ex) && !(withStall && stalled.has(ex)) ? ANCHOR_BONUS : 0;
     const oneSided = def?.unilateral && oneSidedPicked >= MAX_ONE_SIDED ? 10 : 0;
     return (shown.has(ex) ? SHOWN_PENALTY : 0) + recent - anchor + oneSided + groupRecency(ex) + (adjacentGroups.has(groupOf[ex]) ? 6 : 0) + (muscleExposure.get(def?.muscle) || 0) * 0.3 + (muscleLoad.get(def?.muscle) || 0) * 0.2 + rank * 0.05 + (emphasis[def?.muscle] || 0) + (usedPatterns.has(def?.pattern) ? 1 : 0) + (withStall && stalled.has(ex) ? 3 : 0) + (isStandIn(ex) ? STAND_IN_PENALTY : 0) - (sportFavours(sport, ex) ? SPORT_BONUS : 0) - (liked.has(ex) ? LIKED_BONUS : 0);
@@ -1209,6 +1213,9 @@ function choosePlan(context, options = {}) {
   const forceUpper = options.forceProtectLegs === true || options.focus === "upper"&&options.focusSource!=='week';
   const forceLower = options.focus === "lower";
   const { liked, disliked } = taste(options), sport = mainSportOf(context), shown = shownBefore(options);
+  // A one-leg slot of its own only for runners and triathletes; otherwise one-
+  // and two-leg exercises compete for it (audit pestrosti, bod 10).
+  const oneLeg = ["running", "triathlon"].includes(sport) ? "unilateral" : ["unilateral", "quad"];
   // One short night with normal HRV and resting heart rate makes the session
   // lighter (recoveryFactor), not a day without legs: that takes a very short
   // night (under 4.5 h) or a short one with a low readiness too.
@@ -1219,7 +1226,7 @@ function choosePlan(context, options = {}) {
     horizontalPush: ["DB bench press", "Chest flat press Prime", "Barbell bench press", "DB incline press", "Pec deck", "Cable fly", "Low-to-high cable fly", "Smith machine incline press", "Barbell incline bench press", "Smith Machine Bench Press", "Cable Bench Chest Fly", "Cable Bench Press", "Cable Chest Press", "Cable Decline Bench Press", "Cable High-to-Low Fly", "Cable Incline Bench Press", "Cable Standing Single Arm Chest Press", "Single-Arm Cable Fly", "Decline Machine Chest Press", "Incline Machine Chest Press", "Dumbbell Chest Fly"],
     horizontalPull: ["Low row", "Standing rowing machine", "One-arm DB row", "Single-arm cable row", "Wide-grip low row", "Barbell row", "Chest-supported row", "T-bar row", "TRX row", "Inverted Row", "Smith Machine Bent-Over Row", "Cable Row Bar Standing Row", "Cable Supinating Row", "Machine Underhand Row", "Hammer Strength Iso-Lateral Row", "Seal Row", "Kettlebell Gorilla Row", "Kettlebell Renegade Rows", "Band Row", "Barbell Landmine Row", "Meadows Row"],
     verticalPush: ["DB shoulder press", "Shoulder press Prime", "DB Arnold press", "Barbell overhead press", "Landmine press", "Smith Machine Overhead Press", "Cable Overhead Press", "Dumbbell Front Raise", "Dumbbell Push Press", "Two-Arm Kettlebell Military Press", "Band Overhead Press"],
-    verticalPull: ["Lat pulldown", "Cable pullover", "Close-grip lat pulldown", "Pull-up", "Assisted pull-up", "Chin-up", "Straight-Arm Lat Pulldown", "Neutral-Grip Lat Pulldown", "Single-Arm Lat Pulldown", "Wide-Grip Lat Pulldown", "Hammer Strength High Row", "Machine Lat Pullover", "Dumbbell Pullover", "Band Kneeling Pulldown"],
+    verticalPull: ["Lat pulldown", "Cable pullover", "Close-grip lat pulldown", "Pull-up", "Assisted pull-up", "Chin-up", "Straight-Arm Lat Pulldown", "Neutral-Grip Lat Pulldown", "Single-Arm Lat Pulldown", "Wide-Grip Lat Pulldown", "Underhand Lat Pulldown", "Hammer Strength High Row", "Machine Lat Pullover", "Dumbbell Pullover", "Band Kneeling Pulldown"],
     lateralRaise: ["Cable lateral raise", "Standing multi flight", "DB lateral raise", "Leaning Cable Lateral Raise", "Band Lateral Raise"],
     biceps: ["DB curl", "Hammer curl", "Cable curl", "DB incline curl", "Cable rope hammer curl", "EZ bar curl", "Preacher curl", "Machine Preacher Curl", "Bayesian Curl", "Dumbbell Concentration Curl", "Zottman Curl", "Barbell Curl", "Spider Curl", "Band Curl"],
     triceps: ["Cable triceps extension", "Cable overhead triceps extension", "Cable triceps kickback", "DB overhead triceps extension", "EZ bar skull crusher", "Dips", "Assisted dip", "Smith Machine Close Grip Bench Press", "Cable Bar Pushdown", "Cable Overhead Straight Bar Extensions", "Cross-Body Cable Tricep Extension", "Reverse-Grip Tricep Pushdown", "Single-Arm Overhead Cable Extension", "Machine Tricep Extension", "Close-Grip Push-Up off a Dumbbell", "Bench Dips", "Diamond Push Ups", "Barbell Close Grip Bench Press"],
@@ -1352,9 +1359,9 @@ function choosePlan(context, options = {}) {
     const template = {
       push: ["horizontalPush", "verticalPush", "lateralRaise", "triceps", ["horizontalPush", "verticalPush"], "core", "lateralRaise", "triceps"],
       pull: ["verticalPull", "horizontalPull", "rearDelts", "biceps", ["horizontalPull", "verticalPull"], "core", "forearms", "traps"],
-      legs: ["quad", "hinge", "unilateral", "posterior", ["calves", "hips"], "core", ["quad", "hinge"]],
+      legs: ["quad", "hinge", oneLeg, "posterior", ["calves", "hips"], "core", ["quad", "hinge"]],
       upper: ["horizontalPush", "horizontalPull", "verticalPush", "verticalPull", ...upperAccessories.slice(0, 4)],
-      lower: ["quad", "hinge", "unilateral", "posterior", ["calves", "hips"], "core"]
+      lower: ["quad", "hinge", oneLeg, "posterior", ["calves", "hips"], "core"]
     }[part];
     const names = { push: L("Push: prsa, ramena, triceps", "Push: chest, shoulders, triceps"), pull: L("Pull: záda, biceps", "Pull: back, biceps"), legs: L("Nohy", "Legs"), upper: "Upper Body", lower: "Lower Body" };
     const label = { push: L("tlaky (prsa, ramena, triceps)", "pushing (chest, shoulders, triceps)"), pull: L("tahy (záda, biceps)", "pulling (back, biceps)"), legs: L("nohy", "legs"), upper: L("horní polovina těla", "upper body"), lower: L("dolní polovina těla", "lower body") };
@@ -1383,7 +1390,7 @@ function choosePlan(context, options = {}) {
 
   if (forceLower) {
     // One knee-dominant movement, one hip hinge, then accessories.
-    const exercises = build(["quad", "hinge", "posterior", "unilateral", "core", "calves", "quad"]);
+    const exercises = build(["quad", "hinge", "posterior", oneLeg, "core", "calves", "quad"]);
     return {
       ...base,
       name: "Lower Body",
@@ -1524,6 +1531,17 @@ export function dumbbellFor(estimate, weights) {
   if (estimate.referenceKg != null && best === Number(estimate.referenceKg) && (up || down)) out.progression = "hold";
   return out;
 }
+// One short tempo cue in the set note by the goal and the level, worded for
+// any direction of the lift (a pulldown's lifting phase pulls down; audit
+// pestrosti, bod 13c). Not for core work or an exercise whose note sets its own pace.
+export function tempoCue(def, goal, experience, afterBreak = false) {
+  if (!def || CORE_PATTERNS.has(def.pattern) || /pauz|pause|tempo|výdrž|hold/i.test(def.note || "")) return "";
+  if (experience === "beginner" || afterBreak) return L("tempo: spouštěcí fáze 2 s, zvedací 1 s, bez odrazu", "tempo: lowering phase 2 s, lifting phase 1 s, no bounce");
+  if (goal === "strength" || goal === "strength_muscle") return L("tempo: spouštěcí fáze 2–3 s, zvedací fáze s důrazem, bez švihu", "tempo: lowering phase 2–3 s, lifting phase with intent, no swinging");
+  if (goal === "muscle") return L("tempo: spouštěcí fáze 3 s, v plném stahu krátce zmáčkni", "tempo: lowering phase 3 s, squeeze briefly at full contraction");
+  if (goal === "muscle_fitness" || goal === "fitness") return L("tempo: plynule, spouštěcí fáze 2 s", "tempo: smooth, lowering phase 2 s");
+  return "";
+}
 function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volumeModifier = 1, maxSets = 4, sex = "", today = null, firstSession = false, planReps = null, goal = 'auto', experience = '', dumbbells = null, afterBreak = false, phaseRpe = null) {
   // The catalogue's loads are an experienced athlete's: anyone else starts an
   // exercise new to them lighter, as on the first session.
@@ -1541,7 +1559,8 @@ function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volum
   const extra = !spared && !planReps && (goal === 'strength' || goal === 'strength_muscle') && experience === 'experienced' && def.warmup ? 1 : 0;
   const sets = Math.min(adaptiveSetCount(exercise, muscleLoad, factor, volumeModifier, afterBreak) + extra, maxSets + extra);
   const progression = progressionNote(estimate);
-  const note = (estimate.source === "cross-exercise-estimate" ? def.note + L("; odhad z ", "; estimated from ") + estimate.referenceExercise + L(", ověř RPE", ", check the RPE") : def.note) + (progression ? "; " + progression : "") + (firstSession ? "; " + FIRST_SESSION_NOTE() : estimate.source === "catalogue-default" && kg != null ? "; " + NEW_EXERCISE_NOTE() : "");
+  const tempo = tempoCue(def, goal, experience, afterBreak);
+  const note = (estimate.source === "cross-exercise-estimate" ? def.note + L("; odhad z ", "; estimated from ") + estimate.referenceExercise + L(", ověř RPE", ", check the RPE") : def.note) + (tempo ? "; " + tempo : "") + (progression ? "; " + progression : "") + (firstSession ? "; " + FIRST_SESSION_NOTE() : estimate.source === "catalogue-default" && kg != null ? "; " + NEW_EXERCISE_NOTE() : "");
   const rows = [];
   for (let i = 0; i < sets; i++) rows.push(["WORK", exercise, String(i + 1), kg == null ? "" : kgText(kg), reps, "", "", "", "FALSE", note, i === 0 ? "🎥 Video" : "", "", execution]);
   return { rows, kg, sets, estimate };
