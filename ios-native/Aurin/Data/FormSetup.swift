@@ -34,6 +34,7 @@ enum FormExercise: Equatable, Sendable {
             case .row: return "Přitahování: z boku, asi 2 m od tebe, telefon ve výšce ramen."
             case .crunch: return "Zkracovačky na kladce: z boku, asi 2 m od tebe, telefon ve výšce boků."
             case .dumbbellPress: return "Tlak s jednoručkami: z boku lavice, asi 2 m od tebe, telefon ve výšce lavice."
+            case .curl: return "Bicepsové zdvihy: z boku, asi 2 m od tebe, telefon ve výšce hrudníku. Střídavé zdvihy zepředu, ty jen spočítám."
             case .countOnly: return "Z boku nebo šikmo zezadu, asi 2 m od tebe, kde telefon vidí tvůj loket nebo bok."
             }
         }
@@ -54,6 +55,7 @@ enum FormExercise: Equatable, Sendable {
             case .lateralRaise: return [hip, sh, el]
             case .pulldown: return [sh, wr, hip, kn]
             case .row: return [sh, wr, hip]
+            case .curl: return [sh, el, wr, hip]
             case .countOnly: return [sh, el]
             }
         }
@@ -69,6 +71,7 @@ enum FormExercise: Equatable, Sendable {
             case .hinge, .crunch: return "Rameno a bok"
             case .pushdown, .overheadExtension, .dumbbellPress, .countOnly: return "Loket a zápěstí"
             case .lateralRaise: return "Rameno a loket"
+            case .curl: return "Loket a bok"
             case .pulldown, .row: return "Ruce a bok"
             }
         }
