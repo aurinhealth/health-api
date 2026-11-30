@@ -9,8 +9,9 @@ name: Database backup
 # set for 21:30 UTC: on time or late, it runs at night in Europe. A run can
 # also wait in the queue behind a release that waits for approval (29 Nov:
 # queued 02:21, exported 08:14 UTC, six background jobs failed), so a scheduled
-# run exports only between 22:00 and 05:00 Prague time and skips otherwise;
-# the Sunday slot is the second chance when Saturday's was skipped.
+# run exports only between 22:00 and 06:00 Prague time and skips otherwise;
+# the Sunday slot is the second chance when Saturday's was skipped (when both
+# run at night, the week has two backups).
 on:
   workflow_dispatch:
   schedule:
@@ -36,7 +37,7 @@ jobs:
         id: night
         run: |
           hour=$(TZ=Europe/Prague date +%-H)
-          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ "$hour" -ge 22 ] || [ "$hour" -lt 5 ]; then
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ "$hour" -ge 22 ] || [ "$hour" -lt 6 ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Skipped: $hour:00 in Prague is daytime, the export would make the databases wait while people use the app."
