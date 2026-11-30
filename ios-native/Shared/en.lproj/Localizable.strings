@@ -148,7 +148,7 @@
 "Doplnění dluhu" = "Paying back debt";
 "Dopolední svačina" = "Morning snack";
 "Doporučená" = "Recommended";
-"Doporučený" = "Recommended";
+"Doporučený" = "For you";
 "Druhá večeře" = "Late snack";
 "Délka" = "Length";
 "Délka pauzy" = "Rest length";
@@ -5455,6 +5455,12 @@
 "minule %@" = "last %@";
 "%d z 5" = "%d of 5";
 "poslední %@" = "last %@";
+
+/* Today: the readiness zone's word before the line under the number (Petr 2026-11-28) */
+"Dobrá." = "Good.";
+"Nižší než obvykle." = "Lower than usual.";
+"Nízká na tvé poměry." = "Low for you today.";
+"V obvyklém rozmezí" = "In your usual range";
 "Nastavit" = "Set";
 "Zítra vstávání v %@" = "Wake up tomorrow at %@";
 "Zítra vstávání" = "Wake up tomorrow";

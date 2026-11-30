@@ -26,6 +26,32 @@ extension ReadinessText {
         }
     }
 
+    /// The zone's word before the line, always relative to the athlete's own
+    /// usual (MDR check 2026-11-28): "Good." / "Lower than usual." / "Low for
+    /// you today."; none with signs or a pause, so nothing reads as a verdict on them.
+    static func verdictWord(_ zone: String?, key: String?) -> (String, Color)? {
+        guard key != "signs", key != "paused", let color = pill(zone)?.1 else { return nil }
+        switch zone {
+        case "green": return (L10n.tr("Dobrá."), color)
+        case "yellow": return (L10n.tr("Nižší než obvykle."), color)
+        case "red": return (L10n.tr("Nízká na tvé poměry."), color)
+        default: return nil
+        }
+    }
+
+    /// The line under the number on Today: the zone's word in its colour, then
+    /// what the numbers say ("Good. In your usual range", "Good. Short sleep");
+    /// another day only the word (the numbers line is today's).
+    static func verdictLine(_ zone: String?, key: String?, off: [String]?) -> Text? {
+        let rest: String? = key == "hard" || key == "usual"
+            ? offLine(off ?? []) ?? L10n.tr("V obvyklém rozmezí")
+            : numbersLine(key, off: off)
+        guard let word = verdictWord(zone, key: key) else { return rest.map { Text($0) } }
+        let lead = Text(word.0).foregroundStyle(word.1)
+        guard let rest else { return lead }
+        return lead + Text(" " + rest)
+    }
+
     /// A green, yellow or red line names what is off (p7, Petr 2026-11-23): "Short
     /// sleep and a high resting heart rate". Nil when nothing is named.
     static func offLine(_ off: [String]) -> String? {

@@ -1856,7 +1856,8 @@ struct LengthControl: View {
                 .accessibilityLabel(own.map { L10n.f("Uložit %@", Self.short($0)) } ?? L10n.tr("Uložit délku jako předvolbu"))
             }
         }
-        .onAppear { slider = clamp(minutes ?? recommended ?? values.first ?? fallback) }
+        // "Any length" (nothing picked, nothing recommended): the thumb at the start.
+        .onAppear { slider = minutes == nil && recommended == nil ? range.lowerBound : clamp(minutes ?? recommended ?? values.first ?? fallback) }
         .onChange(of: recommended) { _, length in
             if minutes == nil && !dragging, let length { slider = clamp(length) }
         }
