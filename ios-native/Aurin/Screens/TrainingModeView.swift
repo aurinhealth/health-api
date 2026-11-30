@@ -49,6 +49,14 @@ struct TrainingModeView: View {
     @State private var watchDraft: WatchGym.Draft?
     @State private var catalog: [GymCatalogExercise] = []
     @State private var dumbbells: [Double] = []
+    /// The places and the active one: the cable ratio of each exercise (GymCable).
+    @State private var gym: GymEquipment?
+    /// The exercise whose pick set the gym's cable this workout: picking it again changes it.
+    @State private var cableDefaultBy: String?
+    /// The ratio today's plan of an exercise was converted from (CableConvertedRow).
+    @State private var cableFrom: [String: Double] = [:]
+    /// A "Not sure" answer: the card goes.
+    @State private var cableTick = 0
     @State private var editing = false
     @State private var muscles: [String: [String: Double]] = [:]
     @State private var history: GymHistory = .empty
@@ -818,7 +826,8 @@ struct TrainingModeView: View {
                         sidesTitle: sidesOpen(exercise) && showsSides(exercise) ? L10n.tr(exercise.sidesAhead ? "Obě strany" : "Každá strana") : nil,
                         onSides: { Task { await setSides(exercise, !exercise.sidesAhead) } },
                         onAddSet: { Task { await addSet(at: offset) } },
-                        disabled: saving) {
+                        disabled: saving,
+                        cable: cableChip(exercise)) {
                 setTable(exercise, offset: offset, current: running ? nextSet(exercise) : nil)
             }
             if running, !effortHintSeen, exercise.sets.contains(where: { !$0.done }) {
@@ -976,8 +985,14 @@ struct TrainingModeView: View {
     /// the one running now filling in green. The coach's change for the set at
     /// hand ("Set 2 felt moderate. Try 102.5 kg.") under its row.
     private func setTable(_ exercise: GymExercise, offset: Int, current set: GymSet?) -> some View {
-        let last = history.last(exercise.name, before: date)
+        let last = cableShown(history.last(exercise.name, before: date), exercise)
         return VStack(spacing: 0) {
+            if let asked = cableAsks(exercise), let top = asked.sets.compactMap(\.kg).max() {
+                CableLastTimeCard(kg: (LiftWeight.shown(GymDay.kgText(top), machineLb: lb(exercise.name)) ?? "") + " " + LiftWeight.unit(machineLb: lb(exercise.name))) { r in
+                    Task { await relabelLast(exercise, asked.date, r) }
+                }
+                .padding(.bottom, 6)
+            }
             GymSetTableHeader(exercise: exercise.name, pounds: lb(exercise.name), effort: true,
                               noWeight: noWeight(exercise)) { on in setPounds(exercise, on) }
             ForEach(exercise.sets) { s in
@@ -993,6 +1008,9 @@ struct TrainingModeView: View {
                         .padding(.horizontal, 8).padding(.vertical, 2)
                 }
                 gap(after: s, in: exercise, offset: offset)
+            }
+            if let from = cableFrom[exercise.name], let last = history.last(exercise.name, before: date) {
+                CableConvertedRow(from: from) { r in Task { await relabelLast(exercise, last.date, r) } }
             }
         }
         // Fixed columns: past xLarge the "Last time" column is left too narrow on a 402 pt iPhone.
@@ -1048,6 +1066,129 @@ struct TrainingModeView: View {
         LiftUnits.set(exercise.name, pounds: on)
         pounds = LiftUnits.all
         if let day, !model.demo { WatchBridge.shared.gymSaved(day, date: date) }
+    }
+
+    // MARK: Cable ratio (GymCable)
+
+    private var place: GymPlace? { gym?.places?.first { $0.id == gym?.activePlace } }
+
+    private func onCables(_ name: String) -> Bool { GymCable.on(catalog.first { $0.name == name }?.stations) }
+
+    private func cableStep(_ name: String) -> Double { GymCable.step(pounds: lb(name) || Units.weightUnit == "lb") }
+
+    /// The ratio today's planned kg are in: the sheet's, else the history's.
+    private func planRatio(_ name: String, in day: GymDay) -> Double? {
+        day.cableRatio(name) ?? history.exercise(name)?.next?.ratio
+    }
+
+    /// The heaviest set of the newest session on the ratio (it stays when a
+    /// conversion lands up to one step below it).
+    private func lastOn(_ ratio: Double, _ name: String) -> Double? {
+        history.exercise(name)?.sessions.first { $0.date < date && $0.sets.contains { $0.ratio == ratio } }?.sets.compactMap(\.kg).max()
+    }
+
+    private func cableChip(_ exercise: GymExercise) -> LiveCableChip? {
+        guard onCables(exercise.name), let place, let day else { return nil }
+        let name = ExerciseCatalog.shownName(exercise.name)
+        let header = place.cableRatio == nil
+            ? L10n.f("Nastaví kladku pro všechny cviky v posilovně %@. Jednotlivé cviky můžeš změnit později.", place.name)
+            : L10n.f("%@ v posilovně %@.", name, place.name)
+        return LiveCableChip(ratio: day.cableRatio(exercise.name), header: header) { r in
+            Task { await pickCable(exercise.name, r) }
+        }
+    }
+
+    /// The last session with no ratio while today's is known: asked once above the table.
+    private func cableAsks(_ exercise: GymExercise) -> GymHistory.Session? {
+        guard onCables(exercise.name), day?.cableRatio(exercise.name) != nil, cableTick >= 0 else { return nil }
+        return GymCable.asks(history.exercise(exercise.name), before: date)
+    }
+
+    /// Last time in the numbers of today's cable.
+    private func cableShown(_ last: GymHistory.Session?, _ exercise: GymExercise) -> GymHistory.Session? {
+        guard let last, let today = day?.cableRatio(exercise.name), onCables(exercise.name) else { return last }
+        let from = history.exercise(exercise.name)?.next?.ratio ?? today
+        let step = cableStep(exercise.name)
+        let sets = last.sets.map { l in
+            GymHistory.Lift(kg: l.kg.map { GymCable.convert($0, from: l.ratio ?? from, to: today, step: step) },
+                            reps: l.reps, target: l.target, rpe: l.rpe, top: l.top, ratio: today)
+        }
+        return GymHistory.Session(date: last.date, sets: sets)
+    }
+
+    /// Each cable exercise on today's ratio of the place: the sets not done
+    /// yet converted from the plan's ratio; not sure: no ratio on its sets
+    /// (the server's guess is not saved as if picked).
+    private func applyCable() async {
+        guard var next = day, !model.demo, place != nil else { return }
+        for e in next.exercises where onCables(e.name) && e.sets.contains(where: { !$0.done }) {
+            let today = GymCable.ratio(e.name, at: place), sheet = next.cableRatio(e.name)
+            guard sheet != today else { continue }
+            let from = planRatio(e.name, in: next)
+            let step = cableStep(e.name), entry = history.exercise(e.name)
+            next.setCable(e.name, today) { kg, work in
+                guard let from, let today else { return kg }
+                return GymCable.plan(kg, from: from, to: today, history: entry, step: step, work: work)
+            }
+            if let from, let today, from != today { cableFrom[e.name] = from }
+        }
+        guard next != day else { return }
+        await saveCable(next)
+    }
+
+    /// The chip's pick: all of today's sets of the exercise. The first pick
+    /// at a gym (or a new pick on that exercise this workout) is the gym's;
+    /// any other is the exercise's own. Only Settings changes the gym's after.
+    private func pickCable(_ name: String, _ ratio: Double?) async {
+        guard var next = day, var g = gym, let i = g.places?.firstIndex(where: { $0.id == g.activePlace }) else { return }
+        let was = planRatio(name, in: next)
+        let step = cableStep(name)
+        let onSame = ratio.flatMap { lastOn($0, name) }
+        next.setCable(name, ratio) { kg, _ in
+            guard let was, let ratio else { return kg }
+            return GymCable.convert(kg, from: was, to: ratio, step: step, lastOnSame: onSame)
+        }
+        var p = g.places![i]
+        if (p.cableRatio == nil && cableDefaultBy == nil && ratio != nil) || cableDefaultBy == name {
+            p.cableRatio = ratio.map { Int($0) }
+            p.cableOwn?[name] = nil
+            cableDefaultBy = name
+        } else {
+            p.cableOwn = (p.cableOwn ?? [:]).merging([name: ratio.map { Int($0) } ?? 0]) { $1 }
+        }
+        g.places![i] = p
+        gym = g
+        cableFrom[name] = nil
+        day = next
+        // The gym's ratio now: the other cable exercises of the day follow it.
+        await applyCable()
+        if day == next { await saveCable(next) }
+        if let saved = try? await model.api.saveGymPlaces(g.places ?? [], active: g.activePlace ?? p.id) { gym = saved }
+    }
+
+    /// "Which cable was that on?": that one session gets the ratio (the
+    /// server's history too); today's plan follows what it was really on.
+    private func relabelLast(_ exercise: GymExercise, _ when: String, _ ratio: Double?) async {
+        guard var next = day, let today = next.cableRatio(exercise.name) else { return }
+        // Not sure: asked no more for that session (it stays without a ratio).
+        guard let ratio else { GymCable.answeredNotSure(exercise.name, when); cableTick += 1; return }
+        try? await model.api.setCableRatio(date: when, exercise: exercise.name, ratio: ratio)
+        let assumed = cableFrom[exercise.name] ?? today
+        if ratio != assumed {
+            let step = cableStep(exercise.name)
+            next.setCable(exercise.name, today) { kg, _ in GymCable.convert(kg, from: ratio, to: assumed, step: step) }
+            cableFrom[exercise.name] = ratio == today ? nil : ratio
+            await saveCable(next)
+        }
+        history = await model.gymHistory()
+    }
+
+    private func saveCable(_ next: GymDay) async {
+        day = next
+        if let e = next.exercises[safe: index], fieldsFor == e.name { prefill(nextSet(e), in: e) }
+        do { try await model.saveGym(next, date: date) } catch {
+            self.error = L10n.f("Plán se nepodařilo uložit: %@", error.localizedDescription)
+        }
     }
 
     private func setRow(_ s: GymSet, _ exercise: GymExercise, current: GymSet?, last: GymHistory.Session?, offset: Int) -> GymSetRow {
@@ -2355,6 +2496,7 @@ struct TrainingModeView: View {
             // back in a rest (the bar, the edge swipe) that screen isn't shown.
             if let day { await loadMuscles(day) }
             history = await model.gymHistory()
+            await applyCable()
             // The figure of Celkem dnes (MuscleProgressCard), kept on the phone after once.
             let api = model.api
             Task { await MuscleModelStore.shared.load(api: api) }
@@ -2446,7 +2588,10 @@ struct TrainingModeView: View {
         async let list = model.api.gymExercises()
         async let equipment = model.api.gymEquipment()
         catalog = (try? await list) ?? []
-        dumbbells = (try? await equipment)?.dumbbellWeights ?? []
+        let loaded = try? await equipment
+        dumbbells = loaded?.dumbbellWeights ?? []
+        gym = loaded
+        GymCable.place = loaded?.activePlace
     }
 
     /// The plan as changed in "Upravit plán": saved, and back on the first

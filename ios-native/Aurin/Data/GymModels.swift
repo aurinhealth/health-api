@@ -62,12 +62,20 @@ struct GymPlace: Decodable, Equatable, Identifiable {
     var dumbbellWeights: [Double]
     /// Starred: listed first.
     var favorite: Bool? = nil
+    /// The cables here: 1 full weight (one pulley), 2 half weight (a double
+    /// pulley), nil not sure. Set by the first pick here or in the gym's
+    /// settings (GymCable).
+    var cableRatio: Int? = nil
+    /// Exercises the athlete switched himself: name → 1, 2 or 0 (not sure).
+    var cableOwn: [String: Int]? = nil
 
     var json: JSONValue {
         var o: JSONObject = ["id": .string(id), "kind": .string(kind), "name": .string(name),
                              "stations": .array(stations.map { .string($0) }), "url": .string(url),
                              "dumbbellWeights": .array(dumbbellWeights.map { .number($0) })]
         if favorite == true { o["favorite"] = .bool(true) }
+        if let cableRatio { o["cableRatio"] = .number(Double(cableRatio)) }
+        if let cableOwn, !cableOwn.isEmpty { o["cableOwn"] = .object(cableOwn.mapValues { .number(Double($0)) }) }
         return .object(o)
     }
 

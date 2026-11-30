@@ -385,6 +385,17 @@ struct StationSheet: View {
                 if station.id == "dumbbells", on {
                     DumbbellWeightsEditor(weights: $place.dumbbellWeights).padding(.top, 22)
                 }
+                if station.id == "cables", on {
+                    // The gym's cable (GymCable); exercises switched in a workout keep their own.
+                    SectionLabel(text: L10n.tr("Poměr kladky")).padding(.top, 22)
+                    Picker(L10n.tr("Poměr kladky"), selection: Binding(get: { place.cableRatio ?? 0 }, set: { place.cableRatio = $0 == 0 ? nil : $0 })) {
+                        Text(verbatim: L10n.tr("Nevím")).tag(0)
+                        Text(verbatim: L10n.tr("Plná váha")).tag(1)
+                        Text(verbatim: L10n.tr("Poloviční váha")).tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.top, 10)
+                }
 
                 if !exercises.isEmpty {
                     SectionLabel(text: L10n.f("Cviky (%@)", String(exercises.count))).padding(.top, 24)
@@ -413,6 +424,10 @@ struct StationSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ex.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
                 if let muscle = ex.muscle?.nilIfBlank { Text(muscle).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1) }
+                if station.id == "cables", let own = place.cableOwn?[ex.name] {
+                    Text(verbatim: L10n.f("Vlastní: %@", own == 0 ? L10n.tr("Nevím") : GymCable.text(Double(own))))
+                        .font(Typo.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             Button { technique = ex.name } label: {
