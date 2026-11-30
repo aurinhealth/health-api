@@ -265,6 +265,8 @@ struct LiveSetCard<Table: View>: View {
     var onSides: () -> Void = {}
     let onAddSet: () -> Void
     var disabled = false
+    /// "Cable 1:1 ⌄" on a cable exercise (GymCable).
+    var cable: LiveCableChip? = nil
     @ViewBuilder var table: Table
 
     var body: some View {
@@ -284,6 +286,9 @@ struct LiveSetCard<Table: View>: View {
                 .buttonStyle(.plain)
                 .disabled(onFold == nil)
                 .accessibilityHint(onFold == nil ? "" : L10n.tr("Sbalí cvik"))
+            }
+            if let cable {
+                HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
             }
             pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
             // A full line between the buttons and the sets (608: they blended in).

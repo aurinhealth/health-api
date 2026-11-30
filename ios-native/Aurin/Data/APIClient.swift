@@ -390,6 +390,8 @@ final class APIClient: @unchecked Sendable {
         // The answer is not read: without lite the server reads 500 rows of
         // history after every set and sends them back for nothing.
         body["lite"] = .bool(true)
+        // The place the sets were done at: their cable ratio is that gym's.
+        if let place = GymCable.place { body["placeId"] = .string(place) }
         return body
     }
 

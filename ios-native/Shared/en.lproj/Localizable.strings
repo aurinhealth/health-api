@@ -5517,6 +5517,19 @@
 "Otevřít Váhu" = "Open Weight";
 "Otevřít %@" = "Open %@";
 "Nový chat" = "New chat";
+"Plná váha 1:1" = "Full weight 1:1";
+"Poloviční váha 2:1" = "Half weight 2:1";
+"Plná váha" = "Full weight";
+"Poloviční váha" = "Half weight";
+"Nevím" = "Not sure";
+"Kladka %@" = "Cable %@";
+"Poměr kladky" = "Cable ratio";
+"Nastaví kladku pro všechny cviky v posilovně %@. Jednotlivé cviky můžeš změnit později." = "Sets the cable for every exercise at %@. You can change single exercises later.";
+"%@ v posilovně %@." = "%1$@ at %2$@.";
+"Minule jsi dal %@. Na jaké kladce to bylo?" = "Last time you did %@. Which cable was that on?";
+"Na jaké kladce to minule bylo?" = "Which cable was it on last time?";
+"Převedeno z minula (%@). Klepni, pokud minule bylo jinak." = "Converted from last time (%@). Tap if last time was wrong.";
+"Vlastní: %@" = "Own: %@";
 
 /* Exercise history: a day's sets, records window */
 "Rozcvička a dropsety se nepočítají." = "Warm-up and drop sets aren't counted.";

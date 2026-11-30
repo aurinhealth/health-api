@@ -19,7 +19,7 @@ struct GymDay: Decodable, Equatable {
     /// "partial": the server couldn't read the day (src/routes-gym.js), not an empty one.
     var status: String? = nil
 
-    static let columns = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video", "Do selhání", "Supersérie", "Strana", "Intenzita"]
+    static let columns = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video", "Do selhání", "Supersérie", "Strana", "Intenzita", "Kladka"]
     static let firstSetRow = 7
 
     var planName: String? {
@@ -736,6 +736,11 @@ extension GymDay {
             moveExercise(from: change.exercise, to: to)
         case .parts:
             return
+        case .cable:
+            // The last session was on another cable than today's plan took it
+            // for: the sets to do follow what it was really on.
+            guard let answer = change.cable, answer.ratio != answer.assumed, let today = cableRatio(names[change.exercise]) else { return }
+            setCable(names[change.exercise], today) { kg, _ in GymCable.convert(kg, from: answer.ratio, to: answer.assumed, step: answer.step) }
         }
     }
 }

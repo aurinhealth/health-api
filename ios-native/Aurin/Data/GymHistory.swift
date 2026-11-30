@@ -20,6 +20,8 @@ struct GymHistory: Codable, Equatable {
     struct Next: Codable, Equatable {
         let kg: Double?
         let decision: String?
+        /// The cable ratio kg is in (the exercise's newest known one), nil off cables.
+        var ratio: Double? = nil
     }
 
     struct Session: Codable, Equatable, Identifiable {
@@ -36,6 +38,8 @@ struct GymHistory: Codable, Equatable {
         let target: Double?
         let rpe: Double?
         var top: Double? = nil
+        /// The cable it was done on (1 full weight, 2 half), nil when not known.
+        var ratio: Double? = nil
     }
 
     static let empty = GymHistory(exercises: [])
@@ -71,6 +75,13 @@ struct GymHistory: Codable, Equatable {
 extension APIClient {
     func gymHistory(days: Int = 180) async throws -> GymHistory {
         try await get("/app/api/gym/history?days=\(days)")
+    }
+
+    /// The cable a past session was done on (1 full weight, 2 half): its sets
+    /// and its stored sheet get it (src/routes-gym.js /gym/cable-ratio).
+    func setCableRatio(date: String, exercise: String, ratio: Double) async throws {
+        let _: JSONValue = try await send("/app/api/gym/cable-ratio", method: "POST",
+                                          body: ["date": JSONValue.string(date), "exercise": .string(exercise), "ratio": .number(ratio)])
     }
 
     /// Calories of a flagged session: "estimate" (count the estimate), "device"
