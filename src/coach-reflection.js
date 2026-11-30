@@ -141,14 +141,21 @@ export function reflectionSignals({ date, feedback = {}, workout = {}, activitie
   const before = Array.from({ length: 14 }, (_, i) => w.get(shift(date, -i - 1))).filter(Boolean);
   const ownHrv = body?.hrv && n(body.hrv.value) != null ? body.hrv : null, ownRhr = body?.restingHR && n(body.restingHR.value) != null ? body.restingHR : null;
   const hrv = ownHrv ? n(ownHrv.value) : n(w.get(date)?.hrv), hrvUsual = ownHrv ? n(ownHrv.usual) : mean(before.map(x => n(x.hrv)));
-  if (hrv != null && hrvUsual && hrv <= hrvUsual * 0.9) {
+  // With Today's usual range (the HRV dial's "usual 66 to 99") only under it,
+  // in its words: "below your usual 81" beside a dial in range read as a
+  // contradiction (636 check).
+  const hrvRange = ownHrv && n(ownHrv.low) != null && n(ownHrv.high) != null ? [n(ownHrv.low), n(ownHrv.high)] : null;
+  if (hrv != null && hrvUsual && (hrvRange ? hrv < hrvRange[0] : hrv <= hrvUsual * 0.9)) {
     const minus = round((1 - hrv / hrvUsual) * 100);
-    signal(out, "hrv_low", 2, ownHrv
+    signal(out, "hrv_low", 2, hrvRange
+      ? L(`HRV ${round(hrv)} ms je pod tvým obvyklým rozmezím ${round(hrvRange[0])}–${round(hrvRange[1])} ms.`, `HRV ${round(hrv)} ms is below your usual range of ${round(hrvRange[0])}–${round(hrvRange[1])} ms.`)
+      : ownHrv
       ? L(`HRV ${round(hrv)} ms je pod obvyklými ${round(hrvUsual)} ms (−${minus} %).`, `HRV ${round(hrv)} ms is below your usual ${round(hrvUsual)} ms (−${minus} %).`)
       : L(`HRV ${round(hrv)} ms je pod tvým průměrem ${round(hrvUsual)} ms (−${minus} %).`, `HRV ${round(hrv)} ms is below your average of ${round(hrvUsual)} ms (−${minus} %).`), { hrv, usual: round(hrvUsual) });
   }
   const rhr = ownRhr ? n(ownRhr.value) : n(w.get(date)?.restingHR), rhrUsual = ownRhr ? n(ownRhr.usual) : mean(before.map(x => n(x.restingHR)));
-  if (rhr != null && rhrUsual && rhr >= rhrUsual + 4) signal(out, "rhr_high", 1.5, L(`Klidový tep ${round(rhr)} bpm je o ${round(rhr - rhrUsual)} vyšší než obvyklých ${round(rhrUsual)}.`, `Resting heart rate of ${round(rhr)} bpm is ${round(rhr - rhrUsual)} above your usual ${round(rhrUsual)}.`), { rhr, usual: round(rhrUsual) });
+  const rhrHigh = ownRhr && n(ownRhr.high) != null ? n(ownRhr.high) : null;
+  if (rhr != null && rhrUsual && (rhrHigh != null ? rhr > rhrHigh : rhr >= rhrUsual + 4)) signal(out, "rhr_high", 1.5, L(`Klidový tep ${round(rhr)} bpm je o ${round(rhr - rhrUsual)} vyšší než obvyklých ${round(rhrUsual)}.`, `Resting heart rate of ${round(rhr)} bpm is ${round(rhr - rhrUsual)} above your usual ${round(rhrUsual)}.`), { rhr, usual: round(rhrUsual) });
 
   return out.sort((a, b) => b.weight - a.weight);
 }

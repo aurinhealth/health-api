@@ -142,3 +142,11 @@ test("the note after a workout sees HRV and resting HR from the watch, the readi
   assert.equal(input.readiness.zone, "yellow");
   assert.equal(input.gymSets[0].exercise, "Leg press");
 });
+
+test("with Today's usual range the HRV note follows it (636: dial in range, note below)", () => {
+  const body = { hrv: { value: 71, usual: 81, low: 66, high: 99 }, restingHR: { value: 58, usual: 55.6, low: 52, high: 59 } };
+  const inRange = reflectionSignals({ date: "2026-11-30", body }).map(s => s.id);
+  assert.ok(!inRange.includes("hrv_low") && !inRange.includes("rhr_high"));
+  const low = reflectionSignals({ date: "2026-11-30", body: { ...body, hrv: { ...body.hrv, value: 60 } } }).find(s => s.id === "hrv_low");
+  assert.match(low.text, /66–99 ms/);
+});
