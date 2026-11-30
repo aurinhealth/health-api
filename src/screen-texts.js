@@ -117,7 +117,8 @@ function todayFacts(d) {
     ...(cycleFact(d) ? { cycle: cycleFact(d) } : {}),
     sleepMinutes: num(sleep?.minutes), sleepNeedMinutes: num(sleep?.need), sleepIndex: num(sleep?.index),
     hrv: num(hrv?.value), hrvBaseline: num(hrv?.baseline), hrvUsualRange: hrv ? [num(hrv.low), num(hrv.high)] : null, hrvTrend: hrv?.trend ?? null,
-    restingHR: num(rhr?.value), restingHRBaseline: num(rhr?.baseline),
+    // Whole beats, as the tiles show them: "usual 55.6" beside "usual 56" (636 check).
+    restingHR: num(rhr?.value), restingHRBaseline: num(rhr?.baseline) == null ? null : Math.round(num(rhr.baseline)),
     strainToday: num(d.strain?.score), strainPlanned: num(d.strain?.planned), strainTarget: d.strain?.target ? [num(d.strain.target.low), num(d.strain.target.high)] : null,
     plan: plan.map(i => ({ title: i.title, detail: i.detail || null, done: Boolean(i.done) })).slice(0, 6),
     kcalEaten: num(n.kcal), kcalTarget: num(n.target),

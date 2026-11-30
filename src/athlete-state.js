@@ -243,7 +243,7 @@ export function proactiveAdvice({ date, fitness = {}, health = {}, week = {}, st
   // Intervals the form rows carry only the load (own-fitness.js). With the
   // day's readiness (readiness.js) its HRV and resting HR with their normal
   // win, the numbers Today and the Health detail show.
-  const c = readiness?.components || {}, part = x => (x && x.value != null && x.baseline != null ? { value: x.value, usual: x.baseline } : null);
+  const c = readiness?.components || {}, part = x => (x && x.value != null && x.baseline != null ? { value: x.value, usual: x.baseline, ...(x.low != null && x.high != null ? { low: x.low, high: x.high } : {}) } : null);
   const body = readiness ? { hrv: part(c.hrv), restingHR: part(c.restingHR) } : null;
   const signals = reflectionSignals({ date, wellness: fillWellness(fitness.wellness || [], health.wellness || []), sleep: health.sleep || [], body }).filter(s => ['sleep_short', 'hrv_low', 'rhr_high', 'tsb_low', 'tsb_chronic'].includes(s.id));
   if (signals.length < 2) return null;
