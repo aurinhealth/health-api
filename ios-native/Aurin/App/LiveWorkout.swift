@@ -661,11 +661,14 @@ final class LiveWorkout: NSObject {
             if let latest, builder == nil || quiet, !Self.isStale(latest.date), Self.isNew(latest.date, after: trail.last?.date) { note(latest.bpm, at: latest.date) }
             // The live session's beats come from a device iOS reads (AirPods, the watch).
             // AirPods leave no name on the beats: the headphones playing now say it.
-            if heartRate != nil { heartSource = latest?.source ?? (builder != nil ? Self.heartHeadphones() : nil) }
+            // A gap in the beats keeps the source it had (Petr 2026-11-30: AirPods' name came and went).
+            if heartRate != nil { heartSource = latest?.source ?? heartSource ?? (builder != nil ? Self.heartHeadphones() : nil) }
         }
-        // Nothing has measured the heart for a minute (AirPods or the watch taken
-        // off, the strap out of range): no number rather than the last one forever.
-        if heartRate != nil, Self.isStale(trail.last?.date) { heartRate = nil; heartSource = nil }
+        // AirPods skip beats for a minute or more mid-set (fit, sweat: Apple's
+        // "poor reading"); the last beat stays, dimmed (heartQuiet). Nothing for
+        // 5 minutes (AirPods or the watch taken off, the strap out of range): no
+        // number rather than the last one forever.
+        if heartRate != nil, Self.isGone(trail.last?.date) { heartRate = nil; heartSource = nil }
     }
 
     /// A beat newer than the last one noted (no time: an older watch app, taken as new).
@@ -674,7 +677,20 @@ final class LiveWorkout: NSObject {
         return at > last
     }
 
-    /// Nothing measured for a minute: no heart rate, and no source, rather than the last one.
+    /// No beat for 30 s: the heart rate shown is the last one, dimmed (AirPods
+    /// send one about every 5 s while they read well).
+    var heartQuiet: Bool {
+        guard heartRate != nil, let last = trail.last?.date else { return false }
+        return Date().timeIntervalSince(last) > 30
+    }
+
+    /// Nothing measured for 5 minutes: no heart rate, and no source, rather than the last one.
+    nonisolated static func isGone(_ last: Date?, now: Date = Date()) -> Bool {
+        guard let last else { return false }
+        return now.timeIntervalSince(last) > 300
+    }
+
+    /// A beat measured more than a minute ago is not taken as a live one.
     nonisolated static func isStale(_ last: Date?, now: Date = Date()) -> Bool {
         guard let last else { return false }
         return now.timeIntervalSince(last) > 60

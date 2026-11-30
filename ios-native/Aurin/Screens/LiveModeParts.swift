@@ -26,7 +26,7 @@ struct LiveStatsPanel: View {
                     cell(L10n.tr("Celkem"), Self.clock(live, at: context.date), nil)
                     if let bpm = live.heartRate {
                         divider
-                        cell(L10n.tr("Tep"), Fmt.int(bpm), "bpm")
+                        cell(L10n.tr("Tep"), Fmt.int(bpm), "bpm", dim: live.heartQuiet)
                     }
                     divider
                     cell(L10n.tr("Kalorie"), live.kcal.map { Fmt.int($0) } ?? "–", "kcal")
@@ -83,11 +83,12 @@ struct LiveStatsPanel: View {
 
     private var divider: some View { Rectangle().fill(Palette.hairline).frame(width: 1).padding(.vertical, 10) }
 
-    private func cell(_ title: String, _ value: String, _ unit: String?) -> some View {
+    /// `dim`: the last heart beat, not a live one (LiveWorkout.heartQuiet).
+    private func cell(_ title: String, _ value: String, _ unit: String?, dim: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.7)
             HStack(alignment: .lastTextBaseline, spacing: 2) {
-                Text(value).font(Typo.number(25)).monospacedDigit().foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
+                Text(value).font(Typo.number(25)).monospacedDigit().foregroundStyle(dim ? Palette.muted : Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
                 if let unit { Text(unit).font(Typo.tiny).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.7) }
             }
         }
