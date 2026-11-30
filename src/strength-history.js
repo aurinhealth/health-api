@@ -119,12 +119,13 @@ const placeOf = v => /^[a-z0-9-]{1,40}$/.test(String(v || "")) ? String(v) : nul
 // with no known ratio counts as the nearest older known one (else the oldest),
 // because the app asks for the ratio of the session right before the first
 // known one and the sets before it were on the same machine. Exercises with no
-// known ratio stay as they are. cable_units: the ratio the kg now are in, so a
-// second pass changes nothing.
+// known ratio stay as they are. cable_units: the ratio the kg now are in;
+// cable_raw: the kg as logged, so a second pass (withHistoryOf adding older
+// sets) starts from them again.
 export function cableUnits(rows) {
   const known = new Map();
   for (const r of rows || []) {
-    const ratio = cableRatio(r.cable_units ?? r.cable_ratio), name = normalizeExerciseName(text(r.exercise));
+    const ratio = cableRatio(r.cable_ratio), name = normalizeExerciseName(text(r.exercise));
     if (ratio && name) (known.get(name) || known.set(name, []).get(name)).push({ date: text(r.workout_date), ratio });
   }
   if (!known.size) return rows;
@@ -132,11 +133,10 @@ export function cableUnits(rows) {
   return rows.map(r => {
     const list = known.get(normalizeExerciseName(text(r.exercise)));
     if (!list) return r;
-    const units = list[list.length - 1].ratio, date = text(r.workout_date);
-    const ratio = cableRatio(r.cable_units ?? r.cable_ratio) || ([...list].reverse().find(k => k.date <= date) || list[0]).ratio;
-    if (ratio === units) return { ...r, cable_units: units };
+    const units = list[list.length - 1].ratio, date = text(r.workout_date), raw = r.cable_raw || r;
+    const ratio = cableRatio(r.cable_ratio) || ([...list].reverse().find(k => k.date <= date) || list[0]).ratio;
     const scale = kg => kg == null || kg === "" || !Number.isFinite(Number(kg)) ? kg : Number(kg) * units / ratio;
-    return { ...r, actual_kg: scale(r.actual_kg), planned_kg: scale(r.planned_kg), cable_units: units };
+    return { ...r, actual_kg: scale(raw.actual_kg), planned_kg: scale(raw.planned_kg), cable_units: units, cable_raw: { actual_kg: raw.actual_kg, planned_kg: raw.planned_kg } };
   });
 }
 

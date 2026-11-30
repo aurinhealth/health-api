@@ -43,7 +43,7 @@ const cleanUrl=v=>/^https?:\/\/\S+$/i.test(String(v||'').trim())?String(v).trim(
 // every cable exercise there; cableOwn: the exercises switched on their own
 // (0 = "Not sure" chosen for that exercise). Missing = not known.
 const cleanRatio=v=>[1,2].includes(Number(v))?Number(v):null;
-const cleanOwn=v=>Object.fromEntries(Object.entries(v&&typeof v==='object'&&!Array.isArray(v)?v:{}).filter(([k,r])=>k.trim()&&k.length<=120&&[0,1,2].includes(Number(r))).slice(0,120).map(([k,r])=>[k.trim(),Number(r)]));
+const cleanOwn=v=>Object.fromEntries(Object.entries(v&&typeof v==='object'&&!Array.isArray(v)?v:{}).filter(([k,r])=>k.trim()&&k.length<=120&&r!==null&&r!==''&&[0,1,2].includes(Number(r))).slice(0,120).map(([k,r])=>[k.trim(),Number(r)]));
 const cleanWeights=v=>[...new Set((Array.isArray(v)?v:[]).map(Number).filter(kg=>Number.isFinite(kg)&&kg>0&&kg<=100).map(kg=>Math.round(kg*4)/4))].sort((a,b)=>a-b).slice(0,60);
 export function normalizePlaces(input){
   const seen=new Set();

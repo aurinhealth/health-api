@@ -75,3 +75,16 @@ test("the plan's Kladka column carries the ratio of the planned kg", () => {
   assert.equal(parsed.rows[0].cableRatio, 2);
   assert.equal(parsed.rows[1].cableRatio, null);
 });
+
+test("a second pass with older sets added starts from the logged kg", () => {
+  const recent = cableUnits([set("2026-11-20", 65, 2), set("2026-11-29", 35, 1)]);
+  const merged = cableUnits([...recent, set("2026-10-01", 60)]);
+  assert.equal(merged[0].actual_kg, 32.5);
+  assert.equal(merged[2].actual_kg, 30, "the older unlabelled 60 counts as 2:1, the oldest known");
+  assert.deepEqual(cableUnits(merged), merged);
+});
+
+test("an empty own choice is not kept as Not sure", () => {
+  const [p] = normalizePlaces([{ id: "x", cableOwn: { "Cable crunch": null, "Face pull": "" } }]);
+  assert.equal(p.cableOwn, undefined);
+});

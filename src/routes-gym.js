@@ -210,6 +210,10 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     const date=String(body.date||''),exercise=normalizeExerciseName(String(body.exercise||'').trim()),ratio=[1,2].includes(Number(body.ratio))?Number(body.ratio):null;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!exercise)return Response.json({message:L('Neplatný požadavek.', 'Invalid request.')},{status:400});
     const saved=await env.DB.prepare("UPDATE strength_sets SET cable_ratio=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND exercise=?").bind(ratio,env.USER_ID,date,exercise).run();
+    // The day's stored sheet too (column 15, Kladka), so saving that day again keeps the new label.
+    const plan=await readGymPlan(env.DB,date).catch(()=>null);
+    if(plan?.stored){const values=plan.values.map((r,i)=>i>=7&&Array.isArray(r)&&normalizeExerciseName(String(r[1]||''))===exercise?Object.assign([...r],{15:ratio?String(ratio):''}):r);
+      if(JSON.stringify(values)!==JSON.stringify(plan.values))await env.DB.prepare("UPDATE gym_plans SET values_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=?").bind(JSON.stringify(values),env.USER_ID,date).run();}
     return Response.json({status:'ok',updated:saved.meta?.changes||0},{headers:{'Cache-Control':'no-store'}});
   }
   // Rekordy: the exercises pinned to the top (at most five).
