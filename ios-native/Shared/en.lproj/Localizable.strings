@@ -5586,7 +5586,7 @@
 "Opakování jsem nenašel. Zkus to znovu, celý pohyb na kameře." = "I didn't find any reps. Try again with the whole move on camera.";
 "Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám." = "I counted %d reps. From this view I only count them.";
 "Všech %d opakování vypadá stejně dobře." = "All %d reps look equally good.";
-"Nedřepneš aspoň do paralely v %d z %d opakování." = "You don't reach parallel in %d of %d reps.";
+"Stehno se nedostane do vodorovné polohy v %d z %d opakování." = "Your thigh doesn't reach level in %d of %d reps.";
 "Nejdeš tak hluboko jako jindy v %d z %d opakování." = "You don't go as deep as usual in %d of %d reps.";
 "Předklon se mění nebo se nahoře nenarovnáš v %d z %d opakování." = "Your hinge changes or you don't stand tall at the top in %d of %d reps.";
 "Lokty ti nahoře utíkají dopředu v %d z %d opakování." = "Your elbows drift forward at the top in %d of %d reps.";
@@ -5597,7 +5597,7 @@
 "Zkracuješ pohyb nebo posouváš boky v %d z %d opakování." = "The move gets shorter or your hips shift in %d of %d reps.";
 "Nahoře nedopneš paži nebo zkrátíš pohyb v %d z %d opakování." = "Your arm doesn't straighten at the top or the move is shorter in %d of %d reps.";
 "Opakování %d ukazuje, že to umíš." = "Rep %d shows you can.";
-"Příští sérii dřepni aspoň do paralely, nebo uber váhu." = "Next set: reach at least parallel, or take some weight off.";
+"Příští sérii dřepni aspoň tak, ať je stehno vodorovně, nebo uber váhu." = "Next set: squat until your thigh is at least level, or take some weight off.";
 "Příští sérii drž stejnou hloubku v každém opakování." = "Next set: the same depth in every rep.";
 "Příští sérii drž stejný předklon a nahoře se narovnej." = "Next set: the same hinge, and stand tall at the top.";
 "Příští sérii lokty u těla, nebo jdi o stupeň lehčí." = "Next set: elbows at your sides, or go one step lighter.";
@@ -5627,3 +5627,8 @@
 "Klepni na opakování a podívej se." = "Tap a rep to watch it.";
 "%@ s / %@ s" = "%@ s / %@ s";
 "Čas do pozice a zpět. Úhly jsou zaokrouhlené na 5°, odhad z 2D videa." = "Time into position and back. Angles rounded to 5°, an estimate from 2D video.";
+"Bicepsové zdvihy: z boku, asi 2 m od tebe, telefon ve výšce hrudníku. Střídavé zdvihy zepředu, ty jen spočítám." = "Biceps curl: from the side, about 2 m away, phone at chest height. Alternating curls from the front, those I only count.";
+"Loket a bok" = "Elbow and hip";
+"Loket jde víc dopředu než jindy nebo se houpe trup v %d z %d opakování." = "Your elbow comes further forward than usual or your trunk swings in %d of %d reps.";
+"Příští sérii loket u těla a trup v klidu, nebo lehčí váha." = "Next set: elbow at your side and trunk still, or a lighter weight.";
+"Zkontrolováno: poloha lokte, klid trupu a tempo." = "Checked: elbow position, a still trunk and tempo.";
