@@ -945,6 +945,7 @@
 "Nic v plánu" = "Nothing planned";
 "Námaha %@" = "Strain %@";
 "Námaha %@ odh." = "Strain %@ est.";
+"Námaha dne %@ odh." = "Day strain %@ est.";
 "Tenhle trénink nebyl splněn." = "You missed this workout.";
 "Přesuň ho na jiný den, nebo ho smaž z plánu." = "Move it to another day or remove it from the plan.";
 "Námaha po dnech tohoto týdne" = "Strain by day this week";

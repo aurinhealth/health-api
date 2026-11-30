@@ -478,8 +478,10 @@ enum DayTimelineRows {
         var parts = [Fmt.duration(minutes)]
         if let tss = session.tss, tss > 0 {
             let own = (21 * (1 - exp(-tss / 90)) * 10).rounded() / 10
-            let strain = item.status == "planned" && (strainNow ?? 0) > 0 ? NextSession.dayStrain(strainNow ?? 0, adding: own) : own
-            parts.append(L10n.f("Námaha %@ odh.", Fmt.decimal(strain, digits: 1)))
+            // With the day's strain so far added it is the day's, not the workout's (as its Training card).
+            let day = item.status == "planned" && (strainNow ?? 0) > 0
+            let strain = day ? NextSession.dayStrain(strainNow ?? 0, adding: own) : own
+            parts.append(L10n.f(day ? "Námaha dne %@ odh." : "Námaha %@ odh.", Fmt.decimal(strain, digits: 1)))
         }
         return parts.joined(separator: ", ")
     }
