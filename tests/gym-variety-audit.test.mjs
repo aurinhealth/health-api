@@ -173,8 +173,9 @@ test("a deload week goes about 10 % under last session's top, one rep fewer afte
   const plan = generateStrengthPlan(context, { focusMuscles: ["lats"], durationMinutes: 45, excludeExercises: others });
   const work = plan.rows.filter(r => r[0] === "WORK" && r[1] === "Lat pulldown");
   assert.ok(work.length > 0);
-  // A best of 60 kg × 8 at RPE 9 is never easy: the deload is 55 kg × 7.
-  for (const r of work) { assert.equal(r[3], "55"); assert.equal(r[4], "7"); assert.equal(r[14], "E"); assert.match(r[9], /odlehčený týden: lehčí váha/); }
+  // A best of 60 kg × 8 at RPE 9 is never easy: the deload is 55 kg, one rep
+  // fewer but not under the range (8–12 here: 8), and the note says it is lighter.
+  for (const r of work) { assert.equal(r[3], "55"); assert.equal(r[4], "8"); assert.match(r[9], /↓ minule 3× 8 op\. @ 60 kg, RPE 9 → -5 kg/); assert.doesNotMatch(r[9], /= minule|o opakování víc/); assert.equal(r[14], "E"); assert.match(r[9], /odlehčený týden: lehčí váha/); }
 });
 
 test("a deload starts from the last session, not an older heavier one", async () => {
@@ -199,5 +200,32 @@ test("a deload with own dumbbells takes a lighter one, or says nothing of a ligh
   assert.ok(some.length > 0);
   for (const r of some) { assert.equal(r[3], "8"); assert.match(r[9], /lehčí váha/); }
   // Only 10 and 12 kg at home: 10 kg stays, the note doesn't promise a lighter weight.
-  for (const r of plan([10, 12])) { assert.equal(r[3], "10"); assert.doesNotMatch(r[9], /lehčí váha/); assert.match(r[9], /odlehčený týden: 3 opakování v rezervě/); }
+  // At the same weight the reps make the reserve: 10 at RPE 8 → 9.
+  for (const r of plan([10, 12])) { assert.equal(r[3], "10"); assert.equal(r[4], "9"); assert.doesNotMatch(r[9], /lehčí váha/); assert.match(r[9], /odlehčený týden: 3 opakování v rezervě/); }
+});
+
+test("the week after a deload goes on from the work before it", () => {
+  const before = [1, 2, 3].map(i => set("2026-11-20", 60, 8, 8, { set_no: i, planned_kg: 60 }));
+  const deload = [1, 2].map(i => set("2026-11-27", 55, 7, 6.5, { set_no: i, planned_kg: 55, note: "Lats; ↓ last time 3× 8 reps @ 60 kg → -5 kg; deload week: lighter weight, 3 reps in reserve" }));
+  const out = progressionDecision([...before, ...deload], "Lat pulldown", "5–8", 1, "2026-12-04");
+  assert.equal(out.topKg, 60);
+  assert.equal(out.date, "2026-11-20");
+});
+
+test("a variant left behind for its main lift no longer stalls the family", async () => {
+  const { stalledExercises } = await import("../src/strength-generator.js");
+  const session = (date, exercise, kg) => [1, 2, 3].map(n => ({ workout_date: date, exercise, type: "WORK", completed: 1, actual_kg: kg, actual_reps: 8, rpe: 8, set_no: n }));
+  const stuck = ["2026-11-02", "2026-11-06", "2026-11-10"].flatMap(d => session(d, "Close-grip lat pulldown", 60));
+  assert.ok(stalledExercises(stuck, "2026-11-13").has("Lat pulldown"));
+  // Then the main lift moved on: the old grip's stall is history.
+  const later = [...stuck, ...session("2026-11-17", "Lat pulldown", 62.5)];
+  assert.equal(stalledExercises(later, "2026-11-20").size, 0);
+});
+
+test("a deload week counts as training for the break, not as a gap", () => {
+  const before = [1, 2, 3].map(i => set("2026-11-13", 60, 12, 8, { set_no: i }));
+  const deload = [1, 2, 3].map(i => set("2026-11-20", 55, 12, 6, { set_no: i, note: "odlehčený týden: lehčí váha, 3 opakování v rezervě" }));
+  const out = progressionDecision([...before, ...deload], "Lat pulldown", "8–12", 1, "2026-11-27");
+  assert.equal(out.decision, "increase");
+  assert.equal(out.kg, 62.5);
 });

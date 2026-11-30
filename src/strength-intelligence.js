@@ -531,7 +531,11 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
     // not a sign the load was too heavy, so its RPE doesn't decide the step.
     (sessions.get(date) || sessions.set(date, []).get(date)).push({ kg, reps, planned: n(r.planned_kg), set: n(r.set_no), failure: strengthSetOptions(r).toFailure, rpe: strengthSetOptions(r).toFailure ? null : normalizeRpe(r.rpe) });
   }
-  const dates = [...sessions.keys()].sort((a, b) => b.localeCompare(a));
+  // A deload week's sessions are lighter on purpose: the next weeks go on from
+  // the work before it, not from 90 % of it (Gemini review 2026-11-30, 1).
+  const deloads = new Set((rows || []).filter(r => /odlehčený týden|deload week/i.test(String(r.note || ""))).map(r => dateKey(r.workout_date)));
+  const all = [...sessions.keys()].sort((a, b) => b.localeCompare(a)), full = all.filter(d => !deloads.has(d));
+  const dates = full.length ? full : all;
   if (!dates.length) return null;
   // A single number ("8") is a range of one: hitting it progresses too.
   const one = Number(String(targetReps ?? "").match(/^\s*(\d+)\s*$/)?.[1]) || null;
@@ -598,7 +602,7 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   if (decision === "increase" && loadFactor < 0.9) { decision = "hold"; kg = topKg; }
   // After two weeks without the exercise the load holds (audit wave 2, 9.4:
   // Chen 2022, two weeks off lower strength); after three, a little lighter.
-  const gap = today ? (Date.parse(dateKey(today) + "T12:00:00Z") - Date.parse(dates[0] + "T12:00:00Z")) / 86400000 : 0;
+  const gap = today ? (Date.parse(dateKey(today) + "T12:00:00Z") - Date.parse(all[0] + "T12:00:00Z")) / 86400000 : 0;
   if (gap >= 14 && decision === "increase") { decision = "hold"; kg = topKg; }
   if (gap > 21 && decision !== "decrease") { decision = "return"; kg = Math.min(topKg, stepDown(topKg * (gap > 56 ? 0.8 : 0.9), step, rule.min) || topKg); }
   // An assisted machine works the other way: progress takes counterweight
