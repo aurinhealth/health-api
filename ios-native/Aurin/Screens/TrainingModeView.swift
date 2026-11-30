@@ -23,6 +23,8 @@ struct TrainingModeView: View {
     @State private var index = 0
     @State private var kg = ""
     @State private var reps = ""
+    /// The exercise the weight and reps fields were filled for (prefill).
+    @State private var fieldsFor: String?
     /// The set whose letter is being chosen (IntensitySheet).
     @State private var intensityFor: SetRef?
     /// Sets whose letter was chosen here: shown solid, not as the plan's.
@@ -328,6 +330,12 @@ struct TrainingModeView: View {
             // (here, not on the chain below: it is at the type checker's limit).
             Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
                 .onChange(of: activityPart) { _, _ in syncActivity() }
+            // Another exercise came on without Set done (a set or drop set swiped
+            // away, the watch, a step tapped): its own weight and reps in the
+            // fields, never the last exercise's (Petr 2026-11-29: 10 kg of the
+            // lateral raise in the first set of the triceps extension at 30 kg).
+            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+                .onChange(of: Self.atHandExercise(day?.exercises, index)) { _, name in refillFields(for: name) }
             // The Apple Watch's gym, 1:1 (its own view: the chain below is long enough).
             WatchGymHooks(live: live, restEnd: restEnd, sendRest: sendRest, received: receiveRest, ended: finishIfEndedOnWatch,
                           back: { Task { await catchUpWithWatch() } })
@@ -2122,9 +2130,16 @@ struct TrainingModeView: View {
     /// shows in the field until a number is typed).
     private func prefill(_ set: GymSet?, in exercise: GymExercise) {
         guard let set else { return }
+        fieldsFor = exercise.name
         let carry = carried(set, in: exercise)
         kg = LiftWeight.shown(set.kg ?? carry?.kg ?? set.plannedKg, machineLb: lb(exercise.name)) ?? ""
         reps = set.reps ?? carry?.reps ?? ""
+    }
+
+    /// The fields of another exercise at hand, unless they are already its own.
+    private func refillFields(for name: String?) {
+        guard Self.fieldsStale(fieldsFor, atHand: name), let exercise = day.flatMap(current), let set = atHand else { return }
+        prefill(set, in: exercise)
     }
 
     /// The set before changed after its tick (its weight, reps or letter):
@@ -2406,6 +2421,17 @@ struct TrainingModeView: View {
         return exercise.name + "#" + (row.map(String.init) ?? "-")
     }
 
+    /// The exercise at index while it has a set left: the one the fields are for.
+    static func atHandExercise(_ exercises: [GymExercise]?, _ index: Int) -> String? {
+        guard let exercise = exercises?[safe: index], exercise.sets.contains(where: { !$0.done }) else { return nil }
+        return exercise.name
+    }
+
+    /// The fields still hold another exercise's weight and reps.
+    static func fieldsStale(_ fieldsFor: String?, atHand: String?) -> Bool {
+        atHand != nil && atHand != fieldsFor
+    }
+
     /// Opens on the first exercise with a set left.
     private func startAtFirstOpen() {
         guard let list = day?.exercises else { return }
@@ -2575,7 +2601,7 @@ struct TrainingModeView: View {
         partAutoStart = !gym.waiting
         activePart = gym.part
         // What was typed for the set at hand before the workout was hidden.
-        if let draft = gym.draft, draft.row == atHand?.row { kg = draft.kg; reps = draft.reps }
+        if let draft = gym.draft, draft.row == atHand?.row { kg = draft.kg; reps = draft.reps; fieldsFor = day.flatMap(current)?.name }
         // Each lock-screen tap once, in order (two taps on Série hotová are one).
         var seen: [GymActivityAction] = []
         for action in gym.pending where !seen.contains(action) { seen.append(action) }

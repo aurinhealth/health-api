@@ -265,6 +265,8 @@ targets:
         buildPhase: resources
       - path: Aurin/Resources/Fonts/Newsreader-Regular.ttf
         buildPhase: resources
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
+        buildPhase: resources
       - path: AurinWatchWidgets/ComplicationShelf.swift
       # The complications' views, for the sample day's watch face in the
       # screenshots (AurinWatch/DemoFace.swift); the widgets stay out (AURIN_WATCH_APP).
@@ -316,6 +318,7 @@ targets:
               - aurinwatch
         UIAppFonts:
           - InstrumentSerif-Regular.ttf
+          - InstrumentSerif-Italic.ttf
           - Newsreader-Regular.ttf
   # The watch face's complications (AurinWatchWidgets/): the last Today the
   # watch app got, read from the Keychain group they share.
@@ -328,6 +331,11 @@ targets:
       - path: WatchShared/WatchSnapshot.swift
       - path: WatchShared/WatchPlan.swift
       - path: Shared/StatusHex.swift
+      # The app's serif for the numbers and the coach's sentence (watch concept 01).
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
+        buildPhase: resources
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
+        buildPhase: resources
     entitlements:
       path: AurinWatchWidgets/AurinWatchWidgets.entitlements
       properties:
@@ -345,6 +353,9 @@ targets:
         CFBundleDisplayName: Aurin
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts:
+          - InstrumentSerif-Regular.ttf
+          - InstrumentSerif-Italic.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   AurinTests:
