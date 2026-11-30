@@ -683,7 +683,7 @@ struct GymSessionView: View {
     }
 
     private func replace(_ exercise: String, with alt: GymAlternative) async {
-        day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil })
+        day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
         await save()
         await load()
     }
@@ -879,7 +879,8 @@ struct ExerciseCard: View {
                     }
                     // The same rows as Režim tréninku (GymSetRow): one way to log a set.
                     VStack(spacing: 2) {
-                        GymSetTableHeader(planOnly: !started)
+                        // The unit of this exercise (LiftUnits): "lb" over a machine in pounds.
+                        GymSetTableHeader(pounds: LiftUnits.pounds(exercise.name), planOnly: !started)
                         // By place in the exercise: rows renumbered elsewhere keep what is typed.
                         ForEach(Array(exercise.sets.enumerated()), id: \.offset) { _, set in
                             // Swiped left: just this set goes away.
@@ -925,7 +926,7 @@ struct ExerciseCard: View {
         let pick = started ? onIntensity : nil
         return GymSetRow(label: s.warmup ? (s.side == "P" ? "" : "W") : s.drop ? "↳" : s.side == "P" ? "" : s.number, side: s.side,
                          lastTime: GymSessionMath.lastTime(s, in: exercise, last: last),
-                         kg: LiftWeight.shown(s.done ? s.kg : s.plannedKg) ?? "",
+                         kg: LiftWeight.shown(s.done ? s.kg : s.plannedKg, machineLb: LiftUnits.pounds(exercise.name)) ?? "",
                          reps: Fmt.range((s.done ? s.reps : s.plannedReps) ?? ""),
                          state: phase, kgText: $kg, repsText: $reps, repsHint: s.plannedReps.map(Fmt.range),
                          drop: s.drop, intensity: s.done ? s.intensity ?? GymIntensity.from(rpe: s.rpe) : s.intensity, planned: !s.done,
@@ -941,10 +942,13 @@ struct ExerciseCard: View {
         }
     }
 
-    /// Typed in the chosen unit (kg or lb), recorded in kg.
+    /// Typed in the chosen unit (kg or lb, also this machine's lb), recorded in kg:
+    /// 85 typed on a machine in pounds was saved as 85 kg (audit pestrosti 2026-11-30, chyba 4).
     private func kgValue(_ typed: String, _ planned: String?) -> String {
-        let t = typed.trimmingCharacters(in: .whitespaces)
-        return t.isEmpty ? (planned ?? "") : LiftWeight.kgText(t)
+        let t = typed.trimmingCharacters(in: .whitespaces), pounds = LiftUnits.pounds(exercise.name)
+        // The planned weight taken as shown: on a machine in pounds the shown 85 lb, not the plan's 37.5 kg.
+        if t.isEmpty { return pounds ? LiftWeight.shown(planned, machineLb: true).map { LiftWeight.kgText($0, machineLb: true) } ?? "" : planned ?? "" }
+        return LiftWeight.kgText(t, machineLb: pounds)
     }
 
     private func value(_ typed: String, _ planned: String?) -> String {

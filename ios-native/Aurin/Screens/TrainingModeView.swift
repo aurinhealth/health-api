@@ -2483,7 +2483,7 @@ struct TrainingModeView: View {
         let before = next, swapsBefore = swaps, indexBefore = index
         let rows = Set(next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row))
         let onScreen = next.exercises[safe: index]?.name == name
-        next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil })
+        next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
         // Swapped before a set was done: its time so far goes with it (the watch keeps it by the row).
         if !next.exercises.contains(where: { $0.name == name }) { live.rename(name, to: alt.name) }
         day = next

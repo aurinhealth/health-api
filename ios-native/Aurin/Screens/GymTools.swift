@@ -841,9 +841,18 @@ struct GymBuilderView: View {
         let kg = alt.kg.map { Fmt.decimal($0, digits: $0.rounded() == $0 ? 0 : 1).replacingOccurrences(of: ",", with: ".") } ?? ""
         let isWarmup = { (row: [JSONValue]) in (row.first?.string ?? "").uppercased() == "WARMUP" }
         let warmups = Set(p.rows.filter { $0.count > 3 && $0[1].string == name && isWarmup($0) }.map { $0[2].string ?? "" }).count
+        // Left and right become one set again; saving splits a one-sided replacement anew (gym-sides.js).
+        p.rows.removeAll { $0.count > 13 && $0[1].string == name && $0[13].string == "P" }
+        // Only a deload's or a break's instruction belongs to the day, not to the old exercise.
+        let dayNote = { (note: String) in note.range(of: "; (odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$", options: .regularExpression).map { String(note[$0]) } ?? "" }
         for i in p.rows.indices where p.rows[i].count > 3 && p.rows[i][1].string == name {
             p.rows[i][1] = .string(alt.name)
             p.rows[i][3] = .string(isWarmup(p.rows[i]) ? GymDay.warmupKg(work: kg, number: p.rows[i][2].string, of: warmups) : kg)
+            if p.rows[i].count > 13 { p.rows[i][13] = .string("") }
+            // The new exercise's reps and note: a machine curl kept "kg = 1 dumbbell" of the DB curl (audit pestrosti 2026-11-30, chyba 3).
+            guard !isWarmup(p.rows[i]) else { continue }
+            if let reps = alt.reps?.string, !reps.isEmpty, p.rows[i].count > 4 { p.rows[i][4] = .string(reps) }
+            if p.rows[i].count > 9 { p.rows[i][9] = .string((alt.note ?? "") + dayNote(p.rows[i][9].string ?? "")) }
         }
         p.muscles[name] = nil
         if let map = catalog.first(where: { $0.name == alt.name })?.muscles { p.muscles[alt.name] = map }
