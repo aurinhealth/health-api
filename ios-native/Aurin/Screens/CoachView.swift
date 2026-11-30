@@ -483,9 +483,11 @@ struct CoachView: View {
             }
             .padding(.horizontal, 4)
             Button { Task { await send() } } label: {
-                Image(systemName: "arrow.up").scaledFont(16, weight: .bold, cap: .denseCap).foregroundStyle(Palette.onButton)
+                // Off: the muted arrow on the grey track, not the light arrow on a
+                // faded ink circle (white on white in light mode, 636 check).
+                Image(systemName: "arrow.up").scaledFont(16, weight: .bold, cap: .denseCap).foregroundStyle(canSend ? Palette.onButton : Palette.muted)
                     .frame(width: 40, height: 40)
-                    .background(Palette.button.opacity(canSend ? 1 : 0.3), in: Circle())
+                    .background(canSend ? Palette.button : Palette.track, in: Circle())
                     .frame(width: 44, height: 44).contentShape(Circle())
             }
             .buttonStyle(.plain)
