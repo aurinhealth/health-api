@@ -93,6 +93,7 @@ export function parseStrengthPlan(values) {
       note: text(r[9]),
       video: text(r[10]),
       ...strengthSetOptions({toFailure:!header.legacy&&bool(r[11]),superset:header.legacy?'':r[12],side:header.legacy?'':r[13],intensity:header.legacy?'':r[14]}),
+      cableRatio: header.legacy ? null : cableRatio(r[15]),
       replacement: header.legacy ? text(r[11]) : "",
       execution: header.legacy ? text(r[12]) : ""
     });
@@ -109,6 +110,37 @@ export function parseStrengthPlan(values) {
   };
 }
 
+const cableRatio = v => [1, 2].includes(Number(v)) ? Number(v) : null;
+const placeOf = v => /^[a-z0-9-]{1,40}$/.test(String(v || "")) ? String(v) : null;
+
+// Sets done on cables with another ratio (1 full stack, 2 half: a double
+// pulley) in the numbers of the exercise's newest known ratio, so progression
+// compares the real resistance: 65 kg on a 2:1 cable is 32,5 kg on 1:1. A set
+// with no known ratio counts as the nearest older known one (else the oldest),
+// because the app asks for the ratio of the session right before the first
+// known one and the sets before it were on the same machine. Exercises with no
+// known ratio stay as they are. cable_units: the ratio the kg now are in, so a
+// second pass changes nothing.
+export function cableUnits(rows) {
+  const known = new Map();
+  for (const r of rows || []) {
+    const ratio = cableRatio(r.cable_units ?? r.cable_ratio), name = normalizeExerciseName(text(r.exercise));
+    if (ratio && name) (known.get(name) || known.set(name, []).get(name)).push({ date: text(r.workout_date), ratio });
+  }
+  if (!known.size) return rows;
+  for (const list of known.values()) list.sort((a, b) => a.date.localeCompare(b.date));
+  return rows.map(r => {
+    const list = known.get(normalizeExerciseName(text(r.exercise)));
+    if (!list) return r;
+    const units = list[list.length - 1].ratio, date = text(r.workout_date);
+    const ratio = cableRatio(r.cable_units ?? r.cable_ratio) || ([...list].reverse().find(k => k.date <= date) || list[0]).ratio;
+    if (ratio === units) return { ...r, cable_units: units };
+    const scale = kg => kg == null || kg === "" || !Number.isFinite(Number(kg)) ? kg : Number(kg) * units / ratio;
+    return { ...r, actual_kg: scale(r.actual_kg), planned_kg: scale(r.planned_kg), cable_units: units };
+  });
+}
+
+const cableColumns = new WeakSet();
 export async function ensureStrengthTable(db) {
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS strength_sets (
@@ -131,18 +163,25 @@ export async function ensureStrengthTable(db) {
       execution TEXT,
       source TEXT NOT NULL DEFAULT 'plan',
       source_key TEXT NOT NULL,
+      cable_ratio REAL,
+      place_id TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE (user_id, source_key)
     )
   `).run();
 
+  // Tables made before the cable ratio (migration 0040): once per isolate.
+  if (!cableColumns.has(db)) {
+    cableColumns.add(db);
+    for (const column of ["cable_ratio REAL", "place_id TEXT"]) await db.prepare("ALTER TABLE strength_sets ADD COLUMN " + column).run().catch(() => { /* already there */ });
+  }
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_strength_sets_user_exercise_date ON strength_sets(user_id, exercise, workout_date DESC)`).run();
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_strength_sets_user_date ON strength_sets(user_id, workout_date DESC)`).run();
 }
 
 // The columns a saved set is compared on before it is written again.
-const SET_FIELDS = ["source_key", "workout_date", "plan_row", "type", "exercise", "set_no", "planned_kg", "planned_reps", "actual_kg", "actual_reps", "rpe", "note"];
+const SET_FIELDS = ["source_key", "workout_date", "plan_row", "type", "exercise", "set_no", "planned_kg", "planned_reps", "actual_kg", "actual_reps", "rpe", "note", "cable_ratio", "place_id"];
 // 60 and 60.0, null and "" read back from D1 as the value that was written.
 function sameValue(a, b) {
   const blank = v => v === null || v === undefined || v === "";
@@ -171,7 +210,7 @@ export async function importStrengthHistory(db, workout) {
     const options = strengthSetOptions(s);
     const rpe = options.toFailure ? 10 : numberOrNull(s.rpe) ?? intensityRpe(options.intensity);
     const note = strengthOptionNote(s);
-    rows.push({ workout_date: date, plan_row: 1000000 + i + 1, type, exercise, set_no: setNo, planned_kg: plannedKg, planned_reps: plannedReps, actual_kg: actualKg, actual_reps: actualReps, rpe, note, source_key: `manual:${date}:${i + 1}` });
+    rows.push({ workout_date: date, plan_row: 1000000 + i + 1, type, exercise, set_no: setNo, planned_kg: plannedKg, planned_reps: plannedReps, actual_kg: actualKg, actual_reps: actualReps, rpe, note, cable_ratio: cableRatio(s.cableRatio), place_id: placeOf(workout?.placeId), source_key: `manual:${date}:${i + 1}` });
   }
   // The app saves the whole day after every set: only the sets that are new
   // or changed are written, in one trip (before: every done set again, one
@@ -187,8 +226,8 @@ export async function importStrengthHistory(db, workout) {
       INSERT INTO strength_sets (user_id, 
         workout_date, plan_row, type, exercise, set_no, planned_kg, planned_reps,
         actual_kg, actual_reps, rpe, completed, note, video, replacement, execution,
-        source, source_key, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, '', '', '', 'manual', ?, CURRENT_TIMESTAMP)
+        source, source_key, cable_ratio, place_id, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, '', '', '', 'manual', ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(user_id, source_key) DO UPDATE SET
         workout_date=excluded.workout_date,
         plan_row=excluded.plan_row,
@@ -202,10 +241,12 @@ export async function importStrengthHistory(db, workout) {
         rpe=excluded.rpe,
         completed=1,
         note=excluded.note,
+        cable_ratio=excluded.cable_ratio,
+        place_id=excluded.place_id,
         updated_at=CURRENT_TIMESTAMP
     `).bind(db.userId,
       r.workout_date, r.plan_row, r.type, r.exercise, r.set_no, r.planned_kg, r.planned_reps,
-      r.actual_kg, r.actual_reps, r.rpe, r.note, r.source_key
+      r.actual_kg, r.actual_reps, r.rpe, r.note, r.source_key, r.cable_ratio, r.place_id
     ));
   for (let i = 0; i < statements.length; i += 50) await db.batch(statements.slice(i, i + 50));
   const imported = rows.length;
@@ -233,13 +274,13 @@ export async function getStrengthHistory(db, limit = 100, { drops = false } = {}
   const result = await db.prepare(`
     SELECT workout_date, plan_row, type, exercise, set_no, planned_kg, planned_reps,
            actual_kg, actual_reps, rpe, completed, note, replacement, execution,
-           source, updated_at
+           source, updated_at, cable_ratio
     FROM strength_sets
     WHERE user_id = ? AND completed = 1 AND type ${drops ? "IN ('WORK', 'DROP')" : "= 'WORK'"}
     ORDER BY workout_date DESC, plan_row ASC
     LIMIT ?
   `).bind(db.userId, safeLimit).all();
-  return (result.results || []).map(row => ({ ...row,...strengthSetOptions(row), exercise: normalizeExerciseName(row.exercise) }));
+  return cableUnits((result.results || []).map(row => ({ ...row,...strengthSetOptions(row), exercise: normalizeExerciseName(row.exercise) })));
 }
 
 // The recent window (getStrengthHistory, 500 sets: about two months) plus the
@@ -254,7 +295,7 @@ export async function withHistoryOf(db, history, names, limit = 200) {
   const result = await db.prepare(`
     SELECT workout_date, plan_row, type, exercise, set_no, planned_kg, planned_reps,
            actual_kg, actual_reps, rpe, completed, note, replacement, execution,
-           source, updated_at
+           source, updated_at, cable_ratio
     FROM strength_sets
     WHERE user_id = ? AND completed = 1 AND type = 'WORK' AND exercise IN (${list.map(() => "?").join(",")}) AND workout_date <= ?
     ORDER BY workout_date DESC, plan_row ASC
@@ -264,7 +305,7 @@ export async function withHistoryOf(db, history, names, limit = 200) {
   const seen = new Set(history.map(key));
   const older = (result.results || []).filter(r => !seen.has(key(r)))
     .map(row => ({ ...row, ...strengthSetOptions(row), exercise: normalizeExerciseName(row.exercise) }));
-  return older.length ? [...history, ...older] : history;
+  return older.length ? cableUnits([...history, ...older]) : history;
 }
 
 // The work sets of the last `days` days grouped by exercise and day, newest
@@ -276,7 +317,7 @@ export async function strengthSessions(db, { days = 180, today = new Date().toIS
   const span = Math.min(Math.max(Number(days) || 180, 7), 730);
   const since = new Date(Date.parse(today + "T12:00:00Z") - span * 86400000).toISOString().slice(0, 10);
   const result = await db.prepare(`
-    SELECT workout_date, plan_row, exercise, set_no, planned_kg, actual_kg, actual_reps, planned_reps, rpe, note
+    SELECT workout_date, plan_row, exercise, set_no, planned_kg, actual_kg, actual_reps, planned_reps, rpe, note, cable_ratio
     FROM strength_sets
     WHERE user_id = ? AND completed = 1 AND type = 'WORK' AND workout_date >= ?
     ORDER BY workout_date DESC, plan_row ASC
@@ -303,14 +344,18 @@ export function groupStrengthSessions(rows, today = null) {
     // top: the upper end of the planned reps ("8-10" → 10), what the app's
     // own rule needs to reach before it steps up (GymCoach.progressed).
     const top = Number(String(row.planned_reps ?? "").match(/(\d+)\s*$/)?.[1]) || null;
-    days.get(date).push({ kg: numberOrNull(row.actual_kg), reps: numberOrNull(row.actual_reps), target, rpe: numberOrNull(row.rpe), top });
+    const ratio = cableRatio(row.cable_ratio);
+    days.get(date).push({ kg: numberOrNull(row.actual_kg), reps: numberOrNull(row.actual_reps), target, rpe: numberOrNull(row.rpe), top, ...(ratio ? { ratio } : {}) });
   }
   return [...byExercise.entries()].map(([name, days]) => {
     const sessions = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([date, sets]) => ({ date, sets }));
     const last = rowsOf.get(name).filter(r => text(r.workout_date).slice(0, 10) === sessions[0].date);
     const reps = text(last.find(r => text(r.planned_reps))?.planned_reps);
     let decision = null;
-    try { decision = reps ? progressionDecision(rowsOf.get(name), name, reps, 1, today) : null; } catch { decision = null; }
-    return decision?.kg != null ? { name, sessions, next: { kg: decision.kg, decision: decision.decision, reps } } : { name, sessions };
+    const own = cableUnits(rowsOf.get(name)), units = own.find(r => r.cable_units)?.cable_units || null;
+    try { decision = reps ? progressionDecision(own, name, reps, 1, today) : null; } catch { decision = null; }
+    // next.ratio: the cable ratio next.kg is in (the newest known one), so the
+    // app shows it in the numbers of today's machine.
+    return decision?.kg != null ? { name, sessions, next: { kg: decision.kg, decision: decision.decision, reps, ...(units ? { ratio: units } : {}) } } : { name, sessions };
   }).sort((a, b) => b.sessions[0].date.localeCompare(a.sessions[0].date));
 }

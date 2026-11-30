@@ -201,6 +201,17 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     const exercises=await strengthSessions(env.DB,{days:url.searchParams.get('days')||180,today:localToday()}).catch(error=>{console.error('Gym history read failed',error);return [];});
     return Response.json({status:'ok',exercises},{headers:{'Cache-Control':'no-store'}});
   }
+  // The cable ratio of one exercise's sets on one day (1 full stack, 2 half,
+  // null not known): the app's "Which cable was that on?" and "Tap if last
+  // time was wrong". Only the label changes, the logged kg stay.
+  if(url.pathname==='/app/api/gym/cable-ratio'&&request.method==='POST'){
+    if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    const body=await request.json().catch(()=>({}));
+    const date=String(body.date||''),exercise=normalizeExerciseName(String(body.exercise||'').trim()),ratio=[1,2].includes(Number(body.ratio))?Number(body.ratio):null;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!exercise)return Response.json({message:L('Neplatný požadavek.', 'Invalid request.')},{status:400});
+    const saved=await env.DB.prepare("UPDATE strength_sets SET cable_ratio=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND exercise=?").bind(ratio,env.USER_ID,date,exercise).run();
+    return Response.json({status:'ok',updated:saved.meta?.changes||0},{headers:{'Cache-Control':'no-store'}});
+  }
   // Rekordy: the exercises pinned to the top (at most five).
   if(url.pathname==='/app/api/gym/pinned'&&request.method==='GET'){
     return Response.json({status:'ok',pinned:await pinnedExercises(env.DB)},{headers:{'Cache-Control':'no-store'}});
@@ -350,11 +361,11 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       const completedSets = rows => rows.map((r,i)=>({
         type:String(r?.[0]||"WORK").toUpperCase(), exercise:r?.[1]||"", setNo:r?.[2],
         plannedKg:r?.[3], plannedReps:r?.[4], actualKg:r?.[5], actualReps:r?.[6],
-        rpe:r?.[7], completed:["TRUE","true","1","ANO","ano","✓","☑"].includes(String(r?.[8]??"")), note:r?.[9]||"",toFailure:r?.[11]||false,superset:r?.[12]||'',side:r?.[13]||'',intensity:r?.[14]||''
+        rpe:r?.[7], completed:["TRUE","true","1","ANO","ano","✓","☑"].includes(String(r?.[8]??"")), note:r?.[9]||"",toFailure:r?.[11]||false,superset:r?.[12]||'',side:r?.[13]||'',intensity:r?.[14]||'',cableRatio:r?.[15]||null
       })).filter(x=>x.exercise && /^(WARMUP|WORK|DROP)$/.test(x.type) && x.completed);
       const sets = completedSets(values);
       let historyResult=null;
-      if(sets.length) historyResult=await importStrengthHistory(env.DB,{date,sets});
+      if(sets.length) historyResult=await importStrengthHistory(env.DB,{date,sets,placeId:body?.placeId});
       // A saved set or exercise taken out of the day leaves the history too
       // (only the keys this day's own saves wrote).
       const before = storedPlan.stored ? completedSets(storedPlan.values.slice(7)).length : 0;

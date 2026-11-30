@@ -10,7 +10,7 @@ import { routinesRow } from './stretching.js';
 import { estimateStrengthTiming } from './strength-timing.js';
 import { EXERCISES } from './strength-generator.js';
 
-export const GYM_PLAN_COLUMNS = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video", "Do selhání", "Supersérie", "Strana", "Intenzita"];
+export const GYM_PLAN_COLUMNS = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video", "Do selhání", "Supersérie", "Strana", "Intenzita", "Kladka"];
 const MAX_ROWS = 100;
 const DONE = new Set(["TRUE", "true", "1", "ANO", "ano", "✓", "☑"]);
 
@@ -110,7 +110,7 @@ export function planValues(body = {}) {
   const sets = rows.map(row => {
     const r = Array.from({ length: GYM_PLAN_COLUMNS.length }, (_, i) => row?.[i] == null ? "" : row[i]);
     const options=strengthSetOptions({toFailure:r[11],superset:r[12],side:r[13]});
-    r[11]=options.toFailure?'TRUE':'FALSE';r[12]=options.superset;r[13]=options.side;r[14]=intensityOf(r[14]);
+    r[11]=options.toFailure?'TRUE':'FALSE';r[12]=options.superset;r[13]=options.side;r[14]=intensityOf(r[14]);r[15]=['1','2'].includes(String(r[15]))?String(r[15]):'';
     if (String(r[0]).toUpperCase() === 'DROP') r[0] = 'DROP';
     // Sheet-era hyperlink formulas and placeholders become a plain link; only
     // http(s), so a javascript: link never reaches the Video button.
@@ -127,7 +127,11 @@ async function storedPlanValues(db, body) {
   // One-sided exercises go L and P, the lagging side one set more (gym-sides.js).
   const history = await getStrengthHistory(db, 500).catch(() => []);
   const weaker = Object.fromEntries(sideBalance(history).filter(b => b.weaker).map(b => [b.exercise, b.weaker]));
-  const rows = Array.isArray(body.rows) ? splitSides(body.rows, { columns: GYM_PLAN_COLUMNS.length, weaker, choice: lastSideChoice(history) }).slice(0, MAX_ROWS) : body.rows;
+  const split = Array.isArray(body.rows) ? splitSides(body.rows, { columns: GYM_PLAN_COLUMNS.length, weaker, choice: lastSideChoice(history) }).slice(0, MAX_ROWS) : body.rows;
+  // Kladka: the cable ratio the planned kg are in, the exercise's newest
+  // known one (strength-history.js cableUnits gave the weights in it).
+  const units = new Map(history.filter(r => r.cable_units).map(r => [r.exercise, r.cable_units]));
+  const rows = Array.isArray(split) ? split.map(row => Array.isArray(row) && !row[15] && units.has(row[1]) ? Object.assign([...row], { 15: String(units.get(row[1])) }) : row) : split;
   return planValues({ ...body, rows });
 }
 
@@ -152,7 +156,7 @@ export async function writeStrengthPlanToDb(db, body) {
 export async function syncGymPlanHistory(db, values) {
   const parsed = parseStrengthPlan(values);
   if (!parsed.date) return { status: "ok", completedRows: 0, parsed };
-  const sets = parsed.rows.filter(r => r.completed || DONE.has(String(r.completed))).map(r => ({ type: r.type, exercise: r.exercise, setNo: r.setNo, plannedKg: r.plannedKg, plannedReps: r.plannedReps, actualKg: r.actualKg, actualReps: r.actualReps, rpe: r.rpe, completed: true, note: r.note,toFailure:r.toFailure,superset:r.superset,side:r.side,intensity:r.intensity }));
+  const sets = parsed.rows.filter(r => r.completed || DONE.has(String(r.completed))).map(r => ({ type: r.type, exercise: r.exercise, setNo: r.setNo, plannedKg: r.plannedKg, plannedReps: r.plannedReps, actualKg: r.actualKg, actualReps: r.actualReps, rpe: r.rpe, completed: true, note: r.note,toFailure:r.toFailure,superset:r.superset,side:r.side,intensity:r.intensity,cableRatio:r.cableRatio }));
   if (sets.length) await importStrengthHistory(db, { date: parsed.date, sets });
   return { status: "ok", completedRows: sets.length, parsed };
 }
