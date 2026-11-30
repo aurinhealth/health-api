@@ -202,6 +202,7 @@ struct FoodContent: View {
             if day.map({ $0 > today }) ?? true {
                 CoachTextCard(screen: "food", fallbackText: food.target == nil ? L10n.tr("Zapiš první jídlo a pomůžu ti s energií na trénink.") : food.sentence,
                               live: day == nil, tip: day == nil && coachShown ? nextMeal.map { meal in AnyView(NextMealRow(meal: meal, add: { add($0.type) })) } : nil)
+                    .accessibilityElement(children: .contain).accessibilityIdentifier("food.coach")
                     .padding(.top, 14)
             }
         } right: {
