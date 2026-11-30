@@ -146,11 +146,13 @@ export function dayMacros(kg, kcal, context = {}, profile = {}) {
   };
 }
 
-// Fat for a target by the limits above (fat_base_g is the g/kg amount).
+// Fat for a target by the limits above (fat_base_g is the g/kg amount). The
+// carbohydrate minimum may take fat down to 20 % of the energy, never below
+// (AMDR 20–35 %); under that the carbs give way (build 636: 44 g, 15 %).
 function splitFat(m, kcal) {
-  const rest = kcal - Number(m.protein_g) * 4;
-  const fat = Math.max(m.fat_base_g, kcal * FAT_ENERGY_SHARE / 9, (rest - m.carbs_cap_g * 4) / 9);
-  return Math.max(m.fat_floor_g, Math.round(Math.min(fat, (rest - m.carbs_min_g * 4) / 9)));
+  const rest = kcal - Number(m.protein_g) * 4, share = kcal * FAT_ENERGY_SHARE / 9;
+  const fat = Math.max(m.fat_base_g, share, (rest - m.carbs_cap_g * 4) / 9);
+  return Math.max(m.fat_floor_g, Math.round(Math.max(share, Math.min(fat, (rest - m.carbs_min_g * 4) / 9))));
 }
 
 // A new calorie target for macros already worked out: protein stays, the
