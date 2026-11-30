@@ -23,13 +23,16 @@ final class SnapshotTests: XCTestCase {
         typealias R = TodaySnapshot.Readiness
         let states: [(String, R, Bool, Bool, Bool)] = [
             ("score", R(score: 78, zone: "green", numbersLine: "hard"), false, true, false),
+            ("lower", R(score: 58, zone: "yellow", numbersLine: "steady", numbersOff: ["hrv", "restingHR"]), false, true, false),
             ("low", R(score: 41, zone: "red", numbersLine: "easy"), false, true, false),
+            ("signs", R(score: 52, zone: "yellow", numbersLine: "signs"), false, true, false),
+            ("paused", R(score: 70, zone: "green", numbersLine: "paused"), false, true, false),
             ("learning", R(score: nil, zone: nil, learningDays: 3), false, true, false),
             ("no-wearable", R(score: nil, zone: nil), false, true, true),
             ("no-night", R(score: nil, zone: nil, flags: ["no_night"]), true, false, false),
             ("waiting", R(score: nil, zone: nil), true, true, false)
         ]
-        try render("today-hero-states", height: 1500) {
+        try render("today-hero-states", height: 2100) {
             VStack(alignment: .leading, spacing: 28) {
                 ForEach(states.indices, id: \.self) { i in
                     let state = states[i]
