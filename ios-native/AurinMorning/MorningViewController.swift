@@ -106,11 +106,11 @@ struct TodayMorningView: View {
     private let green = TodayMorningView.color(StatusHex.good.dark)
 
     private var pillColors: (Color, Color) {
-        // Today's pill (HealthView ReadinessText.pill, dark): green, amber, rust.
+        // Today's pill (HealthView ReadinessText.pill, dark): green, amber, the state red.
         switch zone {
         case "green": return (green, Self.color(0x21433A))
         case "yellow": return (Self.color(StatusHex.warn.dark), Self.color(0x45321A))
-        case "red": return (Self.color(0xF0907A), Self.color(0xF0907A).opacity(0.14))
+        case "red": return (Self.color(StatusHex.bad.dark), Self.color(0x42262A))
         default: return (muted, muted.opacity(0.16))
         }
     }

@@ -202,7 +202,8 @@ struct ShareDay: Equatable {
         switch zone {
         // The same words as on Today and Readiness (TestFlight 604 device check).
         case "green": return "v obvyklém rozmezí"
-        case "yellow", "red": return "pod obvyklým rozmezím"
+        case "yellow": return "část pod obvyklým rozmezím"
+        case "red": return "pod obvyklým rozmezím"
         default: return nil
         }
     }

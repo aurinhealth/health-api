@@ -294,7 +294,7 @@ struct ShareWeekCard: View {
     private func zoneColor(_ zone: String?) -> Color {
         switch zone {
         case "yellow": return s.t.amber
-        case "red": return s.t.rust
+        case "red": return s.t.red
         case "green": return s.t.green
         default: return s.t.muted
         }

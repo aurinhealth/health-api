@@ -372,7 +372,7 @@ enum WidgetFaces {
         let usual = s.zone == "green"
         return SmallDialFace(title: title, value: Double(score), scale: 0...100,
                              dot: usual ? Palette.green : Palette.ink.opacity(0.45), number: String(score),
-                             caption: s.zone == nil ? nil : L10n.tr(usual ? "v obvyklém rozmezí" : "pod obvyklým rozmezím"),
+                             caption: s.zone == nil ? nil : L10n.tr(usual ? "v obvyklém rozmezí" : s.zone == "yellow" ? "část pod obvyklým rozmezím" : "pod obvyklým rozmezím"),
                              captionColor: usual ? Palette.green : Palette.muted, numberColor: usual ? Palette.green : Palette.ink)
     }
 
@@ -1097,7 +1097,7 @@ struct ReadinessCircleFace: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [L10n.tr("Připravenost") + " " + (readiness.map(String.init) ?? "–"),
-                                            zone == nil ? nil : L10n.tr(zone == "green" ? "v obvyklém rozmezí" : "pod obvyklým rozmezím")]
+                                            zone == nil ? nil : L10n.tr(zone == "green" ? "v obvyklém rozmezí" : zone == "yellow" ? "část pod obvyklým rozmezím" : "pod obvyklým rozmezím")]
             .compactMap { $0 }.joined(separator: ", ")))
     }
 }

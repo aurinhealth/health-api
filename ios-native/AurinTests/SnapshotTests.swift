@@ -23,13 +23,16 @@ final class SnapshotTests: XCTestCase {
         typealias R = TodaySnapshot.Readiness
         let states: [(String, R, Bool, Bool, Bool)] = [
             ("score", R(score: 78, zone: "green", numbersLine: "hard"), false, true, false),
+            ("lower", R(score: 58, zone: "yellow", numbersLine: "steady", numbersOff: ["hrv", "restingHR"]), false, true, false),
             ("low", R(score: 41, zone: "red", numbersLine: "easy"), false, true, false),
+            ("signs", R(score: 52, zone: "yellow", numbersLine: "signs"), false, true, false),
+            ("paused", R(score: 70, zone: "green", numbersLine: "paused"), false, true, false),
             ("learning", R(score: nil, zone: nil, learningDays: 3), false, true, false),
             ("no-wearable", R(score: nil, zone: nil), false, true, true),
             ("no-night", R(score: nil, zone: nil, flags: ["no_night"]), true, false, false),
             ("waiting", R(score: nil, zone: nil), true, true, false)
         ]
-        try render("today-hero-states", height: 1500) {
+        try render("today-hero-states", height: 2100) {
             VStack(alignment: .leading, spacing: 28) {
                 ForEach(states.indices, id: \.self) { i in
                     let state = states[i]
@@ -269,7 +272,7 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(RecoveryTimeContent.hardRow(time, today: "2026-11-23", zone: "yellow", now: now), "Saturday morning, if green")
         XCTAssertEqual(RecoveryTimeContent.hardRow(time, today: "2026-11-23", zone: "green", now: now), "Saturday morning")
         let reasons = RecoveryTimeContent.reasons(time, today: "2026-11-23", zone: "yellow", now: now)
-        XCTAssertEqual(reasons.map(\.title), ["Gym, upper body, 3 workouts", "Short sleep", "Resting heart rate", "Yellow readiness today"])
+        XCTAssertEqual(reasons.map(\.title), ["Gym, upper body, 3 workouts", "Short sleep", "Resting heart rate", "Lower readiness today"])
         XCTAssertEqual(reasons.map(\.detail), ["Last Friday, yesterday and today. Muscles rested by Friday",
                                                "4\u{00A0}h\u{00A0}23\u{00A0}min of 8\u{00A0}h\u{00A0}58\u{00A0}min needed",
                                                "59 bpm, above your usual range", "Hard training needs a green morning"])

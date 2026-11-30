@@ -2500,8 +2500,8 @@
 "%@, při zelené" = "%@, if green";
 "Svaly budou odpočaté %@" = "Muscles rested by %@";
 "Únava odezní %@" = "Recovered by %@";
-"Dnes červená připravenost" = "Red readiness today";
-"Dnes žlutá připravenost" = "Yellow readiness today";
+"Dnes nízká připravenost" = "Low readiness today";
+"Dnes nižší připravenost" = "Lower readiness today";
 "Tvrdý trénink potřebuje zelené ráno" = "Hard training needs a green morning";
 "Krátký spánek" = "Short sleep";
 "%@ z potřebných %@" = "%@ of %@ needed";
@@ -4124,6 +4124,7 @@
 "v obvyklém rozmezí" = "in your usual range";
 "nad obvyklým rozmezím" = "above your usual range";
 "pod obvyklým rozmezím" = "below your usual range";
+"část pod obvyklým rozmezím" = "partly below your usual range";
 "nad obvyklým" = "above usual";
 "pod obvyklým" = "below usual";
 "obvyklé" = "usual";
@@ -5071,7 +5072,7 @@
 "průměr %@ za 14 nocí" = "average %@ over 14 nights";
 "Pravidelnost" = "Regularity";
 "obvykle usínáš kolem %@" = "usually asleep around %@";
-"Kroužek je připravenost 0 až 100. Oranžová je pod tvým obvyklým rozmezím." = "The ring is readiness from 0 to 100. Orange is below your usual range.";
+"Kroužek je připravenost 0 až 100. Oranžová je nižší než obvykle, červená nízká na tvé poměry." = "The ring is readiness from 0 to 100. Orange is lower than usual, red is low for you.";
 "Kroužek je spánek proti tvé potřebě, plný při 100 %. Oranžový pod 85 %." = "The ring is sleep against your need, full at 100%. Orange below 85%.";
 "Kroužek je námaha dne 0 až 21." = "The ring is the day's strain from 0 to 21.";
 "Kroužek je HRV proti obvyklému rozmezí. Oranžový pod ním." = "The ring is HRV against your usual range. Orange below it.";

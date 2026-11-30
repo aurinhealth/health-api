@@ -42,6 +42,9 @@ final class TodayRedesignTests: XCTestCase {
         XCTAssertNil(ReadinessText.verdictWord("yellow", key: "signs"))
         XCTAssertNil(ReadinessText.verdictWord("green", key: "paused"))
         XCTAssertNil(ReadinessText.verdictWord(nil, key: "usual"))
+        // Yellow and red differ in words, not only in colour (Petr 2026-11-30).
+        XCTAssertEqual(ReadinessText.pill("yellow")?.0, "partly below your usual range")
+        XCTAssertEqual(ReadinessText.pill("red")?.0, "below your usual range")
     }
 
     /// The old advice key alone (an older server) shows no line: the verdict
