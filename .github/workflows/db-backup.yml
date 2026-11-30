@@ -1,16 +1,21 @@
 name: Database backup
 
-# Every Saturday night: the central database and every user data database
+# Saturday and Sunday nights: the central database and every user data database
 # go to the R2 bucket aurin-db-backups (EU), kept 28 days, encrypted with age
 # on the runner before upload (scripts/backup-recipients.txt). A D1 export makes
 # the database wait for a moment, so it runs when nobody trains. GitHub starts
 # this schedule 6 to 7 hours late (01:30 ran at 07:51-08:19 UTC in November
 # 2026, and the 15 Nov export made five background jobs fail once), so it is
-# set for Saturday 21:30 UTC: on time or late, it runs at night in Europe.
+# set for 21:30 UTC: on time or late, it runs at night in Europe. A run can
+# also wait in the queue behind a release that waits for approval (29 Nov:
+# queued 02:21, exported 08:14 UTC, six background jobs failed), so a scheduled
+# run exports only between 22:00 and 05:00 Prague time and skips otherwise;
+# the Sunday slot is the second chance when Saturday's was skipped.
 on:
   workflow_dispatch:
   schedule:
     - cron: "30 21 * * 6"
+    - cron: "30 21 * * 0"
 
 permissions:
   contents: read
@@ -27,18 +32,32 @@ jobs:
     # waits for a click while it holds production-deploy.
     environment: backup
     steps:
+      - name: Night in Europe
+        id: night
+        run: |
+          hour=$(TZ=Europe/Prague date +%-H)
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ "$hour" -ge 22 ] || [ "$hour" -lt 5 ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Skipped: $hour:00 in Prague is daytime, the export would make the databases wait while people use the app."
+          fi
+
       - name: Checkout repository
+        if: steps.night.outputs.ok == 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node
+        if: steps.night.outputs.ok == 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
 
       - name: Install age
+        if: steps.night.outputs.ok == 'true'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq age && age --version
 
       - name: Export databases to R2
+        if: steps.night.outputs.ok == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
