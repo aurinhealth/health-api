@@ -248,7 +248,9 @@ enum ReadinessText {
         switch zone {
         case "green": return (L10n.tr("v obvyklém rozmezí"), Palette.green, Palette.greenSoft)
         case "yellow": return (L10n.tr("pod obvyklým rozmezím"), Palette.amber, Palette.amberSoft)
-        case "red": return (L10n.tr("pod obvyklým rozmezím"), Palette.rust, Palette.rust.opacity(0.14))
+        // The state red of Palette.Status, as the Watch and widgets (StatusHex.zone):
+        // rust sat too close to the amber of a yellow day (Petr 2026-11-30).
+        case "red": return (L10n.tr("pod obvyklým rozmezím"), Palette.red, Palette.red.opacity(0.14))
         default: return nil
         }
     }

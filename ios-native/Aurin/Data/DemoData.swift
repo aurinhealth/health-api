@@ -248,13 +248,15 @@ extension DemoData {
             if key == "hrv" { part["trend"] = "down" }
             day[key] = part
         }
+        // Tuesday's own night, not Thursday's 7 h 12 (94 % of the need, so not named short).
+        day["sleep"] = ["minutes": 458, "inBedMinutes": 482, "index": 86, "need": 485, "start": "23:00", "end": "07:02"]
         // Tuesday's own food so far, not Thursday's.
         day["nutrition"] = ["kcal": 1520, "target": 2550, "trainingBonus": 250, "protein": ["eaten": 96, "target": 150],
                             "carbs": ["eaten": 204, "target": 320], "fat": ["eaten": 44, "target": 80], "water": ["ml": 1500, "target": 2500]]
         lastValue("hrv", 48)
         lastValue("restingHR", 56)
         day["summary"] = ["headline": "Jak dnes začít",
-                          "text": "Spánek 7 h 12 min, kousek pod potřebou. HRV je pod obvyklým rozmezím a klidový tep nad ním.",
+                          "text": "Spánek 7 h 38 min, kousek pod potřebou. HRV je pod obvyklým rozmezím a klidový tep nad ním.",
                           "recommendation": "Tempo dnes vyměň za lehkou jízdu, ať se tělo dotáhne."]
         if var plan = day["plan"] as? [[String: Any]] {
             for i in plan.indices {
