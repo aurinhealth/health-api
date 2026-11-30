@@ -727,7 +727,7 @@ final class SnapshotTests: XCTestCase {
             GymHistory.Session(date: ISODay.shift(historyDay, -15), sets: Array(repeating: GymHistory.Lift(kg: 31.7, reps: 12, target: nil, rpe: nil), count: 3)),
             GymHistory.Session(date: ISODay.shift(historyDay, -21), sets: [GymHistory.Lift(kg: 25, reps: 12, target: nil, rpe: nil), GymHistory.Lift(kg: 25, reps: 8, target: nil, rpe: nil)])
         ])
-        try render("gym-history", height: 1250) { ExerciseHistorySheet(name: "Rear delt pec deck", exercise: pecDeck) }
+        try render("gym-history", height: 1250) { ExerciseHistorySheet(name: "Rear delt pec deck", exercise: pecDeck).environment(AppModel(demo: true)) }
         // The planned gym detail as concept K04/017: hero, coach sentence, parts, folded cards, figure, pinned Start.
         var plan = DemoData.gym
         for set in plan.exercises.flatMap(\.sets) where set.done { plan.undo(row: set.row) }

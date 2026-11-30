@@ -5518,6 +5518,19 @@
 "Otevřít %@" = "Open %@";
 "Nový chat" = "New chat";
 
+/* Exercise history: a day's sets, records window */
+"Rozcvička a dropsety se nepočítají." = "Warm-up and drop sets aren't counted.";
+"Rekordy za posledních 24 měsíců" = "Records from the last 24 months";
+"Součet váha × opakování ze všech sérií jednoho tréninku." = "Weight × reps added up over all sets of one workout.";
+"Kolik bys zvedl na jedno opakování, spočítané z nejlepší série do 12 opakování. Je to odhad, ne změřená hodnota." = "What you could lift for one rep, worked out from your best set of up to 12 reps. It's an estimate, not a measured lift.";
+"Ukáže, jak se to počítá" = "Shows how it's worked out";
+"Ukáže série toho dne" = "Shows that day's sets";
+"Série z tohoto dne tu nejsou." = "The sets from this day aren't here.";
+"Otevřít celý trénink" = "Open the whole workout";
+"V ukázce se série dne nenačítají." = "The day's sets don't load in the demo.";
+"SÉRIE" = "SET";
+"NÁROČNOST" = "EFFORT";
+
 /* My form: camera and result (FormCameraSheet, FormResultView, FormSetup, FormResult). */
 "Moje technika" = "My form";
 "Moje technika potřebuje fotoaparát. Povol ho Aurinu v Nastavení iPhonu." = "My form needs the camera. Allow it for Aurin in the iPhone's Settings.";
