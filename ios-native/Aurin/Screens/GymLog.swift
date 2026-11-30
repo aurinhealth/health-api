@@ -773,6 +773,7 @@ struct GymExerciseSearch: View {
 /// What to lift next time, the records, the past sessions set by set and the
 /// progress on their days (Petr 2026-11-07, doc "Historie cviku: návrh").
 struct ExerciseHistorySheet: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let name: String
     let exercise: GymHistory.Exercise?
@@ -785,7 +786,22 @@ struct ExerciseHistorySheet: View {
     /// The plan's sets and reps ("4", "5-8") for Next time, when the sheet has a plan.
     var planSets: Int? = nil
     var planReps: String? = nil
+    /// The caller's history already covers `recordDays` (Rekordy): no second load.
+    var fullHistory = false
     @State private var metric = Metric.heaviest
+    /// The last 24 months of the exercise, so its records are the same everywhere.
+    @State private var longer: GymHistory.Exercise?
+    /// The day opened from the list: its sets as they were done.
+    @State private var openedDay: String?
+    /// The ⓘ open under the records: oneRepMax or volume.
+    @State private var info: Metric?
+
+    /// Records cover the same 24 months in a workout, the exercise sheet and Rekordy.
+    static let recordDays = 730
+    /// Under "Nejvyšší objem" and a day's sets: the same words, so they can't differ.
+    static let notCounted = "Rozcvička a dropsety se nepočítají."
+
+    private var shown: GymHistory.Exercise? { longer ?? exercise }
 
     /// A machine in pounds: its weights, steps and records in pounds (611.1:
     /// Pec deck 100 lb was 45.36 kg, "PR +0.36 kg").
@@ -811,16 +827,38 @@ struct ExerciseHistorySheet: View {
     static let listed = 12
 
     var body: some View {
-        if embedded {
-            VStack(alignment: .leading, spacing: 0) { history }
-        } else {
-            sheet
+        Group {
+            if embedded {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let openedDay { dayView(openedDay) } else { history }
+                }
+            } else if let openedDay {
+                PageScroll { dayView(openedDay).padding(24) }
+                    .presentationDetents([.medium, .large])
+                    .glassSheetBackground()
+            } else {
+                sheet
+            }
         }
+        .task { await loadLonger() }
+    }
+
+    /// A day from the list: "‹ Historie" back; the whole workout only outside a workout.
+    private func dayView(_ date: String) -> some View {
+        ExerciseDayView(name: shown?.name ?? name, date: date, wholeWorkout: !inWorkout, machineLb: lb,
+                        meta: meta, back: { openedDay = nil }, close: embedded ? nil : { dismiss() })
+    }
+
+    /// The same 24 months of records everywhere (Rekordy loads them itself).
+    private func loadLonger() async {
+        guard !model.demo, !fullHistory, longer == nil,
+              let all = try? await model.api.gymHistory(days: Self.recordDays) else { return }
+        longer = all.exercise(exercise?.name ?? name)
     }
 
     @ViewBuilder
     private var history: some View {
-        if let exercise, !exercise.sessions.isEmpty {
+        if let exercise = shown, !exercise.sessions.isEmpty {
             content(exercise)
         } else {
             Text("Tenhle cvik zatím nemá žádnou historii. Po prvním tréninku tu uvidíš váhy a vývoj.")
@@ -856,7 +894,7 @@ struct ExerciseHistorySheet: View {
     @ViewBuilder
     private func content(_ raw: GymHistory.Exercise) -> some View {
         let exercise = GymCoach.shown(raw, machineLb: lb)
-        if !inWorkout { nextTime(exercise) }
+        if !inWorkout { nextTime(exercise, suggested: Self.suggestedKg(raw)) }
         records(exercise)
         sessions(exercise)
         if exercise.sessions.count >= 3 { progress(exercise) }
@@ -867,11 +905,11 @@ struct ExerciseHistorySheet: View {
     /// The last session one step on: the machine's step and the plan's sets
     /// and reps (611.1: "47.86 kg × 8" against 3 × 10–15, 2 sets against 4).
     @ViewBuilder
-    private func nextTime(_ exercise: GymHistory.Exercise) -> some View {
+    private func nextTime(_ exercise: GymHistory.Exercise, suggested: Double?) -> some View {
         if let last = exercise.sessions.first {
             let range = GymSessionMath.repRange(planReps)
             let next = GymCoach.nextTime(last, step: GymSessionMath.step(exercise, machineLb: lb), sets: planSets, reps: range,
-                                         server: exercise.next?.kg.map { GymSessionMath.shown(GymHistory.Lift(kg: $0, reps: nil, target: nil, rpe: nil), machineLb: lb).kg ?? $0 })
+                                         server: suggested.map { GymSessionMath.shown(GymHistory.Lift(kg: $0, reps: nil, target: nil, rpe: nil), machineLb: lb).kg ?? $0 })
             let reps = range != nil ? Fmt.range(planReps ?? "") : String(next.reps)
             VStack(alignment: .leading, spacing: 4) {
                 SectionLabel(text: "Příště")
@@ -894,6 +932,14 @@ struct ExerciseHistorySheet: View {
         }
     }
 
+    /// The weight Training mode would give tomorrow (GymCoach.suggest: the
+    /// server's next weight, a break of 14 days holds it, over 21 days 10 % less),
+    /// so the library's "Příště" and the workout say the same.
+    static func suggestedKg(_ exercise: GymHistory.Exercise) -> Double? {
+        GymCoach.suggest(exercise.name, history: GymHistory(exercises: [exercise]),
+                         before: ISODay.shift(APIClient.localToday(), 1), catalog: nil).work.first?.kg
+    }
+
     /// "Minule 38 × 9, 9, 7. Příště zůstaň na 38 kg a dotáhni všechna opakování.":
     /// Training mode's line (GymCoach.suggest), for next time instead of today.
     private func nextLine(_ last: GymHistory.Session, kg: Double?, hit: Bool) -> String {
@@ -910,16 +956,38 @@ struct ExerciseHistorySheet: View {
 
     // MARK: Records
 
-    @ViewBuilder
+    /// Side by side, or under each other when the numbers don't fit (large text).
     private func records(_ exercise: GymHistory.Exercise) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 12) { recordCells(exercise) }
+                VStack(alignment: .leading, spacing: 12) { recordCells(exercise) }
+            }
+            if let info {
+                Text(verbatim: Self.explain(info)).font(Typo.small).foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+            }
+            Text("Rekordy za posledních 24 měsíců").font(Typo.tiny).foregroundStyle(Palette.muted)
+        }
+        .padding(.top, 22)
+    }
+
+    static func explain(_ metric: Metric) -> String {
+        metric == .volume
+            ? L10n.tr("Součet váha × opakování ze všech sérií jednoho tréninku.") + " " + L10n.tr(notCounted)
+            : L10n.tr("Kolik bys zvedl na jedno opakování, spočítané z nejlepší série do 12 opakování. Je to odhad, ne změřená hodnota.")
+    }
+
+    @ViewBuilder
+    private func recordCells(_ exercise: GymHistory.Exercise) -> some View {
+        Group {
             if let heaviest = GymCoach.heaviestSet(exercise), let kg = heaviest.lift.kg {
                 record("Nejtěžší série", weight(kg), unit + " × " + Fmt.int(heaviest.lift.reps ?? 0), Fmt.dayMonthShort(heaviest.date))
                 if let max = GymCoach.oneRepMax(exercise) {
-                    record("Odhad 1RM", weight(max.kg), unit, L10n.tr("odhad") + ", " + Fmt.dayMonthShort(max.date))
+                    record("Odhad 1RM", weight(max.kg), unit, L10n.tr("odhad") + ", " + Fmt.dayMonthShort(max.date), info: .oneRepMax)
                 }
                 if let volume = GymCoach.bestVolume(exercise) {
-                    record("Nejvyšší objem", Fmt.int(volumeValue(volume.kg)), unit, L10n.tr("jeden trénink") + ", " + Fmt.dayMonthShort(volume.date))
+                    record("Nejvyšší objem", Fmt.int(volumeValue(volume.kg)), unit, L10n.tr("jeden trénink") + ", " + Fmt.dayMonthShort(volume.date), info: .volume)
                 }
             } else {
                 // Body weight: reps instead of kilos.
@@ -931,16 +999,29 @@ struct ExerciseHistorySheet: View {
                 }
             }
         }
-        .padding(.top, 22)
     }
 
-    private func record(_ label: String, _ value: String, _ unit: String?, _ foot: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            GymStat(label: label, value: value, unit: unit)
+    /// A record; with `info` the whole cell opens its explanation (ⓘ), not just the small icon.
+    @ViewBuilder
+    private func record(_ label: String, _ value: String, _ unit: String?, _ foot: String, info metric: Metric? = nil) -> some View {
+        let cell = VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(label).font(Typo.small).foregroundStyle(Palette.muted)
+                if metric != nil { Image(systemName: "info.circle").font(Typo.tiny).foregroundStyle(Palette.muted) }
+            }
+            NumberText(value: value, unit: unit, size: 30).lineLimit(1).minimumScaleFactor(0.7)
             Text(verbatim: foot).font(Typo.tiny).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        if let metric {
+            Button { info = info == metric ? nil : metric } label: { cell }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(L10n.tr("Ukáže, jak se to počítá"))
+        } else {
+            cell.accessibilityElement(children: .combine)
+        }
     }
 
     // MARK: Sessions
@@ -952,28 +1033,36 @@ struct ExerciseHistorySheet: View {
         return VStack(spacing: 0) {
             ForEach(Array(all.prefix(Self.listed).enumerated()), id: \.element.id) { i, session in
                 let previous = i + 1 < all.count ? all[i + 1] : nil
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(verbatim: session.date == realToday ? L10n.tr("Dnes") : Fmt.weekdayShort(session.date) + " " + Fmt.dayMonthShort(session.date))
-                            .font(.body.weight(.medium)).foregroundStyle(Palette.ink)
-                        Spacer()
-                        if let change = GymCoach.change(session, from: previous, machineLb: lb) {
-                            Text(verbatim: change).font(Typo.small.weight(.medium)).foregroundStyle(Palette.secondary)
+                Button { openedDay = session.date } label: {
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(verbatim: session.date == realToday ? L10n.tr("Dnes") : Fmt.weekdayShort(session.date) + " " + Fmt.dayMonthShort(session.date))
+                                    .font(.body.weight(.medium)).foregroundStyle(Palette.ink)
+                                Spacer()
+                                if let change = GymCoach.change(session, from: previous, machineLb: lb) {
+                                    Text(verbatim: change).font(Typo.small.weight(.medium)).foregroundStyle(Palette.secondary)
+                                }
+                            }
+                            SetChips(sets: session.sets, record: prs[session.date], machineLb: lb)
+                            Text(verbatim: meta(session)).font(Typo.caption).foregroundStyle(Palette.muted)
                         }
+                        Image(systemName: "chevron.right").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.muted)
                     }
-                    SetChips(sets: session.sets, record: prs[session.date], machineLb: lb)
-                    Text(verbatim: meta(session)).font(Typo.caption).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 12)
+                .buttonStyle(.plain)
                 .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 .accessibilityElement(children: .combine)
+                .accessibilityHint(L10n.tr("Ukáže série toho dne"))
             }
         }
         .padding(.top, 14)
     }
 
-    /// "3 série, 950 kg".
+    /// "3 série, 950 kg": the list row and a day's footer.
     private func meta(_ session: GymHistory.Session) -> String {
         let volume = GymCoach.volume(session)
         let sets = L10n.plural("%lld sérií", session.sets.count)
@@ -1030,6 +1119,154 @@ struct ExerciseHistorySheet: View {
         case .oneRepMax: return session.sets.map(GymSessionMath.e1rm).max().flatMap { $0 > 0 ? $0 : nil }
         case .volume: let v = GymCoach.volume(session); return v > 0 ? v : nil
         }
+    }
+}
+
+/// A day opened from an exercise's history: its sets as they were done,
+/// read-only. Warm-ups and drop sets are grey without effort; the footer counts
+/// the work sets like the list row. An exercise done twice that day shows two
+/// tables. Outside a workout "Otevřít celý trénink" shows the day's other exercises too.
+struct ExerciseDayView: View {
+    @Environment(AppModel.self) private var model
+    let name: String
+    let date: String
+    /// Outside a workout the whole workout can be opened (in one it's on screen already).
+    let wholeWorkout: Bool
+    let machineLb: Bool
+    /// The list row's "2 série, 540 kg" (ExerciseHistorySheet.meta).
+    let meta: (GymHistory.Session) -> String
+    let back: () -> Void
+    /// The history sheet's Close; nil inside the exercise sheet, which has its own.
+    let close: (() -> Void)?
+    @State private var day: GymDay?
+    @State private var error: String?
+    @State private var whole = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Button(action: back) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left").font(.subheadline.weight(.semibold))
+                        Text("Historie")
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .font(.subheadline).foregroundStyle(Palette.ink).buttonStyle(.plain)
+                Spacer()
+                if let close {
+                    Button("Zavřít", action: close).font(.subheadline).foregroundStyle(Palette.muted).frame(minHeight: 44)
+                }
+            }
+            Text(verbatim: Fmt.weekdayShort(date) + " " + Fmt.dayMonthShort(date))
+                .font(.title2.weight(.semibold)).foregroundStyle(Palette.ink).padding(.top, 6)
+            Text(verbatim: name).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 2)
+            if let day {
+                let mine = Self.tables(day.exercises, for: name)
+                let shown = whole ? day.exercises.filter { $0.sets.contains(where: \.done) } : mine
+                if shown.isEmpty {
+                    Text("Série z tohoto dne tu nejsou.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 18)
+                }
+                ForEach(shown) { exercise in
+                    if whole || mine.count > 1 {
+                        Text(verbatim: exercise.name).font(.headline).foregroundStyle(Palette.ink).padding(.top, 22)
+                    }
+                    let sets = exercise.sets.filter(\.done)
+                    DoneSetsTable(sets: sets, machineLb: machineLb && Self.same(exercise.name, name),
+                                  footer: Self.footer(sets, meta: meta))
+                        .padding(.top, whole || mine.count > 1 ? 8 : 18)
+                }
+                if wholeWorkout, !whole, day.exercises.contains(where: { !Self.same($0.name, name) && $0.sets.contains(where: \.done) }) {
+                    Button { whole = true } label: {
+                        HStack(spacing: 4) {
+                            Text("Otevřít celý trénink")
+                            Image(systemName: "chevron.right").font(Typo.small.weight(.semibold))
+                        }
+                        .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).padding(.top, 18)
+                }
+            } else if let error {
+                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 18)
+            } else {
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+            }
+        }
+        .task {
+            guard day == nil else { return }
+            guard !model.demo else { error = L10n.tr("V ukázce se série dne nenačítají."); return }
+            do { day = try await model.gymDay(date: date) } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    static func same(_ a: String, _ b: String) -> Bool {
+        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+
+    /// The exercise's blocks that day with a set done (twice that day: two).
+    static func tables(_ exercises: [GymExercise], for name: String) -> [GymExercise] {
+        exercises.filter { same($0.name, name) && $0.sets.contains(where: \.done) }
+    }
+
+    /// "2 série, 540 kg." as in the list row; the sentence only when the
+    /// day had a warm-up or a drop set.
+    static func footer(_ sets: [GymSet], meta: (GymHistory.Session) -> String) -> String {
+        let work = sets.filter { $0.done && $0.work }
+        let lifts = work.map { GymHistory.Lift(kg: $0.kg.flatMap(LiftWeight.number), reps: $0.reps.flatMap(LiftWeight.number), target: nil, rpe: nil) }
+        let line = meta(GymHistory.Session(date: "", sets: lifts)) + "."
+        return sets.contains { $0.done && !$0.work } ? line + " " + L10n.tr(ExerciseHistorySheet.notCounted) : line
+    }
+}
+
+/// A done day's sets: SÉRIE, KG, OPAK., NÁROČNOST. W and ↳ rows are grey with "–".
+struct DoneSetsTable: View {
+    let sets: [GymSet]
+    let machineLb: Bool
+    let footer: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Text("SÉRIE").frame(width: 52, alignment: .leading)
+                Text(verbatim: LiftWeight.unit(machineLb: machineLb).uppercased()).frame(maxWidth: .infinity, alignment: .leading)
+                Text("OPAK.").frame(maxWidth: .infinity, alignment: .leading)
+                Text("NÁROČNOST").frame(width: 92, alignment: .trailing)
+            }
+            .scaledFont(11, weight: .medium).tracking(1.2).foregroundStyle(Palette.muted)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.bottom, 6)
+            ForEach(sets) { set in
+                HStack(spacing: 10) {
+                    Text(verbatim: Self.label(set)).frame(width: 52, alignment: .leading)
+                    Text(verbatim: set.kg.flatMap(LiftWeight.number).map { GymCoach.shown($0, machineLb: machineLb) } ?? "–")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(verbatim: set.reps.flatMap { $0.isEmpty ? nil : $0 } ?? "–").frame(maxWidth: .infinity, alignment: .leading)
+                    Group {
+                        if set.work, let letter = set.intensity, !letter.isEmpty {
+                            IntensityPill(letter: letter)
+                        } else {
+                            Text(verbatim: "–")
+                        }
+                    }
+                    .frame(width: 92, alignment: .trailing)
+                }
+                .font(.body.weight(set.work ? .medium : .regular).monospacedDigit())
+                .foregroundStyle(set.work ? Palette.ink : Palette.muted)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(minHeight: 44)
+                .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                .accessibilityElement(children: .combine)
+            }
+            Text(verbatim: footer).font(Typo.caption).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+        }
+    }
+
+    /// "W", "↳" (a drop set), the set's number; "1 L" by sides.
+    static func label(_ set: GymSet) -> String {
+        let base = set.warmup ? "W" : set.drop ? "↳" : set.number
+        return set.side.map { base + " " + $0 } ?? base
     }
 }
 
