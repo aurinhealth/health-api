@@ -215,3 +215,13 @@ test("a low target on a training day keeps carbs at 3 g/kg, fat gives way to its
   // A rest day has no carb minimum.
   assert.equal(dayMacros(55, 1400, {}, lose).carbs_min_g, 0);
 });
+
+test("Balanced: a high carbohydrate day never takes fat under 20 % of the energy (build 636: 44 g, 15 %)", () => {
+  for (const carbsPerKg of [5, 6, 8, 10]) {
+    const m = dayMacros(75, 2640, { training: true, endurance: true, carbsPerKg }, { dietStyle: "balanced" });
+    assert.ok(m.fat_g * 9 >= 2640 * 0.2 - 9, `fat ${m.fat_g} g at ${carbsPerKg} g/kg`);
+    const r = refillMacros({ ...m }, 3000);
+    assert.ok(r.fat_g * 9 >= 3000 * 0.2 - 9, `refilled fat ${r.fat_g} g`);
+    assert.equal(r.protein_g * 4 + r.carbs_g * 4 + r.fat_g * 9 <= 3010, true);
+  }
+});
