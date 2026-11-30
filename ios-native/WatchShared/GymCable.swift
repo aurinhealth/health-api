@@ -7,7 +7,7 @@ import Foundation
 /// ratio of each set in its "Kladka" column (15); the server counts the
 /// progression in the exercise's newest known ratio (src/strength-history.js
 /// cableUnits) and the app shows it in the numbers of today's cable. Here what
-/// the watch needs too; the plan from the history in Aurin/Data/GymCable.swift.
+/// the watch needs too; the plan from the history in Aurin/Data/GymCablePlan.swift.
 enum GymCable {
     static let column = 15
 
