@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { warmupFor, stretchingFor } from '../src/stretching.js';
 import { recoveryRoutine } from '../src/recovery-plan.js';
 import { recoveryToday } from '../src/recovery-today.js';
-import { warmupRows } from '../src/strength-generator.js';
+import { warmupRows, EXERCISES } from '../src/strength-generator.js';
 import { withLang } from '../src/lang.js';
 import { planValues } from '../src/gym-plan-store.js';
 import { prepareGymSwap } from '../src/coach-gym-adjustment.js';
@@ -86,3 +86,13 @@ test('22: the endurance memory counts only the 14 days before the workout day', 
   assert.match(memory.sql, /scheduled_date<\?/);
   assert.deepEqual(memory.args.slice(-2), ['2026-11-16', '2026-11-30']);
 });
+
+test('19: a one-sided exercise keeps its drop sets on a swap too', () => {
+  const date = '2026-11-30', name = 'Bulgarian Split Squat';
+  const row = (type, n, side, kg) => [type, name, String(n), kg, type === 'DROP' ? 'max' : '8–12', '', '', '', 'FALSE', '', '', 'FALSE', '', side, type === 'DROP' ? 'D' : 'M'];
+  const values = planValues({ date, rows: [row('WORK', 1, 'L', '20'), row('WORK', 1, 'P', '20'), row('WORK', 2, 'L', '20'), row('WORK', 2, 'P', '20'), row('DROP', 2, 'L', '15'), row('DROP', 2, 'P', '15')] });
+  const to = Object.keys(EXERCISES).find(n => n !== name && EXERCISES[n].muscle === EXERCISES[name].muscle && !EXERCISES[n].warmup && /split|lunge/i.test(n));
+  const action = prepareGymSwap({ values, history: [] }, name, to, 'r');
+  assert.equal(action.replacementRows.filter(r => r[0] === 'DROP').length >= 1, true, action.replacementRows.map(r => r[0] + r[13]).join());
+});
+

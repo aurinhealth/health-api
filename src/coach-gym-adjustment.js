@@ -206,8 +206,9 @@ export function prepareGymSwap(gym,fromExercise,toExercise,reason,memories=[],br
   // machine curl misled; audit pestrosti 2026-11-30, chyba 3); only a
   // deload's or a break's instruction carries over.
   const note=set=>def.note+(String(set.note||'').match(/; (?:odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$/)?.[0]||'');
-  // A drop set stays after its set, as much lighter as it was (audit chyba 19).
-  const dropsAfter=set=>{const out=[];for(const r of source.slice(source.indexOf(set)+1)){if(r.type!=='DROP')break;if(!sided||r.side===set.side)out.push(r);}return out;};
+  // A drop set stays after its set, as much lighter as it was (audit chyba 19);
+  // one-sided rows go WORK L, WORK P, DROP L, DROP P, so the other side is skipped.
+  const dropsAfter=set=>{const out=[];for(const r of source.slice(source.indexOf(set)+1)){if(sided&&r.side!==set.side)continue;if(r.type!=='DROP')break;out.push(r);}return out;};
   for(const [i,set] of work.entries()){
     rows.push(['WORK',toExercise,String(i+1),String(kg),def.reps,'','','','FALSE',note(set),video,set.toFailure?'TRUE':'FALSE',set.superset||'','',set.intensity||'']);
     for(const d of dropsAfter(set)){const share=d.plannedKg>0&&set.plannedKg>0?Math.min(1,d.plannedKg/set.plannedKg):.75;rows.push(['DROP',toExercise,String(i+1),kg===''?'':String(resolveLoad(toExercise,kg*share)),d.plannedReps||'max','','','','FALSE',d.note,'','FALSE','','',d.intensity||'D']);}
