@@ -587,8 +587,12 @@ private struct PageHeader: ViewModifier {
             if pinnedBarAbovePage {
                 // The bar takes its place above the page, and the system's soft
                 // edge fades the page out under it.
+                // The hard edge: an opaque band under the bar as soon as the page
+                // runs under it. The soft one plus the paper only while "scrolled"
+                // left the page readable under the title where the offset never
+                // reached it (Build workout's suggestion, 636 check, worse in light).
                 page
-                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .scrollEdgeEffectStyle(.hard, for: .top)
                     .safeAreaBar(edge: .top) {
                         // The soft edge alone left the page's text readable under the
                         // title (device test 602 point 82): the paper goes behind it too.
