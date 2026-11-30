@@ -68,6 +68,7 @@ struct FormResultData: Identifiable, Sendable {
             case .row: return "Trup se ti hýbe v %d z %d opakování."
             case .crunch: return "Zkracuješ pohyb nebo posouváš boky v %d z %d opakování."
             case .dumbbellPress: return "Nahoře nedopneš paži nebo zkrátíš pohyb v %d z %d opakování."
+            case .curl: return "Loket jde víc dopředu než jindy nebo se houpe trup v %d z %d opakování."
             case .countOnly: return "Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám."
             }
         }
@@ -89,6 +90,7 @@ struct FormResultData: Identifiable, Sendable {
             case .row: return "Příští sérii trup v klidu, táhni jen rukama."
             case .crunch: return "Příští sérii stejná hloubka a boky na místě."
             case .dumbbellPress: return "Příští sérii nahoře dopni paži a dole jdi stejně hluboko."
+            case .curl: return "Příští sérii loket u těla a trup v klidu, nebo lehčí váha."
             case .countOnly: return nil
             }
         }
@@ -107,6 +109,7 @@ struct FormResultData: Identifiable, Sendable {
             case .overheadExtension, .dumbbellPress: return "Zkontrolováno: propnutí paží, hloubka a tempo."
             case .lateralRaise: return "Zkontrolováno: výška paže, klid trupu a tempo."
             case .pulldown: return "Zkontrolováno: sed a tempo."
+            case .curl: return "Zkontrolováno: poloha lokte, klid trupu a tempo."
             case .countOnly: return "Zkontrolováno: počet opakování a tempo."
             }
         }

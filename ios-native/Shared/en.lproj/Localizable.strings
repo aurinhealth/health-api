@@ -5600,3 +5600,8 @@
 "Klepni na opakování a podívej se." = "Tap a rep to watch it.";
 "%@ s / %@ s" = "%@ s / %@ s";
 "Čas do pozice a zpět. Úhly jsou zaokrouhlené na 5°, odhad z 2D videa." = "Time into position and back. Angles rounded to 5°, an estimate from 2D video.";
+"Bicepsové zdvihy: z boku, asi 2 m od tebe, telefon ve výšce hrudníku. Střídavé zdvihy zepředu, ty jen spočítám." = "Biceps curl: from the side, about 2 m away, phone at chest height. Alternating curls from the front, those I only count.";
+"Loket a bok" = "Elbow and hip";
+"Loket jde víc dopředu než jindy nebo se houpe trup v %d z %d opakování." = "Your elbow comes further forward than usual or your trunk swings in %d of %d reps.";
+"Příští sérii loket u těla a trup v klidu, nebo lehčí váha." = "Next set: elbow at your side and trunk still, or a lighter weight.";
+"Zkontrolováno: poloha lokte, klid trupu a tempo." = "Checked: elbow position, a still trunk and tempo.";

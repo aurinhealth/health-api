@@ -52,6 +52,11 @@ final class FormMovementTests: XCTestCase {
         XCTAssertEqual(FormMove.of("Pendulum Squat"), .machineSquat)
         XCTAssertEqual(FormMove.of("Romanian Deadlift"), .hinge)
         XCTAssertEqual(FormMove.of("Machine Chest Press"), .countOnly)
+        XCTAssertEqual(FormMove.of("One-arm DB row"), .countOnly)
+        XCTAssertEqual(FormMove.of("DB incline curl"), .curl)
+        XCTAssertEqual(FormMove.of("Hammer curl"), .curl)
+        XCTAssertNil(FormMove.of("Seated leg curl"))
+        XCTAssertNil(FormMove.of("DB wrist curl"))
         XCTAssertNil(FormMove.of("Back Squat"), "the free squat stays with FormAnalysis.squat")
         XCTAssertNil(FormMove.of("Plank"))
     }
@@ -112,6 +117,32 @@ final class FormMovementTests: XCTestCase {
             frames += rep.map { FormFrame(time: $0.time + shift, points: $0.points) }
         }
         XCTAssertEqual(FormMovement.analyse(frames, move: .pushdown).reps.count, 11)
+    }
+
+    func testCurlFlagsTheRepWhereTheElbowComesForward() {
+        // Six curls from the side; in the fourth the upper arm swings 70° forward instead of 25°.
+        let swings: [Double] = [25, 25, 25, 70, 25, 25]
+        var poses: [(bend: Double, swing: Double)] = Array(repeating: (0, 0), count: 45)
+        for f in swings {
+            for k in 0...30 { let x = Double(k) / 30; poses.append((140 * x, f * x)) }
+            for k in 0...30 { let x = 1 - Double(k) / 30; poses.append((140 * x, f * x)) }
+            poses += Array(repeating: (0, 0), count: 20)
+        }
+        let frames = poses.enumerated().map { i, pose -> FormFrame in
+            let hip = CGPoint(x: 0.5, y: 0.4), shoulder = CGPoint(x: 0.5, y: 0.7)
+            let a = pose.swing * .pi / 180, b = (pose.bend + pose.swing) * .pi / 180
+            let elbow = CGPoint(x: shoulder.x + upperArm * sin(a), y: shoulder.y - upperArm * cos(a))
+            let wrist = CGPoint(x: elbow.x + forearm * sin(b), y: elbow.y - forearm * cos(b))
+            return FormFrame(time: Double(i) / 30, points: [
+                .leftShoulder: shoulder, .rightShoulder: CGPoint(x: 0.51, y: 0.7),
+                .leftHip: hip, .rightHip: CGPoint(x: 0.51, y: 0.4),
+                .leftElbow: elbow, .leftWrist: wrist,
+                .leftKnee: CGPoint(x: 0.6, y: 0.25), .leftAnkle: CGPoint(x: 0.5, y: 0.1),
+            ])
+        }
+        let r = FormMovement.analyse(frames, move: .curl)
+        XCTAssertEqual(r.reps.count, 6)
+        XCTAssertEqual(r.reps.map(\.ok), [true, true, true, false, true, true])
     }
 
     func testSettingUpIsNotARep() {

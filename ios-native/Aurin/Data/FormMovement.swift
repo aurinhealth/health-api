@@ -29,6 +29,8 @@ enum FormMove: String, Equatable, Sendable {
     case crunch
     /// Dumbbell bench press: the same depth, arm straight at the top.
     case dumbbellPress
+    /// Biceps curl, one arm, both or alternating: the elbow stays at the side, the trunk still.
+    case curl
     /// The machine or a plate hides the joints: reps and tempo only.
     case countOnly
 
@@ -44,7 +46,9 @@ enum FormMove: String, Equatable, Sendable {
         if has("lateral raise") { return .lateralRaise }
         if has("pulldown", "pull-down") { return .pulldown }
         if has("face pull", "cable row", "seated row") { return .row }
+        if has("dumbbell row", "db row", "arm row") { return .countOnly }
         if has("cable crunch", "kneeling crunch") { return .crunch }
+        if has("curl"), !has("leg", "hamstring", "wrist", "nordic", "drag") { return .curl }
         if has("dumbbell") && has("bench press") { return .dumbbellPress }
         if has("chest press", "hip thrust") { return .countOnly }
         return nil
@@ -54,7 +58,7 @@ enum FormMove: String, Equatable, Sendable {
     /// matters moves towards the camera, so they are counted only.
     var needsSide: Bool {
         switch self {
-        case .machineSquat, .hinge, .pushdown, .row, .crunch, .pulldown: return true
+        case .machineSquat, .hinge, .pushdown, .row, .crunch, .pulldown, .curl: return true
         default: return false
         }
     }
@@ -100,6 +104,14 @@ enum FormMovement {
     static let edgeRush = 0.6
     /// A first or last rep this many times further than the usual gap is setting up or racking.
     static let edgeLate = 1.8
+    /// Curl: the upper arm may turn this far (degrees) at most; beyond it the shoulder lifts the weight.
+    static let curlSwing = 60.0
+    /// Curl: a rep may turn the upper arm this much more than the set's usual.
+    static let curlExtra = 15.0
+    /// Curl: the trunk may move this much (degrees) during a rep before it's swinging.
+    static let curlSway = 10.0
+    /// The hip moving this many thigh lengths from its place in the set is getting up, not a rep.
+    static let leaves = 0.5
 
     static func analyse(_ frames: [FormFrame], move: FormMove, aspect: Double = 1) -> FormMoveResult {
         let frames = aspect == 1 ? frames : frames.map { f in
@@ -121,6 +133,20 @@ enum FormMovement {
             let prev = k > 0 ? peaks[k - 1].index : max(0, p.index - Int(2.5 * fps))
             let next = k + 1 < peaks.count ? peaks[k + 1].index : min(raw.count - 1, p.index + Int(2.5 * fps))
             found.append((edge(filtered, from: prev, to: p.index, last: true), p.index, edge(filtered, from: p.index, to: next, last: false)))
+        }
+        // Getting up from the bench or out of the machine after the last rep: the hip
+        // travels away from where it was for the set. Only moves with a still hip; on the others
+        // (squats, hinge, hip thrust, crunch) the hip is part of the rep.
+        if [.curl, .pulldown, .dumbbellPress].contains(move), found.count > 2 {
+            let hips = found.map { pose(frames[$0.peak], side) }
+            let ys = hips.compactMap(\.hipY), thighs = hips.compactMap(\.thigh)
+            if !ys.isEmpty, !thighs.isEmpty {
+                let base = percentile(ys, 0.5), thigh = percentile(thighs, 0.5)
+                while found.count > 2, let last = found.last, thigh > 0,
+                      (last.start...last.peak).contains(where: { i in pose(frames[i], side).hipY.map { abs($0 - base) > leaves * thigh } ?? false }) {
+                    found.removeLast()
+                }
+            }
         }
         let countedOnly = move == .countOnly || (move.needsSide && (view == .front || view == .back))
         var reps = found.map { FormMoveRep(start: frames[$0.start].time, peak: frames[$0.peak].time, end: frames[$0.end].time) }
@@ -183,6 +209,14 @@ enum FormMovement {
         case .crunch:
             guard let h = p[j.hip], let s = p[j.sh] else { return nil }
             return FormAnalysis.lean(h, s)
+        case .curl:
+            // Either hand, so alternating curls count every rep: the wrist that is higher.
+            let up = [Side.left, .right].compactMap { s -> Double? in
+                let k = joints(s)
+                guard let w = p[k.wr], let sh = p[k.sh] else { return nil }
+                return Double(w.y - sh.y)
+            }
+            return up.max()
         case .countOnly:
             // A press away from the body or a hip thrust: the wrist or the hip goes up.
             if let w = p[j.wr], let s = p[j.sh] { return Double(w.y - s.y) }
@@ -285,6 +319,31 @@ enum FormMovement {
                 guard let top = near.compactMap({ pose(frames[$0], side).elbow }).max() else { return (nil, nil) }
                 let same = depth == nil || at[i].wristBelowShoulder == nil || abs(at[i].wristBelowShoulder! - depth!) <= 0.15
                 return (top >= 150 && same, r5(top))
+            }
+        case .curl:
+            // Per rep the arm that curled: how far its upper arm turns from the start to the
+            // top (the elbow coming forward or back), and how far the trunk leans meanwhile.
+            // Directions in the picture, so an incline bench or a turned body changes nothing.
+            func turn(_ a: CGPoint?, _ b: CGPoint?, _ c: CGPoint?, _ d: CGPoint?) -> Double? {
+                guard let a, let b, let c, let d else { return nil }
+                var t = abs(atan2(Double(b.y - a.y), Double(b.x - a.x)) - atan2(Double(d.y - c.y), Double(d.x - c.x))) * 180 / .pi
+                if t > 180 { t = 360 - t }
+                return t
+            }
+            let measured: [(swing: Double, sway: Double)?] = found.map { r in
+                let arm = [Side.left, .right].max { a, b in
+                    (pose(frames[r.peak], a).wristBelowShoulder ?? 9) > (pose(frames[r.peak], b).wristBelowShoulder ?? 9)
+                }!
+                let j = joints(arm), p = frames[r.peak].points, o = frames[r.start].points
+                guard let swing = turn(o[j.sh], o[j.el], p[j.sh], p[j.el]) else { return nil }
+                return (swing, turn(o[j.hip], o[j.sh], p[j.hip], p[j.sh]) ?? 0)
+            }
+            // Some elbow travel is normal at the top of a curl: a rep is off when its elbow
+            // travels clearly more than the set's usual, or the trunk swings.
+            guard let usual = med(measured.map { $0?.swing }) else { return found.map { _ in (nil, nil) } }
+            return measured.map { m in
+                guard let m else { return (nil, nil) }
+                return (m.swing <= min(curlSwing, usual + curlExtra) && m.sway <= curlSway, r5(m.swing))
             }
         case .countOnly:
             return found.map { _ in (nil, nil) }
