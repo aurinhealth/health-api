@@ -94,6 +94,26 @@ final class FormMovementTests: XCTestCase {
         XCTAssertEqual(FormMovement.analyse(frames, move: .pushdown).reps.count, 6)
     }
 
+    func testPauseMidSetIsStillTheSet() {
+        // Six reps, a 6 s breather holding the handle, four more (rest-pause).
+        var frames = pushdowns(Array(repeating: 0, count: 6))
+        let tail = pushdowns(Array(repeating: 0, count: 4)).dropFirst(45)
+        let shift = frames.last!.time + 6
+        frames += tail.map { FormFrame(time: $0.time + shift, points: $0.points) }
+        XCTAssertEqual(FormMovement.analyse(frames, move: .pushdown).reps.count, 10)
+    }
+
+    func testSettingUpIsNotARep() {
+        // One movement getting the handle into place, about 6 s before the set.
+        var frames = pushdowns([0])
+        let set = pushdowns(Array(repeating: 0, count: 6)).dropFirst(45)
+        let shift = frames.last!.time + 3
+        frames += set.map { FormFrame(time: $0.time + shift, points: $0.points) }
+        let r = FormMovement.analyse(frames, move: .pushdown)
+        XCTAssertEqual(r.reps.count, 6)
+        XCTAssertGreaterThan(r.reps.first?.start ?? 0, shift)
+    }
+
     func testPeaksAndProminence() {
         let y: [Double] = [0, 1, 0, 3, 0, 1, 0]
         let p = FormMovement.findPeaks(y, distance: 1)

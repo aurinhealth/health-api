@@ -88,12 +88,18 @@ enum FormMovement {
     static let minGap = 1.0
     /// Reps further apart than this many times the usual gap belong to setup, not the set.
     static let setGap = 2.5
+    /// A pause up to this long (seconds) mid-set is still the set (rest-pause, slow reps).
+    static let setPause = 12.0
     /// A movement starts and ends within this share of its range from the start position.
     static let band = 0.1
     /// A rep's peak lies within this share of the usual prominence from the usual peak height.
     static let levelShare = 0.5
-    /// A first or last rep held this many times longer than usual is getting in or out.
+    /// A last rep held this many times longer than usual is getting out of the machine.
     static let edgePause = 1.6
+    /// A first or last rep this much sooner than the usual gap is getting the weight into place.
+    static let edgeRush = 0.6
+    /// A first or last rep this many times further than the usual gap is setting up or racking.
+    static let edgeLate = 1.8
 
     static func analyse(_ frames: [FormFrame], move: FormMove, aspect: Double = 1) -> FormMoveResult {
         let frames = aspect == 1 ? frames : frames.map { f in
@@ -108,7 +114,8 @@ enum FormMovement {
         }
         let smooth = movingAverage(raw, 3)
         let filtered = medianFilter(raw, 7)
-        let peaks = theSet(findPeaks(smooth, distance: max(1, Int(minGap * fps))), y: smooth, times: frames.map(\.time))
+        let peaks = theSet(findPeaks(smooth, distance: max(1, Int(minGap * fps))), y: smooth, times: frames.map(\.time),
+                           holdsLast: move != .overheadExtension)
         var found: [(start: Int, peak: Int, end: Int)] = []
         for (k, p) in peaks.enumerated() {
             let prev = k > 0 ? peaks[k - 1].index : max(0, p.index - Int(2.5 * fps))
@@ -318,9 +325,10 @@ enum FormMovement {
 
     /// The set: peaks of at least 40% of the strong ones' prominence, at about the
     /// usual height, then the longest run with no gap over 2.5× the usual one (walking
-    /// to the phone and away falls off). A first or last rep that stays in the working
-    /// position much longer than the others is getting into or out of a machine.
-    static func theSet(_ peaks: [Peak], y: [Double], times: [Double]) -> [Peak] {
+    /// to the phone and away falls off). A first or last rep much sooner or later than the
+    /// usual gap is getting the weight into place or putting it back; a last rep that stays
+    /// in the working position much longer than the others is getting out of a machine.
+    static func theSet(_ peaks: [Peak], y: [Double], times: [Double], holdsLast: Bool = true) -> [Peak] {
         guard !peaks.isEmpty else { return [] }
         let strong = percentile(peaks.map(\.prominence), 0.8)
         var reps = peaks.filter { $0.prominence >= peakShare * strong }
@@ -330,23 +338,36 @@ enum FormMovement {
         guard reps.count > 2 else { return reps }
         let gaps = zip(reps.dropFirst(), reps).map { times[$0.index] - times[$1.index] }
         let limit = setGap * percentile(gaps, 0.5)
-        var best = 0..<1, start = 0
-        for i in 1..<reps.count {
-            if gaps[i - 1] > limit { start = i }
-            if i + 1 - start > best.count { best = start..<(i + 1) }
+        // Runs of reps split by long gaps; a pause between two runs of 3+ reps each is
+        // still the set (rest-pause, slow reps), a lone movement before or after is not.
+        var runs: [Range<Int>] = [], start = 0
+        for i in 1...reps.count where i == reps.count || gaps[i - 1] > limit {
+            if let prev = runs.last, prev.count >= 3, i - start >= 3, gaps[start - 1] <= setPause {
+                runs[runs.count - 1] = prev.lowerBound..<i
+            } else { runs.append(start..<i) }
+            start = i
         }
+        let best = runs.max { $0.count < $1.count }!
         var run = Array(reps[best])
         guard run.count > 2 else { return run }
+        // Measured against the usual depth: a first rep from outside the machine has a
+        // huge prominence, which must not stretch its hold.
+        let depth = percentile(run.map(\.prominence), 0.5)
         func hold(_ p: Peak) -> Double {
-            let limit = y[p.index] - band * p.prominence
+            let limit = y[p.index] - band * depth
             var a = p.index, b = p.index
             while a > 0, y[a - 1] >= limit { a -= 1 }
             while b + 1 < y.count, y[b + 1] >= limit { b += 1 }
             return times[b] - times[a]
         }
         let usual = percentile(run.map(hold), 0.5)
-        while run.count > 2, let first = run.first, hold(first) > edgePause * usual { run.removeFirst() }
-        while run.count > 2, let last = run.last, hold(last) > edgePause * usual { run.removeLast() }
+        // After the last overhead extension the arms stay straight while the rope is let go.
+        while holdsLast, run.count > 2, let last = run.last, hold(last) > edgePause * usual { run.removeLast() }
+        let usualGap = percentile(zip(run.dropFirst(), run).map { times[$0.index] - times[$1.index] }, 0.5)
+        func gap(_ a: Peak, _ b: Peak) -> Double { abs(times[b.index] - times[a.index]) }
+        func odd(_ g: Double) -> Bool { g < edgeRush * usualGap || g > edgeLate * usualGap }
+        while run.count > 2, odd(gap(run[0], run[1])) { run.removeFirst() }
+        while run.count > 2, odd(gap(run[run.count - 1], run[run.count - 2])) { run.removeLast() }
         return run
     }
 
