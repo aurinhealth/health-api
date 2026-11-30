@@ -39,6 +39,11 @@ const validStation=id=>Object.hasOwn(METAGYM_KUTNA_HORA.stations,id)||OTHER_STAT
 // "gym" (the setting before places) meant METAGYM Kutná Hora.
 const ALL_STATIONS=Object.keys(METAGYM_KUTNA_HORA.stations);
 const cleanUrl=v=>/^https?:\/\/\S+$/i.test(String(v||'').trim())?String(v).trim().slice(0,300):'';
+// Cable ratio of the place's cables (1 full stack, 2 half): the default of
+// every cable exercise there; cableOwn: the exercises switched on their own
+// (0 = "Not sure" chosen for that exercise). Missing = not known.
+const cleanRatio=v=>[1,2].includes(Number(v))?Number(v):null;
+const cleanOwn=v=>Object.fromEntries(Object.entries(v&&typeof v==='object'&&!Array.isArray(v)?v:{}).filter(([k,r])=>k.trim()&&k.length<=120&&r!==null&&r!==''&&[0,1,2].includes(Number(r))).slice(0,120).map(([k,r])=>[k.trim(),Number(r)]));
 const cleanWeights=v=>[...new Set((Array.isArray(v)?v:[]).map(Number).filter(kg=>Number.isFinite(kg)&&kg>0&&kg<=100).map(kg=>Math.round(kg*4)/4))].sort((a,b)=>a-b).slice(0,60);
 export function normalizePlaces(input){
   const seen=new Set();
@@ -47,7 +52,7 @@ export function normalizePlaces(input){
     while(seen.has(id))id+='-'+i;seen.add(id);
     const kind=PLACE_KINDS.includes(p?.kind)?p.kind:'gym';
     return {id,kind,name:String(p?.name||'').trim().slice(0,80)||(kind==='home'?'Domácí posilovna':'Posilovna'),
-      stations:[...new Set((Array.isArray(p?.stations)?p.stations:[]).map(String).filter(validStation))],url:cleanUrl(p?.url),dumbbellWeights:cleanWeights(p?.dumbbellWeights),...(p?.favorite===true?{favorite:true}:{})};
+      stations:[...new Set((Array.isArray(p?.stations)?p.stations:[]).map(String).filter(validStation))],url:cleanUrl(p?.url),dumbbellWeights:cleanWeights(p?.dumbbellWeights),...(p?.favorite===true?{favorite:true}:{}),...(cleanRatio(p?.cableRatio)?{cableRatio:cleanRatio(p.cableRatio)}:{}),...(Object.keys(cleanOwn(p?.cableOwn)).length?{cableOwn:cleanOwn(p.cableOwn)}:{})};
   });
 }
 // Accounts saved before places: their one gym or home gym becomes the first place.
