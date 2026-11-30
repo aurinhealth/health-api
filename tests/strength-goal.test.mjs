@@ -40,7 +40,8 @@ test('a beginner lifts 6–8 for strength and an experienced athlete gets one mo
 test('stretching follows the muscles worked, fits the time and can be turned off', () => {
   const plan = generateStrengthPlan(context(), { durationMinutes: 60, focus: 'lower' });
   assert.ok(plan.stretching.items.length >= 3 && plan.stretching.items.length <= 5);
-  assert.equal(plan.stretching.items.at(-1).id, 'child');
+  // A lower-body day ends lying down (audit pestrosti 14d).
+  assert.equal(plan.stretching.items.at(-1).id, 'breathing_90_90');
   assert.ok(plan.stretching.items.some(x => ['hip_flexor', 'hamstring', 'quad', 'figure_four'].includes(x.id)));
   assert.ok(plan.timing.totalSeconds <= 3600 && plan.timing.routineSeconds === plan.stretching.seconds + plan.warmup.seconds);
   const off = generateStrengthPlan(context({ stretching: false, warmup: false }), { durationMinutes: 60 });
@@ -97,6 +98,8 @@ test('each stretch has steps, two photos and two rounds for the muscles worked m
   const plan = generateStrengthPlan(context(), { durationMinutes: 90, focus: 'lower' });
   for (const item of plan.stretching.items) {
     assert.ok(item.steps.length >= 2);
+    // The lying breathing that ends a leg day has a video instead.
+    if (item.id === 'breathing_90_90') { assert.ok(item.video); continue; }
     assert.equal(item.photos.length, 2);
     assert.match(item.photos[0], /^https:\/\/raw\.githubusercontent\.com\/yuhonas\/free-exercise-db\/main\/exercises\/\w/);
   }

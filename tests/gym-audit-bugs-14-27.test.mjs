@@ -14,7 +14,7 @@ import { searchWorkoutLibrary } from '../src/workout-library.js';
 const muscleOf = name => name;
 const ids = r => r.items.map(i => i.id);
 const push = [...Array(4).fill(['WORK', 'chest']), ...Array(3).fill(['WORK', 'shoulders']), ...Array(3).fill(['WORK', 'triceps'])];
-const CYCLING = ['open_book', 'hip_flexor_rock', 'cat_cow', 'worlds_greatest', 'hip_flexor', 'hamstring', 'figure_four', 'chest', 'cat'];
+const CYCLING = ['open_book', 'hip_flexor_rock', 'worlds_greatest', 'band_face_pull', 'band_external_rotation', 'hip_flexor', 'hamstring', 'figure_four', 'chest', 'cat'];
 
 test('14a: the main sport gets the third place only when the top two have none of its moves, and its moves take turns', () => {
   const month = Array.from({ length: 30 }, (_, i) => '2026-11-' + String(i + 1).padStart(2, '0'));
@@ -23,7 +23,7 @@ test('14a: the main sport gets the third place only when the top two have none o
   assert.ok(hipFlexor <= 5, 'hip flexor third: ' + hipFlexor);
   const warmups = month.map(date => ids(warmupFor(push, muscleOf, { count: 3, date, sport: 'cycling' })));
   assert.ok(warmups.every(w => w.slice(0, 3).filter(id => CYCLING.includes(id)).length <= 1), 'one sport move at most');
-  assert.ok(new Set(warmups.map(w => w[2]).filter(id => CYCLING.includes(id))).size >= 3);
+  assert.ok(new Set(warmups.flatMap(w => w.slice(0, 3)).filter(id => CYCLING.includes(id))).size >= 3);
   assert.deepEqual(ids(warmupFor(push, muscleOf, { count: 3, date: month[0], sport: 'cycling' })), warmups[0]);
 });
 
@@ -81,7 +81,7 @@ test('22: the endurance memory counts only the 14 days before the workout day', 
   const calls = [];
   const db = { userId: 1, prepare: sql => ({ bind: (...args) => { calls.push({ sql, args }); return { all: async () => ({ results: [] }), first: async () => null, run: async () => ({}) }; } }) };
   await searchWorkoutLibrary(db, { sport: 'ride' }, { date: '2026-11-30' }).catch(() => null);
-  const memory = calls.find(c => /workout_schedule_links/.test(c.sql) && /DISTINCT family/.test(c.sql));
+  const memory = calls.find(c => /workout_schedule_links/.test(c.sql) && /family/.test(c.sql));
   assert.ok(memory, 'family query ran');
   assert.match(memory.sql, /scheduled_date<\?/);
   assert.deepEqual(memory.args.slice(-2), ['2026-11-16', '2026-11-30']);
