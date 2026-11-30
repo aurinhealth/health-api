@@ -274,7 +274,11 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
   for (const d of history) for (const a of d.daily?.training?.completed || []) if(sportOf(a))frequency[sportOf(a)]++;
   const count = prefs.weeklyActivities ?? activityHistoryEstimate(history,reference,focus?.weeklyHours).count;
   const existing = (week.days || []).filter(d => d.date >= start && d.date <= shift(start, 6)).reduce((n, d) => n + sessionsOn(d).length, 0);
-  const sports = Object.keys(frequency).filter(s=>frequency[s]>0&&allowedSport(focus,s)).sort((a, b) => frequency[b] - frequency[a]);
+  // A main sport counts at least as often as the athlete's most done sport, so it
+  // gets its days without a history of it too (636: Ride main, only gym in Health, no ride).
+  const mains = mainsOf(focus).filter(s => allowedSport(focus, s)), most = Math.max(...Object.values(frequency));
+  const weight = Object.fromEntries(Object.keys(frequency).map(s => [s, mains.includes(s) ? Math.max(frequency[s], most) : frequency[s]]));
+  const sports = Object.keys(frequency).filter(s=>weight[s]>0&&allowedSport(focus,s)).sort((a, b) => weight[b] - weight[a] || mains.includes(b) - mains.includes(a));
   if (!sports.length) sports.push(...fallbackSports(focus));
   const primary = sports[0];
   // Nothing the athlete does: the week stays empty.
@@ -294,7 +298,7 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
     const i = candidates.shift(), choices = prefs.availability[i].preferredSports.length ? prefs.availability[i].preferredSports : sports;
     // A triathlete's days are chosen first and get their sports below.
     if (split) { if (placed < tri) { days[i] = [null]; placed++; } continue; }
-    const sport = [...choices].sort((a,b)=>(selected[a]+1)/(frequency[a]||1)-(selected[b]+1)/(frequency[b]||1))[0] || primary;
+    const sport = [...choices].sort((a,b)=>(selected[a]+1)/(weight[a]||1)-(selected[b]+1)/(weight[b]||1))[0] || primary;
     if (prefs.availability[i].minutes < (sport === 'swim' ? 15 : sport === 'run' ? 20 : 30)) continue;
     days[i] = [sport]; selected[sport]++; placed++;
   }

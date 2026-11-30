@@ -1351,7 +1351,14 @@ function choosePlan(context, options = {}) {
   // next (done and planned sessions within a week either side), legs not
   // before a key session. The athlete's own focus or poor recovery decide first.
   const parts = splitParts(options.weeklyGymDays);
-  if (parts && !forceUpper && !forceLower && !(acuteRecovery && !forceLower)) {
+  // A part needs its main movements with the equipment there: without a bar or a
+  // cable a Pull was only Bird Dog, did not count as pulled and came back three
+  // days in a row (636 check, 2026-11-30).
+  const can = pattern => (candidatesByPattern[pattern] || []).some(ex => EXERCISES[ex] && availableAt(ex) && fitsEquipment(ex, context.trainingSetup));
+  const main = { push: [["horizontalPush", "verticalPush"]], pull: [["verticalPull", "horizontalPull"]], legs: [["quad", "hinge"]], upper: [["horizontalPush", "verticalPush"], ["verticalPull", "horizontalPull"]], lower: [["quad", "hinge"]] };
+  const buildable = part => (main[part] || []).every(any => any.some(can));
+  const usable = p => !(protectLegs && (p === "legs" || p === "lower")) && buildable(p);
+  if (parts?.some(usable) && !forceUpper && !forceLower && !(acuteRecovery && !forceLower)) {
     const partOf = list => {
       const count = {}; for (const ex of list) { const p = SPLIT_PART[groupOf[ex]]; if (p) count[p] = (count[p] || 0) + 1; }
       const total = Object.values(count).reduce((a, b) => a + b, 0) || 1;
@@ -1365,7 +1372,7 @@ function choosePlan(context, options = {}) {
     // and a count would go stale the next day (606: "5 days ago" on a Saturday for a Sunday).
     const lastOf = part => [...gymDates].filter(([, list]) => partOf(list).has(part)).map(([d]) => d).sort().at(-1);
     const lastDay = d => new Date(d + "T12:00:00Z").toLocaleDateString(L("cs-CZ", "en-GB"), { weekday: "short", day: "numeric", month: L("numeric", "short"), timeZone: "UTC" });
-    const allowed = parts.filter(p => !(protectLegs && (p === "legs" || p === "lower")));
+    const allowed = parts.filter(usable);
     const part = allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))[0];
     const upperAccessories = upperSmall();
     const template = {
