@@ -1294,7 +1294,9 @@ function choosePlan(context, options = {}) {
     if (def && daysBetween(row.workout_date, context.date) <= 14) accessorySets[def.muscle] = (accessorySets[def.muscle] || 0) + (row.planned ? row.sets || 2 : 1);
   }
   const accessories = Object.keys(accessoryMuscle).map((group, order) => ({ group, order, sets: (accessorySets[accessoryMuscle[group]] || 0) + (group === "calves" ? 2 * (sportLoad.get("calves") || 0) + 2 : 0) + (group === "forearms" || group === "traps" ? 4 : 0) }))
-    .sort((a, b) => a.sets - b.sets || a.order - b.order).map(x => x.group);
+    .sort((a, b) => a.sets - b.sets || a.order - b.order).map(x => x.group)
+    // A small muscle done today gives its slot to the next one (636).
+    .filter(g => !doneToday.has(g));
   // In a block a small muscle of the day before or after waits, and one with
   // eight sets within three days has had enough for now.
   const freshAccessories = accessories.filter(g => !adjacentGroups.has(g) && (nearbySets[accessoryMuscle[g]] || 0) < 8);

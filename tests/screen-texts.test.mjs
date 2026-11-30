@@ -487,3 +487,7 @@ test("an hour or more in minutes reads as hours and minutes (636)", () => {
   assert.equal(out.advice, "Keep it to 45 minutes easy, or 60–90 minutes at most.");
   assert.equal(checkedText({}, JSON.stringify({ text: "Spal jsi 309 minut, 120 min jízdy stačí." })).text, "Spal jsi 5 h 9 min, 2 h jízdy stačí.");
 });
+
+test("minutes that are part of another number or a range stay as written (636 review)", () => {
+  for (const s of ["45 and 90 minutes", "60 až 90 minut", "5:75 min/km", "2.90 minutes", "1,200 minutes", "v 120 minutách", "100 minutes' ride"]) assert.equal(checkedText({}, JSON.stringify({ text: s })).text, s);
+});

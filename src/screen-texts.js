@@ -460,7 +460,9 @@ export const screenRequest = (env, screen, day, facts) => ({ feature: "screen-te
 
 // An hour or more in minutes reads as "5 h 9 min", as everywhere in the app
 // (636: "309 minutes of sleep"). A range ("60–90 minutes") stays as it is.
-const LONG_MINUTES = /(?<![\d–-]\s?)\b(\d{2,4})\s?(?:minutes?|mins?|minut\p{L}*)(?!\p{L})/giu;
+// Not a part of another number ("5:75", "2.90", "1,200") nor the end of a
+// range ("60–90", "45 and 90", "60 až 90"); Czech only in the plain "minut".
+const LONG_MINUTES = /(?<![\d:.,–-]|[\d–-]\s|(?:to|and|or|až|a|nebo)\s)\b(\d{2,4})\s?(?:minutes?|mins?|minut)(?![\p{L}'’])/giu;
 export const hoursMinutes = s => String(s).replace(LONG_MINUTES, (all, n) => {
   const m = Number(n);
   if (m < 60) return all;
@@ -474,8 +476,8 @@ export const hoursMinutes = s => String(s).replace(LONG_MINUTES, (all, n) => {
 // Throws "pushes" or "empty" when the text itself can't be shown.
 export function checkedText(facts, answer, fallbackAdvice = null) {
   let parsed = null; try { parsed = JSON.parse(answer); } catch { parsed = null; }
-  const text = hoursMinutes(String(parsed?.text || "").trim().slice(0, 400));
-  let advice = hoursMinutes(String(parsed?.advice || "").trim().slice(0, 160));
+  const text = hoursMinutes(String(parsed?.text || "").trim()).slice(0, 400);
+  let advice = hoursMinutes(String(parsed?.advice || "").trim()).slice(0, 160);
   if (pushes(facts, text)) throw new Error("pushes");
   if (aimsPastBedtime(facts, text)) throw new Error("late");
   if (pushes(facts, advice)) advice = fallbackAdvice || L("Dnes volno nebo jen lehký pohyb.", "Rest today or just easy movement.");
