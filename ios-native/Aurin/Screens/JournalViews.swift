@@ -483,8 +483,8 @@ struct JournalDayEditor: View {
         let open = !item.isAnswered
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Text(verbatim: item.time ?? "").font(.footnote).foregroundStyle(Palette.faint)
-                    .frame(width: 40, alignment: .leading)
+                Text(verbatim: item.time.map { ClockText.format($0) } ?? "").font(.footnote).foregroundStyle(Palette.faint)
+                    .lineLimit(1).fixedSize().frame(width: ClockText.isTwelveHour ? 58 : 40, alignment: .leading)
                 Image(systemName: item.icon).scaledFont(16, weight: .medium, cap: .denseCap).foregroundStyle(JournalStyle.color(item.category))
                     .frame(width: 24)
                 Text(verbatim: item.name).font(.body.weight(open ? .medium : .regular))
@@ -769,8 +769,9 @@ struct JournalFollowUps: View {
                     values[f.key] = option
                     save(values)
                 } label: {
-                    Text(verbatim: JournalText.amount(option) + (f.unit.map { " " + $0 } ?? ""))
-                        .font(.footnote.weight(.medium))
+                    // The unit only on the chosen chip, so five chips fit one row ("70…").
+                    Text(verbatim: JournalText.amount(option) + (on ? f.unit.map { " " + $0 } ?? "" : ""))
+                        .font(.footnote.weight(.medium)).lineLimit(1).fixedSize()
                         .foregroundStyle(on ? Palette.onButton : Palette.ink)
                         .padding(.horizontal, 10).frame(height: 30)
                         .tapTarget(width: 44, height: 30)

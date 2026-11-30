@@ -973,17 +973,17 @@ struct ReadinessHero: View {
             Text("Připravenost").font(Typo.body).foregroundStyle(Palette.muted)
             if let score = readiness.score {
                 HStack(alignment: .lastTextBaseline, spacing: 14) {
+                    // The number in its zone's colour (Petr 2026-11-28, top-2 mockup point 2);
+                    // ink with temperature/breathing signs or a pause.
                     Text(String(score))
                         .font(Typo.number(120)).lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(Palette.ink)
-                    if let pill = ReadinessText.pill(readiness.zone) {
-                        Pill(text: pill.0, foreground: pill.1, background: pill.2)
-                    }
+                        .foregroundStyle(ReadinessText.verdictWord(readiness.zone, key: readiness.numbersLine)?.1 ?? Palette.ink)
                 }
-                // What the numbers say (D-DNES-2), only for today; what to do
-                // is the coach card's alone.
-                if let line = ReadinessText.numbersLine(readiness.numbersLine, off: readiness.numbersOff) {
-                    Text(line)
+                // One line instead of the pill and the sentence: the zone's word,
+                // then what the numbers say (D-DNES-2, only for today); what to
+                // do is the coach card's alone.
+                if let line = ReadinessText.verdictLine(readiness.zone, key: readiness.numbersLine, off: readiness.numbersOff) {
+                    line
                         .font(Typo.heading(24, relativeTo: .title2))
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)

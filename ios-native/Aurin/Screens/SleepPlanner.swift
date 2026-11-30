@@ -257,7 +257,8 @@ struct SleepDial: View {
                 nightArc.frame(width: r * 2, height: r * 2).position(c)
                 ForEach(Array(stride(from: 0, to: 24, by: 3)), id: \.self) { h in
                     Text(verbatim: ClockText.hour(h)).font(.caption2).foregroundStyle(Palette.faint)
-                        .position(point(h * 60, r - ring / 2 - 14, c))
+                        // "6 AM" is wider than tall: kept off the ring at the sides.
+                        .position(point(h * 60, r - ring / 2 - 14 - (ClockText.isTwelveHour ? 10 * abs(sin(CGFloat(h) * .pi / 12)) : 0), c))
                 }
                 if let usual {
                     Circle().fill(Palette.faint).frame(width: 6, height: 6).position(point(usual, r + ring / 2 + 5, c))
