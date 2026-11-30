@@ -647,6 +647,7 @@ final class LiveWorkout: NSObject {
             ScreenAwake.apply()
             checkIdle()
         }
+        await takeBackFromWatch()
         if !liveKcal {
             // Strength training about 5 MET, 4 above rest: active kcal = 4 × kg × hours.
             kcal = 4.0 * weightKg * elapsed() / 3600
@@ -669,6 +670,26 @@ final class LiveWorkout: NSObject {
         // 5 minutes (AirPods or the watch taken off, the strap out of range): no
         // number rather than the last one forever.
         if heartRate != nil, Self.isGone(trail.last?.date) { heartRate = nil; heartSource = nil }
+    }
+
+    /// The watch took this workout over (and this iPhone's ended, with the
+    /// AirPods' heart rate) but has sent nothing for a minute: its app closed
+    /// or replaced (Petr 2026-11-30). This iPhone records again from the
+    /// workout's start, with the calories so far, and the AirPods measure again.
+    /// A watch that answers later takes over as before (watch(_:)).
+    private func takeBackFromWatch() async {
+        guard #available(iOS 26.0, *), onWatch, session == nil, pausedAt == nil, let begun = start,
+              let heard = watchHeard, Date().timeIntervalSince(heard) > 60 else { return }
+        onWatch = false
+        watchHeard = nil
+        let sofar = kcal ?? 0
+        liveKcal = false
+        await startSession(at: begun)
+        guard let builder = builder as? HKLiveWorkoutBuilder, sofar > 0,
+              store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .sharingAuthorized else { return }
+        let energy = HKQuantitySample(type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: sofar),
+                                      start: begun, end: max(begun.addingTimeInterval(1), Date()))
+        await add([energy], to: builder)
     }
 
     /// A beat newer than the last one noted (no time: an older watch app, taken as new).
