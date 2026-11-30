@@ -75,7 +75,7 @@ export const EXERCISE_INTELLIGENCE = {
   "Cable fly": { muscle: "chest", pattern: "horizontal_adduction", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.5, variants: ["Pec deck", "Low-to-high cable fly"] },
   "Low-to-high cable fly": { muscle: "chest", pattern: "horizontal_adduction", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.45, variants: ["Cable fly"] },
   "Single-arm cable row": { muscle: "back", pattern: "horizontal_pull", equipment: "cable", unilateral: true, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.6, variants: ["One-arm DB row", "Low row"] },
-  "Close-grip lat pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown"] },
+  "Close-grip lat pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown"], gripOf: "Lat pulldown", gripFactor: 1 },
   "Wide-grip low row": { muscle: "back", pattern: "horizontal_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.8, variants: ["Low row"] },
   "Barbell row": { muscle: "back", pattern: "horizontal_pull", equipment: "barbell", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 1.05, variants: ["One-arm DB row", "Low row"] },
   "DB lateral raise": { muscle: "side_delts", pattern: "lateral_raise", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.35, variants: ["Cable lateral raise", "Standing multi flight"] },
@@ -174,9 +174,9 @@ export const EXERCISE_INTELLIGENCE = {
   "Straight Bar Bench Mid Rows": { muscle: "back", pattern: "horizontal_pull", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.65, variants: ["Single-arm cable row","Low row"], variantOf: "Single-arm cable row" },
   "Decline Machine Chest Press": { muscle: "chest", pattern: "horizontal_push", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.9, variants: ["Chest flat press Prime"] },
   "Incline Machine Chest Press": { muscle: "chest", pattern: "incline_push", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.9, variants: ["Chest flat press Prime"] },
-  "Neutral-Grip Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown","Close-grip lat pulldown"] },
+  "Neutral-Grip Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown","Close-grip lat pulldown"], gripOf: "Lat pulldown", gripFactor: 1 },
   "Single-Arm Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: true, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.6, variants: ["Lat pulldown"] },
-  "Wide-Grip Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown"] },
+  "Wide-Grip Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown"], gripOf: "Lat pulldown", gripFactor: 0.9 },
   "Calf Press": { muscle: "calves", pattern: "plantar_flexion", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.45, variants: ["Standing calf raise"] },
   "Single-Leg Press": { muscle: "quads", pattern: "knee_dominant", equipment: "machine", unilateral: true, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 1, variants: ["Pivot leg press"], variantOf: "Pivot leg press" },
   "Reverse Hack Squat": { muscle: "glutes", pattern: "hip_hinge", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 1.1, variants: ["Hack squat"] },
@@ -560,7 +560,12 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   // set: there only a set to failure is harder than planned.
   const hardAt = Number(phaseRpe) >= 8.5 ? 9.5 : 9;
   const hardSets = new Set(atTop.map((s, i) => s.failure || (s.rpe != null && s.rpe >= hardAt) ? s.set || "i" + i : null).filter(x => x != null)).size;
-  const harderThanPlanned = hardSets >= 2;
+  // A stack that moves in 5 kg is a big jump for its weight (55 → 60 kg is
+  // 9 %): there one set at H or harder already holds the load (Lat pulldown
+  // 7.5 / 7.5 / 9 at 55 kg planned 60, done 55 / 50 / 50; audit pestrosti
+  // 2026-11-30, chyba 2).
+  const bigStep = STACK_UNITS.has(meta?.loadUnit) && step >= 5;
+  const harderThanPlanned = hardSets >= (bigStep ? 1 : 2);
   // A weight heavier than planned, tried on fewer than half of the work sets,
   // is held, not stepped up from (4 × 20 kg and 2 × 22.5 kg for a planned 20:
   // next time 22.5, not 25). A planned top set with back-off sets still steps.
@@ -587,7 +592,10 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   // An assisted machine works the other way: progress takes counterweight
   // off, a step back (or a return after a break) adds a step of it.
   if (meta?.loadUnit === LOAD_UNITS.ASSISTANCE_KG) kg = decision === "increase" ? Math.max(rule.min, topKg - step) : decision === "decrease" || decision === "return" ? topKg + step : topKg;
-  kg = resolveLoad(exercise, kg, step);
+  // A hold keeps the very weight logged: rounded to the 2.5 kg grid, 85 lb
+  // (38.56 kg) on a pound machine came back as 37.5 kg = 82.7 lb, a weight
+  // the stack does not have (audit pestrosti 2026-11-30, chyba 1).
+  kg = decision === "hold" ? Math.round(topKg * 100) / 100 : resolveLoad(exercise, kg, step);
   // Stagnation: the same load for the last three sessions at a similar place
   // in the workout without more reps; a hold for fatigue is no stagnation.
   const previous = similar.slice(0, 2).map(d => sessions.get(d));
@@ -666,6 +674,18 @@ export function estimateStartingLoad({ exercise, history = [], targetReps = "8�
   const own = family.flatMap(name => completedRowsForExercise(history, name));
   const ownEstimate = own.length ? estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today, priorMuscleSets(history, exercise), phaseRpe) : null;
   if (ownEstimate) return ownEstimate;
+  // Another grip on the same machine (gripOf) keeps its own history, as each
+  // grip lifts a little differently; its first time starts at the main grip's
+  // working weight, a wide grip at 90 %, held, not stepped up (Petr
+  // 2026-11-30, audit pestrosti, bod 8).
+  if (def.gripOf) {
+    const main = completedRowsForExercise(history, def.gripOf);
+    const result = main.length ? progressionDecision(main, def.gripOf, targetReps, loadFactor, today) : null;
+    if (result?.topKg > 0) {
+      const base = result.decision === "return" || result.decision === "decrease" ? Math.min(result.kg, result.topKg) : result.topKg;
+      return { kg: resolveLoad(exercise, base * (def.gripFactor ?? 1), result.step), source: "cross-exercise-estimate", confidence: 0.7, referenceExercise: def.gripOf, referenceKg: result.topKg, referenceRpe: result.maxRpe, referenceReps: result.minReps, referenceDate: result.date, similarity: 1, transferFactor: def.gripFactor ?? 1 };
+    }
+  }
   const candidates = [];
   for (const name of Object.keys(EXERCISE_INTELLIGENCE)) {
     if (family.includes(name)) continue;

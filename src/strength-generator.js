@@ -48,8 +48,8 @@ const EXERCISES = {
   "DB Romanian deadlift": { pattern: "hinge", muscle: "hamstrings", unilateral: false, sets: 3, reps: "8–12", baseKg: 27.5, warmup: true, note: "Hamstringy/hýždě; kg = 1 jednoručka", fatigue: 1.0 },
   "Barbell Romanian deadlift": { pattern: "hinge", muscle: "hamstrings", unilateral: false, sets: 3, reps: "6–10", baseKg: 70, warmup: true, note: "Hamstringy/hýždě; osa", fatigue: 1.1 },
   "DB Bulgarian split squat": { pattern: "unilateral_quad", muscle: "quads", unilateral: true, sets: 3, reps: "8–12", baseKg: 20, warmup: false, note: "Jednostranná síla; kg = 1 jednoručka", fatigue: 1.0 },
-  "Adduction machine": { pattern: "adduction", muscle: "adductors", unilateral: false, sets: 2, reps: "15–20", baseKg: 60, warmup: false, note: "Adduktory; stroj", fatigue: 0.35 },
-  "Abduction machine": { pattern: "abduction", muscle: "abductors", unilateral: false, sets: 2, reps: "15–20", baseKg: 60, warmup: false, note: "Abduktory; stroj", fatigue: 0.35 },
+  "Adduction machine": { pattern: "adduction", muscle: "adductors", unilateral: false, sets: 2, reps: "15–20", baseKg: 40, warmup: false, note: "Adduktory; stroj", fatigue: 0.35 },
+  "Abduction machine": { pattern: "abduction", muscle: "abductors", unilateral: false, sets: 2, reps: "15–20", baseKg: 40, warmup: false, note: "Abduktory; stroj", fatigue: 0.35 },
   "Pec deck": { pattern: "horizontal_push", muscle: "chest", unilateral: false, sets: 3, reps: "10–15", baseKg: 40, warmup: false, note: "Hrudník; pec deck", fatigue: 0.55 },
   "Rear delt pec deck": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "10–15", baseKg: 31, warmup: false, note: "Zadní delty; reverse pec deck", fatigue: 0.45 },
   "Cable lateral raise": { pattern: "lateral_raise", muscle: "side_delts", unilateral: true, sets: 3, reps: "10–15", baseKg: 10, warmup: false, note: "Boční delty; jednostranně na kladce", fatigue: 0.35 },
@@ -82,8 +82,8 @@ const EXERCISES = {
   "Cable fly": { pattern: "horizontal_push", muscle: "chest", unilateral: false, sets: 3, reps: "10–15", baseKg: 10, warmup: false, note: "Hrudník; rozpažování na kladkách, kg = jedna strana", fatigue: 0.5 },
   "Low-to-high cable fly": { pattern: "horizontal_push", muscle: "chest", unilateral: false, sets: 3, reps: "12–15", baseKg: 7.5, warmup: false, note: "Horní hrudník; kladky dole, tah šikmo nahoru, kg = jedna strana", fatigue: 0.45 },
   "Single-arm cable row": { pattern: "pull", muscle: "back", unilateral: true, sets: 3, reps: "10–12", baseKg: 20, warmup: false, note: "Záda; přítah jednoruč na kladce", fatigue: 0.6 },
-  "Close-grip lat pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: false, note: "Laty; úzký neutrální úchop", fatigue: 0.85 },
-  "Wide-grip low row": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "10–12", baseKg: 35, warmup: false, note: "Horní záda a zadní ramena; široký úchop, lokty do stran", fatigue: 0.8 },
+  "Close-grip lat pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: true, note: "Laty; úzký neutrální úchop", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
+  "Wide-grip low row": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "10–12", baseKg: 35, warmup: true, note: "Horní záda a zadní ramena; široký úchop, lokty do stran", fatigue: 0.8, variantOf: "Low row", grip: true },
   "Barbell row": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "6–10", baseKg: 50, warmup: true, note: "Záda; přítah osy v předklonu, kg = celá osa", fatigue: 1.05 },
   "DB lateral raise": { pattern: "lateral_raise", muscle: "side_delts", unilateral: false, sets: 3, reps: "12–15", baseKg: 6, warmup: false, note: "Boční ramena; kg = 1 jednoručka", fatigue: 0.35 },
   "DB Arnold press": { pattern: "push_vertical", muscle: "shoulders", unilateral: false, sets: 3, reps: "8–12", baseKg: 10, warmup: false, note: "Ramena; rotace dlaní, sed na polohovací lavici, kg = 1 jednoručka", fatigue: 0.85 },
@@ -185,9 +185,9 @@ const EXERCISES = {
   "Straight Bar Bench Mid Rows": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "10–12", baseKg: 30, warmup: false, note: "Střed zad; přítah rovné tyče vsedě na lavici před spodní kladkou, kg = váha na kladce", fatigue: 0.65, variantOf: "Single-arm cable row" },
   "Decline Machine Chest Press": { pattern: "push", muscle: "chest", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: true, note: "Spodní hrudník; madla stroje níž u hrudníku, kg = celková zátěž stroje", fatigue: 0.9 },
   "Incline Machine Chest Press": { pattern: "push", muscle: "chest", unilateral: false, sets: 3, reps: "8–12", baseKg: 35, warmup: true, note: "Horní hrudník; tlak šikmo vzhůru na stroji, kg = celková zátěž stroje", fatigue: 0.9 },
-  "Neutral-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: false, note: "Laty; stahování s neutrálním úchopem (dlaně proti sobě) na šíři ramen", fatigue: 0.85 },
+  "Neutral-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: true, note: "Laty; stahování s neutrálním úchopem (dlaně proti sobě) na šíři ramen", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
   "Single-Arm Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: true, sets: 3, reps: "10–12", baseKg: 20, warmup: false, note: "Laty; stahování jednou rukou s madlem, kg = celková zátěž stroje", fatigue: 0.6 },
-  "Wide-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: false, note: "Laty a horní záda; široký nadhmat na dlouhé tyči", fatigue: 0.85 },
+  "Wide-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: true, note: "Laty a horní záda; široký nadhmat na dlouhé tyči", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
   "Calf Press": { pattern: "plantar_flexion", muscle: "calves", unilateral: false, sets: 3, reps: "12–20", baseKg: 100, warmup: false, note: "Lýtka; výpony špičkami na spodním okraji plošiny leg pressu, kg = celková zátěž stroje", fatigue: 0.45 },
   "Single-Leg Press": { pattern: "quad", muscle: "quads", unilateral: true, sets: 3, reps: "8–12", baseKg: 60, warmup: false, note: "Kvadricepsy a hýždě; leg press jednou nohou, kg = celková zátěž stroje", fatigue: 1, variantOf: "Pivot leg press" },
   "Reverse Hack Squat": { pattern: "hinge", muscle: "glutes", unilateral: false, sets: 3, reps: "8–12", baseKg: 30, warmup: false, note: "Hýždě a zadní stehna; čelem k opěrce hack stroje, boky jdou dozadu, kg = kotouče na stroji", fatigue: 1.1 },
@@ -999,7 +999,7 @@ export function plannedSessionFromRows(date, rows) {
   return { date, exercises, sets, loads };
 }
 // Movement groups as the parts of a split: what a session trained most.
-const SPLIT_PART = { horizontalPush: "push", verticalPush: "push", triceps: "push", lateralRaise: "push", horizontalPull: "pull", verticalPull: "pull", biceps: "pull", rearDelts: "pull", forearms: "pull", traps: "pull", quad: "legs", hinge: "legs", unilateral: "legs", posterior: "legs", calves: "legs" };
+const SPLIT_PART = { horizontalPush: "push", verticalPush: "push", triceps: "push", lateralRaise: "push", horizontalPull: "pull", verticalPull: "pull", biceps: "pull", rearDelts: "pull", forearms: "pull", traps: "pull", quad: "legs", hinge: "legs", unilateral: "legs", posterior: "legs", calves: "legs", hips: "legs" };
 // Gym days a week from which the sessions are a split instead of full body:
 // four are upper and lower body, five and more push, pull and legs.
 export const SPLIT_FROM = 4;
@@ -1052,7 +1052,11 @@ export function variantFor(name, date, fits = () => true) {
   const family = [name, ...variantsOf(name).filter(fits)];
   const day = Math.floor(Date.parse(dateKey(date) + "T12:00:00Z") / 86400000);
   if (family.length < 2 || !Number.isFinite(day)) return name;
-  return family[Math.floor(Math.floor((day + 3) / 7) / 5) % family.length];
+  // Grips of one machine (grip) take turns every three weeks: the machine and
+  // its progression stay, only the hands move (Petr 2026-11-30, audit
+  // pestrosti, bod 8). Other variants keep their five weeks.
+  const weeks = family.slice(1).every(n => EXERCISES[n].grip) ? 3 : 5;
+  return family[Math.floor(Math.floor((day + 3) / 7) / weeks) % family.length];
 }
 export function stalledExercises(rows, date) {
   const byExercise = new Map();
@@ -1209,6 +1213,9 @@ function choosePlan(context, options = {}) {
     unilateral: ["DB Bulgarian split squat", "DB reverse lunge", "DB step-up", "Smith machine split squat", "Box step-up", "Dumbbell Cossack Squat", "Dumbbell Goblet Alternating Curtsy Lunge", "Dumbbell Goblet Split Squat", "Dumbbell Lateral Lunge", "Dumbbell Walking Lunges", "Barbell Split Squat", "Forward Lunge"],
     posterior: ["Prone leg curl Prime", "Seated leg curl", "Band Leg Curl", "Stability Ball Leg Curl"],
     calves: ["Standing calf raise", "Single-leg calf raise", "Seated calf raise", "Calf Press", "Bent-Knee Soleus Raise"],
+    // Inner and outer thighs take a turn with the calves and the core on a leg
+    // day; before, only a hips focus had them (audit pestrosti 2026-11-30, chyba 5).
+    hips: ["Abduction machine", "Adduction machine"],
     // Grip and upper traps help posture on the bike and in daily life; they
     // are not a priority, so they take a turn about every second week.
     forearms: ["DB wrist curl", "Cable reverse curl", "DB reverse wrist curl", "Reverse Grip Barbell Curl", "Wrist Roller"],
@@ -1278,7 +1285,8 @@ function choosePlan(context, options = {}) {
     const ex = pool.slice().sort((a, b) => score(a.ex, a.rank) - score(b.ex, b.rank))[0]?.ex;
     const plain = pool.slice().sort((a, b) => score(a.ex, a.rank, false) - score(b.ex, b.rank, false))[0]?.ex;
     if (ex && plain !== ex && stalled.has(plain)) stallSwaps[ex] = plain;
-    if (ex) { used.add(ex); usedPatterns.add(EXERCISES[ex].pattern); if (EXERCISES[ex].unilateral) oneSidedPicked++; }
+    // A main exercise and its variants (a grip) never both in one session.
+    if (ex) { used.add(ex); for (const v of [EXERCISES[ex].variantOf, ...variantsOf(ex)]) if (v) used.add(v); usedPatterns.add(EXERCISES[ex].pattern); if (EXERCISES[ex].unilateral) oneSidedPicked++; }
     return ex;
   }
   // Ordered by priority; the session length decides how many are kept.
@@ -1327,9 +1335,9 @@ function choosePlan(context, options = {}) {
     const template = {
       push: ["horizontalPush", "verticalPush", "lateralRaise", "triceps", ["horizontalPush", "verticalPush"], "core", "lateralRaise", "triceps"],
       pull: ["verticalPull", "horizontalPull", "rearDelts", "biceps", ["horizontalPull", "verticalPull"], "core", "forearms", "traps"],
-      legs: ["quad", "hinge", "unilateral", "posterior", "calves", "core", ["quad", "hinge"]],
+      legs: ["quad", "hinge", "unilateral", "posterior", ["calves", "hips"], "core", ["quad", "hinge"]],
       upper: ["horizontalPush", "horizontalPull", "verticalPush", "verticalPull", ...upperAccessories.slice(0, 4)],
-      lower: ["quad", "hinge", "unilateral", "posterior", "calves", "core"]
+      lower: ["quad", "hinge", "unilateral", "posterior", ["calves", "hips"], "core"]
     }[part];
     const names = { push: L("Push: prsa, ramena, triceps", "Push: chest, shoulders, triceps"), pull: L("Pull: záda, biceps", "Pull: back, biceps"), legs: L("Nohy", "Legs"), upper: "Upper Body", lower: "Lower Body" };
     const label = { push: L("tlaky (prsa, ramena, triceps)", "pushing (chest, shoulders, triceps)"), pull: L("tahy (záda, biceps)", "pulling (back, biceps)"), legs: L("nohy", "legs"), upper: L("horní polovina těla", "upper body"), lower: L("dolní polovina těla", "lower body") };

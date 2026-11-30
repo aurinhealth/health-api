@@ -146,6 +146,9 @@ export function rankWorkoutCandidates(workouts, filters = {}, context = {}, capa
     && (maxDifficulty == null || n(w.difficulty, 99) <= maxDifficulty)
     && (minDifficulty == null || n(w.difficulty, 0) >= minDifficulty)
     && (filters.environment !== "outdoor" || !n(w.indoor_only, 0))
+    // An open-water swim only outdoors, where the athlete chose open water
+    // (withOpenWater); a pool swim never gets one (audit pestrosti 2026-11-30, chyba 6).
+    && (w.family !== "swim-open-water" || filters.environment === "outdoor")
     && (!source || w.source_kind === source)).map(w => {
     let score = 25; const reasons = [];
     if (system) {

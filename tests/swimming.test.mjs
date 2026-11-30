@@ -181,5 +181,7 @@ test("drills have no pace target: technique at an easy effort", async () => {
   // A drill is not an interval (free would mean all-out).
   assert.ok(drills.every(r => r.intensity !== "interval"));
   // Intervals.icu: a drill line has its metres and name, no % Pace.
-  assert.match(intervalsText(structure, { sport: "swim" }), /- 50mtr catch-up[^\n%]*\n/);
+  // (Drills rotate from workout to workout: any of them, not catch-up first.)
+  const first = structure.flatMap(s => s.steps || [s]).find(s => s.drill).note.split(":")[0];
+  assert.match(intervalsText(structure, { sport: "swim" }), new RegExp("- 50mtr " + first + "[^\\n%]*\\n"));
 });
