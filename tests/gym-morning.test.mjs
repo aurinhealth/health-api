@@ -58,3 +58,18 @@ test("two requests at the same moment run the coach once (audit 2026-11-24)", as
   assert.equal(results.filter(r => r.result === "none").length, 2);
   assert.equal(asked, 1);
 });
+
+test("without the coach the morning still saves the session rebuilt from the newest sets", async () => {
+  const { env, week } = await setup();
+  await markGymForMorning(env, date);
+  // Since the week saved the day, its first exercise was done much lighter (Low row 55, then 50).
+  const first = sessionOf(week)[0].name, before = Number(String(week.rows.find(r => r[0] === "WORK" && r[1] === first)[3]).replace(",", "."));
+  const newer = [...history, ...[1, 2, 3].map(set_no => ({ workout_date: shift(-1), exercise: first, type: "WORK", completed: 1, actual_kg: before / 2, actual_reps: 8, rpe: 8, set_no }))];
+  const fresh = () => ({ ...context(), strength: { recentCompletedSets: newer, plannedSessions: [] } });
+  const r = await coachMorningGym(env, { build: async () => fresh(), ask: async () => { throw new Error("model down"); }, date });
+  assert.notEqual(r.result, "changed");
+  const saved = await readGymPlan(env.DB, date);
+  const row = saved.values.slice(7).find(row => row[0] === "WORK" && row[1] === first);
+  assert.ok(Number(String(row[3]).replace(",", ".")) < before, row[3] + " vs " + before);
+  assert.equal((await coachMorningGym(env, { build: async () => fresh(), ask, date })).result, "none", "one try per day");
+});

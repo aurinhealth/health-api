@@ -44,8 +44,11 @@ export async function coachMorningGym(env, { build, ask, date = localToday() } =
   const options = { durationMinutes: minutes };
   const plan = generateStrengthPlan(context, { ...options, coachSession: { exercises, name, why: null } });
   const own = await coachGymSession(env, { context, options, plan, ...(ask ? { ask } : {}) });
-  if (!own.coach?.composed) return { result: plan.coachTry?.result || "kept" };
-  delete own.swaps;
-  const saved = await replaceStrengthPlanInDb(env.DB, own, source);
-  return { result: saved ? "composed" : "changed", plan: saved ? own : null };
+  // Without the coach the rebuilt session is still saved: its weights follow the
+  // sets done since the week saved it (Low row 50 kg on Friday, then 55 kg in
+  // Monday's deload as the week planned it before Friday; Petr 2026-11-30).
+  const composed = Boolean(own.coach?.composed), out = composed ? own : plan;
+  delete out.swaps;
+  const saved = await replaceStrengthPlanInDb(env.DB, out, source);
+  return { result: !saved ? "changed" : composed ? "composed" : plan.coachTry?.result || "kept", plan: saved ? out : null };
 }

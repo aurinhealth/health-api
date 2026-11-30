@@ -202,7 +202,11 @@ export function prepareGymSwap(gym,fromExercise,toExercise,reason,memories=[],br
   // Warm-ups at the equipment's step (a bar 17,5 kg, not 17; Revize 2026-10-16, nález 28).
   if(def.warmup){for(const [i,factor,reps] of [[1,.4,'8'],[2,.65,'5'],[3,.8,'3']])rows.push(['WARMUP',toExercise,String(i),kg===''?'':String(resolveLoad(toExercise,kg*factor)),reps,'','','','FALSE','[WARMUP]',video,'FALSE','','','']);}
   // Each set keeps its options: to failure, superset and intensity (the labels).
-  for(const [i,set] of work.entries())rows.push(['WORK',toExercise,String(i+1),String(kg),def.reps,'','','','FALSE',set.note,video,set.toFailure?'TRUE':'FALSE',set.superset||'','',set.intensity||'']);
+  // The note is the new exercise's own ("kg = one dumbbell" of a DB curl on a
+  // machine curl misled; audit pestrosti 2026-11-30, chyba 3); only a
+  // deload's or a break's instruction carries over.
+  const note=set=>def.note+(String(set.note||'').match(/; (?:odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$/)?.[0]||'');
+  for(const [i,set] of work.entries())rows.push(['WORK',toExercise,String(i+1),String(kg),def.reps,'','','','FALSE',note(set),video,set.toFailure?'TRUE':'FALSE',set.superset||'','',set.intensity||'']);
   // A one-sided replacement goes left and right, as the generator writes it.
   const replacementRows=splitSides(rows,{columns:15});
   return {type:'gym_swap',date:parsed.date,fromExercise,toExercise,reason,sets:work.length,reps:def.reps,kg:estimate.kg,
