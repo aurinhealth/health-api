@@ -410,15 +410,7 @@ struct TrainingModeView: View {
         }
         .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { techniqueSheet($0) }
         .sheet(item: Binding(get: { historyFor.map { Named(name: $0) } }, set: { historyFor = $0?.name })) { techniqueSheet($0, history: true) }
-        .fullScreenCover(item: Binding(get: { filming.map { Named(name: $0) } }, set: { filming = $0?.name })) { item in
-            if let exercise = FormExercise.of(item.name) {
-                FormCameraSheet(exercise: exercise, title: item.name, setLine: nil)
-            }
-        }
-        .task {
-            guard !model.demo, let roles = try? await model.api.roles() else { return }
-            formOn = roles.internalTester || roles.owner
-        }
+        .modifier(FormEntry(filming: $filming, on: $formOn))
         // Zavřít waits for the sending, at most closeWait.
         .task(id: sendStarted) { await freeCloseLater() }
         .confirmationDialog("Ukončit trénink?", isPresented: $confirmClose, titleVisibility: .visible) {

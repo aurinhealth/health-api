@@ -302,3 +302,24 @@ private struct FlowChecks: View {
         .accessibilityValue(L10n.tr(i.1 ? "v pořádku" : "uprav"))
     }
 }
+
+/// The way into My form from Training mode: whether Film set shows (owner and
+/// internal testers until the release) and the camera over the workout.
+struct FormEntry: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var filming: String?
+    @Binding var on: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(item: Binding(get: { filming.map { Named(name: $0) } }, set: { filming = $0?.name })) { item in
+                if let exercise = FormExercise.of(item.name) {
+                    FormCameraSheet(exercise: exercise, title: item.name, setLine: nil)
+                }
+            }
+            .task {
+                guard !model.demo, let roles = try? await model.api.roles() else { return }
+                on = roles.internalTester || roles.owner
+            }
+    }
+}
