@@ -223,6 +223,13 @@ final class SmokeTests: XCTestCase {
         }
         pause(2)
         shot("lehci-den-3")
+        // The same 80 pt lower: Food's macro row clear of the floating buttons.
+        settle(top: 70) {
+            app.staticTexts.matching(NSPredicate(format: "label == %@", "Tempo")).allElementsBoundByIndex
+                .filter(\.exists).map(\.frame.minY).min()
+        }
+        pause(2)
+        shot("lehci-den-4")
 
         // What affects you: from the journal.
         english("-open", "journal")
