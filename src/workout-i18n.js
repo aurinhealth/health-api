@@ -126,7 +126,7 @@ const TEXT = {
   'Pyramida délek s klusem stejně dlouhým – pestrá VO₂ jednotka, jde běžet i v terénu.': 'A pyramid of durations with equally long jogs – a varied VO₂ session that also works off-road.',
   'Úseky do kopce – síla, odraz a VO₂ bez velkého nárazu na nohy.': 'Uphill repeats – strength, push-off and VO₂ without much impact on the legs.',
   'Krátké rychlé úseky (~200–400 m) s plnou pauzou – rychlost, technika a ekonomika.': 'Short fast repeats (~200–400 m) with full rest – speed, technique and economy.',
-  'Maximální 10s sprinty do prudkého kopce – síla a nábor svalových vláken s nízkým rizikem zranění.': 'All-out 10-second sprints up a steep hill – strength and muscle fiber recruitment with a low injury risk.',
+  'Maximální 10s sprinty do prudkého kopce – síla a nábor svalových vláken; kopec zkracuje krok a zpomaluje rychlost.': 'All-out 10-second sprints up a steep hill – strength and muscle fiber recruitment; the hill shortens the stride and caps the speed.',
   'Lehký běh v konverzačním tempu – aerobní základ a objem.': 'An easy run at conversational pace – aerobic base and volume.',
   'Lehký běh a na konci 6 rovinek – rychlost a technika bez únavy.': 'An easy run with 6 strides at the end – speed and technique without fatigue.',
   'Dlouhý běh v lehkém tempu – vytrvalost, odolnost nohou a práce s palivem.': 'A long run at an easy pace – endurance, durable legs and fueling practice.',
