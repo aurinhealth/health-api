@@ -163,7 +163,10 @@ struct GymDay: Decodable, Equatable {
     /// With kg (the load estimated for the new exercise) its sets take it;
     /// a drop set a fifth less than the row before it (as D adds one), a
     /// warm-up its step of the ramp (warmupKg(work:number:of:)).
-    mutating func replace(exercise: String, with name: String, kg: String? = nil) {
+    /// With note and reps (the new exercise's own), its work sets take them; of
+    /// the old note only a deload's or a break's instruction stays (a machine
+    /// curl kept "kg = 1 dumbbell" of the DB curl; audit pestrosti 2026-11-30, chyba 3).
+    mutating func replace(exercise: String, with name: String, kg: String? = nil, note: String? = nil, reps: String? = nil) {
         var before = kg ?? ""
         let open = values.indices.filter { $0 >= Self.firstSetRow && values[$0].count > 1 && values[$0][1].string == exercise
             && !(values[$0].count > 8 && Self.isDone(values[$0][8].string)) }
@@ -177,6 +180,13 @@ struct GymDay: Decodable, Equatable {
             } else {
                 before = kg ?? ""
                 set(row: index, column: 3, type == "WARMUP" ? Self.warmupKg(work: kg, number: cell(values[index], 2), of: warmups) : before)
+            }
+            guard type == "WORK" else { continue }
+            if let reps, !reps.isEmpty { set(row: index, column: 4, reps) }
+            if let note {
+                let old = cell(values[index], 9) ?? ""
+                let day = old.range(of: "; (odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$", options: .regularExpression).map { String(old[$0]) } ?? ""
+                set(row: index, column: 9, note + day)
             }
         }
     }
