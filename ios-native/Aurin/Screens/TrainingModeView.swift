@@ -293,7 +293,12 @@ struct TrainingModeView: View {
                     // The summary (concept 08): Close stays at the bottom.
                     ScrollView { doneSummary(day).padding(.bottom, 24) }
                     .scrollIndicators(.hidden)
-                    .safeAreaInset(edge: .bottom, spacing: 0) { closeButton.padding(.top, 8).padding(.bottom, 6) }
+                    // The pinned paper behind Close and its line, as under the live buttons:
+                    // "Anything still sending…" was drawn over the swaps (636 check).
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        closeButton.padding(.top, 8).padding(.bottom, 6)
+                            .background { LivePinnedBackground().padding(.horizontal, -20) }
+                    }
                 } else {
                     ScrollView { finished(day).padding(.bottom, 24) }
                     .scrollIndicators(.hidden)

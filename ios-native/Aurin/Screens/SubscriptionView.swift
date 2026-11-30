@@ -159,6 +159,10 @@ struct SubscriptionView: View {
             .navigationTitle(loading ? "" : L10n.tr(free ? "Správa předplatného" : "Aurin Pro"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(free || loading ? nil : .dark, for: .navigationBar)
+            // The night violet behind the bar: without it the feature list showed
+            // through under "AURIN PRO" and the buttons (636 check).
+            .toolbarBackground(free || loading ? Palette.settingsBackground : Night.top, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 if settingsTitles && !loading {
                     ToolbarItem(placement: .principal) {

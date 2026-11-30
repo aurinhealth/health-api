@@ -259,10 +259,15 @@ struct WidgetEditButton: View {
                 .padding(.horizontal, 18)
                 .frame(minHeight: 40)
                 .background(Palette.track, in: Capsule())
+                // An outline too: in light mode the 12 % grey alone faded into
+                // the light band above the tab bar (636 check).
+                .overlay(Capsule().strokeBorder(Palette.faint.opacity(0.35), lineWidth: 1))
                 .tapTarget(width: 44, height: 40)
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
+        // Clear of the fade above the tab bar at the end of the page.
+        .padding(.bottom, 16)
     }
 }
 
