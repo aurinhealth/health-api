@@ -1061,14 +1061,23 @@ export function variantFor(name, date, fits = () => true) {
   const weeks = family.slice(1).every(n => EXERCISES[n].grip) ? 3 : 5;
   return family[Math.floor(Math.floor((day + 3) / 7) / weeks) % family.length];
 }
-export function stalledExercises(rows, date) {
+// Stagnation is judged against the reps the plan asks for (the goal's), not
+// the catalogue's; a stalled variant frees its main exercise's place in the
+// block too (audit pestrosti 2026-11-30, chyba 16).
+export function stalledExercises(rows, date, repsOf = ex => EXERCISES[ex].reps) {
   const byExercise = new Map();
   for (const r of rows || []) {
     const ex = normalizeExerciseName(r.exercise);
     if (!EXERCISES[ex] || String(r.type || "WORK").toUpperCase() !== "WORK" || r.planned) continue;
     (byExercise.get(ex) || byExercise.set(ex, []).get(ex)).push(r);
   }
-  return new Set([...byExercise].filter(([ex, list]) => progressionDecision(list, ex, EXERCISES[ex].reps, 1, date, priorMuscleSets(rows, ex))?.stalled).map(([ex]) => ex));
+  return new Set([...byExercise].filter(([ex, list]) => progressionDecision(list, ex, repsOf(ex), 1, date, priorMuscleSets(rows, ex))?.stalled).flatMap(([ex]) => EXERCISES[ex].variantOf ? [ex, EXERCISES[ex].variantOf] : [ex]));
+}
+// The reps of each exercise for the athlete's goal, as workRows plans them.
+function goalRepsOf(context) {
+  const experience = context?.trainingSetup?.experience || '', chosen = STRENGTH_GOALS.includes(context?.trainingSetup?.goal) ? context.trainingSetup.goal : 'auto';
+  const goal = chosen === 'auto' ? recommendedGoal(context?.profile?.mainSport || context?.trainingSetup?.history?.mainSport || '', experience) : chosen;
+  return ex => goalReps(EXERCISES[ex], goal, experience);
 }
 
 // The block's main lifts: per movement pattern, the main exercise (with its
@@ -1173,7 +1182,7 @@ function choosePlan(context, options = {}) {
   };
   // Three sessions at the same load without more reps: another variant of
   // the movement takes over for a while (a new stimulus), if there is one.
-  const stalled = stalledExercises(context?.strength?.recentCompletedSets, context.date), stallSwaps = {};
+  const stalled = stalledExercises(context?.strength?.recentCompletedSets, context.date, goalRepsOf(context)), stallSwaps = {};
   // A block (strength coach, 2026-11-21): the main lift (one with warm-up sets)
   // the athlete did most in the last six weeks, at least three times, stays the lift
   // of its movement group, so its load can progress session after session. It
@@ -1552,7 +1561,7 @@ export function strengthDeload(history, date, experience = "") {
   const perDay = last.map(w => w.sets / w.days.size), sorted = [...perDay].sort((a, b) => a - b), median = (sorted[Math.floor((n - 1) / 2)] + sorted[Math.ceil((n - 1) / 2)]) / 2;
   if (last.some(w => w.marked) || perDay.some(v => v < median * 0.85)) return null;
   const cs = { 4: "Čtyři týdny", 5: "Pět týdnů", 12: "Dvanáct týdnů" }[n], en = { 4: "Four", 5: "Five", 12: "Twelve" }[n];
-  return { weeks: n, reason: L(cs + " po sobě s plným tréninkem: tento týden je odlehčený (méně sérií, stejná váha, RPE do 7), aby se síla mohla projevit.", en + " full training weeks in a row: this is a deload week (fewer sets, same weight, RPE up to 7) so the strength you've built can show.") };
+  return { weeks: n, reason: L(cs + " po sobě s plným tréninkem: tento týden je odlehčený (méně sérií, lehčí váha, RPE do 7), aby se síla mohla projevit.", en + " full training weeks in a row: this is a deload week (fewer sets, lighter weight, RPE up to 7) so the strength you've built can show.") };
 }
 // Dumbbell exercises ask for a dumbbell the athlete has: the nearest of their
 // weights (kg per hand), the lighter one when two are as near. A drop set must
@@ -1707,7 +1716,7 @@ export function generateStrengthPlan(context, options = {}) {
   const shared = context?.recoveryWeek;
   // The first gym session after Nemoc holds the loads like a deload, with a set less (afterIllness).
   const back = gymReturn(context?.strength?.recentCompletedSets, context?.date);
-  const deload = options.noDeload ? null : afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, váha se drží, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, weights held, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
+  const deload = options.noDeload ? null : afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, lehčí váha, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, lighter weights, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
   // A deload week holds the loads (no increase, no set to failure).
   const chosen = choosePlan(context, options), factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap(history);
   const firstSession = !history.length, afterBreak = gymBreak(history, context.date);
@@ -1729,7 +1738,7 @@ export function generateStrengthPlan(context, options = {}) {
     const exercise = normalizeExerciseName(row.exercise), date = dateKey(row.workout_date);
     if (exercise && date && (!lastExerciseDate.has(exercise) || daysBetween(date, context.date) < daysBetween(lastExerciseDate.get(exercise), context.date))) lastExerciseDate.set(exercise, date);
   }
-  const stalled = stalledExercises(history, context.date), stallSwaps = { ...(chosen.stallSwaps || {}) };
+  const stalled = stalledExercises(history, context.date, goalRepsOf(context)), stallSwaps = { ...(chosen.stallSwaps || {}) };
   // The group's exercises, best first (the first one may carry a stall swap).
   const rankedExercises = group => {
     // Jumps come only as a runner's weekly jumps, never as a group's strength work.
@@ -1897,8 +1906,27 @@ export function generateStrengthPlan(context, options = {}) {
     }
     if(planPhase)for(const row of work.rows)row[9]+=L('; '+planPhase.phaseName+': RPE '+planPhase.rpe,'; '+planPhase.phaseName+': RPE '+planPhase.rpe);
     if(reducedDose)for(const row of work.rows)row[9]+=leg?L('; nohy vedle náročného tréninku: nejvýše 2 pracovní série, váha jako obvykle, nech si 2–3 opakování v rezervě (RPE 7)','; legs next to a hard session: at most 2 work sets at your usual weight, keep 2–3 reps in reserve (RPE 7)'):L('; sportovní zátěž: nejvýše 2 pracovní série, nech si 3–4 opakování v rezervě (RPE 6–7)','; load from other sports: at most 2 work sets, keep 3–4 reps in reserve (RPE 6–7)');
+    // A deload week goes about 10 % under last session's top weight, always at
+    // least one step under it, with at most last time's reps and one fewer after
+    // an RPE 9 or harder: a best is never easy at its own weight (60 kg × 8 at
+    // RPE 9 → 55 kg × 7; Low row 55, then 50 → 45; Petr 2026-11-30, Bell 2023
+    // deload consensus). Not on an assisted machine, where less is harder.
+    const est=work.estimate;
+    let lighter=Boolean(deload&&!deload.illness&&!deload.gapReturn&&est?.source==='own-history'&&est.referenceKg>0&&EXERCISE_INTELLIGENCE[exercise]?.loadUnit!=='assistance_kg');
+    if(lighter){
+      let kg=resolveLoad(exercise,est.referenceKg*.9,est.step);
+      if(kg>=est.referenceKg)kg=resolveLoad(exercise,est.referenceKg-(est.step||2.5),est.step);
+      // With the athlete's own dumbbells: the one nearest 90 % that is lighter.
+      const own=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='per_hand_kg'?(context?.trainingSetup?.dumbbellWeights||[]).map(Number).filter(w=>w>0):[];
+      if(own.length)kg=own.filter(w=>w<est.referenceKg).reduce((a,b)=>a==null||Math.abs(b-est.referenceKg*.9)<Math.abs(a-est.referenceKg*.9)?b:a,null)??est.referenceKg;
+      // At the machine's lightest weight there is nothing lighter: only the reps and sets go down.
+      lighter=kg<est.referenceKg;
+      if(lighter)work.kg=Math.min(work.kg??kg,kg);
+      const reps=est.referenceReps>0?Math.max(1,est.referenceReps-(est.referenceRpe>=9?1:0)):null;
+      for(const row of work.rows){if(lighter)row[3]=kgText(work.kg);const top=parseInt(String(row[4]).split(/[–-]/).pop(),10);if(reps)row[4]=String(Number.isFinite(top)?Math.min(top,reps):reps);}
+    }
     // One instruction per set: the deload's reserve replaces "one more rep".
-    if(deload)for(const row of work.rows)row[9]=row[9].replace(/ – (?:cíl: o opakování víc|goal: one more rep)/,'')+(deload.illness?L('; po nemoci: stejná váha, 3 opakování v rezervě','; after being ill: same weight, 3 reps in reserve'):deload.gapReturn?L('; po pauze: 3 opakování v rezervě','; after a break: 3 reps in reserve'):L('; odlehčený týden: stejná váha, 3 opakování v rezervě','; deload week: same weight, 3 reps in reserve'));
+    if(deload)for(const row of work.rows)row[9]=row[9].replace(/ – (?:cíl: o opakování víc|goal: one more rep)/,'')+(deload.illness?L('; po nemoci: stejná váha, 3 opakování v rezervě','; after being ill: same weight, 3 reps in reserve'):deload.gapReturn?L('; po pauze: 3 opakování v rezervě','; after a break: 3 reps in reserve'):(lighter?L('; odlehčený týden: lehčí váha, 3 opakování v rezervě','; deload week: lighter weight, 3 reps in reserve'):L('; odlehčený týden: 3 opakování v rezervě','; deload week: 3 reps in reserve')));
     if(moderated)for(const row of work.rows)row[9]+=explicitLegs?L('; blízko je náročný trénink: nech si 2–3 opakování v rezervě (RPE 7)','; a hard session is coming up: keep 2–3 reps in reserve (RPE 7)'):L('; nohy po vytrvalostním tréninku: nech si 2–3 opakování v rezervě (RPE 7)','; legs after endurance training: keep 2–3 reps in reserve (RPE 7)');
     if(stallSwaps[exercise])for(const row of work.rows)row[9]+=L('; místo '+stallSwaps[exercise]+': 3 tréninky bez posunu, nový podnět (k původnímu cviku se vrátíme)','; instead of '+stallSwaps[exercise]+': 3 sessions without progress, a new stimulus (we\'ll return to the original exercise)');
     const warmup = warmupRows(exercise, work.kg, !warmedUp, work.estimate?.step);

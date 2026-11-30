@@ -538,9 +538,12 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   const range = parseRepRange(targetReps) || (one ? { min: one, max: one } : null), meta = EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)], rule = loadRule(meta), step = stackStep(meta, rule, sessions, dates);
   // The working load is the heaviest one that reached the bottom of the range,
   // its sets in the order they were done.
+  // On an assisted machine the working load is the least help, not the most
+  // (20 and 30 kg of counterweight: 20; audit pestrosti 2026-11-30, chyba 18).
+  const assisted = meta?.loadUnit === LOAD_UNITS.ASSISTANCE_KG, best = assisted ? Math.min : Math.max;
   const topSets = list => {
     const inRange = list.filter(s => !range || s.reps >= range.min);
-    const top = Math.max(...(inRange.length ? inRange : list).map(s => s.kg));
+    const top = best(...(inRange.length ? inRange : list).map(s => s.kg));
     return list.filter(s => s.kg === top).sort((a, b) => (a.set ?? 0) - (b.set ?? 0));
   };
   const short = (sets, slack) => Boolean(range) && (sets[0].reps < range.min - slack || sets.filter(s => s.reps < range.min - slack).length * 2 >= sets.length);
@@ -550,7 +553,9 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   const accessory = (meta?.fatigue ?? 1) < 0.7;
   const fatigueOf = d => prior?.get(d) ?? 0, fatigue = fatigueOf(dates[0]);
   const similar = dates.slice(1).filter(d => Math.abs(fatigueOf(d) - fatigue) <= SIMILAR_FATIGUE);
-  const tooHeavy = range ? short(atTop, 1) || (!accessory && atTop[0].rpe != null && atTop[0].rpe >= 9.5) : maxRpe != null && maxRpe >= 9.5;
+  // An accessory under the range at RPE 9.5 or more is too heavy as well
+  // (before, only 2 reps under; audit pestrosti 2026-11-30, chyba 17).
+  const tooHeavy = range ? short(atTop, 1) || (!accessory && atTop[0].rpe != null && atTop[0].rpe >= 9.5) || (accessory && minReps < range.min && maxRpe != null && maxRpe >= 9.5) : maxRpe != null && maxRpe >= 9.5;
   const fatigueHold = tooHeavy && Boolean(range) && accessory && fatigue >= PRE_FATIGUE_SETS && !similar.length && !short(atTop, range.min >= 8 ? 3 : 2);
   // RPE brake: the plan asks for M on every work set but the last (H, or F
   // on a set to failure); two or more sets at H or harder were harder than
@@ -571,11 +576,17 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   // is held, not stepped up from (4 × 20 kg and 2 × 22.5 kg for a planned 20:
   // next time 22.5, not 25). A planned top set with back-off sets still steps.
   const tried = meta?.loadUnit !== LOAD_UNITS.ASSISTANCE_KG && atTop.some(s => s.planned > 0 && s.kg > s.planned) && atTop.length * 2 < sessions.get(dates[0]).length;
+  // A heavier set that missed the range, or sets planned at this weight done
+  // lighter, are no base for a step up (60 × 6 then 50 × 12: not 52.5; 60 × 12
+  // then 50 × 8 planned at 60: not 62.5; audit pestrosti 2026-11-30, chyba 15).
+  const day = sessions.get(dates[0]), heavier = (a, b) => assisted ? a < b : a > b;
+  const failedHeavier = Boolean(range) && day.some(s => heavier(s.kg, topKg) && s.reps < range.min);
+  const droppedFromTop = day.some(s => heavier(topKg, s.kg) && s.planned != null && !heavier(topKg, s.planned));
   let decision = "hold", kg = topKg;
   if (tooHeavy && !fatigueHold) {
     decision = "decrease";
     kg = Math.min(topKg - step, stepDown(topKg * 0.925, step, rule.min));
-  } else if (!tooHeavy && !harderThanPlanned && !tried && ((range && minReps >= range.max && (maxRpe == null || maxRpe <= 9)) || (range && minReps >= range.min && maxRpe != null && maxRpe <= 7))) {
+  } else if (!tooHeavy && !harderThanPlanned && !tried && !failedHeavier && !droppedFromTop && ((range && minReps >= range.max && (maxRpe == null || maxRpe <= 9)) || (range && minReps >= range.min && maxRpe != null && maxRpe <= 7))) {
     decision = "increase";
     const easy = maxRpe != null && maxRpe <= 6.5 && (!range || minReps >= range.max);
     kg = topKg + Math.max(step, stepDown(topKg * (easy ? 0.05 : 0.025), step));
@@ -600,8 +611,8 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   // Stagnation: the same load for the last three sessions at a similar place
   // in the workout without more reps; a hold for fatigue is no stagnation.
   const previous = similar.slice(0, 2).map(d => sessions.get(d));
-  const stalled = decision === "hold" && !fatigueHold && previous.length === 2 && previous.every(p => Math.max(...p.map(s => s.kg)) === topKg && Math.min(...p.filter(s => s.kg === topKg).map(s => s.reps)) >= minReps);
-  return { kg, decision, step, stalled, topKg, minReps, maxRpe, sets: atTop.length, date: dates[0], sessions: dates.length, range, fatigue, fatigueHold: decision === "hold" && fatigueHold, similarDate: similar[0] || null };
+  const stalled = decision === "hold" && !fatigueHold && previous.length === 2 && previous.every(p => best(...p.map(s => s.kg)) === topKg && Math.min(...p.filter(s => s.kg === topKg).map(s => s.reps)) >= minReps);
+  return { kg, decision, step, stalled, topKg, minReps, maxRpe, sets: new Set(atTop.map((s, i) => s.set ?? "i" + i)).size, date: dates[0], sessions: dates.length, range, fatigue, fatigueHold: decision === "hold" && fatigueHold, similarDate: similar[0] || null };
 }
 
 // Fatigue carried into an exercise on each day it was done: the work sets for

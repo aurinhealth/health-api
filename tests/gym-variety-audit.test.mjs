@@ -130,3 +130,74 @@ test("8: two grips of one machine never meet, even when two slots pull verticall
     assert.ok(names.filter(n => family.includes(n)).length <= 1, date + ": " + names.join(", "));
   }
 });
+
+test("15: a heavier set that missed the range or sets done lighter than planned give no step up", () => {
+  const a = [set("2026-11-14", 60, 6, 9, { set_no: 1 }), set("2026-11-14", 50, 12, 8, { set_no: 2 }), set("2026-11-14", 50, 12, 8, { set_no: 3 })];
+  assert.equal(progressionDecision(a, "Lat pulldown", "8–12", 1, "2026-11-20").decision, "hold");
+  const b = [set("2026-11-14", 60, 12, 9, { set_no: 1, planned_kg: 60 }), set("2026-11-14", 50, 8, 9, { set_no: 2, planned_kg: 60 }), set("2026-11-14", 50, 8, 9, { set_no: 3, planned_kg: 60 })];
+  assert.notEqual(progressionDecision(b, "Lat pulldown", "8–12", 1, "2026-11-20").decision, "increase");
+  // A planned top set with lighter back-off sets still steps up.
+  const c = [set("2026-11-14", 60, 12, 8, { set_no: 1, planned_kg: 60 }), set("2026-11-14", 50, 12, 8, { set_no: 2, planned_kg: 50 })];
+  assert.equal(progressionDecision(c, "Lat pulldown", "8–12", 1, "2026-11-20").decision, "increase");
+});
+
+test("17: an accessory under its range at RPE 10 goes down", () => {
+  const rows = [1, 2, 3].map(i => set("2026-11-14", 10, 11, 10, { set_no: i }));
+  assert.equal(progressionDecision(rows, "DB lateral raise", "12–15", 1, "2026-11-20").decision, "decrease");
+  assert.equal(progressionDecision(rows.map(r => ({ ...r, actual_reps: 12 })), "DB lateral raise", "12–15", 1, "2026-11-20").decision, "hold");
+});
+
+test("18: on an assisted machine the working load is the least help", () => {
+  const rows = [set("2026-11-14", 30, 10, 8, { set_no: 1 }), set("2026-11-14", 20, 10, 8, { set_no: 2 })];
+  assert.equal(progressionDecision(rows, "Assisted pull-up", "6–10", 1, "2026-11-20").topKg, 20);
+});
+
+test("21: a one-sided exercise counts its sets once, not left and right", () => {
+  const rows = [1, 2, 3].flatMap(i => ["L", "P"].map(side => set("2026-11-14", 20, 10, 8, { set_no: i, side })));
+  assert.equal(progressionDecision(rows, "One-arm DB row", "8–12", 1, "2026-11-20").sets, 3);
+});
+
+test("16: a stalled variant frees its main exercise, judged on the goal's reps", async () => {
+  const { stalledExercises, EXERCISES } = await import("../src/strength-generator.js");
+  const variant = Object.keys(EXERCISES).find(n => EXERCISES[n].variantOf && !EXERCISES[n].grip && EXERCISES[EXERCISES[n].variantOf].warmup);
+  const rows = ["2026-11-02", "2026-11-09", "2026-11-16"].flatMap(d => [1, 2, 3].map(i => ({ workout_date: d, exercise: variant, type: "WORK", set_no: i, actual_kg: 40, actual_reps: 8, rpe: 8 })));
+  const stalled = stalledExercises(rows, "2026-11-20", () => "8–12");
+  assert.ok(stalled.has(variant) && stalled.has(EXERCISES[variant].variantOf), variant);
+});
+
+test("a deload week goes about 10 % under last session's top, one rep fewer after RPE 9", async () => {
+  const { generateStrengthPlan, EXERCISES } = await import("../src/strength-generator.js");
+  const others = Object.keys(EXERCISES).filter(n => EXERCISES[n].muscle === EXERCISES["Lat pulldown"].muscle && n !== "Lat pulldown");
+  const session = date => [1, 2, 3].map(n => ({ workout_date: date, exercise: "Lat pulldown", type: "WORK", completed: 1, set_no: n, planned_kg: 60, actual_kg: 60, actual_reps: 8, rpe: n === 3 ? 9 : 7.5 }));
+  const context = { date: "2026-10-05", cycling: { recentRideHours: 0, recentRideTss: 0, recentActivities: [], plannedWorkouts: [], nextRide: null }, recovery: {}, strength: { recentCompletedSets: [...session("2026-10-01"), ...session("2026-09-28")] }, recoveryWeek: { recovery: true, reason: "three_weeks", known: true } };
+  const plan = generateStrengthPlan(context, { focusMuscles: ["lats"], durationMinutes: 45, excludeExercises: others });
+  const work = plan.rows.filter(r => r[0] === "WORK" && r[1] === "Lat pulldown");
+  assert.ok(work.length > 0);
+  // A best of 60 kg × 8 at RPE 9 is never easy: the deload is 55 kg × 7.
+  for (const r of work) { assert.equal(r[3], "55"); assert.equal(r[4], "7"); assert.equal(r[14], "E"); assert.match(r[9], /odlehčený týden: lehčí váha/); }
+});
+
+test("a deload starts from the last session, not an older heavier one", async () => {
+  const { generateStrengthPlan, EXERCISES } = await import("../src/strength-generator.js");
+  const others = Object.keys(EXERCISES).filter(n => EXERCISES[n].muscle === EXERCISES["Low row"].muscle && n !== "Low row");
+  const s = (date, n, planned, kg, rpe) => ({ workout_date: date, exercise: "Low row", type: "WORK", completed: 1, set_no: n, planned_kg: planned, actual_kg: kg, actual_reps: 8, rpe });
+  // Petr's Low row: 4 × 55 kg, then 3 × 50 kg with 60 planned.
+  const history = [...[1, 2, 3, 4].map(n => s("2026-09-28", n, 52.5, 55, n === 4 ? 9 : 7.5)), ...[1, 2, 3].map(n => s("2026-10-01", n, 60, 50, n === 3 ? 9 : 7.5))];
+  const context = { date: "2026-10-05", cycling: { recentRideHours: 0, recentRideTss: 0, recentActivities: [], plannedWorkouts: [], nextRide: null }, recovery: {}, strength: { recentCompletedSets: history }, recoveryWeek: { recovery: true, reason: "three_weeks", known: true } };
+  const plan = generateStrengthPlan(context, { focusMuscles: ["upper_back"], durationMinutes: 45, excludeExercises: others });
+  const work = plan.rows.filter(r => r[0] === "WORK" && r[1] === "Low row");
+  assert.ok(work.length > 0);
+  for (const r of work) { assert.equal(r[3], "45"); assert.equal(r[4], "7"); assert.equal(r[14], "E"); }
+});
+
+test("a deload with own dumbbells takes a lighter one, or says nothing of a lighter weight", async () => {
+  const { generateStrengthPlan, EXERCISES } = await import("../src/strength-generator.js");
+  const others = Object.keys(EXERCISES).filter(n => EXERCISES[n].muscle === EXERCISES["DB curl"].muscle && n !== "DB curl");
+  const s = (date, n) => ({ workout_date: date, exercise: "DB curl", type: "WORK", completed: 1, set_no: n, planned_kg: 10, actual_kg: 10, actual_reps: 10, rpe: 8 });
+  const plan = weights => generateStrengthPlan({ date: "2026-10-05", cycling: { recentRideHours: 0, recentRideTss: 0, recentActivities: [], plannedWorkouts: [], nextRide: null }, recovery: {}, trainingSetup: { dumbbellWeights: weights }, strength: { recentCompletedSets: [1, 2, 3].flatMap(n => [s("2026-10-01", n), s("2026-09-28", n)]) }, recoveryWeek: { recovery: true, reason: "three_weeks", known: true } }, { focusMuscles: ["biceps"], durationMinutes: 45, excludeExercises: others }).rows.filter(r => r[0] === "WORK" && r[1] === "DB curl");
+  const some = plan([6, 8, 10, 12]);
+  assert.ok(some.length > 0);
+  for (const r of some) { assert.equal(r[3], "8"); assert.match(r[9], /lehčí váha/); }
+  // Only 10 and 12 kg at home: 10 kg stays, the note doesn't promise a lighter weight.
+  for (const r of plan([10, 12])) { assert.equal(r[3], "10"); assert.doesNotMatch(r[9], /lehčí váha/); assert.match(r[9], /odlehčený týden: 3 opakování v rezervě/); }
+});
