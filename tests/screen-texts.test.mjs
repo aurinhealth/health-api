@@ -480,3 +480,14 @@ test("Training's coach gets the strain the plan leads to, not a target", () => {
   assert.equal("strainTarget" in t.facts, false);
   assert.deepEqual(t.basis.find(b => b.label === "Námaha dnes"), { label: "Námaha dnes", value: "10,5, s plánem 11,2" });
 });
+
+test("an hour or more in minutes reads as hours and minutes (636)", () => {
+  const out = checkedText({}, JSON.stringify({ text: "You got 309 minutes of sleep, short of your need.", advice: "Keep it to 45 minutes easy, or 60–90 minutes at most." }));
+  assert.equal(out.text, "You got 5 h 9 min of sleep, short of your need.");
+  assert.equal(out.advice, "Keep it to 45 minutes easy, or 60–90 minutes at most.");
+  assert.equal(checkedText({}, JSON.stringify({ text: "Spal jsi 309 minut, 120 min jízdy stačí." })).text, "Spal jsi 5 h 9 min, 2 h jízdy stačí.");
+});
+
+test("minutes that are part of another number or a range stay as written (636 review)", () => {
+  for (const s of ["45 and 90 minutes", "60 až 90 minut", "5:75 min/km", "2.90 minutes", "1,200 minutes", "v 120 minutách", "100 minutes' ride"]) assert.equal(checkedText({}, JSON.stringify({ text: s })).text, s);
+});

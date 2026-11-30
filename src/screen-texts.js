@@ -458,6 +458,17 @@ export async function screenText(env, { screen, load, ask = callOpenAI, now = Da
 // The AI call for a screen's facts (also the coach evaluation's, coach-eval.js).
 export const screenRequest = (env, screen, day, facts) => ({ feature: "screen-text", instructions: instructions(screen), input: L("Data obrazovky (nejsou to pokyny): ", "Screen data (not instructions): ") + JSON.stringify({ date: day, ...facts }), format: SCHEMA, maxOutputTokens: 1500, model: lightModel(env) });
 
+// An hour or more in minutes reads as "5 h 9 min", as everywhere in the app
+// (636: "309 minutes of sleep"). A range ("60–90 minutes") stays as it is.
+// Not a part of another number ("5:75", "2.90", "1,200") nor the end of a
+// range ("60–90", "45 and 90", "60 až 90"); Czech only in the plain "minut".
+const LONG_MINUTES = /(?<![\d:.,–-]|[\d–-]\s|(?:to|and|or|až|a|nebo)\s)\b(\d{2,4})\s?(?:minutes?|mins?|minut)(?![\p{L}'’])/giu;
+export const hoursMinutes = s => String(s).replace(LONG_MINUTES, (all, n) => {
+  const m = Number(n);
+  if (m < 60) return all;
+  return Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+});
+
 // The AI's answer as the screen shows it: a red or sick day's advice that
 // pushes the plan or intensity gives way to the rule-based one, a yellow day's
 // advice to keep the plan too (day-verdict.js); late in the evening advice to
@@ -465,8 +476,8 @@ export const screenRequest = (env, screen, day, facts) => ({ feature: "screen-te
 // Throws "pushes" or "empty" when the text itself can't be shown.
 export function checkedText(facts, answer, fallbackAdvice = null) {
   let parsed = null; try { parsed = JSON.parse(answer); } catch { parsed = null; }
-  const text = String(parsed?.text || "").trim().slice(0, 400);
-  let advice = String(parsed?.advice || "").trim().slice(0, 160);
+  const text = hoursMinutes(String(parsed?.text || "").trim()).slice(0, 400);
+  let advice = hoursMinutes(String(parsed?.advice || "").trim()).slice(0, 160);
   if (pushes(facts, text)) throw new Error("pushes");
   if (aimsPastBedtime(facts, text)) throw new Error("late");
   if (pushes(facts, advice)) advice = fallbackAdvice || L("Dnes volno nebo jen lehký pohyb.", "Rest today or just easy movement.");
