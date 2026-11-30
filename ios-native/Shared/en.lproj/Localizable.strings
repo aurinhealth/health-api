@@ -5478,6 +5478,7 @@
 "Ukončit" = "End";
 "Posunout" = "Move";
 "Vypnout" = "Turn off";
+"Podmínky užití" = "Terms of Use";
 
 /* Coach topics and answers from data (CoachTopics.swift) */
 "Tvoje čísla" = "Your numbers";
