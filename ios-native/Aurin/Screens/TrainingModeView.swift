@@ -307,6 +307,8 @@ struct TrainingModeView: View {
         }
         // Another part came on (the watch, a tap in the list): its Edit isn't open.
         .onChange(of: activePart) { _, _ in editingPart = nil }
+        // My form's camera over the workout (Natočit sérii).
+        .modifier(FormEntry(filming: $filming, on: $formOn))
     }
 
     private func countdown(_ day: GymDay) -> StartCountdown {
@@ -410,7 +412,6 @@ struct TrainingModeView: View {
         }
         .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { techniqueSheet($0) }
         .sheet(item: Binding(get: { historyFor.map { Named(name: $0) } }, set: { historyFor = $0?.name })) { techniqueSheet($0, history: true) }
-        .modifier(FormEntry(filming: $filming, on: $formOn))
         // Zavřít waits for the sending, at most closeWait.
         .task(id: sendStarted) { await freeCloseLater() }
         .confirmationDialog("Ukončit trénink?", isPresented: $confirmClose, titleVisibility: .visible) {
@@ -814,12 +815,13 @@ struct TrainingModeView: View {
     /// card jump (617 C22).
     private func card(_ exercise: GymExercise, offset: Int, running: Bool) -> some View {
         let named = !running
+        let film: (() -> Void)? = formOn && FormExercise.of(exercise.name) != nil ? { filming = exercise.name } : nil
         return VStack(alignment: .leading, spacing: 8) {
             LiveSetCard(title: named ? exercise.name : nil,
                         onFold: running ? nil : { withMotion(.snappy) { viewing = nil } },
                         onHistory: { historyFor = exercise.name },
                         onTechnique: { technique = exercise.name },
-                        onFilm: formOn && FormExercise.of(exercise.name) != nil ? { filming = exercise.name } : nil,
+                        onFilm: film,
                         // Each side only for a one-sided exercise (or one done by sides): never on a push-up (617 C15).
                         sidesTitle: sidesOpen(exercise) && showsSides(exercise) ? L10n.tr(exercise.sidesAhead ? "Obě strany" : "Každá strana") : nil,
                         onSides: { Task { await setSides(exercise, !exercise.sidesAhead) } },
