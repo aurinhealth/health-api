@@ -58,7 +58,8 @@ final class APIClient: @unchecked Sendable {
     /// 9: the coach's Zapsat váhu and Zapsat do deníku cards (weight, journal).
     /// 10: the coach's Zítra vstávání and Změnit typ aktivity cards (sleep_wake, activity_type).
     /// 11: the coach's Ukončit plán, Posunout závod, Přidat do vybavení, Vypnout oznámení and Venku/Uvnitř cards.
-    static let apiLevel = 12
+    /// 13: the coach's Zapsat prášek and Zrušit záznam prášku cards (pill_log, pill_clear).
+    static let apiLevel = 13
 
     /// An AI feature answered 402: AppModel shows the Aurin Pro offer.
     var onSubscriptionRequired: (@Sendable () -> Void)?
@@ -257,6 +258,15 @@ final class APIClient: @unchecked Sendable {
         var body: JSONObject = ["messageId": .number(Double(messageId)), "rating": rating.map { .string($0) } ?? .null]
         if let reason { body["reason"] = .string(reason) }
         let _: JSONValue = try await send("/app/api/assistant/feedback", method: "POST", body: body)
+    }
+
+    /// A topic question answered from the athlete's own data, no AI, not counted
+    /// (src/coach-data-answers.js); only its intent goes, never text.
+    func dataAnswer(intent: String, range: String?, chatId: Int?, ghost: Bool) async throws -> DataAnswer {
+        var body: JSONObject = ["intent": .string(intent), "ghost": .bool(ghost)]
+        if let range { body["range"] = .string(range) }
+        if let chatId { body["chatId"] = .number(Double(chatId)) }
+        return try await send("/app/api/assistant/data-answer", method: "POST", body: body)
     }
 
     func deleteChat(id: Int) async throws {

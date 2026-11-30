@@ -179,10 +179,12 @@ struct SetupFlowView: View {
                 .background(Palette.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.bottom, 10)
         }
-        if page == .sources && !sourceConnected {
+        if page == .sources && !sourceConnected && !appleOffered {
             // Nothing connected yet: an outlined "Později" says the step is
             // skipped (p2); "O tobě" still follows, as without age, height and
             // weight nothing (calories, strain, recovery) can be worked out.
+            // Never while Apple Health waits: then "Pokračovat" goes on to iOS's
+            // own question (App Review 5.1.1(iv), 21 Nov 2026).
             SecondaryButton(title: "Později") { Task { await next() } }
                 .frame(minHeight: 50)
                 .disabled(!ready || appleWorking || turning)
@@ -196,6 +198,11 @@ struct SetupFlowView: View {
     private var sourceConnected: Bool {
         health.enabled || providers.contains { $0.connected == true }
     }
+
+    /// Apple Health not allowed yet: "Pokračovat" under the page always goes
+    /// on to iOS's own question (App Review 5.1.1(iv): no "Connect" and no
+    /// way past it before the system prompt).
+    private var appleOffered: Bool { page == .sources && health.isAvailable && !health.enabled }
 
     /// What a grey "Pokračovat" still waits for.
     private var disabledHint: String? {
@@ -322,7 +329,7 @@ struct SetupFlowView: View {
         ["whoop", "ultrahuman", "google", "intervals"].compactMap(provider)
     }
 
-    /// Apple Health with what it reads and its own button; the tap asks iOS
+    /// Apple Health with what it reads; "Pokračovat" under the page asks iOS
     /// for the permissions (the health categories plus the profile,
     /// AppleHealthProfile).
     private var appleCard: some View {
@@ -342,11 +349,6 @@ struct SetupFlowView: View {
                 ForEach(["Spánek", "Tep a HRV", "Tréninky"], id: \.self) {
                     Pill(text: $0, foreground: Palette.secondary, background: Palette.background)
                 }
-            }
-            if !health.enabled {
-                PrimaryButton(title: "Připojit Apple Health", busy: appleWorking) { Task { await connectApple() } }
-                    .disabled(appleWorking)
-                    .padding(.top, 2)
             }
         }
     }
@@ -619,6 +621,8 @@ struct SetupFlowView: View {
         case .consent:
             if await giveConsent(), !consentOnly { step() }
         case .sources:
+            // iOS asks; allowing or not is answered there, the setup goes on either way.
+            if appleOffered { await connectApple() }
             step()
         case .about:
             guard await saveProfile() else { return }
@@ -763,7 +767,7 @@ struct SetupFlowView: View {
         }
     }
 
-    /// "Připojit" at Apple Health: one iOS sheet for the health categories and
+    /// "Pokračovat" with Apple Health not allowed yet: one iOS sheet for the health categories and
     /// the profile, then the history loads in the background (AppleHealth).
     private func connectApple() async {
         guard health.isAvailable, !health.enabled, !appleWorking else { return }
