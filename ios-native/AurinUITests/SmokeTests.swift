@@ -177,15 +177,15 @@ final class SmokeTests: XCTestCase {
         // The month and the week strip go; the Readiness row (Active, weather)
         // sits right under the date pill, so the whole 78, the tiles and the coach
         // card down to Start show (the approved App Store slide 1). A drag's length
-        // varies, so short slow drags until that row is at 85 to 115 pt,
+        // varies, so short slow drags until that row is at 122 to 138 pt,
         // so the week rings sit wholly under the date pill (promo slide 1).
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
         let row = app.descendants(matching: .any)["today-weather.capsule"].firstMatch
         from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.5)
         // Each drag by the distance still to go plus about 10 pt the scroll view
         // keeps as touch slop (a 10 pt drag alone did not move it, light run of #1419).
-        for _ in 0..<10 where row.exists && !(85...115).contains(row.frame.minY) {
-            let left = 100 - row.frame.minY
+        for _ in 0..<10 where row.exists && !(122...138).contains(row.frame.minY) {
+            let left = 130 - row.frame.minY
             let dy: CGFloat = max(-150, min(150, left + (left < 0 ? -10 : 10)))
             from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.5)
         }
