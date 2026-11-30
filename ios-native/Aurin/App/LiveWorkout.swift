@@ -427,6 +427,17 @@ final class LiveWorkout: NSObject {
             savedToHealth = true
             return true
         }
+        // A staging workout never goes to Apple Health: the Live account read it
+        // back from there as its own (636 check), as AppleHealthExport.writes.
+        if ServerChoice.current != .live {
+            if #available(iOS 26.0, *), let session = session as? HKWorkoutSession {
+                (builder as? HKLiveWorkoutBuilder)?.discardWorkout()
+                session.end()
+            }
+            session = nil; builder = nil
+            savedToHealth = false
+            return false
+        }
         var saved = false
         if #available(iOS 26.0, *) { saved = await endSession(from: begun, to: end) }
         if !saved { saved = await saveWorkout(from: begun, to: end) }
