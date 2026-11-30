@@ -838,7 +838,8 @@ struct GymBuilderView: View {
     /// The same sets with the other exercise and its estimated load.
     private func replace(_ name: String, with alt: GymAlternative) {
         guard var p = proposal else { return }
-        let kg = alt.kg.map { Fmt.decimal($0, digits: $0.rounded() == $0 ? 0 : 1).replacingOccurrences(of: ",", with: ".") } ?? ""
+        // To 0.01 kg as the sheet keeps it: one decimal made 27.5 lb show as 30 (audit pestrosti 2026-11-30, chyba 19).
+        let kg = alt.kg.map { GymDay.kgText($0) } ?? ""
         let isWarmup = { (row: [JSONValue]) in (row.first?.string ?? "").uppercased() == "WARMUP" }
         let warmups = Set(p.rows.filter { $0.count > 3 && $0[1].string == name && isWarmup($0) }.map { $0[2].string ?? "" }).count
         // Left and right become one set again; saving splits a one-sided replacement anew (gym-sides.js).
@@ -847,10 +848,12 @@ struct GymBuilderView: View {
         let dayNote = { (note: String) in note.range(of: "; (odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$", options: .regularExpression).map { String(note[$0]) } ?? "" }
         for i in p.rows.indices where p.rows[i].count > 3 && p.rows[i][1].string == name {
             p.rows[i][1] = .string(alt.name)
-            p.rows[i][3] = .string(isWarmup(p.rows[i]) ? GymDay.warmupKg(work: kg, number: p.rows[i][2].string, of: warmups) : kg)
+            // A drop set a fifth lighter than its set, as in the training (GymDay.replace).
+            let drop = (p.rows[i].first?.string ?? "").uppercased() == "DROP"
+            p.rows[i][3] = .string(isWarmup(p.rows[i]) ? GymDay.warmupKg(work: kg, number: p.rows[i][2].string, of: warmups) : drop ? GymIntensity.dropKg(kg) : kg)
             if p.rows[i].count > 13 { p.rows[i][13] = .string("") }
             // The new exercise's reps and note: a machine curl kept "kg = 1 dumbbell" of the DB curl (audit pestrosti 2026-11-30, chyba 3).
-            guard !isWarmup(p.rows[i]) else { continue }
+            guard !isWarmup(p.rows[i]), !drop else { continue }
             if let reps = alt.reps?.string, !reps.isEmpty, p.rows[i].count > 4 { p.rows[i][4] = .string(reps) }
             if p.rows[i].count > 9 { p.rows[i][9] = .string((alt.note ?? "") + dayNote(p.rows[i][9].string ?? "")) }
         }
@@ -1380,11 +1383,13 @@ enum LiftWeight {
     }
 
     /// kg in the pounds of a machine: 31.75 typed as 70 lb is 70 again, the
-    /// plan's 35 kg (77.2 lb) is 75.
+    /// plan's 35 kg (77.2 lb) is 75. Typed pounds are kept to 0.01 kg (at most
+    /// 0.011 lb off), so a plan's 10 kg (22.05 lb) is 20, not 22 (audit
+    /// pestrosti 2026-11-30, chyba 20).
     static func machinePounds(_ kg: Double) -> Double {
         let pounds = Units.pounds(kg)
         let half = (pounds * 2).rounded() / 2
-        return abs(pounds - half) < 0.05 ? half : (pounds / 5).rounded() * 5
+        return abs(pounds - half) < 0.015 ? half : (pounds / 5).rounded() * 5
     }
 
     /// "kg", or "lb" for the whole app or this machine.
