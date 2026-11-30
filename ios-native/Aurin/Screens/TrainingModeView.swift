@@ -1107,13 +1107,7 @@ struct TrainingModeView: View {
     /// Last time in the numbers of today's cable.
     private func cableShown(_ last: GymHistory.Session?, _ exercise: GymExercise) -> GymHistory.Session? {
         guard let last, let today = day?.cableRatio(exercise.name), onCables(exercise.name) else { return last }
-        let from = history.exercise(exercise.name)?.next?.ratio ?? today
-        let step = cableStep(exercise.name)
-        let sets = last.sets.map { l in
-            GymHistory.Lift(kg: l.kg.map { GymCable.convert($0, from: l.ratio ?? from, to: today, step: step) },
-                            reps: l.reps, target: l.target, rpe: l.rpe, top: l.top, ratio: today)
-        }
-        return GymHistory.Session(date: last.date, sets: sets)
+        return GymCable.shown(last, today: today, units: history.exercise(exercise.name)?.next?.ratio, step: cableStep(exercise.name))
     }
 
     /// Each cable exercise on today's ratio of the place: the sets not done

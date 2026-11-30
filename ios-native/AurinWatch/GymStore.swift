@@ -434,9 +434,10 @@ final class GymStore: ObservableObject {
     /// A change from the menu (a set or an exercise added, removed or
     /// swapped): the iPhone writes it into the sheet and answers with the new
     /// plan; out of its reach the watch changes the sheet itself.
-    func change(_ kind: WatchGym.Change.Kind, exercise: Int, option: WatchGym.Option? = nil, to: Int? = nil, parts: GymDayParts? = nil) {
+    func change(_ kind: WatchGym.Change.Kind, exercise: Int, option: WatchGym.Option? = nil, to: Int? = nil, parts: GymDayParts? = nil,
+                cable: WatchGym.CableAnswer? = nil) {
         guard let gym else { return }
-        let change = WatchGym.Change(date: gym.date, kind: kind, exercise: exercise, option: option, to: to, parts: parts)
+        let change = WatchGym.Change(date: gym.date, kind: kind, exercise: exercise, option: option, to: to, parts: parts, cable: cable)
         guard phoneWrites, let session = phone, let data = change.encoded() else {
             changeHere(change)
             return
@@ -465,6 +466,10 @@ final class GymStore: ObservableObject {
         }
         var sheet = GymDay(date: old.date, values: values, cancelled: nil)
         sheet.apply(change)
+        // Without the iPhone the watch tells the server which cable that session was on.
+        if change.kind == .cable, let answer = change.cable, let name = old.exercises[safe: change.exercise]?.name {
+            Task { _ = await WatchAPI.setCableRatio(date: answer.date, exercise: name, ratio: answer.ratio) }
+        }
         var fresh = WatchGym(sheet, date: old.date, restSets: WatchStore.shared.settings.restSets, restExercises: old.restExercises)
         fresh.partsDone = old.partsDone
         fresh.keepInfo(from: old)
@@ -782,6 +787,30 @@ final class GymStore: ObservableObject {
         guard let gym, let swaps, swaps.date == gym.date else { return [] }
         let inPlan = Set(gym.exercises.map(\.name))
         return (swaps.byExercise[exercise] ?? []).filter { !inPlan.contains($0.name) }
+    }
+
+    // MARK: - Which cable was that on? (GymCable)
+
+    private static let cableKey = "watchCableAnswered"
+
+    /// Asked of an exercise until answered here (the iPhone's copy of the
+    /// history may still ask: it learns it with its next load).
+    func cableAsk(_ exercise: WatchGym.Exercise) -> WatchGym.CableAsk? {
+        guard let ask = exercise.cableAsk else { return nil }
+        let answered = UserDefaults.standard.stringArray(forKey: Self.cableKey) ?? []
+        return answered.contains(exercise.name + "|" + ask.date) ? nil : ask
+    }
+
+    /// The answer: kept here; Full or Half weight also to the iPhone or the
+    /// server, and today's sets to do follow it.
+    func answerCable(exercise e: Int, ratio: Double?) {
+        guard let ex = gym?.exercises[safe: e], let ask = ex.cableAsk else { return }
+        let answered = UserDefaults.standard.stringArray(forKey: Self.cableKey) ?? []
+        UserDefaults.standard.set(Array((answered + [ex.name + "|" + ask.date]).suffix(100)), forKey: Self.cableKey)
+        objectWillChange.send()
+        guard let ratio else { return }
+        let step = GymCable.step(pounds: ex.pounds == true || W.imperial)
+        change(.cable, exercise: e, cable: WatchGym.CableAnswer(date: ask.date, ratio: ratio, assumed: ask.assumed, step: step))
     }
 
     /// Weight or reps changed before the set is done.

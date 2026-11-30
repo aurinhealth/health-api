@@ -56,6 +56,8 @@ struct GymSessionView: View {
     @State private var discarding = false
     /// The exercise whose technique and note are open (a tap on its name).
     @State private var info: Info?
+    /// The exercise whose "Which cable was that on?" is open.
+    @State private var cableAsking: Int?
     /// The crown is on the tiles (not scrolling the screen).
     @FocusState private var crown: Bool
     /// Gym workouts begun on this watch, for the crown hint in the first three.
@@ -416,6 +418,23 @@ struct GymSessionView: View {
         .padding(.horizontal, 4)
     }
 
+    private func cableQuestion(_ ask: WatchGym.CableAsk, _ e: Int, machineLb: Bool) -> some View {
+        let text = W.tr("Minule jsi dal \(GymText.weight(ask.kg, machineLb: machineLb)). Na jaké kladce to bylo?",
+                        "Last time you did \(GymText.weight(ask.kg, machineLb: machineLb)). Which cable was that on?")
+        return Button { cableAsking = e } label: {
+            Text(text).watchFont(12, .medium).foregroundStyle(W.amber)
+                .lineLimit(2).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .confirmationDialog(text, isPresented: Binding(get: { cableAsking == e }, set: { if !$0 { cableAsking = nil } })) {
+            Button(W.tr("Plná váha 1:1", "Full weight 1:1")) { store.answerCable(exercise: e, ratio: 1) }
+            Button(W.tr("Poloviční váha 2:1", "Half weight 2:1")) { store.answerCable(exercise: e, ratio: 2) }
+            Button(W.tr("Nevím", "Not sure")) { store.answerCable(exercise: e, ratio: nil) }
+        }
+    }
+
     private func setStack(_ gym: WatchGym, _ lift: WatchGym.Lift, _ ex: WatchGym.Exercise, _ e: Int) -> some View {
         let lb = gym.machineLb(row: lift.row)
         return VStack(alignment: .leading, spacing: 2) {
@@ -469,6 +488,10 @@ struct GymSessionView: View {
             if !dimmed, let line = GymText.info(lift, machineLb: lb) {
                 Text(line).watchFont(12).foregroundStyle(W.muted)
                     .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            // The last session's cable is not known (GymCable): asked as on the iPhone.
+            if !dimmed, let ask = store.cableAsk(ex) {
+                cableQuestion(ask, e, machineLb: lb)
             }
             // One crown for both fields, turning the one tapped last. A focusable
             // tile each (build 380) left the reps out of reach: a tap never

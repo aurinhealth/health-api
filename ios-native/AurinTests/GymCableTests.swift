@@ -57,6 +57,16 @@ final class GymCableTests: XCTestCase {
         XCTAssertNil(day.cableRatio("Cable crunch"))
     }
 
+    func testWatchAnswerFollowsTheRealCable() {
+        // Today on 1:1, the plan took last time for 1:1; the watch says it was 2:1: 30 → 15.
+        let row: [JSONValue] = ["WORK", "Cable crunch", "1", "30", "10-12", "", "", "", "FALSE", "", "", "", "", "", "", "1"].map { .string($0) }
+        var day = GymDay(date: "2026-11-30", values: Array(repeating: [], count: GymDay.firstSetRow) + [row], cancelled: nil)
+        day.apply(WatchGym.Change(date: "2026-11-30", kind: .cable, exercise: 0, option: nil, to: nil,
+                                  cable: WatchGym.CableAnswer(date: "2026-11-20", ratio: 2, assumed: 1, step: 2.5)))
+        XCTAssertEqual(day.exercises[0].sets[0].plannedKg, "15")
+        XCTAssertEqual(day.cableRatio("Cable crunch"), 1)
+    }
+
     func testPlaceRatioOwnBeforeTheGyms() {
         let place = GymPlace(id: "p", kind: "gym", name: "Other gym", stations: ["cables"], url: "", dumbbellWeights: [],
                              cableRatio: 2, cableOwn: ["Cable crunch": 1, "Face pull": 0])
