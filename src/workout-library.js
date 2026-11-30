@@ -146,9 +146,6 @@ export function rankWorkoutCandidates(workouts, filters = {}, context = {}, capa
     && (maxDifficulty == null || n(w.difficulty, 99) <= maxDifficulty)
     && (minDifficulty == null || n(w.difficulty, 0) >= minDifficulty)
     && (filters.environment !== "outdoor" || !n(w.indoor_only, 0))
-    // An open-water swim only outdoors, where the athlete chose open water
-    // (withOpenWater); a pool swim never gets one (audit pestrosti 2026-11-30, chyba 6).
-    && (w.family !== "swim-open-water" || filters.environment === "outdoor")
     && (!source || w.source_kind === source)).map(w => {
     let score = 25; const reasons = [];
     if (system) {
@@ -227,7 +224,9 @@ export async function searchWorkoutLibrary(db, filters = {}, context = {}) {
   // The outdoor warm-up and rounded steps can change the actual duration.
   // Apply the hard duration window to the workout the athlete will receive.
   // A pool swim in the athlete's pool (context.poolLength, workout-model.js fitToPool).
-  const candidates = workouts.map(w => renderForEnvironment(w, environment, { poolLength: context.poolLength }));
+  // An open-water swim only outdoors, where the athlete chose open water
+  // (withOpenWater); a pool swim never gets one (audit pestrosti 2026-11-30, chyba 6).
+  const candidates = workouts.filter(w => w.family !== "swim-open-water" || environment === "outdoor").map(w => renderForEnvironment(w, environment, { poolLength: context.poolLength }));
   const ranked = rankWorkoutCandidates(candidates, { ...filters, environment }, { ...context, recentFamilies: context.recentFamilies || families }, capabilities);
   const limit = clamp(n(filters.limit, 30), 1, 100);
   const selected = diversifyWorkoutCandidates(ranked, filters, limit);

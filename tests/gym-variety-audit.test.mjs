@@ -27,6 +27,9 @@ test("2: on a 5 kg stack one set at RPE 9 holds the load", () => {
   // Every set at RPE 8 or easier still steps up.
   const easy = rows.map(r => r.workout_date === "2026-11-20" ? { ...r, rpe: 8 } : r);
   assert.equal(progressionDecision(easy, "Lat pulldown", "8–12", 1, "2026-11-22").kg, 60);
+  // A set the plan sent to failure does not hold it.
+  const failure = easy.map(r => r.workout_date === "2026-11-20" && r.set_no === 3 ? { ...r, rpe: 10, toFailure: true } : r);
+  assert.equal(progressionDecision(failure, "Lat pulldown", "8–12", 1, "2026-11-22").kg, 60);
   // A 2.5 kg dumbbell keeps the two-set brake: one RPE 9 set still steps up.
   const db = [1, 2, 3].map(i => set("2026-11-20", 20, 12, i === 3 ? 9 : 7.5, { set_no: i }));
   assert.equal(progressionDecision(db, "One-arm DB row", "8–12", 1, "2026-11-22").decision, "increase");
@@ -71,13 +74,16 @@ test("5: adduction and abduction take turns with the calves on leg days", async 
 });
 
 test("6: an open-water swim is offered only outdoors", async () => {
-  const { rankWorkoutCandidates } = await import("../src/workout-library.js");
-  const { SWIMMING_WORKOUTS } = await import("../src/swimming-workouts.js");
-  const rows = SWIMMING_WORKOUTS.map(w => ({ ...w, primary_system: w.system || w.primary_system, duration_minutes: w.durationMinutes ?? w.duration_minutes }));
-  const pool = rankWorkoutCandidates(rows, { system: "endurance", environment: "indoor" });
-  assert.ok(pool.length && !pool.some(w => w.family === "swim-open-water"));
-  assert.ok(pool.some(w => w.family === "swim-sighting"), "sighting stays in the pool");
-  assert.ok(rankWorkoutCandidates(rows, { system: "endurance", environment: "outdoor" }).some(w => w.family === "swim-open-water"));
+  const { searchWorkoutLibrary } = await import("../src/workout-library.js");
+  const { createD1 } = await import("./helpers/d1.mjs");
+  const { scopedDb } = await import("../src/tenancy.js");
+  const raw = createD1();
+  raw.sqlite.exec("CREATE TABLE health_datapoints (id INTEGER PRIMARY KEY,user_id INTEGER,source_family TEXT,data_type TEXT,external_id TEXT,sample_time TEXT,start_time TEXT,end_time TEXT,payload_json TEXT,updated_at TEXT,UNIQUE(user_id,source_family,data_type,external_id))");
+  const db = scopedDb(raw, 1), families = async environment => (await searchWorkoutLibrary(db, { sport: "swim", system: "endurance", environment, limit: 100 }, { readiness: "green" })).workouts.map(w => w.family);
+  const pool = await families("indoor");
+  assert.ok(pool.length && !pool.includes("swim-open-water"));
+  assert.ok(pool.includes("swim-sighting"), "sighting stays in the pool");
+  assert.ok((await families("outdoor")).includes("swim-open-water"));
 });
 
 test("7: swim drills change from workout to workout, the same in both languages", async () => {
@@ -113,4 +119,14 @@ test("8: grips take turns in the plan, never two of one machine in a session, ea
     for (const g of grips) { seen.add(g); assert.ok(s.rows.some(r => r[0] === "WARMUP" && r[1] === g), s.date + " " + g + " warm-up"); }
   }
   assert.ok(seen.size >= 3, [...seen].join(", "));
+});
+
+test("8: two grips of one machine never meet, even when two slots pull vertically", async () => {
+  const { generateStrengthPlan } = await import("../src/strength-generator.js");
+  const family = ["Lat pulldown", "Close-grip lat pulldown", "Neutral-Grip Lat Pulldown", "Wide-Grip Lat Pulldown"];
+  for (const date of ["2026-10-06", "2026-10-27", "2026-11-17", "2026-12-08"]) {
+    const plan = generateStrengthPlan({ date, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: [], plannedSessions: [] } }, { focusMuscles: ["lats"], durationMinutes: 60 });
+    const names = [...new Set(plan.rows.filter(r => r[0] === "WORK").map(r => r[1]))];
+    assert.ok(names.filter(n => family.includes(n)).length <= 1, date + ": " + names.join(", "));
+  }
 });

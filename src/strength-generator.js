@@ -389,7 +389,10 @@ export const FOCUS_GROUPS = {
   forearms: {label:'Předloktí', exercises:['DB wrist curl','DB reverse wrist curl','Cable reverse curl','Reverse Grip Barbell Curl','Wrist Roller','EZ Bar Reverse Preacher Curl']},
   traps: {label:'Trapézy', exercises:['DB shrug','Barbell shrug','Smith machine shrug','Cable upright row','Dumbbell Upright Row','Barbell Upright Row']},
   lower_back: {label:'Spodní záda', exercises:['Hyperextension','Barbell good morning','Machine Back Extension','Supermans']}
-};// English exercise notes and muscle group labels: `note` and `label` follow the
+};
+// A grip comes through its machine's main exercise (variantFor), as other variants do.
+for (const group of Object.values(FOCUS_GROUPS)) group.exercises = group.exercises.filter(name => !EXERCISES[name]?.grip);
+// English exercise notes and muscle group labels: `note` and `label` follow the
 // app language (lang.js).
 const NOTE_EN = {
  "Dead bug": "Reps per side; controlled movement",
@@ -1286,7 +1289,7 @@ function choosePlan(context, options = {}) {
     const plain = pool.slice().sort((a, b) => score(a.ex, a.rank, false) - score(b.ex, b.rank, false))[0]?.ex;
     if (ex && plain !== ex && stalled.has(plain)) stallSwaps[ex] = plain;
     // A main exercise and its variants (a grip) never both in one session.
-    if (ex) { used.add(ex); for (const v of [EXERCISES[ex].variantOf, ...variantsOf(ex)]) if (v) used.add(v); usedPatterns.add(EXERCISES[ex].pattern); if (EXERCISES[ex].unilateral) oneSidedPicked++; }
+    if (ex) { used.add(ex); for (const v of [EXERCISES[ex].variantOf, ...variantsOf(ex), ...variantsOf(EXERCISES[ex].variantOf)]) if (v) used.add(v); usedPatterns.add(EXERCISES[ex].pattern); if (EXERCISES[ex].unilateral) oneSidedPicked++; }
     return ex;
   }
   // Ordered by priority; the session length decides how many are kept.
@@ -1823,6 +1826,10 @@ export function generateStrengthPlan(context, options = {}) {
   let oneSided = exercises.filter(ex => EXERCISES[ex]?.unilateral).length;
   const turned = new Map(exercises.map(ex => { const v = variantOf(ex); if (v !== ex && EXERCISES[v]?.unilateral && !EXERCISES[ex]?.unilateral) { if (oneSided >= MAX_ONE_SIDED) return [ex, ex]; oneSided++; } return [ex, v]; }));
   exercises = [...new Set(exercises.map(ex => turned.get(ex)))];
+  // One grip of a machine a session (a focus day picks from all grips, and
+  // the main one may have turned into another grip).
+  const machineOf = ex => EXERCISES[ex]?.grip ? EXERCISES[ex].variantOf : variantsOf(ex).some(v => EXERCISES[v].grip) ? ex : null;
+  exercises = exercises.filter((ex, i) => !machineOf(ex) || exercises.findIndex(other => machineOf(other) === machineOf(ex)) === i);
   // The coach's sets follow its exercise to the variant the rules take this week.
   for (const e of coachSession?.exercises || []) { const v = turned.get(e.name) ?? variantOf(e.name); if (v !== e.name) coachSets.set(v, Math.min(coachSets.get(v) ?? 4, Math.round(Number(e.sets)) || 4)); }
 

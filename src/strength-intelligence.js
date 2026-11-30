@@ -564,8 +564,9 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   // 9 %): there one set at H or harder already holds the load (Lat pulldown
   // 7.5 / 7.5 / 9 at 55 kg planned 60, done 55 / 50 / 50; audit pestrosti
   // 2026-11-30, chyba 2).
-  const bigStep = STACK_UNITS.has(meta?.loadUnit) && step >= 5;
-  const harderThanPlanned = hardSets >= (bigStep ? 1 : 2);
+  // A set the plan sent to failure is no sign of a load too heavy there.
+  const bigStep = STACK_UNITS.has(meta?.loadUnit) && step >= 5 && atTop.some(s => !s.failure && s.rpe != null && s.rpe >= hardAt);
+  const harderThanPlanned = bigStep || hardSets >= 2;
   // A weight heavier than planned, tried on fewer than half of the work sets,
   // is held, not stepped up from (4 × 20 kg and 2 × 22.5 kg for a planned 20:
   // next time 22.5, not 25). A planned top set with back-off sets still steps.
