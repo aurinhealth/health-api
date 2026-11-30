@@ -56,7 +56,7 @@ struct FormResultData: Identifiable, Sendable {
 
     private var fault: String {
         switch exercise {
-        case .squat: return "Nedřepneš aspoň do paralely v %d z %d opakování."
+        case .squat: return "Stehno se nedostane do vodorovné polohy v %d z %d opakování."
         case .move(let m):
             switch m {
             case .machineSquat: return "Nejdeš tak hluboko jako jindy v %d z %d opakování."
@@ -77,7 +77,7 @@ struct FormResultData: Identifiable, Sendable {
     var cue: String? {
         guard faults > 0 else { return nil }
         switch exercise {
-        case .squat: return "Příští sérii dřepni aspoň do paralely, nebo uber váhu."
+        case .squat: return "Příští sérii dřepni aspoň tak, ať je stehno vodorovně, nebo uber váhu."
         case .move(let m):
             switch m {
             case .machineSquat: return "Příští sérii drž stejnou hloubku v každém opakování."

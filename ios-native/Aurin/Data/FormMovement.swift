@@ -362,12 +362,17 @@ enum FormMovement {
         }
         let usual = percentile(run.map(hold), 0.5)
         // After the last overhead extension the arms stay straight while the rope is let go.
-        while holdsLast, run.count > 2, let last = run.last, hold(last) > edgePause * usual { run.removeLast() }
+        if holdsLast, run.count > 2, let last = run.last, hold(last) > edgePause * max(usual, hold(run[run.count - 2])) { run.removeLast() }
         let usualGap = percentile(zip(run.dropFirst(), run).map { times[$0.index] - times[$1.index] }, 0.5)
         func gap(_ a: Peak, _ b: Peak) -> Double { abs(times[b.index] - times[a.index]) }
         func odd(_ g: Double) -> Bool { g < edgeRush * usualGap || g > edgeLate * usualGap }
         while run.count > 2, odd(gap(run[0], run[1])) { run.removeFirst() }
-        while run.count > 2, odd(gap(run[run.count - 1], run[run.count - 2])) { run.removeLast() }
+        // Reps slowing down towards failure: the last gap is weighed against the one before.
+        while run.count > 3 {
+            let g = gap(run[run.count - 1], run[run.count - 2]), before = gap(run[run.count - 2], run[run.count - 3])
+            guard g < edgeRush * usualGap || g > edgeLate * max(usualGap, before) else { break }
+            run.removeLast()
+        }
         return run
     }
 

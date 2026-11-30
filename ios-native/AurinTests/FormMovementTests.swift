@@ -103,6 +103,17 @@ final class FormMovementTests: XCTestCase {
         XCTAssertEqual(FormMovement.analyse(frames, move: .pushdown).reps.count, 10)
     }
 
+    func testSlowingDownAtTheEndIsStillTheSet() {
+        // Eight reps 2.7 s apart, then three more 3.9, 5.1 and 6.3 s apart (near failure).
+        var frames = pushdowns(Array(repeating: 0, count: 8))
+        for extra in [1.2, 2.4, 3.6] {
+            let rep = pushdowns([0]).dropFirst(45)
+            let shift = frames.last!.time - 1.5 + extra
+            frames += rep.map { FormFrame(time: $0.time + shift, points: $0.points) }
+        }
+        XCTAssertEqual(FormMovement.analyse(frames, move: .pushdown).reps.count, 11)
+    }
+
     func testSettingUpIsNotARep() {
         // One movement getting the handle into place, about 6 s before the set.
         var frames = pushdowns([0])
