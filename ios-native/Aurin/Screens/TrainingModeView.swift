@@ -58,10 +58,6 @@ struct TrainingModeView: View {
     @State private var zoneLows: [Double] = []
     @State private var technique: String?
     @State private var historyFor: String?
-    /// My form's camera for this exercise (Natočit sérii).
-    @State private var filming: String?
-    /// My form shows only to the owner and internal testers until its release.
-    @State private var formOn = false
     /// "Odebrat tento cvik" from the menu, waiting for the yes.
     @State private var confirmRemove: String?
     /// The exercise to swap ("Nahradit cvik"), its sets still to do.
@@ -307,8 +303,6 @@ struct TrainingModeView: View {
         }
         // Another part came on (the watch, a tap in the list): its Edit isn't open.
         .onChange(of: activePart) { _, _ in editingPart = nil }
-        // My form's camera over the workout (Natočit sérii).
-        .modifier(FormEntry(filming: $filming, on: $formOn))
     }
 
     private func countdown(_ day: GymDay) -> StartCountdown {
@@ -815,13 +809,11 @@ struct TrainingModeView: View {
     /// card jump (617 C22).
     private func card(_ exercise: GymExercise, offset: Int, running: Bool) -> some View {
         let named = !running
-        let film: (() -> Void)? = formOn && FormExercise.of(exercise.name) != nil ? { filming = exercise.name } : nil
         return VStack(alignment: .leading, spacing: 8) {
             LiveSetCard(title: named ? exercise.name : nil,
                         onFold: running ? nil : { withMotion(.snappy) { viewing = nil } },
                         onHistory: { historyFor = exercise.name },
                         onTechnique: { technique = exercise.name },
-                        onFilm: film,
                         // Each side only for a one-sided exercise (or one done by sides): never on a push-up (617 C15).
                         sidesTitle: sidesOpen(exercise) && showsSides(exercise) ? L10n.tr(exercise.sidesAhead ? "Obě strany" : "Každá strana") : nil,
                         onSides: { Task { await setSides(exercise, !exercise.sidesAhead) } },

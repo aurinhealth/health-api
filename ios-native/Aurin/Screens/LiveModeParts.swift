@@ -260,9 +260,6 @@ struct LiveSetCard<Table: View>: View {
     var onFold: (() -> Void)? = nil
     let onHistory: () -> Void
     let onTechnique: () -> Void
-    /// My form's camera for this exercise; with it the top row is Exercise | Film set
-    /// (Exercise opens the same sheet with How to and History).
-    var onFilm: (() -> Void)? = nil
     /// "Each side" or "Both sides"; nil: no such button (a set by sides can't change).
     var sidesTitle: String? = nil
     var onSides: () -> Void = {}
@@ -288,11 +285,7 @@ struct LiveSetCard<Table: View>: View {
                 .disabled(onFold == nil)
                 .accessibilityHint(onFold == nil ? "" : L10n.tr("Sbalí cvik"))
             }
-            if let onFilm {
-                pair(L10n.tr("Cvik"), onTechnique, L10n.tr("Natočit sérii"), onFilm)
-            } else {
-                pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
-            }
+            pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
             // A full line between the buttons and the sets (608: they blended in).
             Rectangle().fill(Palette.cardEdge).frame(height: 1.5).padding(.bottom, 4)
             table
