@@ -222,17 +222,16 @@ struct AthleteStatusSheet: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    if kind == .injured {
-                        VStack(alignment: .leading, spacing: 8) {
-                            SectionLabel(text: "Poznámka pro kouče")
-                            TextField("Co tě omezuje, třeba „bolí koleno, žádné skoky“", text: $note, axis: .vertical)
-                                .lineLimit(2...4)
-                                .padding(12)
-                                .background(Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .padding(14)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    // For every status but Active (Petr 2026-12-01, audit point b).
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionLabel(text: "Poznámka pro kouče")
+                        TextField(notePrompt, text: $note, axis: .vertical)
+                            .lineLimit(2...4)
+                            .padding(12)
+                            .background(Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
+                    .padding(14)
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
 
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
@@ -297,6 +296,15 @@ struct AthleteStatusSheet: View {
         return Self.untilText(days.map { ISODay.shift(AppModel.localDate(Date()), $0) })
     }
 
+    /// The note's hint by status: what limits an injury, what the coach should know otherwise.
+    private var notePrompt: LocalizedStringKey {
+        switch kind {
+        case .injured: return "Co tě omezuje, třeba „bolí koleno, žádné skoky“"
+        case .sick: return "Co má kouč vědět, třeba „chci začít zlehka“"
+        default: return "Co má kouč vědět, třeba „dovolená, jen procházky“"
+        }
+    }
+
     private var changed: Bool {
         kind != AthleteStatusKind.from(current.status) || days != initialDays || note != (current.note ?? "")
     }
@@ -313,7 +321,7 @@ struct AthleteStatusSheet: View {
         // The server wants the first day the status no longer applies.
         let until = kind == .active ? nil : days.map { ISODay.shift(AppModel.localDate(Date()), $0) }
         do {
-            try await model.setAthleteStatus(kind.rawValue, until: until, note: kind == .injured ? note.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
+            try await model.setAthleteStatus(kind.rawValue, until: until, note: kind == .active ? nil : note.trimmingCharacters(in: .whitespacesAndNewlines))
             dismiss()
         } catch {
             self.error = error.localizedDescription

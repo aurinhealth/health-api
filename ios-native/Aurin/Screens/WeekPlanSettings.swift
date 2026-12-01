@@ -502,6 +502,25 @@ struct WeekPlanSettingsView: View {
                         .accessibilityHidden(true)
                 }
             }
+            // "0  2  4  6 h+" under the sliders (concept Week plan), lined up with their track.
+            HStack(spacing: 10) {
+                Color.clear.frame(width: 30, height: 1)
+                GeometryReader { geo in
+                    ZStack(alignment: .topLeading) {
+                        ForEach([0, 2, 4, 6], id: \.self) { h in
+                            let f = CGFloat(h) / 6
+                            Text(verbatim: h == 6 ? "6 h+" : String(h))
+                                .font(Typo.tiny).foregroundStyle(Palette.faint)
+                                .fixedSize()
+                                .alignmentGuide(.leading) { d in f == 0 ? 0 : f == 1 ? d.width : d.width / 2 }
+                                .offset(x: geo.size.width * f)
+                        }
+                    }
+                }
+                .frame(height: 14)
+                Color.clear.frame(width: 66, height: 1)
+            }
+            .accessibilityHidden(true)
         }
         .padding(16)
         .cardSurface(cornerRadius: 22)
