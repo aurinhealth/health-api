@@ -216,7 +216,7 @@ struct PaywallView: View {
                 }
             }
         }
-        .overlay { if let flight, icons.count >= 4 { flyingScreens(from: flight) } }
+        .overlay { if let flight { flyingScreens(from: flight) } }
         .coordinateSpace(.named("paywall"))
         .overlay { if source != nil && !arrivedSettled { travellingPill } }
         .task(id: "arrive") { await arrive() }
@@ -425,7 +425,8 @@ struct PaywallView: View {
             flight = demoFrame
             landed = false
             Task {
-                try? await Task.sleep(for: .milliseconds(60))
+                // Until the offer's rows have their places (they come in with the step).
+                for _ in 0..<10 where icons.count < 4 { try? await Task.sleep(for: .milliseconds(30)) }
                 withAnimation(.easeInOut(duration: 0.75)) { landed = true }
                 try? await Task.sleep(for: .milliseconds(850))
                 flight = nil
