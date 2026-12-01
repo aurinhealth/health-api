@@ -253,6 +253,16 @@ export function gymPlanMinutes(values){
   const off=new Set(Array.isArray(parts?.off)?parts.off:[]);
   return Math.round(limit+['warmup','stretching'].reduce((s,k)=>s+(off.has(k)?0:Number(parts?.[k]?.minutes)||0),0));
 }
+// A workout finished in the app (Dokončit): its own length, without its pauses
+// when saved so (row 6 as GymSheet.markFinished writes it), not the plan's (636: 2 min shown as 1 h 23 min).
+export function gymDoneMinutes(values){
+  const row=values?.[5];if(!Array.isArray(row))return null;
+  const base=row[0]==='Rozcvička a protažení'?2:0,end=Date.parse(row[base+2]||''),active=Number(row[base+3]);
+  if(!Number.isFinite(end))return null;
+  if(active>0)return Math.round(active);
+  const start=Date.parse(row[base+1]||''),m=Math.round((end-start)/60000);
+  return m>0&&m<600?m:null;
+}
 export async function trainingGymPlans(env,from,to,{summary=false}={}){
   await ensureGymPlans(env.DB);
   const [plans,cancelled,unpaired,types]=await Promise.all([
@@ -267,7 +277,7 @@ export async function trainingGymPlans(env,from,to,{summary=false}={}){
     const rows=(Array.isArray(v)?v.slice(7):[]).filter(x=>x?.[1]);
     // done: sets per exercise that were ticked off (Hotovo) or have reps written in.
     const isDone=x=>['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))||Number(x?.[6])>0,count=list=>list.reduce((m,x)=>{const n=String(x[1]).slice(0,80);m[n]=(m[n]||0)+1;return m;},{});
-    if(rows.length)out[r.workout_date]={name:String(v[2]?.[3]||'').slice(0,120),minutes:gymPlanMinutes(v),exercises:[...new Set(rows.map(x=>String(x[1]).slice(0,80)))],...(summary?gymPlanSummary(rows):{}),sets:rows.length,logged:rows.filter(isDone).length,compliance:gymCompliance(rows.map(x=>({type:String(x[0]||'WORK'),exercise:String(x[1]).slice(0,80),plannedKg:x[3],plannedReps:x[4],actualKg:x[5],actualReps:x[6],completed:['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))})))?.percent??null,setsBy:count(rows),done:count(rows.filter(isDone)),...(types[r.workout_date]?{type:types[r.workout_date]}:{}),...(unpaired.has(r.workout_date)?{unpaired:true}:{})};
+    if(rows.length)out[r.workout_date]={name:String(v[2]?.[3]||'').slice(0,120),minutes:gymDoneMinutes(v)??gymPlanMinutes(v),exercises:[...new Set(rows.map(x=>String(x[1]).slice(0,80)))],...(summary?gymPlanSummary(rows):{}),sets:rows.length,logged:rows.filter(isDone).length,compliance:gymCompliance(rows.map(x=>({type:String(x[0]||'WORK'),exercise:String(x[1]).slice(0,80),plannedKg:x[3],plannedReps:x[4],actualKg:x[5],actualReps:x[6],completed:['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))})))?.percent??null,setsBy:count(rows),done:count(rows.filter(isDone)),...(types[r.workout_date]?{type:types[r.workout_date]}:{}),...(unpaired.has(r.workout_date)?{unpaired:true}:{})};
   }
   return out;
 }
