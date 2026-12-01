@@ -21,6 +21,7 @@ export const AI_FEATURES = {
   "workout-pick": { name: "výběr tréninku dne" },
   "workout-compose": { name: "sestavení tréninku dne" },
   "workout-describe": { name: "popis vlastního tréninku" },
+  "workout-edit": { name: "úprava tréninku z knihovny koučem" },
   "session-change": { name: "úprava tréninku slovy" },
   "gym-adjust": { name: "úprava posilovny slovy" },
   "gym-compose": { name: "trénink do posilovny od kouče" },
