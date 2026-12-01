@@ -22,16 +22,19 @@ enum WatchWorkout {
             guard let block, (block.repeats ?? 1) <= 1, let steps = block.steps, steps.count == 1, steps[0].intensity == kind else { return nil }
             return steps[0]
         }
-        let warmupStep = source.count > 1 ? single(source.first, "warmup").flatMap(workoutStep) : nil
+        let location: HKWorkoutSessionLocationType = workout.environment == "indoor" ? .indoor : .outdoor
+        // WorkoutKit stops the app on a goal or alert the activity can't take (638: a run with watts):
+        // each step keeps only what the watch supports for this activity and place.
+        let toStep = { (s: PlannedWorkout.Step) in workoutStep(s, activity: activity, location: location) }
+        let warmupStep = source.count > 1 ? single(source.first, "warmup").flatMap(toStep) : nil
         if warmupStep != nil { source.removeFirst() }
-        let cooldownStep = source.count > 1 ? single(source.last, "cooldown").flatMap(workoutStep) : nil
+        let cooldownStep = source.count > 1 ? single(source.last, "cooldown").flatMap(toStep) : nil
         if cooldownStep != nil { source.removeLast() }
         let blocks: [IntervalBlock] = source.compactMap { block in
-            let steps = (block.steps ?? []).compactMap(step)
+            let steps = (block.steps ?? []).compactMap { step($0, activity: activity, location: location) }
             return steps.isEmpty ? nil : IntervalBlock(steps: steps, iterations: max(1, block.repeats ?? 1))
         }
         guard !blocks.isEmpty else { return nil }
-        let location: HKWorkoutSessionLocationType = workout.environment == "indoor" ? .indoor : .outdoor
         let custom = CustomWorkout(activity: activity, location: location, displayName: String(title.prefix(60)), warmup: warmupStep, blocks: blocks, cooldown: cooldownStep)
         return WorkoutPlan(.custom(custom))
     }
@@ -95,8 +98,8 @@ enum WatchWorkout {
         return WorkoutPlan(.custom(custom))
     }
 
-    private static func step(_ s: PlannedWorkout.Step) -> IntervalStep? {
-        guard let target = workoutStep(s) else { return nil }
+    private static func step(_ s: PlannedWorkout.Step, activity: HKWorkoutActivityType, location: HKWorkoutSessionLocationType) -> IntervalStep? {
+        guard let target = workoutStep(s, activity: activity, location: location) else { return nil }
         // The plan's kind of step; without one, work from tempo up (76 % of FTP or threshold pace).
         let work = s.intensity.map { $0 == "interval" || $0 == "active" } ?? ((s.percentHigh ?? s.percentLow ?? 0) >= 76)
         var step = IntervalStep(work ? .work : .recovery)
@@ -104,21 +107,32 @@ enum WatchWorkout {
         return step
     }
 
-    private static func workoutStep(_ s: PlannedWorkout.Step) -> WorkoutStep? {
+    static func workoutStep(_ s: PlannedWorkout.Step, activity: HKWorkoutActivityType, location: HKWorkoutSessionLocationType) -> WorkoutStep? {
         guard let seconds = s.durationSeconds, seconds >= 1 else { return nil }
+        let goal = WorkoutGoal.time(seconds, .seconds)
+        guard CustomWorkout.supportsGoal(goal, activity: activity, location: location) else { return nil }
         var step = WorkoutStep()
-        step.goal = .time(seconds, .seconds)
+        step.goal = goal
+        step.alert = alert(s, activity: activity, location: location)
+        return step
+    }
+
+    /// The step's target the watch can watch for this activity and place: watts, else pace, else heart rate.
+    private static func alert(_ s: PlannedWorkout.Step, activity: HKWorkoutActivityType, location: HKWorkoutSessionLocationType) -> (any WorkoutAlert)? {
+        var options: [any WorkoutAlert] = []
         if let low = s.wattsLow, let high = s.wattsHigh ?? s.wattsLow, low > 0 {
-            step.alert = PowerRangeAlert(target: Measurement(value: low, unit: UnitPower.watts)...Measurement(value: max(low, high), unit: UnitPower.watts))
-        } else if let slow = s.paceSlow ?? s.paceFast, let fast = s.paceFast ?? s.paceSlow, slow > 0, fast > 0 {
+            options.append(PowerRangeAlert(target: Measurement(value: low, unit: UnitPower.watts)...Measurement(value: max(low, high), unit: UnitPower.watts)))
+        }
+        if let slow = s.paceSlow ?? s.paceFast, let fast = s.paceFast ?? s.paceSlow, slow > 0, fast > 0 {
             // Pace (s/km) as speed: the slower pace is the lower speed.
             let lowSpeed = 1000 / max(slow, fast), highSpeed = 1000 / min(slow, fast)
-            step.alert = SpeedRangeAlert(target: Measurement(value: lowSpeed, unit: UnitSpeed.metersPerSecond)...Measurement(value: highSpeed, unit: UnitSpeed.metersPerSecond), metric: .current)
-        } else if let low = s.hrLow, let high = s.hrHigh, low > 0, high > low {
-            // No FTP or threshold pace: the heart-rate zone the server matched to the step (bpm as Hz).
-            step.alert = HeartRateRangeAlert(target: Measurement(value: low / 60, unit: UnitFrequency.hertz)...Measurement(value: high / 60, unit: UnitFrequency.hertz))
+            options.append(SpeedRangeAlert(target: Measurement(value: lowSpeed, unit: UnitSpeed.metersPerSecond)...Measurement(value: highSpeed, unit: UnitSpeed.metersPerSecond), metric: .current))
         }
-        return step
+        if let low = s.hrLow, let high = s.hrHigh, low > 0, high > low {
+            // No FTP or threshold pace: the heart-rate zone the server matched to the step (bpm as Hz).
+            options.append(HeartRateRangeAlert(target: Measurement(value: low / 60, unit: UnitFrequency.hertz)...Measurement(value: high / 60, unit: UnitFrequency.hertz)))
+        }
+        return options.first { CustomWorkout.supportsAlert($0, activity: activity, location: location) }
     }
 }
 
