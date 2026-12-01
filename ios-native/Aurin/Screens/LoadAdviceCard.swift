@@ -15,7 +15,7 @@ struct LoadAdviceCard: View {
     var body: some View {
         Card {
             HStack(spacing: 8) {
-                TwoLights(size: 20)
+                TwoLights(size: 20, live: false)
                 Text("Kouč").font(.caption.weight(.medium)).tracking(1.2).foregroundStyle(Palette.muted)
             }
             Text(verbatim: advice.text)

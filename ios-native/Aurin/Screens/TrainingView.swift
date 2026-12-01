@@ -217,7 +217,8 @@ struct TrainingContent: View {
     /// The coach's card and, today, the two Load dials.
     @ViewBuilder private var coachAndLoad: some View {
         if shownDay != training.date {
-            CoachTextCard(screen: "training").padding(.top, 18)
+            // Another day: its rule-based line, never today's AI text (638: 30 Nov showed today's advice).
+            CoachTextCard(screen: "training", live: false).padding(.top, 18)
         } else {
             // The coach's conclusion over the load (src/load-advice.js, decision 6).
             if let advice = training.loadAdvice { LoadAdviceCard(advice: advice).padding(.top, 28) }
@@ -494,6 +495,8 @@ struct NextSession: View {
     /// A ride's, run's or swim's steps, for its parts (loaded for the card).
     @State private var blocks: [PlannedWorkout.Block]?
     @State private var fuel: PlannedWorkout.Fuel?
+    /// The planned steps on their way: their row keeps its place (638).
+    @State private var partsLoading = false
     /// The gym day, for its parts and their minutes.
     @State private var gymDay: GymDay?
     @State private var askLighter = false
@@ -581,7 +584,7 @@ struct NextSession: View {
                 }
             }
             WorkoutNumberRow(cells: numbers)
-            if !parts.isEmpty { WorkoutPartsRow(parts: parts) }
+            if !parts.isEmpty { WorkoutPartsRow(parts: parts) } else if partsLoading { WorkoutPartsRow(parts: []).hidden() }
             // Why this workout is the coach's card under it (D-TRENINK-3), not a paragraph here.
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -655,17 +658,22 @@ struct NextSession: View {
     /// The gym day or the planned steps, once; never in the sample day.
     private func loadParts() async {
         // Another workout in this place (the first one done): never its parts.
-        blocks = nil
-        fuel = nil
+        // The plan loaded before keeps its bar meanwhile (638: the bar came in late, the card grew).
+        let cached = session.eventId.flatMap { PlannedCache.byEvent[$0] }
+        blocks = isGym ? nil : cached?.workout.steps
+        fuel = isGym ? nil : cached?.fuel
         gymDay = nil
         guard let model, !model.demo else { return }
         if isGym {
             guard session.date >= today else { return }
             gymDay = try? await model.gymDay(date: session.date)
         } else if let id = session.eventId {
-            let planned = try? await model.api.plannedWorkout(eventId: id)
-            blocks = planned?.workout.steps
-            fuel = planned?.fuel
+            partsLoading = blocks == nil
+            defer { partsLoading = false }
+            guard let planned = try? await model.api.plannedWorkout(eventId: id) else { return }
+            PlannedCache.byEvent[id] = planned
+            blocks = planned.workout.steps
+            fuel = planned.fuel
         }
     }
 

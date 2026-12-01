@@ -55,13 +55,15 @@ struct TrainingCalendarCard: View {
         .task(id: week.first) { await model.loadCalendar(from: week.first ?? today, to: week.last ?? today) }
     }
 
-    private func pick(_ date: String) { selected = date }
+    // The header's month and the day below change with the strip, not a render later (638: "December" over November).
+    private func pick(_ date: String) { onPick(date); selected = date }
 
     /// The same weekday a week on or back, never past the strip's end.
     private func moveWeek(_ by: Int) {
         let next = ISODay.shift(day, 7 * by)
         guard next <= ISODay.shift(today, Self.daysAhead) || by < 0 else { return }
         direction = by
+        onPick(next)
         withMotion(.snappy(duration: 0.3)) { selected = next }
     }
 }

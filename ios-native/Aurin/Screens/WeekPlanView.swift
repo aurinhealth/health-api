@@ -692,7 +692,7 @@ struct WeekPlanView: View {
         let from = ISODay.shift(today, 1), to = ISODay.shift(nextMonday, 6)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                TwoLights(size: 18).accessibilityHidden(true)
+                TwoLights(size: 18, live: false).accessibilityHidden(true)
                 Text("Kouč").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
             }
             (Text(verbatim: WeekPlanText.affects(affects) + " ")
