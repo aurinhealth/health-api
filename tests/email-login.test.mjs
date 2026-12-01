@@ -129,11 +129,19 @@ test("five wrong tries use the code up", async () => {
   const { env, sent } = await setup();
   await start(env, "owner@example.com");
   const code = codeIn(sent[0]), wrong = code === "000000" ? "111111" : "000000";
-  for (let i = 0; i < 4; i++) assert.equal((await (await verify(env, "owner@example.com", wrong)).json()).message, "Kód nesedí. Zkontroluj ho, nebo si nech poslat nový.");
-  assert.equal((await (await verify(env, "owner@example.com", wrong)).json()).message, "Kód už neplatí. Nech si poslat nový.");
+  for (let i = 0; i < 5; i++) assert.equal((await (await verify(env, "owner@example.com", wrong)).json()).message, "Kód nesedí nebo už neplatí. Zkontroluj ho, nebo si nech poslat nový.");
   const late = await verify(env, "owner@example.com", code);
   assert.equal(late.status, 400, "the right code is refused after five wrong tries");
   assert.equal((await verify(env, "owner@example.com", "12345")).status, 400);
+});
+
+test("a wrong code gets the same answer whether or not a code was sent", async () => {
+  const { env, sent } = await setup();
+  await start(env, "owner@example.com");
+  const wrong = codeIn(sent[0]) === "000000" ? "111111" : "000000";
+  const issued = await verify(env, "owner@example.com", wrong), none = await verify(env, "nobody@example.com", wrong);
+  assert.equal(issued.status, none.status);
+  assert.equal((await issued.json()).message, (await none.json()).message);
 });
 
 test("codes expire after ten minutes", async () => {

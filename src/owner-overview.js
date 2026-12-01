@@ -160,6 +160,7 @@ export function ownerPageResponse() {
 // token for the owner's e-mail, so a stolen session alone reads nothing.
 // Unset (before Access is set up, and locally) the owner's session decides.
 const accessKeys = new Map();
+export function _resetAccessKeysForTest() { accessKeys.clear(); }
 const bytes = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4)), c => c.charCodeAt(0));
 export async function accessAllowed(request, env, fetchImpl = fetch) {
   if (!String(env.ACCESS_TEAM_DOMAIN || "").trim() && !String(env.ACCESS_AUD || "").trim()) return true;
@@ -179,8 +180,14 @@ export async function ownerAccess(request, env, fetchImpl = fetch) {
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     if (header.alg !== "RS256" || claims.iss !== "https://" + team || !audiences.includes(aud) || !(claims.exp > Date.now() / 1000)) return false;
     if (String(claims.email || "").toLowerCase() !== String(env.OWNER_EMAIL || "").trim().toLowerCase()) return false;
-    if (!accessKeys.has(team) || !accessKeys.get(team).some(k => k.kid === header.kid)) accessKeys.set(team, (await (await fetchImpl(`https://${team}/cdn-cgi/access/certs`)).json()).keys || []);
-    const jwk = accessKeys.get(team).find(k => k.kid === header.kid);
+    const known = accessKeys.get(team);
+    // An unknown key id refetches Access's keys at most once a minute, so forged tokens cannot make
+    // every request fetch; a failed fetch keeps the keys we had.
+    if (!known?.keys.some(k => k.kid === header.kid) && !(Date.now() - (known?.at || 0) < 60_000)) {
+      const keys = (await (await fetchImpl(`https://${team}/cdn-cgi/access/certs`)).json().catch(() => null))?.keys;
+      accessKeys.set(team, { keys: Array.isArray(keys) && keys.length ? keys : known?.keys || [], at: Date.now() });
+    }
+    const jwk = accessKeys.get(team)?.keys.find(k => k.kid === header.kid);
     if (!jwk) return false;
     const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
     return await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, bytes(signature), new TextEncoder().encode(head + "." + body));
