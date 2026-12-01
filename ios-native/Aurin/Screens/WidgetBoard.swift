@@ -17,6 +17,8 @@ struct WidgetBoard: View {
     var editTitle: String?
     /// Health draws its edit pill under the swiped day (it was cut in half inside it).
     var editButtonBelow = false
+    /// Draws the panel's own cards (Food: WidgetKind.foodPage) among the widgets.
+    var page: ((WidgetKind) -> AnyView)?
     @AppStorage private var stored: String
     @State private var dragging: WidgetKind?
     @State private var gallery = false
@@ -28,8 +30,10 @@ struct WidgetBoard: View {
     /// Set on a day drawn beside during a swipe (DayPager): it loads nothing.
     @Environment(\.dayPage) private var dayPage
 
-    init(panel: WidgetPanel, data: WidgetData, editing: Binding<Bool>, editTitle: String? = "Upravit widgety", editButtonBelow: Bool = false) {
+    init(panel: WidgetPanel, data: WidgetData, editing: Binding<Bool>, editTitle: String? = "Upravit widgety", editButtonBelow: Bool = false,
+         page: ((WidgetKind) -> AnyView)? = nil) {
         self.panel = panel
+        self.page = page
         self.editButtonBelow = editButtonBelow
         self.data = data
         self._editing = editing
@@ -157,7 +161,7 @@ struct WidgetBoard: View {
 
     @ViewBuilder private func cell(_ item: PlacedWidget) -> some View {
         if editing {
-            EditableWidget(item: item, data: data,
+            EditableWidget(item: item, data: data, page: item.kind.fixed ? page?(item.kind) : nil,
                            remove: { remove(item.kind) },
                            move: { offset in move(item.kind, by: offset) })
                 .onDrag {
@@ -165,6 +169,8 @@ struct WidgetBoard: View {
                     return NSItemProvider(object: item.kind.rawValue as NSString)
                 }
                 .onDrop(of: [UTType.text], delegate: WidgetDropDelegate(target: item.kind, items: itemsBinding, dragging: $dragging))
+        } else if item.kind.fixed, let page {
+            page(item.kind)
         } else {
             // Held like a home screen widget: its menu.
             PanelWidget(item: item, data: data)
@@ -197,6 +203,7 @@ struct WidgetBoard: View {
     }
 
     private func remove(_ kind: WidgetKind) {
+        guard !kind.fixed else { return }
         if kind == .journal { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.journalRemovedKey) }
         withMotion(.spring(response: 0.3, dampingFraction: 0.85)) {
             save(items.filter { $0.kind != kind })
@@ -290,28 +297,38 @@ struct WidgetPreview: View {
 struct EditableWidget: View {
     let item: PlacedWidget
     let data: WidgetData
+    /// A page's own card (Food): drawn by the page, with no minus.
+    var page: AnyView? = nil
     let remove: () -> Void
     let move: (Int) -> Void
 
     var body: some View {
-        WidgetPreview(item: item, data: data)
+        Group {
+            if let page {
+                page.allowsHitTesting(false)
+            } else {
+                WidgetPreview(item: item, data: data)
+            }
+        }
             // The minus sits on the card's top left corner, not over its title
             // (device test of build 602: "OOD", "AY", "CTIVITY"; 617 #22), 44 pt
             // to tap (617 #35).
             .padding(.top, 12)
             .overlay(alignment: .topLeading) {
-                Button(action: remove) {
-                    Image(systemName: "minus")
-                        .scaledFont(12, weight: .bold, cap: .denseCap)
-                        .foregroundStyle(Palette.onButton)
-                        .frame(width: 24, height: 24)
-                        .background(Palette.muted, in: Circle())
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                if page == nil {
+                    Button(action: remove) {
+                        Image(systemName: "minus")
+                            .scaledFont(12, weight: .bold, cap: .denseCap)
+                            .foregroundStyle(Palette.onButton)
+                            .frame(width: 24, height: 24)
+                            .background(Palette.muted, in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: -12, y: -10)
+                    .accessibilityLabel(L10n.f("Odebrat %@", L10n.tr(item.kind.title)))
                 }
-                .buttonStyle(.plain)
-                .offset(x: -12, y: -10)
-                .accessibilityLabel(L10n.f("Odebrat %@", L10n.tr(item.kind.title)))
             }
             .modifier(Wiggle(amplitude: item.size == .small ? 1.4 : 0.6, seed: item.kind.rawValue.count))
             .transition(.scale(scale: 0.85).combined(with: .opacity))
@@ -378,7 +395,7 @@ struct WidgetGallery: View {
     @State private var choosing: WidgetKind?
     @Environment(\.dismiss) private var dismiss
 
-    private var available: [WidgetKind] { WidgetKind.allCases.filter { !placed.contains($0) } }
+    private var available: [WidgetKind] { WidgetKind.allCases.filter { !placed.contains($0) && !$0.fixed } }
 
     private var recommended: [WidgetKind] {
         // Small dials two to a row: only widgets that come small, two rows at most.

@@ -64,7 +64,7 @@ enum WidgetPanel: String {
             // zones stay in the gallery to add back.
             return [.init(kind: .form, size: .small), .init(kind: .vo2max, size: .small), .init(kind: .musclesFigure, size: .medium)]
         case .food:
-            return [.init(kind: .drinks, size: .medium)]
+            return WidgetKind.foodPage.map { .init(kind: $0, size: .medium) } + [.init(kind: .drinks, size: .medium)]
         }
     }
 
@@ -138,6 +138,12 @@ enum WidgetKind: String, CaseIterable, Identifiable {
     case cycle
     /// Redesign H (HealthHome.swift): Health monitor, last night with tonight, weight with body fat and muscle.
     case healthMonitor, night, body
+    /// The Food page's own cards (concept 028, Edit overview): they move with
+    /// the widgets but are never removed or offered in the gallery.
+    case foodDay, foodMacros, foodCoach, foodMeals
+
+    static let foodPage: [WidgetKind] = [.foodDay, .foodMacros, .foodCoach, .foodMeals]
+    var fixed: Bool { Self.foodPage.contains(self) }
 
     var id: String { rawValue }
 
@@ -173,6 +179,10 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .healthMonitor: return "Health monitor"
         case .night: return "Spánek a dnešní noc"
         case .body: return "Tělo"
+        case .foodDay: return "Snězeno dnes"
+        case .foodMacros: return "Makroživiny"
+        case .foodCoach: return "Kouč"
+        case .foodMeals: return "Jídla"
         }
     }
 
@@ -180,7 +190,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .restingHR, .hrv, .vo2max, .respiration, .skinTemp, .oxygen, .journal, .cycle, .healthMonitor: return .health
         case .form, .thisWeek, .sessions, .plan, .zones, .musclesFigure, .musclesGlance: return .training
-        case .food, .drinks, .macros, .weekCalories: return .food
+        case .food, .drinks, .macros, .weekCalories, .foodDay, .foodMacros, .foodCoach, .foodMeals: return .food
         case .sleep, .sleepDebt, .bedtime, .night: return .sleep
         case .steps, .activeCalories: return .movement
         case .weight, .bodyFat, .muscle, .body: return .body
@@ -194,7 +204,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
             return [.small, .medium, .large]
         case .respiration, .skinTemp, .oxygen, .zones, .food, .drinks, .sleepDebt, .muscle, .musclesGlance, .cycle:
             return [.small, .medium]
-        case .sessions, .plan, .macros, .bedtime, .journal, .weekCalories, .healthMonitor, .night, .body:
+        case .sessions, .plan, .macros, .bedtime, .journal, .weekCalories, .healthMonitor, .night, .body, .foodDay, .foodMacros, .foodCoach, .foodMeals:
             return [.medium]
         }
     }
@@ -212,7 +222,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .restingHR, .hrv, .weight, .plan, .food, .steps, .cycle: return .today
         case .respiration, .skinTemp, .oxygen, .sleep, .sleepDebt, .bedtime, .bodyFat, .healthMonitor, .night, .body: return .health
         case .vo2max, .form, .thisWeek, .sessions, .zones, .activeCalories: return .training
-        case .drinks, .macros: return .food
+        case .drinks, .macros, .foodDay, .foodMacros, .foodCoach, .foodMeals: return .food
         case .muscle, .musclesFigure, .musclesGlance, .journal, .weekCalories: return nil
         }
     }
@@ -254,7 +264,7 @@ enum WidgetLayoutStore {
         var seen = Set<WidgetKind>()
         var out: [PlacedWidget] = []
         for item in stored {
-            guard let kind = WidgetKind(rawValue: item.kind), !seen.contains(kind) else { continue }
+            guard let kind = WidgetKind(rawValue: item.kind), !seen.contains(kind), !kind.fixed || panel == .food else { continue }
             var size = kind.defaultSize
             if let saved = WidgetSize(rawValue: item.size), kind.sizes.contains(saved) { size = saved }
             seen.insert(kind)
@@ -266,6 +276,8 @@ enum WidgetLayoutStore {
             out.append(PlacedWidget(kind: .journal, size: .medium))
         }
         if panel == .health, !UserDefaults.standard.bool(forKey: healthRedesignKey) { out = redesigned(out) }
+        // A Food layout from before the page's own cards moved: they come first, as before.
+        if panel == .food { out = WidgetKind.foodPage.filter { !seen.contains($0) }.map { PlacedWidget(kind: $0, size: .medium) } + out }
         return out
     }
 
@@ -438,7 +450,7 @@ struct WidgetData {
             return today != nil
         case .zones: return training?.zones != nil
         case .food: return today != nil
-        case .drinks, .macros: return food != nil
+        case .drinks, .macros, .foodDay, .foodMacros, .foodCoach, .foodMeals: return food != nil
         case .sleep, .bedtime: return health != nil
         case .sleepDebt: return health?.sleep.debt != nil
         case .steps: return today != nil
@@ -692,6 +704,9 @@ struct PanelWidget: View {
                     CycleWidget(cycle: cycle, date: t.date, past: t.steps.hour == nil, size: item.size).allowsHitTesting(linked)
                 }
             }
+        // Drawn by the Food page itself (WidgetBoard's page).
+        case .foodDay, .foodMacros, .foodCoach, .foodMeals:
+            EmptyView()
         }
     }
 
