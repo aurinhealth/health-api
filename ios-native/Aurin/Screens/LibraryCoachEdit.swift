@@ -71,7 +71,7 @@ struct LibraryCoachEdit: View {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
                     VStack(alignment: .leading, spacing: 2) {
                         StepBlockRow(block: block)
-                        ForEach(Self.was(block, workout.steps?.count == blocks.count ? workout.steps?[i] : nil), id: \.self) { line in
+                        ForEach(Array(Self.was(block, workout.steps?.count == blocks.count ? workout.steps?[i] : nil).enumerated()), id: \.offset) { _, line in
                             Text(L10n.f("bylo %@", line)).font(Typo.caption).foregroundStyle(Palette.muted).padding(.leading, 40)
                         }
                     }
@@ -143,7 +143,8 @@ struct LibraryCoachEdit: View {
         do {
             let out = try await model.api.editWorkout(id: proposal?.id ?? workout.id, request: words, sport: sport, indoor: indoor)
             answer = out.message
-            if let new = out.workout { proposal = new }
+            // A refused change leaves no version to take; a question keeps the last one.
+            if let new = out.workout { proposal = new } else if out.status == "error" { proposal = nil }
         } catch APIError.subscriptionRequired {
             asked = nil
             answer = nil
