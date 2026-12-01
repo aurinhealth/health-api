@@ -153,7 +153,8 @@ struct PaywallView: View {
     @State private var flight: CGRect?
     @State private var landed = false
     @State private var demoFrame: CGRect = .zero
-    @State private var listFrame: CGRect = .zero
+    /// The first four Pro rows' icons, where the screens land.
+    @State private var icons: [Int: CGPoint] = [:]
 
     init(close: @escaping () -> Void, frozenTime: Double? = nil, step: Int = 0, store: ProStore = .shared,
          allowAI: (() async throws -> Void)? = nil, source: CGRect? = nil, orb: CGRect? = nil) {
@@ -196,9 +197,8 @@ struct PaywallView: View {
                         .opacity(arrived ? 1 : 0)
                         .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.3).combined(with: .opacity)))
                 } else {
-                    ProFeatureList(frozen: frozenTime != nil)
+                    ProFeatureList(frozen: frozenTime != nil, icons: $icons)
                         .frame(minHeight: 120, maxHeight: .infinity)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("paywall")) } action: { listFrame = $0 }
                         .transition(.opacity.animation(.easeOut(duration: 0.4).delay(0.2)))
                     // The plans come in as the list settles.
                     offer.transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity).animation(.easeOut(duration: 0.45).delay(0.35)),
@@ -216,7 +216,7 @@ struct PaywallView: View {
                 }
             }
         }
-        .overlay { if let flight { flyingScreens(from: flight) } }
+        .overlay { if let flight, icons.count >= 4 { flyingScreens(from: flight) } }
         .coordinateSpace(.named("paywall"))
         .overlay { if source != nil && !arrivedSettled { travellingPill } }
         .task(id: "arrive") { await arrive() }
@@ -439,19 +439,24 @@ struct PaywallView: View {
     /// its row (Aurin Intelligence, plans, food, Aurin Age) and into its icon.
     private func flyingScreens(from phone: CGRect) -> some View {
         let screens: [ProScreen] = [.chat(2), .plan, .food, .age]
-        // A row is about 74 pt (12 + the 50 pt icon + 12), the list 12 pt from its top and 24 from its side.
-        let rowHeight: CGFloat = 74
+        // The phone inside the demo's frame: 18 pt above, 14 below, 24 less tall (demoPhone).
+        let screenHeight = max(200, phone.height - 32 - 24) - 14
+        let startScale = screenHeight / 844
+        let center = CGPoint(x: phone.midX, y: phone.minY + 18 + (phone.height - 32) / 2)
         return ZStack {
             ForEach(screens.indices, id: \.self) { i in
-                let start = CGPoint(x: phone.midX + CGFloat(i - 1) * 18 - 9, y: phone.midY)
-                let end = CGPoint(x: listFrame.minX + 24 + 25, y: listFrame.minY + 12 + rowHeight * CGFloat(i) + rowHeight / 2)
-                let startScale = phone.height / 844 * 0.55
+                let start = CGPoint(x: center.x + CGFloat(i - 1) * 18 - 9, y: center.y)
+                // The list keeps scrolling while they fly (22 pt a second): aim where the icon will be.
+                let icon = icons[i] ?? center
+                let end = CGPoint(x: icon.x, y: icon.y - 22 * (0.75 + Double(i) * 0.06))
                 ProScreenPage(screen: screens[i])
-                    .clipShape(RoundedRectangle(cornerRadius: 54, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 56, style: .continuous))
                     .scaleEffect(landed ? 50.0 / 844 : startScale)
                     .position(landed ? end : start)
-                    .opacity(landed ? 0 : 1)
                     .animation(.easeInOut(duration: 0.75).delay(Double(i) * 0.06), value: landed)
+                    // Melts into the icon as it lands.
+                    .opacity(landed ? 0 : 1)
+                    .animation(.easeIn(duration: 0.25).delay(0.5 + Double(i) * 0.06), value: landed)
             }
         }
         .allowsHitTesting(false)
@@ -633,10 +638,10 @@ struct ProCoachScript: View {
                         // the plan View then Started, the meal Log this meal then Added, Aurin age View.
                         if index == 1 {
                             card("flag.fill", DemoData.training.event?.name ?? L10n.tr("Půlmaraton"), L10n.tr("Plán upravený"),
-                                 action: shown > 3 ? L10n.tr("Spuštěno") : L10n.tr("Prohlédnout"), done: shown > 3)
+                                 action: shown > 2 ? L10n.tr("Spuštěno") : L10n.tr("Prohlédnout"), done: shown > 2)
                         }
                         if index == 3 {
-                            if shown > 5 {
+                            if shown > 4 {
                                 card("fork.knife", L10n.tr("Kuře s rýží"), L10n.tr("asi 640 kcal, ve tvém zápisu jídla"), action: L10n.tr("Přidáno"), done: true)
                             } else {
                                 card("camera.fill", L10n.tr("Zapsat toto jídlo"), L10n.tr("Vyfoť talíř"), action: L10n.tr("Fotka"), done: false)
@@ -726,6 +731,8 @@ struct ProPlanSample: View {
 struct ProFeatureList: View {
     /// The snapshot test: still, from the top.
     var frozen = false
+    /// The first four Pro rows' icon centres in the offer's space (the demo's screens land there).
+    var icons: Binding<[Int: CGPoint]>? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var manual = false
@@ -767,7 +774,7 @@ struct ProFeatureList: View {
         Group {
             if manual || reduceMotion || voiceOver || frozen {
                 ScrollViewReader { proxy in
-                    ScrollView { list.padding(.vertical, 12) }
+                    ScrollView { list(reports: true).padding(.vertical, 12) }
                         .scrollIndicators(.hidden)
                         // The hand starts where the loop was, not at the top.
                         .onAppear { if pausedAt > 0 { proxy.scrollTo(Self.rowAt(pausedAt), anchor: .top) } }
@@ -777,8 +784,8 @@ struct ProFeatureList: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                         let shift = height > 0 ? CGFloat(context.date.timeIntervalSince(started) * Self.speed).truncatingRemainder(dividingBy: height) : 0
                         VStack(spacing: 0) {
-                            list.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                            list.accessibilityHidden(true)
+                            list(reports: true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                            list(reports: false).accessibilityHidden(true)
                         }
                         .offset(y: 12 - shift)
                     }
@@ -810,22 +817,26 @@ struct ProFeatureList: View {
         return rows[min(rows.count - 1, max(0, Int(share * CGFloat(rows.count + 1))))].title
     }
 
-    private var list: some View {
+    private func list(reports: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Self.pro, id: \.self) { row($0) }
+            ForEach(Self.pro.indices, id: \.self) { i in row(Self.pro[i], report: reports && i < 4 ? i : nil) }
             Text("také v ceně").font(.subheadline).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity).padding(.vertical, 10)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(Self.free, id: \.self) { row($0) }
+            ForEach(Self.free, id: \.self) { row($0, report: nil) }
         }
         .padding(.horizontal, 24)
         // The loop's seam: room before the Pro rows come round again.
         .padding(.bottom, 40)
     }
 
-    private func row(_ row: Row) -> some View {
+    private func row(_ row: Row, report: Int?) -> some View {
         HStack(spacing: 20) {
             ProIcon(name: row.icon, size: 50)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("paywall")) } action: { frame in
+                    // Once, where it first stands: written every frame of the scroll it would redraw the offer.
+                    if let report, let icons, icons.wrappedValue[report] == nil { icons.wrappedValue[report] = CGPoint(x: frame.midX, y: frame.midY) }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: L10n.tr(row.title)).font(.headline).foregroundStyle(Palette.ink)
                 Text(verbatim: L10n.tr(row.line)).font(.subheadline).foregroundStyle(Palette.muted)
