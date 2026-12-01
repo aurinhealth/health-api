@@ -142,6 +142,9 @@ function plannedWorkout(row) {
     kcal: kj > 0 ? round(kj) : null,
     activityId: null,
     eventId: /^planned:/.test(String(row.external_id || "")) ? String(row.external_id) : null,
+    // Where a ride or a run is planned (concept Weather: "Outdoors" or "Indoors"
+    // in the week plan): the place picked, else the type or the name.
+    ...(sport === "ride" || sport === "run" ? { environment: (typeof p.indoor === "boolean" ? p.indoor : /virtual|treadmill|indoor|trainer/i.test((p.type || "") + " " + name)) ? "indoor" : "outdoor" } : {}),
     tss: num(p.icu_training_load ?? p.training_load),
     pair: { id: String(row.external_id), name, type: p.type || "", start, durationHours: hours > 0 && hours < 12 ? hours : null, tss: num(p.icu_training_load ?? p.training_load),
       // A joined pair, one right after the other (planned-links.js).
