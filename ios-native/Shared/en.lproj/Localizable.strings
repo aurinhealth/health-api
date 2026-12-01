@@ -5691,3 +5691,9 @@
 "Zaškrtni své vybavení" = "Tick your equipment";
 "U sebe doma" = "At home";
 "Přeskočit zbytek" = "Skip the rest";
+
+/* Finished gym workout: Heart rate and Muscles (concept 08, Summary) */
+"Maximum" = "Max";
+"Procvičené svaly" = "Muscles";
+"Série dnes" = "Sets today";
+"Série, které každý sval dnes dostal. Série se počítá celá hlavnímu svalu cviku a napůl svalům, které pomáhají." = "Sets each muscle got today. A set counts for the main muscle of the exercise and half for the muscles that help.";

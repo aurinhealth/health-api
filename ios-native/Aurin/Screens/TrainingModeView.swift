@@ -1820,6 +1820,13 @@ struct TrainingModeView: View {
                 .padding(.top, 10)
             // Each exercise against last time ("−5 kg", "+2.5 kg").
             changesCard(day)
+            // Heart rate and Muscles (concept 08, Summary): the curve with the time in zones, the sets per muscle.
+            if let start = day.startedAt, let end = day.finishedAt, live.trail.contains(where: { $0.date >= start && $0.date <= end }) {
+                WorkoutHeartCard(trail: live.trail, start: start, end: end, avg: totals?.avgHr, max: totals?.maxHr, zoneLows: zoneLows)
+                    .padding(.top, 10)
+            }
+            let worked = WorkoutMusclesCard.sets(day.exercises, muscles: muscles)
+            if !worked.isEmpty { WorkoutMusclesCard(sets: worked).padding(.top, 10) }
             // A swap made today (often on the watch): only today, or from now on.
             swapsCard
             // Only what failed to send: the rest is quiet (Close's line says it goes on).
