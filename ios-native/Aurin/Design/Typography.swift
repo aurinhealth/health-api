@@ -17,8 +17,9 @@ enum Typo {
 
     /// Instrument Serif keeps 0.31 em under the baseline for descenders that
     /// digits don't have: a big number would leave a gap before the line under
-    /// it (638: under 56 on Today and 0 in Food). Most of it goes.
-    static func numberTrim(_ size: CGFloat) -> CGFloat { -size * 0.22 }
+    /// it (638: under 56 on Today and 0 in Food). Half of it goes: also a
+    /// number shrunk to half its size (minimumScaleFactor 0.5) keeps its digits clear.
+    static func numberTrim(_ size: CGFloat) -> CGFloat { -size * 0.15 }
 
     /// The live workout's numbers read from afar (Petr 2026-11-23, an exception
     /// like the nutrients table): the set table and the rest countdown in SF Pro

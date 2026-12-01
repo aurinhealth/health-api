@@ -78,7 +78,7 @@ enum WatchWorkout {
                 }
                 if !openWater, let meters = s.meters, meters > 0, CustomWorkout.supportsGoal(.distance(meters, .meters), activity: .swimming, location: location) {
                     target.goal = .distance(meters, .meters)
-                } else if let seconds = s.durationSeconds, seconds >= 1 {
+                } else if let seconds = s.durationSeconds, seconds >= 1, CustomWorkout.supportsGoal(.time(seconds, .seconds), activity: .swimming, location: location) {
                     target.goal = .time(seconds, .seconds)
                 } else {
                     return nil
