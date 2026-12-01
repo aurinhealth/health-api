@@ -8,7 +8,7 @@ import { subscriptionStatus, assertAIAccess, plansUnlocked, assertPlanAccess, pa
 import { claimCoachMessage, claimFreeReply, recordCoachMessage, releaseCoachMessage } from './coach-allowance.js';
 import { DATA_INTENTS, dataAnswer, dataAnswerText, dataQuestion, dataRange } from './coach-data-answers.js';
 import { takeChipAnswer, giveChipBack, questionChips } from './coach-questions.js';
-import { buildNutrients, buildNutrientDetail, nutrientFavorites, saveNutrientFavorites, microTop, FREE_KEYS } from './micronutrients.js';
+import { buildNutrients, buildNutrientDetail, buildNutrientHistory, loadNutrientRows, nutrientFavorites, saveNutrientFavorites, microTop, FREE_KEYS } from './micronutrients.js';
 import { listRecipes, saveRecipe, deleteRecipe } from './personal-recipes.js';
 import {deletePersonalFood} from './personal-foods.js';
 import {retryWorkoutExports,syncLocalWorkout,completeLocalWorkout,storeLocalEvent,localWorkout,restoreLocalWorkout} from './local-workouts.js';
@@ -3602,6 +3602,15 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         return detail?Response.json({...detail,pro},{headers:{'Cache-Control':'no-store'}}):Response.json({message:'Unknown nutrient'},{status:404});
       }
       return Response.json({...buildNutrients({days,profile,kcalTarget,pro,language}),favorites},{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({message:error.message},{status:500})}
+  }
+  // One nutrient's History on its detail: 30 days to a year in one read of the food log.
+  if(url.pathname==='/app/api/food/nutrients/history'&&request.method==='GET'){
+    try{
+      const key=url.searchParams.get('key'),today=localToday(),days=HISTORY_DAYS.includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;
+      if(!FREE_KEYS.includes(key)&&!await isPro(env))return Response.json({message:L('Vitamíny a minerály jsou v Aurin Pro.', 'Vitamins and minerals are in Aurin Pro.')},{status:403});
+      const history=buildNutrientHistory({key,today,days,rows:await loadNutrientRows(env.DB,shiftDate(today,1-days),today)});
+      return history?Response.json(history,{headers:{'Cache-Control':'no-store'}}):Response.json({message:'Unknown nutrient'},{status:404});
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
   if(url.pathname==='/app/api/food/nutrients/favorites'&&request.method==='POST'){
