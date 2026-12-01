@@ -4396,7 +4396,8 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       const original=id?await getWorkout(env.DB,id).catch(()=>null):null;
       if(!original||!['ride','run'].includes(original.sport||'ride'))return Response.json({status:'error',message:L('Tenhle trénink kouč upravit neumí.', 'The coach can\'t change this workout.')},{status:400});
       const {date,coach,filters}=await libraryDay(url.searchParams);
-      const out=await editWorkout(env,{workout:{...original,sport:original.sport||'ride'},request:body.request,today:{score:coach.readiness?.score,zone:coach.readiness?.status}});
+      const out=await editWorkout(env,{workout:{...original,sport:original.sport||'ride'},request:body.request,today:{score:coach.readiness?.score,zone:coach.readiness?.status}}).catch(error=>{if(error?.status===402)return {refused:error};throw error;});
+      if(out?.refused)return Response.json({status:'subscription_required',message:out.refused.message},{status:402});
       if(!out)return Response.json({status:'error',message:L('Kouč teď trénink upravit nedokázal. Zkus to říct jinak.', 'The coach couldn\'t change the workout this time. Try saying it another way.')},{headers:{'Cache-Control':'no-store'}});
       if(!out.workout)return Response.json({status:'ok',message:out.message},{headers:{'Cache-Control':'no-store'}});
       const kind=out.workout.sport,environment=filters.environment==='outdoor'?'outdoor':'indoor',thresholds=await cached(env,ctx,'thresholds',()=>athleteThresholds(env)),w=renderForEnvironment(out.workout,environment,{poolLength:thresholds?.poolLength});

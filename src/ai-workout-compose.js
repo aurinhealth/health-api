@@ -237,7 +237,9 @@ export async function editWorkout(env, { workout, request, today = {}, ask = cal
     await env.DB.prepare("INSERT INTO ai_workouts (user_id,id,sport,name,structure_json,reason,request_key) VALUES (?,?,?,?,?,?,?)").bind(env.DB.userId, id, sport, out.template.name, JSON.stringify(out.structure), reason, "edit|" + workout.id).run();
     return { workout: aiWorkout({ id, sport, name: out.template.name, structure_json: JSON.stringify(out.structure), reason }), message: out.message };
   } catch (error) {
-    if (!error?.ai) console.error("Workout edit AI failed", error?.message || error);
+    // The AI allowance or Pro: the app shows why (the route's gate answers the same way).
+    if (error?.ai) throw error;
+    console.error("Workout edit AI failed", error?.message || error);
     return null;
   }
 }
