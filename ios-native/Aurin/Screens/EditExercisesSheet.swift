@@ -40,6 +40,7 @@ struct EditExercisesSheet: View {
     private func rows(_ indices: [Int]) -> [Row] { indices.map { Row(index: $0, id: day.exercises[$0].name) } }
 
     static func left(_ exercise: GymExercise) -> Bool { exercise.sets.contains { !$0.done } }
+    private func started(_ exercise: GymExercise) -> Bool { exercise.sets.contains { $0.done && !$0.warmup } }
 
     var body: some View {
         NavigationStack {
@@ -167,7 +168,18 @@ struct EditExercisesSheet: View {
             if exercise.name == currentName {
                 Text("Teď").font(.footnote.weight(.semibold)).foregroundStyle(Palette.amber)
             }
+            // Begun (concept 08): no minus, Skip the rest keeps the sets done and moves it to Done.
+            if picking == nil, started(exercise) {
+                Button { withMotion(.snappy) { day.removeExercise(at: i) } } label: {
+                    Text("Přeskočit zbytek").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .background(Palette.track, in: Capsule())
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+            }
         }
+        .deleteDisabled(started(exercise))
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .onTapGesture {
