@@ -232,7 +232,8 @@ export async function editWorkout(env, { workout, request, today = {}, ask = cal
     if (out.faults.length) out = await draft("\n" + secondTryNote({ faults: out.faults }));
     if (out.faults.length || !out.message) return null;
     if (!out.template) return { message: out.message };
-    const id = newId(), reason = out.message;
+    // The detail keeps the original's description; the message is the chat's answer.
+    const id = newId(), reason = String(workout.description || "").slice(0, 300);
     await ensureAiWorkouts(env.DB);
     await env.DB.prepare("INSERT INTO ai_workouts (user_id,id,sport,name,structure_json,reason,request_key) VALUES (?,?,?,?,?,?,?)").bind(env.DB.userId, id, sport, out.template.name, JSON.stringify(out.structure), reason, "edit|" + workout.id).run();
     return { workout: aiWorkout({ id, sport, name: out.template.name, structure_json: JSON.stringify(out.structure), reason }), message: out.message };
