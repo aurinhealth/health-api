@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dailyFromWeatherKit, detailFromWeatherKit as dailyDetail, outdoorWindow, hourlyFromWeatherKit, wmoCode, weatherKitWeek, weatherKitJwt, weatherKitConfigured } from '../src/weatherkit.js';
-import { pickHours, weekWeather, weatherReason } from '../src/adaptive-week.js';
+import { pickHours, weekWeather, weatherReason, environmentFor } from '../src/adaptive-week.js';
 import { withTimeZone } from '../src/user-time.js';
 
 const p8 = async () => {
@@ -59,7 +59,7 @@ test('the week asks Apple with the token and the user\'s zone', async () => {
   const fetchImpl = async (url, init) => { seen = { url: new URL(url), auth: init.headers.Authorization }; return Response.json({ forecastDaily: { days: [] } }); };
   await withTimeZone('Europe/Prague', () => weatherKitWeek(env, { latitude: 50.08, longitude: 14.42 }, '2026-10-26', fetchImpl));
   assert.equal(seen.url.pathname, '/api/v1/weather/en/50.08/14.42');
-  assert.equal(seen.url.searchParams.get('dataSets'), 'forecastDaily');
+  assert.equal(seen.url.searchParams.get('dataSets'), 'forecastDaily,forecastHourly');
   assert.equal(seen.url.searchParams.get('timezone'), 'Europe/Prague');
   assert.match(seen.auth, /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/);
 });
@@ -96,11 +96,25 @@ test('the detail: now, the hours from now and seven days with their hours', () =
 }));
 
 test('the reason names what decided the day', () => {
-  assert.match(weatherReason('2026-10-28', 'ride', { max: 6, wind: 10, rain: 0, rainProb: 10, code: 3 }), /Nejvýš 6°, venku je zima/);
+  assert.match(weatherReason('2026-10-28', 'ride', { max: 6, wind: 10, rain: 0, rainProb: 10, code: 3 }), /Nejvýš 6°, pod tvým minimem 8°/);
   assert.match(weatherReason('2026-10-28', 'run', { max: 12, wind: 60, rain: 0, rainProb: 10, code: 3 }), /Vítr až 60 km\/h/);
   assert.match(weatherReason('2026-10-28', 'run', { max: 12, wind: 10, rain: 4.5, rainProb: 90, code: 61 }), /Naprší 4,5 mm/);
   assert.match(weatherReason('2026-10-28', 'run', { max: 12, wind: 10, rain: 0.5, rainProb: 40, code: 61 }), /Nejvýš 12°, déšť na 40 %/);
   assert.match(weatherReason('2026-10-28', 'run', { max: 20, wind: 10, rain: 0, rainProb: 20, code: 99 }), /bouřky/);
+  assert.match(weatherReason('2026-10-28', 'run', { max: 12, wind: 10, rain: 2, rainProb: 80, code: 61 }), /Déšť na 80 %, nad tvým limitem 70 %/);
+});
+
+test('a dry window keeps a rainy day outdoors (item 14)', () => {
+  const day = { max: 12, wind: 10, rain: 6, rainProb: 80, code: 61, outdoors: { ride: { start: 13, end: 16 }, run: null } };
+  assert.equal(environmentFor('2026-10-28', 'ride', day).environment, 'outdoor');
+  assert.match(weatherReason('2026-10-28', 'ride', day), /Aspoň 2 suché hodiny za světla, nejvýš 12°/);
+  assert.equal(environmentFor('2026-10-28', 'run', day).environment, 'indoor');
+  assert.match(weatherReason('2026-10-28', 'run', day), /Naprší 6 mm/);
+  // No window and nothing over a limit: the reason says why.
+  assert.match(weatherReason('2026-10-28', 'run', { ...day, rain: 1, rainProb: 40 }), /Za světla nejsou 2 suché hodiny/);
+  // Without the hours (Open-Meteo, a day past the hourly forecast) the daily rule stays.
+  assert.equal(environmentFor('2026-10-28', 'ride', { max: 12, wind: 10, rain: 6, rainProb: 80, code: 61 }).environment, 'indoor');
+  assert.equal(environmentFor('2026-10-28', 'ride', { max: 12, wind: 10, rain: 0, rainProb: 10, code: 3 }).environment, 'outdoor');
 });
 
 // Hours of 2026-11-20 in Prague (UTC+1) with their rain, for the time outdoors.

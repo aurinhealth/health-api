@@ -42,11 +42,11 @@ test("the threshold pace limits", () => {
 
 test("the weather reasons of the week plan", () => {
   const cold = { max: 5, wind: 10, rain: 0, rainProb: 10, code: 3 };
-  assert.match(withLang("en", () => weatherReason("2026-10-28", "ride", cold)), /^High of 5°, too cold outside\.$/);
-  assert.match(imperial(() => weatherReason("2026-10-28", "ride", cold)), /^High of 41°F, too cold outside\.$/);
-  assert.match(imperial(() => weatherReason("2026-10-28", "run", { max: 12, wind: 60, rain: 0, rainProb: 10, code: 3 })), /^Wind up to 37 mph\.$/);
-  assert.match(imperial(() => weatherReason("2026-10-28", "run", { max: 12, wind: 10, rain: 4, rainProb: 10, code: 3 })), /^0\.16 in of rain\.$/);
-  assert.match(withLang("cs", () => weatherReason("2026-10-28", "run", { max: 12, wind: 10, rain: 4.5, rainProb: 10, code: 3 })), /^Naprší 4,5 mm\.$/);
+  assert.match(withLang("en", () => weatherReason("2026-10-28", "ride", cold)), /^High of 5°, below your 8° minimum\.$/);
+  assert.match(imperial(() => weatherReason("2026-10-28", "ride", cold)), /^High of 41°F, below your 46°F minimum\.$/);
+  assert.match(imperial(() => weatherReason("2026-10-28", "run", { max: 12, wind: 60, rain: 0, rainProb: 10, code: 3 })), /^Wind up to 37 mph, above your 31 mph limit\.$/);
+  assert.match(imperial(() => weatherReason("2026-10-28", "run", { max: 12, wind: 10, rain: 4, rainProb: 10, code: 3 })), /^0\.16 in of rain, above your 0\.12 in limit\.$/);
+  assert.match(withLang("cs", () => weatherReason("2026-10-28", "run", { max: 12, wind: 10, rain: 4.5, rainProb: 10, code: 3 })), /^Naprší 4,5 mm, nad tvým limitem 3 mm\.$/);
 });
 
 test("distance milestones are round numbers in miles for an imperial user", () => {
