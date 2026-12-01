@@ -12,6 +12,7 @@ final class SwapSheetTests: XCTestCase {
         XCTAssertEqual(ExerciseCatalog.shownName("Cable Bar Face Pull"), "Cable bar face pull")
         XCTAssertEqual(ExerciseCatalog.shownName("Single-Arm Cable Fly"), "Single-arm cable fly")
         XCTAssertEqual(ExerciseCatalog.shownName("Machine Cable V Bar Push Downs"), "Machine cable V bar push downs")
+        XCTAssertEqual(ExerciseCatalog.shownName("Single-Leg Press"), "Single-leg press")
     }
 
     func testSentenceNamesStayAsTheyAre() {
@@ -30,6 +31,8 @@ final class SwapSheetTests: XCTestCase {
     func testShortLineFallsBackToTheStation() {
         XCTAssertEqual(AlternativesSheet.shortLine(alt("Cable curl", muscle: "Biceps", note: "Biceps; kg = cable stack weight")), "Multi-station cables")
         XCTAssertEqual(AlternativesSheet.shortLine(alt("Pec deck", muscle: "Chest", note: "", station: nil)), "Chest")
+        // A station named as the exercise: the muscle, not the name twice (638).
+        XCTAssertEqual(AlternativesSheet.shortLine(alt("Pivot leg press", muscle: "Quads", note: "Main exercise; kg = total machine load", station: "Pivot leg press")), "Quads")
     }
 
     /// The same lines wherever the sheet opens: sets left once one is done, else the planned sets.

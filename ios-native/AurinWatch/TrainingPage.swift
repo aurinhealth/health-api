@@ -774,7 +774,8 @@ enum WorkoutOpener {
                 current.append(IntervalStep(kind, goal: .distance(meters, .meters)))
             } else {
                 var interval = IntervalStep(kind, goal: .time(max(step.seconds, 5), .seconds))
-                if sport != "swim" { interval.step.alert = alert(step) }
+                // Only a target the watch supports here: WorkoutKit stops the app otherwise (638).
+                if sport != "swim", let target = alert(step), CustomWorkout.supportsAlert(target, activity: activity, location: location) { interval.step.alert = target }
                 current.append(interval)
             }
         }

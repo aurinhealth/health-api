@@ -1480,7 +1480,9 @@ struct AlternativesSheet: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         if let line = Self.shortLine(alt) {
-                            Text(verbatim: line).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1)
+                            // Two lines: "Squat holding a dumbbell at your chest" whole (638).
+                            Text(verbatim: line).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 4)
@@ -1509,7 +1511,9 @@ struct AlternativesSheet: View {
         if !text.isEmpty, text.lowercased() != alt.muscle?.lowercased() { return Fmt.capitalized(text) }
         let station = (alt.station ?? "").replacingOccurrences(of: #"\s*\(\d+×\)"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
-        return station.isEmpty ? alt.muscle?.nilIfBlank : station
+        // A station named as the exercise ("Pivot leg press") says nothing new: the muscle instead (638).
+        let same = station.caseInsensitiveCompare(alt.name) == .orderedSame || station.caseInsensitiveCompare(ExerciseCatalog.shownName(alt.name)) == .orderedSame
+        return station.isEmpty || same ? alt.muscle?.nilIfBlank : station
     }
 }
 
