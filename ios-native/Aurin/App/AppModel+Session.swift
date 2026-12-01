@@ -310,7 +310,7 @@ extension AppModel {
     /// signs in again mid-workout.
     private func forgetGymDay() {
         GymKeptProposal.clear()
-        for key in ["gym.swaps", GymDayParts.storageKey, StretchingCard.doneKey, GymCardioLog.storageKey] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["gym.swaps", GymDayParts.storageKey, StretchingCard.doneKey, GymCardioLog.storageKey, GeoPlace.recentKey] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     private func clearLocal(expired: Bool) {
