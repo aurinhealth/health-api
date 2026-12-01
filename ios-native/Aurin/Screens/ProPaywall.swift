@@ -148,6 +148,12 @@ struct PaywallView: View {
     @State private var arrived = true
     @State private var continueFrame: CGRect = .zero
     @State private var phoneFrame: CGRect = .zero
+    /// The end of the demo (Pro concept): the phone where Continue was tapped,
+    /// and its four screens flying each onto its Pro row.
+    @State private var flight: CGRect?
+    @State private var landed = false
+    @State private var demoFrame: CGRect = .zero
+    @State private var listFrame: CGRect = .zero
 
     init(close: @escaping () -> Void, frozenTime: Double? = nil, step: Int = 0, store: ProStore = .shared,
          allowAI: (() async throws -> Void)? = nil, source: CGRect? = nil, orb: CGRect? = nil) {
@@ -185,12 +191,14 @@ struct PaywallView: View {
                     // The end of the demo: the phone gets smaller and goes (Pro concept).
                     demoPhone
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if source != nil, !arrivedSettled { phoneFrame = $0 } }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("paywall")) } action: { demoFrame = $0 }
                         .scaleEffect(arrived ? 1 : 0.35, anchor: phoneAnchor)
                         .opacity(arrived ? 1 : 0)
                         .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.3).combined(with: .opacity)))
                 } else {
                     ProFeatureList(frozen: frozenTime != nil)
                         .frame(minHeight: 120, maxHeight: .infinity)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("paywall")) } action: { listFrame = $0 }
                         .transition(.opacity.animation(.easeOut(duration: 0.4).delay(0.2)))
                     // The plans come in as the list settles.
                     offer.transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity).animation(.easeOut(duration: 0.45).delay(0.35)),
@@ -208,6 +216,8 @@ struct PaywallView: View {
                 }
             }
         }
+        .overlay { if let flight { flyingScreens(from: flight) } }
+        .coordinateSpace(.named("paywall"))
         .overlay { if source != nil && !arrivedSettled { travellingPill } }
         .task(id: "arrive") { await arrive() }
         .environment(demo)
@@ -411,8 +421,41 @@ struct PaywallView: View {
     }
 
     private func go(_ next: Int) {
+        if step == 0, next == 1, !reduceMotion, frozenTime == nil, demoFrame.width > 0 {
+            flight = demoFrame
+            landed = false
+            Task {
+                try? await Task.sleep(for: .milliseconds(60))
+                withAnimation(.easeInOut(duration: 0.75)) { landed = true }
+                try? await Task.sleep(for: .milliseconds(850))
+                flight = nil
+            }
+        }
         if reduceMotion { step = next } else { withMotion(.easeInOut(duration: 0.45)) { step = next } }
         started = Date()
+    }
+
+    /// The chat, the plan, the meal and Aurin age leave the phone, each onto
+    /// its row (Aurin Intelligence, plans, food, Aurin Age) and into its icon.
+    private func flyingScreens(from phone: CGRect) -> some View {
+        let screens: [ProScreen] = [.chat(2), .plan, .food, .age]
+        // A row is about 74 pt (12 + the 50 pt icon + 12), the list 12 pt from its top and 24 from its side.
+        let rowHeight: CGFloat = 74
+        return ZStack {
+            ForEach(screens.indices, id: \.self) { i in
+                let start = CGPoint(x: phone.midX + CGFloat(i - 1) * 18 - 9, y: phone.midY)
+                let end = CGPoint(x: listFrame.minX + 24 + 25, y: listFrame.minY + 12 + rowHeight * CGFloat(i) + rowHeight / 2)
+                let startScale = phone.height / 844 * 0.55
+                ProScreenPage(screen: screens[i])
+                    .clipShape(RoundedRectangle(cornerRadius: 54, style: .continuous))
+                    .scaleEffect(landed ? 50.0 / 844 : startScale)
+                    .position(landed ? end : start)
+                    .opacity(landed ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.75).delay(Double(i) * 0.06), value: landed)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func buy() {
