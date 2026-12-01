@@ -979,6 +979,7 @@ struct ReadinessHero: View {
                         .font(Typo.number(120)).lineLimit(1).minimumScaleFactor(0.5)
                         .foregroundStyle(ReadinessText.verdictWord(readiness.zone, key: readiness.numbersLine)?.1 ?? Palette.ink)
                 }
+                .padding(.bottom, Typo.numberTrim(120))
                 // One line instead of the pill and the sentence: the zone's word,
                 // then what the numbers say (D-DNES-2, only for today); what to
                 // do is the coach card's alone.
