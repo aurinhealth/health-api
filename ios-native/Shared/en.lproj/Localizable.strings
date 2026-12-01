@@ -5674,3 +5674,19 @@
 "Poslední místa" = "Recent places";
 "Žádný snímač tepu" = "No heart rate sensor";
 "Připojit snímač" = "Connect a sensor";
+
+/* Where do you lift? (onboarding concept step 9, Petr 1 Dec) */
+"Vyber jedno nebo obojí. Aurin staví tréninky jen z toho, co tam opravdu je. Změníš to kdykoli později." = "Pick one or both. Aurin builds gym workouts only from what is really there. You can change this later.";
+"V posilovně" = "In a gym";
+"Stroje, stojany a volné váhy" = "Machines, racks and free weights";
+"Jen to, co máš" = "Only what you own";
+"Tvoje posilovna" = "Your gym";
+"Najdi svou posilovnu" = "Find your gym";
+"Podle názvu nebo webu" = "By name or website";
+"Změnit posilovnu" = "Change gym";
+"Raději vyfoť" = "Take photos instead";
+"Aurin vypíše, co uvidí" = "Aurin lists what it sees";
+"Tak či tak seznam před uložením potvrdíš." = "Either way, you confirm the list before it is saved.";
+"Co máš" = "What you have";
+"Zaškrtni své vybavení" = "Tick your equipment";
+"U sebe doma" = "At home";
