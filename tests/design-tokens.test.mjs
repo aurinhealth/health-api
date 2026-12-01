@@ -58,7 +58,7 @@ test('theme layers take small font sizes from the type scale',()=>{
 test('the site keeps to its type scale, corners and two shadows (DESIGN.md)',async()=>{
   const html=await overviewPage().text();
   assert.match(html,/--fs-12:12px;--fs-14:14px;--fs-17:17px;--fs-20:20px;--fs-28:28px;--fs-44:44px;--fs-64:64px;--fs-88:88px;/);
-  // The site's own styles (not the app's screens rebuilt in site-demos.js) take sizes, corners and shadows from tokens.
+  // The site's styles take sizes, corners and shadows from tokens.
   const src=readFileSync(new URL('../src/site-pages.js',import.meta.url),'utf8');
   const css=src.slice(src.indexOf('const siteCss = `'),src.indexOf('`;',src.indexOf('const siteCss = `')));
   assert.deepEqual([...css.matchAll(/font(?:-size)?:[^;}]*?\d+(?:\.\d+)?px/g)].map(m=>m[0]),[],'use var(--fs-…)');

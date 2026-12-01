@@ -8,30 +8,19 @@ flags app pull requests that leave the overview untouched.
 
 ## Overview sections and phones
 
-- Each section of the overview matches a part of the app. Its phones show the app's own screens: the
-  English, light-mode screenshots of the sample day that CI takes (`ios-native.yml`: `screens/site/` and
-  the smoke test's `smoke/4-…` walk through the app, in the Aurin-screens artifact), saved as
-  `public/site/app/*.webp`. `scripts/site-screens.mjs` turns the unzipped artifact into them; the same
-  shots in dark mode become `*-dark.webp` for the site's dark look (`DARK_SITE`).
-- The same screens make the overview as images for Reddit or the App Store (`scripts/render-overview.mjs`).
+- Each chapter of the overview matches a tab of the app (Today, the coach, Training, the muscles, Food, Health).
+  Its screen is the app's own: the English screenshot of the sample day that CI takes (`ios-native.yml`:
+  `screens/site/`, the smoke test's `smoke/4-…` walk and the coach's chat thread, in the Aurin-screens
+  artifact), saved as `public/site/app/*.webp` without the status bar. `scripts/site-screens.mjs` turns the
+  unzipped artifact into them; the same shots in dark mode become `*-dark.webp` for the site's dark look
+  (`DARK_SITE`).
 - The App Store screenshots (6.3" 1206×2622, 6.9" 1320×2868; the app is iPhone only) use the same English
   shots, plus the smoke test's `dnes-*` (Today down to the day's timeline), `trenink-*` (Training down to the
   coach's card) and `kouc-odpoved` (the coach answering).
-- Beside each phone stands a live demo (`src/site-demos.js`): a piece of the app rebuilt in HTML that
-  moves (the dial turns, the rest timer counts down, the coach answers), following the app's own view and
-  the sample day. Where a screenshot can't show a step, the phone's screen is built there too (strain, the
-  planned ride, run, swim and brick, the finished workout, the coach). When a view a demo copies changes in the app, change the demo in the same
-  pull request.
-- The Apple Watch section (`WATCH` in `src/site-demos.js`) rebuilds the watch app's screens in HTML;
-  change it with the watch views. CI also shoots the watch app on the sample day (`watch/` in English,
-  `watch-cs/` in Czech in the Aurin-screens artifact: the morning, training, food, the gym and its rest,
-  the watch face with Aurin's complications, sleep and strain), to check the HTML against and for the
-  App Store. While the watch app takes a break in the testers' build, `WATCH_ON_SITE` in `src/site-pages.js`
-  is false: the page has no watch part and no menu link to it. Set it back to true when the watch app returns.
-- The hero shows Today; below it one chapter per app area, whose steps take turns on the phone.
+- The Apple Watch app is not on the site while it is not in the App Store.
 - The muscles show the app's 3D figure, rendered ahead by `scripts/render-muscles-site.mjs` (the licensed
   model never goes on the website). When a screen they show changes, take them again.
-- The numbers around the hero phone follow the sample day (`DemoData.swift`, `tests/site-pages.test.mjs`).
+- The coach's card beside the hero phone follows the sample day (`HERO_COACH`, `DemoEnglish.swift`, `tests/site-pages.test.mjs`).
 - After changing the hero, render the share image `public/site/og-en.jpg` (1200×630) again.
 - Colours come from the light palette in `ios-native/Shared/Palette.swift`.
 - The site shows only the sample day, never anyone's real data (the "From a real day" cards were dropped
