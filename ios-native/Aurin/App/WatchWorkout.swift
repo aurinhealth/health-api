@@ -121,11 +121,16 @@ enum WatchWorkout {
     private static func alert(_ s: PlannedWorkout.Step, activity: HKWorkoutActivityType, location: HKWorkoutSessionLocationType) -> (any WorkoutAlert)? {
         var options: [any WorkoutAlert] = []
         if let low = s.wattsLow, let high = s.wattsHigh ?? s.wattsLow, low > 0 {
-            options.append(PowerRangeAlert(target: Measurement(value: low, unit: UnitPower.watts)...Measurement(value: max(low, high), unit: UnitPower.watts)))
+            // Indoors the plan gives one number (179 W): as a range of a point the
+            // watch showed no target (639), so ±3 %, at least 3 W.
+            let pad = high > low ? 0 : max(3, (low * 0.03).rounded())
+            options.append(PowerRangeAlert(target: Measurement(value: low - pad, unit: UnitPower.watts)...Measurement(value: max(low, high) + pad, unit: UnitPower.watts)))
         }
         if let slow = s.paceSlow ?? s.paceFast, let fast = s.paceFast ?? s.paceSlow, slow > 0, fast > 0 {
             // Pace (s/km) as speed: the slower pace is the lower speed.
-            let lowSpeed = 1000 / max(slow, fast), highSpeed = 1000 / min(slow, fast)
+            // One pace: ±2 % around it, as the watts.
+            let pad = slow == fast ? 0.02 : 0
+            let lowSpeed = 1000 / max(slow, fast) * (1 - pad), highSpeed = 1000 / min(slow, fast) * (1 + pad)
             options.append(SpeedRangeAlert(target: Measurement(value: lowSpeed, unit: UnitSpeed.metersPerSecond)...Measurement(value: highSpeed, unit: UnitSpeed.metersPerSecond), metric: .current))
         }
         if let low = s.hrLow, let high = s.hrHigh, low > 0, high > low {

@@ -169,7 +169,7 @@ struct CoachThingsCard: View {
         let title = count > 1 ? L10n.tr("Kouč") + ", " + L10n.plural("%lld věcí dnes", count) : L10n.tr("Kouč")
         // As the main Coach card's header (CoachTextCard): Two lights, sentence case, ink.
         return HStack(spacing: 8) {
-            TwoLights(size: 18).accessibilityHidden(true)
+            TwoLights(size: 18, live: false).accessibilityHidden(true)
             Text(verbatim: title).font(Typo.bodyStrong)
         }
         .foregroundStyle(Palette.ink)
