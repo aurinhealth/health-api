@@ -291,6 +291,12 @@ extension APIClient {
         try await send("/app/api/journal/entry", method: "POST", body: body)
     }
 
+    /// "Same answers as yesterday": the day before's own ✓ and ✕ onto the day's open rows.
+    func copyJournalYesterday(date: String) async throws -> JournalDay {
+        let body: JSONObject = ["date": .string(date)]
+        return try await send("/app/api/journal/copy", method: "POST", body: body)
+    }
+
     func journalCatalog() async throws -> JournalCatalog {
         let catalog: JournalCatalog = try await get("/app/api/journal/catalog")
         JournalSwitch.remember(appleSex: catalog.appleSex ?? false)

@@ -3491,7 +3491,9 @@
 "Běh venku" = "Run outdoors";
 "tento týden %@ z %@" = "this week %@ of %@";
 "data z %@ %@" = "data from %@ %@";
-"Málo dní: %@" = "Too few days: %@";
+"Návyk porovnám, až má 5 dní s ano a 5 s ne." = "A habit is compared once it has 5 yes days and 5 no days.";
+"Stejné odpovědi jako včera" = "Same answers as yesterday";
+"Vyplněno z dat" = "Filled from your data";
 "Dnes %@ ms" = "Today %@ ms";
 "Dnes %@ bpm" = "Today %@ bpm";
 "prům. %@ %@" = "avg %@ %@";
