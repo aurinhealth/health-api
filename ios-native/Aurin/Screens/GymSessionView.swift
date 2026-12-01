@@ -296,18 +296,14 @@ struct GymSessionView: View {
                     .accessibilityHint(L10n.tr("Proč tenhle trénink"))
                     .padding(.top, 14)
                 }
-                GymPartsCard(day: day, date: date, total: planEntry.minutes) { withMotion(.snappy) { proxy.scrollTo(Self.exercisesID, anchor: .top) } }
+                GymPartsCard(day: day, date: date, total: planEntry.minutes,
+                             onExercises: { withMotion(.snappy) { proxy.scrollTo(Self.exercisesID, anchor: .top) } },
+                             onEditExercises: !model.demo || previewing ? { Task { await loadCatalog(); reordering = true } } : nil)
                     .padding(.top, 22)
-                HStack(alignment: .firstTextBaseline) {
-                    SectionLabel(text: "Cviky")
-                    Spacer()
-                    if !model.demo || previewing {
-                        Button(LocalizedStringKey("Upravit pořadí")) { Task { await loadCatalog(); reordering = true } }
-                            .font(.footnote.weight(.medium)).foregroundStyle(Palette.muted)
-                            .buttonStyle(.plain)
-                    }
-                }
-                .padding(.top, 26)
+                // One Edit for the workout (D-TRENINK-12): the exercises' order is in its Edit.
+                SectionLabel(text: "Cviky")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 26)
                 .id(Self.exercisesID)
                 GymExerciseCards(day: day) { card(day, $0, started: started) }
                     .padding(.top, 8)
