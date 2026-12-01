@@ -591,7 +591,7 @@ struct NutrientHistorySection: View {
     @State private var loaded: [Int: NutrientHistory] = [:]
     @State private var failed = false
 
-    private var shown: NutrientHistory? { loaded[FoodHistory.days(for: period)] ?? loaded[30] }
+    private var shown: NutrientHistory? { loaded[FoodHistory.days(for: period)] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -622,6 +622,7 @@ struct NutrientHistorySection: View {
     private func load() async {
         let days = FoodHistory.days(for: period)
         guard loaded[days] == nil else { return }
+        failed = false
         if model.demo {
             let today = AppModel.localDate(Date()), base = detail.target ?? detail.eaten ?? 10
             let pattern: [Double] = [0.82, 1.05, 0.71, 0.96, 0.88, 1.12, 0.64, 0.93, 1.01, 0.77]
@@ -632,9 +633,8 @@ struct NutrientHistorySection: View {
         }
         do {
             loaded[days] = try await model.api.nutrientHistory(key: detail.key, days: days)
-            failed = false
         } catch {
-            failed = loaded.isEmpty
+            failed = true
         }
     }
 }

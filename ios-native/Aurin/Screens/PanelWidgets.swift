@@ -450,7 +450,10 @@ struct WidgetData {
             return today != nil
         case .zones: return training?.zones != nil
         case .food: return today != nil
-        case .drinks, .macros, .foodDay, .foodMacros, .foodCoach, .foodMeals: return food != nil
+        case .drinks, .macros, .foodDay, .foodMeals: return food != nil
+        // Without a target or food the macros card has nothing to show; a day gone by has no coach.
+        case .foodMacros: return food.map { $0.target != nil || ($0.kcal ?? 0) > 0 } ?? false
+        case .foodCoach: return food.map { $0.date >= AppModel.localDate(Date()) } ?? false
         case .sleep, .bedtime: return health != nil
         case .sleepDebt: return health?.sleep.debt != nil
         case .steps: return today != nil
