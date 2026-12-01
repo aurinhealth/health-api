@@ -661,7 +661,8 @@ enum ExerciseName {
     /// pull". Names already written so, letters (EZ, DB, V) and digits stay.
     static func shown(_ name: String) -> String {
         let words = name.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        let titled = words.dropFirst().filter { $0.first?.isLetter == true }
+        // The parts after the first, "Leg" of "Single-Leg Press" too (638 swap list).
+        let titled = name.split(whereSeparator: { $0 == " " || $0 == "-" }).dropFirst().filter { $0.first?.isLetter == true }
         guard titled.count >= 2, titled.allSatisfy({ $0.first?.isUppercase == true }) else { return name }
         // "Single-Arm" as a part of a word too: "Single-arm cable fly".
         let lower: (String) -> String = { part in

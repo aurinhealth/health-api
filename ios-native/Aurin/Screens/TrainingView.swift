@@ -292,6 +292,7 @@ struct StrainHero: View {
                         Pill(text: note, foreground: Palette.amber, background: Palette.amberSoft)
                     }
                 }
+                .padding(.bottom, Typo.numberTrim(116))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
