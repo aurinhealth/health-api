@@ -165,6 +165,13 @@ extension APIClient {
                        method: "POST", body: JSONObject(), timeout: 90)
     }
 
+    /// The coach changes a library ride or run in the athlete's own words
+    /// (Knihovna → About this workout); the new version is a workout of its own.
+    func editWorkout(id: String, request: String, sport: String, indoor: Bool) async throws -> EditedWorkout {
+        try await send("/app/api/workouts/edit?sport=" + sport + "&environment=" + (indoor ? "indoor" : "outdoor"),
+                       method: "POST", body: ["workoutId": id, "request": request], timeout: 90)
+    }
+
     private func libraryQuery(sport: String, minutes: Int?, tolerance: Int?, system: String?, indoor: Bool,
                               difficulty: ClosedRange<Double>?) -> String {
         var query = "sport=" + sport + "&environment=" + (indoor ? "indoor" : "outdoor")
