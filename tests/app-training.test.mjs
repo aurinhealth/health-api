@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gymPlanMinutes, gymPlanSummary } from "../src/plan-context.js";
+import { gymDoneMinutes, gymPlanMinutes, gymPlanSummary } from "../src/plan-context.js";
 import { adherenceOf, buildTraining, daySessions, eventPlan, formZone, isoWeek, plannedStrain, weekStart } from "../src/app-training.js";
 
 const DATE = "2026-10-08"; // Thursday, week 41
@@ -120,6 +120,18 @@ test("A gym plan alone has its length and a strain estimate (606: the card had n
   const head = [[], [], [], [], ["Časový limit (min)", 60, "Odhad (min)", 55], ["Rozcvička a protažení", JSON.stringify({ warmup: { minutes: 6, items: ["a"] }, stretching: { minutes: 5, items: ["b"] }, off: ["stretching"] })]];
   assert.equal(gymPlanMinutes(head), 66);
   assert.equal(gymPlanMinutes([[], [], [], [], []]), null);
+});
+
+test("A gym workout finished in the app shows its own length, not the plan's (636)", () => {
+  const parts = JSON.stringify({ warmup: { minutes: 6 } });
+  const row = (...t) => [[], [], [], [], ["Časový limit (min)", 75], ["Rozcvička a protažení", parts, "Odcvičeno", ...t]];
+  // Without its pauses when Dokončit saved them, else from the start to the end.
+  assert.equal(gymDoneMinutes(row("2026-11-30T21:24:00Z", "2026-11-30T21:26:10Z", "2")), 2);
+  assert.equal(gymDoneMinutes(row("2026-11-30T21:24:00Z", "2026-11-30T21:26:10Z")), 2);
+  // Not finished yet: the plan's length stays (gymPlanMinutes).
+  assert.equal(gymDoneMinutes(row("2026-11-30T21:24:00Z")), null);
+  assert.equal(gymDoneMinutes([[], [], [], [], [], ["Odcvičeno", "2026-11-30T20:00:00Z", "2026-11-30T20:45:00Z"]]), 45);
+  assert.equal(gymDoneMinutes(row()), null);
 });
 
 test("Every workout left today is listed: the gym plan and a ride, each with its own coach", () => {
