@@ -76,6 +76,8 @@ struct PlannedSendSheet: View {
     @State private var multisportShowing = false
     @State private var legs: String?
     @State private var twoWorkouts = false
+    /// The watch preview was opened and closed.
+    @State private var watchOpened = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -105,8 +107,10 @@ struct PlannedSendSheet: View {
                 } else if let watchPlan {
                     row(icon: AnyView(symbol("applewatch")), name: "Apple Watch",
                         status: twoWorkouts ? L10n.tr("S intervaly: dva tréninky hned po sobě") : L10n.tr("Aplikace Cvičení"), statusColor: Palette.muted,
-                        action: "Přidat", primary: false, busy: false) { watchShowing = true }
+                        action: watchOpened ? "Přidat znovu" : "Přidat", primary: false, busy: false) { watchShowing = true }
                         .workoutPreview(watchPlan, isPresented: $watchShowing)
+                        // The system sheet doesn't say if it was added: after it, Again, never a Sent we can't know (639).
+                        .onChange(of: watchShowing) { _, showing in if !showing { watchOpened = true } }
                 }
                 if let id = session.eventId, ["ride", "run", "swim"].contains(session.sport) {
                     exportRow(id)
