@@ -323,7 +323,8 @@ struct TrainingModeView: View {
         let first: String? = part.map { parts.routine($0, day: day)?.items.first?.name } ?? current(day)?.name
         return StartCountdown(title: title, first: first, live: live,
                               onStart: { guard countingDown else { return }; countingDown = false; beginFromCountdown(day) },
-                              onCancel: { guard countingDown else { return }; countingDown = false; dismiss() })
+                              onCancel: { guard countingDown else { return }; countingDown = false; dismiss() },
+                              onConnect: { sensors = true }, paused: sensors)
     }
 
     /// The countdown ran out or was tapped: as Začít trénink.
