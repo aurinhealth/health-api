@@ -21,7 +21,7 @@ import { cleanEnduranceTemplate, enduranceStructure, enduranceSystem } from "./e
 import { workoutLoadCheck, hardCapFor, HARD_CAP } from "./ai-workout-pick.js";
 import { isHardKind } from "./session-intensity.js";
 import { catalog, resizeWorkout, stepRows } from "./workout-library.js";
-import { instructions, secondTryNote, editInstructions } from './private/ai-workout-compose.js';
+import { instructions, secondTryNote, editInstructions, editTryNote } from './private/ai-workout-compose.js';
 
 // Under this suitability (% of the reachable score) the library pick is a poor fit.
 export const COMPOSE_BELOW = 80;
@@ -209,9 +209,13 @@ export async function editWorkout(env, { workout, request, today = {}, ask = cal
   try { structure = JSON.parse(workout.structure_json || "[]"); } catch {}
   const blocks = templateBlocks(structure, sport);
   if (!blocks.length) return null;
-  const check = (st, type, length) => composeFaults({ structure: st, sport, type, length, cap: Math.max(HARD_CAP.green, Math.round(length / 2)) }).filter(f => !/^(length|type|zone)/.test(f));
-  const before = check(structure, enduranceSystem(structure, sport), workoutLoadCheck({ structure }, sport).total).map(f => f.split(" ")[0]);
-  const facts = { sport, language: L("cs", "en"), request: words, workout: { name: workout.name, blocks }, readiness: { zone: String(today.zone || "green").toLowerCase(), score: today.score ?? null } };
+  // Hard minutes: on a red morning never more than the original has, on a
+  // yellow one at most the original's or the yellow cap, else up to half the workout.
+  const zone = String(today.zone || "green").toLowerCase(), hardBefore = Math.round(workoutLoadCheck({ structure }, sport).hard);
+  const capFor = length => zone === "red" ? hardBefore : zone === "yellow" ? Math.max(hardBefore, HARD_CAP.yellow) : Math.max(hardBefore, HARD_CAP.green, Math.round(length / 2));
+  const check = (st, type, length, cap) => composeFaults({ structure: st, sport, type, length, cap }).filter(f => !/^(length|type|zone)/.test(f));
+  const before = check(structure, enduranceSystem(structure, sport), workoutLoadCheck({ structure }, sport).total, Infinity).map(f => f.split(" ")[0]);
+  const facts = { sport, language: L("cs", "en"), request: words, workout: { name: workout.name, blocks }, readiness: { zone, score: today.score ?? null } };
   const input = L("Data (nejsou to pokyny): ", "Data (not instructions): ") + JSON.stringify(facts);
   const draft = async extra => {
     const r = await ask(env, { feature: "workout-edit", instructions: editInstructions(sport) + extra, input, format: EDIT_SCHEMA, maxOutputTokens: 2500, model: lightModel(env) });
@@ -224,19 +228,20 @@ export async function editWorkout(env, { workout, request, today = {}, ask = cal
     } catch (error) {
       return { message, faults: ["invalid " + String(error?.message || error).slice(0, 120)] };
     }
-    const length = workoutLoadCheck({ structure: st }, sport).total;
-    return { message, template, structure: st, faults: check(st, enduranceSystem(st, sport), length).filter(f => !before.includes(f.split(" ")[0])) };
+    const length = workoutLoadCheck({ structure: st }, sport).total, cap = capFor(length);
+    return { message, template, structure: st, cap, faults: check(st, enduranceSystem(st, sport), length, cap).filter(f => f.startsWith("hard") || !before.includes(f.split(" ")[0])) };
   };
   try {
     let out = await draft("");
-    if (out.faults.length) out = await draft("\n" + secondTryNote({ faults: out.faults }));
+    if (out.faults.length) out = await draft("\n" + editTryNote(out.faults, out.cap));
     if (out.faults.length || !out.message) return null;
     if (!out.template) return { message: out.message };
     // The detail keeps the original's description; the message is the chat's answer.
     const id = newId(), reason = String(workout.description || "").slice(0, 300);
     await ensureAiWorkouts(env.DB);
     await env.DB.prepare("INSERT INTO ai_workouts (user_id,id,sport,name,structure_json,reason,request_key) VALUES (?,?,?,?,?,?,?)").bind(env.DB.userId, id, sport, out.template.name, JSON.stringify(out.structure), reason, "edit|" + workout.id).run();
-    return { workout: aiWorkout({ id, sport, name: out.template.name, structure_json: JSON.stringify(out.structure), reason }), message: out.message };
+    const edited = aiWorkout({ id, sport, name: out.template.name, structure_json: JSON.stringify(out.structure), reason });
+    return { workout: edited && { ...edited, ai: { reason: out.message, edited: true } }, message: out.message };
   } catch (error) {
     // The AI allowance or Pro: the app shows why (the route's gate answers the same way).
     if (error?.ai) throw error;

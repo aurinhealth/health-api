@@ -335,3 +335,11 @@ test("an edit that adds back-to-back efforts is refused after a second try", asy
   assert.equal(await editWorkout(owner(), { workout: endurance60, request: "Make it 45 min harder", ask: bad }), null);
   assert.equal(calls, 2);
 });
+
+test("on a red morning the coach's version gets no more hard minutes than the original", async () => {
+  let calls = 0;
+  const harder = async (env, args) => { calls++; return edited([block(900, 50, 55), { repeats: 3, steps: [{ label: "tempo", seconds: 600, low: 100, high: 105 }, { label: "lehce", seconds: 300, low: 50, high: 55 }] }, block(600, 50, 55)])(env, args); };
+  assert.equal(await editWorkout(owner(), { workout: endurance60, request: "Make it 45 min harder", today: { zone: "red" }, ask: harder }), null);
+  assert.equal(calls, 2);
+  assert.ok(await editWorkout(owner(), { workout: endurance60, request: "Make it 45 min harder", today: { zone: "green" }, ask: harder }), "a green morning allows it");
+});

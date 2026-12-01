@@ -4395,7 +4395,8 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       const body=await request.json().catch(()=>({})),id=String(body.workoutId||'').slice(0,120);
       const original=id?await getWorkout(env.DB,id).catch(()=>null):null;
       if(!original||!['ride','run'].includes(original.sport||'ride'))return Response.json({status:'error',message:L('Tenhle trénink kouč upravit neumí.', 'The coach can\'t change this workout.')},{status:400});
-      const {date,coach,filters}=await libraryDay(url.searchParams);
+      // The day's readiness for the edit; without it (Intervals down…) the edit still runs as on a green day.
+      const {date,coach,filters}=await libraryDay(url.searchParams).catch(()=>({date:localToday(),coach:{},filters:{environment:url.searchParams.get('environment')}}));
       const out=await editWorkout(env,{workout:{...original,sport:original.sport||'ride'},request:body.request,today:{score:coach.readiness?.score,zone:coach.readiness?.status}}).catch(error=>{if(error?.status===402)return {refused:error};throw error;});
       if(out?.refused)return Response.json({status:'subscription_required',message:out.refused.message},{status:402});
       if(!out)return Response.json({status:'error',message:L('Kouč teď trénink upravit nedokázal. Zkus to říct jinak.', 'The coach couldn\'t change the workout this time. Try saying it another way.')},{headers:{'Cache-Control':'no-store'}});
@@ -4404,7 +4405,7 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       let structure=[];try{structure=JSON.parse(w.structure_json||'[]')}catch{}
       w.steps=athleteSteps(structure,kind,w.environment,thresholds);w.duration_minutes=athleteMinutes(w,structure,kind,thresholds);
       try{const e=explainWorkout(w,{environment:w.environment,thresholds,sport:kind,experience:coach?.experience??null});w.guide={title:e.title,how:e.how||[],fueling:e.fueling||[],environment:e.environment||[],...(e.fuel?{fuel:e.fuel}:{})};}catch{w.guide=null;}
-      return Response.json({status:'ok',date,message:out.message,workout:w},{headers:{'Cache-Control':'no-store'}});
+      return Response.json({status:'ok',date,message:out.message,workout:{...w,ai:out.workout.ai}},{headers:{'Cache-Control':'no-store'}});
     }
     if(url.pathname==='/app/api/workouts/generate'&&request.method==='POST'){
       const body=await request.json().catch(()=>({}));
