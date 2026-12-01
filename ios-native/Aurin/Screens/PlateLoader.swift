@@ -157,11 +157,8 @@ struct PlateLoaderSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var bar: PlateBar
     @State private var plates: [Double] = []
-    @State private var typing = false
-    @State private var typed = ""
     @State private var askingBar = false
     @State private var barTyped = ""
-    @FocusState private var focused: Bool
 
     init(title: String, exercise: String, startKg: Double?, usual: PlateBar, done: @escaping (Double) -> Void) {
         self.title = title
@@ -178,14 +175,8 @@ struct PlateLoaderSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Klávesnice") {
-                    typed = PlateLoad.text(total)
-                    typing = true
-                }
-                .font(.subheadline).foregroundStyle(Palette.muted)
-                .opacity(typing ? 0 : 1)
-                .disabled(typing)
-                .accessibilityHidden(typing)
+                // No Keypad (Petr, concept 08): the plates make the weight. Hidden Done keeps the title centred.
+                Text("Hotovo").font(.subheadline.weight(.semibold)).hidden().accessibilityHidden(true)
                 Spacer()
                 Text(title).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1)
                 Spacer()
@@ -214,9 +205,6 @@ struct PlateLoaderSheet: View {
         .onAppear {
             plates = PlateLoad.plates(for: startKg.map(LiftWeight.shownValue) ?? bar.weight, bar: bar.weight, sizes: sizes)
         }
-        .onChange(of: typed) { _, value in
-            if typing, let shown = LiftWeight.number(value) { plates = PlateLoad.plates(for: shown, bar: bar.weight, sizes: sizes) }
-        }
         .onChange(of: bar) { old, new in
             // A lighter or heavier bar keeps the weight where the plates can.
             plates = PlateLoad.plates(for: PlateLoad.total(plates, bar: old.weight), bar: new.weight, sizes: sizes)
@@ -233,19 +221,8 @@ struct PlateLoaderSheet: View {
 
     @ViewBuilder private var weight: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if typing {
-                TextField("–", text: $typed)
-                    .keyboardType(.decimalPad)
-                    .focused($focused)
-                    // The keyboard once the field is there; set with `typing` it isn't yet.
-                    .onAppear { focused = true }
-                    .multilineTextAlignment(.center)
-                    .font(Typo.number(64)).foregroundStyle(Palette.ink)
-                    .fixedSize()
-            } else {
-                Text(PlateLoad.text(total)).font(Typo.number(64)).foregroundStyle(Palette.ink)
-                    .contentTransition(.numericText())
-            }
+            Text(PlateLoad.text(total)).font(Typo.number(64)).foregroundStyle(Palette.ink)
+                .contentTransition(.numericText())
             Text(verbatim: Units.weightUnit).font(.title3.weight(.medium)).foregroundStyle(Palette.muted)
         }
         .animation(.snappy, value: total)
@@ -386,7 +363,7 @@ struct PlateLoaderSheet: View {
     }
 
     private func finish() {
-        let shown = typing ? typed : PlateLoad.text(total)
+        let shown = PlateLoad.text(total)
         // Back in kg: 225 lb is 102.06 kg, shown again as 225 lb.
         if let kg = LiftWeight.number(LiftWeight.kgText(shown.replacingOccurrences(of: ",", with: "."))) { done(kg) }
         dismiss()
