@@ -18,6 +18,8 @@ struct CoachView: View {
     var openChat: Int? = nil
     /// Told the conversation's id once the server has one, so the caller can open it again.
     var keepChat: (Int) -> Void = { _ in }
+    /// A question sent as soon as the chat opens ("Make it lighter" on the workout card).
+    var ask: String? = nil
     @State private var messages: [Bubble] = []
     @State private var chatId: Int?
     /// Dočasný chat (Petr 2026-11-07): the coach reads what he knows but keeps
@@ -83,12 +85,13 @@ struct CoachView: View {
     @AppStorage("coach.aiNoteSeen") private var aiNoteSeen = false
 
     init(view: String = "today", date: String? = nil, subject: CoachSubject? = nil, openChat: Int? = nil,
-         keepChat: @escaping (Int) -> Void = { _ in }, preview: [Bubble] = []) {
+         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, preview: [Bubble] = []) {
         self.view = view
         self.date = date
         self.subject = subject
         self.openChat = openChat
         self.keepChat = keepChat
+        self.ask = ask
         // Snapshot tests draw a chat without asking the server.
         _messages = State(initialValue: preview)
     }
@@ -304,6 +307,7 @@ struct CoachView: View {
         .task {
             guard !model.demo, home == nil else { return }
             if let openChat, chatId == nil { await open(openChat) }
+            if let ask, messages.isEmpty || messages.allSatisfy({ !$0.mine }) { input = ask; await send() }
             home = try? await model.api.coaches(date: AppModel.localDate(Date()))
             let status = try? await model.api.subscription()
             if let status { hasPro = status.hasAI || status.mode == "pilot" }
