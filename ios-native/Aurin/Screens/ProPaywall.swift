@@ -586,8 +586,22 @@ struct ProCoachScript: View {
                 ForEach(Array(Self.messages.prefix(shown).enumerated()).suffix(3), id: \.offset) { index, message in
                     VStack(spacing: 8) {
                         BubbleView(bubble: CoachView.Bubble(mine: message.mine, text: L10n.tr(message.text)), decide: { _, _ in })
-                        if index == 1 { card("flag.fill", DemoData.training.event?.name ?? L10n.tr("Půlmaraton"), L10n.tr("Plán upravený")) }
-                        if index == 3 { card("camera.fill", L10n.tr("Kuře s rýží"), L10n.tr("asi 640 kcal, přidáno k obědu")) }
+                        // What the answer offers, then what it did once its page was shown (Pro concept):
+                        // the plan View then Started, the meal Log this meal then Added, Aurin age View.
+                        if index == 1 {
+                            card("flag.fill", DemoData.training.event?.name ?? L10n.tr("Půlmaraton"), L10n.tr("Plán upravený"),
+                                 action: shown > 3 ? L10n.tr("Spuštěno") : L10n.tr("Prohlédnout"), done: shown > 3)
+                        }
+                        if index == 3 {
+                            if shown > 5 {
+                                card("fork.knife", L10n.tr("Kuře s rýží"), L10n.tr("asi 640 kcal, ve tvém zápisu jídla"), action: L10n.tr("Přidáno"), done: true)
+                            } else {
+                                card("camera.fill", L10n.tr("Zapsat toto jídlo"), L10n.tr("Vyfoť talíř"), action: L10n.tr("Fotka"), done: false)
+                            }
+                        }
+                        if index == 5, let age = DemoData.health.aurinAge {
+                            card("figure.run", "Aurin Age", L10n.f("%@, odhad", Fmt.decimal(age.value, digits: 1)), action: L10n.tr("Prohlédnout"), done: false)
+                        }
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -602,7 +616,7 @@ struct ProCoachScript: View {
     }
 
     /// What the answer did: the plan, the meal.
-    private func card(_ symbol: String, _ title: String, _ detail: String) -> some View {
+    private func card(_ symbol: String, _ title: String, _ detail: String, action: String, done: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
                 .frame(width: 36, height: 36).background(Palette.track, in: Circle())
@@ -611,6 +625,15 @@ struct ProCoachScript: View {
                 Text(verbatim: detail).font(Typo.caption).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                if done { Image(systemName: "checkmark").scaledFont(11, weight: .bold) }
+                Text(verbatim: action)
+            }
+            .font(Typo.small.weight(.semibold))
+            .foregroundStyle(done ? Palette.ink : Palette.onButton)
+            .padding(.horizontal, 12).frame(height: 30)
+            .background(done ? Palette.track : Palette.button, in: Capsule())
+            .animation(.snappy, value: done)
         }
         .padding(12)
         .cardSurface(cornerRadius: 18)
