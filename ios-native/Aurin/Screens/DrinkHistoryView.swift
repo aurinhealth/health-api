@@ -15,6 +15,11 @@ struct DrinkHistoryView: View {
     @State private var selected: Set<Int> = []
     @State private var moving: String?
     @State private var confirmDelete = false
+    /// Nastavení at the bottom (concept: Figure, Daily target, Quick drinks).
+    @State private var store: SettingsStore?
+    @State private var goalSheet = false
+    @AppStorage(DrinkFigureKind.storageKey) private var figureRaw = DrinkFigureKind.fallback.rawValue
+    @AppStorage(DrinkPrefs.favoritesKey) private var favorites = DrinkPrefs.defaultFavorites
 
     private var water: FoodSnapshot.Water? { model.food?.water }
     private var drinks: [FoodSnapshot.Drink] { water?.drinks ?? [] }
@@ -45,6 +50,7 @@ struct DrinkHistoryView: View {
                     } else {
                         kindList.padding(.top, 14)
                     }
+                    if !selecting { settings.padding(.top, 32) }
                 }
                 .padding(24)
                 .padding(.bottom, selecting ? 190 : 100)
@@ -67,9 +73,49 @@ struct DrinkHistoryView: View {
             Button("Smazat", role: .destructive) { Task { _ = await run("delete") } }
         }
         .navBarVisibility(.hidden)
+        .sheet(isPresented: $goalSheet) {
+            if let store {
+                WaterGoalSheet(store: store, water: model.settingsToday?.nutrition.water, goalMl: model.todayGoals?.waterMl, today: AppModel.localDate(Date()))
+            }
+        }
+        .onChange(of: goalSheet) { _, open in if !open { Task { await model.refreshFood() } } }
+        .task {
+            guard store == nil else { return }
+            let s = SettingsStore(api: model.api, demo: model.demo)
+            await s.load()
+            store = s
+        }
         .sheet(item: $editing) { d in
             DrinkSheet(kind: d.kind, ml: Int(d.ml ?? 250), editing: true) { ml, kind in _ = await model.updateDrink(id: d.id, ml: ml, kind: kind) }
         }
+    }
+
+    // MARK: - Settings
+
+    private var settings: some View {
+        SettingsGroup(title: "Nastavení") {
+            NavigationLink { DrinkFigureSettingsView() } label: {
+                SettingsRow(title: "Postavička", value: DrinkFigureKind.from(figureRaw).label)
+            }
+            .buttonStyle(.plain)
+            SettingsDivider()
+            Button { goalSheet = true } label: { SettingsRow(title: "Denní cíl pití", value: goalValue) }
+                .buttonStyle(.plain)
+                .disabled(store == nil)
+            SettingsDivider()
+            NavigationLink { DrinkSettingsView() } label: {
+                SettingsRow(title: "Rychlé nápoje", value: String(DrinkPrefs.list(favorites).count))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// "Auto, 2,6 l", as on Settings → Goals.
+    private var goalValue: String {
+        let mode = store?.profile["waterMode"]?.string ?? ""
+        let word = mode == "custom" ? "Vlastní" : mode == "build" ? "Postupně" : "Auto"
+        let ml = store.flatMap { SettingsGoalsCard.waterGoal($0, model.todayGoals?.waterMl) } ?? water?.target
+        return L10n.tr(word) + (ml.map { ", " + waterText($0) } ?? "")
     }
 
     // MARK: - Summary
