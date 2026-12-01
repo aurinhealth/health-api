@@ -127,7 +127,7 @@ struct GymSessionView: View {
         .onAppear {
             guard leftForWorkout else { return }
             leftForWorkout = false
-            Task { await load() }
+            Task { await load(quiet: true) }
         }
         .sheet(isPresented: $whyOpen) { GymWhySheet(reasons: GymWhy.reasons(day?.note)) }
         .sheet(isPresented: $reordering) {
@@ -606,9 +606,10 @@ struct GymSessionView: View {
                             onRemoveSet: remove)
     }
 
-    private func load() async {
+    /// quiet: read again behind what shows, no spinner (back from the workout).
+    private func load(quiet: Bool = false) async {
         if model.demo { day = DemoData.gym; history = DemoGymHistory.history; loading = false; return }
-        loading = true
+        if !quiet { loading = true }
         defer { loading = false }
         do {
             day = try await model.gymDay(date: date)

@@ -126,7 +126,7 @@ struct WorkoutMusclesCard: View {
             }
             for (id, part) in groups where part > 0 { out[id, default: 0] += done * part }
         }
-        return out.map { ($0.key, $0.value) }.sorted { $0.sets == $1.sets ? $0.muscle < $1.muscle : $0.sets > $1.sets }
+        return out.map { (muscle: $0.key, sets: $0.value) }.sorted { $0.sets == $1.sets ? $0.muscle < $1.muscle : $0.sets > $1.sets }
     }
 
     var body: some View {

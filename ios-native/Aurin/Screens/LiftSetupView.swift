@@ -71,8 +71,12 @@ struct LiftSetupView: View {
         .task { await load() }
         .sheet(isPresented: $finding) {
             AddGymSheet(catalog: data?.stations ?? []) { name, stations, url in
-                gym = GymPlace(id: gym?.id ?? "", kind: "gym", name: name?.nilIfBlank ?? L10n.tr("Posilovna"),
-                               stations: EquipmentView.withPlates(stations), url: url, dumbbellWeights: gym?.dumbbellWeights ?? [])
+                // The saved gym keeps its own settings (favourite, cable); only what was found changes.
+                var place = gym ?? GymPlace(id: "", kind: "gym", name: "", stations: [], url: "", dumbbellWeights: [])
+                place.name = name?.nilIfBlank ?? L10n.tr("Posilovna")
+                place.stations = EquipmentView.withPlates(stations)
+                place.url = url
+                gym = place
             }
         }
         .navigationDestination(isPresented: $editingHome) {
