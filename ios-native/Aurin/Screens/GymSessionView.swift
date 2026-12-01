@@ -14,6 +14,8 @@ struct GymSessionView: View {
     var session: WeekSession? = nil
     @State private var day: GymDay?
     @State private var loading = true
+    /// Gone into the live workout: back here, the day is read again (638: Close showed the plan from before, 0/2 sets).
+    @State private var leftForWorkout = false
     @State private var saving = false
     @State private var error: String?
     @State private var technique: String?
@@ -122,6 +124,11 @@ struct GymSessionView: View {
             if planned, let day, !model.demo || previewing { startPill(day) }
         }
         .task { if !previewing { await load() } }
+        .onAppear {
+            guard leftForWorkout else { return }
+            leftForWorkout = false
+            Task { await load() }
+        }
         .sheet(isPresented: $whyOpen) { GymWhySheet(reasons: GymWhy.reasons(day?.note)) }
         .sheet(isPresented: $reordering) {
             if let day {
@@ -200,6 +207,7 @@ struct GymSessionView: View {
                 if !model.demo, date == AppModel.localDate(Date()), LiveWorkout.shared.running, LiveWorkout.shared.pausedAt != nil {
                     Button {
                         TrainingModeView.resumeOnOpen = date
+                        leftForWorkout = true
                         model.push(.trainingMode(date))
                     } label: {
                         Label("Pokračovat v tréninku", systemImage: "play.fill")
@@ -553,6 +561,7 @@ struct GymSessionView: View {
             // Start workout opens with 3, 2, 1 and starts (concept 08); a started one goes on.
             .simultaneousGesture(TapGesture().onEnded {
                 if resume { TrainingModeView.resumeOnOpen = date } else { TrainingModeView.startOnOpen = date }
+                leftForWorkout = true
             })
             .padding(.horizontal, 16)
             .padding(.top, 28)

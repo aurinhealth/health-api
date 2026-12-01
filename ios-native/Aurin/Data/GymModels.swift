@@ -140,7 +140,9 @@ struct GymProposal: Codable, Equatable {
         var out: [(name: String, sets: Int, reps: String, kg: String)] = []
         for row in rows {
             guard row.count > 4, let name = row[1].string else { continue }
-            let work = (row[0].string ?? "WORK").uppercased() != "WARMUP"
+            // A work set once: not a warm-up or drop, by sides its L and P rows as one (638: 4 rows, header 10).
+            let type = (row[0].string ?? "WORK").uppercased()
+            let work = type != "WARMUP" && type != "DROP" && (row.count <= 13 || row[13].string != "P")
             if let i = out.firstIndex(where: { $0.name == name }) {
                 if work { out[i].sets += 1 }
             } else {

@@ -274,6 +274,8 @@ struct GymBuilderView: View {
     @State private var askPlace = false
     /// The length was picked on the proposal, so the server no longer chooses it.
     @State private var lengthPicked = false
+    /// The length recommended before a pick: a pick never changes it (638: 45 min made it 1 h 15 min).
+    @State private var recommendedLength: Int?
     /// The own gym lengths of the length control ("+ Save").
     @AppStorage("libraryPresetsGym") private var gymPresets = "30,45,60,90"
     /// "Změnit zadání" on the quick path: the full form from then on.
@@ -432,7 +434,10 @@ struct GymBuilderView: View {
     private var pickedLength: Binding<Int?> {
         Binding(get: { lengthPicked ? minutes : nil },
                 set: { value in
-                    if let value { minutes = value; lengthPicked = true } else { minutes = GymLength.usual ?? 60; lengthPicked = false }
+                    if let value {
+                        if !lengthPicked { recommendedLength = minutes }
+                        minutes = value; lengthPicked = true
+                    } else { minutes = recommendedLength ?? GymLength.usual ?? 60; lengthPicked = false }
                 })
     }
 
@@ -471,7 +476,7 @@ struct GymBuilderView: View {
                     .environment(\.locale, Fmt.locale)
                 // The one length control of every sport, without the tolerance (Petr decision 6).
                 // Until a length is picked, "Recommended" shows the length the form sends.
-                LengthControl(minutes: pickedLength, recommended: lengthPicked ? (GymLength.usual ?? 60) : minutes, range: 20...120, step: 5,
+                LengthControl(minutes: pickedLength, recommended: lengthPicked ? (recommendedLength ?? GymLength.usual ?? 60) : minutes, range: 20...120, step: 5,
                               presets: $gymPresets, fallback: 60)
             }
             .padding(.top, 10)
