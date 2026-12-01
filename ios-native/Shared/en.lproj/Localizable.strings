@@ -1015,11 +1015,6 @@
 "jízda" = "ride";
 "katalog" = "catalog";
 "z tabulky složení potravin" = "from a food composition table";
-"kolem 10:00" = "around 10 AM";
-"kolem 12:00" = "around noon";
-"kolem 16:00" = "around 4 PM";
-"kolem 19:00" = "around 7 PM";
-"kolem 7:00" = "around 7 AM";
 "kolo" = "ride";
 "kroků z %@" = "steps of %@";
 "ks" = "pc";
@@ -1063,7 +1058,6 @@
 "porcí" = "servings";
 "posilovna" = "gym";
 "postel %@" = "bed %@";
-"pozdě večer, kolem 21:00" = "late evening, around 9 PM";
 "průměr %@" = "average %@";
 "párování aktivit" = "activity matching";
 "přibude led, brčko a citron" = "gets ice, a straw and a lemon";
@@ -3491,7 +3485,9 @@
 "Běh venku" = "Run outdoors";
 "tento týden %@ z %@" = "this week %@ of %@";
 "data z %@ %@" = "data from %@ %@";
-"Málo dní: %@" = "Too few days: %@";
+"Návyk porovnám, až má 5 dní s ano a 5 s ne." = "A habit is compared once it has 5 yes days and 5 no days.";
+"Stejné odpovědi jako včera" = "Same answers as yesterday";
+"Vyplněno z dat" = "Filled from your data";
 "Dnes %@ ms" = "Today %@ ms";
 "Dnes %@ bpm" = "Today %@ bpm";
 "prům. %@ %@" = "avg %@ %@";
@@ -5667,6 +5663,10 @@
 "Zbylé série budou %@." = "Your remaining sets become %@.";
 "Tady zatím nic není" = "Nothing here yet";
 "Vyber jinou partii nebo cvik vyhledej." = "Pick another muscle or search for the exercise.";
+"Čas je připomínka toho jídla. Klepni na něj a otoč kolečky. Když ho změníš, jídlo se posune i v Jídle. Jídlo, které vypneš, z Jídla zmizí." = "The time is that meal's reminder. Tap it and turn the wheels. Change it and the meal moves on the Food tab too. A meal you switch off disappears from Food.";
+"Postavička" = "Figure";
+"Denní cíl pití" = "Daily target";
+"Rychlé nápoje" = "Quick drinks";
 "Změny se hned propíšou do kalendáře, Apple Watch a Wahoo." = "Changes go straight to your calendar, Apple Watch and Wahoo.";
 "Co má kouč vědět, třeba „chci začít zlehka“" = "What should the coach know, e.g. \"I want to start easy\"";
 "Co má kouč vědět, třeba „dovolená, jen procházky“" = "What should the coach know, e.g. \"holiday, only walks\"";

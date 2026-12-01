@@ -29,7 +29,7 @@ struct JournalImpactView: View {
                 } else {
                     chart(impact).padding(.top, 16)
                 }
-                Text(verbatim: L10n.tr("Srovnávám rána po dnech s ✓ a s ✕ za posledních 90 dní, bez dnů nemoci.") + " " + L10n.tr("Spojené neznamená způsobené."))
+                Text(verbatim: L10n.tr("Srovnávám rána po dnech s ✓ a s ✕ za posledních 90 dní, bez dnů nemoci.") + " " + L10n.tr("Návyk porovnám, až má 5 dní s ano a 5 s ne.") + " " + L10n.tr("Spojené neznamená způsobené."))
                     .font(Typo.caption).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 18)
@@ -103,10 +103,22 @@ struct JournalImpactView: View {
         .cardSurface(cornerRadius: 22)
     }
 
+    /// One row an item: its name, and how many yes or no days it still needs.
     private func fewDays(_ list: [JournalImpact.Waiting]) -> some View {
-        Text(verbatim: L10n.f("Málo dní: %@", list.map(\.name).joined(separator: ", ")))
-            .font(.footnote).foregroundStyle(Palette.faint)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, w in
+                if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(verbatim: w.name).font(.subheadline).foregroundStyle(Palette.ink)
+                    Spacer(minLength: 8)
+                    Text(verbatim: w.text).font(.subheadline).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.trailing)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 10)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 
