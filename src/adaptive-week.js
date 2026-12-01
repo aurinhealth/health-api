@@ -72,10 +72,23 @@ export function activityHistoryEstimate(history = [], reference, weeklyHours = n
       +L('Počet můžeš nastavit ručně.', 'You can set the number by hand.');
   return { status: enough ? 'ready' : activities ? 'short' : 'empty', activities, days, count, message };
 }
+// The day's best hours outside for a ride or a run: {start, end}, null when
+// none fit, undefined when the forecast has no hours for the day.
+const hourlyWindow = (sport, weather) => {
+  if ((sport !== 'ride' && sport !== 'run') || !weather?.outdoors || typeof weather.outdoors !== 'object') return undefined;
+  const w = weather.outdoors[sport];
+  return w && Number.isInteger(w.start) && Number.isInteger(w.end) ? w : null;
+};
 export function environmentFor(date, sport, weather = null) {
   if (sport === 'gym') return { environment: 'indoor', reason: '' };
   // A swim is in the pool; open water only by the athlete's choice (openWaterSwim).
   if (sport === 'swim') return { environment: 'indoor', reason: L('Plavání je v bazénu.', 'Swims are in the pool.') };
+  // With the forecast's hours (weatherkit.js outdoorWindow): 2+ dry daylight
+  // hours keep the day outdoors, none send it indoors (concept Weather, item 14).
+  const window = hourlyWindow(sport, weather);
+  if (window !== undefined) return window
+    ? { environment: 'outdoor', reason: L('Aspoň 2 suché hodiny za světla.', 'At least 2 dry hours in daylight.') }
+    : { environment: 'indoor', reason: L('Za světla nejsou 2 suché hodiny v kuse.', 'No 2 dry hours in a row in daylight.') };
   const month = Number(date.slice(5, 7));
   const winter = [11, 12, 1, 2].includes(month);
   const poor = weather && (Number(weather.max) < (sport === 'ride' ? 8 : 0) || Number(weather.wind) >= (sport === 'ride' ? 35 : 50) || Number(weather.rain) >= 3 || Number(weather.rainProb) >= 70 || Number(weather.code) >= 95);
@@ -98,7 +111,7 @@ export function withOpenWater(items, { start, openWater = null, daysToRace = nul
   return swim ? items.map(x => x === swim ? { ...x, environment: 'outdoor', openWater: true, reason: L('Jednou týdně volná voda. Nikdy neplav sám, vezmi si výraznou čepici a bójku.', 'Open water once a week. Never swim alone; wear a bright cap and take a tow float.') } : x) : items;
 }
 // The reason for one day's place in the weather's detail: what decided it,
-// with its number ("High of 6°, too cold outside.", "Dry, high of 14°.").
+// with its number and its limit ("High of 7°, below your 8° minimum.", "Dry, high of 14°.").
 export function weatherReason(date, sport, weather) {
   const e = environmentFor(date, sport, weather);
   if (!weather) return e.reason;
@@ -109,11 +122,20 @@ export function weatherReason(date, sport, weather) {
   const deg = max == null ? null : imperial ? Math.round(Number(weather.max) * 9 / 5 + 32) + '°F' : max + '°';
   const windText = wind == null ? null : imperial ? Math.round(Number(weather.wind) / 1.609344) + ' mph' : wind + ' km/h';
   const rainText = !Number.isFinite(rain) ? null : imperial ? num(rain / 25.4, 2) + ' in' : num(rain, 1) + ' mm';
+  const ride = sport === 'ride', minDeg = ride ? 8 : 0, maxWind = ride ? 35 : 50;
+  const minText = imperial ? Math.round(minDeg * 9 / 5 + 32) + '°F' : minDeg + '°';
+  const maxWindText = imperial ? Math.round(maxWind / 1.609344) + ' mph' : maxWind + ' km/h';
+  const maxRainText = imperial ? num(3 / 25.4, 2) + ' in' : '3 mm';
+  // With the hours, a dry window outweighs the day's totals (concept Weather).
+  const window = hourlyWindow(sport, weather);
+  if (window && (max == null || (chance ?? 0) < 30 && !(rain >= 3))) return max == null ? e.reason : L('Sucho, nejvýš ' + deg + '.', 'Dry, high of ' + deg + '.');
+  if (window) return L('Aspoň 2 suché hodiny za světla, nejvýš ' + deg + '.', '2+ dry hours in daylight, high of ' + deg + '.');
+  // "High of 7°, below your 8° minimum" (concept Weather): the number and the limit.
   if (Number(weather.code) >= 95) return L('Hlásí bouřky.', 'Storms are forecast.');
-  if (max != null && max < (sport === 'ride' ? 8 : 0)) return L('Nejvýš ' + deg + ', venku je zima.', 'High of ' + deg + ', too cold outside.');
-  if (wind != null && wind >= (sport === 'ride' ? 35 : 50)) return L('Vítr až ' + windText + '.', 'Wind up to ' + windText + '.');
-  if (rainText != null && rain >= 3) return L('Naprší ' + rainText + '.', rainText + ' of rain.');
-  if (chance != null && chance >= 70) return L('Déšť na ' + chance + ' %.', chance + ' % chance of rain.');
+  if (max != null && max < minDeg) return L('Nejvýš ' + deg + ', pod tvým minimem ' + minText + '.', 'High of ' + deg + ', below your ' + minText + ' minimum.');
+  if (wind != null && wind >= maxWind) return L('Vítr až ' + windText + ', nad tvým limitem ' + maxWindText + '.', 'Wind up to ' + windText + ', above your ' + maxWindText + ' limit.');
+  if (rainText != null && rain >= 3) return L('Naprší ' + rainText + ', nad tvým limitem ' + maxRainText + '.', rainText + ' of rain, above your ' + maxRainText + ' limit.');
+  if (chance != null && chance >= 70) return L('Déšť na ' + chance + ' %, nad tvým limitem 70 %.', chance + ' % chance of rain, above your 70 % limit.');
   if (e.environment === 'indoor') return e.reason;
   if (max == null) return e.reason;
   return chance != null && chance >= 30 ? L('Nejvýš ' + deg + ', déšť na ' + chance + ' %.', 'High of ' + deg + ', ' + chance + ' % chance of rain.') : L('Sucho, nejvýš ' + deg + '.', 'Dry, high of ' + deg + '.');
