@@ -18,8 +18,6 @@ struct GymSessionView: View {
     @State private var error: String?
     @State private var technique: String?
     @State private var alternativesFor: String?
-    /// "Vybrat jiný cvik" from Nahradit: any exercise of the catalog in its place.
-    @State private var replacingAny: String?
     @State private var minutes = 60
     /// The day's parts as changed in Dnešní trénink (GymDayParts).
     @AppStorage(GymDayParts.storageKey) private var dayParts = ""
@@ -149,23 +147,14 @@ struct GymSessionView: View {
         .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { item in
             techniqueSheet(item.name)
         }
+        // Replace exercise (concept 07, 16 Nov): one sheet with search, filters and Coach recommends.
         .sheet(item: Binding(get: { alternativesFor.map { Named(name: $0) } }, set: { alternativesFor = $0?.name })) { item in
-            let lines = AlternativesSheet.lines(item.name, day: day, catalog: catalog)
-            AlternativesSheet(date: date, exercise: item.name, inPlan: day?.exercises.map(\.name) ?? [],
-                              subtitle: lines.subtitle, footnote: lines.footnote,
-                              choose: { alt in Task { await replace(item.name, with: alt) } },
-                              chooseOther: {
-                                  // After this sheet is gone: one sheet at a time.
-                                  Task { try? await Task.sleep(for: .milliseconds(450)); replacingAny = item.name }
-                              })
-            .task { await loadCatalog() }
-        }
-        // "Vybrat jiný cvik": any exercise from the catalog takes its sets still to do.
-        .sheet(item: Binding(get: { replacingAny.map { Named(name: $0) } }, set: { replacingAny = $0?.name })) { item in
-            GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? []),
-                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
-                Task { await replace(item.name, with: await AlternativesSheet.alternative(name, date: date, history: history, catalog: catalog, model: model)) }
+            let sets = day?.exercises.filter { $0.name == item.name }.flatMap(\.sets).filter { !$0.warmup } ?? []
+            ReplaceExerciseSheet(date: date, exercise: item.name, catalog: catalog, history: history,
+                                 inPlan: day?.exercises.map(\.name) ?? [], done: sets.filter(\.done).count, total: sets.count) { alt, _ in
+                Task { await replace(item.name, with: alt) }
             }
+            .task { await loadCatalog() }
         }
         .sheet(isPresented: $changing) {
             GymPlanActionsSheet(date: date, title: day?.planName, cancelled: day?.cancelled == true) { Task { await load() } }
@@ -1347,173 +1336,6 @@ struct TechniqueSheet: View {
             }
             .padding(.top, 6)
         }
-    }
-}
-
-/// "Nahradit cvik", the one swap sheet of the planned workout, the builder's
-/// proposal and Režim tréninku: the coach's three replacements as cards (the
-/// dumbbell, a short line on how it differs, the estimated load, "i"), then
-/// "Vybrat jiný cvik" for any exercise of the catalog (GymExerciseSearch).
-struct AlternativesSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let date: String
-    let exercise: String
-    /// The workout's other exercises, so they are not offered.
-    var inPlan: [String] = []
-    /// Under the exercise's name: "Lýtka, Zbývají 4 série" (AlternativesSheet.subtitle).
-    var subtitle: String? = nil
-    /// Once a set of it is done: "Hotové série zůstanou u cviku …".
-    var footnote: String? = nil
-    /// The whole alternative (its estimated load).
-    var choose: (GymAlternative) -> Void
-    /// "Vybrat jiný cvik": the whole catalog instead (the sheet closes first).
-    var chooseOther: () -> Void
-    @State private var items: [GymAlternative] = []
-    @State private var loading = true
-    @State private var technique: String?
-
-    /// Under the name: its muscle and its sets, "Zbývají 4 série" once one of them is done.
-    static func subtitle(muscle: String?, sets: Int, started: Bool) -> String? {
-        let count = sets > 0 ? L10n.plural(started ? "Zbývá %lld sérií" : "%lld sérií", sets) : nil
-        let line = [muscle?.nilIfBlank, count].compactMap { $0 }.joined(separator: ", ")
-        return line.isEmpty ? nil : line
-    }
-
-    /// Both lines for an exercise of a workout: its work sets still to do and whether one is done.
-    static func lines(_ name: String, day: GymDay?, catalog: [GymCatalogExercise]) -> (subtitle: String?, footnote: String?) {
-        let sets = day?.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.warmup } ?? []
-        let started = sets.contains { $0.done }
-        let muscle = catalog.first { $0.name == name }?.muscle
-        return (subtitle(muscle: muscle, sets: sets.filter { !$0.done }.count, started: started), footnote(name, started: started))
-    }
-
-    /// Under the buttons, once a set of it is done: those stay with it.
-    static func footnote(_ name: String, started: Bool) -> String? {
-        started ? L10n.f("Hotové série zůstanou u cviku %@.", ExerciseCatalog.shownName(name)) : nil
-    }
-
-    /// "Vybrat jiný cvik" picked: its weight as the coach suggests from the
-    /// history, else the server's estimate (a similar exercise or the catalogue's start).
-    @MainActor static func alternative(_ name: String, date: String, history: GymHistory, catalog: [GymCatalogExercise], model: AppModel) async -> GymAlternative {
-        let kg = GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name }).work.first?.kg
-        let estimate = kg == nil && !model.demo ? await model.api.gymEstimate(exercise: name) : nil
-        return GymAlternative(name: name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, kg: kg ?? estimate)
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                header.padding(.bottom, 4)
-                if loading {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
-                } else if items.isEmpty {
-                    Text("Žádná náhrada se nenašla.").font(Typo.small).foregroundStyle(Palette.muted).padding(.vertical, 8)
-                }
-                ForEach(items.prefix(3)) { alt in
-                    card(alt)
-                }
-                SecondaryButton(title: "Vybrat jiný cvik", systemImage: "magnifyingglass") {
-                    dismiss()
-                    chooseOther()
-                }
-                .padding(.top, 2)
-                if let footnote {
-                    Label(L10n.tr(footnote), systemImage: "checkmark")
-                        .font(Typo.caption).foregroundStyle(Palette.faint)
-                        .frame(maxWidth: .infinity)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 6)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 24)
-            .padding(.bottom, 20)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(alignment: .top) {
-            RadialGradient(colors: [Palette.amberSoft, Palette.background.opacity(0)], center: .top, startRadius: 0, endRadius: 320)
-                .frame(height: 260).ignoresSafeArea().allowsHitTesting(false)
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .glassSheetBackground()
-        .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { item in
-            TechniqueSheet(exercise: item.name)
-        }
-        .task {
-            defer { loading = false }
-            guard !model.demo else { return }
-            items = (try? await model.api.gymAlternatives(date: date, exercise: exercise, inPlan: inPlan)) ?? []
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                SectionLabel(text: "Nahradit cvik")
-                Text(verbatim: ExerciseCatalog.shownName(exercise))
-                    .font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subtitle {
-                    Text(verbatim: subtitle).font(Typo.body).foregroundStyle(Palette.muted)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            CircleButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func card(_ alt: GymAlternative) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                choose(alt)
-                dismiss()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "dumbbell.fill").scaledFont(16, cap: .denseCap).foregroundStyle(Palette.amber)
-                        .frame(width: 44, height: 44).background(Palette.amberSoft, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: ExerciseCatalog.shownName(alt.name))
-                            .font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let line = Self.shortLine(alt) {
-                            // Two lines: "Squat holding a dumbbell at your chest" whole (638).
-                            Text(verbatim: line).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
-                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    if let kg = alt.kg, kg > 0 {
-                        NumberText(value: GymCoach.shown(kg), unit: Units.weightUnit, size: 24).fixedSize()
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            SmallInfoButton(label: L10n.f("Jak na %@", alt.name)) { technique = alt.name }
-        }
-        .padding(.leading, 13).padding(.trailing, 12).padding(.vertical, 12)
-        .cardSurface(cornerRadius: 22)
-    }
-
-    /// One short line on the alternative: the catalog's note without the
-    /// muscle it starts with and the "kg = …" hint ("one-arm row with the elbow
-    /// high and out"), else its station without the count ("Kladky").
-    static func shortLine(_ alt: GymAlternative) -> String? {
-        let note = alt.note ?? ""
-        let afterMuscle = note.split(separator: ";", maxSplits: 1).count > 1 ? String(note.split(separator: ";", maxSplits: 1)[1]) : note
-        let parts = afterMuscle.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.lowercased().hasPrefix("kg =") && !$0.lowercased().hasPrefix("kg=") }
-        let text = parts.joined(separator: ", ")
-        if !text.isEmpty, text.lowercased() != alt.muscle?.lowercased() { return Fmt.capitalized(text) }
-        let station = (alt.station ?? "").replacingOccurrences(of: #"\s*\(\d+×\)"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-        // A station named as the exercise ("Pivot leg press") says nothing new: the muscle instead (638).
-        let same = station.caseInsensitiveCompare(alt.name) == .orderedSame || station.caseInsensitiveCompare(ExerciseCatalog.shownName(alt.name)) == .orderedSame
-        return station.isEmpty || same ? alt.muscle?.nilIfBlank : station
     }
 }
 

@@ -282,8 +282,6 @@ struct GymBuilderView: View {
     @State private var keptChecked = false
     /// When the proposal shown again was made: "Zatím neuloženo, z 9:42".
     @State private var keptAt: Date?
-    /// "Vybrat jiný cvik" from Nahradit: any exercise of the catalog in its place.
-    @State private var replacingAny: String?
 
     private var isoDay: String { AppModel.localDate(day) }
 
@@ -364,22 +362,13 @@ struct GymBuilderView: View {
         }
         .task { await MuscleModelStore.shared.load(api: model.demo ? nil : model.api) }
         .onChange(of: proposal) { _, p in keep(p) }
+        // Replace exercise (concept 07, 16 Nov): one sheet with search, filters and Coach recommends.
         .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
             let planned = proposal?.exercises.first { $0.name == item.name }
-            AlternativesSheet(date: isoDay, exercise: item.name, inPlan: proposal?.exercises.map(\.name) ?? [],
-                              subtitle: AlternativesSheet.subtitle(muscle: catalog.first { $0.name == item.name }?.muscle, sets: planned?.sets ?? 0, started: false),
-                              choose: { alt in replace(item.name, with: alt) },
-                              chooseOther: {
-                                  // After this sheet is gone: one sheet at a time.
-                                  Task { try? await Task.sleep(for: .milliseconds(450)); replacingAny = item.name }
-                              })
-        }
-        // "Vybrat jiný cvik": any exercise of the gym takes the sets of the one replaced.
-        .sheet(item: Binding(get: { replacingAny.map { Named(name: $0) } }, set: { replacingAny = $0?.name })) { item in
-            GymExerciseSearch(date: isoDay, history: .empty, catalog: catalog.filter { $0.fits ?? EquipmentView.fits($0, equipment) },
-                              used: Set(proposal?.exercises.map(\.name) ?? []),
-                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
-                Task { replace(item.name, with: await AlternativesSheet.alternative(name, date: isoDay, history: .empty, catalog: catalog, model: model)) }
+            ReplaceExerciseSheet(date: isoDay, exercise: item.name, catalog: catalog.map { e in
+                                     var e = e; e.fits = e.fits ?? EquipmentView.fits(e, equipment); return e },
+                                 history: .empty, inPlan: proposal?.exercises.map(\.name) ?? [], total: planned?.sets ?? 0) { alt, _ in
+                replace(item.name, with: alt)
             }
         }
         .sheet(isPresented: $adding) {

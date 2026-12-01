@@ -3,10 +3,6 @@ import XCTest
 
 /// "Nahradit cvik": names as sentences and one short line under each.
 final class SwapSheetTests: XCTestCase {
-    private func alt(_ name: String, muscle: String? = "Rear delts", note: String?, station: String? = "Multi-station cables (5×)") -> GymAlternative {
-        GymAlternative(name: name, muscle: muscle, sets: nil, reps: nil, note: note, station: station)
-    }
-
     func testTitleCaseNamesReadAsSentences() {
         XCTAssertEqual(ExerciseCatalog.shownName("Cable Single Arm Rear Delt Row"), "Cable single arm rear delt row")
         XCTAssertEqual(ExerciseCatalog.shownName("Cable Bar Face Pull"), "Cable bar face pull")
@@ -22,25 +18,66 @@ final class SwapSheetTests: XCTestCase {
         XCTAssertEqual(ExerciseCatalog.shownName("EZ bar curl"), "EZ bar curl")
     }
 
-    func testShortLineLeavesOutTheMuscleAndTheKgHint() {
-        XCTAssertEqual(AlternativesSheet.shortLine(alt("Cable Single Arm Rear Delt Row", note: "Rear delts; one-arm row with the elbow high and out, kg = cable stack weight")),
-                       "One-arm row with the elbow high and out")
-        XCTAssertEqual(AlternativesSheet.shortLine(alt("Face pull", note: "Rear delts and shoulder blades; rope on a cable")), "Rope on a cable")
+    // MARK: Replace exercise (concept 07, 16 Nov)
+
+    private func ex(_ name: String, _ muscle: String, _ stations: [String], fatigue: Double = 1, fits: Bool = true) -> GymCatalogExercise {
+        GymCatalogExercise(name: name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, stations: stations,
+                           muscles: [muscle: 1], fits: fits, fatigue: fatigue)
     }
 
-    func testShortLineFallsBackToTheStation() {
-        XCTAssertEqual(AlternativesSheet.shortLine(alt("Cable curl", muscle: "Biceps", note: "Biceps; kg = cable stack weight")), "Multi-station cables")
-        XCTAssertEqual(AlternativesSheet.shortLine(alt("Pec deck", muscle: "Chest", note: "", station: nil)), "Chest")
-        // A station named as the exercise: the muscle, not the name twice (638).
-        XCTAssertEqual(AlternativesSheet.shortLine(alt("Pivot leg press", muscle: "Quads", note: "Main exercise; kg = total machine load", station: "Pivot leg press")), "Quads")
+    private var catalog: [GymCatalogExercise] {
+        [ex("Back squat", "quads", ["squat_rack", "weight_plates"], fatigue: 1.4),
+         ex("Front squat", "quads", ["squat_rack"], fatigue: 1.3),
+         ex("Hack squat", "quads", ["hack_squat"]),
+         ex("Goblet squat", "quads", ["dumbbells"]),
+         ex("Leg extension Prime", "quads", ["leg_extension"], fatigue: 0.5),
+         ex("Belt squat", "quads", ["belt_squat"], fits: false),
+         ex("Romanian deadlift", "hamstrings", ["barbells"], fatigue: 1.2),
+         ex("Good morning", "hamstrings", ["barbells"], fatigue: 1.1),
+         ex("Nordic curl", "hamstrings", ["floor_mats"], fatigue: 0.8),
+         ex("Bench press", "chest", ["bench_press"])]
     }
 
-    /// The same lines wherever the sheet opens: sets left once one is done, else the planned sets.
-    func testSubtitleAndFootnoteFollowTheDoneSets() {
-        XCTAssertEqual(AlternativesSheet.subtitle(muscle: "Calves", sets: 4, started: true), "Calves, " + L10n.plural("Zbývá %lld sérií", 4))
-        XCTAssertEqual(AlternativesSheet.subtitle(muscle: "Calves", sets: 3, started: false), "Calves, " + L10n.plural("%lld sérií", 3))
-        XCTAssertNil(AlternativesSheet.subtitle(muscle: nil, sets: 0, started: false))
-        XCTAssertNil(AlternativesSheet.footnote("Face pull", started: false))
-        XCTAssertEqual(AlternativesSheet.footnote("Face pull", started: true), L10n.f("Hotové série zůstanou u cviku %@.", "Face pull"))
+    private func list(fromPlan: String? = nil) -> ReplaceList {
+        ReplaceList(exercise: "Back squat", catalog: catalog, recommended: ["Front squat", "Bench press", "Belt squat"],
+                    doneBefore: ["Leg extension Prime", "Romanian deadlift"], used: ["Romanian deadlift"], fromPlan: fromPlan)
+    }
+
+    func testEquipmentComesFromTheStations() {
+        XCTAssertEqual(ExerciseEquipment.of(catalog[0]), .barbell)
+        XCTAssertEqual(ExerciseEquipment.of(catalog[3]), .dumbbells)
+        XCTAssertEqual(ExerciseEquipment.of(catalog[2]), .machine)
+        XCTAssertEqual(ExerciseEquipment.of(catalog[8]), .bodyweight)
+        XCTAssertEqual(ExerciseEquipment.of(nil), .bodyweight)
+    }
+
+    func testSameMusclesCoachFirstThenDoneBeforeThenTheRest() {
+        let sections = list().sections(query: "", muscle: nil, equipment: nil)
+        XCTAssertEqual(sections.map(\.names), [["Front squat"], ["Leg extension Prime"], ["Goblet squat", "Hack squat"]])
+        XCTAssertEqual(sections.first?.title, L10n.tr("Kouč doporučuje"))
+    }
+
+    func testEquipmentFilterKeepsTheOrderWithinIt() {
+        let sections = list().sections(query: "", muscle: nil, equipment: .machine)
+        XCTAssertEqual(sections.flatMap(\.names), ["Leg extension Prime", "Hack squat"])
+    }
+
+    func testAnotherMuscleShowsItsBestExercises() {
+        let sections = list().sections(query: "", muscle: "hamstrings", equipment: nil)
+        XCTAssertEqual(sections.first?.title, L10n.f("Nejlepší na %@", BodyFigure.label("hamstrings").lowercased(with: Fmt.locale)))
+        XCTAssertEqual(sections.first?.names, ["Good morning", "Nordic curl"])
+    }
+
+    func testSearchPutsTheSameMusclesFirst() {
+        let sections = list().sections(query: "s", muscle: nil, equipment: nil)
+        XCTAssertEqual(sections.last?.title, L10n.tr("Jiné svaly"))
+        XCTAssertTrue(sections.first?.names.contains("Front squat") == true)
+        XCTAssertTrue(sections.last?.names.contains("Bench press") == true)
+    }
+
+    func testOpenedAgainThePlansExerciseIsFirst() {
+        let sections = ReplaceList(exercise: "Front squat", catalog: catalog, recommended: [], doneBefore: [], used: [], fromPlan: "Back squat")
+            .sections(query: "", muscle: nil, equipment: nil)
+        XCTAssertEqual(sections.first, ReplaceList.Section(title: L10n.tr("Z tvého plánu"), names: ["Back squat"]))
     }
 }

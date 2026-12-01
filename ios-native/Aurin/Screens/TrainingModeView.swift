@@ -70,8 +70,6 @@ struct TrainingModeView: View {
     @State private var confirmRemove: String?
     /// The exercise to swap ("Nahradit cvik"), its sets still to do.
     @State private var swapping: String?
-    /// "Vybrat jiný cvik" for this exercise: the whole catalog.
-    @State private var replacing: String?
     /// The day's swaps, for "Vyměněno dnes" in the summary (GymSwaps).
     @State private var swaps: [GymSwap] = []
     /// The last swap, undoable at the top of the exercise until its first set
@@ -455,22 +453,19 @@ struct TrainingModeView: View {
             NavigationStack { HeartRateSensorView() }
                 .presentationDetents([.medium, .large])
         }
+        // Replace exercise (concept 07, 16 Nov): search, filters and Coach recommends in one sheet.
         .sheet(item: Binding(get: { swapping.map { Named(name: $0) } }, set: { swapping = $0?.name })) { item in
-            let lines = AlternativesSheet.lines(item.name, day: day, catalog: catalog)
-            AlternativesSheet(date: date, exercise: item.name, inPlan: day?.exercises.map(\.name) ?? [],
-                              subtitle: lines.subtitle, footnote: lines.footnote,
-                              choose: { alt in Task { await swapExercise(item.name, for: alt) } },
-                              chooseOther: {
-                                  // After this sheet is gone: one sheet at a time.
-                                  Task { try? await Task.sleep(for: .milliseconds(450)); replacing = item.name }
-                              })
-        }
-        // "Vybrat jiný cvik": any exercise from the catalog takes its sets still to do.
-        .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
-            GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? []),
-                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
-                Task { await swapExercise(item.name, for: await AlternativesSheet.alternative(name, date: date, history: history, catalog: catalog, model: model)) }
+            let sets = day?.exercises.filter { $0.name == item.name }.flatMap(\.sets).filter { !$0.warmup } ?? []
+            ReplaceExerciseSheet(date: date, exercise: item.name, catalog: catalog, history: history,
+                                 inPlan: day?.exercises.map(\.name) ?? [], done: sets.filter(\.done).count, total: sets.count,
+                                 fromPlan: swaps.first { $0.to == item.name }?.from, everyWorkout: true) { alt, every in
+                Task {
+                    await swapExercise(item.name, for: alt)
+                    // "Replace in every workout": as "Next time too" in the summary.
+                    if every, let swap = swaps.first(where: { $0.to == alt.name }) { await keepSwap(swap, true) }
+                }
             }
+            .task { if let day { await loadMuscles(day) } }
         }
         .sheet(item: Binding(get: { noteFor.map { Named(name: $0) } }, set: { noteFor = $0?.name })) { item in
             ExerciseNoteSheet(exercise: item.name)
