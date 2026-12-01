@@ -81,7 +81,7 @@ import { getStrengthHistory, parseStrengthPlan } from "./strength-history.js";
 import { explainWorkout, athleteSteps, athleteMinutes } from "./workout-explanation.js";
 import { libraryBricks } from "./brick-workouts.js";
 import { aiWorkoutPick } from "./ai-workout-pick.js";
-import { composeWorkout, dailyOwnWorkout, fewMatches, composeKey, libraryKind, COMPOSE_VARIANTS } from "./ai-workout-compose.js";
+import { composeWorkout, editWorkout, dailyOwnWorkout, fewMatches, composeKey, libraryKind, COMPOSE_VARIANTS } from "./ai-workout-compose.js";
 import { rankOptions, lateOptions, pickEvening, markEvening, eveningPhase, saunaSigns, dayChoice, recentKinds, sportReturns, pickState, savePick, undoSkip, lessKinds, setLess, pickSignature, storedDetails, storeDetails, claimDetails, finishDetails, AI_RETRY_MS, AI_BUDGET_MS, workoutLines, gymLines } from "./coach-pick.js";
 import { activityKindOf } from "./activity-match.js";
 import { getWorkout, searchWorkoutLibrary, parseWorkoutSearchFilters, getCapabilities, capabilitiesWithLevel, getScheduledWorkouts, recordWorkoutFeedback, scheduleWorkoutInIntervals, generateWorkout, scheduledLink, stepRows } from "./workout-library.js";
@@ -4386,6 +4386,26 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       w.steps=athleteSteps(structure,sport,w.environment,thresholds);w.duration_minutes=athleteMinutes(w,structure,sport,thresholds);
       try{const e=explainWorkout(w,{environment:w.environment,thresholds,sport,experience:coach?.experience??null});w.guide={title:e.title,how:e.how||[],fueling:e.fueling||[],environment:e.environment||[],...(e.fuel?{fuel:e.fuel}:{})};}catch{w.guide=null;}
       return Response.json({status:'ok',workout:{...w,ai:own.ai},variant,more:variant<COMPOSE_VARIANTS},{headers:{'Cache-Control':'no-store'}});
+    }
+    // Knihovna → About this workout → the coach: the athlete's own words change
+    // the workout's steps (editWorkout). Same query as /compose; body {workoutId, request}.
+    // The new version is a workout of its own ("ai-<id>"), the original stays.
+    if(url.pathname==='/app/api/workouts/edit'&&request.method==='POST'){
+      assertTrainingAllowed(await getAthleteState(env.DB));
+      const body=await request.json().catch(()=>({})),id=String(body.workoutId||'').slice(0,120);
+      const original=id?await getWorkout(env.DB,id).catch(()=>null):null;
+      if(!original||!['ride','run'].includes(original.sport||'ride'))return Response.json({status:'error',message:L('Tenhle trénink kouč upravit neumí.', 'The coach can\'t change this workout.')},{status:400});
+      // The day's readiness for the edit; without it (Intervals down…) the edit still runs as on a green day.
+      const {date,coach,filters}=await libraryDay(url.searchParams).catch(()=>({date:localToday(),coach:{},filters:{environment:url.searchParams.get('environment')}}));
+      const out=await editWorkout(env,{workout:{...original,sport:original.sport||'ride'},request:body.request,today:{score:coach.readiness?.score,zone:coach.readiness?.status}}).catch(error=>{if(error?.status===402)return {refused:error};throw error;});
+      if(out?.refused)return Response.json({status:'subscription_required',message:out.refused.message},{status:402});
+      if(!out)return Response.json({status:'error',message:L('Kouč teď trénink upravit nedokázal. Zkus to říct jinak.', 'The coach couldn\'t change the workout this time. Try saying it another way.')},{headers:{'Cache-Control':'no-store'}});
+      if(!out.workout)return Response.json({status:'ok',message:out.message},{headers:{'Cache-Control':'no-store'}});
+      const kind=out.workout.sport,environment=filters.environment==='outdoor'?'outdoor':'indoor',thresholds=await cached(env,ctx,'thresholds',()=>athleteThresholds(env)),w=renderForEnvironment(out.workout,environment,{poolLength:thresholds?.poolLength});
+      let structure=[];try{structure=JSON.parse(w.structure_json||'[]')}catch{}
+      w.steps=athleteSteps(structure,kind,w.environment,thresholds);w.duration_minutes=athleteMinutes(w,structure,kind,thresholds);
+      try{const e=explainWorkout(w,{environment:w.environment,thresholds,sport:kind,experience:coach?.experience??null});w.guide={title:e.title,how:e.how||[],fueling:e.fueling||[],environment:e.environment||[],...(e.fuel?{fuel:e.fuel}:{})};}catch{w.guide=null;}
+      return Response.json({status:'ok',date,message:out.message,workout:{...w,ai:out.workout.ai}},{headers:{'Cache-Control':'no-store'}});
     }
     if(url.pathname==='/app/api/workouts/generate'&&request.method==='POST'){
       const body=await request.json().catch(()=>({}));
