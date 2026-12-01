@@ -738,7 +738,8 @@ struct MealRow: View {
     }
 
     private var mealTime: some View {
-        Text(ClockText.format(meal.time)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize()
+        // A meal not logged yet sits at the time set in Jídla dne (concept: the meal moves on Food too).
+        Text(ClockText.format(meal.entries.isEmpty ? MealTimes.chosen(meal.type) ?? meal.time : meal.time)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize()
     }
 
     private var summary: some View {
