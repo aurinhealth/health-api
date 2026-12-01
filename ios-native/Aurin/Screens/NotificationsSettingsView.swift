@@ -578,8 +578,8 @@ private struct ReminderTimeRow: View {
     }
 }
 
-/// The big time wheel of the sheet.
-private struct ReminderWheel: View {
+/// The big time wheel of the sheet (also Jídla dne).
+struct ReminderWheel: View {
     @Binding var minutes: Int
 
     var body: some View {
@@ -592,7 +592,7 @@ private struct ReminderWheel: View {
 }
 
 /// A clock time stored as minutes after midnight, as a Date for DatePicker.
-private func reminderDate(_ minutes: Binding<Int>) -> Binding<Date> {
+func reminderDate(_ minutes: Binding<Int>) -> Binding<Date> {
     Binding(
         get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: Date()) ?? Date() },
         set: { date in
