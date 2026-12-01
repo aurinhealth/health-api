@@ -220,7 +220,10 @@ struct CaloriesDetailContent: View {
         if let history = shown {
             let last30 = history.list.suffix(30).filter(\.logged).count
             rows.append(("Zapsané dny za posledních 30", String(last30)))
-            let targets = history.list.suffix(30).compactMap { value.target($0) }.filter { $0 > 0 }
+            // The same days as "against target": finished logged days with a kept
+            // target. A target of a day without food said "Average target" beside
+            // "No data yet" (device test of build 636).
+            let targets = history.list.suffix(30).filter { $0.logged && $0.date < history.today }.compactMap { value.target($0) }.filter { $0 > 0 }
             if !targets.isEmpty {
                 rows.append(("Průměrný cíl", Fmt.int(targets.reduce(0, +) / Double(targets.count)) + " " + value.unit))
             }
@@ -330,7 +333,7 @@ struct CaloriesDetailContent: View {
             // no "no data yet": they are in the chart above (retest 618 R4).
             Card { LearningState(kind: .missing, text: L10n.tr(list.isEmpty
                 ? "Zatím žádný zapsaný den s cílem. Zapiš jídlo a dny se tu začnou počítat."
-                : "Zapsané dny zatím nemají uložený cíl. Počítat se začnou od dneška, až den skončí.")) }
+                : "Tvoje zapsané dny jsou starší než uložené cíle. Počítat se začnou dny, které zapíšeš teď, až skončí.")) }
         }
 
         let rows = TrendMath.rows(list, today: history.today, lags: period == .days30 ? TrendLags.month : TrendLags.year)

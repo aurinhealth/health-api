@@ -5409,7 +5409,7 @@
 "Tvůj vlastní, změníš v Nastavení plánu" = "Your own, change it in Plan settings";
 "Odebrat z tohoto dne" = "Remove from this day";
 "Od plánu volno, tvůj vlastní sport zůstává." = "A day off from the plan, your own sport stays.";
-"Zapsané dny zatím nemají uložený cíl. Počítat se začnou od dneška, až den skončí." = "Your logged days don't have a saved target yet. Counting starts with today, once it's over.";
+"Tvoje zapsané dny jsou starší než uložené cíle. Počítat se začnou dny, které zapíšeš teď, až skončí." = "Your logged days are older than the saved targets. Days you log from now on count once they're over.";
 "E-mail" = "Email";
 "Obvyklá teplota se ukáže po 7 nocích." = "Your usual shows after 7 nights.";
 "neuvedeno" = "not given";
