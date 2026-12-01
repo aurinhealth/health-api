@@ -9,7 +9,7 @@
 // Alcohol, caffeine, the last meal and an evening workout come from the
 // drinks (Pití), the food diary and the activities; the athlete's own answer
 // wins over them.
-import { CATALOG, DEFAULT_PINNED, MOOD_LABEL_MASK, catalogItem, normalizeCustomItem } from "./journal-catalog.js";
+import { AUTO_ROWS, CATALOG, DEFAULT_PINNED, MOOD_LABEL_MASK, catalogItem, normalizeCustomItem } from "./journal-catalog.js";
 import { COFFEE, drinkFromFoodEntry, hydrationMl, hydrationTarget } from "./fluids.js";
 import { loadEffectiveProfile } from "./profile-suggestions.js";
 import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
@@ -36,9 +36,16 @@ function normalizeSettings(raw) {
   const s = raw && typeof raw === "object" ? raw : {};
   const custom = (Array.isArray(s.custom) ? s.custom : []).filter(c => c && /^c_[a-z0-9]{6,16}$/.test(String(c.key)) && c.name).slice(0, 100);
   const known = new Set([...CATALOG.map(i => i.key), ...custom.map(c => c.key)]);
-  const pinned = Array.isArray(s.pinned) ? [...new Set(s.pinned.filter(k => known.has(k)))] : [...DEFAULT_PINNED];
+  let pinned = Array.isArray(s.pinned) ? [...new Set(s.pinned.filter(k => known.has(k)))] : [...DEFAULT_PINNED];
+  // The rows from training and steps reach an older journal once, before the
+  // mood; after that, unpinning them sticks.
+  if (Array.isArray(s.pinned) && !s.autoRows) {
+    const add = AUTO_ROWS.filter(k => !pinned.includes(k)), at = pinned.indexOf("mood");
+    pinned = at < 0 ? [...pinned, ...add] : [...pinned.slice(0, at), ...add, ...pinned.slice(at)];
+  }
   return {
     pinned,
+    autoRows: true,
     custom,
     dismissed: (Array.isArray(s.dismissed) ? s.dismissed.filter(isDate) : []).slice(-14),
     announced: Array.isArray(s.announced) ? [...new Set(s.announced.map(String))].slice(-200) : [],
@@ -272,7 +279,7 @@ export async function autoDays(db, from, to) {
   const read = async (sql, ...args) => {
     try { return (await db.prepare(sql).bind(db.userId, ...args).all()).results || []; } catch (error) { if (missingTable(error)) return []; throw error; }
   };
-  const [fluids, food, activities, nights, weights, profile, health] = await Promise.all([
+  const [fluids, food, activities, nights, weights, profile, health, stepHours] = await Promise.all([
     read("SELECT date,consumed_at,ml,kind FROM fluid_log WHERE user_id=? AND date>=? AND date<=?", from, to),
     read("SELECT id,consumed_date,consumed_at,recipe_title,note,kcal FROM food_logs WHERE user_id=? AND consumed_date>=? AND consumed_date<=? AND (status IS NULL OR status='eaten')", from, to),
     read(`SELECT data_type,source_family,start_time,end_time,payload_json FROM health_datapoints
@@ -286,7 +293,9 @@ export async function autoDays(db, from, to) {
       ORDER BY at`, to + "T23:59:59"),
     loadEffectiveProfile(db, db.userId).catch(() => null),
     read(`SELECT data_type,sample_time,value_numeric FROM health_datapoints
-      WHERE user_id=? AND data_type IN (SELECT value FROM json_each(?)) AND sample_time>=? AND sample_time<=?`, JSON.stringify(Object.keys(JOURNAL)), from, shift(to, 1))
+      WHERE user_id=? AND data_type IN (SELECT value FROM json_each(?)) AND sample_time>=? AND sample_time<=?`, JSON.stringify(Object.keys(JOURNAL)), from, shift(to, 1)),
+    // Steps an hour as Today counts them (hour-summary.js: the rows that count, every source).
+    read("SELECT hour,SUM(steps) AS steps FROM health_hour_summary WHERE user_id=? AND hour>=? AND hour<? AND steps IS NOT NULL GROUP BY hour", shift(from, -1), shift(to, 2))
   ]);
   for (const f of fluids) drink(f.date, clockOf(f.consumed_at), f.kind, f.ml, "", f.kind === "beer" || f.kind === "wine");
   const dinner = {};
@@ -298,8 +307,14 @@ export async function autoDays(db, from, to) {
     if (time) { const m = at(row.consumed_date, "late_meal"); m.time = later(m.time, time); }
     if (time && time >= "18:00") dinner[row.consumed_date] = (dinner[row.consumed_date] || 0) + (Number(row.kcal) || 0);
   }
-  const trained = new Set(), measured = new Set(), hours = {};
-  for (const a of dedupeActivities(activities.map(activityFromRow))) {
+  const trained = new Set(), measured = new Set(), hours = {}, zone2 = new WeakMap(), workout = {}, longest = {}, zoned = {};
+  // Seconds in heart-rate zone 2 (Intervals.icu's zones of the athlete).
+  const parsed = activities.map(row => {
+    const a = activityFromRow(row);
+    if (a) { try { const z = JSON.parse(row.payload_json || "{}").icu_hr_zone_times; if (Array.isArray(z) && z.length > 1) zone2.set(a, Math.max(0, Number(z[1]) || 0)); } catch { /* no zones */ } }
+    return a;
+  });
+  for (const a of dedupeActivities(parsed)) {
     if (!a || a.date < from || a.date > to) continue;
     measured.add(a.date);
     const minutes = Number(a.minutes) || 0;
@@ -309,6 +324,9 @@ export async function autoDays(db, from, to) {
       if (minutes >= 60) set(a.date, "long_walk", true);
     } else {
       trained.add(a.date);
+      workout[a.date] = (workout[a.date] || 0) + minutes;
+      if (!(longest[a.date]?.minutes >= minutes)) longest[a.date] = { kind: a.kind, minutes };
+      if (zone2.has(a)) zoned[a.date] = (zoned[a.date] || 0) + zone2.get(a) / 60;
       const time = a.start.slice(11, 16);
       if (time >= "18:00") { const e = at(a.date, "evening_training"); e.time = later(e.time, time); }
       if (minutes >= 90 || (Number(a.tss) || 0) >= 120) set(a.date, "hard_training", true);
@@ -396,6 +414,30 @@ export async function autoDays(db, from, to) {
   }
   for (const date of measured) if (!trained.has(date) && !days[date]?.evening_training) set(date, "rest_day", true);
   for (const date of trained) set(date, "rest_day", false);
+  // Trénink, Zóna 2 30+ min and 8 000+ kroků with what was measured. A workout
+  // without zones says nothing about zone 2; today is ✕ only once it is over.
+  for (const date of measured) {
+    const min = Math.round(workout[date] || 0);
+    // "Run, 35 min": the longest workout's sport and the day's minutes.
+    const sport = { ride: L("Jízda", "Ride"), run: L("Běh", "Run"), swim: L("Plavání", "Swim"), strength: L("Posilovna", "Gym") }[longest[date]?.kind];
+    if (trained.has(date)) { set(date, "workout", true); days[date].workout.measured = (sport ? sport + ", " : "") + min + " min"; }
+    else if (date < today) set(date, "workout", false);
+    if (zoned[date] != null || !trained.has(date)) {
+      const z = Math.round(zoned[date] || 0);
+      if (z >= 30 || date < today) set(date, "zone2_30", z >= 30);
+      if (days[date]?.zone2_30 && trained.has(date)) days[date].zone2_30.measured = z + " min";
+    }
+  }
+  const steps = {};
+  for (const h of stepHours) {
+    const date = localDateTime(h.hour).slice(0, 10);
+    if (date >= from && date <= to) steps[date] = (steps[date] || 0) + (Number(h.steps) || 0);
+  }
+  for (const [date, count] of Object.entries(steps)) {
+    if (!(count > 0) || (count < 8000 && date >= today)) continue;
+    set(date, "steps_8000", count >= 8000);
+    days[date].steps_8000.measured = new Intl.NumberFormat(L("cs-CZ", "en-US")).format(Math.round(count));
+  }
   for (const day of Object.values(days)) {
     delete day.__water;
     if (day.caffeine) day.caffeine.amount = Math.round(day.caffeine.amount / 5) * 5;
