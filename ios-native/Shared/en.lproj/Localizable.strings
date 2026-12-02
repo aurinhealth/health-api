@@ -1274,7 +1274,6 @@
 "Popis provedení i pro cviky mimo katalog." = "How to do it, also for exercises outside the catalog.";
 "Regenerace a spánek" = "Recovery and sleep";
 "Připravenost, HRV a potřeba spánku každý den." = "Readiness, HRV and sleep need every day.";
-"Kalorický cíl a makra" = "Calorie target and macros";
 "Cíl, který roste s tím, jak se hýbeš." = "A target that grows as you move.";
 "Plán posilovny a tréninků" = "Gym and training plans";
 "Týden podle času, který máš." = "A week built around the time you have.";
@@ -1307,7 +1306,6 @@
 "%@ měsíčně" = "%@ a month";
 "1 490 Kč" = "CZK 1,490";
 "199 Kč" = "CZK 199";
-"Spravovat předplatné" = "Manage subscription";
 "Platí do %@" = "Valid until %@";
 "Obnoví se %@" = "Renews on %@";
 "Jak funguje týden zdarma" = "How your free week works";
@@ -1945,7 +1943,6 @@
 "Dnes zatím nic." = "Nothing yet today.";
 "Otevře dnešní pití" = "Opens today's drinks";
 "jídlo a voda z jiných aplikací" = "food and water from other apps";
-"Pilot, vše zdarma" = "Pilot, everything free";
 "Podmínky a ceny" = "Terms and pricing";
 "Obecné" = "General";
 "Přizpůsobení" = "Customization";
@@ -3971,28 +3968,9 @@
 "Délka odložení" = "Snooze Duration";
 
 /* Settings → Aurin Pro: what Aurin has for free and what Pro adds; the offer's coach and plan */
-"Připravenost, spánek a zátěž" = "Readiness, sleep and strain";
-"Sledování cyklu" = "Cycle tracking";
-"Zápis jídla, čárový kód a 5 fotek jídla s AI měsíčně" = "Log meals by hand or barcode, and try 5 photo logs free each month";
-"Zápis posilovny a technika cviků" = "Gym log and exercise technique";
-"Úvodní plán pro každý sport" = "A starter plan for every sport";
 "Aurin Intelligence" = "Aurin Intelligence";
-"Kouč jen pro tebe" = "A coach just for you";
-"Změny plánu vlastními slovy" = "Plan changes in your own words";
-"Hodnocení tréninku, dne a týdne" = "Workout, day and week reviews";
-"Jídlo z fotky, slov nebo webu" = "Food from a photo, words or the web";
-"Vybavení posilovny z fotky nebo webu" = "Gym equipment from a photo or web";
-"Adaptivní tréninkové plány" = "Adaptive training plans";
-"Plány na závody a cíle" = "Plans for races and goals";
-"Podle tvé regenerace a pokroku" = "Shaped by your recovery and progress";
-"Podle času, který každý den máš" = "Fits the time you have each day";
-"Vitamíny a minerály" = "Vitamins and minerals";
-"Vlastní makra a cíle živin" = "Own macros and nutrient targets";
 "Všechno je odemčené." = "Everything is unlocked.";
 "Během pilotu je všechno zdarma." = "Everything is free during the pilot.";
-"Zatím nemáš Pro." = "You don’t have Pro yet.";
-"TAKÉ V CENĚ" = "ALSO INCLUDED";
-"S AURIN PRO" = "WITH AURIN PRO";
 "v Aurin Pro" = "in Aurin Pro";
 "7 dní zdarma na 12měsíčním tarifu" = "7 days free on the 12-month plan";
 "Podle tvé regenerace a pokroku." = "Shaped by your recovery and progress.";
@@ -4811,7 +4789,6 @@
 "Kouč skládá týden kolem tvých hlavních sportů." = "The coach builds your week around your main sports.";
 "Skrýt kartu" = "Hide card";
 "Nastavení dokončeno" = "Setup finished";
-"Z těchhle údajů Aurin počítá kalorie, námahu a zotavení." = "Aurin works out calories, strain and recovery from these.";
 "Nalezeno %@" = "%@ found";
 "Hledám tvoje noci…" = "Looking for your nights…";
 "Spánek a tep" = "Sleep and heart rate";
@@ -4948,7 +4925,6 @@
 /* Settings 602: Account, Pro, Goals */
 "Přihlášení a zabezpečení" = "Sign-in and security";
 "Přihlašuješ se přes Face ID, nebo kódem poslaným na e-mail." = "You sign in with Face ID, or with a code sent to your email.";
-"Zápis jídla, čárový kód a štítek" = "Food log, barcode and label";
 "Měsíc %lld z %lld" = "Month %lld of %lld";
 "Čas na tréninky" = "Time to train";
 
@@ -5022,7 +4998,7 @@
 "Tréninky s průvodcem" = "Guided Workouts";
 "Každý trénink krok za krokem." = "Every session guided, step by step.";
 "Sleduj svoji výživu" = "Track Your Nutrition";
-"Zapisuj jídlo a plň svoje cíle." = "Log meals and hit your targets.";
+"Zapiš jídlo ručně nebo čárovým kódem a zkus 5 fotek jídla měsíčně zdarma." = "Log meals by hand or barcode, and try 5 photo logs free each month.";
 "Buduj lepší návyky" = "Build Better Habits";
 "Zjisti, co opravdu pomáhá tvé regeneraci." = "Find what really moves your recovery.";
 "Přehled cyklu" = "Cycle Insights";
@@ -5716,6 +5692,17 @@
 "Použít tuhle verzi" = "Use this version";
 "Zeptej se nebo něco změň" = "Ask or change something";
 "Upravil kouč" = "Changed by the coach";
+"Olympijský" = "Olympic";
+"Poloviční" = "Half";
+"Dlouhý" = "Full";
+"Vlastní vzdálenost" = "Custom distance";
+"%@ do závodu. Kouč k němu postupně přidává a před ním ubere." = "%@ to race day. The coach builds up to it and eases off before.";
+"Posuň den na čas, který máš. Aurin plánuje v něm a když potřebuješ odpočinek, vezme si méně." = "Drag a day to the time you have. Aurin plans within it and uses less when you need rest.";
+"Kolik hodin týdně trénuješ teď, aby ti první týden seděl." = "Hours a week you train now, so week one fits you.";
+"Postav můj týden" = "Build my week";
+"týdně můžeš trénovat" = "a week you can train";
+"Také v Aurinu" = "Also in Aurin";
+"Spravovat v App Store" = "Manage in App Store";
 "Už je mi líp" = "Better now";
 "Zlehčit" = "Go lighter";
 "Původně %@" = "Was %@";

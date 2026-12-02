@@ -8,25 +8,13 @@ import SwiftUI
 // itself, two plans, the button and what Apple asks for under it. Prices come
 // from the App Store (ProStore), in the buyer's currency.
 
-/// Night violet: Settings → Aurin Pro with Pro or in the pilot, until it moves to the app's look too.
+/// Night violet: what still has it (the locked plan card in TrainingPlans).
 enum Night {
-    static let top = Color(red: 0.165, green: 0.153, blue: 0.290)
-    static let bottom = Color(red: 0.086, green: 0.078, blue: 0.137)
-    static let card = Color.white.opacity(0.07)
-    static let line = Color.white.opacity(0.14)
-    static let ink = Color(red: 0.965, green: 0.957, blue: 0.988)
-    static let muted = Color(red: 0.965, green: 0.957, blue: 0.988).opacity(0.62)
-    static let faint = Color(red: 0.965, green: 0.957, blue: 0.988).opacity(0.42)
     static let lavender = Color(red: 0.882, green: 0.867, blue: 0.976)
     static let violet = Color(red: 0.333, green: 0.302, blue: 0.588)
     static let mint = Color(red: 0.561, green: 0.902, blue: 0.769)
-    static let amber = Color(red: 0.949, green: 0.706, blue: 0.420)
     /// The sparkle of what Pro adds.
     static let lilac = Color(red: 0.647, green: 0.631, blue: 1.0)
-
-    static var background: some View {
-        LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-    }
 }
 
 /// One plan of the offer, with the App Store's prices.
@@ -763,7 +751,7 @@ struct ProFeatureList: View {
         Row(icon: "fitness", title: "Pokročilé metriky kondice", line: "Měř svůj pokrok týden po týdnu."),
         Row(icon: "health", title: "Health monitor", line: "Sleduj signály svého těla."),
         Row(icon: "workouts", title: "Tréninky s průvodcem", line: "Každý trénink krok za krokem."),
-        Row(icon: "foodlog", title: "Sleduj svoji výživu", line: "Zapisuj jídlo a plň svoje cíle."),
+        Row(icon: "foodlog", title: "Sleduj svoji výživu", line: "Zapiš jídlo ručně nebo čárovým kódem a zkus 5 fotek jídla měsíčně zdarma."),
         Row(icon: "journal", title: "Buduj lepší návyky", line: "Zjisti, co opravdu pomáhá tvé regeneraci."),
         Row(icon: "cycle", title: "Přehled cyklu", line: "Zmapuj každou fázi a její vzorce.")
     ]
