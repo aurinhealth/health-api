@@ -102,7 +102,7 @@ import { recentNotes, earlierToday, chatSummary, coachNoteDays, queueDayNote, su
 import { FREE_PLANS, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planChanges, planRedMorning, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
 import { capWeekTargets, estimatedTargets, weekProposal, withoutPlannedFrom, withoutPlannedOn, replanAffects, environmentFor, openWaterDue, activityHistoryEstimate, indoorMinutes, sessionsOn, sportOf } from './adaptive-week.js';
 import { chatLibraryQuery, askedSession } from './chat-ask.js';
-import { proposeWeekAI, adjustByChip, adjustByText, guardSessionChange, coachEases, kindOfSystem, KINDS, FOCUS_OF, WEEK_SPORTS } from './week-ai.js';
+import { proposeWeekAI, adjustByChip, adjustByText, guardSessionChange, coachEases, kindOfSystem, KINDS, FOCUS_OF, WEEK_SPORTS, MIN_MINUTES } from './week-ai.js';
 import { isHardSession, isHardKind } from './session-intensity.js';
 import { reviseWeek, rulesRevision, revisionSignature, readRevision, saveRevision, decideRevision, shownRevision, liveRevision } from './week-revision.js';
 import { movePlannedEvent, deletePlannedEvent, isStrengthEvent } from "./planned-events.js";
@@ -170,7 +170,7 @@ import { handleSupportReport, handleReportView } from "./support-report.js";
 import { handleUnsubscribe } from "./product-emails.js";
 import { saveAppleHealth, appleHealthStatus, disconnectAppleHealth, connectAppleHealth, appleBodyTooLarge } from "./apple-health.js";
 import { handlePushToken, sendMorningReadiness, hasLastNight, inMorningWindow, pushConfigured, listPushTokens, sendPush, deletePushToken, MORNING_READINESS, hidesValues, COACH_THREAD } from "./push.js";
-import { coachNudge, swapOffer, easedCard, easedPush, hardSession, easierSwap, zoneShiftHours, COACH_PUSH, COACH_SWAP_CATEGORY, COACH_FROM_HOUR, COACH_TO_HOUR, EVENING_FROM_HOUR } from "./coach-push.js";
+import { coachNudge, tiredCheck, TIRED_ANSWERS, swapOffer, easedCard, easedPush, hardSession, easierSwap, zoneShiftHours, COACH_PUSH, COACH_SWAP_CATEGORY, COACH_FROM_HOUR, COACH_TO_HOUR, EVENING_FROM_HOUR } from "./coach-push.js";
 import { waterNudge } from "./water-goal.js";
 import { overviewPage, privacyPage, termsPage, supportPage, healthDataPage, notFoundPage, robotsTxt, sitemapXml } from './site-pages.js';
 import { cachedPage } from './page-cache.js';
@@ -1009,6 +1009,17 @@ async function easeTodayPlans(env, ctx) {
   if (await logged('coach-ease') || !(hour >= 10 || await logged(MORNING_READINESS))) return { eased: 0, reason: 'not-due' };
   const claimed = await db.prepare("INSERT INTO push_log(user_id,kind,local_date) VALUES(?,'coach-ease',?) ON CONFLICT(user_id,kind,local_date) DO NOTHING").bind(db.userId, date).run().then(r => Boolean(Number(r?.meta?.changes)));
   if (!claimed) return { eased: 0, reason: 'already' };
+  // Eased already today ("Unavený" → Go lighter): that stays, with its way back.
+  if ((await getAthleteState(db).catch(() => null))?.eased?.day === date) return { eased: 0, reason: 'already' };
+  return { eased: (await easePlansOn(env, ctx, date, (id, planned) => coachTodayVersion(env, ctx, id, { ...planned.workout, sport: planned.kind }))).length };
+}
+
+// Today's own planned sessions not done yet, each replaced by versionOf(id,
+// planned) → {workout:{id,name,duration_minutes}, from:{name,minutes}, why}
+// (null keeps it), in Wahoo and Intervals.icu too; saved as eased with source,
+// so "Vrátit původní" (/app/api/coach/eased) puts them back. The items eased.
+async function easePlansOn(env, ctx, date, versionOf, source = null) {
+  const db = env.DB;
   const [rows, done] = await Promise.all([
     db.prepare("SELECT external_id,start_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family='local' AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(db.userId, date, date + 'T23:59:59.999').all().then(r => r.results || []),
     db.prepare("SELECT payload_json FROM health_datapoints WHERE user_id=? AND data_type IN ('activity','exercise') AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate')").bind(db.userId, date, date + 'T23:59:59.999').all().then(r => r.results || []).catch(() => [])
@@ -1024,7 +1035,7 @@ async function easeTodayPlans(env, ctx) {
       if ((await localWorkout(db, id))?.status !== 'scheduled') continue;
       const planned = await plannedWorkoutOf(env, ctx, id);
       if (!planned || ['race', 'test'].includes(planned.library?.family)) continue;
-      const version = await coachTodayVersion(env, ctx, id, { ...planned.workout, sport: planned.kind });
+      const version = await versionOf(id, planned, event);
       const to = version?.workout?.id;
       // The coach's workout already on the day (another session): nothing is replaced, so nothing is lost.
       if (!to || used.has(to) || await db.prepare('SELECT 1 FROM workout_schedule_links WHERE user_id=? AND workout_id=? AND scheduled_date=? LIMIT 1').bind(db.userId, to, date).first()) continue;
@@ -1035,11 +1046,11 @@ async function easeTodayPlans(env, ctx) {
       if (scheduled.status !== 'ok' || !scheduled.eventId) continue;
       // Saved before the plan goes, so a stop on the way still leaves the way back.
       items.push({ from: id, link: link || null, to: scheduled.eventId, fromName: version.from.name, fromMinutes: version.from.minutes, toName: version.workout.name || null, toMinutes: Math.round(Number(version.workout.duration_minutes)) || null, why: version.why });
-      await updateAthleteState(db, { eased: { day: date, status: 'eased', items } });
+      await updateAthleteState(db, { eased: { day: date, status: 'eased', items, ...(source ? { source } : {}) } });
       await deletePlannedEvent(env, { eventId: id });
     } catch (error) { console.error('Plan not eased', id, error.message); }
   }
-  return { eased: items.length };
+  return items;
 }
 
 // The coach's own push (coach-push.js), checked with the morning push: a time
@@ -1902,6 +1913,35 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(left){await updateAthleteState(env.DB,{eased:next});await bumpCacheVersion(env.DB);throw new Error(L('Část plánu se nepodařilo vrátit, zkus to za chvíli.','Part of the plan could not be restored, try again in a moment.'));}
       await updateAthleteState(env.DB,{eased:next});await bumpCacheVersion(env.DB);
       return Response.json({status:'ok',eased:next},{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({message:error.message},{status:400})}
+  }
+  // "Ráno ses cítil unavený. Pořád unavený?" (coach-push.js tiredCheck): Better
+  // now clears the morning's tired, Go lighter puts an easy endurance session of
+  // two thirds the length in place of today's rides, runs and swims (the gym
+  // has no lighter version yet), with "Undo" (/app/api/coach/eased); Keep plan
+  // only remembers the answer. Once a day.
+  if(url.pathname==='/app/api/coach/tired'&&request.method==='POST'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    try{
+      const body=await request.json().catch(()=>({})),date=localToday(),state=await getAthleteState(env.DB);
+      if(!TIRED_ANSWERS.includes(body.answer))throw new Error(L('Neplatná volba.', 'Invalid choice.'));
+      if(state.tired?.day===date)return Response.json({status:'ok',tired:state.tired},{headers:{'Cache-Control':'no-store'}});
+      if(body.answer==='lighter'&&!(state.eased?.day===date&&state.eased.status==='eased')){
+        assertTrainingAllowed(state);
+        const eased=await easePlansOn(env,ctx,date,async(id,planned,event)=>{
+          const sport=eventSport(event);if(!['ride','run','swim'].includes(sport))return null;
+          const from=Number(planned.workout.duration_minutes)||60,minutes=Math.max(MIN_MINUTES[sport],Math.round(from*2/3/5)*5);
+          const g=await generateReplacement(env,ctx,{date,sport,environment:planned.workout.environment||'auto',minutes,kind:'endurance'});
+          return g?{workout:{id:g.workoutId,name:g.name,duration_minutes:g.minutes},from:{name:planned.workout.name||null,minutes:Math.round(from)},why:null}:null;
+        },'tired');
+        if(!eased.length)throw new Error(L('Dnešní trénink teď zlehčit neumím. Uber během něj podle pocitu.', "I can't make today's session lighter here. Ease off during it as you feel."));
+        await bumpCacheVersion(env.DB);
+      }
+      if(body.answer==='better')await saveCheckin(env.DB,date,'normal').catch(()=>null);
+      const tired={day:date,answer:body.answer};
+      await updateAthleteState(env.DB,{tired});
+      return Response.json({status:'ok',tired},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
   }
   // The coach's push "… vyměním za lehkou jízdu 60 min?" (coach-push.js):
@@ -3466,10 +3506,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The morning push's advice (push.js), so Today's coach card says the same.
       // A failed context still keeps the athlete's status, so a paused athlete never sees a hard day.
       const morning=isToday?await Promise.all([getAthleteState(env.DB).catch(()=>null),morningContext(env,{date,health,fitness,sleep,profile,doses:training,tomorrowDaily:tomorrow,journal:journaling}).catch(()=>({tomorrow:[],context:null}))])
-        .then(([state,m])=>({...m,athleteState:state?.status||null,context:m.context?{...m.context,memories:usedMemories(state)}:null})).catch(()=>null):null;
+        .then(([state,m])=>({...m,athleteState:state?.status||null,tired:state?.tired||null,eased:state?.eased||null,context:m.context?{...m.context,memories:usedMemories(state)}:null})).catch(()=>null):null;
       applyEnergyBudget(daily,profile,health);
       const body=withRecoveryTime(buildToday({date,hour:date===localToday()?localHour():null,daily,health,fitness,sleep,fluids,weight,coaches,profile:profile||{},connectionProblems:problems,dataSources:dataSources(status),location:place.location,forecast:place.forecast,gym:gym[date]||null,checkin,trainingPlan,
         recovery:{yesterday:yesterday?.training||{},tomorrow:tomorrow?tomorrow.training||{}:null,gym,saved:savedRecovery,less:recoveryLess,risks},unavailable:todayUnavailable(failed),morning}),training,morning?.athleteState);
+      // "Unavený" in the morning: the coach asks again before the session (coach-push.js tiredCheck).
+      if(isToday){const tired=tiredCheck({date,feeling:checkin,tired:morning?.tired,eased:morning?.eased,sessions:body.plan,now:localNow().slice(11,16),zone:body.readiness?.zone,target:body.strain?.target});if(tired)body.tiredCheck=tired;}
       const missedRead=await missedReading;
       if(missedRead?.[0]?.days&&trainingPlan?.proposal?.type!=='missed'){
         const red=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin})?.zone==='red';
