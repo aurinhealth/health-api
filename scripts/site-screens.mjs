@@ -37,7 +37,8 @@ const SCREENS = {
   'training-done': 'dokoncit',
   'food-day': 'jidlo',
   'food-add': 'pridat',
-  'coach-ask': 'kouc'};
+  'coach-ask': 'kouc',
+  'coach-reply': 'kouc-odpoved'};
 const WIDTH = 600, HEIGHT = 1305, QUALITY = 80;
 
 const from = process.argv[2];

@@ -326,6 +326,7 @@ jobs:
           xcodebuild -project Aurin.xcodeproj -scheme AurinSmoke -configuration Debug \
             -destination "id=$udid" -derivedDataPath build \
             -only-testing:AurinUITests/SmokeTests/test4WebsiteScenes \
+            -only-testing:AurinUITests/SmokeTests/test5AppStoreCzech \
             CODE_SIGNING_ALLOWED=NO test
 
       # The Apple Watch app on the sample day (AurinWatch/WatchDemo.swift, -demo) for

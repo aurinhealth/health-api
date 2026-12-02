@@ -68,6 +68,8 @@ p{margin:0}
 .wl.sent .share{display:inline-flex}
 /* Cloudflare's "Verify you are human", only when Cloudflare asks for it. */
 .wl .ts{display:flex;justify-content:center}.wl .ts iframe{margin-top:12px}.wl.sent .ts{display:none}
+.store-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:56px;padding:0 28px;border-radius:var(--r-pill);background:var(--button);color:var(--on-button);font-size:var(--fs-17);font-weight:600;text-decoration:none;box-shadow:var(--shadow-float)}
+.store-btn:hover{opacity:.92}.store-btn svg{width:18px;height:22px;fill:currentColor;flex:none}
 
 /* Grain over the whole page: printed paper rather than a flat screen. Black noise at varying alpha darkens like
    multiply did, without a blend mode that made every moving piece repaint the whole screen behind it. */
@@ -481,6 +483,13 @@ const mark = width => `<svg class="mark" viewBox="6 10 88 80" width="${width}" h
 const sun = size => `<div class="sun" aria-hidden="true" style="--s:${size}px"><i class="halo"></i><i class="rg"></i><i class="rg"></i><i class="rg"></i>${mark(size)}</div>`;
 // The welcome's lock (WelcomeLock in WelcomePages.swift): a soft paper lock with the logo whose shackle clicks shut.
 const LOCK = `<div class="lock" aria-hidden="true"><i class="halo"></i><svg class="shackle" viewBox="0 0 62 58"><defs><linearGradient id="lk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--sand)"/><stop offset="1" stop-color="color-mix(in srgb,var(--brown) 60%,transparent)"/></linearGradient></defs><path d="M5.5 58V31a25.5 25.5 0 0 1 51 0v27" fill="none" stroke="url(#lk)" stroke-width="11" stroke-linecap="round"/></svg><span class="body">${mark(46)}</span></div>`;
+// App Store launch switch: flip APP_STORE_LIVE to true when 1.1 is Ready for Sale.
+// Turns on the Safari Smart App Banner and replaces the TestFlight waitlist with Download on the App Store.
+export const APP_STORE_ID = '6827125354';
+export const APP_STORE_URL = `https://apps.apple.com/app/id${APP_STORE_ID}`;
+export const APP_STORE_LIVE = false;
+const APPLE_LOGO = '<svg viewBox="0 0 170 170" aria-hidden="true"><path d="M150.4 130.3c-2.4 5.6-5.3 10.7-8.7 15.4-4.6 6.4-8.3 10.8-11.2 13.2-4.5 4.1-9.3 6.2-14.4 6.3-3.7 0-8.1-1.1-13.3-3.2-5.2-2.1-10-3.2-14.4-3.2-4.6 0-9.6 1.1-14.8 3.2-5.3 2.1-9.5 3.2-12.7 3.3-4.9.2-9.8-2-14.8-6.5-3.2-2.8-7.1-7.4-11.7-13.8-5-7-9.1-15.1-12.3-24.3C18.5 110.7 16.9 101 16.9 91.6c0-10.8 2.7-20.1 8.1-27.9 4.2-6.1 9.8-10.9 16.7-14.4 6.9-3.5 14.3-5.3 22.3-5.4 4.4 0 10.1 1.3 17.2 4 7.1 2.7 11.6 4 13.7 4 1.5 0 6.6-1.6 15.2-4.7 8.1-2.9 15-4.1 20.6-3.7 15.2 1.2 26.6 7.2 34.3 18-13.6 8.3-20.3 19.8-20.1 34.7.2 11.6 4.3 21.2 12.5 28.9 3.7 3.5 8 6.2 12.9 8.1-1 3-2.1 5.8-3.4 8.5zM119.2 31.1c0 9-3.3 17.4-9.8 25.1-7.9 9.2-17.5 14.5-27.9 13.7-.1-1.1-.2-2.2-.2-3.4 0-8.6 3.7-17.9 10.4-25.5 3.3-3.8 7.6-7 12.7-9.5 5.1-2.5 10-3.9 14.6-4.1.1 1.3.2 2.5.2 3.7z"/></svg>';
+
 // The waitlist: an e-mail field with a "Get early access" button; the address waits for the owner, who
 // invites people into TestFlight from the app (src/testflight-waitlist.js).
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
@@ -490,7 +499,9 @@ const SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5
 const TURNSTILE_SITE_KEY = '0x4AAAAAAFmRgmk4ncclmfIi';
 const TURNSTILE = 'https://challenges.cloudflare.com';
 const turnstileScript = `<script src="${TURNSTILE}/turnstile/v0/api.js?render=explicit&onload=aurinTurnstile" async defer></script>`;
-const store = id => `<form class="wl" action="/waitlist" method="post" novalidate>
+const store = id => APP_STORE_LIVE
+  ? `<a class="store-btn" href="${APP_STORE_URL}" rel="noopener">${APPLE_LOGO}<span>Download on the App Store</span></a>`
+  : `<form class="wl" action="/waitlist" method="post" novalidate>
 <span class="field"><label class="vh" for="wl-${id}">Your email</label><input id="wl-${id}" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@email.com" spellcheck="false" required><button type="submit" class="go">Get early access${ARROW}</button></span>
 <span class="ts" data-key="${TURNSTILE_SITE_KEY}"></span>
 <span class="done" role="status">${CHECK}<span>You’re on the list</span></span><p class="tf">Apple’s TestFlight will email you a link to install Aurin. If it doesn’t arrive, check your spam.</p>
@@ -505,7 +516,7 @@ const store = id => `<form class="wl" action="/waitlist" method="post" novalidat
 const headScript = `<script>document.documentElement.classList.add('js')</script>`;
 const siteScript = `<script>(function(){var r=document.documentElement;
 var rm=matchMedia('(prefers-reduced-motion: reduce)'),still=rm.matches,IO='IntersectionObserver' in window;if(rm.addEventListener)rm.addEventListener('change',function(e){still=e.matches;});
-if(IO){var sh=document.querySelector('.site-head'),cta=[].slice.call(document.querySelectorAll('.wl')),seen=new Set();if(sh&&cta.length){var co=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)seen.add(e.target);else seen.delete(e.target);});sh.classList.toggle('away',!seen.size);});cta.forEach(function(el){co.observe(el);});}}
+if(IO){var sh=document.querySelector('.site-head'),cta=[].slice.call(document.querySelectorAll('.wl,.store-btn')),seen=new Set();if(sh&&cta.length){var co=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)seen.add(e.target);else seen.delete(e.target);});sh.classList.toggle('away',!seen.size);});cta.forEach(function(el){co.observe(el);});}}
 if(IO){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}});},{rootMargin:'0px 0px -8% 0px'});
 document.querySelectorAll('.reveal').forEach(function(el){io.observe(el);});}else document.querySelectorAll('.reveal').forEach(function(el){el.classList.add('in');});
 // Each chapter's stage is drawn at one size and scaled to the window.
@@ -645,6 +656,7 @@ function sitePage({title, description, lang, origin, path, body, czech=false, in
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+${APP_STORE_LIVE ? `<meta name="apple-itunes-app" content="app-id=${APP_STORE_ID}">` : ''}
 ${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-scheme:light)">\n<meta name="theme-color" content="#0A0B0C" media="(prefers-color-scheme:dark)">' : '<meta name="theme-color" content="#F3EFE8">'}
 <title>${title}</title>
 <meta name="description" content="${description}">
@@ -682,7 +694,7 @@ ${headScript}
 <header class="site-head"><nav class="pill-nav" aria-label="Main">
 <a class="logo" href="/">${mark(30)}<span translate="no">Aurin</span></a>
 <div class="links"><a href="/#a-readiness">Readiness</a><a href="/#a-sleep">Sleep</a><a href="/#a-training">Training</a><a href="/#a-food">Nutrition</a><a href="/#a-coach">Coach</a>${WATCH_ON_SITE ? '<a href="/#a-watch">Watch</a>' : ''}</div>
-<a class="nav-cta" href="/#join">Get early access</a>
+${APP_STORE_LIVE ? `<a class="nav-cta" href="${APP_STORE_URL}" rel="noopener">Download</a>` : '<a class="nav-cta" href="/#join">Get early access</a>'}
 </nav></header>
 ${body}
 <footer class="site-foot"><div class="wrap">
@@ -922,10 +934,10 @@ ${list.filter(([, demo]) => demo).map(([, demo, top], i) => `<div class="part${i
 <div class="wrap grid">
 <div class="copy">
 ${sun(72)}
-<span class="kicker"><i></i>Early access for iPhone</span>
+<span class="kicker"><i></i>${APP_STORE_LIVE ? 'Available for iPhone' : 'Early access for iPhone'}</span>
 <h1 aria-label="${headline}">${headline.split(' ').map((w, i) => `<span class="w${i >= SLANT ? ' it' : ''}" aria-hidden="true"><span style="--i:${i}">${w}</span></span>`).join(' ')}</h1>
 <p class="lede">Aurin reads your sleep, HRV and workouts from the watch or ring you wear, and every morning turns them into one number, one plan and one coach.</p>
-<div class="cta">${store('top')}<p class="note">Free early access on iPhone through TestFlight.</p></div>
+<div class="cta">${store('top')}<p class="note">${APP_STORE_LIVE ? 'Free to download on iPhone.' : 'Free early access on iPhone through TestFlight.'}</p></div>
 <div class="xw"><span class="xe" id="xw-t">Works with what you already wear</span><ul aria-labelledby="xw-t">${WEARABLES.map(wearable).join('')}</ul></div>
 </div>
 <div class="stage"><div class="rig">
@@ -961,7 +973,7 @@ ${GOOGLE_DISCLOSURE_ON_HOME ? googleDisclosure() : ''}
 <ul>${PRO_CONTENTS.pro.map(([t, items]) => `<li>${t}${items.length ? `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>
 <p class="pn">The App Store shows the price in your currency before you buy.</p></div>
 </div>
-<a class="nav-cta go-join" href="#join">Get early access</a>
+${APP_STORE_LIVE ? `<a class="nav-cta go-join" href="${APP_STORE_URL}" rel="noopener">Download</a>` : '<a class="nav-cta go-join" href="#join">Get early access</a>'}
 </div></section>
 
 <section id="faq"><div class="wrap faq">
@@ -974,7 +986,7 @@ ${faq}
 <section class="final"><div class="wrap reveal" id="join">
 ${sun(104)}
 <h2>Train for how you feel today.</h2>
-<p class="sub">Leave your email and we’ll invite you to try Aurin on your iPhone.</p>
+<p class="sub">${APP_STORE_LIVE ? 'Download Aurin on your iPhone and start with your next morning.' : 'Leave your email and we’ll invite you to try Aurin on your iPhone.'}</p>
 ${store('end')}
 </div></section>
 </main>`

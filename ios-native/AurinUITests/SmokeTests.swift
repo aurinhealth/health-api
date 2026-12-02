@@ -315,7 +315,8 @@ final class SmokeTests: XCTestCase {
             pause(3)
             shot("kouc")
             // The coach's ready answer from the sample day (App Store screenshots).
-            if tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "How should I train today")).firstMatch) {
+            if tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "How should I train today")).firstMatch)
+                || ask("How should I train today?", send: "Send") {
                 pause(8)
                 shot("kouc-odpoved")
                 // A follow-up conversation the sample day answers from its own numbers,
@@ -378,7 +379,8 @@ final class SmokeTests: XCTestCase {
         pause(4)
         if tapIfThere(app.buttons.matching(identifier: "coach.entry").allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons["coach.entry"]) {
             pause(3)
-            if tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Jak mám dnes trénovat")).firstMatch) {
+            if tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Jak mám dnes trénovat")).firstMatch)
+                || ask("Jak mám dnes trénovat?", send: "Odeslat") {
                 pause(8)
                 shot("kouc-odpoved")
                 for (i, question) in ["Proč mám 78 po pouhých 7 hodinách spánku?", "Jak to dnes v noci dohnat?", "A co si dát k večeři?"].enumerated() where ask(question, send: "Odeslat") {
@@ -443,7 +445,8 @@ final class SmokeTests: XCTestCase {
     }
 
     private func launch(_ arguments: String...) {
-        app.launchArguments = arguments + ["-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"]
+        let extra = ProcessInfo.processInfo.environment["SITE_APPEARANCE"].map { ["-appearance", $0] } ?? []
+        app.launchArguments = arguments + ["-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"] + extra
         app.launch()
     }
 
