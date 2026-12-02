@@ -2,8 +2,16 @@ import SwiftUI
 
 /// The plate loader's own parts (the rest in WatchShared/PlateLoad.swift).
 extension PlateLoad {
-    /// The plates there are in the chosen unit.
-    static var sizes: [Double] { Units.imperial ? lbSizes : kgSizes }
+    /// The gym trained at now (Training mode sets it): its plates and bars.
+    @MainActor static var here: GymPlace?
+
+    /// The plates there are in the chosen unit: the gym's own when it has a list.
+    @MainActor static var sizes: [Double] {
+        let all = Units.imperial ? lbSizes : kgSizes
+        let own = Units.imperial ? here?.plates?.lb : here?.plates?.kg
+        let kept = all.filter { own?.contains($0) ?? true }
+        return kept.isEmpty ? all : kept
+    }
 
     /// "25 + 5" per side when the plates make the weight exactly (the chip under the sets).
     static func perSide(_ total: Double, bar: Double, sizes: [Double] = kgSizes) -> String? {
@@ -30,6 +38,12 @@ enum PlateBar: Hashable {
     case custom(Double)
 
     static let menu: [PlateBar] = [.barbell, .womens, .ez, .trap, .smith, .none]
+
+    /// The menu at this gym: its bars when it has a list (Bez tyče always).
+    @MainActor static var shown: [PlateBar] {
+        guard let bars = PlateLoad.here?.bars else { return menu }
+        return menu.filter { $0 == PlateBar.none || bars.contains($0.id) }
+    }
     /// Stations of plate-loaded machines: the plates on both sides are the weight.
     static let machines: Set<String> = ["pivot_leg_press", "pendulum_squat", "hack_squat", "t_bar_row", "plate_loaded_row", "belt_squat"]
 
@@ -331,7 +345,9 @@ struct PlateLoaderSheet: View {
 
     /// The bars there are, the machine for a plate-loaded one, and a bar of one's own.
     private var choices: [PlateBar] {
-        var list = PlateBar.menu
+        var list = PlateBar.shown
+        // A bar this gym's list leaves out stays while it is the one on.
+        if !list.contains(bar), PlateBar.menu.contains(bar) { list.insert(bar, at: 0) }
         if usual == .machine || bar == .machine { list.append(.machine) }
         if case .custom = bar { list.append(bar) }
         return list

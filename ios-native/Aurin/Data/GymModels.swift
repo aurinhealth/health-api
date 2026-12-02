@@ -68,6 +68,15 @@ struct GymPlace: Decodable, Equatable, Identifiable {
     var cableRatio: Int? = nil
     /// Exercises the athlete switched himself: name → 1, 2 or 0 (not sure).
     var cableOwn: [String: Int]? = nil
+    /// Plates and bars here (concept 08): only these show when the bar is
+    /// loaded; nil = all (PlatesBarsEditor).
+    var plates: Plates? = nil
+    var bars: [String]? = nil
+
+    struct Plates: Decodable, Equatable {
+        var kg: [Double]? = nil
+        var lb: [Double]? = nil
+    }
 
     var json: JSONValue {
         var o: JSONObject = ["id": .string(id), "kind": .string(kind), "name": .string(name),
@@ -76,6 +85,13 @@ struct GymPlace: Decodable, Equatable, Identifiable {
         if favorite == true { o["favorite"] = .bool(true) }
         if let cableRatio { o["cableRatio"] = .number(Double(cableRatio)) }
         if let cableOwn, !cableOwn.isEmpty { o["cableOwn"] = .object(cableOwn.mapValues { .number(Double($0)) }) }
+        if let plates {
+            var p: JSONObject = [:]
+            if let kg = plates.kg { p["kg"] = .array(kg.map { .number($0) }) }
+            if let lb = plates.lb { p["lb"] = .array(lb.map { .number($0) }) }
+            if !p.isEmpty { o["plates"] = .object(p) }
+        }
+        if let bars { o["bars"] = .array(bars.map { .string($0) }) }
         return .object(o)
     }
 

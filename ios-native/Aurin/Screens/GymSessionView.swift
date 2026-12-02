@@ -44,6 +44,8 @@ struct GymSessionView: View {
     @State private var reordering = false
     @State private var adding = false
     @State private var catalog: [GymCatalogExercise] = []
+    /// The exercise just swapped, for Undo (Petr 15 Nov: Undo after swap outside the live workout too).
+    @State private var swapUndo: GymSwapUndo?
 
     init(date: String, session: WeekSession? = nil) {
         self.date = date
@@ -121,7 +123,10 @@ struct GymSessionView: View {
         }
         // Start workout pinned at the bottom as an ink pill (concept K04/017).
         .overlay(alignment: .bottom) {
-            if planned, let day, !model.demo || previewing { startPill(day) }
+            VStack(spacing: 0) {
+                if let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo) }
+                if planned, let day, !model.demo || previewing { startPill(day) }
+            }
         }
         .task { if !previewing { await load() } }
         .onAppear {
@@ -678,9 +683,41 @@ struct GymSessionView: View {
     }
 
     private func replace(_ exercise: String, with alt: GymAlternative) async {
+        let before = day
         day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
         await save()
         await load()
+        if let before, error == nil { withMotion(.snappy) { swapUndo = GymSwapUndo(from: exercise, to: alt.name, before: before, after: day) } }
+    }
+
+    /// "Front squat instead of Back squat" with Undo over Start workout; gone after a few seconds.
+    private func undoSwapStrip(_ undo: GymSwapUndo) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: L10n.f("Nahrazeno: %@ místo %@", ExerciseCatalog.shownName(undo.to), ExerciseCatalog.shownName(undo.from)))
+                .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
+            Spacer(minLength: 8)
+            Button {
+                withMotion(.snappy) { swapUndo = nil }
+                day = undo.before
+                Task { await save(); await load() }
+            } label: {
+                Text(verbatim: L10n.tr("Vrátit")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 14).frame(minHeight: 36)
+                    .tapTarget(width: 44, height: 36)
+                    .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+            .tapTarget(width: 44, height: 44)
+            .accessibilityLabel(L10n.f("Vrátit výměnu, zpět na %@", ExerciseCatalog.shownName(undo.from)))
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 4)
+        .cardSurface(cornerRadius: 22)
+        .padding(.horizontal, 16)
+        .transition(.opacity)
+        .task(id: undo.id) {
+            try? await Task.sleep(for: .seconds(TrainingModeView.undoRemoveSeconds))
+            if swapUndo?.id == undo.id { withMotion(.snappy) { swapUndo = nil } }
+        }
     }
 
     private func generate() async {
@@ -1523,4 +1560,14 @@ struct ExercisePhotos: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.tr("Fotky začátku a konce cviku"))
     }
+}
+
+/// A swap on the planned gym detail and the day before it, for Undo: offered
+/// while the day is still as the swap left it (`after`).
+struct GymSwapUndo {
+    let id = UUID()
+    let from: String
+    let to: String
+    let before: GymDay
+    let after: GymDay?
 }

@@ -75,6 +75,8 @@ struct TrainingModeView: View {
     /// The last swap, undoable at the top of the exercise until its first set
     /// is done (Petr decision 7: never beside Set done).
     @State private var lastSwap: SwapUndo?
+    /// The alternative just swapped in, while its 4 s line shows.
+    @State private var swapToast: String?
     /// An exercise removed just now (the card, a swipe or "…"): Undo over the
     /// pinned buttons for a few seconds, the same for every way (617 C7).
     @State private var lastRemoved: (name: String, day: GymDay, after: GymDay, id: UUID)?
@@ -839,13 +841,26 @@ struct TrainingModeView: View {
         }
     }
 
-    /// Swapped just now: the old name with Undo at the top, far from Set done (decision 7).
+    /// Swapped just now (D-VYM-1, decision 7): for 4 s a line "Swapped for
+    /// Front squat" under the header, and the old exercise folded at the top
+    /// like a done one, "Back squat, 2 sets done, replaced", with Undo, far
+    /// from Set done.
     @ViewBuilder
     private func undoSwapRow(_ day: GymDay, _ exercise: GymExercise) -> some View {
         if let undo = lastSwap, undo.to == exercise.name, Self.canUndo(undo, in: day) {
+            if swapToast == undo.to {
+                Text(verbatim: L10n.f("Nahrazeno cvikem %@", ExerciseCatalog.shownName(undo.to)))
+                    .font(Typo.small).foregroundStyle(Palette.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+                    .task(id: undo.to) {
+                        try? await Task.sleep(for: .seconds(4))
+                        withMotion(.easeOut) { if swapToast == undo.to { swapToast = nil } }
+                    }
+            }
             HStack(spacing: 8) {
-                Text(verbatim: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(undo.from)))
-                    .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
+                Text(verbatim: Self.replacedLine(undo))
+                    .font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 Spacer(minLength: 8)
                 Button { Task { await undoSwap() } } label: {
                     Text(verbatim: L10n.tr("Vrátit")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
@@ -857,7 +872,16 @@ struct TrainingModeView: View {
                 .tapTarget(width: 44, height: 44)
                 .accessibilityLabel(L10n.f("Vrátit výměnu, zpět na %@", ExerciseCatalog.shownName(undo.from)))
             }
+            .padding(.leading, 12).padding(.trailing, 4).frame(minHeight: 44)
+            .background(Palette.greenSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
+    }
+
+    /// "Back squat, 2 sets done, replaced", or "Back squat, replaced" before any set.
+    static func replacedLine(_ undo: SwapUndo) -> String {
+        let done = undo.day.exercises.filter { $0.name == undo.from }.flatMap(\.sets).filter(\.done).count
+        let name = ExerciseCatalog.shownName(undo.from)
+        return done > 0 ? L10n.f("%@, %@ hotovo, nahrazeno", name, L10n.plural("%lld sérií", done)) : L10n.f("%@, nahrazeno", name)
     }
 
     /// Undo is offered while the exercises and their sets are as the removal
@@ -1827,6 +1851,9 @@ struct TrainingModeView: View {
             }
             let worked = WorkoutMusclesCard.sets(day.exercises, muscles: muscles)
             if !worked.isEmpty { WorkoutMusclesCard(sets: worked).padding(.top, 10) }
+            // After this workout: the week's muscle load, the next hard leg day, recovery (concept 08).
+            let after = WorkoutAfterCard(load: model.training?.muscleLoad, fatigue: model.muscles, worked: worked.map(\.muscle), today: AppModel.localDate(Date()))
+            if after.hasContent { after.padding(.top, 10) }
             // A swap made today (often on the watch): only today, or from now on.
             swapsCard
             // Only what failed to send: the rest is quiet (Close's line says it goes on).
@@ -1843,6 +1870,12 @@ struct TrainingModeView: View {
             }
         }
         .onAppear { swaps = GymSwaps.list(date) }
+        // The saved workout in the week's load and the muscles' recovery.
+        .task(id: day.finishedAt) {
+            guard !model.demo, day.finishedAt != nil else { return }
+            await model.refreshTraining()
+            await model.loadMuscles()
+        }
     }
 
     /// Finish by mistake or ended by itself: back to the workout, the clock from its start.
@@ -2594,6 +2627,7 @@ struct TrainingModeView: View {
         dumbbells = loaded?.dumbbellWeights ?? []
         gym = loaded
         GymCable.place = loaded?.activePlace
+        PlateLoad.here = loaded?.places?.first { $0.id == loaded?.activePlace }
     }
 
     /// The plan as changed in "Upravit plán": saved, and back on the first
@@ -2639,6 +2673,7 @@ struct TrainingModeView: View {
         // The timer goes back only when it moved and the new exercise had no time of its own before.
         lastSwap = SwapUndo(from: name, to: alt.name, day: before, after: next, swaps: swapsBefore, index: indexBefore,
                             renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }))
+        swapToast = alt.name
         // The exercise on screen stays on screen, now as the alternative.
         if onScreen, let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }) {
             index = at
