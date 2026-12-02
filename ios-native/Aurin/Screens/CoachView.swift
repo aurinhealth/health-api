@@ -316,8 +316,10 @@ struct CoachView: View {
             if allowance?.usedUp == true { usedUp = true }
         }
         .task { await openPosted() }
+        // The message field sits right on the keyboard, without the keyboard-down bar.
+        .onAppear { KeyboardDismiss.noHideBar = true }
         // Closing the coach leaves a temporary chat too.
-        .onDisappear { leaveGhost() }
+        .onDisappear { leaveGhost(); KeyboardDismiss.noHideBar = false }
     }
 
     /// What holds in a temporary chat, above its messages.
@@ -2009,51 +2011,18 @@ struct CoachDots: View {
     }
 }
 
-/// The temporary chat's sign: a small ghost, outlined, or filled while it is on.
+/// The temporary chat's sign (Temporary chat, Petr 2026-12-02): a timer,
+/// bold while it is on.
 struct GhostGlyph: View {
     var filled: Bool
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            ZStack {
-                if filled {
-                    GhostShape().fill(Palette.ink)
-                    eyes(w, h).fill(Palette.background)
-                } else {
-                    GhostShape().stroke(Palette.ink, style: StrokeStyle(lineWidth: max(1.5, w * 0.11), lineJoin: .round))
-                    eyes(w, h).fill(Palette.ink)
-                }
-            }
+            Image(systemName: "timer")
+                .font(.system(size: geo.size.width * 1.05, weight: filled ? .bold : .regular))
+                .foregroundStyle(Palette.ink)
+                .frame(width: geo.size.width, height: geo.size.height)
         }
         .accessibilityHidden(true)
-    }
-
-    private func eyes(_ w: CGFloat, _ h: CGFloat) -> Path {
-        let r = w * 0.085
-        var path = Path()
-        for x: CGFloat in [0.35, 0.65] { path.addEllipse(in: CGRect(x: w * x - r, y: h * 0.42 - r, width: r * 2, height: r * 2)) }
-        return path
-    }
-}
-
-/// A rounded head and a wavy hem, in its frame.
-struct GhostShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width, h = rect.height, x = rect.minX, y = rect.minY
-        let inset = w * 0.06, left = x + inset, right = x + w - inset, radius = (right - left) / 2
-        var p = Path()
-        p.move(to: CGPoint(x: left, y: y + h * 0.94))
-        p.addLine(to: CGPoint(x: left, y: y + inset + radius))
-        p.addArc(center: CGPoint(x: left + radius, y: y + inset + radius), radius: radius, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
-        p.addLine(to: CGPoint(x: right, y: y + h * 0.94))
-        // Three waves back along the hem.
-        let step = (right - left) / 3
-        for i in 0..<3 {
-            let from = right - step * CGFloat(i)
-            p.addQuadCurve(to: CGPoint(x: from - step, y: y + h * 0.94), control: CGPoint(x: from - step / 2, y: y + h * 0.80))
-        }
-        p.closeSubpath()
-        return p
     }
 }
