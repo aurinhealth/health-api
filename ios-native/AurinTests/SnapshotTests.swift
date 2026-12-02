@@ -182,6 +182,8 @@ final class SnapshotTests: XCTestCase {
         XCTAssertFalse(DayTimelineRows.make(today, now: nil).contains { $0.id == "now" })
         // Past bedtime (22:10) "teď" comes after it, not above it (build 611).
         XCTAssertEqual(DayTimelineRows.make(today, now: 23 * 60 + 36).suffix(2).map(\.id), [today.plan[2].id, "now"])
+        // A session whose time has passed stays in the order of the day, above "teď" (636 check).
+        XCTAssertEqual(DayTimelineRows.make(today, now: 18 * 60).map(\.id), ["sleep", "readiness", today.plan[0].id, "strain", today.plan[1].id, "steps", "now", today.plan[2].id])
         // A bedtime after midnight is still ahead at 23:00.
         var late = today
         late.plan[2] = TodaySnapshot.PlanItem(kind: "bedtime", time: "00:30", title: "Do postele", detail: nil, done: false, end: "07:15")
@@ -198,7 +200,7 @@ final class SnapshotTests: XCTestCase {
                                           session: today.plan[0].session)
         XCTAssertEqual(DayTimelineRows.plannedLine(ride, strainNow: nil), "42\u{00A0}min, " + L10n.f("Námaha %@ odh.", Fmt.decimal(8.7, digits: 1)))
         // Today: where it takes the day's strain, as Training's card counts it.
-        XCTAssertEqual(DayTimelineRows.plannedLine(ride, strainNow: 5), "42\u{00A0}min, " + L10n.f("Námaha %@ odh.", Fmt.decimal(NextSession.dayStrain(5, adding: 8.7), digits: 1)))
+        XCTAssertEqual(DayTimelineRows.plannedLine(ride, strainNow: 5), "42\u{00A0}min, " + L10n.f("Námaha dne %@ odh.", Fmt.decimal(NextSession.dayStrain(5, adding: 8.7), digits: 1)))
         XCTAssertEqual(Fmt.duration(78), "1\u{00A0}h\u{00A0}18\u{00A0}min")
     }
 
@@ -414,7 +416,7 @@ final class SnapshotTests: XCTestCase {
         }
         try render("nutrients", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}) { Text("Upravit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.muted) }; NutrientsContent(page: DemoData.nutrients, week: .constant(false), date: "2026-10-08", editTarget: { _ in }).padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("nutrients-free", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}); NutrientsContent(page: DemoData.nutrientsFree, week: .constant(false), date: "2026-10-08", editTarget: { _ in }).padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
-        try render("nutrient-detail", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: DemoData.nutrientDetail.name, back: {}); NutrientDetailContent(detail: DemoData.nutrientDetail) }.padding(24).padding(.top, 30) }
+        try render("nutrient-detail", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: DemoData.nutrientDetail.name, back: {}); NutrientDetailContent(detail: DemoData.nutrientDetail) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("nutrient-favorites", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Na obrazovce Jídlo", back: {}); NutrientFavoritesList(items: DemoData.nutrients.items, chosen: .constant(DemoData.nutrients.favorites)).padding(.top, 24) }.padding(24).padding(.top, 30) }
         try render("food-amount", height: 700) { NavigationStack { FoodAmountView(product: DemoData.foods[0], meal: "snack_pm") }.environment(AppModel(demo: true)) }
     }

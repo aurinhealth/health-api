@@ -217,7 +217,8 @@ struct TrainingContent: View {
     /// The coach's card and, today, the two Load dials.
     @ViewBuilder private var coachAndLoad: some View {
         if shownDay != training.date {
-            CoachTextCard(screen: "training").padding(.top, 18)
+            // Another day: its rule-based line, never today's AI text (638: 30 Nov showed today's advice).
+            CoachTextCard(screen: "training", live: false).padding(.top, 18)
         } else {
             // The coach's conclusion over the load (src/load-advice.js, decision 6).
             if let advice = training.loadAdvice { LoadAdviceCard(advice: advice).padding(.top, 28) }
@@ -292,6 +293,7 @@ struct StrainHero: View {
                         Pill(text: note, foreground: Palette.amber, background: Palette.amberSoft)
                     }
                 }
+                .padding(.bottom, Typo.numberTrim(116))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -493,9 +495,16 @@ struct NextSession: View {
     /// A ride's, run's or swim's steps, for its parts (loaded for the card).
     @State private var blocks: [PlannedWorkout.Block]?
     @State private var fuel: PlannedWorkout.Fuel?
+    /// The planned steps on their way: their row keeps its place (638).
+    @State private var partsLoading = false
     /// The gym day, for its parts and their minutes.
     @State private var gymDay: GymDay?
     @State private var askLighter = false
+    /// "Keep it" on today's question: asked once a day per workout.
+    @AppStorage("training.keptToday") private var keptToday = ""
+    private var keepKey: String { session.date + "|" + session.title }
+    private var kept: Bool { keptToday == keepKey }
+    @State private var lighterAsk: String?
 
     /// Muscles not rested yet for it (the day's decision, src/day-decision.js).
     private var lighter: String? {
@@ -517,7 +526,11 @@ struct NextSession: View {
             }
             // As on Today (TodayTrainingRow): with Aurin Pro the coach makes it
             // lighter; without it the session's detail opens, where it can be changed.
-            if let lighter {
+            if let lighter, session.date == today, !kept {
+                // A worse morning (point e, Petr 1 Dec): one question over today's
+                // workout, three answers, instead of a line that only explains.
+                keepQuestion(lighter)
+            } else if let lighter, session.date != today {
                 Group {
                     if !ProStore.shared.entitled, let route {
                         NavigationLink(value: route) { lighterLine(lighter) }.buttonStyle(.plain)
@@ -552,6 +565,52 @@ struct NextSession: View {
         .task(id: [session.eventId ?? "", session.date, session.title]) { await loadParts() }
     }
 
+    /// "Keep today's workout?" with why, and Keep it, Make it lighter, Change workout.
+    /// Lighter asks the coach (Pro), Change opens the workout's detail; without Pro both open the detail.
+    private func keepQuestion(_ why: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "figure.cooldown").scaledFont(12, weight: .semibold).foregroundStyle(Palette.amber)
+                Text("Nechat dnešní trénink?").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            }
+            Text(verbatim: why).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { keepButtons }
+                VStack(alignment: .leading, spacing: 8) { keepButtons }
+            }
+        }
+        .padding(.top, -4)
+        .accessibilityIdentifier("training.keep")
+        .sheet(item: Binding(get: { lighterAsk.map { AskText(text: $0) } }, set: { lighterAsk = $0?.text })) { ask in
+            CoachEntry.chat(subject: planned.map(CoachSubject.planned), view: "training", date: nil, ask: ask.text)
+        }
+    }
+
+    private struct AskText: Identifiable { let text: String; var id: String { text } }
+
+    @ViewBuilder private var keepButtons: some View {
+        choice("Nechat ho", primary: true) { withMotion(.snappy) { keptToday = keepKey } }
+        if ProStore.shared.entitled || route == nil {
+            choice("Odlehčit") { lighterAsk = L10n.tr("Udělej dnešní trénink lehčí, ráno je horší.") }
+            choice("Změnit trénink") { lighterAsk = L10n.tr("Navrhni mi na dnešek jiný trénink, ráno je horší.") }
+        } else if let route {
+            NavigationLink(value: route) { choiceLabel("Odlehčit", primary: false) }.buttonStyle(.plain)
+            NavigationLink(value: route) { choiceLabel("Změnit trénink", primary: false) }.buttonStyle(.plain)
+        }
+    }
+
+    private func choice(_ title: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { choiceLabel(title, primary: primary) }.buttonStyle(.plain)
+    }
+
+    private func choiceLabel(_ title: String, primary: Bool) -> some View {
+        Text(verbatim: L10n.tr(title)).font(Typo.small.weight(.semibold))
+            .foregroundStyle(primary ? Palette.onButton : Palette.ink)
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(primary ? Palette.button : Palette.track, in: Capsule())
+            .contentShape(Capsule())
+    }
+
     private func lighterLine(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "figure.cooldown").scaledFont(11, weight: .semibold).foregroundStyle(Palette.amber)
@@ -580,7 +639,7 @@ struct NextSession: View {
                 }
             }
             WorkoutNumberRow(cells: numbers)
-            if !parts.isEmpty { WorkoutPartsRow(parts: parts) }
+            if !parts.isEmpty { WorkoutPartsRow(parts: parts) } else if partsLoading { WorkoutPartsRow(parts: []).hidden() }
             // Why this workout is the coach's card under it (D-TRENINK-3), not a paragraph here.
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -654,17 +713,22 @@ struct NextSession: View {
     /// The gym day or the planned steps, once; never in the sample day.
     private func loadParts() async {
         // Another workout in this place (the first one done): never its parts.
-        blocks = nil
-        fuel = nil
+        // The plan loaded before keeps its bar meanwhile (638: the bar came in late, the card grew).
+        let cached = session.eventId.flatMap { PlannedCache.byEvent[$0] }
+        blocks = isGym ? nil : cached?.workout.steps
+        fuel = isGym ? nil : cached?.fuel
         gymDay = nil
         guard let model, !model.demo else { return }
         if isGym {
             guard session.date >= today else { return }
             gymDay = try? await model.gymDay(date: session.date)
         } else if let id = session.eventId {
-            let planned = try? await model.api.plannedWorkout(eventId: id)
-            blocks = planned?.workout.steps
-            fuel = planned?.fuel
+            partsLoading = blocks == nil
+            defer { partsLoading = false }
+            guard let planned = try? await model.api.plannedWorkout(eventId: id) else { return }
+            PlannedCache.byEvent[id] = planned
+            blocks = planned.workout.steps
+            fuel = planned.fuel
         }
     }
 

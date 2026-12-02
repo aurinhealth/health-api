@@ -116,7 +116,7 @@ struct JournalStateMark: View {
             .foregroundStyle(own ? Palette.onAccent : color)
             .frame(width: 34, height: 34)
             .background(own ? color : color.opacity(0.18), in: Circle())
-            .accessibilityLabel(L10n.tr(yes ? "Ano" : "Ne"))
+            .accessibilityLabel(L10n.tr(yes ? "Ano" : "Ne") + (item.fromData == true ? ", " + L10n.tr("Vyplněno z dat") : ""))
     }
 }
 
@@ -381,6 +381,16 @@ struct JournalDayEditor: View {
                     Text(verbatim: Fmt.capitalized(JournalStyle.weekday(date)) + " " + Fmt.dayMonth(date))
                         .font(.headline).foregroundStyle(Palette.ink)
                         .padding(.top, 18)
+                    // Only the own ✓ and ✕ of the day before, onto open rows; all can be changed after.
+                    if !model.demo, day.date == date, day.answered < day.total {
+                        Button { Task { await copyYesterday() } } label: {
+                            Text("Stejné odpovědi jako včera").font(.subheadline).foregroundStyle(Palette.ink)
+                                .padding(.horizontal, 16).frame(minHeight: 44)
+                                .background(Palette.track, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 12)
+                    }
                 }
                 // Another day tapped: its answers, never the last day's under its name.
                 if !model.demo && day.date != date {
@@ -651,6 +661,17 @@ struct JournalDayEditor: View {
         } catch {
             await load()
             return error.localizedDescription
+        }
+    }
+
+    private func copyYesterday() async {
+        let asked = date
+        do {
+            let saved = try await model.api.copyJournalYesterday(date: asked)
+            if saved.date == date { day = saved }
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 

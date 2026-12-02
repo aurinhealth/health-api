@@ -269,6 +269,7 @@ extension AppModel {
         ServerChoice.current = choice
         AppleHealth.shared.serverChanged()
         clearLocal(expired: true)
+        forgetGymDay()
         writes.clear()
         if api.hasSession {
             await signedIn()
@@ -303,8 +304,18 @@ extension AppModel {
         pastStrain = [:]
     }
 
+    /// The gym's day on this phone belongs to the account: the kept proposal,
+    /// the swaps, the day's parts and cardio showed the Live account's workout
+    /// on staging (636 check). Not on an expired session: the same account
+    /// signs in again mid-workout.
+    private func forgetGymDay() {
+        GymKeptProposal.clear()
+        for key in ["gym.swaps", GymDayParts.storageKey, StretchingCard.doneKey, GymCardioLog.storageKey, GeoPlace.recentKey] { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
     private func clearLocal(expired: Bool) {
         forgetShownData()
+
         // The next account's purchases carry its own appAccountToken.
         ProStore.shared.forgetAccount()
         if expired {
@@ -319,6 +330,7 @@ extension AppModel {
             // Apple Health was allowed for this account, not the next one.
             AppleHealth.shared.pause()
             forgetAccountData()
+            forgetGymDay()
             ErrorLog.clear()
             RequestTrail.clear()
             // The next account looks for its own kept settings.

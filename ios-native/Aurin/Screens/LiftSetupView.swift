@@ -1,0 +1,180 @@
+import SwiftUI
+
+/// "Where do you lift?" from Finish setting up (onboarding concept, step 9
+/// Lift; Petr 1 Dec): a gym, home or both, then the gym found by name or
+/// photos and the home's equipment ticked. Save stays grey until every
+/// ticked place has its equipment; only Save marks the step done.
+struct LiftSetupView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let onSaved: () -> Void
+
+    @State private var data: GymEquipment?
+    @State private var saved: [GymPlace] = []
+    @State private var gymOn = true
+    @State private var homeOn = false
+    @State private var gym: GymPlace?
+    @State private var home = GymPlace(id: "", kind: "home", name: L10n.tr("Doma"), stations: [], url: "", dumbbellWeights: [])
+    @State private var catalog: [GymCatalogExercise] = []
+    @State private var finding = false
+    @State private var editingHome = false
+    @State private var saving = false
+    @State private var error: String?
+
+    private var ready: Bool {
+        (!gymOn || gym?.stations.isEmpty == false) && (!homeOn || !home.stations.isEmpty)
+    }
+
+    var body: some View {
+        DetailScreen(glow: Palette.Glow.training, title: "Kde posiluješ?", showsCoach: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Kde posiluješ?").font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 24)
+                Text("Vyber jedno nebo obojí. Aurin staví tréninky jen z toho, co tam opravdu je. Změníš to kdykoli později.")
+                    .font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+
+                VStack(spacing: 0) {
+                    check("V posilovně", "Stroje, stojany a volné váhy", tint: Palette.indigo, on: gymOn) { toggle(gym: true) }
+                    Divider().overlay(Palette.hairline).padding(.leading, 60)
+                    check("U sebe doma", "Jen to, co máš", tint: Palette.Sport.gym, on: homeOn) { toggle(gym: false) }
+                }
+                .cardSurface(cornerRadius: 18).padding(.top, 18)
+
+                if gymOn {
+                    SectionLabel(text: "Tvoje posilovna").padding(.top, 24).padding(.leading, 4)
+                    VStack(spacing: 0) {
+                        link(gym?.name ?? L10n.tr("Najdi svou posilovnu"), gym == nil ? L10n.tr("Podle názvu nebo webu") : L10n.tr("Změnit posilovnu"),
+                             systemImage: "magnifyingglass", value: gym.map(count)) { finding = true }
+                        if gym == nil {
+                            Divider().overlay(Palette.hairline).padding(.leading, 60)
+                            link(L10n.tr("Raději vyfoť"), L10n.tr("Aurin vypíše, co uvidí"), systemImage: "camera", value: nil) { finding = true }
+                        }
+                    }
+                    .cardSurface(cornerRadius: 18).padding(.top, 8)
+                    Text("Tak či tak seznam před uložením potvrdíš.").font(Typo.caption).foregroundStyle(Palette.muted)
+                        .padding(.top, 8).padding(.leading, 4)
+                }
+                if homeOn {
+                    SectionLabel(text: "U sebe doma").padding(.top, 24).padding(.leading, 4)
+                    link(L10n.tr("Co máš"), L10n.tr("Zaškrtni své vybavení"), systemImage: "house",
+                         value: home.stations.isEmpty ? L10n.tr("Zatím nic") : count(home)) { editingHome = true }
+                        .cardSurface(cornerRadius: 18).padding(.top, 8)
+                }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PrimaryButton(title: L10n.tr("Uložit"), busy: saving) { Task { await save() } }
+                .disabled(!ready || saving)
+                .padding(.horizontal, 20).padding(.vertical, 10)
+                .background { LivePinnedBackground().ignoresSafeArea(edges: .bottom) }
+        }
+        .task { await load() }
+        .sheet(isPresented: $finding) {
+            AddGymSheet(catalog: data?.stations ?? []) { name, stations, url in
+                // The saved gym keeps its own settings (favourite, cable); only what was found changes.
+                var place = gym ?? GymPlace(id: "", kind: "gym", name: "", stations: [], url: "", dumbbellWeights: [])
+                place.name = name?.nilIfBlank ?? L10n.tr("Posilovna")
+                place.stations = EquipmentView.withPlates(stations)
+                place.url = url
+                gym = place
+            }
+        }
+        .navigationDestination(isPresented: $editingHome) {
+            GymPlaceView(place: $home, stations: data?.stations ?? [], sections: data?.pickerSections ?? [],
+                         catalog: $catalog, onDelete: { home.stations = []; editingHome = false })
+        }
+    }
+
+    /// At least one place stays ticked.
+    private func toggle(gym isGym: Bool) {
+        if isGym { if !(gymOn && !homeOn) { gymOn.toggle() } } else { if !(homeOn && !gymOn) { homeOn.toggle() } }
+    }
+
+    private func count(_ place: GymPlace) -> String {
+        L10n.plural("%lld věcí", Set(place.stations).subtracting(["floor_mats"]).count)
+    }
+
+    private func check(_ title: String, _ subtitle: String, tint: Color, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Circle().fill(tint.opacity(0.18)).frame(width: 36, height: 36)
+                    .overlay { Circle().fill(tint).frame(width: 10, height: 10) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr(title)).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
+                    Text(L10n.tr(subtitle)).font(Typo.caption).foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").scaledFont(22).foregroundStyle(on ? Palette.ink : Palette.faint)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+
+    private func link(_ title: String, _ subtitle: String, systemImage: String, value: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage).scaledFont(15).foregroundStyle(Palette.amber)
+                    .frame(width: 36, height: 36).background(Palette.amberSoft, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                    Text(verbatim: subtitle).font(Typo.caption).foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: 8)
+                if let value { Text(verbatim: value).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1) }
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// What is saved already: its gym and home are ticked and filled.
+    private func load() async {
+        guard data == nil, !model.demo else { return }
+        do {
+            let d = try await model.api.gymEquipment()
+            data = d
+            saved = d.places ?? []
+            let active = saved.first { $0.id == d.activePlace }
+            if let g = (active?.kind == "gym" ? active : nil) ?? saved.first(where: { $0.kind == "gym" && !$0.url.isEmpty }) { gym = g }
+            if let h = saved.first(where: { $0.kind == "home" && !$0.bodyweightOnly }) { home = h }
+            homeOn = active?.kind == "home" && active?.bodyweightOnly == false
+            gymOn = !homeOn || gym != nil
+            catalog = (try? await model.api.gymExercises()) ?? []
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// The ticked places into the saved list (new ones get the next id); the
+    /// plan follows the gym, else home. No ready-made Big/Small gym after this.
+    private func save() async {
+        guard ready else { return }
+        if model.demo { onSaved(); dismiss(); return }
+        saving = true
+        defer { saving = false }
+        var list = saved
+        func put(_ place: GymPlace) -> String {
+            var place = place
+            if let i = list.firstIndex(where: { $0.id == place.id && !place.id.isEmpty }) { list[i] = place; return place.id }
+            var n = list.count + 1
+            while list.contains(where: { $0.id == "place-\(n)" }) { n += 1 }
+            place.id = "place-\(n)"
+            list.append(place)
+            return place.id
+        }
+        var active = ""
+        if homeOn { active = put(home) }
+        if gymOn, let gym { active = put(gym) }
+        do {
+            _ = try await model.api.saveGymPlaces(Array(list.suffix(EquipmentView.maxPlaces)), active: active)
+            UserDefaults.standard.set(true, forKey: EquipmentView.presetsKey)
+            onSaved()
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}

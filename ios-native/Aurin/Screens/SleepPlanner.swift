@@ -180,7 +180,8 @@ struct SleepPlanner: View {
             list.append(Reason(title: L10n.tr(minutes > 0 ? adds : takes), value: SleepPlanner.short(abs(minutes))))
         }
         add("Dnešní trénink přidává", "Dnešní trénink ubírá", tonight.strain)
-        add("Nízká HRV přidává", "Nízká HRV ubírá", tonight.hrv)
+        // The 7-day HRV, not last night's: the dial can be in range (636 check).
+        add("Nízká HRV za týden přidává", "Nízká HRV za týden ubírá", tonight.hrv)
         add("Dospání přidává", "Dospání ubírá", tonight.debt)
         add("Dnešní šlofík přidává", "Dnešní šlofík ubírá", -tonight.naps)
         let rest = need - (tonight.base + tonight.strain + tonight.hrv + tonight.debt - tonight.naps)

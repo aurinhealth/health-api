@@ -292,6 +292,10 @@ final class LiveWorkout: NSObject {
         try? await store.requestAuthorization(toShare: share, read: read)
         // The watch records this gym: no second workout here, and the watch is open already.
         guard !onWatch else { tick(); return }
+        // Staging: no Health workout here or on the watch. Its calories went to
+        // Apple Health as they came and the Live day's strain rose (638 check);
+        // a Bluetooth sensor still gives the beat.
+        guard ServerChoice.current == .live else { tick(); return }
         if watchFirst {
             // The watch opens first and records; a second workout here at the
             // same time can make the system end the watch's, and with it its
@@ -328,7 +332,7 @@ final class LiveWorkout: NSObject {
     /// Settings → Apple Watch → Open on the watch: the watch app starts the gym
     /// as its own workout (WKApplicationDelegate.handle there).
     private func openOnWatch() {
-        guard WatchBridge.settings.openOnWatch, WatchBridge.shared.watchState.installed else { return }
+        guard ServerChoice.current == .live, WatchBridge.settings.openOnWatch, WatchBridge.shared.watchState.installed else { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
@@ -426,6 +430,17 @@ final class LiveWorkout: NSObject {
             WatchBridge.shared.endWatchGym()
             savedToHealth = true
             return true
+        }
+        // A staging workout never goes to Apple Health: the Live account read it
+        // back from there as its own (636 check), as AppleHealthExport.writes.
+        if ServerChoice.current != .live {
+            if #available(iOS 26.0, *), let session = session as? HKWorkoutSession {
+                (builder as? HKLiveWorkoutBuilder)?.discardWorkout()
+                session.end()
+            }
+            session = nil; builder = nil
+            savedToHealth = false
+            return false
         }
         var saved = false
         if #available(iOS 26.0, *) { saved = await endSession(from: begun, to: end) }
@@ -822,6 +837,7 @@ final class LiveWorkout: NSObject {
 
     @available(iOS 26.0, *)
     private func startSession(at date: Date) async {
+        guard ServerChoice.current == .live else { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor

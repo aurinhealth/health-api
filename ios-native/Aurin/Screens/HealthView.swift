@@ -236,9 +236,11 @@ enum ReadinessText {
         }
     }
 
-    /// Green when the value helps the readiness, rust when it costs points.
+    /// Green in the usual range; outside it green when the value helps the
+    /// readiness, rust when it costs points. Not by points alone: "in your
+    /// usual range" in rust for an HRV a little under its mean (636 check).
     static func color(_ part: HealthSnapshot.Part) -> Color {
-        part.points < 0 ? Palette.rust : Palette.green
+        side(part) == 0 || part.points >= 0 ? Palette.green : Palette.rust
     }
 
     /// The label by the readiness number only describes the body (Today audit

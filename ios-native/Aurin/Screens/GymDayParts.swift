@@ -155,6 +155,9 @@ struct GymPartsCard: View {
     var total: Int? = nil
     /// Exercises: the cards under this one.
     var onExercises: () -> Void = {}
+    /// The one Edit (D-TRENINK-12): while editing, "Edit exercises" opens the
+    /// exercises' order and removal; nil hides it.
+    var onEditExercises: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @AppStorage(GymDayParts.storageKey) private var stored = ""
     @State private var editing: GymDayPart?
@@ -189,6 +192,18 @@ struct GymPartsCard: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 2)
             .cardSurface(cornerRadius: 20)
+            if changing, let onEditExercises {
+                Button(action: onEditExercises) {
+                    HStack {
+                        Text("Upravit cviky").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .cardSurface(cornerRadius: 20)
+            }
         }
         .sheet(item: $editing) { part in
             GymCardioSheet(choice: parts.choice(part), options: options) { choice in update { $0.cardio[part.rawValue] = choice } }

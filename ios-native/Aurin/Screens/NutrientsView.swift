@@ -361,6 +361,7 @@ struct NutrientDetailContent: View {
                 SectionLabel(text: "Dnes z").padding(.top, 26).padding(.bottom, 2)
                 list(detail.sources.map { ($0.name, NutrientItem.amount($0.amount) + " " + detail.unit) }, number: true)
             }
+            NutrientHistorySection(detail: detail).padding(.top, 26)
             if !detail.rich.isEmpty, let title = detail.richTitle {
                 SectionLabel(text: title).padding(.top, 26).padding(.bottom, 2)
                 list(detail.rich.map { ($0.name, NutrientItem.amount($0.per100) + " " + detail.unit + " / 100 g") }, number: false)
@@ -561,5 +562,79 @@ struct NutrientTargetSheet: View {
         let amount = NutrientItem.amount(auto) + " " + detail.unit
         guard detail.autoBasis != nil else { return amount }
         return amount + ", " + L10n.tr(detail.key == "zn" ? "z rostlin se zinek vstřebá hůř" : "z rostlin se železo vstřebá hůř")
+    }
+}
+
+/// GET /app/api/food/nutrients/history (micronutrients.js buildNutrientHistory):
+/// one nutrient's amount each day of the period, nil when nothing was logged.
+struct NutrientHistory: Decodable, Equatable {
+    struct Day: Decodable, Equatable { let date: String; var value: Double? = nil }
+    let today: String
+    let days: Int
+    var daysLogged = 0
+    var average: Double? = nil
+    let list: [Day]
+}
+
+extension APIClient {
+    func nutrientHistory(key: String, days: Int) async throws -> NutrientHistory {
+        try await get("/app/api/food/nutrients/history?key=\(key)&days=\(days)")
+    }
+}
+
+/// The detail's History (concept: Fiber): the finished logged days as on the
+/// Calories page, 30 days to a year. Today stays out until it is over.
+struct NutrientHistorySection: View {
+    @Environment(AppModel.self) private var model
+    let detail: NutrientDetail
+    @State private var period: ChartPeriod = .days30
+    @State private var loaded: [Int: NutrientHistory] = [:]
+    @State private var failed = false
+
+    private var shown: NutrientHistory? { loaded[FoodHistory.days(for: period)] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Historie")
+            if let history = shown {
+                Card {
+                    DetailChart(points: points(history), today: history.today, period: $period, unit: detail.unit,
+                                digits: (detail.target ?? 0) >= 20 ? 0 : 1,
+                                color: detail.limit ? Palette.amberBar : Palette.green,
+                                note: "Každá tečka je jeden zapsaný den. Mezera je den bez zápisu. Dnešek přibude, až skončí.")
+                }
+            } else if failed {
+                Card { LearningState(kind: .missing, text: L10n.tr("Historii teď nejde načíst. Zkus to za chvíli.")) }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+            }
+        }
+        .task(id: FoodHistory.days(for: period)) { await load() }
+    }
+
+    private func points(_ history: NutrientHistory) -> [ChartPoint] {
+        history.list.compactMap { day in
+            guard let value = day.value, day.date < history.today else { return nil }
+            return ChartPoint(date: day.date, value: value)
+        }
+    }
+
+    private func load() async {
+        let days = FoodHistory.days(for: period)
+        guard loaded[days] == nil else { return }
+        failed = false
+        if model.demo {
+            let today = AppModel.localDate(Date()), base = detail.target ?? detail.eaten ?? 10
+            let pattern: [Double] = [0.82, 1.05, 0.71, 0.96, 0.88, 1.12, 0.64, 0.93, 1.01, 0.77]
+            loaded[days] = NutrientHistory(today: today, days: days, list: (0..<days).map { i in
+                NutrientHistory.Day(date: ISODay.shift(today, i - days + 1), value: i % 11 == 4 ? nil : (base * pattern[i % pattern.count] * 10).rounded() / 10)
+            })
+            return
+        }
+        do {
+            loaded[days] = try await model.api.nutrientHistory(key: detail.key, days: days)
+        } catch {
+            failed = true
+        }
     }
 }

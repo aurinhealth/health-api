@@ -56,7 +56,7 @@ struct FormResultData: Identifiable, Sendable {
 
     private var fault: String {
         switch exercise {
-        case .squat: return "Nedřepneš aspoň do paralely v %d z %d opakování."
+        case .squat: return "Stehno se nedostane do vodorovné polohy v %d z %d opakování."
         case .move(let m):
             switch m {
             case .machineSquat: return "Nejdeš tak hluboko jako jindy v %d z %d opakování."
@@ -68,6 +68,7 @@ struct FormResultData: Identifiable, Sendable {
             case .row: return "Trup se ti hýbe v %d z %d opakování."
             case .crunch: return "Zkracuješ pohyb nebo posouváš boky v %d z %d opakování."
             case .dumbbellPress: return "Nahoře nedopneš paži nebo zkrátíš pohyb v %d z %d opakování."
+            case .curl: return "Loket jde víc dopředu než jindy nebo se houpe trup v %d z %d opakování."
             case .countOnly: return "Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám."
             }
         }
@@ -77,7 +78,7 @@ struct FormResultData: Identifiable, Sendable {
     var cue: String? {
         guard faults > 0 else { return nil }
         switch exercise {
-        case .squat: return "Příští sérii dřepni aspoň do paralely, nebo uber váhu."
+        case .squat: return "Příští sérii dřepni aspoň tak, ať je stehno vodorovně, nebo uber váhu."
         case .move(let m):
             switch m {
             case .machineSquat: return "Příští sérii drž stejnou hloubku v každém opakování."
@@ -89,6 +90,7 @@ struct FormResultData: Identifiable, Sendable {
             case .row: return "Příští sérii trup v klidu, táhni jen rukama."
             case .crunch: return "Příští sérii stejná hloubka a boky na místě."
             case .dumbbellPress: return "Příští sérii nahoře dopni paži a dole jdi stejně hluboko."
+            case .curl: return "Příští sérii loket u těla a trup v klidu, nebo lehčí váha."
             case .countOnly: return nil
             }
         }
@@ -107,6 +109,7 @@ struct FormResultData: Identifiable, Sendable {
             case .overheadExtension, .dumbbellPress: return "Zkontrolováno: propnutí paží, hloubka a tempo."
             case .lateralRaise: return "Zkontrolováno: výška paže, klid trupu a tempo."
             case .pulldown: return "Zkontrolováno: sed a tempo."
+            case .curl: return "Zkontrolováno: poloha lokte, klid trupu a tempo."
             case .countOnly: return "Zkontrolováno: počet opakování a tempo."
             }
         }

@@ -252,7 +252,7 @@ extension DemoData {
         day["sleep"] = ["minutes": 458, "inBedMinutes": 482, "index": 86, "need": 485, "start": "23:00", "end": "07:02"]
         // Tuesday's own food so far, not Thursday's.
         day["nutrition"] = ["kcal": 1520, "target": 2550, "trainingBonus": 250, "protein": ["eaten": 96, "target": 150],
-                            "carbs": ["eaten": 204, "target": 320], "fat": ["eaten": 44, "target": 80], "water": ["ml": 1500, "target": 2500]]
+                            "carbs": ["eaten": 185, "target": 320], "fat": ["eaten": 44, "target": 80], "water": ["ml": 1500, "target": 2500]]
         lastValue("hrv", 48)
         lastValue("restingHR", 56)
         day["summary"] = ["headline": "Jak dnes začít",

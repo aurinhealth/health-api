@@ -25,9 +25,13 @@ struct DayTimeline: View {
     private var timeline: some View {
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let rows = DayTimelineRows.make(today, now: nowMinutes(context.date), stepsTime: stepsTime(context.date))
+                // Bedtime is ahead only below "now" (or on a day still to come):
+                // a 21:00 already past is drawn as done, not dashed (636 check).
+                let nowIndex = rows.firstIndex { $0.id == "now" }
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
-                        row(entry, first: index == 0, last: index == rows.count - 1)
+                        row(entry, first: index == 0, last: index == rows.count - 1,
+                            ahead: nowIndex.map { $0 < index } ?? (day > AppModel.localDate(context.date)))
                     }
                 }
             }
@@ -55,7 +59,7 @@ struct DayTimeline: View {
     // MARK: Rows
 
     @ViewBuilder
-    private func row(_ entry: DayTimelineRows.Entry, first: Bool, last: Bool) -> some View {
+    private func row(_ entry: DayTimelineRows.Entry, first: Bool, last: Bool, ahead: Bool) -> some View {
         switch entry {
         case .sleep(let sleep):
             RouteLink(route: .sleep) {
@@ -114,7 +118,7 @@ struct DayTimeline: View {
         case .now(let minutes):
             DayNowRow(time: ClockText.format(minutes: minutes), first: first, last: last)
         case .item(let item):
-            itemRow(item, first: first, last: last).modifier(PlanRowMenu(item: item))
+            itemRow(item, first: first, last: last, ahead: ahead).modifier(PlanRowMenu(item: item))
         }
     }
 
@@ -233,7 +237,7 @@ struct DayTimeline: View {
 
     /// Stretching, sauna, a swim or walk (Aktivita dne), the pill and bedtime.
     @ViewBuilder
-    private func itemRow(_ item: TodaySnapshot.PlanItem, first: Bool, last: Bool) -> some View {
+    private func itemRow(_ item: TodaySnapshot.PlanItem, first: Bool, last: Bool, ahead: Bool) -> some View {
         let color: Color = switch item.kind {
         case "pill": Palette.pink
         // The night ahead in sleep's colour, as the night above (Petr 2026-11-22).
@@ -244,11 +248,11 @@ struct DayTimeline: View {
             // The night ahead, dashed from bedtime to the planned wake time.
             NavigationLink(value: AppRoute.sleepSettings) {
                 if let end = item.end {
-                    DaySpanRow(color: color, start: item.time.map { ClockText.format($0) }, end: ClockText.format(end), future: true, first: first, last: last) {
+                    DaySpanRow(color: color, start: item.time.map { ClockText.format($0) }, end: ClockText.format(end), future: ahead, first: first, last: last) {
                         itemContent(item)
                     }
                 } else {
-                    DayPointRow(color: color, time: item.time.map { ClockText.format($0) }, future: true, first: first, last: last) {
+                    DayPointRow(color: color, time: item.time.map { ClockText.format($0) }, future: ahead, first: first, last: last) {
                         itemContent(item)
                     }
                 }
@@ -394,12 +398,26 @@ enum DayTimelineRows {
         if let sleep = today.sleep, sleep.minutes != nil { rows.append(.sleep(sleep)) }
         if let score = today.readiness.score { rows.append(.readiness(score, today.readiness.zone)) }
 
-        let done = today.plan.filter(\.done)
-        let open = today.plan.filter { !$0.done }
+        // What was done in the order of the clock too, and a session still
+        // open whose time has passed among it, not below the evening's
+        // workout (636 check: the day out of order).
+        let time = { (item: TodaySnapshot.PlanItem) in minutes(item.time ?? item.session?.time) }
+        let missed = { (item: TodaySnapshot.PlanItem) in
+            !item.done && item.kind != "bedtime" && now.map { now in time(item).map { $0 <= now } ?? false } ?? false
+        }
+        let done = today.plan.enumerated().filter { $0.element.done || missed($0.element) }.sorted { a, b in
+            switch (time(a.element), time(b.element)) {
+            case let (ta?, tb?) where ta != tb: return ta < tb
+            case (nil, _?): return true
+            case (_?, nil): return false
+            default: return a.offset < b.offset
+            }
+        }.map(\.element)
+        let open = today.plan.filter { !$0.done && !missed($0) }
         for item in done { rows.append(item.kind == "workout" ? .workout(item) : .item(item)) }
 
         // The strain right after the last done workout, with what they added.
-        let workouts = done.filter { $0.kind == "workout" }
+        let workouts = done.filter { $0.kind == "workout" && $0.done }
         if let lastWorkout = workouts.last, let score = today.strain.score, score > 0,
            let index = rows.lastIndex(where: { $0.id == lastWorkout.id }) {
             // The training part of the day's score, as the Strain detail splits it;
@@ -478,8 +496,10 @@ enum DayTimelineRows {
         var parts = [Fmt.duration(minutes)]
         if let tss = session.tss, tss > 0 {
             let own = (21 * (1 - exp(-tss / 90)) * 10).rounded() / 10
-            let strain = item.status == "planned" && (strainNow ?? 0) > 0 ? NextSession.dayStrain(strainNow ?? 0, adding: own) : own
-            parts.append(L10n.f("Námaha %@ odh.", Fmt.decimal(strain, digits: 1)))
+            // With the day's strain so far added it is the day's, not the workout's (as its Training card).
+            let day = item.status == "planned" && (strainNow ?? 0) > 0
+            let strain = day ? NextSession.dayStrain(strainNow ?? 0, adding: own) : own
+            parts.append(L10n.f(day ? "Námaha dne %@ odh." : "Námaha %@ odh.", Fmt.decimal(strain, digits: 1)))
         }
         return parts.joined(separator: ", ")
     }

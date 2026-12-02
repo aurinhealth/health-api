@@ -104,6 +104,8 @@ struct CalendarActivity: Decodable, Equatable, Identifiable {
     /// The day's gym plan: fulfilled by it, or unpaired from it (WeekSession).
     var pairedGym: Bool? = nil
     var unpaired: Bool? = nil
+    /// A planned ride or run: "indoor" or "outdoor" (src/app-calendar.js).
+    var environment: String? = nil
 
     struct Summary: Decodable, Equatable {
         let source: String?

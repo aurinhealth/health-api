@@ -20,6 +20,11 @@ final class GymPoundsTests: XCTestCase {
         XCTAssertEqual(LiftWeight.machinePounds(20.5), 45)
         // A set done in kilos before: 31.7 kg is 70 lb.
         XCTAssertEqual(LiftWeight.machinePounds(31.7), 70)
+        // A plan in kilos never shows a weight the stack doesn't have (audit chyba 20).
+        XCTAssertEqual(LiftWeight.machinePounds(10), 20)
+        XCTAssertEqual(LiftWeight.machinePounds(5), 10)
+        // A swap's estimate kept to 0.01 kg: 27.5 lb stays 27.5 (audit chyba 19).
+        XCTAssertEqual(LiftWeight.machinePounds(LiftWeight.number(GymDay.kgText(Units.kgFromPounds(27.5))) ?? 0), 27.5)
         XCTAssertEqual(LiftWeight.unit(machineLb: true), "lb")
     }
 

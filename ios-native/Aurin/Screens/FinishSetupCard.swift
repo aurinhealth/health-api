@@ -128,8 +128,9 @@ struct FinishSetupCard: View {
                     }
                 }
             }
-            .sheet(isPresented: $editingLift, onDismiss: { lift = true }) {
-                NavigationStack { EquipmentView() }
+            // Done only on Save: closing the sheet leaves the step open.
+            .sheet(isPresented: $editingLift) {
+                NavigationStack { LiftSetupView { lift = true } }
             }
         }
     }

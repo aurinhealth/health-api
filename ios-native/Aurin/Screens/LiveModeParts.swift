@@ -507,6 +507,10 @@ struct StartCountdown: View {
     let live: LiveWorkout
     let onStart: () -> Void
     let onCancel: () -> Void
+    /// "Connect a sensor" without a heart rate (concept 08): the sensor sheet.
+    var onConnect: (() -> Void)? = nil
+    /// The sensor sheet is open: the count waits and starts again from 3.
+    var paused = false
     @State private var left = 3
 
     var body: some View {
@@ -527,6 +531,14 @@ struct StartCountdown: View {
                             .font(Typo.small).foregroundStyle(Palette.secondary)
                     }
                     .padding(.top, 6)
+                } else if !live.onWatch, let onConnect {
+                    // No beat from a sensor, AirPods or the watch: say so, the 3 s stay (Petr 1 Dec, no 5 s).
+                    VStack(spacing: 8) {
+                        Text("Žádný snímač tepu").font(Typo.small).foregroundStyle(Palette.secondary)
+                        SecondaryButton(title: "Připojit snímač", systemImage: "heart", action: onConnect)
+                            .frame(maxWidth: 260)
+                    }
+                    .padding(.top, 6)
                 }
                 Text("Klepnutím kamkoli začneš hned").font(Typo.caption).foregroundStyle(Palette.muted).padding(.top, 24)
             }
@@ -544,7 +556,9 @@ struct StartCountdown: View {
         .onTapGesture(perform: onStart)
         .accessibilityAction(named: Text("Začít hned"), onStart)
         .accessibilityAddTraits(.isModal)
-        .task {
+        .task(id: paused) {
+            guard !paused else { return }
+            left = 3
             while left > 0 {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }

@@ -264,7 +264,7 @@ struct CoachTextCard: View {
     /// D, concept a-hlavni point 5), the time the AI wrote it and the chevron.
     private func header(chevron: Bool) -> some View {
         HStack(spacing: 8) {
-            TwoLights(size: 18).accessibilityHidden(true)
+            TwoLights(size: 18, live: false).accessibilityHidden(true)
             Text("Kouč").font(Typo.bodyStrong)
             Spacer(minLength: 8)
             if pinned == nil, let time = ai?.time {

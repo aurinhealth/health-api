@@ -214,6 +214,22 @@ final class SmokeTests: XCTestCase {
             pause(1)
         }
         shot("lehci-den-2")
+        // App Store slide 2 (promo thread 2026-11-30): the whole easier-day card from
+        // its top edge just under the date pill, Food below it. Its first row's
+        // "Tempo" is set to 150 pt by the drags of dnes-78-kouc.
+        settle(top: 150) {
+            app.staticTexts.matching(NSPredicate(format: "label == %@", "Tempo")).allElementsBoundByIndex
+                .filter(\.exists).map(\.frame.minY).min()
+        }
+        pause(2)
+        shot("lehci-den-3")
+        // The same 80 pt lower: Food's macro row clear of the floating buttons.
+        settle(top: 70) {
+            app.staticTexts.matching(NSPredicate(format: "label == %@", "Tempo")).allElementsBoundByIndex
+                .filter(\.exists).map(\.frame.minY).min()
+        }
+        pause(2)
+        shot("lehci-den-4")
 
         // What affects you: from the journal.
         english("-open", "journal")
@@ -277,6 +293,16 @@ final class SmokeTests: XCTestCase {
         app.swipeUp()
         pause(1)
         shot("jidlo-2")
+        // The website's Food (promo thread 2026-11-30): the whole Coach card ends
+        // 30 pt above the floating tab bar's plus.
+        let plus = app.buttons["tab.plus"].firstMatch
+        let coach = app.descendants(matching: .any)["food.coach"].firstMatch
+        if plus.exists, coach.exists {
+            let target = plus.frame.minY - 30
+            settle(top: nil) { coach.exists ? coach.frame.maxY - target + 130 : nil }
+            pause(2)
+            shot("jidlo-kouc")
+        }
         english()
         pause(4)
         if tapIfThere(app.buttons["tab.plus"]) {
@@ -453,6 +479,19 @@ final class SmokeTests: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7 - share))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+    }
+
+    /// Slow drags until a measured y (`at`) sits at `top` (nil: at 130), each by the
+    /// distance still to go plus about 10 pt the scroll view keeps as touch slop.
+    private func settle(top: CGFloat? = nil, _ at: () -> CGFloat?) {
+        let goal = top ?? 130
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        for _ in 0..<10 {
+            guard let y = at(), !((goal - 8)...(goal + 8)).contains(y) else { return }
+            let left = goal - y
+            let dy: CGFloat = max(-150, min(150, left + (left < 0 ? -10 : 10)))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        }
     }
 
     private func pause(_ seconds: TimeInterval = 1.5) {

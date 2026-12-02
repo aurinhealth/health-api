@@ -22,6 +22,10 @@ struct TwoLights: View {
 
     var size: CGFloat = 24
     var mode: Mode = .idle
+    /// False for the small symbol on a card: drawn still. Only the coach's
+    /// button and the chat move, so a page at rest isn't redrawn all the time
+    /// (638 device test: Training at rest 20 to 30 fps).
+    var live = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
@@ -43,11 +47,12 @@ struct TwoLights: View {
 
     var body: some View {
         Group {
-            if LowPower.shared.on {
+            if LowPower.shared.on || !live {
                 Canvas { context, canvas in draw(&context, canvas, time: 0, still: true) }
             } else {
                 // A slow brightness change needs few frames; the symbol is small.
-                TimelineView(.animation(minimumInterval: reduceMotion ? 1 / 10 : 1 / 24, paused: paused)) { timeline in
+                // Idle: a 5.5 s orbit looks the same at 15 frames a second; typing and thinking keep 24.
+                TimelineView(.animation(minimumInterval: reduceMotion ? 1 / 10 : mode == .idle ? 1 / 15 : 1 / 24, paused: paused)) { timeline in
                     Canvas { context, canvas in
                         draw(&context, canvas, time: timeline.date.timeIntervalSinceReferenceDate, still: false)
                     }

@@ -43,4 +43,15 @@ final class FoodWeekTests: XCTestCase {
         XCTAssertEqual((demo.base ?? 0) + (demo.exercise ?? 0), demo.target)
         XCTAssertEqual((demo.target ?? 0) - demo.eaten, demo.left)
     }
+
+    /// Concept 028: the Food page's own cards move with the widgets. An old
+    /// layout (Drinks and This week only) gets them first, other panels never.
+    func testFoodPageCardsInEditOverview() {
+        let old = #"[{"kind":"weekCalories","size":"medium"},{"kind":"drinks","size":"medium"}]"#
+        XCTAssertEqual(WidgetLayoutStore.decode(old, panel: .food).map(\.kind), WidgetKind.foodPage + [.weekCalories, .drinks])
+        let moved = #"[{"kind":"drinks","size":"medium"},{"kind":"foodMeals","size":"medium"},{"kind":"foodDay","size":"medium"},{"kind":"foodMacros","size":"medium"},{"kind":"foodCoach","size":"medium"}]"#
+        XCTAssertEqual(WidgetLayoutStore.decode(moved, panel: .food).map(\.kind), [.drinks, .foodMeals, .foodDay, .foodMacros, .foodCoach])
+        XCTAssertEqual(WidgetLayoutStore.decode(moved, panel: .today).map(\.kind), [.drinks])
+        XCTAssertEqual(WidgetPanel.food.defaults.map(\.kind), WidgetKind.foodPage + [.drinks])
+    }
 }

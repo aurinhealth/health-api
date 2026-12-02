@@ -274,6 +274,8 @@ struct GymBuilderView: View {
     @State private var askPlace = false
     /// The length was picked on the proposal, so the server no longer chooses it.
     @State private var lengthPicked = false
+    /// The length recommended before a pick: a pick never changes it (638: 45 min made it 1 h 15 min).
+    @State private var recommendedLength: Int?
     /// The own gym lengths of the length control ("+ Save").
     @AppStorage("libraryPresetsGym") private var gymPresets = "30,45,60,90"
     /// "Změnit zadání" on the quick path: the full form from then on.
@@ -282,8 +284,6 @@ struct GymBuilderView: View {
     @State private var keptChecked = false
     /// When the proposal shown again was made: "Zatím neuloženo, z 9:42".
     @State private var keptAt: Date?
-    /// "Vybrat jiný cvik" from Nahradit: any exercise of the catalog in its place.
-    @State private var replacingAny: String?
 
     private var isoDay: String { AppModel.localDate(day) }
 
@@ -364,22 +364,13 @@ struct GymBuilderView: View {
         }
         .task { await MuscleModelStore.shared.load(api: model.demo ? nil : model.api) }
         .onChange(of: proposal) { _, p in keep(p) }
+        // Replace exercise (concept 07, 16 Nov): one sheet with search, filters and Coach recommends.
         .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
             let planned = proposal?.exercises.first { $0.name == item.name }
-            AlternativesSheet(date: isoDay, exercise: item.name, inPlan: proposal?.exercises.map(\.name) ?? [],
-                              subtitle: AlternativesSheet.subtitle(muscle: catalog.first { $0.name == item.name }?.muscle, sets: planned?.sets ?? 0, started: false),
-                              choose: { alt in replace(item.name, with: alt) },
-                              chooseOther: {
-                                  // After this sheet is gone: one sheet at a time.
-                                  Task { try? await Task.sleep(for: .milliseconds(450)); replacingAny = item.name }
-                              })
-        }
-        // "Vybrat jiný cvik": any exercise of the gym takes the sets of the one replaced.
-        .sheet(item: Binding(get: { replacingAny.map { Named(name: $0) } }, set: { replacingAny = $0?.name })) { item in
-            GymExerciseSearch(date: isoDay, history: .empty, catalog: catalog.filter { $0.fits ?? EquipmentView.fits($0, equipment) },
-                              used: Set(proposal?.exercises.map(\.name) ?? []),
-                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
-                Task { replace(item.name, with: await AlternativesSheet.alternative(name, date: isoDay, history: .empty, catalog: catalog, model: model)) }
+            ReplaceExerciseSheet(date: isoDay, exercise: item.name, catalog: catalog.map { e in
+                                     var e = e; e.fits = e.fits ?? EquipmentView.fits(e, equipment); return e },
+                                 history: .empty, inPlan: proposal?.exercises.map(\.name) ?? [], total: planned?.sets ?? 0) { alt, _ in
+                replace(item.name, with: alt)
             }
         }
         .sheet(isPresented: $adding) {
@@ -443,7 +434,10 @@ struct GymBuilderView: View {
     private var pickedLength: Binding<Int?> {
         Binding(get: { lengthPicked ? minutes : nil },
                 set: { value in
-                    if let value { minutes = value; lengthPicked = true } else { minutes = GymLength.usual ?? 60; lengthPicked = false }
+                    if let value {
+                        if !lengthPicked { recommendedLength = minutes }
+                        minutes = value; lengthPicked = true
+                    } else { minutes = recommendedLength ?? GymLength.usual ?? 60; lengthPicked = false }
                 })
     }
 
@@ -482,7 +476,7 @@ struct GymBuilderView: View {
                     .environment(\.locale, Fmt.locale)
                 // The one length control of every sport, without the tolerance (Petr decision 6).
                 // Until a length is picked, "Recommended" shows the length the form sends.
-                LengthControl(minutes: pickedLength, recommended: lengthPicked ? (GymLength.usual ?? 60) : minutes, range: 20...120, step: 5,
+                LengthControl(minutes: pickedLength, recommended: lengthPicked ? (recommendedLength ?? GymLength.usual ?? 60) : minutes, range: 20...120, step: 5,
                               presets: $gymPresets, fallback: 60)
             }
             .padding(.top, 10)
@@ -838,7 +832,8 @@ struct GymBuilderView: View {
     /// The same sets with the other exercise and its estimated load.
     private func replace(_ name: String, with alt: GymAlternative) {
         guard var p = proposal else { return }
-        let kg = alt.kg.map { Fmt.decimal($0, digits: $0.rounded() == $0 ? 0 : 1).replacingOccurrences(of: ",", with: ".") } ?? ""
+        // To 0.01 kg as the sheet keeps it: one decimal made 27.5 lb show as 30 (audit pestrosti 2026-11-30, chyba 19).
+        let kg = alt.kg.map { GymDay.kgText($0) } ?? ""
         let isWarmup = { (row: [JSONValue]) in (row.first?.string ?? "").uppercased() == "WARMUP" }
         let warmups = Set(p.rows.filter { $0.count > 3 && $0[1].string == name && isWarmup($0) }.map { $0[2].string ?? "" }).count
         // Left and right become one set again; saving splits a one-sided replacement anew (gym-sides.js).
@@ -847,10 +842,12 @@ struct GymBuilderView: View {
         let dayNote = { (note: String) in note.range(of: "; (odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$", options: .regularExpression).map { String(note[$0]) } ?? "" }
         for i in p.rows.indices where p.rows[i].count > 3 && p.rows[i][1].string == name {
             p.rows[i][1] = .string(alt.name)
-            p.rows[i][3] = .string(isWarmup(p.rows[i]) ? GymDay.warmupKg(work: kg, number: p.rows[i][2].string, of: warmups) : kg)
+            // A drop set a fifth lighter than its set, as in the training (GymDay.replace).
+            let drop = (p.rows[i].first?.string ?? "").uppercased() == "DROP"
+            p.rows[i][3] = .string(isWarmup(p.rows[i]) ? GymDay.warmupKg(work: kg, number: p.rows[i][2].string, of: warmups) : drop ? GymIntensity.dropKg(kg) : kg)
             if p.rows[i].count > 13 { p.rows[i][13] = .string("") }
             // The new exercise's reps and note: a machine curl kept "kg = 1 dumbbell" of the DB curl (audit pestrosti 2026-11-30, chyba 3).
-            guard !isWarmup(p.rows[i]) else { continue }
+            guard !isWarmup(p.rows[i]), !drop else { continue }
             if let reps = alt.reps?.string, !reps.isEmpty, p.rows[i].count > 4 { p.rows[i][4] = .string(reps) }
             if p.rows[i].count > 9 { p.rows[i][9] = .string((alt.note ?? "") + dayNote(p.rows[i][9].string ?? "")) }
         }
@@ -1380,11 +1377,13 @@ enum LiftWeight {
     }
 
     /// kg in the pounds of a machine: 31.75 typed as 70 lb is 70 again, the
-    /// plan's 35 kg (77.2 lb) is 75.
+    /// plan's 35 kg (77.2 lb) is 75. Typed pounds are kept to 0.01 kg (at most
+    /// 0.011 lb off), so a plan's 10 kg (22.05 lb) is 20, not 22 (audit
+    /// pestrosti 2026-11-30, chyba 20).
     static func machinePounds(_ kg: Double) -> Double {
         let pounds = Units.pounds(kg)
         let half = (pounds * 2).rounded() / 2
-        return abs(pounds - half) < 0.05 ? half : (pounds / 5).rounded() * 5
+        return abs(pounds - half) < 0.015 ? half : (pounds / 5).rounded() * 5
     }
 
     /// "kg", or "lb" for the whole app or this machine.

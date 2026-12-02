@@ -1030,6 +1030,7 @@ struct PlannedWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
     let session: WeekSession
     @State private var plan: PlannedWorkout?
+    @State private var loadedPlan = false
     @State private var moveDate = Date()
     @State private var moving = false
     /// The change under way, so only its own button turns into a spinner.
@@ -1089,6 +1090,9 @@ struct PlannedWorkoutView: View {
                 }
                 if !missed, let blocks = plan?.workout.steps, !WorkoutProfile.segments(blocks).isEmpty, Self.endurance(session.sport) {
                     Card { WorkoutProfile(blocks: blocks, sport: session.sport) }.padding(.top, 16)
+                } else if !missed, plan == nil, session.eventId != nil, Self.endurance(session.sport), !model.demo {
+                    // Loading: the chart's place kept, so nothing under it jumps.
+                    Card { Color.clear.frame(height: 130) }.padding(.top, 16)
                 }
                 if missed {
                     // One coach sentence instead of the plan's text: that is the
@@ -1168,8 +1172,11 @@ struct PlannedWorkoutView: View {
         }
         .sensoryFeedback(.success, trigger: changed)
         .sensoryFeedback(.error, trigger: failed)
+        // The plan the Training card loaded: the chart and Send to are there at once (638: they came 0.7 s later and pushed the page down).
+        .onAppear { if plan == nil, let id = session.eventId { plan = PlannedCache.byEvent[id] } }
         .task {
-            guard plan == nil else { return }
+            guard !loadedPlan else { return }
+            loadedPlan = true
             await loadPlan()
         }
     }
@@ -1177,7 +1184,10 @@ struct PlannedWorkoutView: View {
     private func loadPlan() async {
         guard let id = session.eventId, !model.demo else { return }
         let today = session.date == AppModel.localDate(Date())
-        if let fresh = try? await model.api.plannedWorkout(eventId: id, date: today ? session.date : nil, time: today ? shownTime : nil) { plan = fresh }
+        if let fresh = try? await model.api.plannedWorkout(eventId: id, date: today ? session.date : nil, time: today ? shownTime : nil) {
+            plan = fresh
+            PlannedCache.byEvent[id] = fresh
+        }
     }
 
     /// "indoor" or "outdoor"; nil until the plan is loaded.
@@ -1438,14 +1448,14 @@ struct StepBlockRow: View {
             .accessibilityHidden((block.repeats ?? 1) <= 1)
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array((block.steps ?? []).enumerated()), id: \.offset) { _, step in
-                    Text(describe(step)).font(Typo.small).foregroundStyle(Palette.secondary)
+                    Text(Self.describe(step)).font(Typo.small).foregroundStyle(Palette.secondary)
                 }
                 if let note = block.note { Text(note).font(Typo.caption).foregroundStyle(Palette.muted) }
             }
         }
     }
 
-    private func describe(_ s: PlannedWorkout.Step) -> String {
+    static func describe(_ s: PlannedWorkout.Step) -> String {
         var parts: [String] = []
         if s.rest == true {
             return [L10n.f("%@ pauza", Fmt.int(s.durationSeconds) + " s"), s.note].compactMap { $0 }.joined(separator: ", ")
@@ -2045,4 +2055,11 @@ struct PowerTermsSheet: View {
         .presentationDragIndicator(.visible)
         .glassSheetBackground()
     }
+}
+
+/// Planned workouts this run of the app loaded, by event: the ride detail and
+/// the Training card show the plan at once and refresh it behind (638).
+@MainActor
+enum PlannedCache {
+    static var byEvent: [String: PlannedWorkout] = [:]
 }

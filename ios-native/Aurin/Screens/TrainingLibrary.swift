@@ -1449,7 +1449,8 @@ struct AIMark: View {
 struct LibraryWorkoutSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let workout: LibraryWorkout
+    /// The workout as opened from the library.
+    let original: LibraryWorkout
     let sport: String
     let indoor: Bool
     /// The day chosen in the library's Day row.
@@ -1460,6 +1461,18 @@ struct LibraryWorkoutSheet: View {
     @State private var error: String?
     @State private var keeping = false
     @State private var kept = false
+    /// The coach's version taken with Use this version (LibraryCoachEdit); nil: the original.
+    @State private var changed: LibraryWorkout?
+    @State private var coach = false
+    @State private var consent = false
+    private var workout: LibraryWorkout { changed ?? original }
+
+    init(workout: LibraryWorkout, sport: String, indoor: Bool, start: Date? = nil) {
+        original = workout
+        self.sport = sport
+        self.indoor = indoor
+        self.start = start
+    }
 
     var body: some View {
         PageScroll {
@@ -1467,6 +1480,8 @@ struct LibraryWorkoutSheet: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(verbatim: LibraryWorkoutCard.shownName(workout.name)).font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     Spacer()
+                    // The coach changes this ride or run in your own words (rides and runs only).
+                    if sport != "swim" && !model.demo { CoachEntryButton(size: 44) { askCoach() } }
                     Button("Zavřít") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
                 }
                 HStack(spacing: 18) {
@@ -1474,6 +1489,14 @@ struct LibraryWorkoutSheet: View {
                     if let m = workout.distance_meters, m > 0 { meta("Vzdálenost", Fmt.int(m) + " m") }
                     if let l = workout.target_load, l > 0 { meta(L10n.tr("Námaha"), Fmt.decimal(StrainDetailContent.strain(tss: l), digits: 1) + "\u{00A0}" + L10n.tr("odh.")) }
                     if let level = workout.difficultyLabel { meta("Obtížnost", level) }
+                }
+                if changed != nil {
+                    HStack(spacing: 8) {
+                        Text("Upravil kouč").font(Typo.small).foregroundStyle(Palette.secondary)
+                        Spacer()
+                        Button("Vrátit") { withMotion(.snappy) { changed = nil; done = false; kept = false } }
+                            .font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(minHeight: 44)
+                    }
                 }
                 if let s = workout.primary_system {
                     Pill(text: workout.guide?.title ?? LibraryWorkout.systemLabel(s), foreground: Palette.amber, background: Palette.amberSoft)
@@ -1531,6 +1554,17 @@ struct LibraryWorkoutSheet: View {
         .presentationDetents([.large])
         .presentationBackground(Palette.sheet)
         .onAppear { if let start { date = max(start, Calendar.current.startOfDay(for: Date())) } }
+        .sheet(isPresented: $coach) {
+            LibraryCoachEdit(workout: workout, sport: sport, indoor: indoor) { new in
+                withMotion(.snappy) { changed = new; done = false; kept = false }
+            }
+        }
+        .sheet(isPresented: $consent) { AIConsentAsk { coach = true } }
+    }
+
+    /// With the AI turned off the consent first; Pro is checked by the server on the first ask.
+    private func askCoach() {
+        if model.aiOff { consent = true } else { coach = true }
     }
 
     /// The workout among the athlete's own, to change its sections or share it.

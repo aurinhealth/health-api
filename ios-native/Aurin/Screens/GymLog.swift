@@ -946,10 +946,10 @@ struct ExerciseHistorySheet: View {
     private func nextLine(_ last: GymHistory.Session, kg: Double?, hit: Bool) -> String {
         let reps = GymCoach.repsList(last)
         if let top = GymCoach.topKg(last), let kg {
-            if kg < top - 0.01 { return L10n.f("Minule %@ × %@. Příště uber na %@ %@.", weight(top), reps, weight(kg), unit) }
+            if kg < top - 0.01 { return L10n.f(GymCoach.allHit(last) ? "Minule %@ na hraně. Příště uber na %@ %@." : "Minule %@. Příště uber na %@ %@.", GymCoach.lastSets(last, machineLb: lb), weight(kg), unit) }
             return hit
-                ? L10n.f("Minule %@ × %@ a šlo to. Příště zkus %@ %@.", weight(top), reps, weight(kg), unit)
-                : L10n.f("Minule %@ × %@. Příště zůstaň na %@ %@ a dotáhni všechna opakování.", weight(top), reps, weight(kg), unit)
+                ? L10n.f("Minule %@ a šlo to. Příště zkus %@ %@.", GymCoach.lastSets(last, machineLb: lb), weight(kg), unit)
+                : L10n.f("Minule %@. Příště zůstaň na %@ %@ a dotáhni všechna opakování.", GymCoach.lastSets(last, machineLb: lb), weight(kg), unit)
         }
         return hit ? L10n.f("Minule %@ opakování a šlo to. Příště zkus o jedno víc.", reps)
                    : L10n.f("Minule %@ opakování. Příště je zkus dotáhnout.", reps)
