@@ -100,7 +100,7 @@ struct CoachTextCard: View {
 
     private var ai: CoachText? { shown && live && (loaded?.isAI ?? false) ? loaded : nil }
     private var text: String? { shown ? pinned?.0 ?? ai?.text ?? fallbackText?.nilIfBlank : nil }
-    private var advice: String? { !shown ? nil : pinned != nil ? pinned?.1 : ai != nil ? ai?.advice?.nilIfBlank : fallbackAdvice?.nilIfBlank }
+    private var advice: String? { !shown ? nil : pinned != nil ? pinned?.1.nilIfBlank : ai != nil ? ai?.advice?.nilIfBlank : fallbackAdvice?.nilIfBlank }
     /// Today audit 40, on Today only: without Aurin Pro (the paywall on) the
     /// rule-based text says where the coach's personal word is; in the last two
     /// days of a free week that nothing follows, when it ends. Nothing blurred

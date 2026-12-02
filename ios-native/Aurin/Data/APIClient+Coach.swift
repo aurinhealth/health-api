@@ -393,6 +393,21 @@ extension APIClient {
         let _: Response = try await send("/app/api/coach/eased", method: "POST", body: ["action": JSONValue.string("restore")])
     }
 
+    /// The answer to "Still tired?" before the session: "better", "lighter" or
+    /// "keep" (POST /app/api/coach/tired). Go lighter eases today's rides, runs and swims.
+    func answerTired(_ answer: String) async throws {
+        struct Response: Decodable { let status: String? }
+        let _: Response = try await send("/app/api/coach/tired", method: "POST", body: ["answer": JSONValue.string(answer)])
+    }
+
+    /// How a session back from Sick felt: "fine", "hard" or "symptoms"
+    /// (POST /app/api/coach/return). The message when the plan paused again.
+    func answerReturn(_ answer: String) async throws -> String? {
+        struct Response: Decodable { let status: String?; let message: String? }
+        let r: Response = try await send("/app/api/coach/return", method: "POST", body: ["answer": JSONValue.string(answer)])
+        return r.message
+    }
+
     private func changeMemories(_ body: [String: JSONValue]) async throws -> [CoachMemory] {
         let r: CoachMemoriesResponse = try await send("/app/api/athlete-state", method: "POST", body: body)
         return r.memories ?? []

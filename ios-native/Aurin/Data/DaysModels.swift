@@ -12,6 +12,10 @@ struct DayValues: Decodable, Equatable {
     let sleep: Sleep?
     let strain: Double?
     let hrv: HRV?
+    /// The day's strain target as Today last showed it (src/strain-targets.js);
+    /// nil before it was kept or from an older server.
+    var strainTarget: Target? = nil
+    struct Target: Decodable, Equatable { let low: Double; let high: Double }
 }
 
 struct DaysRange: Decodable, Equatable {

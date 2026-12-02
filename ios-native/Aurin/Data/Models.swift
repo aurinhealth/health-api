@@ -35,6 +35,12 @@ struct TodaySnapshot: Decodable, Equatable {
     /// A key workout of the calendar missed this week, with the day the coach
     /// proposes for it (src/missed-workout.js); nil when none, on another day or from an older server.
     var missedWorkout: MissedWorkout? = nil
+    /// "Tired" this morning: the coach asks again before the session (src/coach-push.js
+    /// tiredCheck); nil when not tired, nothing left today or from an older server.
+    var tiredCheck: TiredCheck? = nil
+    /// Back from Sick: "Easing back in" and, after today's session, how it felt
+    /// (src/illness-return.js); nil outside the easy days or from an older server.
+    var illnessReturn: IllnessReturn? = nil
     /// "Did you play?": yesterday's practice or match of the week plan that
     /// nothing recorded (src/week-planner.js playedCheck); nil when none or from an older server.
     var played: Played? = nil
@@ -79,6 +85,28 @@ struct TodaySnapshot: Decodable, Equatable {
         let minutes: Int
     }
 
+    struct TiredCheck: Decodable, Equatable {
+        /// "wait", "ask" or "done".
+        let state: String
+        /// "better", "lighter" or "keep" once answered.
+        var answer: String? = nil
+        let text: String
+        var advice: String? = nil
+        /// Go lighter: the session it replaced, "Threshold ride, 60 min" (Undo).
+        var from: String? = nil
+    }
+    struct IllnessReturn: Decodable, Equatable {
+        let day: Int
+        let easyDays: Int
+        let text: String
+        let rows: [String]
+        var caution: String? = nil
+        var doctor: String? = nil
+        /// "How did it feel?" after today's session, with fine / hard / symptoms.
+        var ask: String? = nil
+        var answer: String? = nil
+        var answerText: String? = nil
+    }
     struct MissedWorkout: Decodable, Equatable {
         /// One per session: "gym:<date>" for a day's gym plan, else the event's id.
         let key: String
