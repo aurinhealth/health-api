@@ -803,27 +803,21 @@ struct WidgetRow<Left: View, Right: View>: View {
 
 /// A vertical page. Its content is exactly as wide as the screen: one child
 /// wider than that (a long word, a fixed-size label) would otherwise let the
-/// whole page be dragged sideways.
+/// whole page be dragged sideways. Never the scroll view's own measured width:
+/// on the iPhone Duo (status bar at the side) that width followed the content,
+/// and Today, Training and Food shrank to 0 pt, an empty screen (Duo
+/// simulator, 2026-12-02).
 struct PageScroll<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.scrollReport) private var report
     @Environment(\.scrollDragReport) private var dragReport
-    /// The scroll view's own width, used only on the closed iPhone Duo (status
-    /// bar at the side): there containerRelativeFrame gave a pushed page 42 pt
-    /// more than the screen, and the page sat cut off on the left. On every
-    /// other iPhone the page keeps containerRelativeFrame: with the scroll
-    /// view's own width the tabs (build 452) came out only as wide as their
-    /// content, a narrow column in the middle of the screen.
-    @State private var width: CGFloat?
 
     var body: some View {
-        let ownWidth = statusBarAtSide ? width : nil
         ScrollView(.vertical) {
             content
-                .containerRelativeFrame(.horizontal) { length, _ in ownWidth ?? length }
+                .containerRelativeFrame(.horizontal)
                 .reportingOffset(report)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .coordinateSpace(.named("pageScroll"))
         .reportingInsetOffset(report)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
