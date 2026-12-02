@@ -109,9 +109,11 @@ struct ProSettingsStatus: Equatable {
     /// Pro or the pilot: everything open, so the Pro row instead of the offer.
     var unlocked = false
 
+    @MainActor
     static func load(_ model: AppModel) async -> ProSettingsStatus {
         let status = try? await model.api.subscription()
-        let hasPro = status?.purchased == true || ProStore.shared.entitled
+        let entitled = ProStore.shared.entitled
+        let hasPro = status?.purchased == true || entitled
         return ProSettingsStatus(hasPro: hasPro, extra: status?.coachAllowance?.extra ?? 0, unlocked: hasPro || status?.aiAccess == true)
     }
 }
