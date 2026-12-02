@@ -574,7 +574,22 @@ private struct PageHeader: ViewModifier {
     func body(content: Content) -> some View {
         let page = content
             .overlay(alignment: .bottom) {
-                if locked, let model { UnlockProPill { Paywall.present(model, from: $0) }.padding(.bottom, 12) }
+                if locked, let model {
+                    ZStack(alignment: .bottom) {
+                        LinearGradient(
+                            stops: [
+                                .init(color: Palette.paper.opacity(0), location: 0),
+                                .init(color: Palette.paper.opacity(0.84), location: 0.58),
+                                .init(color: Palette.paper.opacity(0.98), location: 1)
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 112)
+                        .ignoresSafeArea(edges: .bottom)
+                        .allowsHitTesting(false)
+                        UnlockProPill { Paywall.present(model, from: $0) }.padding(.bottom, 12)
+                    }
+                }
             }
             .environment(\.floatingBack, true)
             .environment(\.scrollReport, { (offset: CGFloat) in
