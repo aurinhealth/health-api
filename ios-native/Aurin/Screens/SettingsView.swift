@@ -52,6 +52,8 @@ struct SettingsMenu: View {
     var signOut: () -> Void = {}
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var close
+    /// Pro or not, loaded once for the two places its card can sit; nil until known.
+    @State private var pro: ProSettingsStatus?
 
     var body: some View {
         SettingsPage(title: "Nastavení") {
@@ -63,8 +65,12 @@ struct SettingsMenu: View {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
             }
 
+            // Without Pro the offer leads, above the profile; with it, the Pro card follows the profile (audit 27).
+            // Bought from the offer, ProStore knows at once (Settings stays open under it).
+            if let pro, !pro.unlocked, !ProStore.shared.entitled { ProUpgradeCard() }
             SettingsProfileCard(store: store, signOut: signOut)
-            ProSettingsRow()
+                .task { if pro == nil { pro = model.demo ? ProSettingsStatus() : await ProSettingsStatus.load(model) } }
+            if pro?.unlocked == true || ProStore.shared.entitled { ProSettingsRow(given: pro.map { ProSettingsStatus(hasPro: $0.hasPro || ProStore.shared.entitled, extra: $0.extra, unlocked: true) }) }
             SettingsGoalsCard(store: store)
 
             VStack(alignment: .leading, spacing: 10) {

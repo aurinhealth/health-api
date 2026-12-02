@@ -51,55 +51,19 @@ enum ProPlans {
     }
 }
 
-/// What Aurin has for everyone and what Pro adds, on Settings → Aurin Pro. Pro is
-/// "Aurin Intelligence" (everything that asks an AI model) and the plans that
-/// adapt; without it there is one starter plan in every sport (Petr, 3 Nov 2026).
-enum ProContents {
-    static let free = [
-        "Připravenost, spánek a zátěž",
-        "Sledování cyklu",
-        "Kalorický cíl a makra",
-        // Exactly what Free gets (App Review 3.1.2): FOOD_PHOTO_TRIAL in src/food-photo-trial.js.
-        "Zápis jídla, čárový kód a 5 fotek jídla s AI měsíčně",
-        "Zápis posilovny a technika cviků",
-        "Úvodní plán pro každý sport"
-    ]
-
-    struct Group: Identifiable {
-        let title: String
-        let items: [String]
-        var id: String { title }
-    }
-
-    static let pro = [
-        // The ones without items first, so none of them reads as part of the
-        // last group (606 N4).
-        Group(title: "Aurin Age", items: []),
-        Group(title: "Vitamíny a minerály", items: []),
-        Group(title: "Vlastní makra a cíle živin", items: []),
-        Group(title: "Aurin Intelligence", items: [
-            "Kouč jen pro tebe",
-            "Změny plánu vlastními slovy",
-            "Hodnocení tréninku, dne a týdne",
-            "Jídlo z fotky, slov nebo webu",
-            "Vybavení posilovny z fotky nebo webu"
-        ]),
-        Group(title: "Adaptivní tréninkové plány", items: [
-            "Plány na závody a cíle",
-            "Podle tvé regenerace a pokroku",
-            "Podle času, který každý den máš"
-        ])
-    ]
-}
-
 /// Settings → the first row: the logo and "Aurin Pro", a gold "Aktivní"
 /// once it is bought, and the extra coach messages when there are any.
 struct ProSettingsRow: View {
     @Environment(AppModel.self) private var model
-    @State private var hasPro = false
-    @State private var extra = 0
+    @State private var loadedPro = false
+    @State private var loadedExtra = 0
+    /// Settings loads the status once for both of its Pro cards; elsewhere the row loads it.
+    let given: ProSettingsStatus?
+
+    init(given: ProSettingsStatus? = nil) { self.given = given }
 
     var body: some View {
+        let hasPro = given?.hasPro ?? loadedPro, extra = given?.extra ?? loadedExtra
         NavigationLink { SubscriptionView() } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
@@ -130,15 +94,61 @@ struct ProSettingsRow: View {
         }
         .buttonStyle(.plain)
         .task {
-            guard !model.demo else { return }
-            let status = try? await model.api.subscription()
-            hasPro = status?.purchased == true || ProStore.shared.entitled
-            extra = status?.coachAllowance?.extra ?? 0
+            guard given == nil, !model.demo else { return }
+            let status = await ProSettingsStatus.load(model)
+            loadedPro = status.hasPro
+            loadedExtra = status.extra
         }
     }
 }
 
-/// Aurin Pro in night violet (ProPage): loads the account's plan from the
+/// Whether the account has Pro, and its extra coach messages, for Settings' Pro cards.
+struct ProSettingsStatus: Equatable {
+    var hasPro = false
+    var extra = 0
+    /// Pro or the pilot: everything open, so the Pro row instead of the offer.
+    var unlocked = false
+
+    static func load(_ model: AppModel) async -> ProSettingsStatus {
+        let status = try? await model.api.subscription()
+        let hasPro = status?.purchased == true || ProStore.shared.entitled
+        return ProSettingsStatus(hasPro: hasPro, extra: status?.coachAllowance?.extra ?? 0, unlocked: hasPro || status?.aiAccess == true)
+    }
+}
+
+/// Settings without Pro: one line at the very top, above the profile (settings
+/// concept v19, audit 27); it opens the offer. With Pro, ProSettingsRow sits under the profile.
+struct ProUpgradeCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        Button { Paywall.present(model) } label: {
+            HStack(spacing: 12) {
+                AurinMark(size: 24, gold: false, glow: true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Přejít na Aurin Pro").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    if ProStore.shared.trialEligible {
+                        Text("7 dní zdarma na 12měsíčním tarifu").font(Typo.caption).foregroundStyle(Palette.muted)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+            }
+            .padding(.horizontal, 18)
+            .frame(minHeight: 68)
+            .cardSurface(cornerRadius: 18)
+            .overlay(shape.strokeBorder(Palette.proGold.opacity(0.55), lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressableCardStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Aurin Pro in the app's look (ProPage): loads the account's plan from the
 /// server and the App Store, opens the offer, the packs and Apple's sheet.
 struct SubscriptionView: View {
     @Environment(AppModel.self) private var model
@@ -156,18 +166,17 @@ struct SubscriptionView: View {
     var body: some View {
         ProPage(state: Self.state(status, store), error: error,
                 morePacks: { morePacks = true }, goPro: { Paywall.present(model) }, manage: { manage = true })
-            .navigationTitle(loading ? "" : L10n.tr(free ? "Správa předplatného" : "Aurin Pro"))
+            .navigationTitle(loading ? "" : L10n.tr("Správa předplatného"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(free || loading ? nil : .dark, for: .navigationBar)
-            // The night violet behind the bar: without it the feature list showed
-            // through under "AURIN PRO" and the buttons (636 check).
-            .toolbarBackground(free || loading ? Palette.settingsBackground : Night.top, for: .navigationBar)
+            // The page's own background behind the bar: without it the feature list
+            // showed through under the title and the buttons (636 check).
+            .toolbarBackground(Palette.settingsBackground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 if settingsTitles && !loading {
                     ToolbarItem(placement: .principal) {
-                        Text(L10n.tr(free ? "Správa předplatného" : "Aurin Pro").uppercased(with: L10n.locale))
-                            .font(.footnote.weight(.semibold)).tracking(2.4).foregroundStyle(free ? Palette.ink : Night.ink)
+                        Text(L10n.tr("Správa předplatného").uppercased(with: L10n.locale))
+                            .font(.footnote.weight(.semibold)).tracking(2.4).foregroundStyle(Palette.ink)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .accessibilityAddTraits(.isHeader)
                     }
@@ -199,12 +208,6 @@ struct SubscriptionView: View {
             .alert(L10n.tr("Aurin Pro"), isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(notice ?? "") }
-    }
-
-    /// No Pro and not the pilot: Manage Subscription in the app's own look (ManageFreePage).
-    private var free: Bool {
-        let state = Self.state(status, store)
-        return state.loaded && !state.unlocked
     }
 
     /// Before the server answers (ProPage shows only a spinner then).

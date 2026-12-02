@@ -1,7 +1,7 @@
 import UIKit
 import Vision
 
-/// "Etiketa" for everyone (Free, ProContents.free): the nutrition table read on
+/// "Etiketa" for everyone (Free): the nutrition table read on
 /// the iPhone with Apple's text recognition, nothing uploaded and no AI spent.
 /// AI reads the photo (src/food-photo.js) only when the phone missed a value
 /// and the user has AI: Aurin Pro, everyone during the pilot, or a free photo
