@@ -1447,14 +1447,14 @@ struct StepBlockRow: View {
             .accessibilityHidden((block.repeats ?? 1) <= 1)
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array((block.steps ?? []).enumerated()), id: \.offset) { _, step in
-                    Text(describe(step)).font(Typo.small).foregroundStyle(Palette.secondary)
+                    Text(Self.describe(step)).font(Typo.small).foregroundStyle(Palette.secondary)
                 }
                 if let note = block.note { Text(note).font(Typo.caption).foregroundStyle(Palette.muted) }
             }
         }
     }
 
-    private func describe(_ s: PlannedWorkout.Step) -> String {
+    static func describe(_ s: PlannedWorkout.Step) -> String {
         var parts: [String] = []
         if s.rest == true {
             return [L10n.f("%@ pauza", Fmt.int(s.durationSeconds) + " s"), s.note].compactMap { $0 }.joined(separator: ", ")

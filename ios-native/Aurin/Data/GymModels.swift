@@ -448,6 +448,14 @@ struct WorkoutSearchResponse: Decodable {
     }
 }
 
+/// The coach's version of a library workout (POST /app/api/workouts/edit):
+/// its message, and the new workout unless the athlete only asked something.
+struct EditedWorkout: Decodable {
+    let status: String
+    var message: String? = nil
+    var workout: LibraryWorkout? = nil
+}
+
 /// The AI's own workout for the library's filters (POST /app/api/workouts/compose).
 struct ComposedWorkout: Decodable {
     let status: String
