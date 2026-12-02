@@ -220,6 +220,8 @@ struct SetupTimePage: View {
     @State private var hoursTouched = false
     @State private var saving = false
     @State private var error: String?
+    /// The week or the profile did not load: nothing to save over them.
+    @State private var failed = false
 
     private var total: Int { minutes.reduce(0) { $0 + max(0, $1) } }
 
@@ -257,7 +259,7 @@ struct SetupTimePage: View {
                     .background(Palette.button, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(saving || model.demo || model.offline || (!loaded && !model.demo))
+                .disabled(saving || model.offline || failed || (!loaded && !model.demo))
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .background(Palette.background.opacity(0.94).ignoresSafeArea(edges: .bottom))
             }
@@ -302,19 +304,23 @@ struct SetupTimePage: View {
         guard !loaded, !model.demo else { return }
         do {
             let plan = try await model.api.weekPlan(start: nil)
+            // The server keeps the whole profile: without it loaded, the hours would replace it.
+            profile = try await model.api.profile()
             usualPrefs = plan.prefs
             minutes = WeekPlanPrefs.minutes(plan.prefs)
-            profile = (try? await model.api.profile()) ?? [:]
             if let hours = profile["weeklyHours"]?.number { hoursNow = hours }
-            loaded = true
         } catch {
             self.error = error.localizedDescription
-            loaded = true
+            failed = true
         }
+        loaded = true
     }
 
     /// The usual week and the hours now, then this week and the next planned again.
     private func build() async {
+        // The sample data saves nothing; the step is done.
+        guard !model.demo else { onBuilt(); dismiss(); return }
+        guard !failed else { return }
         saving = true
         defer { saving = false }
         do {
