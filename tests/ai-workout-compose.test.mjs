@@ -343,3 +343,8 @@ test("on a red morning the coach's version gets no more hard minutes than the or
   assert.equal(calls, 2);
   assert.ok(await editWorkout(owner(), { workout: endurance60, request: "Make it 45 min harder", today: { zone: "green" }, ask: harder }), "a green morning allows it");
 });
+
+test("a workout with a step the coach can't express is not edited", async () => {
+  const short = { ...endurance60, structure_json: JSON.stringify([...JSON.parse(endurance60.structure_json), { durationMinutes: 0.1, power: 150 }]) };
+  assert.equal(await editWorkout(owner(), { workout: short, request: "Make it 45 min", ask: edited([block(600, 45, 55)]) }), null);
+});
