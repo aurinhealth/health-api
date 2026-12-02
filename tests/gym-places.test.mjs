@@ -51,3 +51,15 @@ test("saving places and then the flat fields (setup, web) keep both in step", as
   assert.deepEqual(t.places.find(p => p.id === "g").stations, ["cables", "pec_deck"]);
   assert.deepEqual(t.places.find(p => p.id === "h").stations, ["dumbbells"]);
 });
+
+test('plates and bars per place: only known sizes and bars, missing means all', () => {
+  const [p] = normalizePlaces([{ id: 'home', kind: 'home', name: 'Home', plates: { kg: [20, 20, 7, '10', 2.5], lb: 'x' }, bars: ['ez', 'barbell', 'rocket', 'ez'] }]);
+  assert.deepEqual(p.plates, { kg: [20, 10, 2.5] });
+  assert.deepEqual(p.bars, ['ez', 'barbell']);
+  const [q] = normalizePlaces([{ id: 'gym', kind: 'gym', name: 'Gym' }]);
+  assert.equal('plates' in q, false);
+  assert.equal('bars' in q, false);
+  const [r] = normalizePlaces([{ id: 'gym', kind: 'gym', name: 'Gym', plates: { kg: [] }, bars: [] }]);
+  assert.deepEqual(r.plates, { kg: [] });
+  assert.deepEqual(r.bars, []);
+});
