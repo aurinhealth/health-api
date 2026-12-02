@@ -122,10 +122,13 @@ test("Intervals.icu takes a personal API key or an access token from its own sig
 test("Intervals.icu connects with one button once its app is registered", async () => {
   const db = createD1();
   const env = { DB: db, CONNECTION_KEY: "connection-key-for-tests-0123456789abcdef", USER_ID: 5, INTERVALS_CLIENT_ID: " cid ", INTERVALS_CLIENT_SECRET: "secret" };
-  // Not registered: the key form stays the way in.
+  // Not registered: only the owner may paste a personal key (Intervals.icu API terms 3.1); nobody else can connect.
   const off = await handleIntervalsOAuth(new Request("https://aurin.health/oauth/intervals?return=app"), { ...env, INTERVALS_CLIENT_ID: "" }, "/oauth/intervals");
   assert.equal(off.headers.get("Location"), "https://aurin.health/auth/app/connected?event=intervals-failed");
-  assert.equal((await connectionStatus({ ...env, INTERVALS_CLIENT_ID: "" })).providers.find(p => p.id === "intervals").method, "key");
+  const unregistered = (await connectionStatus({ ...env, INTERVALS_CLIENT_ID: "" })).providers.find(p => p.id === "intervals");
+  assert.deepEqual([unregistered.method, unregistered.configured], ["oauth", false]);
+  const owner = (await connectionStatus({ ...env, INTERVALS_CLIENT_ID: "", USER_IS_OWNER: true })).providers.find(p => p.id === "intervals");
+  assert.deepEqual([owner.method, owner.configured], ["key", true]);
 
   const start = await handleIntervalsOAuth(new Request("https://aurin.health/oauth/intervals?return=app"), env, "/oauth/intervals");
   const to = new URL(start.headers.get("Location"));
@@ -231,4 +234,20 @@ test("Google Health and Intervals.icu connections use PKCE: the code is exchange
       assert.equal(sent[0].body.get("code_verifier"), verifier, name);
     } finally { globalThis.fetch = real; }
   }
+});
+
+test("someone else's stored personal Intervals.icu key is no longer used and asks for the button", async () => {
+  const db = createD1();
+  const env = { DB: db, CONNECTION_KEY: "connection-key-for-tests-0123456789abcdef", USER_ID: 7, INTERVALS_CLIENT_ID: "cid", INTERVALS_CLIENT_SECRET: "secret" };
+  await saveConnectionSecret(env, "intervals", "personal-key");
+  const resolved = await connectionEnvironment(env);
+  assert.equal(resolved.INTERVALS_API_KEY, undefined);
+  assert.deepEqual(resolved.CONNECTED_PROVIDERS, []);
+  const status = (await connectionStatus(resolved)).providers.find(p => p.id === "intervals");
+  assert.deepEqual([status.connected, status.needsReconnect, status.via, status.connectUrl], [true, true, "key", "/oauth/intervals"]);
+  // The owner's own key still works.
+  const owner = await connectionEnvironment({ ...env, USER_IS_OWNER: true });
+  assert.equal(owner.INTERVALS_API_KEY, "personal-key");
+  // And the server takes a pasted key only from the owner.
+  assert.match(entry, /body\.provider==='intervals'&&!env\.USER_IS_OWNER\) return Response\.json\([^\n]*status:403/);
 });

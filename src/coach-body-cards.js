@@ -8,6 +8,7 @@
 import { L, num } from './lang.js';
 import { unitText } from './journal-catalog.js';
 import { getJournalSettings, pinnedItems, findItem, listJournalEntries, saveJournalEntry } from './journal-store.js';
+import { intervalsFetch } from "./intervals-backoff.js";
 
 const addDays = (date, n) => new Date(Date.parse(date + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const kgText = kg => num(kg, 1) + ' kg';
@@ -55,7 +56,7 @@ async function deleteGoogleWeight(env, name, { fetchImpl, token }) {
 // Vrátit: the day's earlier weight written again everywhere, or the day without
 // the card's weight: gone in Aurin, Google Health and Intervals.icu (-1 clears
 // a wellness field there), so the hourly weight sync never brings it back.
-export async function undoWeight(env, change, fail, { post, fetchImpl = fetch, token } = {}) {
+export async function undoWeight(env, change, fail, { post, fetchImpl = intervalsFetch(env), token } = {}) {
   const now = (await manualWeight(env, change.date))?.value_numeric;
   if (now == null || Math.abs(Number(now) - change.kg) >= 0.05) throw fail(L('Váha se od té změny upravila, vrátit ji už nejde.', 'The weight has changed since, it can no longer be undone.'));
   if (change.google) await deleteGoogleWeight(env, change.google, { fetchImpl, token }).catch(error => console.error('Coach weight undo: Google', error.message));

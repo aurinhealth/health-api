@@ -19,6 +19,7 @@ import { intervalsAuthorization } from "./intervals-auth.js";
 import { L } from "./lang.js";
 import { watchRecorder } from "./activity-origin.js";
 import { mark, renameMarks } from "./activity-type.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 const parse = json => { if (json && typeof json === "object") return json; try { return JSON.parse(json || "{}") || {}; } catch { return {}; } };
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -144,7 +145,7 @@ async function removeForwarded(env, row, fetchImpl) {
 }
 
 // POST /app/api/activity/merge { ids: [a, b], energy: id, span: "both" | id }.
-export async function mergeWorkouts(env, { ids, energy, span = "both" } = {}, { fetchImpl = fetch } = {}) {
+export async function mergeWorkouts(env, { ids, energy, span = "both" } = {}, { fetchImpl = intervalsFetch(env) } = {}) {
   const [a, b] = await pairOf(env, ids);
   const keep = String(energy) === String(b.external_id) ? b : a, drop = keep === a ? b : a;
   const keepPayload = parse(keep.payload_json), dropPayload = parse(drop.payload_json);

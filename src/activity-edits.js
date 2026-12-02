@@ -21,6 +21,7 @@ import { mark, renameMarks } from './activity-type.js';
 import { ownExternalId } from './sync-destinations.js';
 import { intervalsAuthorization } from './intervals-auth.js';
 import { cancelGymPlan } from './gym-plan-store.js';
+import { intervalsFetch } from "./intervals-backoff.js";
 
 export const DELETED = 'deleted';
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -130,7 +131,7 @@ export async function deleteOptions(env, id) {
 }
 
 // POST /app/api/activity/delete { id, everywhere }.
-export async function deleteActivity(env, { id, everywhere = false } = {}, { fetchImpl = fetch } = {}) {
+export async function deleteActivity(env, { id, everywhere = false } = {}, { fetchImpl = intervalsFetch(env) } = {}) {
   const key = String(id || '');
   // A gym session saved in the app: its plan for the day is cancelled.
   if (GYM_KEY.test(key)) {
