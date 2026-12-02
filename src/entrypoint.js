@@ -68,7 +68,7 @@ import { trendFacts } from "./trend-facts.js";
 import { workloadMetrics, loadBalance, LOAD_HISTORY_DAYS } from "./workload-ratio.js";
 import { planOverview } from "./plan-overview.js";
 import { MANUAL_SPORTS, manualWorkoutType, isOtherSport, typeName } from "./activity-type.js";
-import { illnessReturn } from "./illness-return.js";
+import { illnessReturn, returnAnswer, RETURN_ANSWERS } from "./illness-return.js";
 import { createReflection, listReflections, activityFromRow, dedupeActivities, fillWellness } from "./coach-reflection.js";
 import { addLoads } from "./training-load.js";
 import { savePersonalFood } from './personal-foods.js';
@@ -109,6 +109,7 @@ import { movePlannedEvent, deletePlannedEvent, isStrengthEvent } from "./planned
 import { easierDayCard, trainedOut } from './night-check.js';
 import { readinessFor } from './readiness.js';
 import { lockReadiness } from "./readiness-lock.js";
+import { saveStrainTarget, strainTargets } from "./strain-targets.js";
 import { loadFitnessInsights, exerciseMuscles } from "./fitness-insights.js";
 import { loadMuscleFatigue, loadTrainingDoses, muscleFatigue } from "./muscle-fatigue.js";
 import { loadMuscleDetail } from "./muscle-detail.js";
@@ -1936,12 +1937,31 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           return g?{workout:{id:g.workoutId,name:g.name,duration_minutes:g.minutes},from:{name:planned.workout.name||null,minutes:Math.round(from)},why:null}:null;
         },'tired');
         if(!eased.length)throw new Error(L('Dnešní trénink teď zlehčit neumím. Uber během něj podle pocitu.', "I can't make today's session lighter here. Ease off during it as you feel."));
-        await bumpCacheVersion(env.DB);
       }
       if(body.answer==='better')await saveCheckin(env.DB,date,'normal').catch(()=>null);
       const tired={day:date,answer:body.answer};
       await updateAthleteState(env.DB,{tired});
+      await bumpCacheVersion(env.DB);
       return Response.json({status:'ok',tired},{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({message:error.message},{status:400})}
+  }
+  // "How did it feel?" after a session back from Sick (illness-return.js):
+  // Felt fine goes on, Felt hard repeats the step, Symptoms came back goes a
+  // step back, the second time the plan pauses (Sick again). Once a day.
+  if(url.pathname==='/app/api/coach/return'&&request.method==='POST'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    try{
+      const body=await request.json().catch(()=>({})),date=localToday(),state=await getAthleteState(env.DB);
+      if(!RETURN_ANSWERS.includes(body.answer))throw new Error(L('Neplatná volba.', 'Invalid choice.'));
+      const given=(state.returnFeel||[]).find(a=>a?.date===date);
+      if(given)return Response.json({status:'ok',answer:given},{headers:{'Cache-Control':'no-store'}});
+      const answer=returnAnswer(state,date,body.answer);
+      if(!answer)throw new Error(L('Návrat po nemoci už skončil.', 'The return after illness is over.'));
+      await updateAthleteState(env.DB,{returnFeel:[...(state.returnFeel||[]).filter(a=>a?.date>=shiftDate(date,-30)),answer]});
+      if(answer.paused)await updateAthleteState(env.DB,{status:'sick',note:state.note||''});
+      await bumpCacheVersion(env.DB);
+      return Response.json({status:'ok',answer,...(answer.paused?{message:L('Potíže se vrátily podruhé, plán je pozastavený. Než začneš znovu trénovat, poraď se s lékařem.','Symptoms came back twice, so your plan is paused. See a doctor before you train again.')}:{})},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
   }
   // The coach's push "… vyměním za lehkou jízdu 60 min?" (coach-push.js):
@@ -3506,12 +3526,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The morning push's advice (push.js), so Today's coach card says the same.
       // A failed context still keeps the athlete's status, so a paused athlete never sees a hard day.
       const morning=isToday?await Promise.all([getAthleteState(env.DB).catch(()=>null),morningContext(env,{date,health,fitness,sleep,profile,doses:training,tomorrowDaily:tomorrow,journal:journaling}).catch(()=>({tomorrow:[],context:null}))])
-        .then(([state,m])=>({...m,athleteState:state?.status||null,tired:state?.tired||null,eased:state?.eased||null,context:m.context?{...m.context,memories:usedMemories(state)}:null})).catch(()=>null):null;
+        .then(([state,m])=>({...m,athleteState:state?.status||null,tired:state?.tired||null,eased:state?.eased||null,stateRow:state,context:m.context?{...m.context,memories:usedMemories(state)}:null})).catch(()=>null):null;
       applyEnergyBudget(daily,profile,health);
       const body=withRecoveryTime(buildToday({date,hour:date===localToday()?localHour():null,daily,health,fitness,sleep,fluids,weight,coaches,profile:profile||{},connectionProblems:problems,dataSources:dataSources(status),location:place.location,forecast:place.forecast,gym:gym[date]||null,checkin,trainingPlan,
         recovery:{yesterday:yesterday?.training||{},tomorrow:tomorrow?tomorrow.training||{}:null,gym,saved:savedRecovery,less:recoveryLess,risks},unavailable:todayUnavailable(failed),morning}),training,morning?.athleteState);
       // "Unavený" in the morning: the coach asks again before the session (coach-push.js tiredCheck).
-      if(isToday){const tired=tiredCheck({date,feeling:checkin,tired:morning?.tired,eased:morning?.eased,sessions:body.plan,now:localNow().slice(11,16),zone:body.readiness?.zone,target:body.strain?.target});if(tired)body.tiredCheck=tired;}
+      if(isToday){const tired=tiredCheck({date,feeling:await feelingOf(env.DB,date).catch(()=>null),tired:morning?.tired,eased:morning?.eased,sessions:body.plan,now:localNow().slice(11,16),zone:body.readiness?.zone,target:body.strain?.target});if(tired)body.tiredCheck=tired;}
+      // Back from Sick: "Easing back in" and, after today's session, how it felt (illness-return.js).
+      if(isToday){const back=illnessReturn(morning?.stateRow,date,{trained:(body.plan||[]).some(i=>i.kind==='workout'&&i.done)});if(back)body.illnessReturn=back;}
       const missedRead=await missedReading;
       if(missedRead?.[0]?.days&&trainingPlan?.proposal?.type!=='missed'){
         const red=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin})?.zone==='red';
@@ -3521,6 +3543,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // "Did you play?": yesterday's practice or match of the week plan that nothing recorded (only for an athlete with other sports).
       if(isToday&&profile?.otherSports?.length){const day=shiftDate(date,-1),played=playedCheck((await getWeekPlan(env.DB,day,{calendar:false}).catch(()=>null))?.events,day,yesterday?.training?.completed||[]);if(played)body.played=played;}
       keepUsualWake(env,ctx,date,profile,body.tonight);
+      // Today's strain target, for the strain detail's last 30 days (strain-targets.js).
+      if(isToday&&body.strain?.target)ctx.waitUntil(saveStrainTarget(env.DB,date,body.strain.target).catch(error=>console.error('Strain target save failed',error.message)));
       // Today's row of the food history (nutrition-days.js), after the answer.
       if(isToday&&body.nutrition?.target!=null)ctx.waitUntil(saveNutritionDay(env.DB,nutritionDayOfToday(date,body.nutrition),date).catch(error=>console.error('Nutrition day save failed',error.message)));
       return Response.json(body,{headers:{'Cache-Control':'no-store'}});
@@ -3758,6 +3782,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // A failed read is not kept: the next open asks again.
         return Array.isArray(health.wellness)&&Object.keys(sleep||{}).length?days:{...days,degraded:true};
       },{ttl:end<today?CLOSED_DAY_TTL_SECONDS:120});
+      // Each day's own strain target (strain-targets.js), read fresh: Today writes today's.
+      const targets=await strainTargets(env.DB,result.start||start,result.end||end).catch(()=>({}));
+      if(Array.isArray(result.days))result.days=result.days.map(d=>targets[d.date]?{...d,strainTarget:targets[d.date]}:d);
       return Response.json(result,{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
