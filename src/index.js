@@ -36,6 +36,7 @@ import { readDay } from "./day-reads.js";
 import { matchPlannedWorkouts } from "./plan-match.js";
 export { matchPlannedWorkouts };
 import { readSyncPrefs, healthAllowed, sentIntervalsIds, sentByAurin, countedStatement } from "./sync-destinations.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 export default {
   async scheduled(event, env, ctx) {
@@ -411,7 +412,7 @@ async function intervalsGet(
   env,
   path
 ) {
-  const response = await againAfterOutage(() => fetch(
+  const response = await againAfterOutage(() => intervalsFetch(env)(
     "https://intervals.icu/api/v1" +
     path,
     {

@@ -13,6 +13,7 @@ import { intervalsAuthorization } from "./intervals-auth.js";
 import { localDate, localNoon } from "./user-time.js";
 import { readSyncPrefs, healthAllowed } from "./sync-destinations.js";
 import { intervalsReads } from "./intervals-reads.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 const TOLERANCE_KG = 0.05;
 export const WEIGHT_SYNC_DAYS = 14;
@@ -104,7 +105,7 @@ async function storeIntervalsWeights(env, weights) {
 
 // Read-only import: connecting a service must make its weights usable right
 // away, independently of activity/calendar access or outbound Google writes.
-export async function importIntervalsWeights(env, { days = 365, fetchImpl = fetch, now = Date.now() } = {}) {
+export async function importIntervalsWeights(env, { days = 365, fetchImpl = intervalsFetch(env), now = Date.now() } = {}) {
   const newest = localDate(new Date(now).toISOString()), oldest = localDate(new Date(now - (days - 1) * 86400000).toISOString());
   const weights = await intervalsWeights(env, oldest, newest, fetchImpl);
   await storeIntervalsWeights(env, weights);

@@ -152,6 +152,7 @@ import { scheduleIntervalsCatchUp, runIntervalsCatchUp } from "./intervals-catch
 import { handleIntervalsWebhook } from "./intervals-webhook.js";
 import { handleAppStoreNotification, forgetEndedPurchases, forgetOldStoreEvents, proActive, subscriptionRow } from "./app-store.js";
 import { intervalsChanged, intervalsReads } from "./intervals-reads.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 import { handleUltrahumanOAuth, disconnectUltrahuman, syncUltrahuman } from "./ultrahuman.js";
 import { handleWhoopOAuth, disconnectWhoop, syncWhoop } from "./whoop.js";
 import { wahooDetail } from "./wahoo-detail.js";
@@ -1277,7 +1278,7 @@ const sportOfType=t=>{t=String(t||'').toLowerCase();return /weight|strength/.tes
 // Intervals.icu nights for a sleep answer, the wellness log cached for 5 minutes
 // (an empty or failed answer is not cached, so it is asked again next time).
 function intervalsSleep(env,ctx,data,start,end){
-  return withIntervalsSleep(env,data,start,end,fetch,(s,e)=>cached(env,ctx,'intervals-wellness:'+s+':'+e,async()=>{
+  return withIntervalsSleep(env,data,start,end,intervalsFetch(env),(s,e)=>cached(env,ctx,'intervals-wellness:'+s+':'+e,async()=>{
     const wellness=await intervalsWellness(env,s,e);
     if(!wellness.length)throw new Error('no wellness');
     return wellness;
@@ -3324,7 +3325,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           if(!event||String(event.start_time).slice(0,10)!==a.eventSnapshot.date||payload.name!==a.eventSnapshot.name||a.eventSnapshot.date<localToday())throw new Error(L('Plán se mezitím změnil. Požádej o nový návrh.', 'The plan has changed in the meantime. Ask for a new proposal.'));
           if(!id.startsWith('local-')){
             if(!env.INTERVALS_API_KEY)throw new Error(L('Nejprve připoj Intervals.icu.', 'Connect Intervals.icu first.'));
-            const latest=await fetch('https://intervals.icu/api/v1/athlete/0/events/'+encodeURIComponent(id),{headers:{Authorization:intervalsAuthorization(env.INTERVALS_API_KEY),Accept:'application/json'},signal:AbortSignal.timeout(8000)});
+            const latest=await intervalsFetch(env)('https://intervals.icu/api/v1/athlete/0/events/'+encodeURIComponent(id),{headers:{Authorization:intervalsAuthorization(env.INTERVALS_API_KEY),Accept:'application/json'},signal:AbortSignal.timeout(8000)});
             if(!latest.ok)throw new Error(L('Aktuální trénink se nepodařilo ověřit v Intervals.icu.', 'The current workout couldn\'t be verified in Intervals.icu.'));
             const live=await latest.json();if(live.name!==a.eventSnapshot.name||String(live.start_date_local).slice(0,10)!==a.eventSnapshot.date)throw new Error(L('Trénink se v Intervals.icu změnil. Požádej o nový návrh.', 'The workout has changed in Intervals.icu. Ask for a new proposal.'));
           }
@@ -3400,6 +3401,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       await clearConnectionHealth(env,body.provider);
       return Response.json({status:'ok',message:L('Připojení je odebrané.', 'The connection has been removed.')},{headers:{'Cache-Control':'no-store'}});
     }
+    // Only OAuth for everyone but the owner (Intervals.icu API terms 3.1; connection-secrets.js intervalsKeyAllowed).
+    if(body.provider==='intervals'&&!env.USER_IS_OWNER) return Response.json({message:L('Intervals.icu připoj tlačítkem Připojit.', 'Connect Intervals.icu with the Connect button.')},{status:403});
     if(body.provider!=='intervals'||typeof body.key!=='string'||body.key.trim().length<8||body.key.length>512) return Response.json({message:L('Zadej platný API klíč Intervals.icu.', 'Enter a valid Intervals.icu API key.')},{status:400});
     const apiKey=body.key.trim();
     const check=await fetch('https://intervals.icu/api/v1/athlete/0',{headers:{Authorization:intervalsAuthorization(apiKey),Accept:'application/json'},signal:AbortSignal.timeout(8000)});

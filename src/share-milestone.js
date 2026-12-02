@@ -7,6 +7,7 @@
 import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
 import { activityMeters, multisportDays } from "./app-milestones.js";
 import { isImperial, M_PER_MILE } from "./lang.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 const DAY = 86400000;
 const shift = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + days * DAY).toISOString().slice(0, 10);
@@ -151,7 +152,7 @@ export function powerRecord(recentBody, beforeBody) {
 export const recordCurves = today => ["30d", "r." + shift(today, -395) + "." + shift(today, -31)];
 
 /** The power record from Intervals.icu; null without it or when it doesn't answer. */
-export async function intervalsRecord(env, authorization, today, fetchImpl = fetch) {
+export async function intervalsRecord(env, authorization, today, fetchImpl = intervalsFetch(env)) {
   if (!env.INTERVALS_API_KEY) return null;
   const get = id => fetchImpl("https://intervals.icu/api/v1/athlete/0/power-curves?type=Ride&curves=" + id, { headers: { Authorization: authorization, Accept: "application/json" }, signal: AbortSignal.timeout(8000) })
     .then(r => (r.ok ? r.json() : null)).catch(() => null);

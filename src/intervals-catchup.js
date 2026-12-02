@@ -28,6 +28,7 @@ import { intervalsAuthorization } from "./intervals-auth.js";
 import { zonedTime, localDateTime, localToday } from "./user-time.js";
 import { GYM_ACTIVITY_PREFIX } from "./gym-session-activity.js";
 import { ensureLocalWorkouts } from "./local-workouts.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 export const CATCHUP_DAYS = 30;
 const DAY_MS = 86400000;
@@ -185,7 +186,7 @@ export async function reviveFailedPlans(env, { now = Date.now() } = {}) {
 // The job for a user with Intervals.icu connected: every five minutes while a
 // catch-up is pending (after a reconnect it starts within minutes, not at the
 // next :45), hourly (`pendingOnly` false) it also looks for sends refused for good.
-export async function runIntervalsCatchUp(env, { now = Date.now(), fetchImpl = fetch, pendingOnly = false } = {}) {
+export async function runIntervalsCatchUp(env, { now = Date.now(), fetchImpl = intervalsFetch(env), pendingOnly = false } = {}) {
   if (!env?.DB || !env.INTERVALS_API_KEY) return { status: "skipped" };
   await ensureStatus(env.DB);
   const rows = (await env.DB.prepare("SELECT sync_name, status, details_json, finished_at FROM sync_status WHERE user_id = ? AND sync_name IN (?, 'connection_intervals')").bind(env.USER_ID, NAME).all()).results || [];

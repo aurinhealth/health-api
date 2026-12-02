@@ -10,6 +10,7 @@
 // day) reads as before.
 import { INTERVALS_TOKEN_PREFIX } from "./intervals-auth.js";
 import { endedRequestError } from "./api-cache.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 const STATUS = "intervals_reads";
 const TTL = 3600;
@@ -88,7 +89,8 @@ function withTimeout(fetchImpl, timeoutMs) {
 
 // A fetch for Intervals.icu requests made for env's user.
 export function intervalsReads(env, ctx, { fetchImpl: rawFetch = fetch, store = globalThis.caches?.default, now = () => Date.now(), timeoutMs = INTERVALS_TIMEOUT_MS } = {}) {
-  const fetchImpl = withTimeout(rawFetch, timeoutMs);
+  // After a 429 Intervals.icu is left alone until its Retry-After (intervals-backoff.js).
+  const fetchImpl = withTimeout(intervalsFetch(env, rawFetch, { store, now }), timeoutMs);
   if (!intervalsOAuth(env) || !env.DB || env.USER_ID == null) return fetchImpl;
   let gens = null, scope = null;
   // The token is part of the key: connecting again (maybe as another athlete) starts empty.

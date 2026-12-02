@@ -5,6 +5,7 @@ import { readSyncPrefs, EXTERNAL_PREFIX } from './sync-destinations.js';
 import { syncWahooWorkout, readWahooTokens } from './wahoo.js';
 import { athleteThresholds } from './intervals-athlete.js';
 import { exportDue, failedExport } from './export-retry.js';
+import { intervalsFetch } from "./intervals-backoff.js";
 // App-owned events and an outbox; providers are destinations, not storage.
 export async function ensureLocalWorkouts(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS local_workouts (user_id INTEGER NOT NULL,id TEXT NOT NULL,event_key TEXT NOT NULL,event_json TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'scheduled',revision INTEGER NOT NULL DEFAULT 1,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,id),UNIQUE(user_id,event_key))").run();
@@ -36,7 +37,7 @@ export async function localWorkout(db,id){
 // The plan goes to Intervals.icu and to Wahoo (wahoo.js), each as connected
 // and chosen in Synchronizace. The answer is Intervals.icu's, or Wahoo's when
 // only Wahoo took it.
-export async function syncLocalWorkout(env,id,fetchImpl=fetch){
+export async function syncLocalWorkout(env,id,fetchImpl=intervalsFetch(env)){
   const intervals=await syncIntervalsWorkout(env,id,fetchImpl);
   if(!readWahooTokens(env))return intervals;
   const thresholds=await athleteThresholds(env,fetchImpl).catch(()=>null);
@@ -47,7 +48,7 @@ export async function syncLocalWorkout(env,id,fetchImpl=fetch){
 // `force` is the user's own "Send again" (planned-send.js): it goes out even
 // when Intervals.icu already has it or Plánované tréninky is off, and an event
 // deleted there is made again.
-export async function syncIntervalsWorkout(env,id,fetchImpl=fetch,{force=false}={}){
+export async function syncIntervalsWorkout(env,id,fetchImpl=intervalsFetch(env),{force=false}={}){
   const db=env.DB,row=await localWorkout(db,id);
   if(!row)return {status:'not_found'};
   if(!env.INTERVALS_API_KEY)return {status:'not_connected',message:L('Trénink je uložený v aplikaci. Intervals.icu není připojeno.', 'The workout is saved in the app. Intervals.icu isn\'t connected.')};
@@ -109,7 +110,7 @@ export async function localExportIndex(db,userId=db.userId){
 export async function importedEventIsLocal(db,event,userId=db.userId){
   const index=await localExportIndex(db,userId);return index.remote.has(String(event.id??event.event_id??''))||index.external.has(event.external_id);
 }
-export async function editLocalWorkout(env,id,change,fetchImpl=fetch){
+export async function editLocalWorkout(env,id,change,fetchImpl=intervalsFetch(env)){
   const db=env.DB,row=await localWorkout(db,id);if(!row||row.status==='deleted')throw new Error(L('Trénink nebyl nalezen.', 'The workout wasn\'t found.'));
   const event=JSON.parse(row.event_json);
   if(change.deleted){
@@ -129,7 +130,7 @@ export async function editLocalWorkout(env,id,change,fetchImpl=fetch){
 // "Vrátit" of a workout the coach took off the plan (activity-chat-edits.js
 // planned): back as it was, with its library link, and sent out again (the
 // provider's copy was deleted, so it is made anew).
-export async function restoreLocalWorkout(env,id,link=null,fetchImpl=fetch){
+export async function restoreLocalWorkout(env,id,link=null,fetchImpl=intervalsFetch(env)){
   const db=env.DB,row=await localWorkout(db,id);if(!row||row.status!=='deleted')throw new Error(L('Trénink nebyl nalezen.', 'The workout wasn\'t found.'));
   // Intervals.icu keeps the deleted id: it is sent anew and matched by
   // external_id. Wahoo drops its ids once the delete is through, and keeps
