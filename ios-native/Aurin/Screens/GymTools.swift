@@ -765,7 +765,8 @@ struct GymBuilderView: View {
     /// "Removed: Pendulum squat" with Undo, as in the live workout; gone after a few seconds.
     private func undoRow(_ removed: RemovedExercise) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: L10n.f("Odebráno: %@", ExerciseCatalog.shownName(removed.name)))
+            Text(verbatim: removed.swappedTo.map { L10n.f("Nahrazeno: %@ místo %@", ExerciseCatalog.shownName($0), ExerciseCatalog.shownName(removed.name)) }
+                 ?? L10n.f("Odebráno: %@", ExerciseCatalog.shownName(removed.name)))
                 .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
             Spacer(minLength: 8)
             Button {
@@ -853,7 +854,12 @@ struct GymBuilderView: View {
         }
         p.muscles[name] = nil
         if let map = catalog.first(where: { $0.name == alt.name })?.muscles { p.muscles[alt.name] = map }
-        proposal = p
+        let before = proposal
+        withMotion(.snappy) {
+            proposal = p
+            // Undo after a swap too, as after a remove (Petr 15 Nov, library concept).
+            if let before { lastRemoved = RemovedExercise(name: name, before: before, after: p, swappedTo: alt.name) }
+        }
     }
 
     /// Its usual sets where it belongs among the others (the big lifts first,
@@ -1527,11 +1533,13 @@ extension GymBuilderView {
     }
 }
 
-/// An exercise taken out of the proposal and the proposal before, for Undo:
-/// offered while nothing else changed since (`after`).
+/// An exercise taken out of the proposal (or swapped for another) and the
+/// proposal before, for Undo: offered while nothing else changed since (`after`).
 private struct RemovedExercise {
     let id = UUID()
     let name: String
     let before: GymProposal
     let after: GymProposal
+    /// The exercise it was swapped for; nil: removed.
+    var swappedTo: String? = nil
 }

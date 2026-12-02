@@ -156,3 +156,76 @@ struct WorkoutMusclesCard: View {
         }
     }
 }
+
+/// "After this workout" in the gym summary (concept 08, Petr's order: after
+/// Muscles): the week's muscle load with the usual week, the next hard leg
+/// day and when each muscle worked today is fresh again. Each part only when
+/// the server has it.
+struct WorkoutAfterCard: View {
+    let load: TrainingSnapshot.LoadView?
+    let fatigue: MuscleFatigue?
+    /// Muscles worked today, most sets first (WorkoutMusclesCard.sets).
+    let worked: [String]
+    let today: String
+
+    private var recovery: [MuscleFatigue.Muscle] {
+        let all = fatigue?.muscles ?? []
+        // A choice is one muscle or the shoulder's parts: the part fresh last.
+        return worked.compactMap { choice in
+            all.filter { BodyFigure.ids(choice).contains($0.id) && $0.readyDate != nil }.max { ($0.readyDate ?? "") < ($1.readyDate ?? "") }
+        }
+        .prefix(6).map { $0 }
+    }
+
+    private var legsReady: String? {
+        guard let ready = fatigue?.groups?.first(where: { $0.id == "legs" })?.readyDate, ready > today else { return nil }
+        return ready
+    }
+
+    var hasContent: Bool { (load?.load != nil && load?.usual != nil) || legsReady != nil || !recovery.isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Po tomto tréninku")
+            VStack(alignment: .leading, spacing: 14) {
+                if let load, let now = load.load, let usual = load.usual {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Zátěž v týdnu").font(Typo.small).foregroundStyle(Palette.secondary)
+                            Spacer(minLength: 8)
+                            Text(verbatim: Fmt.int(now)).font(Typo.number(22)).foregroundStyle(Palette.ink)
+                        }
+                        Text(verbatim: L10n.f("%@ za posledních 7 dní, %@ je tvůj obvyklý týden", Fmt.int(now), Fmt.int(usual)))
+                            .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                        if let level = LoadWords.level(load.level) {
+                            Text(verbatim: level).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.secondary)
+                        }
+                    }
+                }
+                if let legsReady {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Další těžký den nohou").font(Typo.small).foregroundStyle(Palette.secondary)
+                        Spacer(minLength: 8)
+                        Text(verbatim: L10n.f("Znovu od %@", Fmt.relativeDay(legsReady, today: today))).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    }
+                }
+                if !recovery.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Zotavení").font(Typo.caption).foregroundStyle(Palette.muted)
+                        ForEach(recovery) { muscle in
+                            HStack(spacing: 10) {
+                                Text(verbatim: muscle.label).font(Typo.small).foregroundStyle(Palette.ink).lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(verbatim: muscle.readyDate.map { $0 <= today ? L10n.tr("Odpočatý") : L10n.f("Odpočatý %@", Fmt.relativeDay($0, today: today)) } ?? "")
+                                    .font(Typo.small).foregroundStyle(muscle.readyDate.map { $0 <= today } == true ? Palette.green : Palette.secondary)
+                            }
+                        }
+                    }
+                }
+                Text("Odhad z tvých tréninků, ne měření těla.").font(Typo.caption).foregroundStyle(Palette.faint)
+            }
+            .padding(18)
+            .cardSurface(cornerRadius: 20)
+        }
+    }
+}
