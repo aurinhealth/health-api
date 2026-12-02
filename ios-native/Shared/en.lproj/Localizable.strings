@@ -5715,3 +5715,12 @@
 "Použít tuhle verzi" = "Use this version";
 "Zeptej se nebo něco změň" = "Ask or change something";
 "Upravil kouč" = "Changed by the coach";
+"Olympijský" = "Olympic";
+"Poloviční" = "Half";
+"Dlouhý" = "Full";
+"Vlastní vzdálenost" = "Custom distance";
+"%@ do závodu. Kouč k němu postupně přidává a před ním ubere." = "%@ to race day. The coach builds up to it and eases off before.";
+"Posuň den na čas, který máš. Aurin plánuje v něm a když potřebuješ odpočinek, vezme si méně." = "Drag a day to the time you have. Aurin plans within it and uses less when you need rest.";
+"Kolik hodin týdně trénuješ teď, aby ti první týden seděl." = "Hours a week you train now, so week one fits you.";
+"Postav můj týden" = "Build my week";
+"týdně můžeš trénovat" = "a week you can train";

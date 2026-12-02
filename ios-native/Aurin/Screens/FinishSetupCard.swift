@@ -116,18 +116,8 @@ struct FinishSetupCard: View {
             }
             .onChange(of: allDone) { _, done in if done { Task { await finish() } } }
             .sheet(isPresented: $editingGoal) { goalSheet }
-            .sheet(isPresented: $editingTime) {
-                let monday = WeekPlanView.monday(), day = APIClient.localToday()
-                // Done or Generate saved the days; only Generate replans.
-                WeekPlanSettingsView(monday: monday, today: day, calendar: model.calendar) { days in
-                    time = true
-                    guard let days else { return }
-                    Task {
-                        _ = await WeekPlanGenerator.replan(model, weeks: [monday, ISODay.shift(monday, 7)], today: day, days: days.isEmpty ? nil : days, calendar: model.calendar)
-                        await model.refreshTraining()
-                    }
-                }
-            }
+            // Its own page, not the whole of Plan settings (audit 30); done on Build my week.
+            .sheet(isPresented: $editingTime) { SetupTimePage { time = true } }
             // Done only on Save: closing the sheet leaves the step open.
             .sheet(isPresented: $editingLift) {
                 NavigationStack { LiftSetupView { lift = true } }
