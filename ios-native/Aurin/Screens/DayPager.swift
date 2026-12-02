@@ -144,7 +144,7 @@ private struct DaySwipe: ViewModifier {
                     .overlay(alignment: .top) { if waiting { comingDay } }
                     .offset(x: slide)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                    .containerRelativeFrame(.horizontal) { length, _ in width ?? length }
+                    .containerRelativeFrame(.horizontal) { length, _ in (width.flatMap { $0 > 0 ? $0 : nil }) ?? length }
                     .id(1)
                 if let after { side(after).id(2) }
             }
@@ -154,7 +154,7 @@ private struct DaySwipe: ViewModifier {
             .padding(.vertical, 24)
         }
         .padding(.vertical, -24)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
         .scrollIndicators(.hidden)
         .scrollTargetBehavior(.paging)
         // Opens on this day, not on the day before: position starts at 1, so
@@ -222,7 +222,7 @@ private struct DaySwipe: ViewModifier {
         .fixedSize(horizontal: false, vertical: true)
         .frame(height: height ?? 0, alignment: .top)
         .clipped()
-        .containerRelativeFrame(.horizontal) { length, _ in width ?? length }
+        .containerRelativeFrame(.horizontal) { length, _ in (width.flatMap { $0 > 0 ? $0 : nil }) ?? length }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

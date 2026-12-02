@@ -202,7 +202,7 @@ struct MealTimeRow: View {
     }
 
     var body: some View {
-        Button { withAnimation(.snappy) { editing = editing == id ? nil : id } } label: {
+        Button { withMotion(.snappy) { editing = editing == id ? nil : id } } label: {
             HStack {
                 Text("Čas").font(.body).foregroundStyle(Palette.ink)
                 Spacer()

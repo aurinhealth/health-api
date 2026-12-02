@@ -415,7 +415,7 @@ struct PaywallView: View {
             Task {
                 // Until the offer's rows have their places (they come in with the step).
                 for _ in 0..<10 where icons.count < 4 { try? await Task.sleep(for: .milliseconds(30)) }
-                withAnimation(.easeInOut(duration: 0.75)) { landed = true }
+                withMotion(.easeInOut(duration: 0.75)) { landed = true }
                 try? await Task.sleep(for: .milliseconds(850))
                 flight = nil
             }
