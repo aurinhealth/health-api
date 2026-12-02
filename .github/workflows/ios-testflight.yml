@@ -33,11 +33,12 @@ on:
         description: "What to Test (empty: the changes since the last build)"
         required: false
         default: ""
-  # No upload on a push to main (Petr 2026-11-30): main holds the old design
-  # until the redesign release, and every upload reaches the owner's phone
-  # (632.1 did). Builds of the new design are started by hand on `redesign`;
-  # a Vydat with app changes on main takes a typed build number meanwhile.
-  # Put the push trigger back on the day the redesign reaches main.
+  push:
+    branches:
+      - main
+    paths:
+      - "ios-native/**"
+      - ".github/workflows/ios-testflight.yml"
   # A change to this pipeline is tried on its pull request, upload included,
   # once the owner approves it (testflight-pr).
   pull_request:
