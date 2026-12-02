@@ -54,5 +54,11 @@ export function intervalsFetch(env, base = fetch, { store = globalThis.caches?.d
   };
 }
 
+// Whether Intervals.icu asked to wait for this user: the retry cron of
+// sync-destinations.js leaves its sends alone instead of using up their attempts.
+export async function intervalsPaused(env, { store = globalThis.caches?.default, now = Date.now() } = {}) {
+  return Boolean(await pausedUntil(userKey(env), store, now));
+}
+
 // For tests: forget the pauses of this isolate.
 export function clearIntervalsBackoff() { paused.clear(); }

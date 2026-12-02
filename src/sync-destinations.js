@@ -4,7 +4,7 @@ import { intervalsAuthorization } from './intervals-auth.js';
 import { localDateTime, zonedTime, zoneOffsetMs } from './user-time.js';
 import { grantedExtras, hasGoogleScope, HEALTH_PERMISSIONS } from './google-scopes.js';
 import { MIN_MINUTES as GYM_MIN_MINUTES } from './gym-session-activity.js';
-import { intervalsFetch } from "./intervals-backoff.js";
+import { intervalsFetch, intervalsPaused } from "./intervals-backoff.js";
 // Synchronizace: where Aurin sends what the user records, chosen per
 // destination in the app (Settings → Synchronizace): Apple Health (written by
 // the iPhone, which keeps its part of the preferences here too), Google
@@ -637,6 +637,8 @@ export async function retrySyncSends(env, { fetchImpl = intervalsFetch(env), goo
     throw error;
   }
   const results = [];
+  // While Intervals.icu asks to wait (HTTP 429) its sends keep their attempts for later.
+  if (rows.some(row => row.destination === 'intervals') && await intervalsPaused(env)) rows = rows.filter(row => row.destination !== 'intervals');
   for (const row of rows) if (destinationConnected(env, row.destination)) results.push(await deliver(env, row, { fetchImpl, googleToken }));
   return results;
 }

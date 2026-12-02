@@ -38,3 +38,14 @@ test("after a 429 Intervals.icu is not asked again until Retry-After, other host
   assert.equal((await get("https://intervals.icu/api/v1/athlete/0")).status, 200);
   clearIntervalsBackoff();
 });
+
+test("the retry cron can see that Intervals.icu asked to wait", async () => {
+  clearIntervalsBackoff();
+  const { intervalsPaused } = await import("../src/intervals-backoff.js");
+  const store = fakeStore(), now = Date.parse("2026-12-02T08:00:00Z"), env = { USER_ID: 9 };
+  assert.equal(await intervalsPaused(env, { store, now }), false);
+  await intervalsFetch(env, async () => new Response("{}", { status: 429 }), { store, now: () => now })("https://intervals.icu/api/v1/athlete/0");
+  assert.equal(await intervalsPaused(env, { store, now }), true);
+  assert.equal(await intervalsPaused(env, { store, now: now + 16 * 60000 }), false);
+  clearIntervalsBackoff();
+});
