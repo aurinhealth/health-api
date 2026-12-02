@@ -40,7 +40,7 @@ struct NutrientsView: View {
         }
         .floatingBack(title: "Živiny",
                       trailing: page?.pro == true ? ChromeAction(systemImage: "slider.horizontal.3", label: "Upravit živiny na Jídle", text: "Upravit") { editing = true } : nil,
-                      pinTitle: true, coach: CoachEntry(view: "food")) { dismiss() }
+                      pinTitle: true, coach: page?.pro == true ? CoachEntry(view: "food") : nil) { dismiss() }
         .navBarVisibility(.hidden)
         .navigationDestination(isPresented: $editing) { NutrientFavoritesView(items: page?.items ?? [], chosen: page?.favorites ?? []) }
         .task(id: week) { await load() }

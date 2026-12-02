@@ -127,7 +127,6 @@ struct PaywallView: View {
     @State private var notice: String?
     @State private var thanks: String?
     @State private var started = Date()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Opened from an "Unlock with Pro" (Paywall.present with `from`): where it
     /// stood on screen. The pill goes to Continue, the rest comes in around it.
     var source: CGRect? = nil
@@ -175,7 +174,7 @@ struct PaywallView: View {
                     .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 14)
                     .accessibilityAddTraits(.isHeader)
                     .blur(radius: arrived ? 0 : 14).opacity(arrived ? 1 : 0).scaleEffect(arrived ? 1 : 1.08)
-                let demoShown = step == 0 && (!reduceMotion || frozenTime != nil)
+                let demoShown = step == 0
                 if demoShown {
                     // The end of the demo: the phone gets smaller and goes (Pro concept).
                     demoPhone
@@ -229,8 +228,6 @@ struct PaywallView: View {
             Button("OK", role: .cancel) { close() }
         } message: { Text(thanks ?? "") }
         .task {
-            // Reduce Motion: no demo, the offer at once (D-PRO-6).
-            if reduceMotion, frozenTime == nil { step = 1 }
             await store.load()
             if store.commitment == nil, plan == .yearMonthly { plan = .yearOnce }
         }
@@ -299,7 +296,7 @@ struct PaywallView: View {
         guard source != nil, !arrived else { return }
         // Until Continue has its place (at most about half a second).
         for _ in 0..<30 where continueFrame == .zero { try? await Task.sleep(for: .milliseconds(16)) }
-        withMotion(.smooth(duration: 0.7)) { arrived = true }
+        withAnimation(.smooth(duration: 0.7)) { arrived = true }
         try? await Task.sleep(for: .milliseconds(720))
         arrivedSettled = true
         started = Date()
@@ -409,18 +406,18 @@ struct PaywallView: View {
     }
 
     private func go(_ next: Int) {
-        if step == 0, next == 1, !reduceMotion, frozenTime == nil, demoFrame.width > 0 {
+        if step == 0, next == 1, frozenTime == nil, demoFrame.width > 0 {
             flight = demoFrame
             landed = false
             Task {
                 // Until the offer's rows have their places (they come in with the step).
                 for _ in 0..<10 where icons.count < 4 { try? await Task.sleep(for: .milliseconds(30)) }
-                withMotion(.easeInOut(duration: 0.75)) { landed = true }
+                withAnimation(.easeInOut(duration: 0.75)) { landed = true }
                 try? await Task.sleep(for: .milliseconds(850))
                 flight = nil
             }
         }
-        if reduceMotion { step = next } else { withMotion(.easeInOut(duration: 0.45)) { step = next } }
+        withAnimation(.easeInOut(duration: 0.45)) { step = next }
         started = Date()
     }
 
@@ -486,8 +483,6 @@ struct PaywallView: View {
     private func clock<V: View>(@ViewBuilder _ content: @escaping (Double) -> V) -> some View {
         if let frozenTime {
             content(frozenTime)
-        } else if reduceMotion {
-            content(0)
         } else {
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in content(context.date.timeIntervalSince(started)) }
         }
@@ -722,7 +717,6 @@ struct ProFeatureList: View {
     var frozen = false
     /// The first four Pro rows' icon centres in the offer's space (the demo's screens land there).
     var icons: Binding<[Int: CGPoint]>? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var manual = false
     @State private var started = Date()
@@ -761,7 +755,7 @@ struct ProFeatureList: View {
 
     var body: some View {
         Group {
-            if manual || reduceMotion || voiceOver || frozen {
+            if manual || voiceOver || frozen {
                 ScrollViewReader { proxy in
                     ScrollView { list(reports: true).padding(.vertical, 12) }
                         .scrollIndicators(.hidden)
