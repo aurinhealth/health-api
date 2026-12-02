@@ -91,14 +91,21 @@ export async function forgetOldWaitlist(db, { released = false } = {}) {
 
 // The owner's list: who waits, who was invited, and how full the group is
 // (null when the key is missing or Apple doesn't answer).
-export async function listWaitlist(db, env, fetcher = fetch) {
+// The list never waits long for Apple: App Store Connect once took 49 s to
+// answer the tester count (ops report 2026-12-01), so after waitMs the list
+// comes without it.
+export const ASC_LIST_WAIT_MS = 5000;
+export async function listWaitlist(db, env, fetcher = fetch, waitMs = ASC_LIST_WAIT_MS) {
   await ensure(db);
   const rows = (await db.prepare("SELECT id,email,status,created_at,invited_at FROM testflight_waitlist ORDER BY created_at DESC, id DESC LIMIT 300").all()).results || [];
   const people = rows.map(r => ({ id: r.id, email: r.email, status: r.status, createdAt: r.created_at, invitedAt: r.invited_at }));
   let testers = null, error = null;
   if (ascConfigured(env)) {
-    try { testers = (await groupTesters(env, fetcher)).length; }
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(L("App Store Connect neodpověděl včas, počet testerů teď neznám.", "App Store Connect didn't answer in time; the tester count is unknown."))), waitMs); });
+    try { testers = (await Promise.race([groupTesters(env, fetcher), late])).length; }
     catch (e) { error = e.message; }
+    finally { clearTimeout(timer); }
   } else error = keyMissing();
   return { pending: people.filter(p => p.status === "pending"), invited: people.filter(p => p.status === "invited"), testers, limit: TESTER_LIMIT, error };
 }
