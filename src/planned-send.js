@@ -3,6 +3,7 @@ import { localWorkout, syncIntervalsWorkout } from './local-workouts.js';
 import { syncWahooWorkout, readWahooTokens } from './wahoo.js';
 import { athleteThresholds } from './intervals-athlete.js';
 import { eventIdOf } from './planned-events.js';
+import { intervalsFetch } from './intervals-backoff.js';
 // "Send to" on a planned ride or run: where the plan went (Intervals.icu and
 // Wahoo, as connected) and a send by hand when it did not arrive. Only the
 // app's own plans (local_workouts) are sent; a plan that came from the
@@ -47,7 +48,7 @@ export async function plannedDestinations(env, eventId) {
 // The user's "Send again": the retry count starts over (an export given up
 // after EXPORT_ATTEMPTS goes out again) and the plan is sent now, also when the
 // destination had it already or Plánované tréninky is off for it.
-export async function sendPlanned(env, { eventId, destination } = {}, fetchImpl = fetch) {
+export async function sendPlanned(env, { eventId, destination } = {}, fetchImpl = intervalsFetch(env)) {
   const id = eventIdOf(eventId);
   if (!id || !['wahoo', 'intervals'].includes(destination)) throw new Error(L('Neplatný plánovaný trénink.', 'Invalid planned workout.'));
   const db = env.DB, userId = env.USER_ID ?? db.userId;
