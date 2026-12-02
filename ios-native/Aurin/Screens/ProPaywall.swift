@@ -763,7 +763,7 @@ struct ProFeatureList: View {
         Row(icon: "fitness", title: "Pokročilé metriky kondice", line: "Měř svůj pokrok týden po týdnu."),
         Row(icon: "health", title: "Health monitor", line: "Sleduj signály svého těla."),
         Row(icon: "workouts", title: "Tréninky s průvodcem", line: "Každý trénink krok za krokem."),
-        Row(icon: "foodlog", title: "Sleduj svoji výživu", line: "Zapisuj jídlo a plň svoje cíle."),
+        Row(icon: "foodlog", title: "Sleduj svoji výživu", line: "Zapiš jídlo ručně nebo čárovým kódem a zkus 5 fotek jídla měsíčně zdarma."),
         Row(icon: "journal", title: "Buduj lepší návyky", line: "Zjisti, co opravdu pomáhá tvé regeneraci."),
         Row(icon: "cycle", title: "Přehled cyklu", line: "Zmapuj každou fázi a její vzorce.")
     ]

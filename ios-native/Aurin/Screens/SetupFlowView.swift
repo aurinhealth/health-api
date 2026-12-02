@@ -486,7 +486,7 @@ struct SetupFlowView: View {
             SettingsField(title: "Váha", text: $weightText, unit: Units.weightUnit, keyboard: .decimalPad)
             if let hint = weightHint { fieldHint(hint) }
         }
-        Text("Z těchhle údajů Aurin počítá kalorie, námahu a zotavení.")
+        Text("Aurin potřebuje věk, výšku a váhu, aby spočítal kalorie, námahu a zotavení. Pohlaví mění výpočet kalorií a tepových zón.")
             .font(Typo.small).foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
