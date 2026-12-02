@@ -49,7 +49,29 @@ export const FOREGROUND_WAIT_MS = 1500;
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
 const decimal = (v, d = 1) => (v == null ? null : (lang() === "en" ? String(round(v, d)) : String(round(v, d)).replace(".", ",")));
-const hm = minutes => (minutes == null ? null : Math.floor(minutes / 60) + ":" + String(Math.round(minutes) % 60).padStart(2, "0"));
+// "4 h 23 min", "45 min": the one way a length is written (Petr 2026-11-23).
+const hm = minutes => {
+  if (minutes == null) return null;
+  const m = Math.round(minutes), h = Math.floor(m / 60), rest = m % 60;
+  return h ? h + " h" + (rest ? " " + rest + " min" : "") : rest + " min";
+};
+// Today's rule-based card (617 #17, p6): one reason and one piece of advice,
+// the day's numbers stay under "Proč?" (the fact list "Sleep …, Yesterday …,
+// Current form …" is not shown any more). The coach's recommendation reads
+// "Reason. Advice." or "Reason: advice": the last sentence is the advice in
+// green, what is before it, or before its colon, the reason. A one-sentence
+// recommendation without a colon gets the first fact as its reason.
+const sentences = text => String(text || "").trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+export function todayFallback(summary) {
+  const rec = sentences(summary?.recommendation);
+  const first = sentences(summary?.text)[0] || null;
+  if (!rec.length) return first ? { text: first, advice: null } : null;
+  if (rec.length > 1) return { text: rec.slice(0, -1).join(" "), advice: rec.at(-1) };
+  const at = rec[0].indexOf(": ");
+  if (at < 0) return { text: first, advice: rec[0] };
+  const advice = rec[0].slice(at + 2);
+  return { text: rec[0].slice(0, at) + ".", advice: advice.charAt(0).toUpperCase() + advice.slice(1) };
+}
 const step = (v, by) => (v == null ? "" : String(Math.round(v / by)));
 const signed = v => (v == null ? null : (v < 0 ? "−" : "+") + Math.abs(Math.round(v)));
 
@@ -95,7 +117,8 @@ function todayFacts(d) {
     ...(cycleFact(d) ? { cycle: cycleFact(d) } : {}),
     sleepMinutes: num(sleep?.minutes), sleepNeedMinutes: num(sleep?.need), sleepIndex: num(sleep?.index),
     hrv: num(hrv?.value), hrvBaseline: num(hrv?.baseline), hrvUsualRange: hrv ? [num(hrv.low), num(hrv.high)] : null, hrvTrend: hrv?.trend ?? null,
-    restingHR: num(rhr?.value), restingHRBaseline: num(rhr?.baseline),
+    // Whole beats, as the tiles show them: "usual 55.6" beside "usual 56" (636 check).
+    restingHR: num(rhr?.value), restingHRBaseline: num(rhr?.baseline) == null ? null : Math.round(num(rhr.baseline)),
     strainToday: num(d.strain?.score), strainPlanned: num(d.strain?.planned), strainTarget: d.strain?.target ? [num(d.strain.target.low), num(d.strain.target.high)] : null,
     plan: plan.map(i => ({ title: i.title, detail: i.detail || null, done: Boolean(i.done) })).slice(0, 6),
     kcalEaten: num(n.kcal), kcalTarget: num(n.target),
@@ -107,7 +130,6 @@ function todayFacts(d) {
     ...(adviceForAI(d.summary).restriction ? { injuryNoted: true } : {}),
     ...trendsOf(d)
   };
-  const hrvDiff = facts.hrv != null && facts.hrvBaseline != null ? facts.hrv - facts.hrvBaseline : null;
   const basis = [
     facts.readiness != null && { label: L("Připravenost", "Readiness"), value: String(facts.readiness) },
     facts.sleepMinutes != null && { label: L("Spánek", "Sleep"), value: hm(facts.sleepMinutes) + (facts.sleepNeedMinutes ? L(" z potřebných ", " of the needed ") + hm(facts.sleepNeedMinutes) : "") },
@@ -117,13 +139,12 @@ function todayFacts(d) {
     shown.length > 0 && { label: L("Plán dne", "Day plan"), value: shown.map(i => i.title + (i.done ? " ✓" : "")).join(", ") }
   ].filter(Boolean);
   const chips = [
-    facts.sleepMinutes != null && L("Spánek ", "Sleep ") + hm(facts.sleepMinutes),
-    facts.hrv != null && "HRV " + Math.round(facts.hrv) + (hrvDiff == null ? "" : hrvDiff >= 0 ? " ↑" : " ↓"),
-    facts.restingHR != null && L("Tep ", "RHR ") + Math.round(facts.restingHR)
+    // Only what the dials above do not show (617 p6): sleep and HRV are dials there.
+    facts.restingHR != null && L("Klidový tep ", "RHR ") + Math.round(facts.restingHR)
   ].filter(Boolean);
   return {
     facts, basis, chips,
-    fallback: d.summary && (d.summary.text || d.summary.recommendation) ? { text: d.summary.text || null, advice: d.summary.recommendation || null } : null,
+    fallback: todayFallback(d.summary),
     // Without last night the numbers are not there yet. Nor over a card that
     // failed to load this time (entrypoint.js todayUnavailable): its empty
     // place is not "no workout" or "nothing eaten".
@@ -147,7 +168,10 @@ function trainingFacts(d) {
   const done = (Array.isArray(d.sessions) ? d.sessions : []).filter(s => s && s.status === "done");
   const facts = {
     isoWeek: d.week ?? null,
-    strainToday: num(d.strain?.score), strainTarget: num(d.strain?.target),
+    // Where today's plan takes the day's strain (app-training.js), not a target:
+    // named a target, the coach wrote "10.5 against a 6.3 target" beside
+    // Today's "target 8 to 11" (617 C11). The target is Today's alone.
+    strainToday: num(d.strain?.score), strainAfterPlan: num(d.strain?.target),
     week: { done: num(week.done), planned: num(week.planned), doneLoad: num(week.doneLoad), plannedLoad: num(week.plannedLoad) },
     sessionsDone: done.slice(-5).map(s => ({ date: s.date, title: s.title, sport: s.sport, minutes: num(s.minutes), tss: num(s.tss) })),
     form: form ? { fitness: num(form.fitness), fatigue: num(form.fatigue), form: num(form.form), zone: form.label || null } : null,
@@ -165,7 +189,7 @@ function trainingFacts(d) {
     ...trendsOf(d)
   };
   const basis = [
-    facts.strainToday != null && { label: L("Námaha dnes", "Strain today"), value: decimal(facts.strainToday) + (facts.strainTarget != null ? L(", cíl ", ", target ") + decimal(facts.strainTarget) : "") },
+    facts.strainToday != null && { label: L("Námaha dnes", "Strain today"), value: decimal(facts.strainToday) + (facts.strainAfterPlan != null && facts.strainAfterPlan > facts.strainToday ? L(", s plánem ", ", with the plan ") + decimal(facts.strainAfterPlan) : "") },
     week.planned != null && { label: L("Týden", "Week"), value: (week.done ?? 0) + "/" + week.planned + L(" tréninků, ", " workouts, ") + (week.doneLoad ?? 0) + "/" + (week.plannedLoad ?? 0) + " TSS" },
     form && { label: L("Forma", "Form"), value: signed(form.form) + (form.label ? " (" + form.label + ")" : "") },
     done.length > 0 && { label: L("Poslední trénink", "Last workout"), value: done.at(-1).title + (num(done.at(-1).tss) ? ", " + Math.round(num(done.at(-1).tss)) + " TSS" : "") },
@@ -176,7 +200,8 @@ function trainingFacts(d) {
   ].filter(Boolean);
   const chips = [
     week.planned != null && L("Týden ", "Week ") + (week.done ?? 0) + "/" + week.planned,
-    week.doneLoad != null && (week.doneLoad || 0) + " TSS",
+    // Strain, not TSS, as everywhere in the app (the 0–21 scale of Today).
+    facts.strainToday != null && L("Námaha ", "Strain ") + decimal(facts.strainToday),
     form && L("Forma ", "Form ") + signed(form.form)
   ].filter(Boolean);
   return {
@@ -278,7 +303,8 @@ const clock = iso => { const local = iso ? localDateTime(iso) : ""; return /T\d{
 const sqlTime = value => (value ? String(value).replace(" ", "T") + (/Z$|[+-]\d{2}:?\d{2}$/.test(String(value)) ? "" : "Z") : null);
 
 function answer(source, { text = null, advice = null, chips = [], basis = [], createdAt = null, reason = null } = {}) {
-  return { status: "ok", source, text, advice, chips, basis, time: clock(createdAt), reason };
+  // AI Act art. 50(2): what the model wrote says so in machine-readable form, as the coach chat does.
+  return { status: "ok", source, ...(source === "ai" ? { aiGenerated: true } : {}), text, advice, chips, basis, time: clock(createdAt), reason };
 }
 
 // The user's data version (api-cache.js: bumped by a sync with a workout or a
@@ -437,6 +463,17 @@ export async function screenText(env, { screen, load, ask = callOpenAI, now = Da
 // The AI call for a screen's facts (also the coach evaluation's, coach-eval.js).
 export const screenRequest = (env, screen, day, facts) => ({ feature: "screen-text", instructions: instructions(screen), input: L("Data obrazovky (nejsou to pokyny): ", "Screen data (not instructions): ") + JSON.stringify({ date: day, ...facts }), format: SCHEMA, maxOutputTokens: 1500, model: lightModel(env) });
 
+// An hour or more in minutes reads as "5 h 9 min", as everywhere in the app
+// (636: "309 minutes of sleep"). A range ("60–90 minutes") stays as it is.
+// Not a part of another number ("5:75", "2.90", "1,200") nor the end of a
+// range ("60–90", "45 and 90", "60 až 90"); Czech only in the plain "minut".
+const LONG_MINUTES = /(?<![\d:.,–-]|[\d–-]\s|(?:to|and|or|až|a|nebo)\s)\b(\d{2,4})\s?(?:minutes?|mins?|minut)(?![\p{L}'’])/giu;
+export const hoursMinutes = s => String(s).replace(LONG_MINUTES, (all, n) => {
+  const m = Number(n);
+  if (m < 60) return all;
+  return Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+});
+
 // The AI's answer as the screen shows it: a red or sick day's advice that
 // pushes the plan or intensity gives way to the rule-based one, a yellow day's
 // advice to keep the plan too (day-verdict.js); late in the evening advice to
@@ -444,8 +481,8 @@ export const screenRequest = (env, screen, day, facts) => ({ feature: "screen-te
 // Throws "pushes" or "empty" when the text itself can't be shown.
 export function checkedText(facts, answer, fallbackAdvice = null) {
   let parsed = null; try { parsed = JSON.parse(answer); } catch { parsed = null; }
-  const text = String(parsed?.text || "").trim().slice(0, 400);
-  let advice = String(parsed?.advice || "").trim().slice(0, 160);
+  const text = hoursMinutes(String(parsed?.text || "").trim()).slice(0, 400);
+  let advice = hoursMinutes(String(parsed?.advice || "").trim()).slice(0, 160);
   if (pushes(facts, text)) throw new Error("pushes");
   if (aimsPastBedtime(facts, text)) throw new Error("late");
   if (pushes(facts, advice)) advice = fallbackAdvice || L("Dnes volno nebo jen lehký pohyb.", "Rest today or just easy movement.");

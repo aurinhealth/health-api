@@ -5,6 +5,7 @@
 // or send anything to them, and its AI budget is a small fixed one. Apple
 // Health upload and the rest of the app work as for anyone.
 import { L } from "./lang.js";
+import { isStaging } from "./staging.js";
 
 export const REVIEW_AI_MONTHLY_LIMIT_USD = 2;
 
@@ -19,6 +20,15 @@ export function isReviewAccount(env, user = null) {
   return normalized(user ? user.email : env?.USER_EMAIL) === review;
 }
 
+// A test account on the test server that gets the same sample athlete
+// (review-sample.js): sample…@test.aurin.health (also sample…+tag@, email-login.js testLoginCode), for the device tests that
+// compare screens with the concepts on real-looking data. Never on the live
+// server, never the owner.
+export function isStagingSampleAccount(env, user) {
+  if (!isStaging(env) || !user || user.isOwner === true) return false;
+  return /^sample[a-z0-9._-]*(\+[a-z0-9._-]+)?@test\.aurin\.health$/.test(normalized(user.email));
+}
+
 // Whether the fixed review code still works at `now`: up to the end of the
 // APP_REVIEW_UNTIL day in UTC. A missing or malformed date fails closed.
 export function reviewCodeActive(env, now = Date.now()) {
@@ -31,8 +41,9 @@ export function reviewCodeActive(env, now = Date.now()) {
 }
 
 // Starting a connection to a third-party service, or sending data out to one.
-const CONNECT_PREFIXES = ["/oauth/google", "/oauth/intervals"];
-const OUTBOUND_POSTS = new Set(["/app/api/connect/start", "/app/api/connections", "/app/api/sync/activity", "/app/api/sync/retry", "/app/api/workouts/export", "/auth/app/connect"]);
+// Every /oauth/<service> start, also when called straight with the session cookie (Gemini review 2026-11-25).
+const CONNECT_PREFIXES = ["/oauth/google", "/oauth/intervals", "/oauth/whoop", "/oauth/wahoo", "/oauth/ultrahuman", "/auth/app/connect"];
+const OUTBOUND_POSTS = new Set(["/app/api/connect/start", "/app/api/connections", "/app/api/sync/activity", "/app/api/sync/retry", "/app/api/workouts/export", "/app/api/planned/send"]);
 
 export function reviewBlocked(method, pathname) {
   if (CONNECT_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(prefix + "/"))) return true;

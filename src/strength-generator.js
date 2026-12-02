@@ -48,8 +48,8 @@ const EXERCISES = {
   "DB Romanian deadlift": { pattern: "hinge", muscle: "hamstrings", unilateral: false, sets: 3, reps: "8–12", baseKg: 27.5, warmup: true, note: "Hamstringy/hýždě; kg = 1 jednoručka", fatigue: 1.0 },
   "Barbell Romanian deadlift": { pattern: "hinge", muscle: "hamstrings", unilateral: false, sets: 3, reps: "6–10", baseKg: 70, warmup: true, note: "Hamstringy/hýždě; osa", fatigue: 1.1 },
   "DB Bulgarian split squat": { pattern: "unilateral_quad", muscle: "quads", unilateral: true, sets: 3, reps: "8–12", baseKg: 20, warmup: false, note: "Jednostranná síla; kg = 1 jednoručka", fatigue: 1.0 },
-  "Adduction machine": { pattern: "adduction", muscle: "adductors", unilateral: false, sets: 2, reps: "15–20", baseKg: 60, warmup: false, note: "Adduktory; stroj", fatigue: 0.35 },
-  "Abduction machine": { pattern: "abduction", muscle: "abductors", unilateral: false, sets: 2, reps: "15–20", baseKg: 60, warmup: false, note: "Abduktory; stroj", fatigue: 0.35 },
+  "Adduction machine": { pattern: "adduction", muscle: "adductors", unilateral: false, sets: 2, reps: "15–20", baseKg: 40, warmup: false, note: "Adduktory; stroj", fatigue: 0.35 },
+  "Abduction machine": { pattern: "abduction", muscle: "abductors", unilateral: false, sets: 2, reps: "15–20", baseKg: 40, warmup: false, note: "Abduktory; stroj", fatigue: 0.35 },
   "Pec deck": { pattern: "horizontal_push", muscle: "chest", unilateral: false, sets: 3, reps: "10–15", baseKg: 40, warmup: false, note: "Hrudník; pec deck", fatigue: 0.55 },
   "Rear delt pec deck": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "10–15", baseKg: 31, warmup: false, note: "Zadní delty; reverse pec deck", fatigue: 0.45 },
   "Cable lateral raise": { pattern: "lateral_raise", muscle: "side_delts", unilateral: true, sets: 3, reps: "10–15", baseKg: 10, warmup: false, note: "Boční delty; jednostranně na kladce", fatigue: 0.35 },
@@ -82,8 +82,8 @@ const EXERCISES = {
   "Cable fly": { pattern: "horizontal_push", muscle: "chest", unilateral: false, sets: 3, reps: "10–15", baseKg: 10, warmup: false, note: "Hrudník; rozpažování na kladkách, kg = jedna strana", fatigue: 0.5 },
   "Low-to-high cable fly": { pattern: "horizontal_push", muscle: "chest", unilateral: false, sets: 3, reps: "12–15", baseKg: 7.5, warmup: false, note: "Horní hrudník; kladky dole, tah šikmo nahoru, kg = jedna strana", fatigue: 0.45 },
   "Single-arm cable row": { pattern: "pull", muscle: "back", unilateral: true, sets: 3, reps: "10–12", baseKg: 20, warmup: false, note: "Záda; přítah jednoruč na kladce", fatigue: 0.6 },
-  "Close-grip lat pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: false, note: "Laty; úzký neutrální úchop", fatigue: 0.85 },
-  "Wide-grip low row": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "10–12", baseKg: 35, warmup: false, note: "Horní záda a zadní ramena; široký úchop, lokty do stran", fatigue: 0.8 },
+  "Close-grip lat pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: true, note: "Laty; úzký neutrální úchop", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
+  "Wide-grip low row": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "10–12", baseKg: 35, warmup: true, note: "Horní záda a zadní ramena; široký úchop, lokty do stran", fatigue: 0.8, variantOf: "Low row", grip: true },
   "Barbell row": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "6–10", baseKg: 50, warmup: true, note: "Záda; přítah osy v předklonu, kg = celá osa", fatigue: 1.05 },
   "DB lateral raise": { pattern: "lateral_raise", muscle: "side_delts", unilateral: false, sets: 3, reps: "12–15", baseKg: 6, warmup: false, note: "Boční ramena; kg = 1 jednoručka", fatigue: 0.35 },
   "DB Arnold press": { pattern: "push_vertical", muscle: "shoulders", unilateral: false, sets: 3, reps: "8–12", baseKg: 10, warmup: false, note: "Ramena; rotace dlaní, sed na polohovací lavici, kg = 1 jednoručka", fatigue: 0.85 },
@@ -180,14 +180,15 @@ const EXERCISES = {
   "Cable Bar Face Pull": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "12–15", baseKg: 20, warmup: false, note: "Zadní ramena; face pull s rovnou tyčí místo lana, kg = váha na kladce", fatigue: 0.35, variantOf: "Face pull" },
   "Cable Rope Kneeling Face Pull": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "12–15", baseKg: 15, warmup: false, note: "Zadní ramena; face pull v kleku, bez pomoci nohou, kg = váha na kladce", fatigue: 0.3, variantOf: "Face pull" },
   "Cable Seated Rope Face Pull": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "12–15", baseKg: 15, warmup: false, note: "Zadní ramena; face pull vsedě na lavici, kg = váha na kladce", fatigue: 0.3, variantOf: "Face pull" },
-  "Cable Single Leg Laying Leg Curl": { pattern: "hamstring", muscle: "hamstrings", unilateral: true, sets: 3, reps: "10–15", baseKg: 7.5, warmup: false, note: "Zadní stehna; zakopávání vleže na lavici s manžetou na kotníku, kg = váha na kladce", fatigue: 0.5, variantOf: "Prone leg curl Prime" },
+  "Cable Single Leg Laying Leg Curl": { pattern: "hamstring", muscle: "hamstrings", unilateral: true, sets: 3, reps: "10–15", baseKg: 12.5, warmup: false, note: "Zadní stehna; zakopávání vleže na lavici s manžetou na kotníku, kg = váha na kladce", fatigue: 0.5, variantOf: "Prone leg curl Prime" },
   "Cable Single Arm Underhand Grip Row": { pattern: "pull", muscle: "back", unilateral: true, sets: 3, reps: "10–12", baseKg: 20, warmup: false, note: "Záda; přítah jednoruč podhmatem, loket těsně u těla, kg = váha na kladce", fatigue: 0.6, variantOf: "Single-arm cable row" },
   "Straight Bar Bench Mid Rows": { pattern: "pull", muscle: "back", unilateral: false, sets: 3, reps: "10–12", baseKg: 30, warmup: false, note: "Střed zad; přítah rovné tyče vsedě na lavici před spodní kladkou, kg = váha na kladce", fatigue: 0.65, variantOf: "Single-arm cable row" },
   "Decline Machine Chest Press": { pattern: "push", muscle: "chest", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: true, note: "Spodní hrudník; madla stroje níž u hrudníku, kg = celková zátěž stroje", fatigue: 0.9 },
   "Incline Machine Chest Press": { pattern: "push", muscle: "chest", unilateral: false, sets: 3, reps: "8–12", baseKg: 35, warmup: true, note: "Horní hrudník; tlak šikmo vzhůru na stroji, kg = celková zátěž stroje", fatigue: 0.9 },
-  "Neutral-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: false, note: "Laty; stahování s neutrálním úchopem (dlaně proti sobě) na šíři ramen", fatigue: 0.85 },
+  "Neutral-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: true, note: "Laty; stahování s neutrálním úchopem (dlaně proti sobě) na šíři ramen", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
   "Single-Arm Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: true, sets: 3, reps: "10–12", baseKg: 20, warmup: false, note: "Laty; stahování jednou rukou s madlem, kg = celková zátěž stroje", fatigue: 0.6 },
-  "Wide-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: false, note: "Laty a horní záda; široký nadhmat na dlouhé tyči", fatigue: 0.85 },
+  "Wide-Grip Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: true, note: "Laty a horní záda; široký nadhmat na dlouhé tyči", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
+  "Underhand Lat Pulldown": { pattern: "pull_vertical", muscle: "back", unilateral: false, sets: 3, reps: "8–12", baseKg: 45, warmup: true, note: "Laty a biceps; stahování podhmatem na šíři ramen", fatigue: 0.85, variantOf: "Lat pulldown", grip: true },
   "Calf Press": { pattern: "plantar_flexion", muscle: "calves", unilateral: false, sets: 3, reps: "12–20", baseKg: 100, warmup: false, note: "Lýtka; výpony špičkami na spodním okraji plošiny leg pressu, kg = celková zátěž stroje", fatigue: 0.45 },
   "Single-Leg Press": { pattern: "quad", muscle: "quads", unilateral: true, sets: 3, reps: "8–12", baseKg: 60, warmup: false, note: "Kvadricepsy a hýždě; leg press jednou nohou, kg = celková zátěž stroje", fatigue: 1, variantOf: "Pivot leg press" },
   "Reverse Hack Squat": { pattern: "hinge", muscle: "glutes", unilateral: false, sets: 3, reps: "8–12", baseKg: 30, warmup: false, note: "Hýždě a zadní stehna; čelem k opěrce hack stroje, boky jdou dozadu, kg = kotouče na stroji", fatigue: 1.1 },
@@ -243,7 +244,7 @@ const EXERCISES = {
   "Dumbbell Single Leg Hip Thrust": { pattern: "hip_extension", muscle: "glutes", unilateral: true, sets: 3, reps: "8–12", baseKg: 10, warmup: false, note: "Hýždě; hip thrust na jedné noze se zády o lavici a jednoručkou na pánvi, kg = jednoručka", fatigue: 0.55, variantOf: "Barbell hip thrust" },
   "Dumbbell Squat": { pattern: "quad", muscle: "quads", unilateral: false, sets: 3, reps: "8–12", baseKg: 14, warmup: true, note: "Kvadricepsy a hýždě; dřep s jednoručkami v rukou podél těla, kg = 1 jednoručka", fatigue: 0.85 },
   "Dumbbell Thruster": { pattern: "quad", muscle: "quads", unilateral: false, sets: 3, reps: "8–12", baseKg: 10, warmup: true, note: "Nohy a ramena; přední dřep plynule do tlaku nad hlavu, kg = 1 jednoručka", fatigue: 1 },
-  "Dumbbell Tibialis Raise": { pattern: "dorsiflexion", muscle: "calves", unilateral: false, sets: 2, reps: "12–20", baseKg: 5, warmup: false, note: "Holenní sval; vsedě na lavici zvedáš špičky s jednoručkou na nártech, kg = jednoručka", fatigue: 0.2 },
+  "Dumbbell Tibialis Raise": { pattern: "plantar_flexion", muscle: "calves", unilateral: false, sets: 2, reps: "12–20", baseKg: 5, warmup: false, note: "Holenní sval; vsedě na lavici zvedáš špičky s jednoručkou na nártech, kg = jednoručka", fatigue: 0.2 },
   "Dumbbell Walking Lunges": { pattern: "lunge", muscle: "glutes", unilateral: true, sets: 3, reps: "8–12", baseKg: 10, warmup: false, note: "Hýždě a stehna; výpady v chůzi s jednoručkami podél těla, opakování na nohu, kg = 1 jednoručka", fatigue: 0.8 },
   "Heel Elevated Dumbbell Front Squat": { pattern: "quad", muscle: "quads", unilateral: false, sets: 3, reps: "8–12", baseKg: 12, warmup: true, note: "Kvadricepsy; přední dřep s jednoručkami a patami na kotouči, víc práce stehen, kg = 1 jednoručka", fatigue: 0.8, variantOf: "Dumbbell Front Squat" },
   "Dumbbell Russian Twist": { pattern: "rotation", muscle: "core", unilateral: false, sets: 2, reps: "10–16", baseKg: 5, warmup: false, note: "Šikmé břišní svaly; vsedě v záklonu otáčíš trup s jednoručkou ze strany na stranu, kg = jednoručka", fatigue: 0.3 },
@@ -304,7 +305,7 @@ const EXERCISES = {
   "Band Pull-Through": { pattern: "hinge", muscle: "glutes", unilateral: false, sets: 3, reps: "12–15", baseKg: null, warmup: false, note: "Hýždě; zády ke gumě ukotvené nízko, předklon a propnutí kyčlí, kg = bez kg, odpor podle síly gumy", fatigue: 0.4, variantOf: "Cable pull-through" },
   "Band Romanian Deadlift": { pattern: "hinge", muscle: "hamstrings", unilateral: false, sets: 3, reps: "12–15", baseKg: null, warmup: false, note: "Zadní stehna a hýždě; rumunský tah s gumou pod chodidly, kg = bez kg, odpor podle síly gumy", fatigue: 0.4, variantOf: "DB Romanian deadlift" },
   "Band Squat": { pattern: "quad", muscle: "quads", unilateral: false, sets: 3, reps: "12–15", baseKg: null, warmup: false, note: "Kvadricepsy a hýždě; dřep s gumou pod chodidly a konci na ramenou, kg = bez kg, odpor podle síly gumy", fatigue: 0.5 },
-  "Banded Eccentric Tibialis Raise": { pattern: "dorsiflexion", muscle: "calves", unilateral: true, sets: 2, reps: "12–15", baseKg: null, warmup: false, note: "Holenní sval; vsedě přitáhneš špičku proti gumě a pomalu ji povolíš, kg = bez kg, odpor podle síly gumy", fatigue: 0.15, variantOf: "Tibialis Raise" },
+  "Banded Eccentric Tibialis Raise": { pattern: "plantar_flexion", muscle: "calves", unilateral: true, sets: 2, reps: "12–15", baseKg: null, warmup: false, note: "Holenní sval; vsedě přitáhneš špičku proti gumě a pomalu ji povolíš, kg = bez kg, odpor podle síly gumy", fatigue: 0.15, variantOf: "Tibialis Raise" },
   "Band Hip Abduction": { pattern: "abduction", muscle: "abductors", unilateral: false, sets: 3, reps: "12–20", baseKg: null, warmup: false, note: "Boční hýždě; s minigumou nad koleny nebo u kotníků odtahuješ nohy od sebe, kg = bez kg, odpor podle síly gumy", fatigue: 0.25 },
   "Banded Clamshell": { pattern: "abduction", muscle: "abductors", unilateral: true, sets: 2, reps: "12–20", baseKg: null, warmup: false, note: "Boční hýždě; vleže na boku s minigumou nad koleny otevíráš horní koleno, kg = bez kg, odpor podle síly gumy", fatigue: 0.2, variantOf: "Band Hip Abduction" },
   "Plate Front Raise": { pattern: "lateral_raise", muscle: "shoulders", unilateral: false, sets: 3, reps: "10–15", baseKg: 10, warmup: false, note: "Přední ramena; předpažování s kotoučem drženým oběma rukama, kg = kotouč", fatigue: 0.35, variantOf: "Dumbbell Front Raise" },
@@ -334,7 +335,7 @@ const EXERCISES = {
   "Nordic Hamstring Curl": { pattern: "hamstring", muscle: "hamstrings", unilateral: false, sets: 2, reps: "3–6", baseKg: 0, warmup: false, note: "Zadní stehna; v kleku se zaklesnutými patami pomalu padáš dopředu, kg = přidaná zátěž", fatigue: 0.6 },
   "Single Leg Glute Bridge": { pattern: "hinge", muscle: "glutes", unilateral: true, sets: 3, reps: "10–15", baseKg: 0, warmup: false, note: "Hýždě; most na jedné noze, druhá zvednutá, kg = přidaná zátěž", fatigue: 0.35, variantOf: "Glute bridge" },
   "Single-Leg Step-Down": { pattern: "unilateral_quad", muscle: "quads", unilateral: true, sets: 2, reps: "8–12", baseKg: 0, warmup: false, note: "Kvadricepsy a stabilita kolena; ze schodu pomalu spouštíš druhou nohu k zemi, kg = přidaná zátěž", fatigue: 0.4 },
-  "Tibialis Raise": { pattern: "dorsiflexion", muscle: "calves", unilateral: false, sets: 2, reps: "15–25", baseKg: 0, warmup: false, note: "Holenní sval; zády u zdi zvedáš špičky nahoru, kg = přidaná zátěž", fatigue: 0.15 },
+  "Tibialis Raise": { pattern: "plantar_flexion", muscle: "calves", unilateral: false, sets: 2, reps: "15–25", baseKg: 0, warmup: false, note: "Holenní sval; zády u zdi zvedáš špičky nahoru, kg = přidaná zátěž", fatigue: 0.15 },
   "Walking Lunge": { pattern: "lunge", muscle: "glutes", unilateral: true, sets: 3, reps: "8–12", baseKg: 0, warmup: false, note: "Hýždě a stehna; výpady v chůzi s vlastní vahou, kg = přidaná zátěž", fatigue: 0.5, variantOf: "Dumbbell Walking Lunges" },
   "Bicycle Crunches": { pattern: "rotation", muscle: "core", unilateral: false, sets: 2, reps: "10–20", baseKg: 0, warmup: false, note: "Šikmé a přímé břišní svaly; vleže střídavě přitahuješ loket k opačnému koleni, kg = přidaná zátěž", fatigue: 0.3 },
   "Bird Dog": { pattern: "anti_rotation", muscle: "core", unilateral: true, sets: 2, reps: "8–12", baseKg: 0, warmup: false, note: "Střed těla a spodní záda; ve vzporu klečmo natahuješ opačnou ruku a nohu, kg = přidaná zátěž", fatigue: 0.2 },
@@ -389,7 +390,10 @@ export const FOCUS_GROUPS = {
   forearms: {label:'Předloktí', exercises:['DB wrist curl','DB reverse wrist curl','Cable reverse curl','Reverse Grip Barbell Curl','Wrist Roller','EZ Bar Reverse Preacher Curl']},
   traps: {label:'Trapézy', exercises:['DB shrug','Barbell shrug','Smith machine shrug','Cable upright row','Dumbbell Upright Row','Barbell Upright Row']},
   lower_back: {label:'Spodní záda', exercises:['Hyperextension','Barbell good morning','Machine Back Extension','Supermans']}
-};// English exercise notes and muscle group labels: `note` and `label` follow the
+};
+// A grip comes through its machine's main exercise (variantFor), as other variants do.
+for (const group of Object.values(FOCUS_GROUPS)) group.exercises = group.exercises.filter(name => !EXERCISES[name]?.grip);
+// English exercise notes and muscle group labels: `note` and `label` follow the
 // app language (lang.js).
 const NOTE_EN = {
  "Dead bug": "Reps per side; controlled movement",
@@ -548,6 +552,7 @@ const NOTE_EN = {
  "Neutral-Grip Lat Pulldown": "Lats; pulldown with a neutral grip (palms facing) at shoulder width",
  "Single-Arm Lat Pulldown": "Lats; one-arm pulldown with a handle, kg = total machine load",
  "Wide-Grip Lat Pulldown": "Lats and upper back; wide overhand grip on the long bar",
+ "Underhand Lat Pulldown": "Lats and biceps; pulldown with an underhand grip at shoulder width",
  "Calf Press": "Calves; calf presses with the balls of your feet on the bottom edge of the leg press platform, kg = total machine load",
  "Single-Leg Press": "Quads and glutes; one-leg leg press, kg = total machine load",
  "Reverse Hack Squat": "Glutes and hamstrings; facing the pad of the hack squat, hips go back, kg = plates on the machine",
@@ -999,7 +1004,7 @@ export function plannedSessionFromRows(date, rows) {
   return { date, exercises, sets, loads };
 }
 // Movement groups as the parts of a split: what a session trained most.
-const SPLIT_PART = { horizontalPush: "push", verticalPush: "push", triceps: "push", lateralRaise: "push", horizontalPull: "pull", verticalPull: "pull", biceps: "pull", rearDelts: "pull", forearms: "pull", traps: "pull", quad: "legs", hinge: "legs", unilateral: "legs", posterior: "legs", calves: "legs" };
+const SPLIT_PART = { horizontalPush: "push", verticalPush: "push", triceps: "push", lateralRaise: "push", horizontalPull: "pull", verticalPull: "pull", biceps: "pull", rearDelts: "pull", forearms: "pull", traps: "pull", quad: "legs", hinge: "legs", unilateral: "legs", posterior: "legs", calves: "legs", hips: "legs" };
 // Gym days a week from which the sessions are a split instead of full body:
 // four are upper and lower body, five and more push, pull and legs.
 export const SPLIT_FROM = 4;
@@ -1052,16 +1057,57 @@ export function variantFor(name, date, fits = () => true) {
   const family = [name, ...variantsOf(name).filter(fits)];
   const day = Math.floor(Date.parse(dateKey(date) + "T12:00:00Z") / 86400000);
   if (family.length < 2 || !Number.isFinite(day)) return name;
-  return family[Math.floor(Math.floor((day + 3) / 7) / 5) % family.length];
+  // Grips of one machine (grip) take turns every three weeks: the machine and
+  // its progression stay, only the hands move (Petr 2026-11-30, audit
+  // pestrosti, bod 8). Other variants keep their five weeks.
+  const weeks = family.slice(1).every(n => EXERCISES[n].grip) ? 3 : 5;
+  return family[Math.floor(Math.floor((day + 3) / 7) / weeks) % family.length];
 }
-export function stalledExercises(rows, date) {
+// Stagnation is judged against the reps the plan asks for (the goal's), not
+// the catalogue's; a stalled variant frees its main exercise's place in the
+// block too (audit pestrosti 2026-11-30, chyba 16).
+export function stalledExercises(rows, date, repsOf = ex => EXERCISES[ex].reps) {
   const byExercise = new Map();
   for (const r of rows || []) {
     const ex = normalizeExerciseName(r.exercise);
     if (!EXERCISES[ex] || String(r.type || "WORK").toUpperCase() !== "WORK" || r.planned) continue;
     (byExercise.get(ex) || byExercise.set(ex, []).get(ex)).push(r);
   }
-  return new Set([...byExercise].filter(([ex, list]) => progressionDecision(list, ex, EXERCISES[ex].reps, 1, date, priorMuscleSets(rows, ex))?.stalled).map(([ex]) => ex));
+  // A stall counts only while the exercise is still its family's latest: a
+  // variant left behind for another grip or the main lift no longer stalls the
+  // family (Gemini review 2026-11-30, 2).
+  const head = ex => EXERCISES[ex].variantOf && EXERCISES[EXERCISES[ex].variantOf] ? EXERCISES[ex].variantOf : ex, newest = new Map(), lastOf = list => list.reduce((m, r) => dateKey(r.workout_date) > m ? dateKey(r.workout_date) : m, "");
+  for (const [ex, list] of byExercise) if (lastOf(list) > (newest.get(head(ex)) || "")) newest.set(head(ex), lastOf(list));
+  return new Set([...byExercise].filter(([ex, list]) => lastOf(list) >= newest.get(head(ex)) && progressionDecision(list, ex, repsOf(ex), 1, date, priorMuscleSets(rows, ex))?.stalled).flatMap(([ex]) => EXERCISES[ex].variantOf ? [ex, EXERCISES[ex].variantOf] : [ex]));
+}
+// The reps of each exercise for the athlete's goal, as workRows plans them.
+function goalRepsOf(context) {
+  const experience = context?.trainingSetup?.experience || '', chosen = STRENGTH_GOALS.includes(context?.trainingSetup?.goal) ? context.trainingSetup.goal : 'auto';
+  const goal = chosen === 'auto' ? recommendedGoal(context?.profile?.mainSport || context?.trainingSetup?.history?.mainSport || '', experience) : chosen;
+  return ex => goalReps(EXERCISES[ex], goal, experience);
+}
+
+// The block's main lifts: per movement pattern, the main exercise (with its
+// variants) done in the most sessions of the last 42 days (at least three, ties
+// to the latest). The block changes with variantFor's five-week variant or a stall.
+const ANCHOR_BONUS = 5;
+const MAX_ONE_SIDED = 2;
+export function blockAnchors(rows, date) {
+  const days = new Map();
+  for (const r of rows || []) {
+    // A variant counts for its main exercise (variantFor turns one into the other every five weeks).
+    const name = normalizeExerciseName(r.exercise), ex = EXERCISES[name]?.variantOf && EXERCISES[EXERCISES[name].variantOf] ? EXERCISES[name].variantOf : name, d = dateKey(r.workout_date), def = EXERCISES[ex];
+    if (!def?.warmup || !d || r.planned || String(r.type || "WORK").toUpperCase() !== "WORK" || daysBetween(d, date) <= 0) continue;
+    (days.get(ex) || days.set(ex, new Set()).get(ex)).add(d);
+  }
+  const best = new Map();
+  for (const [ex, set] of days) {
+    const list = [...set].sort(), recent = list.filter(d => daysBetween(d, date) <= 42).length, last = list.at(-1), pattern = EXERCISES[ex].pattern;
+    if (recent < 3) continue;
+    const b = best.get(pattern);
+    if (!b || recent > b.recent || recent === b.recent && last > b.last) best.set(pattern, { ex, recent, last });
+  }
+  return new Set([...best.values()].map(b => b.ex));
 }
 
 // The athlete's thumbs (exercise-feedback.js): disliked exercises are left
@@ -1143,11 +1189,20 @@ function choosePlan(context, options = {}) {
   };
   // Three sessions at the same load without more reps: another variant of
   // the movement takes over for a while (a new stimulus), if there is one.
-  const stalled = stalledExercises(context?.strength?.recentCompletedSets, context.date), stallSwaps = {};
+  const stalled = stalledExercises(context?.strength?.recentCompletedSets, context.date, goalRepsOf(context)), stallSwaps = {};
+  // A block (strength coach, 2026-11-21): the main lift (one with warm-up sets)
+  // the athlete did most in the last six weeks, at least three times, stays the lift
+  // of its movement group, so its load can progress session after session. It
+  // gives way when it stalls; its variant changes every five weeks (variantFor).
+  const anchors = blockAnchors(context?.strength?.recentCompletedSets, context.date);
   const score = (ex, rank = 0, withStall = true) => {
     const def = EXERCISES[ex], last = lastExerciseDate.get(ex);
-    const recent = last && daysBetween(last, context.date) <= 4 ? 3 : 0;
-    return (shown.has(ex) ? SHOWN_PENALTY : 0) + recent + groupRecency(ex) + (adjacentGroups.has(groupOf[ex]) ? 6 : 0) + (muscleExposure.get(def?.muscle) || 0) * 0.3 + (muscleLoad.get(def?.muscle) || 0) * 0.2 + rank * 0.05 + (emphasis[def?.muscle] || 0) + (usedPatterns.has(def?.pattern) ? 1 : 0) + (withStall && stalled.has(ex) ? 3 : 0) + (isStandIn(ex) ? STAND_IN_PENALTY : 0) - (sportFavours(sport, ex) ? SPORT_BONUS : 0) - (liked.has(ex) ? LIKED_BONUS : 0);
+    // An accessory (no warm-up sets) counts as recent for 7 days, so two of a
+    // muscle take turns and each comes back within 14 (audit pestrosti, bod 9).
+    const recent = last && daysBetween(last, context.date) <= (def?.warmup ? 4 : 7) ? 3 : 0;
+    const anchor = anchors.has(ex) && !(withStall && stalled.has(ex)) ? ANCHOR_BONUS : 0;
+    const oneSided = def?.unilateral && oneSidedPicked >= MAX_ONE_SIDED ? 10 : 0;
+    return (shown.has(ex) ? SHOWN_PENALTY : 0) + recent - anchor + oneSided + groupRecency(ex) + (adjacentGroups.has(groupOf[ex]) ? 6 : 0) + (muscleExposure.get(def?.muscle) || 0) * 0.3 + (muscleLoad.get(def?.muscle) || 0) * 0.2 + rank * 0.05 + (emphasis[def?.muscle] || 0) + (usedPatterns.has(def?.pattern) ? 1 : 0) + (withStall && stalled.has(ex) ? 3 : 0) + (isStandIn(ex) ? STAND_IN_PENALTY : 0) - (sportFavours(sport, ex) ? SPORT_BONUS : 0) - (liked.has(ex) ? LIKED_BONUS : 0);
   };
 
   // Only a close call between variants: recency and muscle load still decide.
@@ -1158,6 +1213,9 @@ function choosePlan(context, options = {}) {
   const forceUpper = options.forceProtectLegs === true || options.focus === "upper"&&options.focusSource!=='week';
   const forceLower = options.focus === "lower";
   const { liked, disliked } = taste(options), sport = mainSportOf(context), shown = shownBefore(options);
+  // A one-leg slot of its own only for runners and triathletes; otherwise one-
+  // and two-leg exercises compete for it (audit pestrosti, bod 10).
+  const oneLeg = ["running", "triathlon"].includes(sport) ? "unilateral" : ["unilateral", "quad"];
   // One short night with normal HRV and resting heart rate makes the session
   // lighter (recoveryFactor), not a day without legs: that takes a very short
   // night (under 4.5 h) or a short one with a low readiness too.
@@ -1168,7 +1226,7 @@ function choosePlan(context, options = {}) {
     horizontalPush: ["DB bench press", "Chest flat press Prime", "Barbell bench press", "DB incline press", "Pec deck", "Cable fly", "Low-to-high cable fly", "Smith machine incline press", "Barbell incline bench press", "Smith Machine Bench Press", "Cable Bench Chest Fly", "Cable Bench Press", "Cable Chest Press", "Cable Decline Bench Press", "Cable High-to-Low Fly", "Cable Incline Bench Press", "Cable Standing Single Arm Chest Press", "Single-Arm Cable Fly", "Decline Machine Chest Press", "Incline Machine Chest Press", "Dumbbell Chest Fly"],
     horizontalPull: ["Low row", "Standing rowing machine", "One-arm DB row", "Single-arm cable row", "Wide-grip low row", "Barbell row", "Chest-supported row", "T-bar row", "TRX row", "Inverted Row", "Smith Machine Bent-Over Row", "Cable Row Bar Standing Row", "Cable Supinating Row", "Machine Underhand Row", "Hammer Strength Iso-Lateral Row", "Seal Row", "Kettlebell Gorilla Row", "Kettlebell Renegade Rows", "Band Row", "Barbell Landmine Row", "Meadows Row"],
     verticalPush: ["DB shoulder press", "Shoulder press Prime", "DB Arnold press", "Barbell overhead press", "Landmine press", "Smith Machine Overhead Press", "Cable Overhead Press", "Dumbbell Front Raise", "Dumbbell Push Press", "Two-Arm Kettlebell Military Press", "Band Overhead Press"],
-    verticalPull: ["Lat pulldown", "Cable pullover", "Close-grip lat pulldown", "Pull-up", "Assisted pull-up", "Chin-up", "Straight-Arm Lat Pulldown", "Neutral-Grip Lat Pulldown", "Single-Arm Lat Pulldown", "Wide-Grip Lat Pulldown", "Hammer Strength High Row", "Machine Lat Pullover", "Dumbbell Pullover", "Band Kneeling Pulldown"],
+    verticalPull: ["Lat pulldown", "Cable pullover", "Close-grip lat pulldown", "Pull-up", "Assisted pull-up", "Chin-up", "Straight-Arm Lat Pulldown", "Neutral-Grip Lat Pulldown", "Single-Arm Lat Pulldown", "Wide-Grip Lat Pulldown", "Underhand Lat Pulldown", "Hammer Strength High Row", "Machine Lat Pullover", "Dumbbell Pullover", "Band Kneeling Pulldown"],
     lateralRaise: ["Cable lateral raise", "Standing multi flight", "DB lateral raise", "Leaning Cable Lateral Raise", "Band Lateral Raise"],
     biceps: ["DB curl", "Hammer curl", "Cable curl", "DB incline curl", "Cable rope hammer curl", "EZ bar curl", "Preacher curl", "Machine Preacher Curl", "Bayesian Curl", "Dumbbell Concentration Curl", "Zottman Curl", "Barbell Curl", "Spider Curl", "Band Curl"],
     triceps: ["Cable triceps extension", "Cable overhead triceps extension", "Cable triceps kickback", "DB overhead triceps extension", "EZ bar skull crusher", "Dips", "Assisted dip", "Smith Machine Close Grip Bench Press", "Cable Bar Pushdown", "Cable Overhead Straight Bar Extensions", "Cross-Body Cable Tricep Extension", "Reverse-Grip Tricep Pushdown", "Single-Arm Overhead Cable Extension", "Machine Tricep Extension", "Close-Grip Push-Up off a Dumbbell", "Bench Dips", "Diamond Push Ups", "Barbell Close Grip Bench Press"],
@@ -1179,6 +1237,9 @@ function choosePlan(context, options = {}) {
     unilateral: ["DB Bulgarian split squat", "DB reverse lunge", "DB step-up", "Smith machine split squat", "Box step-up", "Dumbbell Cossack Squat", "Dumbbell Goblet Alternating Curtsy Lunge", "Dumbbell Goblet Split Squat", "Dumbbell Lateral Lunge", "Dumbbell Walking Lunges", "Barbell Split Squat", "Forward Lunge"],
     posterior: ["Prone leg curl Prime", "Seated leg curl", "Band Leg Curl", "Stability Ball Leg Curl"],
     calves: ["Standing calf raise", "Single-leg calf raise", "Seated calf raise", "Calf Press", "Bent-Knee Soleus Raise"],
+    // Inner and outer thighs take a turn with the calves and the core on a leg
+    // day; before, only a hips focus had them (audit pestrosti 2026-11-30, chyba 5).
+    hips: ["Abduction machine", "Adduction machine"],
     // Grip and upper traps help posture on the bike and in daily life; they
     // are not a priority, so they take a turn about every second week.
     forearms: ["DB wrist curl", "Cable reverse curl", "DB reverse wrist curl", "Reverse Grip Barbell Curl", "Wrist Roller"],
@@ -1200,8 +1261,10 @@ function choosePlan(context, options = {}) {
   // week plan) make a block: no exercise again within 48 hours, no movement
   // group of the day before or after, and the third day in a row is lighter.
   const gymDates = new Map();
-  const note = (date, exercise) => { const d = dateKey(date); if (!d || d === dateKey(context.date)) return; if (!gymDates.has(d)) gymDates.set(d, new Set()); if (exercise) gymDates.get(d).add(normalizeExerciseName(exercise)); };
-  for (const row of context?.strength?.recentCompletedSets || []) if (String(row.type || "WORK").toUpperCase() === "WORK") note(row.workout_date, row.exercise);
+  // Today counts only with sets already done (a second session after today's
+  // Pull, 636 check); today's planned session is the one being built.
+  const note = (date, exercise, done = false) => { const d = dateKey(date); if (!d || (d === dateKey(context.date) && !done)) return; if (!gymDates.has(d)) gymDates.set(d, new Set()); if (exercise) gymDates.get(d).add(normalizeExerciseName(exercise)); };
+  for (const row of context?.strength?.recentCompletedSets || []) if (String(row.type || "WORK").toUpperCase() === "WORK") note(row.workout_date, row.exercise, true);
   for (const session of context?.strength?.plannedSessions || []) { note(session.date); for (const ex of session.exercises || []) note(session.date, ex); }
   for (const d of options.blockDates || []) note(d);
   const adjacentExercises = new Set(), adjacentGroups = new Set();
@@ -1209,6 +1272,11 @@ function choosePlan(context, options = {}) {
   for (const [d, list] of gymDates) if (daysBetween(d, context.date) <= 1) for (const ex of list) { adjacentExercises.add(ex); if (EXERCISES[ex]?.variantOf) adjacentExercises.add(EXERCISES[ex].variantOf); if (groupOf[ex]) adjacentGroups.add(groupOf[ex]); }
   const shift = k => new Date(Date.parse(dateKey(context.date) + "T12:00:00Z") + k * 86400000).toISOString().slice(0, 10);
   const inBlock = [...gymDates.keys()].some(d => daysBetween(d, context.date) === 1);
+  // The movement groups and small muscles of sets done today: a second session
+  // today leaves them out while the slot has another (636: after the day's
+  // Pull, Build workout gave back and biceps again).
+  // A focus the athlete chose (upper, lower) keeps all its groups.
+  const doneToday = options.focus ? new Set() : new Set([...(gymDates.get(dateKey(context.date)) || [])].map(ex => groupOf[ex]).filter(Boolean));
   const thirdInRow = gymDates.has(shift(-1)) && gymDates.has(shift(-2));
   // Sets of each small muscle within three days either side.
   const nearbySets = {};
@@ -1226,7 +1294,9 @@ function choosePlan(context, options = {}) {
     if (def && daysBetween(row.workout_date, context.date) <= 14) accessorySets[def.muscle] = (accessorySets[def.muscle] || 0) + (row.planned ? row.sets || 2 : 1);
   }
   const accessories = Object.keys(accessoryMuscle).map((group, order) => ({ group, order, sets: (accessorySets[accessoryMuscle[group]] || 0) + (group === "calves" ? 2 * (sportLoad.get("calves") || 0) + 2 : 0) + (group === "forearms" || group === "traps" ? 4 : 0) }))
-    .sort((a, b) => a.sets - b.sets || a.order - b.order).map(x => x.group);
+    .sort((a, b) => a.sets - b.sets || a.order - b.order).map(x => x.group)
+    // A small muscle done today gives its slot to the next one (636).
+    .filter(g => !doneToday.has(g));
   // In a block a small muscle of the day before or after waits, and one with
   // eight sets within three days has had enough for now.
   const freshAccessories = accessories.filter(g => !adjacentGroups.has(g) && (nearbySets[accessoryMuscle[g]] || 0) < 8);
@@ -1241,13 +1311,18 @@ function choosePlan(context, options = {}) {
   for (const ex of adjacentExercises) used.add(ex);
   // A movement already in the session (e.g. a hip thrust) counts against its twin.
   const usedPatterns = new Set();
+  let oneSidedPicked = 0;
   function pick(patterns) {
+    const all = [].concat(patterns), fresh = all.filter(p => !doneToday.has(p));
+    if (!fresh.length) return undefined;
+    patterns = fresh;
     // A disliked exercise only when the pattern has nothing else.
     const pool = withoutDisliked([].concat(patterns).flatMap(p => (candidatesByPattern[p] || []).map((ex, rank) => ({ ex, rank }))).filter(({ ex }) => EXERCISES[ex] && availableAt(ex) && fitsEquipment(ex,context.trainingSetup) && !used.has(ex)), disliked, x => x.ex);
     const ex = pool.slice().sort((a, b) => score(a.ex, a.rank) - score(b.ex, b.rank))[0]?.ex;
     const plain = pool.slice().sort((a, b) => score(a.ex, a.rank, false) - score(b.ex, b.rank, false))[0]?.ex;
     if (ex && plain !== ex && stalled.has(plain)) stallSwaps[ex] = plain;
-    if (ex) { used.add(ex); usedPatterns.add(EXERCISES[ex].pattern); }
+    // A main exercise and its variants (a grip) never both in one session.
+    if (ex) { used.add(ex); for (const v of [EXERCISES[ex].variantOf, ...variantsOf(ex), ...variantsOf(EXERCISES[ex].variantOf)]) if (v) used.add(v); usedPatterns.add(EXERCISES[ex].pattern); if (EXERCISES[ex].unilateral) oneSidedPicked++; }
     return ex;
   }
   // Ordered by priority; the session length decides how many are kept.
@@ -1276,7 +1351,14 @@ function choosePlan(context, options = {}) {
   // next (done and planned sessions within a week either side), legs not
   // before a key session. The athlete's own focus or poor recovery decide first.
   const parts = splitParts(options.weeklyGymDays);
-  if (parts && !forceUpper && !forceLower && !(acuteRecovery && !forceLower)) {
+  // A part needs its main movements with the equipment there: without a bar or a
+  // cable a Pull was only Bird Dog, did not count as pulled and came back three
+  // days in a row (636 check, 2026-11-30).
+  const can = pattern => (candidatesByPattern[pattern] || []).some(ex => EXERCISES[ex] && availableAt(ex) && fitsEquipment(ex, context.trainingSetup));
+  const main = { push: [["horizontalPush", "verticalPush"]], pull: [["verticalPull", "horizontalPull"]], legs: [["quad", "hinge"]], upper: [["horizontalPush", "verticalPush"], ["verticalPull", "horizontalPull"]], lower: [["quad", "hinge"]] };
+  const buildable = part => (main[part] || []).every(any => any.some(can));
+  const usable = p => !(protectLegs && (p === "legs" || p === "lower")) && buildable(p);
+  if (parts?.some(usable) && !forceUpper && !forceLower && !(acuteRecovery && !forceLower)) {
     const partOf = list => {
       const count = {}; for (const ex of list) { const p = SPLIT_PART[groupOf[ex]]; if (p) count[p] = (count[p] || 0) + 1; }
       const total = Object.values(count).reduce((a, b) => a + b, 0) || 1;
@@ -1286,15 +1368,19 @@ function choosePlan(context, options = {}) {
       return trained;
     };
     const rested = part => Math.min(99, ...[...gymDates].filter(([, list]) => partOf(list).has(part)).map(([d]) => daysBetween(d, context.date)));
-    const allowed = parts.filter(p => !(protectLegs && (p === "legs" || p === "lower")));
+    // The date itself in the text, never "N days ago": the text stays on the plan
+    // and a count would go stale the next day (606: "5 days ago" on a Saturday for a Sunday).
+    const lastOf = part => [...gymDates].filter(([, list]) => partOf(list).has(part)).map(([d]) => d).sort().at(-1);
+    const lastDay = d => new Date(d + "T12:00:00Z").toLocaleDateString(L("cs-CZ", "en-GB"), { weekday: "short", day: "numeric", month: L("numeric", "short"), timeZone: "UTC" });
+    const allowed = parts.filter(usable);
     const part = allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))[0];
     const upperAccessories = upperSmall();
     const template = {
       push: ["horizontalPush", "verticalPush", "lateralRaise", "triceps", ["horizontalPush", "verticalPush"], "core", "lateralRaise", "triceps"],
       pull: ["verticalPull", "horizontalPull", "rearDelts", "biceps", ["horizontalPull", "verticalPull"], "core", "forearms", "traps"],
-      legs: ["quad", "hinge", "unilateral", "posterior", "calves", "core", ["quad", "hinge"]],
+      legs: ["quad", "hinge", oneLeg, "posterior", ["calves", "hips"], "core", ["quad", "hinge"]],
       upper: ["horizontalPush", "horizontalPull", "verticalPush", "verticalPull", ...upperAccessories.slice(0, 4)],
-      lower: ["quad", "hinge", "unilateral", "posterior", "calves", "core"]
+      lower: ["quad", "hinge", oneLeg, "posterior", ["calves", "hips"], "core"]
     }[part];
     const names = { push: L("Push: prsa, ramena, triceps", "Push: chest, shoulders, triceps"), pull: L("Pull: záda, biceps", "Pull: back, biceps"), legs: L("Nohy", "Legs"), upper: "Upper Body", lower: "Lower Body" };
     const label = { push: L("tlaky (prsa, ramena, triceps)", "pushing (chest, shoulders, triceps)"), pull: L("tahy (záda, biceps)", "pulling (back, biceps)"), legs: L("nohy", "legs"), upper: L("horní polovina těla", "upper body"), lower: L("dolní polovina těla", "lower body") };
@@ -1304,7 +1390,7 @@ function choosePlan(context, options = {}) {
       name: names[part],
       split: part,
       exercises: build(template),
-      rationale: L("Při " + days + " posilovnách týdně trénuješ ve splitu (" + parts.map(p => label[p]).join(" / ") + "), aby se partie nepřekrývaly a stihly zregenerovat. Na řadě: " + label[part] + ", " + (rested(part) >= 99 ? "v posledních dnech nebyly na programu." : "naposledy před " + rested(part) + " dny.") + " Cviky se střídají podle toho, co jsi dělal naposledy.", "With " + days + " gym sessions a week you train a split (" + parts.map(p => label[p]).join(" / ") + "), so the muscle groups don't overlap and have time to recover. Up next: " + label[part] + ", " + (rested(part) >= 99 ? "not trained in the last days." : "last trained " + rested(part) + " days ago.") + " The exercises rotate by what you did last.") + sexNote,
+      rationale: L("Při " + days + " posilovnách týdně trénuješ ve splitu (" + parts.map(p => label[p]).join(" / ") + "), aby se partie nepřekrývaly a stihly zregenerovat. Dnes přichází na řadu " + label[part] + ": " + (rested(part) >= 99 ? "v posledních dnech nebyly na programu." : "naposledy " + lastDay(lastOf(part))) + " Cviky se střídají podle toho, co jsi dělal naposledy.", "With " + days + " gym sessions a week you train a split (" + parts.map(p => label[p]).join(" / ") + "), so the muscle groups don't overlap and have time to recover. Today it's " + label[part] + ": " + (rested(part) >= 99 ? "not trained in the last days." : "last trained " + lastDay(lastOf(part)) + ".") + " The exercises rotate by what you did last.") + sexNote,
       protectedLegs: part === "legs" || part === "lower" ? false : protectLegs
     };
   }
@@ -1323,7 +1409,7 @@ function choosePlan(context, options = {}) {
 
   if (forceLower) {
     // One knee-dominant movement, one hip hinge, then accessories.
-    const exercises = build(["quad", "hinge", "posterior", "unilateral", "core", "calves", "quad"]);
+    const exercises = build(["quad", "hinge", "posterior", oneLeg, "core", "calves", "quad"]);
     return {
       ...base,
       name: "Lower Body",
@@ -1360,16 +1446,22 @@ function choosePlan(context, options = {}) {
   };
 }
 // Three ramp-up sets before the first main lift; later main lifts need one.
-function warmupRows(exercise, workKg = null, first = true, step = null) {
+export function warmupRows(exercise, workKg = null, first = true, step = null) {
   const def = EXERCISES[exercise]; if (!def?.warmup) return [];
   const reference = workKg ?? def.baseKg; if (reference == null) return [];
-  const rawKg = Math.max(2, reference * 0.4), rawKg2 = Math.max(2, reference * 0.65), rawKg3 = Math.max(2, reference * 0.8);
-  const kg = resolveLoad(exercise, rawKg, step), kg2 = resolveLoad(exercise, rawKg2, step), kg3 = resolveLoad(exercise, rawKg3, step);
-  const execution = def.unilateral ? "UNILATERAL" : DEFAULT_EXECUTION, fmt = x => String(x).replace(".", ",");
+  const execution = def.unilateral ? "UNILATERAL" : DEFAULT_EXECUTION, fmt = kgText;
+  // Bodyweight with kg = added weight (pull-ups, dips): no added weight in
+  // the warm-up, and without added work weight one easy set of 3 is enough.
+  const bodyweight = def.baseKg === 0;
+  if (bodyweight && !(reference > 0)) return [["WARMUP", exercise, "1", "0", "3", "", "", "", "FALSE", "[WARMUP]", "🎥 Video", "", execution]];
+  const load = f => bodyweight && reference * f < 2.5 ? 0 : resolveLoad(exercise, Math.max(2, reference * f), step);
+  const kg = load(0.4), kg2 = load(0.65), kg3 = load(0.8);
   if (!first) return [["WARMUP", exercise, "1", fmt(kg2), "5", "", "", "", "FALSE", "[WARMUP]", "🎥 Video", "", execution]];
   return [["WARMUP", exercise, "1", fmt(kg), "8", "", "", "", "FALSE", "[WARMUP]", "🎥 Video", "", execution], ["WARMUP", exercise, "2", fmt(kg2), "5", "", "", "", "FALSE", "[WARMUP]", "", "", execution], ["WARMUP", exercise, "3", fmt(kg3), "3", "", "", "", "FALSE", "[WARMUP]", "", "", execution]];
 }
-function adaptiveSetCount(exercise, muscleLoad, recoveryFactorValue, volumeModifier = 1) {
+// afterBreak: no gym session for 14 days or more; the muscle has no recent
+// load then because of the break, which is no reason for an extra set.
+function adaptiveSetCount(exercise, muscleLoad, recoveryFactorValue, volumeModifier = 1, afterBreak = false) {
   const def = EXERCISES[exercise];
   const base = Number(def?.sets) || 3;
   const recentLoad = Number(muscleLoad?.get(def?.muscle) || 0);
@@ -1381,7 +1473,7 @@ function adaptiveSetCount(exercise, muscleLoad, recoveryFactorValue, volumeModif
   else if (recentLoad >= 2.5 && base >= 3) sets -= 1;
 
   if (recoveryFactorValue < 0.90) sets -= 1;
-  else if (recoveryFactorValue >= 0.97 && recentLoad < 0.8) sets += 1;
+  else if (recoveryFactorValue >= 0.97 && recentLoad < 0.8 && !afterBreak) sets += 1;
 
   // Keep the range deliberately conservative: accessories can move between
   // 2–3 sets, while main movements can move between 2–4 sets.
@@ -1399,7 +1491,8 @@ function progressionNote(estimate) {
   const load = kg => isImperial() ? kgText(Math.round(kgToLb(kg) * 10) / 10) + " lb" : kgText(kg) + " kg";
   const last = L("minule ", "last time ") + (estimate.referenceSets > 1 ? estimate.referenceSets + "× " : "") + estimate.referenceReps + L(" op. @ ", " reps @ ") + load(estimate.referenceKg) + (estimate.referenceRpe != null ? ", RPE " + kgText(estimate.referenceRpe) : "");
   const diff = Math.round((estimate.kg - estimate.referenceKg) * 100) / 100, signed = (diff > 0 ? "+" : "") + load(diff);
-  if (estimate.progression === "increase") return "↑ " + last + " → " + signed;
+  // A deload week's lighter weight: the step down from last time, with no goal.
+  if (estimate.deload || estimate.progression === "increase") return (estimate.deload ? "↓ " : "↑ ") + last + " → " + signed;
   if (estimate.progression === "decrease") return "↓ " + last + " → " + signed + L(", ať udržíš rozsah opakování", " to stay in the rep range");
   if (estimate.progression === "return") return L("po delší pauze lehčeji (", "lighter after a longer break (") + last + ")";
   if (estimate.fatigueHold) return "= " + last + L(" po " + Math.round(estimate.priorSets) + " sériích na stejný sval – váha zůstává", " after " + Math.round(estimate.priorSets) + " sets for the same muscle – weight stays");
@@ -1457,7 +1550,18 @@ export function dumbbellFor(estimate, weights) {
   if (estimate.referenceKg != null && best === Number(estimate.referenceKg) && (up || down)) out.progression = "hold";
   return out;
 }
-function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volumeModifier = 1, maxSets = 4, sex = "", today = null, firstSession = false, planReps = null, goal = 'auto', experience = '', dumbbells = null) {
+// One short tempo cue in the set note by the goal and the level, worded for
+// any direction of the lift (a pulldown's lifting phase pulls down; audit
+// pestrosti, bod 13c). Not for core work or an exercise whose note sets its own pace.
+export function tempoCue(def, goal, experience, afterBreak = false) {
+  if (!def || CORE_PATTERNS.has(def.pattern) || /pauz|pause|tempo|výdrž|hold/i.test(def.note || "")) return "";
+  if (experience === "beginner" || afterBreak) return L("tempo: spouštěcí fáze 2 s, zvedací 1 s, bez odrazu", "tempo: lowering phase 2 s, lifting phase 1 s, no bounce");
+  if (goal === "strength" || goal === "strength_muscle") return L("tempo: spouštěcí fáze 2–3 s, zvedací fáze s důrazem, bez švihu", "tempo: lowering phase 2–3 s, lifting phase with intent, no swinging");
+  if (goal === "muscle") return L("tempo: spouštěcí fáze 3 s, v plném stahu krátce zmáčkni", "tempo: lowering phase 3 s, squeeze briefly at full contraction");
+  if (goal === "muscle_fitness" || goal === "fitness") return L("tempo: plynule, spouštěcí fáze 2 s", "tempo: smooth, lowering phase 2 s");
+  return "";
+}
+function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volumeModifier = 1, maxSets = 4, sex = "", today = null, firstSession = false, planReps = null, goal = 'auto', experience = '', dumbbells = null, afterBreak = false, phaseRpe = null) {
   // The catalogue's loads are an experienced athlete's: anyone else starts an
   // exercise new to them lighter, as on the first session.
   const def = EXERCISES[exercise], fallbackKg = def.baseKg == null ? null : def.baseKg * startingLoadScale(def.muscle, sex) * (firstSession ? FIRST_SESSION_LOAD : CATALOGUE_SCALE[experience] ?? CATALOGUE_SCALE.regular);
@@ -1467,14 +1571,15 @@ function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volum
   // never more than the 2 sets the caller allows (audit 2026-11-06, 6.2,
   // replacing Revize 2026-10-16, nález 26).
   const spared = protectedLegs && LEG_MUSCLES.has(def.muscle);
-  let estimate = estimateStartingLoad({ exercise, history: [...historyMap.values()].flat(), targetReps: reps, fallbackKg, loadFactor: factor, today });
+  let estimate = estimateStartingLoad({ exercise, history: [...historyMap.values()].flat(), targetReps: reps, fallbackKg, loadFactor: factor, today, phaseRpe });
   if (EXERCISE_INTELLIGENCE[exercise]?.loadUnit === "per_hand_kg") estimate = dumbbellFor(estimate, dumbbells);
   const kg = estimate.kg, execution = def.unilateral ? "UNILATERAL" : DEFAULT_EXECUTION;
   // Strength for an experienced athlete: one more set of the main lifts.
   const extra = !spared && !planReps && (goal === 'strength' || goal === 'strength_muscle') && experience === 'experienced' && def.warmup ? 1 : 0;
-  const sets = Math.min(adaptiveSetCount(exercise, muscleLoad, factor, volumeModifier) + extra, maxSets + extra);
+  const sets = Math.min(adaptiveSetCount(exercise, muscleLoad, factor, volumeModifier, afterBreak) + extra, maxSets + extra);
   const progression = progressionNote(estimate);
-  const note = (estimate.source === "cross-exercise-estimate" ? def.note + L("; odhad z ", "; estimated from ") + estimate.referenceExercise + L(", ověř RPE", ", check the RPE") : def.note) + (progression ? "; " + progression : "") + (firstSession ? "; " + FIRST_SESSION_NOTE() : estimate.source === "catalogue-default" && kg != null ? "; " + NEW_EXERCISE_NOTE() : "");
+  const tempo = tempoCue(def, goal, experience, afterBreak);
+  const note = (estimate.source === "cross-exercise-estimate" ? def.note + L("; odhad z ", "; estimated from ") + estimate.referenceExercise + L(", ověř RPE", ", check the RPE") : def.note) + (tempo ? "; " + tempo : "") + (progression ? "; " + progression : "") + (firstSession ? "; " + FIRST_SESSION_NOTE() : estimate.source === "catalogue-default" && kg != null ? "; " + NEW_EXERCISE_NOTE() : "");
   const rows = [];
   for (let i = 0; i < sets; i++) rows.push(["WORK", exercise, String(i + 1), kg == null ? "" : kgText(kg), reps, "", "", "", "FALSE", note, i === 0 ? "🎥 Video" : "", "", execution]);
   return { rows, kg, sets, estimate };
@@ -1504,19 +1609,25 @@ export function strengthDeload(history, date, experience = "") {
   const perDay = last.map(w => w.sets / w.days.size), sorted = [...perDay].sort((a, b) => a - b), median = (sorted[Math.floor((n - 1) / 2)] + sorted[Math.ceil((n - 1) / 2)]) / 2;
   if (last.some(w => w.marked) || perDay.some(v => v < median * 0.85)) return null;
   const cs = { 4: "Čtyři týdny", 5: "Pět týdnů", 12: "Dvanáct týdnů" }[n], en = { 4: "Four", 5: "Five", 12: "Twelve" }[n];
-  return { weeks: n, reason: L(cs + " po sobě s plným tréninkem: tento týden je odlehčený (méně sérií, stejná váha, RPE do 7), aby se síla mohla projevit.", en + " full training weeks in a row: this is a deload week (fewer sets, same weight, RPE up to 7) so the strength you've built can show.") };
+  return { weeks: n, reason: L(cs + " po sobě s plným tréninkem: tento týden je odlehčený (méně sérií, lehčí váha, RPE do 7), aby se síla mohla projevit.", en + " full training weeks in a row: this is a deload week (fewer sets, lighter weight, RPE up to 7) so the strength you've built can show.") };
 }
 // Dumbbell exercises ask for a dumbbell the athlete has: the nearest of their
-// weights (kg per hand), the lighter one when two are as near.
+// weights (kg per hand), the lighter one when two are as near. A drop set must
+// be lighter than the row before it: the nearest lighter dumbbell, and with
+// none lighter (or a drop as heavy as its set) the drop set goes; the set
+// before it stays the last one, to failure (Petr 2026-11-29).
 export function snapDumbbells(rows, weights) {
   const have = (Array.isArray(weights) ? weights : []).map(Number).filter(kg => kg > 0).sort((a, b) => a - b);
-  if (!have.length) return rows;
-  for (const row of rows) {
-    if (EXERCISE_INTELLIGENCE[row[1]]?.loadUnit !== "per_hand_kg") continue;
-    const kg = Number(String(row[3] ?? "").replace(",", "."));
-    if (!(kg > 0)) continue;
-    const best = have.reduce((a, b) => Math.abs(b - kg) < Math.abs(a - kg) ? b : a);
-    row[3] = String(best).replace(".", ",");
+  const kgOf = row => Number(String(row?.[3] ?? "").replace(",", "."));
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i], kg = kgOf(row), drop = row[0] === "DROP";
+    const before = drop && rows[i - 1]?.[1] === row[1] ? kgOf(rows[i - 1]) : null;
+    const options = drop ? have.filter(w => w < before) : have;
+    if (EXERCISE_INTELLIGENCE[row[1]]?.loadUnit === "per_hand_kg" && kg > 0 && have.length) {
+      if (options.length) row[3] = String(options.reduce((a, b) => Math.abs(b - kg) < Math.abs(a - kg) ? b : a)).replace(".", ",");
+      else { rows.splice(i--, 1); continue; }
+    }
+    if (drop && !(kgOf(row) < before)) rows.splice(i--, 1);
   }
   return rows;
 }
@@ -1528,12 +1639,16 @@ export function snapDumbbells(rows, weights) {
 export function templateStrengthPlan(context, template, options = {}) {
   const policy = trainingStatus(context?.athleteState);
   if (policy.paused) throw new Error(policy.headline + '. ' + policy.guidance[0]);
+  assertGymDay(context);
   const factor = recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap(history);
   const firstSession = !history.length, sex = athleteSex(context, options);
+  // An exercise loading a part the coach remembers as painful is left out, as in a generated plan.
+  const pain = painfulExercises(context?.athleteState?.memories), left = [];
   const rows = [], loadEstimates = [];
   let warmedUp = false;
   for (const item of template.exercises || []) {
     const exercise = EXERCISES[item.name] ? item.name : normalizeExerciseName(item.name);
+    if (pain.avoid.has(exercise)) { left.push(exercise); continue; }
     const sets = Math.max(1, Math.min(10, Number(item.sets) || 3)), reps = String(item.reps || '10');
     if (!EXERCISES[exercise]) {
       // An exercise the app doesn't know has no weight to start from: the
@@ -1550,7 +1665,7 @@ export function templateStrengthPlan(context, template, options = {}) {
     rows.push(...warmup, ...own);
     loadEstimates.push({ exercise, sets, ...work.estimate });
   }
-  if (!rows.some(r => r[0] === 'WORK')) throw new Error(L('Trénink nemá žádný cvik.', 'The workout has no exercise.'));
+  if (!rows.some(r => r[0] === 'WORK')) throw new Error(left.length ? L('Všechny cviky tréninku zatěžují bolest ' + pain.parts.join(', ') + ', kterou si kouč pamatuje. Vyber jiný trénink.', 'Every exercise of this workout loads the ' + pain.parts.join(', ') + ' pain the coach remembers. Choose another workout.') : L('Trénink nemá žádný cvik.', 'The workout has no exercise.'));
   configureStrengthCoaching(rows, EXERCISES, { factor, recoveryScore: context?.adaptive?.recovery?.score ?? null, firstSession });
   // The workout's own length, else the time its exercises take.
   const estimated = estimateStrengthTiming(rows, EXERCISES, 60).estimatedMinutes;
@@ -1559,7 +1674,7 @@ export function templateStrengthPlan(context, template, options = {}) {
   // The warm-up, the cardio and the stretching as in a generated plan (Posilovna).
   const routines = planRoutines(rows, name => EXERCISES[name]?.muscle, context?.trainingSetup || {}, timing.requestedMinutes || 60, { date: context.date, sport: context.profile?.mainSport || context.trainingSetup?.history?.mainSport || '' });
   const from = String(options.fromName || '').trim();
-  const rationale = (from ? L('Trénink ti posílá ' + from + '. ', from + ' sent you this workout. ') : '') + L('Cviky, série a opakování zůstaly, váhy jsou podle tvých tréninků a dnešní připravenosti.', 'The exercises, sets and reps stay; the weights follow your own workouts and today\'s readiness.') + (firstSession ? ' ' + L('První trénink v aplikaci: váhy jsou opatrný odhad, uprav je tak, aby ti zbyla 2–3 opakování v rezervě.', 'Your first workout in the app: the weights are a careful estimate; adjust them so you keep 2–3 reps in reserve.') : '');
+  const rationale = (from ? L('Trénink ti posílá ' + from + '. ', from + ' sent you this workout. ') : '') + L('Cviky, série a opakování zůstaly, váhy jsou podle tvých tréninků a dnešní připravenosti.', 'The exercises, sets and reps stay; the weights follow your own workouts and today\'s readiness.') + (left.length ? ' ' + L('Kvůli bolesti ' + pain.parts.join(', ') + ' vynechávám: ' + left.join(', ') + '.', 'Because of the ' + pain.parts.join(', ') + ' pain I leave out: ' + left.join(', ') + '.') : '') + (firstSession ? ' ' + L('První trénink v aplikaci: váhy jsou opatrný odhad, uprav je tak, aby ti zbyla 2–3 opakování v rezervě.', 'Your first workout in the app: the weights are a careful estimate; adjust them so you keep 2–3 reps in reserve.') : '');
   return { date: context.date, planName: String(template.name || L('Trénink', 'Workout')).slice(0, 80), deload: null, rationale, timing, focusMuscles: [], loadFactor: factor, protectedLegs: false, recentCompletedSets: history.length, loadEstimates, rows, template: true, ...routines };
 }
 
@@ -1589,16 +1704,52 @@ function afterIllness(context) {
   return { illness: true, reason: L("První trénink po nemoci: váhy se drží a série je o jednu méně. Když se potíže vrátí, přestaň a odpočívej.", "Your first workout after being ill: the weights hold and there is one set less. If the symptoms come back, stop and rest.") };
 }
 
+// R4 (Petr 2026-11-26): back in the gym after more than 21 days without it,
+// the first 2 sessions (4 after more than 56 days) are held like a deload: a
+// set less and reps in reserve; the weights come from progressionDecision
+// (10 % lighter after 21 days, 20 % after 56). Coach practice.
+function gymReturn(history, date) {
+  const days = [...new Set((history || []).map(r => dateKey(r.workout_date)).filter(d => d && d < dateKey(date)))].sort();
+  if (!days.length) return null;
+  // No session yet after the break: today's gap.
+  const now = daysBetween(days.at(-1), date);
+  if (now > 21) return { gap: now, done: 0 };
+  for (let i = days.length - 1; i > 0; i--) {
+    const gap = daysBetween(days[i - 1], days[i]), done = days.length - i;
+    if (gap > 21) return done < (gap > 56 ? 4 : 2) ? { gap, done } : null;
+  }
+  return null;
+}
+
+// A red morning or signs of illness (breathing or temperature raised in
+// sleep, a sick check-in) leave the gym out today, as the ride and the run
+// (Revize doporučování tréninků 2026-10-16, nález 22), a generated plan and a
+// saved workout alike (load ramp-back review 2026-11-25, C5).
+function assertGymDay(context) {
+  const warning=gymDayWarning(context);
+  if(warning)throw new Error(warning);
+}
+// The same check as a sentence, for a workout the athlete starts themselves
+// (Repeat last, an exercise added in the live gym): it never blocks it, the
+// loads only hold (load ramp-back review 2026-11-25, C2). Null on a good day.
+export function gymDayWarning(context) {
+  const today=context?.adaptive?.recovery,ill=(today?.flags||[]).some(f=>/^(respiration|skin_temp|wrist_temp)_elevated$/.test(f))||context?.checkin==='sick';
+  if(!(today?.zone==='red'||ill))return null;
+  return (context?.checkin==='sick'?L('V Deníku máš Nemoc. Posilovnu dnes vynech a odpočívej.','You marked Sick in your Journal. Skip the gym today and rest.'):ill?L('Dech nebo teplota ve spánku jsou nad tvým obvyklým rozmezím. Posilovnu dnes vynech, nanejvýš lehké protažení.','Your breathing or temperature in sleep is above your usual range. Skip the gym today, at most some easy stretching.'):L('Připravenost je dnes nízká (červená zóna). Posilovnu dnes vynech, nanejvýš lehké protažení.','Readiness is low today (red zone). Skip the gym today, at most some easy stretching.'));
+}
+// No completed gym set in the 14 days before the day (the same 14 days after
+// which the loads hold, strength-intelligence.js progressionDecision).
+function gymBreak(history, date) {
+  const last = (history || []).map(r => dateKey(r.workout_date)).filter(d => d && d < dateKey(date)).sort().at(-1);
+  return Boolean(last) && daysBetween(last, date) >= 14;
+}
+
 export function generateStrengthPlan(context, options = {}) {
   const policy=trainingStatus(context?.athleteState);
   // The gateway explicitly marks its read-only deployment diagnostic; ordinary
   // gym requests and previews still obey the athlete's status.
   if(policy.paused&&!options.diagnosticPreview)throw new Error(policy.headline+'. '+policy.guidance[0]);
-  // A red morning or signs of illness (breathing or temperature raised in
-  // sleep, a sick check-in) leave the gym out today, as the ride and the run
-  // (Revize doporučování tréninků 2026-10-16, nález 22).
-  const today=context?.adaptive?.recovery,ill=(today?.flags||[]).some(f=>/^(respiration|skin_temp|wrist_temp)_elevated$/.test(f))||context?.checkin==='sick';
-  if(!options.diagnosticPreview&&(today?.zone==='red'||ill))throw new Error(context?.checkin==='sick'?L('V Deníku máš Nemoc. Posilovnu dnes vynech a odpočívej.','You marked Sick in your Journal. Skip the gym today and rest.'):ill?L('Dech nebo teplota ve spánku jsou nad tvým obvyklým rozmezím. Posilovnu dnes vynech, nanejvýš lehké protažení.','Your breathing or temperature in sleep is above your usual range. Skip the gym today, at most some easy stretching.'):L('Připravenost je dnes nízká (červená zóna). Posilovnu dnes vynech, nanejvýš lehké protažení.','Readiness is low today (red zone). Skip the gym today, at most some easy stretching.'));
+  if(!options.diagnosticPreview)assertGymDay(context);
   options = { ...options, focus: normalizeGymFocus(options.focus) };
   const pain = painfulExercises(context?.athleteState?.memories);
   if (pain.avoid.size) options = { ...options, excludeExercises: [...(options.excludeExercises || []), ...pain.avoid] };
@@ -1612,12 +1763,14 @@ export function generateStrengthPlan(context, options = {}) {
   // in a row are the fallback for athletes without Intervals.icu loads.
   const shared = context?.recoveryWeek;
   // The first gym session after Nemoc holds the loads like a deload, with a set less (afterIllness).
-  const deload = options.noDeload ? null : afterIllness(context) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, váha se drží, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, weights held, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
+  const back = gymReturn(context?.strength?.recentCompletedSets, context?.date);
+  const deload = options.noDeload ? null : afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, lehčí váha, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, lighter weights, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
   // A deload week holds the loads (no increase, no set to failure).
-  const chosen = choosePlan(context, options), factor = deload ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap(history);
-  const firstSession = !history.length;
+  const chosen = choosePlan(context, options), factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap(history);
+  const firstSession = !history.length, afterBreak = gymBreak(history, context.date);
   let focusMuscles = options.focusMuscles == null ? null : validateFocusMuscles(options.focusMuscles);
   const planPhase = !focusMuscles && options.planPhase?.exercises?.length ? options.planPhase : null;
+  const coachSession = !focusMuscles && !planPhase && options.coachSession?.exercises?.length ? options.coachSession : null, coachSets = new Map((coachSession?.exercises || []).map(e => [e.name, Math.round(Number(e.sets))]));
   if (options.focusMuscles != null && !focusMuscles) throw new Error(L('Vyber 1 až 5 známých partií.', 'Choose 1 to 5 known muscle groups.'));
   const excluded = new Set((options.excludeExercises || []).map(normalizeExerciseName));
   // A chosen group that only a sore part's exercises train (quads with a sore
@@ -1633,7 +1786,7 @@ export function generateStrengthPlan(context, options = {}) {
     const exercise = normalizeExerciseName(row.exercise), date = dateKey(row.workout_date);
     if (exercise && date && (!lastExerciseDate.has(exercise) || daysBetween(date, context.date) < daysBetween(lastExerciseDate.get(exercise), context.date))) lastExerciseDate.set(exercise, date);
   }
-  const stalled = stalledExercises(history, context.date), stallSwaps = { ...(chosen.stallSwaps || {}) };
+  const stalled = stalledExercises(history, context.date, goalRepsOf(context)), stallSwaps = { ...(chosen.stallSwaps || {}) };
   // The group's exercises, best first (the first one may carry a stall swap).
   const rankedExercises = group => {
     // Jumps come only as a runner's weekly jumps, never as a group's strength work.
@@ -1699,6 +1852,10 @@ export function generateStrengthPlan(context, options = {}) {
     const usable = name => EXERCISES[name] && availableAt(name) && fitsEquipment(name, context.trainingSetup) && !excluded.has(name) && !disliked.has(name);
     const sameMuscle = slot => { const muscle = EXERCISES[[].concat(slot).find(name => EXERCISES[name])]?.muscle; return muscle ? Object.keys(EXERCISES).filter(name => EXERCISES[name].muscle === muscle && usable(name) && !PLYOMETRICS.includes(name)).sort((a, b) => EXERCISES[a].fatigue - EXERCISES[b].fatigue)[0] : null; };
     exercises = [...new Set(planPhase.exercises.map(slot => [].concat(slot).find(usable) || sameMuscle(slot)).filter(Boolean))].slice(0, maxExercises);
+  } else if (coachSession) {
+    // The coach's own session (gym-compose.js): its exercises in its order,
+    // through the same filters; its sets only lower the rules' cap below.
+    exercises = [...new Set(coachSession.exercises.map(e => e.name))].filter(ex => EXERCISES[ex] && !PLYOMETRICS.includes(ex) && availableAt(ex) && fitsEquipment(ex, context.trainingSetup) && !excluded.has(ex) && !disliked.has(ex)).slice(0, maxExercises);
   } else {
     exercises = chosen.exercises.filter(ex => !excluded.has(ex)&&fitsEquipment(ex,context.trainingSetup)).slice(0, maxExercises);
     // A lasting wish ("chci víc zad", point 10): a full-body session without
@@ -1718,7 +1875,20 @@ export function generateStrengthPlan(context, options = {}) {
   // then the next one the athlete's equipment allows. A band or floor variant
   // takes a turn only for an exercise that is a stand-in itself.
   const fits = name => availableAt(name) && fitsEquipment(name, context.trainingSetup) && !excluded.has(name) && !disliked.has(name);
-  exercises = [...new Set(exercises.map(ex => variantFor(ex, context.date, name => fits(name) && (!isStandIn(name) || isStandIn(ex)))))];
+  const variantOf = ex => variantFor(ex, context.date, name => fits(name) && (!isStandIn(name) || isStandIn(ex)));
+  // At most two one-sided exercises a session (each takes twice the time): a
+  // two-sided exercise keeps its own form when its variant of the five weeks
+  // would be the third (Petr 2026-11-24: single-leg press, curl and calf raise
+  // with a split squat in every leg day).
+  let oneSided = exercises.filter(ex => EXERCISES[ex]?.unilateral).length;
+  const turned = new Map(exercises.map(ex => { const v = variantOf(ex); if (v !== ex && EXERCISES[v]?.unilateral && !EXERCISES[ex]?.unilateral) { if (oneSided >= MAX_ONE_SIDED) return [ex, ex]; oneSided++; } return [ex, v]; }));
+  exercises = [...new Set(exercises.map(ex => turned.get(ex)))];
+  // One grip of a machine a session (a focus day picks from all grips, and
+  // the main one may have turned into another grip).
+  const machineOf = ex => EXERCISES[ex]?.grip ? EXERCISES[ex].variantOf : variantsOf(ex).some(v => EXERCISES[v].grip) ? ex : null;
+  exercises = exercises.filter((ex, i) => !machineOf(ex) || exercises.findIndex(other => machineOf(other) === machineOf(ex)) === i);
+  // The coach's sets follow its exercise to the variant the rules take this week.
+  for (const e of coachSession?.exercises || []) { const v = turned.get(e.name) ?? variantOf(e.name); if (v !== e.name) coachSets.set(v, Math.min(coachSets.get(v) ?? 4, Math.round(Number(e.sets)) || 4)); }
 
   // Warm-up exercises must be the first exercises of the session. Keep the
   // relative order otherwise, so each exercise's warm-up sets stay immediately
@@ -1766,10 +1936,10 @@ export function generateStrengthPlan(context, options = {}) {
     const sport=sportLoad.get(muscle)||0, leg=LEG_MUSCLES.has(muscle);
     const moderated=leg&&(explicitLegs?nearRide.protect:!chosen.protectedLegs&&sport>=1&&sport<1.5);
     const reducedDose=!moderated&&(leg?!explicitLegs&&(chosen.protectedLegs||sport>=1.5):sport>=1);
-    const cap=Math.min(reducedDose?Math.min(2,maxSets):moderated?Math.min(3,maxSets):maxSets,planPhase?.sets||4);
+    const cap=Math.min(reducedDose?Math.min(2,maxSets):moderated?Math.min(3,maxSets):maxSets,planPhase?.sets||4,coachSets.get(exercise)>=1?coachSets.get(exercise):4);
     // Legs next to hard endurance days keep their weight and its progression,
     // only with fewer sets (audit 2026-11-06, 6.2); other muscles go lighter.
-    const work = workRows(exercise, historyMap, (reducedDose||moderated)&&!leg?factor*.9:factor, chosen.protectedLegs&&!explicitLegs, muscleLoad, volumeModifier, cap, athleteSex(context, options), context.date, firstSession, planPhase?.reps||null, goal, experience, context?.trainingSetup?.dumbbellWeights);
+    const work = workRows(exercise, historyMap, (reducedDose||moderated)&&!leg?factor*.9:factor, chosen.protectedLegs&&!explicitLegs, muscleLoad, volumeModifier, cap, athleteSex(context, options), context.date, firstSession, planPhase?.reps||null, goal, experience, context?.trainingSetup?.dumbbellWeights, afterBreak, parseFloat(String(planPhase?.rpe ?? '').replace(',', '.')) || null);
     // The third gym day in a row: about 30 % fewer sets, never under two.
     if (chosen.lighterDay && work.rows.length > 2) { work.rows.splice(Math.max(2, Math.round(work.rows.length * 0.7))); work.sets = work.rows.length; }
     const earlier = earlierLoad.get(exercise);
@@ -1784,8 +1954,45 @@ export function generateStrengthPlan(context, options = {}) {
     }
     if(planPhase)for(const row of work.rows)row[9]+=L('; '+planPhase.phaseName+': RPE '+planPhase.rpe,'; '+planPhase.phaseName+': RPE '+planPhase.rpe);
     if(reducedDose)for(const row of work.rows)row[9]+=leg?L('; nohy vedle náročného tréninku: nejvýše 2 pracovní série, váha jako obvykle, nech si 2–3 opakování v rezervě (RPE 7)','; legs next to a hard session: at most 2 work sets at your usual weight, keep 2–3 reps in reserve (RPE 7)'):L('; sportovní zátěž: nejvýše 2 pracovní série, nech si 3–4 opakování v rezervě (RPE 6–7)','; load from other sports: at most 2 work sets, keep 3–4 reps in reserve (RPE 6–7)');
+    // A deload week goes about 10 % under last session's top weight, always at
+    // least one step under it, with at most last time's reps and one fewer after
+    // an RPE 9 or harder: a best is never easy at its own weight (60 kg × 8 at
+    // RPE 9 → 55 kg × 7; Low row 55, then 50 → 45; Petr 2026-11-30, Bell 2023
+    // deload consensus). Not on an assisted machine, where less is harder.
+    const est=work.estimate,assisted=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='assistance_kg';
+    let lighter=false;
+    if(deload&&!deload.illness&&!deload.gapReturn&&est?.source==='own-history'&&est.referenceReps>0){
+      if(est.referenceKg>0&&!assisted){
+        let kg=resolveLoad(exercise,est.referenceKg*.9,est.step);
+        if(kg>=est.referenceKg)kg=resolveLoad(exercise,est.referenceKg-(est.step||2.5),est.step);
+        // With the athlete's own dumbbells: the one nearest 90 % that is lighter.
+        const own=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='per_hand_kg'?(context?.trainingSetup?.dumbbellWeights||[]).map(Number).filter(w=>w>0):[];
+        if(own.length)kg=own.filter(w=>w<est.referenceKg).reduce((a,b)=>a==null||Math.abs(b-est.referenceKg*.9)<Math.abs(a-est.referenceKg*.9)?b:a,null)??est.referenceKg;
+        // At the machine's lightest weight there is nothing lighter.
+        lighter=kg<est.referenceKg;
+        if(lighter)work.kg=Math.min(work.kg??kg,kg);
+      }
+      // Lighter: last time's reps (one fewer after RPE 9), within the range, so
+      // the week after starts from a set in range. At the same weight (body
+      // weight, an assisted machine, nothing lighter) the reps alone make the
+      // 3 in reserve: one fewer per RPE point over 7 (RPE 9 × 8 → 6).
+      const rpe=est.referenceRpe??8,range=String(work.rows[0]?.[4]??'').split(/[–-]/).map(x=>parseInt(x,10)),lo=range[0],hi=range.at(-1);
+      let reps=lighter?est.referenceReps-(rpe>=9?1:0):est.referenceReps-Math.max(1,Math.round(rpe-7));
+      if(Number.isFinite(hi))reps=Math.min(reps,hi);
+      if(lighter&&Number.isFinite(lo))reps=Math.max(reps,lo);
+      reps=Math.max(1,reps);
+      const before=progressionNote(est);
+      if(lighter)work.estimate={...est,kg:work.kg,deload:true};
+      const after=progressionNote(work.estimate);
+      for(const row of work.rows){
+        if(lighter)row[3]=kgText(work.kg);
+        row[4]=String(reps);
+        // The note follows the weight: no "=" or "one more rep" for a weight 10 % lighter.
+        if(lighter&&before)row[9]=row[9].replace(before,after).replace(', váha jako obvykle,',',').replace(' at your usual weight,',',');
+      }
+    }
     // One instruction per set: the deload's reserve replaces "one more rep".
-    if(deload)for(const row of work.rows)row[9]=row[9].replace(/ – (?:cíl: o opakování víc|goal: one more rep)/,'')+(deload.illness?L('; po nemoci: stejná váha, 3 opakování v rezervě','; after being ill: same weight, 3 reps in reserve'):L('; odlehčený týden: stejná váha, 3 opakování v rezervě','; deload week: same weight, 3 reps in reserve'));
+    if(deload)for(const row of work.rows)row[9]=row[9].replace(/ – (?:cíl: o opakování víc|goal: one more rep)/,'')+(deload.illness?L('; po nemoci: stejná váha, 3 opakování v rezervě','; after being ill: same weight, 3 reps in reserve'):deload.gapReturn?L('; po pauze: 3 opakování v rezervě','; after a break: 3 reps in reserve'):(lighter?L('; odlehčený týden: lehčí váha, 3 opakování v rezervě','; deload week: lighter weight, 3 reps in reserve'):L('; odlehčený týden: 3 opakování v rezervě','; deload week: 3 reps in reserve')));
     if(moderated)for(const row of work.rows)row[9]+=explicitLegs?L('; blízko je náročný trénink: nech si 2–3 opakování v rezervě (RPE 7)','; a hard session is coming up: keep 2–3 reps in reserve (RPE 7)'):L('; nohy po vytrvalostním tréninku: nech si 2–3 opakování v rezervě (RPE 7)','; legs after endurance training: keep 2–3 reps in reserve (RPE 7)');
     if(stallSwaps[exercise])for(const row of work.rows)row[9]+=L('; místo '+stallSwaps[exercise]+': 3 tréninky bez posunu, nový podnět (k původnímu cviku se vrátíme)','; instead of '+stallSwaps[exercise]+': 3 sessions without progress, a new stimulus (we\'ll return to the original exercise)');
     const warmup = warmupRows(exercise, work.kg, !warmedUp, work.estimate?.step);
@@ -1872,7 +2079,10 @@ export function generateStrengthPlan(context, options = {}) {
   snapDumbbells(rows, context?.trainingSetup?.dumbbellWeights);
   assignIntensities(rows, { phaseRpe: planPhase?.rpe });
   if(!rows.some(r=>r[0]==='WORK'))throw new Error(L('Pro toto vybavení nebyl nalezen vhodný cvik. Uprav vybavení v průvodci.', 'No suitable exercise was found for this equipment. Adjust your equipment in the setup guide.'));
-  return { date: context.date, planName: (focusMuscles ? L("Cílený trénink: ", "Targeted workout: ") + focusLabels : planPhase ? planPhase.name : chosen.name) + (deload ? deload.illness ? L(', po nemoci', ', after being ill') : L(', odlehčený týden', ', deload week') : ''), deload, rationale: (deload ? deload.reason + ' ' : '') + (planPhase ? planPhase.rationale + ' ' : '') + rationale + L(' Časový plán: přibližně ' + timing.estimatedMinutes + ' z ' + requestedMinutes + ' minut včetně rozcvičení, pauz, nastavování strojů a rezervy.', ' Time plan: about ' + timing.estimatedMinutes + ' of ' + requestedMinutes + ' minutes including warm-up, rests, machine setup and a buffer.') + extraText, timing: { ...timing, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0) }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioFor(context.trainingSetup || {}, size.cardio), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows };
+  return { date: context.date, planName: (focusMuscles ? L("Cílený trénink: ", "Targeted workout: ") + focusLabels : planPhase ? planPhase.name : coachSession?.name ? coachSession.name : chosen.name) + (deload ? deload.illness ? L(', po nemoci', ', after being ill') : deload.gapReturn ? L(', po pauze', ', after a break') : L(', odlehčený týden', ', deload week') : ''), deload, rationale: (deload ? deload.reason + ' ' : '') + (planPhase ? planPhase.rationale + ' ' : '') + (coachSession?.why ? coachSession.why + ' ' : '') + rationale + L(' Časový plán: přibližně ' + timing.estimatedMinutes + ' z ' + requestedMinutes + ' minut včetně rozcvičení, pauz, nastavování strojů a rezervy.', ' Time plan: about ' + timing.estimatedMinutes + ' of ' + requestedMinutes + ' minutes including warm-up, rests, machine setup and a buffer.') + extraText, timing: { ...timing, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0) }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioFor(context.trainingSetup || {}, size.cardio), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows,
+    // Other exercises the athlete's filters allow for each muscle of the
+    // session (equipment, pain, dislikes, broken machines): the coach's swaps (gym-compose.js).
+    swaps: Object.fromEntries([...new Set(exercises.filter(ex => !PLYOMETRICS.includes(ex)).map(ex => EXERCISES[ex]?.muscle).filter(Boolean))].map(muscle => [muscle, Object.keys(EXERCISES).filter(name => EXERCISES[name].muscle === muscle && !PLYOMETRICS.includes(name) && !exercises.includes(name) && fits(name) && variantOf(name) === name).sort((a, b) => EXERCISES[a].fatigue - EXERCISES[b].fatigue || a.localeCompare(b)).slice(0, 10)])) };
 }
 
 export { EXERCISES };

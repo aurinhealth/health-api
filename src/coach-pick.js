@@ -9,7 +9,7 @@ import { parsePace } from "./training-zones.js";
 import { isHardKind } from "./session-intensity.js";
 import { activityKindOf, sessionOf } from "./activity-match.js";
 import { addRecovery, ensureRecoveryTable } from "./recovery-plan.js";
-import { returnAfterBreak } from "./threshold-check.js";
+import { returnAfterBreak, activityBefore } from "./threshold-check.js";
 
 const TABLE = "CREATE TABLE IF NOT EXISTS coach_picks (user_id INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, top TEXT, created_at TEXT NOT NULL, PRIMARY KEY (user_id, date))";
 const KINDS = ["ride", "run", "gym", "swim", "sauna", "rest"];
@@ -251,18 +251,42 @@ export async function recentKinds(db, userId, today) {
 
 // The day each of ride, run and swim came back after 14 or more days without
 // it (threshold-check.js returnAfterBreak), for the coach's first week back.
-// One read of 35 days of activities, kept with the coach's inputs.
+// One read of 90 days of activities, kept with the coach's inputs: per sport
+// the day it came back after a break, and `last`, the last day it was done
+// (the day coach's own weeks reach back only 7 to 13 days, so a longer break
+// was not seen before its first session; load ramp-back review 2026-11-25, C7).
+const RETURNS_DAYS = 90;
 export async function sportReturns(db, userId, today) {
-  const from = new Date(Date.parse(today + "T00:00:00Z") - 35 * 86400000).toISOString().slice(0, 10);
-  const rows = (await db.prepare("SELECT start_time, payload_json FROM health_datapoints WHERE user_id=? AND data_type IN ('activity','exercise') AND start_time>=? AND (record_role IS NULL OR record_role!='duplicate')")
-    .bind(userId, from).all().catch(() => ({ results: [] }))).results || [];
-  const dates = { ride: [], run: [], swim: [] };
+  const from = new Date(Date.parse(today + "T00:00:00Z") - RETURNS_DAYS * 86400000).toISOString().slice(0, 10);
+  const [found, older] = await Promise.all([db.prepare("SELECT start_time, end_time, payload_json FROM health_datapoints WHERE user_id=? AND data_type IN ('activity','exercise') AND start_time>=? AND (record_role IS NULL OR record_role!='duplicate')")
+    .bind(userId, from).all().catch(() => ({ results: [] })), activityBefore(db, userId, from)]);
+  const rows = found.results || [];
+  const dates = { ride: [], run: [], swim: [] }, month = new Date(Date.parse(today + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
+  let longestRun = 0;
+  const runs = [];
   for (const r of rows) {
     let p = {}; try { p = JSON.parse(r.payload_json || "{}"); } catch { /* no type */ }
     const kind = activityKindOf(p.type || p.exercise?.exerciseType || p.name), day = String(p.start_date_local || r.start_time || "").slice(0, 10);
     if (dates[kind] && day) dates[kind].push(day);
+    // The longest run of the 30 days before today, for the one-run cap (R9).
+    const minutes = (Date.parse(r.end_time) - Date.parse(r.start_time)) / 60000;
+    if (kind === "run" && day >= month && day < today && minutes > 0 && minutes < 600) { longestRun = Math.max(longestRun, Math.round(minutes)); runs.push({ day, minutes: Math.round(minutes) }); }
   }
-  return Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, returnAfterBreak(list, today)]));
+  const before = list => list.filter(d => d < today).sort().at(-1) || null;
+  // R2 (Petr 2026-11-26): the break's length before the return and the
+  // sessions done since it, so intensity comes back after 2 (or 3) sessions.
+  const backs = Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, returnAfterBreak(list, today, { window: RETURNS_DAYS, start: older ? from : null })]));
+  const gap = {}, since = {};
+  for (const [kind, back] of Object.entries(backs)) {
+    if (!back) continue;
+    const days = [...new Set(dates[kind])].sort(), prev = days.filter(d => d < back).at(-1) || null;
+    const between = from => Math.round((Date.parse(back + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 864e5);
+    // None of this sport in the days read: the break began before them (or the
+    // sport is new), so it counts as the long one (28 days or more).
+    if (prev) gap[kind] = between(prev); else if (older) gap[kind] = Math.max(28, between(from));
+    since[kind] = days.filter(d => d >= back && d < today).length;
+  }
+  return { ...backs, gap, since, days: [...new Set(Object.values(dates).flat())].filter(d => d < today).sort(), last: Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, before(list)])), longestRun, runs };
 }
 
 export async function pickState(db, userId, date) {

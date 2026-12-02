@@ -17,12 +17,12 @@ test("with CONNECTION_KEY, connection keys are encrypted with it and bound to th
   const DB = createD1();
   const alice = { DB, CONNECTION_KEY, USER_ID: 1 };
   await saveConnectionSecret(alice, "google", "alice-google-token");
-  await saveConnectionSecret(alice, "intervals", "alice-intervals-key");
+  await saveConnectionSecret(alice, "intervals", "Bearer alice-intervals-key");
   assert.ok(stored(DB).every(row => row.encrypted.startsWith("v2.") && !row.encrypted.includes("alice")));
   // Readable without the owner API key.
   const resolved = await connectionEnvironment(alice);
   assert.equal(resolved.GOOGLE_REFRESH_TOKEN, "alice-google-token");
-  assert.equal(resolved.INTERVALS_API_KEY, "alice-intervals-key");
+  assert.equal(resolved.INTERVALS_API_KEY, "Bearer alice-intervals-key");
   assert.deepEqual(resolved.CONNECTED_PROVIDERS, ["google", "intervals"]);
   // A row copied to another account does not decrypt there; the owner API key does not open it either.
   DB.sqlite.exec("INSERT INTO connection_credentials SELECT 2, provider, encrypted, updated_at FROM connection_credentials WHERE user_id = 1");
@@ -49,9 +49,9 @@ test("v2 and v3 keys are both read, and loading them rewrites nothing", async ()
   const DB = createD1();
   await saveConnectionSecret({ DB, CONNECTION_KEY, USER_ID: 4 }, "intervals", "placeholder");
   for (const [version, name] of [["v2", "loadwise"], ["v3", "aurin"]]) {
-    const value = await sealed(version, name, version + "-intervals-key");
+    const value = await sealed(version, name, "Bearer " + version + "-intervals-key");
     DB.sqlite.prepare("UPDATE connection_credentials SET encrypted = ? WHERE user_id = 4").run(value);
-    assert.equal((await connectionEnvironment({ DB, CONNECTION_KEY, USER_ID: 4 })).INTERVALS_API_KEY, version + "-intervals-key");
+    assert.equal((await connectionEnvironment({ DB, CONNECTION_KEY, USER_ID: 4 })).INTERVALS_API_KEY, "Bearer " + version + "-intervals-key");
     assert.equal(stored(DB)[0].encrypted, value);
   }
   // A v3 row under the wrong name does not open.
@@ -63,7 +63,7 @@ test("v2 and v3 keys are both read, and loading them rewrites nothing", async ()
 test("a key in the old format (encrypted with the owner API key) no longer opens", async t => {
   t.mock.method(console, "error", () => {});
   const DB = createD1();
-  await saveConnectionSecret({ DB, CONNECTION_KEY, USER_ID: 6 }, "intervals", "key");
+  await saveConnectionSecret({ DB, CONNECTION_KEY, USER_ID: 6 }, "intervals", "Bearer key");
   // How the old format looked: iv.cipher, AES-GCM with SHA-256 of STRENGTH_API_KEY, no user binding.
   const key = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode(OWNER_KEY)), "AES-GCM", false, ["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12)), b64 = bytes => Buffer.from(bytes).toString("base64");

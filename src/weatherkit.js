@@ -94,10 +94,22 @@ export function hourlyFromWeatherKit(data) {
 
 const bound = date => date + "T00:00:00Z";
 
+// The week plan's days with their best hours outside (concept Weather, Petr
+// 2026-11-16): a day with 2+ dry daylight hours stays outdoors even when the
+// day as a whole says rain. Only days the hourly forecast covers whole get
+// `outdoors`; the rest keep the daily rule (environmentFor).
 export async function weatherKitWeek(env, location, start, fetchImpl = fetch) {
   const end = shift(start, 6);
-  const data = await weather(env, location, { dataSets: "forecastDaily", dailyStart: bound(shift(start, -1)), dailyEnd: bound(shift(end, 2)) }, fetchImpl);
-  return dailyFromWeatherKit(data, start, end);
+  const data = await weather(env, location, {
+    dataSets: "forecastDaily,forecastHourly",
+    dailyStart: bound(shift(start, -1)), dailyEnd: bound(shift(end, 2)),
+    hourlyStart: bound(shift(start, -1)), hourlyEnd: bound(shift(end, 2))
+  }, fetchImpl);
+  const out = dailyFromWeatherKit(data, start, end);
+  for (const d of detailFromWeatherKit(data, start, -Infinity).week) {
+    if (out[d.date] && d.outdoors) out[d.date].outdoors = d.outdoors;
+  }
+  return out;
 }
 
 export async function weatherKitHours(env, location, date, fetchImpl = fetch) {
@@ -140,13 +152,18 @@ export function detailFromWeatherKit(data, start, now = Date.now()) {
     },
     // From the hour that is running now.
     next: hours.filter(h => h.date >= start && h.at > now - 3600000).slice(0, NEXT_HOURS).map(h => ({ ...out(h), date: h.date })),
-    week: Object.keys(days).sort().map(date => ({
-      date, ...days[date], hours: hours.filter(h => h.date === date).map(out),
-      outdoors: {
-        ride: outdoorWindow(hours, date, "ride", sunOf(date)),
-        run: outdoorWindow(hours, date, "run", sunOf(date))
-      }
-    }))
+    // Best hours outside only for a day the forecast covers whole (23 h on a
+    // clock change): a cut day would lose its dry afternoon and go indoors.
+    week: Object.keys(days).sort().map(date => {
+      const own = hours.filter(h => h.date === date);
+      return {
+        date, ...days[date], hours: own.map(out),
+        outdoors: own.length >= 23 ? {
+          ride: outdoorWindow(hours, date, "ride", sunOf(date)),
+          run: outdoorWindow(hours, date, "run", sunOf(date))
+        } : undefined
+      };
+    })
   };
 }
 

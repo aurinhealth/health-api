@@ -96,10 +96,10 @@ test('before activation, newly accessed accounts stay on legacy across the cutov
 test('credentials, consents and provider discovery stay central while onboarding and history stay local', async () => {
   const { core, env, shards } = setup(); addUser(core, 3);
   const scoped = await userDataEnvironment(env, user(3));
-  await saveConnectionSecret(scoped, 'intervals', 'not-a-real-provider-key');
+  await saveConnectionSecret(scoped, 'intervals', 'Bearer not-a-real-provider-key');
   await saveConsent(scoped, { health: true });
   const connected = await connectionEnvironment(scoped);
-  assert.equal(connected.INTERVALS_API_KEY, 'not-a-real-provider-key');
+  assert.equal(connected.INTERVALS_API_KEY, 'Bearer not-a-real-provider-key');
   assert.equal(rows(core, 'connection_credentials', 3).length, 1);
   assert.equal(rows(shards[0], 'connection_credentials', 3).length, 0);
   assert.equal((await usersWithProviders(core, env, ['intervals'])).length, 1);

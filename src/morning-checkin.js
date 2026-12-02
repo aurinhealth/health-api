@@ -1,5 +1,5 @@
 // The morning check-in on Today: how the athlete feels, one tap (svěží,
-// normál, unavený, nemocný). Sensors miss sore legs or a bad week at work.
+// normál, unavený). Sensors miss sore legs or a bad week at work.
 // The answer NEVER changes the readiness (Petr 2026-10-14; redesign QA-2 and
 // T-HAB-1, 2026-11-16): "tired" is one advice signal of the day
 // (morning-advice.js adviceSignals) and the coach's fact of the day
@@ -7,6 +7,10 @@
 // readiness (readinessCheckin below).
 import { L } from "./lang.js";
 
+// "sick" is only still accepted from builds before the redesign (their old
+// card had a fourth answer, removed 2026-11-25 so every place asks the same
+// three); it is stored but never read (feelingOf). Drop it with the
+// redesign's MIN_APP_API raise.
 export const FEELINGS = ["fresh", "normal", "tired", "sick"];
 
 async function ensure(db) {
@@ -35,6 +39,31 @@ export async function readinessCheckin(db, date) {
   const answer = day => rows.find(r => r.date === day)?.answer;
   const today = answer(date);
   return Number(today) === 1 || (today == null && Number(answer(yesterday)) === 1) ? "sick" : null;
+}
+
+// R5 (Petr 2026-11-26): after Nemoc ticked in the Journal (the day after the
+// last tick still counts as sick, readinessCheckin), as many easy days as sick
+// days, at least 2 and at most 7. { day, of } for today, or null.
+export async function journalSickReturn(db, date) {
+  if (!db || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return null;
+  const shift = n => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  let rows = [];
+  try { rows = (await db.prepare("SELECT date,answer FROM journal_entries WHERE user_id=? AND item_key='sick' AND date>=? AND date<=?").bind(db.userId, shift(-21), date).all()).results || []; }
+  catch (error) { if (/no such table/i.test(String(error?.message || error))) return null; throw error; }
+  const answer = new Map(rows.map(r => [r.date, Number(r.answer)]));
+  const sick = d => answer.get(d) === 1;
+  // Ticked today: still a sick day (readinessCheckin).
+  if (sick(date)) return null;
+  for (let back = 1; back <= 8; back++) {
+    if (!sick(shift(-back))) continue;
+    let count = 0;
+    while (sick(shift(-back - count))) count++;
+    // The day after the last tick is sick too, unless it was ✕-ed.
+    const first = answer.get(shift(-back + 1)) === 0 ? back - 1 : back - 2;
+    const of = Math.min(7, Math.max(2, count)), day = first + 1;
+    return first >= 0 && day <= of ? { day, of } : null;
+  }
+  return null;
 }
 
 // null clears the day's answer.

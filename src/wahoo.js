@@ -403,6 +403,8 @@ export async function syncWahooWorkout(env, localId, { fetchImpl = fetch, now = 
   const exported = await exportRow(db, userId, row.id);
   const [planId, workoutId] = String(exported?.remote_id || '').split(':');
   if (!force && exported?.status === 'synced' && exported.revision === row.revision) return { status: 'synced', eventId: exported.remote_id };
+  // Taken off Wahoo by the coach's Vrátit (removeWahooWorkout): only a send by hand puts it back.
+  if (!force && exported?.status === 'removed') return { status: 'off' };
   // Only what is still ahead goes out; something already there is still changed or removed.
   if (!workoutId && (row.status !== 'scheduled' || eventDay(event) < localToday(new Date(now)) || (!force && !(await readSyncPrefs(db, userId, SOURCE)).pushPlanned))) {
     if (exported) await setExport(db, userId, row.id, { status: 'off', revision: row.revision });
@@ -456,6 +458,25 @@ export async function syncWahooWorkout(env, localId, { fetchImpl = fetch, now = 
     await db.prepare(`UPDATE workout_exports SET ${failedExport},updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND local_id=? AND provider='wahoo'`).bind(userId, row.id).run();
     return { status: 'error', message: L('Trénink je uložený v aplikaci. Do Wahoo se zatím neodeslal; zkusí se to znovu.', 'The workout is saved in the app. It hasn\'t reached Wahoo yet; it will be tried again.') };
   }
+}
+
+// The coach's Vrátit of "Odeslat do Wahoo": the plan off Wahoo, kept in the
+// app, and marked so that no retry sends it again (only "Send again" does).
+// A workout already done stays on Wahoo ('done').
+export async function removeWahooWorkout(env, localId, { fetchImpl = fetch, now = Date.now() } = {}) {
+  if (!readWahooTokens(env)) return { status: 'not_connected' };
+  const db = env.DB, userId = env.USER_ID ?? db.userId, id = String(localId).replace(/^planned:/, '');
+  const row = await db.prepare('SELECT status FROM local_workouts WHERE user_id=? AND id=?').bind(userId, id).first().catch(() => null);
+  if (!row) return { status: 'not_found' };
+  if (row.status === 'completed') return { status: 'done' };
+  const exported = await exportRow(db, userId, id);
+  const [planId, workoutId] = String(exported?.remote_id || '').split(':');
+  try {
+    if (workoutId) await wahooApi(env, '/v1/workouts/' + encodeURIComponent(workoutId), { method: 'DELETE', fetchImpl, now });
+    if (planId) await wahooApi(env, '/v1/plans/' + encodeURIComponent(planId), { method: 'DELETE', fetchImpl, now });
+  } catch { return { status: 'error' }; }
+  await setExport(db, userId, id, { status: 'removed', remote_id: null });
+  return { status: 'removed' };
 }
 
 // Exports waiting or failed, and the plans of the next 14 days Wahoo has not

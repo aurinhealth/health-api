@@ -4,6 +4,7 @@ import { intervalsAuthorization } from './intervals-auth.js';
 import { localDateTime, zonedTime, zoneOffsetMs } from './user-time.js';
 import { grantedExtras, hasGoogleScope, HEALTH_PERMISSIONS } from './google-scopes.js';
 import { MIN_MINUTES as GYM_MIN_MINUTES } from './gym-session-activity.js';
+import { intervalsFetch, intervalsPaused } from "./intervals-backoff.js";
 // Synchronizace: where Aurin sends what the user records, chosen per
 // destination in the app (Settings → Synchronizace): Apple Health (written by
 // the iPhone, which keeps its part of the preferences here too), Google
@@ -580,7 +581,7 @@ async function deliver(env, row, options) {
 // Google access token (index.js googleToken); `only` limits the destinations.
 // `forwarded`: another app's workout (watch-forward.js), which has its own
 // switch, so "Hotové tréninky" (what the user logs in Aurin) does not count.
-export async function sendActivity(env, input, { fetchImpl = fetch, googleToken = null, only = SERVER_DESTINATIONS, pollMs, absent = false, forwarded = false } = {}) {
+export async function sendActivity(env, input, { fetchImpl = intervalsFetch(env), googleToken = null, only = SERVER_DESTINATIONS, pollMs, absent = false, forwarded = false } = {}) {
   const activity = normalizeActivity(input);
   // A gym session finished within minutes of its start (ended on the watch, by
   // the idle end, a mistaken Dokončit) is not sent: the real finish sends it with
@@ -617,7 +618,7 @@ export async function activitySends(env, key) {
 }
 
 // "Zkusit znovu": one destination of one activity again.
-export async function retrySend(env, key, destination, { fetchImpl = fetch, googleToken = null } = {}) {
+export async function retrySend(env, key, destination, { fetchImpl = intervalsFetch(env), googleToken = null } = {}) {
   await ensureSyncTables(env.DB);
   const row = await env.DB.prepare('SELECT * FROM sync_sends WHERE user_id = ? AND activity_key = ? AND destination = ?').bind(env.USER_ID, String(key || ''), String(destination || '')).first();
   if (!row) throw Object.assign(new Error(L('Odeslání se nenašlo. Zkus to znovu.', 'Couldn\'t find this send. Try again.')), { status: 404 });
@@ -627,7 +628,7 @@ export async function retrySend(env, key, destination, { fetchImpl = fetch, goog
 // Cron: sends that never started, failed only a few times or got no answer
 // where a second try is safe (Intervals.icu looks the activity up first).
 // Google Health waits for the user.
-export async function retrySyncSends(env, { fetchImpl = fetch, googleToken = null, limit = 10 } = {}) {
+export async function retrySyncSends(env, { fetchImpl = intervalsFetch(env), googleToken = null, limit = 10 } = {}) {
   let rows = [];
   try {
     rows = (await env.DB.prepare("SELECT * FROM sync_sends WHERE user_id = ? AND destination IN ('google', 'intervals') AND status IN ('pending', 'error', 'unknown') AND NOT (destination = 'google' AND status = 'unknown') AND attempts < 3 AND updated_at < datetime('now', '-5 minutes') ORDER BY updated_at LIMIT ?").bind(env.USER_ID, limit).all()).results || [];
@@ -636,6 +637,8 @@ export async function retrySyncSends(env, { fetchImpl = fetch, googleToken = nul
     throw error;
   }
   const results = [];
+  // While Intervals.icu asks to wait (HTTP 429) its sends keep their attempts for later.
+  if (rows.some(row => row.destination === 'intervals') && await intervalsPaused(env)) rows = rows.filter(row => row.destination !== 'intervals');
   for (const row of rows) if (destinationConnected(env, row.destination)) results.push(await deliver(env, row, { fetchImpl, googleToken }));
   return results;
 }

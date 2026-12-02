@@ -5,6 +5,7 @@ import { pendingScheduledWorkouts, hasFeedback, markScheduleCompleted, recordWor
 import { intervalsAuthorization } from "./intervals-auth.js";
 import { L } from "./lang.js";
 import { localToday } from "./user-time.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 // Marks scheduled library workouts as done once Intervals.icu shows the ride.
 // Capability changes with the athlete's own feedback, and a little with the
@@ -43,7 +44,7 @@ export async function reconcileWorkoutLibraryCompletions(env,ctx,internalAuth){
 export async function writeIntervalsRpe(env,activityId,rpe){
   if(!env.INTERVALS_API_KEY||!activityId)return {status:'skipped'};
   try{
-    const r=await fetch('https://intervals.icu/api/v1/activity/'+encodeURIComponent(activityId),{method:'PUT',headers:{Authorization:intervalsAuthorization(env.INTERVALS_API_KEY),Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({icu_rpe:Math.round(Number(rpe))}),signal:AbortSignal.timeout(10000)});
+    const r=await intervalsFetch(env)('https://intervals.icu/api/v1/activity/'+encodeURIComponent(activityId),{method:'PUT',headers:{Authorization:intervalsAuthorization(env.INTERVALS_API_KEY),Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({icu_rpe:Math.round(Number(rpe))}),signal:AbortSignal.timeout(10000)});
     return r.ok?{status:'ok'}:{status:'error',message:L('Intervals.icu odpovědělo HTTP ', 'Intervals.icu answered HTTP ')+r.status};
   }catch(error){return {status:'error',message:error.message}}
 }

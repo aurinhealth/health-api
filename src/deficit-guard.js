@@ -1,0 +1,50 @@
+// The food version's limits on losing weight (Close testers, RECIPES_ENABLED;
+// NAVRH.md §4, the scientist's review 2026-11-25). Estimates throughout.
+import { PREGNANCY_WORDS } from './pain-words.js';
+
+// Energy left after training stays at 30 kcal per kg of lean mass or more,
+// where low energy availability begins (Loucks 2003, Mountjoy 2018/2023).
+// Lean mass is not measured: the protein weight × 0.85 for men, 0.75 for women.
+export const EA_KCAL_PER_LEAN_KG = 30;
+export const leanMassKg = (proteinKg, sex) => Number(proteinKg) > 0 && (sex === 'male' || sex === 'female') ? Number(proteinKg) * (sex === 'male' ? 0.85 : 0.75) : null;
+// The rest day's floor: the lean mass rule, never below the profile's own
+// floor (resting metabolism, 1500 men / 1200 women, energy-profile.js).
+export function planFloor(baseFloor, proteinKg, sex) {
+  const lean = leanMassKg(proteinKg, sex);
+  return Math.round(Math.max(Number(baseFloor) || 0, lean ? EA_KCAL_PER_LEAN_KG * lean : 0));
+}
+
+// No deficit two weeks before the main race and a week after it.
+export const RACE_AHEAD_DAYS = 14, RACE_RECOVERY_DAYS = 7;
+// Losing faster than 1 % of body weight a week stops the deficit.
+export const FAST_LOSS_SHARE = 0.01;
+// "Little logged": under half of the floor on 3 of the last 7 days that have food logged.
+export const LOW_LOG_SHARE = 0.5, LOW_LOG_DAYS = 3;
+
+const days = (from, to) => Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000);
+export const mondayOf = date => { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+
+// Why the day plans no deficit although the goal is losing, or null.
+// young and pregnant: under 18, or a pregnancy in the coach's memory;
+// skip: "Skip this week"; race: the main race close or just behind;
+// fast: weight dropping faster than 1 % a week; low: little food logged.
+export function deficitStop({ date, age, memories = [], skipWeek, eventDate, weeklyRateKg, samples = 0, weightKg, loggedKcal = [], floor }) {
+  if (Number(age) > 0 && Number(age) < 18) return 'young';
+  if (memories.some(m => PREGNANCY_WORDS.test(String(m)))) return 'pregnant';
+  if (skipWeek && skipWeek === mondayOf(date)) return 'skip';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(eventDate || ''))) {
+    const left = days(date, eventDate);
+    if (left <= RACE_AHEAD_DAYS && left >= -RACE_RECOVERY_DAYS) return 'race';
+  }
+  if (Number(samples) >= 4 && Number(weightKg) > 0 && Number(weeklyRateKg) < -FAST_LOSS_SHARE * Number(weightKg)) return 'fast';
+  if (Number(floor) > 0 && loggedKcal.filter(k => Number(k) > 0 && Number(k) < LOW_LOG_SHARE * floor).length >= LOW_LOG_DAYS) return 'low';
+  return null;
+}
+
+// What the Food screen says (the scientist's texts W1, W2, W3).
+export function planNote(stop, floorHolds, L) {
+  if (stop === 'low') return L('Plán možná nepokryje tvůj trénink tento týden, takže jsme přidali jídlo. Cíle jsou odhady.', "Your plan may not cover your training this week, so we've added a meal. Targets are estimates.");
+  if (stop === 'fast') return L('Váha klesá rychleji než tvé zvolené tempo, takže plán zatím zůstává na udržování.', 'Weight is dropping faster than your chosen pace, so the plan stays at maintenance for now.');
+  if (floorHolds) return L('Tento cíl je pod tím, co tvůj trénink podle odhadu potřebuje, takže plán níž nepůjde.', "This goal is below what your training is estimated to need, so the plan won't go lower.");
+  return null;
+}

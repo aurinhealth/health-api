@@ -13,10 +13,10 @@ test('saved provider credentials are encrypted and loaded only for their user',a
  const DB=credentialsDb();
  const alice={DB,CONNECTION_KEY:'connection-key-for-tests-0123456789abcdef',USER_ID:1};
  const bob={DB,CONNECTION_KEY:'connection-key-for-tests-0123456789abcdef',USER_ID:2};
- await saveConnectionSecret(alice,'google','alice-google-secret');await saveConnectionSecret(alice,'intervals','alice-intervals-secret');
+ await saveConnectionSecret(alice,'google','alice-google-secret');await saveConnectionSecret(alice,'intervals','Bearer alice-intervals-secret');
  assert.ok([...DB.rows.values()].every(r=>!r.encrypted.includes('alice-')));
  const resolved=await connectionEnvironment(alice);
- assert.equal(resolved.GOOGLE_REFRESH_TOKEN,'alice-google-secret');assert.equal(resolved.INTERVALS_API_KEY,'alice-intervals-secret');
+ assert.equal(resolved.GOOGLE_REFRESH_TOKEN,'alice-google-secret');assert.equal(resolved.INTERVALS_API_KEY,'Bearer alice-intervals-secret');
  assert.deepEqual(missingProviders(resolved),[]);
  const other=await connectionEnvironment(bob);
  assert.equal(other.GOOGLE_REFRESH_TOKEN,undefined);assert.equal(other.INTERVALS_API_KEY,undefined);

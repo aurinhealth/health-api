@@ -35,7 +35,7 @@ const count = (db, table, id = 3) => db.sqlite.prepare(`SELECT COUNT(*) AS n FRO
 test("every personal table is either kept or deleted on a pause, and health data is deleted", () => {
   for (const table of KEPT_TABLES) assert.ok(PERSONAL_TABLES[table], `${table} is a personal table`);
   for (const table of ["health_datapoints", "health_hour_summary", "food_logs", "strength_sets", "cycle_days", "journal_entries", "morning_checkins", "local_workouts", "assistant_messages", "coach_inbox", "client_requests"]) assert.ok(PAUSE_DELETE_ORDER.includes(table), table);
-  for (const table of ["user_consents", "subscriptions", "connection_credentials", "user_passkeys", "ai_usage", "coach_messages"]) assert.ok(!PAUSE_DELETE_ORDER.includes(table), table);
+  for (const table of ["user_consents", "subscriptions", "connection_credentials", "user_passkeys", "ai_usage", "coach_pack_purchases", "coach_pack_balance", "coach_messages"]) assert.ok(!PAUSE_DELETE_ORDER.includes(table), table);
 });
 
 test("pausing withdraws both consents, deletes this user's health data and keeps the account", async () => {
@@ -216,4 +216,20 @@ test("the server wires the pause: the gate before every route, the route, resumi
   assert.match(source, /finishHealthPauses\(env\.DB/);
   // The same imports as connecting a service (first-imports.js).
   for (const provider of ["ultrahuman", "whoop", "wahoo"]) assert.match(source, new RegExp(`firstImport\\(env,ctx,"${provider}"\\)`));
+});
+
+test("a deletion the cron finishes early still gets its last pass", async () => {
+  const db = database();
+  const now = new Date("2026-10-30T20:00:00Z");
+  const result = await pauseHealthData(envOf(db), user, { budgetMs: -1, now });
+  assert.equal(result.pending, true);
+  const minute = () => new Date(now.getTime() + 60000);
+  assert.deepEqual(await finishHealthPauses(db, { now: minute }), [{ userId: 3, done: true }]);
+  assert.equal(entries(db), 1, "the entry waits for the last pass");
+  late(db);
+  assert.equal(await finishHealthPauses(db, { now: minute }), null, "not before it is due");
+  const due = () => new Date(now.getTime() + (LAST_PASS_MINUTES + 1) * 60000);
+  assert.deepEqual(await finishHealthPauses(db, { now: due }), [{ userId: 3, done: true }]);
+  assert.equal(count(db, "health_datapoints"), 0, "what the sync wrote later is gone");
+  assert.equal(entries(db), 0);
 });

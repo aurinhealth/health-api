@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gymPlanSummary } from "../src/plan-context.js";
+import { gymDoneMinutes, gymPlanMinutes, gymPlanSummary } from "../src/plan-context.js";
 import { adherenceOf, buildTraining, daySessions, eventPlan, formZone, isoWeek, plannedStrain, weekStart } from "../src/app-training.js";
 
 const DATE = "2026-10-08"; // Thursday, week 41
@@ -110,6 +110,30 @@ test("A saved gym plan is a session with its exercises", () => {
   assert.deepEqual(t.next.exercises, ["Dřep", "Tlak na lavici"]);
 });
 
+test("A gym plan alone has its length and a strain estimate (606: the card had neither)", () => {
+  const rideOnly = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [], completed: [], matched: [] } } } : d);
+  const s = buildTraining({ ...input, days: rideOnly, gym: { [DATE]: { name: "Legs", exercises: ["Dřep"], minutes: 66 } } }).todaySessions[0];
+  assert.equal(s.minutes, 66);
+  assert.equal(s.tss, 40);
+  assert.equal(s.strain, plannedStrain(40));
+  // Row 4 is the lifting's limit, row 5 the warm-up and stretching; one turned off is not counted.
+  const head = [[], [], [], [], ["Časový limit (min)", 60, "Odhad (min)", 55], ["Rozcvička a protažení", JSON.stringify({ warmup: { minutes: 6, items: ["a"] }, stretching: { minutes: 5, items: ["b"] }, off: ["stretching"] })]];
+  assert.equal(gymPlanMinutes(head), 66);
+  assert.equal(gymPlanMinutes([[], [], [], [], []]), null);
+});
+
+test("A gym workout finished in the app shows its own length, not the plan's (636)", () => {
+  const parts = JSON.stringify({ warmup: { minutes: 6 } });
+  const row = (...t) => [[], [], [], [], ["Časový limit (min)", 75], ["Rozcvička a protažení", parts, "Odcvičeno", ...t]];
+  // Without its pauses when Dokončit saved them, else from the start to the end.
+  assert.equal(gymDoneMinutes(row("2026-11-30T21:24:00Z", "2026-11-30T21:26:10Z", "2")), 2);
+  assert.equal(gymDoneMinutes(row("2026-11-30T21:24:00Z", "2026-11-30T21:26:10Z")), 2);
+  // Not finished yet: the plan's length stays (gymPlanMinutes).
+  assert.equal(gymDoneMinutes(row("2026-11-30T21:24:00Z")), null);
+  assert.equal(gymDoneMinutes([[], [], [], [], [], ["Odcvičeno", "2026-11-30T20:00:00Z", "2026-11-30T20:45:00Z"]]), 45);
+  assert.equal(gymDoneMinutes(row()), null);
+});
+
 test("Every workout left today is listed: the gym plan and a ride, each with its own coach", () => {
   const strength = { name: "Strength — Full Body", type: "WeightTraining", start: DATE + "T00:00:00", durationHours: 70 / 60 };
   const later = { ...ride, start: DATE + "T14:00:00Z" };
@@ -139,7 +163,7 @@ test("Form, load per week, zones and VO2max", () => {
   const t = buildTraining(input);
   assert.equal(t.form.form, Math.round(t.form.fitness - t.form.fatigue));
   assert.equal(t.form.zone, "grey");
-  assert.equal(t.form.series.length, 84);
+  assert.equal(t.form.series.length, 100, "every day of the half year that has one");
   assert.equal(t.load.weeks.length, 8);
   assert.equal(t.load.weeks[7].start, "2026-10-05");
   assert.equal(t.load.weeks[7].planned, 307);
@@ -359,4 +383,21 @@ test("a strength plan paired with today's gym session leaves today's cards, also
   const gym = { [DATE]: { name: "Upper Body", exercises: ["DB bench press"], sets: 12, logged: 12 } };
   const out = buildTraining({ ...input, days: today, gym });
   assert.deepEqual(out.todaySessions, []);
+});
+
+test("a walk the watch found counts toward neither number of the week (602: 10 of 12 beside five workouts)", () => {
+  const walk = { id: "gw:1", type: "Walk", name: "Walk", durationHours: 0.5, tss: 5 };
+  const base = buildTraining(input).thisWeek;
+  const withWalk = days.map(d => d.date === DATE ? { ...d, daily: { training: { ...(d.daily?.training || {}), completed: [...(d.daily?.training?.completed || []), walk] } } } : d);
+  const t = buildTraining({ ...input, days: withWalk }).thisWeek;
+  assert.equal(t.done, base.done);
+  assert.equal(t.planned, base.planned);
+});
+
+test("a planned walk that was done, and a hike, still count toward the week", () => {
+  const plan = { id: "planned:77", type: "Walk", name: "Walk", start: DATE + "T08:00:00", durationHours: 0.5 };
+  const walk = { id: "gw:2", type: "Walk", name: "Walk", durationHours: 0.5 };
+  const hike = { id: "gw:3", type: "Hike", name: "Hike", durationHours: 3 };
+  const week = completed => buildTraining({ ...input, days: days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed, matched: completed.length ? [{ planned: plan, actualId: "gw:2" }] : [] } } } : d) }).thisWeek;
+  assert.equal(week([walk, hike]).done - week([]).done, 2);
 });

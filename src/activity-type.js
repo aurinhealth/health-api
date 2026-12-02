@@ -15,6 +15,8 @@
 import { L } from './lang.js';
 import { intervalsAuthorization } from './intervals-auth.js';
 import { sendActivity } from './sync-destinations.js';
+import { otherSportKind } from './strength-balance.js';
+import { intervalsFetch } from "./intervals-backoff.js";
 
 // [Intervals.icu type, Czech, English, group]
 export const ACTIVITY_TYPES = [
@@ -140,7 +142,14 @@ export function manualWorkoutType(sport, type = null) {
 }
 
 /** GET /app/api/activity/types: the list in the user's language. */
-export const activityTypes = () => ACTIVITY_TYPES.map(([type, cs, en, group]) => ({ type, name: L(cs, en), group }));
+// category: how an other sport counts (strength-balance.js otherSportKind), for
+// Settings → Sports → Your other sports; null for one with no known muscle load.
+const CATEGORY = () => ({ team: L('Týmový sport', 'Team sport'), racket: L('Raketový sport', 'Racket sport'), skate: L('Bruslení', 'Skating'), ski: L('Zimní sport', 'Snow sport'), combat: L('Bojový sport', 'Combat sport'), riding: L('Jezdectví', 'Riding'), paddle: L('Vodní sport', 'Paddle sport'), climb: L('Lezení', 'Climbing'), fitness: L('Kondiční trénink', 'Fitness') });
+// Hockey counts like skating but reads as the team sport it is.
+export const categoryOf = type => { const kind = otherSportKind(type); return kind ? { kind, name: CATEGORY()[/hockey/i.test(type) ? 'team' : kind] } : null; };
+export const activityTypes = () => ACTIVITY_TYPES.map(([type, cs, en, group]) => ({ type, name: L(cs, en), group, ...(group === 'other' ? { category: categoryOf(type) } : {}) }));
+/** A type an athlete can keep as one of their other sports (not ride, run, swim, gym or "Other"). */
+export const isOtherSport = type => type !== 'Workout' && BY_TYPE.get(String(type || ''))?.[3] === 'other';
 
 // Aurin's marks on a stored activity: aurinType, aurinKcal, aurinKcalDevice and
 // aurinMerge. Rows from before 2026-11 were renamed from loadwise… (migration
@@ -227,7 +236,7 @@ async function sendAgain(env, key, type, options) {
 // POST /app/api/activity/type { id, type }: id is the row's external_id (the
 // calendar's activity id), or gym:<date> for a gym session. Returns where the
 // change went, and `key` when the app replaces its Apple Health copy.
-export async function changeActivityType(env, { id, type } = {}, { fetchImpl = fetch, googleToken = null } = {}) {
+export async function changeActivityType(env, { id, type } = {}, { fetchImpl = intervalsFetch(env), googleToken = null } = {}) {
   const entry = BY_TYPE.get(String(type || ''));
   if (!entry) throw fail(L('Neznámý typ aktivity.', 'Unknown activity type.'));
   const key = String(id || '').slice(0, 300);

@@ -91,21 +91,38 @@
   // The owner is the first admin; existing single-user data belongs to this account.
   "vars": {
     // Provisioned by scripts/provision-user-shards.mjs in the deploy jobs.
-    // 20 groups of at most 10 accounts; capacity is also checked in bytes.
+    // Databases of at most 25 accounts each (capacity is also checked in bytes); the ones
+    // above the first 20 wait in reserve and open by themselves (tenancy.js openReserveShards).
+    // 60 = 1,500 places, ready before a sudden wave (2026-11-25): an empty D1 costs nothing
+    // (100,000 included in Workers Paid), each one adds about 4 s to a live deploy.
     "USER_DATA_ROUTING": "true",
     "FOOD_CATALOG_ROUTING": "true",
-    "USER_DATA_SHARD_COUNT": "30",
+    "USER_DATA_SHARD_COUNT": "60",
     // OWNER_EMAIL (the owner's sign-in address, src/tenancy.js) is not here: the deploy
     // passes it from the GitHub environment's secret OWNER_EMAIL (deploy-worker.yml),
     // and wrangler dev reads it from .dev.vars. Problem reports go to CONTACT_EMAIL,
     // the public address on the website (src/support-report.js).
     "CONTACT_EMAIL": "support@aurin.health",
+    // Cloudflare Access (Zero Trust, application "Owner page") guards aurin.health/app/owner;
+    // the Worker also checks Access's signed token for the owner (src/owner-overview.js).
+    "ACCESS_TEAM_DOMAIN": "jolly-snow-e77a.cloudflareaccess.com",
+    "ACCESS_AUD": "64218cc710fa75290d856304c974c3e2ef8191ceb94665ade286978cd262f5b0",
     // Anyone may create an account while shard capacity lasts (src/tenancy.js accountCapacity);
     // when it is full, new e-mails land in signup_waitlist.
     "OPEN_SIGNUP": "true",
+    // The recipe library of the food version (src/recipes.js): only the Close testers'
+    // accounts (the owner and account 6) until it ships, for TestFlight build N.2 (Petr 2026-11-27).
+    "RECIPES_ENABLED": "owner,6",
     // Coach writes today's ride or run first (src/ai-workout-compose.js coachFirstOn):
     // on since the evals passed (run 92, D01–D16 × 3, 48/48; Petr "vydej" 2026-11-16).
     "COACH_FIRST": "true",
+    // The gym session too (src/gym-compose.js): eval run 98, G01–G06 × 3, 18/18; Petr "vydej" 2026-11-21.
+    "COACH_FIRST_GYM": "true",
+    // Chat v1 (src/coach-actions.js chatV1On): the coach's cards that change food, drinks,
+    // workouts, the morning answer, weight, sleep, races and settings, each with Vrátit.
+    // Each card also needs the app's API level (5 to 12), so the live 1.0.x app (level 2)
+    // gets none; on for the redesign build (Petr 2026-11-29).
+    "CHAT_V1": "true",
     // The account the deploy smoke test acts as: its own, empty and disabled, never the
     // owner's (src/tenancy.js smokeUser; security audit 2026-11, SEC-010). Nobody receives mail there.
     "SMOKE_USER_EMAIL": "deploy-check@aurin.health",
@@ -114,6 +131,9 @@
     // not bought Pro (the free week counts as one period). A paid week may use 30 % of its month.
     "AI_MONTHLY_LIMIT_USD": "5",
     "AI_UNPAID_LIMIT_USD": "1.25",
+    // Accounts with a paying account's AI limits whatever they bought, like the owner
+    // (src/ai-limit-share.js paidLimitAccount): a tester close to the owner (Petr 2026-11-25).
+    "AI_PAID_LIMIT_USER_IDS": "6",
     // Half of the other AI limits (the daily guard, the coach's week) until
     // the account pays for Pro: the pilot, TestFlight and the free week (src/ai-limit-share.js).
     "AI_UNPAID_LIMIT_SHARE": "0.5",
@@ -123,7 +143,8 @@
     // the alert; past the limit AI waits until the next day for everyone but the owner.
     "AI_TOTAL_DAILY_ALERT_USD": "10",
     // Each group of accounts has its own daily brake, so one never stops another's AI
-    // (src/ai-total.js): per account in the group (paying ones 0.5 USD, the free week
+    // (src/ai-total.js): per account in the group (paying ones and coach messages paid
+    // with a bought pack 0.5 USD, the free week
     // half, TestFlight 75 % up to 20, accounts without a purchase older than a week half,
     // up to 15) or fixed where accounts cost nothing to make (new accounts, the server).
     // A full group stops only its accounts past perAccount today; the rest go on up to
@@ -132,6 +153,7 @@
     // The owner hears once a day when a group passes half of its brake.
     "AI_GROUP_BRAKES": {
       "paid": { "perAccount": 0.5, "min": 10 },
+      "packs": { "perAccount": 0.5, "min": 10 },
       "gift": { "perAccount": 0.5, "min": 10 },
       "trial": { "perAccount": 0.25, "min": 5 },
       "testflight": { "perAccount": 0.375, "min": 5, "max": 20 },
@@ -208,10 +230,19 @@
       "vars": {
         "ENVIRONMENT": "staging",
         "APP_ORIGIN": "https://staging.aurin.health",
-        // Chat v1 (src/coach-actions.js chatV1On): on here, off on the live server until it ships.
+        // No Cloudflare Access on the test account: the owner page here needs only the owner's session.
+        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_AUD": "",
+        // Chat v1 (src/coach-actions.js chatV1On), as on the live server (an env does not inherit vars).
         "CHAT_V1": "true",
+        // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans): on here, off on the live server until the redesign app with its card ships.
+        "PLAN_EASE": "true",
         // Coach writes today's ride or run first (src/ai-workout-compose.js coachFirstOn).
         "COACH_FIRST": "true",
+        // The recipe library (src/recipes.js): here only until the food version ships.
+        "RECIPES_ENABLED": "true",
+        // Coach writes today's gym session first (src/gym-compose.js coachFirstGymOn); off on the live server until its evals pass.
+        "COACH_FIRST_GYM": "true",
         "USER_DATA_ROUTING": "true",
         "FOOD_CATALOG_ROUTING": "true",
         "USER_DATA_SHARD_COUNT": "2",
@@ -220,6 +251,8 @@
         "SMOKE_USER_EMAIL": "deploy-check@aurin.health",
         "AI_MONTHLY_LIMIT_USD": "5",
         "AI_UNPAID_LIMIT_USD": "1.25",
+        // The live server's account ids mean other people here: none.
+        "AI_PAID_LIMIT_USER_IDS": "",
         "AI_UNPAID_LIMIT_SHARE": "0.5",
         "AI_DAILY_LIMIT_USD": "1",
         // Testing costs at most 10 USD of AI a day, the owner included (src/ai-total.js):
@@ -228,7 +261,7 @@
         "AI_TOTAL_DAILY_LIMIT_USD": "10",
         // The coach evaluation counts as a job of the server, so "system" has the room of the day.
         // "testflight" 3 USD: the device test runs (test accounts, AI texts after each data seed); the live server keeps its own.
-        "AI_GROUP_BRAKES": { "paid": { "usd": 0.5 }, "gift": { "usd": 1 }, "trial": { "usd": 0.5 }, "testflight": { "usd": 3 }, "free": { "usd": 0.5 }, "owner": { "usd": 1 }, "new": { "usd": 0.5 }, "system": { "usd": 10 } },
+        "AI_GROUP_BRAKES": { "paid": { "usd": 0.5 }, "packs": { "usd": 0.5 }, "gift": { "usd": 1 }, "trial": { "usd": 0.5 }, "testflight": { "usd": 3 }, "free": { "usd": 0.5 }, "owner": { "usd": 1 }, "new": { "usd": 0.5 }, "system": { "usd": 10 } },
         "COACH_WEEKLY_MESSAGES": "30",
         "COACH_EXTRA_MESSAGES": "2",
         "COACH_WORKOUT_CHAT_MESSAGES": "5",

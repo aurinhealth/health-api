@@ -4,6 +4,8 @@ import { normalizeAvailability, ensureWeekOverrides, weekStartOf, validDay } fro
 import {trainingHistory,starterPlan,experienceChoices} from './training-history.js';
 import { weekFree, withCalendarFree, ensureCalendarFree } from './calendar-free.js';
 import { MAX_MINUTES } from './workout-model.js';
+import { isOtherSport, typeName } from './activity-type.js';
+import { otherSportKind } from './strength-balance.js';
 // Weekly planner: which sports the athlete wants on which weekdays, the
 // weather location, and the role of each training day (long, quality, easy,
 // recovery, gym upper/full body) so the load is spread sensibly over the week.
@@ -70,7 +72,31 @@ export function sanitizeWeekPlan(input = {}) {
     // longDay: the athlete's own long ride or run day; null (kept, so a week can hold "none") for the plan's pick.
     longDay: Number.isInteger(input.longDay) && input.longDay >= 0 && input.longDay <= 6 ? input.longDay : null,
     // The athlete's own bricks: weekdays whose run goes right after the ride (chip "Brick").
-    bricks: sanitizeBricks(input.bricks, days) };
+    bricks: sanitizeBricks(input.bricks, days),
+    // The athlete's other sports per weekday (football training, a match…): the plan works around them.
+    events: sanitizeEvents(input.events) };
+}
+// Today's "Did you play?" card: the first of the day's other sports that no
+// activity of that day records (the same type or the same kind: a watch's
+// "Soccer" for a planned "Soccer", "Hockey" for "IceSkate"). Saved through Log
+// workout it is recorded, and "Didn't play" takes it out of that week's plan.
+export function playedCheck(events, date, completed = []) {
+  if (!validDay(date)) return null;
+  const weekday = (new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7, kinds = new Set(completed.map(a => otherSportKind(a?.type)).filter(Boolean));
+  // A watch that records it only as "Workout" (Other) still recorded it.
+  if (completed.some(a => a?.type === 'Workout')) return null;
+  const left = (events?.[weekday] || []).find(e => !completed.some(a => a?.type === e.type) && !kinds.has(otherSportKind(e.type)));
+  return left ? { date, type: left.type, name: typeName(left.type), kind: left.kind, minutes: left.minutes } : null;
+}
+// Up to two a day, each type once: a Log workout type of the athlete's other sports, training or
+// match, and its length (15 min to 5 h, by 5 min; none: the usual for the kind).
+export const MAX_EVENTS_PER_DAY = 2;
+export const EVENT_MINUTES = { match: 90, training: 75 };
+export function sanitizeEvents(raw) {
+  return Array.from({ length: 7 }, (_, i) => (Array.isArray(raw?.[i]) ? raw[i] : []).filter((e, j, day) => isOtherSport(e?.type) && day.findIndex(o => o?.type === e.type) === j).slice(0, MAX_EVENTS_PER_DAY).map(e => {
+    const kind = e.kind === 'match' ? 'match' : 'training', minutes = Number(e.minutes);
+    return { type: e.type, kind, minutes: Number.isInteger(minutes) && minutes >= 15 && minutes <= 300 && minutes % 5 === 0 ? minutes : EVENT_MINUTES[kind] };
+  }));
 }
 export function sanitizeBricks(raw, days) {
   return [...new Set(Array.isArray(raw) ? raw : [])].filter(i => Number.isInteger(i) && i >= 0 && i <= 6 && days[i].includes("ride") && days[i].includes("run")).sort((a, b) => a - b);
@@ -159,7 +185,7 @@ export async function saveWeekPlan(db, input, date = null) {
 export function weekOverride(prefs, defaults = {}) {
   const same = key => JSON.stringify(prefs[key] ?? null) === JSON.stringify(defaults[key] ?? null);
   const own = {};
-  for (const key of ['days', 'location', 'availability', 'weeklyActivities', 'sessions', 'bricks', 'availabilityMode', 'longDay']) if (key in prefs && !same(key)) own[key] = prefs[key];
+  for (const key of ['days', 'location', 'availability', 'weeklyActivities', 'sessions', 'bricks', 'availabilityMode', 'longDay', 'events']) if (key in prefs && !same(key)) own[key] = prefs[key];
   if ('days' in own || 'sessions' in own || 'bricks' in own) Object.assign(own, { days: prefs.days, sessions: prefs.sessions, bricks: prefs.bricks });
   // Time for a weekday set by hand is the athlete's, not the starting template's.
   if ('availability' in own && prefs.availabilityMode) own.availabilityMode = prefs.availabilityMode;
@@ -171,6 +197,27 @@ export async function addWeekSport(db,date,sport) {
   const prefs=await getWeekPlan(db,date,{calendar:false}),weekday=(new Date(date+'T12:00:00Z').getUTCDay()+6)%7;
   if(!prefs.days[weekday].includes(sport)&&prefs.days[weekday].length<MAX_PER_DAY)prefs.days[weekday].push(sport);
   return saveWeekPlan(db,prefs,date);
+}
+
+// The coach's "Odebrat z týdenního plánu": the sport off that weekday, that week only.
+export async function removeWeekSport(db,date,sport) {
+  if(!validDay(date)||!PLANNER_SPORTS.includes(sport))throw new Error(L('Neplatný den nebo sport.', 'Invalid day or sport.'));
+  const prefs=await getWeekPlan(db,date,{calendar:false}),weekday=(new Date(date+'T12:00:00Z').getUTCDay()+6)%7;
+  if(!prefs.days[weekday].includes(sport))throw new Error(L('Ten den už tento sport v plánu nemá.', 'That day no longer has this sport in the plan.'));
+  prefs.days[weekday]=prefs.days[weekday].filter(s=>s!==sport);
+  return saveWeekPlan(db,prefs,date);
+}
+
+// The athlete's own practice or match on `date`, that week only (the coach's
+// card in the chat); a sport the day already holds gets the new kind and length.
+export async function addWeekEvent(db, date, event) {
+  const [clean] = sanitizeEvents([[event]]);
+  if (!validDay(date) || !clean.length) throw new Error(L('Neplatný den nebo sport.', 'Invalid day or sport.'));
+  const prefs = await getWeekPlan(db, date, { calendar: false }), weekday = (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  const day = (prefs.events?.[weekday] || []).filter(e => e.type !== clean[0].type);
+  if (day.length >= MAX_EVENTS_PER_DAY) throw new Error(L('Ten den už má dva vlastní sporty.', 'That day already has two of your own sports.'));
+  prefs.events = Array.from({ length: 7 }, (_, i) => i === weekday ? [...day, clean[0]] : prefs.events?.[i] || []);
+  return saveWeekPlan(db, prefs, date);
 }
 
 export async function resetWeekPlan(db, date) {
@@ -197,8 +244,19 @@ export async function resetWeekPlan(db, date) {
 // share. With the gym as main sport every endurance day supports it.
 // week (its Monday): with several endurance sports leading and none preferred,
 // the quality days' sport takes turns by week, so the weekday order never decides it.
-export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null } = {}) {
+// Other sports that load the legs (riding, climbing and paddling spare them).
+const LEG_KINDS = new Set(["team", "racket", "skate", "ski", "combat", "fitness"]);
+export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null } = {}) {
   const has = (i, s) => (days[i] || []).includes(s);
+  // The athlete's other sports (sanitizeEvents): a match is the week's hard day for the
+  // legs, so the day before, the day itself and the day after get no long or quality
+  // session and no heavy legs; a practice gets no key session that day and no heavy
+  // legs that day or the day before. A week with two matches keeps the legs light.
+  const legEvents = i => (events?.[(i + 7) % 7] || []).filter(e => LEG_KINDS.has(otherSportKind(e?.type)));
+  const match = i => legEvents(i).some(e => e.kind === "match");
+  const practice = i => legEvents(i).length > 0;
+  const matchNear = i => match(i - 1) || match(i) || match(i + 1);
+  const matches = [0, 1, 2, 3, 4, 5, 6].filter(match).length;
   const endurance = [0, 1, 2, 3, 4, 5, 6].filter(i => has(i, "ride") || has(i, "run") || has(i, "swim"));
   // A sport that supports the main one: every endurance sport when the gym is
   // main, else the other endurance sports while the week has a main-sport day.
@@ -214,7 +272,7 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
   const turns = ["ride", "run", "swim"].filter(s => (!enduranceMains.length || enduranceMains.includes(s)) && endurance.some(i => has(i, s)));
   if (!prefer && week && turns.length >= 2) prefer = turns[Math.floor(Date.parse(week + "T12:00:00Z") / 604800000) % turns.length];
   const avoidedSport = i => [].concat(avoid || []).includes(main(i));
-  const avoided = i => avoidedSport(i) || supports(i);
+  const avoided = i => avoidedSport(i) || supports(i) || matchNear(i) || practice(i);
   // The long day and the quality days are counted from the main sport's days only.
   const keyDays = mains.length ? endurance.filter(i => !supports(i)) : endurance;
   const role = {};
@@ -237,7 +295,8 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
   if (long != null && endurance.length >= 2) role[long] = "long";
   const usual = keyDays.length >= 4 ? 2 : keyDays.length >= 2 ? 1 : 0;
   const planned = Number.isInteger(quality) ? Math.min(quality, Math.max(0, keyDays.length - (role[long] && keyDays.includes(long) ? 1 : 0))) : usual;
-  const wanted = readiness === "red" ? 0 : readiness === "yellow" ? Math.min(1, planned) : planned;
+  // Each match takes the place of one quality session.
+  const wanted = Math.max(0, (readiness === "red" ? 0 : readiness === "yellow" ? Math.min(1, planned) : planned) - matches);
   // Short days (under an hour) take quality only when no other day of the same group can;
   // the plan's own sport still comes first.
   const byTime = list => timed ? [...list.filter(i => free(i) >= 60), ...list.filter(i => free(i) < 60)] : list;
@@ -254,7 +313,7 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       if (far) { qualityDays.push(i); role[i] = "quality"; }
     }
   }
-  for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) ? "recovery" : "endurance";
+  for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) || match(i) || match(i - 1) ? "recovery" : "endurance";
   return Array.from({ length: 7 }, (_, i) => {
     const items = [];
     const sports = sportsOf(i);
@@ -266,7 +325,7 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
       // Legs stay fresh for intervals; a long easy ride the next day tolerates leg work.
-      const hardSoon = ["quality", "long"].includes(role[i]) || role[(i + 1) % 7] === "quality";
+      const hardSoon = ["quality", "long"].includes(role[i]) || role[(i + 1) % 7] === "quality" || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
       const r = hardSoon ? "gym_upper" : "gym_full";
       items.push({ sport: "gym", slot: slot("gym"), role: r, label: ROLE_LABELS[r], share: SHARE[r], focus: null });
     }
@@ -276,9 +335,9 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
 
 // The free time per weekday (Monday first) for planWeekRoles.
 export const freeMinutes = prefs => (prefs?.availability || []).map(a => a?.minutes ?? null);
-// What planWeekRoles takes from the week plan: the free time and the own long day.
+// What planWeekRoles takes from the week plan: the free time, the own long day and the other sports.
 // week: the week's Monday, for the quality days' sport taking turns.
-export const roleTime = (prefs, week = null) => ({ minutes: freeMinutes(prefs), longDay: Number.isInteger(prefs?.longDay) ? prefs.longDay : null, ...(week ? { week } : {}) });
+export const roleTime = (prefs, week = null) => ({ minutes: freeMinutes(prefs), longDay: Number.isInteger(prefs?.longDay) ? prefs.longDay : null, ...(prefs?.events?.some(d => d.length) ? { events: prefs.events } : {}), ...(week ? { week } : {}) });
 
 // The week roles a training plan sets (training-plans.js): its quality days,
 // its sport first and as main sport (a triathlon plan keeps its own split).
@@ -453,10 +512,17 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
   return { status: "ok", ctl: Math.round(fitness), base, target, recovery, rampHold: hold, recoveryReason: rule.reason ?? (plan?.light ? "plan" : null), weekLoads: weekLoads || null, lastWeekLoad: Math.round(lastWeekLoad), committed: Math.round(committed), items, shortfall: !recovery && shortfall > target * .15 ? Math.round(shortfall) : 0 };
 }
 // Running grows slowly: tendons and bones adapt later than heart and lungs.
-// A week's running (done, planned and proposed together) stays within 10 %
-// above the more of last week and the 4-week average; 60 min is always
-// allowed for a fresh start. `history` is days with completed activities.
+// Only in a return after a break (no run in the 14 days before the week, a
+// first start too), a week's running (done, planned and proposed together)
+// stays within 10 % above the more of last week and the 4-week average; 60 min
+// is always allowed for a fresh start. Otherwise `cap` is null: Frandsen 2025
+// (5 205 runners) found no link between the week-to-week change and injuries,
+// only the one run below (R9, Petr 2026-11-26). `history` is days with
+// completed activities.
 export const RUN_FLOOR_MINUTES = 60;
+// No run in the last 30 days: one run starts at 30 min, as the day coach
+// starts it (cycling-coach-v2.js), not up to the whole week's 60 (C7).
+export const FIRST_RUN_MINUTES = 30;
 const dayShift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 export const isRunActivity = a => /run/i.test(String(a?.type || a?.sport || "")) && !/walk/i.test(String(a?.type || ""));
 const runMinutes = list => (list || []).filter(isRunActivity).reduce((n, a) => n + (Number(a.durationHours) || 0) * 60, 0);
@@ -468,14 +534,38 @@ export function weeklyRunCap(history = [], weekStart) {
   const base = Math.max(weeks[0], weeks.reduce((a, b) => a + b, 0) / 4);
   const month = (history || []).filter(d => d.date >= dayShift(weekStart, -30) && d.date < weekStart);
   const longest = Math.round(Math.max(0, ...month.flatMap(d => (d.daily?.training?.completed || []).filter(isRunActivity).map(a => (Number(a.durationHours) || 0) * 60))));
-  return { cap: Math.max(RUN_FLOOR_MINUTES, round5(base * 1.1)), base: Math.round(base), weeks, longest, single: longest ? Math.max(longest + 5, Math.floor(longest * 1.1 / 5) * 5) : null };
+  const recent = (history || []).some(d => d.date >= dayShift(weekStart, -14) && d.date < weekStart && runMinutes(d.daily?.training?.completed) > 0);
+  const ladder = runReturnLadder(history, weekStart);
+  return { cap: ladder ? ladder.cap : recent ? null : Math.max(RUN_FLOOR_MINUTES, round5(base * 1.1)), base: Math.round(base), weeks, longest, single: longest ? Math.max(longest + 5, Math.floor(longest * 1.1 / 5) * 5) : FIRST_RUN_MINUTES, ...(ladder ? { ladder } : {}) };
+}
+// R3 (Petr 2026-11-26): the week's running after a break comes back in steps
+// of the average week of the 4 weeks before it: after 14 to 27 days 70, 85,
+// 100 %, after 28 to 56 days 50, 70, 85, 100 % (coach practice, an estimate).
+// A longer break, or none run before it in the history read (84 days), keeps
+// the first-start rule (60 min, +10 %). null outside a return.
+export function runReturnLadder(history = [], weekStart) {
+  const days = [...new Set((history || []).filter(d => d.date < weekStart && runMinutes(d.daily?.training?.completed) > 0).map(d => d.date))].sort();
+  const gapDays = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+  // The last gap of 14 days or more: before weekStart (going on) or between two runs.
+  let start = null, back = null;
+  const stops = [...days, weekStart];
+  for (let i = stops.length - 1; i > 0; i--) if (gapDays(stops[i - 1], stops[i]) >= 14) { start = stops[i - 1]; back = i < days.length ? stops[i] : weekStart; break; }
+  if (!start) return null;
+  const gap = gapDays(start, back);
+  if (gap > 56) return null;
+  const steps = gap >= 28 ? [0.5, 0.7, 0.85, 1] : [0.7, 0.85, 1];
+  const week = Math.floor(gapDays(back, weekStart) / 7) + (back < weekStart && gapDays(back, weekStart) % 7 ? 1 : 0);
+  if (week >= steps.length - 1) return null;
+  const before = (history || []).filter(d => d.date > dayShift(start, -28) && d.date <= start).reduce((n, d) => n + runMinutes(d.daily?.training?.completed), 0) / 4;
+  if (!(before > 0)) return null;
+  return { cap: Math.max(RUN_FLOOR_MINUTES, round5(before * steps[week])), share: steps[week], week: week + 1, gap, before: Math.round(before) };
 }
 // Proposed runs share what is left under the cap, at least 20 min each: a run
 // that would get less is left out (the shortest first) and the rest share again.
 export function capRunVolume(targets, runCap, committed = 0) {
   if (!runCap || !["ok", "estimated"].includes(targets?.status)) return targets;
   if (runCap.single) targets = { ...targets, items: targets.items.map(x => x.sport !== "run" || x.role === "race" || x.minutes <= runCap.single ? x : { ...x, minutes: runCap.single, tss: Math.round(runCap.single / 60 * (x.intensity || RUN_IF[x.role] || .78) ** 2 * 100), capped: true, cappedFrom: x.minutes }) };
-  const runs = targets.items.filter(x => x.sport === "run"), proposed = runs.reduce((n, x) => n + x.minutes, 0), room = Math.max(0, runCap.cap - committed);
+  const runs = targets.items.filter(x => x.sport === "run"), proposed = runs.reduce((n, x) => n + x.minutes, 0), room = runCap.cap == null ? Infinity : Math.max(0, runCap.cap - committed);
   const info = { ...runCap, committed: Math.round(committed), proposed, limited: false };
   if (!runs.length || proposed <= room) return { ...targets, runCap: info };
   // Rounded to 5 min, or down when rounding would pass the room.

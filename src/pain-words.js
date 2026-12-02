@@ -15,7 +15,8 @@ export const PASSING_WORDS = word([...PAIN_PARTS, ...ILLNESS_PARTS, ...PREGNANCY
 // After how many days the coach asks whether such a memory still holds
 // (athlete-state.js memoryCheck; audit 2026-11-07, point 6): an illness
 // passes in days, a pain in a week or so, a pregnancy lasts months.
-const ILLNESS_WORDS = word(ILLNESS_PARTS), PREGNANCY_WORDS = word(PREGNANCY_PARTS);
+const ILLNESS_WORDS = word(ILLNESS_PARTS);
+export const PREGNANCY_WORDS = word(PREGNANCY_PARTS);
 // Chest pain, pressure or stabbing, a near blackout or fainting, a pounding or
 // irregular heartbeat: the coach asks the next day and after the next training
 // whether it is still there (Petr 2026-11-11), not in a week like other pains.
@@ -37,7 +38,9 @@ const NEAR = '[^\\S\\n]*(?:[^\\s,.;!?]+[^\\S\\n]+){0,4}';
 const CHEST = new RegExp('(?<!\\p{L})(?:' + CHEST_PART + E + NEAR + CHEST_FEEL + '|' + CHEST_FEEL.replace(E, '') + E + NEAR + CHEST_PART + E + ')', 'iu');
 const GYM_CHEST = /(?:chest|hrud\p{L}*)\s+(?:press|day|fly|flies|workouts?|exercises?|strap|páteř\p{L}*|pater\p{L}*)|(?:bench|tlak\p{L}*)\s+(?:\p{L}+\s+){0,2}(?:na\s+)?hrudník\p{L}*/giu;
 export const heartSymptom = text => { const t = String(text || ''); return HEART.test(t) || CHEST.test(t.replace(GYM_CHEST, ' ')); };
-export const checkDays = text => heartSymptom(text) ? 1 : !PASSING_WORDS.test(text) ? null : PREGNANCY_WORDS.test(text) ? 90 : ILLNESS_WORDS.test(text) ? 3 : 7;
+// Chest or heart symptoms get no check day: the coach does not ask about them
+// again (R10, Petr 2026-11-26); the athlete clears the memory themselves.
+export const checkDays = text => heartSymptom(text) ? null : !PASSING_WORDS.test(text) ? null : PREGNANCY_WORDS.test(text) ? 90 : ILLNESS_WORDS.test(text) ? 3 : 7;
 
 // The body parts a remembered pain can name, the sports whose intensity it
 // holds back (audit 2026-11-07, point 4: a sore knee gets no run or ride
@@ -58,6 +61,16 @@ export const PAIN_AREAS = [
     exercises: /shoulder press|overhead press|military press|push press|arnold|landmine press|bench press|incline press|floor press|chest flat press|chest press|standing dumbbell press|clean (?:&|and) press|cuban press|thruster|^dips$|assisted dip|bench dips/i },
   { id: 'arm', part: /zápěst|zapest|(?<!\p{L})lok(?:et|t)|předlok|predlok|wrist|elbow|forearm/iu, sports: [], label: ['zápěstí a lokte', 'wrist and elbow'],
     exercises: /curl|tricep|pushdown|push down|skull|^dips$|assisted dip|bench dips|push-up|push up|wrist/i },
+  // The thigh, the back of the thigh, the glutes and the ribs (load ramp-back
+  // review 2026-11-25, C8): before, no part matched and nothing was held back.
+  { id: 'thigh', part: /stehn|stehen|thigh|(?<!\p{L})quad(?:s|riceps)?(?!\p{L})|čtyřhlav|ctyrhlav/iu, sports: ['run', 'ride'], label: ['stehna', 'thigh'],
+    exercises: /squat|lunge|leg press|step-up|step-down|leg extension|leg curl|thruster|jump|romanian|deadlift|good morning|nordic|pull-through|swing|rack pull/i },
+  { id: 'hamstring', part: /hamstr|podkolen/iu, sports: ['run', 'ride'], label: ['zadního stehna', 'hamstring'],
+    exercises: /leg curl|romanian|deadlift|good morning|nordic|pull-through|swing|rack pull|hyperextension|back extension|bridge|hip thrust/i },
+  { id: 'glute', part: /hýžď|hýžd|hyzd|(?<!\p{L})zad(?:ek|ku)(?!\p{L})|(?<!\p{L})glute|buttock|piriform/iu, sports: ['run', 'ride'], label: ['hýždí', 'glute'],
+    exercises: /hip thrust|glute|bridge|kickback|abduction|deadlift|romanian|good morning|swing|pull-through|squat|lunge|step-up|hyperextension|back extension|cossack|clamshell|fire hydrant|frog pump/i },
+  { id: 'ribs', part: /(?<!\p{L})(?:žebr|zebr|mezižebr|ribs?(?!\p{L}))/iu, sports: ['run', 'swim'], label: ['žeber', 'ribs'],
+    exercises: /bench press|chest press|floor press|incline press|overhead press|military press|shoulder press|push press|clean|push-up|push up|pull-up|pull up|chin-up|pulldown|pullover|row|crunch|sit-up|twist|wood ?chop|rotation|leg raise|knee raise|dips|plank|v-up|pallof|renegade/i },
   { id: 'neck', part: /(?<!\p{L})kr[kč]|šíj|(?<!\p{L})sij|neck/iu, sports: ['swim'], label: ['krku', 'neck'],
     exercises: /shrug|upright row|overhead press|military press|push press/i }
 ];

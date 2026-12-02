@@ -12,16 +12,20 @@ import { purgeUserData } from './account-data.js';
 import { CONSENT_VERSION } from './consent.js';
 
 // What is not health data and stays: the account and sign-in, Pro and the AI
-// allowance (pausing does not start the limits over), the connections and their
+// allowance (pausing does not start the limits over), bought coach messages
+// (a consumable: Apple cannot restore it), the connections and their
 // settings, the app's settings, and what the user made that says nothing about
 // their body (own foods and recipes, own workouts, liked exercises).
 export const KEPT_TABLES = new Set([
   'user_consents', 'user_identities', 'user_passkeys', 'user_language', 'user_time_zone',
-  'connection_credentials', 'connection_accounts', 'subscriptions', 'store_originals', 'push_tokens', 'profile_photos',
-  'app_settings', 'user_setup', 'ai_usage', 'coach_messages', 'coach_carryover', 'food_photo_trial',
-  'recipe_contributions', 'food_contributions', 'food_reports', 'food_suggestions', 'support_reports',
+  'connection_credentials', 'connection_accounts', 'subscriptions', 'store_originals', 'store_events', 'push_tokens', 'profile_photos',
+  'app_settings', 'user_setup', 'ai_usage', 'coach_pack_purchases', 'coach_pack_balance', 'coach_messages', 'coach_carryover', 'food_photo_trial',
+  'recipe_contributions', 'food_contributions', 'food_reports', 'food_suggestions',
   'api_cache_versions', 'sync_preferences', 'week_plan_preferences', 'journal_settings',
   'exercise_preferences', 'pinned_exercises', 'exercise_videos', 'personal_recipes', 'personal_foods',
+  // Saved and hidden recipes: choices about food like own recipes (privacy review
+  // 2026-11-25); the "I don't eat" list itself goes below.
+  'recipe_marks', 'meal_plans',
   'saved_workouts', 'workout_shares',
   // Cleaned below instead: the profile keeps its settings, sync_status the
   // switches of what is read (source-reading.js) and the Apple Health connection.
@@ -57,8 +61,9 @@ async function cleanSettings(db, userId) {
     // Rows 2 and 3 are worked out from the data (profile-suggestions.js).
     db.prepare('DELETE FROM dashboard_profile WHERE user_id = ? AND id IN (2, 3)').bind(id),
     // Body measurements in the profile (row 1, energy-profile.js); the rest of
-    // it is settings (goals, meals, diet, sleep goal).
-    db.prepare("UPDATE dashboard_profile SET profile_json = json_remove(profile_json, '$.height', '$.hrmax', '$.rhr', '$.targetWeight') WHERE user_id = ? AND id = 1 AND json_valid(profile_json)").bind(id),
+    // it is settings (goals, meals, diet, sleep goal). "I don't eat" may tell
+    // of an allergy, so it goes too.
+    db.prepare("UPDATE dashboard_profile SET profile_json = json_remove(profile_json, '$.height', '$.hrmax', '$.rhr', '$.targetWeight', '$.dietAvoid') WHERE user_id = ? AND id = 1 AND json_valid(profile_json)").bind(id),
     db.prepare("DELETE FROM sync_status WHERE user_id = ? AND sync_name NOT IN ('read_off', 'apple_health')").bind(id),
     // The journal's own consents (sensitive items for the coach, sexual activity
     // from Apple Health; journal-store.js) go with the health consent.
@@ -102,7 +107,7 @@ export async function pauseHealthData(env, user, { budgetMs = REQUEST_BUDGET_MS,
   await db.batch([
     withdraw('health'),
     withdraw('ai'),
-    db.prepare('INSERT INTO health_pauses (user_id, retry_after, busy_until) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET requested_at = CURRENT_TIMESTAMP, retry_after = excluded.retry_after, busy_until = excluded.busy_until, attempts = 0, last_error = NULL').bind(env.USER_ID, sqlTime(now), later(now, LEASE_SECONDS))
+    db.prepare('INSERT INTO health_pauses (user_id, requested_at, retry_after, busy_until) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET requested_at = excluded.requested_at, retry_after = excluded.retry_after, busy_until = excluded.busy_until, attempts = 0, last_error = NULL').bind(env.USER_ID, sqlTime(now), sqlTime(now), later(now, LEASE_SECONDS))
   ]);
   let purge = { done: false, deleted: {} };
   try {
@@ -145,7 +150,7 @@ const CRON_CHUNKS = 100;
 export async function finishHealthPauses(db, { databaseForUser = null, budgetMs = CRON_BUDGET_MS, chunkRows, maxChunks = CRON_CHUNKS, now = () => new Date() } = {}) {
   const at = now();
   let next;
-  try { next = await db.prepare('SELECT user_id, attempts FROM health_pauses WHERE retry_after <= ? AND (busy_until IS NULL OR busy_until <= ?) ORDER BY retry_after, user_id LIMIT 1').bind(sqlTime(at), sqlTime(at)).first(); }
+  try { next = await db.prepare('SELECT user_id, attempts, requested_at FROM health_pauses WHERE retry_after <= ? AND (busy_until IS NULL OR busy_until <= ?) ORDER BY retry_after, user_id LIMIT 1').bind(sqlTime(at), sqlTime(at)).first(); }
   catch (error) { if (missingTable(error)) return null; throw error; }
   if (!next) return null;
   const userId = Number(next.user_id);
@@ -157,8 +162,12 @@ export async function finishHealthPauses(db, { databaseForUser = null, budgetMs 
     }
     const data = databaseForUser ? await databaseForUser(userId) : db;
     const purge = await deleteHealthData(data, userId, { deadline: Date.now() + budgetMs, chunkRows, maxChunks });
-    if (purge.done) await dropEntry(db, userId);
-    else await release(db, userId, sqlTime(at));
+    // Done before LAST_PASS_MINUTES since the pause (the request had no time for all of it):
+    // the last pass still follows, for what a sync running at the pause writes later.
+    const lastPass = new Date(String(next.requested_at || '').replace(' ', 'T') + 'Z');
+    lastPass.setUTCMinutes(lastPass.getUTCMinutes() + LAST_PASS_MINUTES);
+    if (purge.done && !(lastPass > at)) await dropEntry(db, userId);
+    else await release(db, userId, purge.done ? sqlTime(lastPass) : sqlTime(at));
     return [{ userId, done: purge.done }];
   } catch (error) {
     const attempts = Number(next.attempts || 0) + 1;

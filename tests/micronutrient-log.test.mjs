@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanMicros, scaleMicros, entryNutrients, buildNutrients, buildNutrientDetail, cleanFavorites, nutrientCoach } from '../src/micronutrients.js';
+import { cleanMicros, scaleMicros, entryNutrients, buildNutrients, buildNutrientDetail, buildNutrientHistory, cleanFavorites, nutrientCoach } from '../src/micronutrients.js';
 import { foodIntake } from '../src/food-portions.js';
 import { productFromLabel } from '../src/food-sources.js';
 
@@ -96,4 +96,22 @@ test('the 7-day average is over the days something was logged on', () => {
   // Low on the logged days: the coach says so, not "all week".
   const lowDays = days.map((d, i) => i < 2 ? { ...d, food: { entries: [entry('Jídlo', 20, { micros: { fe: 2, vitc: 100 } })] } } : d);
   assert.equal(buildNutrients({ days: lowDays, pro: true, profile: { sex: 'male' }, language: 'cs' }).coach, 'V zapsaných dnech máš málo železa. Přidej luštěniny, červené maso nebo ryby.');
+});
+
+test('nutrient history: a sum per logged day, null for a day without food, average over logged days', () => {
+  const rows = [
+    { date: '2026-11-30', fiber_g: 10, note: '{"sugar_g":12}' },
+    { date: '2026-11-30', fiber_g: 6, note: null },
+    { date: '2026-12-01', fiber_g: 0, note: '{"fiber_unknown":true,"salt_g":1.5}' },
+    { date: '2026-11-29', fiber_g: 20, note: null, status: 'planned' }
+  ];
+  const fiber = buildNutrientHistory({ key: 'fiber', today: '2026-12-01', days: 30, rows });
+  assert.equal(fiber.list.length, 30);
+  assert.equal(fiber.list[0].date, '2026-11-02');
+  assert.deepEqual(fiber.list.slice(-3), [{ date: '2026-11-29', value: null }, { date: '2026-11-30', value: 16 }, { date: '2026-12-01', value: 0 }]);
+  assert.equal(fiber.daysLogged, 2);
+  assert.equal(fiber.average, 8);
+  assert.equal(buildNutrientHistory({ key: 'salt', today: '2026-12-01', rows }).list.at(-1).value, 1.5);
+  assert.equal(buildNutrientHistory({ key: 'sugar', today: '2026-12-01', days: 365, rows }).list.length, 365);
+  assert.equal(buildNutrientHistory({ key: 'nope', today: '2026-12-01', rows }), null);
 });

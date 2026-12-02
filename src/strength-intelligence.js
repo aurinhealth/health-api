@@ -75,7 +75,7 @@ export const EXERCISE_INTELLIGENCE = {
   "Cable fly": { muscle: "chest", pattern: "horizontal_adduction", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.5, variants: ["Pec deck", "Low-to-high cable fly"] },
   "Low-to-high cable fly": { muscle: "chest", pattern: "horizontal_adduction", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.45, variants: ["Cable fly"] },
   "Single-arm cable row": { muscle: "back", pattern: "horizontal_pull", equipment: "cable", unilateral: true, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.6, variants: ["One-arm DB row", "Low row"] },
-  "Close-grip lat pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown"] },
+  "Close-grip lat pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown"], gripOf: "Lat pulldown", gripFactor: 1 },
   "Wide-grip low row": { muscle: "back", pattern: "horizontal_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.8, variants: ["Low row"] },
   "Barbell row": { muscle: "back", pattern: "horizontal_pull", equipment: "barbell", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 1.05, variants: ["One-arm DB row", "Low row"] },
   "DB lateral raise": { muscle: "side_delts", pattern: "lateral_raise", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.35, variants: ["Cable lateral raise", "Standing multi flight"] },
@@ -174,9 +174,10 @@ export const EXERCISE_INTELLIGENCE = {
   "Straight Bar Bench Mid Rows": { muscle: "back", pattern: "horizontal_pull", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.65, variants: ["Single-arm cable row","Low row"], variantOf: "Single-arm cable row" },
   "Decline Machine Chest Press": { muscle: "chest", pattern: "horizontal_push", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.9, variants: ["Chest flat press Prime"] },
   "Incline Machine Chest Press": { muscle: "chest", pattern: "incline_push", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.9, variants: ["Chest flat press Prime"] },
-  "Neutral-Grip Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown","Close-grip lat pulldown"] },
+  "Neutral-Grip Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown","Close-grip lat pulldown"], gripOf: "Lat pulldown", gripFactor: 1 },
   "Single-Arm Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: true, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.6, variants: ["Lat pulldown"] },
-  "Wide-Grip Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown"] },
+  "Wide-Grip Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown"], gripOf: "Lat pulldown", gripFactor: 0.9 },
+  "Underhand Lat Pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["Lat pulldown","Close-grip lat pulldown"], gripOf: "Lat pulldown", gripFactor: 1 },
   "Calf Press": { muscle: "calves", pattern: "plantar_flexion", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.45, variants: ["Standing calf raise"] },
   "Single-Leg Press": { muscle: "quads", pattern: "knee_dominant", equipment: "machine", unilateral: true, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 1, variants: ["Pivot leg press"], variantOf: "Pivot leg press" },
   "Reverse Hack Squat": { muscle: "glutes", pattern: "hip_hinge", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 1.1, variants: ["Hack squat"] },
@@ -522,23 +523,32 @@ function selectReference(rows, targetReps) {
 // its load once down to 3 reps under the range (2 under a range from below 8).
 function stepDown(value, step, min = 0) { return Math.max(min, Math.floor(value / step + 1e-9) * step); }
 const PRE_FATIGUE_SETS = 4, SIMILAR_FATIGUE = 2;
-export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, today = null, prior = null) {
+export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, today = null, prior = null, phaseRpe = null) {
   const sessions = new Map();
   for (const r of rows || []) {
     const kg = n(r.actual_kg), reps = n(r.actual_reps), date = dateKey(r.workout_date);
     if (kg == null || reps == null || !date) continue;
     // A set the plan sent to failure is stored as RPE 10; that is the plan,
     // not a sign the load was too heavy, so its RPE doesn't decide the step.
-    (sessions.get(date) || sessions.set(date, []).get(date)).push({ kg, reps, planned: n(r.planned_kg), set: n(r.set_no), rpe: strengthSetOptions(r).toFailure ? null : normalizeRpe(r.rpe) });
+    (sessions.get(date) || sessions.set(date, []).get(date)).push({ kg, reps, planned: n(r.planned_kg), set: n(r.set_no), failure: strengthSetOptions(r).toFailure, rpe: strengthSetOptions(r).toFailure ? null : normalizeRpe(r.rpe) });
   }
-  const dates = [...sessions.keys()].sort((a, b) => b.localeCompare(a));
+  // A deload week's sessions are lighter on purpose: the next weeks go on from
+  // the work before it, not from 90 % of it (Gemini review 2026-11-30, 1).
+  const deloads = new Set((rows || []).filter(r => /odlehčený týden|deload week/i.test(String(r.note || ""))).map(r => dateKey(r.workout_date)));
+  const all = [...sessions.keys()].sort((a, b) => b.localeCompare(a)), full = all.filter(d => !deloads.has(d));
+  const dates = full.length ? full : all;
   if (!dates.length) return null;
-  const range = parseRepRange(targetReps), meta = EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)], rule = loadRule(meta), step = stackStep(meta, rule, sessions, dates);
+  // A single number ("8") is a range of one: hitting it progresses too.
+  const one = Number(String(targetReps ?? "").match(/^\s*(\d+)\s*$/)?.[1]) || null;
+  const range = parseRepRange(targetReps) || (one ? { min: one, max: one } : null), meta = EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)], rule = loadRule(meta), step = stackStep(meta, rule, sessions, dates);
   // The working load is the heaviest one that reached the bottom of the range,
   // its sets in the order they were done.
+  // On an assisted machine the working load is the least help, not the most
+  // (20 and 30 kg of counterweight: 20; audit pestrosti 2026-11-30, chyba 18).
+  const assisted = meta?.loadUnit === LOAD_UNITS.ASSISTANCE_KG, best = assisted ? Math.min : Math.max;
   const topSets = list => {
     const inRange = list.filter(s => !range || s.reps >= range.min);
-    const top = Math.max(...(inRange.length ? inRange : list).map(s => s.kg));
+    const top = best(...(inRange.length ? inRange : list).map(s => s.kg));
     return list.filter(s => s.kg === top).sort((a, b) => (a.set ?? 0) - (b.set ?? 0));
   };
   const short = (sets, slack) => Boolean(range) && (sets[0].reps < range.min - slack || sets.filter(s => s.reps < range.min - slack).length * 2 >= sets.length);
@@ -548,13 +558,40 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   const accessory = (meta?.fatigue ?? 1) < 0.7;
   const fatigueOf = d => prior?.get(d) ?? 0, fatigue = fatigueOf(dates[0]);
   const similar = dates.slice(1).filter(d => Math.abs(fatigueOf(d) - fatigue) <= SIMILAR_FATIGUE);
-  const tooHeavy = range ? short(atTop, 1) || (!accessory && atTop[0].rpe != null && atTop[0].rpe >= 9.5) : maxRpe != null && maxRpe >= 9.5;
+  // An accessory under the range at RPE 9.5 or more is too heavy as well
+  // (before, only 2 reps under; audit pestrosti 2026-11-30, chyba 17).
+  const tooHeavy = range ? short(atTop, 1) || (!accessory && atTop[0].rpe != null && atTop[0].rpe >= 9.5) || (accessory && minReps < range.min && maxRpe != null && maxRpe >= 9.5) : maxRpe != null && maxRpe >= 9.5;
   const fatigueHold = tooHeavy && Boolean(range) && accessory && fatigue >= PRE_FATIGUE_SETS && !similar.length && !short(atTop, range.min >= 8 ? 3 : 2);
+  // RPE brake: the plan asks for M on every work set but the last (H, or F
+  // on a set to failure); two or more sets at H or harder were harder than
+  // planned, so the load holds (Boostcamp's auto-progression holds when the
+  // logged RPE is above the prescribed one). Both sides of a one-side set
+  // count as one set. A plan phase at RPE 8.5 or more asks for H on every
+  // set: there only a set to failure is harder than planned.
+  const hardAt = Number(phaseRpe) >= 8.5 ? 9.5 : 9;
+  const hardSets = new Set(atTop.map((s, i) => s.failure || (s.rpe != null && s.rpe >= hardAt) ? s.set || "i" + i : null).filter(x => x != null)).size;
+  // A stack that moves in 5 kg is a big jump for its weight (55 → 60 kg is
+  // 9 %): there one set at H or harder already holds the load (Lat pulldown
+  // 7.5 / 7.5 / 9 at 55 kg planned 60, done 55 / 50 / 50; audit pestrosti
+  // 2026-11-30, chyba 2).
+  // A set the plan sent to failure is no sign of a load too heavy there.
+  const bigStep = STACK_UNITS.has(meta?.loadUnit) && step >= 5 && atTop.some(s => !s.failure && s.rpe != null && s.rpe >= hardAt);
+  const harderThanPlanned = bigStep || hardSets >= 2;
+  // A weight heavier than planned, tried on fewer than half of the work sets,
+  // is held, not stepped up from (4 × 20 kg and 2 × 22.5 kg for a planned 20:
+  // next time 22.5, not 25). A planned top set with back-off sets still steps.
+  const tried = meta?.loadUnit !== LOAD_UNITS.ASSISTANCE_KG && atTop.some(s => s.planned > 0 && s.kg > s.planned) && atTop.length * 2 < sessions.get(dates[0]).length;
+  // A heavier set that missed the range, or sets planned at this weight done
+  // lighter, are no base for a step up (60 × 6 then 50 × 12: not 52.5; 60 × 12
+  // then 50 × 8 planned at 60: not 62.5; audit pestrosti 2026-11-30, chyba 15).
+  const day = sessions.get(dates[0]), heavier = (a, b) => assisted ? a < b : a > b;
+  const failedHeavier = Boolean(range) && day.some(s => heavier(s.kg, topKg) && s.reps < range.min);
+  const droppedFromTop = day.some(s => heavier(topKg, s.kg) && s.planned != null && !heavier(topKg, s.planned));
   let decision = "hold", kg = topKg;
   if (tooHeavy && !fatigueHold) {
     decision = "decrease";
     kg = Math.min(topKg - step, stepDown(topKg * 0.925, step, rule.min));
-  } else if (!tooHeavy && ((range && minReps >= range.max && (maxRpe == null || maxRpe <= 9)) || (range && minReps >= range.min && maxRpe != null && maxRpe <= 7))) {
+  } else if (!tooHeavy && !harderThanPlanned && !tried && !failedHeavier && !droppedFromTop && ((range && minReps >= range.max && (maxRpe == null || maxRpe <= 9)) || (range && minReps >= range.min && maxRpe != null && maxRpe <= 7))) {
     decision = "increase";
     const easy = maxRpe != null && maxRpe <= 6.5 && (!range || minReps >= range.max);
     kg = topKg + Math.max(step, stepDown(topKg * (easy ? 0.05 : 0.025), step));
@@ -566,18 +603,21 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   if (decision === "increase" && loadFactor < 0.9) { decision = "hold"; kg = topKg; }
   // After two weeks without the exercise the load holds (audit wave 2, 9.4:
   // Chen 2022, two weeks off lower strength); after three, a little lighter.
-  const gap = today ? (Date.parse(dateKey(today) + "T12:00:00Z") - Date.parse(dates[0] + "T12:00:00Z")) / 86400000 : 0;
+  const gap = today ? (Date.parse(dateKey(today) + "T12:00:00Z") - Date.parse(all[0] + "T12:00:00Z")) / 86400000 : 0;
   if (gap >= 14 && decision === "increase") { decision = "hold"; kg = topKg; }
-  if (gap > 21 && decision !== "decrease") { decision = "return"; kg = Math.min(topKg, stepDown(topKg * 0.9, step, rule.min) || topKg); }
+  if (gap > 21 && decision !== "decrease") { decision = "return"; kg = Math.min(topKg, stepDown(topKg * (gap > 56 ? 0.8 : 0.9), step, rule.min) || topKg); }
   // An assisted machine works the other way: progress takes counterweight
   // off, a step back (or a return after a break) adds a step of it.
   if (meta?.loadUnit === LOAD_UNITS.ASSISTANCE_KG) kg = decision === "increase" ? Math.max(rule.min, topKg - step) : decision === "decrease" || decision === "return" ? topKg + step : topKg;
-  kg = resolveLoad(exercise, kg, step);
+  // A hold keeps the very weight logged: rounded to the 2.5 kg grid, 85 lb
+  // (38.56 kg) on a pound machine came back as 37.5 kg = 82.7 lb, a weight
+  // the stack does not have (audit pestrosti 2026-11-30, chyba 1).
+  kg = decision === "hold" ? Math.round(topKg * 100) / 100 : resolveLoad(exercise, kg, step);
   // Stagnation: the same load for the last three sessions at a similar place
   // in the workout without more reps; a hold for fatigue is no stagnation.
   const previous = similar.slice(0, 2).map(d => sessions.get(d));
-  const stalled = decision === "hold" && !fatigueHold && previous.length === 2 && previous.every(p => Math.max(...p.map(s => s.kg)) === topKg && Math.min(...p.filter(s => s.kg === topKg).map(s => s.reps)) >= minReps);
-  return { kg, decision, step, stalled, topKg, minReps, maxRpe, sets: atTop.length, date: dates[0], sessions: dates.length, range, fatigue, fatigueHold: decision === "hold" && fatigueHold, similarDate: similar[0] || null };
+  const stalled = decision === "hold" && !fatigueHold && previous.length === 2 && previous.every(p => best(...p.map(s => s.kg)) === topKg && Math.min(...p.filter(s => s.kg === topKg).map(s => s.reps)) >= minReps);
+  return { kg, decision, step, stalled, topKg, minReps, maxRpe, sets: new Set(atTop.map((s, i) => s.set ?? "i" + i)).size, date: dates[0], sessions: dates.length, range, fatigue, fatigueHold: decision === "hold" && fatigueHold, similarDate: similar[0] || null };
 }
 
 // Fatigue carried into an exercise on each day it was done: the work sets for
@@ -605,8 +645,8 @@ export function priorMuscleSets(history, exercise) {
   return out;
 }
 
-function estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today = null, prior = null) {
-  const result = progressionDecision(own, exercise, targetReps, loadFactor, today, prior);
+function estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today = null, prior = null, phaseRpe = null) {
+  const result = progressionDecision(own, exercise, targetReps, loadFactor, today, prior, phaseRpe);
   if (!result) return null;
   const confidence = clamp(0.72 + Math.min(result.sessions, 5) * 0.055, 0.72, 1);
   return {
@@ -643,14 +683,26 @@ function oneArmOf(from, to) {
     && (b.variantOf === from || (b.variants || []).includes(from) || (a.variants || []).includes(to)));
 }
 
-export function estimateStartingLoad({ exercise, history = [], targetReps = "8–15", fallbackKg = null, loadFactor = 1, today = null }) {
+export function estimateStartingLoad({ exercise, history = [], targetReps = "8–15", fallbackKg = null, loadFactor = 1, today = null, phaseRpe = null }) {
   exercise = normalizeExerciseName(exercise);
   const def = EXERCISE_INTELLIGENCE[exercise];
   if (!def) return { kg: fallbackKg, source: fallbackKg == null ? "unknown" : "fallback", confidence: fallbackKg == null ? 0 : 0.2 };
   const family = historyFamily(exercise);
   const own = family.flatMap(name => completedRowsForExercise(history, name));
-  const ownEstimate = own.length ? estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today, priorMuscleSets(history, exercise)) : null;
+  const ownEstimate = own.length ? estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today, priorMuscleSets(history, exercise), phaseRpe) : null;
   if (ownEstimate) return ownEstimate;
+  // Another grip on the same machine (gripOf) keeps its own history, as each
+  // grip lifts a little differently; its first time starts at the main grip's
+  // working weight, a wide grip at 90 %, held, not stepped up (Petr
+  // 2026-11-30, audit pestrosti, bod 8).
+  if (def.gripOf) {
+    const main = completedRowsForExercise(history, def.gripOf);
+    const result = main.length ? progressionDecision(main, def.gripOf, targetReps, loadFactor, today) : null;
+    if (result?.topKg > 0) {
+      const base = result.decision === "return" || result.decision === "decrease" ? Math.min(result.kg, result.topKg) : result.topKg;
+      return { kg: resolveLoad(exercise, base * (def.gripFactor ?? 1), result.step), source: "cross-exercise-estimate", confidence: 0.7, referenceExercise: def.gripOf, referenceKg: result.topKg, referenceRpe: result.maxRpe, referenceReps: result.minReps, referenceDate: result.date, similarity: 1, transferFactor: def.gripFactor ?? 1 };
+    }
+  }
   const candidates = [];
   for (const name of Object.keys(EXERCISE_INTELLIGENCE)) {
     if (family.includes(name)) continue;
@@ -667,13 +719,18 @@ export function estimateStartingLoad({ exercise, history = [], targetReps = "8�
     if (!half && Boolean(EXERCISE_INTELLIGENCE[name].unilateral) !== Boolean(def.unilateral)) continue;
     // Only a variant of the same movement says anything about this one.
     if (factor == null || similarity < 0.75 && !(EXERCISE_INTELLIGENCE[name].variants || []).includes(exercise) && !(EXERCISE_INTELLIGENCE[exercise].variants || []).includes(name)) continue;
-    candidates.push({ name, kg, rpe: normalizeRpe(ref.rpe), reps: n(ref.actual_reps), similarity, factor: half ? factor * 0.5 : factor, half, date: ref.workout_date });
+    candidates.push({ name, kg, rpe: normalizeRpe(ref.rpe), reps: n(ref.actual_reps), similarity, factor: half ? factor * 0.5 : factor, half, date: ref.workout_date, last: rows.map(r => dateKey(r.workout_date)).sort().at(-1) });
   }
   candidates.sort((a, b) => b.similarity - a.similarity || String(b.date).localeCompare(String(a.date)));
   const ref = candidates[0];
   if (ref) {
     let kg = ref.kg * ref.factor;
-    kg *= progressionMultiplier(ref.reps, normalizeRpe(ref.rpe), targetReps);
+    // The same break rule as the athlete's own history (progressionDecision):
+    // no step up after 14 days without the reference exercise, 10 % lighter
+    // after 21 (load ramp-back review 2026-11-25, C14).
+    const gap = today && ref.last ? (Date.parse(dateKey(today) + "T12:00:00Z") - Date.parse(ref.last + "T12:00:00Z")) / 86400000 : 0;
+    const progress = progressionMultiplier(ref.reps, normalizeRpe(ref.rpe), targetReps);
+    kg *= gap > 21 ? Math.min(1, progress) * (gap > 56 ? 0.8 : 0.9) : gap >= 14 ? Math.min(1, progress) : progress;
     kg *= recoveryMultiplier(loadFactor);
     // Never far above the catalogue's start for an exercise not done yet.
     // Half of the athlete's own two-arm weight needs no such limit.

@@ -10,10 +10,12 @@ import { emailConfigured, sendEmail } from "./email-sender.js";
 import { accountCapacity, openReserveShards, reserveCapacity, RESERVE_OPEN_BELOW, RESERVE_SHARD_USERS } from "./tenancy.js";
 import { aiMonthlyLimitUsd, ensureAiUsage } from "./ai-usage.js";
 import { ensureStoreColumns } from "./app-store.js";
-import { unpaidLimitShare, groupOfSubscription, newAccountSince } from "./ai-limit-share.js";
+import { unpaidLimitShare, groupOfSubscription, newAccountSince, paidLimitAccount } from "./ai-limit-share.js";
 import { GROUP_NAMES, aiSpendByGroup } from "./ai-total.js";
 import { MANY_QUERIES, MANY_ROWS, SLOW_REQUEST_MS, slowness, timed } from "./request-timing.js";
-import { opsReportHtml, money } from "./ops-report-html.js";
+import { opsReportHtml, money, monthText } from "./ops-report-html.js";
+import { storeData, storeCounts, storeReport, saveDailyStats } from "./store-report.js";
+import { refreshFxRates } from "./revenue.js";
 export { money };
 
 const scope = new AsyncLocalStorage();
@@ -32,16 +34,26 @@ const slowRank = (message, cron) => Number(String(message || "").match(cron ? /(
 export async function recordOpsEvent(db, kind, service, message = "", count = 1) {
   if (!db || !count) return;
   try {
+    // Migration 0025 made the table; it is created here only when a query finds it missing,
+    // so a busy moment (every request slow) costs no CREATE TABLE write per event.
+    return await writeOpsEvent(db, kind, service, message, count);
+  } catch (error) {
+    if (!/no such table/i.test(String(error?.message))) { original.call(console, "Ops event write failed", error.message); return; }
+  }
+  try {
     await ensureOpsEvents(db);
-    const name = String(service || "-"), cron = name.startsWith("cron ");
-    let kept = text(message);
-    if (kind === "slow") {
-      const before = await db.prepare("SELECT last_message FROM ops_events WHERE day=? AND kind='slow' AND service=?").bind(day(), name).first();
-      if (before && slowRank(before.last_message, cron) > slowRank(kept, cron)) kept = null;
-    }
-    await db.prepare("INSERT INTO ops_events(day,kind,service,count,last_message) VALUES(?,?,?,?,?) ON CONFLICT(day,kind,service) DO UPDATE SET count=count+excluded.count,last_message=COALESCE(excluded.last_message,ops_events.last_message)")
-      .bind(day(), kind, name, count, kept).run();
+    await writeOpsEvent(db, kind, service, message, count);
   } catch (error) { original.call(console, "Ops event write failed", error.message); }
+}
+async function writeOpsEvent(db, kind, service, message, count) {
+  const name = String(service || "-"), cron = name.startsWith("cron ");
+  let kept = text(message);
+  if (kind === "slow") {
+    const before = await db.prepare("SELECT last_message FROM ops_events WHERE day=? AND kind='slow' AND service=?").bind(day(), name).first();
+    if (before && slowRank(before.last_message, cron) > slowRank(kept, cron)) kept = null;
+  }
+  await db.prepare("INSERT INTO ops_events(day,kind,service,count,last_message) VALUES(?,?,?,?,?) ON CONFLICT(day,kind,service) DO UPDATE SET count=count+excluded.count,last_message=COALESCE(excluded.last_message,ops_events.last_message)")
+    .bind(day(), kind, name, count, kept).run();
 }
 
 // Sync code logs its failures with console.error and goes on. Inside
@@ -114,7 +126,11 @@ export function aiSummary(rows, month, limit, calls = []) {
   for (const u of list) u.features = u.features.sort((a, b) => (Number(b.cost) || 0) - (Number(a.cost) || 0) || (Number(b.calls) || 0) - (Number(a.calls) || 0)).slice(0, 3)
     .map(f => ({ name: f.feature ? featureName(f.feature) : "jiné", calls: Number(f.calls) || 0 }));
   const sum = key => rows.reduce((acc, row) => acc + (Number(row[key]) || 0), 0), input = sum("input");
-  const months = month.map(m => ({ who: m.who ?? m.email, cost: Number(m.cost) || 0, owner: Boolean(m.owner), share: limit ? Math.round((Number(m.cost) || 0) / limit * 100) : null }));
+  // m.limit: the account's own monthly cap (aiData), else the paid one.
+  const months = month.map(m => {
+    const own = m.limit ?? limit;
+    return { who: m.who ?? m.email, cost: Number(m.cost) || 0, owner: Boolean(m.owner), limit: own && own !== limit ? own : null, share: own ? Math.round((Number(m.cost) || 0) / own * 100) : null };
+  });
   // By name only the owner and accounts past half the cap; the rest as one sum.
   const named = months.filter(m => m.owner || (m.share != null && m.share >= 50)).sort((a, b) => b.cost - a.cost);
   const others = months.filter(m => !named.includes(m));
@@ -132,7 +148,7 @@ export function aiText(ai) {
   if (!ai) return null;
   const cache = ai.cachedShare != null ? `, z cache ${ai.cachedShare} % vstupu` : "";
   const lines = ai.users.map(u => `- ${u.who}: ${money(u.cost)}, ${u.features.map(f => `${f.name} ${f.calls}×`).join(", ")}`);
-  const named = ai.named.map(m => `${m.who} ${money(m.cost)}${m.share != null ? ` (${m.share} %)` : ""}`);
+  const named = ai.named.map(monthText);
   const others = ai.others.count ? `${ai.named.length ? "ostatní " : ""}${ai.others.count} ${accountsWord(ai.others.count)} dohromady ${money(ai.others.cost)}` : "";
   const monthLine = [...named, others].filter(Boolean).join(", ");
   const prices = (ai.prices || []).map(p => `- ${p.name}: průměr ${money(p.average)}, p95 ${money(p.p95)} (${p.calls}×)`);
@@ -154,15 +170,15 @@ export async function stuckAccountDeletions(db, { minAttempts = STUCK_DELETION_A
 }
 
 // What a paying account brings in a month after VAT (21 %) and Apple (15 %,
-// Small Business Program): 199 Kč monthly, 1 490 Kč yearly
-// (audit/aurin-pro-ai-limity-plan-2026-10-18.md).
-export const NET_USD_PER_MONTH = { monthly: 5.9, yearly: 3.7 };
+// Small Business Program): 249 Kč monthly, 1 990 Kč yearly, 179 Kč × 12 counted as yearly
+// (monetization review 2026-11-21, prices from 1.0).
+export const NET_USD_PER_MONTH = { monthly: 7.8, yearly: 5.2 };
 // Petr's cap of TestFlight testers; the report warns a little before it.
 export const TESTER_CAP = 20;
 const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : 0;
 
 // stats: { accounts, newWeek, aiUsersWeek, paidMonthly, paidYearly, gift, trial, sandbox,
-// weekUsd, monthUsd, monthDay, monthDays, totalYesterdayUsd, nearCap: [{ email, cost, limit }] }
+// weekUsd, monthUsd, monthDay, monthDays, totalYesterdayUsd, nearCap: [{ user_id, cost, limit }] }
 // (accountStats). Every morning: the numbers, what to watch and a proposal
 // for each, so a limit is raised before people hit it. limits: the Worker
 // settings ({ monthly, unpaid, unpaidShare, totalAlert, totalLimit }).
@@ -181,7 +197,7 @@ export function accountsReport(stats, limits = {}) {
 - AI za 7 dní ${usd(stats.weekUsd)} (${usd(perUser)} na uživatele s AI), za měsíc zatím ${usd(stats.monthUsd)}, do konce měsíce asi ${usd(projected)}
 - Pro vydělá asi ${usd(revenue)} za měsíc${monthly != null ? `, strop na účet ${usd(monthly)}, bez placení ${usd(unpaid)}` : ""}`];
   const proposals = [];
-  for (const row of stats.nearCap) proposals.push(`${row.email} má za měsíc ${usd(row.cost)} z ${usd(row.limit)} (${pct(row.cost, row.limit)} %). Jestli je to běžné používání, zvedni AI_MONTHLY_LIMIT_USD z ${usd(monthly)} na ${usd((monthly || 0) + 2)}; jestli ne, nech to, brzda ho zastaví.`);
+  for (const row of stats.nearCap) proposals.push(`Účet #${row.user_id} má za měsíc ${usd(row.cost)} z ${usd(row.limit)} (${pct(row.cost, row.limit)} %). Jestli je to běžné používání, zvedni AI_MONTHLY_LIMIT_USD z ${usd(monthly)} na ${usd((monthly || 0) + 2)}; jestli ne, nech to, brzda ho zastaví.`);
   if (stats.aiUsersWeek >= 3 && stats.nearCap.length / stats.aiUsersWeek >= 0.2) proposals.push(`U stropu je ${stats.nearCap.length} z ${stats.aiUsersWeek} lidí s AI. Strop je nejspíš moc nízko: zvedni AI_MONTHLY_LIMIT_USD o 2 USD.`);
   if (paid > 0 && projected > revenue) proposals.push(`AI tento měsíc vyjde asi na ${usd(projected)}, víc, než Pro vydělá (${usd(revenue)} za ${paid} platících). Sniž COACH_WEEKLY_MESSAGES z 30 na 25, nebo strop na účet.`);
   if (totalLimit != null && stats.totalYesterdayUsd >= totalLimit * 0.7) proposals.push(`Včera padlo ${pct(stats.totalYesterdayUsd, totalLimit)} % denní brzdy pro všechny. Než AI vypne všem, zvedni AI_TOTAL_DAILY_LIMIT_USD na ${usd(Math.ceil(totalLimit * 1.5))}${totalAlert != null ? ` a AI_TOTAL_DAILY_ALERT_USD na ${usd(Math.ceil(totalAlert * 1.5))}` : ""}.`);
@@ -217,7 +233,7 @@ export async function accountStats(env, date, { now = Date.now() } = {}) {
   }
   const spend = (await db.prepare("SELECT user_id, SUM(cost_usd) AS week FROM ai_usage WHERE day >= ? AND day <= ? AND model NOT IN ('pending', 'carried-over') GROUP BY user_id").bind(weekFrom, date).all()).results || [];
   // counted: what the account's limit sees (with what a deleted account of the same person carried over).
-  const monthRows = (await db.prepare("SELECT a.user_id, u.email, SUM(CASE WHEN a.model = 'carried-over' THEN 0 ELSE a.cost_usd END) AS cost, SUM(a.cost_usd) AS counted FROM ai_usage a JOIN users u ON u.id = a.user_id WHERE a.day >= ? AND a.day <= ? AND a.model != 'pending' GROUP BY a.user_id").bind(monthFrom, date).all()).results || [];
+  const monthRows = (await db.prepare("SELECT a.user_id, SUM(CASE WHEN a.model = 'carried-over' THEN 0 ELSE a.cost_usd END) AS cost, SUM(a.cost_usd) AS counted FROM ai_usage a JOIN users u ON u.id = a.user_id WHERE a.day >= ? AND a.day <= ? AND a.model != 'pending' GROUP BY a.user_id").bind(monthFrom, date).all()).results || [];
   for (const row of spend) {
     if (!ids.has(Number(row.user_id))) continue;
     if (Number(row.week) > 0) { stats.aiUsersWeek++; stats.weekUsd += Number(row.week); }
@@ -229,7 +245,7 @@ export async function accountStats(env, date, { now = Date.now() } = {}) {
     stats.monthUsd += Number(row.cost) || 0;
     // Only paying accounts: an unpaid one at its small brake is the brake working.
     const limit = full == null || !whole.has(Number(row.user_id)) ? null : full;
-    if (limit && counted >= limit * 0.8) stats.nearCap.push({ email: row.email, cost: counted, limit });
+    if (limit && counted >= limit * 0.8) stats.nearCap.push({ user_id: row.user_id, cost: counted, limit });
   }
   return stats;
 }
@@ -252,8 +268,8 @@ export function barcodeReport(rows) {
   return `Čárové kódy včera\n${lines.join("\n")}`;
 }
 
-// ai: aiSummary (or its text); accounts: accountsReport's text.
-export function opsReport(rows, capacity, date, ai = null, stuckDeletions = [], accounts = null) {
+// ai: aiSummary (or its text); accounts: accountsReport's text; store: storeReport's text.
+export function opsReport(rows, capacity, date, ai = null, stuckDeletions = [], accounts = null, store = null) {
   const of = kind => rows.filter(row => row.kind === kind).sort((a, b) => b.count - a.count);
   const sections = [];
   const list = items => items.map(row => `- ${label(row.service)}: ${row.count}×${row.last_message ? ` (${row.kind === "slow" ? "nejdéle" : "naposledy"}: ${row.last_message})` : ""}`).join("\n");
@@ -270,6 +286,7 @@ export function opsReport(rows, capacity, date, ai = null, stuckDeletions = [], 
   const stuck = stuckDeletions?.length ? stuckDeletions.map(row => `- účet #${row.user_id} smazaný ${String(row.requested_at || "").slice(0, 10)}: ${row.attempts}× selhalo${row.last_error ? ` (naposledy: ${row.last_error})` : ""}`).join("\n") : null;
   if (stuck) sections.push(`Nedokončená smazání účtů (cron je opakuje, data zatím zůstávají)\n${stuck}`);
   if (accounts) sections.push(accounts);
+  if (store) sections.push(store);
   const scans = barcodeReport(rows);
   if (scans) sections.push(scans);
   const aiLines = typeof ai === "string" ? ai : aiText(ai);
@@ -278,7 +295,7 @@ export function opsReport(rows, capacity, date, ai = null, stuckDeletions = [], 
   return {
     subject: `Aurin: přehled za ${date}`,
     text: `Přehled za ${date} (UTC).\n\n${sections.join("\n\n")}\n\nPodrobnosti jsou v Cloudflare → Workers → health-api → Logs.\n`,
-    html: opsReportHtml({ date, rows, room, stuck, accounts, scans, ai: typeof ai === "string" ? null : ai, aiLines, label })
+    html: opsReportHtml({ date, rows, room, stuck, accounts, store, scans, ai: typeof ai === "string" ? null : ai, aiLines, label })
   };
 }
 
@@ -298,9 +315,16 @@ export async function sendDailyOpsReport(env, now = new Date()) {
   const ai = await aiData(env, yesterday, now.getTime()).then(({ rows: used, month, calls }) => aiSummary(used, month, aiMonthlyLimitUsd(env), calls)).catch(error => { console.warn("AI usage report failed", error?.message || error); return null; });
   const stuck = await stuckAccountDeletions(env.DB).catch(error => { console.warn("Stuck account deletions read failed", error?.message || error); return []; });
   const setting = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
-  const accounts = await accountStats(env, yesterday).then(stats => accountsReport(stats, { monthly: aiMonthlyLimitUsd(env), unpaid: aiMonthlyLimitUsd(env, unpaidLimitShare(env), "unpaid"), totalAlert: setting(env.AI_TOTAL_DAILY_ALERT_USD), totalLimit: setting(env.AI_TOTAL_DAILY_LIMIT_USD) }))
-    .catch(error => { console.warn("Accounts report failed", error?.message || error); return null; });
-  const report = opsReport(rows, capacity, yesterday, ai, stuck, accounts);
+  const stats = await accountStats(env, yesterday).catch(error => { console.warn("Accounts report failed", error?.message || error); return null; });
+  let accounts = null;
+  try { if (stats) accounts = accountsReport(stats, { monthly: aiMonthlyLimitUsd(env), unpaid: aiMonthlyLimitUsd(env, unpaidLimitShare(env), "unpaid"), totalAlert: setting(env.AI_TOTAL_DAILY_ALERT_USD), totalLimit: setting(env.AI_TOTAL_DAILY_LIMIT_USD) }); }
+  catch (error) { console.warn("Accounts report failed", error?.message || error); }
+  const counts = await storeData(env, yesterday).then(({ rows: events, earlier }) => storeCounts(events, earlier))
+    .catch(error => { console.warn("Store report failed", error?.message || error); return null; });
+  const store = storeReport(counts);
+  await saveDailyStats(env.DB, yesterday, stats, counts).catch(error => console.warn("Daily stats not saved", error?.message || error));
+  await refreshFxRates(env.DB).catch(error => console.warn("Exchange rates not refreshed", error?.message || error));
+  const report = opsReport(rows, capacity, yesterday, ai, stuck, accounts, store);
   const to = String(env.OWNER_EMAIL || "").trim();
   if (report && to && emailConfigured(env)) await sendEmail(env, { to, subject: report.subject, text: report.text, html: report.html });
   await env.DB.prepare("INSERT INTO ops_events(day,kind,service,count) VALUES(?,'report','-',1) ON CONFLICT(day,kind,service) DO NOTHING").bind(today).run();
@@ -339,9 +363,15 @@ export async function aiData(env, date, now = Date.now()) {
     return ACCOUNT_GROUPS[group] || group;
   };
   const who = id => isOwner(id) ? "Ty" : `Účet #${id}, ${groupOf(id)}`;
+  // The monthly cap the account's AI stops at (aiMonthlyLimitUsd): the owner,
+  // Pro bought, a gift or AI_PAID_LIMIT_USER_IDS the paid one, anything else the unpaid one.
+  const monthLimitOf = id => {
+    const sub = subs.get(id), paid = isOwner(id) || paidLimitAccount(env, id) || (sub && ["paid", "gift"].includes(groupOfSubscription(sub, now)));
+    return aiMonthlyLimitUsd(env, paid ? 1 : unpaidLimitShare(env), paid ? "paid" : "unpaid");
+  };
   return {
     rows: rows.map(r => ({ who: who(Number(r.user_id)), feature: r.feature, calls: r.calls, cost: r.cost, input: r.input, cached: r.cached })),
-    month: month.map(m => ({ who: who(Number(m.user_id)), cost: m.cost, owner: isOwner(Number(m.user_id)) })),
+    month: month.map(m => ({ who: who(Number(m.user_id)), cost: m.cost, owner: isOwner(Number(m.user_id)), limit: monthLimitOf(Number(m.user_id)) })),
     calls: each.map(c => ({ group: groupOf(Number(c.user_id)), feature: c.feature, cost: c.cost }))
   };
 }

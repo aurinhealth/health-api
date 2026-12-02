@@ -79,6 +79,7 @@ test("the note is stored per user; AI writes it when a key is set", async () => 
     const e = env("sk-test");
     const r = await createReflection(e, { date: DATE, workoutId: "w1", rpe: 7, notes: "těžké nohy" }, load);
     assert.equal(r.source, "ai");
+    assert.equal(r.aiGenerated, true, "AI Act art. 50(2)");
     assert.match(request.url, /openai\.com/);
     assert.match(request.body.input, /unusual_before/);
     assert.match(request.body.input, /těžké nohy/);
@@ -95,6 +96,7 @@ test("an AI failure or a missing key falls back to the rule-based note", async (
   try {
     assert.equal((await createReflection(env("sk-test"), { date: DATE, rpe: 7 }, load)).source, "rules");
     assert.equal((await createReflection(env(undefined), { date: DATE, rpe: 7 }, load)).source, "rules");
+    assert.equal((await createReflection(env(undefined), { date: DATE, rpe: 7 }, load)).aiGenerated, undefined, "rule note is not marked as AI");
   } finally { globalThis.fetch = original; }
 });
 
@@ -139,4 +141,12 @@ test("the note after a workout sees HRV and resting HR from the watch, the readi
   const input = reflectionInput({ date: "2026-10-14", feedback: {}, workout: {}, signals, activities: [], wellness, sleep: [], food: [], recentFeedback: [], previous: [], readiness: { score: 40, zone: "yellow", parts: [], flags: [] }, gym: [{ exercise: "Leg press", set: 1, kg: 100, reps: 10, rpe: 8 }] });
   assert.equal(input.readiness.zone, "yellow");
   assert.equal(input.gymSets[0].exercise, "Leg press");
+});
+
+test("with Today's usual range the HRV note follows it (636: dial in range, note below)", () => {
+  const body = { hrv: { value: 71, usual: 81, low: 66, high: 99 }, restingHR: { value: 58, usual: 55.6, low: 52, high: 59 } };
+  const inRange = reflectionSignals({ date: "2026-11-30", body }).map(s => s.id);
+  assert.ok(!inRange.includes("hrv_low") && !inRange.includes("rhr_high"));
+  const low = reflectionSignals({ date: "2026-11-30", body: { ...body, hrv: { ...body.hrv, value: 60 } } }).find(s => s.id === "hrv_low");
+  assert.match(low.text, /66–99 ms/);
 });

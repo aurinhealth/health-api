@@ -3,6 +3,8 @@
 // cramped muscle first, gently), or a sauna. Stored per user and day; the names follow
 // the app language of the request.
 import { L } from "./lang.js";
+import { EXERCISES } from "./strength-generator.js";
+import { normalizeExerciseName } from "./strength-normalization.js";
 
 // hold: seconds per side (or per hold); reps: for moving drills instead of a hold.
 const STRETCHES = {
@@ -22,16 +24,34 @@ const STRETCHES = {
 const ROUTINES = {
   ride: ["hip_flexor", "quad", "hamstring", "glute", "calf", "open_book", "child"],
   run: ["calf", "soleus", "hamstring", "hip_flexor", "quad", "glute", "child"],
+  swim: ["lats", "shoulder", "chest", "open_book", "cat_cow", "child"],
   gym_upper: ["chest", "lats", "shoulder", "open_book", "cat_cow", "child"],
   gym_lower: ["hip_flexor", "quad", "hamstring", "glute", "calf", "child"],
   general: ["cat_cow", "hip_flexor", "hamstring", "glute", "chest", "child"]
 };
 
+// A gym day is a leg day when the catalogue's muscles of its exercises are
+// more often legs than upper body (core left out); a name outside the
+// catalogue falls back to the words of the name.
+const LEG_MUSCLES = new Set(["quads", "hamstrings", "glutes", "abductors", "adductors", "calves", "lower_back"]);
+const LOWER_WORDS = /nohy|dřep|squat|lower|spodn|výpad|lunge|deadlift|mrtv|leg press|leg curl|leg extension/i;
+function legDay(focus) {
+  let legs = 0, upper = 0;
+  for (const name of String(focus).split(",").map(n => n.trim()).filter(Boolean)) {
+    const muscle = (EXERCISES[normalizeExerciseName(name)] || EXERCISES[name])?.muscle;
+    if (muscle === "core") continue;
+    if (muscle ? LEG_MUSCLES.has(muscle) : LOWER_WORDS.test(name)) legs++;
+    else upper++;
+  }
+  return legs > 0 && legs >= upper;
+}
+
 export function recoveryRoutine({ sport = null, focus = "", note = "" } = {}) {
-  const text = String(focus) + " " + String(note);
-  const key = sport === "ride" || sport === "run" ? sport : sport === "gym" ? (/nohy|dřep|leg|squat|lower|spodn/i.test(text) ? "gym_lower" : "gym_upper") : "general";
+  const key = sport === "ride" || sport === "run" || sport === "swim" ? sport : sport === "gym" ? (legDay(focus) ? "gym_lower" : "gym_upper") : "general";
   let keys = [...ROUTINES[key]];
-  // A sore or cramped muscle goes first, held gently.
+  // A sore or cramped muscle the athlete wrote about goes first, held gently
+  // (the note only: exercise and workout names like calf raise or backstroke say nothing about soreness).
+  const text = String(note);
   const sore = /lýtk|calf|achil/i.test(text) ? "calves" : /hamstr|zadní stehn/i.test(text) ? "hamstrings" : /záda|back/i.test(text) ? "back" : null;
   if (sore) keys = [...keys.filter(k => STRETCHES[k].area === sore), ...keys.filter(k => STRETCHES[k].area !== sore)];
   if (sore === "calves" && !keys.includes("soleus")) keys.splice(1, 0, "soleus");

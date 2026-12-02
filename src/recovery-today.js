@@ -10,7 +10,7 @@ import { EXERCISES } from "./strength-generator.js";
 import { normalizeExerciseName } from "./strength-normalization.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-const sportOf = s => (s?.sport === "strength" ? "gym" : ["ride", "run"].includes(s?.sport) ? s.sport : null);
+const sportOf = s => (s?.sport === "strength" ? "gym" : ["ride", "run", "swim"].includes(s?.sport) ? s.sport : null);
 const LOWER = /nohy|dřep|leg|squat|lower|spodn|výpad|lunge|deadlift|mrtv/i;
 
 // A session that asks for recovery: any strength session, or 30 minutes or
@@ -71,6 +71,7 @@ function loadText(s, when, worked) {
   }
   if (sport === "ride") return L((today ? "Dnešní jízda" : "Včerejší jízda") + load + " zatížila nohy a kyčle", (today ? "Today's ride" : "Yesterday's ride") + load + " loaded your legs and hips");
   if (sport === "run") return L((today ? "Dnešní běh" : "Včerejší běh") + load + " zatížil lýtka a stehna", (today ? "Today's run" : "Yesterday's run") + load + " loaded your calves and thighs");
+  if (sport === "swim") return L((today ? "Dnešní plavání" : "Včerejší plavání") + load + " zatížilo ramena a záda", (today ? "Today's swim" : "Yesterday's swim") + load + " loaded your shoulders and back");
   return L((today ? "Dnešní trénink" : "Včerejší trénink") + load + " tě zatížil", (today ? "Today's workout" : "Yesterday's workout") + load + " loaded you");
 }
 
@@ -88,6 +89,7 @@ function tomorrowText(sessions) {
 const stretchTitle = sport => sport === "gym" ? L("Protažení po posilovně", "Stretch after the gym")
   : sport === "ride" ? L("Protažení po jízdě", "Stretch after the ride")
   : sport === "run" ? L("Protažení po běhu", "Stretch after the run")
+  : sport === "swim" ? L("Protažení po plavání", "Stretch after the swim")
   : L("Protažení", "Stretching");
 
 // today/yesterday/tomorrow: the days' sessions as daySessions (app-training.js)

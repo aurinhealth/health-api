@@ -49,7 +49,8 @@ test("without history a woman starts lighter than the catalogue default", () => 
   assert.ok(startingLoadScale("chest", "female") < startingLoadScale("quads", "female"));
   const kg = sex => {
     const plan = generateStrengthPlan(context(sex), { focus: "upper", durationMinutes: 60 });
-    return Number(plan.rows.find(r => r[0] === "WORK" && r[1] === "Low row")[3].replace(",", "."));
+    // Low row or the grip of its three weeks (variantFor).
+    return Number(plan.rows.find(r => r[0] === "WORK" && (r[1] === "Low row" || EXERCISES[r[1]]?.variantOf === "Low row"))[3].replace(",", "."));
   };
   assert.ok(kg("female") < kg("male"));
 });

@@ -203,20 +203,23 @@ function swimRows(structure, { swimPace }) {
   const kinds = stepIntensities(structure, "swim");
   const row = (s, intensity) => s.rest
     ? { durationSeconds: Math.round(n(s.durationMinutes, 0) * 60), rest: true, note: s.note || null, intensity }
-    : { durationSeconds: Math.round(n(s.durationMinutes, 0) * (swimPace ? swimPace / 120 : 1) * 60), meters: s.meters ? Math.round(s.meters) : null, percentLow: Math.round(n(s.power, 0)) - 2, percentHigh: Math.round(n(s.power, 0)) + 2,
+    : s.drill
+      // A drill: no pace target, only its length.
+      ? { durationSeconds: Math.round(n(s.durationMinutes, 0) * (swimPace ? swimPace / 120 : 1) * 60), meters: s.meters ? Math.round(s.meters) : null, percentLow: null, percentHigh: null, paceSlow: null, paceFast: null, drill: true, note: s.note || null, intensity }
+      : { durationSeconds: Math.round(n(s.durationMinutes, 0) * (swimPace ? swimPace / 120 : 1) * 60), meters: s.meters ? Math.round(s.meters) : null, percentLow: Math.round(n(s.power, 0)) - 2, percentHigh: Math.round(n(s.power, 0)) + 2,
       paceSlow: formatPace(pace(n(s.power, 0) - 2)), paceFast: formatPace(pace(n(s.power, 0) + 2)), note: s.note || null, intensity };
   return structure.map((block, i) => block.steps ? { repeats: n(block.repeats, 1), note: block.note || null, steps: block.steps.map((s, j) => row(s, kinds[i][j])) } : { repeats: 1, steps: [row(block, kinds[i])] });
 }
 
 const SWIM_HOW_CS = {
-  recovery: ["Úplně volně, dýchej pravidelně, klidně s piškotem.", "Mysli na dlouhý záběr a uvolněná ramena."],
+  recovery: ["Úplně volně, dýchej pravidelně, klidně s piškotem, jen ne při bolesti ramene.", "Mysli na dlouhý záběr a uvolněná ramena."],
   endurance: ["Plynule, tempo o 6–10 s na 100 m pomaleji než práh; mluvit by po úseku šlo.", "Všechny úseky stejně rychle, první nepřepal."],
   threshold: ["Úseky v prahovém tempu (CSS): těžké, ale udržitelné, poslední úsek stejně rychlý jako první.", "Krátké pauzy u stěny, nezačínej rychleji, než máš."],
   vo2max: ["Rychle, ale s technikou: když se záběr rozpadá, zpomal.", "Delší pauzy u stěny jsou součást tréninku."],
   sprint: ["Krátce naplno, s plnou pauzou.", "Silný záběr a rychlé nohy, hlava dole."]
 };
 const SWIM_HOW_EN = {
-  recovery: ["Completely easy, breathe regularly, a pull buoy is fine.", "Think of a long stroke and relaxed shoulders."],
+  recovery: ["Completely easy, breathe regularly, a pull buoy is fine unless your shoulder hurts.", "Think of a long stroke and relaxed shoulders."],
   endurance: ["Steady, 6–10 s per 100 m slower than threshold; you could talk after a repeat.", "Every repeat at the same speed, don't overcook the first."],
   threshold: ["Repeats at threshold pace (CSS): hard but sustainable, the last one as fast as the first.", "Short rests at the wall; don't start faster than your pace."],
   vo2max: ["Fast but with technique: if your stroke falls apart, slow down.", "The longer rests at the wall are part of the session."],
@@ -360,26 +363,28 @@ function explainRun(workout, structure, { coach, environment, thresholds, planne
 // app's fuelling advice and the calendars (Intervals.icu carbs_per_hour); null
 // when water is enough. Harder and longer sessions burn more glycogen. Up to
 // 45 min nothing is needed during the session (Burke et al. 2011, IOC;
-// Thomas et al. 2016, ACSM). The one source for every g/h the app shows.
+// Thomas et al. 2016, ACSM). Lengths 60 / 90 / 150 min (Petr 2026-11-26, team
+// cycling coach + nutritionist); above 90 g/h see LONG_RIDE_TOP (Hearris 2022,
+// Podlogar 2022, Norte 2026). The one source for every g/h the app shows.
 const CARBS = {
-  //               ≤45  ≤75  ≤120 ≤180  >180 min
+  //               ≤45  ≤60  ≤90  ≤150  >150 min
   ride: {
-    recovery:     [0,   0,   30,  40,   50],
-    endurance:    [0,   40,  50,  60,   75],
-    tempo:        [0,   50,  60,  70,   80],
-    sweet_spot:   [0,   60,  70,  80,   90],
-    threshold:    [0,   60,  75,  85,   90],
-    vo2max:       [0,   60,  75,  85,   90],
-    anaerobic:    [0,   55,  70,  80,   90],
-    sprint:       [0,   40,  50,  60,   70]
+    recovery:     [0,   0,   0,   30,   40],
+    endurance:    [0,   30,  45,  60,   75],
+    tempo:        [0,   30,  55,  70,   80],
+    sweet_spot:   [0,   40,  60,  75,   90],
+    threshold:    [0,   40,  60,  80,   90],
+    vo2max:       [0,   40,  60,  80,   90],
+    anaerobic:    [0,   40,  55,  75,   90],
+    sprint:       [0,   30,  40,  50,   70]
   },
   run: {
-    recovery:     [0,   0,   0,   30,   40],
+    recovery:     [0,   0,   0,   0,    30],
     endurance:    [0,   0,   30,  45,   60],
-    tempo:        [0,   20,  40,  50,   60],
-    threshold:    [0,   25,  45,  55,   60],
-    vo2max:       [0,   25,  45,  55,   60],
-    anaerobic:    [0,   20,  40,  50,   60],
+    tempo:        [0,   0,   40,  50,   60],
+    threshold:    [0,   0,   40,  55,   60],
+    vo2max:       [0,   0,   40,  55,   60],
+    anaerobic:    [0,   0,   40,  50,   60],
     sprint:       [0,   0,   30,  40,   50]
   }
 };
@@ -390,9 +395,9 @@ const CARBS = {
 // alone, as before. The run keeps its own table.
 export const CARB_CAPS = { beginner: 60, regular: 75, experienced: 90 };
 export function carbsPerHour(minutes, system, sport = "ride", experience = null) {
-  if (sport === "swim") return null;
+  if (sport === "swim" || sport === "gym") return null;
   const m = n(minutes, 0), table = CARBS[sport === "run" ? "run" : "ride"];
-  const row = table[system] || table.endurance, i = [45, 75, 120, 180].findIndex(limit => m <= limit);
+  const row = table[system] || table.endurance, i = [45, 60, 90, 150].findIndex(limit => m <= limit);
   const rate = row[i < 0 ? 4 : i] || null;
   return rate && CARB_CAPS[experience] ? Math.min(rate, CARB_CAPS[experience]) : rate;
 }

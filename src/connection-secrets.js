@@ -1,4 +1,5 @@
 import { L } from './lang.js';
+import { INTERVALS_TOKEN_PREFIX } from './intervals-auth.js';
 // Provider credentials per user (the Google, Intervals.icu and Ultrahuman keys, and the
 // app's Apple sign-in token that deleting the account revokes), AES-GCM
 // encrypted with CONNECTION_KEY. Each row starts with "v2." or "v3." and is bound to its
@@ -100,6 +101,11 @@ export async function refreshConnectionTokens(env,provider,held,refresh,{now=Dat
 // the legacy global secrets; userEnv() already removed them for everyone else.
 // A key that does not decrypt counts as not connected, so the user can connect
 // again instead of every request failing.
+// Intervals.icu's API terms (3.1, 8.2, from 2026-12-31): an app used by more
+// than one athlete connects them with OAuth, not their personal API keys. A
+// personal key stays only for the owner's own account; anyone else's stored
+// key is no longer used, and the app asks them to connect with the button.
+export const intervalsKeyAllowed=(env,credential)=>env?.USER_IS_OWNER===true||String(credential||'').startsWith(INTERVALS_TOKEN_PREFIX);
 export async function connectionEnvironment(env){
   if(!env.DB||!env.USER_ID||!hasConnectionKey(env))return env;
   await table(env);
@@ -109,7 +115,7 @@ export async function connectionEnvironment(env){
     let plain;
     try{plain=await decryptSecret(env,uid,row.provider,row.encrypted);}
     catch(error){console.error('Connection key unreadable',uid,row.provider,error.message);continue;}
-    if(row.provider==='google')resolved.GOOGLE_REFRESH_TOKEN=plain;if(row.provider==='intervals')resolved.INTERVALS_API_KEY=plain;if(row.provider==='intervals_athlete')resolved.INTERVALS_ATHLETE_ID=plain;if(row.provider==='google_scopes')resolved.GOOGLE_SCOPES=plain.split(/\s+/).filter(Boolean);if(row.provider==='apple')resolved.APPLE_REFRESH_TOKEN=plain;if(row.provider==='ultrahuman')resolved.ULTRAHUMAN_TOKEN=plain;if(row.provider==='whoop')resolved.WHOOP_TOKEN=plain;if(row.provider==='wahoo')resolved.WAHOO_TOKEN=plain;
+    if(row.provider==='google')resolved.GOOGLE_REFRESH_TOKEN=plain;if(row.provider==='intervals'){if(intervalsKeyAllowed(env,plain))resolved.INTERVALS_API_KEY=plain;else resolved.INTERVALS_KEY_RETIRED=true;}if(row.provider==='intervals_athlete')resolved.INTERVALS_ATHLETE_ID=plain;if(row.provider==='google_scopes')resolved.GOOGLE_SCOPES=plain.split(/\s+/).filter(Boolean);if(row.provider==='apple')resolved.APPLE_REFRESH_TOKEN=plain;if(row.provider==='ultrahuman')resolved.ULTRAHUMAN_TOKEN=plain;if(row.provider==='whoop')resolved.WHOOP_TOKEN=plain;if(row.provider==='wahoo')resolved.WAHOO_TOKEN=plain;
   }
   if(resolved.GOOGLE_REFRESH_TOKEN)resolved.CONNECTED_PROVIDERS.push('google');if(resolved.INTERVALS_API_KEY)resolved.CONNECTED_PROVIDERS.push('intervals');if(resolved.ULTRAHUMAN_TOKEN)resolved.CONNECTED_PROVIDERS.push('ultrahuman');if(resolved.WHOOP_TOKEN)resolved.CONNECTED_PROVIDERS.push('whoop');if(resolved.WAHOO_TOKEN)resolved.CONNECTED_PROVIDERS.push('wahoo');return resolved;
 }

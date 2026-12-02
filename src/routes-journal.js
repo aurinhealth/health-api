@@ -2,6 +2,7 @@
 // journal-catalog.js, journal-impact.js):
 // GET  /app/api/journal?date=          one day: the week strip, the mood and the tracked items by part of the day
 // POST /app/api/journal/entry          {date, key, answer, amount, time, extra}: one answer (answer null clears it)
+// POST /app/api/journal/copy           {date}: "Same answers as yesterday", the day before's own ✓ and ✕
 // GET  /app/api/journal/catalog        Upravit deník: every item with whether it is pinned
 // POST /app/api/journal/pinned         {pinned: [keys]}: the journal's items in their order
 // POST /app/api/journal/custom         {name, type, unit, usual, when, category}, or {remove: key}
@@ -51,12 +52,12 @@ function journalItemOnDay(item, entry, auto) {
   const answer = item.type === "time" && state.yes != null ? (state.yes ? 1 : 0) : entry ? entry.answer : fromData ? (item.type === "yesno" ? (state.yes ? 1 : 0) : (amount ?? 1) > 0 || time || fixed === 1 ? 1 : 0) : null;
   const shown = { yes: state.yes, amount, time };
   const mood = item.key === MOOD && fixed == null ? moodText(amount, entry?.extra?.labels) : null;
-  const value = mood || (fixed != null ? (fixed ? L("vždy ano", "always yes") : L("vždy ne", "always no")) : valueText(item, shown));
+  const value = mood || (fixed != null ? (fixed ? L("vždy ano", "always yes") : L("vždy ne", "always no")) : valueText(item, shown) ?? ((fromData && auto?.measured) || null));
   // The row: the time on the left, the value without it on the right.
   const short = mood || fixed != null ? value
     : item.type === "time" ? (time ? null : value)
       : item.type === "amount" && state.yes != null ? num(amount ?? 0, 1) + (unitText(item.unit, amount ?? 0) ? " " + unitText(item.unit, amount ?? 0) : "")
-        : valueText(item, { ...shown, time: null });
+        : valueText(item, { ...shown, time: null }) ?? ((fromData && auto?.measured) || null);
   const part = partOfTime(time) || usualPart(item);
   return { ...itemView(item), answered: state.yes != null, answer, amount, time, extra: entry?.extra || null, value, short, part, fromData, ...(fixed != null ? { fixed } : {}) };
 }
@@ -93,6 +94,23 @@ export async function journalDay(db, date, today) {
   return { date, today, week, mood: entries.get(date)?.get(MOOD)?.amount ?? null, answered: views.filter(v => v.answered).length, total: views.length, sections, enabled: settings.enabled };
 }
 
+// "Same answers as yesterday": the athlete's own ✓ and ✕ of the day before on
+// the yes / no items the data does not fill in, where the day has no answer
+// yet. Amounts, times and the mood stay to be filled in.
+export async function copyYesterday(db, date) {
+  const settings = await getJournalSettings(db), before = shiftDay(date, -1);
+  const { entries, auto } = await journalDayData(db, before, date, settings);
+  const copied = pinnedItems(settings).filter(item => {
+    const own = entries.get(before)?.get(item.key);
+    // Rows the data fills in are left to it: a copied ✕ would hide a workout logged later.
+    return item.type === "yesno" && !item.auto && (own?.answer === 0 || own?.answer === 1)
+      && !entries.get(date)?.get(item.key) && dayState(item, null, auto[date]?.[item.key]).yes == null;
+  });
+  // One write for all of them (a yes / no item keeps no amount, time or extra here).
+  if (copied.length) await db.batch(copied.map(item => db.prepare("INSERT INTO journal_entries(user_id,date,item_key,answer) VALUES(?,?,?,?) ON CONFLICT(user_id,date,item_key) DO NOTHING")
+    .bind(db.userId, date, item.key, entries.get(before).get(item.key).answer)));
+}
+
 export async function journalCatalog(db) {
   const settings = await getJournalSettings(db);
   const pinned = new Set(settings.pinned);
@@ -120,13 +138,14 @@ async function journalItemSeries(db, settings, today, keys = null) {
 }
 
 const journalNameOf = (settings, key) => { const item = findItem(settings, key); return item ? itemView(item).name : key; };
-const journalDayWord = n => plural(n, "dalším dni", "dalších dnech", "dalších dnech", "more day", "more days");
+const dayWord = n => plural(n, "den", "dny", "dní", "day", "days");
 
-// "Vliv ukážu po 2 dalších dnech s ✓" (or ✕, or both).
+// "chybí ještě 2 dny s ano" / "needs 2 more yes days" (or no, or both): what an
+// item still lacks before it is compared (5 yes days and 5 no days).
 export function waitingText(w) {
-  if (w.needYes && w.needNo) return L(`Vliv ukážu po ${w.needYes} ${journalDayWord(w.needYes)} s ✓ a ${w.needNo} s ✕`, `I'll show the effect after ${w.needYes} ${journalDayWord(w.needYes)} with ✓ and ${w.needNo} with ✕`);
-  const n = w.needYes || w.needNo, mark = w.needYes ? "✓" : "✕";
-  return L(`Vliv ukážu po ${n} ${journalDayWord(n)} s ${mark}`, `I'll show the effect after ${n} ${journalDayWord(n)} with ${mark}`);
+  if (w.needYes && w.needNo) return L(`chybí ještě ${w.needYes} ${dayWord(w.needYes)} s ano a ${w.needNo} s ne`, `needs ${w.needYes} more yes and ${w.needNo} more no ${dayWord(w.needNo)}`);
+  const n = w.needYes || w.needNo, yes = Boolean(w.needYes);
+  return L(`chybí ještě ${n} ${dayWord(n)} s ${yes ? "ano" : "ne"}`, `needs ${n} more ${yes ? "yes" : "no"} ${dayWord(n)}`);
 }
 
 async function journalImpactInputs(env, today, mornings) {
@@ -292,6 +311,11 @@ export async function handleJournalApi(request, env, ctx, url, session, { mornin
       if (!(isJournalDate(body.date) && body.date <= today)) throw new Error(L("Zapsat jde jen dnešek a dny před ním.", "Only today and earlier days can be logged."));
       const settings = await getJournalSettings(db);
       await saveJournalEntry(db, settings, body);
+      return Response.json({ status: "ok", ...(await journalDay(db, body.date, today)) }, journalNoStore);
+    }
+    if (url.pathname === "/app/api/journal/copy") {
+      if (!(isJournalDate(body.date) && body.date <= today)) throw new Error(L("Zapsat jde jen dnešek a dny před ním.", "Only today and earlier days can be logged."));
+      await copyYesterday(db, body.date);
       return Response.json({ status: "ok", ...(await journalDay(db, body.date, today)) }, journalNoStore);
     }
     if (url.pathname === "/app/api/journal/options") {

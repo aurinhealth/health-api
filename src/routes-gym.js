@@ -1,7 +1,8 @@
 // Gym routes of the dashboard API: equipment, exercises, history and loads, the
 // day's plan, its confirmation and exercise technique.
 import { trainingSetup, updateTrainingSetup } from "./onboarding.js";
-import { fitsEquipment, EXERCISES, recommendedGoal, gymDayFacts, painfulExercises } from "./strength-generator.js";
+import { fitsEquipment, EXERCISES, recommendedGoal, gymDayFacts, painfulExercises, gymDayWarning } from "./strength-generator.js";
+import { trainingStatus } from "./training-status.js";
 import { buildStrengthContext } from "./strength-context.js";
 import { cardioFavourites, cardioFor, FREE_ROUTINE, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
 import app from "./strength-gateway.js";
@@ -26,6 +27,7 @@ import { L } from "./lang.js";
 import { effortScale } from "./gym-intensity.js";
 import { sideBalance, lastSideChoice } from "./gym-sides.js";
 import { localToday } from "./user-time.js";
+import { markGymForMorning } from "./gym-morning.js";
 import { shiftDate } from "./dashboard-shared.js";
 import { ensureCoachInboxTable } from "./coach-inbox.js";
 import { syncGymActivity, removeGymActivity } from "./gym-session-activity.js";
@@ -116,17 +118,20 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     // fits: possible with the athlete's equipment (the active place), so the app can offer those first.
     // fatigue: how tiring it is, so the app puts an added exercise among the others (big lifts first).
     // liked: the athlete's thumbs up (true) or down (false), so the picker offers the disliked ones last.
-    const [setup,taste]=await Promise.all([trainingSetup(env.DB).catch(()=>null),exercisePreferences(env.DB)]);
-    const liked=new Set(taste.liked),disliked=new Set(taste.disliked);
+    // pain: loads a body part that hurts, as the coach remembers (strength-generator.js
+    // painfulExercises): left out of the watch's search, marked in the full list
+    // (load ramp-back review 2026-11-25, C3).
+    const [setup,taste,state]=await Promise.all([trainingSetup(env.DB).catch(()=>null),exercisePreferences(env.DB),getAthleteState(env.DB).catch(()=>({}))]);
+    const liked=new Set(taste.liked),disliked=new Set(taste.disliked),pain=painfulExercises(usedMemories(state)).avoid;
     // ?q= (the Apple Watch's search): the 20 names that match, fitting ones first, without the muscles.
     const q=String(url.searchParams.get('q')||'').trim().slice(0,60);
     if(q){
       const fold=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),key=fold(q);
-      const found=gymExerciseCatalog().filter(e=>fold(e.name).includes(key)).map(e=>({name:e.name,sets:e.sets??null,reps:e.reps??null,fits:fitsEquipment(e.name,setup)}))
+      const found=gymExerciseCatalog().filter(e=>fold(e.name).includes(key)&&!pain.has(e.name)).map(e=>({name:e.name,sets:e.sets??null,reps:e.reps??null,fits:fitsEquipment(e.name,setup)}))
         .sort((a,b)=>(a.fits===false)-(b.fits===false)||a.name.localeCompare(b.name)).slice(0,20);
       return Response.json({status:'ok',exercises:found},{headers:{'Cache-Control':'no-store'}});
     }
-    return Response.json({status:'ok',exercises:gymExerciseCatalog().map(e=>({...e,stations:EXERCISE_STATIONS[e.name]||[],muscles:exerciseMuscles(e.name),fits:fitsEquipment(e.name,setup),fatigue:EXERCISE_INTELLIGENCE[e.name]?.fatigue??null,liked:liked.has(e.name)?true:disliked.has(e.name)?false:null}))},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({status:'ok',exercises:gymExerciseCatalog().map(e=>({...e,stations:EXERCISE_STATIONS[e.name]||[],muscles:exerciseMuscles(e.name),fits:fitsEquipment(e.name,setup),fatigue:EXERCISE_INTELLIGENCE[e.name]?.fatigue??null,pain:pain.has(e.name),liked:liked.has(e.name)?true:disliked.has(e.name)?false:null}))},{headers:{'Cache-Control':'no-store'}});
   }
   // Replacements for one exercise of a day's plan (workout mode, gym table).
   if(url.pathname==='/app/api/gym/alternatives'&&request.method==='GET'){
@@ -152,11 +157,11 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     // swap works without the iPhone and offline. The same reads as one swap.
     if(Array.isArray(many)){
       const names=[...new Set(many.filter(n=>typeof n==='string'&&n).map(n=>n.slice(0,120)))].slice(0,20);
-      const byExercise=Object.fromEntries(names.map(name=>[name,gymAlternatives(name,history,inPlan,taste,fits,start).slice(0,3)
+      const byExercise=Object.fromEntries(names.map(name=>[name,gymAlternatives(name,history,inPlan,taste,fits,start,date).slice(0,3)
         .map(a=>({name:a.name,sets:a.sets??null,reps:a.reps??null,kg:a.kg??null}))]));
       return Response.json({status:'ok',byExercise},{headers:{'Cache-Control':'no-store'}});
     }
-    return Response.json({status:'ok',exercise,alternatives:gymAlternatives(exercise,history,inPlan,taste,fits,start)},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({status:'ok',exercise,alternatives:gymAlternatives(exercise,history,inPlan,taste,fits,start,date)},{headers:{'Cache-Control':'no-store'}});
   }
   // The load of one exercise picked from the whole catalog in place of another
   // ("Vybrat jiný cvik"): as an alternative's, from the history or the catalogue.
@@ -164,8 +169,27 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     const exercise=String(url.searchParams.get('exercise')||'').slice(0,120);
     const [recent,setup,sex]=await Promise.all([getStrengthHistory(env.DB,500).catch(()=>[]),trainingSetup(env.DB).catch(()=>null),athleteSexOf(env)]);
     const history=await withHistoryOf(env.DB,recent,historyFamily(normalizeExerciseName(exercise)));
-    const estimate=gymLoadEstimate(exercise,history)||catalogueStartLoad(exercise,{sex,experience:setup?.experience||''},history);
+    const estimate=gymLoadEstimate(exercise,history,localToday())||catalogueStartLoad(exercise,{sex,experience:setup?.experience||''},history);
     return Response.json({status:'ok',exercise,kg:estimate?.kg??null},{headers:{'Cache-Control':'no-store'}});
+  }
+  // Today's loads of exercises the athlete starts themselves (the watch's
+  // Repeat last, an exercise added in the live gym), worked out here and not
+  // in the app, so they know the day (load ramp-back review 2026-11-25, C2):
+  // the 14 and 21 days without the exercise, a red or ill day or a paused
+  // status that keeps the loads, and an exercise a remembered pain leaves
+  // out (pain:true). A warning only: saving the sets is never blocked.
+  if(url.pathname==='/app/api/gym/next'&&request.method==='GET'){
+    const asked=String(url.searchParams.get('date')||''),date=/^\d{4}-\d{2}-\d{2}$/.test(asked)?asked:localToday();
+    const names=[...new Set(url.searchParams.getAll('exercise').map(e=>String(e).slice(0,120)).filter(Boolean))].slice(0,15);
+    const [recent,setup,sex,state,context]=await Promise.all([getStrengthHistory(env.DB,500).catch(()=>[]),trainingSetup(env.DB).catch(()=>null),athleteSexOf(env),getAthleteState(env.DB).catch(()=>null),buildStrengthContext(env,date).catch(()=>null)]);
+    const policy=trainingStatus(state),warning=policy.paused?policy.headline+'. '+policy.guidance[0]:gymDayWarning(context);
+    const pain=painfulExercises(usedMemories(state)).avoid;
+    const history=await withHistoryOf(env.DB,recent,[...new Set(names.flatMap(e=>historyFamily(normalizeExerciseName(e))))]);
+    const exercises=names.map(name=>{
+      const estimate=gymLoadEstimate(name,history,date,warning?0.85:1)||catalogueStartLoad(name,{sex,experience:setup?.experience||''},history);
+      return {name,kg:estimate?.kg??null,pain:pain.has(normalizeExerciseName(name))};
+    });
+    return Response.json({status:'ok',date,warning:warning||null,exercises},{headers:{'Cache-Control':'no-store'}});
   }
   // The live mode's effort sheet: each letter with its reps left (gym-intensity.js effortScale).
   if(url.pathname==='/app/api/gym/effort-scale'&&request.method==='GET'){
@@ -176,6 +200,21 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
   if(url.pathname==='/app/api/gym/history'&&request.method==='GET'){
     const exercises=await strengthSessions(env.DB,{days:url.searchParams.get('days')||180,today:localToday()}).catch(error=>{console.error('Gym history read failed',error);return [];});
     return Response.json({status:'ok',exercises},{headers:{'Cache-Control':'no-store'}});
+  }
+  // The cable ratio of one exercise's sets on one day (1 full stack, 2 half,
+  // null not known): the app's "Which cable was that on?" and "Tap if last
+  // time was wrong". Only the label changes, the logged kg stay.
+  if(url.pathname==='/app/api/gym/cable-ratio'&&request.method==='POST'){
+    if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    const body=await request.json().catch(()=>({}));
+    const date=String(body.date||''),exercise=normalizeExerciseName(String(body.exercise||'').trim()),ratio=[1,2].includes(Number(body.ratio))?Number(body.ratio):null;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!exercise)return Response.json({message:L('Neplatný požadavek.', 'Invalid request.')},{status:400});
+    const saved=await env.DB.prepare("UPDATE strength_sets SET cable_ratio=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND exercise=?").bind(ratio,env.USER_ID,date,exercise).run();
+    // The day's stored sheet too (column 15, Kladka), so saving that day again keeps the new label.
+    const plan=await readGymPlan(env.DB,date).catch(()=>null);
+    if(plan?.stored){const values=plan.values.map((r,i)=>i>=7&&Array.isArray(r)&&normalizeExerciseName(String(r[1]||''))===exercise?Object.assign([...r],{15:ratio?String(ratio):''}):r);
+      if(JSON.stringify(values)!==JSON.stringify(plan.values))await env.DB.prepare("UPDATE gym_plans SET values_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=?").bind(JSON.stringify(values),env.USER_ID,date).run();}
+    return Response.json({status:'ok',updated:saved.meta?.changes||0},{headers:{'Cache-Control':'no-store'}});
   }
   // Rekordy: the exercises pinned to the top (at most five).
   if(url.pathname==='/app/api/gym/pinned'&&request.method==='GET'){
@@ -223,7 +262,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
       const minutes=Number(body.minutes)>0&&Number(body.minutes)<=240?Number(body.minutes):null;
       // Today's readiness, status and leg load, as the generator has them (Revize 2026-10-16, nález 27).
       const day=await buildStrengthContext(env,localToday()).then(gymDayFacts).catch(()=>null);
-      const result=await adjustGymPlan(env,{rows,request:text,history,taste:{...taste,memories:usedMemories(state)},ratings,equipment:setup?name=>fitsEquipment(name,setup):null,dumbbells:setup?.dumbbellWeights||null,minutes,day});
+      const result=await adjustGymPlan(env,{rows,request:text,history,taste:{...taste,memories:usedMemories(state)},ratings,equipment:setup?name=>fitsEquipment(name,setup):null,dumbbells:setup?.dumbbellWeights||null,minutes,day,today:/^\d{4}-\d{2}-\d{2}$/.test(String(body.date||''))?body.date:localToday()});
       const muscles=Object.fromEntries([...new Set(result.rows.map(r=>r[1]))].map(name=>[name,exerciseMuscles(name)]));
       return Response.json({status:'ok',...result,muscles},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.limit?error.message:error.ai?L('AI úprava se nepovedla: ', 'The AI edit failed: ')+error.message:error.message},{status:error.limit?(error.status||429):error.ai?502:400})}
@@ -260,7 +299,8 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       // A saved plan without its Intervals.icu event, dragged to another day in the week.
       if(body.action==='move'){
         const to=String(body.to||'');
-        if(!/^\d{4}-\d{2}-\d{2}$/.test(to)||to<localToday())return Response.json({message:L('Gym jde přesunout jen na dnešek nebo pozdější den.', 'The gym session can only be moved to today or a later day.')},{status:400});
+        // The undo of a missed session's move (back:true) puts it back on its day of the last week.
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(to)||to<(body.back===true?shiftDate(localToday(),-7):localToday()))return Response.json({message:L('Gym jde přesunout jen na dnešek nebo pozdější den.', 'The gym session can only be moved to today or a later day.')},{status:400});
         const moved=await moveGymPlan(env.DB,date,to);
         if(!moved.moved){
           const why={target:L('Gym se nepodařilo přesunout: ten den už má vlastní gym plán.', 'The gym session couldn\'t be moved: that day already has its own gym plan.'),logged:L('Gym se nepodařilo přesunout: v tréninku už jsou zapsané série.', 'The gym session couldn\'t be moved: the workout already has logged sets.'),missing:L('Gym se nepodařilo přesunout: plán toho dne už neexistuje.', 'The gym session couldn\'t be moved: that day\'s plan no longer exists.')};
@@ -325,11 +365,11 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       const completedSets = rows => rows.map((r,i)=>({
         type:String(r?.[0]||"WORK").toUpperCase(), exercise:r?.[1]||"", setNo:r?.[2],
         plannedKg:r?.[3], plannedReps:r?.[4], actualKg:r?.[5], actualReps:r?.[6],
-        rpe:r?.[7], completed:["TRUE","true","1","ANO","ano","✓","☑"].includes(String(r?.[8]??"")), note:r?.[9]||"",toFailure:r?.[11]||false,superset:r?.[12]||'',side:r?.[13]||'',intensity:r?.[14]||''
+        rpe:r?.[7], completed:["TRUE","true","1","ANO","ano","✓","☑"].includes(String(r?.[8]??"")), note:r?.[9]||"",toFailure:r?.[11]||false,superset:r?.[12]||'',side:r?.[13]||'',intensity:r?.[14]||'',cableRatio:r?.[15]||null
       })).filter(x=>x.exercise && /^(WARMUP|WORK|DROP)$/.test(x.type) && x.completed);
       const sets = completedSets(values);
       let historyResult=null;
-      if(sets.length) historyResult=await importStrengthHistory(env.DB,{date,sets});
+      if(sets.length) historyResult=await importStrengthHistory(env.DB,{date,sets,placeId:body?.placeId});
       // A saved set or exercise taken out of the day leaves the history too
       // (only the keys this day's own saves wrote).
       const before = storedPlan.stored ? completedSets(storedPlan.values.slice(7)).length : 0;
@@ -367,6 +407,8 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       if(row.status==='confirmed')return Response.json({status:'ok',message:L('Návrh už je uložený.', 'The proposal is already saved.')});
       const draft=JSON.parse(row.draft_json),plan=draft.plan;
       if(draft.kind!=='gym_preview'||!plan||plan.date<localToday())throw new Error(L('Neplatný nebo starý návrh.', 'Invalid or outdated proposal.'));
+      // A week day saved as the rules built it gets the coach on its morning (gym-morning.js).
+      const exercisesOf=rows=>(rows||[]).map(r=>String(r?.[0]||'').toUpperCase()+':'+(r?.[1]||'')).join('|'),asBuilt=exercisesOf(plan.rows);
       // The proposal as changed in its preview (exercises from the catalog or the proposal itself).
       if(Array.isArray(body.rows))plan.rows=cleanGymRows(body.rows,new Set([...catalogNames(),...(plan.rows||[]).map(r=>r?.[1]).filter(Boolean)]));
       // Stretching follows the exercises as changed in the preview.
@@ -394,6 +436,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         if((await readGymPlan(env.DB,plan.date)).stored)throw new Error(L('Na tento den již existuje gym plán. Otevři jej a uprav ho.', 'A gym plan already exists for this day. Open it and edit it.'));
         const r=await app.fetch(new Request('https://internal/strength/write-plan',{method:'POST',headers:{...internalAuth,'Content-Type':'application/json'},body:JSON.stringify(plan)}),env,ctx);
         if(!r.ok)throw new Error(L('Gym plán se nepodařilo uložit.', 'The gym plan couldn\'t be saved.'));
+        if(exercisesOf(plan.rows)===asBuilt)await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
       }
       const intervals=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:draft.minutes,startTime}).catch(error=>({status:'error',message:error.message}));
       await env.DB.prepare("UPDATE coach_inbox SET status='confirmed',confirmed_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?").bind(env.USER_ID,row.id).run();

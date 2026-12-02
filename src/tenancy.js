@@ -29,6 +29,7 @@ export const PERSONAL_TABLES = {
   food_google_exports: { pk: ["user_id", "entry_id"] },
   strength_sets: { unique: [["user_id", "source_key"]] },
   gym_plans: { pk: ["user_id", "workout_date"] },
+  gym_coach_pending: { pk: ["user_id", "workout_date"] },
   gym_plan_cancellations: { pk: ["user_id", "workout_date"] },
   week_revisions: { pk: ["user_id", "date"] },
   week_checks: { pk: ["user_id", "date"] },
@@ -78,7 +79,13 @@ export const PERSONAL_TABLES = {
   user_setup: {}, subscriptions: {}, local_workouts: {}, workout_exports: {},
   // Which account holds each App Store subscription, and its newest record (app-store.js).
   store_originals: {},
+  // The history of Apple's notifications for the owner's overview (app-store.js recordStoreEvent).
+  store_events: {},
   personal_recipes: {}, recipe_contributions: {}, food_contributions: {}, food_reports: {},
+  // Saved and hidden recipes of the library (recipes.js).
+  recipe_marks: {},
+  // The dish of each meal per cooking period (recipes.js meal_plans).
+  meal_plans: {},
   user_language: {}, user_time_zone: {}, recovery_sessions: {}, user_consents: {},
   // The coach's daily sentence per screen (screen-texts.js).
   ai_screen_texts: {},
@@ -111,6 +118,7 @@ export const PERSONAL_TABLES = {
   cycle_days: {},
   // The morning readiness locked for the day (readiness-lock.js).
   readiness_locks: { pk: ["user_id", "date"] },
+  strain_targets: { pk: ["user_id", "date"] },
   // The athlete's training plans (training-plans.js).
   training_plans: {},
   // Pairings made by hand (manual-pairs.js) and the choice of an activity's
@@ -152,7 +160,9 @@ export const PERSONAL_TABLES = {
   // When the Pro banner was closed and how often (pro-banner.js).
   pro_banner: {},
   // The chips under a coach question the server asked (coach-questions.js).
-  coach_questions: {}
+  coach_questions: {},
+  // Missed workouts let go on Today's coach card (missed-workout.js).
+  missed_decisions: { pk: ["user_id", "item_key"] }
 };
 const PERSONAL_TABLE_PATTERN = new RegExp("\\b(" + Object.keys(PERSONAL_TABLES).join("|") + ")\\b", "i");
 
@@ -338,10 +348,14 @@ function memoStatement(statement, sql, memo, values = []) {
 // switched on. Checking costs no database read.
 const ID_GUARD_LOGGED = new Set();
 const ID_GUARD_LOG_LIMIT = 200;
-const boundToUser = (values, id) => values.some(v => (typeof v === "number" || typeof v === "bigint" || (typeof v === "string" && /^\d+$/.test(v))) && Number(v) === id);
+// A value bound to LIMIT or OFFSET is a count, not the user's id, even when it equals it (audit
+// 2026-11-24 point 10); the ?s are counted in order, so this holds for plain ? placeholders only.
+const isId = (v, id) => (typeof v === "number" || typeof v === "bigint" || (typeof v === "string" && /^\d+$/.test(v))) && Number(v) === id;
+const countSlots = sql => /\?\d/.test(sql) || !/\b(LIMIT|OFFSET)\b/i.test(sql) ? new Set() : new Set([...sql.matchAll(/\?/g)].map((m, i) => /\b(LIMIT|OFFSET)\s*$|\bLIMIT\s*\?\s*,\s*$/i.test(sql.slice(0, m.index)) ? i : -1).filter(i => i >= 0));
+const boundToUser = (values, id, sql = "") => { const counts = countSlots(sql); return values.some((v, i) => !counts.has(i) && isId(v, id)); };
 export function unboundUserQuery(sql, values, id) {
   if (/^\s*(CREATE|ALTER|DROP|PRAGMA)\b/i.test(sql) || !PERSONAL_TABLE_PATTERN.test(sql)) return false;
-  return !boundToUser(values || [], id);
+  return !boundToUser(values || [], id, sql);
 }
 function noteUnboundUser(sql, values, id) {
   if (!unboundUserQuery(sql, values, id)) return;

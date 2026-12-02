@@ -26,6 +26,9 @@ test("auto protein follows the goal, the gym and a vegan diet", () => {
   // No goal yet: maintaining, as the calories (energy-profile.js).
   assert.equal(autoProteinPerKg({}), 1.6);
   assert.equal(autoProteinPerKg({ goal: "gain_0.25" }), 1.8);
+  // Strength and muscle: about 2 g/kg, 2.2 with the gym as the main sport.
+  assert.equal(autoProteinPerKg({ goal: "gain_0.25", goalType: "muscle" }), 2.0);
+  assert.equal(autoProteinPerKg({ goal: "maintain", goalType: "muscle", mainSport: "strength" }), 2.2);
   assert.equal(autoProteinPerKg({ goal: "lose_0.5", mainSport: "strength" }), 2.2);
   assert.equal(autoProteinPerKg({ goal: "maintain", mainSport: "strength", dietEating: "vegan" }), 2.0);
   assert.equal(dayMacros(80, 2600, {}, { goal: "maintain", dietEating: "vegan" }).protein_per_kg, 1.8);
@@ -126,7 +129,7 @@ test("the ChatGPT plan keeps the diet's carbs", () => {
 
 test("the profile keeps only known diet values", () => {
   assert.deepEqual(normalizeDiet({ dietEating: "carnivore", dietStyle: "paleo", proteinPerKg: 5, netCarbLimit: 33, customSet: "x", customCarbs: -4, customFatPerKg: 0.2, nutrientTargets: { fe: "25", "bad key": 4, zn: -1 } }),
-    { dietEating: "everything", dietStyle: "balanced", proteinPerKg: null, netCarbLimit: 35, customSet: "fat", customCarbs: null, customFatPerKg: null, nutrientTargets: { fe: 25 } });
+    { dietEating: "everything", dietStyle: "balanced", proteinPerKg: null, netCarbLimit: 35, customSet: "fat", customCarbs: null, customFatPerKg: null, nutrientTargets: { fe: 25 }, dietAvoid: [] });
   assert.equal(normalizeDiet({ proteinPerKg: "2.27" }).proteinPerKg, 2.3);
   assert.deepEqual(withoutProDiet({ dietStyle: "custom", proteinPerKg: 2.4, nutrientTargets: { fe: 20 }, dietEating: "vegan" }),
     { dietStyle: "balanced", proteinPerKg: null, nutrientTargets: {}, dietEating: "vegan" });
@@ -211,4 +214,14 @@ test("a low target on a training day keeps carbs at 3 g/kg, fat gives way to its
   assert.ok(m.fat_g >= Math.round(55 * FAT_FLOOR_PER_KG));
   // A rest day has no carb minimum.
   assert.equal(dayMacros(55, 1400, {}, lose).carbs_min_g, 0);
+});
+
+test("Balanced: a high carbohydrate day never takes fat under 20 % of the energy (build 636: 44 g, 15 %)", () => {
+  for (const carbsPerKg of [5, 6, 8, 10]) {
+    const m = dayMacros(75, 2640, { training: true, endurance: true, carbsPerKg }, { dietStyle: "balanced" });
+    assert.ok(m.fat_g * 9 >= 2640 * 0.2 - 9, `fat ${m.fat_g} g at ${carbsPerKg} g/kg`);
+    const r = refillMacros({ ...m }, 3000);
+    assert.ok(r.fat_g * 9 >= 3000 * 0.2 - 9, `refilled fat ${r.fat_g} g`);
+    assert.equal(r.protein_g * 4 + r.carbs_g * 4 + r.fat_g * 9 <= 3010, true);
+  }
 });

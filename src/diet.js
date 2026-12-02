@@ -42,8 +42,20 @@ export function normalizeDiet(p = {}) {
     customSet: p.customSet === "carbs" ? "carbs" : "fat",
     customCarbs: inRange(p.customCarbs, 0, 800, 5),
     customFatPerKg: inRange(p.customFatPerKg, FAT_FLOOR_PER_KG, 2.5, 0.1),
-    nutrientTargets: cleanTargets(p.nutrientTargets)
+    nutrientTargets: cleanTargets(p.nutrientTargets),
+    // "I don't eat" (recipes.js): EU allergens, groups such as pork or
+    // mushrooms and single ingredients; recipes with any of them are not offered.
+    dietAvoid: cleanAvoid(p.dietAvoid)
   };
+}
+
+// At most 40 items: a lower-case word (an allergen or a group) or an
+// ingredient key of the recipe library ("usda_sr_legacy:169251", "u:coriander").
+export const AVOID_MAX = 40;
+const AVOID_ITEM = /^(?:[a-z_]{2,24}|(?:usda_sr_legacy|extra|u):[a-z0-9_]{1,60})$/;
+function cleanAvoid(v) {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.map(x => String(x || '').trim()).map(x => x.includes(':') ? x : x.toLowerCase()).filter(x => AVOID_ITEM.test(x)))].slice(0, AVOID_MAX);
 }
 
 // Own vitamin and mineral targets, {key: amount}; the keys are checked by
@@ -64,12 +76,13 @@ export function withoutProDiet(profile) {
 }
 
 // Auto protein, g/kg: by the goal (ISSN 1.4–2.0; more in a deficit to keep
-// muscle), +0.2 when the main sport is the gym, +0.2 on a vegan diet
-// (less leucine, lower digestibility of plant protein).
+// muscle, 2.0 for Strength and muscle: Morton 2018 found the gain levels off
+// at 1.6 with a top of 2.2), +0.2 when the main sport is the gym, +0.2 on a
+// vegan diet (less leucine, lower digestibility of plant protein).
 export function autoProteinPerKg(profile = {}) {
   // No goal yet: the calories default to maintaining (energy-profile.js), so does the protein.
   const goal = String(profile.goal || "maintain");
-  let perKg = goal.startsWith("lose") ? 2.0 : goal.startsWith("gain") ? 1.8 : 1.6;
+  let perKg = goal.startsWith("lose") || profile.goalType === "muscle" ? 2.0 : goal.startsWith("gain") ? 1.8 : 1.6;
   if (profile.mainSport === "strength") perKg += 0.2;
   if (profile.dietEating === "vegan") perKg += 0.2;
   return Math.round(perKg * 10) / 10;
@@ -117,7 +130,9 @@ export function dayMacros(kg, kcal, context = {}, profile = {}) {
     fat = Math.max(floor, Math.round(kg * fatPerKg));
     // An own fat (Custom) stays as chosen.
     if (d.dietStyle !== "custom") {
-      limits = { fat_base_g: fat, carbs_min_g: context.training ? Math.round(kg * CARBS_PER_KG.min) : 0, carbs_cap_g: Math.round(kg * CARBS_PER_KG.max) };
+      // The food version's day sets its own carbohydrate (fuel-day.js).
+      const minPerKg = context.carbsPerKg ?? (context.training ? CARBS_PER_KG.min : 0);
+      limits = { fat_base_g: fat, carbs_min_g: Math.round(kg * minPerKg), carbs_cap_g: Math.round(kg * CARBS_PER_KG.max) };
       fat = splitFat({ protein_g: protein, fat_floor_g: floor, ...limits }, kcal);
     }
     carbs = Math.max(0, Math.round((rest - fat * 9) / 4));
@@ -131,11 +146,13 @@ export function dayMacros(kg, kcal, context = {}, profile = {}) {
   };
 }
 
-// Fat for a target by the limits above (fat_base_g is the g/kg amount).
+// Fat for a target by the limits above (fat_base_g is the g/kg amount). The
+// carbohydrate minimum may take fat down to 20 % of the energy, never below
+// (AMDR 20–35 %); under that the carbs give way (build 636: 44 g, 15 %).
 function splitFat(m, kcal) {
-  const rest = kcal - Number(m.protein_g) * 4;
-  const fat = Math.max(m.fat_base_g, kcal * FAT_ENERGY_SHARE / 9, (rest - m.carbs_cap_g * 4) / 9);
-  return Math.max(m.fat_floor_g, Math.round(Math.min(fat, (rest - m.carbs_min_g * 4) / 9)));
+  const rest = kcal - Number(m.protein_g) * 4, share = kcal * FAT_ENERGY_SHARE / 9;
+  const fat = Math.max(m.fat_base_g, share, (rest - m.carbs_cap_g * 4) / 9);
+  return Math.max(m.fat_floor_g, Math.round(Math.max(share, Math.min(fat, (rest - m.carbs_min_g * 4) / 9))));
 }
 
 // A new calorie target for macros already worked out: protein stays, the

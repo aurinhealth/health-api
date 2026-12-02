@@ -54,7 +54,7 @@ export function normalizeCycleSettings(raw) {
     // Settings → Cycle, GDPR art. 9), so the consent can be shown later.
     enabledAt: s.enabled === true && typeof s.enabledAt === "string" ? s.enabledAt : null,
     lastPeriod: isDate(s.lastPeriod) ? s.lastPeriod : null,
-    cycleLength: Number.isFinite(len) && len >= 21 && len <= 40 ? len : null,
+    cycleLength: Number.isFinite(len) && len >= 18 && len <= 50 ? len : null,
     periodLength: Number.isFinite(per) && per >= 2 && per <= 10 ? per : null,
     contraception: CONTRACEPTION.includes(s.contraception) ? s.contraception : "none",
     lifeStage: LIFE_STAGES.includes(s.lifeStage) ? s.lifeStage : "regular",
@@ -140,7 +140,7 @@ export function cycleState(input) {
   const { length, spread, learned, cycles, shortest, longest } = cycleLength(starts, settings);
   // Perimenopause: no phases, the next period from the shortest to the longest gap.
   if (settings.lifeStage === "perimenopause") {
-    const from = shift(lastStart, learned ? shortest : Math.max(21, length - 7)), to = shift(lastStart, learned ? longest : length + 14);
+    const from = shift(lastStart, learned ? shortest : Math.min(length, Math.max(21, length - 7))), to = shift(lastStart, learned ? longest : length + 14);
     return { ...out, cycleDay: between(lastStart, date) + 1, phase: null, length, learned, cycles, range: learned ? { shortest, longest } : null,
       lastStart, next: { start: shift(lastStart, length), from, to, late: date > to }, daysToNext: Math.max(0, between(date, from)) };
   }
@@ -252,6 +252,24 @@ export function cycleForCoach(input) {
   const caution = cycleTrainingCaution(state);
   if (caution) out.easeToday = true;
   return out;
+}
+
+// The pill days of the last week up to `date` and whether each pill was
+// logged ("HH:MM", "taken" or null), for the coach chat's cards that log a pill
+// or take a logged one back (coach-actions.js pill_log, pill_clear), only with
+// the cycle shared (entrypoint.js); no other AI text gets them. Pause days and
+// days before the pack are left out; null unless the contraception is the pill.
+export function pillsForCoach(input) {
+  const settings = normalizeCycleSettings(input && input.settings);
+  const date = input && input.date;
+  if (!settings.enabled || settings.contraception !== "pill" || !isDate(date)) return null;
+  const byDate = new Map((input.days || []).map(normalizeCycleDay).filter(d => d.date).map(d => [d.date, d]));
+  const out = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = shift(date, -i), pill = pillState(settings, day, null);
+    if (pill && !pill.pause) out.push({ date: day, number: pill.number, taken: byDate.get(day)?.pill || null });
+  }
+  return out.length ? out : null;
 }
 
 // The rows the readiness reads, marked with the phase each day was in (only

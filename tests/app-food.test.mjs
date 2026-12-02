@@ -37,7 +37,7 @@ test("Food: eaten against the target, macros and meals in their slots", () => {
   assert.equal(f.kcal, 1175);
   assert.equal(f.target, 2650);
   assert.equal(f.trainingBonus, 350);
-  assert.match(f.sentence, /^Tréninkový den: o 350 kcal víc\. Zbývá 1475 kcal/);
+  assert.match(f.sentence, /^Tréninkový den: o 350 kcal víc\. Zbývá 1\u00a0475 kcal, odpolední svačina kolem 270 kcal\./);
   assert.deepEqual(f.macros.protein, { eaten: 59, target: 150 });
   const types = f.meals.map(m => m.type);
   assert.deepEqual(types, ["breakfast", "snack_am", "lunch", "snack_pm", "dinner"], "every slot stays, breakfast included");
@@ -49,11 +49,16 @@ test("Food: eaten against the target, macros and meals in their slots", () => {
   assert.equal(f.meals[2].time, "12:30");
   assert.ok(!f.meals.some(m => m.entries.some(e => e.name === "Plánovaná večeře")), "planned food is not eaten");
   const snack = f.meals[3], dinner = f.meals[4];
-  assert.equal(snack.suggestion.kcal, Math.round(1475 * 0.1 / 0.35 / 10) * 10);
-  assert.equal(dinner.suggestion.kcal, Math.round(1475 * 0.25 / 0.35 / 10) * 10);
-  assert.equal(dinner.suggestion.protein, Math.round((150 - 58.8) * 0.25 / 0.35 / 5) * 5, "the protein still to eat");
-  assert.equal(dinner.suggestion.carbs, Math.round((330 - 146.9) * 0.25 / 0.35 / 5) * 5);
-  assert.equal(dinner.suggestion.fat, Math.round((80 - 29.4) * 0.25 / 0.35 / 5) * 5);
+  // 617 #7: never more than the meal's own share of the day, as its row says.
+  assert.equal(snack.suggestion.kcal, Math.min(Math.round(1475 * 0.1 / 0.35 / 10) * 10, snack.target.kcal));
+  assert.equal(dinner.suggestion.kcal, dinner.target.kcal);
+  // The macros catch up too, but never past the meal's own share (Petr 2026-11-29: 440 g carbs on 810 kcal).
+  assert.equal(dinner.suggestion.protein, Math.min(Math.round((150 - 58.8) * 0.25 / 0.35 / 5) * 5, dinner.target.protein), "the protein still to eat");
+  assert.equal(dinner.suggestion.carbs, Math.min(Math.round((330 - 146.9) * 0.25 / 0.35 / 5) * 5, dinner.target.carbs));
+  assert.equal(dinner.suggestion.fat, Math.min(Math.round((80 - 29.4) * 0.25 / 0.35 / 5) * 5, dinner.target.fat));
+  // Nothing logged all day, 5 PM: dinner's macros match its kcal, not the whole day.
+  const late = buildFood({ ...input, hour: 17, food: { entries: [], totals: {} } }).meals.find(m => m.type === "dinner").suggestion;
+  assert.ok(late.carbs * 4 + late.protein * 4 + late.fat * 9 <= late.kcal * 1.1, JSON.stringify(late));
   assert.deepEqual(f.macros.fiber, { eaten: 0, target: 37 }, "14 g fibre per 1000 kcal");
   assert.equal(f.water.ml, 1800);
   assert.equal(f.water.entries, 1);
@@ -161,4 +166,20 @@ test("Food: the target in its parts (base, workouts done, planned)", () => {
 
   assert.equal(targetParts({ ...n, ownTarget: true }), null, "an own goal has no parts");
   assert.equal(targetParts({}), null);
+});
+
+test("The day before a long ride: the extra carbs go to dinner and lunch, the other meals keep their part", () => {
+  const nutrition = { calorieTarget: 3000, macros: { protein_g: 140, carbs_g: 500, fat_g: 70 } };
+  const plain = buildFood({ date: DATE, hour: 6, daily: { nutrition } });
+  const raised = buildFood({ date: DATE, hour: 6, daily: { nutrition: { ...nutrition, calorieBreakdown: { eveningCarbsG: 200 } } } });
+  const meal = (f, t) => f.meals.find(m => m.type === t);
+  // 300 g over the day by the shares, then 80 % of 200 g at dinner, 20 % at lunch.
+  assert.equal(meal(raised, "dinner").target.carbs, 235);
+  assert.equal(meal(raised, "lunch").target.carbs, 130);
+  assert.equal(meal(raised, "breakfast").target.carbs, 75);
+  assert.ok(meal(raised, "breakfast").target.carbs < meal(plain, "breakfast").target.carbs);
+  assert.ok(meal(raised, "dinner").suggestion.carbs > meal(plain, "dinner").suggestion.carbs);
+  const sum = key => raised.meals.reduce((s, m) => s + m.target[key], 0);
+  assert.ok(Math.abs(sum("carbs") - 500) <= 10, String(sum("carbs")));
+  assert.ok(Math.abs(sum("kcal") - 3000) <= 30, String(sum("kcal")));
 });

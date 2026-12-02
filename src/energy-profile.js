@@ -126,6 +126,9 @@ export function tonightChoice(sleepSet, sleepDay, need) {
 export const MEAL_SLOTS = ["breakfast", "snack_am", "lunch", "snack_pm", "dinner", "snack_late"];
 const mealSlots = v => { const chosen = new Set(Array.isArray(v) ? v.map(String) : []); return MEAL_SLOTS.filter(m => chosen.has(m)); };
 
+export const MAX_OTHER_SPORTS = 5;
+// An app that does not send other sports (builds before them) keeps the saved ones.
+export const keptOtherSports = (sent, saved) => normalizeProfile({ otherSports: sent?.otherSports === undefined ? saved?.otherSports : sent.otherSports }).otherSports;
 export function normalizeProfile(p = {}) {
   const inRange = (v, lo, hi) => { const x = num(v); return Number.isFinite(x) && x >= lo && x <= hi ? x : null; };
   const birthDate = ageFrom(p.birthDate) != null ? p.birthDate : "";
@@ -156,6 +159,14 @@ export function normalizeProfile(p = {}) {
     sleepTonight: sleepTonight(p.sleepTonight),
     // The meals of the day the app plans (app-food.js MEALS); empty is the usual five.
     meals: mealSlots(p.meals),
+    // The meals that get a recipe (food version, meal-plan.js); null is the
+    // default, breakfast, lunch and dinner (Petr 2026-11-29).
+    recipeMeals: Array.isArray(p.recipeMeals) ? mealSlots(p.recipeMeals) : null,
+    // How often the user cooks (meal-plan.js COOK_OFTEN): "" is the default,
+    // twice a week (batch cooking, Petr 2026-11-18).
+    cookOften: ['daily', 'twice', 'weekly'].includes(p.cookOften) ? p.cookOften : "",
+    // How many people the user cooks for, 1 to 8 (null = 1).
+    household: inRange(p.household, 1, 8) == null ? null : Math.round(p.household),
     // Own daily goals (Cíle): calories instead of the computed target; water as
     // Custom (waterGoal) or Build-up from waterStart since waterFrom (water-goal.js).
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),
@@ -163,6 +174,11 @@ export function normalizeProfile(p = {}) {
     waterGoal: inRange(p.waterGoal, 500, 6000),
     waterStart: inRange(p.waterStart, 500, 6000),
     waterFrom: /^\d{4}-\d{2}-\d{2}$/.test(String(p.waterFrom || "")) ? String(p.waterFrom) : "",
+    // Food version: "Skip this week" (deficit-guard.js), the Monday of the week planned at maintenance.
+    deficitSkipWeek: /^\d{4}-\d{2}-\d{2}$/.test(String(p.deficitSkipWeek || "")) ? String(p.deficitSkipWeek) : "",
+    // Settings → Sports → Your other sports: Log workout types (football, boxing…)
+    // the week plan can hold; the app's server keeps only real ones (activity-type.js isOtherSport).
+    otherSports: [...new Set(Array.isArray(p.otherSports) ? p.otherSports.map(String).filter(t => /^[A-Za-z]{2,40}$/.test(t)) : [])].slice(0, MAX_OTHER_SPORTS),
     // Settings → Nutrition → Diet (diet.js).
     ...normalizeDiet(p),
     ...normalizeFocus(p)

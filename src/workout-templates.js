@@ -164,7 +164,10 @@ const athleteView = t => ({ ftp: t?.ftp || null, runThresholdPace: t?.runThresho
 const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 // /app/api/my-workouts…, /app/api/shares… and /app/api/gym/template.
-export async function handleWorkoutTemplatesApi(request, env, url, session = {}) {
+// todayVersion(eventId, planned): the day coach's version of today's plan when
+// it eases it (entrypoint.js coachTodayVersion, C1), so an exported file never
+// holds the intervals the phone says to skip.
+export async function handleWorkoutTemplatesApi(request, env, url, session = {}, { todayVersion = null } = {}) {
   const path = url.pathname;
   if (!path.startsWith("/app/api/my-workouts") && !path.startsWith("/app/api/shares") && path !== "/app/api/gym/template") return undefined;
   if (!session.signedIn) return json({ message: L("Přihlas se do aplikace.", "Sign in to the app.") }, 401);
@@ -234,7 +237,7 @@ export async function handleWorkoutTemplatesApi(request, env, url, session = {})
     // A planned ride or run (from the library, the coach or Intervals.icu), or
     // the plan a done one fulfilled, as an own workout to save or share; nothing is saved.
     if (path === "/app/api/my-workouts/from-planned" && request.method === "GET") {
-      const w = await plannedWorkout(env, String(url.searchParams.get("id") || ""));
+      const w = await plannedForToday(env, String(url.searchParams.get("id") || ""), todayVersion);
       let structure = [];
       try { structure = JSON.parse(w?.structure_json || "[]"); } catch { /* none */ }
       if (!w || !structure.length) return json({ message: L("Trénink nemá úseky, které by šly uložit.", "The workout has no sections to save.") }, 404);
@@ -242,11 +245,11 @@ export async function handleWorkoutTemplatesApi(request, env, url, session = {})
     }
     // "Export to" → .zwo: the planned ride or run as a Zwift file.
     if (path === "/app/api/my-workouts/from-planned.zwo" && request.method === "GET") {
-      const w = await plannedWorkout(env, String(url.searchParams.get("id") || ""));
+      const w = await plannedForToday(env, String(url.searchParams.get("id") || ""), todayVersion);
       let structure = [];
       try { structure = JSON.parse(w?.structure_json || "[]"); } catch { /* none */ }
       const sport = w?.sport || "ride";
-      if (!w || !["ride", "run"].includes(sport) || !structure.length) return json({ message: L("Tenhle trénink jako soubor pro Zwift nejde.", "This workout can't be made into a Zwift file.") }, 404);
+      if (!w || !["ride", "run"].includes(sport) || !structure.length) return json({ message: L("Tenhle trénink jako soubor .zwo nejde.", "This workout can't be made into a .zwo file.") }, 404);
       const template = templateFromStructure(sport, w.name, structure);
       return new Response(zwoFile(template), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "no-store" } });
     }
@@ -254,7 +257,7 @@ export async function handleWorkoutTemplatesApi(request, env, url, session = {})
     // (Garmin, Wahoo, Karoo, COROS). A run asks for the threshold pace so the
     // steps get real paces; a ride stays in % FTP, a swim without targets.
     if (path === "/app/api/my-workouts/from-planned.fit" && request.method === "GET") {
-      const w = await plannedWorkout(env, String(url.searchParams.get("id") || ""));
+      const w = await plannedForToday(env, String(url.searchParams.get("id") || ""), todayVersion);
       let structure = [];
       try { structure = JSON.parse(w?.structure_json || "[]"); } catch { /* none */ }
       const sport = ENDURANCE_SPORTS.includes(w?.sport) ? w.sport : "ride";
@@ -270,7 +273,7 @@ export async function handleWorkoutTemplatesApi(request, env, url, session = {})
       const sport = ENDURANCE_SPORTS.includes(body.sport) ? body.sport : "ride", words = text(body.text, 400);
       if (!words) throw new Error(L("Popiš, jaký trénink chceš.", "Describe the workout you want."));
       if (!env.OPENAI_API_KEY) return json({ message: L("AI teď není dostupná. Zkus to později.", "AI isn't available right now. Try again later.") }, 503);
-      return json({ status: "ok", template: await describeWorkout(env, sport, words, await thresholdsOf(env)) });
+      return json({ status: "ok", aiGenerated: true, template: await describeWorkout(env, sport, words, await thresholdsOf(env)) });
     }
     const one = /^\/app\/api\/my-workouts\/([A-Za-z0-9]{10})$/.exec(path);
     if (one && request.method === "PUT") {
@@ -388,6 +391,11 @@ export function describedTemplate(sport, data, thresholds = null) {
 }
 
 // The planned workout behind an event id ("planned:<id>"), as /app/api/workouts/planned reads it.
+async function plannedForToday(env, eventId, todayVersion) {
+  const planned = await plannedWorkout(env, eventId);
+  return planned && todayVersion ? (await todayVersion(eventId, planned))?.workout || planned : planned;
+}
+
 async function plannedWorkout(env, eventId) {
   const id = eventId.replace(/^planned:/, "").slice(0, 120);
   if (!id) return null;
@@ -479,7 +487,7 @@ ${endurance ? intervalGraph(template) : ""}
 <p class="note">${endurance ? t(share.sport === "swim" ? "Tempo na 100 m ti aplikace přepočte podle tvého CSS." : share.sport === "run" ? "Tempo ti aplikace přepočte podle tvého prahového tempa." : "Watty ti aplikace přepočte podle tvého FTP.", share.sport === "swim" ? "The app turns the paces per 100 m into yours from your CSS." : share.sport === "run" ? "The app turns the paces into yours from your threshold pace." : "The app turns the watts into yours from your FTP.") : t("Váhy ti aplikace navrhne podle tvých vlastních tréninků a toho, jak jsi odpočatý.", "The app suggests the weights from your own workouts and how rested you are.")}</p>
 <a class="button" id="open" href="aurin://open/share/${share.id}">${t("Otevřít v Aurinu", "Open in Aurin")}</a>
 <p class="note" id="noapp" hidden>${store ? `<a href="${store}">${t("Stáhni si Aurin z App Store", "Get Aurin on the App Store")}</a>` : t("Aurin bude brzy v App Store.", "Aurin is coming soon to the App Store.")}</p>${share.sport === "ride" ? `
-<a class="button ghost" href="/t/${share.id}/workout.zwo">${t("Stáhnout .zwo pro Zwift", "Download .zwo for Zwift")}</a>` : ""}
+<a class="button ghost" href="/t/${share.id}/workout.zwo">${t("Stáhnout .zwo", "Download .zwo")}</a>` : ""}
 <p class="note"><a href="mailto:support@aurin.health?subject=${encodeURIComponent("Report workout " + share.id)}">${t("Nahlásit nevhodný obsah", "Report inappropriate content")}</a></p>`;
   // Without the app the scheme does nothing: the page stays, so it shows the way to the app.
   const script = `<script>document.getElementById("open").addEventListener("click",function(){setTimeout(function(){if(!document.hidden){${store ? `location.href=${JSON.stringify(store)}` : `document.getElementById("noapp").hidden=false`}}},1500)})</script>`;

@@ -49,6 +49,9 @@ export const CHANGE_CLIENT_LIMITS = { minute: 5, hour: 20, day: 30 };
 const STALE_SECONDS = 2 * 24 * 60 * 60;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EXPIRED = () => L("Kód už neplatí. Nech si poslat nový.", "That code has expired. Send a new one.");
+// One answer for a wrong, used-up or never-sent code, so a wrong try never shows whether a code
+// went out to the address (that would tell who has an account).
+const NOT_ACCEPTED = () => L("Kód nesedí nebo už neplatí. Zkontroluj ho, nebo si nech poslat nový.", "That code is wrong or has expired. Check it or send a new one.");
 const TOO_MANY = () => L("Příliš mnoho pokusů o přihlášení. Zkus to za chvíli.", "Too many sign-in attempts. Try again in a moment.");
 const LOCKED_TODAY = () => L("Na tenhle e-mail bylo zadáno příliš mnoho špatných kódů. Zkus to zítra.", "Too many wrong codes were entered for this email. Try again tomorrow.");
 const today = now => new Date(now).toISOString().slice(0, 10);
@@ -126,12 +129,16 @@ export function reviewCode(env, email, now = Date.now()) {
 // server has neither. Every limit of the e-mail sign-in still applies (as for the App Review code).
 // The owner never gets it. All test addresses together get TEST_CODES_PER_DAY codes a day, so the
 // one shared code cannot be guessed by cycling through addresses (security review 2026-11-19).
+// With the secret STAGING_TEST_TAG set, only "name+<tag>@test.aurin.health" is a test address, so a
+// stranger cannot use up those codes or guess at the code (audit 2026-11-24 point 9); unset, any name.
 const TEST_DOMAIN = "@test.aurin.health";
 const TEST_CODES_PER_DAY = 100;
 export function testLoginCode(env, email = null) {
   const code = String(env?.STAGING_TEST_CODE || "").trim();
   if (!isStaging(env) || !/^\d{6}$/.test(code)) return null;
   if (email !== null && !(email.endsWith(TEST_DOMAIN) && email.length > TEST_DOMAIN.length && email !== ownerEmail(env))) return null;
+  const tag = String(env?.STAGING_TEST_TAG || "").trim().toLowerCase();
+  if (email !== null && tag && !email.slice(0, -TEST_DOMAIN.length).toLowerCase().endsWith("+" + tag)) return null;
   return code;
 }
 
@@ -295,13 +302,13 @@ async function useCode(db, env, email, input, purpose, known = null) {
     WHERE email = ? AND code_hash IS NOT NULL AND expires_at > ? AND attempts < ? AND (fail_day IS NOT ? OR fail_count < ?)
     RETURNING code_hash, attempts, fail_count`).bind(day, day, email, now, MAX_ATTEMPTS, day, known ? Number.MAX_SAFE_INTEGER : MAX_FAILED_PER_DAY).first();
   if (!row) {
-    if (known) return json({ message: EXPIRED() }, 400);
+    if (known) return json({ message: NOT_ACCEPTED() }, 400);
     const locked = await db.prepare("SELECT email FROM email_login_codes WHERE email = ? AND fail_day = ? AND fail_count >= ?").bind(email, day, MAX_FAILED_PER_DAY).first();
-    return locked ? json({ message: LOCKED_TODAY() }, 429) : json({ message: EXPIRED() }, 400);
+    return locked ? json({ message: LOCKED_TODAY() }, 429) : json({ message: NOT_ACCEPTED() }, 400);
   }
   if (!timingSafeEqualString(row.code_hash, await codeHash(env, email, code, purpose))) {
     if (Number(row.fail_count) === MAX_FAILED_PER_DAY && purpose === "email-code" && await fixedReviewCode(db, env, email, time)) await reviewLockedNotice(env, day);
-    return json({ message: row.attempts >= MAX_ATTEMPTS ? EXPIRED() : L("Kód nesedí. Zkontroluj ho, nebo si nech poslat nový.", "That code is wrong. Check it or send a new one.") }, 400);
+    return json({ message: NOT_ACCEPTED() }, 400);
   }
   // Used up, so the same code never signs in twice.
   const used = await db.prepare("UPDATE email_login_codes SET code_hash = NULL, fail_count = MAX(fail_count - 1, 0) WHERE email = ? AND code_hash = ? RETURNING email").bind(email, row.code_hash).first();
@@ -347,7 +354,9 @@ export async function handleEmailChange(request, env, url, session, ctx, stepUp 
   if (email.length > 254 || !EMAIL_PATTERN.test(email) || !plainEmail(body?.email)) return emailChangeRefusal("invalid");
   if (url.pathname === "/app/api/account/email/start") {
     if (email === normalizeEmail(user.email)) return emailChangeRefusal("same");
-    if (user.isOwner || email === normalizeEmail(env.OWNER_EMAIL)) return emailChangeRefusal("owner");
+    // The owner's own account only: the owner's address answers like any taken one (Gemini review 2026-11-25),
+    // and changeUserEmail still refuses it on confirm.
+    if (user.isOwner) return emailChangeRefusal("owner");
     const unconfirmed = stepUp ? await stepUp() : null;
     if (unconfirmed) return unconfirmed;
     // Per account and per caller, before any address is looked up, so rotating addresses runs into them.
@@ -366,6 +375,8 @@ export async function handleEmailChange(request, env, url, session, ctx, stepUp 
     const mail = (async () => {
       if (!(await allowRequest(db, await keyOf("email-change-to"), { day: MAX_SENDS_PER_DAY }, time))) return;
       const holder = await db.prepare("SELECT id FROM users WHERE email=?").bind(email).first();
+      // The owner's address never gets a change code, also before the owner's first sign-in.
+      if (!holder && email === ownerEmail(env)) return;
       if (holder && !(await allowRequest(db, await keyOf("email-taken"), { day: 1 }, time))) return;
       await sendEmail(env, { to: email, ...(holder ? emailTakenEmail(await storedLanguage(db, holder.id)) : emailChangeCodeEmail(lang, code)) });
     })().catch(error => console.error("E-mail change mail failed", error?.code || error?.message));
