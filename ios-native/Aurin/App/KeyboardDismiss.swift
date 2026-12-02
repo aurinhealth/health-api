@@ -14,7 +14,7 @@ import UIKit
 // - a number pad has no return key, so it gets a bar with Done above it; the
 //   weight keeps its decimal pad;
 // - a text view (several lines, return is a new line) gets the keyboard-down
-//   button above it.
+//   button above it, except the coach chat's message field (noHideBar).
 
 @MainActor
 enum KeyboardDismiss {
@@ -38,6 +38,9 @@ enum KeyboardDismiss {
         }
     }
 
+    /// On while the coach chat is open (CoachView): its text field gets no bar.
+    static var noHideBar = false
+
     static let numberPads: Set<UIKeyboardType> = [.numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad]
 
     private static func addHideButton(to field: UIResponder) {
@@ -53,7 +56,11 @@ enum KeyboardDismiss {
         } else if let text = field as? UITextView, text.isEditable {
             // Several lines: return is a new line, whatever the root's Done label says.
             text.returnKeyType = .default
-            if !(text.inputAccessoryView is HideBar) { text.inputAccessoryView = HideBar(done: false) }
+            // The coach's message field sits right on the keyboard: the bar lifted
+            // it and "Aurin Coach is an AI" 44 pt above the keys (Petr 2026-12-02,
+            // IMG_0622). A drag or a tap outside still hides the keyboard there.
+            if noHideBar { text.inputAccessoryView = nil }
+            else if !(text.inputAccessoryView is HideBar) { text.inputAccessoryView = HideBar(done: false) }
             text.reloadInputViews()
         }
         if let view = field as? UIView, let window = view.window { dragHides(in: window) }

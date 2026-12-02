@@ -316,8 +316,10 @@ struct CoachView: View {
             if allowance?.usedUp == true { usedUp = true }
         }
         .task { await openPosted() }
+        // The message field sits right on the keyboard, without the keyboard-down bar.
+        .onAppear { KeyboardDismiss.noHideBar = true }
         // Closing the coach leaves a temporary chat too.
-        .onDisappear { leaveGhost() }
+        .onDisappear { leaveGhost(); KeyboardDismiss.noHideBar = false }
     }
 
     /// What holds in a temporary chat, above its messages.
