@@ -1033,9 +1033,9 @@ final class SnapshotTests: XCTestCase {
         focus.eventSport = "run"
         focus.eventKm = "21,1"
         focus.eventDate = Calendar.current.date(byAdding: .day, value: 91, to: Date())
-        let saved = focus.applied(to: [:])
-        XCTAssertEqual(saved["eventSport"], .string("run"))
-        XCTAssertEqual(saved["eventKm"], .number(21.1))
+        let race = focus.applied(to: [:])
+        XCTAssertEqual(race["eventSport"], .string("run"))
+        XCTAssertEqual(race["eventKm"], .number(21.1))
         XCTAssertEqual(SetupGoalPage.mainSport(SportsChoice(kinds: ["ride", "run", "swim"], mains: ["ride", "run", "swim"])), "tri")
         XCTAssertEqual(SetupGoalPage.mainSport(SportsChoice(kinds: ["strength"], mains: ["strength"])), "run", "no endurance sport: Run")
         try render("setup-goal-en", height: 844) { SetupGoalPage(focus: .constant(focus)).padding(24).padding(.top, 40).environment(\.locale, L10n.locale) }
