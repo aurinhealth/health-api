@@ -72,6 +72,19 @@ test("approving adds the address to the external group and asks Apple to invite;
   assert.deepEqual([after.pending.length, after.invited[0].email, after.testers], [0, "jana@x.cz", 2]);
 });
 
+test("the list doesn't wait for a slow App Store Connect", async () => {
+  const db = createD1(), env = { DB: db, SESSION_SECRET: "s" };
+  await signup(env, "jana@x.cz");
+  const { pem } = await keyPem();
+  const asc = { ASC_KEY_ID: "K1", ASC_ISSUER_ID: "I1", ASC_KEY_P8: pem };
+  const never = () => new Promise(() => {});
+  const started = Date.now();
+  const list = await listWaitlist(db, asc, never, 50);
+  assert.ok(Date.now() - started < 1000);
+  assert.deepEqual([list.pending.map(p => p.email), list.testers], [["jana@x.cz"], null]);
+  assert.match(list.error, /App Store Connect/);
+});
+
 test("a full group refuses, and a deleted address leaves the list", async () => {
   const db = createD1(), env = { DB: db, SESSION_SECRET: "s" };
   await signup(env, "a@x.cz"); await signup(env, "b@x.cz");
