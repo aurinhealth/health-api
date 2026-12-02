@@ -297,6 +297,30 @@ struct TodayContent: View {
                 CoachTextCard(screen: "today", fallbackText: words.0, fallbackAdvice: words.1, live: false,
                               tip: AnyView(VStack(alignment: .leading, spacing: 0) { TodayCoachAction(today: today); coachThings(plain: true) }))
                     .padding(.top, 12)
+            } else if coachShown, !model.demo, let tired = today.tiredCheck {
+                // "Tired" this morning: the coach asks again before the session (Ranní otázka concept).
+                CoachTextCard(screen: "today", fallbackText: tired.text, fallbackAdvice: tired.advice,
+                              tip: AnyView(VStack(alignment: .leading, spacing: 0) {
+                                  TiredCheckBlock(check: tired)
+                                  if !TodayCoachAction.planned(today).isEmpty {
+                                      Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
+                                      TodayCoachAction(today: today)
+                                  }
+                                  coachThings(plain: true)
+                              }), pinned: (tired.text, tired.advice ?? ""))
+                    .padding(.top, 12)
+            } else if coachShown, !model.demo, let back = today.illnessReturn {
+                // Back from Sick: "Easing back in" and how today's session felt (Kouč concept 4).
+                CoachTextCard(screen: "today", fallbackText: L10n.tr("Postupný návrat"), fallbackAdvice: back.text,
+                              tip: AnyView(VStack(alignment: .leading, spacing: 0) {
+                                  IllnessReturnBlock(card: back)
+                                  if !TodayCoachAction.planned(today).isEmpty {
+                                      Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
+                                      TodayCoachAction(today: today)
+                                  }
+                                  coachThings(plain: true)
+                              }), pinned: (L10n.tr("Postupný návrat"), back.text))
+                    .padding(.top, 12)
             } else if coachShown, let missed = today.missedWorkout {
                 // A key workout missed this week: the card proposes its day (Petr 2026-11-21).
                 CoachTextCard(screen: "today", fallbackText: TodayCoachWords.split(today.summary).text, fallbackAdvice: TodayCoachWords.split(today.summary).advice,

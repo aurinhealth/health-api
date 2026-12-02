@@ -4678,7 +4678,7 @@
 "Vyměnit tento cvik" = "Swap this exercise";
 "Zdroj tepu" = "Heart rate source";
 "Nastavení tréninku" = "Workout settings";
-"%@ zbývá" = "%@ upcoming";
+"Ještě %@" = "%@ upcoming";
 "Potom %@" = "Next %@";
 "Obě strany" = "Both sides";
 "Klepnutím na ovál ve sloupci Úsilí zapíšeš, jak těžká série byla." = "Tap the oval in the Effort column to log how hard the set felt.";
@@ -5703,3 +5703,15 @@
 "týdně můžeš trénovat" = "a week you can train";
 "Také v Aurinu" = "Also in Aurin";
 "Spravovat v App Store" = "Manage in App Store";
+"Už je mi líp" = "Better now";
+"Zlehčit" = "Go lighter";
+"Původně %@" = "Was %@";
+"Postupný návrat" = "Easing back in";
+"Den %@ z %@" = "Day %@ of %@";
+"Bylo to v pohodě" = "Felt fine";
+"Bylo to těžké" = "Felt hard";
+"Potíže se vrátily" = "Symptoms came back";
+"Dní v cíli" = "In target";
+"Dní pod cílem" = "Below";
+"Dní nad cílem" = "Above";
+"Cíl za posledních 30 dní" = "Target in the last 30 days";
