@@ -5727,3 +5727,15 @@
 "Odpočatý" = "Fresh";
 "Odpočatý %@" = "Fresh %@";
 "Odhad z tvých tréninků, ne měření těla." = "An estimate from your workouts, not a body measurement.";
+"Kotouče a osy" = "Plates and bars";
+"Klepni na to, co tu je. Při nakládání osy se ukáže jen to." = "Tap what this gym has. Only those show when you load the bar.";
+"Kotouče v kg" = "Plates in kg";
+"Kotouče v lb" = "Plates in lb";
+"Osy" = "Bars";
+"Fáze plánu" = "Plan phases";
+"Týdny %@–%@" = "Weeks %@–%@";
+"Navrhnout na dnes" = "Suggest for today";
+"Dnes radši lehce. Když chceš brick, tenhle je nejkratší." = "Better keep today easy. If you want a brick, this is the shortest.";
+"Připravenost je dnes střední, proto kratší brick." = "Readiness is middling today, so a shorter brick.";
+"O víkendu je čas na delší brick." = "The weekend has time for a longer brick.";
+"Ve všední den brick do 1,5 h." = "A weekday brick up to 1 h 30 min.";

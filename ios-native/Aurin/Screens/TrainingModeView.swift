@@ -2627,6 +2627,7 @@ struct TrainingModeView: View {
         dumbbells = loaded?.dumbbellWeights ?? []
         gym = loaded
         GymCable.place = loaded?.activePlace
+        PlateLoad.here = loaded?.places?.first { $0.id == loaded?.activePlace }
     }
 
     /// The plan as changed in "Upravit plán": saved, and back on the first
