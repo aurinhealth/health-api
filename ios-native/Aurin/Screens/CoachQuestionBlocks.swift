@@ -50,6 +50,7 @@ struct TiredCheckBlock: View {
 struct IllnessReturnBlock: View {
     @Environment(AppModel.self) private var model
     let card: TodaySnapshot.IllnessReturn
+    @State private var note: String?
     @State private var working = false
     @State private var error: String?
 
@@ -61,13 +62,16 @@ struct IllnessReturnBlock: View {
                     Text(verbatim: row).font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let ask = card.ask {
+            if let note {
+                Text(verbatim: note).font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+            } else if let ask = card.ask {
                 Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 2)
                 Text(verbatim: ask).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                 CoachAnswerButtons(options: [("fine", L10n.tr("Bylo to v pohodě")), ("hard", L10n.tr("Bylo to těžké")), ("symptoms", L10n.tr("Potíže se vrátily"))],
                                    working: working || model.demo) { answer in
                     working = true; error = nil
-                    do { error = try await model.api.answerReturn(answer); await MissedWorkoutBlock.reload(model) } catch { self.error = error.localizedDescription }
+                    // Paused again: the coach's sentence about a doctor stays on screen; Today updates on its next refresh.
+                    do { if let paused = try await model.api.answerReturn(answer) { note = paused } else { await MissedWorkoutBlock.reload(model) } } catch { self.error = error.localizedDescription }
                     working = false
                 }
             } else if let answer = card.answerText {

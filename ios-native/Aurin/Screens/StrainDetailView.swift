@@ -187,8 +187,8 @@ struct StrainDetailContent: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                 if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 HStack(spacing: 12) {
-                    Text(L10n.tr(row.0)).font(Typo.body).foregroundStyle(Palette.ink).frame(width: 92, alignment: .leading)
-                    Text(verbatim: L10n.plural("%lld dní", row.1)).font(Typo.small).foregroundStyle(Palette.secondary).frame(width: 64, alignment: .leading)
+                    Text(L10n.tr(row.0)).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
+                    Text(verbatim: L10n.plural("%lld dní", row.1)).font(Typo.small).foregroundStyle(Palette.secondary).lineLimit(1).fixedSize()
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Palette.track)
@@ -196,7 +196,7 @@ struct StrainDetailContent: View {
                         }
                     }
                     .frame(height: 6)
-                    Text(verbatim: Fmt.int(Double(row.1) / total * 100) + " %").font(Typo.body).foregroundStyle(Palette.ink)
+                    Text(verbatim: Fmt.int(Double(row.1) / total * 100) + Fmt.percentSign).font(Typo.body).foregroundStyle(Palette.ink)
                         .monospacedDigit().frame(width: 52, alignment: .trailing)
                 }
                 .padding(.horizontal, 18).frame(minHeight: 48)
