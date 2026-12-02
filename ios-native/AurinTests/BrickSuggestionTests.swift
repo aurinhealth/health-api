@@ -3,6 +3,7 @@ import XCTest
 
 /// Suggest for today on the Tri page (audit 9): red the shortest brick,
 /// yellow up to 75 min, green longer at the weekend and up to 90 min on a weekday.
+@MainActor
 final class BrickSuggestionTests: XCTestCase {
     private func brick(_ id: String, _ minutes: Int) -> LibraryBrick {
         LibraryBrick(id: id, name: id, note: "", minutes: minutes, legs: [])

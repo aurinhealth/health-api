@@ -206,7 +206,7 @@ struct WorkoutAfterCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Další těžký den nohou").font(Typo.small).foregroundStyle(Palette.secondary)
                         Spacer(minLength: 8)
-                        Text(verbatim: L10n.f("Znovu od %@", Fmt.relativeDay(legsReady, today: today))).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Text(verbatim: Fmt.relativeDay(legsReady, today: today)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     }
                 }
                 if !recovery.isEmpty {

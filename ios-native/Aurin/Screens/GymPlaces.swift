@@ -562,6 +562,8 @@ struct PlatesBarsEditor: View {
                      toggle: { id in
                          let all = PlateBar.menu.filter { $0 != PlateBar.none }.map(\.id)
                          let next = bars.contains(id) ? bars.filter { $0 != id } : all.filter { bars.contains($0) || $0 == id }
+                         // The last bar stays on, as the last plate does.
+                         guard !next.isEmpty else { return }
                          place.bars = next.count == all.count ? nil : next
                      })
         }

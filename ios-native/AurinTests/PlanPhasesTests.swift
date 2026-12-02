@@ -3,6 +3,7 @@ import XCTest
 
 /// The plan by its phases (audit 8): weeks in a row of one phase, recovery,
 /// test and race weeks stay with the phase before them.
+@MainActor
 final class PlanPhasesTests: XCTestCase {
     private func week(_ n: Int, _ phase: String) -> TrainingPlans.Week {
         TrainingPlans.Week(week: n, phase: phase, phaseLabel: phase.capitalized, load: 1, keys: [], longMinutes: nil, race: phase == "race")
