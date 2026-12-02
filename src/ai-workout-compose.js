@@ -207,8 +207,9 @@ export async function editWorkout(env, { workout, request, today = {}, ask = cal
   if (!consent.aiAllowed) return null;
   let structure = [];
   try { structure = JSON.parse(workout.structure_json || "[]"); } catch {}
+  // A block it cannot express (a distance step of an own run…) would be lost: no edit then.
   const blocks = templateBlocks(structure, sport);
-  if (!blocks.length) return null;
+  if (!blocks.length || blocks.length < structure.length) return null;
   // Hard minutes: on a red morning never more than the original has, on a
   // yellow one at most the original's or the yellow cap, else up to half the workout.
   const zone = String(today.zone || "green").toLowerCase(), hardBefore = Math.round(workoutLoadCheck({ structure }, sport).hard);
