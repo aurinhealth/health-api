@@ -1114,6 +1114,7 @@ export function privacyPage(request, {apple = false, email = false, open = false
 <h2>Storage and security</h2>
 <ul>
 <li>Your data is stored in Aurin’s database at Cloudflare, encrypted at rest. All connections use HTTPS.</li>
+<li>On your iPhone, the Aurin app also keeps a short-term encrypted cache (excluded from iCloud backups) of recent screen summaries and coach conversations from the last 14 days so screens open immediately even without a connection; signing out, pausing health data or deleting your account immediately clears this local copy.</li>
 <li>Access tokens and API keys for connected services are additionally encrypted (AES-GCM) with a key kept apart from the database.</li>
 <li>Each user sees only their own data. You sign in with ${methods.en}, and your session is a signed cookie that scripts cannot read.</li>
 <li>Only the operator has access to the systems that run Aurin, and does not read users’ data except as described above.</li>
@@ -1246,6 +1247,7 @@ ${apple ? '<li>You can stop using Sign in with Apple for Aurin in your Apple ID 
 <h2>Uložení a zabezpečení</h2>
 <ul>
 <li>Data jsou uložená v databázi Aurinu u Cloudflare a jsou šifrovaná. Všechna spojení používají HTTPS.</li>
+<li>V aplikaci na iPhonu si Aurin ukládá do šifrované mezipaměti zařízení (mimo zálohy iCloudu) nedávné přehledy obrazovek a konverzace s koučem z posledních 14 dnů, aby se obrazovky otevřely okamžitě i bez signálu; při odhlášení, pozastavení zdravotních dat nebo smazání účtu se tato kopie ze zařízení ihned vymaže.</li>
 <li>Přístupové tokeny a klíče API k propojeným službám jsou navíc šifrované (AES-GCM) klíčem, který je uložený mimo databázi.</li>
 <li>Každý uživatel vidí jen svoje data. Přihlašuješ se ${methods.cs} a tvoje relace je podepsaná cookie, kterou skripty nepřečtou.</li>
 <li>K systémům, na kterých Aurin běží, má přístup jen provozovatel a data uživatelů nečte, kromě případů popsaných výše.</li>
