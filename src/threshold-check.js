@@ -71,7 +71,7 @@ function swimTest() {
     structure: [swim(300, 86, L("rozplavání, volně", "warm-up, easy")), rep(4, [swim(50, 95, L("postupně rychleji", "build up")), { durationMinutes: sec(20), power: 0, rest: true, note: null }]),
       swim(400, 104, L("400 m naplno, rovnoměrně, zapiš si čas", "400 m all out and even, note the time")),
       swim(100, 82, L("volně vydechnout", "easy loosen")), { durationMinutes: 5, power: 0, rest: true, note: L("5 min klid u stěny", "5 min rest at the wall") },
-      swim(200, 106, L("200 m naplno, zapiš si čas", "200 m all out, note the time")), swim(200, 84, L("vyplavání", "cool-down"))],
+      swim(200, 106, L("200 m naplno, zapiš si čas", "200 m all out, note the time")), swim(300, 84, L("vyplavání", "cool-down"))],
     description: L("Po rozplavání 400 m naplno, pět minut volně a 200 m naplno. Oba časy zapiš do aplikace: CSS je rozdíl časů děleno dvěma na 100 m.", "After the warm-up, 400 m all out, five minutes easy and 200 m all out. Enter both times in the app: CSS is the difference of the times divided by two, per 100 m.")
   });
 }

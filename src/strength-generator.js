@@ -1257,7 +1257,7 @@ function choosePlan(context, options = {}) {
 
   // Bodyweight work last in its pattern, and in its movement group like the rest: a
   // leg day yesterday counts against a bodyweight squat too (Revize 2026-10-16, nález 25).
-  candidatesByPattern.horizontalPush.push('Push-up');candidatesByPattern.horizontalPull.push('Prone Y-T Raises');candidatesByPattern.quad.push('Bodyweight squat');candidatesByPattern.hinge.push('Glute bridge');candidatesByPattern.core.push('Dead bug');
+  candidatesByPattern.horizontalPush.push('Push-up');candidatesByPattern.quad.push('Bodyweight squat');candidatesByPattern.hinge.push('Glute bridge');candidatesByPattern.core.push('Dead bug');
   const groupOf = {}, lastGroupDate = new Map();
   for (const [group, list] of Object.entries(candidatesByPattern)) for (const ex of list) groupOf[ex] ??= group;
   // A variant (variantOf) belongs to its main exercise's group: a leg day of
@@ -1914,7 +1914,7 @@ export function generateStrengthPlan(context, options = {}) {
     if (def?.muscle === "core" || def?.muscle === "lower_back" || def?.pattern === "core") return 2;
     return 1;
   };
-  exercises = exercises.sort((a, b) => tier(a) - tier(b) || (EXERCISES[b]?.fatigue || 0) - (EXERCISES[a]?.fatigue || 0));
+  exercises = exercises.sort((a, b) => tier(a) - tier(b) || (tier(a) === 1 ? (EXERCISES[b]?.fatigue || 0) - (EXERCISES[a]?.fatigue || 0) : 0));
 
   // A runner's jumps go first, before the heavy sets (see PLYOMETRICS).
   const sportLoad = sportMuscleLoad(context);
