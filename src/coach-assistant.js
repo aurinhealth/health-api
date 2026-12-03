@@ -590,8 +590,9 @@ export function coachAnswerText(text,{actions=false,incomplete=false}={}){
   if(incomplete)answer=(answer?answer+'\n\n':'')+L(TRUNCATED_NOTE,'The answer was cut short. Write “continue” or narrow the question.');
   else if(!answer)answer=L('Odpověď se nepodařilo zpracovat. Zkus to prosím znovu.', 'The answer couldn\'t be processed. Please try again.');
   const visuals=Array.isArray(parsed?.visuals)?[...new Set(parsed.visuals.filter(v=>COACH_VISUALS.includes(v)))].slice(0,2):[];
+  const followUps=Array.isArray(parsed?.followUps)?[...new Set(parsed.followUps.map(s=>String(s||'').replace(/\s+/g,' ').trim()).filter(s=>s.length>=4&&s.length<=65))].slice(0,3):[];
   const memory={save:Array.isArray(parsed?.memory?.save)?parsed.memory.save:[],forget:Array.isArray(parsed?.memory?.forget)?parsed.memory.forget:[],update:Array.isArray(parsed?.memory?.update)?parsed.memory.update:[],used:Array.isArray(parsed?.memory?.used)?parsed.memory.used.filter(t=>typeof t==='string'):[]};
-  return {answer,visuals,actions:Array.isArray(parsed?.actions)?parsed.actions:[],memory};
+  return {answer,visuals,followUps,actions:Array.isArray(parsed?.actions)?parsed.actions:[],memory};
 }
 
 // A text part OpenAI caches up to its end (callOpenAI, cacheBreakpoints).
@@ -628,7 +629,7 @@ export async function askCoach(env, message, context, {model = null, focus = nul
   const onText=onAnswer?delta=>{streamed+=delta;const answer=actions?partialCoachAnswer(streamed):streamed;if(answer!==lastAnswer){lastAnswer=answer;onAnswer(answer);}}:null;
   const r = await callOpenAI(env, {feature:COACH_CHAT_FEATURE,instructions:coachChatInstructions(focus, actions), input,cacheBreakpoints:cache, model:chosen, reasoningEffort:light ? 'low' : complexEffort(env), maxOutputTokens:TASK_LIMITS[task]||TASK_LIMITS.planning,timeoutMs:TASK_TIMEOUTS[task]||TASK_TIMEOUTS.planning,format:actions?COACH_ACTION_FORMAT:null,onText});
   const reply=coachAnswerText(r.text,{actions,incomplete:r.incomplete});
-  return {status:'ok', answer:reply.answer,visuals:reply.visuals,actions:reply.actions,memory:reply.memory,incomplete:Boolean(r.incomplete), model:r.model || chosen, usage:r.usage, ms:Date.now() - started, coachEngine:context?.cyclingCoachV2?.version||null};
+  return {status:'ok', answer:reply.answer,visuals:reply.visuals,followUps:reply.followUps,actions:reply.actions,memory:reply.memory,incomplete:Boolean(r.incomplete), model:r.model || chosen, usage:r.usage, ms:Date.now() - started, coachEngine:context?.cyclingCoachV2?.version||null};
 }
 
 export { FOOD_FEATURES };
