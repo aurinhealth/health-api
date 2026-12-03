@@ -1698,6 +1698,9 @@ struct ChatsPanel: View {
     @State private var query = ""
     /// nil while nothing is searched (fewer than 2 letters) or the search is on its way.
     @State private var results: [ChatSearchResult]?
+    @State private var showSettings = false
+    @State private var confirmDeleteAll = false
+    @AppStorage("coach.defaultGhost") private var defaultGhost = false
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -1709,61 +1712,92 @@ struct ChatsPanel: View {
                     .accessibilityLabel(L10n.tr("Zavřít"))
                     .accessibilityAddTraits(.isButton)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Konverzace").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 18).padding(.top, 18)
-                    if !chats.isEmpty || !query.isEmpty { searchField }
-                    Button { newChat(); close() } label: {
-                        Label("Nová konverzace", systemImage: "square.and.pencil")
-                            .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14).frame(height: 46)
-                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 12).padding(.top, 14)
-                    Button { newGhost(); close() } label: {
-                        HStack(spacing: 10) {
-                            GhostGlyph(filled: ghost).frame(width: 15, height: 17)
-                            Text("Dočasný chat").font(Typo.bodyStrong)
+                    // Bevel-style top bar: compact Search + New Chat icon button on the right.
+                    HStack(spacing: 10) {
+                        searchField
+                        Button { newChat(); close() } label: {
+                            Image(systemName: "square.and.pencil")
+                                .scaledFont(16, weight: .medium, cap: .denseCap)
+                                .foregroundStyle(Palette.ink)
+                                .frame(width: 40, height: 40)
+                                .background(Palette.card, in: Circle())
                         }
-                        .foregroundStyle(Palette.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14).frame(height: 46)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.tr("Nová konverzace"))
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 12).padding(.top, 8)
-                    .accessibilityHint(L10n.tr("Kouč si z něj nic nezapamatuje."))
+                    .padding(.horizontal, 14).padding(.top, 14)
+
+                    // Compact quick actions (Temporary chat + Memory).
+                    VStack(spacing: 0) {
+                        Button { newGhost(); close() } label: {
+                            HStack(spacing: 12) {
+                                GhostGlyph(filled: ghost).frame(width: 18, height: 18)
+                                Text("Dočasný chat").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 16).frame(height: 42)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L10n.tr("Kouč si z něj nic nezapamatuje."))
+
+                        Button { close(); memory() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "text.book.closed").scaledFont(15, weight: .medium, cap: .denseCap)
+                                    .foregroundStyle(Palette.ink).frame(width: 18)
+                                Text("Co si kouč pamatuje").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 16).frame(height: 42)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 8)
+
+                    Divider().overlay(Palette.ink.opacity(0.08)).padding(.top, 6)
+
+                    // Compact flat chat history (no huge per-day section headers).
                     List {
                         if searchText.count >= 2 {
                             found
                         } else {
-                            ForEach(Self.days(chats)) { group in
+                            if !chats.isEmpty {
                                 Section {
-                                    ForEach(group.chats) { chat in row(chat) }
+                                    ForEach(chats) { chat in row(chat) }
                                         .onDelete { offsets in
-                                            let ids = offsets.map { group.chats[$0].id }
+                                            let ids = offsets.map { chats[$0].id }
                                             chats.removeAll { ids.contains($0.id) }
                                             Task { for id in ids { try? await model.api.deleteChat(id: id) } }
                                         }
                                 } header: {
-                                    SectionLabel(text: Self.title(group.day))
+                                    Text(verbatim: L10n.tr("Konverzace"))
+                                        .font(Typo.caption.weight(.semibold))
+                                        .foregroundStyle(Palette.muted)
+                                        .textCase(nil)
                                 }
-                            }
-                            if !loading && chats.isEmpty {
+                            } else if !loading {
                                 Text("Zatím žádné konverzace.").font(Typo.small).foregroundStyle(Palette.muted)
                                     .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
                             }
                         }
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .environment(\.defaultMinListRowHeight, 44)
+
                     Divider().overlay(Palette.ink.opacity(0.08))
-                    Button { close(); memory() } label: {
-                        Label("Co si kouč pamatuje", systemImage: "text.book.closed")
-                            .font(Typo.body).foregroundStyle(Palette.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 18).frame(height: 52)
+                    Button { showSettings = true } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "gearshape").scaledFont(16, weight: .regular, cap: .denseCap)
+                            Text("Nastavení").font(Typo.bodyStrong)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 18).frame(height: 50)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -1772,6 +1806,27 @@ struct ChatsPanel: View {
                 .background { Palette.sheet.ignoresSafeArea() }
                 .shadow(color: .black.opacity(0.25), radius: 20, x: 6)
             }
+        }
+        .sheet(isPresented: $showSettings) {
+            CoachSettingsSheet(
+                defaultGhost: $defaultGhost,
+                openMemory: { showSettings = false; close(); memory() },
+                openPro: { showSettings = false; Paywall.present(model) },
+                deleteAll: { confirmDeleteAll = true },
+                hasChats: !chats.isEmpty
+            )
+            .presentationDetents([.large])
+            .presentationBackground(Palette.sheet)
+        }
+        .alert(L10n.tr("Smazat všechny konverzace?"), isPresented: $confirmDeleteAll) {
+            Button(L10n.tr("Zrušit"), role: .cancel) {}
+            Button(L10n.tr("Smazat vše"), role: .destructive) {
+                let ids = chats.map(\.id)
+                chats.removeAll()
+                Task { for id in ids { try? await model.api.deleteChat(id: id) } }
+            }
+        } message: {
+            Text(L10n.tr("Smaže se celá historie chatu s koučem. Paměť kouče zůstane."))
         }
         .task {
             defer { loading = false }
@@ -1791,8 +1846,8 @@ struct ChatsPanel: View {
 
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
-            TextField("Hledat v konverzacích", text: $query)
+            Image(systemName: "magnifyingglass").scaledFont(14, cap: .denseCap).foregroundStyle(Palette.muted)
+            TextField("Hledat", text: $query)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
             if !query.isEmpty {
@@ -1802,8 +1857,7 @@ struct ChatsPanel: View {
         }
         .font(Typo.body)
         .padding(.horizontal, 12).frame(height: 40)
-        .background(Palette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 12).padding(.top, 14)
+        .background(Palette.ink.opacity(0.06), in: Capsule())
     }
 
     /// The chats with the word: the title, the day and the sentence it is in.
@@ -1858,16 +1912,34 @@ struct ChatsPanel: View {
 
     private func row(_ chat: ChatSummary) -> some View {
         Button { open(chat.id, nil); close() } label: {
-            HStack(spacing: 10) {
-                Text(chat.title ?? L10n.tr("Konverzace")).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(chat.title ?? L10n.tr("Konverzace"))
+                    .font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
                 if let date = Self.date(chat.updatedAt) {
-                    Text(ClockText.format(date)).font(Typo.caption).foregroundStyle(Palette.muted)
+                    Text(verbatim: Self.compactDate(date))
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowSeparator(.hidden)
         .listRowBackground(chat.id == current ? Palette.card : Color.clear)
+    }
+
+    /// Compact date subtitle for each row: "10:42" today, "Yesterday" or "Nov 11".
+    static func compactDate(_ date: Date) -> String {
+        let day = AppModel.localDate(date)
+        let today = AppModel.localDate(Date())
+        if day == today { return ClockText.format(date) }
+        if day == ISODay.shift(today, -1) { return L10n.tr("Včera") }
+        let f = DateFormatter()
+        f.locale = Fmt.locale
+        f.setLocalizedDateFormatFromTemplate("MMMd")
+        return f.string(from: date)
     }
 
     /// The server's "2026-10-28 18:32:10" is UTC.
@@ -2026,3 +2098,119 @@ struct GhostGlyph: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Coach settings sheet opened from the bottom of the conversations drawer (Bevel-style).
+struct CoachSettingsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Binding var defaultGhost: Bool
+    var openMemory: () -> Void
+    var openPro: () -> Void
+    var deleteAll: () -> Void
+    var hasChats: Bool
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    // Header card with TwoLights orb and wellness disclaimer (MDR).
+                    VStack(spacing: 10) {
+                        TwoLights(size: 56)
+                        Text("Aurin Kouč").font(Typo.heading(24, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                        Text("Osobní průvodce pro tvůj trénink, spánek, výživu a regeneraci.")
+                            .font(Typo.small).foregroundStyle(Palette.muted)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20).padding(.horizontal, 16)
+                    .cardSurface(cornerRadius: 20)
+
+                    Text("Aurin není zdravotnický prostředek a nediagnostikuje ani neléčí nemoci. Při zdravotních potížích se vždy poraď s lékařem.")
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                        .padding(.horizontal, 4)
+
+                    // Usage / Aurin Pro
+                    if model.coachLocked && !ProStore.shared.entitled {
+                        SectionLabel(text: L10n.tr("Aurin Pro"))
+                        HStack(spacing: 12) {
+                            AurinMark(size: 32, gold: true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Více prostoru pro kouče").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                Text("Vyšší limity zpráv, tréninkové plány a Aurin age.")
+                                    .font(Typo.caption).foregroundStyle(Palette.muted)
+                            }
+                            Spacer(minLength: 8)
+                            Button(action: openPro) {
+                                Text("Získat Pro").font(Typo.small.weight(.semibold))
+                                    .foregroundStyle(Palette.onButton)
+                                    .padding(.horizontal, 14).frame(height: 34)
+                                    .background(Palette.button, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(14)
+                        .cardSurface(cornerRadius: 18)
+                    }
+
+                    // Memory & Temporary chat
+                    SectionLabel(text: L10n.tr("Paměť a dočasný chat"))
+                    VStack(spacing: 0) {
+                        Button(action: openMemory) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "text.book.closed").foregroundStyle(Palette.ink)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Co si kouč pamatuje").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                    Text("Cíle, preference, vybavení a omezení.").font(Typo.caption).foregroundStyle(Palette.muted)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 13)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().overlay(Palette.hairline).padding(.leading, 16)
+
+                        Toggle(isOn: $defaultGhost) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Výchozí dočasný chat").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                Text("Otevírat nové konverzace v dočasném režimu.").font(Typo.caption).foregroundStyle(Palette.muted)
+                            }
+                        }
+                        .tint(Palette.green)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                    }
+                    .cardSurface(cornerRadius: 18)
+
+                    // Danger zone
+                    if hasChats {
+                        Button(role: .destructive) {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { deleteAll() }
+                        } label: {
+                            Text("Smazat všechny konverzace")
+                                .font(Typo.bodyStrong).foregroundStyle(Palette.rust)
+                                .frame(maxWidth: .infinity).frame(height: 48)
+                                .cardSurface(cornerRadius: 16)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 6)
+                    }
+                }
+                .padding(.horizontal, PageGrid.margin).padding(.top, 12).padding(.bottom, 32)
+            }
+            .navigationTitle(L10n.tr("Nastavení kouče"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").scaledFont(13, weight: .semibold, cap: .denseCap)
+                    }
+                    .accessibilityLabel(L10n.tr("Zavřít"))
+                }
+            }
+        }
+    }
+}
+

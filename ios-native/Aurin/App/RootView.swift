@@ -250,7 +250,7 @@ struct RootView: View {
                 }
                 // Under the floating bar only: content fades out so it never shows between the icons;
                 // ~85 % so a hint of the next row stays for the glass (Petr 2026-11-25).
-                if !model.immersive && !barHidden && tabsShown && !showAdd {
+                if !model.immersive && !barHidden && tabsShown && !showAdd && (!compactBar || model.minimizedGym != nil) {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         LinearGradient(colors: [Palette.background.opacity(0), Palette.background.opacity(0.85)],

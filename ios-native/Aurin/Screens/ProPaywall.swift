@@ -515,9 +515,9 @@ enum ProScreen: Equatable {
 
     /// The script, a screen and its seconds; the chat grows one message at a time.
     static let script: [(screen: ProScreen, seconds: Double)] = [
-        (.chat(0), 1.6), (.chat(1), 1.3), (.chat(2), 3.0), (.plan, 3.0), (.training, 3.0),
-        (.chat(3), 1.3), (.chat(4), 3.0), (.food, 3.0),
-        (.chat(5), 1.3), (.chat(6), 3.0), (.age, 3.4)
+        (.chat(1), 1.4), (.chat(2), 2.8), (.plan, 3.0), (.training, 3.0),
+        (.chat(3), 1.4), (.chat(4), 2.8), (.food, 3.0),
+        (.chat(5), 1.4), (.chat(6), 2.8), (.age, 3.4)
     ]
 
     /// The screen `time` seconds in, looping, and how far through it (0 to 1).
@@ -683,11 +683,12 @@ struct ProCoachScript: View {
     }
 }
 
-/// Aurin age on the sample day: its 12 weeks and what shapes it.
+/// Aurin age on the sample day: the hero orb, its 12 weeks and what shapes it.
 struct ProAgeSample: View {
     var body: some View {
         if let age = DemoData.health.aurinAge {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .center, spacing: 18) {
+                AurinAgeOrbFace(age: age)
                 AurinAgeTrendCard(age: age)
                 AurinAgeShapes(age: age)
             }
@@ -695,13 +696,19 @@ struct ProAgeSample: View {
     }
 }
 
-/// The sample day's race and the weeks' load: what a plan for a race looks like.
+/// The sample day's race, the weeks' load and upcoming sessions: what a plan for a race looks like.
 struct ProPlanSample: View {
     var body: some View {
         let training = DemoData.training
+        let upcoming = (training.sessions ?? []).filter { $0.done != true }
         VStack(alignment: .leading, spacing: 0) {
             if let event = training.event { EventCard(event: event) }
-            WeekStrainBars(days: training.days).padding(.top, 22)
+            WeekStrainBars(days: training.days).padding(.top, 20)
+            if !upcoming.isEmpty {
+                SectionLabel(text: L10n.tr("Plán týdne")).padding(.top, 22)
+                TodaySessions(sessions: Array(upcoming.prefix(2)), today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
+                    .padding(.top, 8)
+            }
         }
     }
 }
