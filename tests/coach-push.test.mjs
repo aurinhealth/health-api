@@ -106,6 +106,17 @@ test('tiredCheck: waits, asks two hours before, then says what happened', async 
   assert.equal(lighter.from, 'Threshold ride, 60 min');
   // Undo: the plan stands.
   assert.equal(tiredCheck({ date, feeling: 'tired', tired: { day: date, answer: 'lighter' }, eased: { ...eased, status: 'restored' }, sessions: evening }).answer, 'keep');
+  // Untimed session with history waits until 2h before typical workout time for that weekday.
+  const hist = [
+    { start_date_local: '2026-11-18T17:10:00' }, // Wed
+    { start_date_local: '2026-11-25T17:40:00' }, // Wed
+    { start_date_local: '2026-11-28T09:00:00' }, // Sat
+  ];
+  const untimedWait = tiredCheck({ date, feeling: 'tired', sessions: [{ kind: 'workout', title: 'Gym', status: 'planned', session: {} }], now: '09:00', history: hist });
+  assert.equal(untimedWait.state, 'wait');
+  assert.match(untimedWait.advice, /around 17:45|around 17:30|around 17:15/);
+  const untimedAsk = tiredCheck({ date, feeling: 'tired', sessions: [{ kind: 'workout', title: 'Gym', status: 'planned', session: {} }], now: '16:00', history: hist });
+  assert.equal(untimedAsk.state, 'ask');
   });
 });
 
