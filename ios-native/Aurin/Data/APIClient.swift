@@ -961,7 +961,10 @@ final class APIClient: @unchecked Sendable {
     }
 
     private func makeRequest(_ path: String, method: String = "GET") -> URLRequest {
-        var request = URLRequest(url: URL(string: path, relativeTo: baseURL)!.absoluteURL)
+        let resolved = URL(string: path, relativeTo: baseURL)?.absoluteURL
+            ?? path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap { URL(string: $0, relativeTo: baseURL)?.absoluteURL }
+            ?? baseURL
+        var request = URLRequest(url: resolved)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         // The server counts days in the user's zone and writes its texts in the

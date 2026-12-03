@@ -19,9 +19,10 @@ export function sessionRecoveryHours({ kind, tss = null, minutes = null, intensi
     load = n(minutes) * per; estimated = true;
   }
   let hours = load * HOURS_PER_TSS;
-  const f = n(intensity);
-  if (f >= 0.95) hours = Math.max(hours, 48);
-  else if (f >= 0.85) hours = Math.max(hours, 36);
+  const f = n(intensity), mins = n(minutes);
+  const enoughVolume = load >= 50 || (mins != null && mins >= 30);
+  if (enoughVolume && f >= 0.95) hours = Math.max(hours, 48);
+  else if (enoughVolume && f >= 0.85) hours = Math.max(hours, 36);
   hours = Math.min(MAX_HOURS, Math.round(hours));
   return { hours: hours < 4 ? 0 : hours, tss: Math.round(load), estimated };
 }

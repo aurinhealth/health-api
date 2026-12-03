@@ -2328,7 +2328,7 @@ async function energyForDate(env, date) {
     // minimum the target makes room for (balanced and high protein only:
     // keto, lower carb and custom keep their own carbohydrate).
     const first = target != null && fuel.minimum ? dayMacros(proteinKg, target, context, profile) : null;
-    const need = first?.carbs_min_g != null ? first.protein_g * 4 + first.fat_floor_g * 9 + first.carbs_min_g * 4 : 0;
+    const need = first?.carbs_min_g != null ? Math.max(first.protein_g * 4 + first.fat_floor_g * 9 + first.carbs_min_g * 4, Math.ceil((first.protein_g * 4 + first.carbs_min_g * 4) / 0.8)) : 0;
     if (need > target) { fuelRaiseKcal = Math.min(MAX_CALORIE_TARGET, Math.round(need)) - target; target += fuelRaiseKcal; }
   }
   // The safety floor holds the target up: the chosen pace is not reachable.

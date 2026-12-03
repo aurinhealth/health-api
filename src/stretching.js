@@ -95,8 +95,22 @@ const FINISH_LYING = { id: 'breathing_90_90', video: 'YoTu_XJLSgM', muscles: ['c
   cs: 'Klidné dýchání vleže', en: 'Lying 90/90 breathing',
   stepsCs: ['Lehni si na záda, chodidla opři o zeď nebo lavici, kyčle a kolena v pravém úhlu.', 'Pomalu se nadechni nosem do břicha a boků.', 'Dlouze vydechni ústy, žebra nech klesnout. Opakuj v klidném tempu.'],
   stepsEn: ['Lie on your back with your feet on a wall or a bench, hips and knees at right angles.', 'Breathe in slowly through your nose into your belly and sides.', 'Breathe out long through your mouth and let your ribs sink. Repeat at an easy pace.'] };
+// Moves contraindicated for specific remembered pain areas (pain-words.js ids).
+const PAIN_AVOID_MOVES = {
+  knee: new Set(['quad', 'child', 'squat', 'squat_to_stand', 'goblet_prying', 'worlds_greatest', 'spiderman', 'step_down_balance', 'hip_flexor_rock', 'hip_flexor', 'frog_rock_back']),
+  back: new Set(['abs_stretch', 'hamstring', 'jefferson_curl', 'band_good_morning', 'inchworm', 'hip_hinge_drill', 'goblet_prying']),
+  shoulder: new Set(['wall_shoulder_opener', 'dead_hang', 'lat', 'triceps', 'biceps', 'dumbbell_halo', 'band_dislocates', 'stick_pass_through', 'chest_openers', 'band_overhead_pull_apart', 'scapular_pullup', 'inchworm']),
+  hip: new Set(['hip_switch_90_90', 'frog_rock_back', 'butterfly', 'adductor_stretch', 'worlds_greatest', 'spiderman'])
+};
+const painSafe = (catalog, pain) => {
+  const list = Array.isArray(pain) ? pain.filter(p => PAIN_AVOID_MOVES[p]) : [];
+  if (!list.length) return catalog;
+  const safe = catalog.filter(s => !list.some(p => PAIN_AVOID_MOVES[p].has(s.id)));
+  return safe.length ? safe : catalog;
+};
 const LEG_MUSCLES = new Set(['quads', 'hamstrings', 'glutes', 'abductors', 'adductors', 'calves']);
-const finishFor = sets => {
+const finishFor = (sets, pain = []) => {
+  if (Array.isArray(pain) && pain.includes('knee')) return FINISH_LYING;
   let legs = 0, other = 0;
   for (const [muscle, n] of sets) if (LEG_MUSCLES.has(muscle)) legs += n; else other += n;
   return legs > other ? FINISH_LYING : FINISH;
@@ -382,10 +396,10 @@ export function routineSize(minutes) {
 // nobody gets up and down again for nothing (audit pestrosti, bod 14e).
 const FLOOR = new Set(['worlds_greatest', 'bridge', 'cat_cow', 'hip_switch_90_90', 'frog_rock_back', 'open_book', 'quadruped_rotation', 'spiderman']);
 const position = s => FLOOR.has(s.id) ? 0 : s.id === 'hip_flexor_rock' ? 1 : 2;
-export function warmupFor(rows, muscleOf, { count = 4, cardioSeconds = CARDIO.seconds, cardio = false, stations, minutes, date, sport } = {}) {
+export function warmupFor(rows, muscleOf, { count = 4, cardioSeconds = CARDIO.seconds, cardio = false, stations, minutes, date, sport, pain = [] } = {}) {
   const sets = workedMuscles(rows, muscleOf);
   if (!sets.size) return null;
-  const moves = pickMoves(possible(WARMUPS, stations), sets, { count, minutes, date, sport, kind: 'warmup' }).map((s, i) => ({ s, i }))
+  const moves = pickMoves(painSafe(possible(WARMUPS, stations), pain), sets, { count, minutes, date, sport, kind: 'warmup' }).map((s, i) => ({ s, i }))
     .sort((a, b) => position(a.s) - position(b.s) || a.i - b.i).map(x => x.s);
   return routine([...(cardio ? [{ ...CARDIO, seconds: cardioSeconds, rounds: 1 }] : []), ...moves]);
 }
@@ -395,11 +409,11 @@ export function warmupFor(rows, muscleOf, { count = 4, cardioSeconds = CARDIO.se
  * main muscle): the muscles with the most sets first, `count` stretches and
  * the child's pose. Null without any work set.
  */
-export function stretchingFor(rows, muscleOf, { count = 4, doubled = 2, stations, minutes, date, sport } = {}) {
+export function stretchingFor(rows, muscleOf, { count = 4, doubled = 2, stations, minutes, date, sport, pain = [] } = {}) {
   const sets = workedMuscles(rows, muscleOf);
   if (!sets.size) return null;
-  const finish = { ...finishFor(sets), rounds: 1 };
-  const moves = pickMoves(possible(STRETCHES, stations), sets, { count, minutes, finishSeconds: itemSeconds(finish), date, sport, kind: 'stretching' });
+  const finish = { ...finishFor(sets, pain), rounds: 1 };
+  const moves = pickMoves(painSafe(possible(STRETCHES, stations), pain), sets, { count, minutes, finishSeconds: itemSeconds(finish), date, sport, kind: 'stretching' });
   const picked = minutes > 0 ? moves : moves.map((s, i) => ({ ...s, rounds: i < doubled ? 2 : 1 }));
   return routine([...picked, finish]);
 }
@@ -471,7 +485,7 @@ export function freeRoutine() {
   return { minutes: 0, seconds: 0, name, items: [{ id: FREE_ROUTINE, name, seconds: 0, sides: false, rounds: 1, steps: [], photos: [] }] };
 }
 
-export function routinesFor(rows, muscleOf, setup = {}, minutes = 60, { date, sport, override = {} } = {}) {
+export function routinesFor(rows, muscleOf, setup = {}, minutes = 60, { date, sport, pain = [], override = {} } = {}) {
   const size = routineSize(minutes), stations = setup?.stations, mine = normalizeMyRoutines(setup?.myRoutines);
   const build = (kind, make, sized) => {
     const choice = { routine: setup?.[kind + 'Routine'], length: setup?.[kind + 'Length'], ...override[kind] };
@@ -479,7 +493,7 @@ export function routinesFor(rows, muscleOf, setup = {}, minutes = 60, { date, sp
     const own = choice.routine && choice.routine !== 'auto' ? mine[kind].find(r => r.id === choice.routine) : null;
     if (own) return ownRoutine(kind, own);
     const length = routineLength(choice.length);
-    return make(rows, muscleOf, { ...sized, stations, date, sport, ...(length ? { minutes: length } : {}) });
+    return make(rows, muscleOf, { ...sized, stations, date, sport, pain, ...(length ? { minutes: length } : {}) });
   };
   return { warmup: build('warmup', warmupFor, size.warmup), stretching: build('stretching', stretchingFor, size.stretching) };
 }
