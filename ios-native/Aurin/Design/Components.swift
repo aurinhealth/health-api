@@ -578,9 +578,9 @@ private struct PageHeader: ViewModifier {
                     ZStack(alignment: .bottom) {
                         LinearGradient(
                             stops: [
-                                .init(color: Palette.paper.opacity(0), location: 0),
-                                .init(color: Palette.paper.opacity(0.84), location: 0.58),
-                                .init(color: Palette.paper.opacity(0.98), location: 1)
+                                .init(color: Palette.background.opacity(0), location: 0),
+                                .init(color: Palette.background.opacity(0.84), location: 0.58),
+                                .init(color: Palette.background.opacity(0.98), location: 1)
                             ],
                             startPoint: .top, endPoint: .bottom
                         )
