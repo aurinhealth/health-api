@@ -700,7 +700,7 @@ struct ProAgeSample: View {
 struct ProPlanSample: View {
     var body: some View {
         let training = DemoData.training
-        let upcoming = (training.sessions ?? []).filter { $0.done != true }
+        let upcoming = (training.sessions ?? []).filter { $0.status != "done" }
         VStack(alignment: .leading, spacing: 0) {
             if let event = training.event { EventCard(event: event) }
             WeekStrainBars(days: training.days).padding(.top, 20)
