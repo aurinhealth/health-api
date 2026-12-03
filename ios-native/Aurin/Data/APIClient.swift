@@ -234,8 +234,11 @@ final class APIClient: @unchecked Sendable {
 
     func chats() async throws -> [ChatSummary] {
         struct Response: Decodable { let chats: [ChatSummary]? }
-        let r: Response = try await get("/app/api/assistant/chats")
-        return r.chats ?? []
+        let gen = CoachChatCache.generation
+        let (r, data): (Response, Data) = try await getWithData("/app/api/assistant/chats")
+        let list = r.chats ?? []
+        CoachChatCache.saveList(data, chats: list, generation: gen)
+        return list
     }
 
     /// A word in the athlete's own chats; POST keeps it out of the request logs.
@@ -248,7 +251,9 @@ final class APIClient: @unchecked Sendable {
 
     func chat(id: Int) async throws -> ChatDetail {
         struct Response: Decodable { let chat: ChatDetail }
-        let r: Response = try await get("/app/api/assistant/chats/\(id)")
+        let gen = CoachChatCache.generation
+        let (r, data): (Response, Data) = try await getWithData("/app/api/assistant/chats/\(id)")
+        CoachChatCache.saveChat(data, id: id, chat: r.chat, generation: gen)
         return r.chat
     }
 
@@ -270,6 +275,7 @@ final class APIClient: @unchecked Sendable {
     }
 
     func deleteChat(id: Int) async throws {
+        CoachChatCache.removeChat(id: id)
         let _: JSONValue = try await send("/app/api/assistant/chats/\(id)", method: "DELETE", body: JSONObject())
     }
 

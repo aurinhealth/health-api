@@ -14,6 +14,8 @@ struct AssistantResult: Decodable, Equatable {
     /// Pictures to draw under the answer from the app's own data:
     /// form, recovery, sleep, nutrition, week, training or zones.
     var visuals: [String]? = nil
+    /// 2–3 short athlete-voice follow-up suggestions under the latest answer.
+    var followUps: [String]? = nil
     /// "food_draft": a sentence about food became entries to confirm (src/food-chat.js).
     var kind: String? = nil
     var draft: FoodDraft? = nil
