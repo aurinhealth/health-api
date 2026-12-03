@@ -120,6 +120,8 @@ export async function listFluids(db, date) {
 // Drinks logged in the food diary count too: an entry measured in ml, or the
 // ml ingredients of a composed meal. Alcohol is not counted as fluid.
 const ALCOHOL = /(pivo|piva|beer|ležák|lezak|radler|víno|vína|vino|wine|prosecco|šampaň|sekt|vodka|rum\b|whisk|slivovic|gin\b|likér|liker|panák|alkohol)/i;
+const NON_ALCOHOL = /(nealko|non[- ]?alc|alcohol[- ]?free|0[.,]0\s*%|birell)/i;
+const isAlcoholDrink = name => ALCOHOL.test(name) && !NON_ALCOHOL.test(name);
 // A drink by its name, when the catalog keeps it in grams or servings
 // (Coca-Cola 0,5 l from a barcode): a gram of a drink is about a millilitre.
 const DRINK = /(\bcola\b|coca|kola\b|kofola|pepsi|fanta|sprite|mirinda|7up|schweppes|tonic|limonád|limonad|lemonade|soda\b|džus|dzus|juice|šťáva|stava|nektar|nektár|smoothie|ice ?tea|ledový čaj|ledovy caj|čaj\b|caj\b|\btea\b|káva\b|kava\b|kafe|coffee|latte|cappuccino|espresso|americano|minerálk|mineralk|mattoni|magnesia|\bvoda\b|water|mléko|mleko|\bmilk\b|kefír|kefir|ayran|energ\w* drink|energetick|red ?bull|monster|semtex|big shock|isoton|ionto|powerade|gatorade|kombucha|\bnápoj|\bnapoj|\bdrink|protein ?shake|\bshake\b|pivo|beer|víno|vino|wine|radler)/i;
@@ -146,7 +148,7 @@ export function drinkFromFoodEntry(row) {
     : (Array.isArray(note.ingredients) ? note.ingredients : []).filter(i => i?.unit === "ml").map(i => ({ name: String(i.name || name), ml: Number(i.amount) }));
   const valid = parts.filter(p => p.ml > 0 && p.ml <= 5000);
   if (!valid.length) return null;
-  const drinks = valid.filter(p => !ALCOHOL.test(p.name)), counted = drinks.reduce((s, p) => s + p.ml, 0);
+  const drinks = valid.filter(p => !isAlcoholDrink(p.name)), counted = drinks.reduce((s, p) => s + p.ml, 0);
   // A coffee in the diary counts as a logged coffee does (HYDRATION_FACTORS).
   const hydration = drinks.reduce((s, p) => s + p.ml * (COFFEE.test(p.name) ? HYDRATION_FACTORS.coffee : 1), 0);
   return { id: "food:" + row.id, foodId: row.id, consumedAt: String(row.consumed_at || "").slice(0, 16), ml: Math.round(counted), hydrationMl: Math.round(hydration), name, kind: "food", alcohol: counted === 0, totalMl: Math.round(valid.reduce((s, p) => s + p.ml, 0)) };

@@ -87,12 +87,34 @@ export function sleepNeedMinutes(options) {
 // Sleep debt over the last 7 days. Deficits add up night after night (Van
 // Dongen 2003); a day's naps count as sleep, as WHOOP counts them; a long day
 // of sleep pays back at most one hour.
-export function sleepDebtMinutes(nights, date, need) {
-  const want = need || 480, end = Date.parse(date + "T12:00:00Z"), byDay = new Map();
-  for (const s of nights || []) {
+// Deduplicate multi-source sleep sessions for the same day: keep one primary
+// night per day (longest non-nap) and deduplicate overlapping naps.
+function dedupeDaySleep(sessions) {
+  const byDay = new Map();
+  for (const s of sessions || []) {
     const d = s && (s.date || String(s.endTime || "").slice(0, 10));
-    const age = d ? (end - Date.parse(d + "T12:00:00Z")) / 86400000 : NaN;
-    if (age >= 0 && age <= 6 && Number(s.durationMin) > 0) byDay.set(d, (byDay.get(d) || 0) + Number(s.durationMin));
+    if (!d || !(Number(s.durationMin) > 0)) continue;
+    let entry = byDay.get(d);
+    if (!entry) { entry = { main: 0, naps: [] }; byDay.set(d, entry); }
+    if (isNap(s)) {
+      const start = s.startTime ? Date.parse(s.startTime) : null, end = s.endTime ? Date.parse(s.endTime) : null;
+      const dup = entry.naps.find(n => (start != null && end != null && n.start != null && n.end != null && start < n.end && n.start < end) || (start == null && n.start == null && Math.abs(n.dur - Number(s.durationMin)) <= 5));
+      if (dup) dup.dur = Math.max(dup.dur, Number(s.durationMin));
+      else entry.naps.push({ start, end, dur: Number(s.durationMin) });
+    } else {
+      entry.main = Math.max(entry.main, Number(s.durationMin));
+    }
+  }
+  return byDay;
+}
+export function sleepDebtMinutes(nights, date, need) {
+  const want = need || 480, end = Date.parse(date + "T12:00:00Z");
+  const deduped = dedupeDaySleep(nights);
+  const byDay = new Map();
+  for (const [d, entry] of deduped) {
+    const age = (end - Date.parse(d + "T12:00:00Z")) / 86400000;
+    const total = entry.main + entry.naps.reduce((t, n) => t + n.dur, 0);
+    if (age >= 0 && age <= 6 && total > 0) byDay.set(d, total);
   }
   if (!byDay.size) return null;
   const days = [...byDay.values()];
@@ -145,7 +167,8 @@ export function sleepNeedFor(input) {
   const hrv = hrvStatusLow(rows, prev) ? 15 : 0;
   const debtState = weekSleepDebt(sessions, prev, { age: input.age, goal });
   const debt = debtState ? Math.min(30, debtState.minutes) : 0;
-  const naps = sessions.filter(s => isNap(s) && (s.date || String(s.endTime || "").slice(0, 10)) === prev).reduce((t, s) => t + (Number(s.durationMin) || 0), 0);
+  const prevEntry = dedupeDaySleep(sessions).get(prev);
+  const naps = prevEntry ? prevEntry.naps.reduce((t, n) => t + n.dur, 0) : 0;
   const need = goal != null ? Math.max(360, Math.min(600, base + hrv + debt) - Math.round(naps)) : Math.max(420, Math.min(540, base + hrv + debt) - Math.round(naps));
   return { need, base, hrv, debt, naps: Math.round(naps) };
 }
@@ -417,6 +440,12 @@ export function recoveryReadiness(input) {
     score -= extra;
   }
   score = Math.round(Math.max(0, Math.min(100, score)));
+  // Elevated overnight temperature (>= +1.0 °C above baseline after luteal
+  // adjustment) caps readiness at yellow; combined with elevated respiration it
+  // caps at red (Schwellnus et al. 2022, IOC Consensus).
+  const tempElevated = Boolean(components.wristTemp?.elevated || components.skinTemp?.elevated);
+  if (tempElevated && components.respiration?.elevated) score = Math.min(score, 33);
+  else if (tempElevated) score = Math.min(score, 66);
   return { score, zone: score >= 67 ? "green" : score >= 34 ? "yellow" : "red", components, flags, missing, provisional, provisionalDays, learningDays };
 }
 
