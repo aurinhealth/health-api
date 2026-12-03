@@ -13,7 +13,7 @@ export function estimateStrengthTiming(rows, catalog, requestedMinutes = 60) {
     if (warm) warmupSeconds += seconds; else workSeconds += seconds;
     const last = rows[i + 1]?.[1] !== r[1];
     // Into a drop set straight away: only the time to change the weight.
-    const rest = rows[i + 1]?.[0] === 'DROP' ? 10 : warm ? 45 : Number(String(r[9] || '').match(/\[Pauza (\d+) s\]/)?.[1]) || 90;
+    const rest = rows[i + 1]?.[0] === 'DROP' ? 10 : warm ? 60 : Number(String(r[9] || '').match(/\[Pauza (\d+) s\]/)?.[1]) || 90;
     if (r[12] && !warm) { const key = r[12] + ':' + r[2]; groups.set(key, Math.max(groups.get(key) || 0, rest)); }
     else if (!last) restSeconds += rest;
   });

@@ -147,6 +147,7 @@ export function rankWorkoutCandidates(workouts, filters = {}, context = {}, capa
     && (maxDifficulty == null || n(w.difficulty, 99) <= maxDifficulty)
     && (minDifficulty == null || n(w.difficulty, 0) >= minDifficulty)
     && (filters.environment !== "outdoor" || !n(w.indoor_only, 0))
+    && (!filters.family || w.family === filters.family)
     && (!source || w.source_kind === source)).map(w => {
     let score = 25; const reasons = [];
     if (system) {
@@ -171,6 +172,7 @@ export function rankWorkoutCandidates(workouts, filters = {}, context = {}, capa
     if (readiness === "red" && isHardKind(w.primary_system)) { score -= 30; reasons.push(L("penalizace kvůli nízké připravenosti", "penalized for low readiness")); }
     if (readiness === "yellow" && intensityClass(w.primary_system) === "high") score -= 12;
     if (hardDays >= 2 && isHardKind(w.primary_system)) { score -= 24; reasons.push(L("penalizace po dvou kvalitních dnech", "penalized after two quality days")); }
+    if (phase === "taper" && /\b(torque|low-cadence|late-quality)\b/.test(String(w.tags_json || "") + " " + String(w.family || ""))) score -= 20;
     // The more recent the family, the bigger the penalty, so among equally good
     // easy rides and runs the one not done for longest comes (audit pestrosti, bod 12).
     if (w.family && recentFamilies.has(w.family)) { score -= 6 * clamp(1 - recentFamilies.get(w.family) / 15, .2, 1); reasons.push(L("podobný trénink byl nedávno", "a similar workout was recent")); }
@@ -246,22 +248,27 @@ export async function generateWorkout(db, { sport = "ride", environment = "indoo
   if (workoutId && resizeTo) return resizeGenerated(db, { sport, environment, date, coach, thresholds, workoutId, resizeTo });
   sport = sportOf(sport);
   const rec = coach.recommendation?.session || {};
-  let kind = rec.kind === "long_endurance" ? "endurance" : rec.kind === "vo2" ? "vo2max" : rec.kind || "endurance";
+  const wanted = rec.kind || "";
+  let kind = wanted === "long_endurance" ? "endurance" : wanted === "vo2" ? "vo2max" : wanted === "openers" ? "endurance" : wanted === "race" ? (sport === "ride" ? "endurance" : "recovery") : wanted || "endurance";
   // Running has no sweet-spot band; the nearest is sub-threshold work.
   if (sport === "run" && kind === "sweet_spot") kind = "threshold";
   // The swim catalog has endurance, threshold (CSS), speed and sprints.
   if (sport === "swim") kind = { tempo: "threshold", sweet_spot: "threshold", anaerobic: "vo2max" }[kind] || kind;
-  const minutes = sport === "swim" ? clamp(n(availabilityMinutes, n(rec.durationMinutes, 40)), 15, 90) : sport === "run" ? clamp(n(availabilityMinutes, n(rec.durationMinutes, 60)), 20, MAX_MINUTES.run) : clamp(n(availabilityMinutes, n(rec.durationMinutes, 90)), 30, MAX_MINUTES.ride);
+  const minRide = wanted === "race" ? 20 : 30;
+  const minutes = sport === "swim" ? clamp(n(availabilityMinutes, n(rec.durationMinutes, 40)), 15, 90) : sport === "run" ? clamp(n(availabilityMinutes, n(rec.durationMinutes, 60)), 20, MAX_MINUTES.run) : clamp(n(availabilityMinutes, n(rec.durationMinutes, 90)), minRide, MAX_MINUTES.ride);
   const context = { readiness: coach.readiness?.status || "green", hardBikeDaysRolling7d: coach.load?.hardBikeDaysRolling7d ?? 0, phase: coach.constraints?.phase === "auto" ? "" : coach.constraints?.phase, targetDifficulty: coach.recommendation?.progression?.targetDifficulty, poolLength: sport === "swim" ? thresholds?.poolLength : null, date };
   // The swim catalogue's minutes are at 2:00/100 m: a slower swimmer's 45 min holds fewer metres.
   const css = sport === "swim" && Number(thresholds?.swimCss) >= 60 && Number(thresholds?.swimCss) <= 240 ? Number(thresholds.swimCss) : null;
   const searchMinutes = css ? Math.round(minutes * 120 / css) : minutes;
-  let result = await searchWorkoutLibrary(db, { sport, environment, system: kind, durationMinutes: searchMinutes, durationTolerance: 15, limit: 12 }, context);
+  const familyFilter = sport === "ride" && wanted === "openers" ? "openers" : sport === "ride" && wanted === "race" ? "race-warmup" : null;
+  let result = await searchWorkoutLibrary(db, { sport, environment, system: kind, ...(familyFilter ? { family: familyFilter } : {}), durationMinutes: searchMinutes, durationTolerance: 15, limit: 12 }, context);
   if (!result.workouts.length) result = await searchWorkoutLibrary(db, { sport, environment, system: kind, durationMinutes: searchMinutes, durationTolerance: 45, limit: 12 }, context);
   if (!result.workouts.length) return { status: "empty", message: L("Pro tento den jsem nenašel vhodný workout. Zkus jinou délku.", "I couldn't find a suitable workout for this day. Try a different duration."), system: kind, durationMinutes: minutes };
   // Prefer distinct families among the alternatives so "another option" is really different.
   const seen = new Set(), distinct = [];
   for (const w of result.workouts) if (!seen.has(w.family || w.id)) { seen.add(w.family || w.id); distinct.push(w); }
+  // Pre-race openers on foot prefer an easy run with strides.
+  if (sport === "run" && wanted === "openers") distinct.sort((a, b) => (b.family === "run-easy-strides") - (a.family === "run-easy-strides"));
   // A beginning runner starts with run/walk when the session is easy, a
   // beginning swimmer with first lengths and technique.
   if (sport === "run" && coach.constraints?.novice && ["endurance", "recovery"].includes(kind)) distinct.sort((a, b) => (b.family === "run-walk") - (a.family === "run-walk"));
@@ -330,7 +337,7 @@ export function resizeStructure(structure = [], target, { sport = "ride", system
     for (const [i, min] of [[0, run ? 8 : 10], [s.length - 1, 5]]) {
       if (cut <= .5 || !s[i] || s[i].steps) continue;
       const take = Math.min(cut, Math.max(0, n(s[i].durationMinutes, 0) - min));
-      if (take > 0) { s[i].durationMinutes = round1(n(s[i].durationMinutes, 0) - take); cut -= take; notes.push(i === 0 ? L("kratší rozjetí", "shorter warm-up") : L("kratší vyjetí", "shorter cool-down")); }
+      if (take > 0) { s[i].durationMinutes = round1(n(s[i].durationMinutes, 0) - take); cut -= take; notes.push(i === 0 ? (run ? L("kratší rozklus", "shorter warm-up") : L("kratší rozjetí", "shorter warm-up")) : (run ? L("kratší výklus", "shorter cool-down") : L("kratší vyjetí", "shorter cool-down"))); }
     }
     // Fewer repetitions of the biggest set, never below one.
     let repsFrom = null, repsTo = null;
@@ -403,6 +410,11 @@ export function resizeWorkout(base, minutes, { maxDifficulty = null, easyOnly = 
   if (Math.abs(target - n(base.duration_minutes, 0)) <= 1) return base;
   const fits = w => Math.abs(n(w.duration_minutes, 0) - target) <= 2;
   const library = builtIn()[sport] || [];
+  // Durability needs >=120 min of Z2 before its late tempo; below that, swap to pure Z2.
+  if (base.family === "z2-durability" && target < 120) {
+    const z2 = library.find(w => w.family === "z2" && fits(w)) || resizeOwn(library.find(w => w.family === "z2" && w.duration_minutes === 60) || base, target);
+    return { ...z2, resized_from: base.id, resize_notes: [L("kratší jízda: čistá Z2 bez tempa v závěru", "shorter ride: pure Z2 without the late tempo")] };
+  }
   const longer = target > n(base.duration_minutes, 0), cap = MAX_WORK[sport][base.primary_system];
   if (longer && cap && base.family && !easyOnly && Number.isFinite(Number(maxDifficulty))) {
     const more = moreWork(base, target, { library, fits, cap, maxDifficulty: Number(maxDifficulty) });
@@ -410,7 +422,7 @@ export function resizeWorkout(base, minutes, { maxDifficulty = null, easyOnly = 
   }
   const kept = resizeLength(base, target, { library, fits });
   return longer && cap && easyOnly && n(kept.duration_minutes, 0) > n(base.duration_minutes, 0)
-    ? { ...kept, resize_notes: [...(kept.resize_notes || []), L("střední připravenost: navíc jen lehká jízda, úseky zůstávají", "moderate readiness: the extra time is easy riding only, the efforts stay")] }
+    ? { ...kept, resize_notes: [...(kept.resize_notes || []), run ? L("střední připravenost: navíc jen lehký běh, úseky zůstávají", "moderate readiness: the extra time is easy running only, the efforts stay") : L("střední připravenost: navíc jen lehká jízda, úseky zůstávají", "moderate readiness: the extra time is easy riding only, the efforts stay")] }
     : kept;
 }
 
@@ -439,9 +451,10 @@ function moreWork(base, target, { library, fits, cap, maxDifficulty }) {
 }
 
 function resizeLength(base, target, { library, fits }) {
+  const run = sportOf(base.sport) === "run";
   const prefix = String(base.id).replace(/-\d+$/, "");
   const sibling = library.find(w => w.family === base.family && w.id !== base.id && String(w.id).replace(/-\d+$/, "") === prefix && fits(w));
-  if (sibling) return { ...sibling, resize_notes: [(["recovery", "endurance"].includes(base.primary_system) ? L("stejný typ jízdy", "same type of ride") : L("stejná hlavní série", "same main set")) + L(" v délce ", " at ") + sibling.duration_minutes + L(" min z knihovny", " min from the library")] };
+  if (sibling) return { ...sibling, resize_notes: [(["recovery", "endurance"].includes(base.primary_system) ? (run ? L("stejný typ běhu", "same type of run") : L("stejný typ jízdy", "same type of ride")) : L("stejná hlavní série", "same main set")) + L(" v délce ", " at ") + sibling.duration_minutes + L(" min z knihovny", " min from the library")] };
   const resized = resizeOwn(base, target);
   if (fits(resized) || !base.family || n(resized.duration_minutes, 0) < target) return resized;
   // The most work that fits, from the same family's other levels; when none
