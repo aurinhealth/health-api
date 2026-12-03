@@ -69,7 +69,8 @@ function swimTest() {
     id: "test-swim-css", sport: "swim", name: L("Test CSS, 400 + 200 m", "CSS test, 400 + 200 m"), system: "threshold", family: "test", tags: ["test"], sourceKind: "research", sourceName: L("Publikovaný protokol", "Published protocol"),
     citation: "Wakayoshi K et al. Determination and validity of critical velocity as an index of swimming performance. Int J Sports Med. 1992;13(5):367-371.",
     structure: [swim(300, 86, L("rozplavání, volně", "warm-up, easy")), rep(4, [swim(50, 95, L("postupně rychleji", "build up")), { durationMinutes: sec(20), power: 0, rest: true, note: null }]),
-      swim(400, 104, L("400 m naplno, rovnoměrně, zapiš si čas", "400 m all out and even, note the time")), swim(200, 82, L("5 min volně", "5 min easy")),
+      swim(400, 104, L("400 m naplno, rovnoměrně, zapiš si čas", "400 m all out and even, note the time")),
+      swim(100, 82, L("volně vydechnout", "easy loosen")), { durationMinutes: 5, power: 0, rest: true, note: L("5 min klid u stěny", "5 min rest at the wall") },
       swim(200, 106, L("200 m naplno, zapiš si čas", "200 m all out, note the time")), swim(200, 84, L("vyplavání", "cool-down"))],
     description: L("Po rozplavání 400 m naplno, pět minut volně a 200 m naplno. Oba časy zapiš do aplikace: CSS je rozdíl časů děleno dvěma na 100 m.", "After the warm-up, 400 m all out, five minutes easy and 200 m all out. Enter both times in the app: CSS is the difference of the times divided by two, per 100 m.")
   });
