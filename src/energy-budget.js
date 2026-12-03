@@ -19,7 +19,7 @@ export function energyBudget(daily,profile,health){
   // trend correction holds, and the same ceiling.
   const coverage=Number(b.trainingCoverage??1),done=(Array.isArray(b.workouts)?b.workouts:[]).filter(w=>w?.kind==='done').reduce((s,w)=>s+(Number(w.kcal)||0),0);
   const trend=Number(b.trendAdjustment)||0,uncounted=Math.min(counted,done)*(1-Math.min(1,Math.max(0,coverage)));
-  const target=Math.max(floor,Math.min(MAX_CALORIE_TARGET,Math.round((basal+counted-uncounted)/(1-digestion)-deficit+trend)));
+  const target=Math.max(floor,Math.min(Math.max(MAX_CALORIE_TARGET,floor),Math.round((basal+counted-uncounted)/(1-digestion)-deficit+trend)));
   return{basal:Math.round(basal),active:Math.round(counted),digestionShare:digestion,deficit:Math.max(0,deficit),surplus:Math.max(0,-deficit),trend,target,source:'google-health',partial:true};
 }
 

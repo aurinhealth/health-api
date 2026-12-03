@@ -45,8 +45,8 @@ export function sessionType(w) {
   if (s === "rest") return "rest";
   if (s === "gym" || s === "other") return m > 0 || s === "gym" ? "easy" : "rest";
   if (m >= LONG_MIN[s]) return "long";
-  const hard = isHardSession(w, s === "swim" ? undefined : s) || (s === "ride" && num(w.tss) >= 100) || (s === "run" && num(w.tss) >= 90);
-  if (hard && s !== "swim") return "hard";
+  const hard = isHardSession(w, s === "swim" ? undefined : s) || (s === "ride" && num(w.tss) >= 100) || (s === "run" && num(w.tss) >= 90) || (s === "swim" && num(w.tss) >= 85);
+  if (hard) return "hard";
   return m >= MODERATE_MIN[s] ? "moderate" : "easy";
 }
 
@@ -60,15 +60,15 @@ const top = asks => asks.reduce((a, t) => (RANK.indexOf(t) > RANK.indexOf(a) ? t
 
 // What tomorrow asks of today: "race_long", "race_mid", "race" (a race by its
 // length), "long", "hard" or null. A session under 60 minutes never does (a race does), the gym
-// never, a swim only from 90 minutes. Only what is still planned counts: a
+// never, an easy/long swim only from 90 minutes. Only what is still planned counts: a
 // cancelled session asks nothing.
 export function dayBefore(tomorrow = []) {
   const asks = tomorrow.map(w => {
     const s = sport(w), m = minutes(w);
     if (race(w) && s !== "gym") return raceKind(m);
     if (s === "gym" || s === "rest" || s === "other" || m < 60) return null;
-    if (s === "swim" && m < 90) return null;
     const t = sessionType(w);
+    if (s === "swim" && t !== "hard" && m < 90) return null;
     return t === "long" || t === "hard" ? t : null;
   }).filter(Boolean);
   return top(asks);
