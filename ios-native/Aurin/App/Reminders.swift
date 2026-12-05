@@ -220,10 +220,11 @@ enum Reminders {
         }
         // The missed pill (same screen, Vynechaný prášek): an hour after the
         // time the pill is usually logged (or after the reminder, if later) on
-        // the coming 8 pill days, today left out once taken. Only once the
-        // server knows the usual time (3 logged pills in the last 14 days).
-        if let pill = storedPill(), pill.missed ?? true, let usual = today.cycle?.pill?.usual.flatMap(minutes) ?? pill.usual {
-            let at = missedPillMinute(usual: usual, reminder: pill.on ? pill.minute : nil)
+        // the coming 8 pill days, today left out once taken. Before the server
+        // knows the usual time (3 logged pills in 14 days), ask in the evening (21:00).
+        if let pill = storedPill(), pill.missed ?? true {
+            let usual = today.cycle?.pill?.usual.flatMap(minutes) ?? pill.usual
+            let at = missedPillMinute(usual: usual ?? 20 * 60, reminder: pill.on ? pill.minute : nil)
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: Date())
             let takenToday = today.cycle?.pill?.taken != nil
@@ -234,10 +235,15 @@ enum Reminders {
                 guard let number = pillNumber(on: date, packStart: pill.packStart, active: pill.active), number > 0 else { continue }
                 // Past midnight (a pill usually logged at 23:30): the next day's early hours.
                 guard let fireDay = calendar.date(byAdding: .day, value: at / 1440, to: day) else { continue }
+                let body: String = if hidesValues {
+                    L10n.tr("Ještě není zapsaný.")
+                } else if let usual {
+                    L10n.f("Ještě není zapsaný. Obvykle ho bereš kolem %@.", clock(usual)) + ", " + L10n.f("%@. prášek z %@", String(number), String(pill.active))
+                } else {
+                    L10n.tr("Ještě není zapsaný.") + " " + L10n.f("%@. prášek z %@", String(number), String(pill.active))
+                }
                 addOnce(&planned, "pillMissed." + date, day: fireDay, at: at % 1440, title: L10n.tr("Už máš dnešní prášek?"),
-                        body: hidesValues ? L10n.tr("Ještě není zapsaný.")
-                            : L10n.f("Ještě není zapsaný. Obvykle ho bereš kolem %@.", clock(usual)) + ", " + L10n.f("%@. prášek z %@", String(number), String(pill.active)),
-                        category: pillCategory, info: ["date": date])
+                        body: body, category: pillCategory, info: ["date": date])
             }
         }
         // Sunday evening (or the chosen days): a look at the coming week's plan.
@@ -443,8 +449,8 @@ enum Reminders {
     /// Whether Today asks about the pill now (MissedPillCard): the question is
     /// on, today's pill is due and not logged, and its time has come.
     static func asksMissedPill(_ pill: PillDay?, now: Date = Date()) -> Bool {
-        guard let pill, !pill.pause, pill.taken == nil, let stored = storedPill(), stored.missed ?? true,
-              let usual = pill.usual.flatMap(minutes) else { return false }
+        guard let pill, !pill.pause, pill.taken == nil, let stored = storedPill(), stored.missed ?? true else { return false }
+        let usual = pill.usual.flatMap(minutes) ?? 20 * 60
         let at = missedPillMinute(usual: usual, reminder: stored.on ? stored.minute : nil)
         let c = Calendar.current.dateComponents([.hour, .minute], from: now)
         let minute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
