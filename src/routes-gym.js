@@ -301,10 +301,16 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         const to=String(body.to||'');
         // The undo of a missed session's move (back:true) puts it back on its day of the last week.
         if(!/^\d{4}-\d{2}-\d{2}$/.test(to)||to<(body.back===true?shiftDate(localToday(),-7):localToday()))return Response.json({message:L('Gym jde přesunout jen na dnešek nebo pozdější den.', 'The gym session can only be moved to today or a later day.')},{status:400});
-        const moved=await moveGymPlan(env.DB,date,to);
+        const overwrite=body.overwrite===true;
+        const moved=await moveGymPlan(env.DB,date,to,{overwrite});
         if(!moved.moved){
-          const why={target:L('Gym se nepodařilo přesunout: ten den už má vlastní gym plán.', 'The gym session couldn\'t be moved: that day already has its own gym plan.'),logged:L('Gym se nepodařilo přesunout: v tréninku už jsou zapsané série.', 'The gym session couldn\'t be moved: the workout already has logged sets.'),missing:L('Gym se nepodařilo přesunout: plán toho dne už neexistuje.', 'The gym session couldn\'t be moved: that day\'s plan no longer exists.')};
+          const why={target:L('Gym se nepodařilo přesunout: ten den už má vlastní gym plán.', 'The gym session couldn\'t be moved: that day already has its own gym plan.'),target_logged:L('Gym se nepodařilo přesunout: ten den už má zapsaný trénink.', 'The gym session couldn\'t be moved: that day already has a logged workout.'),logged:L('Gym se nepodařilo přesunout: v tréninku už jsou zapsané série.', 'The gym session couldn\'t be moved: the workout already has logged sets.'),missing:L('Gym se nepodařilo přesunout: plán toho dne už neexistuje.', 'The gym session couldn\'t be moved: that day\'s plan no longer exists.')};
           return Response.json({message:why[moved.reason]||L('Gym se nepodařilo přesunout.', 'The gym session couldn\'t be moved.')},{status:409});
+        }
+        if(overwrite){
+          const oldTargetRows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,to,shiftDate(to,1)).all().catch(()=>({}))).results||[];
+          for(const row of oldTargetRows){let event;try{event=JSON.parse(row.payload_json)}catch{continue}if(isStrengthEvent(event))await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});}
+          await restoreGymPlan(env.DB,to);
         }
         // The day's strength event (the app's copy in Intervals.icu) goes along, or it would stay behind as missed.
         const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,date,shiftDate(date,1)).all().catch(error=>{console.error('Strength events not read',error.message);return {};})).results||[];

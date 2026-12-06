@@ -105,6 +105,11 @@ struct CoachThingsCard: View {
         }
         .task {
             guard !model.demo else { return }
+            await model.afterTodayLoads()
+            await model.loadWeekRecalc()
+        }
+        .task {
+            guard !model.demo else { return }
             if let kept = ThresholdCheckMemory.kept, Date().timeIntervalSince(kept.at) < 15 * 60 { things.threshold = kept.check; return }
             await model.afterTodayLoads()
             // After the other three, but not more than 10 s after them.
@@ -134,6 +139,10 @@ struct CoachThingsCard: View {
         if let check = things.check, !(check.changes ?? []).isEmpty {
             out.append(Item(id: "week-check", label: L10n.tr("Tento týden"), summary: check.summary ?? L10n.tr("Kontrola týdne"),
                             content: AnyView(WeekCheckCard(things: things))))
+        }
+        if let recalc = model.weekRecalc {
+            out.append(Item(id: "week-recalc", label: L10n.tr("Vynechané tréninky"), summary: recalc.headline,
+                            content: AnyView(WeekRecalcCard(recalc: recalc, plain: true))))
         }
         for entry in ThresholdCheckCard.entries(things.threshold) {
             let card = ThresholdCheckCard(entry: entry, things: things)
