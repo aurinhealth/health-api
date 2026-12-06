@@ -3555,13 +3555,13 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   }
 
   // The recipes of the day's open meals: the user's diet, "I don't eat" and marks.
-  async function suggestRecipes(env,built,profile,date,hard=false,training=null){
+  async function suggestRecipes(env,built,profile,date,hard=false,training=null,giFriendly=false){
     const index=env.FOOD_CATALOG_R2?await recipeIndex(env.FOOD_CATALOG_R2):null;
     if(!index)return;
     const often=profile?.cookOften||'twice',start=cookPeriod(date,often).start;
     const [marks,stored]=await Promise.all([recipeMarks(env.DB,env.USER_ID),mealPlan(env.DB,env.USER_ID,start)]);
     const style=profile?.dietStyle;
-    const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard,training});
+    const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly,region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard,training});
     // The period's first picks stay for its other days (meal-plan.js).
     if(Object.keys(fresh).length)await saveMealPlan(env.DB,env.USER_ID,start,fresh).catch(error=>console.error('Meal plan save failed',error.message));
   }
@@ -3600,9 +3600,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         let levels={};try{levels=JSON.parse(setup?.training_json||'{}').experienceBySport||{};}catch{}
         built.workouts=await foodWorkouts(date,daily?.training,()=>workoutHistory(env.DB,env.USER_ID,date),levels).catch(()=>[]);
       }
+      const carbLoad=daily?.nutrition?.calorieBreakdown?.carbLoad||null;
+      if(recipesOn(env)&&carbLoad)built.carbLoad=carbLoad;
       // The longest one names the reason of a bigger portion.
       const longest=(built.workouts||[]).filter(w=>w.status!=='missed').sort((a,b)=>(b.minutes||0)-(a.minutes||0))[0]||null;
-      if(recipesOn(env)&&date>=localToday())await suggestRecipes(env,built,profile,date,Boolean(daily?.nutrition?.calorieBreakdown?.hardDay),longest).catch(error=>console.error('Meal plan failed',error.message));
+      if(recipesOn(env)&&date>=localToday())await suggestRecipes(env,built,profile,date,Boolean(daily?.nutrition?.calorieBreakdown?.hardDay),longest,Boolean(carbLoad&&!carbLoad.suppressedByDiet)).catch(error=>console.error('Meal plan failed',error.message));
       // How many people the user cooks for (Settings → Meals; the recipe's servings).
       if(recipesOn(env))built.household=profile?.household||1;
       // Food version: why the plan holds back (W1 to W3, deficit-guard.js) and "Skip this week" for a losing goal.
@@ -3617,6 +3619,62 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(date===localToday())ctx.waitUntil(saveNutritionDay(env.DB,nutritionDayOf(built),localToday()).catch(error=>console.error('Nutrition day save failed',error.message)));
       return Response.json(built,{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
+  }
+
+  // Seven-day meal plan in one D1-efficient pass (food version, RECIPES_ENABLED):
+  // reads profile, marks, setup, index and distinct cooking periods once, and
+  // batches health_datapoints/food_logs via readDaysTogether.
+  if(url.pathname==='/app/api/food/week-plan'&&request.method==='GET'){
+    if(!recipesOn(env))return Response.json({message:L('Nenalezeno.', 'Not found.')},{status:404});
+    const today=localToday(),requested=url.searchParams.get('date');
+    const start=validTrainingDay(requested)&&requested>=today&&requested<=shiftDate(today,14)?requested:today;
+    const dates=Array.from({length:7},(_,i)=>shiftDate(start,i));
+    const together=readDaysTogether(env.DB,env.USER_ID,shiftDate(start,-1),shiftDate(start,9),dayStartUtc);
+    try{
+      const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():{}).catch(()=>({}));
+      const [profile,setup,index,marks,health]=await Promise.all([
+        dashboardProfile(env).catch(()=>null),
+        env.DB.prepare('SELECT training_json FROM user_setup WHERE user_id=?').bind(env.USER_ID).first().catch(()=>null),
+        env.FOOD_CATALOG_R2?recipeIndex(env.FOOD_CATALOG_R2).catch(()=>null):null,
+        recipeMarks(env.DB,env.USER_ID),
+        start===today?googleHealthFor(env,ctx,today).catch(()=>({})):Promise.resolve({})
+      ]);
+      let levels={};try{levels=JSON.parse(setup?.training_json||'{}').experienceBySport||{};}catch{}
+      const often=profile?.cookOften||'twice',style=profile?.dietStyle;
+      const periodStarts=[...new Set(dates.map(d=>cookPeriod(d,often).start))];
+      const storedEntries=await Promise.all(periodStarts.map(async s=>[s,await mealPlan(env.DB,env.USER_ID,s)]));
+      const storedByPeriod=new Map(storedEntries),freshByPeriod=new Map();
+      let historyCache=null;
+      const cachedHistory=()=>{if(!historyCache)historyCache=workoutHistory(env.DB,env.USER_ID,start).catch(()=>[]);return historyCache;};
+      const rawDays=await mapLimit(dates,3,async date=>{
+        const [daily,food]=await Promise.all([read('/analysis/daily?date='+date),read('/food/log?date='+date)]);
+        return {date,daily,food};
+      });
+      const days=[];
+      for(const {date,daily,food} of rawDays){
+        applyEnergyBudget(daily,profile,date===today?health:{});
+        const built=buildFood({date,hour:date===today?localHour():null,daily,food,fluids:{},slots:profile?.meals});
+        built.workouts=await foodWorkouts(date,daily?.training,cachedHistory,levels).catch(()=>[]);
+        const b=daily?.nutrition?.calorieBreakdown||{},carbLoad=b.carbLoad||null;
+        if(carbLoad)built.carbLoad=carbLoad;
+        if(index){
+          const pStart=cookPeriod(date,often).start,stored=storedByPeriod.get(pStart)||{};
+          const longest=(built.workouts||[]).filter(w=>w.status!=='missed').sort((a,b)=>(b.minutes||0)-(a.minutes||0))[0]||null;
+          const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly:Boolean(carbLoad&&!carbLoad.suppressedByDiet),region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard:Boolean(b.hardDay),training:longest});
+          if(Object.keys(fresh).length){
+            storedByPeriod.set(pStart,{...stored,...fresh});
+            freshByPeriod.set(pStart,{...(freshByPeriod.get(pStart)||{}),...fresh});
+          }
+        }
+        built.household=profile?.household||1;
+        const stop=b.deficitStop||null;
+        built.plan={note:planNote(stop,Boolean((b.floorApplied&&Number(b.goalDeficit)>0)||daily?.nutrition?.ownBelowFloor),L),...(Number(b.goalDeficit)>0&&(!stop||stop==='skip')?{skipWeek:stop==='skip'}:{})};
+        days.push(built);
+      }
+      await Promise.all([...freshByPeriod.entries()].map(([pStart,picks])=>saveMealPlan(env.DB,env.USER_ID,pStart,picks).catch(error=>console.error('Meal plan save failed',error.message))));
+      return Response.json({status:'ok',start,household:profile?.household||1,days},{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({message:error.message},{status:500});}
+    finally{together();}
   }
 
   // The Calories detail and Food's month rings (nutrition-days.js): 30 days
