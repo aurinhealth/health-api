@@ -66,6 +66,8 @@ struct TrainingModeView: View {
     @State private var zoneLows: [Double] = []
     @State private var technique: String?
     @State private var historyFor: String?
+    @State private var filming: FormTarget?
+    @State private var formOn = false
     /// "Odebrat tento cvik" from the menu, waiting for the yes.
     @State private var confirmRemove: String?
     /// The exercise to swap ("Nahradit cvik"), its sets still to do.
@@ -420,6 +422,7 @@ struct TrainingModeView: View {
         }
         .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { techniqueSheet($0) }
         .sheet(item: Binding(get: { historyFor.map { Named(name: $0) } }, set: { historyFor = $0?.name })) { techniqueSheet($0, history: true) }
+        .modifier(FormEntry(filming: $filming, on: $formOn))
         // Zavřít waits for the sending, at most closeWait.
         .task(id: sendStarted) { await freeCloseLater() }
         .confirmationDialog("Ukončit trénink?", isPresented: $confirmClose, titleVisibility: .visible) {
@@ -825,6 +828,7 @@ struct TrainingModeView: View {
                         onFold: running ? nil : { withMotion(.snappy) { viewing = nil } },
                         onHistory: { historyFor = exercise.name },
                         onTechnique: { technique = exercise.name },
+                        onFilm: formOn ? { filming = FormTarget(name: exercise.name, setLine: nextLoad(exercise)) } : nil,
                         // Each side only for a one-sided exercise (or one done by sides): never on a push-up (617 C15).
                         sidesTitle: sidesOpen(exercise) && showsSides(exercise) ? L10n.tr(exercise.sidesAhead ? "Obě strany" : "Každá strana") : nil,
                         onSides: { Task { await setSides(exercise, !exercise.sidesAhead) } },

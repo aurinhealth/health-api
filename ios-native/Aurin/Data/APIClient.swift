@@ -407,6 +407,42 @@ final class APIClient: @unchecked Sendable {
         return r.technique
     }
 
+    func reviewForm(
+        exercise: String,
+        setLine: String?,
+        view: String,
+        reps: Int,
+        tempo: (toWork: Double, back: Double)?,
+        onDeviceNote: String,
+        frames: [FormKeyframe]
+    ) async throws -> FormCoachReview {
+        struct Response: Decodable { let status: String?; let review: FormCoachReview?; let message: String? }
+        var body: JSONObject = [
+            "exercise": .string(exercise),
+            "view": .string(view),
+            "reps": .number(Double(reps)),
+            "onDeviceNote": .string(onDeviceNote),
+            "frames": .array(frames.map { f in
+                .object([
+                    "label": .string(f.label),
+                    "image": .string("data:image/jpeg;base64," + f.jpegData.base64EncodedString())
+                ])
+            })
+        ]
+        if let setLine, !setLine.isEmpty { body["setLine"] = .string(setLine) }
+        if let tempo {
+            body["tempo"] = .object([
+                "toWork": .number(tempo.toWork),
+                "back": .number(tempo.back)
+            ])
+        }
+        let r: Response = try await send("/app/api/gym/form/review", method: "POST", body: body, timeout: 120)
+        guard r.status == "ok", let review = r.review else {
+            throw APIError.message(r.message ?? L10n.tr("Kouč teď nedokázal sérii rozebrat."))
+        }
+        return review
+    }
+
     /// Replacements that fit the active place, without the exercises already in
     /// the plan (`inPlan`: a proposal not saved yet).
     func gymAlternatives(date: String, exercise: String, inPlan: [String] = []) async throws -> [GymAlternative] {

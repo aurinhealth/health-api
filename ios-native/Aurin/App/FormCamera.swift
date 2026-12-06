@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMotion
+import os
 import UIKit
 import Vision
 
@@ -10,13 +11,18 @@ import Vision
 final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     /// Vision's points under this confidence are left out.
     static let minConfidence: Float = 0.3
+    static let maxRecordingSeconds: Double = 180
 
     private let session = AVCaptureSession()
     private let output = AVCaptureVideoDataOutput()
     private let queue = DispatchQueue(label: "health.aurin.form-camera")
+    private let visionQueue = DispatchQueue(label: "health.aurin.form-vision", qos: .userInitiated)
+    private let visionBusy = OSAllocatedUnfairLock(initialState: false)
     private let motion = CMMotionManager()
     private var configured = false
     private var frameCount = 0
+    private(set) var position: AVCaptureDevice.Position = .back
+    private var currentInput: AVCaptureDeviceInput?
 
     // Recording, touched on `queue` only.
     private var writer: AVAssetWriter?
@@ -24,14 +30,41 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private var startTime: CMTime?
     private var recorded: [FormFrame] = []
     private var url: URL?
+    private var autoStopped = false
 
     /// The video's width over its height (upright: under 1).
     private(set) var aspect: Double = 9.0 / 16
     /// On the main queue: the newest points (time from the start of the camera)
     /// and the phone's roll from upright in degrees.
     var onFrame: (@MainActor (FormFrame, Double) -> Void)?
+    var onAutoStop: (@MainActor () -> Void)?
 
-    static var device: AVCaptureDevice? { AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) }
+    static func device(for position: AVCaptureDevice.Position) -> AVCaptureDevice? {
+        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+    }
+
+    func toggleCamera() {
+        queue.async { [self] in
+            guard configured, writer == nil else { return }
+            let next: AVCaptureDevice.Position = position == .back ? .front : .back
+            guard let dev = Self.device(for: next), let newInput = try? AVCaptureDeviceInput(device: dev) else { return }
+            session.beginConfiguration()
+            if let old = currentInput { session.removeInput(old) }
+            if session.canAddInput(newInput) {
+                session.addInput(newInput)
+                currentInput = newInput
+                position = next
+            } else if let old = currentInput, session.canAddInput(old) {
+                session.addInput(old)
+            }
+            if let connection = output.connection(with: .video) {
+                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+                if connection.isVideoMirroringSupported { connection.isVideoMirrored = position == .front }
+            }
+            session.commitConfiguration()
+            configureDevice(dev)
+        }
+    }
 
     func start(on layer: AVCaptureVideoPreviewLayer) {
         layer.session = session
@@ -70,6 +103,7 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             url = file
             startTime = nil
             recorded = []
+            autoStopped = false
         }
     }
 
@@ -105,6 +139,7 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        var elapsed: Double?
         if let w = writer, let input = writerInput {
             if startTime == nil, w.status == .unknown {
                 w.startWriting()
@@ -112,24 +147,52 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 startTime = time
             }
             if w.status == .writing, input.isReadyForMoreMediaData { input.append(sampleBuffer) }
+            if let start = startTime {
+                let sec = CMTimeGetSeconds(CMTimeSubtract(time, start))
+                elapsed = sec
+                if sec >= Self.maxRecordingSeconds, !autoStopped {
+                    autoStopped = true
+                    if let onAutoStop {
+                        Task { @MainActor in onAutoStop() }
+                    }
+                }
+            }
         }
         frameCount += 1
         guard frameCount % 2 == 0, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let request = VNDetectHumanBodyPoseRequest()
-        try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: .up).perform([request])
-        var points: [FormJoint: CGPoint] = [:]
-        if let body = request.results?.first {
-            for (joint, name) in Self.names {
-                if let p = try? body.recognizedPoint(name), p.confidence >= Self.minConfidence { points[joint] = p.location }
-            }
+        let shouldRun = visionBusy.withLock { busy -> Bool in
+            if busy { return false }
+            busy = true
+            return true
         }
-        if let start = startTime {
-            recorded.append(FormFrame(time: CMTimeGetSeconds(CMTimeSubtract(time, start)), points: points))
-        }
-        let frame = FormFrame(time: CMTimeGetSeconds(time), points: points)
+        guard shouldRun else { return }
         let tilt = roll()
-        if let onFrame {
-            Task { @MainActor in onFrame(frame, tilt) }
+        let isRecording = elapsed != nil
+        let recordedSec = elapsed ?? 0
+        let frameSec = CMTimeGetSeconds(time)
+        // Retain pixel buffer across queues; CVPixelBuffer is thread-safe for read-only Vision use.
+        nonisolated(unsafe) let buffer = pixels
+        visionQueue.async { [self] in
+            defer { visionBusy.withLock { $0 = false } }
+            let request = VNDetectHumanBodyPoseRequest()
+            try? VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([request])
+            var points: [FormJoint: CGPoint] = [:]
+            if let body = request.results?.first {
+                for (joint, name) in Self.jointNames {
+                    if let p = try? body.recognizedPoint(name), p.confidence >= Self.minConfidence { points[joint] = p.location }
+                }
+            }
+            if isRecording {
+                queue.async { [self] in
+                    if writer != nil {
+                        recorded.append(FormFrame(time: recordedSec, points: points))
+                    }
+                }
+            }
+            let frame = FormFrame(time: frameSec, points: points)
+            if let onFrame {
+                Task { @MainActor in onFrame(frame, tilt) }
+            }
         }
     }
 
@@ -139,7 +202,7 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         return atan2(g.x, -g.y) * 180 / .pi
     }
 
-    private static let names: [(FormJoint, VNHumanBodyPoseObservation.JointName)] = [
+    static let jointNames: [(FormJoint, VNHumanBodyPoseObservation.JointName)] = [
         (.nose, .nose), (.leftEar, .leftEar), (.rightEar, .rightEar),
         (.leftShoulder, .leftShoulder), (.rightShoulder, .rightShoulder),
         (.leftElbow, .leftElbow), (.rightElbow, .rightElbow),
@@ -150,7 +213,7 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     ]
 
     private func configure() -> Bool {
-        guard let device = Self.device, let input = try? AVCaptureDeviceInput(device: device) else { return false }
+        guard let device = Self.device(for: position), let input = try? AVCaptureDeviceInput(device: device) else { return false }
         session.beginConfiguration()
         session.sessionPreset = .hd1920x1080
         guard session.canAddInput(input), session.canAddOutput(output) else {
@@ -158,15 +221,23 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             return false
         }
         session.addInput(input)
+        currentInput = input
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
         // Every frame reaches the video file; a late one waits instead of being dropped.
         output.alwaysDiscardsLateVideoFrames = false
         output.setSampleBufferDelegate(self, queue: queue)
         session.addOutput(output)
-        if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
+        if let connection = output.connection(with: .video) {
+            if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+            if connection.isVideoMirroringSupported { connection.isVideoMirrored = position == .front }
         }
         session.commitConfiguration()
+        configureDevice(device)
+        aspect = 1080.0 / 1920
+        return true
+    }
+
+    private func configureDevice(_ device: AVCaptureDevice) {
         if (try? device.lockForConfiguration()) != nil {
             // 1x, the whole scene: Vision needs the whole body.
             device.videoZoomFactor = 1
@@ -175,7 +246,5 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
             device.unlockForConfiguration()
         }
-        aspect = 1080.0 / 1920
-        return true
     }
 }

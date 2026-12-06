@@ -41,16 +41,16 @@ enum FormMove: String, Equatable, Sendable {
         func has(_ words: String...) -> Bool { words.contains { n.contains($0) } }
         if has("pendulum", "hack squat") { return .machineSquat }
         if has("romanian deadlift", "stiff-leg", "stiff leg") { return .hinge }
-        if has("pushdown", "push-down", "pressdown") { return .pushdown }
+        if has("pushdown", "push-down", "pressdown") || (has("tricep") && has("extension") && !has("overhead")) { return .pushdown }
         if has("overhead") && has("tricep", "extension") { return .overheadExtension }
         if has("lateral raise") { return .lateralRaise }
         if has("pulldown", "pull-down") { return .pulldown }
-        if has("face pull", "cable row", "seated row") { return .row }
-        if has("dumbbell row", "db row", "arm row") { return .countOnly }
+        if has("dumbbell row", "db row", "arm row") || (has("one-arm", "single-arm") && has("row")) { return .countOnly }
+        if has("face pull", "cable row", "seated row", "low row", "rowing machine") { return .row }
         if has("cable crunch", "kneeling crunch") { return .crunch }
         if has("curl"), !has("leg", "hamstring", "wrist", "nordic", "drag") { return .curl }
-        if has("dumbbell") && has("bench press") { return .dumbbellPress }
-        if has("chest press", "hip thrust") { return .countOnly }
+        if (has("dumbbell") || n.hasPrefix("db ") || n.contains(" db ")) && has("bench press", "incline press") { return .dumbbellPress }
+        if has("chest press", "chest flat press", "hip thrust", "leg press", "shoulder press", "pec deck") { return .countOnly }
         return nil
     }
 

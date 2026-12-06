@@ -26,6 +26,7 @@ export const AI_FEATURES = {
   "gym-adjust": { name: "úprava posilovny slovy" },
   "gym-compose": { name: "trénink do posilovny od kouče" },
   "gym-equipment": { name: "vybavení posilovny" },
+  "form-review": { name: "kontrola techniky" },
   technique: { name: "technika cviku", free: true },
   "food-photo": { name: "jídlo z fotky", food: true, trial: true },
   "food-lookup": { name: "dohledání potraviny", food: true },

@@ -37,6 +37,18 @@ final class FormSetupTests: XCTestCase {
         XCTAssertEqual(FormExercise.of("Tricep Pushdown"), .move(.pushdown))
         XCTAssertNil(FormExercise.of("Bulgarian Split Squat"))
         XCTAssertNil(FormExercise.of("Plank"))
+        XCTAssertEqual(FormExercise.forAny("Pec Deck"), .move(.countOnly))
+    }
+
+    func testSquatRequiresStrictSideNotOblique() {
+        let oblique = second { t in
+            var f = sideOn(t)
+            f.points[.rightShoulder] = CGPoint(x: 0.60, y: 0.70)
+            return f
+        }
+        let c = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat)
+        XCTAssertEqual(c.side, false)
+        XCTAssertFalse(c.allSet)
     }
 
     func testAllSetFromTheSide() {

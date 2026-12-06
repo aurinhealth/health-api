@@ -1,5 +1,7 @@
 import AVFoundation
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// My form: the camera opens straight away (no setup screen). On top one sentence
 /// on where the phone goes; over the picture a thin line through the joints that
@@ -25,6 +27,9 @@ struct FormCameraSheet: View {
     @State private var setSince: Double?
     @State private var lastBody: Double?
     @State private var result: FormResultData?
+    @State private var isFront = false
+    @State private var pickedVideo: PhotosPickerItem?
+    @State private var pickError: String?
 
     enum Phase: Equatable { case adjusting, countdown(Int), recording(Double), analysing }
 
@@ -66,6 +71,12 @@ struct FormCameraSheet: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             camera.onFrame = { frame, tilt in take(frame, tilt: tilt) }
+            camera.onAutoStop = { Task { await finish() } }
+        }
+        .onChange(of: pickedVideo) { _, item in
+            guard let item else { return }
+            pickedVideo = nil
+            Task { await importPicked(item) }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .fullScreenCover(item: $result) { data in
@@ -91,6 +102,23 @@ struct FormCameraSheet: View {
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.black.opacity(0.55)))
+            if !recording && phase != .analysing {
+                PhotosPicker(selection: $pickedVideo, matching: .videos) {
+                    Image(systemName: "photo.on.rectangle").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.55)))
+                }
+                .accessibilityLabel(L10n.tr("Vybrat video z galerie"))
+                if cameraAllowed == true {
+                    Button {
+                        camera.toggleCamera()
+                        isFront.toggle()
+                    } label: {
+                        Image(systemName: "camera.rotate").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.55)))
+                    }
+                    .accessibilityLabel(L10n.tr(isFront ? "Přepnout na zadní kameru" : "Přepnout na přední kameru"))
+                }
+            }
         }
     }
 
@@ -120,6 +148,17 @@ struct FormCameraSheet: View {
                 ProgressView().tint(.white)
             } else {
                 FlowChecks(items: checks)
+                if case .adjusting = phase, cameraAllowed == true {
+                    Button { startManualRecording() } label: {
+                        Text(L10n.tr("Nahrát hned")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Capsule().fill(Color.white.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if let pickError {
+                Text(verbatim: pickError).font(.caption).foregroundStyle(Self.orange)
             }
         }
         .padding(18)
@@ -205,6 +244,32 @@ struct FormCameraSheet: View {
             phase = .countdown(left)
             UIAccessibility.post(notification: .announcement, argument: "\(left)")
         }
+    }
+
+    private func startManualRecording() {
+        guard cameraAllowed == true, !recording, phase != .analysing else { return }
+        pickError = nil
+        let t = latest?.time ?? 0
+        setSince = nil
+        phase = .recording(t)
+        camera.startRecording()
+        UIAccessibility.post(notification: .announcement, argument: L10n.tr("Nahrávám"))
+    }
+
+    private func importPicked(_ item: PhotosPickerItem) async {
+        pickError = nil
+        phase = .analysing
+        guard let picked = try? await item.loadTransferable(type: FormPickedVideo.self) else {
+            pickError = L10n.tr("Video se nepodařilo načíst.")
+            setSince = nil
+            phase = .adjusting
+            return
+        }
+        let exercise = self.exercise
+        let data = await Task.detached(priority: .userInitiated) {
+            await FormKeyframes.analyzeImportedVideo(url: picked.url, exercise: exercise)
+        }.value
+        result = data
     }
 
     private func finish() async {
@@ -303,23 +368,55 @@ private struct FlowChecks: View {
     }
 }
 
+struct FormPickedVideo: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            let copy = FileManager.default.temporaryDirectory
+                .appendingPathComponent("my-form-pick-\(UUID().uuidString).mov")
+            try FileManager.default.copyItem(at: received.file, to: copy)
+            return Self(url: copy)
+        }
+    }
+}
+
+struct FormTarget: Identifiable, Hashable, Sendable {
+    let id = UUID()
+    let name: String
+    let setLine: String?
+
+    init(name: String, setLine: String? = nil) {
+        self.name = name
+        self.setLine = setLine
+    }
+}
+
 /// The way into My form from Training mode: whether Film set shows (owner and
 /// internal testers until the release) and the camera over the workout.
 struct FormEntry: ViewModifier {
     @Environment(AppModel.self) private var model
-    @Binding var filming: String?
+    @Binding var filming: FormTarget?
     @Binding var on: Bool
+
+    @MainActor private static var cachedAccess: (server: String, on: Bool)?
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(item: Binding(get: { filming.map { Named(name: $0) } }, set: { filming = $0?.name })) { item in
-                if let exercise = FormExercise.of(item.name) {
-                    FormCameraSheet(exercise: exercise, title: item.name, setLine: nil)
-                }
+            .fullScreenCover(item: $filming) { item in
+                FormCameraSheet(exercise: FormExercise.forAny(item.name), title: item.name, setLine: item.setLine)
             }
             .task {
-                guard !model.demo, let roles = try? await model.api.roles() else { return }
-                on = roles.internalTester || roles.owner
+                guard !model.demo else { return }
+                let server = APIClient.server.absoluteString
+                if let cached = Self.cachedAccess, cached.server == server {
+                    on = cached.on
+                    return
+                }
+                guard let roles = try? await model.api.roles() else { return }
+                let allowed = roles.internalTester || roles.owner
+                Self.cachedAccess = (server, allowed)
+                on = allowed
             }
     }
 }

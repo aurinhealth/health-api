@@ -13,6 +13,8 @@ import { exerciseNotes, saveExerciseNote } from "./exercise-notes.js";
 import { gymExerciseCatalog, gymAlternatives, gymLoadEstimate, catalogueStartLoad } from "./gym-catalog.js";
 import { EXERCISE_STATIONS, stationSections, stationExercises } from "./gym-equipment.js";
 import { equipmentCatalog, detectGymEquipment } from "./gym-equipment-ai.js";
+import { reviewFormSet } from "./form-review.js";
+import { internalTester } from "./staging.js";
 import { getStrengthHistory, withHistoryOf, strengthSessions, importStrengthHistory, removeManualSets } from "./strength-history.js";
 import { assertTrainingAllowed, getAthleteState, usedMemories, brokenStations } from "./athlete-state.js";
 import { isStrengthEvent, deletePlannedEvent, movePlannedEvent } from "./planned-events.js";
@@ -112,6 +114,13 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     if(!env.OPENAI_API_KEY)return Response.json({message:L('AI teď není dostupná. Zkus to později.', 'AI isn\'t available right now. Try again later.')},{status:503});
     try{const body=await request.json().catch(()=>({}));const r=await detectGymEquipment(env,{images:body.images||(body.image?[body.image]:[]),url:body.url});return Response.json({status:r.found?'ok':'not_found',...r,message:r.found?null:L('Vybavení se nepodařilo poznat. Zkus jinou fotku nebo vyber stroje ručně.', 'The equipment couldn\'t be recognised. Try another photo or pick the machines by hand.')},{headers:{'Cache-Control':'no-store'}});}
+    catch(error){return Response.json({status:'error',message:error.limit?error.message:String(error.message).slice(0,200)},{status:error.limit?(error.status||429):400});}
+  }
+  if(url.pathname==='/app/api/gym/form/review'&&request.method==='POST'){
+    if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    if(!internalTester(env,session.user))return Response.json({message:L('Tahle funkce je zatím jen pro interní testery.', 'This feature is currently for internal testers only.')},{status:403});
+    if(!env.OPENAI_API_KEY)return Response.json({message:L('AI teď není dostupná. Zkus to později.', 'AI isn\'t available right now. Try again later.')},{status:503});
+    try{const body=await request.json().catch(()=>({}));const r=await reviewFormSet(env,body);return Response.json({status:'ok',...r},{headers:{'Cache-Control':'no-store'}});}
     catch(error){return Response.json({status:'error',message:error.limit?error.message:String(error.message).slice(0,200)},{status:error.limit?(error.status||429):400});}
   }
   if(url.pathname==='/app/api/gym/exercises'&&request.method==='GET'){

@@ -10,6 +10,7 @@ struct FormResultData: Identifiable, Sendable {
     let reps: [Rep]
     /// Only counted: the move, the view or a hidden joint.
     let countedOnly: Bool
+    var view: FormView = .unknown
 
     struct Rep: Equatable, Sendable {
         var start: Double
@@ -25,16 +26,16 @@ struct FormResultData: Identifiable, Sendable {
         switch exercise {
         case .squat:
             let r = FormAnalysis.squat(frames, aspect: aspect)
-            let side = r.view == .side || r.view == .oblique
+            let side = r.view == .side
             let reps = r.reps.map { rep in
                 Rep(start: rep.start, peak: rep.bottom, end: rep.end,
                     ok: side ? rep.depth.map { $0 != .above } : nil, value: side ? rep.kneeAngle : nil)
             }
-            return FormResultData(exercise: exercise, video: video, reps: reps, countedOnly: !side)
+            return FormResultData(exercise: exercise, video: video, reps: reps, countedOnly: !side, view: r.view)
         case .move(let m):
             let r = FormMovement.analyse(frames, move: m, aspect: aspect)
             let reps = r.reps.map { Rep(start: $0.start, peak: $0.peak, end: $0.end, ok: $0.ok, value: $0.value) }
-            return FormResultData(exercise: exercise, video: video, reps: reps, countedOnly: r.countedOnly)
+            return FormResultData(exercise: exercise, video: video, reps: reps, countedOnly: r.countedOnly, view: r.view)
         }
     }
 
@@ -120,5 +121,22 @@ struct FormResultData: Identifiable, Sendable {
         guard !reps.isEmpty else { return nil }
         func median(_ xs: [Double]) -> Double { let s = xs.sorted(); return s[s.count / 2] }
         return (median(reps.map { $0.peak - $0.start }), median(reps.map { $0.end - $0.peak }))
+    }
+
+    var viewName: String {
+        switch view {
+        case .side: return "side"
+        case .front: return "front"
+        case .back: return "back"
+        case .oblique: return "oblique"
+        case .unknown: return "unknown"
+        }
+    }
+
+    var onDeviceNote: String {
+        let h = headline
+        if let f = h.faults { return String(format: h.format, f, h.total) }
+        if h.format.contains("%d") { return String(format: h.format, h.total) }
+        return h.format
     }
 }

@@ -5691,6 +5691,22 @@
 "Loket jde víc dopředu než jindy nebo se houpe trup v %d z %d opakování." = "Your elbow comes further forward than usual or your trunk swings in %d of %d reps.";
 "Příští sérii loket u těla a trup v klidu, nebo lehčí váha." = "Next set: elbow at your side and trunk still, or a lighter weight.";
 "Zkontrolováno: poloha lokte, klid trupu a tempo." = "Checked: elbow position, a still trunk and tempo.";
+"Vybrat video z galerie" = "Choose video from library";
+"Přepnout na zadní kameru" = "Switch to back camera";
+"Přepnout na přední kameru" = "Switch to front camera";
+"Nahrát hned" = "Record now";
+"Video se nepodařilo načíst." = "Could not load the video.";
+"Kouč teď nedokázal sérii rozebrat." = "The coach could not review the set right now.";
+"Rozbor od kouče" = "Coach review";
+"Nastavení stroje" = "Machine setup";
+"Příští sérii" = "Next set";
+"Uloženo do poznámky" = "Saved to note";
+"Uložit poznámku: „%@“" = "Save note: \"%@\"";
+"Kouč prohlíží snímky…" = "Coach is reviewing frames…";
+"Rozebrat nastavení a techniku koučem" = "Review setup and form with coach";
+"Pošle 2–6 snímků ke kouči (obličeje rozmažeme). Video zůstává jen v telefonu." = "Sends 2–6 frames to the coach (faces are blurred). The video stays on your phone.";
+"Nepodařilo se vytáhnout snímky z videa." = "Could not extract frames from the video.";
+"Natočit" = "Film";
 
 /* Replace exercise (concept 07-vymena-cviku, 16 Nov) */
 "Osa s kotouči" = "Barbell";

@@ -261,6 +261,7 @@ struct LiveSetCard<Table: View>: View {
     var onFold: (() -> Void)? = nil
     let onHistory: () -> Void
     let onTechnique: () -> Void
+    var onFilm: (() -> Void)? = nil
     /// "Each side" or "Both sides"; nil: no such button (a set by sides can't change).
     var sidesTitle: String? = nil
     var onSides: () -> Void = {}
@@ -291,7 +292,11 @@ struct LiveSetCard<Table: View>: View {
             if let cable {
                 HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
             }
-            pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
+            if let onFilm {
+                triple(L10n.tr("Jak na to"), onTechnique, L10n.tr("Natočit"), onFilm, L10n.tr("Historie"), onHistory)
+            } else {
+                pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
+            }
             // A full line between the buttons and the sets (608: they blended in).
             Rectangle().fill(Palette.cardEdge).frame(height: 1.5).padding(.bottom, 4)
             table
@@ -314,6 +319,17 @@ struct LiveSetCard<Table: View>: View {
                 Rectangle().fill(Palette.hairline).frame(width: 1, height: 16)
             }
             Button(action: rightAction) { label(right) }.buttonStyle(.plain).frame(maxWidth: .infinity)
+        }
+        .frame(height: 44)
+    }
+
+    private func triple(_ first: String, _ firstAction: @escaping () -> Void, _ second: String, _ secondAction: @escaping () -> Void, _ third: String, _ thirdAction: @escaping () -> Void) -> some View {
+        HStack(spacing: 0) {
+            Button(action: firstAction) { label(first) }.buttonStyle(.plain).frame(maxWidth: .infinity)
+            Rectangle().fill(Palette.hairline).frame(width: 1, height: 16)
+            Button(action: secondAction) { label(second) }.buttonStyle(.plain).frame(maxWidth: .infinity)
+            Rectangle().fill(Palette.hairline).frame(width: 1, height: 16)
+            Button(action: thirdAction) { label(third) }.buttonStyle(.plain).frame(maxWidth: .infinity)
         }
         .frame(height: 44)
     }

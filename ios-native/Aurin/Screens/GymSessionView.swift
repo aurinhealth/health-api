@@ -1029,7 +1029,7 @@ struct TechniqueSheet: View {
     /// The thumb: true, false or nil, saved at once (src/exercise-feedback.js).
     @State private var liked: Bool?
     /// My form's camera (Natočit sérii), owner and internal testers until its release.
-    @State private var filming: String?
+    @State private var filming: FormTarget?
     @State private var formOn = false
 
     init(exercise: String, replace: (() -> Void)? = nil, showHistory: Bool = false, plan: String? = nil,
@@ -1183,7 +1183,7 @@ struct TechniqueSheet: View {
 
     @ViewBuilder private var howTo: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if inWorkout, formOn, FormExercise.of(exercise) != nil { filmSet }
+            if inWorkout, formOn { filmSet }
             if let t = technique {
                 photo
                 video
@@ -1205,7 +1205,7 @@ struct TechniqueSheet: View {
 
     /// Natočit sérii: My form films this exercise's next set and counts its reps.
     private var filmSet: some View {
-        Button { filming = exercise } label: {
+        Button { filming = FormTarget(name: exercise, setLine: plan) } label: {
             HStack(spacing: 10) {
                 Image(systemName: "video").font(.body.weight(.medium))
                 Text("Natočit sérii").font(Typo.bodyStrong)

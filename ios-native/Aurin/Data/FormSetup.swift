@@ -19,6 +19,11 @@ enum FormExercise: Equatable, Sendable {
         return nil
     }
 
+    /// Every catalog exercise can be filmed (falls back to rep/tempo counting + AI keyframe review).
+    static func forAny(_ name: String) -> FormExercise {
+        of(name) ?? .move(.countOnly)
+    }
+
     /// One sentence on top of the camera: where the phone goes. Czech; L10n gives English.
     var placement: String {
         switch self {
@@ -112,7 +117,10 @@ struct FormSetupCheck: Equatable, Sendable {
         let body = frames.contains { !$0.points.isEmpty }
         let joints = !frames.isEmpty && Double(seen) >= seenShare * Double(frames.count)
         let view = FormAnalysis.view(frames)
-        let side: Bool? = exercise.wantsSide ? (view == .side || view == .oblique) : nil
+        let side: Bool? = switch exercise {
+        case .squat: view == .side
+        case .move(let m): m.needsSide ? (view == .side || view == .oblique) : nil
+        }
 
         let fix: String?
         if !level {
