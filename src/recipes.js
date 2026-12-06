@@ -20,6 +20,7 @@ import { parseItems, shoppingList, PANTRY } from './shopping.js';
 export const RECIPES_FORMAT = 1;
 export const DIETS = ['everything', 'pescatarian', 'vegetarian', 'vegan'];
 export const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'];
+export const REGIONS = ['intl', 'cz'];
 // The 14 allergens of EU Regulation 1169/2011 Annex II, as the recipes name them.
 export const ALLERGENS = ['gluten', 'crustaceans', 'eggs', 'fish', 'peanuts', 'soy', 'milk', 'tree_nuts', 'celery', 'mustard', 'sesame', 'sulphites', 'lupin', 'molluscs'];
 export const PAGE = 30;
@@ -69,11 +70,14 @@ export function excluded(index, value) {
   return { allergens, keys };
 }
 
-export function filterRecipes(index, { slot, diet, exclude, q, keto, lowerCarb } = {}) {
+export function filterRecipes(index, { slot, diet, exclude, q, keto, lowerCarb, region } = {}) {
   diet = diet ? String(diet).trim().toLowerCase() : null;
   if (diet && !DIETS.includes(diet)) throw bad(L(`Neznámá dieta „${diet}“.`, `Unknown diet "${diet}".`));
+  region = region ? String(region).trim().toLowerCase() : null;
+  if (region && !REGIONS.includes(region)) throw bad(L(`Neznámý region „${region}“.`, `Unknown region "${region}".`));
   const ex = excluded(index, exclude), words = fold(q).match(/[a-z0-9]+/g) || [];
   return index.recipes.filter(r => (!slot || r.slot === slot) && fitsDiet(r.diet, diet)
+    && (!region || !r.region || r.region === 'intl' || r.region === region)
     && (!keto || r.keto) && (!lowerCarb || r.lowerCarb || r.keto)
     && !r.allergens.some(a => ex.allergens.has(a)) && !r.ingredients.some(k => ex.keys.has(k))
     && words.every(w => index.searchText.get(r.id).includes(w)));
@@ -125,10 +129,13 @@ export async function recipeDetail(bucket, index, id) {
 // is paused (they say nothing about the body), deleted with the account.
 export const MARKS = ['saved', 'hidden'];
 export const MAX_MARKS = 2000;
+const marksReady = new WeakSet();
 async function ensureMarks(db) {
+  if (marksReady.has(db)) return;
   await db.prepare(`CREATE TABLE IF NOT EXISTS recipe_marks (
     user_id INTEGER NOT NULL, recipe_id TEXT NOT NULL, mark TEXT NOT NULL, created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, recipe_id))`).run();
+  marksReady.add(db);
 }
 const missingTable = error => /no such table/i.test(String(error?.message || error));
 export async function recipeMarks(db, userId) {
@@ -154,10 +161,13 @@ export async function setRecipeMark(db, userId, index, { id, mark } = {}) {
 // health data is paused (a choice of dishes, like the marks); rows older than
 // four weeks go on the next write.
 const PLAN_MEALS = ['breakfast', 'lunch', 'dinner', 'snack_am', 'snack_pm', 'snack_late'];
+const plansReady = new WeakSet();
 async function ensurePlans(db) {
+  if (plansReady.has(db)) return;
   await db.prepare(`CREATE TABLE IF NOT EXISTS meal_plans (
     user_id INTEGER NOT NULL, start TEXT NOT NULL, meal TEXT NOT NULL, recipe_id TEXT NOT NULL, created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, start, meal))`).run();
+  plansReady.add(db);
 }
 export async function mealPlan(db, userId, start) {
   const rows = await db.prepare('SELECT meal, recipe_id FROM meal_plans WHERE user_id=? AND start=?').bind(userId, start).all()
@@ -173,7 +183,7 @@ export async function saveMealPlan(db, userId, start, picks) {
     db.prepare('DELETE FROM meal_plans WHERE user_id=? AND start<?').bind(userId, old),
     ...entries.map(([meal, id]) => id == null
       ? db.prepare('DELETE FROM meal_plans WHERE user_id=? AND start=? AND meal=?').bind(userId, start, meal)
-      : db.prepare('INSERT INTO meal_plans(user_id,start,meal,recipe_id,created_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id,start,meal) DO UPDATE SET recipe_id=excluded.recipe_id,created_at=excluded.created_at')
+      : db.prepare('INSERT INTO meal_plans(user_id,start,meal,recipe_id,created_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id,start,meal) DO UPDATE SET recipe_id=excluded.recipe_id,created_at=excluded.created_at WHERE meal_plans.recipe_id IS NOT excluded.recipe_id')
         .bind(userId, start, meal, String(id), now))
   ]);
 }
@@ -225,7 +235,7 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     const limit = Math.min(MAX_PAGE, Math.max(1, Number(p.get('limit')) || PAGE)), from = Math.max(0, Number(p.get('cursor')) || 0);
     let found;
     try {
-      found = filterRecipes(index, { slot, diet: p.get('diet'), exclude: p.get('exclude'), q: p.get('q'), keto: p.get('keto') === 'true', lowerCarb: p.get('lowerCarb') === 'true' });
+      found = filterRecipes(index, { slot, diet: p.get('diet'), exclude: p.get('exclude'), q: p.get('q'), keto: p.get('keto') === 'true', lowerCarb: p.get('lowerCarb') === 'true', region: p.get('region') });
     } catch (error) { if (error.status === 400) return json({ message: error.message }, 400); throw error; }
     const page = found.slice(from, from + limit), avoid = await dietAvoid(env.DB, env.USER_ID);
     // A recipe with something from "I don't eat" says so (it is never suggested, but the library shows it).

@@ -196,6 +196,10 @@ struct FoodContent: View {
         case .foodDay:
             FoodHero(food: food, setTarget: actions.settings)
                 .padding(.top, 10)
+            if let carbLoad = food.carbLoad {
+                CarbLoadCard(carbLoad: carbLoad)
+                    .padding(.top, 12)
+            }
         case .foodMacros:
             // The macros in one card with "All nutrients" (and the Pro nutrients pinned under them).
             if food.target != nil || (food.kcal ?? 0) > 0 {
@@ -1008,5 +1012,50 @@ struct MealRemindersOffer: View {
             }
             if let today { await Reminders.reschedule(from: today) }
         }
+    }
+}
+
+/// Automatic carb-loading guidance before a race or long endurance session
+/// (src/fuel-day.js carbLoadPlan; food version only).
+struct CarbLoadCard: View {
+    let carbLoad: FoodSnapshot.CarbLoad
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Circle().fill(Palette.carbs).frame(width: 8, height: 8)
+                Text(verbatim: carbLoad.title)
+                    .font(Typo.bodyStrong)
+                    .foregroundStyle(Palette.ink)
+                Spacer(minLength: 4)
+                if carbLoad.suppressedByDiet != true, let grams = carbLoad.targetGrams {
+                    Text(verbatim: "\(grams) g")
+                        .font(Typo.caption.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Palette.carbs.opacity(0.22), in: Capsule())
+                }
+            }
+            Text(verbatim: carbLoad.summary)
+                .font(Typo.small)
+                .foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let tips = carbLoad.tips, !tips.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(tips.enumerated()), id: \.offset) { _, tip in
+                        HStack(alignment: .top, spacing: 6) {
+                            Text(verbatim: "•").font(Typo.small).foregroundStyle(Palette.muted)
+                            Text(verbatim: tip).font(Typo.small).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(cornerRadius: 22)
     }
 }

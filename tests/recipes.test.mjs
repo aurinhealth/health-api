@@ -248,3 +248,60 @@ test('the library and a recipe say what of "I don\'t eat" they have', async () =
   delete e.DB;
   assert.equal((await (await call(e, '/app/api/recipes/a3')).json()).recipe.avoid, undefined);
 });
+
+test('build includes giFriendly boolean in index.recipes', () => {
+  const b = build([
+    recipe('g1', { gi_friendly: true }),
+    recipe('g2', { gi_friendly: false })
+  ]);
+  assert.equal(b.index.recipes.find(r => r.id === 'g1').giFriendly, true);
+  assert.equal(b.index.recipes.find(r => r.id === 'g2').giFriendly, false);
+});
+
+test('region filter: intl excludes cz-only, cz includes both, invalid region is 400', async () => {
+  const b = build([
+    recipe('c1', { region: 'cz' }),
+    recipe('i1', { region: 'intl' })
+  ]);
+  const e = { RECIPES_ENABLED: 'true', FOOD_CATALOG_R2: bucketOf({ 'recipes/current.json': JSON.stringify({ format: 1, version: b.version }), [`recipes/${b.version}/index.json`]: JSON.stringify(b.index), [`recipes/${b.version}/details.txt`]: b.details }) };
+  const intl = await (await call(e, '/app/api/recipes?region=intl')).json();
+  assert.deepEqual(intl.recipes.map(r => r.id), ['i1']);
+  const cz = await (await call(e, '/app/api/recipes?region=cz')).json();
+  assert.deepEqual(cz.recipes.map(r => r.id), ['c1', 'i1']);
+  assert.equal((await call(e, '/app/api/recipes?region=us')).status, 400);
+});
+
+test('shopping list classifies tuna in water, chives, capers, margarine and spices properly', async () => {
+  const { sectionOf, PANTRY } = await import('../src/shopping.js');
+  assert.equal(sectionOf('Tuna in water'), 'jars');
+  assert.equal(sectionOf('chives'), 'produce');
+  assert.equal(sectionOf('fresh sage'), 'produce');
+  assert.equal(sectionOf('capers'), 'jars');
+  assert.equal(sectionOf('Margarine'), 'dairy');
+  for (const spice of ['allspice', 'cloves', 'bicarbonate of soda', 'saffron', 'ground coriander', 'star anise', 'chilli powder', 'ground caraway']) {
+    assert.ok(PANTRY.test(spice), `expected PANTRY to match ${spice}`);
+  }
+});
+
+test('ensureMarks/ensurePlans run DDL once per DB and saveMealPlan skips identical rewrites', async () => {
+  const { createD1 } = await import('./helpers/d1.mjs');
+  const { setRecipeMark, saveMealPlan } = await import('../src/recipes.js');
+  const db = createD1();
+  let ddlCount = 0;
+  const origPrepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    if (/^\s*CREATE TABLE/i.test(sql)) ddlCount++;
+    return origPrepare(sql);
+  };
+  const index = await recipeIndex(env().FOOD_CATALOG_R2);
+  await setRecipeMark(db, 7, index, { id: 'a1', mark: 'saved' });
+  await setRecipeMark(db, 7, index, { id: 'a2', mark: 'saved' });
+  await saveMealPlan(db, 7, '2026-12-03', { lunch: 'a1' });
+  await saveMealPlan(db, 7, '2026-12-03', { lunch: 'a1' });
+  assert.equal(ddlCount, 2);
+  const row1 = await db.prepare('SELECT created_at FROM meal_plans WHERE user_id=7 AND start=? AND meal=?').bind('2026-12-03', 'lunch').first();
+  await new Promise(r => setTimeout(r, 10));
+  await saveMealPlan(db, 7, '2026-12-03', { lunch: 'a1' });
+  const row2 = await db.prepare('SELECT created_at FROM meal_plans WHERE user_id=7 AND start=? AND meal=?').bind('2026-12-03', 'lunch').first();
+  assert.equal(row1.created_at, row2.created_at);
+});

@@ -9,17 +9,17 @@ import { recipeDetail } from './recipes.js';
 export const MAX_ITEMS = 20, MAX_SERVINGS = 64;
 // A drained tin gives about 60 % of its weight (a 400 g tin of chickpeas, 240 g; recipe rules).
 export const DRAINED = 0.6;
-export const PANTRY = /\b(clove|cardamom|cayenne|salt|black pepper|pepper, ground|oil|vinegar|cumin|paprika|cinnamon|curry powder|oregano|thyme|bay lea(f|ves)|nutmeg|turmeric|chilli flakes|garam masala|spice|baking (powder|soda)|vanilla|stock cube|bouillon|sugar|cornflour|cornstarch)\b/i;
+export const PANTRY = /\b(cloves?|allspice|bicarbonate of soda|saffron|ground coriander|star anise|chilli powder|ground caraway|cardamom|cayenne|salt|black pepper|pepper, ground|oil|vinegar|cumin|paprika|cinnamon|curry powder|oregano|thyme|bay lea(f|ves)|nutmeg|turmeric|chilli flakes|garam masala|spice|baking (powder|soda)|vanilla|stock cube|bouillon|sugar|cornflour|cornstarch)\b/i;
 const WATER = /^water\b/i;
 
 // The first section whose words match the English name.
 export const SECTIONS = [
-  ['produce', /(apple|banana|orange|mandarin|pear|grape|berr(y|ies)|cherr|plum|apricot|peach|nectarine|kiwi|pineapple|mango|melon|grapefruit|lemon|lime|avocado|pomegranate|tomato(?!.*(canned|paste|passata))|cucumber|pepper, (red|green)|carrot|onion|garlic|broccoli|cauliflower|spinach|lettuce|rocket|cabbage|beetroot|courgette|aubergine|mushroom|green beans|asparagus|celer|radish|pumpkin|kale|leek|sprouts|potato(?!.*(flakes|chips))|sweet potato|parsnip|kohlrabi|fennel|pak choi|ginger|parsley|dill|basil|mint|coriander leaves|spring onion|chilli pepper)/i],
+  ['produce', /(apple|banana|orange|mandarin|pear|grape|berr(y|ies)|cherr|plum|apricot|peach|nectarine|kiwi|pineapple|mango|melon|grapefruit|lemon|lime|avocado|pomegranate|tomato(?!.*(canned|paste|passata))|cucumber|pepper, (red|green)|carrot|onion|garlic|broccoli|cauliflower|spinach|lettuce|rocket|cabbage|beetroot|courgette|aubergine|mushroom|green beans|asparagus|celer|radish|pumpkin|kale|leek|sprouts|potato(?!.*(flakes|chips))|sweet potato|parsnip|kohlrabi|fennel|pak choi|ginger|parsley|dill|basil|mint|coriander leaves|spring onion|chilli pepper|chives|sage)/i],
   ['meat', /\b(chicken|turkey|beef|pork|lamb|bacon|ham|salami|sausage|frankfurter|liver|mince|salmon|tuna(?! in)|cod|trout|mackerel|herring|sardine|shrimp|prawn|pollock|fish(?! sauce))/i],
-  ['dairy', /\b(milk(?! chocolate)|kefir|yogurt|yoghurt|cottage|quark|ricotta|mozzarella|cheddar|cheese|parmesan|feta|gouda|edam|camembert|butter(?!milk)|buttermilk|cream|egg|tofu|tempeh)/i],
+  ['dairy', /\b(milk(?! chocolate)|kefir|yogurt|yoghurt|cottage|quark|ricotta|mozzarella|cheddar|cheese|parmesan|feta|gouda|edam|camembert|butter(?!milk)|buttermilk|cream|egg|tofu|tempeh|margarine)/i],
   ['bakery', /\b(bread|roll|bagel|croissant|tortilla|pita|crispbread|rusk)/i],
   ['dry', /\b(oats|granola|flakes|rice|pasta|noodles|couscous|quinoa|bulgur|buckwheat|millet|barley|flour|semolina|polenta|cornmeal|lentil|chickpea|beans|peas|breadcrumbs|soy (chunks|protein))/i],
-  ['jars', /\b(canned|passata|paste|ketchup|mustard|mayonnaise|sauce|pesto|olives|pickle|sauerkraut|coconut milk|honey|jam|syrup|tahini|miso|gochujang|hummus)/i],
+  ['jars', /\b(canned|passata|paste|ketchup|mustard|mayonnaise|sauce|pesto|olives|pickle|sauerkraut|coconut milk|honey|jam|syrup|tahini|miso|gochujang|hummus|tuna in|capers)/i],
   ['nuts', /\b(almond|walnut|hazelnut|cashew|peanut|pistachio|brazil|chia|flax|seeds|coconut, desiccated|raisin|prune|dates|dried)/i]
 ];
 const TITLES = {

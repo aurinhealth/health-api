@@ -171,7 +171,83 @@ test('a period first planned after it started is cooked that day; every dish nam
 
 test('a bigger portion names the day\'s training; a smaller one says nothing', () => {
   assert.equal(withLang('cs', () => portionReason({ side: 1.5 }, { sport: 'ride', minutes: 180 })), 'Víc přílohy na dnešní jízdu (3\u00a0h).');
-  assert.equal(withLang('en', () => portionReason({ whole: 1.2 }, { sport: 'Run', minutes: 75 })), "More of the side for today's run (1\u00a0h 15\u00a0min).");
+  assert.equal(withLang('cs', () => portionReason({ whole: 1.2 }, { sport: 'Run', minutes: 75 })), 'Větší porce na dnešní běh (1\u00a0h 15\u00a0min).');
+  assert.equal(withLang('en', () => portionReason({ whole: 1.2 }, { sport: 'Run', minutes: 75 })), "Larger portion for today's run (1\u00a0h 15\u00a0min).");
   assert.equal(portionReason({ side: 0.8 }, { sport: 'ride', minutes: 60 }), null);
   assert.equal(portionReason({ side: 1.4 }, null), null);
+});
+
+test('giFriendly prefers gentler recipes during carb loading when macros are close', () => {
+  const idx = indexOf([
+    r('heavy', 'dinner', 600, { carbs: 85, protein: 30, fat: 15, giFriendly: false }),
+    r('light', 'dinner', 600, { carbs: 85, protein: 30, fat: 15, giFriendly: true })
+  ]);
+  for (let d = 1; d <= 10; d++) {
+    const p = pickRecipe(idx, { slot: 'dinner', want: { kcal: 600, carbs: 85, protein: 30, fat: 15 }, giFriendly: true, seed: `7:2026-12-${d}:dinner` });
+    assert.equal(p.recipe.id, 'light');
+  }
+});
+
+test('high-kcal fallback rotates across close recipes by seed and respects saved recipes', () => {
+  const idx = indexOf([
+    r('h1', 'lunch', 750, { carbs: 110, protein: 35, fat: 18 }),
+    r('h2', 'lunch', 780, { carbs: 115, protein: 36, fat: 18 }),
+    r('h3', 'lunch', 790, { carbs: 118, protein: 38, fat: 18 }),
+    r('h4', 'lunch', 800, { carbs: 120, protein: 40, fat: 18 })
+  ]);
+  const picked = new Set();
+  for (let d = 1; d <= 15; d++) {
+    picked.add(pickRecipe(idx, { slot: 'lunch', want: { kcal: 1050, carbs: 160, protein: 50, fat: 25 }, seed: `7:2026-12-${d}:lunch` }).recipe.id);
+  }
+  assert.ok(picked.size > 1, `expected rotation, got ${[...picked]}`);
+  const savedOnly = Array.from({ length: 10 }, (_, i) =>
+    pickRecipe(idx, { slot: 'lunch', want: { kcal: 1050, carbs: 160, protein: 50, fat: 25 }, saved: new Set(['h1']), seed: `day${i}` }).recipe.id
+  );
+  assert.ok(savedOnly.includes('h1'));
+});
+
+test('breakfast is never batch-filtered on multi-day periods while lunch and dinner are', () => {
+  const idx = indexOf([
+    r('b_fresh', 'breakfast', 450, { fridgeDays: 1, freezer: false }),
+    r('b_fresh2', 'breakfast', 455, { fridgeDays: 1, freezer: false }),
+    r('b_keep', 'breakfast', 460, { fridgeDays: 4, freezer: false }),
+    r('l_keep', 'lunch', 550, { fridgeDays: 4, freezer: false })
+  ]);
+  const pickedBreakfasts = new Set();
+  for (let d = 3; d <= 6; d++) {
+    const food = { date: `2026-12-0${d}`, meals: [{ type: 'breakfast', suggestion: { kcal: 455 } }, { type: 'lunch', suggestion: { kcal: 550 } }] };
+    const fresh = planMeals(idx, food, { seed: '7', date: food.date, often: 'twice' });
+    pickedBreakfasts.add(food.meals[0].recipe.id);
+    assert.equal(food.meals[0].recipe.batch, undefined);
+    assert.equal(food.meals[1].recipe.batch.days, 4);
+    assert.equal(fresh.breakfast, undefined);
+  }
+  assert.ok(pickedBreakfasts.has('b_fresh') || pickedBreakfasts.has('b_fresh2'));
+  assert.ok(pickedBreakfasts.size >= 2);
+});
+
+test('keto/lower-carb lunch falls back to dinner recipes and never duplicates dinner', () => {
+  const idx = indexOf([
+    r('d1', 'dinner', 550, { keto: true, lowerCarb: true, carbs: 15 }),
+    r('d2', 'dinner', 560, { keto: true, lowerCarb: true, carbs: 16 }),
+    r('l_hi', 'lunch', 550, { keto: false, lowerCarb: false, carbs: 80 })
+  ]);
+  const food = { date: '2026-12-01', meals: [{ type: 'lunch', suggestion: { kcal: 550, carbs: 15 } }, { type: 'dinner', suggestion: { kcal: 560, carbs: 16 } }] };
+  planMeals(idx, food, { seed: '7', keto: true, date: food.date, often: 'daily' });
+  assert.ok(food.meals[0].recipe);
+  assert.ok(food.meals[1].recipe);
+  assert.notEqual(food.meals[0].recipe.id, food.meals[1].recipe.id);
+});
+
+test('planMeals filters region and attaches portion to swaps', () => {
+  const idx = indexOf([
+    r('cz1', 'lunch', 500, { region: 'cz', carbSide: { kcal: 200, carbs: 45, protein: 4, fat: 1 } }),
+    r('in1', 'lunch', 505, { region: 'intl', carbSide: { kcal: 200, carbs: 45, protein: 4, fat: 1 } }),
+    r('in2', 'lunch', 510, { region: 'intl', carbSide: { kcal: 200, carbs: 45, protein: 4, fat: 1 } })
+  ]);
+  const intlFood = { date: '2026-12-01', meals: [{ type: 'lunch', suggestion: { kcal: 700, carbs: 110 } }] };
+  planMeals(idx, intlFood, { seed: '7', region: 'intl', date: intlFood.date, often: 'daily' });
+  assert.notEqual(intlFood.meals[0].recipe.id, 'cz1');
+  assert.ok(intlFood.meals[0].swaps.every(s => s.id !== 'cz1'));
+  assert.ok(intlFood.meals[0].swaps[0].portion?.side > 1);
 });

@@ -25,12 +25,31 @@ struct FoodSnapshot: Decodable, Equatable {
     var targetParts: TargetParts? = nil
     /// Food version: why the plan holds back and "Skip this week" (src/deficit-guard.js).
     var plan: Plan? = nil
+    /// Food version: automatic carb loading before a race or long session (src/fuel-day.js).
+    var carbLoad: CarbLoad? = nil
 
     struct Plan: Decodable, Equatable {
         /// W1 to W3, in the app's language.
         var note: String? = nil
         /// Present for a losing goal: true while this week is skipped.
         var skipWeek: Bool? = nil
+    }
+
+    struct CarbLoad: Decodable, Equatable {
+        let phase: String
+        let dayNumber: Int
+        let totalDays: Int
+        let trigger: String
+        var eventName: String? = nil
+        var eventDate: String? = nil
+        var targetPerKg: Double? = nil
+        var targetGrams: Int? = nil
+        var eveningExtraGrams: Int? = nil
+        var wholeDay: Bool? = nil
+        var suppressedByDiet: Bool? = nil
+        let title: String
+        let summary: String
+        var tips: [String]? = nil
     }
 
     struct TargetParts: Decodable, Equatable {
