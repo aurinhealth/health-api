@@ -1151,7 +1151,7 @@ export function blockAnchors(rows, date) {
   const best = new Map();
   for (const [ex, set] of days) {
     const list = [...set].sort(), recent = list.filter(d => daysBetween(d, date) <= 42).length, last = list.at(-1), pattern = EXERCISES[ex].pattern;
-    if (recent < 3) continue;
+    if (recent < 3 || recent > 4) continue;
     const b = best.get(pattern);
     if (!b || recent > b.recent || recent === b.recent && last > b.last) best.set(pattern, { ex, recent, last });
   }
@@ -1179,8 +1179,8 @@ export const isStandIn = name => STAND_IN_EXERCISES.has(name) || (!FLOOR_STRENGT
 // a runner single-leg strength, calves and soleus, and hamstrings that take the
 // stride (Nordic curls). A near tie still goes to recency and muscle load.
 const SPORT_FAVOURITES = {
-  cycling: ["Barbell back squat", "Pivot leg press", "Hack squat", "Pendulum squat", "Belt Squat", "Barbell Romanian deadlift", "DB Romanian deadlift", "Trap bar deadlift", "Hip thrust", "Barbell hip thrust", "DB Bulgarian split squat", "Hyperextension", "Kettlebell swing", "Low row", "Chest-supported row", "One-arm DB row", "Pallof press"],
-  running: ["DB Bulgarian split squat", "DB step-up", "Box step-up", "DB reverse lunge", "Barbell Split Squat", "DB single-leg Romanian deadlift", "DB Romanian deadlift", "Hip thrust", "Nordic Hamstring Curl", "Prone leg curl Prime", "Single-leg calf raise", "Seated calf raise", "Standing calf raise", "Pallof press", "Hyperextension"]
+  cycling: ["Barbell back squat", "Pivot leg press", "Hack squat", "Pendulum squat", "Belt Squat", "Barbell Romanian deadlift", "DB Romanian deadlift", "Trap bar deadlift", "Hip thrust", "Barbell hip thrust", "DB Bulgarian split squat", "Smith machine split squat", "Hyperextension", "Kettlebell swing", "Low row", "Chest-supported row", "One-arm DB row", "Pallof press"],
+  running: ["DB Bulgarian split squat", "Smith machine split squat", "DB step-up", "Box step-up", "DB reverse lunge", "Barbell Split Squat", "DB single-leg Romanian deadlift", "DB Romanian deadlift", "Hip thrust", "Nordic Hamstring Curl", "Prone leg curl Prime", "Single-leg calf raise", "Seated calf raise", "Standing calf raise", "Pallof press", "Hyperextension"]
 };
 SPORT_FAVOURITES.triathlon = [...new Set([...SPORT_FAVOURITES.running, ...SPORT_FAVOURITES.cycling.slice(0, 6)])];
 const SPORT_BONUS = 1.5;
