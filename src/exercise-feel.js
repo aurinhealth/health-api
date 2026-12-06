@@ -158,6 +158,7 @@ export const FEEL = {
   "Neutral-Grip Lat Pulldown": ["Široký sval zádový, lokty jdou k bokům.", "Ramena nejdou k uším; nezakláněj se."],
   "Single-Arm Lat Pulldown": ["Široký sval zádový pracující strany.", "Trup se nenaklání do strany."],
   "Wide-Grip Lat Pulldown": ["Široký sval zádový a horní záda.", "Ramena nebolí; tyč nejde za hlavu."],
+  "Underhand Lat Pulldown": ["Spodní část širokého svalu zádového a biceps, lokty k bokům.", "Nezakláněj se; zápěstí rovně."],
   "Calf Press": ["Lýtka, nahoře ve výponu i dole v protažení.", "Kolena nepropínej násilím; chodidla nesklouzávají."],
   "Single-Leg Press": ["Přední stehno a hýždě pracující nohy.", "Koleno nepadá dovnitř; pánev se neodlepuje."],
   "Reverse Hack Squat": ["Hýždě a zadní stehna, ve spodní části i přední stehna.", "Spodní záda nebolí; hrudník zůstává na opěrce."],

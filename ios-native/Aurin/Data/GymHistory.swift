@@ -20,6 +20,8 @@ struct GymHistory: Codable, Equatable {
     struct Next: Codable, Equatable {
         let kg: Double?
         let decision: String?
+        /// The cable ratio kg is in (the exercise's newest known one), nil off cables.
+        var ratio: Double? = nil
     }
 
     struct Session: Codable, Equatable, Identifiable {
@@ -36,6 +38,8 @@ struct GymHistory: Codable, Equatable {
         let target: Double?
         let rpe: Double?
         var top: Double? = nil
+        /// The cable it was done on (1 full weight, 2 half), nil when not known.
+        var ratio: Double? = nil
     }
 
     static let empty = GymHistory(exercises: [])
@@ -71,6 +75,13 @@ struct GymHistory: Codable, Equatable {
 extension APIClient {
     func gymHistory(days: Int = 180) async throws -> GymHistory {
         try await get("/app/api/gym/history?days=\(days)")
+    }
+
+    /// The cable a past session was done on (1 full weight, 2 half): its sets
+    /// and its stored sheet get it (src/routes-gym.js /gym/cable-ratio).
+    func setCableRatio(date: String, exercise: String, ratio: Double) async throws {
+        let _: JSONValue = try await send("/app/api/gym/cable-ratio", method: "POST",
+                                          body: ["date": JSONValue.string(date), "exercise": .string(exercise), "ratio": .number(ratio)])
     }
 
     /// Calories of a flagged session: "estimate" (count the estimate), "device"
@@ -288,6 +299,19 @@ enum GymCoach {
         return exercise.next?.kg
     }
 
+    /// "60 × 8, 8" when every set had the weight, else each set "12,5×10, 15×8,
+    /// 15×6": the heaviest weight with all the reps read as 15 × 10 for a first
+    /// set of 12,5 (636 check).
+    static func lastSets(_ session: GymHistory.Session, machineLb: Bool = false) -> String {
+        let weights = Set(session.sets.map { $0.kg ?? 0 })
+        if weights.count <= 1, let top = topKg(session) { return shown(top, machineLb: machineLb) + " × " + repsList(session) }
+        return session.sets.map { (lift: GymHistory.Lift) -> String in
+            let reps = String(Int(lift.reps ?? 0))
+            if let kg = lift.kg, kg > 0 { return shown(kg, machineLb: machineLb) + "×" + reps }
+            return reps
+        }.joined(separator: ", ")
+    }
+
     static func repsList(_ session: GymHistory.Session) -> String {
         session.sets.map { String(Int($0.reps ?? 0)) }.joined(separator: ", ")
     }
@@ -347,14 +371,16 @@ enum GymCoach {
         if let top = Self.topKg(last), let kg = serverNext(name, history: history, last: last) {
             let work = Array(repeating: GymSuggestion.Planned(kg: kg, reps: goal), count: count)
             let line = kg > top + 0.01
-                ? L10n.f("Minule %@ × %@ a šlo to. Dnes zkus %@ %@.", shown(top), repsList(last), shown(kg), Units.weightUnit)
+                ? L10n.f("Minule %@ a šlo to. Dnes zkus %@ %@.", lastSets(last), shown(kg), Units.weightUnit)
                 : gap > 21 && kg < top - 0.01
                 ? L10n.f("Naposledy před %@ dny. Dnes začni lehčeji, na %@ %@.", String(gap), shown(kg), Units.weightUnit)
                 : kg < top - 0.01
-                ? L10n.f("Minule %@ × %@. Dnes uber na %@ %@.", shown(top), repsList(last), shown(kg), Units.weightUnit)
+                // Every rep done and still down: the effort was at the limit (the
+                // server steps down only then); without a word it read as a mistake (636).
+                ? L10n.f(allHit(last) ? "Minule %@ na hraně. Dnes uber na %@ %@." : "Minule %@. Dnes uber na %@ %@.", lastSets(last), shown(kg), Units.weightUnit)
                 : gap >= 14
                 ? L10n.f("Naposledy před %@ dny. Dnes zůstaň na %@ %@.", String(gap), shown(kg), Units.weightUnit)
-                : L10n.f("Minule %@ × %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", shown(top), repsList(last), shown(kg), Units.weightUnit)
+                : L10n.f("Minule %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", lastSets(last), shown(kg), Units.weightUnit)
             return GymSuggestion(warmups: warmups(for: kg), work: work, line: line)
         }
         if let top = Self.topKg(last) {
@@ -369,8 +395,8 @@ enum GymCoach {
             let line = gap >= 14
                 ? L10n.f("Naposledy před %@ dny. Dnes zůstaň na %@ %@.", String(gap), shown(next), Units.weightUnit)
                 : hit
-                ? L10n.f("Minule %@ × %@ a šlo to. Dnes zkus %@ %@.", shown(top), repsList(last), shown(next), Units.weightUnit)
-                : L10n.f("Minule %@ × %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", shown(top), repsList(last), shown(next), Units.weightUnit)
+                ? L10n.f("Minule %@ a šlo to. Dnes zkus %@ %@.", lastSets(last), shown(next), Units.weightUnit)
+                : L10n.f("Minule %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", lastSets(last), shown(next), Units.weightUnit)
             return GymSuggestion(warmups: warmups(for: next), work: work, line: line)
         }
         if gap >= 14 {

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
-import { composeWorkout, dailyOwnWorkout, coachFirst, poorFit, COMPOSE_BELOW, fewMatches, composeKey, composeWarning, composeFits } from "../src/ai-workout-compose.js";
+import { composeWorkout, editWorkout, templateBlocks, dailyOwnWorkout, coachFirst, poorFit, COMPOSE_BELOW, fewMatches, composeKey, composeWarning, composeFits } from "../src/ai-workout-compose.js";
 import { getWorkout } from "../src/workout-library.js";
 
 const owner = () => ({ DB: scopedDb(createD1(), 1), USER_ID: 1, USER_IS_OWNER: true, OPENAI_API_KEY: "test" });
@@ -304,4 +304,47 @@ test("coach first in the background (the library's proposal): pending at once, t
     await Promise.all(deferred);
     assert.equal((await dailyOwnWorkout({ ...env, OPENAI_API_KEY: "" }, good, { ...args, key: "k4" })).pending, undefined, "no AI: no pending card");
   } finally { console.log = log; }
+});
+
+// Knihovna → About this workout → the coach (editWorkout): the athlete's words
+// change the steps; the new version is kept as "ai-<id>", the original stays.
+const endurance60 = { id: "end-60", sport: "ride", name: "Easy endurance", structure_json: JSON.stringify([{ durationMinutes: 10, power: 50, powerLow: 45, powerHigh: 55, note: "Warm-up" }, { durationMinutes: 40, power: 66, powerLow: 60, powerHigh: 72, note: "Endurance" }, { durationMinutes: 10, power: 50, powerLow: 45, powerHigh: 55, note: "Cool-down" }]) };
+const edited = (blocks, changed = true) => async (_env, { input }) => {
+  assert.match(input, /Make it 45 min/);
+  return { text: JSON.stringify({ changed, name: "Easy endurance", message: "Done. The steady part is 27 minutes now.", blocks }) };
+};
+
+test("the coach's edit of a library workout is kept as a workout of its own", async () => {
+  const env = owner();
+  const out = await editWorkout(env, { workout: endurance60, request: "Make it 45 min and a bit easier", ask: edited([block(540, 45, 55), block(1620, 60, 68), block(540, 45, 55)]) });
+  assert.equal(out.message, "Done. The steady part is 27 minutes now.");
+  assert.match(out.workout.id, /^ai-/);
+  assert.equal(out.workout.duration_minutes, 45);
+  assert.equal((await getWorkout(env.DB, out.workout.id)).duration_minutes, 45);
+});
+
+test("the original's blocks go to the AI in %, and a question changes nothing", async () => {
+  assert.deepEqual(templateBlocks(JSON.parse(endurance60.structure_json)).map(b => [b.steps[0].seconds, b.steps[0].low, b.steps[0].high]), [[600, 45, 55], [2400, 60, 72], [600, 45, 55]]);
+  const out = await editWorkout(owner(), { workout: endurance60, request: "Make it 45 min?", ask: edited([], false) });
+  assert.deepEqual(out, { message: "Done. The steady part is 27 minutes now." });
+});
+
+test("an edit that adds back-to-back efforts is refused after a second try", async () => {
+  let calls = 0;
+  const bad = async (env, args) => { calls++; return edited([block(600, 50, 55), block(240, 110, 115), block(240, 110, 115), block(600, 50, 55)])(env, args); };
+  assert.equal(await editWorkout(owner(), { workout: endurance60, request: "Make it 45 min harder", ask: bad }), null);
+  assert.equal(calls, 2);
+});
+
+test("on a red morning the coach's version gets no more hard minutes than the original", async () => {
+  let calls = 0;
+  const harder = async (env, args) => { calls++; return edited([block(900, 50, 55), { repeats: 3, steps: [{ label: "tempo", seconds: 600, low: 100, high: 105 }, { label: "lehce", seconds: 300, low: 50, high: 55 }] }, block(600, 50, 55)])(env, args); };
+  assert.equal(await editWorkout(owner(), { workout: endurance60, request: "Make it 45 min harder", today: { zone: "red" }, ask: harder }), null);
+  assert.equal(calls, 2);
+  assert.ok(await editWorkout(owner(), { workout: endurance60, request: "Make it 45 min harder", today: { zone: "green" }, ask: harder }), "a green morning allows it");
+});
+
+test("a workout with a step the coach can't express is not edited", async () => {
+  const short = { ...endurance60, structure_json: JSON.stringify([...JSON.parse(endurance60.structure_json), { durationMinutes: 0.1, power: 150 }]) };
+  assert.equal(await editWorkout(owner(), { workout: short, request: "Make it 45 min", ask: edited([block(600, 45, 55)]) }), null);
 });

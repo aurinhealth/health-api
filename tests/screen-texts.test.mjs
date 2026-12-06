@@ -6,7 +6,7 @@ import test from "node:test";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
 import { withLang } from "../src/lang.js";
-import { screenText, screenFacts, lateAdvice, checkedText, MAX_PER_DAY, SLOT_WAIT_MS, BACKGROUND_SLOT_WAIT_MS, FOREGROUND_WAIT_MS, markScreenTextsStale } from "../src/screen-texts.js";
+import { screenText, screenFacts, todayFallback, lateAdvice, checkedText, MAX_PER_DAY, SLOT_WAIT_MS, BACKGROUND_SLOT_WAIT_MS, FOREGROUND_WAIT_MS, markScreenTextsStale } from "../src/screen-texts.js";
 import { bumpCacheVersion } from "../src/api-cache.js";
 
 const today = (extra = {}) => ({
@@ -28,15 +28,17 @@ const reply = (text, advice) => async () => ({ text: JSON.stringify({ text, advi
 
 test("facts, chips and the data shown under Proč? come from the screen's numbers", () => {
   const t = screenFacts("today", today());
-  assert.deepEqual(t.chips, ["Spánek 6:40", "HRV 52 ↓", "Tep 49"]);
-  assert.deepEqual(t.basis.find(b => b.label === "Spánek"), { label: "Spánek", value: "6:40 z potřebných 7:30" });
+  assert.deepEqual(t.chips, ["Klidový tep 49"]);
+  assert.deepEqual(t.basis.find(b => b.label === "Spánek"), { label: "Spánek", value: "6 h 40 min z potřebných 7 h 30 min" });
   assert.deepEqual(t.fallback, { text: "Regenerace je střední.", advice: "Drž dnešní jízdu lehce." });
   assert.equal(t.facts.plan.length, 1, "bedtime is not a session");
   const food = screenFacts("food", { kcal: 1660, target: 2600, sentence: "Zbývá 940 kcal.", macros: { protein: { eaten: 92, target: 165 }, carbs: { eaten: 180, target: 210 }, fat: { eaten: 40, target: 80 } }, meals: [] });
   assert.deepEqual(food.chips, ["Bílkoviny 92/165 g", "Sacharidy 180/210 g"]);
-  const training = screenFacts("training", { week: 41, thisWeek: { done: 3, planned: 5, doneLoad: 240, plannedLoad: 420 }, form: { fitness: 60, fatigue: 78, form: -18, label: "budování", text: "Únava je nad kondicí." }, sessions: [] });
-  assert.deepEqual(training.chips, ["Týden 3/5", "240 TSS", "Forma −18"]);
-  assert.equal(withLang("en", () => screenFacts("today", today()).chips[0]), "Sleep 6:40");
+  const training = screenFacts("training", { week: 41, strain: { score: 8.4, target: 12 }, thisWeek: { done: 3, planned: 5, doneLoad: 240, plannedLoad: 420 }, form: { fitness: 60, fatigue: 78, form: -18, label: "budování", text: "Únava je nad kondicí." }, sessions: [] });
+  // Strain, never TSS, on the card (604 device test).
+  assert.deepEqual(training.chips, ["Týden 3/5", "Námaha 8,4", "Forma −18"]);
+  assert.deepEqual(screenFacts("training", { thisWeek: { done: 1, planned: 2, doneLoad: 50 }, sessions: [] }).chips, ["Týden 1/2"], "no strain yet, no chip");
+  assert.equal(withLang("en", () => screenFacts("today", today()).chips[0]), "RHR 49");
 });
 
 test("the AI is asked once per day state; the same state answers from the cache", async () => {
@@ -46,9 +48,10 @@ test("the AI is asked once per day state; the same state answers from the cache"
   const load = async () => { loaded++; return today(); };
   const first = await screenText(env, { screen: "today", load, ask });
   assert.equal(first.source, "ai");
+  assert.equal(first.aiGenerated, true, "AI Act art. 50(2): machine-readable mark");
   assert.equal(first.text, "Spal jsi 6 h 40, o 50 minut méně než potřebuješ.");
   assert.equal(first.advice, "Drž tep pod 135.");
-  assert.deepEqual(first.chips, ["Spánek 6:40", "HRV 52 ↓", "Tep 49"]);
+  assert.deepEqual(first.chips, ["Klidový tep 49"]);
   assert.match(first.time, /^\d{2}:\d{2}$/);
   assert.equal(seen.feature, "screen-text");
   assert.match(seen.input, /"sleepMinutes":400/);
@@ -73,6 +76,7 @@ test("busy AI slots: the screen gives its own words at once and asks again next 
   const ask = async (_env, req) => { asked++; seen = req; if (busy) throw Object.assign(new Error("Other AI requests are still running."), { busy: true }); return { text: JSON.stringify({ text: "Spal jsi 6 h 40.", advice: "" }) }; };
   const first = await screenText(env, { screen: "today", load: async () => today(), ask });
   assert.equal(first.source, "rules");
+  assert.equal(first.aiGenerated, undefined, "rule text is not marked as AI");
   assert.equal(seen.slotWaitMs, SLOT_WAIT_MS);
   assert.ok(SLOT_WAIT_MS <= 5000);
   // Not marked as failed: the next opening asks the AI again.
@@ -129,7 +133,7 @@ test("an English app gets its own cached text", async () => {
   const en = await withLang("en", () => screenText(env, { screen: "today", load: async () => today(), ask: reply("In English.", "Advice.") }));
   assert.equal(cs.text, "Česky.");
   assert.equal(en.text, "In English.");
-  assert.equal(en.chips[0], "Sleep 6:40");
+  assert.equal(en.chips[0], "RHR 49");
 });
 
 test("a cancelled session writes the text again at once, even right after the last one", async () => {
@@ -456,4 +460,34 @@ test("a red morning arriving by sync right after a text: the rule-based text, no
   assert.equal(shown.source, "rules");
   open();
   await Promise.all(work.splice(0));
+});
+
+// 617 #17 and p6: Today's rule-based card is one reason and one piece of advice, no fact list.
+test("Today's rule-based card: the reason plain, the advice last, numbers only under Proč?", () => {
+  const done = todayFallback({ text: "Sleep 4 h 23 min (127 min less than usual). Yesterday 4 activities, 192 min. Current form 26.",
+    recommendation: "Today's training (Pull: back, biceps) is done. After a short night, don't add anything else: eat enough protein and carbs, drink water and go to bed earlier tonight." });
+  assert.deepEqual(done, { text: "Today's training (Pull: back, biceps) is done.", advice: "After a short night, don't add anything else: eat enough protein and carbs, drink water and go to bed earlier tonight." });
+  assert.deepEqual(todayFallback({ text: "X 4.5 km.", recommendation: "Readiness is low today and your training is done: rest for the rest of the day." }),
+    { text: "Readiness is low today and your training is done.", advice: "Rest for the rest of the day." });
+  assert.deepEqual(todayFallback({ text: "Sleep 6 h 40 min. Yesterday 2 activities.", recommendation: null }), { text: "Sleep 6 h 40 min.", advice: null });
+  assert.equal(todayFallback(null), null);
+});
+
+// 617 C11: Training's strain number is where the plan takes the day, never a second target beside Today's.
+test("Training's coach gets the strain the plan leads to, not a target", () => {
+  const t = screenFacts("training", { strain: { score: 10.5, target: 11.2 }, thisWeek: {}, sessions: [] });
+  assert.equal(t.facts.strainAfterPlan, 11.2);
+  assert.equal("strainTarget" in t.facts, false);
+  assert.deepEqual(t.basis.find(b => b.label === "Námaha dnes"), { label: "Námaha dnes", value: "10,5, s plánem 11,2" });
+});
+
+test("an hour or more in minutes reads as hours and minutes (636)", () => {
+  const out = checkedText({}, JSON.stringify({ text: "You got 309 minutes of sleep, short of your need.", advice: "Keep it to 45 minutes easy, or 60–90 minutes at most." }));
+  assert.equal(out.text, "You got 5 h 9 min of sleep, short of your need.");
+  assert.equal(out.advice, "Keep it to 45 minutes easy, or 60–90 minutes at most.");
+  assert.equal(checkedText({}, JSON.stringify({ text: "Spal jsi 309 minut, 120 min jízdy stačí." })).text, "Spal jsi 5 h 9 min, 2 h jízdy stačí.");
+});
+
+test("minutes that are part of another number or a range stay as written (636 review)", () => {
+  for (const s of ["45 and 90 minutes", "60 až 90 minut", "5:75 min/km", "2.90 minutes", "1,200 minutes", "v 120 minutách", "100 minutes' ride"]) assert.equal(checkedText({}, JSON.stringify({ text: s })).text, s);
 });

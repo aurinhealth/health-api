@@ -2,8 +2,16 @@ import SwiftUI
 
 /// The plate loader's own parts (the rest in WatchShared/PlateLoad.swift).
 extension PlateLoad {
-    /// The plates there are in the chosen unit.
-    static var sizes: [Double] { Units.imperial ? lbSizes : kgSizes }
+    /// The gym trained at now (Training mode sets it): its plates and bars.
+    @MainActor static var here: GymPlace?
+
+    /// The plates there are in the chosen unit: the gym's own when it has a list.
+    @MainActor static var sizes: [Double] {
+        let all = Units.imperial ? lbSizes : kgSizes
+        let own = Units.imperial ? here?.plates?.lb : here?.plates?.kg
+        let kept = all.filter { own?.contains($0) ?? true }
+        return kept.isEmpty ? all : kept
+    }
 
     /// "25 + 5" per side when the plates make the weight exactly (the chip under the sets).
     static func perSide(_ total: Double, bar: Double, sizes: [Double] = kgSizes) -> String? {
@@ -30,6 +38,12 @@ enum PlateBar: Hashable {
     case custom(Double)
 
     static let menu: [PlateBar] = [.barbell, .womens, .ez, .trap, .smith, .none]
+
+    /// The menu at this gym: its bars when it has a list (Bez tyče always).
+    @MainActor static var shown: [PlateBar] {
+        guard let bars = PlateLoad.here?.bars else { return menu }
+        return menu.filter { $0 == PlateBar.none || bars.contains($0.id) }
+    }
     /// Stations of plate-loaded machines: the plates on both sides are the weight.
     static let machines: Set<String> = ["pivot_leg_press", "pendulum_squat", "hack_squat", "t_bar_row", "plate_loaded_row", "belt_squat"]
 
@@ -157,11 +171,8 @@ struct PlateLoaderSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var bar: PlateBar
     @State private var plates: [Double] = []
-    @State private var typing = false
-    @State private var typed = ""
     @State private var askingBar = false
     @State private var barTyped = ""
-    @FocusState private var focused: Bool
 
     init(title: String, exercise: String, startKg: Double?, usual: PlateBar, done: @escaping (Double) -> Void) {
         self.title = title
@@ -178,14 +189,8 @@ struct PlateLoaderSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Klávesnice") {
-                    typed = PlateLoad.text(total)
-                    typing = true
-                }
-                .font(.subheadline).foregroundStyle(Palette.muted)
-                .opacity(typing ? 0 : 1)
-                .disabled(typing)
-                .accessibilityHidden(typing)
+                // No Keypad (Petr, concept 08): the plates make the weight. Hidden Done keeps the title centred.
+                Text("Hotovo").font(.subheadline.weight(.semibold)).hidden().accessibilityHidden(true)
                 Spacer()
                 Text(title).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1)
                 Spacer()
@@ -214,9 +219,6 @@ struct PlateLoaderSheet: View {
         .onAppear {
             plates = PlateLoad.plates(for: startKg.map(LiftWeight.shownValue) ?? bar.weight, bar: bar.weight, sizes: sizes)
         }
-        .onChange(of: typed) { _, value in
-            if typing, let shown = LiftWeight.number(value) { plates = PlateLoad.plates(for: shown, bar: bar.weight, sizes: sizes) }
-        }
         .onChange(of: bar) { old, new in
             // A lighter or heavier bar keeps the weight where the plates can.
             plates = PlateLoad.plates(for: PlateLoad.total(plates, bar: old.weight), bar: new.weight, sizes: sizes)
@@ -233,19 +235,8 @@ struct PlateLoaderSheet: View {
 
     @ViewBuilder private var weight: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if typing {
-                TextField("–", text: $typed)
-                    .keyboardType(.decimalPad)
-                    .focused($focused)
-                    // The keyboard once the field is there; set with `typing` it isn't yet.
-                    .onAppear { focused = true }
-                    .multilineTextAlignment(.center)
-                    .font(Typo.number(64)).foregroundStyle(Palette.ink)
-                    .fixedSize()
-            } else {
-                Text(PlateLoad.text(total)).font(Typo.number(64)).foregroundStyle(Palette.ink)
-                    .contentTransition(.numericText())
-            }
+            Text(PlateLoad.text(total)).font(Typo.number(64)).foregroundStyle(Palette.ink)
+                .contentTransition(.numericText())
             Text(verbatim: Units.weightUnit).font(.title3.weight(.medium)).foregroundStyle(Palette.muted)
         }
         .animation(.snappy, value: total)
@@ -354,7 +345,9 @@ struct PlateLoaderSheet: View {
 
     /// The bars there are, the machine for a plate-loaded one, and a bar of one's own.
     private var choices: [PlateBar] {
-        var list = PlateBar.menu
+        var list = PlateBar.shown
+        // A bar this gym's list leaves out stays while it is the one on.
+        if !list.contains(bar), PlateBar.menu.contains(bar) { list.insert(bar, at: 0) }
         if usual == .machine || bar == .machine { list.append(.machine) }
         if case .custom = bar { list.append(bar) }
         return list
@@ -386,7 +379,7 @@ struct PlateLoaderSheet: View {
     }
 
     private func finish() {
-        let shown = typing ? typed : PlateLoad.text(total)
+        let shown = PlateLoad.text(total)
         // Back in kg: 225 lb is 102.06 kg, shown again as 225 lb.
         if let kg = LiftWeight.number(LiftWeight.kgText(shown.replacingOccurrences(of: ",", with: "."))) { done(kg) }
         dismiss()

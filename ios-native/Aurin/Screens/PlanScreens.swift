@@ -660,7 +660,64 @@ struct ActivePlanContent: View {
     var choose: () -> Void = {}
     var stop: () -> Void = {}
     var reload: () async -> Void = {}
-    @State private var allWeeks = false
+    /// Phases opened or closed by a tap (first week); the phase now starts open.
+    @State private var toggledPhases: Set<Int> = []
+
+    /// Weeks in a row of one phase; a recovery, test or race week stays with the phase before it.
+    static func phases(_ weeks: [TrainingPlans.Week]) -> [[TrainingPlans.Week]] {
+        var out: [[TrainingPlans.Week]] = []
+        for w in weeks {
+            let joins = ["recovery", "test", "race"].contains(w.phase)
+            if let last = out.last, joins || Self.main(last)?.phase == w.phase || Self.main(last) == nil {
+                out[out.count - 1].append(w)
+            } else {
+                out.append([w])
+            }
+        }
+        return out
+    }
+
+    /// The week that names a phase: its first that is not recovery, test or race.
+    static func main(_ weeks: [TrainingPlans.Week]) -> TrainingPlans.Week? {
+        weeks.first { !["recovery", "test", "race"].contains($0.phase) }
+    }
+
+    private func phaseBlock(_ weeks: [TrainingPlans.Week]) -> some View {
+        let first = weeks.first?.week ?? 0, last = weeks.last?.week ?? 0
+        let now = active.started && (first...last).contains(active.week)
+        // Before the start the first phase is the one open.
+        let open = (now || (!active.started && first == active.template.weeks.first?.week)) != toggledPhases.contains(first)
+        let finished = active.started && last < active.week
+        return VStack(spacing: 0) {
+            Button { withMotion(.snappy) { if toggledPhases.contains(first) { toggledPhases.remove(first) } else { toggledPhases.insert(first) } } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: (Self.main(weeks) ?? weeks.first)?.phaseLabel ?? "").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Text(verbatim: [first == last ? L10n.f("Týden %@", String(first)) : L10n.f("Týdny %@–%@", String(first), String(last)),
+                                        now ? L10n.tr("teď") : finished ? L10n.tr("hotovo") : nil].compactMap { $0 }.joined(separator: ", "))
+                            .font(Typo.caption).foregroundStyle(now ? Palette.amber : Palette.muted)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.muted)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .frame(minHeight: 44).padding(.vertical, 8).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(open ? .isSelected : [])
+            if open {
+                ForEach(weeks) { w in
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                    let p = preview?.weeks.first { $0.week == w.week }
+                    NavigationLink { PlanWeekView(week: w, sport: active.template.sport) } label: {
+                        PlanWeekRow(week: w.week, phase: w.phase, phaseLabel: w.phaseLabel, keys: w.keys, sessions: p?.sessions, minutes: p?.minutes,
+                                    done: active.done(w.week), current: active.started && w.week == active.week, chevron: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
 
     var body: some View {
         // This week's phase as the plan has it now (a recovery week moved sooner says so).
@@ -690,28 +747,14 @@ struct ActivePlanContent: View {
                 .padding(.top, 10)
         }
 
-        SectionLabel(text: "Týdny").padding(.top, 26)
+        // The plan by its phases (audit 8): Base, Build, Peak, Taper with their weeks; the phase now open.
+        SectionLabel(text: "Fáze plánu").padding(.top, 26)
         Card {
-            let weeks = allWeeks ? active.template.weeks : Array(active.template.weeks.prefix(max(4, active.week + 1)))
+            let phases = Self.phases(active.template.weeks)
             VStack(spacing: 0) {
-                ForEach(Array(weeks.enumerated()), id: \.element.id) { index, w in
+                ForEach(Array(phases.enumerated()), id: \.element.first?.week) { index, weeks in
                     if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                    let p = preview?.weeks.first { $0.week == w.week }
-                    NavigationLink { PlanWeekView(week: w, sport: active.template.sport) } label: {
-                        PlanWeekRow(week: w.week, phase: w.phase, phaseLabel: w.phaseLabel, keys: w.keys, sessions: p?.sessions, minutes: p?.minutes,
-                                    done: active.done(w.week), current: active.started && w.week == active.week, chevron: true)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if weeks.count < active.template.weeks.count {
-                    Rectangle().fill(Palette.hairline).frame(height: 1)
-                    let rest = active.template.weeks.count - weeks.count
-                    Button { withMotion(.snappy) { allWeeks = true } } label: {
-                        Text(L10n.plural("+ další %lld týdnů", rest))
-                            .font(Typo.caption).foregroundStyle(Palette.muted)
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    }
-                    .buttonStyle(.plain)
+                    phaseBlock(weeks)
                 }
             }
         }

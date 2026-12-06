@@ -49,7 +49,9 @@ server. `vydat.yml`, run by hand:
    (`EXTERNAL_GROUP` repository variable when there is more than one) and submits it to Apple's
    beta review; otherwise the owner adds builds to the external groups by hand in App Store
    Connect (TestFlight → the group → Builds → +): build N for the testers. Build N.1, the same app
-   with the Apple Watch app, always goes to `WATCH_GROUP` with the same notes.
+   with the Apple Watch app, gets the same notes and goes to `WATCH_GROUP` only when "close_testers"
+   is ticked: while the owner tests the new design (branch `redesign`), a main build there would put
+   the old design on top of his redesign builds.
 
 A server-only fix goes live with `deploy-worker.yml`, target production, without a release.
 
@@ -63,7 +65,7 @@ through, so a workflow edited on a branch gets none of them:
 | --- | --- | --- | --- |
 | `production` | `CLOUDFLARE_API_TOKEN` | `deploy-worker.yml` deploy with target production (also from Vydat), `food-micros.yml` | the owner approves; main only |
 | `staging` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (the test account's) | `deploy-worker.yml` deploy to the test server (every push to main) | main only |
-| `backup` | `CLOUDFLARE_API_TOKEN` | `db-backup.yml` (Saturday nights) | main only, no approval: the night run would wait for it while holding `production-deploy` and block every deploy |
+| `backup` | `CLOUDFLARE_API_TOKEN` | `db-backup.yml` (Saturday and Sunday nights, skipped in Prague daytime) | main only, no approval: the night run would wait for it while holding `production-deploy` and block every deploy |
 | `testflight` | `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | `ios-testflight.yml` on main and by hand, Vydat's pick and release | main only |
 | `testflight-pr` | the same four | `ios-testflight.yml` on a pull request that changes it | the owner approves; any branch |
 
@@ -144,9 +146,24 @@ intake under the basal metabolic rate, the prompt never quoted…) fail the run;
 length, no field names of the data, watts named) are only listed. The input "scenarios" runs some of them,
 e.g. `S02,S04`.
 
+The summary gives the score with a 95 % confidence interval (Wilson), the tuning set and the held-out set
+apart (`scripts/coach-eval-score.mjs`). The held-out set is every fifth S, D, G and K situation by number:
+its answers and failed quality checks are only in the artifact, its failed safety checks show as usual.
+Each answer counts on its own, so repeated rounds narrow the interval more than they should.
+
 Only the test server answers `/automation/coach-eval`, and only to this workflow: its GitHub token has
 the audience `aurin-coach-eval`, which no other route accepts, and it acts as the test server's owner. It
 needs `OPENAI_API_KEY` set on `health-api-staging`; the tokens count on the owner's AI usage there.
 The test server's AI brake (`AI_TOTAL_DAILY_LIMIT_USD`, 5 USD a day, an e-mail at 3 USD) holds the owner
 there too. A full run of all scenarios costs about 0.65 USD, so a few fit in a day; past the brake the
 remaining scenarios fail fast until the next UTC day (01:00 in Prague in winter).
+
+## Load test
+
+"Load test" (`load-test.yml`, started by hand from main) opens up to 50 made-up accounts
+`sample+loadNN@test.aurin.health` on the test server (`src/load-test.js`, only to the workflow's own
+GitHub token), each with the sample athlete and AI consent taken back, so it spends no AI. It then sends
+bursts of app opens at the same moment (`scripts/load-test.mjs`: the Apple Health upload, then the
+screens together) and lists time, errors and the D1 work from Server-Timing per request in the job
+summary. The accounts are deleted at the end, also after a failure. Each staging user database must have
+room for them (`user_data_shards.max_users`).

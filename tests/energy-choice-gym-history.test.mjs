@@ -61,6 +61,6 @@ test("gym history groups the work sets by exercise and day, newest first", () =>
   ]);
   assert.deepEqual(list.map(e => e.name), ["Barbell bench press", "Lat pulldown"]);
   assert.deepEqual(list[0].sessions.map(s => s.date), ["2026-10-05", "2026-10-01"]);
-  assert.deepEqual(list[0].sessions[0].sets[0], { kg: 80, reps: 8, target: 8, rpe: null });
+  assert.deepEqual(list[0].sessions[0].sets[0], { kg: 80, reps: 8, target: 8, rpe: null, top: 10 });
   assert.equal(list[0].sessions[1].sets[0].target, null);
 });

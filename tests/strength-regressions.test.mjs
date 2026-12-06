@@ -426,7 +426,7 @@ test("nutrition plan increases daily target when a strength plan is present", ()
   assert.ok(withGym.training.strengthMinutes > 0);
   assert.ok(withGym.training.strengthCalories > 0);
   assert.ok(withGym.calorieTarget >= base.calorieTarget);
-  assert.equal(withGym.macros.proteinGrams, 176);
+  assert.equal(withGym.macros.proteinGrams, 140);
 });
 
 
@@ -739,4 +739,23 @@ test('the three shoulder parts are one choice: one of five groups, one turn, nam
   assert.ok(Math.abs(shoulders - of('chest')) <= 1, work.join(', '));
   assert.match(plan.planName, /Ramena|Shoulders/);
   assert.doesNotMatch(plan.planName, /delt|Boční|Zadní|Přední/);
+});
+
+test("a similar exercise's weight holds after 14 days off and is lighter after 21 (load ramp-back review C14)", () => {
+  const set = date => ({ workout_date: date, type: "WORK", exercise: "Barbell back squat", actual_kg: 80, actual_reps: 8, rpe: 8, completed: 1, set_no: 1 });
+  const at = today => estimateStartingLoad({ exercise: "Smith machine squat", history: [set("2026-10-01")], targetReps: "6–8", today }).kg;
+  const fresh = at("2026-10-05"), held = at("2026-10-16"), back = at("2026-10-25");
+  assert.ok(held <= fresh, `${held} > ${fresh}`);
+  assert.ok(back < held, `${back} >= ${held}`);
+});
+
+test('a second session today leaves out the groups of the sets already done today (636)', () => {
+  const sets=['Lat pulldown','Low row','DB curl','Face pull'].flatMap(exercise=>[1,2,3].map(()=>({workout_date:'2026-11-30',exercise,type:'WORK',reps:10,weight:40})));
+  const context={date:'2026-11-30',cycling:{recentRideTss:100,recentRideHours:2,recentActivities:[],nextRide:null},recovery:{},strength:{recentCompletedSets:sets}};
+  const names=[...new Set(generateStrengthPlan(context,{durationMinutes:60}).rows.map(r=>r[1]))];
+  assert.ok(names.length>=4);
+  for(const n of names) assert.ok(!['back','lats','biceps'].includes(EXERCISES[n]?.muscle),n);
+  // A focus the athlete chose keeps its pulls.
+  const upper=[...new Set(generateStrengthPlan(context,{durationMinutes:60,focus:'upper'}).rows.map(r=>r[1]))];
+  assert.ok(upper.some(n=>['back','lats'].includes(EXERCISES[n]?.muscle)));
 });

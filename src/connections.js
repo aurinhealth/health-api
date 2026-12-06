@@ -13,7 +13,9 @@ import { readReadOff, READ_TYPES } from "./source-reading.js";
 export async function connectionStatus(env) {
   const google = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
   const googleConnected = Boolean(google && env.GOOGLE_REFRESH_TOKEN);
-  const intervalsButton = intervalsOAuthConfigured(env), intervalsConnected = Boolean(env.INTERVALS_API_KEY);
+  const intervalsButton = intervalsOAuthConfigured(env), intervalsConnected = Boolean(env.INTERVALS_API_KEY || env.INTERVALS_KEY_RETIRED);
+  // A personal API key only for the owner (Intervals.icu API terms 3.1): everyone else connects with the button.
+  const intervalsKey = !intervalsButton && env.USER_IS_OWNER === true;
   const own = env.DB && env.USER_ID != null;
   // All four reads side by side: one database trip instead of four in a row.
   // A stored key the provider refused at the last sync (connection-health.js);
@@ -34,11 +36,13 @@ export async function connectionStatus(env) {
       // Permissions unticked on Google's consent screen: that data stays empty until they are granted.
       missingPermissions:googleConnected?missingHealthPermissions(env):[],
       metrics:[L("Spánek a fáze", "Sleep and stages"),L("Aktivity", "Activities"),L("Hmotnost", "Weight"),L("Jídlo", "Food")],note:L("Připojení a obnova oprávnění probíhá přes Google. Po tvém souhlasu aplikace uloží připojení automaticky a vrátí tě zpět.", "Connecting and renewing permissions happens through Google. After you agree, the app saves the connection automatically and brings you back.")},
-    {id:"intervals",name:"Intervals.icu",required:false,configured:true,connected:intervalsConnected,...state("intervals",intervalsConnected),
+    {id:"intervals",name:"Intervals.icu",required:false,configured:intervalsButton||intervalsKey,connected:intervalsConnected,...state("intervals",intervalsConnected),
+      // Someone else's personal key, no longer used (connection-secrets.js intervalsKeyAllowed): connect again with the button.
+      ...(env.INTERVALS_KEY_RETIRED?{needsReconnect:true,lastError:L("Intervals.icu teď jde připojit jen tlačítkem Připojit. Připoj ho znovu.","Intervals.icu now connects only with the Connect button. Connect it again.")}:{}),
       // With an app registered at Intervals.icu one button connects; otherwise the personal API key.
-      connectUrl:intervalsButton?"/oauth/intervals":null,method:intervalsButton?"oauth":"key",via:String(env.INTERVALS_API_KEY||"").startsWith(INTERVALS_TOKEN_PREFIX)?"oauth":env.INTERVALS_API_KEY?"key":null,
+      connectUrl:intervalsButton?"/oauth/intervals":null,method:intervalsKey?"key":"oauth",via:String(env.INTERVALS_API_KEY||"").startsWith(INTERVALS_TOKEN_PREFIX)?"oauth":env.INTERVALS_API_KEY||env.INTERVALS_KEY_RETIRED?"key":null,
       keyUrl:"https://intervals.icu/settings",
-      metrics:[L("Tréninky a plán", "Workouts and plan"),L("Fitness / únava / forma", "Fitness / fatigue / form"),L("Prahy, zóny a váha", "Thresholds, zones and weight"),L("Spánek, HRV a klidový tep", "Sleep, HRV and resting heart rate")],note:intervalsButton?L("Připojení probíhá na stránce Intervals.icu. Po tvém souhlasu tě vrátíme zpět.", "Connecting happens on the Intervals.icu site. After you agree, we'll bring you back."):L("Vlož svůj API klíč z Intervals.icu (Settings → Developer Settings). Athlete ID zadávat nemusíš, zjistíme ho z klíče. Klíč ověříme u Intervals a uložíme zašifrovaný na serveru.", "Paste your Intervals.icu API key (Settings → Developer Settings). You don't need the athlete ID; we get it from the key. We verify the key with Intervals and store it encrypted on the server.")}
+      metrics:[L("Tréninky a plán", "Workouts and plan"),L("Fitness / únava / forma", "Fitness / fatigue / form"),L("Prahy, zóny a váha", "Thresholds, zones and weight"),L("Spánek, HRV a klidový tep", "Sleep, HRV and resting heart rate")],note:!intervalsKey?L("Připojení probíhá na stránce Intervals.icu. Po tvém souhlasu tě vrátíme zpět.", "Connecting happens on the Intervals.icu site. After you agree, we'll bring you back."):L("Vlož svůj API klíč z Intervals.icu (Settings → Developer Settings). Athlete ID zadávat nemusíš, zjistíme ho z klíče. Klíč ověříme u Intervals a uložíme zašifrovaný na serveru.", "Paste your Intervals.icu API key (Settings → Developer Settings). You don't need the athlete ID; we get it from the key. We verify the key with Intervals and store it encrypted on the server.")}
     // Offered once the Ultrahuman app is registered; which night counts is source-priority.js's call.
     ,...(ultrahuman||ultrahumanConnected?[{id:"ultrahuman",name:"Ultrahuman",required:false,configured:ultrahuman,connected:ultrahumanConnected,...state("ultrahuman",ultrahumanConnected),connectUrl:ultrahuman?"/oauth/ultrahuman":null,
       metrics:[L("Spánek a fáze", "Sleep and stages"),L("HRV a klidový tep", "HRV and resting heart rate"),L("Teplota kůže", "Skin temperature"),"VO2max"],note:L("Připojení probíhá na stránce Ultrahumanu. Po tvém souhlasu tě vrátíme zpět.", "Connecting happens on the Ultrahuman site. After you agree, we'll bring you back.")}]:[])

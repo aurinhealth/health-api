@@ -47,7 +47,7 @@ test('the letter goes to history as a note tag, a drop set as type DROP the coac
   assert.equal(strengthSetOptions({ note: 'x [Intenzita PR]' }).intensity, 'PR');
   const done = r => { r[5] = r[3]; r[6] = '8'; r[8] = 'TRUE'; return r; };
   const values = planValues({ date: '2026-10-18', rows: [done([...work('Fly', 1, '20').slice(0, 14), 'H']), done(['DROP', 'Fly', '1', '15', 'max', '', '', '', 'FALSE', '', '', 'FALSE', '', '', 'D'])] });
-  assert.equal(values[6].at(-1), 'Intenzita');
+  assert.equal(values[6][14], 'Intenzita');
   assert.deepEqual(parseStrengthPlan(values).rows.map(r => [r.type, r.intensity]), [['WORK', 'H'], ['DROP', 'D']]);
   const db = scopedDb(createD1(), 1);
   await syncGymPlanHistory(db, values);

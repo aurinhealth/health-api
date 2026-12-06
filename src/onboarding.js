@@ -39,6 +39,15 @@ const validStation=id=>Object.hasOwn(METAGYM_KUTNA_HORA.stations,id)||OTHER_STAT
 // "gym" (the setting before places) meant METAGYM Kutná Hora.
 const ALL_STATIONS=Object.keys(METAGYM_KUTNA_HORA.stations);
 const cleanUrl=v=>/^https?:\/\/\S+$/i.test(String(v||'').trim())?String(v).trim().slice(0,300):'';
+// Cable ratio of the place's cables (1 full stack, 2 half): the default of
+// every cable exercise there; cableOwn: the exercises switched on their own
+// (0 = "Not sure" chosen for that exercise). Missing = not known.
+const cleanRatio=v=>[1,2].includes(Number(v))?Number(v):null;
+// Plates and bars at a place (concept 08, Plates and bars): only those show when the bar is loaded; missing = all.
+const PLATE_SIZES={kg:[25,20,15,10,5,2.5,1.25],lb:[45,35,25,10,5,2.5]},PLATE_BARS=['barbell','womens','ez','trap','smith'];
+const cleanPlates=v=>{if(!v||typeof v!=='object'||Array.isArray(v))return null;const out={};for(const u of ['kg','lb'])if(Array.isArray(v[u]))out[u]=[...new Set(v[u].map(Number))].filter(n=>PLATE_SIZES[u].includes(n)).sort((a,b)=>b-a);return Object.keys(out).length?out:null;};
+const cleanBars=v=>Array.isArray(v)?[...new Set(v.map(String))].filter(b=>PLATE_BARS.includes(b)):null;
+const cleanOwn=v=>Object.fromEntries(Object.entries(v&&typeof v==='object'&&!Array.isArray(v)?v:{}).filter(([k,r])=>k.trim()&&k.length<=120&&r!==null&&r!==''&&[0,1,2].includes(Number(r))).slice(0,120).map(([k,r])=>[k.trim(),Number(r)]));
 const cleanWeights=v=>[...new Set((Array.isArray(v)?v:[]).map(Number).filter(kg=>Number.isFinite(kg)&&kg>0&&kg<=100).map(kg=>Math.round(kg*4)/4))].sort((a,b)=>a-b).slice(0,60);
 export function normalizePlaces(input){
   const seen=new Set();
@@ -47,7 +56,7 @@ export function normalizePlaces(input){
     while(seen.has(id))id+='-'+i;seen.add(id);
     const kind=PLACE_KINDS.includes(p?.kind)?p.kind:'gym';
     return {id,kind,name:String(p?.name||'').trim().slice(0,80)||(kind==='home'?'Domácí posilovna':'Posilovna'),
-      stations:[...new Set((Array.isArray(p?.stations)?p.stations:[]).map(String).filter(validStation))],url:cleanUrl(p?.url),dumbbellWeights:cleanWeights(p?.dumbbellWeights),...(p?.favorite===true?{favorite:true}:{})};
+      stations:[...new Set((Array.isArray(p?.stations)?p.stations:[]).map(String).filter(validStation))],url:cleanUrl(p?.url),dumbbellWeights:cleanWeights(p?.dumbbellWeights),...(p?.favorite===true?{favorite:true}:{}),...(cleanRatio(p?.cableRatio)?{cableRatio:cleanRatio(p.cableRatio)}:{}),...(Object.keys(cleanOwn(p?.cableOwn)).length?{cableOwn:cleanOwn(p.cableOwn)}:{}),...(cleanPlates(p?.plates)?{plates:cleanPlates(p.plates)}:{}),...(cleanBars(p?.bars)?{bars:cleanBars(p.bars)}:{})};
   });
 }
 // Accounts saved before places: their one gym or home gym becomes the first place.
@@ -80,7 +89,7 @@ export async function onboardingStatus(env){
   const profile=effectiveProfile(savedProfile,suggestions);
   if(!profile.goal)profile.goal='maintain';
   const baseline=energyBaseline(profile,weight?.value_numeric,{activityTracked:tracked});
-  return {status:'ok',completed:Boolean(row?.completed_at),completedAt:row?.completed_at||null,profile,savedProfile,suggestions,weightKg:weight?.value_numeric||null,baseline,training,history,automaticPlan:starterPlan(history,Object.fromEntries(Object.entries(training.experienceBySport).map(([s,e])=>[s,e.mode==='manual'?e.level:'auto']))),activityTracked:tracked,connectedProviders:env.CONNECTED_PROVIDERS||[]};
+  return {status:'ok',completed:Boolean(row?.completed_at),completedAt:row?.completed_at||null,profile,savedProfile,suggestions,weightKg:weight?.value_numeric||null,weightSource:weight?.source_family||null,baseline,training,history,automaticPlan:starterPlan(history,Object.fromEntries(Object.entries(training.experienceBySport).map(([s,e])=>[s,e.mode==='manual'?e.level:'auto']))),activityTracked:tracked,connectedProviders:env.CONNECTED_PROVIDERS||[]};
 }
 export function normalizeTraining(input={}){
   // experienceBySport wins; a lone "experience" (older clients, the setup) is the gym's.

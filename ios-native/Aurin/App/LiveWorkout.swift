@@ -292,6 +292,10 @@ final class LiveWorkout: NSObject {
         try? await store.requestAuthorization(toShare: share, read: read)
         // The watch records this gym: no second workout here, and the watch is open already.
         guard !onWatch else { tick(); return }
+        // Staging: no Health workout here or on the watch. Its calories went to
+        // Apple Health as they came and the Live day's strain rose (638 check);
+        // a Bluetooth sensor still gives the beat.
+        guard ServerChoice.current == .live else { tick(); return }
         if watchFirst {
             // The watch opens first and records; a second workout here at the
             // same time can make the system end the watch's, and with it its
@@ -328,7 +332,7 @@ final class LiveWorkout: NSObject {
     /// Settings → Apple Watch → Open on the watch: the watch app starts the gym
     /// as its own workout (WKApplicationDelegate.handle there).
     private func openOnWatch() {
-        guard WatchBridge.settings.openOnWatch, WatchBridge.shared.watchState.installed else { return }
+        guard ServerChoice.current == .live, WatchBridge.settings.openOnWatch, WatchBridge.shared.watchState.installed else { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
@@ -426,6 +430,17 @@ final class LiveWorkout: NSObject {
             WatchBridge.shared.endWatchGym()
             savedToHealth = true
             return true
+        }
+        // A staging workout never goes to Apple Health: the Live account read it
+        // back from there as its own (636 check), as AppleHealthExport.writes.
+        if ServerChoice.current != .live {
+            if #available(iOS 26.0, *), let session = session as? HKWorkoutSession {
+                (builder as? HKLiveWorkoutBuilder)?.discardWorkout()
+                session.end()
+            }
+            session = nil; builder = nil
+            savedToHealth = false
+            return false
         }
         var saved = false
         if #available(iOS 26.0, *) { saved = await endSession(from: begun, to: end) }
@@ -647,6 +662,7 @@ final class LiveWorkout: NSObject {
             ScreenAwake.apply()
             checkIdle()
         }
+        await takeBackFromWatch()
         if !liveKcal {
             // Strength training about 5 MET, 4 above rest: active kcal = 4 × kg × hours.
             kcal = 4.0 * weightKg * elapsed() / 3600
@@ -661,11 +677,34 @@ final class LiveWorkout: NSObject {
             if let latest, builder == nil || quiet, !Self.isStale(latest.date), Self.isNew(latest.date, after: trail.last?.date) { note(latest.bpm, at: latest.date) }
             // The live session's beats come from a device iOS reads (AirPods, the watch).
             // AirPods leave no name on the beats: the headphones playing now say it.
-            if heartRate != nil { heartSource = latest?.source ?? (builder != nil ? Self.heartHeadphones() : nil) }
+            // A gap in the beats keeps the source it had (Petr 2026-11-30: AirPods' name came and went).
+            if heartRate != nil { heartSource = latest?.source ?? heartSource ?? (builder != nil ? Self.heartHeadphones() : nil) }
         }
-        // Nothing has measured the heart for a minute (AirPods or the watch taken
-        // off, the strap out of range): no number rather than the last one forever.
-        if heartRate != nil, Self.isStale(trail.last?.date) { heartRate = nil; heartSource = nil }
+        // AirPods skip beats for a minute or more mid-set (fit, sweat: Apple's
+        // "poor reading"); the last beat stays, dimmed (heartQuiet). Nothing for
+        // 5 minutes (AirPods or the watch taken off, the strap out of range): no
+        // number rather than the last one forever.
+        if heartRate != nil, Self.isGone(trail.last?.date) { heartRate = nil; heartSource = nil }
+    }
+
+    /// The watch took this workout over (and this iPhone's ended, with the
+    /// AirPods' heart rate) but has sent nothing for a minute: its app closed
+    /// or replaced (Petr 2026-11-30). This iPhone records again from the
+    /// workout's start, with the calories so far, and the AirPods measure again.
+    /// A watch that answers later takes over as before (watch(_:)).
+    private func takeBackFromWatch() async {
+        guard #available(iOS 26.0, *), onWatch, session == nil, pausedAt == nil, let begun = start,
+              let heard = watchHeard, Date().timeIntervalSince(heard) > 60 else { return }
+        onWatch = false
+        watchHeard = nil
+        let sofar = kcal ?? 0
+        liveKcal = false
+        await startSession(at: begun)
+        guard let builder = builder as? HKLiveWorkoutBuilder, sofar > 0,
+              store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .sharingAuthorized else { return }
+        let energy = HKQuantitySample(type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: sofar),
+                                      start: begun, end: max(begun.addingTimeInterval(1), Date()))
+        await add([energy], to: builder)
     }
 
     /// A beat newer than the last one noted (no time: an older watch app, taken as new).
@@ -674,7 +713,20 @@ final class LiveWorkout: NSObject {
         return at > last
     }
 
-    /// Nothing measured for a minute: no heart rate, and no source, rather than the last one.
+    /// No beat for 30 s: the heart rate shown is the last one, dimmed (AirPods
+    /// send one about every 5 s while they read well).
+    var heartQuiet: Bool {
+        guard heartRate != nil, let last = trail.last?.date else { return false }
+        return Date().timeIntervalSince(last) > 30
+    }
+
+    /// Nothing measured for 5 minutes: no heart rate, and no source, rather than the last one.
+    nonisolated static func isGone(_ last: Date?, now: Date = Date()) -> Bool {
+        guard let last else { return false }
+        return now.timeIntervalSince(last) > 300
+    }
+
+    /// A beat measured more than a minute ago is not taken as a live one.
     nonisolated static func isStale(_ last: Date?, now: Date = Date()) -> Bool {
         guard let last else { return false }
         return now.timeIntervalSince(last) > 60
@@ -785,6 +837,7 @@ final class LiveWorkout: NSObject {
 
     @available(iOS 26.0, *)
     private func startSession(at date: Date) async {
+        guard ServerChoice.current == .live else { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor

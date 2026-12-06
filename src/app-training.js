@@ -10,7 +10,7 @@ import { athleteFocus, racePhase, DEFAULT_PHASES } from "./athlete-focus.js";
 import { localDateTime } from "./user-time.js";
 import { L } from "./lang.js";
 import { complianceBand, enduranceCompliance } from "./plan-compliance.js";
-import { workloadMetrics, loadBalance, muscleLoad } from "./workload-ratio.js";
+import { workloadMetrics, loadBalance, muscleLoad, loadByIntensity } from "./workload-ratio.js";
 import { loadAdvice, easySport } from "./load-advice.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -111,6 +111,10 @@ export function eventPlan(event, date) {
 // Nothing to compare (a stub without data) counts as good, without a percent.
 const PLAN_MARGIN = 0.15;
 const hm = minutes => minutes >= 60 ? Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + String(minutes % 60).padStart(2, "0") : "") : minutes + " min";
+// A gym plan's load before it is done: session RPE of its stored length
+// (strengthLoad), 45 without one as before.
+const gymTss = plan => strengthLoad({ minutes: plan?.minutes }) ?? 45;
+
 export function adherenceOf(done = {}, plan = {}, gym = null) {
   const sets = num(gym?.sets), logged = num(gym?.logged);
   if (sets > 0 && logged > 0) {
@@ -195,7 +199,7 @@ export function daySessions(d, date, training = {}, gymDay = null) {
   const unpaired = completed.filter(a => !pairedIds.has(String(a.id ?? "")));
   const doneLike = w => unpaired.some(a => sportOf(a) === sportOf(w) || sportOf(a) === "other");
   for (const w of planned) if (!matchedIds.has(w.id) && !(d < date && doneLike(w))) sessions.push(sessionOf(w, d, d < date ? "missed" : "planned"));
-  if (gymPlan) sessions.push({ id: "gym:" + d, kind: "gym", status: gymLogged ? "done" : d < date ? "missed" : "planned", date: d, time: null, title: gymPlan.name || L("Posilovna", "Gym"), sport: gymPlan.type ? groupOfType(gymPlan.type) || "other" : "strength", ...(gymPlan.type ? { type: gymPlan.type } : {}), minutes: null, tss: null, activityId: null, eventId: null, ...(gymLogged ? adherenceOf({}, {}, gymPlan) : {}) });
+  if (gymPlan) sessions.push({ id: "gym:" + d, kind: "gym", status: gymLogged ? "done" : d < date ? "missed" : "planned", date: d, time: null, title: gymPlan.name || L("Posilovna", "Gym"), sport: gymPlan.type ? groupOfType(gymPlan.type) || "other" : "strength", ...(gymPlan.type ? { type: gymPlan.type } : {}), minutes: gymPlan.minutes || null, tss: gymTss(gymPlan), activityId: null, eventId: null, ...(gymLogged ? adherenceOf({}, {}, gymPlan) : {}) });
   return { sessions, planned, completed, gymPlan, gymLogged, pTss, cTss };
 }
 
@@ -247,17 +251,23 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
     const d = shift(start, i), training = d <= date ? withHeartRateLoad(byDate.get(d)?.training || {}, google, profile, d) : byDate.get(d)?.training || {};
     const { sessions: daySessionList, planned, completed, gymPlan, gymLogged, pTss, cTss } = daySessions(d, date, training, gym[d]);
     const gymOnly = gymPlan ? 1 : 0;
+    // A walk the watch found on its own is no workout of the week: the strip
+    // shows it only on an empty day, so it counts toward neither number (602:
+    // "10 of 12 planned workouts done" beside five workouts).
+    // A walk paired with a plan still counts, and a hike is always a workout.
+    const paired = new Set((training.matched || []).map(m => String(m?.actualId ?? "")).filter(Boolean));
+    const workouts = completed.filter(a => sportOf(a) !== "walk" || /hike|túra/i.test(String(a.type || "") + " " + String(a.name || "")) || paired.has(String(a.id ?? ""))).length;
     // Sessions of the week: the planned ones, and on past days whatever was
     // done on top of the plan.
-    plannedCount += d <= date ? Math.max(planned.length + gymOnly, completed.length + gymLogged) : planned.length + gymOnly;
-    if (d <= date) { doneCount += completed.length + gymLogged; doneTss += cTss; }
+    plannedCount += d <= date ? Math.max(planned.length + gymOnly, workouts + gymLogged) : planned.length + gymOnly;
+    if (d <= date) { doneCount += workouts + gymLogged; doneTss += cTss; }
     plannedTss += d < date ? cTss : Math.max(pTss, d === date ? cTss : 0);
     sessions.push(...daySessionList);
     if (d === date) openToday = new Set(daySessionList.filter(s => s.status === "planned" && s.eventId).map(s => s.eventId));
     return {
       date: d,
       strain: d <= date ? actualStrain(google.find(r => r.id === d), daySessionList.filter(s => s.status === "done")) : null,
-      planned: plannedStrain(Math.max(pTss, cTss)) ?? (gymOnly ? plannedStrain(45) : null),
+      planned: plannedStrain(Math.max(pTss, cTss)) ?? (gymOnly ? plannedStrain(gymTss(gymPlan)) : null),
       today: d === date
     };
   });
@@ -285,13 +295,14 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
     return {
       date: d,
       time: w ? clockOf(w.start) : null,
-      minutes: w && num(w.durationHours) ? Math.round(num(w.durationHours) * 60) : null,
+      // A gym plan alone has its stored length and the sRPE estimate of it (606 test: the card had no time and no strain).
+      minutes: w && num(w.durationHours) ? Math.round(num(w.durationHours) * 60) : !w && gymCard ? plan.minutes || null : null,
       // A gym card is named by its gym plan: the calendar event can keep an
       // older plan's name ("Strength — Push") after the plan changed (602 test).
       title: ((gymCard && plan.name) || w?.name || plan?.name || w?.type || L("Trénink", "Workout")).trim(),
       sport,
-      tss: round(num(w?.tss)),
-      strain: plannedStrain(num(w?.tss)),
+      tss: round(num(w ? w.tss : gymCard ? gymTss(plan) : null)),
+      strain: plannedStrain(num(w ? w.tss : gymCard ? gymTss(plan) : null)),
       exercises: gymCard ? plan.exercises.slice(0, 12) : [],
       // Each exercise with its sets × reps, weight, and the muscles it works most (gymPlanSummary).
       lines: gymCard && Array.isArray(plan.lines) ? plan.lines.slice(0, 30) : [],
@@ -331,8 +342,9 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
     next = sessionsOf(d)[0] || null;
   }
 
-  // Form: fitness (CTL), fatigue (ATL) and their difference, 12 weeks.
-  const pmc = intervals.filter(r => r.id > shift(date, -84) && num(r.ctl) != null && num(r.atl) != null)
+  // Form: fitness (CTL), fatigue (ATL) and their difference, half a year
+  // (the detail's chart offers 30 days, 90 days and 6 months).
+  const pmc = intervals.filter(r => r.id > shift(date, -182) && num(r.ctl) != null && num(r.atl) != null)
     .map(r => ({ date: r.id, fitness: round(num(r.ctl), 1), fatigue: round(num(r.atl), 1) }));
   const lastPmc = pmc.at(-1) || null;
   const tsb = lastPmc ? round(lastPmc.fitness - lastPmc.fatigue) : null;
@@ -342,6 +354,7 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
   // the same daily loads as fitness and fatigue (workload-ratio.js); null
   // without any load on record.
   const workload = workloadMetrics(intervals, date);
+  const balance = loadBalance(intervals, date);
 
   // Load per week (Monday to Sunday) for the last 8 weeks, from Intervals.icu,
   // split by intensity where the activities have heart-rate or power zones.
@@ -409,7 +422,7 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
     // Training → Load (redesign): two dials in words against the usual band,
     // null without any load; Muscle load only from the gym's work sets
     // (`gymSets`), absent for an older caller that does not read them.
-    loadBalance: loadBalance(intervals, date),
+    loadBalance: balance && { ...balance, intensity: loadByIntensity(balance, insights.cardioFocus) },
     // The coach's conclusion above the load cards and, below the usual, one
     // easy session on the next free day (load-advice.js, decision 6).
     loadAdvice: workload.historyDays > 0 ? loadAdvice({ level: workload.acwr.level, date, sport: easySport(profile?.mainSport, sessions),

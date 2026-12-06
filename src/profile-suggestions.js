@@ -11,6 +11,7 @@ import { effectiveProfile, ageFrom } from "./energy-profile.js";
 import { grantedExtras, birthdayScopes } from "./google-scopes.js";
 import { intervalsAuthorization } from "./intervals-auth.js";
 import {trainingHistory} from './training-history.js';
+import { intervalsFetch } from "./intervals-backoff.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -89,7 +90,7 @@ export function calibratedMaxHeartRate(observed, age) {
 
 // Resting heart rate from the Intervals.icu wellness (a watch synced there)
 // for users without Google Health: the 30-day average.
-export async function intervalsRestingHeartRate(env, fetchImpl = fetch, now = Date.now()) {
+export async function intervalsRestingHeartRate(env, fetchImpl = intervalsFetch(env), now = Date.now()) {
   if (!env.INTERVALS_API_KEY) return null;
   const oldest = new Date(now - 30 * DAY_MS).toISOString().slice(0, 10), newest = new Date(now).toISOString().slice(0, 10);
   const response = await fetchImpl(`https://intervals.icu/api/v1/athlete/0/wellness?oldest=${oldest}&newest=${newest}`, { signal: AbortSignal.timeout(8000), headers: { Authorization: intervalsAuthorization(env.INTERVALS_API_KEY), Accept: "application/json" } });
@@ -128,7 +129,7 @@ export async function readSuggestions(db, userId) {
 }
 
 // Recomputes the suggestions when they are missing or older than a day.
-export async function refreshSuggestions(env, { googleToken, fetchImpl = fetch, now = Date.now(), force = false } = {}) {
+export async function refreshSuggestions(env, { googleToken, fetchImpl = intervalsFetch(env), now = Date.now(), force = false } = {}) {
   const current = await readSuggestions(env.DB, env.USER_ID);
   // A newly granted permission refreshes right away instead of the next day.
   const permissions = JSON.stringify(grantedExtras(env));

@@ -79,3 +79,26 @@ test("website photos: a redirect to a private address is not followed", async ()
   assert.deepEqual(seen, ["https://gym.cz/"]);
   assert.deepEqual(await websitePhotos("https://ok.cz/", fetchImpl), ["https://ok.cz/a.jpg"]);
 });
+
+test("website photos: a huge page is read only up to its first 1.5 MB", async () => {
+  let pulled = 0, cancelled = false;
+  const chunk = new TextEncoder().encode(`<img src="/a.jpg">` + " ".repeat(65_518));
+  const body = new ReadableStream({
+    pull(controller) { pulled += chunk.length; controller.enqueue(chunk); },
+    cancel() { cancelled = true; }
+  });
+  const fetchImpl = async () => new Response(body, { headers: { "content-type": "text/html" } });
+  assert.deepEqual(await websitePhotos("https://gym.cz/", fetchImpl), ["https://gym.cz/a.jpg"]);
+  assert.ok(cancelled, "the rest of the page is not read");
+  assert.ok(pulled < 2_000_000, `${pulled} bytes read`);
+});
+
+test("an account past its AI limits makes the Worker fetch no gym page (audit 2026-11-24)", async () => {
+  const { createD1 } = await import("./helpers/d1.mjs");
+  const { detectGymEquipment } = await import("../src/gym-equipment-ai.js");
+  let fetched = 0;
+  const fetchImpl = async () => { fetched++; return new Response("<img src='/a.jpg'>", { headers: { "content-type": "text/html" } }); };
+  const env = { DB: createD1(), USER_ID: 5, AI_DAILY_LIMIT_USD: "0" };
+  await assert.rejects(detectGymEquipment(env, { url: "https://gym.cz/" }, fetchImpl));
+  assert.equal(fetched, 0);
+});

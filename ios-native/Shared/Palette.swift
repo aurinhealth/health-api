@@ -55,6 +55,8 @@ enum Palette {
     static let rust = Color(light: 0xB4532F, dark: 0xF0907A)
     /// Past a limit (Týdenní kalorie over the week's target): redder than rust.
     static let red = Color(light: Status.Hex.bad.light, dark: Status.Hex.bad.dark)
+    /// The red readiness pill's fill: red text on it stays at 4.6:1 light, 5.2:1 dark.
+    static let redSoft = Color(light: 0xFAE8E4, dark: 0x42262A)
     static let blue = Color(light: 0x1D6FA3, dark: 0x7CC3F0)
     static let coffee = Color(light: 0x8A5A3B, dark: 0xD2A07E)
     static let brown = Color(light: 0x8A6D3B, dark: 0xCFB07A)

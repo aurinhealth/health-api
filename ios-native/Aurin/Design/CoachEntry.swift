@@ -72,10 +72,10 @@ struct CoachEntry: View {
     }
 
     /// The chat about the subject, or about the day.
-    @ViewBuilder static func chat(subject: CoachSubject?, view: String, date: String?) -> some View {
+    @ViewBuilder static func chat(subject: CoachSubject?, view: String, date: String?, ask: String? = nil) -> some View {
         if let subject {
             CoachView(view: subject.view, date: subject.date, subject: subject, openChat: WorkoutCoachChat.id(for: subject),
-                      keepChat: { WorkoutCoachChat.keep($0, for: subject) })
+                      keepChat: { WorkoutCoachChat.keep($0, for: subject) }, ask: ask)
         } else {
             CoachView(view: view, date: date)
         }

@@ -19,7 +19,8 @@ test('the date rotates the moves among the ones that fit, and a day keeps its ow
   assert.deepEqual(ids(warmupFor(legs, muscleOf, { count: 3, date: days[0] })).join(), sets[0]);
   const stretches = days.map(date => ids(stretchingFor(legs, muscleOf, { count: 3, date })).join());
   assert.ok(new Set(stretches).size >= 2);
-  for (const s of stretches) assert.equal(s.split(',').at(-1), 'child');
+  // A leg day ends lying down (audit pestrosti 14d).
+  for (const s of stretches) assert.equal(s.split(',').at(-1), 'breathing_90_90');
 });
 
 test('a length fills that time with more moves', () => {
@@ -71,7 +72,7 @@ test('own routines are cleaned, built and picked instead of the automatic one', 
   const all = routinesFor(legs, muscleOf, setup, 60, { date: '2026-10-26' });
   assert.equal(all.warmup.name, 'Legs');
   assert.deepEqual(all.warmup.items.map(i => i.seconds), [20, 300]);
-  assert.equal(all.stretching.items.at(-1).id, 'child');
+  assert.equal(all.stretching.items.at(-1).id, 'breathing_90_90');
   // One day: automatic for 10 minutes instead.
   const day = routinesFor(legs, muscleOf, setup, 60, { date: '2026-10-26', override: { warmup: { routine: 'auto', length: '10' } } });
   assert.equal(day.warmup.name, undefined);

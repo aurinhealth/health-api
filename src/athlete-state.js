@@ -1,10 +1,10 @@
 import { reflectionSignals, fillWellness } from './coach-reflection.js';
 
-import { ATHLETE_STATUSES } from './training-status.js';
+import { ATHLETE_STATUSES, PRO_LINE } from './training-status.js';
 import { validDay } from './training-availability.js';
 import { L, plural } from './lang.js';
 import { localToday } from "./user-time.js";
-import { PASSING_WORDS, checkDays, heartSymptom } from './pain-words.js';
+import { PASSING_WORDS, PAIN_WORDS, checkDays, heartSymptom } from './pain-words.js';
 import { knownStation } from './gym-equipment.js';
 import { MEMORY_RULE } from './private/athlete-state.js';
 export { MEMORY_RULE };
@@ -13,7 +13,7 @@ const clean = v => String(v || '').trim().slice(0, 500);
 // statusUntil is the first calendar day on which the status no longer applies.
 export function effectiveAthleteState(state,date=localToday()){
   return state.statusUntil&&validDay(state.statusUntil)&&state.statusUntil<=date
-    ? {...state,status:'active',note:'',statusUntil:null,...(state.status==='sick'?{recoveredAt:state.statusUntil,sickFrom:sickStart(state)}:{})} : state;
+    ? {...state,status:'active',note:'',statusUntil:null,ended:{status:state.status,on:state.statusUntil},...(state.status==='sick'?{recoveredAt:state.statusUntil,sickFrom:sickStart(state)}:{}),...(state.status==='injured'?{injuryBack:state.statusUntil,trial:null}:{})} : state;
 }
 // The first day of Nemoc (changedAt is when it was set), so the return can
 // follow how long it lasted (cycling-coach-v2.js).
@@ -42,7 +42,12 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
     if(until&&(!validDay(until)||until<=date))throw new Error(L('Konec platnosti musí být v budoucnu.','The end date must be in the future.'));
     // The day Nemoc ends: the first days back stay easy (cycling-coach-v2.js).
     if (state.status === 'sick' && patch.status === 'active') { state.recoveredAt = date; state.sickFrom = sickStart(state); }
-    state.status = patch.status; state.note = clean(patch.note); state.changedAt = new Date().toISOString();
+    // The day Zranění ends: one trial session first (R4, coach-gap-checkin.js injuryTrial).
+    if (state.status === 'injured' && patch.status === 'active') { state.injuryBack = date; state.trial = null; }
+    // changedAt stays when the status is saved again (a new note or end date):
+    // Nemoc set again kept counting from that day, so it read shorter (C13).
+    if (patch.status !== state.status || !state.changedAt) state.changedAt = new Date().toISOString();
+    state.status = patch.status; state.note = clean(patch.note);
     state.statusUntil=patch.status==='active'?null:until;
   }
   // A memory added by hand ("memory", with its group) or saved by the coach from
@@ -78,8 +83,8 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
   // "Use memory": off, the coach neither reads nor saves memories.
   if (typeof patch.memoryOff === 'boolean') state.memoryOff = patch.memoryOff;
   // "Still true": the coach asks again in two weeks at the soonest (a lasting
-  // illness is not asked about every three days), chest symptoms in two days.
-  if (patch.keep != null && state.memories.includes(patch.keep) && (state.memoryMeta[patch.keep]?.check || heartSymptom(patch.keep))) state.memoryMeta[patch.keep] = Object.assign(state.memoryMeta[patch.keep] || { at: date }, { check: shiftDate(date, heartSymptom(patch.keep) ? HEART_KEEP_DAYS : Math.max(checkDays(patch.keep) || 0, KEEP_DAYS)), keptAt: date });
+  // illness is not asked about every three days).
+  if (patch.keep != null && state.memories.includes(patch.keep) && state.memoryMeta[patch.keep]?.check && !heartSymptom(patch.keep)) state.memoryMeta[patch.keep] = Object.assign(state.memoryMeta[patch.keep], { check: shiftDate(date, Math.max(checkDays(patch.keep) || 0, KEEP_DAYS)), keptAt: date });
   // Settings → Oznámení: the morning readiness, the coach's own messages, the
   // water push and hiding the values in them (push.js hidesValues), on until turned off.
   if (patch.notify && typeof patch.notify === 'object') {
@@ -89,6 +94,20 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
   // Kept by the coach's push (coach-push.js): the last time zone seen and the message waiting for an answer.
   if (patch.zone !== undefined) state.zone = patch.zone;
   if (patch.nudge !== undefined) state.nudge = patch.nudge;
+  // Today's plans the day coach eased in Wahoo and Intervals.icu too, and how to put them back (entrypoint.js easeTodayPlans).
+  if (patch.eased !== undefined) state.eased = patch.eased;
+  if (patch.tired !== undefined) state.tired = patch.tired;
+  if (patch.returnFeel !== undefined) state.returnFeel = patch.returnFeel;
+  // The coach's question after a training gap (coach-gap-checkin.js): the gap it was asked for.
+  if (validDay(patch.gapAsked)) state.gapAsked = patch.gapAsked;
+  // "Trained elsewhere" or "Keep as is" on Welcome back: the gap's last session day; the R2 rules after a break do not apply to it (cycling-coach-v2.js).
+  if (validDay(patch.elsewhere)) state.elsewhere = patch.elsewhere;
+  // R4: the plan after the trial session, only a plan choice (not for the AI).
+  if (patch.trial === 'slow' || patch.trial === 'repeat') state.trial = { choice: patch.trial, on: date };
+  // The coach's own chat messages from the rules (coach-week-summary.js, coach-race-week.js):
+  // the week or race each was posted for and where, so it is posted once and the chat shows its card.
+  if (['week', 'race'].includes(patch.posted?.kind) && validDay(patch.posted.key) && Number.isInteger(patch.posted.chatId) && Number.isInteger(patch.posted.messageId))
+    state.posted = { ...(state.posted || {}), [patch.posted.kind]: { key: patch.posted.key, chatId: patch.posted.chatId, messageId: patch.posted.messageId } };
   // Sessions cancelled when switching to Nemoc, Zranění or Pauza: the coach
   // offers them back afterwards. Kept 21 days, at most 14.
   if (Array.isArray(patch.cancelled)) {
@@ -103,7 +122,7 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
 // A pain, an injury or an illness passes: the coach asks after a few days
 // (pain-words.js checkDays) whether such a memory still holds (memoryCheck),
 // so it does not wait for the athlete to delete it.
-const KEEP_DAYS = 14, HEART_KEEP_DAYS = 2;
+const KEEP_DAYS = 14;
 const shiftDate = (day, days) => new Date(Date.parse(day + 'T12:00:00Z') + days * 864e5).toISOString().slice(0, 10);
 const PASSING = PASSING_WORDS;
 const memoryMeta = (text, date) => ({ at: date, check: checkDays(text) ? shiftDate(date, checkDays(text)) : null });
@@ -143,17 +162,14 @@ export const memoryList = (state, date = localToday()) => (state.memories || [])
 // What no longer holds: a past pain or illness, newest first.
 export const pastMemoryList = state => [...(state.pastMemories || [])].reverse().map(p => ({ text: p.text, group: p.group || 'health', since: p.at || null, ended: p.endedAt || null }));
 // The oldest passing memory whose check day has come: "Is this still true?"
-// Chest symptoms are asked about after the first training since they were
-// told or last confirmed too (trainedOn: the day of the latest training).
-export const heartSince = state => state?.memoryOff ? null : (state?.memories || []).filter(heartSymptom)
-  .map(text => state.memoryMeta?.[text]?.keptAt || state.memoryMeta?.[text]?.at).filter(Boolean).sort()[0] || null;
-export function memoryCheck(state, date = localToday(), { trainedOn = null } = {}) {
+// Chest or heart symptoms are never asked about again, also ones saved with a
+// check day before (R10, Petr 2026-11-26: asking after symptoms again and
+// again comes close to symptom monitoring, a medical device's task).
+export function memoryCheck(state, date = localToday()) {
   if (state?.memoryOff) return null;
-  const trained = trainedOn && (state.memories || []).find(text => heartSymptom(text) && trainedOn > (state.memoryMeta?.[text]?.keptAt || state.memoryMeta?.[text]?.at || date));
-  if (trained) return { id: 'memory:trained:' + trainedOn + ':' + trained, kind: 'memory_check', memory: trained, headline: L('Objevilo se to i na tréninku?', 'Did it come back during training?'), reasons: [trained], message: null };
-  const due = memoryList(state).filter(m => m.check && m.check <= date).sort((a, b) => a.check.localeCompare(b.check))[0];
-  const headline = heartSymptom(due?.text) ? L('Trvají ty potíže pořád?', 'Are the symptoms still there?') : L('Platí to pořád?', 'Is this still true?');
-  return due ? { id: 'memory:' + due.check + ':' + due.text, kind: 'memory_check', memory: due.text, headline, reasons: [due.text], message: null } : null;
+  const due = memoryList(state).filter(m => m.check && m.check <= date && !heartSymptom(m.text)).sort((a, b) => a.check.localeCompare(b.check))[0];
+  const pain = due && PAIN_WORDS.test(due.text) && due.since && due.since <= shiftDate(date, -7);
+  return due ? { id: 'memory:' + due.check + ':' + due.text, kind: 'memory_check', memory: due.text, headline: L('Platí to pořád?', 'Is this still true?'), reasons: [due.text], message: pain ? PRO_LINE() : null } : null;
 }
 // Nemoc or Zranění without an end day: after 3 days of Nemoc, 7 of Zranění,
 // the coach asks whether the athlete is better, again every 3 or 7 days until
@@ -229,7 +245,7 @@ export function proactiveAdvice({ date, fitness = {}, health = {}, week = {}, st
   // Intervals the form rows carry only the load (own-fitness.js). With the
   // day's readiness (readiness.js) its HRV and resting HR with their normal
   // win, the numbers Today and the Health detail show.
-  const c = readiness?.components || {}, part = x => (x && x.value != null && x.baseline != null ? { value: x.value, usual: x.baseline } : null);
+  const c = readiness?.components || {}, part = x => (x && x.value != null && x.baseline != null ? { value: x.value, usual: x.baseline, ...(x.low != null && x.high != null ? { low: x.low, high: x.high } : {}) } : null);
   const body = readiness ? { hrv: part(c.hrv), restingHR: part(c.restingHR) } : null;
   const signals = reflectionSignals({ date, wellness: fillWellness(fitness.wellness || [], health.wellness || []), sleep: health.sleep || [], body }).filter(s => ['sleep_short', 'hrv_low', 'rhr_high', 'tsb_low', 'tsb_chronic'].includes(s.id));
   if (signals.length < 2) return null;

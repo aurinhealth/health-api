@@ -69,14 +69,15 @@ struct InsightsView: View {
             let api = model.api
             async let sideList = try? await api.gymSides()
             async let pins = try? await api.pinnedExercises()
-            async let lifts = try? await api.gymHistory(days: 730)
+            async let lifts = try? await api.gymHistory(days: ExerciseHistorySheet.recordDays)
             sides = await sideList?.sides ?? []
             pinned = await pins ?? []
             history = await lifts ?? GymHistory.empty
         }
         .sheet(item: $opened) { lift in
             ExerciseHistorySheet(name: Fmt.capitalized(lift.exercise), exercise: history.exercise(lift.exercise),
-                                 pinned: Binding(get: { pinned.contains(lift.exercise) }, set: { _ in togglePin(lift.exercise) }))
+                                 pinned: Binding(get: { pinned.contains(lift.exercise) }, set: { _ in togglePin(lift.exercise) }),
+                                 fullHistory: true)
         }
     }
 

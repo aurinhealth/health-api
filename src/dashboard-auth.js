@@ -56,6 +56,8 @@ const PUBLIC_PATHS = new Set([
   "/robots.txt",
   "/sitemap.xml",
   "/app/logout",
+  // The owner's overview page (owner-overview.js): its shell holds no data and offers the sign-in.
+  "/app/owner",
   "/auth/google",
   "/auth/google/callback",
   "/auth/app/session",
@@ -74,6 +76,8 @@ const PUBLIC_PATHS = new Set([
   "/automation/strength",
   // The coach evaluation on the test server: its own GitHub token (coach-eval.js).
   "/automation/coach-eval",
+  // The load test on the test server: its own GitHub token (load-test.js).
+  "/automation/load-test",
   // Wahoo's webhook: checked against WAHOO_WEBHOOK_TOKEN (wahoo.js).
   "/webhooks/wahoo",
   // Intervals.icu's webhooks: checked against INTERVALS_WEBHOOK_SECRET (intervals-webhook.js).
@@ -81,7 +85,9 @@ const PUBLIC_PATHS = new Set([
   // App Store Server Notifications: Apple signs every notification, checked in app-store.js.
   "/webhooks/app-store"
 ]);
-const PUBLIC_PREFIXES = ["/.well-known/", "/oauth/", "/t/"];
+// /support/report/…: a signed link to one problem report (support-report.js).
+// /email/unsubscribe/…: the signed unsubscribe link of product news (product-emails.js).
+const PUBLIC_PREFIXES = ["/.well-known/", "/oauth/", "/t/", "/support/report/", "/email/unsubscribe/"];
 
 export function isPublicPath(pathname) {
   return PUBLIC_PATHS.has(pathname) || PUBLIC_PREFIXES.some(prefix => pathname.startsWith(prefix));

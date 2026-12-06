@@ -25,7 +25,7 @@ async function setup(count, { old = false } = {}) {
     env.DB.sqlite.prepare("INSERT INTO user_consents VALUES (?, 'health', '1', '2026-01-01', NULL)").run(id);
     const user = { ...env, DB: scopedDb(env.DB, id), USER_ID: id };
     await saveConnectionSecret(user, "wahoo", wahooTokens(String(5000 + id)));
-    await saveConnectionSecret(user, "intervals", "Bearer:token" + id);
+    await saveConnectionSecret(user, "intervals", "Bearer token" + id);
     await saveConnectionSecret(user, "intervals_athlete", "i" + (5000 + id));
   }
   // Connections saved before connection_accounts existed.

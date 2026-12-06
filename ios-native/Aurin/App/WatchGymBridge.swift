@@ -61,8 +61,17 @@ extension WatchBridge {
             if let best = GymSessionMath.record(history?.exercise(name), before: date), let reps = best.reps {
                 gym.exercises[e].record = WatchGym.Last(kg: best.kg, reps: Int(reps))
             }
-            guard let last = history?.last(name, before: date),
+            guard var last = history?.last(name, before: date),
                   let exercise = day.exercises.first(where: { $0.name == name }) else { continue }
+            // A cable exercise: last time in today's cable numbers, and asked
+            // which cable it was when that is not known (GymCable, as Training mode).
+            if let today = day.cableRatio(name) {
+                let entry = history?.exercise(name), units = entry?.next?.ratio
+                if let ask = GymCable.asks(entry, before: date), let top = ask.sets.compactMap(\.kg).max() {
+                    gym.exercises[e].cableAsk = WatchGym.CableAsk(date: ask.date, kg: top, assumed: units ?? today)
+                }
+                last = GymCable.shown(last, today: today, units: units, step: GymCable.step(pounds: LiftUnits.pounds(name) || Units.weightUnit == "lb"))
+            }
             // The same place among the work sets as Training mode (GymSessionMath.lastTime).
             let work = exercise.sets.filter(\.work)
             for l in gym.exercises[e].lifts.indices {
@@ -214,6 +223,10 @@ extension WatchBridge {
         // For "Vyměněno dnes" in the workout's summary on the phone.
         if change.kind == .swap, let option = change.option { GymSwaps.record(change.date, from: day.exercises[change.exercise].name, to: option.name) }
         day.apply(change)
+        // "Which cable was that on?" answered on the watch: that session's sets on the server too.
+        if change.kind == .cable, let cable = change.cable, let model = AppModel.live, !model.demo {
+            try? await model.api.setCableRatio(date: cable.date, exercise: day.exercises[change.exercise].name, ratio: cable.ratio)
+        }
         await save(day, date: change.date) { answer(watchGym(day, date: change.date)) }
     }
 

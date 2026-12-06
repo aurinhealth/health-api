@@ -19,7 +19,7 @@ struct GymDay: Decodable, Equatable {
     /// "partial": the server couldn't read the day (src/routes-gym.js), not an empty one.
     var status: String? = nil
 
-    static let columns = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video", "Do selhání", "Supersérie", "Strana", "Intenzita"]
+    static let columns = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video", "Do selhání", "Supersérie", "Strana", "Intenzita", "Kladka"]
     static let firstSetRow = 7
 
     var planName: String? {
@@ -163,7 +163,10 @@ struct GymDay: Decodable, Equatable {
     /// With kg (the load estimated for the new exercise) its sets take it;
     /// a drop set a fifth less than the row before it (as D adds one), a
     /// warm-up its step of the ramp (warmupKg(work:number:of:)).
-    mutating func replace(exercise: String, with name: String, kg: String? = nil) {
+    /// With note and reps (the new exercise's own), its work sets take them; of
+    /// the old note only a deload's or a break's instruction stays (a machine
+    /// curl kept "kg = 1 dumbbell" of the DB curl; audit pestrosti 2026-11-30, chyba 3).
+    mutating func replace(exercise: String, with name: String, kg: String? = nil, note: String? = nil, reps: String? = nil) {
         var before = kg ?? ""
         let open = values.indices.filter { $0 >= Self.firstSetRow && values[$0].count > 1 && values[$0][1].string == exercise
             && !(values[$0].count > 8 && Self.isDone(values[$0][8].string)) }
@@ -177,6 +180,13 @@ struct GymDay: Decodable, Equatable {
             } else {
                 before = kg ?? ""
                 set(row: index, column: 3, type == "WARMUP" ? Self.warmupKg(work: kg, number: cell(values[index], 2), of: warmups) : before)
+            }
+            guard type == "WORK" else { continue }
+            if let reps, !reps.isEmpty { set(row: index, column: 4, reps) }
+            if let note {
+                let old = cell(values[index], 9) ?? ""
+                let day = old.range(of: "; (odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$", options: .regularExpression).map { String(old[$0]) } ?? ""
+                set(row: index, column: 9, note + day)
             }
         }
     }
@@ -651,7 +661,8 @@ enum ExerciseName {
     /// pull". Names already written so, letters (EZ, DB, V) and digits stay.
     static func shown(_ name: String) -> String {
         let words = name.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        let titled = words.dropFirst().filter { $0.first?.isLetter == true }
+        // The parts after the first, "Leg" of "Single-Leg Press" too (638 swap list).
+        let titled = name.split(whereSeparator: { $0 == " " || $0 == "-" }).dropFirst().filter { $0.first?.isLetter == true }
         guard titled.count >= 2, titled.allSatisfy({ $0.first?.isUppercase == true }) else { return name }
         // "Single-Arm" as a part of a word too: "Single-arm cable fly".
         let lower: (String) -> String = { part in
@@ -736,6 +747,11 @@ extension GymDay {
             moveExercise(from: change.exercise, to: to)
         case .parts:
             return
+        case .cable:
+            // The last session was on another cable than today's plan took it
+            // for: the sets to do follow what it was really on.
+            guard let answer = change.cable, answer.ratio != answer.assumed, let today = cableRatio(names[change.exercise]) else { return }
+            setCable(names[change.exercise], today) { kg, _ in GymCable.convert(kg, from: answer.ratio, to: answer.assumed, step: answer.step) }
         }
     }
 }

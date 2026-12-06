@@ -25,14 +25,14 @@ test("a message carries at most one checked photo, which reaches the AI but neve
   // Only the photo may push the request past 64,000 characters.
   assert.match(route, /if\(raw\.length-\(image\?\.length\|\|0\)>ASSISTANT_REQUEST_CHARS\)return/);
   assert.match(route, /if\(image!=null&&!validCoachImage\(image\)\)return Response\.json\(/);
-  assert.match(route, /appendChatTurnIds\(env\.DB,answerChat,saved,answer,\{ghost\}\)/);
+  assert.match(route, /appendChatTurnIds\(env\.DB,answerChat,saved,answer,\{ghost,model\}\)/);
   assert.match(entry, /openChatForAnswer\(env\.DB,body\.chatId,saved,\{ghost\}\)/);
   assert.match(route, /const saved=image\?L\('\[Fotka\] ', '\[Photo\] '\)\+message:message;/);
   assert.match(route, /askCoach\(env,message,coachCtx,\{focus,actions:true,task,onAnswer:checking\?null:onAnswer,image\}\)/);
   // The live check's one rewrite sends the same photo.
   assert.match(route, /\{role:'user',content:note\}\]\},\{focus,actions:true,task,image\}\)/);
   // A photo is never a food sentence and always gets the full context.
-  assert.match(route, /!image&&isFoodLogMessage\(message\)/);
+  assert.match(route, /!image&&isFoodLogMessage\(message,\{cards:foodCards\}\)/);
   const validCoachImage = new Function("const ASSISTANT_IMAGE_CHARS=2500000;return " + entry.match(/const validCoachImage=(image=>.+);$/m)[1])();
   assert.equal(validCoachImage("data:image/jpeg;base64,/9j/4AAQ"), true);
   assert.equal(validCoachImage("data:image/gif;base64,R0lG"), false);

@@ -26,7 +26,7 @@ test("the catalogue has over 100 items in both languages, unique keys and six ca
     assert.ok(["yesno", "amount", "time", "scale"].includes(i.type), i.key);
   }
   assert.deepEqual(CATEGORIES.filter(c => !CATALOG.some(i => i.cat === c)), []);
-  assert.equal(DEFAULT_PINNED.length, 10);
+  assert.equal(DEFAULT_PINNED.length, 13);
   assert.ok(DEFAULT_PINNED.every(k => catalogItem(k)));
   assert.equal(withLang("en", () => itemView(catalogItem("phone_in_bed")).name), "Phone in bed");
   assert.equal(withLang("cs", () => itemView(catalogItem("phone_in_bed")).name), "Mobil v posteli");
@@ -126,14 +126,14 @@ test("a day's state: the athlete's answer wins over the day's data; unanswered i
   assert.equal(withLang("cs", () => valueText(catalogItem("melatonin"), { yes: true, amount: 0.5 })), "0,5 mg");
 });
 
-test("waiting texts say how many more days with ✓ or ✕", () => {
+test("waiting texts say how many more yes or no days an item needs", () => {
   withLang("cs", () => {
-    assert.equal(waitingText({ needYes: 2, needNo: 0 }), "Vliv ukážu po 2 dalších dnech s ✓");
-    assert.equal(waitingText({ needYes: 1, needNo: 0 }), "Vliv ukážu po 1 dalším dni s ✓");
-    assert.equal(waitingText({ needYes: 0, needNo: 3 }), "Vliv ukážu po 3 dalších dnech s ✕");
-    assert.equal(waitingText({ needYes: 3, needNo: 1 }), "Vliv ukážu po 3 dalších dnech s ✓ a 1 s ✕");
+    assert.equal(waitingText({ needYes: 2, needNo: 0 }), "chybí ještě 2 dny s ano");
+    assert.equal(waitingText({ needYes: 1, needNo: 0 }), "chybí ještě 1 den s ano");
+    assert.equal(waitingText({ needYes: 0, needNo: 3 }), "chybí ještě 3 dny s ne");
+    assert.equal(waitingText({ needYes: 3, needNo: 1 }), "chybí ještě 3 dny s ano a 1 s ne");
   });
-  assert.equal(withLang("en", () => waitingText({ needYes: 1, needNo: 0 })), "I'll show the effect after 1 more day with ✓");
+  assert.equal(withLang("en", () => waitingText({ needYes: 1, needNo: 0 })), "needs 1 more yes day");
 });
 
 test("the morning metrics come from the same wellness and nights as Health", () => {
@@ -236,18 +236,75 @@ test("the day's data fills in alcohol, caffeine, the last meal and an evening wo
   // The journal day shows them as answered from the data; Today's card lists them.
   const day = await withLang("cs", () => journalDay(db, d, today));
   const items = day.sections.flatMap(s => s.items);
-  assert.deepEqual(items.filter(i => i.fromData).map(i => [i.key, i.value]), [["caffeine", "145 mg, do 15:10"], ["outdoors", null], ["evening_training", "19:00"], ["late_meal", "21:15"], ["alcohol", "2, do 21:40"]]);
+  assert.deepEqual(items.filter(i => i.fromData).map(i => [i.key, i.value]), [["caffeine", "145 mg, do 15:10"], ["outdoors", null], ["workout", "Jízda, 90 min"], ["evening_training", "19:00"], ["late_meal", "21:15"], ["alcohol", "2, do 21:40"]]);
   // By part of the day and time; the row's value without the time.
-  assert.deepEqual(day.sections.map(s => [s.title, s.items.map(i => i.key)]), [["Přes den", ["caffeine", "outdoors"]], ["Večer", ["evening_training", "late_meal", "alcohol", "sauna", "mood"]], ["Noc", ["phone_in_bed", "late_bed"]], ["Dnešní noc", ["sleep_away"]]]);
+  assert.deepEqual(day.sections.map(s => [s.title, s.items.map(i => i.key)]), [["Přes den", ["caffeine", "outdoors", "workout", "zone2_30", "steps_8000"]], ["Večer", ["evening_training", "late_meal", "alcohol", "sauna", "mood"]], ["Noc", ["phone_in_bed", "late_bed"]], ["Dnešní noc", ["sleep_away"]]]);
   assert.deepEqual(items.filter(i => i.key === "alcohol" || i.key === "late_meal").map(i => i.short), [null, "2 nápoje"]);
-  assert.deepEqual([day.answered, day.total], [5, 10]);
+  assert.deepEqual([day.answered, day.total], [6, 13]);
   assert.deepEqual(day.week.map(w => w.state), ["empty", "empty", "partial", "empty", "future", "future", "future"]);
   // More from the same day: coffee, too little water, no energy drink, no big dinner, a training day.
   assert.deepEqual(auto[d].coffee_cups, { amount: 2, time: "15:10" });
   assert.deepEqual([auto[d].little_water, auto[d].energy_drink, auto[d].heavy_dinner, auto[d].rest_day], [{ yes: true }, { yes: false }, { yes: false }, { yes: false }]);
   const card = await withLang("cs", () => journalCard(db, today, 7));
-  assert.deepEqual([card.date, card.open, card.answered, card.total], [d, 5, 5, 10]);
+  assert.deepEqual([card.date, card.open, card.answered, card.total], [d, 7, 6, 13]);
   assert.equal(await journalCard(db, today, 3), null);
+});
+
+test("Workout, Zone 2 30+ min and 8,000+ steps fill in from training and steps, with what was measured", async () => {
+  const { raw, db, activity, userId } = dataDb();
+  raw.sqlite.exec("CREATE TABLE health_hour_summary (user_id INTEGER NOT NULL, hour TEXT NOT NULL, source_family TEXT NOT NULL, steps REAL, energy REAL, zone_light REAL, zone_moderate REAL, zone_vigorous REAL, zone_peak REAL, wear_minutes REAL, PRIMARY KEY (user_id, hour, source_family))");
+  const steps = raw.sqlite.prepare("INSERT INTO health_hour_summary(user_id,hour,source_family,steps) VALUES(?,?,?,?)");
+  const d = "2026-10-13", e = "2026-10-14";
+  // A run with 22 min in zone 2 and a short ride; 7,150 steps over two sources.
+  activity.run(userId, "intervals", "activity", "r1", d + "T07:00:00", JSON.stringify({ type: "Run", start_date_local: d + "T07:00:00", moving_time: 2100, icu_hr_zone_times: [300, 1320, 480] }));
+  activity.run(userId, "intervals", "activity", "r2", d + "T17:00:00", JSON.stringify({ type: "Ride", start_date_local: d + "T17:00:00", moving_time: 900 }));
+  steps.run(userId, d + "T08:00:00Z", "apple-health", 5000);
+  steps.run(userId, d + "T12:00:00Z", "google-wearables", 2150);
+  // The next day: a long ride in zone 2 and 9,412 steps.
+  activity.run(userId, "intervals", "activity", "r3", e + "T09:00:00", JSON.stringify({ type: "Ride", start_date_local: e + "T09:00:00", moving_time: 5400, icu_hr_zone_times: [600, 3000, 1800] }));
+  steps.run(userId, e + "T10:00:00Z", "apple-health", 9412);
+  const auto = await withLang("en", () => autoDays(db, d, e));
+  assert.deepEqual([auto[d].workout, auto[d].zone2_30, auto[d].steps_8000], [{ yes: true, measured: "Run, 50 min" }, { yes: false, measured: "22 min" }, { yes: false, measured: "7,150" }]);
+  assert.deepEqual([auto[e].workout, auto[e].zone2_30, auto[e].steps_8000], [{ yes: true, measured: "Ride, 90 min" }, { yes: true, measured: "50 min" }, { yes: true, measured: "9,412" }]);
+  // The journal row shows the measured value on the right.
+  const day = await withLang("en", () => journalDay(db, d, today));
+  const rows = day.sections.flatMap(s => s.items).filter(i => ["workout", "zone2_30", "steps_8000"].includes(i.key));
+  assert.deepEqual(rows.map(i => [i.key, i.answer, i.value, i.short, i.fromData]), [["workout", 1, "Run, 50 min", "Run, 50 min", true], ["zone2_30", 0, "22 min", "22 min", true], ["steps_8000", 0, "7,150", "7,150", true]]);
+  // Today is not over: under 8,000 steps says nothing yet.
+  const now = localToday();
+  steps.run(userId, now + "T10:00:00Z", "apple-health", 3000);
+  assert.equal((await autoDays(db, now, now))[now]?.steps_8000, undefined);
+});
+
+test("Same answers as yesterday copies only the own ✓ and ✕ of yes / no items onto empty rows", async () => {
+  const { db, fluid, userId } = dataDb(12);
+  const settings = await getJournalSettings(db);
+  const d = "2026-10-14", before = "2026-10-13";
+  await saveJournalEntry(db, settings, { date: before, key: "phone_in_bed", answer: 1 });
+  await saveJournalEntry(db, settings, { date: before, key: "sleep_away", answer: 0 });
+  await saveJournalEntry(db, settings, { date: before, key: "sauna", answer: 1, extra: { minutes: 15 } });
+  await saveJournalEntry(db, settings, { date: before, key: "alcohol", answer: 1, amount: 2 });
+  await saveJournalEntry(db, settings, { date: before, key: "mood", answer: 1, amount: 4 });
+  await saveJournalEntry(db, settings, { date: before, key: "workout", answer: 0 });
+  // The day has its own Sauna already; Alcohol (an amount), the mood and Workout (from the data) stay to fill in.
+  await saveJournalEntry(db, settings, { date: d, key: "sauna", answer: 0 });
+  fluid.run(userId, d, d + "T20:00", 500, "beer");
+  const { copyYesterday } = await import("../src/routes-journal.js");
+  await copyYesterday(db, d);
+  const got = Object.fromEntries((await listJournalEntries(db, d, d)).map(e => [e.key, [e.answer, e.amount, e.extra]]));
+  assert.deepEqual(got, { phone_in_bed: [1, null, null], sleep_away: [0, null, null], sauna: [0, null, null] });
+});
+
+test("a journal set up before the rows from training and steps gets them once, before the mood", async () => {
+  const db = scopedDb(createD1(), 9);
+  await getJournalSettings(db);
+  await db.prepare("INSERT INTO journal_settings(user_id,settings_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET settings_json=excluded.settings_json").bind(9, JSON.stringify({ pinned: ["alcohol", "mood"] })).run();
+  const settings = await getJournalSettings(db);
+  assert.deepEqual(settings.pinned, ["alcohol", "workout", "zone2_30", "steps_8000", "mood"]);
+  // Unpinned again, they stay away.
+  const { setPinned } = await import("../src/journal-store.js");
+  await setPinned(db, ["alcohol", "mood"]);
+  assert.deepEqual((await getJournalSettings(db)).pinned, ["alcohol", "mood"]);
 });
 
 test("Vždy ne / Vždy ano fills the days from then on, the day's data and own answers win", async () => {
@@ -318,7 +375,7 @@ test("the morning sheet goes once yesterday is answered, put away, or Deník is 
   const settings = await getJournalSettings(db);
   const d = shiftDay(today, -1);
   assert.deepEqual([settings.enabled, settings.askMorning], [true, true]);
-  assert.equal((await journalCard(db, today, 8)).open, 10);
+  assert.equal((await journalCard(db, today, 8)).open, 13);
   await setJournalOptions(db, { askMorning: false });
   assert.equal((await journalCard(db, today, 8)).ask, false);
   await setJournalOptions(db, { enabled: false });

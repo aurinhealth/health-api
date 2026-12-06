@@ -34,21 +34,41 @@ export function easyDaysAfterIllness(state) {
   return ill != null && ill > LONG_ILLNESS_DAYS ? LONG_ILLNESS_EASY_DAYS : SHORT_ILLNESS_EASY_DAYS;
 }
 // The day of the return on `date`, 0 = the day Sick ended; null outside the easy days.
+// The answers after the sessions back (/app/api/coach/return): Felt hard
+// repeats the step the next day, Symptoms came back goes one step back.
+const answersBack = state => (state?.returnFeel || []).filter(a => a?.date >= day(state?.recoveredAt));
 export function returnDay(state, date) {
   const back = day(state?.recoveredAt), on = day(date);
   if (!back || !on) return null;
-  const since = diff(on, back);
+  const since = diff(on, back) - answersBack(state).filter(a => a.date < on).reduce((s, a) => s + (Number(a.shift) || 0), 0);
   return since >= 0 && since < easyDaysAfterIllness(state) ? since : null;
 }
+export const RETURN_ANSWERS = ["fine", "hard", "symptoms"];
+// The answer after today's session: {date, answer, shift, paused}. Symptoms
+// twice pause the plan (Sick again) with the doctor sentence.
+export function returnAnswer(state, date, answer) {
+  const since = returnDay(state, date);
+  if (since == null || !RETURN_ANSWERS.includes(answer)) return null;
+  const paused = answer === "symptoms" && answersBack(state).some(a => a.answer === "symptoms");
+  return { date, answer, shift: answer === "hard" ? 1 : answer === "symptoms" ? (since > 0 ? 2 : 1) : 0, ...(paused ? { paused: true } : {}) };
+}
+const ANSWER_TEXT = {
+  fine: () => L("Dobře. Další krok podle plánu.", "Good. The next step as planned."),
+  hard: () => L("Zítra tenhle krok zopakujeme.", "Then we repeat this step tomorrow."),
+  symptoms: () => L("Vrátíme se o krok zpět. Dnes odpočívej.", "Then we go back a step. Rest today.")
+};
 
 // The card for the app, null outside the easy days or while still Sick.
-export function illnessReturn(state, date) {
+// trained: a session done on `date` (Today), so the card asks how it felt.
+export function illnessReturn(state, date, { trained = false } = {}) {
   if (!state || (state.status && state.status !== "active")) return null;
   const since = returnDay(state, date);
   if (since == null) return null;
   const easyDays = easyDaysAfterIllness(state), long = easyDays === LONG_ILLNESS_EASY_DAYS;
-  const until = new Date(Date.parse(day(state.recoveredAt) + "T12:00:00Z") + (easyDays - 1) * 864e5).toISOString().slice(0, 10);
+  const until = new Date(Date.parse(day(date) + "T12:00:00Z") + (easyDays - 1 - since) * 864e5).toISOString().slice(0, 10);
+  const given = answersBack(state).find(a => a.date === day(date));
   return {
+    ...(given ? { answer: given.answer, answerText: ANSWER_TEXT[given.answer]?.() || null } : trained ? { ask: L("Jak ses cítil?", "How did it feel?"), options: RETURN_ANSWERS } : {}),
     from: day(state.recoveredAt),
     until,
     day: since + 1,

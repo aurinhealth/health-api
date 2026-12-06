@@ -236,9 +236,11 @@ enum ReadinessText {
         }
     }
 
-    /// Green when the value helps the readiness, rust when it costs points.
+    /// Green in the usual range; outside it green when the value helps the
+    /// readiness, rust when it costs points. Not by points alone: "in your
+    /// usual range" in rust for an HRV a little under its mean (636 check).
     static func color(_ part: HealthSnapshot.Part) -> Color {
-        part.points < 0 ? Palette.rust : Palette.green
+        side(part) == 0 || part.points >= 0 ? Palette.green : Palette.rust
     }
 
     /// The label by the readiness number only describes the body (Today audit
@@ -247,8 +249,11 @@ enum ReadinessText {
     static func pill(_ zone: String?) -> (String, Color, Color)? {
         switch zone {
         case "green": return (L10n.tr("v obvyklém rozmezí"), Palette.green, Palette.greenSoft)
-        case "yellow": return (L10n.tr("pod obvyklým rozmezím"), Palette.amber, Palette.amberSoft)
-        case "red": return (L10n.tr("pod obvyklým rozmezím"), Palette.rust, Palette.rust.opacity(0.14))
+        case "yellow": return (L10n.tr("část pod obvyklým rozmezím"), Palette.amber, Palette.amberSoft)
+        // The state red of Palette.Status, as the Watch and widgets (StatusHex.zone):
+        // rust sat too close to the amber of a yellow day, and yellow now has its
+        // own words, so colour is never the only difference (Petr 2026-11-30).
+        case "red": return (L10n.tr("pod obvyklým rozmezím"), Palette.red, Palette.redSoft)
         default: return nil
         }
     }

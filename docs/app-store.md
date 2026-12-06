@@ -35,6 +35,12 @@ How Aurin Pro is bought and how the server learns about it. The code is in
    record from before the refund gives nothing; a newer record goes to the account that sends it.
    A refund of a period that has already run out is not kept there: its record gives no Pro,
    and the paid period's record must stay the newest.
+   Every notification Apple signed for the app is also kept once in `store_events`
+   (`recordStoreEvent`, by `notificationUUID`), before anything decides to leave it: type,
+   subtype, product, environment, Family Sharing, free trial, offer, renewal status, expiry and
+   refund time, never a price or the token. One no account holds yet has `user_id` 0 and is
+   linked later by `original_transaction_id`. It feeds the owner's overview, goes with the
+   account and the cron deletes it after two years (privacy policy).
 4. While `AI_PAYWALL_ENABLED` is off (the pilot) everyone keeps AI and nothing is on sale
    (`checkoutAvailable` stays false). `owner` turns the paid split on for the owner's account
    only, to try the offer, the locked plans and a TestFlight purchase; `true` turns it on for
@@ -76,14 +82,14 @@ No private key is needed: verification uses Apple's public certificate chain onl
 1. Agreements, Tax and Banking: the **Paid Apps** agreement signed, with bank and tax forms.
 2. The app (bundle `health.aurin.app`) → Monetization → Subscriptions → a subscription group
    **Aurin Pro** with two auto-renewable subscriptions at the same level:
-   - `health.aurin.app.pro.monthly`, 1 month, 199 Kč (base storefront Czechia),
-   - `health.aurin.app.pro.yearly`, 1 year, 1 490 Kč, with the billing plan **Monthly with
-     12-Month Commitment** at 149 Kč (iOS 26.4+, not in the US).
+   - `health.aurin.app.pro.monthly`, 1 month, 249 Kč (base storefront Czechia),
+   - `health.aurin.app.pro.yearly`, 1 year, 1 990 Kč, with the billing plan **Monthly with
+     12-Month Commitment** at 179 Kč (iOS 26.4+, not in the US).
    Display names and descriptions in Czech and English, and a review screenshot of the offer.
 3. On the yearly one, an **introductory offer**: free trial, 1 week, new subscribers, all storefronts,
    once for each billing plan (1 Year Upfront and Monthly with 12-Month Commitment).
    In-App Purchases: the two packs above as **Consumable**, 99 Kč and 199 Kč.
-4. On the yearly one, an **offer code** campaign: pay up front, 1 year, 745 Kč, one-time-use
+4. On the yearly one, an **offer code** campaign: pay up front, 1 year, 999 Kč, one-time-use
    codes, for new and expired subscribers. Codes are redeemed in the app (⋯ → Uplatnit promo kód)
    or by the App Store link.
 5. App Information → **App Store Server Notifications**: Version 2, the production URL
@@ -92,3 +98,28 @@ No private key is needed: verification uses Apple's public certificate chain onl
 6. Users and Access → Sandbox: sandbox testers for trying it outside TestFlight. TestFlight
    testers buy with sandbox purchases automatically and are never charged.
 7. Attach both subscriptions to the next app version when submitting it for review.
+
+## Custom Product Pages (organic search, 1.1)
+
+Custom Product Pages (CPP) reuse the 6 screenshots from `scripts/render-appstore.mjs` in a different order plus tailored Promotional Text. Each keyword below comes from the active App Store Connect keyword list and is assigned to **one** CPP only (no overlap).
+
+| CPP | EN keywords | CS keywords | Screenshot order |
+| --- | --- | --- | --- |
+| **1. Gym & Muscles** | `gym,strength,trainer` | `posilovna,cviceni,zatez` | `03-muscles`, `04-training`, `02-coach`, `01-today`, `06-food`, `05-sleep` |
+| **2. Running, Cycling & Triathlon** | `running,cycling,swim,triathlon,plan,training` | `cyklistika,plavani,triatlon,kondice` | `04-training`, `01-today`, `02-coach`, `03-muscles`, `05-sleep`, `06-food` |
+| **3. Sleep & Recovery** | `readiness,recovery,tracker` | `spanek,regenerace,unava` | `05-sleep`, `01-today`, `02-coach`, `03-muscles`, `04-training`, `06-food` |
+| **4. Nutrition & Macros** | `macro` | `kalorie,vyziva` | `06-food`, `01-today`, `02-coach`, `04-training`, `03-muscles`, `05-sleep` |
+
+**Promotional Text per CPP:**
+- **Gym & Muscles**
+  - EN: `See which muscles are ready before you lift. Aurin builds your gym plan around your sleep, HRV and recovery.`
+  - CS: `Hned vidíš, které svaly můžeš cvičit a které potřebují pauzu. Aurin upraví trénink podle spánku, HRV a regenerace.`
+- **Running, Cycling & Triathlon**
+  - EN: `A training plan that adapts every morning to your sleep, HRV and recent load across running, cycling and swim.`
+  - CS: `Tréninkový plán pro běh, kolo, plavání i triatlon, který se každé ráno přizpůsobí tvé regeneraci a zátěži.`
+- **Sleep & Recovery**
+  - EN: `Turn your sleep, HRV and strain into one clear morning readiness score and know when to push or recover.`
+  - CS: `Spánek, HRV a zátěž v jednom ranním skóre připravenosti. Ráno víš, kdy zabrat a kdy ubrat.`
+- **Nutrition & Macros**
+  - EN: `Log a meal from one photo and match your calories, protein and hydration to how hard you train today.`
+  - CS: `Vyfoť jídlo a máš hotovo. Kalorie, makra i pitný režim přizpůsobené tvému dnešnímu tréninku.`

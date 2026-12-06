@@ -326,6 +326,12 @@ struct WeekPlanView: View {
             VStack(spacing: 14) {
                 weekCard(thisWeek, title: L10n.tr("Tento týden"))
                 weekCard(nextWeek, title: L10n.tr("Příští týden"))
+                // Concept Week plan (2026-11-16): where a change goes, under the days.
+                Text(verbatim: L10n.tr("Změny se hned propíšou do kalendáře, Apple Watch a Wahoo."))
+                    .font(Typo.caption).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
                 if let error {
                     Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
                 }
@@ -459,19 +465,25 @@ struct WeekPlanView: View {
         return recorded.isEmpty ? events : []
     }
 
+    /// The forecast's day for a planned ride or run, where it has one (Today's seven days).
+    private func weather(_ a: CalendarActivity) -> TodaySnapshot.Weather.Day? {
+        guard a.status == "planned", a.sport == "ride" || a.sport == "run" else { return nil }
+        return model.today?.weather?.week?.first { $0.date == a.date }
+    }
+
     @ViewBuilder private func row(_ a: CalendarActivity, week: WeekPlanWeek) -> some View {
         if a.status == "done" || a.status == "missed" || !PlanSessionActions.upcoming(a.session) {
             if let route = CalendarDayList.route(a) {
-                NavigationLink(value: route) { WeekPlanRow(activity: a, open: nil) }.buttonStyle(.plain)
+                NavigationLink(value: route) { WeekPlanRow(activity: a, open: nil, weather: weather(a)) }.buttonStyle(.plain)
             } else {
-                WeekPlanRow(activity: a, open: nil)
+                WeekPlanRow(activity: a, open: nil, weather: weather(a))
             }
         } else {
             let open = opened == a.id
             VStack(spacing: 8) {
                 Button {
                     withMotion(.snappy) { opened = open ? nil : a.id }
-                } label: { WeekPlanRow(activity: a, open: open) }
+                } label: { WeekPlanRow(activity: a, open: open, weather: weather(a)) }
                 .buttonStyle(.plain)
                 if open {
                     WeekPlanEditor(activity: a, days: week.days, today: today, busy: working == a.id,
@@ -680,7 +692,7 @@ struct WeekPlanView: View {
         let from = ISODay.shift(today, 1), to = ISODay.shift(nextMonday, 6)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                TwoLights(size: 18).accessibilityHidden(true)
+                TwoLights(size: 18, live: false).accessibilityHidden(true)
                 Text("Kouč").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
             }
             (Text(verbatim: WeekPlanText.affects(affects) + " ")
@@ -772,6 +784,8 @@ struct WeekPlanRow: View {
     let activity: CalendarActivity
     /// nil for a row that opens its detail; else whether it is open in place.
     let open: Bool?
+    /// The forecast's day for a planned ride or run, where there is one.
+    var weather: TodaySnapshot.Weather.Day? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -781,7 +795,19 @@ struct WeekPlanRow: View {
                 // Three lines: "Push: chest, shoulders, triceps" next to the duration was cut after two (620).
                 Text(verbatim: activity.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(3)
                 if let line {
-                    Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                        // Concept Weather: the day's icon and high next to an outdoor ride or run.
+                        if let weather, activity.environment == "outdoor", weather.max != nil {
+                            HStack(spacing: 3) {
+                                Image(systemName: WeatherText.symbol(weather.code)).symbolRenderingMode(.multicolor)
+                                    .scaledFont(12, cap: .denseCap)
+                                Text(verbatim: WeatherText.degrees(weather.max)).font(Typo.caption).foregroundStyle(Palette.muted)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text(verbatim: [WeatherText.description(weather.code), L10n.f("nejvýš %@", WeatherText.degrees(weather.max))].compactMap { $0 }.joined(separator: ", ")))
+                        }
+                    }
                 }
             }
             Spacer(minLength: 8)
@@ -824,7 +850,10 @@ struct WeekPlanRow: View {
             let text = parts.compactMap { $0 }.joined(separator: ", ")
             return text.isEmpty ? nil : text
         }
-        return activity.time.map { ClockText.format($0) }
+        // A planned ride or run says where (concept Weather): "7:00, Outdoors".
+        let place = activity.status == "planned" ? activity.environment.map { L10n.tr($0 == "indoor" ? "Uvnitř" : "Venku") } : nil
+        let parts = [activity.time.map { ClockText.format($0) }, place].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
 

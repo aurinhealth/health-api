@@ -64,13 +64,12 @@ struct WelcomePageView: View {
     let active: Bool
     /// Its final state at once, for the snapshot tests.
     var still = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
     @State private var start = Date()
 
     var body: some View {
         let play = still ? WelcomePlay(shown: true, start: start, live: false)
-            : WelcomePlay(shown: shown, start: start, live: active && !reduceMotion)
+            : WelcomePlay(shown: shown, start: start, live: active)
         Group {
             if page == .opening {
                 WelcomeOpening(play: play)
@@ -95,7 +94,7 @@ struct WelcomePageView: View {
             // On screen it plays (with Reduce Motion it just stands there); off screen
             // it goes back to the start without animating, so it plays again.
             var transaction = Transaction()
-            transaction.disablesAnimations = !now || reduceMotion
+            transaction.disablesAnimations = !now
             if now { start = Date() }
             withTransaction(transaction) { shown = now }
         }

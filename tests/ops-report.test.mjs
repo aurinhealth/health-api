@@ -162,19 +162,20 @@ test("every morning: accounts and AI against what Pro brings in, with a proposal
   assert.deepEqual(stats.nearCap, [], "an unpaid account at 83 % of its small brake is the brake working");
   db.sqlite.prepare("INSERT INTO ai_usage (user_id, day, feature, model, cost_usd) VALUES (5, '2026-10-28', 'assistant', 'gpt-6-sol', 5)").run();
   const pilot = await accountStats(env, "2026-10-28");
-  assert.deepEqual(pilot.nearCap, [{ email: "pilot@x.cz", cost: 5, limit: 6 }], "a paying account (an offer code on the yearly product) at 83 % of the same brake");
+  assert.deepEqual(pilot.nearCap.map(({ cost, limit }) => ({ cost, limit })), [{ cost: 5, limit: 6 }], "a paying account (an offer code on the yearly product) at 83 % of the same brake");
 
   const limits = { monthly: 6, unpaidShare: 0.5, totalAlert: 10, totalLimit: 30 };
   const daily = accountsReport({ ...stats, nearCap: pilot.nearCap }, limits);
   assert.match(daily, /Platí: 1 \(měsíčně 1, ročně 0\), pilot a dárky 1, ve zkušebním týdnu 1/);
-  assert.match(daily, /Pro vydělá asi 5\.90 \$ za měsíc, strop na účet 6\.00 \$, bez placení 3\.00 \$/);
-  assert.match(daily, /Návrhy\n- pilot@x\.cz má za měsíc 5\.00 \$ z 6\.00 \$ \(83 %\)\. Jestli je to běžné používání, zvedni AI_MONTHLY_LIMIT_USD z 6\.00 \$ na 8\.00 \$/);
+  assert.match(daily, /Pro vydělá asi 7\.80 \$ za měsíc, strop na účet 6\.00 \$, bez placení 3\.00 \$/);
+  assert.doesNotMatch(daily, /pilot@x\.cz/, 'no e-mail addresses in the ops mail');
+  assert.match(daily, /Návrhy\n- Účet #\d+ má za měsíc 5\.00 \$ z 6\.00 \$ \(83 %\)\. Jestli je to běžné používání, zvedni AI_MONTHLY_LIMIT_USD z 6\.00 \$ na 8\.00 \$/);
   const quiet = { ...stats, nearCap: [] };
   assert.match(accountsReport(quiet, limits), /Návrhy\n- Limity stačí, není potřeba nic měnit\./, "the numbers come every day, quiet or not");
   const grouped = accountsReport({ ...quiet, groups: [{ grp: "paid", cost_usd: 1.2, brake_usd: 10 }, { grp: "free", cost_usd: 4, brake_usd: 5 }] }, limits);
   assert.match(grouped, /AI včera podle skupin: platící 1\.20 \$ z 10\.00 \$, bez nákupu 4\.00 \$ z 5\.00 \$/);
   assert.match(grouped, /Skupina „bez nákupu“ včera vyčerpala 80 % své denní pojistky/);
-  assert.match(accountsReport({ ...quiet, monthUsd: 10 }, limits), /AI tento měsíc vyjde asi na 11\.07 \$, víc, než Pro vydělá \(5\.90 \$ za 1 platících\)\. Sniž COACH_WEEKLY_MESSAGES/);
+  assert.match(accountsReport({ ...quiet, monthUsd: 10 }, limits), /AI tento měsíc vyjde asi na 11\.07 \$, víc, než Pro vydělá \(7\.80 \$ za 1 platících\)\. Sniž COACH_WEEKLY_MESSAGES/);
   assert.match(accountsReport({ ...quiet, totalYesterdayUsd: 22 }, limits), /Včera padlo 73 % denní brzdy pro všechny\. Než AI vypne všem, zvedni AI_TOTAL_DAILY_LIMIT_USD na 45\.00 \$ a AI_TOTAL_DAILY_ALERT_USD na 15\.00 \$/);
   assert.match(accountsReport({ ...quiet, accounts: 18 }, limits), /Účtů je 18 z 20 testerů/);
 });
@@ -209,4 +210,21 @@ test("a slow request keeps the day's slowest message, other kinds the last one",
     { kind: "slow", count: 2, last_message: "900 ms, 5 dotazů, 5000000 řádků" },
     { kind: "sync", count: 2, last_message: "second" }
   ]);
+});
+
+test("the month line measures each account against its own cap: an unpaid one at 1.25 USD shows blocked, the owner the paid one", async () => {
+  const db = createD1();
+  db.sqlite.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
+  db.sqlite.exec("INSERT INTO users (id, email, created_at) VALUES (1, 'owner@example.com', '2026-10-01 08:00:00'), (6, 'tester@x.cz', '2026-10-01 08:00:00'), (9, 'pro@x.cz', '2026-10-01 08:00:00')");
+  await ensureAiUsage(db);
+  await ensureStoreColumns(db);
+  db.sqlite.prepare("INSERT INTO subscriptions (user_id, plan, valid_until, product_id, store_environment, free_trial, testflight) VALUES (1, 'free', NULL, NULL, NULL, 0, 1), (6, 'free', NULL, NULL, NULL, 0, 1), (9, 'ai', '2026-12-31T00:00:00Z', 'pro.monthly', 'Production', 0, 0)").run();
+  const add = db.sqlite.prepare("INSERT INTO ai_usage (user_id, day, feature, model, cost_usd) VALUES (?, '2026-11-23', 'assistant', 'gpt', ?)");
+  add.run(1, 1.32); add.run(6, 1.32); add.run(9, 1.32);
+  const env = { DB: db, OWNER_EMAIL: "owner@example.com", AI_MONTHLY_LIMIT_USD: "5", AI_UNPAID_LIMIT_USD: "1.25", AI_UNPAID_LIMIT_SHARE: "0.5" };
+  const { rows, month } = await aiData(env, "2026-11-23", Date.parse("2026-11-24T06:00:00Z"));
+  const report = opsReport([], null, "2026-11-23", aiSummary(rows, month, 5));
+  assert.match(report.text, /Účet #6, TestFlight 1\.32 \$ \(106 % z 1\.25 \$, AI zablokované\)/);
+  assert.match(report.html, /Účet #6, TestFlight má za měsíc 106 % stropu AI/);
+  assert.match(report.text, /Ty 1\.32 \$ \(26 %\)/, "the owner has a paying account's cap");
 });

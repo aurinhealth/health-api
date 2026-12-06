@@ -49,6 +49,13 @@ test("the monthly brake follows the plan and stays under what it nets", async ()
   db.sqlite.prepare("UPDATE subscriptions SET store_environment = 'Sandbox' WHERE user_id = 7").run();
   assert.equal((await aiAllowance(envFor(db, 7))).monthLimitUsd, 1.25);
   assert.equal((await aiAllowance(envFor(db, 8, { USER_IS_OWNER: true }))).monthLimitUsd, 5);
+  // An account listed in AI_PAID_LIMIT_USER_IDS has the owner's limits (Petr 2026-11-25); the other testers keep theirs.
+  db.sqlite.prepare("UPDATE subscriptions SET store_environment = 'Sandbox' WHERE user_id = 12").run();
+  const listed = { AI_PAID_LIMIT_USER_IDS: "3, 7" };
+  assert.equal((await aiAllowance(envFor(db, 7, listed))).monthLimitUsd, 5);
+  assert.equal((await aiPlan(envFor(db, 7, listed))).plan, "paid");
+  assert.equal((await aiAllowance(envFor(db, 12, listed))).monthLimitUsd, 1.25, "another tester keeps the unpaid brake");
+  assert.equal((await aiAllowance(envFor(db, 10, listed))).monthLimitUsd, 1.25);
   assert.equal((await aiAllowance(envFor(db, 8, { USER_IS_OWNER: true, ENVIRONMENT: "staging" }))).monthLimitUsd, null);
   // Unset, every plan has the monthly brake (times the unpaid share), as before.
   assert.equal(aiMonthlyLimitUsd({ AI_MONTHLY_LIMIT_USD: "5" }, 0.5, "unpaid"), 2.5);
@@ -56,12 +63,11 @@ test("the monthly brake follows the plan and stays under what it nets", async ()
   assert.equal(aiMonthlyLimitUsd({ AI_MONTHLY_LIMIT_USD: "1", AI_UNPAID_LIMIT_USD: "1.25" }, 1, "unpaid"), 1);
   // Only paid plans have a week, 30 % of their month.
   assert.deepEqual([aiWeeklyLimitUsd(5, "paid"), aiWeeklyLimitUsd(1.25, "unpaid"), aiWeeklyLimitUsd(null, "paid")], [1.5, null, null]);
-  // What a plan nets a month in Czechia after 21 % VAT and Apple's 15 % at 22.10 Kč a dollar (ČNB 13 Nov 2026):
-  // 199 Kč monthly 6.33, 1 490 Kč yearly 3.95, 149 Kč × 12 with the commitment 4.74 USD. The
-  // yearly plans net less than the brake on purpose: only the heaviest users reach it, and the
-  // morning report weighs spending against what Pro brings in (Petr 2026-11-16).
+  // What a plan nets a month in Czechia after 21 % VAT and Apple's 15 % at 22.10 Kč a dollar (ČNB 13 Nov 2026),
+  // prices from 1.0 (Petr 2026-11-21): 249 Kč monthly 7.92, 179 Kč × 12 with the commitment 5.69 USD, both
+  // above the brake; 1 990 Kč yearly 5.27 sits just above it too (monetization review 2026-11-21).
   const net = czk => czk / 1.21 * 0.85 / 22.1;
-  assert.ok(5 < net(199) && 5 > net(149) && 1.25 < net(1490 / 12));
+  assert.ok(5 < net(249) && 5 < net(179) && 5 < net(1990 / 12) && 1.25 < net(1990 / 12));
 });
 
 test("an account without Pro stops at its small brake", async () => {
@@ -145,4 +151,11 @@ test("the live server and the test server set the brakes by plan", () => {
     assert.equal(text.match(new RegExp(`"${key}": "([^"]+)"`, "g")).length, 2, key);
     assert.ok(text.match(new RegExp(`"${key}": "([^"]+)"`, "g")).every(line => line.endsWith(`"${value}"`)), key);
   }
+});
+
+test("live, the owner's TestFlight account without a purchase has a paying account's limits", async () => {
+  const { aiPlan, aiLimitShare } = await import("../src/ai-limit-share.js");
+  const env = { USER_IS_OWNER: true, DB: {}, USER_ID: 1, AI_UNPAID_LIMIT_SHARE: "0.5" };
+  assert.deepEqual(await aiPlan(env), { plan: "paid" });
+  assert.equal(await aiLimitShare(env), 1);
 });

@@ -29,6 +29,7 @@ import { localDate } from "./user-time.js";
 import { L } from "./lang.js";
 import { typeName, watchType } from "./activity-type.js";
 import { grantedExtras } from "./google-scopes.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 const WAIT_MS = 2 * 3600000;
 const DAYS = 3;
@@ -195,7 +196,7 @@ function prepared(row) {
 
 // One pass for one user with Intervals.icu connected. `limit`: how many go at
 // most (more after turning a source on with the last two weeks).
-export async function forwardWatchWorkouts(env, { now = Date.now(), fetchImpl = fetch, limit = LIMIT } = {}) {
+export async function forwardWatchWorkouts(env, { now = Date.now(), fetchImpl = intervalsFetch(env), limit = LIMIT } = {}) {
   if (!(env.CONNECTED_PROVIDERS || []).includes("intervals")) return { status: "skipped" };
   const { prefs, on } = await switchedOn(env, "intervals");
   if (!on.length) return { status: "skipped", reason: "off" };
@@ -321,7 +322,7 @@ export async function appleForwardDone(env, body = {}) {
 // An app's workouts just turned on: the first ones go now, not at the next
 // run. At most once in ten minutes per destination, so switching on and off
 // again and again does not use up Intervals.icu's requests.
-export async function kickForward(env, { fetchImpl = fetch, to = "intervals", googleToken = null } = {}) {
+export async function kickForward(env, { fetchImpl = intervalsFetch(env), to = "intervals", googleToken = null } = {}) {
   try {
     const claim = await env.DB.prepare(`INSERT INTO sync_status (user_id, sync_name, status, updated_at) VALUES (?, ?, 'done', datetime('now'))
       ON CONFLICT(user_id, sync_name) DO UPDATE SET updated_at = excluded.updated_at WHERE sync_status.updated_at < datetime('now', '-10 minutes')`).bind(env.USER_ID, to === "google" ? "workout_forward_kick_google" : "workout_forward_kick").run();

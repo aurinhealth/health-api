@@ -297,6 +297,30 @@ struct TodayContent: View {
                 CoachTextCard(screen: "today", fallbackText: words.0, fallbackAdvice: words.1, live: false,
                               tip: AnyView(VStack(alignment: .leading, spacing: 0) { TodayCoachAction(today: today); coachThings(plain: true) }))
                     .padding(.top, 12)
+            } else if coachShown, !model.demo, let tired = today.tiredCheck {
+                // "Tired" this morning: the coach asks again before the session (Ranní otázka concept).
+                CoachTextCard(screen: "today", fallbackText: tired.text, fallbackAdvice: tired.advice,
+                              tip: AnyView(VStack(alignment: .leading, spacing: 0) {
+                                  TiredCheckBlock(check: tired)
+                                  if !TodayCoachAction.planned(today).isEmpty {
+                                      Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
+                                      TodayCoachAction(today: today)
+                                  }
+                                  coachThings(plain: true)
+                              }), pinned: (tired.text, tired.advice ?? ""))
+                    .padding(.top, 12)
+            } else if coachShown, !model.demo, let back = today.illnessReturn {
+                // Back from Sick: "Easing back in" and how today's session felt (Kouč concept 4).
+                CoachTextCard(screen: "today", fallbackText: L10n.tr("Postupný návrat"), fallbackAdvice: back.text,
+                              tip: AnyView(VStack(alignment: .leading, spacing: 0) {
+                                  IllnessReturnBlock(card: back)
+                                  if !TodayCoachAction.planned(today).isEmpty {
+                                      Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
+                                      TodayCoachAction(today: today)
+                                  }
+                                  coachThings(plain: true)
+                              }), pinned: (L10n.tr("Postupný návrat"), back.text))
+                    .padding(.top, 12)
             } else if coachShown, let missed = today.missedWorkout {
                 // A key workout missed this week: the card proposes its day (Petr 2026-11-21).
                 CoachTextCard(screen: "today", fallbackText: TodayCoachWords.split(today.summary).text, fallbackAdvice: TodayCoachWords.split(today.summary).advice,
@@ -973,17 +997,18 @@ struct ReadinessHero: View {
             Text("Připravenost").font(Typo.body).foregroundStyle(Palette.muted)
             if let score = readiness.score {
                 HStack(alignment: .lastTextBaseline, spacing: 14) {
+                    // The number in its zone's colour (Petr 2026-11-28, top-2 mockup point 2);
+                    // ink with temperature/breathing signs or a pause.
                     Text(String(score))
                         .font(Typo.number(120)).lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(Palette.ink)
-                    if let pill = ReadinessText.pill(readiness.zone) {
-                        Pill(text: pill.0, foreground: pill.1, background: pill.2)
-                    }
+                        .foregroundStyle(ReadinessText.verdictWord(readiness.zone, key: readiness.numbersLine)?.1 ?? Palette.ink)
                 }
-                // What the numbers say (D-DNES-2), only for today; what to do
-                // is the coach card's alone.
-                if let line = ReadinessText.numbersLine(readiness.numbersLine, off: readiness.numbersOff) {
-                    Text(line)
+                .padding(.bottom, Typo.numberTrim(120))
+                // One line instead of the pill and the sentence: the zone's word,
+                // then what the numbers say (D-DNES-2, only for today); what to
+                // do is the coach card's alone.
+                if let line = ReadinessText.verdictLine(readiness.zone, key: readiness.numbersLine, off: readiness.numbersOff) {
+                    line
                         .font(Typo.heading(24, relativeTo: .title2))
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)

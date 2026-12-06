@@ -129,6 +129,10 @@ struct StrainDetailContent: View {
                         periods: [.days30, .months3])
         }
         .padding(.top, 24)
+        if let counts = targetDays {
+            SectionLabel(text: "Cíl za posledních 30 dní").padding(.top, 28)
+            targetHistory(counts).padding(.top, 10)
+        }
         let rows = TrendMath.rows(points.filter { $0.date < today.date }, today: ISODay.shift(today.date, -1))
         if !rows.isEmpty {
             SectionLabel(text: "Analýza trendu").padding(.top, 28)
@@ -163,6 +167,43 @@ struct StrainDetailContent: View {
             }
             return point
         }
+    }
+
+    /// The last 30 finished days against their own targets: in, under, over;
+    /// nil while no day has a target kept.
+    private var targetDays: (inTarget: Int, below: Int, above: Int)? {
+        var counts = (inTarget: 0, below: 0, above: 0)
+        for back in 1...30 {
+            guard let day = model.dayValues[ISODay.shift(today.date, -back)], let strain = day.strain, let t = day.strainTarget else { continue }
+            if strain < t.low { counts.below += 1 } else if strain > t.high { counts.above += 1 } else { counts.inTarget += 1 }
+        }
+        return counts.inTarget + counts.below + counts.above > 0 ? counts : nil
+    }
+
+    private func targetHistory(_ c: (inTarget: Int, below: Int, above: Int)) -> some View {
+        let total = Double(c.inTarget + c.below + c.above)
+        let rows: [(String, Int, Color)] = [("Dní v cíli", c.inTarget, Palette.green), ("Dní pod cílem", c.below, Palette.muted), ("Dní nad cílem", c.above, Palette.amber)]
+        return Card(padding: 0) { VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                HStack(spacing: 12) {
+                    Text(L10n.tr(row.0)).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
+                    Text(verbatim: L10n.plural("%lld dní", row.1)).font(Typo.small).foregroundStyle(Palette.secondary).lineLimit(1).fixedSize()
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Palette.track)
+                            Capsule().fill(row.2).frame(width: geo.size.width * Double(row.1) / total)
+                        }
+                    }
+                    .frame(height: 6)
+                    Text(verbatim: Fmt.int(Double(row.1) / total * 100) + Fmt.percentSign).font(Typo.body).foregroundStyle(Palette.ink)
+                        .monospacedDigit().frame(width: 52, alignment: .trailing)
+                }
+                .padding(.horizontal, 18).frame(minHeight: 48)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L10n.tr(row.0) + ", " + L10n.plural("%lld dní", row.1))
+            }
+        } }
     }
 
     // MARK: What it is made of

@@ -8,7 +8,6 @@ import SwiftUI
 /// Motion: nothing flies, moves or grows, it fades, in half the time.
 struct SetupBuildToday: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// "Muž", "1991", "182 cm", "78,5 kg".
     let chips: [String]
     /// The sports ticked on "O tobě".
@@ -80,7 +79,7 @@ struct SetupBuildToday: View {
                 .animation(.easeOut(duration: 0.4), value: shown)
                 dials
                     .opacity(step == .reading ? 0 : 1)
-                    .offset(y: reduceMotion ? 0 : step == .reading ? 24 : landed ? 150 : 0)
+                    .offset(y: step == .reading ? 24 : landed ? 150 : 0)
                     .animation(.spring(response: 0.55, dampingFraction: 0.8), value: step)
                     .animation(.easeInOut(duration: 0.7), value: landed)
                 Spacer()
@@ -105,10 +104,10 @@ struct SetupBuildToday: View {
                     .background(Palette.card, in: Capsule())
                     .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("build")) } action: { chipFrames[i] = $0 }
-                    .modifier(Flight(p: poured ? 1 : 0, move: reduceMotion ? .zero : flight(i)))
+                    .modifier(Flight(p: poured ? 1 : 0, move: flight(i)))
                     .animation(.timingCurve(0.45, 0, 0.3, 1, duration: 0.8).delay(Double(i) * 0.1), value: poured)
                     .opacity(shown ? 1 : 0)
-                    .offset(y: shown || reduceMotion ? 0 : 14)
+                    .offset(y: shown ? 0 : 14)
                     .animation(.spring(response: 0.5, dampingFraction: 0.75).delay(Double(i) * 0.08), value: shown)
             }
         }
@@ -159,7 +158,7 @@ struct SetupBuildToday: View {
             .frame(width: 58, height: 58)
             // The chips land: the dial gives a little.
             .keyframeAnimator(initialValue: 1.0, trigger: poured) { content, scale in
-                content.scaleEffect(reduceMotion ? 1 : scale)
+                content.scaleEffect(scale)
             } keyframes: { _ in
                 KeyframeTrack {
                     LinearKeyframe(1.0, duration: 0.7 + Double(i) * 0.1)
@@ -176,17 +175,16 @@ struct SetupBuildToday: View {
     /// About four seconds (two with Reduce Motion), and while Today still
     /// loads at most four more; the free week's answer is fetched meanwhile.
     private func play() async {
-        let pace = reduceMotion ? 0.5 : 1.0
-        func wait(_ ms: Double) async { try? await Task.sleep(for: .milliseconds(Int(ms * pace))) }
+        func wait(_ ms: Double) async { try? await Task.sleep(for: .milliseconds(Int(ms))) }
         Task { await model.refresh() }
         Task { await SetupProOffer.prefetch(model) }
         shown = true
         await wait(1200)
-        withMotion(.easeInOut(duration: 0.35)) { step = .targets }
+        withAnimation(.easeInOut(duration: 0.35)) { step = .targets }
         await wait(450)
         poured = true
         await wait(1300)
-        withMotion(.easeInOut(duration: 0.35)) { step = .building }
+        withAnimation(.easeInOut(duration: 0.35)) { step = .building }
         for _ in 0..<8 where model.today == nil { try? await Task.sleep(for: .milliseconds(500)) }
         await wait(500)
         // The card goes down to its place on Today, then Today.

@@ -62,12 +62,36 @@ struct GymPlace: Decodable, Equatable, Identifiable {
     var dumbbellWeights: [Double]
     /// Starred: listed first.
     var favorite: Bool? = nil
+    /// The cables here: 1 full weight (one pulley), 2 half weight (a double
+    /// pulley), nil not sure. Set by the first pick here or in the gym's
+    /// settings (GymCable).
+    var cableRatio: Int? = nil
+    /// Exercises the athlete switched himself: name → 1, 2 or 0 (not sure).
+    var cableOwn: [String: Int]? = nil
+    /// Plates and bars here (concept 08): only these show when the bar is
+    /// loaded; nil = all (PlatesBarsEditor).
+    var plates: Plates? = nil
+    var bars: [String]? = nil
+
+    struct Plates: Decodable, Equatable {
+        var kg: [Double]? = nil
+        var lb: [Double]? = nil
+    }
 
     var json: JSONValue {
         var o: JSONObject = ["id": .string(id), "kind": .string(kind), "name": .string(name),
                              "stations": .array(stations.map { .string($0) }), "url": .string(url),
                              "dumbbellWeights": .array(dumbbellWeights.map { .number($0) })]
         if favorite == true { o["favorite"] = .bool(true) }
+        if let cableRatio { o["cableRatio"] = .number(Double(cableRatio)) }
+        if let cableOwn, !cableOwn.isEmpty { o["cableOwn"] = .object(cableOwn.mapValues { .number(Double($0)) }) }
+        if let plates {
+            var p: JSONObject = [:]
+            if let kg = plates.kg { p["kg"] = .array(kg.map { .number($0) }) }
+            if let lb = plates.lb { p["lb"] = .array(lb.map { .number($0) }) }
+            if !p.isEmpty { o["plates"] = .object(p) }
+        }
+        if let bars { o["bars"] = .array(bars.map { .string($0) }) }
         return .object(o)
     }
 
@@ -132,7 +156,9 @@ struct GymProposal: Codable, Equatable {
         var out: [(name: String, sets: Int, reps: String, kg: String)] = []
         for row in rows {
             guard row.count > 4, let name = row[1].string else { continue }
-            let work = (row[0].string ?? "WORK").uppercased() != "WARMUP"
+            // A work set once: not a warm-up or drop, by sides its L and P rows as one (638: 4 rows, header 10).
+            let type = (row[0].string ?? "WORK").uppercased()
+            let work = type != "WARMUP" && type != "DROP" && (row.count <= 13 || row[13].string != "P")
             if let i = out.firstIndex(where: { $0.name == name }) {
                 if work { out[i].sets += 1 }
             } else {
@@ -436,6 +462,14 @@ struct WorkoutSearchResponse: Decodable {
         let system: String?
         let durationMinutes: Double?
     }
+}
+
+/// The coach's version of a library workout (POST /app/api/workouts/edit):
+/// its message, and the new workout unless the athlete only asked something.
+struct EditedWorkout: Decodable {
+    let status: String
+    var message: String? = nil
+    var workout: LibraryWorkout? = nil
 }
 
 /// The AI's own workout for the library's filters (POST /app/api/workouts/compose).

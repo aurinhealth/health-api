@@ -34,7 +34,7 @@ export async function planForWeek(env,ctx,start){
   if(plan&&!plan.pauseFrom&&!(plan.reviewed>=thisMonday)){
     const last=shiftDate(thisMonday,-7);
     const keyDates=await planKeyDates(env,plan,last).catch(()=>[]);
-    plan=(await reviewPlan(env.DB,plan,thisMonday,{keyDates,doneDates:await planSportDates(env,plan,last,thisMonday).catch(()=>[])}).catch(()=>({plan}))).plan;
+    plan=(await reviewPlan(env.DB,plan,thisMonday,{keyDates,doneDates:await planSportDates(env,plan,last,thisMonday,{completedOnly:true}).catch(()=>[])}).catch(()=>({plan}))).plan;
   }
   const pw=plan&&!plan.pauseFrom?planWeek(plan,start):null;
   if(!pw)return {plan:null,pw:null,roles:await weekRoleOptions(env,ctx,null,null),load:null,apply:t=>t};
@@ -77,10 +77,20 @@ export async function syncedPlans(env,today=localToday()){
 // Days with an activity of the plan's sports (`of`: a plan or a sport), from (inclusive) to (exclusive).
 // The families that store workouts named first, so the read seeks
 // idx_health_datapoints_user_1 by start_time instead of reading every workout ever.
-export async function planSportDates(env,of,from,to){
+// completedOnly: a day whose planned workout the athlete rated failed or
+// finished less than 85 % of (workout_feedback, an Intervals pairing too) is
+// not done: a key session cut short no longer moves the plan on (Petr
+// 2026-11-28; cycling and running coach: 85 % of the work).
+export async function planSportDates(env,of,from,to,{completedOnly=false}={}){
   const sports=planDoneSports(of);
+  // The athlete's own rating wins over an Intervals pairing of the same day;
+  // the day's best session decides (a short swim beside a full key ride).
+  const short=completedOnly?await env.DB.prepare(`SELECT scheduled_date d,survey,completed_percent p FROM workout_feedback WHERE user_id=? AND scheduled_date>=? AND scheduled_date<? AND sport IN (${sports.map(()=>'?').join(',')})`).bind(env.USER_ID,from,to,...sports).all().then(r=>{
+    const byDay=new Map();for(const x of r.results||[])(byDay.get(x.d)||byDay.set(x.d,[]).get(x.d)).push(x);
+    return new Set([...byDay].filter(([,list])=>{const own=list.filter(x=>x.survey!=='auto_completed'),use=own.length?own:list;return Math.max(...use.map(x=>x.survey==='failed'?0:Number(x.p??100)))<85;}).map(([d])=>d));
+  }).catch(()=>new Set()):new Set();
   const rows=(await env.DB.prepare("SELECT data_type,source_family,start_time,end_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate')").bind(env.USER_ID,shiftDate(from,-1),shiftDate(to,1)).all()).results||[];
-  return [...new Set(rows.map(activityFromRow).filter(a=>a&&sports.includes(a.kind)&&a.date>=from&&a.date<to&&(a.minutes==null||a.minutes>=15)).map(a=>a.date))];
+  return [...new Set(rows.map(activityFromRow).filter(a=>a&&sports.includes(a.kind)&&a.date>=from&&a.date<to&&(a.minutes==null||a.minutes>=15)&&!short.has(a.date)).map(a=>a.date))];
 }
 // Minutes of the sport done, from (inclusive) to (exclusive): a plan's result.
 export async function planSportMinutes(env,of,from,to){
@@ -100,13 +110,15 @@ export async function planTrendCheck(env,plan,monday,{hrvDown=false,hrv=null,thr
   let keysDone=false,rpe=[];
   if(!hrvDown){
     const from=shiftDate(monday,-21),[done,keys,rows]=await Promise.all([
-      planSportDates(env,plan,from,monday).catch(()=>[]),
+      planSportDates(env,plan,from,monday,{completedOnly:true}).catch(()=>[]),
       Promise.all([1,2,3].map(k=>planKeyDates(env,plan,shiftDate(monday,-7*k)).catch(()=>[]))),
-      env.DB.prepare("SELECT rpe FROM workout_feedback WHERE user_id=? AND survey<>'auto_completed' AND rpe IS NOT NULL AND scheduled_date>=? AND scheduled_date<?").bind(env.USER_ID,from,monday).all().then(r=>r.results||[]).catch(()=>[])
+      env.DB.prepare("SELECT rpe,sport,scheduled_date FROM workout_feedback WHERE user_id=? AND survey<>'auto_completed' AND rpe IS NOT NULL AND scheduled_date>=? AND scheduled_date<?").bind(env.USER_ID,from,monday).all().then(r=>r.results||[]).catch(()=>[])
     ]);
-    const all=keys.flat();
+    const all=keys.flat(),sports=planDoneSports(plan);
     keysDone=keys.every(k=>k.length>0)&&all.every(d=>done.includes(d));
-    rpe=rows.map(r=>Number(r.rpe));
+    // Only the plan's own key sessions say how hard the plan felt: easy days
+    // rated 3 no longer hide key sessions rated 9.
+    rpe=rows.filter(r=>all.includes(r.scheduled_date)&&sports.includes(r.sport)).map(r=>Number(r.rpe));
   }
   const next=planTrend(plan,monday,{hrvDown,hrv,keysDone,rpe,estimate,thresholdPace:template?.sport==='run'?thresholdPace:null});
   await savePlanState(env.DB,next);
@@ -120,32 +132,57 @@ export async function planKeyDates(env,plan,monday){
   return roles.map((d,i)=>d.items.some(x=>planSports(plan).includes(x.sport)&&['quality','long'].includes(x.role))?shiftDate(monday,i):null).filter(Boolean);
 }
 
+// The weather is cached for 30 minutes per place (the week per week, the
+// hours and the detail per day); a failed fetch is not cached. A request waits
+// at most WEATHER_WAIT_MS for it (morning report 2026-11-21: Today 12.7 s, 12.1 s
+// of it the three weather reads one after another, each allowed 6 s; 2026-11-24:
+// the week plan 6.5 s on the week's read). One that answers later still fills
+// the cache for the next request (waitUntil).
+export const WEATHER_WAIT_MS=2500;
+const LATE={};
+async function inTime(ctx,reading,waitMs){
+  ctx?.waitUntil?.(reading);
+  let timer;
+  return Promise.race([reading,new Promise(resolve=>{timer=setTimeout(()=>resolve(LATE),waitMs);})]).finally(()=>clearTimeout(timer));
+}
+const weekRead=(env,ctx,location,monday)=>cached(env,ctx,'weather:'+location.latitude+','+location.longitude+':'+monday,async()=>{
+  const w=await weekWeather(location,monday,env);
+  if(!Object.keys(w).length)throw new Error('no forecast');
+  return w;
+},{ttl:1800}).catch(()=>({}));
+// The week's forecast as weekWeather gives it, {} without a place or in time.
+export async function weekForecast(env,ctx,location,monday,{waitMs=WEATHER_WAIT_MS}={}){
+  if(!location)return {};
+  const week=await inTime(ctx,weekRead(env,ctx,location,monday),waitMs);
+  return week===LATE?{}:week;
+}
+
 // The weather place of the week plan and today's forecast for Today (app-today.js
-// todayWeather). The forecast is cached for 30 minutes per place and week; a
-// failed fetch is not cached. Only for today: past days show no weather.
-export async function todayPlace(env,ctx,date){
+// todayWeather), the pick, Food and the heat advice. Only for today: past days
+// show no weather. The three reads go side by side.
+export async function todayPlace(env,ctx,date,{waitMs=WEATHER_WAIT_MS}={}){
   try{
     if(date!==localToday())return {location:null,forecast:null};
     const location=(await getWeekPlan(env.DB,date).catch(()=>null))?.location||null;
     if(!location)return {location:null,forecast:null};
-    const monday=mondayOfDate(date);
-    const week=await cached(env,ctx,'weather:'+location.latitude+','+location.longitude+':'+monday,async()=>{
-      const w=await weekWeather(location,monday,env);
-      if(!Object.keys(w).length)throw new Error('no forecast');
-      return w;
-    },{ttl:1800}).catch(()=>({}));
-    const hours=await cached(env,ctx,'weather-hours:'+location.latitude+','+location.longitude+':'+date,async()=>{
-      const h=await dayHours(location,date,env);
-      if(!h.length)throw new Error('no forecast');
-      return h;
-    },{ttl:1800}).catch(()=>[]);
-    // The detail's hours and week, only from Apple Weather.
-    const detail=weatherKitConfigured(env)?await cached(env,ctx,'weather-detail:'+location.latitude+','+location.longitude+':'+date,async()=>{
-      const d=await weatherKitDetail(env,location,date);
-      if(!d.week.length)throw new Error('no forecast');
-      return d;
-    },{ttl:1800}).catch(()=>null):null;
-    return {location,forecast:week?.[date]?{...week[date],hours,...(detail||{})}:null};
+    const place=location.latitude+','+location.longitude;
+    const forecast=Promise.all([
+      weekRead(env,ctx,location,mondayOfDate(date)),
+      cached(env,ctx,'weather-hours:'+place+':'+date,async()=>{
+        const h=await dayHours(location,date,env);
+        if(!h.length)throw new Error('no forecast');
+        return h;
+      },{ttl:1800}).catch(()=>[]),
+      // The detail's hours and week, only from Apple Weather.
+      weatherKitConfigured(env)?cached(env,ctx,'weather-detail:'+place+':'+date,async()=>{
+        const d=await weatherKitDetail(env,location,date);
+        if(!d.week.length)throw new Error('no forecast');
+        return d;
+      },{ttl:1800}).catch(()=>null):null
+    ]).then(([week,hours,detail])=>week?.[date]?{...week[date],hours,...(detail||{})}:null).catch(()=>null);
+    // late: the answer went without waiting for the forecast, so a cached pick leaves it out (pickBase degraded).
+    const first=await inTime(ctx,forecast,waitMs);
+    return first===LATE?{location,forecast:null,late:true}:{location,forecast:first};
   }catch{return {location:null,forecast:null};}
 }
 
@@ -206,6 +243,26 @@ export function gymPlanSummary(rows){
 // unpaired: the user unpaired it from that day's lifting session (manual-pairs.js).
 // summary: also each exercise's sets for the Training card (gymPlanSummary), only
 // where it is shown, not for the long reads (milestones) that only count days.
+// The stored day's length as the gym card shows it (GymSessionView): the time
+// chosen for the lifting (row 4) and the warm-up and stretching that are on
+// (row 5); the cardio, which can run without a limit, is not counted.
+export function gymPlanMinutes(values){
+  const limit=values?.[4]?.[0]==='Časový limit (min)'?Number(values[4][1])||0:0;
+  if(!(limit>0))return null;
+  let parts={};try{parts=values[5]?.[0]==='Rozcvička a protažení'?JSON.parse(values[5][1]):{};}catch{}
+  const off=new Set(Array.isArray(parts?.off)?parts.off:[]);
+  return Math.round(limit+['warmup','stretching'].reduce((s,k)=>s+(off.has(k)?0:Number(parts?.[k]?.minutes)||0),0));
+}
+// A workout finished in the app (Dokončit): its own length, without its pauses
+// when saved so (row 6 as GymSheet.markFinished writes it), not the plan's (636: 2 min shown as 1 h 23 min).
+export function gymDoneMinutes(values){
+  const row=values?.[5];if(!Array.isArray(row))return null;
+  const base=row[0]==='Rozcvička a protažení'?2:0,end=Date.parse(row[base+2]||''),active=Number(row[base+3]);
+  if(!Number.isFinite(end))return null;
+  if(active>0)return Math.round(active);
+  const start=Date.parse(row[base+1]||''),m=Math.round((end-start)/60000);
+  return m>0&&m<600?m:null;
+}
 export async function trainingGymPlans(env,from,to,{summary=false}={}){
   await ensureGymPlans(env.DB);
   const [plans,cancelled,unpaired,types]=await Promise.all([
@@ -220,7 +277,7 @@ export async function trainingGymPlans(env,from,to,{summary=false}={}){
     const rows=(Array.isArray(v)?v.slice(7):[]).filter(x=>x?.[1]);
     // done: sets per exercise that were ticked off (Hotovo) or have reps written in.
     const isDone=x=>['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))||Number(x?.[6])>0,count=list=>list.reduce((m,x)=>{const n=String(x[1]).slice(0,80);m[n]=(m[n]||0)+1;return m;},{});
-    if(rows.length)out[r.workout_date]={name:String(v[2]?.[3]||'').slice(0,120),exercises:[...new Set(rows.map(x=>String(x[1]).slice(0,80)))],...(summary?gymPlanSummary(rows):{}),sets:rows.length,logged:rows.filter(isDone).length,compliance:gymCompliance(rows.map(x=>({type:String(x[0]||'WORK'),exercise:String(x[1]).slice(0,80),plannedKg:x[3],plannedReps:x[4],actualKg:x[5],actualReps:x[6],completed:['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))})))?.percent??null,setsBy:count(rows),done:count(rows.filter(isDone)),...(types[r.workout_date]?{type:types[r.workout_date]}:{}),...(unpaired.has(r.workout_date)?{unpaired:true}:{})};
+    if(rows.length)out[r.workout_date]={name:String(v[2]?.[3]||'').slice(0,120),minutes:gymDoneMinutes(v)??gymPlanMinutes(v),exercises:[...new Set(rows.map(x=>String(x[1]).slice(0,80)))],...(summary?gymPlanSummary(rows):{}),sets:rows.length,logged:rows.filter(isDone).length,compliance:gymCompliance(rows.map(x=>({type:String(x[0]||'WORK'),exercise:String(x[1]).slice(0,80),plannedKg:x[3],plannedReps:x[4],actualKg:x[5],actualReps:x[6],completed:['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))})))?.percent??null,setsBy:count(rows),done:count(rows.filter(isDone)),...(types[r.workout_date]?{type:types[r.workout_date]}:{}),...(unpaired.has(r.workout_date)?{unpaired:true}:{})};
   }
   return out;
 }

@@ -23,13 +23,16 @@ final class SnapshotTests: XCTestCase {
         typealias R = TodaySnapshot.Readiness
         let states: [(String, R, Bool, Bool, Bool)] = [
             ("score", R(score: 78, zone: "green", numbersLine: "hard"), false, true, false),
+            ("lower", R(score: 58, zone: "yellow", numbersLine: "steady", numbersOff: ["hrv", "restingHR"]), false, true, false),
             ("low", R(score: 41, zone: "red", numbersLine: "easy"), false, true, false),
+            ("signs", R(score: 52, zone: "yellow", numbersLine: "signs"), false, true, false),
+            ("paused", R(score: 70, zone: "green", numbersLine: "paused"), false, true, false),
             ("learning", R(score: nil, zone: nil, learningDays: 3), false, true, false),
             ("no-wearable", R(score: nil, zone: nil), false, true, true),
             ("no-night", R(score: nil, zone: nil, flags: ["no_night"]), true, false, false),
             ("waiting", R(score: nil, zone: nil), true, true, false)
         ]
-        try render("today-hero-states", height: 1500) {
+        try render("today-hero-states", height: 2100) {
             VStack(alignment: .leading, spacing: 28) {
                 ForEach(states.indices, id: \.self) { i in
                     let state = states[i]
@@ -179,6 +182,8 @@ final class SnapshotTests: XCTestCase {
         XCTAssertFalse(DayTimelineRows.make(today, now: nil).contains { $0.id == "now" })
         // Past bedtime (22:10) "teď" comes after it, not above it (build 611).
         XCTAssertEqual(DayTimelineRows.make(today, now: 23 * 60 + 36).suffix(2).map(\.id), [today.plan[2].id, "now"])
+        // A session whose time has passed stays in the order of the day, above "teď" (636 check).
+        XCTAssertEqual(DayTimelineRows.make(today, now: 18 * 60).map(\.id), ["sleep", "readiness", today.plan[0].id, "strain", today.plan[1].id, "steps", "now", today.plan[2].id])
         // A bedtime after midnight is still ahead at 23:00.
         var late = today
         late.plan[2] = TodaySnapshot.PlanItem(kind: "bedtime", time: "00:30", title: "Do postele", detail: nil, done: false, end: "07:15")
@@ -195,7 +200,7 @@ final class SnapshotTests: XCTestCase {
                                           session: today.plan[0].session)
         XCTAssertEqual(DayTimelineRows.plannedLine(ride, strainNow: nil), "42\u{00A0}min, " + L10n.f("Námaha %@ odh.", Fmt.decimal(8.7, digits: 1)))
         // Today: where it takes the day's strain, as Training's card counts it.
-        XCTAssertEqual(DayTimelineRows.plannedLine(ride, strainNow: 5), "42\u{00A0}min, " + L10n.f("Námaha %@ odh.", Fmt.decimal(NextSession.dayStrain(5, adding: 8.7), digits: 1)))
+        XCTAssertEqual(DayTimelineRows.plannedLine(ride, strainNow: 5), "42\u{00A0}min, " + L10n.f("Námaha dne %@ odh.", Fmt.decimal(NextSession.dayStrain(5, adding: 8.7), digits: 1)))
         XCTAssertEqual(Fmt.duration(78), "1\u{00A0}h\u{00A0}18\u{00A0}min")
     }
 
@@ -269,7 +274,7 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(RecoveryTimeContent.hardRow(time, today: "2026-11-23", zone: "yellow", now: now), "Saturday morning, if green")
         XCTAssertEqual(RecoveryTimeContent.hardRow(time, today: "2026-11-23", zone: "green", now: now), "Saturday morning")
         let reasons = RecoveryTimeContent.reasons(time, today: "2026-11-23", zone: "yellow", now: now)
-        XCTAssertEqual(reasons.map(\.title), ["Gym, upper body, 3 workouts", "Short sleep", "Resting heart rate", "Yellow readiness today"])
+        XCTAssertEqual(reasons.map(\.title), ["Gym, upper body, 3 workouts", "Short sleep", "Resting heart rate", "Lower readiness today"])
         XCTAssertEqual(reasons.map(\.detail), ["Last Friday, yesterday and today. Muscles rested by Friday",
                                                "4\u{00A0}h\u{00A0}23\u{00A0}min of 8\u{00A0}h\u{00A0}58\u{00A0}min needed",
                                                "59 bpm, above your usual range", "Hard training needs a green morning"])
@@ -411,7 +416,7 @@ final class SnapshotTests: XCTestCase {
         }
         try render("nutrients", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}) { Text("Upravit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.muted) }; NutrientsContent(page: DemoData.nutrients, week: .constant(false), date: "2026-10-08", editTarget: { _ in }).padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("nutrients-free", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}); NutrientsContent(page: DemoData.nutrientsFree, week: .constant(false), date: "2026-10-08", editTarget: { _ in }).padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
-        try render("nutrient-detail", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: DemoData.nutrientDetail.name, back: {}); NutrientDetailContent(detail: DemoData.nutrientDetail) }.padding(24).padding(.top, 30) }
+        try render("nutrient-detail", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: DemoData.nutrientDetail.name, back: {}); NutrientDetailContent(detail: DemoData.nutrientDetail) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("nutrient-favorites", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Na obrazovce Jídlo", back: {}); NutrientFavoritesList(items: DemoData.nutrients.items, chosen: .constant(DemoData.nutrients.favorites)).padding(.top, 24) }.padding(24).padding(.top, 30) }
         try render("food-amount", height: 700) { NavigationStack { FoodAmountView(product: DemoData.foods[0], meal: "snack_pm") }.environment(AppModel(demo: true)) }
     }
@@ -727,7 +732,7 @@ final class SnapshotTests: XCTestCase {
             GymHistory.Session(date: ISODay.shift(historyDay, -15), sets: Array(repeating: GymHistory.Lift(kg: 31.7, reps: 12, target: nil, rpe: nil), count: 3)),
             GymHistory.Session(date: ISODay.shift(historyDay, -21), sets: [GymHistory.Lift(kg: 25, reps: 12, target: nil, rpe: nil), GymHistory.Lift(kg: 25, reps: 8, target: nil, rpe: nil)])
         ])
-        try render("gym-history", height: 1250) { ExerciseHistorySheet(name: "Rear delt pec deck", exercise: pecDeck) }
+        try render("gym-history", height: 1250) { ExerciseHistorySheet(name: "Rear delt pec deck", exercise: pecDeck).environment(AppModel(demo: true)) }
         // The planned gym detail as concept K04/017: hero, coach sentence, parts, folded cards, figure, pinned Start.
         var plan = DemoData.gym
         for set in plan.exercises.flatMap(\.sets) where set.done { plan.undo(row: set.row) }
@@ -1022,6 +1027,17 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(SportsChoice(profile: choice.applied(to: [:])), choice)
         focus.sports = choice
         focus.swims100 = true
+        // A race in the setup: one card with name, sport, day and distance (audit 29), saved as Goals saves it.
+        focus.goal = "race"
+        focus.eventName = "Prague Half Marathon"
+        focus.eventSport = "run"
+        focus.eventKm = "21,1"
+        focus.eventDate = Calendar.current.date(byAdding: .day, value: 91, to: Date())
+        let race = focus.applied(to: [:])
+        XCTAssertEqual(race["eventSport"], .string("run"))
+        XCTAssertEqual(race["eventKm"], .number(21.1))
+        XCTAssertEqual(SetupGoalPage.mainSport(SportsChoice(kinds: ["ride", "run", "swim"], mains: ["ride", "run", "swim"])), "tri")
+        XCTAssertEqual(SetupGoalPage.mainSport(SportsChoice(kinds: ["strength"], mains: ["strength"])), "run", "no endurance sport: Run")
         try render("setup-goal-en", height: 844) { SetupGoalPage(focus: .constant(focus)).padding(24).padding(.top, 40).environment(\.locale, L10n.locale) }
         // The setup's progress is the welcome's line (617 test, C17): page 2 of 3.
         try render("setup-steps-en", height: 80) { WelcomeProgress(count: 3, index: 1).padding(24) }

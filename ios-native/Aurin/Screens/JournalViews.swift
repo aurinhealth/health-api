@@ -116,7 +116,7 @@ struct JournalStateMark: View {
             .foregroundStyle(own ? Palette.onAccent : color)
             .frame(width: 34, height: 34)
             .background(own ? color : color.opacity(0.18), in: Circle())
-            .accessibilityLabel(L10n.tr(yes ? "Ano" : "Ne"))
+            .accessibilityLabel(L10n.tr(yes ? "Ano" : "Ne") + (item.fromData == true ? ", " + L10n.tr("Vyplněno z dat") : ""))
     }
 }
 
@@ -381,6 +381,16 @@ struct JournalDayEditor: View {
                     Text(verbatim: Fmt.capitalized(JournalStyle.weekday(date)) + " " + Fmt.dayMonth(date))
                         .font(.headline).foregroundStyle(Palette.ink)
                         .padding(.top, 18)
+                    // Only the own ✓ and ✕ of the day before, onto open rows; all can be changed after.
+                    if !model.demo, day.date == date, day.answered < day.total {
+                        Button { Task { await copyYesterday() } } label: {
+                            Text("Stejné odpovědi jako včera").font(.subheadline).foregroundStyle(Palette.ink)
+                                .padding(.horizontal, 16).frame(minHeight: 44)
+                                .background(Palette.track, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 12)
+                    }
                 }
                 // Another day tapped: its answers, never the last day's under its name.
                 if !model.demo && day.date != date {
@@ -483,8 +493,8 @@ struct JournalDayEditor: View {
         let open = !item.isAnswered
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Text(verbatim: item.time ?? "").font(.footnote).foregroundStyle(Palette.faint)
-                    .frame(width: 40, alignment: .leading)
+                Text(verbatim: item.time.map { ClockText.format($0) } ?? "").font(.footnote).foregroundStyle(Palette.faint)
+                    .lineLimit(1).fixedSize().frame(width: ClockText.isTwelveHour ? 58 : 40, alignment: .leading)
                 Image(systemName: item.icon).scaledFont(16, weight: .medium, cap: .denseCap).foregroundStyle(JournalStyle.color(item.category))
                     .frame(width: 24)
                 Text(verbatim: item.name).font(.body.weight(open ? .medium : .regular))
@@ -654,6 +664,17 @@ struct JournalDayEditor: View {
         }
     }
 
+    private func copyYesterday() async {
+        let asked = date
+        do {
+            let saved = try await model.api.copyJournalYesterday(date: asked)
+            if saved.date == date { day = saved }
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     /// The sample journal changes only on the phone.
     private func applyDemo(_ body: JSONObject) {
         guard case .string(let key)? = body["key"] else { return }
@@ -769,8 +790,9 @@ struct JournalFollowUps: View {
                     values[f.key] = option
                     save(values)
                 } label: {
-                    Text(verbatim: JournalText.amount(option) + (f.unit.map { " " + $0 } ?? ""))
-                        .font(.footnote.weight(.medium))
+                    // The unit only on the chosen chip, so five chips fit one row ("70…").
+                    Text(verbatim: JournalText.amount(option) + (on ? f.unit.map { " " + $0 } ?? "" : ""))
+                        .font(.footnote.weight(.medium)).lineLimit(1).fixedSize()
                         .foregroundStyle(on ? Palette.onButton : Palette.ink)
                         .padding(.horizontal, 10).frame(height: 30)
                         .tapTarget(width: 44, height: 30)

@@ -133,7 +133,8 @@ export function rankWorkoutCandidates(workouts, filters = {}, context = {}, capa
   const maxDuration = n(filters.maxDurationMinutes);
   const targetLoad = n(filters.targetLoad), loadTolerance = n(filters.loadTolerance, 35), maxDifficulty = n(filters.maxDifficulty), minDifficulty = n(filters.minDifficulty);
   const readiness = String(context.readiness || "green").toLowerCase(), hardDays = n(context.hardBikeDaysRolling7d, 0), phase = String(context.phase || "").toLowerCase();
-  const recentFamilies = new Set(context.recentFamilies || []);
+  // Family → days since it was last done or planned (a plain list counts as recent).
+  const recentFamilies = new Map((context.recentFamilies || []).map(f => typeof f === "string" ? [f, 0] : [f.family, n(f.days, 0)]));
   const source = filters.source ? String(filters.source) : null;
   const preferred = !system && filters.preferredSystem ? String(filters.preferredSystem) : null;
   // Within an explicit window, all lengths are legitimate choices. A coach's
@@ -170,7 +171,9 @@ export function rankWorkoutCandidates(workouts, filters = {}, context = {}, capa
     if (readiness === "red" && isHardKind(w.primary_system)) { score -= 30; reasons.push(L("penalizace kvůli nízké připravenosti", "penalized for low readiness")); }
     if (readiness === "yellow" && intensityClass(w.primary_system) === "high") score -= 12;
     if (hardDays >= 2 && isHardKind(w.primary_system)) { score -= 24; reasons.push(L("penalizace po dvou kvalitních dnech", "penalized after two quality days")); }
-    if (w.family && recentFamilies.has(w.family)) { score -= 6; reasons.push(L("podobný trénink byl nedávno", "a similar workout was recent")); }
+    // The more recent the family, the bigger the penalty, so among equally good
+    // easy rides and runs the one not done for longest comes (audit pestrosti, bod 12).
+    if (w.family && recentFamilies.has(w.family)) { score -= 6 * clamp(1 - recentFamilies.get(w.family) / 15, .2, 1); reasons.push(L("podobný trénink byl nedávno", "a similar workout was recent")); }
     if (w.source_kind === "research") { score += 2; reasons.push(L("ověřený vědecký protokol", "proven research protocol")); }
     if (n(w.verified, 0)) score += 2;
     score += Math.min(3, Math.log10(1 + n(w.popularity, 0)) * 1.5);
@@ -212,18 +215,24 @@ export function diversifyWorkoutCandidates(ranked, filters = {}, limit = 30) {
   return chosen;
 }
 
-async function recentFamilies(db, sport, days = 14) {
-  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
-  const rows = await db.prepare("SELECT DISTINCT family FROM workout_schedule_links WHERE user_id=? AND sport=? AND scheduled_date>=? AND family IS NOT NULL").bind(db.userId, sport, since).all();
-  return (rows.results || []).map(r => r.family);
+// The families done or planned in the 14 days before the day the workout is
+// for (not that day itself or later; audit pestrosti 2026-11-30, chyba 22).
+async function recentFamilies(db, sport, date, days = 14) {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) ? String(date) : new Date().toISOString().slice(0, 10);
+  const since = new Date(Date.parse(day + "T00:00:00Z") - days * 86400000).toISOString().slice(0, 10);
+  const rows = await db.prepare("SELECT family, MAX(scheduled_date) AS last FROM workout_schedule_links WHERE user_id=? AND sport=? AND scheduled_date>=? AND scheduled_date<? AND family IS NOT NULL GROUP BY family").bind(db.userId, sport, since, day).all();
+  return (rows.results || []).map(r => ({ family: r.family, days: Math.round((Date.parse(day + "T00:00:00Z") - Date.parse(String(r.last).slice(0, 10) + "T00:00:00Z")) / 86400000) }));
 }
 
 export async function searchWorkoutLibrary(db, filters = {}, context = {}) {
   const sport = sportOf(filters.sport), environment = environmentOf(filters.environment);
-  const [workouts, capabilities, families] = await Promise.all([catalog(db, sport), getCapabilities(db, sport), recentFamilies(db, sport).catch(() => [])]);
+  const [workouts, capabilities, families] = await Promise.all([catalog(db, sport), getCapabilities(db, sport), recentFamilies(db, sport, context.date || filters.date).catch(() => [])]);
   // The outdoor warm-up and rounded steps can change the actual duration.
   // Apply the hard duration window to the workout the athlete will receive.
-  const candidates = workouts.map(w => renderForEnvironment(w, environment));
+  // A pool swim in the athlete's pool (context.poolLength, workout-model.js fitToPool).
+  // An open-water swim only outdoors, where the athlete chose open water
+  // (withOpenWater); a pool swim never gets one (audit pestrosti 2026-11-30, chyba 6).
+  const candidates = workouts.filter(w => w.family !== "swim-open-water" || environment === "outdoor").map(w => renderForEnvironment(w, environment, { poolLength: context.poolLength }));
   const ranked = rankWorkoutCandidates(candidates, { ...filters, environment }, { ...context, recentFamilies: context.recentFamilies || families }, capabilities);
   const limit = clamp(n(filters.limit, 30), 1, 100);
   const selected = diversifyWorkoutCandidates(ranked, filters, limit);
@@ -243,7 +252,7 @@ export async function generateWorkout(db, { sport = "ride", environment = "indoo
   // The swim catalog has endurance, threshold (CSS), speed and sprints.
   if (sport === "swim") kind = { tempo: "threshold", sweet_spot: "threshold", anaerobic: "vo2max" }[kind] || kind;
   const minutes = sport === "swim" ? clamp(n(availabilityMinutes, n(rec.durationMinutes, 40)), 15, 90) : sport === "run" ? clamp(n(availabilityMinutes, n(rec.durationMinutes, 60)), 20, MAX_MINUTES.run) : clamp(n(availabilityMinutes, n(rec.durationMinutes, 90)), 30, MAX_MINUTES.ride);
-  const context = { readiness: coach.readiness?.status || "green", hardBikeDaysRolling7d: coach.load?.hardBikeDaysRolling7d ?? 0, phase: coach.constraints?.phase === "auto" ? "" : coach.constraints?.phase, targetDifficulty: coach.recommendation?.progression?.targetDifficulty };
+  const context = { readiness: coach.readiness?.status || "green", hardBikeDaysRolling7d: coach.load?.hardBikeDaysRolling7d ?? 0, phase: coach.constraints?.phase === "auto" ? "" : coach.constraints?.phase, targetDifficulty: coach.recommendation?.progression?.targetDifficulty, poolLength: sport === "swim" ? thresholds?.poolLength : null, date };
   // The swim catalogue's minutes are at 2:00/100 m: a slower swimmer's 45 min holds fewer metres.
   const css = sport === "swim" && Number(thresholds?.swimCss) >= 60 && Number(thresholds?.swimCss) <= 240 ? Number(thresholds.swimCss) : null;
   const searchMinutes = css ? Math.round(minutes * 120 / css) : minutes;
@@ -482,11 +491,12 @@ async function resizeGenerated(db, { sport, environment, date, coach, thresholds
   let resized = resizeWorkout(base, resizeTo, how);
   // Outdoor rendering can lengthen the warm-up; correct once so the ridden length
   // matches, unless the correction lands further away.
-  const ridden = w => renderForEnvironment(w, environmentOf(environment)).duration_minutes, drift = ridden(resized) - Math.round(resizeTo);
+  const poolLength = sport === "swim" ? thresholds?.poolLength : null;
+  const ridden = w => renderForEnvironment(w, environmentOf(environment), { poolLength }).duration_minutes, drift = ridden(resized) - Math.round(resizeTo);
   // A swim's length at the athlete's CSS is not the catalogue's: no correction from it.
   if (Math.abs(drift) >= 2 && !(sport === "swim" && how.swimCss)) { const corrected = resizeWorkout(base, Math.round(resizeTo) - drift, how); if (Math.abs(ridden(corrected) - Math.round(resizeTo)) < Math.abs(drift)) resized = corrected; }
   const [ranked] = rankWorkoutCandidates([resized], { environment: environmentOf(environment) }, context, capabilities);
-  const pick = renderForEnvironment({ ...resized, ...ranked, resize_notes: resized.resize_notes }, environmentOf(environment));
+  const pick = renderForEnvironment({ ...resized, ...ranked, resize_notes: resized.resize_notes }, environmentOf(environment), { poolLength });
   const plannedToday = coach.constraints?.plannedToday;
   const planned = plannedToday?.system ? { name: plannedToday.name, minutes: plannedToday.minutes, system: plannedToday.system, intensityFactor: plannedToday.intensityFactor, structure: plannedToday.structure } : null;
   const explanation = explainWorkout(pick, { coach, environment: pick.environment, thresholds, planned, sport });
@@ -512,12 +522,22 @@ export function calculateCapabilityUpdate(current,workout,feedback={}){
       if(ratio>=1.03)delta=.12;else if(ratio>=.97)delta=.06;else if(ratio<.9)delta=-.06;
       if(delta>0){success=true;delta*=clamp(.7+(difficulty-level)*.25,.5,1.35);}
     }
+    // Cut short and clearly below the planned intensity: half the step of the
+    // athlete's own rating (cycling coach 2026-11-28). A shorter session at
+    // the planned intensity, or one without a measured intensity (a wrong
+    // pairing), changes nothing.
+    else if(ratio!=null&&ratio<.9)delta=completed>=.75?-.04:-.11;
   } else if(completed>=.9&&survey!=="failed"){
     success=true;
     if(rpe!=null&&rpe<=6.5)delta=.30;
     else if(rpe!=null&&rpe<=8.5)delta=.18;
     else delta=.08;
     delta*=clamp(.7+(difficulty-level)*.25,.5,1.35);
+    // Done whole but at the limit: no step up. RPE 9 is the norm for VO2max
+    // and anaerobic work, so there only 9.5 or more (cycling and running
+    // coach 2026-11-28; Petr 2026-11-28: the load went up whatever he felt).
+    const hardWork=["vo2max","anaerobic","sprint","neuromuscular"].includes(String(workout?.primary_system||"").toLowerCase());
+    if(rpe!=null&&rpe>=(hardWork?9.5:9)){delta=0;success=false;}
   } else if(completed>=.75){delta=-.08}
   else delta=-.22;
   if(rpe!=null&&rpe>=9.5&&completed<.95)delta-=.08;
@@ -593,7 +613,7 @@ export async function hasFeedback(db, workoutId, date) {
 // as the gym's) unless one is given: the athlete sets one in the app if they want.
 export function buildIntervalsEvent(workout, date, environment = "indoor", { thresholds = null, startTime = null, experience = null } = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw new Error(L("Neplatné datum.", "Invalid date."));
-  const rendered = renderForEnvironment(workout, environment);
+  const rendered = renderForEnvironment(workout, environment, { poolLength: thresholds?.poolLength });
   const externalId = "pfd-library:" + workout.id + ":" + date + (rendered.environment === "outdoor" ? ":outdoor" : "");
   // Intervals shows event tags as #hashtags after the name, so it gets only
   // where (indoor/outdoor) and the training type. The type is what the coaches
@@ -606,7 +626,7 @@ export function buildIntervalsEvent(workout, date, environment = "indoor", { thr
   const sport = sportOf(workout.sport), carbs = carbsPerHour(rendered.duration_minutes, workout.primary_system, sport, experience);
   const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(startTime || "")) ? startTime : "00:00";
   return {
-    external_id: externalId, category: "WORKOUT", start_date_local: date + "T" + time + ":00", type: rendered.intervals_type, name: workout.name,
+    external_id: externalId, category: "WORKOUT", start_date_local: date + "T" + time + ":00", type: rendered.intervals_type, name: rendered.name,
     description: own + focusLine(rendered, { thresholds }) + "\n\n" + rendered.intervals_description,
     load_target: Math.round(n(workout.target_load, 0)), tags: [...new Set(tags)],
     ...(carbs ? { carbs_per_hour: carbs } : {})
@@ -643,7 +663,7 @@ export async function scheduleWorkoutInIntervals(env, db, { workoutId, date, con
   // Watts in the description only for a new event.
   const thresholds = await athleteThresholds(env).catch(() => null);
   event = buildIntervalsEvent(workout, date, environmentOf(environment), { thresholds, startTime, experience });
-  const rendered=renderForEnvironment(workout,environmentOf(environment));
+  const rendered=renderForEnvironment(workout,environmentOf(environment),{poolLength:thresholds?.poolLength});
   event.moving_time=Math.round(rendered.duration_minutes*60);event.icu_training_load=event.load_target;
   // A plan's race leg: the watch shows the race day as one card (stays in the app, local-workouts.js).
   if(workout.family==='race')event.race=true;

@@ -89,6 +89,18 @@ const FINISH = { id: 'child', photo: 'Childs_Pose', muscles: ['back', 'lower_bac
   cs: 'Dětská pozice', en: "Child's pose",
   stepsCs: ['Z pozice na všech čtyřech si sedni hýžděmi na paty.', 'Paže nech natažené před sebou na zemi a čelo polož na podložku.', 'Zhluboka dýchej a s každým výdechem povol záda.'],
   stepsEn: ['From all fours, sit your hips back onto your heels.', 'Leave your arms stretched out in front and rest your forehead down.', 'Breathe deeply and let your back relax on every breath out.'] };
+// After a leg day the last move is lying down: a deep knee bend right after
+// squats is not the best (audit pestrosti, bod 14d).
+const FINISH_LYING = { id: 'breathing_90_90', video: 'YoTu_XJLSgM', muscles: ['core', 'lower_back'], seconds: 60, sides: false,
+  cs: 'Klidné dýchání vleže', en: 'Lying 90/90 breathing',
+  stepsCs: ['Lehni si na záda, chodidla opři o zeď nebo lavici, kyčle a kolena v pravém úhlu.', 'Pomalu se nadechni nosem do břicha a boků.', 'Dlouze vydechni ústy, žebra nech klesnout. Opakuj v klidném tempu.'],
+  stepsEn: ['Lie on your back with your feet on a wall or a bench, hips and knees at right angles.', 'Breathe in slowly through your nose into your belly and sides.', 'Breathe out long through your mouth and let your ribs sink. Repeat at an easy pace.'] };
+const LEG_MUSCLES = new Set(['quads', 'hamstrings', 'glutes', 'abductors', 'adductors', 'calves']);
+const finishFor = sets => {
+  let legs = 0, other = 0;
+  for (const [muscle, n] of sets) if (LEG_MUSCLES.has(muscle)) legs += n; else other += n;
+  return legs > other ? FINISH_LYING : FINISH;
+};
 // Warm-up: dynamic moves for the muscles
 // the session works (moved through, not held); CARDIO is the older warm-up opener.
 const CARDIO = { id: 'cardio', photo: 'Bicycling_Stationary', muscles: [], seconds: 240, sides: false,
@@ -128,7 +140,7 @@ const WARMUPS = [
     cs: 'Rozpažování', en: 'Chest openers',
     stepsCs: ['Ruce natáhni před sebe, dlaně k sobě.', 'Švihem je rozpaž dozadu, až ucítíš otevření hrudníku.', 'Vrať je zpátky a plynule opakuj.'],
     stepsEn: ['Hold your arms straight out in front, palms together.', 'Swing them open and back until the chest opens.', 'Bring them back and repeat smoothly.'] },
-  { id: 'band_pull_apart', photo: 'Band_Pull_Apart', muscles: ['back', 'rear_delts', 'traps'], seconds: 30, sides: false,
+  { id: 'band_pull_apart', photo: 'Band_Pull_Apart', needs: ['resistance_bands'], muscles: ['back', 'rear_delts', 'traps'], seconds: 30, sides: false,
     cs: 'Roztahování gumy', en: 'Band pull-apart',
     stepsCs: ['Chyť gumu na šířku ramen, paže před sebou.', 'Roztáhni ji k hrudníku stažením lopatek.', 'Pomalu povol, asi 15×.'],
     stepsEn: ['Hold a band shoulder-width apart, arms in front of you.', 'Pull it apart to your chest by squeezing the shoulder blades.', 'Return slowly, about 15 times.'] },
@@ -153,6 +165,29 @@ const WARMUPS = [
     cs: 'Mobilizace kotníku s gumou', en: 'Banded ankle mobilisation',
     stepsCs: ['Gumu uchyť nízko za sebou a smyčku dej přes přední stranu kotníku.', 'Postav se do mírného výpadu, chodidlo vpředu celé na zemi.', 'Posouvej koleno dopředu nad špičku a zpět, pata zůstane dole.'],
     stepsEn: ['Anchor a band low behind you and loop it over the front of your ankle.', 'Step into a short lunge with the front foot flat.', 'Move the knee forward over the toes and back; keep the heel down.'] },
+  // Band activation by the day (Petr 2026-11-30, audit pestrosti J): pushing days
+  // the chest press, external rotation and overhead pull-apart, pulling days the
+  // face pull, leg days the good morning; the day's muscles pick them.
+  { id: 'band_chest_press', video: '4B6O2dHDjBw', needs: ['resistance_bands'], muscles: ['chest', 'shoulders', 'triceps'], seconds: 30, sides: false,
+    cs: 'Tlak gumy před sebe', en: 'Band chest press',
+    stepsCs: ['Gumu uchyť za sebou ve výšce hrudníku, konce drž u ramen.', 'Plynule tlač ruce před sebe do natažení.', 'Pomalu povol zpět, asi 15× lehce.'],
+    stepsEn: ['Anchor a band behind you at chest height and hold the ends by your shoulders.', 'Press your hands smoothly forward until your arms are straight.', 'Return slowly, about 15 easy reps.'] },
+  { id: 'band_external_rotation', photo: 'External_Rotation_with_Band', needs: ['resistance_bands'], muscles: ['shoulders', 'rear_delts'], seconds: 30, sides: true,
+    cs: 'Vnější rotace ramene s gumou', en: 'Band external rotation',
+    stepsCs: ['Gumu uchyť ve výšce lokte, loket přitiskni k boku v pravém úhlu.', 'Otáčej předloktí ven od těla, loket zůstává u boku.', 'Pomalu vrať, asi 12× na stranu.'],
+    stepsEn: ['Anchor a band at elbow height, elbow at your side bent to a right angle.', 'Rotate the forearm out away from your body, elbow stays at your side.', 'Return slowly, about 12 per side.'] },
+  { id: 'band_overhead_pull_apart', video: 'tzYip9kdVUU', needs: ['resistance_bands'], muscles: ['shoulders', 'rear_delts', 'back'], seconds: 30, sides: false,
+    cs: 'Roztahování gumy nad hlavou', en: 'Band overhead pull-apart',
+    stepsCs: ['Gumu drž nad hlavou na šíři ramen, paže natažené.', 'Roztáhni ji a spusť za hlavu k ramenům, lopatky dolů.', 'Pomalu vrať nahoru, asi 12×.'],
+    stepsEn: ['Hold a band overhead at shoulder width with straight arms.', 'Pull it apart and lower it behind your head to your shoulders, shoulder blades down.', 'Return slowly overhead, about 12 times.'] },
+  { id: 'band_face_pull', video: 'wlKebA1vj1Y', needs: ['resistance_bands'], muscles: ['rear_delts', 'back', 'traps'], seconds: 30, sides: false,
+    cs: 'Přitahování gumy k obličeji', en: 'Band face pull',
+    stepsCs: ['Gumu uchyť ve výšce očí a chyť ji nadhmatem.', 'Přitáhni ji k obličeji, lokty vysoko a ruce se otáčí ven.', 'Pomalu povol, asi 15× lehce.'],
+    stepsEn: ['Anchor a band at eye height and take it overhand.', 'Pull it to your face with high elbows, turning your hands out.', 'Return slowly, about 15 easy reps.'] },
+  { id: 'band_good_morning', photo: 'Band_Good_Morning', needs: ['resistance_bands'], muscles: ['hamstrings', 'glutes', 'lower_back'], seconds: 30, sides: false,
+    cs: 'Předklony s gumou', en: 'Band good morning',
+    stepsCs: ['Stoupni si na gumu, druhý konec dej za krk na ramena.', 'S rovnými zády se předkloň v kyčlích, kolena lehce pokrčená.', 'Narovnej se zatlačením boků vpřed, asi 12×.'],
+    stepsEn: ['Stand on the band and loop the other end behind your neck onto your shoulders.', 'Hinge forward at the hips with a straight back and soft knees.', 'Stand up by driving your hips forward, about 12 times.'] },
   { id: 'hip_switch_90_90', video: 'HUZimFZJZWU', muscles: ['glutes', 'abductors', 'adductors'], seconds: 40, sides: false,
     cs: 'Přetáčení kolen 90/90', en: '90/90 hip switches',
     stepsCs: ['Sedni si s pokrčenými koleny, chodidla na zemi šířeji než boky, ruce opři za sebou.', 'Obě kolena polož na jednu stranu, až budou obě nohy v pravém úhlu.', 'Pomalu je přetoč na druhou stranu a střídej.'],
@@ -223,7 +258,8 @@ const itemSeconds = s => holdSeconds(s) + TRANSITION_SECONDS * (s.sides ? 2 : 1)
 function workedMuscles(rows, muscleOf) {
   const sets = new Map();
   for (const r of rows || []) {
-    if (r?.[0] !== 'WORK') continue;
+    // A one-sided exercise stored as an L and a P row counts once per set.
+    if (r?.[0] !== 'WORK' || r[13] === 'P') continue;
     const muscle = muscleOf(r[1]);
     if (muscle) sets.set(muscle, (sets.get(muscle) || 0) + 1);
   }
@@ -239,10 +275,10 @@ const possible = (catalog, stations) => Array.isArray(stations)
 // calves, hips and the back of the legs, a swimmer loads the shoulders, lats and
 // chest, a triathlete needs a bit of all.
 const SPORT_MOVES = {
-  cycling: { warmup: ['open_book', 'hip_flexor_rock', 'cat_cow', 'worlds_greatest'], stretching: ['hip_flexor', 'hamstring', 'figure_four', 'chest', 'cat'] },
+  cycling: { warmup: ['open_book', 'hip_flexor_rock', 'worlds_greatest', 'band_face_pull', 'band_external_rotation'], stretching: ['hip_flexor', 'hamstring', 'figure_four', 'chest', 'cat'] },
   running: { warmup: ['leg_swings', 'hip_circles', 'walking_knee_hugs', 'single_leg_balance', 'band_ankle'], stretching: ['calf', 'hip_flexor', 'hamstring', 'quad', 'figure_four'] },
-  swimming: { warmup: ['arm_circles', 'band_pull_apart', 'open_book', 'quadruped_rotation', 'band_dislocates'], stretching: ['lat', 'cross_body', 'chest', 'triceps', 'wall_shoulder_opener'] },
-  triathlon: { warmup: ['arm_circles', 'leg_swings', 'open_book', 'hip_flexor_rock'], stretching: ['hip_flexor', 'calf', 'hamstring', 'lat', 'chest'] }
+  swimming: { warmup: ['arm_circles', 'band_pull_apart', 'open_book', 'quadruped_rotation', 'band_dislocates', 'band_external_rotation', 'band_face_pull'], stretching: ['lat', 'cross_body', 'chest', 'triceps', 'wall_shoulder_opener'] },
+  triathlon: { warmup: ['arm_circles', 'leg_swings', 'open_book', 'hip_flexor_rock', 'band_face_pull', 'band_external_rotation'], stretching: ['hip_flexor', 'calf', 'hamstring', 'lat', 'chest'] }
 };
 /**
  * The catalog's moves that fit the worked muscles, best first (a move's first
@@ -286,9 +322,13 @@ function inTurn(catalog, sets, { date, sport, kind } = {}) {
     list = [...drawn, ...rest];
   }
   // The first two places stay with the muscles worked most; the third goes to
-  // the main sport's best move not among them.
-  const i = list.findIndex((x, j) => j >= 2 && sportIds.includes(x.s.id));
-  if (i > 2) list.splice(2, 0, ...list.splice(i, 1));
+  // a move for the main sport only when neither of them is one. With a date
+  // the sport's moves take turns (the same day stays the same), else its best.
+  if (!list.slice(0, 2).some(x => sportIds.includes(x.s.id))) {
+    const options = list.map((x, j) => j).filter(j => j >= 2 && sportIds.includes(list[j].s.id));
+    const i = options.length ? options[date ? Math.floor(seeded(date + '|' + kind + '|sport')() * options.length) : 0] : -1;
+    if (i > 2) list.splice(2, 0, ...list.splice(i, 1));
+  }
   return list;
 }
 /**
@@ -337,10 +377,17 @@ export function routineSize(minutes) {
  * cardio first only when `cardio` is true; the cardio is its own part now,
  * see cardioFor). Null without work sets.
  */
+// Where a warm-up move is done: on the floor (lying, sitting, on all fours),
+// kneeling, else standing. The warm-up goes floor, kneeling, standing, so
+// nobody gets up and down again for nothing (audit pestrosti, bod 14e).
+const FLOOR = new Set(['worlds_greatest', 'bridge', 'cat_cow', 'hip_switch_90_90', 'frog_rock_back', 'open_book', 'quadruped_rotation', 'spiderman']);
+const position = s => FLOOR.has(s.id) ? 0 : s.id === 'hip_flexor_rock' ? 1 : 2;
 export function warmupFor(rows, muscleOf, { count = 4, cardioSeconds = CARDIO.seconds, cardio = false, stations, minutes, date, sport } = {}) {
   const sets = workedMuscles(rows, muscleOf);
   if (!sets.size) return null;
-  return routine([...(cardio ? [{ ...CARDIO, seconds: cardioSeconds, rounds: 1 }] : []), ...pickMoves(possible(WARMUPS, stations), sets, { count, minutes, date, sport, kind: 'warmup' })]);
+  const moves = pickMoves(possible(WARMUPS, stations), sets, { count, minutes, date, sport, kind: 'warmup' }).map((s, i) => ({ s, i }))
+    .sort((a, b) => position(a.s) - position(b.s) || a.i - b.i).map(x => x.s);
+  return routine([...(cardio ? [{ ...CARDIO, seconds: cardioSeconds, rounds: 1 }] : []), ...moves]);
 }
 
 /**
@@ -351,7 +398,7 @@ export function warmupFor(rows, muscleOf, { count = 4, cardioSeconds = CARDIO.se
 export function stretchingFor(rows, muscleOf, { count = 4, doubled = 2, stations, minutes, date, sport } = {}) {
   const sets = workedMuscles(rows, muscleOf);
   if (!sets.size) return null;
-  const finish = { ...FINISH, rounds: 1 };
+  const finish = { ...finishFor(sets), rounds: 1 };
   const moves = pickMoves(possible(STRETCHES, stations), sets, { count, minutes, finishSeconds: itemSeconds(finish), date, sport, kind: 'stretching' });
   const picked = minutes > 0 ? moves : moves.map((s, i) => ({ ...s, rounds: i < doubled ? 2 : 1 }));
   return routine([...picked, finish]);
@@ -361,7 +408,7 @@ export function stretchingFor(rows, muscleOf, { count = 4, doubled = 2, stations
 // name and moves, a move from the catalog by its id or their own with a name,
 // seconds and sides. Up to 10 of each, 20 moves in one.
 const ROUTINE_KINDS = ['warmup', 'stretching'];
-const catalogOf = kind => kind === 'warmup' ? WARMUPS : [...STRETCHES, FINISH];
+const catalogOf = kind => kind === 'warmup' ? WARMUPS : [...STRETCHES, FINISH, FINISH_LYING];
 const cleanText = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 export function normalizeMyRoutines(input) {
   const out = {};
@@ -403,7 +450,7 @@ export function myRoutinesView(setup = {}) {
 /** The moves to build an own routine from (all of them; `needs` lists the equipment). */
 export function routineMoves() {
   const view = s => ({ id: s.id, name: L(s.cs, s.en), seconds: s.seconds, sides: s.sides, needs: s.needs || [], photos: s.photo ? [0, 1].map(i => PHOTO_BASE + s.photo + '/' + i + '.jpg') : [], ...(s.video ? { video: s.video } : {}) });
-  return { warmup: WARMUPS.map(view), stretching: [...STRETCHES, FINISH].map(view) };
+  return { warmup: WARMUPS.map(view), stretching: [...STRETCHES, FINISH, FINISH_LYING].map(view) };
 }
 /** A length from the settings or the app: 5–30 minutes, else auto (null). */
 export function routineLength(value) {

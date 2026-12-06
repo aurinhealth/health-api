@@ -136,9 +136,9 @@ test('simple, planning and block requests route to configurable Luna and Sol',as
     // The effort of complex answers can be raised on the server.
     await askCoach({...env,OPENAI_REASONING_EFFORT:'medium'},'Naplánuj zítřejší posilovnu',{});
     assert.equal(calls.at(-1).reasoning.effort,'medium');
-    // Without OPENAI_MODEL the complex model is Sol.
+    // Without OPENAI_MODEL the complex model is Sol (DEFAULT_MODEL).
     await askCoach({OPENAI_API_KEY:'test'},'Naplánuj zítřejší posilovnu',{});
-    assert.equal(calls.at(-1).model,'gpt-6-sol');
+    assert.equal(calls.at(-1).model,'gpt-6.2-sol');
     assert.equal(assistantTask('Poslední tři týdny a nový plán'),'planning');
   }finally{globalThis.fetch=original;}
 });
@@ -231,4 +231,24 @@ test('the coach evaluation can run the coach on Claude: Haiku for short tasks, S
     await askCoach({OPENAI_API_KEY:'test',ANTHROPIC_API_KEY:'k',COACH_EVAL_COACH:'sonnet'},'Díky!',{});
     assert.equal(calls[0].url,'https://api.openai.com/v1/responses');
   }finally{globalThis.fetch=original;}
+});
+
+test('an empty week leaves a match day to the match',()=>{
+  const events=[[],[],[],[],[],[{type:'Soccer',kind:'match'}],[]];
+  const prefs=sanitizeWeekPlan({weeklyActivities:3,events,availability:[{minutes:60},{minutes:0},{minutes:60},{minutes:0},{minutes:0},{minutes:180},{minutes:120}]});
+  const p=weekProposal({prefs,start:'2026-10-05',today:'2026-10-05',state:{status:'active'},focus:{sport:'cycling'}});
+  assert.ok(p.items.length>0);
+  assert.ok(p.items.every(x=>x.date!=='2026-10-10'),JSON.stringify(p.items.map(x=>x.date)));
+  // The day after the match is not a key day.
+  assert.ok(p.items.filter(x=>x.date==='2026-10-11').every(x=>!['quality','long'].includes(x.role)));
+});
+test('Nemoc saved again keeps the day it began (load ramp-back review C13)',async()=>{
+  const a=scopedDb(createD1(),1);
+  await updateAthleteState(a,{status:'sick',note:'rýma'});
+  const first=(await getAthleteState(a)).changedAt;
+  await new Promise(r=>setTimeout(r,5));
+  await updateAthleteState(a,{status:'sick',note:'rýma a kašel'});
+  assert.equal((await getAthleteState(a)).changedAt,first);
+  await updateAthleteState(a,{status:'active'});
+  assert.notEqual((await getAthleteState(a)).changedAt,first);
 });

@@ -7,8 +7,8 @@
 // week does not lock the rest of the month. AI_DAILY_LIMIT_USD
 // guards the AI around the coach (food, plans, reviews) against abuse (a script,
 // a loop); the coach chat is not in it, its messages get their own allowance.
-// 0 in either turns AI off for everyone. The owner has the same limits as any
-// account on the live server and none on the test server, where the coach
+// 0 in either turns AI off for everyone. The owner has a paying account's
+// limits on the live server whatever it bought (aiPlan) and none on the test server, where the coach
 // evaluation runs as the owner (the day's brake caps it there). The App Review
 // account (APP_REVIEW_EMAIL) never gets more than REVIEW_AI_MONTHLY_LIMIT_USD.
 // The messages name no amount: the user is told when it resets, not what it costs.
@@ -36,8 +36,8 @@ const n = v => (v === null || v === undefined || v === "" || !Number.isFinite(Nu
 // callOpenAI cacheBreakpoints).
 // The model of the coach and every complex task (complexModel, coach-assistant.js),
 // and the price an unknown model is counted at.
-export const DEFAULT_MODEL = "gpt-6-sol";
-export const MODEL_PRICES = { "gpt-6-luna": [0.10, 0.01, 0.50], "gpt-6-sol": [2, 0.20, 10], "gpt-6.1-sol": [2, 0.10, 10], "gpt-6-astra": [10, 1, 50], "claude-haiku-5-5": [0.10, 0.01, 0.50], "claude-sonnet-5-5": [2, 0.10, 10] };
+export const DEFAULT_MODEL = "gpt-6.2-sol";
+export const MODEL_PRICES = { "gpt-6-luna": [0.10, 0.01, 0.50], "gpt-6-sol": [2, 0.20, 10], "gpt-6.1-sol": [2, 0.10, 10], "gpt-6.2-sol": [2, 0.10, 10], "gpt-6-astra": [10, 1, 50], "claude-haiku-5-5": [0.10, 0.01, 0.50], "claude-sonnet-5-5": [2, 0.10, 10] };
 export const CACHE_WRITE_FACTOR = 1.25;
 // Each web search the model runs is billed on top of the tokens (10 USD per 1,000 calls).
 export const WEB_SEARCH_USD = 0.01;
@@ -159,9 +159,11 @@ export async function aiAllowance(env) {
 // spending reached its limit; the daily one does not stop the coach chat. exceptId: the asking
 // call's own slot, whose reservation does not count against itself.
 export async function assertAiAllowance(env, feature = null, { exceptId = 0 } = {}) {
-  if (!tracked(env)) return;
+  // The check of a coach answer (coach-checker.js) is safety: the athlete's own limits never
+  // stop it, or the answer that just reached the limit would go out unchecked. The group brake still holds.
+  if (!tracked(env) || feature === COACH_CHECK_FEATURE) return;
   const [share, plan] = await Promise.all([aiLimitShare(env), aiPlan(env)]);
-  const monthLimit = aiMonthlyLimitUsd(env, share, plan.plan), weekLimit = aiWeeklyLimitUsd(monthLimit, plan.plan), dayLimit = feature === COACH_CHAT_FEATURE || feature === COACH_CHECK_FEATURE ? null : aiDailyLimitUsd(env, share);
+  const monthLimit = aiMonthlyLimitUsd(env, share, plan.plan), weekLimit = aiWeeklyLimitUsd(monthLimit, plan.plan), dayLimit = feature === COACH_CHAT_FEATURE ? null : aiDailyLimitUsd(env, share);
   if (monthLimit == null && dayLimit == null) return;
   if (monthLimit === 0 || dayLimit === 0) throw limitError(L("AI funkce nejsou pro tento účet zapnuté.", "AI features aren't enabled for this account."));
   // A failed read of the log does not cost the user the answer.
@@ -169,7 +171,7 @@ export async function assertAiAllowance(env, feature = null, { exceptId = 0 } = 
   const [monthSpent, weekSpent, daySpent] = await Promise.all([monthLimit == null ? 0 : aiSpentThisMonth(env, { exceptId, since: plan.since }).catch(failed), weekLimit == null ? 0 : aiSpentThisWeek(env, { exceptId, since: plan.paidSince }).catch(failed), dayLimit == null ? 0 : aiSpentToday(env, { exceptId }).catch(failed)]);
   const raise = (monthLimit != null && monthSpent >= monthLimit) || (weekLimit != null && weekSpent >= weekLimit) ? await packRaise(env) : 0;
   if (monthLimit != null && monthSpent >= monthLimit + raise) throw limitError(await monthLimitMessage(env));
-  if (weekLimit != null && weekSpent >= weekLimit + raise) throw limitError(L("Tento týden toho bylo s AI hodně. Kouč a AI funkce budou zase k dispozici v pondělí.", "That's a lot of AI for this week. The coach and AI features are back on Monday."));
+  if (weekLimit != null && weekSpent >= weekLimit + raise) throw limitError(L("Tento týden jsi vyčerpal týdenní limit AI. Kouč a AI funkce budou zase k dispozici v pondělí.", "You've used this week's AI allowance. The coach and AI features are back on Monday."));
   if (dayLimit != null && daySpent >= dayLimit) throw limitError(L("Pro dnešek toho bylo s AI hodně. Pokračovat můžeš zítra.", "That's a lot of AI for today. You can carry on tomorrow."));
 }
 
@@ -191,12 +193,13 @@ async function packRaise(env) {
   return (left + used) * PACK_NET_USD_PER_MESSAGE;
 }
 
-// "Back on 1 December": the cap ends with the account's month. No amount.
+// Why and until when: the month's AI allowance is used up, back on 1 December
+// (the cap ends with the account's month). No amount.
 async function monthLimitMessage(env) {
   const [y, m] = (await limitToday(env)).slice(0, 7).split("-").map(Number);
   const next = new Date(Date.UTC(m === 12 ? y + 1 : y, m === 12 ? 0 : m, 1));
   const en = next.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
-  return L(`Kouč a AI funkce budou zase k dispozici od 1. ${next.getUTCMonth() + 1}.`, `The coach and AI features are back on ${en}.`);
+  return L(`Tento měsíc jsi vyčerpal limit AI. Kouč a AI funkce budou zase k dispozici od 1. ${next.getUTCMonth() + 1}.`, `You've used this month's AI allowance. The coach and AI features are back on ${en}.`);
 }
 
 // A call's cost is known only after it, so parallel requests would all pass
@@ -239,7 +242,7 @@ export async function claimAiSlot(env, { waitMs = AI_SLOT_WAIT_MS, pollMs = 800,
 
 // The most a call can cost: its input (about 3 characters a token, an image
 // as IMAGE_TOKENS), all of max_output_tokens and a few web searches, at the
-// model's price (an unknown model at gpt-6-sol's). Held while the call runs.
+// model's price (an unknown model at DEFAULT_MODEL's). Held while the call runs.
 const IMAGE_TOKENS = 1600, RESERVED_WEB_SEARCHES = 3;
 export function estimateAiCostUsd(model, { instructions = "", input = "", maxOutputTokens = 0, tools = null } = {}) {
   let chars = 0, images = 0;

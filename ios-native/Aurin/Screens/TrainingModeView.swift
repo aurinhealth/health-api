@@ -49,6 +49,14 @@ struct TrainingModeView: View {
     @State private var watchDraft: WatchGym.Draft?
     @State private var catalog: [GymCatalogExercise] = []
     @State private var dumbbells: [Double] = []
+    /// The places and the active one: the cable ratio of each exercise (GymCable).
+    @State private var gym: GymEquipment?
+    /// The exercise whose pick set the gym's cable this workout: picking it again changes it.
+    @State private var cableDefaultBy: String?
+    /// The ratio today's plan of an exercise was converted from (CableConvertedRow).
+    @State private var cableFrom: [String: Double] = [:]
+    /// A "Not sure" answer: the card goes.
+    @State private var cableTick = 0
     @State private var editing = false
     @State private var muscles: [String: [String: Double]] = [:]
     @State private var history: GymHistory = .empty
@@ -62,13 +70,13 @@ struct TrainingModeView: View {
     @State private var confirmRemove: String?
     /// The exercise to swap ("Nahradit cvik"), its sets still to do.
     @State private var swapping: String?
-    /// "Vybrat jiný cvik" for this exercise: the whole catalog.
-    @State private var replacing: String?
     /// The day's swaps, for "Vyměněno dnes" in the summary (GymSwaps).
     @State private var swaps: [GymSwap] = []
     /// The last swap, undoable at the top of the exercise until its first set
     /// is done (Petr decision 7: never beside Set done).
     @State private var lastSwap: SwapUndo?
+    /// The alternative just swapped in, while its 4 s line shows.
+    @State private var swapToast: String?
     /// An exercise removed just now (the card, a swipe or "…"): Undo over the
     /// pinned buttons for a few seconds, the same for every way (617 C7).
     @State private var lastRemoved: (name: String, day: GymDay, after: GymDay, id: UUID)?
@@ -285,7 +293,12 @@ struct TrainingModeView: View {
                     // The summary (concept 08): Close stays at the bottom.
                     ScrollView { doneSummary(day).padding(.bottom, 24) }
                     .scrollIndicators(.hidden)
-                    .safeAreaInset(edge: .bottom, spacing: 0) { closeButton.padding(.top, 8).padding(.bottom, 6) }
+                    // The pinned paper behind Close and its line, as under the live buttons:
+                    // "Anything still sending…" was drawn over the swaps (636 check).
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        closeButton.padding(.top, 8).padding(.bottom, 6)
+                            .background { LivePinnedBackground().padding(.horizontal, -20) }
+                    }
                 } else {
                     ScrollView { finished(day).padding(.bottom, 24) }
                     .scrollIndicators(.hidden)
@@ -312,7 +325,8 @@ struct TrainingModeView: View {
         let first: String? = part.map { parts.routine($0, day: day)?.items.first?.name } ?? current(day)?.name
         return StartCountdown(title: title, first: first, live: live,
                               onStart: { guard countingDown else { return }; countingDown = false; beginFromCountdown(day) },
-                              onCancel: { guard countingDown else { return }; countingDown = false; dismiss() })
+                              onCancel: { guard countingDown else { return }; countingDown = false; dismiss() },
+                              onConnect: { sensors = true }, paused: sensors)
     }
 
     /// The countdown ran out or was tapped: as Začít trénink.
@@ -442,22 +456,19 @@ struct TrainingModeView: View {
             NavigationStack { HeartRateSensorView() }
                 .presentationDetents([.medium, .large])
         }
+        // Replace exercise (concept 07, 16 Nov): search, filters and Coach recommends in one sheet.
         .sheet(item: Binding(get: { swapping.map { Named(name: $0) } }, set: { swapping = $0?.name })) { item in
-            let lines = AlternativesSheet.lines(item.name, day: day, catalog: catalog)
-            AlternativesSheet(date: date, exercise: item.name, inPlan: day?.exercises.map(\.name) ?? [],
-                              subtitle: lines.subtitle, footnote: lines.footnote,
-                              choose: { alt in Task { await swapExercise(item.name, for: alt) } },
-                              chooseOther: {
-                                  // After this sheet is gone: one sheet at a time.
-                                  Task { try? await Task.sleep(for: .milliseconds(450)); replacing = item.name }
-                              })
-        }
-        // "Vybrat jiný cvik": any exercise from the catalog takes its sets still to do.
-        .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
-            GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? []),
-                              title: "Vybrat jiný cvik", eyebrow: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(item.name)), hideUsed: true) { name in
-                Task { await swapExercise(item.name, for: await AlternativesSheet.alternative(name, date: date, history: history, catalog: catalog, model: model)) }
+            let sets = day?.exercises.filter { $0.name == item.name }.flatMap(\.sets).filter { !$0.warmup } ?? []
+            ReplaceExerciseSheet(date: date, exercise: item.name, catalog: catalog, history: history,
+                                 inPlan: day?.exercises.map(\.name) ?? [], done: sets.filter(\.done).count, total: sets.count,
+                                 fromPlan: swaps.first { $0.to == item.name }?.from, everyWorkout: true) { alt, every in
+                Task {
+                    await swapExercise(item.name, for: alt)
+                    // "Replace in every workout": as "Next time too" in the summary.
+                    if every, let swap = swaps.first(where: { $0.to == alt.name }) { await keepSwap(swap, true) }
+                }
             }
+            .task { if let day { await loadMuscles(day) } }
         }
         .sheet(item: Binding(get: { noteFor.map { Named(name: $0) } }, set: { noteFor = $0?.name })) { item in
             ExerciseNoteSheet(exercise: item.name)
@@ -724,7 +735,7 @@ struct TrainingModeView: View {
             if let note = GymSides.note(exercise), viewing == nil { CoachNote(text: note) }
             if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
             if !upcoming.isEmpty {
-                LiveListRow(title: L10n.f("%@ zbývá", String(upcoming.count)),
+                LiveListRow(title: L10n.f("Ještě %@", String(upcoming.count)),
                             detail: L10n.f("Potom %@", upcoming[0].name), open: showUpcoming) {
                     withMotion(.snappy) { showUpcoming.toggle() }
                 }
@@ -818,7 +829,8 @@ struct TrainingModeView: View {
                         sidesTitle: sidesOpen(exercise) && showsSides(exercise) ? L10n.tr(exercise.sidesAhead ? "Obě strany" : "Každá strana") : nil,
                         onSides: { Task { await setSides(exercise, !exercise.sidesAhead) } },
                         onAddSet: { Task { await addSet(at: offset) } },
-                        disabled: saving) {
+                        disabled: saving,
+                        cable: cableChip(exercise)) {
                 setTable(exercise, offset: offset, current: running ? nextSet(exercise) : nil)
             }
             if running, !effortHintSeen, exercise.sets.contains(where: { !$0.done }) {
@@ -829,13 +841,26 @@ struct TrainingModeView: View {
         }
     }
 
-    /// Swapped just now: the old name with Undo at the top, far from Set done (decision 7).
+    /// Swapped just now (D-VYM-1, decision 7): for 4 s a line "Swapped for
+    /// Front squat" under the header, and the old exercise folded at the top
+    /// like a done one, "Back squat, 2 sets done, replaced", with Undo, far
+    /// from Set done.
     @ViewBuilder
     private func undoSwapRow(_ day: GymDay, _ exercise: GymExercise) -> some View {
         if let undo = lastSwap, undo.to == exercise.name, Self.canUndo(undo, in: day) {
+            if swapToast == undo.to {
+                Text(verbatim: L10n.f("Nahrazeno cvikem %@", ExerciseCatalog.shownName(undo.to)))
+                    .font(Typo.small).foregroundStyle(Palette.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+                    .task(id: undo.to) {
+                        try? await Task.sleep(for: .seconds(4))
+                        withMotion(.easeOut) { if swapToast == undo.to { swapToast = nil } }
+                    }
+            }
             HStack(spacing: 8) {
-                Text(verbatim: L10n.f("Místo cviku %@", ExerciseCatalog.shownName(undo.from)))
-                    .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
+                Text(verbatim: Self.replacedLine(undo))
+                    .font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
                 Spacer(minLength: 8)
                 Button { Task { await undoSwap() } } label: {
                     Text(verbatim: L10n.tr("Vrátit")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
@@ -847,7 +872,16 @@ struct TrainingModeView: View {
                 .tapTarget(width: 44, height: 44)
                 .accessibilityLabel(L10n.f("Vrátit výměnu, zpět na %@", ExerciseCatalog.shownName(undo.from)))
             }
+            .padding(.leading, 12).padding(.trailing, 4).frame(minHeight: 44)
+            .background(Palette.greenSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
+    }
+
+    /// "Back squat, 2 sets done, replaced", or "Back squat, replaced" before any set.
+    static func replacedLine(_ undo: SwapUndo) -> String {
+        let done = undo.day.exercises.filter { $0.name == undo.from }.flatMap(\.sets).filter(\.done).count
+        let name = ExerciseCatalog.shownName(undo.from)
+        return done > 0 ? L10n.f("%@, %@ hotovo, nahrazeno", name, L10n.plural("%lld sérií", done)) : L10n.f("%@, nahrazeno", name)
     }
 
     /// Undo is offered while the exercises and their sets are as the removal
@@ -976,8 +1010,14 @@ struct TrainingModeView: View {
     /// the one running now filling in green. The coach's change for the set at
     /// hand ("Set 2 felt moderate. Try 102.5 kg.") under its row.
     private func setTable(_ exercise: GymExercise, offset: Int, current set: GymSet?) -> some View {
-        let last = history.last(exercise.name, before: date)
+        let last = cableShown(history.last(exercise.name, before: date), exercise)
         return VStack(spacing: 0) {
+            if let asked = cableAsks(exercise), let top = asked.sets.compactMap(\.kg).max() {
+                CableLastTimeCard(kg: (LiftWeight.shown(GymDay.kgText(top), machineLb: lb(exercise.name)) ?? "") + " " + LiftWeight.unit(machineLb: lb(exercise.name))) { r in
+                    Task { await relabelLast(exercise, asked.date, r) }
+                }
+                .padding(.bottom, 6)
+            }
             GymSetTableHeader(exercise: exercise.name, pounds: lb(exercise.name), effort: true,
                               noWeight: noWeight(exercise)) { on in setPounds(exercise, on) }
             ForEach(exercise.sets) { s in
@@ -993,6 +1033,9 @@ struct TrainingModeView: View {
                         .padding(.horizontal, 8).padding(.vertical, 2)
                 }
                 gap(after: s, in: exercise, offset: offset)
+            }
+            if let from = cableFrom[exercise.name], let last = history.last(exercise.name, before: date) {
+                CableConvertedRow(from: from) { r in Task { await relabelLast(exercise, last.date, r) } }
             }
         }
         // Fixed columns: past xLarge the "Last time" column is left too narrow on a 402 pt iPhone.
@@ -1048,6 +1091,123 @@ struct TrainingModeView: View {
         LiftUnits.set(exercise.name, pounds: on)
         pounds = LiftUnits.all
         if let day, !model.demo { WatchBridge.shared.gymSaved(day, date: date) }
+    }
+
+    // MARK: Cable ratio (GymCable)
+
+    private var place: GymPlace? { gym?.places?.first { $0.id == gym?.activePlace } }
+
+    private func onCables(_ name: String) -> Bool { GymCable.on(catalog.first { $0.name == name }?.stations) }
+
+    private func cableStep(_ name: String) -> Double { GymCable.step(pounds: lb(name) || Units.weightUnit == "lb") }
+
+    /// The ratio today's planned kg are in: the sheet's, else the history's.
+    private func planRatio(_ name: String, in day: GymDay) -> Double? {
+        day.cableRatio(name) ?? history.exercise(name)?.next?.ratio
+    }
+
+    /// The heaviest set of the newest session on the ratio (it stays when a
+    /// conversion lands up to one step below it).
+    private func lastOn(_ ratio: Double, _ name: String) -> Double? {
+        history.exercise(name)?.sessions.first { $0.date < date && $0.sets.contains { $0.ratio == ratio } }?.sets.compactMap(\.kg).max()
+    }
+
+    private func cableChip(_ exercise: GymExercise) -> LiveCableChip? {
+        guard onCables(exercise.name), let place, let day else { return nil }
+        let name = ExerciseCatalog.shownName(exercise.name)
+        let header = place.cableRatio == nil
+            ? L10n.f("Nastaví kladku pro všechny cviky v posilovně %@. Jednotlivé cviky můžeš změnit později.", place.name)
+            : L10n.f("%@ v posilovně %@.", name, place.name)
+        return LiveCableChip(ratio: day.cableRatio(exercise.name), header: header) { r in
+            Task { await pickCable(exercise.name, r) }
+        }
+    }
+
+    /// The last session with no ratio while today's is known: asked once above the table.
+    private func cableAsks(_ exercise: GymExercise) -> GymHistory.Session? {
+        guard onCables(exercise.name), day?.cableRatio(exercise.name) != nil, cableTick >= 0 else { return nil }
+        return GymCable.asks(history.exercise(exercise.name), before: date)
+    }
+
+    /// Last time in the numbers of today's cable.
+    private func cableShown(_ last: GymHistory.Session?, _ exercise: GymExercise) -> GymHistory.Session? {
+        guard let last, let today = day?.cableRatio(exercise.name), onCables(exercise.name) else { return last }
+        return GymCable.shown(last, today: today, units: history.exercise(exercise.name)?.next?.ratio, step: cableStep(exercise.name))
+    }
+
+    /// Each cable exercise on today's ratio of the place: the sets not done
+    /// yet converted from the plan's ratio; not sure: no ratio on its sets
+    /// (the server's guess is not saved as if picked).
+    private func applyCable() async {
+        guard var next = day, !model.demo, place != nil else { return }
+        for e in next.exercises where onCables(e.name) && e.sets.contains(where: { !$0.done }) {
+            let today = GymCable.ratio(e.name, at: place), sheet = next.cableRatio(e.name)
+            guard sheet != today else { continue }
+            let from = planRatio(e.name, in: next)
+            let step = cableStep(e.name), entry = history.exercise(e.name)
+            next.setCable(e.name, today) { kg, work in
+                guard let from, let today else { return kg }
+                return GymCable.plan(kg, from: from, to: today, history: entry, step: step, work: work)
+            }
+            if let from, let today, from != today { cableFrom[e.name] = from }
+        }
+        guard next != day else { return }
+        await saveCable(next)
+    }
+
+    /// The chip's pick: all of today's sets of the exercise. The first pick
+    /// at a gym (or a new pick on that exercise this workout) is the gym's;
+    /// any other is the exercise's own. Only Settings changes the gym's after.
+    private func pickCable(_ name: String, _ ratio: Double?) async {
+        guard var next = day, var g = gym, let i = g.places?.firstIndex(where: { $0.id == g.activePlace }) else { return }
+        let was = planRatio(name, in: next)
+        let step = cableStep(name)
+        let onSame = ratio.flatMap { lastOn($0, name) }
+        next.setCable(name, ratio) { kg, _ in
+            guard let was, let ratio else { return kg }
+            return GymCable.convert(kg, from: was, to: ratio, step: step, lastOnSame: onSame)
+        }
+        var p = g.places![i]
+        if (p.cableRatio == nil && cableDefaultBy == nil && ratio != nil) || cableDefaultBy == name {
+            p.cableRatio = ratio.map { Int($0) }
+            p.cableOwn?[name] = nil
+            cableDefaultBy = name
+        } else {
+            p.cableOwn = (p.cableOwn ?? [:]).merging([name: ratio.map { Int($0) } ?? 0]) { $1 }
+        }
+        g.places![i] = p
+        gym = g
+        cableFrom[name] = nil
+        day = next
+        // The gym's ratio now: the other cable exercises of the day follow it.
+        await applyCable()
+        if day == next { await saveCable(next) }
+        if let saved = try? await model.api.saveGymPlaces(g.places ?? [], active: g.activePlace ?? p.id) { gym = saved }
+    }
+
+    /// "Which cable was that on?": that one session gets the ratio (the
+    /// server's history too); today's plan follows what it was really on.
+    private func relabelLast(_ exercise: GymExercise, _ when: String, _ ratio: Double?) async {
+        guard var next = day, let today = next.cableRatio(exercise.name) else { return }
+        // Not sure: asked no more for that session (it stays without a ratio).
+        guard let ratio else { GymCable.answeredNotSure(exercise.name, when); cableTick += 1; return }
+        try? await model.api.setCableRatio(date: when, exercise: exercise.name, ratio: ratio)
+        let assumed = cableFrom[exercise.name] ?? today
+        if ratio != assumed {
+            let step = cableStep(exercise.name)
+            next.setCable(exercise.name, today) { kg, _ in GymCable.convert(kg, from: ratio, to: assumed, step: step) }
+            cableFrom[exercise.name] = ratio == today ? nil : ratio
+            await saveCable(next)
+        }
+        history = await model.gymHistory()
+    }
+
+    private func saveCable(_ next: GymDay) async {
+        day = next
+        if let e = next.exercises[safe: index], fieldsFor == e.name { prefill(nextSet(e), in: e) }
+        do { try await model.saveGym(next, date: date) } catch {
+            self.error = L10n.f("Plán se nepodařilo uložit: %@", error.localizedDescription)
+        }
     }
 
     private func setRow(_ s: GymSet, _ exercise: GymExercise, current: GymSet?, last: GymHistory.Session?, offset: Int) -> GymSetRow {
@@ -1684,6 +1844,16 @@ struct TrainingModeView: View {
                 .padding(.top, 10)
             // Each exercise against last time ("−5 kg", "+2.5 kg").
             changesCard(day)
+            // Heart rate and Muscles (concept 08, Summary): the curve with the time in zones, the sets per muscle.
+            if let start = day.startedAt, let end = day.finishedAt, live.trail.contains(where: { $0.date >= start && $0.date <= end }) {
+                WorkoutHeartCard(trail: live.trail, start: start, end: end, avg: totals?.avgHr, max: totals?.maxHr, zoneLows: zoneLows)
+                    .padding(.top, 10)
+            }
+            let worked = WorkoutMusclesCard.sets(day.exercises, muscles: muscles)
+            if !worked.isEmpty { WorkoutMusclesCard(sets: worked).padding(.top, 10) }
+            // After this workout: the week's muscle load, the next hard leg day, recovery (concept 08).
+            let after = WorkoutAfterCard(load: model.training?.muscleLoad, fatigue: model.muscles, worked: worked.map(\.muscle), today: AppModel.localDate(Date()))
+            if after.hasContent { after.padding(.top, 10) }
             // A swap made today (often on the watch): only today, or from now on.
             swapsCard
             // Only what failed to send: the rest is quiet (Close's line says it goes on).
@@ -1700,6 +1870,12 @@ struct TrainingModeView: View {
             }
         }
         .onAppear { swaps = GymSwaps.list(date) }
+        // The saved workout in the week's load and the muscles' recovery.
+        .task(id: day.finishedAt) {
+            guard !model.demo, day.finishedAt != nil else { return }
+            await model.refreshTraining()
+            await model.loadMuscles()
+        }
     }
 
     /// Finish by mistake or ended by itself: back to the workout, the clock from its start.
@@ -2355,6 +2531,7 @@ struct TrainingModeView: View {
             // back in a rest (the bar, the edge swipe) that screen isn't shown.
             if let day { await loadMuscles(day) }
             history = await model.gymHistory()
+            await applyCable()
             // The figure of Celkem dnes (MuscleProgressCard), kept on the phone after once.
             let api = model.api
             Task { await MuscleModelStore.shared.load(api: api) }
@@ -2446,7 +2623,11 @@ struct TrainingModeView: View {
         async let list = model.api.gymExercises()
         async let equipment = model.api.gymEquipment()
         catalog = (try? await list) ?? []
-        dumbbells = (try? await equipment)?.dumbbellWeights ?? []
+        let loaded = try? await equipment
+        dumbbells = loaded?.dumbbellWeights ?? []
+        gym = loaded
+        GymCable.place = loaded?.activePlace
+        PlateLoad.here = loaded?.places?.first { $0.id == loaded?.activePlace }
     }
 
     /// The plan as changed in "Upravit plán": saved, and back on the first
@@ -2483,7 +2664,7 @@ struct TrainingModeView: View {
         let before = next, swapsBefore = swaps, indexBefore = index
         let rows = Set(next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row))
         let onScreen = next.exercises[safe: index]?.name == name
-        next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil })
+        next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
         // Swapped before a set was done: its time so far goes with it (the watch keeps it by the row).
         if !next.exercises.contains(where: { $0.name == name }) { live.rename(name, to: alt.name) }
         day = next
@@ -2492,6 +2673,7 @@ struct TrainingModeView: View {
         // The timer goes back only when it moved and the new exercise had no time of its own before.
         lastSwap = SwapUndo(from: name, to: alt.name, day: before, after: next, swaps: swapsBefore, index: indexBefore,
                             renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }))
+        swapToast = alt.name
         // The exercise on screen stays on screen, now as the alternative.
         if onScreen, let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }) {
             index = at

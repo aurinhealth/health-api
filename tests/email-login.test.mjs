@@ -129,11 +129,19 @@ test("five wrong tries use the code up", async () => {
   const { env, sent } = await setup();
   await start(env, "owner@example.com");
   const code = codeIn(sent[0]), wrong = code === "000000" ? "111111" : "000000";
-  for (let i = 0; i < 4; i++) assert.equal((await (await verify(env, "owner@example.com", wrong)).json()).message, "Kód nesedí. Zkontroluj ho, nebo si nech poslat nový.");
-  assert.equal((await (await verify(env, "owner@example.com", wrong)).json()).message, "Kód už neplatí. Nech si poslat nový.");
+  for (let i = 0; i < 5; i++) assert.equal((await (await verify(env, "owner@example.com", wrong)).json()).message, "Kód nesedí nebo už neplatí. Zkontroluj ho, nebo si nech poslat nový.");
   const late = await verify(env, "owner@example.com", code);
   assert.equal(late.status, 400, "the right code is refused after five wrong tries");
   assert.equal((await verify(env, "owner@example.com", "12345")).status, 400);
+});
+
+test("a wrong code gets the same answer whether or not a code was sent", async () => {
+  const { env, sent } = await setup();
+  await start(env, "owner@example.com");
+  const wrong = codeIn(sent[0]) === "000000" ? "111111" : "000000";
+  const issued = await verify(env, "owner@example.com", wrong), none = await verify(env, "nobody@example.com", wrong);
+  assert.equal(issued.status, none.status);
+  assert.equal((await issued.json()).message, (await none.json()).message);
 });
 
 test("codes expire after ten minutes", async () => {
@@ -554,6 +562,21 @@ test("signing out everywhere ends the other devices' exemption, not the caller's
   assert.equal((await at(later + 62_000, () => verify(env, "owner@example.com", codeIn(sent.at(-1)), { ip: "192.0.2.1", cookie: fresh }))).status, 200);  // A signed-in device without a device cookie gets none; a session alone never mints one.
   const bare = await handleSignOutEverywhere(new Request(url, { method: "POST", headers: { Origin: url.origin } }), env, url, { signedIn: true, user: { id } });
   assert.ok(!bare.headers.getSetCookie().some(c => c.startsWith("aurin_known=")));
+});
+
+test("with STAGING_TEST_TAG set, only name+tag addresses are test addresses; a stranger spends none of the day's test codes", async () => {
+  const tagged = { ENVIRONMENT: "staging", STAGING_TEST_CODE: "246810", STAGING_TEST_TAG: "Qx7k", OPEN_SIGNUP: "true", EMAIL: undefined, EMAIL_FROM: "" };
+  assert.equal(testLoginCode(tagged, "a@test.aurin.health"), null);
+  assert.equal(testLoginCode(tagged, "a+nope@test.aurin.health"), null);
+  assert.equal(testLoginCode(tagged, "a+qx7k@test.aurin.health"), "246810");
+  assert.equal(testLoginCode(tagged, "sample1+qx7k@test.aurin.health"), "246810");
+  const { env } = await setup(tagged);
+  await start(env, "stranger@test.aurin.health");
+  const spent = env.DB.sqlite.prepare("SELECT COUNT(*) AS n FROM request_limits WHERE key='email-codes:test:day'").get().n;
+  assert.equal(spent, 0);
+  assert.equal((await verify(env, "stranger@test.aurin.health", "246810")).status, 400);
+  assert.equal((await start(env, "a+qx7k@test.aurin.health")).status, 200);
+  assert.equal((await verify(env, "a+qx7k@test.aurin.health", "246810")).status, 200);
 });
 
 test("test addresses sign in with the fixed code on the test server only, with no e-mail", async () => {

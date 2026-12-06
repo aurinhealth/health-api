@@ -26,6 +26,7 @@ struct FoodHero: View {
                     Text(verbatim: "kcal").font(Typo.small).foregroundStyle(Palette.muted)
                 }
             }
+            .padding(.bottom, Typo.numberTrim(104))
             .accessibilityElement(children: .combine)
             if let target = food.target, target > 0 {
                 Group {

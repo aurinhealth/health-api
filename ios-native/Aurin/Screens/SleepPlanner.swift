@@ -180,7 +180,8 @@ struct SleepPlanner: View {
             list.append(Reason(title: L10n.tr(minutes > 0 ? adds : takes), value: SleepPlanner.short(abs(minutes))))
         }
         add("Dnešní trénink přidává", "Dnešní trénink ubírá", tonight.strain)
-        add("Nízká HRV přidává", "Nízká HRV ubírá", tonight.hrv)
+        // The 7-day HRV, not last night's: the dial can be in range (636 check).
+        add("Nízká HRV za týden přidává", "Nízká HRV za týden ubírá", tonight.hrv)
         add("Dospání přidává", "Dospání ubírá", tonight.debt)
         add("Dnešní šlofík přidává", "Dnešní šlofík ubírá", -tonight.naps)
         let rest = need - (tonight.base + tonight.strain + tonight.hrv + tonight.debt - tonight.naps)
@@ -257,7 +258,8 @@ struct SleepDial: View {
                 nightArc.frame(width: r * 2, height: r * 2).position(c)
                 ForEach(Array(stride(from: 0, to: 24, by: 3)), id: \.self) { h in
                     Text(verbatim: ClockText.hour(h)).font(.caption2).foregroundStyle(Palette.faint)
-                        .position(point(h * 60, r - ring / 2 - 14, c))
+                        // "6 AM" is wider than tall: kept off the ring at the sides.
+                        .position(point(h * 60, r - ring / 2 - 14 - (ClockText.isTwelveHour ? 10 * abs(sin(CGFloat(h) * .pi / 12)) : 0), c))
                 }
                 if let usual {
                     Circle().fill(Palette.faint).frame(width: 6, height: 6).position(point(usual, r + ring / 2 + 5, c))

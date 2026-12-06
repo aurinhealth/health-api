@@ -26,7 +26,7 @@ struct LiveStatsPanel: View {
                     cell(L10n.tr("Celkem"), Self.clock(live, at: context.date), nil)
                     if let bpm = live.heartRate {
                         divider
-                        cell(L10n.tr("Tep"), Fmt.int(bpm), "bpm")
+                        cell(L10n.tr("Tep"), Fmt.int(bpm), "bpm", dim: live.heartQuiet)
                     }
                     divider
                     cell(L10n.tr("Kalorie"), live.kcal.map { Fmt.int($0) } ?? "–", "kcal")
@@ -83,11 +83,12 @@ struct LiveStatsPanel: View {
 
     private var divider: some View { Rectangle().fill(Palette.hairline).frame(width: 1).padding(.vertical, 10) }
 
-    private func cell(_ title: String, _ value: String, _ unit: String?) -> some View {
+    /// `dim`: the last heart beat, not a live one (LiveWorkout.heartQuiet).
+    private func cell(_ title: String, _ value: String, _ unit: String?, dim: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.7)
             HStack(alignment: .lastTextBaseline, spacing: 2) {
-                Text(value).font(Typo.number(25)).monospacedDigit().foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
+                Text(value).font(Typo.number(25)).monospacedDigit().foregroundStyle(dim ? Palette.muted : Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
                 if let unit { Text(unit).font(Typo.tiny).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.7) }
             }
         }
@@ -265,6 +266,8 @@ struct LiveSetCard<Table: View>: View {
     var onSides: () -> Void = {}
     let onAddSet: () -> Void
     var disabled = false
+    /// "Cable 1:1 ⌄" on a cable exercise (GymCable).
+    var cable: LiveCableChip? = nil
     @ViewBuilder var table: Table
 
     var body: some View {
@@ -284,6 +287,9 @@ struct LiveSetCard<Table: View>: View {
                 .buttonStyle(.plain)
                 .disabled(onFold == nil)
                 .accessibilityHint(onFold == nil ? "" : L10n.tr("Sbalí cvik"))
+            }
+            if let cable {
+                HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
             }
             pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
             // A full line between the buttons and the sets (608: they blended in).
@@ -501,6 +507,10 @@ struct StartCountdown: View {
     let live: LiveWorkout
     let onStart: () -> Void
     let onCancel: () -> Void
+    /// "Connect a sensor" without a heart rate (concept 08): the sensor sheet.
+    var onConnect: (() -> Void)? = nil
+    /// The sensor sheet is open: the count waits and starts again from 3.
+    var paused = false
     @State private var left = 3
 
     var body: some View {
@@ -521,6 +531,14 @@ struct StartCountdown: View {
                             .font(Typo.small).foregroundStyle(Palette.secondary)
                     }
                     .padding(.top, 6)
+                } else if !live.onWatch, let onConnect {
+                    // No beat from a sensor, AirPods or the watch: say so, the 3 s stay (Petr 1 Dec, no 5 s).
+                    VStack(spacing: 8) {
+                        Text("Žádný snímač tepu").font(Typo.small).foregroundStyle(Palette.secondary)
+                        SecondaryButton(title: "Připojit snímač", systemImage: "heart", action: onConnect)
+                            .frame(maxWidth: 260)
+                    }
+                    .padding(.top, 6)
                 }
                 Text("Klepnutím kamkoli začneš hned").font(Typo.caption).foregroundStyle(Palette.muted).padding(.top, 24)
             }
@@ -538,7 +556,9 @@ struct StartCountdown: View {
         .onTapGesture(perform: onStart)
         .accessibilityAction(named: Text("Začít hned"), onStart)
         .accessibilityAddTraits(.isModal)
-        .task {
+        .task(id: paused) {
+            guard !paused else { return }
+            left = 3
             while left > 0 {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }

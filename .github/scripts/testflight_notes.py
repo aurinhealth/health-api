@@ -42,8 +42,9 @@ file with Czech first and "--- English ---" still reads.
       and, only with EXTERNAL=true (Vydat's "external" ticked), adds it to the
       external testers' group (EXTERNAL_GROUP, or the only external group) and
       sends it to Apple's beta review. Its twin with the Apple Watch app
-      (BUILD_NUMBER.1, ios-testflight.yml) gets the same notes and goes to
-      WATCH_GROUP (default "Close testers"). Same environment
+      (BUILD_NUMBER.1, ios-testflight.yml) gets the same notes, and goes to
+      WATCH_GROUP (default "Close testers") only with CLOSE_TESTERS=true
+      (Vydat's "close_testers" ticked). Same environment
       as upload, without MARKETING_VERSION. With RELEASE_ALL=1, write takes
       every pull request since BASE_SHA, not only the ones touching ios-native/.
 

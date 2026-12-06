@@ -11,7 +11,7 @@ import { sleepSettings, tonightChoice } from "./energy-profile.js";
 import { L } from "./lang.js";
 import { dayCalories } from "./app-food.js";
 import { readinessMessage } from "./push.js";
-import { verdictText, signsAdvice, numbersLine } from "./day-verdict.js";
+import { verdictText, signsAdvice, numbersLine, numbersOff } from "./day-verdict.js";
 import { activityKindOf } from "./activity-match.js";
 import { daySessions, deviceEnergyExtra, withHeartRateLoad } from "./app-training.js";
 export { withHeartRateLoad };
@@ -116,6 +116,18 @@ export function usualStrain(rows, date, intervals = []) {
   return Math.round(days[Math.floor(0.8 * (days.length - 1))] * 10) / 10;
 }
 
+// The day's strain so far as Today shows it: the heart-rate zones or the done
+// sessions' TSS plus the steps (dayStrainParts). Health's bedtime reads it
+// too (app-health.js), so tonight's need and bedtime are one number on both
+// screens (617 #3: Health counted the zones only, so a gym hour moved the bedtime on Today alone).
+export function dayStrainNow({ date, hour = null, daily = {}, google = [], profile = {}, gym = null }) {
+  const training = withHeartRateLoad(daily?.training || {}, google, profile, date);
+  const daySession = daySessions(date, hour == null ? shift(date, 1) : date, training, gym).sessions;
+  const done = daySession.filter(s => s.status === "done");
+  const todayRow = google.find(r => r.id === date) || {};
+  return { training, daySession, done, strainParts: dayStrainParts({ zoneMinutes: todayRow.hrZoneMinutes, steps: num(todayRow.steps), sessions: done }) };
+}
+
 // Planned training on the same 0–21 scale, from TSS (as the web dashboard).
 const plannedStrain = tss => (tss > 0 ? Math.round(21 * (1 - Math.exp(-tss / 90)) * 10) / 10 : null);
 
@@ -209,7 +221,9 @@ export function decisionSummary(summary, decision, hasPlan = false) {
 
 // The sessions still to do today in Today's plan, as the morning push names them.
 export function todayWorkouts(plan) {
-  return (plan || []).filter(i => i && i.kind === "workout" && i.status === "planned" && i.title).map(i => ({ title: i.title, sport: i.sport }));
+  // The start time and length for the morning push held down (push.js layout).
+  return (plan || []).filter(i => i && i.kind === "workout" && i.status === "planned" && i.title)
+    .map(i => ({ title: i.title, sport: i.sport, ...(i.session?.time ? { time: i.session.time } : {}), ...(Number(i.session?.minutes) > 0 ? { minutes: Number(i.session.minutes) } : {}) }));
 }
 
 // Sleep that began on `date` other than the night, in the order of the day.
@@ -255,6 +269,11 @@ export function buildToday({ date, hour = null, morning = null, training: traine
   // readiness the coaches use (readiness.js); the morning check-in can lower it.
   const readiness = readinessFor({ date, google, intervals: fitness.wellness, sessions, profile, checkin });
   const rows = readiness.rows, night = readiness.night, need = readiness.need.need;
+  // Last night as Today shows it: the night as recorded now, the same as the
+  // Health sleep detail (app-health.js). Readiness may keep the night locked
+  // at the first wake-up; shown, it gave two wake times (TestFlight 606:
+  // 9:46 on Today, 10:13 in the sleep detail).
+  const shown = nights.get(date) || night;
   const week = readinessWeek({ date, readiness, sessions, profile });
   const hrv = readiness.components?.hrv || null;
 
@@ -264,12 +283,9 @@ export function buildToday({ date, hour = null, morning = null, training: traine
   const sleepDay = hour != null && hour < 6 && !nights.get(date) ? shift(date, -1) : date;
   // Training: planned and completed sessions of the day, and the day's strain
   // from the heart-rate zones, the done sessions and the steps (dayStrainParts).
-  const training = withHeartRateLoad(daily.training || {}, google, profile, date);
-  const daySession = daySessions(date, hour == null ? shift(date, 1) : date, training, gym).sessions;
-  const done = daySession.filter(s => s.status === "done");
-  const open = daySession.filter(s => s.status !== "done");
+  const { training, daySession, done, strainParts } = dayStrainNow({ date, hour, daily, google, profile, gym });
   const todayRow = google.find(r => r.id === date) || {};
-  const strainParts = dayStrainParts({ zoneMinutes: todayRow.hrZoneMinutes, steps: num(todayRow.steps), sessions: done });
+  const open = daySession.filter(s => s.status !== "done");
   const strainNow = strainParts.score;
   // The user's own length or wake time for tonight (Spánek) moves the bedtime.
   const choice = tonightChoice(sleepSet, sleepDay, sleepNeedFor({ date: shift(sleepDay, 1), age, goal: sleepSet.goal, strain: sleepDay === date ? strainNow : dayStrain(google, sleepDay), rows, sessions }).need);
@@ -356,18 +372,22 @@ export function buildToday({ date, hour = null, morning = null, training: traine
     status: r.done ? "done" : "planned"
   }));
   // Cycle tracking (cycle-model.js, profile.cycle from dashboard-shared.js):
-  // on a bleeding day with cramps or fatigue a hard ride or run
-  // shows as an easy one ("eased", the original kept for "vrátit"), unless
-  // the athlete kept the plan that day; the pill of the pack joins the plan.
+  // on a bleeding day with cramps or fatigue a hard ride, run or swim
+  // shows as an easy one ("eased", the original kept for "vrátit") and a
+  // gym session stays with a line to lift lighter, unless the athlete kept
+  // the plan that day; the pill of the pack joins the plan.
   const cycleIn = profile?.cycle || null;
   const cyc = cycleIn ? cycleState({ settings: cycleIn.settings, days: cycleIn.days, date }) : null;
   const keepPlan = !!cycleIn?.days?.find(d => d.date === date)?.keepPlan;
   const caution = cyc ? cycleTrainingCaution(cyc) : null;
   let eased = false;
   const easy = (s, item) => {
-    if (!caution || keepPlan || s.status !== "planned" || !["ride", "run"].includes(s.sport) || !isHardSession(s.title, s.sport)) return item;
+    if (!caution || keepPlan || s.status !== "planned") return item;
+    if (s.sport === "strength") return { ...item, steady: L("Dnes lehčeji: nech si 3 opakování v rezervě a vynech poslední sérii každého cviku.", "Lighter today: keep 3 reps in reserve and skip the last set of each exercise.") };
+    if (!["ride", "run", "swim"].includes(s.sport) || !isHardSession(s.title, s.sport)) return item;
     eased = true;
-    return { ...item, title: s.sport === "run" ? L("Lehký běh 30 min", "Easy run 30 min") : L("Lehká jízda 45 min", "Easy ride 45 min"), detail: null, eased: { title: s.title } };
+    const title = s.sport === "run" ? L("Lehký běh 30 min", "Easy run 30 min") : s.sport === "swim" ? L("Lehké plavání 30 min", "Easy swim 30 min") : L("Lehká jízda 45 min", "Easy ride 45 min");
+    return { ...item, title, detail: null, eased: { title: s.title } };
   };
   const pill = cyc?.pill && !cyc.pill.pause ? cyc.pill : null;
   const pillItems = pill ? [{
@@ -444,6 +464,8 @@ export function buildToday({ date, hour = null, morning = null, training: traine
     ...(plan ? [{ kind: "bedtime", time: clock(plan.bed), end: clock(plan.wake), title: L("Do postele", "Bedtime"), detail: (choice.chosen != null ? L("spánek ", "sleep ") : L("potřeba spánku ", "sleep need ")) + Math.floor(tonightNeed / 60) + " h " + String(tonightNeed % 60).padStart(2, "0") + " min", done: false }] : [])
   ];
 
+  // Never the "hard" line when the day's decision says otherwise or the training is done.
+  const line = verdict ? numbersLine({ zone: readiness.body?.zone ?? readiness.zone, flags: readiness.flags || [], missing: readiness.missing || [], rest: verdict === "rest", hold: Boolean(decision && (decision.key !== "hard" || decision.done)) }) : null;
   return {
     status: "ok",
     date,
@@ -464,8 +486,9 @@ export function buildToday({ date, hour = null, morning = null, training: traine
       verdict: decision?.done && verdict && verdict !== "rest" ? "easy" : verdict,
       // The redesign's line under the number (AI-2): what the numbers say, a
       // key of day-verdict.js NUMBERS_LINE_KEYS, never advice; null with the verdict.
-      // Never the "hard" line when the day's decision says otherwise or the training is done.
-      numbersLine: verdict ? numbersLine({ zone: readiness.body?.zone ?? readiness.zone, flags: readiness.flags || [], missing: readiness.missing || [], rest: verdict === "rest", hold: Boolean(decision && (decision.key !== "hard" || decision.done)) }) : null,
+      numbersLine: line,
+      // Which numbers make a yellow or red line (day-verdict.js NUMBERS_OFF_KEYS), so the app names them (p7).
+      numbersOff: numbersOff(line, readiness.body?.components || readiness.components, readiness.body?.flags || readiness.flags),
       // Nights with HRV or resting heart rate in the 30 days before today: an
       // account with the watch's history skips "Wear your watch tonight" (FirstDaysCard).
       pastNights: rows.filter(r => r.id < date && r.id > shift(date, -30) && (num(r.hrv) > 0 || num(r.restingHR) > 0)).length,
@@ -475,16 +498,16 @@ export function buildToday({ date, hour = null, morning = null, training: traine
     // The morning check-in: fresh, normal, tired, sick or null (not answered).
     checkin: checkin || null,
     trainingPlan: trainingPlan || null,
-    sleep: night ? {
-      minutes: num(night.durationMin),
-      inBedMinutes: num(night.timeInBedMin),
-      index: sleepIndexFor(night, need),
+    sleep: shown ? {
+      minutes: num(shown.durationMin),
+      inBedMinutes: num(shown.timeInBedMin),
+      index: sleepIndexFor(shown, need),
       need,
-      start: clockOf(night.startTime),
-      end: clockOf(night.endTime)
+      start: clockOf(shown.startTime),
+      end: clockOf(shown.endTime)
     } : null,
     // The day's naps for Dnes → Den: each sleep that began today after the night.
-    naps: napsOn(sessions, date, night),
+    naps: napsOn(sessions, date, shown),
     strain: { score: strainNow, training: strainParts.training, movement: strainParts.movement, planned: plannedStrain(plannedTss), target: { ...strainTarget({ readiness: readiness.score, zone: readiness.zone, planned: plannedStrain(plannedTss), debt: debtNow?.minutes || 0, rest: hasPlan && !daySession.length, noPlan: !hasPlan && !daySession.length, usual: usualDay ?? (noWearable ? 8 : null), recover }), rest: hasPlan && !daySession.length, readiness: readiness.score ?? null, debt: debtNow?.minutes ?? null, feeling: checkin || null, plan: planned.map(w => String(w.name || "").trim()).filter(Boolean).join(", ").slice(0, 80) || (hasPlan || daySession.length ? null : usualDay != null ? L("bez plánu, ne nad obvyklý objem", "no plan, not above your usual volume") : L("bez plánu", "no plan")) } },
     // metric: "rmssd" or "sdnn" when the source said how it measures (Apple Health), else null.
     // Today's HRV shows even before its source has the 14 days a baseline needs.
@@ -529,7 +552,7 @@ export function buildToday({ date, hour = null, morning = null, training: traine
     // source: the device of the latest night up to today (source_family, e.g.
     // apple-health): the bedtime reminder asks for a charged watch only when
     // Apple Watch measures sleep (Reminders.swift).
-    tonight: plan ? { bedtime: clock(plan.bed), wake: clock(plan.wake), need: tonightNeed, wakeSet: plan.wakeSource === "setting", source: latestNightSource(nights, date), ...(plan.pin ? { wakePin: plan.pin } : {}) } : null,
+    tonight: plan ? { date: sleepDay, bedtime: clock(plan.bed), wake: clock(plan.wake), need: tonightNeed, wakeSet: plan.wakeSource === "setting", source: latestNightSource(nights, date), ...(plan.pin ? { wakePin: plan.pin } : {}) } : null,
     steps: { today: num(todayRow.steps), goal: STEP_GOAL, week: last(7, "steps"), month: last(30, "steps"), hourly: byHour[date] ? byHour[date].map(v => Math.round(v)) : null, usual, hour, activeKcal: activeKcal(num(todayRow.activeCalories), watchExtra), activeKcalExcluded: watchExtra || null, activeMinutes: activeMinutes(google, date) },
     weight: weights.length ? { latest: weights.at(-1).value, goal: num(profile.targetWeight), series: weights } : null,
     weather: todayWeather(location, forecast, date)

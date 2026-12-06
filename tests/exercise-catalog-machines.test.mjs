@@ -49,10 +49,12 @@ test("every new machine and cable exercise is complete", () => {
 
 test("variants point to an existing main exercise and stay out of the pick lists", () => {
   const variants = ADDED.filter(n => EXERCISES[n].variantOf);
-  assert.equal(variants.length, 17);
+  assert.equal(variants.length, 19);
   for (const name of variants) {
     const parent = EXERCISES[name].variantOf;
     assert.ok(EXERCISES[parent] && !EXERCISES[parent].variantOf, name + " → " + parent);
+    // A grip of the same machine takes turns with it but keeps its own weights (audit pestrosti 2026-11-30, bod 8).
+    if (EXERCISES[name].grip) { assert.equal(EXERCISE_INTELLIGENCE[name].variantOf, undefined, name); assert.equal(EXERCISE_INTELLIGENCE[name].gripOf, parent, name); assert.ok(variantsOf(parent).includes(name)); continue; }
     assert.equal(EXERCISE_INTELLIGENCE[name].variantOf, parent);
     assert.equal(EXERCISES[name].muscle, EXERCISES[parent].muscle, name + " works the parent's muscle");
     assert.ok(variantsOf(parent).includes(name));
@@ -87,7 +89,11 @@ test("the generator keeps one variant for five weeks, then moves on", () => {
   for (const r of runs.slice(1, -1)) assert.equal(r.n, 5, "a variant stays five weeks");
   assert.ok(new Set(picks).size > 1, "variants take turns");
   assert.equal(variantFor("Face pull", "2026-10-18", () => false), "Face pull", "a variant that does not fit is skipped");
-  assert.equal(variantFor("Lat pulldown", "2026-10-18"), "Lat pulldown");
+  // Grips of one machine take turns every three weeks.
+  const grips = weeks.map(d => variantFor("Lat pulldown", d)), gripRuns = [];
+  for (const p of grips) if (gripRuns.length && gripRuns.at(-1).p === p) gripRuns.at(-1).n++; else gripRuns.push({ p, n: 1 });
+  for (const r of gripRuns.slice(1, -1)) assert.equal(r.n, 3, "a grip stays three weeks");
+  assert.equal(new Set(grips).size, 5);
   // In a plan the variant replaces its main exercise; never both.
   const plan = generateStrengthPlan({ date: "2026-10-18", cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: [], plannedSessions: [] } }, { focusMuscles: ["rear_delts"], durationMinutes: 60 });
   const names = new Set(plan.rows.filter(r => r[0] === "WORK").map(r => r[1]));

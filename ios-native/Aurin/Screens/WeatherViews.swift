@@ -606,13 +606,25 @@ struct WeatherDayRow: View {
 }
 
 /// A place from the search (Apple Maps) or the iPhone's location.
-struct GeoPlace: Identifiable, Hashable {
+struct GeoPlace: Identifiable, Hashable, Codable {
     let name: String
     let latitude: Double
     let longitude: Double
     let admin1: String?
     let country: String?
     var id: String { name + "|" + String(latitude) + "|" + String(longitude) }
+
+    /// The last places searched and picked, newest first (concept Weather: the
+    /// cottage or the mountains, not searched again). Only on this iPhone.
+    static let recentKey = "weather.recentPlaces"
+    static var recent: [GeoPlace] {
+        guard let data = UserDefaults.standard.data(forKey: recentKey) else { return [] }
+        return (try? JSONDecoder().decode([GeoPlace].self, from: data)) ?? []
+    }
+    static func rememberRecent(_ place: GeoPlace) {
+        let list = [place] + recent.filter { $0.name != place.name || abs($0.latitude - place.latitude) > 0.01 || abs($0.longitude - place.longitude) > 0.01 }
+        if let data = try? JSONEncoder().encode(Array(list.prefix(5))) { UserDefaults.standard.set(data, forKey: recentKey) }
+    }
 
     /// "Jihomoravský kraj, Česko".
     var detail: String? {
@@ -751,6 +763,7 @@ struct WeatherPlaceView: View {
     @State private var error: String?
     @State private var locating = false
     @State private var following = DeviceLocation.following
+    @State private var recentPlaces = GeoPlace.recent
 
     var body: some View {
         SettingsPage(title: "Poloha pro počasí", hero: SettingsHero(systemImage: "mappin.and.ellipse", color: Palette.blue, text: "Odkud Aurin bere počasí pro tvůj trénink.")) {
@@ -793,6 +806,21 @@ struct WeatherPlaceView: View {
 
             if let error {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+            }
+
+            // Recent places while nothing is searched (concept Weather), the current one left out.
+            let recent = query.isEmpty ? recentPlaces.filter { $0.name != current } : []
+            if !recent.isEmpty {
+                SettingsGroup(title: "Poslední místa") {
+                    ForEach(Array(recent.enumerated()), id: \.element.id) { index, place in
+                        if index > 0 { SettingsDivider() }
+                        Button { Task { await save(place) } } label: {
+                            SettingsRow(icon: SettingsIcon(systemImage: "clock.arrow.circlepath", color: Palette.muted), title: place.name, subtitle: place.detail, chevron: false)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(saving)
+                    }
+                }
             }
 
             if !results.isEmpty {
@@ -893,6 +921,8 @@ struct WeatherPlaceView: View {
         defer { saving = false }
         do {
             try await WeatherPlaceStore.save(place, source: source, model: model)
+            // A searched place is kept for next time; the iPhone's own location is not a place to go back to.
+            if let place, source == "search" { GeoPlace.rememberRecent(place); recentPlaces = GeoPlace.recent }
             current = place?.name
             following = source == "device" && place != nil
             error = nil

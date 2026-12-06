@@ -155,7 +155,29 @@ test("the nutrition plan uses the athlete's own latest weight, not a fixed 88 kg
   const heavy = buildNutritionPlan(context, { weightTrend: { latestKg: 95, samples: 10, weeklyRateKg: -0.3 } });
   assert.equal(light.macros.proteinGrams, 120);
   assert.equal(heavy.macros.proteinGrams, 190);
-  assert.equal(buildNutritionPlan(context).macros.proteinGrams, 176);
+  // No weight at all: a neutral 70 kg, said so, never the owner's 88 kg.
+  assert.equal(buildNutritionPlan(context).macros.proteinGrams, 140);
+  assert.equal(buildNutritionPlan(context).weightSource, "default");
+  assert.equal(light.weightSource, "athlete");
+});
+
+test("the food day type comes from the day's ride, run or swim, not a ride on a later day", async () => {
+  const { buildNutritionPlan } = await import("../src/nutrition-intelligence.js");
+  const day = (extra) => buildNutritionPlan({ date: "2026-10-05", cycling: { plannedWorkouts: [], recentActivities: [] }, ...extra }, { weightKg: 70 });
+  const laterRide = { date: "2026-10-07", name: "Long ride", durationHours: 4 };
+  const later = day({ cycling: { plannedWorkouts: [laterRide], nextRide: laterRide, recentActivities: [] } });
+  assert.equal(later.dayType, "rest");
+  assert.equal(later.training.plannedCyclingCalories, 0);
+  assert.equal(later.fueling.plannedRide, null);
+  const two = day({ cycling: { plannedWorkouts: [{ date: "2026-10-05", name: "Commute", durationHours: 1 }, { date: "2026-10-05", name: "Commute home", durationHours: 1 }], recentActivities: [] } });
+  assert.equal(two.training.plannedCyclingCalories, 2 * Math.round(500 * 70 / 88));
+  assert.equal(day({ running: { plannedWorkouts: [{ date: "2026-10-05", name: "Long run", durationHours: 1.75 }] } }).dayType, "long");
+  assert.equal(day({ running: { plannedWorkouts: [{ date: "2026-10-05", name: "Tempo", durationHours: 0.75, intensity: true }] } }).dayType, "hard");
+  const swim = day({ swimming: { plannedWorkouts: [{ date: "2026-10-05", name: "Steady swim", durationHours: 0.75 }] } });
+  assert.equal(swim.dayType, "easy");
+  // 7 MET × 3.5 × 70 / 200 × 45 min
+  assert.equal(swim.training.plannedRunSwimCalories, 386);
+  assert.equal(day({ strength: { plannedWorkout: { rows: [["WORK", "Squat", 1, 60, 8]] } } }).dayType, "training");
 });
 
 test("the gym plan's nutrition gets the app's calorie target: same kcal, app protein and fat, carbs fill the rest", async () => {
@@ -192,4 +214,15 @@ test("logged foods are counted for the frequent list", async () => {
   const frequent = await listPersonalFoods(db, { sort: "frequent" });
   assert.deepEqual(frequent.map(p => [p.name, p.uses]), [["Jogurt", 2], ["Rohlík", 1]]);
   assert.equal((await listPersonalFoods(db)).length, 2, "the recent list has them all");
+});
+
+test("carbs before a ride follow one rule in the food plan and the daily analysis", async () => {
+  const { buildNutritionPlan, preRideCarbsGrams } = await import("../src/nutrition-intelligence.js");
+  const ride = { date: "2026-10-05", name: "Intervals", durationHours: 1, intensity: true };
+  const plan = buildNutritionPlan({ date: "2026-10-05", cycling: { plannedWorkouts: [ride], nextRide: ride, recentActivities: [] } }, { weightKg: 75 });
+  assert.equal(plan.fueling.plannedRide.preRideCarbsGrams, 75);
+  assert.equal(preRideCarbsGrams(75, plan.fueling.plannedRide.carbsDuringRideGrams), 75);
+  assert.equal(preRideCarbsGrams(75, 0), null);
+  assert.equal(preRideCarbsGrams(null, 60), null);
+  assert.ok(readFileSync(new URL("../src/index.js", import.meta.url), "utf8").includes("preRideCarbsGrams(kg, rideCarbs)"));
 });

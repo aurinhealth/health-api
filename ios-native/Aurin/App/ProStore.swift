@@ -69,6 +69,7 @@ final class ProStore {
 
     @ObservationIgnored private var api: APIClient?
     @ObservationIgnored private var updates: Task<Void, Never>?
+    @ObservationIgnored private var intents: Task<Void, Never>?
     @ObservationIgnored private var accountToken: UUID?
 
     /// The app is the host of the unit tests (AurinTests), not used on a phone.
@@ -93,6 +94,9 @@ final class ProStore {
         updates = Task { [weak self] in
             for await result in Transaction.updates { await self?.handle(result) }
         }
+        intents = Task { [weak self] in
+            for await intent in PurchaseIntent.intents { await self?.handle(intent) }
+        }
         Task {
             await load()
             await refresh()
@@ -107,6 +111,17 @@ final class ProStore {
     func forgetAccount() {
         accountToken = nil
         UserDefaults.standard.removeObject(forKey: Self.installSentKey)
+    }
+
+    /// Promoted in-app purchase tapped directly in the App Store.
+    private func handle(_ intent: PurchaseIntent) async {
+        let id = intent.product.id
+        if products[id] == nil { products[id] = intent.product }
+        if Self.ids.contains(id) {
+            _ = try? await purchase(id)
+        } else if Self.packs[id] != nil {
+            _ = try? await buyPack(id)
+        }
     }
 
     // MARK: - Where the app came from

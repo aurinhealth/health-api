@@ -14,7 +14,7 @@ import UIKit
 // - a number pad has no return key, so it gets a bar with Done above it; the
 //   weight keeps its decimal pad;
 // - a text view (several lines, return is a new line) gets the keyboard-down
-//   button above it.
+//   button above it, except the coach chat's message field (noHideBar).
 
 @MainActor
 enum KeyboardDismiss {
@@ -36,7 +36,29 @@ enum KeyboardDismiss {
                 MainActor.assumeIsolated { addHideButton(to: field) }
             })
         }
+        // Detach HideBar when editing ends: on iOS 26/27 an inputAccessoryView left on a
+        // field whose sheet/screen closes can stay orphaned at the bottom-right corner
+        // with no keyboard on screen (Petr, 2026-12-02).
+        for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { note in
+                guard let field = note.object as? UIResponder else { return }
+                MainActor.assumeIsolated { removeHideButton(from: field) }
+            })
+        }
+        observers.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { activeBar?.isHidden = true }
+        })
+        observers.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { activeBar?.isHidden = false }
+        })
     }
+
+    /// Weak reference to the latest HideBar so keyboardDidHide hides it even if UIKit
+    /// orphans the accessory view without firing textDidEndEditing.
+    private static weak var activeBar: HideBar?
+
+    /// On while the coach chat is open (CoachView): its text field gets no bar.
+    static var noHideBar = false
 
     static let numberPads: Set<UIKeyboardType> = [.numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad]
 
@@ -47,16 +69,43 @@ enum KeyboardDismiss {
         // the strip is replaced.
         if let text = field as? UITextField {
             if !(text.inputAccessoryView is HideBar), numberPads.contains(text.keyboardType) {
-                text.inputAccessoryView = HideBar(done: true)
+                let bar = HideBar(done: true)
+                activeBar = bar
+                text.inputAccessoryView = bar
                 text.reloadInputViews()
+            } else if let bar = text.inputAccessoryView as? HideBar {
+                bar.isHidden = false
+                activeBar = bar
             }
         } else if let text = field as? UITextView, text.isEditable {
             // Several lines: return is a new line, whatever the root's Done label says.
             text.returnKeyType = .default
-            if !(text.inputAccessoryView is HideBar) { text.inputAccessoryView = HideBar(done: false) }
+            // The coach's message field sits right on the keyboard: the bar lifted
+            // it and "Aurin Coach is an AI" 44 pt above the keys (Petr 2026-12-02,
+            // IMG_0622). A drag or a tap outside still hides the keyboard there.
+            if noHideBar {
+                text.inputAccessoryView = nil
+            } else if !(text.inputAccessoryView is HideBar) {
+                let bar = HideBar(done: false)
+                activeBar = bar
+                text.inputAccessoryView = bar
+            } else if let bar = text.inputAccessoryView as? HideBar {
+                bar.isHidden = false
+                activeBar = bar
+            }
             text.reloadInputViews()
         }
         if let view = field as? UIView, let window = view.window { dragHides(in: window) }
+    }
+
+    private static func removeHideButton(from field: UIResponder) {
+        if let text = field as? UITextField, text.inputAccessoryView is HideBar {
+            text.inputAccessoryView = nil
+            text.reloadInputViews()
+        } else if let text = field as? UITextView, text.inputAccessoryView is HideBar {
+            text.inputAccessoryView = nil
+            text.reloadInputViews()
+        }
     }
 
     /// Every scroll view on screen hides the keyboard when dragged, also in

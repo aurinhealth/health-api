@@ -8,25 +8,13 @@ import SwiftUI
 // itself, two plans, the button and what Apple asks for under it. Prices come
 // from the App Store (ProStore), in the buyer's currency.
 
-/// Night violet: Settings → Aurin Pro with Pro or in the pilot, until it moves to the app's look too.
+/// Night violet: what still has it (the locked plan card in TrainingPlans).
 enum Night {
-    static let top = Color(red: 0.165, green: 0.153, blue: 0.290)
-    static let bottom = Color(red: 0.086, green: 0.078, blue: 0.137)
-    static let card = Color.white.opacity(0.07)
-    static let line = Color.white.opacity(0.14)
-    static let ink = Color(red: 0.965, green: 0.957, blue: 0.988)
-    static let muted = Color(red: 0.965, green: 0.957, blue: 0.988).opacity(0.62)
-    static let faint = Color(red: 0.965, green: 0.957, blue: 0.988).opacity(0.42)
     static let lavender = Color(red: 0.882, green: 0.867, blue: 0.976)
     static let violet = Color(red: 0.333, green: 0.302, blue: 0.588)
     static let mint = Color(red: 0.561, green: 0.902, blue: 0.769)
-    static let amber = Color(red: 0.949, green: 0.706, blue: 0.420)
     /// The sparkle of what Pro adds.
     static let lilac = Color(red: 0.647, green: 0.631, blue: 1.0)
-
-    static var background: some View {
-        LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-    }
 }
 
 /// One plan of the offer, with the App Store's prices.
@@ -139,7 +127,6 @@ struct PaywallView: View {
     @State private var notice: String?
     @State private var thanks: String?
     @State private var started = Date()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Opened from an "Unlock with Pro" (Paywall.present with `from`): where it
     /// stood on screen. The pill goes to Continue, the rest comes in around it.
     var source: CGRect? = nil
@@ -148,6 +135,13 @@ struct PaywallView: View {
     @State private var arrived = true
     @State private var continueFrame: CGRect = .zero
     @State private var phoneFrame: CGRect = .zero
+    /// The end of the demo (Pro concept): the phone where Continue was tapped,
+    /// and its four screens flying each onto its Pro row.
+    @State private var flight: CGRect?
+    @State private var landed = false
+    @State private var demoFrame: CGRect = .zero
+    /// The first four Pro rows' icons, where the screens land.
+    @State private var icons: [Int: CGPoint] = [:]
 
     init(close: @escaping () -> Void, frozenTime: Double? = nil, step: Int = 0, store: ProStore = .shared,
          allowAI: (() async throws -> Void)? = nil, source: CGRect? = nil, orb: CGRect? = nil) {
@@ -180,16 +174,17 @@ struct PaywallView: View {
                     .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 14)
                     .accessibilityAddTraits(.isHeader)
                     .blur(radius: arrived ? 0 : 14).opacity(arrived ? 1 : 0).scaleEffect(arrived ? 1 : 1.08)
-                let demoShown = step == 0 && (!reduceMotion || frozenTime != nil)
+                let demoShown = step == 0
                 if demoShown {
                     // The end of the demo: the phone gets smaller and goes (Pro concept).
                     demoPhone
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if source != nil, !arrivedSettled { phoneFrame = $0 } }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("paywall")) } action: { demoFrame = $0 }
                         .scaleEffect(arrived ? 1 : 0.35, anchor: phoneAnchor)
                         .opacity(arrived ? 1 : 0)
                         .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.3).combined(with: .opacity)))
                 } else {
-                    ProFeatureList(frozen: frozenTime != nil)
+                    ProFeatureList(frozen: frozenTime != nil, icons: $icons)
                         .frame(minHeight: 120, maxHeight: .infinity)
                         .transition(.opacity.animation(.easeOut(duration: 0.4).delay(0.2)))
                     // The plans come in as the list settles.
@@ -208,6 +203,8 @@ struct PaywallView: View {
                 }
             }
         }
+        .overlay { if let flight { flyingScreens(from: flight) } }
+        .coordinateSpace(.named("paywall"))
         .overlay { if source != nil && !arrivedSettled { travellingPill } }
         .task(id: "arrive") { await arrive() }
         .environment(demo)
@@ -231,8 +228,6 @@ struct PaywallView: View {
             Button("OK", role: .cancel) { close() }
         } message: { Text(thanks ?? "") }
         .task {
-            // Reduce Motion: no demo, the offer at once (D-PRO-6).
-            if reduceMotion, frozenTime == nil { step = 1 }
             await store.load()
             if store.commitment == nil, plan == .yearMonthly { plan = .yearOnce }
         }
@@ -301,7 +296,7 @@ struct PaywallView: View {
         guard source != nil, !arrived else { return }
         // Until Continue has its place (at most about half a second).
         for _ in 0..<30 where continueFrame == .zero { try? await Task.sleep(for: .milliseconds(16)) }
-        withMotion(.smooth(duration: 0.7)) { arrived = true }
+        withAnimation(.smooth(duration: 0.7)) { arrived = true }
         try? await Task.sleep(for: .milliseconds(720))
         arrivedSettled = true
         started = Date()
@@ -352,7 +347,7 @@ struct PaywallView: View {
             .buttonStyle(.plain)
             }
             HStack(spacing: 18) {
-                Link(destination: L10n.legalURL("terms")) { Text("Podmínky").underline().frame(minHeight: 44) }
+                Link(destination: L10n.legalURL("terms")) { Text("Podmínky užití").underline().frame(minHeight: 44) }
                 Link(destination: L10n.legalURL("privacy")) { Text("Soukromí").underline().frame(minHeight: 44) }
                 Button(action: restore) { Text("Obnovit").underline().frame(minHeight: 44) }.buttonStyle(.plain)
             }
@@ -411,8 +406,47 @@ struct PaywallView: View {
     }
 
     private func go(_ next: Int) {
-        if reduceMotion { step = next } else { withMotion(.easeInOut(duration: 0.45)) { step = next } }
+        if step == 0, next == 1, frozenTime == nil, demoFrame.width > 0 {
+            flight = demoFrame
+            landed = false
+            Task {
+                // Until the offer's rows have their places (they come in with the step).
+                for _ in 0..<10 where icons.count < 4 { try? await Task.sleep(for: .milliseconds(30)) }
+                withAnimation(.easeInOut(duration: 0.75)) { landed = true }
+                try? await Task.sleep(for: .milliseconds(850))
+                flight = nil
+            }
+        }
+        withAnimation(.easeInOut(duration: 0.45)) { step = next }
         started = Date()
+    }
+
+    /// The chat, the plan, the meal and Aurin age leave the phone, each onto
+    /// its row (Aurin Intelligence, plans, food, Aurin Age) and into its icon.
+    private func flyingScreens(from phone: CGRect) -> some View {
+        let screens: [ProScreen] = [.chat(2), .plan, .food, .age]
+        // The phone inside the demo's frame: 18 pt above, 14 below, 24 less tall (demoPhone).
+        let screenHeight = max(200, phone.height - 32 - 24) - 14
+        let startScale = screenHeight / 844
+        let center = CGPoint(x: phone.midX, y: phone.minY + 18 + (phone.height - 32) / 2)
+        return ZStack {
+            ForEach(screens.indices, id: \.self) { i in
+                let start = CGPoint(x: center.x + CGFloat(i - 1) * 18 - 9, y: center.y)
+                // The list keeps scrolling while they fly (22 pt a second): aim where the icon will be.
+                let icon = icons[i] ?? center
+                let end = CGPoint(x: icon.x, y: icon.y - 22 * (0.75 + Double(i) * 0.06))
+                ProScreenPage(screen: screens[i])
+                    .clipShape(RoundedRectangle(cornerRadius: 56, style: .continuous))
+                    .scaleEffect(landed ? 50.0 / 844 : startScale)
+                    .position(landed ? end : start)
+                    .animation(.easeInOut(duration: 0.75).delay(Double(i) * 0.06), value: landed)
+                    // Melts into the icon as it lands.
+                    .opacity(landed ? 0 : 1)
+                    .animation(.easeIn(duration: 0.25).delay(0.5 + Double(i) * 0.06), value: landed)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func buy() {
@@ -449,8 +483,6 @@ struct PaywallView: View {
     private func clock<V: View>(@ViewBuilder _ content: @escaping (Double) -> V) -> some View {
         if let frozenTime {
             content(frozenTime)
-        } else if reduceMotion {
-            content(0)
         } else {
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in content(context.date.timeIntervalSince(started)) }
         }
@@ -586,8 +618,22 @@ struct ProCoachScript: View {
                 ForEach(Array(Self.messages.prefix(shown).enumerated()).suffix(3), id: \.offset) { index, message in
                     VStack(spacing: 8) {
                         BubbleView(bubble: CoachView.Bubble(mine: message.mine, text: L10n.tr(message.text)), decide: { _, _ in })
-                        if index == 1 { card("flag.fill", DemoData.training.event?.name ?? L10n.tr("Půlmaraton"), L10n.tr("Plán upravený")) }
-                        if index == 3 { card("camera.fill", L10n.tr("Kuře s rýží"), L10n.tr("asi 640 kcal, přidáno k obědu")) }
+                        // What the answer offers, then what it did once its page was shown (Pro concept):
+                        // the plan View then Started, the meal Log this meal then Added, Aurin age View.
+                        if index == 1 {
+                            card("flag.fill", DemoData.training.event?.name ?? L10n.tr("Půlmaraton"), L10n.tr("Plán upravený"),
+                                 action: shown > 2 ? L10n.tr("Spuštěno") : L10n.tr("Prohlédnout"), done: shown > 2)
+                        }
+                        if index == 3 {
+                            if shown > 4 {
+                                card("fork.knife", L10n.tr("Kuře s rýží"), L10n.tr("asi 640 kcal, ve tvém zápisu jídla"), action: L10n.tr("Přidáno"), done: true)
+                            } else {
+                                card("camera.fill", L10n.tr("Zapsat toto jídlo"), L10n.tr("Vyfoť talíř"), action: L10n.tr("Fotka"), done: false)
+                            }
+                        }
+                        if index == 5, let age = DemoData.health.aurinAge {
+                            card("figure.run", "Aurin Age", L10n.f("%@, odhad", Fmt.decimal(age.value, digits: 1)), action: L10n.tr("Prohlédnout"), done: false)
+                        }
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -602,7 +648,7 @@ struct ProCoachScript: View {
     }
 
     /// What the answer did: the plan, the meal.
-    private func card(_ symbol: String, _ title: String, _ detail: String) -> some View {
+    private func card(_ symbol: String, _ title: String, _ detail: String, action: String, done: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
                 .frame(width: 36, height: 36).background(Palette.track, in: Circle())
@@ -611,6 +657,15 @@ struct ProCoachScript: View {
                 Text(verbatim: detail).font(Typo.caption).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                if done { Image(systemName: "checkmark").scaledFont(11, weight: .bold) }
+                Text(verbatim: action)
+            }
+            .font(Typo.small.weight(.semibold))
+            .foregroundStyle(done ? Palette.ink : Palette.onButton)
+            .padding(.horizontal, 12).frame(height: 30)
+            .background(done ? Palette.track : Palette.button, in: Capsule())
+            .animation(.snappy, value: done)
         }
         .padding(12)
         .cardSurface(cornerRadius: 18)
@@ -660,7 +715,8 @@ struct ProPlanSample: View {
 struct ProFeatureList: View {
     /// The snapshot test: still, from the top.
     var frozen = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The first four Pro rows' icon centres in the offer's space (the demo's screens land there).
+    var icons: Binding<[Int: CGPoint]>? = nil
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var manual = false
     @State private var started = Date()
@@ -689,7 +745,7 @@ struct ProFeatureList: View {
         Row(icon: "fitness", title: "Pokročilé metriky kondice", line: "Měř svůj pokrok týden po týdnu."),
         Row(icon: "health", title: "Health monitor", line: "Sleduj signály svého těla."),
         Row(icon: "workouts", title: "Tréninky s průvodcem", line: "Každý trénink krok za krokem."),
-        Row(icon: "foodlog", title: "Sleduj svoji výživu", line: "Zapisuj jídlo a plň svoje cíle."),
+        Row(icon: "foodlog", title: "Sleduj svoji výživu", line: "Zapiš jídlo ručně nebo čárovým kódem a zkus 5 fotek jídla měsíčně zdarma."),
         Row(icon: "journal", title: "Buduj lepší návyky", line: "Zjisti, co opravdu pomáhá tvé regeneraci."),
         Row(icon: "cycle", title: "Přehled cyklu", line: "Zmapuj každou fázi a její vzorce.")
     ]
@@ -699,9 +755,9 @@ struct ProFeatureList: View {
 
     var body: some View {
         Group {
-            if manual || reduceMotion || voiceOver || frozen {
+            if manual || voiceOver || frozen {
                 ScrollViewReader { proxy in
-                    ScrollView { list.padding(.vertical, 12) }
+                    ScrollView { list(reports: true).padding(.vertical, 12) }
                         .scrollIndicators(.hidden)
                         // The hand starts where the loop was, not at the top.
                         .onAppear { if pausedAt > 0 { proxy.scrollTo(Self.rowAt(pausedAt), anchor: .top) } }
@@ -711,8 +767,8 @@ struct ProFeatureList: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                         let shift = height > 0 ? CGFloat(context.date.timeIntervalSince(started) * Self.speed).truncatingRemainder(dividingBy: height) : 0
                         VStack(spacing: 0) {
-                            list.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                            list.accessibilityHidden(true)
+                            list(reports: true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                            list(reports: false).accessibilityHidden(true)
                         }
                         .offset(y: 12 - shift)
                     }
@@ -744,22 +800,26 @@ struct ProFeatureList: View {
         return rows[min(rows.count - 1, max(0, Int(share * CGFloat(rows.count + 1))))].title
     }
 
-    private var list: some View {
+    private func list(reports: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Self.pro, id: \.self) { row($0) }
+            ForEach(Self.pro.indices, id: \.self) { i in row(Self.pro[i], report: reports && i < 4 ? i : nil) }
             Text("také v ceně").font(.subheadline).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity).padding(.vertical, 10)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(Self.free, id: \.self) { row($0) }
+            ForEach(Self.free, id: \.self) { row($0, report: nil) }
         }
         .padding(.horizontal, 24)
         // The loop's seam: room before the Pro rows come round again.
         .padding(.bottom, 40)
     }
 
-    private func row(_ row: Row) -> some View {
+    private func row(_ row: Row, report: Int?) -> some View {
         HStack(spacing: 20) {
             ProIcon(name: row.icon, size: 50)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("paywall")) } action: { frame in
+                    // Once, where it first stands: written every frame of the scroll it would redraw the offer.
+                    if let report, let icons, icons.wrappedValue[report] == nil { icons.wrappedValue[report] = CGPoint(x: frame.midX, y: frame.midY) }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: L10n.tr(row.title)).font(.headline).foregroundStyle(Palette.ink)
                 Text(verbatim: L10n.tr(row.line)).font(.subheadline).foregroundStyle(Palette.muted)
@@ -891,7 +951,7 @@ struct AllProPlans: View {
                         .padding(.top, 12)
                 }
                 HStack(spacing: 16) {
-                    Link(destination: L10n.legalURL("terms")) { Text("Podmínky").underline().frame(minHeight: 44).contentShape(Rectangle()) }
+                    Link(destination: L10n.legalURL("terms")) { Text("Podmínky užití").underline().frame(minHeight: 44).contentShape(Rectangle()) }
                     Link(destination: L10n.legalURL("privacy")) { Text("Soukromí").underline().frame(minHeight: 44).contentShape(Rectangle()) }
                 }
                 .font(.caption2).foregroundStyle(Palette.muted).padding(.bottom, 6)

@@ -32,6 +32,7 @@ struct MetricHeadline: View {
             Text(verbatim: unit).font(Typo.small).foregroundStyle(Palette.faint)
             if let status { Pill(text: status.text, foreground: status.color, background: status.color.opacity(0.14)) }
         }
+        .padding(.bottom, Typo.numberTrim(116))
     }
 }
 

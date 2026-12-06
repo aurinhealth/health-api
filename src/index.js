@@ -4,12 +4,16 @@ import { healthPointJson } from './health-point-json.js';
 import {localExportIndex} from './local-workouts.js';
 import {hasRecentActivityData} from './onboarding.js';
 import { reconcileCancelledGymPlans } from './planned-events.js';
+import { appGymPlanWorkout } from './gym-plan-store.js';
 import {walkingEnergyCheck,activityTelemetryEnergy,strengthEnergyCheck,settleEnergyCheck} from './activity-energy-check.js';
 import {energyChoices,applyEnergyChoice} from './activity-energy-choices.js';
 import { sleepSessionFromRow, joinSplitNights } from "./sleep-sessions.js";
 import { energyBaseline, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg, trendAdjustment, TREND_REASONS } from "./energy-profile.js";
 import { dayMacros, dietSummary } from "./diet.js";
-import { rideCarbsPerHour as rideCarbsPerHourFor } from "./nutrition-intelligence.js";
+import { recipesOn } from "./recipes.js";
+import { fuelDay, dayBefore, eveningsKept } from "./fuel-day.js";
+import { deficitStop, planFloor } from "./deficit-guard.js";
+import { rideCarbsPerHour as rideCarbsPerHourFor, preRideCarbsGrams } from "./nutrition-intelligence.js";
 import { d1WeightTrend } from "./strength-context.js";
 import { loadEffectiveProfile } from "./profile-suggestions.js";
 import { writeIntervalsWeight, importIntervalsWeights } from "./weight-sync.js";
@@ -19,8 +23,9 @@ import { readReadOff } from "./source-reading.js";
 import { importGoogleFood } from "./google-food.js";
 import { pairSessions } from "./activity-match.js";
 import { heldMerges, mergedSpan, sourcesOf } from "./workout-merge.js";
-import { afterGoogleSync, flushGoogleSync } from "./apple-health.js";
-import { pickBuckets, BUCKET_SECONDS, HEART_RATE_BUCKET_TYPE, HEART_RATE_HOUR_TYPE } from "./heart-rate-compaction.js";
+import { afterGoogleSync, flushGoogleSync, ownActiveTime } from "./apple-health.js";
+import { HOURLY_TYPES, hourlyFrom, hourlySlots, hourlyId, hourlyRow, minuteRows } from "./google-hourly.js";
+import { pickBuckets, BUCKET_SECONDS, HEART_RATE_BUCKET_TYPE, HEART_RATE_HOUR_TYPE, HEART_RATE_BUNDLE_TYPE, BUNDLE_QUERY, bundleFrom, bundleBuckets, WORKOUT_HEART_RATE_TYPE, WORKOUT_HEART_RATE_STEP } from "./heart-rate-compaction.js";
 import { localToday, zonedIso, localNoon, dayStartUtc, localDate } from "./user-time.js";
 import { bumpCacheVersion, closedDay } from "./api-cache.js";
 import { intervalsAuthorization } from "./intervals-auth.js";
@@ -31,6 +36,7 @@ import { readDay } from "./day-reads.js";
 import { matchPlannedWorkouts } from "./plan-match.js";
 export { matchPlannedWorkouts };
 import { readSyncPrefs, healthAllowed, sentIntervalsIds, sentByAurin, countedStatement } from "./sync-destinations.js";
+import { intervalsFetch } from "./intervals-backoff.js";
 
 export default {
   async scheduled(event, env, ctx) {
@@ -215,7 +221,6 @@ const CONFIG = {
 
   // The rest-day baseline, weekly goal and target weight are personal: see
   // energyBaseline in energy-profile.js.
-  preRideCarbsPerKg: 1.0,
   preRideWindowHours: 2,
   fluidMlPerHour: 700,
 
@@ -407,7 +412,7 @@ async function intervalsGet(
   env,
   path
 ) {
-  const response = await againAfterOutage(() => fetch(
+  const response = await againAfterOutage(() => intervalsFetch(env)(
     "https://intervals.icu/api/v1" +
     path,
     {
@@ -776,19 +781,19 @@ function googleInfo(type, p) {
 // GOOGLE SYNC QUEUE
 // ======================================================
 
+// Only the types something reads. Google's minute rows of distance (no value
+// read), floors, active minutes, active zone minutes, sedentary periods, the
+// oxygen samples and the sleep breathing summary had no reader (the daily oxygen
+// and breathing values do) and cost ~8,500 D1 row writes a day per user
+// (2026-11-26). Google keeps them: a type comes back here when a feature needs it.
 const GOOGLE_SYNC_CONFIGS = [
   ["active-energy-burned", "active_energy_burned", "interval", "google-wearables", 7],
-  ["active-minutes", "active_minutes", "interval", "google-wearables", 7],
-  ["active-zone-minutes", "active_zone_minutes", "interval", "google-wearables", 7],
   ["steps", "steps", "interval", "google-wearables", 7],
-  ["distance", "distance", "interval", "google-wearables", 7],
-  ["floors", "floors", "interval", "google-wearables", 7],
   // Heart rate is ~36k samples a day, stored as 5-minute rows; the nightly run
   // re-reads only the last 3 days (late watch syncs included) instead of a week:
   // fewer Google pages and D1 reads every night.
   ["heart-rate", "heart_rate", "sample", "google-wearables", 3],
   ["heart-rate-variability", "heart_rate_variability", "sample", "google-wearables", 7],
-  ["oxygen-saturation", "oxygen_saturation", "sample", "google-wearables", 7],
   ["daily-resting-heart-rate", "daily_resting_heart_rate", "daily", "google-wearables", 30],
   ["daily-heart-rate-variability", "daily_heart_rate_variability", "daily", "google-wearables", 30],
   ["daily-oxygen-saturation", "daily_oxygen_saturation", "daily", "google-wearables", 30],
@@ -796,8 +801,6 @@ const GOOGLE_SYNC_CONFIGS = [
   ["daily-vo2-max", "daily_vo2_max", "daily", "google-wearables", 30],
   ["daily-heart-rate-zones", "daily_heart_rate_zones", "daily", "google-wearables", 30],
   ["daily-sleep-temperature-derivations", "daily_sleep_temperature_derivations", "daily", "google-wearables", 30],
-  ["respiratory-rate-sleep-summary", "respiratory_rate_sleep_summary", "sample", "google-wearables", 7],
-  ["sedentary-period", "sedentary_period", "interval", "google-wearables", 7],
   ["time-in-heart-rate-zone", "time_in_heart_rate_zone", "interval", "google-wearables", 7],
   // Normal app sync only needs the recent sleep history requested by the app.
   // Older sleep history can be backfilled separately without blocking daily sync.
@@ -882,16 +885,25 @@ async function saveGooglePointsBatch(env, family, type, points, { raw = false } 
   // 2026-10-31 with ~140 rows really changed an hour), so the stored rows are
   // read first, ~90 ids a query on the unique index, and only new or changed
   // points are written.
-  const rows = points.map(point => {
+  // Steps, active energy and zone minutes: one row an hour (google-hourly.js).
+  let hourly = null, minutePoints = points;
+  if (family === "google-wearables" && HOURLY_TYPES[type]) {
+    const split = hourlySlots(type, points, point => googleInfo(type, point), await hourlyFrom(env.DB, env.USER_ID));
+    hourly = split.hours;
+    minutePoints = split.rest;
+  }
+  const rows = minutePoints.map(point => {
     const i = googleInfo(type, point);
     return { point, i, id: point?.name || `${type}:${i.sample || i.start || crypto.randomUUID()}`, payload: healthPointJson(point) };
   });
   const stored = new Map();
-  const ids = [...new Set(rows.map(r => r.id))];
+  const ids = [...new Set([...rows.map(r => r.id), ...[...(hourly?.values() || [])].map(entry => hourlyId(type, entry))])];
   const reads = [];
   for (let k = 0; k < ids.length; k += 90) reads.push(env.DB.prepare(`SELECT external_id, sample_time, start_time, end_time, value_numeric, value_unit, payload_json FROM health_datapoints
     WHERE user_id = ? AND source_family = ? AND data_type = ? AND external_id IN (${ids.slice(k, k + 90).map(() => '?').join(',')})`).bind(env.USER_ID, family, type, ...ids.slice(k, k + 90)));
   for (let k = 0; k < reads.length; k += 50) for (const result of await env.DB.batch(reads.slice(k, k + 50))) for (const row of result?.results || []) stored.set(row.external_id, row);
+  for (const entry of hourly?.values() || []) rows.push(hourlyRow(type, entry, stored.get(hourlyId(type, entry))?.payload_json));
+  if (!rows.length) return 0;
   // As the upsert's own check (IS NOT): a number stored from a numeric string is equal.
   const same = (a, b) => (a ?? null) === (b ?? null) || (typeof a === 'number' && b !== '' && b != null && Number(b) === a);
   const changedRows = rows.filter(({ id, i, payload }) => {
@@ -990,6 +1002,12 @@ async function saveGoogleHeartRateBuckets(env, points) {
   }
   if(!buckets.size)return 0;
   const iso=ms=>new Date(ms).toISOString().replace('.000Z','Z');
+  // From the switch hour on, the 5 minutes go into the hour's row (heart-rate-compaction.js).
+  const from=Date.parse(await hourlyFrom(env.DB,env.USER_ID,Date.now(),'google_hr_hourly'));
+  const hourly=new Map();
+  for(const [b,x] of buckets){if(b<from)continue;buckets.delete(b);const h=Math.floor(b/3600e3)*3600e3;if(!hourly.has(h))hourly.set(h,new Map());hourly.get(h).set((b-h)/HR_BUCKET_MS,x);}
+  const bundled=hourly.size?await saveGoogleHeartRateHours(env,hourly):0;
+  if(!buckets.size)return bundled;
   const old=k=>`json_extract(health_datapoints.payload_json,'$.${k}')`,neu=k=>`json_extract(excluded.payload_json,'$.${k}')`;
   const apart=`(${neu('first')}>${old('last')} OR ${neu('last')}<${old('first')})`,more=`(${neu('first')}<=${old('first')} AND ${neu('last')}>=${old('last')} AND (${neu('n')}>${old('n')} OR (${neu('n')}=${old('n')} AND (${neu('min')} IS NOT ${old('min')} OR ${neu('max')} IS NOT ${old('max')}))))`;
   const avg=`ROUND((health_datapoints.value_numeric*${old('n')}+excluded.value_numeric*${neu('n')})/(${old('n')}+${neu('n')}),1)`;
@@ -1001,6 +1019,43 @@ async function saveGoogleHeartRateBuckets(env, points) {
       updated_at=CURRENT_TIMESTAMP
     WHERE ${apart} OR ${more}`)
     .bind(env.USER_ID,'hr5:'+b/1000,iso(b),iso(b),iso(b+HR_BUCKET_MS),Math.round(x.sum/x.n*10)/10,JSON.stringify({avg:Math.round(x.sum/x.n*10)/10,min:x.min,max:x.max,n:x.n,first:x.first,last:x.last})));
+  let changed=bundled;
+  for(let i=0;i<statements.length;i+=50)for(const r of await env.DB.batch(statements.slice(i,i+50)))changed+=Number(r?.meta?.changes||0);
+  return changed;
+}
+// The hours' rows: each stored 5 minutes merged with the new one as the 5-minute
+// rows are above (joined when a page cut split it, replaced by one that spans it
+// with more samples or another min or max), written only when one changed.
+async function saveGoogleHeartRateHours(env, hours) {
+  const iso=ms=>new Date(ms).toISOString().replace('.000Z','Z'),id=h=>'hr5h:'+h/1000,ids=[...hours.keys()].map(id),stored=new Map();
+  for(let i=0;i<ids.length;i+=90){
+    const chunk=ids.slice(i,i+90);
+    const rows=(await env.DB.prepare(`SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family='google-wearables' AND data_type='${HEART_RATE_BUNDLE_TYPE}' AND external_id IN (${chunk.map(()=>'?').join(',')})`).bind(env.USER_ID,...chunk).all()).results||[];
+    for(const r of rows)stored.set(r.external_id,r.payload_json);
+  }
+  const statements=[];
+  for(const [h,slots] of hours){
+    const text=stored.get(id(h));
+    let had=null;try{had=JSON.parse(text||'{}').b;}catch{/* written again */}
+    const b=Array.isArray(had)&&had.length===12?[...had]:Array(12).fill(null);
+    let changed=false;
+    for(const [k,x] of slots){
+      const o=b[k],avg=Math.round(x.sum/x.n*10)/10,neu={avg,min:x.min,max:x.max,n:x.n,first:x.first,last:x.last};
+      if(!o){b[k]=neu;changed=true;continue;}
+      if(neu.first>o.last||neu.last<o.first){const n=o.n+neu.n;b[k]={avg:Math.round((o.avg*o.n+avg*neu.n)/n*10)/10,min:Math.min(o.min,neu.min),max:Math.max(o.max,neu.max),n,first:Math.min(o.first,neu.first),last:Math.max(o.last,neu.last)};changed=true;}
+      else if(neu.first<=o.first&&neu.last>=o.last&&(neu.n>o.n||(neu.n===o.n&&(neu.min!==o.min||neu.max!==o.max)))){b[k]=neu;changed=true;}
+    }
+    if(!changed)continue;
+    const n=b.reduce((s,x)=>s+(x?x.n:0),0),value=Math.round(b.reduce((s,x)=>s+(x?x.avg*x.n:0),0)/n*10)/10;
+    // Only over the row as it was read: a sync writing the same hour at once is
+    // not overwritten, and the hour is merged again on the next sync that reads it.
+    statements.push(text==null
+      ?env.DB.prepare(`INSERT INTO health_datapoints (user_id,source_family,data_type,external_id,sample_time,start_time,end_time,value_numeric,value_unit,payload_json)
+        VALUES (?,'google-wearables','${HEART_RATE_BUNDLE_TYPE}',?,?,?,?,?,'bpm',?) ON CONFLICT (user_id,source_family,data_type,external_id) DO NOTHING`)
+        .bind(env.USER_ID,id(h),iso(h),iso(h),iso(h+3600e3),value,JSON.stringify({b}))
+      :env.DB.prepare(`UPDATE health_datapoints SET value_numeric=?,payload_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND source_family='google-wearables' AND data_type='${HEART_RATE_BUNDLE_TYPE}' AND external_id=? AND payload_json=?`)
+        .bind(value,JSON.stringify({b}),env.USER_ID,id(h),text));
+  }
   let changed=0;
   for(let i=0;i<statements.length;i+=50)for(const r of await env.DB.batch(statements.slice(i,i+50)))changed+=Number(r?.meta?.changes||0);
   return changed;
@@ -1030,33 +1085,51 @@ async function syncGoogleRecent(env){
 }
 
 // The nightly run stores heart rate as 5-minute rows only (saveGoogleHeartRateBuckets).
-// A workout's own minutes keep every sample, for its curve and zones: for
-// workouts that ended in the last 6 hours without samples they are read here;
-// the watch's samples may reach Google later, so it is tried again each run. A
-// workout that reaches Google later than that keeps the 5-minute rows only.
+// A workout's own minutes keep 5-second averages, for its curve, zones and
+// recovery: one row a workout (WORKOUT_HEART_RATE_TYPE), kept as long as the
+// workout. Every sample as its own row, deleted after a week, was ~14,000 D1 row
+// writes a day per Google user, and the zones of a workout older than a week were
+// then counted from 5-minute averages (2026-11-26). For workouts that ended in the
+// last 6 hours without enough of them they are read here; the watch's samples may
+// reach Google later, so it is tried again each run. A workout that reaches Google
+// later than that keeps the 5-minute rows only.
 const WORKOUT_HR_HOURS=6,WORKOUT_HR_MAX=3;
 export async function workoutHeartRate(env,token,fetchImpl=fetch){
   const since=new Date(Date.now()-WORKOUT_HR_HOURS*3600e3).toISOString().replace(/\.\d{3}Z$/,'Z');
   const rows=(await env.DB.prepare("SELECT start_time,end_time FROM health_datapoints WHERE user_id=? AND source_family='google-wearables' AND data_type='exercise' AND end_time>=? AND COALESCE(record_role,'')!='duplicate' ORDER BY end_time DESC LIMIT ?").bind(env.USER_ID,since,WORKOUT_HR_MAX).all()).results||[];
+  const step=WORKOUT_HEART_RATE_STEP;
   let saved=0;
   for(const r of rows){
     const start=Date.parse(r.start_time),end=Date.parse(r.end_time);
     if(!(end>start)||end-start>6*3600e3)continue;
-    const have=await env.DB.prepare("SELECT COUNT(*) AS n FROM health_datapoints WHERE user_id=? AND data_type='heart-rate' AND sample_time>=? AND sample_time<?").bind(env.USER_ID,r.start_time,r.end_time).first();
-    // About one sample a minute is enough for the chart and the zones.
-    if(Number(have?.n)>=(end-start)/60e3)continue;
-    const iso=ms=>new Date(ms).toISOString().replace(/\.\d{3}Z$/,'Z');
+    const iso=ms=>new Date(ms).toISOString().replace(/\.\d{3}Z$/,'Z'),id='hrw:'+iso(start);
+    const stored=await env.DB.prepare("SELECT payload_json FROM health_datapoints WHERE user_id=? AND source_family='google-wearables' AND data_type=? AND external_id=?").bind(env.USER_ID,WORKOUT_HEART_RATE_TYPE,id).first();
+    const points=p=>{try{return(JSON.parse(p||'{}').bpm||[]).filter(v=>v!=null).length;}catch{return 0;}};
+    // About one value a minute is enough for the chart and the zones.
+    if(points(stored?.payload_json)>=(end-start)/60e3)continue;
+    const t0=Math.floor(start/1000),bins=Array.from({length:Math.ceil((end-start)/1000/step)},()=>[0,0]);
+    // A 6-hour workout at a sample a second is ~22 pages of 1,000.
     let pageToken=null;
-    for(let i=0;i<10;i++){
+    for(let i=0;i<25;i++){
       const params=new URLSearchParams({dataSourceFamily:'users/me/dataSourceFamilies/google-wearables',filter:`heart_rate.sample_time.physical_time >= "${iso(start)}" AND heart_rate.sample_time.physical_time < "${iso(end)}"`,pageSize:'1000'});
       if(pageToken)params.set('pageToken',pageToken);
       const response=await fetchImpl('https://health.googleapis.com/v4/users/me/dataTypes/heart-rate/dataPoints:reconcile?'+params,{headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(12000)});
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error('heart-rate HTTP '+response.status+': '+JSON.stringify(data).slice(0,200));
-      saved+=await saveGooglePointsBatch(env,'google-wearables','heart-rate',data.dataPoints||[],{raw:true});
+      for(const point of data.dataPoints||[]){
+        const t=Date.parse(googleInfo('heart-rate',point).sample||''),v=Number(point?.heartRate?.beatsPerMinute??point?.heartRate?.bpm),k=Math.floor((t/1000-t0)/step);
+        if(!(v>=20&&v<=250)||!(k>=0&&k<bins.length))continue;
+        bins[k][0]+=v;bins[k][1]++;
+      }
       pageToken=data.nextPageToken||null;
       if(!pageToken)break;
     }
+    const bpm=bins.map(([sum,n])=>n?Math.round(sum/n):null),payload=JSON.stringify({t0,step,bpm}),count=bpm.filter(v=>v!=null).length;
+    if(count<=points(stored?.payload_json))continue;
+    await env.DB.prepare(`INSERT INTO health_datapoints (user_id,source_family,data_type,external_id,sample_time,start_time,end_time,value_numeric,value_unit,payload_json)
+      VALUES (?,'google-wearables',?,?,NULL,?,?,?,'bpm',?) ON CONFLICT (user_id,source_family,data_type,external_id) DO UPDATE SET value_numeric=excluded.value_numeric,payload_json=excluded.payload_json,updated_at=CURRENT_TIMESTAMP`)
+      .bind(env.USER_ID,WORKOUT_HEART_RATE_TYPE,id,iso(start),iso(end),Math.round(bpm.reduce((s,v)=>s+(v||0),0)/count),payload).run();
+    saved+=count;
   }
   return saved;
 }
@@ -1795,6 +1868,8 @@ function plannedWorkoutInfo(
     tss: tss || null,
     type,
     name,
+    // Intervals.icu RACE_A/B/C: the day before a race (fuel-day.js).
+    category: payload.category || null,
     // Intervals.icu workout text (steps), used to classify the session.
     description: typeof payload.description === "string" ? payload.description.slice(0, 4000) : null,
     cycling
@@ -1860,14 +1935,16 @@ export async function heartRateInWindows(db, userId, windows) {
   // One statement a window, all in one batch: D1 refuses a UNION ALL of more
   // than a few SELECTs ("too many terms in compound SELECT"), which stopped the
   // nights of two weeks from going to Intervals.icu.
-  const results = await db.batch(asked.map(([[start, end], i]) => db.prepare(one).bind(i, userId, utcSecond(start), utcSecond(end))));
-  for (const result of results || []) {
-    const rows = result?.results || [];
-    if (!rows.length) continue;
-    const parts = pickBuckets(rows.filter(r => Number(r.raw)), rows.filter(r => !Number(r.raw)));
+  // With each window the hour rows of its 5 minutes (heart-rate-compaction.js).
+  const results = await db.batch(asked.flatMap(([[start, end], i]) => [db.prepare(one).bind(i, userId, utcSecond(start), utcSecond(end)), db.prepare(BUNDLE_QUERY).bind(userId, bundleFrom(utcSecond(start)), utcSecond(end))]));
+  asked.forEach(([[start, end], i], k) => {
+    const rows = results?.[2 * k]?.results || [];
+    // The window's end counts, as above.
+    const hours = bundleBuckets(results?.[2 * k + 1]?.results, start, end + 1).filter(r => r.avg >= 30 && r.avg <= 240);
+    const parts = pickBuckets(rows.filter(r => Number(r.raw)), [...rows.filter(r => !Number(r.raw)), ...hours]);
     const count = parts.reduce((s, r) => s + Number(r.n), 0);
-    if (count >= 3) out[Number(rows[0].i)] = Math.round(parts.reduce((s, r) => s + Number(r.avg) * Number(r.n), 0) / count);
-  }
+    if (count >= 3) out[i] = Math.round(parts.reduce((s, r) => s + Number(r.avg) * Number(r.n), 0) / count);
+  });
   return out;
 }
 
@@ -1888,7 +1965,7 @@ export function googleExerciseActivity(row) {
   // active (15 s of a 20 min loop, Petr 2026-10-23): under half the session's
   // span the active time is not believed, and the span stands.
   const activeHours = activeSeconds ? Number(activeSeconds[1]) / 3600 : null;
-  const durationHours = activeHours && !(spanHours > 0 && activeHours < spanHours / 2) ? activeHours : spanHours;
+  const durationHours = activeHours && (ownActiveTime(payload) || !(spanHours > 0 && activeHours < spanHours / 2)) ? activeHours : spanHours;
   // Apple Health workouts written by another app (Google Health) carry the
   // heart rate only as samples ([seconds, bpm]): their mean, so the workout
   // gets a TSS (app-training.js withHeartRateLoad).
@@ -1933,6 +2010,50 @@ function activityIsEndurance(activity) {
 function activityIsStrength(activity) {
   const text = `${activity?.type || ""} ${activity?.name || ""} ${activity?.payload?.type || ""} ${activity?.payload?.name || ""}`.toLowerCase();
   return ["weight", "strength", "gym", "lifting", "bodybuilding"].some(x => text.includes(x));
+}
+
+// What fuel-day.js needs beside the day's own sessions: what is still planned
+// tomorrow and the day after, yesterday's done sessions, and whether the
+// week's cap keeps this evening's extra (eveningsKept). One read of the
+// planned week (Monday to the Wednesday after) and yesterday's two.
+async function fuelInputs(env, date) {
+  const monday = dateDaysFromDate(date, -((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7));
+  const yesterday = dateDaysFromDate(date, -1);
+  const [planned, done, exercises] = await Promise.all([
+    readDay(env.DB, env.USER_ID, "planned", monday, dateDaysFromDate(monday, 9)),
+    readDay(env.DB, env.USER_ID, "activities", yesterday, date),
+    readDay(env.DB, env.USER_ID, "exercises", dayStartUtc(yesterday), dayStartUtc(date))
+  ]);
+  const byDate = {};
+  for (const row of planned.results || []) {
+    let w; try { w = plannedWorkoutInfo(JSON.parse(row.payload_json || "{}")); } catch { continue; }
+    const day = String(w.start || row.start_time || "").slice(0, 10);
+    (byDate[day] ||= []).push(w);
+  }
+  const on = d => byDate[d] || [];
+  const week = Array.from({ length: 7 }, (_, i) => dateDaysFromDate(monday, i));
+  const weekMinutes = week.reduce((sum, d) => sum + on(d).reduce((a, w) => a + Math.round(Number(w.durationHours || 0) * 60), 0), 0);
+  const kept = eveningsKept(week.map(d => ({ date: d, ask: dayBefore(on(dateDaysFromDate(d, 1))) })), weekMinutes);
+  const intervals = (done.results || []).map(row => {
+    try { const p = JSON.parse(row.payload_json || "{}"); return { type: p.type || p.category || "", name: p.name || "", durationHours: (activityNumber(p, ["moving_time", "elapsed_time", "duration_seconds", "duration"]) || 0) / 3600 || hoursBetween(row.start_time, row.end_time), tss: activityNumber(p, ["icu_training_load", "training_load", "tss"]) }; } catch { return null; }
+  }).filter(Boolean);
+  return {
+    tomorrow: on(dateDaysFromDate(date, 1)), later: on(dateDaysFromDate(date, 2)),
+    yesterday: [...intervals, ...(exercises.results || []).map(googleExerciseActivity)],
+    eveningKept: kept.has(date)
+  };
+}
+
+// The coach's memories, for a pregnancy (deficit-guard.js); none when unread.
+async function coachMemories(env) {
+  const row = await env.DB.prepare("SELECT json_extract(state_json,'$.memories') AS m FROM athlete_state WHERE user_id=?").bind(env.USER_ID).first().catch(() => null);
+  try { const m = JSON.parse(row?.m || "[]"); return Array.isArray(m) ? m : []; } catch { return []; }
+}
+// Each of the n days before the date: the kcal eaten (0 for a day with nothing logged).
+async function loggedKcalBefore(env, date, n) {
+  const rows = await env.DB.prepare("SELECT consumed_date AS d, SUM(kcal) AS k FROM food_logs WHERE user_id=? AND consumed_date>=? AND consumed_date<? AND (status IS NULL OR status='eaten') GROUP BY consumed_date")
+    .bind(env.USER_ID, dateDaysFromDate(date, -n), date).all().catch(() => ({ results: [] }));
+  return (rows.results || []).map(r => Number(r.k) || 0);
 }
 
 async function nearbyRideContext(env, date) {
@@ -2063,7 +2184,7 @@ async function energyForDate(env, date) {
   const edited=a=>mark(a.payload,'Kcal')!=null;
   const walking=completed.filter(a=>/^(Walk|Walking)$/i.test(a.type||'')&&!edited(a));
   if(walking.length){
-    const telemetry=(await env.DB.prepare("SELECT start_time,end_time,value_numeric FROM health_datapoints WHERE user_id=? AND source_family IN ('google-wearables','apple-health') AND data_type='active-energy-burned' AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate') ORDER BY start_time").bind(env.USER_ID,dayStart,dayEnd).all().catch(()=>({results:[]}))).results||[];
+    const telemetry=minuteRows((await env.DB.prepare("SELECT start_time,end_time,value_numeric,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('google-wearables','apple-health') AND data_type='active-energy-burned' AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate') ORDER BY start_time").bind(env.USER_ID,new Date(Date.parse(dayStart)-3600000).toISOString(),dayEnd).all().catch(()=>({results:[]}))).results||[]);
     for(const activity of walking){
       const checked=walkingEnergyCheck(activity,weight?.value_numeric),measured=activityTelemetryEnergy(activity,telemetry);
       activity.reportedCalories=activity.calories;
@@ -2113,6 +2234,17 @@ async function energyForDate(env, date) {
       unmatchedPlanned.push(workout);
     }
   }
+  // The gym plan saved in the app (gym_plans) counts toward the target as the
+  // day's strength session when nothing from Intervals.icu stands for it with
+  // a length (its own planned:local-… copy has none, or there is no copy).
+  // Its length is the plan's own estimate. Today and ahead only, while no
+  // strength session of the day is done or its plan paired. Only for energy: the day's planned
+  // list (training.planned) stays as it is, the app shows the gym plan itself.
+  let energyPlanned = unmatchedPlanned;
+  if (date >= localToday() && !completed.some(activityIsStrength) && !matchedPlannedWorkouts.some(m => activityIsStrength(m.planned)) && !unmatchedPlanned.some(w => activityIsStrength(w) && w.durationHours)) {
+    const gym = await appGymPlanWorkout(env.DB, env.USER_ID, date).catch(error => { console.error("Gym plan read failed", error.message); return null; });
+    if (gym) energyPlanned = [...unmatchedPlanned.filter(w => !activityIsStrength(w)), gym];
+  }
 
   // Historical complete days: Fitbit/Google total-calories is authoritative.
   // Today/future: total calories may be incomplete, so project from rest-day
@@ -2132,7 +2264,7 @@ async function energyForDate(env, date) {
     activityAdjustment += kcal;
     workoutCalories.push({ kind: "done", id: a.id ?? null, type: a.type || null, name: a.name || null, minutes: Math.round((a.durationHours || 0) * 60), kcal: Math.round(kcal) });
   }
-  for (const w of unmatchedPlanned) {
+  for (const w of energyPlanned) {
     if (!w.durationHours) continue;
     const type = w.type === "Ride" || w.cycling ? "Ride" : w.type;
     const rate = type === "Ride" || w.cycling ? cyclingKcalPerHour(w) : activityKcalPerHourFor(type, weight?.value_numeric);
@@ -2149,11 +2281,27 @@ async function energyForDate(env, date) {
 
   // Rest-day intake is the personal resting expenditure minus the weekly goal;
   // tracked training adds its cost, untracked sport its daily average.
-  const deficit = baseline.ready ? baseline.deficit : 0;
+  // The food version (Close testers, RECIPES_ENABLED): the day's carbohydrate
+  // by its training and tomorrow's (fuel-day.js); hard and long days, and the
+  // day before a long one, keep no deficit, so training counts in full.
+  const around = recipesOn(env) ? await fuelInputs(env, date) : null;
+  const fuel = around ? fuelDay([...completed, ...energyPlanned], around.tomorrow, around) : null;
+  const weightTrend = baseline.ready && !isCompleteDay ? await d1WeightTrend(env, date) : null;
+  const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
+  // The food version's floor follows lean mass (deficit-guard.js), and a
+  // losing goal stops for a reason it names (young, pregnant, skipped week,
+  // race, fast loss, little logged).
+  const restFloor = fuel && baseline.ready ? planFloor(baseline.floor, proteinKg, profile?.sex) : baseline.floor;
+  const deficitStopped = fuel && baseline.ready && baseline.deficit > 0 ? deficitStop({
+    date, age: profile?.age, memories: await coachMemories(env), skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
+    weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric,
+    loggedKcal: await loggedKcalBefore(env, date, 7), floor: restFloor
+  }) : null;
+  const deficit = baseline.ready && !fuel?.noDeficit && !deficitStopped ? baseline.deficit : 0;
   // Today and ahead, the weight trend corrects the estimate by energy balance
   // (up to ±250 kcal) when the weight moves clearly off the chosen goal
-  // (trendAdjustment).
-  const trend = baseline.ready && !isCompleteDay ? trendAdjustment(profile?.goal, await d1WeightTrend(env, date), weight?.value_numeric, profile?.height, baseline.weeklyHours) : { adjustment: 0, reason: null };
+  // (trendAdjustment). A stopped deficit plans plain maintenance.
+  const trend = baseline.ready && !isCompleteDay && !deficitStopped ? trendAdjustment(profile?.goal, weightTrend, weight?.value_numeric, profile?.height, baseline.weeklyHours) : { adjustment: 0, reason: null };
   const restIntakeTarget = baseline.ready ? baseline.baselineRestTDEE - deficit + trend.adjustment : null;
   const plannedTrainingCalories = baseline.ready && estimatedTDEE != null ? Math.max(0, estimatedTDEE - baseline.baselineRestTDEE - baseline.sportDaily) : 0;
   // Maintaining or gaining, training counts in full; losing, 70 % of it, a
@@ -2166,22 +2314,32 @@ async function energyForDate(env, date) {
   // stays near 30 kcal per kg of lean mass, where low energy availability
   // begins (IOC REDs 2023). Lean mass is not measured, resting metabolism
   // stands in for it.
-  const floorTarget = baseline.ready ? Math.round(baseline.floor + plannedTrainingCalories) : null;
-  const target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
+  const floorTarget = baseline.ready ? Math.round(restFloor + plannedTrainingCalories) : null;
+  let target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
+  const context = {
+    ...nutritionContext({ completedActivities: completed, unmatchedPlannedWorkouts: energyPlanned }),
+    ...(await nearbyRideContext(env, date))
+  };
+  // Raised before the coverage below, so the breakdown describes the raised target.
+  let fuelRaiseKcal = 0;
+  if (fuel) {
+    context.carbsPerKg = fuel.carbsPerKg;
+    // On hard and long days and the day before, the day's carbohydrate is a
+    // minimum the target makes room for (balanced and high protein only:
+    // keto, lower carb and custom keep their own carbohydrate).
+    const first = target != null && fuel.minimum ? dayMacros(proteinKg, target, context, profile) : null;
+    const need = first?.carbs_min_g != null ? first.protein_g * 4 + first.fat_floor_g * 9 + first.carbs_min_g * 4 : 0;
+    if (need > target) { fuelRaiseKcal = Math.min(MAX_CALORIE_TARGET, Math.round(need)) - target; target += fuelRaiseKcal; }
+  }
   // The safety floor holds the target up: the chosen pace is not reachable.
   const floorGapKcal = baseline.ready && computedTarget < floorTarget ? floorTarget - computedTarget : 0;
   // The share of the training the target really carries: more than the rule
   // when the floor holds the day up (100 % when the floor alone decides), so
   // the Food screen's parts and "Tréninky se počítají ze …" stay true.
-  const everydayTarget = baseline.ready ? Math.max(baseline.floor, restIntakeTarget + baseline.sportDaily) : null;
+  const everydayTarget = baseline.ready ? Math.max(restFloor, restIntakeTarget + baseline.sportDaily) : null;
   const trainingCoverage = plannedTrainingCalories > 0 && target != null
     ? Math.round(Math.min(1, Math.max(ruleCoverage, (target - everydayTarget) / plannedTrainingCalories)) * 100) / 100
     : ruleCoverage;
-  const context = {
-    ...nutritionContext({ completedActivities: completed, unmatchedPlannedWorkouts: unmatchedPlanned }),
-    ...(await nearbyRideContext(env, date))
-  };
-  const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
   // Protein, carbs and fat by the athlete's diet (diet.js); the same split
   // for the Food screen, Today, the coach and the meal ideas.
   const macroTargets = dayMacros(proteinKg, target, context, profile);
@@ -2211,12 +2369,25 @@ async function energyForDate(env, date) {
       restIntakeTarget,
       weightLossDeficit: Math.round(deficit),
       uncappedTarget: estimatedTDEE != null && baseline.ready ? Math.round(estimatedTDEE - deficit) : null,
-      minTarget: baseline.floor ?? null,
+      minTarget: restFloor ?? null,
+      // Food version: why a losing goal plans no deficit today (deficit-guard.js),
+      // whether the week is skipped can be undone, and the floor an own goal keeps.
+      deficitStop: deficitStopped,
+      goalDeficit: fuel && baseline.ready ? baseline.deficit : 0,
+      planFloor: fuel && floorTarget != null ? floorTarget : null,
       // The day's own minimum: resting metabolism plus the day's training.
       floorTarget,
       maxTarget: MAX_CALORIE_TARGET,
       floorApplied: floorGapKcal > 0,
       floorGapKcal,
+      fuelRaiseKcal,
+      // The food version's portions (meal-plan.js portion): a hard or long day
+      // (or the day before a long one) never gets a smaller portion.
+      hardDay: Boolean(fuel?.noDeficit),
+      // Tomorrow's extra carbohydrate in grams, eaten in the evening
+      // (fuel-day.js mealSplit; balanced and high protein only). A race from
+      // 90 minutes loads over the whole day instead (too much for one dinner).
+      eveningCarbsG: fuel?.before && !["race_mid", "race_long"].includes(fuel.before) && macroTargets?.carbs_min_g != null ? Math.max(0, Math.min(Number(macroTargets.carbs_g) || 0, Math.round(proteinKg * (fuel.carbsPerKg - fuel.basePerKg)))) : 0,
       trendAdjustment: trend.adjustment,
       trendReason: trend.reason,
       // From 10 h of sport a week losing goes at most 0.5 % a week (energy-profile.js).
@@ -2457,10 +2628,9 @@ function calculateFueling(
       rideCarbsPerHour
     );
 
-  // Pre-ride carbohydrate is per kg; without a weight it is not estimated.
-  const preRideCarbs = kg
-    ? Math.round(kg * CONFIG.preRideCarbsPerKg)
-    : null;
+  // The food plan's rule: per kg, only before a ride that needs carbs on
+  // the bike; without a weight it is not estimated.
+  const preRideCarbs = preRideCarbsGrams(kg, rideCarbs);
 
   const fluid =
     Math.round(

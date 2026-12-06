@@ -46,7 +46,10 @@ struct PrivacyConsentsGroup: View {
             SettingsDivider()
             consent("Sexuální aktivita", "Z Apple Health do deníku, nikdy do AI",
                     blocked: !journalOn ? "Nejdřív zapni Deník" : nil,
-                    isOn: appleSex, ask: { askingSex = true }, off: { await setAppleSex(false) })
+                    isOn: appleSex, ask: {
+                        // iOS asks first, our consent after it (App Review 5.1.1(iv)).
+                        Task { await AppleHealth.shared.requestSexAccess(); askingSex = true }
+                    }, off: { await setAppleSex(false) })
             // Cycle data is the most sensitive: tracking shows here too, and is
             // turned on only in Cyklus with its own consent (plan, decision 3).
             SettingsDivider()

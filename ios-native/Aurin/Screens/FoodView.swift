@@ -130,7 +130,6 @@ struct FoodContent: View {
     @State private var showMonth = false
     /// "Přidat" on a food that AI found after "Co přidáme?" closed.
     @State private var adding: PendingFood?
-    @Environment(\.wideLayout) private var wide
     @Environment(\.recipesOn) private var recipesOn
     /// Workout times moved on this phone (FoodWorkoutRow).
     @AppStorage(WorkoutTimes.key) private var workoutTimes = ""
@@ -171,32 +170,33 @@ struct FoodContent: View {
                 .padding(.top, 16)
             }
             VStack(alignment: .leading, spacing: 0) {
-                if editing {
-                    board
-                } else {
-                    content
-                }
+                board
             }
             .padding(.horizontal, PageGrid.margin)
             .padding(.top, editing ? 16 : 0)
             .daySwipe(date: food.date, ahead: true, enabled: !editing) { page in page.food.map { AnyView(FoodContent(food: $0)) } }
         }
         .sheet(isPresented: $showMonth) { FoodMonthSheet(date: food.date) }
+        .sheet(item: $adding) { item in AddFoodSheet(meal: item.meal, pending: item) }
     }
 
     private var board: some View {
         WidgetBoard(panel: .food,
                     data: WidgetData(panel: .food, today: page.map(\.today) ?? model.today, health: page.map(\.health) ?? model.health, training: model.training, food: food),
                     editing: $editing,
-                    editTitle: "Upravit přehled")
+                    editTitle: "Upravit přehled",
+                    page: { AnyView(section($0)) })
     }
 
-    @ViewBuilder private var content: some View {
+    /// The page's own cards, in the order of Edit overview (concept 028): they
+    /// move among the widgets like Drinks and This week.
+    @ViewBuilder private func section(_ kind: WidgetKind) -> some View {
         let today = AppModel.localDate(Date())
-        // A wide window: the day's numbers and the coach on the left, the meals and drinks on the right.
-        WideColumns {
+        switch kind {
+        case .foodDay:
             FoodHero(food: food, setTarget: actions.settings)
-                .padding(.top, 22)
+                .padding(.top, 10)
+        case .foodMacros:
             // The macros in one card with "All nutrients" (and the Pro nutrients pinned under them).
             if food.target != nil || (food.kcal ?? 0) > 0 {
                 VStack(alignment: .leading, spacing: 0) {
@@ -220,27 +220,35 @@ struct FoodContent: View {
                 }
                 .padding(.horizontal, 16)
                 .cardSurface(cornerRadius: 22)
-                .padding(.top, 20)
             }
+        case .foodCoach:
+            VStack(alignment: .leading, spacing: 12) {
+                // Food version: why the plan holds back and "Skip this week" (WeekMeals.swift).
+                if recipesOn, food.date == today {
+                    FoodPlanNote(plan: food.plan) { await model.refreshFood() }
+                }
+                // b09: meal reminders are off for a new install; after the first logged meal the page offers them once.
+                if page == nil, food.date == today, MealRemindersOffer.due(loggedToday: (food.kcal ?? 0) > 0 || food.meals.contains { !$0.entries.isEmpty }) {
+                    MealRemindersOffer(today: model.today)
+                }
+                // The coach: today and the days ahead; a day gone by shows only its data.
+                let day = page.map(\.selectedDate) ?? model.selectedDate
+                if day.map({ $0 > today }) ?? true {
+                    CoachTextCard(screen: "food", fallbackText: food.target == nil ? L10n.tr("Zapiš první jídlo a pomůžu ti s energií na trénink.") : food.sentence,
+                                  live: day == nil, tip: day == nil && coachShown ? nextMeal.map { meal in AnyView(NextMealRow(meal: meal, add: { add($0.type) })) } : nil)
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("food.coach")
+                }
+            }
+        case .foodMeals:
+            meals
+        default:
+            EmptyView()
+        }
+    }
 
-            // Food version: why the plan holds back and "Skip this week" (WeekMeals.swift).
-            if recipesOn, food.date == today {
-                FoodPlanNote(plan: food.plan) { await model.refreshFood() }.padding(.top, 14)
-            }
-
-            // b09: meal reminders are off for a new install; after the first logged meal the page offers them once.
-            if page == nil, food.date == today, MealRemindersOffer.due(loggedToday: (food.kcal ?? 0) > 0 || food.meals.contains { !$0.entries.isEmpty }) {
-                MealRemindersOffer(today: model.today).padding(.top, 14)
-            }
-
-            // The coach: today and the days ahead; a day gone by shows only its data.
-            let day = page.map(\.selectedDate) ?? model.selectedDate
-            if day.map({ $0 > today }) ?? true {
-                CoachTextCard(screen: "food", fallbackText: food.target == nil ? L10n.tr("Zapiš první jídlo a pomůžu ti s energií na trénink.") : food.sentence,
-                              live: day == nil, tip: day == nil && coachShown ? nextMeal.map { meal in AnyView(NextMealRow(meal: meal, add: { add($0.type) })) } : nil)
-                    .padding(.top, 14)
-            }
-        } right: {
+    private var meals: some View {
+        let today = AppModel.localDate(Date())
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 SectionLabel(text: "Jídla")
                 Spacer()
@@ -265,7 +273,8 @@ struct FoodContent: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.top, wide ? 22 : 24)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
             .padding(.horizontal, 4)
             // Every meal and every workout is its own cell (jidlo-meals-detail-v10).
             VStack(spacing: 10) {
@@ -299,9 +308,6 @@ struct FoodContent: View {
                 .buttonStyle(.plain)
                 .padding(.top, 14)
             }
-
-            // The drinks and anything added under Edit overview.
-            board.environment(\.wideLayout, false).padding(.top, 24)
         }
     }
 }
@@ -812,7 +818,8 @@ struct MealRow: View {
     }
 
     private var mealTime: some View {
-        Text(ClockText.format(meal.time)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize()
+        // A meal not logged yet sits at the time set in Jídla dne (concept: the meal moves on Food too).
+        Text(ClockText.format(meal.entries.isEmpty ? MealTimes.chosen(meal.type) ?? meal.time : meal.time)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize()
     }
 
     private var header: some View {

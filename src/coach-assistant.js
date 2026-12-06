@@ -1,5 +1,7 @@
+import { raceWeek } from './coach-race-week.js';
 import {assertAIAccess} from './subscription.js';
-import { assertAiTotal, addAiSpend } from './ai-total.js';
+import { foodsForCoach, drinksForCoach, foodCardMessage } from './coach-food-cards.js';
+import { assertAiTotal, addAiSpend, alertAiQuota } from './ai-total.js';
 import { weekCheckForCoach } from './week-check.js';
 import { buildCyclingCoachV2, CYCLING_COACH_V2_META, engineForAI } from "./cycling-coach-v2.js";
 import { cycleShared } from "./cycle-model.js";
@@ -29,6 +31,8 @@ export { coachInstructionsFor, safetyNote };
 export const focusSportKey=focus=>{const key=({cycling:'ride',triathlon:'ride',running:'run',swimming:'swim',strength:'strength',general:'general'})[focus?.sport]||'ride';return SPORT_RULES[key]?key:'general';};
 // The default (Czech, cycling) prompt; askCoach builds the athlete's own.
 export const coachInstructions = coachInstructionsFor();
+// The chat's instructions as askCoach sends them (the eval's rule judge reads the same words).
+export const coachChatInstructions = (focus, actions) => withFocus(coachInstructionsFor(focus), focus) + (actions ? '\n\n' + actionInstructions() : '');
 
 // "2026-10-05 19:09" in the user's zone: the coach knows what is left of the day.
 export { localNow } from "./user-time.js";
@@ -61,6 +65,10 @@ function activityClock(a){
   const at=v=>v?localDateTime(v).slice(11,16)||undefined:undefined;
   return {start:at(a.start),end:at(a.end),source:a.family||(/^(activity|merged):/.test(String(a.id||''))?'local':a.source)};
 }
+// Names and tags come from other services: one line each, cut short, so a long
+// title cannot carry a page of text into the coach (Gemini review 2026-11-25).
+const shortText=(v,max=120)=>v==null?v:String(v).replace(/[\u0000-\u001f\u007f]+/g,' ').trim().slice(0,max);
+const shortTags=t=>Array.isArray(t)?t.slice(0,10).map(x=>shortText(x,40)):t==null?t:shortText(t,40);
 export function compactActivity(a={}){
   const p=a.payload&&typeof a.payload==='object'?a.payload:{},w=p.exercise?.metricsSummary&&typeof p.exercise.metricsSummary==='object'?p.exercise.metricsSummary:{};
   const intensity=first(a.intensityFactor,p.icu_intensity),distance=first(p.distance,watchMetric(w,/^distance/i));
@@ -68,7 +76,7 @@ export function compactActivity(a={}){
   const pace=run&&distance>=500&&hours>0?hours*3600/(distance/1000):null;
   const minutes=secs=>round(num(secs)/60);
   return compactObject({
-    id:a.id,name:a.name||p.name,type:a.type||p.type,...activityClock(a),durationHours:round(num(a.durationHours),2),tss:round(first(a.tss,p.icu_training_load)),
+    id:a.id,name:shortText(a.name||p.name),type:shortText(a.type||p.type,40),...activityClock(a),durationHours:round(num(a.durationHours),2),tss:round(first(a.tss,p.icu_training_load)),
     averagePower:round(first(a.averagePower,p.icu_average_watts,p.average_watts,watchMetric(w,/power/i))),normalizedPower:round(first(a.normalizedPower,p.icu_weighted_average_watts,p.weighted_average_watts)),
     averageHeartRate:round(first(a.averageHeartRate,p.average_heartrate,p.average_hr,watchMetric(w,/heart.*(avg|average)|(avg|average).*heart/i))),maxHeartRate:round(first(a.maxHeartRate,p.max_heartrate,watchMetric(w,/heart.*max|max.*heart/i))),
     // Intervals stores intensity as a percentage of FTP (75 = IF 0.75).
@@ -77,10 +85,10 @@ export function compactActivity(a={}){
     distanceKm:distance==null?null:round(distance/1000,1),pace:pace?paceText(pace):null,elevationM:round(first(p.total_elevation_gain,watchMetric(w,/elevation/i))),calories:round(first(a.calories,watchMetric(w,/calorie/i))),
     powerZoneMinutes:Array.isArray(p.icu_zone_times)?p.icu_zone_times.map(z=>({zone:z.id,minutes:minutes(z.secs)})).filter(z=>z.minutes>0):null,
     hrZoneMinutes:Array.isArray(p.icu_hr_zone_times)?p.icu_hr_zone_times.map((secs,i)=>({zone:'Z'+(i+1),minutes:minutes(secs)})).filter(z=>z.minutes>0):null,
-    tags:a.tags
+    tags:shortTags(a.tags)
   });
 }
-export const compactPlanned=a=>compactObject({id:a.id,name:a.name,type:a.type,durationHours:round(num(a.durationHours),2),tss:round(num(a.tss)),tags:a.tags});
+export const compactPlanned=a=>compactObject({id:a.id,name:shortText(a.name),type:shortText(a.type,40),durationHours:round(num(a.durationHours),2),tss:round(num(a.tss)),tags:shortTags(a.tags)});
 // The day's training without raw payloads (they were most of the tokens).
 export function compactTraining(training){
   if(!training)return null;
@@ -105,8 +113,10 @@ export function nutritionContext(n,{daily=null,week=null,fluids=null,date=null}=
     minimumKcal:num(b.floorTarget??b.minTarget),deficitKcal:num(b.weightLossDeficit),
     weight:filled({currentKg:avg(w.current??n.currentWeight),average7dKg:avg(w.average7d),average30dKg:avg(w.average30d),goalKg:avg(n.targetWeightKg)}),
     burned:filled({dayKcal:round(num(daily?.burned?.total)),activityKcal:round(num(daily?.burned?.activity)),activeSoFarKcal:round(num(n.energyBudget?.active))}),
-    drinks:fluids&&num(fluids.target?.ml)!=null?{drunkMl:round(num(fluids.hydrationMl??fluids.totalMl)||0),targetMl:num(fluids.target.ml)}:null,
-    lastDays:lastDays.length?lastDays:null});
+    drinks:fluids&&num(fluids.target?.ml)!=null?{drunkMl:round(num(fluids.hydrationMl??fluids.totalMl)||0),targetMl:num(fluids.target.ml),...drinksForCoach(fluids.entries)}:null,
+    lastDays:lastDays.length?lastDays:null,
+    // Today's and yesterday's foods with the ids the food cards name (coach-food-cards.js).
+    foods:date?foodsForCoach([{date,entries:n.foodLog?.entries},{date:shiftDay(date,-1),entries:(week?.days||[]).find(d=>d.date===shiftDay(date,-1))?.daily?.nutrition?.foodLog?.entries}]):null});
 }
 
 // One strength set as the coach reads it; a blank entry means the prescription.
@@ -267,8 +277,10 @@ export function recoveryForCoach(r) {
   };
 }
 
-export function coachContext({date, daily, week, fitness, health, gym, preferences={}, availabilityMinutes=null, goal=null, manualReadiness=null, capabilities={}, experience=null, experienceLevels=null, athleteFeedback=[], coachNotes=[],athleteState=null,thresholds=null,profile=null,focus=null,sport=null,appContext=null,message='',dayMinutes=null,now=null,availabilityByDate=null,checkin=null,upcomingTest=null,cycle=null,performance=null,fluids=null,workoutRatings=[],recoveryTime=null,journal=null,returns=null,feeling=null}) {
+export function coachContext({date, daily, week, fitness, health, gym, preferences={}, availabilityMinutes=null, goal=null, manualReadiness=null, capabilities={}, experience=null, experienceLevels=null, athleteFeedback=[], coachNotes=[],athleteState=null,thresholds=null,profile=null,focus=null,sport=null,appContext=null,message='',dayMinutes=null,now=null,availabilityByDate=null,checkin=null,upcomingTest=null,cycle=null,performance=null,fluids=null,workoutRatings=[],recoveryTime=null,journal=null,returns=null,sickReturn=null,injuryTrial=null,feeling=null}) {
   const strengthSince=shiftDay(date,-14);
+  const rw=raceWeek({focus,thresholdPace:thresholds?.runThresholdPace??null,ftp:thresholds?.ftp??null,swimCss:thresholds?.swimCss??null,weightKg:daily?.weight?.current??null,experience});
+  const race=rw?{race:rw.race,fuel:rw.fuel.rows.map(r=>({when:r.when,title:r.title,text:r.text})),...(rw.pacing?{pacing:{line:rw.pacing.line,segments:rw.pacing.segments.map(x=>({from:x.fromKm??x.fromM,to:x.toKm??x.toM,unit:x.fromKm!=null?'km':'m',value:x.paceText||x.wattsText,cue:x.cue})),...(rw.pacing.climb?{climb:rw.pacing.climb}:{})}}:{})}:null;
   const strengthSets=(gym?.history||[]).filter(r=>r.workout_date>=strengthSince&&r.workout_date<=date&&/^(WORK|DROP)$/.test(String(r.type||'WORK').toUpperCase())).sort((a,b)=>String(b.workout_date).localeCompare(String(a.workout_date))).slice(0,120);
   const days = week?.days?.map(row => ({
     date: row.date, weekday: weekdayOf(row.date),
@@ -284,7 +296,7 @@ export function coachContext({date, daily, week, fitness, health, gym, preferenc
   const engine = buildCyclingCoachV2({
     date, daily, week, fitness, health, gym,
     preferences:{cadence:"85–95 rpm",...preferences},
-    availabilityMinutes, goal:goal||focusGoal(focus), manualReadiness, capabilities,experience,athleteState,sport:sport||engineSport(focus),focus,profile,checkin,upcomingTest,recoveryTime,returns
+    availabilityMinutes, goal:goal||focusGoal(focus), manualReadiness, capabilities,experience,athleteState,sport:sport||engineSport(focus),focus,profile,checkin,upcomingTest,recoveryTime,returns,sickReturn,injuryTrial
   });
   // One place for every caller (chat, week planning, coach evaluation): a
   // strength athlete's day is a gym day unless a ride, run or swim is asked or planned.
@@ -300,6 +312,8 @@ export function coachContext({date, daily, week, fitness, health, gym, preferenc
     statusUntil:athleteState?.statusUntil||null,
     rhythm:preferences.weeklyActivities == null ? null : {weeklyActivities:preferences.weeklyActivities},
     thresholds:thresholdsContext(thresholds),athlete:athleteProfileContext(profile,daily?.weight?.current),
+    // The race week's fuel and pacing, the same numbers as the chat's cards (coach-race-week.js).
+    ...(race?{raceWeek:race}:{}),
     // Only when the athlete shares it (cycle-model.js cycleForCoach).
     ...(cycle?{cycle}:{}),
     // Back from Sick (illness-return.js): the easy days the server set, the same
@@ -399,6 +413,8 @@ function ownTask(message,appContext=null){
   const m=String(message||'');
   if(BLOCK.test(m)||LONG_PLAN.test(m)&&LONG_SPAN.test(m))return 'block';
   if(!LONG_RANGE.test(m)&&(gymAdjustmentRequest(m,appContext)||appContext?.sport==='gym'&&GYM_CHANGE.test(m)))return 'adjustment';
+  // A food or drink card (coach-food-cards.js) needs the day's foods and the cards.
+  if(foodCardMessage(m))return 'planning';
   if(isQuickQuestion(m))return 'quick';
   if(appContext?.sport||PLANNING_VIEWS.includes(appContext?.view))return 'planning';
   return isSimpleMessage(m)?'simple':'planning';
@@ -471,9 +487,10 @@ async function fetchOpenAI(env,{signal,body}){
       if(last||signal.aborted||error?.name==='AbortError'||error?.name==='TimeoutError')throw error;
       await retryWait(AI_RETRY_DELAYS_MS[attempt],signal);continue;
     }
-    if(response.ok||last||!AI_RETRY_STATUSES.has(response.status))return response;
-    const error=await response.clone().json().catch(()=>({}));
-    if(error.error?.code==='insufficient_quota')return response;
+    if(response.ok||!AI_RETRY_STATUSES.has(response.status))return response;
+    const error=response.status===429?await response.clone().json().catch(()=>({})):{};
+    if(error.error?.code==='insufficient_quota'){await alertAiQuota(env);return response;}
+    if(last)return response;
     const after=Number(response.headers.get('retry-after'))*1000;
     await response.body?.cancel().catch(()=>{});
     console.warn(JSON.stringify({ai_retry:response.status,attempt:attempt+1}));
@@ -550,7 +567,9 @@ async function openAIResponse(env, { instructions, input, maxOutputTokens, tools
   catch(error){if(!error?.usage)return broken(error);await recordAiUsage(env,{feature,model:error.model||chosenModel,usage:error.usage,webSearches:0,slotId,hold}).catch(()=>{});throw error;}
   // Web searches are billed per call; a failed one is not.
   const webSearches=(data.output||[]).filter(item=>item.type==='web_search_call'&&item.status!=='failed').length;
-  await recordAiUsage(env,{feature,model:data.model||chosenModel,usage:data.usage,webSearches,slotId,hold});
+  // An answer without usage keeps its reservation instead of costing nothing (Gemini review 2026-11-25).
+  if(data.usage)await recordAiUsage(env,{feature,model:data.model||chosenModel,usage:data.usage,webSearches,slotId,hold});
+  else await keepAiReservation(env,slotId,{feature,model:data.model||chosenModel,hold});
   const incomplete=data.status==='incomplete';
   const text = data.output?.flatMap(item => item.content || []).filter(item => item.type === 'output_text').map(item => item.text).join('\n') || data.output_text || data.streamedText;
   if (!text) throw new Error(incomplete?L('Odpověď AI byla moc dlouhá a nedokončila se. Zkus zadání zúžit.', 'The AI answer ran too long and was cut off. Try a narrower request.'):L('AI nevrátila odpověď.', 'The AI didn\'t return an answer.'));
@@ -567,18 +586,18 @@ export function coachAnswerText(text,{actions=false,incomplete=false}={}){
   let parsed=null;if(actions){try{parsed=JSON.parse(text);}catch{/* cut off or plain text */}}
   const raw=String(text||''),plain=!/^\s*[{[]/.test(raw);
   let answer=String((typeof parsed?.answer==='string'?parsed.answer:null)??(plain?raw:partialCoachAnswer(raw))).trim();
-  answer=answer.replace(/ · /g,", ");// no middle-dot separators in what the athlete reads
+  answer=answer.replace(/ · /g,", ").replace(/ — /g,", ");// no middle-dot separators or em dashes in what the athlete reads
   if(incomplete)answer=(answer?answer+'\n\n':'')+L(TRUNCATED_NOTE,'The answer was cut short. Write “continue” or narrow the question.');
   else if(!answer)answer=L('Odpověď se nepodařilo zpracovat. Zkus to prosím znovu.', 'The answer couldn\'t be processed. Please try again.');
   const visuals=Array.isArray(parsed?.visuals)?[...new Set(parsed.visuals.filter(v=>COACH_VISUALS.includes(v)))].slice(0,2):[];
-  const memory={save:Array.isArray(parsed?.memory?.save)?parsed.memory.save:[],forget:Array.isArray(parsed?.memory?.forget)?parsed.memory.forget:[],update:Array.isArray(parsed?.memory?.update)?parsed.memory.update:[]};
+  const memory={save:Array.isArray(parsed?.memory?.save)?parsed.memory.save:[],forget:Array.isArray(parsed?.memory?.forget)?parsed.memory.forget:[],update:Array.isArray(parsed?.memory?.update)?parsed.memory.update:[],used:Array.isArray(parsed?.memory?.used)?parsed.memory.used.filter(t=>typeof t==='string'):[]};
   return {answer,visuals,actions:Array.isArray(parsed?.actions)?parsed.actions:[],memory};
 }
 
 // A text part OpenAI caches up to its end (callOpenAI, cacheBreakpoints).
 export const cachedText=text=>({type:'input_text',text,prompt_cache_breakpoint:{mode:'explicit'}});
 // The parts of the coach's context that differ between two messages a minute apart.
-export const COACH_MOMENT_KEYS=['now','userInitiated','appContext','selectedGym','selectedDay','selectedActivity','selectedSession','selectedWeek','workoutLibraryRecommendations','confirmedInChat','undoneInChat'];
+export const COACH_MOMENT_KEYS=['now','history','userInitiated','appContext','selectedGym','selectedDay','selectedActivity','selectedSession','selectedWeek','workoutLibraryRecommendations','confirmedInChat','undoneInChat'];
 // The memory of the chats and the coach's earlier proposals: they change when a
 // message saves a memory or proposes a change, so they go after the cached data.
 // gymDay, sport and the two notes below follow the words of the message.
@@ -607,7 +626,7 @@ export async function askCoach(env, message, context, {model = null, focus = nul
   const input=[{role:'user',content:cache?[cachedText(dataText)]:dataText},...(Object.keys(remembered).length?[{role:'user',content:dataNote+JSON.stringify(remembered)}]:[]),...turns,...(Object.keys(moment).length?[{role:'user',content:dataNote+JSON.stringify(moment)}]:[]),...(brief?[{role:'developer',content:L('Tento požadavek vyřiď stručně: answer nejvýše 90 slov, důvod každé akce jedna věta. Neopisuj celý kalendář.','Handle this request briefly: answer at most 90 words, one sentence of reason per action. Do not recite the whole calendar.')}]:[]),{role:'user',content:image?[{type:'input_text',text:L('Požadavek (s fotkou): ','Request (with a photo): ')+message},{type:'input_image',image_url:image,detail:'high'}]:L('Požadavek: ','Request: ')+message}];
   let streamed='',lastAnswer='';
   const onText=onAnswer?delta=>{streamed+=delta;const answer=actions?partialCoachAnswer(streamed):streamed;if(answer!==lastAnswer){lastAnswer=answer;onAnswer(answer);}}:null;
-  const r = await callOpenAI(env, {feature:COACH_CHAT_FEATURE,instructions:withFocus(coachInstructionsFor(focus), focus)+(actions?'\n\n'+actionInstructions():''), input,cacheBreakpoints:cache, model:chosen, reasoningEffort:light ? 'low' : complexEffort(env), maxOutputTokens:TASK_LIMITS[task]||TASK_LIMITS.planning,timeoutMs:TASK_TIMEOUTS[task]||TASK_TIMEOUTS.planning,format:actions?COACH_ACTION_FORMAT:null,onText});
+  const r = await callOpenAI(env, {feature:COACH_CHAT_FEATURE,instructions:coachChatInstructions(focus, actions), input,cacheBreakpoints:cache, model:chosen, reasoningEffort:light ? 'low' : complexEffort(env), maxOutputTokens:TASK_LIMITS[task]||TASK_LIMITS.planning,timeoutMs:TASK_TIMEOUTS[task]||TASK_TIMEOUTS.planning,format:actions?COACH_ACTION_FORMAT:null,onText});
   const reply=coachAnswerText(r.text,{actions,incomplete:r.incomplete});
   return {status:'ok', answer:reply.answer,visuals:reply.visuals,actions:reply.actions,memory:reply.memory,incomplete:Boolean(r.incomplete), model:r.model || chosen, usage:r.usage, ms:Date.now() - started, coachEngine:context?.cyclingCoachV2?.version||null};
 }

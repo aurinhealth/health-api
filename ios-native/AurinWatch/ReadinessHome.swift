@@ -227,7 +227,8 @@ struct ReadinessHome: View {
         guard s.readiness != nil else { return nil }
         switch s.zone {
         case "green": return (W.tr("v obvyklém rozmezí", "in your usual range"), W.green, W.green.opacity(0.14))
-        case "yellow", "red": return (W.tr("pod obvyklým rozmezím", "below your usual range"), W.ink, Color.white.opacity(0.09))
+        case "yellow": return (W.tr("část pod obvyklým rozmezím", "partly below your usual range"), W.ink, Color.white.opacity(0.09))
+        case "red": return (W.tr("pod obvyklým rozmezím", "below your usual range"), W.ink, Color.white.opacity(0.09))
         default: return nil
         }
     }

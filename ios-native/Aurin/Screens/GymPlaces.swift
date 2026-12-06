@@ -385,6 +385,20 @@ struct StationSheet: View {
                 if station.id == "dumbbells", on {
                     DumbbellWeightsEditor(weights: $place.dumbbellWeights).padding(.top, 22)
                 }
+                if station.id == "barbells" || station.id == "weight_plates", on {
+                    PlatesBarsEditor(place: $place).padding(.top, 22)
+                }
+                if station.id == "cables", on {
+                    // The gym's cable (GymCable); exercises switched in a workout keep their own.
+                    SectionLabel(text: L10n.tr("Poměr kladky")).padding(.top, 22)
+                    Picker(L10n.tr("Poměr kladky"), selection: Binding(get: { place.cableRatio ?? 0 }, set: { place.cableRatio = $0 == 0 ? nil : $0 })) {
+                        Text(verbatim: L10n.tr("Nevím")).tag(0)
+                        Text(verbatim: L10n.tr("Plná váha")).tag(1)
+                        Text(verbatim: L10n.tr("Poloviční váha")).tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.top, 10)
+                }
 
                 if !exercises.isEmpty {
                     SectionLabel(text: L10n.f("Cviky (%@)", String(exercises.count))).padding(.top, 24)
@@ -413,6 +427,10 @@ struct StationSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ex.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
                 if let muscle = ex.muscle?.nilIfBlank { Text(muscle).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1) }
+                if station.id == "cables", let own = place.cableOwn?[ex.name] {
+                    Text(verbatim: L10n.f("Vlastní: %@", own == 0 ? L10n.tr("Nevím") : GymCable.text(Double(own))))
+                        .font(Typo.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             Button { technique = ex.name } label: {
@@ -516,6 +534,53 @@ struct DumbbellWeightsEditor: View {
                 .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Plates and bars at this gym (concept 08): tap what is there; only those
+/// show when the bar is loaded. All on is saved as no list.
+struct PlatesBarsEditor: View {
+    @Binding var place: GymPlace
+
+    var body: some View {
+        let kg = place.plates?.kg ?? PlateLoad.kgSizes, lb = place.plates?.lb ?? PlateLoad.lbSizes
+        let bars = place.bars ?? PlateBar.menu.filter { $0 != PlateBar.none }.map(\.id)
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Kotouče a osy")
+            Text("Klepni na to, co tu je. Při nakládání osy se ukáže jen to.")
+                .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            Text("Kotouče v kg").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
+            ChipFlow(items: PlateLoad.kgSizes, label: { PlateLoad.text($0) }, isOn: { kg.contains($0) },
+                     toggle: { w in setPlates(kg: toggled(kg, w, all: PlateLoad.kgSizes), lb: place.plates?.lb) })
+            Text("Kotouče v lb").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
+            ChipFlow(items: PlateLoad.lbSizes, label: { PlateLoad.text($0) }, isOn: { lb.contains($0) },
+                     toggle: { w in setPlates(kg: place.plates?.kg, lb: toggled(lb, w, all: PlateLoad.lbSizes)) })
+            Text("Osy").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
+            ChipFlow(items: PlateBar.menu.filter { $0 != PlateBar.none }.map(\.id),
+                     label: { id in PlateBar(id: id).map { $0.name + " " + Self.barKg($0) } ?? id },
+                     isOn: { bars.contains($0) },
+                     toggle: { id in
+                         let all = PlateBar.menu.filter { $0 != PlateBar.none }.map(\.id)
+                         let next = bars.contains(id) ? bars.filter { $0 != id } : all.filter { bars.contains($0) || $0 == id }
+                         // The last bar stays on, as the last plate does.
+                         guard !next.isEmpty else { return }
+                         place.bars = next.count == all.count ? nil : next
+                     })
+        }
+    }
+
+    /// "20 kg" in kg, "45 lb" for lb users.
+    static func barKg(_ bar: PlateBar) -> String { PlateLoad.text(bar.weight) + " " + Units.weightUnit }
+
+    /// One plate on or off; the last one stays on (no plates loads nothing).
+    private func toggled(_ list: [Double], _ w: Double, all: [Double]) -> [Double]? {
+        let next = list.contains(w) ? list.filter { $0 != w } : all.filter { list.contains($0) || $0 == w }
+        if next.isEmpty { return list }
+        return next.count == all.count ? nil : next
+    }
+
+    private func setPlates(kg: [Double]?, lb: [Double]?) {
+        place.plates = kg == nil && lb == nil ? nil : GymPlace.Plates(kg: kg, lb: lb)
     }
 }
 

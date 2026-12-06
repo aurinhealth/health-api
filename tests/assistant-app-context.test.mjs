@@ -5,7 +5,7 @@ import {assistantTask} from '../src/coach-assistant.js';
 import {validateCoachActions} from '../src/coach-actions.js';
 import {assistantStreamResponse} from '../src/assistant-stream.js';
 import {planValues} from '../src/gym-plan-store.js';
-import {getWeekPlan,saveWeekPlan,addWeekSport} from '../src/week-planner.js';
+import {getWeekPlan,saveWeekPlan,addWeekSport,addWeekEvent} from '../src/week-planner.js';
 import {createD1} from './helpers/d1.mjs';
 import {scopedDb} from '../src/tenancy.js';
 
@@ -47,6 +47,24 @@ test('a confirmed gym addition preserves Sunday ride, availability and other wee
   assert.deepEqual(validateCoachActions([{...action,date:'2026-10-04'}],{},today),[]);assert.deepEqual(validateCoachActions([action],{athleteState:'sick'},today),[]);
 });
 
+test("the coach's match card: one of the athlete's other sports, that week only, for an app that shows it",async()=>{
+  const raw=createD1(),db=scopedDb(raw,1);
+  await saveWeekPlan(db,{days:[['gym'],[],[],[],[],[],['ride']],availability:Array.from({length:7},()=>({minutes:90})),weeklyActivities:4});
+  const ctx={otherEventCards:true,otherSports:{sports:[{type:'Tennis',name:'Tenis'}],planned:[]}};
+  const saturday='2026-10-10',ask={type:'other_event',date:saturday,otherType:'Tennis',eventKind:'match',minutes:0,reason:'Turnaj v sobotu.'};
+  const action=validateCoachActions([ask],ctx,today)[0];
+  assert.deepEqual(action,{type:'other_event',date:saturday,otherType:'Tennis',otherName:'Tenis',eventKind:'match',minutes:90,reason:'Turnaj v sobotu.'});
+  // Not one of their sports, a past day, an app without the card: none.
+  assert.deepEqual(validateCoachActions([{...ask,otherType:'Soccer'}],ctx,today),[]);
+  assert.deepEqual(validateCoachActions([{...ask,date:'2026-10-04'}],ctx,today),[]);
+  assert.deepEqual(validateCoachActions([ask],{...ctx,otherEventCards:false},today),[]);
+  await addWeekEvent(db,saturday,{type:action.otherType,kind:action.eventKind,minutes:action.minutes});
+  await addWeekEvent(db,saturday,{type:'Tennis',kind:'match',minutes:120});
+  assert.deepEqual((await getWeekPlan(db,saturday)).events[5],[{type:'Tennis',kind:'match',minutes:120}]);
+  assert.deepEqual((await getWeekPlan(db,'2026-10-17')).events[5],[]);
+  assert.deepEqual((await getWeekPlan(db,saturday)).days[6],['ride']);
+});
+
 test('assistant progress appears before readable reply and validated actions',async()=>{
   const response=assistantStreamResponse(async(emit,progress)=>{progress('Načítám plán');emit('Připraveno');progress('Kontroluji návrhy');return {answer:'Připraveno',actions:[]};});
   const frames=(await response.text()).trim().split('\n').map(JSON.parse);assert.deepEqual(frames.map(f=>f.type),['start','progress','answer','progress','done']);
@@ -59,4 +77,47 @@ test('Training mode tells where in the workout the athlete is, and nothing else'
   assert.deepEqual(c.live,{phase:'restBeforeExercise',exercise:'DB curl',set:1,restSeconds:120,previousExercise:'Lat pulldown'});
   assert.deepEqual(assistantAppContext({live:{phase:'resting',exercise:'DB curl'}},today).live,undefined);
   assert.deepEqual(assistantAppContext({live:{phase:'rest',set:-2,restSeconds:99999}},today).live,{phase:'rest'});
+});
+
+test("the coach's pill card: a pill of the last week logged or taken back, then undone",async()=>{
+  const {cycleForCoach,pillsForCoach}=await import('../src/cycle-model.js');
+  const {saveCycleDay,saveCycleSettings,listCycleDays}=await import('../src/cycle-store.js');
+  const {setPillByCoach,undoActivityChange}=await import('../src/activity-chat-edits.js');
+  const settings={enabled:true,shareWithCoach:true,contraception:'pill',pillPack:'21+7',packStart:'2026-09-24'};
+  const days=[{date:today,pill:'00:40'}];
+  // The other AI texts get no pill days; the chat adds them (entrypoint.js).
+  assert.equal(cycleForCoach({settings,days,date:today}).pills,undefined);
+  const pills=pillsForCoach({settings,days,date:today});
+  // Pills 6 to 12 of the pack, today's logged; none before the pack or in its pause.
+  assert.deepEqual(pills.map(d=>[d.number,d.taken]),[[6,null],[7,null],[8,null],[9,null],[10,null],[11,null],[12,'00:40']]);
+  assert.deepEqual(pillsForCoach({settings:{...settings,packStart:'2026-10-01'},days,date:today}).map(d=>d.number),[1,2,3,4,5]);
+  assert.equal(pillsForCoach({settings:{...settings,packStart:'2026-09-08'},days,date:today}),null);
+  const ctx={pillCards:true,cycle:{pills}},clear={type:'pill_clear',date:today,reason:'Zapsaný omylem.'};
+  assert.deepEqual(validateCoachActions([clear],ctx,today),[{type:'pill_clear',date:today,number:12,reason:'Zapsaný omylem.'}]);
+  // Not logged that day, a day out of the week, an app without the card: none.
+  assert.deepEqual(validateCoachActions([{...clear,date:'2026-10-04'}],ctx,today),[]);
+  assert.deepEqual(validateCoachActions([{...clear,date:'2026-09-20'}],ctx,today),[]);
+  assert.deepEqual(validateCoachActions([clear],{...ctx,pillCards:false},today),[]);
+  assert.deepEqual(validateCoachActions([{...clear,type:'pill_log',date:'2026-10-04'}],ctx,today).map(a=>a.number),[11]);
+  const raw=createD1(),env={DB:scopedDb(raw,1),USER_ID:1};
+  await saveCycleSettings(env.DB,{...settings,consent:true});
+  await saveCycleDay(env.DB,{date:today,pill:'00:40'});
+  const done=await setPillByCoach(env,today,false);
+  assert.equal((await listCycleDays(env.DB,today,today))[0].pill,null);
+  // A card of a state that changed since is refused.
+  await assert.rejects(setPillByCoach(env,today,false));
+  await undoActivityChange(env,done.undo);
+  assert.equal((await listCycleDays(env.DB,today,today))[0].pill,'00:40');
+  await assert.rejects(undoActivityChange(env,done.undo));
+  // An earlier day logged without a time; changed in the app since, its undo is refused; else undone.
+  const logged=await setPillByCoach(env,'2026-10-04',true);
+  assert.equal(logged.pill,'taken');
+  await saveCycleDay(env.DB,{date:'2026-10-04',pill:'21:00'});
+  await assert.rejects(undoActivityChange(env,logged.undo));
+  await saveCycleDay(env.DB,{date:'2026-10-03',pill:null});
+  const again=await setPillByCoach(env,'2026-10-03',true);await undoActivityChange(env,again.undo);
+  assert.equal((await listCycleDays(env.DB,'2026-10-03','2026-10-03'))[0].pill,null);
+  // The cycle no longer shared with the coach: an old card writes nothing.
+  await saveCycleSettings(env.DB,{shareWithCoach:false});
+  await assert.rejects(setPillByCoach(env,'2026-10-02',true));
 });
