@@ -1072,6 +1072,45 @@ export function variantFor(name, date, fits = () => true) {
   const weeks = family.slice(1).every(n => EXERCISES[n].grip) ? 3 : 5;
   return family[Math.floor(Math.floor((day + 3) / 7) / weeks) % family.length];
 }
+// Rotates grips of the same machine after two consecutive completed sessions
+// on one grip, preferring whichever fitting grip was done longest ago.
+export function gripForSession(name, date, history = [], fits = () => true) {
+  const root = EXERCISES[name]?.grip ? EXERCISES[name].variantOf : name;
+  const grips = variantsOf(root).filter(n => EXERCISES[n]?.grip);
+  if (!grips.length) return fits(name) ? name : root;
+  const family = [root, ...grips].filter(fits);
+  if (family.length < 2) return fits(name) ? name : (family[0] || name);
+  const today = dateKey(date);
+  if (!today) return variantFor(root, date, fits);
+  const familySet = new Set(family);
+  const byDate = new Map();
+  for (const r of history || []) {
+    const ex = normalizeExerciseName(r.exercise);
+    if (!familySet.has(ex) || String(r.type || "WORK").toUpperCase() !== "WORK" || r.planned) continue;
+    const d = dateKey(r.workout_date);
+    if (!d || d >= today || daysBetween(d, today) > 42) continue;
+    if (!byDate.has(d)) byDate.set(d, ex);
+  }
+  const sessions = [...byDate.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  if (!sessions.length) return variantFor(root, date, fits);
+  const latest = sessions[0][1];
+  let streak = 0;
+  for (const [, ex] of sessions) {
+    if (ex === latest) streak++;
+    else break;
+  }
+  if (streak < 2 && familySet.has(latest)) return latest;
+  const lastSeen = new Map();
+  for (const [d, ex] of sessions) if (!lastSeen.has(ex)) lastSeen.set(ex, d);
+  const idx = family.indexOf(latest);
+  const order = idx >= 0 ? [...family.slice(idx + 1), ...family.slice(0, idx)] : family;
+  let best = order[0], bestGap = -1;
+  for (const g of order) {
+    const gap = lastSeen.has(g) ? daysBetween(lastSeen.get(g), today) : Infinity;
+    if (gap > bestGap) { best = g; bestGap = gap; }
+  }
+  return best;
+}
 // Stagnation is judged against the reps the plan asks for (the goal's), not
 // the catalogue's; a stalled variant frees its main exercise's place in the
 // block too (audit pestrosti 2026-11-30, chyba 16).
@@ -1176,12 +1215,18 @@ function choosePlan(context, options = {}) {
   const protection = legProtection(context), weekUpper = options.focusSource === 'week' && options.focus === 'upper';
   const protectLegs = protection.protect || weekUpper;
 
-  const lastExerciseDate = new Map();
+  const lastExerciseDate = new Map(), recentDatesByEx = new Map();
+  const todayKey = dateKey(context.date);
   for (const row of history) {
     const d = dateKey(row.workout_date);
     const exercise = normalizeExerciseName(row.exercise);
     if (d && exercise && (!lastExerciseDate.has(exercise) || daysBetween(d, context.date) < daysBetween(lastExerciseDate.get(exercise), context.date))) {
       lastExerciseDate.set(exercise, d);
+    }
+    if (d && exercise && d < todayKey && daysBetween(d, context.date) <= 28) {
+      let set = recentDatesByEx.get(exercise);
+      if (!set) { set = new Set(); recentDatesByEx.set(exercise, set); }
+      set.add(d);
     }
   }
 
@@ -1206,12 +1251,16 @@ function choosePlan(context, options = {}) {
   const anchors = blockAnchors(context?.strength?.recentCompletedSets, context.date);
   const score = (ex, rank = 0, withStall = true) => {
     const def = EXERCISES[ex], last = lastExerciseDate.get(ex);
-    // An accessory (no warm-up sets) counts as recent for 7 days, so two of a
-    // muscle take turns and each comes back within 14 (audit pestrosti, bod 9).
-    const recent = last && daysBetween(last, context.date) <= (def?.warmup ? 4 : 7) ? 3 : 0;
+    // An accessory (no warm-up sets) decays across 7/14/21 days plus 28-day
+    // frequency so multi-day splits rotate variants week to week.
+    const gap = last ? daysBetween(last, context.date) : Infinity;
+    const recent = def?.warmup
+      ? (gap <= 4 ? 3 : 0)
+      : (gap <= 7 ? 3.5 : gap <= 9 ? 1.5 : 0);
+    const freq = Math.max(0, Math.min(4, recentDatesByEx.get(ex)?.size || 0) - 1) * (def?.warmup ? 0.35 : 0.9);
     const anchor = anchors.has(ex) && !(withStall && stalled.has(ex)) ? ANCHOR_BONUS : 0;
     const oneSided = def?.unilateral && oneSidedPicked >= MAX_ONE_SIDED ? 10 : 0;
-    return (shown.has(ex) ? SHOWN_PENALTY : 0) + recent - anchor + oneSided + groupRecency(ex) + (adjacentGroups.has(groupOf[ex]) ? 6 : 0) + (muscleExposure.get(def?.muscle) || 0) * 0.3 + (muscleLoad.get(def?.muscle) || 0) * 0.2 + rank * 0.05 + (emphasis[def?.muscle] || 0) + (usedPatterns.has(def?.pattern) ? 1 : 0) + (withStall && stalled.has(ex) ? 3 : 0) + (isStandIn(ex) ? STAND_IN_PENALTY : 0) - (sportFavours(sport, ex) ? SPORT_BONUS : 0) - (liked.has(ex) ? LIKED_BONUS : 0);
+    return (shown.has(ex) ? SHOWN_PENALTY : 0) + recent + freq - anchor + oneSided + groupRecency(ex) + (adjacentGroups.has(groupOf[ex]) ? 6 : 0) + (muscleExposure.get(def?.muscle) || 0) * 0.3 + (muscleLoad.get(def?.muscle) || 0) * 0.2 + rank * 0.05 + (emphasis[def?.muscle] || 0) + (usedPatterns.has(def?.pattern) ? 1 : 0) + (withStall && stalled.has(ex) ? 3 : 0) + (isStandIn(ex) ? STAND_IN_PENALTY : 0) - (sportFavours(sport, ex) ? SPORT_BONUS : 0) - (liked.has(ex) ? LIKED_BONUS : 0);
   };
 
   // Only a close call between variants: recency and muscle load still decide.
@@ -1797,10 +1846,16 @@ export function generateStrengthPlan(context, options = {}) {
   const selection = selectionHistory(context);
   const weeklyExposure = recentMuscleExposure(selection, context.date);
   const weeklyLoad = recentMuscleLoad(selection, context.date);
-  const lastExerciseDate = new Map();
+  const lastExerciseDate = new Map(), recentFocusDatesByEx = new Map();
+  const focusTodayKey = dateKey(context.date);
   for (const row of selection) {
     const exercise = normalizeExerciseName(row.exercise), date = dateKey(row.workout_date);
     if (exercise && date && (!lastExerciseDate.has(exercise) || daysBetween(date, context.date) < daysBetween(lastExerciseDate.get(exercise), context.date))) lastExerciseDate.set(exercise, date);
+    if (exercise && date && date < focusTodayKey && daysBetween(date, context.date) <= 28) {
+      let set = recentFocusDatesByEx.get(exercise);
+      if (!set) { set = new Set(); recentFocusDatesByEx.set(exercise, set); }
+      set.add(date);
+    }
   }
   const stalled = stalledExercises(history, context.date, goalRepsOf(context)), stallSwaps = { ...(chosen.stallSwaps || {}) };
   // The group's exercises, best first (the first one may carry a stall swap).
@@ -1810,12 +1865,16 @@ export function generateStrengthPlan(context, options = {}) {
     if (!candidates.length) throw new Error(spared(group) ? L('Partii ' + FOCUS_GROUPS[group].label + ' teď vynechám kvůli bolesti ' + pain.parts.join(', ') + ', kterou si kouč pamatuje. Vyber jinou partii.', 'I\'ll leave out ' + FOCUS_GROUPS[group].label + ' for now because of the ' + pain.parts.join(', ') + ' pain the coach remembers. Choose another muscle group.') : L('Pro partii ' + FOCUS_GROUPS[group].label + ' není dostupný cvik.', 'No exercise is available for ' + FOCUS_GROUPS[group].label + '.'));
     const score = (name, withStall = true) => {
       const def = EXERCISES[name], last = lastExerciseDate.get(name);
-      const recent = last && daysBetween(last, context.date) < 5 ? 2 : 0;
+      const gap = last ? daysBetween(last, context.date) : Infinity;
+      const recent = def.warmup
+        ? (gap <= 4 ? 2 : 0)
+        : (gap <= 7 ? 3.5 : gap <= 9 ? 1.5 : 0);
+      const freq = Math.max(0, Math.min(4, recentFocusDatesByEx.get(name)?.size || 0) - 1) * (def.warmup ? 0.35 : 0.9);
       const legPenalty = chosen.protectedLegs && ['quads', 'hamstrings', 'hips'].includes(group) ? def.fatigue * 2 : 0;
       // The group's list is curated main movement first (hip thrust before
       // abduction), so its order breaks near ties.
       const order = FOCUS_GROUPS[group].exercises.indexOf(name) * .05;
-      return (shown.has(name) ? SHOWN_PENALTY : 0) + recent + (weeklyExposure.get(def.muscle) || 0) * .3 + (weeklyLoad.get(def.muscle) || 0) * .2 + legPenalty + def.fatigue * .1 + order + (withStall && stalled.has(name) ? 3 : 0) + (isStandIn(name) ? STAND_IN_PENALTY : 0) - (sportFavours(mainSport, name) ? SPORT_BONUS : 0) - (liked.has(name) ? LIKED_BONUS : 0);
+      return (shown.has(name) ? SHOWN_PENALTY : 0) + recent + freq + (weeklyExposure.get(def.muscle) || 0) * .3 + (weeklyLoad.get(def.muscle) || 0) * .2 + legPenalty + def.fatigue * .1 + order + (withStall && stalled.has(name) ? 3 : 0) + (isStandIn(name) ? STAND_IN_PENALTY : 0) - (sportFavours(mainSport, name) ? SPORT_BONUS : 0) - (liked.has(name) ? LIKED_BONUS : 0);
     };
     const ranked = candidates.slice().sort((a, b) => score(a) - score(b)), best = ranked[0], plain = candidates.slice().sort((a, b) => score(a, false) - score(b, false))[0];
     if (plain !== best && stalled.has(plain)) stallSwaps[best] = plain;
@@ -1891,7 +1950,12 @@ export function generateStrengthPlan(context, options = {}) {
   // then the next one the athlete's equipment allows. A band or floor variant
   // takes a turn only for an exercise that is a stand-in itself.
   const fits = name => availableAt(name) && fitsEquipment(name, context.trainingSetup) && !excluded.has(name) && !disliked.has(name);
-  const variantOf = ex => variantFor(ex, context.date, name => fits(name) && (!isStandIn(name) || isStandIn(ex)));
+  const isGripFamily = ex => Boolean(EXERCISES[ex]?.grip || variantsOf(ex).some(v => EXERCISES[v].grip));
+  const variantOf = ex => {
+    if (coachSession && isGripFamily(ex)) return ex;
+    const pred = name => fits(name) && (!isStandIn(name) || isStandIn(ex));
+    return isGripFamily(ex) ? gripForSession(ex, context.date, history, pred) : variantFor(ex, context.date, pred);
+  };
   // At most two one-sided exercises a session (each takes twice the time): a
   // two-sided exercise keeps its own form when its variant of the five weeks
   // would be the third (Petr 2026-11-24: single-leg press, curl and calf raise
@@ -2108,7 +2172,20 @@ export function generateStrengthPlan(context, options = {}) {
   return { date: context.date, planName, deload, rationale: (deload ? deload.reason + ' ' : '') + (planPhase ? planPhase.rationale + ' ' : '') + (coachSession?.why ? coachSession.why + ' ' : '') + rationale + L(' Časový plán: přibližně ' + timing.estimatedMinutes + ' z ' + requestedMinutes + ' minut včetně rozcvičení, pauz, nastavování strojů a rezervy.', ' Time plan: about ' + timing.estimatedMinutes + ' of ' + requestedMinutes + ' minutes including warm-up, rests, machine setup and a buffer.') + extraText, timing: { ...timing, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0) }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioFor(context.trainingSetup || {}, size.cardio), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows,
     // Other exercises the athlete's filters allow for each muscle of the
     // session (equipment, pain, dislikes, broken machines): the coach's swaps (gym-compose.js).
-    swaps: Object.fromEntries([...new Set(exercises.filter(ex => !PLYOMETRICS.includes(ex)).map(ex => EXERCISES[ex]?.muscle).filter(Boolean))].map(muscle => [muscle, Object.keys(EXERCISES).filter(name => EXERCISES[name].muscle === muscle && !PLYOMETRICS.includes(name) && !exercises.includes(name) && fits(name) && variantOf(name) === name).sort((a, b) => EXERCISES[a].fatigue - EXERCISES[b].fatigue || a.localeCompare(b)).slice(0, 10)])) };
+    swaps: Object.fromEntries([...new Set(exercises.filter(ex => !PLYOMETRICS.includes(ex)).map(ex => EXERCISES[ex]?.muscle).filter(Boolean))].map(muscle => {
+      const gripSiblings = [...new Set(exercises
+        .filter(ex => EXERCISES[ex]?.muscle === muscle && !PLYOMETRICS.includes(ex))
+        .flatMap(ex => {
+          const root = EXERCISES[ex]?.grip ? EXERCISES[ex].variantOf : variantsOf(ex).some(v => EXERCISES[v]?.grip) ? ex : null;
+          if (!root) return [];
+          return [root, ...variantsOf(root).filter(v => EXERCISES[v]?.grip)].filter(name => !exercises.includes(name) && fits(name));
+        }))];
+      const regular = Object.keys(EXERCISES)
+        .filter(name => EXERCISES[name].muscle === muscle && !PLYOMETRICS.includes(name) && !exercises.includes(name) && !gripSiblings.includes(name) && fits(name) && variantOf(name) === name)
+        .sort((a, b) => EXERCISES[a].fatigue - EXERCISES[b].fatigue || a.localeCompare(b))
+        .slice(0, 10);
+      return [muscle, [...regular, ...gripSiblings]];
+    })) };
 }
 
 export { EXERCISES };

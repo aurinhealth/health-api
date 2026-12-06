@@ -295,6 +295,7 @@ extension AppModel {
         muscleFatigue = nil
         musclesAt = nil
         pastStrain = [:]
+        weekRecalc = nil
     }
 
     private func clearLocal(expired: Bool) {

@@ -403,16 +403,19 @@ final class APIClient: @unchecked Sendable {
         return response.comparison
     }
 
-    func movePlanned(eventId: String, to date: String) async throws {
-        let _: JSONValue = try await send("/app/api/planned/move", method: "POST", body: ["eventId": JSONValue.string(eventId), "date": .string(date)], repeatable: true)
+    func movePlanned(eventId: String, to date: String, overwrite: Bool = false) async throws {
+        var body: JSONObject = ["eventId": JSONValue.string(eventId), "date": .string(date)]
+        if overwrite { body["overwrite"] = .bool(true) }
+        let _: JSONValue = try await send("/app/api/planned/move", method: "POST", body: body, repeatable: true)
     }
 
     /// Another day and the time of day: time "" leaves the day without one,
     /// "HH:MM" sets it, nil keeps it. The answer may carry a note about other changes.
     /// back: the undo of a missed session's move, to its past day.
-    func reschedulePlanned(eventId: String, to date: String, time: String?, back: Bool = false) async throws -> PlannedChange {
+    func reschedulePlanned(eventId: String, to date: String, time: String?, back: Bool = false, overwrite: Bool = false) async throws -> PlannedChange {
         var body: JSONObject = ["eventId": .string(eventId), "date": .string(date)]
         if back { body["back"] = .bool(true) }
+        if overwrite { body["overwrite"] = .bool(true) }
         if let time { body["time"] = time.isEmpty ? JSONValue.null : JSONValue.string(time) }
         let change: PlannedChange = try await send("/app/api/planned/move", method: "POST", body: body, repeatable: true)
         return change

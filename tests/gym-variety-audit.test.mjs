@@ -229,3 +229,73 @@ test("a deload week counts as training for the break, not as a gap", () => {
   assert.equal(out.decision, "increase");
   assert.equal(out.kg, 62.5);
 });
+
+test("gripForSession rotates grips after 2 consecutive sessions and generateStrengthPlan exposes grip siblings in swaps", async () => {
+  const { gripForSession, generateStrengthPlan, EXERCISES } = await import("../src/strength-generator.js");
+  const s = (date, exercise) => [1, 2, 3].map(set_no => ({ workout_date: date, exercise, type: "WORK", completed: 1, actual_kg: 60, actual_reps: 10, rpe: 8, set_no }));
+
+  // 1 session on Lat pulldown -> stays on Lat pulldown
+  const h1 = s("2026-11-01", "Lat pulldown");
+  assert.equal(gripForSession("Lat pulldown", "2026-11-08", h1), "Lat pulldown");
+
+  // 2 consecutive sessions on Lat pulldown -> rotates to Close-grip lat pulldown
+  const h2 = [...h1, ...s("2026-11-08", "Lat pulldown")];
+  const next1 = gripForSession("Lat pulldown", "2026-11-15", h2);
+  assert.equal(next1, "Close-grip lat pulldown");
+
+  // 1 session on Close-grip -> stays; 2 consecutive -> rotates again to Neutral-Grip Lat Pulldown
+  const h3 = [...h2, ...s("2026-11-15", "Close-grip lat pulldown")];
+  assert.equal(gripForSession("Lat pulldown", "2026-11-22", h3), "Close-grip lat pulldown");
+  const h4 = [...h3, ...s("2026-11-22", "Close-grip lat pulldown")];
+  assert.equal(gripForSession("Lat pulldown", "2026-11-29", h4), "Neutral-Grip Lat Pulldown");
+
+  // Upper session picks up Neutral-Grip Lat Pulldown after 2x Close-grip and exposes grip siblings in swaps.back
+  const plan = generateStrengthPlan({
+    date: "2026-11-29",
+    cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 },
+    strength: { recentCompletedSets: h4, plannedSessions: [] }
+  }, { focus: "upper", durationMinutes: 60 });
+  const picked = [...new Set(plan.rows.filter(r => r[0] === "WORK").map(r => r[1]))];
+  assert.ok(picked.includes("Neutral-Grip Lat Pulldown"), picked.join(", "));
+  const backSwaps = plan.swaps.back || [];
+  assert.ok(backSwaps.includes("Lat pulldown") && backSwaps.includes("Wide-Grip Lat Pulldown"), backSwaps.join(", "));
+  assert.ok(!EXERCISES[backSwaps[0]]?.grip, "regular non-grip swap stays first");
+});
+
+test("multi-week 5-day split rotates Push and Pull accessories instead of repeating identically", async () => {
+  const { all } = await legDays(4);
+  const { EXERCISES } = await import("../src/strength-generator.js");
+  const pullBiceps = all.filter(s => /^Pull/.test(s.split)).flatMap(s => s.names.filter(n => EXERCISES[n]?.muscle === "biceps"));
+  const pushTriceps = all.filter(s => /^Push/.test(s.split)).flatMap(s => s.names.filter(n => EXERCISES[n]?.muscle === "triceps"));
+  assert.ok(new Set(pullBiceps).size >= 2, "biceps accessories varied: " + pullBiceps.join(", "));
+  assert.ok(new Set(pushTriceps).size >= 2, "triceps accessories varied: " + pushTriceps.join(", "));
+});
+
+test("gymComposeFaults permits same-machine main-lift grip swaps and rejects two grips of the same machine", async () => {
+  const { gymComposeFaults, sessionOf } = await import("../src/gym-compose.js");
+  const { EXERCISES } = await import("../src/strength-generator.js");
+  const plan = {
+    rows: [
+      ["WORK", "Lat pulldown", "1"], ["WORK", "Lat pulldown", "2"], ["WORK", "Lat pulldown", "3"],
+      ["WORK", "Low row", "1"], ["WORK", "Low row", "2"], ["WORK", "Low row", "3"],
+      ["WORK", "Cable curl", "1"], ["WORK", "Cable curl", "2"], ["WORK", "Cable curl", "3"]
+    ],
+    swaps: {
+      back: ["Wide-Grip Lat Pulldown", "Neutral-Grip Lat Pulldown"],
+      biceps: ["DB curl"]
+    }
+  };
+  const rules = sessionOf(plan);
+  // Swap main lift Lat pulldown -> Wide-Grip Lat Pulldown (same machine, fatigue 0.85 <= 1.0)
+  const swappedGrip = rules.map(e => e.name === "Lat pulldown" ? { name: "Wide-Grip Lat Pulldown", sets: e.sets } : e);
+  assert.deepEqual(gymComposeFaults({ session: { exercises: swappedGrip }, plan, history: [{ exercise: "Wide-Grip Lat Pulldown" }] }), []);
+
+  // Pairing two grips of Lat pulldown (Lat pulldown + Wide-Grip Lat Pulldown) is rejected as duplicate
+  const twoGrips = rules.map(e => e.name === "Low row" ? { name: "Wide-Grip Lat Pulldown", sets: e.sets } : e);
+  assert.ok(gymComposeFaults({ session: { exercises: twoGrips }, plan, history: [{ exercise: "Wide-Grip Lat Pulldown" }] }).includes("duplicate"));
+
+  // Dropping the main lift without another grip of its machine is still rejected as main
+  const droppedMain = rules.map(e => e.name === "Lat pulldown" ? { name: "DB curl", sets: e.sets } : e);
+  assert.ok(EXERCISES["Lat pulldown"].warmup);
+  assert.ok(gymComposeFaults({ session: { exercises: droppedMain }, plan, history: [{ exercise: "DB curl" }] }).includes("main"));
+});

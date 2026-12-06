@@ -73,7 +73,7 @@ import { createReflection, listReflections, activityFromRow, dedupeActivities, f
 import { addLoads } from "./training-load.js";
 import { savePersonalFood } from './personal-foods.js';
 import { processFoodGoogle, backfillFoodGoogle } from './food-google-sync.js';
-import { recentWorkoutRatings, workoutRatings } from "./exercise-feedback.js";
+import { recentWorkoutRatings, workoutRatings, exercisePreferences } from "./exercise-feedback.js";
 import { isFoodLogMessage, buildFoodDraft, foodDraftSummary } from "./food-chat.js";
 import { loadRecoveryValidation } from "./recovery-validation.js";
 import { handleGoogleOAuth } from "./google-oauth.js";
@@ -91,7 +91,7 @@ import { grantedExtras } from "./google-scopes.js";
 import { renderForEnvironment, MAX_MINUTES } from "./workout-model.js";
 import { plannedEventWorkout } from "./planned-detail.js";
 import { getWeekPlan, saveWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
-import { availabilityOn, trainingBudget, validDay as validTrainingDay } from './training-availability.js';
+import { availabilityOn, trainingBudget, parseTimeWindow, validDay as validTrainingDay } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
 import { getCheckin, readinessCheckin, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
 import { HISTORY_DAYS, nutritionDayOf, nutritionDayOfToday, saveNutritionDay, loadFoodHistory, buildFoodHistory } from './nutrition-days.js';
@@ -114,10 +114,13 @@ import { loadFitnessInsights, exerciseMuscles } from "./fitness-insights.js";
 import { loadMuscleFatigue, loadTrainingDoses, muscleFatigue } from "./muscle-fatigue.js";
 import { loadMuscleDetail } from "./muscle-detail.js";
 import { withRecoveryTime } from "./recovery-time.js";
-import { readGymPlan, ensureGymPlans, saveGymPlan } from "./gym-plan-store.js";
+import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
+import { buildWeekRecalc, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
+import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
+import { writeStrengthPlanToIntervals } from './intervals-strength.js';
 import { screenText, SCREENS, markScreenTextsStale } from "./screen-texts.js";
 import { nightDetail } from "./night-detail.js";
 import { applyGymChange } from './coach-gym-adjustment.js';
@@ -2287,6 +2290,129 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const changes=r.changes.filter(c=>drafts.some(d=>d.id===c.id)).map(c=>c.type==='recovery'?{...c,to:{minutes:stretchMinutes()}}:c);
       const check=changes.length?{summary:checkSummary({...r,changes,strain:state.strain,today}),chips:checkChips({strain:state.strain,lowest:r.lowest,floor:r.floor,today}),changes}:null;
       return Response.json({status:'ok',check},{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({message:error.message},{status:400})}
+  }
+  if(url.pathname==='/app/api/coach/week-recalc'&&['GET','POST'].includes(request.method)){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.method==='POST'&&request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    const noStore={headers:{'Cache-Control':'no-store'}};
+    const loadWeekGymPlans=async(db,weekStart)=>{
+      await ensureGymPlans(db);
+      const end=shiftDate(weekStart,6);
+      const [plansRes,cancelRes]=await Promise.all([
+        db.prepare('SELECT workout_date,values_json FROM gym_plans WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,weekStart,end).all(),
+        db.prepare('SELECT workout_date FROM gym_plan_cancellations WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,weekStart,end).all()
+      ]);
+      const cancelled=new Set((cancelRes.results||[]).map(r=>r.workout_date));
+      const out={};
+      for(const row of plansRes.results||[]){
+        let values=[];try{values=JSON.parse(row.values_json||'[]');}catch{continue;}
+        const logged=Array.isArray(values)?values.slice(7).filter(r=>r?.[1]&&(['TRUE','true','1','ANO','ano','✓','☑'].includes(String(r?.[8]??''))||Number(r?.[6])>0)).length:0;
+        out[row.workout_date]={stored:true,cancelled:cancelled.has(row.workout_date),title:String(values?.[2]?.[3]||L('Posilovna','Gym')),minutes:Number(values?.[4]?.[1])||60,logged};
+      }
+      return out;
+    };
+    try{
+      const today=localToday();
+      if(request.method==='GET'){
+        const start=mondayOfDate(today);
+        const [athlete,stored,prefs,inputs,gymPlans]=await Promise.all([
+          getAthleteState(env.DB).catch(()=>null),
+          readWeekRecalcState(env.DB,start).catch(()=>null),
+          getWeekPlan(env.DB,start).catch(()=>null),
+          loadCoachInputs(env,ctx,internalAuth,today),
+          loadWeekGymPlans(env.DB,start).catch(()=>({}))
+        ]);
+        if(athlete?.status&&athlete.status!=='active')return Response.json({status:'ok',recalc:null},noStore);
+        const readiness=readinessFor({date:today,google:inputs.health?.wellness||[],intervals:inputs.fitness?.wellness||[],sessions:inputs.health?.sleep||[],profile:inputs.profile||{},checkin:inputs.checkin});
+        const runCap=(await computeWeekTargets(env,ctx,start,null).catch(()=>null))?.runCap||null;
+        const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
+        if(!recalc)return Response.json({status:'ok',recalc:null},noStore);
+        if(stored&&stored.signature===recalc.signature&&['kept','applied'].includes(stored.status))return Response.json({status:'ok',recalc:null},noStore);
+        return Response.json({status:'ok',recalc},noStore);
+      }
+      const body=await request.json().catch(()=>({}));
+      const start=validTrainingDay(body.weekStart)?mondayOfDate(body.weekStart):mondayOfDate(today);
+      if(body.decision==='keep'){
+        await saveWeekRecalcState(env.DB,{weekStart:start,signature:String(body.signature||''),status:'kept'});
+        return Response.json({status:'ok',kept:true},noStore);
+      }
+      if(body.decision==='undo'){
+        const stored=await readWeekRecalcState(env.DB,start);
+        if(stored?.status==='applied'&&Array.isArray(stored.payload?.backups)){
+          for(const b of stored.payload.backups){
+            try{
+              if(b.newEventId)await deletePlannedEvent(env,{eventId:b.newEventId}).catch(()=>{});
+              if(b.oldLocalEventId&&b.oldEventDeleted)await restoreLocalWorkout(env.DB,b.oldLocalEventId,b.link||null).catch(()=>{});
+              if(b.oldGymValues){
+                await saveGymPlan(env.DB,b.date,b.oldGymValues);
+                await restoreGymPlan(env.DB,b.date);
+                await writeStrengthPlanToIntervals(env,{date:b.date,rows:b.oldGymValues.slice(7),planName:b.oldGymValues[2]?.[3]||L('Posilovna','Gym'),rationale:b.oldGymValues[3]?.[1]||''},{durationMinutes:Number(b.oldGymValues[4]?.[1])||60}).catch(()=>{});
+              }
+            }catch(error){console.error('Week recalc undo item failed',error?.message||error);}
+          }
+          await clearWeekRecalcState(env.DB,start);
+          await bumpCacheVersion(env.DB);
+        }
+        return Response.json({status:'ok',undone:true},noStore);
+      }
+      if(body.decision!=='apply')throw new Error(L('Neplatná volba.','Invalid choice.'));
+      const athlete=await getAthleteState(env.DB);
+      assertTrainingAllowed(athlete);
+      const [prefs,inputs,gymPlans]=await Promise.all([
+        getWeekPlan(env.DB,start).catch(()=>null),
+        loadCoachInputs(env,ctx,internalAuth,today),
+        loadWeekGymPlans(env.DB,start).catch(()=>({}))
+      ]);
+      const readiness=readinessFor({date:today,google:inputs.health?.wellness||[],intervals:inputs.fitness?.wellness||[],sessions:inputs.health?.sleep||[],profile:inputs.profile||{},checkin:inputs.checkin});
+      const runCap=(await computeWeekTargets(env,ctx,start,null).catch(()=>null))?.runCap||null;
+      const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
+      if(!recalc)throw new Error(L('Týden není potřeba přepočítávat.','The week does not need recalculating.'));
+      const mode=body.mode==='rethink'?'rethink':'volume';
+      const selectedDates=new Set(Array.isArray(body.dates)?body.dates.filter(d=>validTrainingDay(d)&&d>=today):[]);
+      const dayPlans=(recalc.modes[mode]?.days||[]).filter(d=>selectedDates.has(d.date));
+      if(!dayPlans.length)throw new Error(L('Vyber alespoň jeden den.','Choose at least one day.'));
+      const choices=body.choices&&typeof body.choices==='object'?body.choices:{};
+      const needsGym=dayPlans.some(d=>(mode==='rethink'&&choices[d.date]==='alt'&&d.alt?d.alt:d.to).sport==='gym');
+      const [strengthContext,taste]=needsGym?await Promise.all([buildStrengthContext(env,today),exercisePreferences(env.DB).catch(()=>({liked:[],disliked:[]}))]):[null,{liked:[],disliked:[]}];
+      const builtGyms=[],applied=[],backups=[];
+      for(const dp of dayPlans){
+        const useAlt=mode==='rethink'&&choices[dp.date]==='alt'&&dp.alt;
+        const target=useAlt?dp.alt:dp.to;
+        const prevGym=await readGymPlan(env.DB,dp.date,{includeCancelled:true}).catch(()=>null);
+        const oldGymValues=prevGym?.stored&&!prevGym.cancelled?prevGym.values:null;
+        if(target.sport==='gym'){
+          if(!strengthContext||strengthContext.status!=='ok')continue;
+          const ctxForDay={...strengthContext,date:dp.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==dp.date),...builtGyms]}};
+          const focusMuscles=!target.gymFocus&&target.gymSplit==='push'?['chest','front_delts','side_delts','triceps','abs']:!target.gymFocus&&target.gymSplit==='pull'?['lats','upper_back','rear_delts','biceps','abs']:undefined;
+          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:target.minutes,weeklyGymDays:target.weeklyGymDays||undefined,focus:target.gymFocus||undefined,focusMuscles,likedExercises:taste.liked,dislikedExercises:taste.disliked});
+          await writeStrengthPlanToDb(env.DB,plan);
+          const startTime=parseTimeWindow(availabilityOn(prefs,dp.date).window)?.start||'00:00';
+          const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:target.minutes,startTime}).catch(()=>null);
+          builtGyms.push(plannedSessionFromRows(dp.date,plan.rows));
+          applied.push({date:dp.date,sport:'gym',title:plan.planName,minutes:target.minutes});
+          backups.push({date:dp.date,oldGymValues,newEventId:iv?.eventId&&!oldGymValues?'planned:'+iv.eventId:null});
+        }else{
+          const g=await generateReplacement(env,ctx,{date:dp.date,sport:target.sport,environment:target.environment||'outdoor',minutes:target.minutes,kind:target.kind||'endurance'});
+          if(!g?.workoutId)continue;
+          if(dp.eventId&&dp.sport!=='gym'){
+            const oldLocalId=dp.eventId.startsWith('planned:local-')?dp.eventId.replace(/^planned:/,''):null;
+            const scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g});
+            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes});
+            backups.push({date:dp.date,newEventId:scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null,oldLocalEventId:oldLocalId,oldEventDeleted:Boolean(oldLocalId)});
+          }else{
+            const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,dp.date,shiftDate(dp.date,1)).all().catch(()=>({}))).results||[];
+            for(const row of rows){let ev;try{ev=JSON.parse(row.payload_json);}catch{continue;}if(isStrengthEvent(ev))await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});}
+            await cancelGymPlan(env.DB,dp.date).catch(()=>{});
+            const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
+            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes});
+            backups.push({date:dp.date,oldGymValues,newEventId:scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null});
+          }
+        }
+      }
+      await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied,backups}});
+      await bumpCacheVersion(env.DB);
+      return Response.json({status:'ok',applied,count:applied.length},noStore);
     }catch(error){return Response.json({message:error.message},{status:400})}
   }
   {const r=await handleAccountApi(request,env,ctx,url,session,internalAuth);if(r!==undefined)return r;}

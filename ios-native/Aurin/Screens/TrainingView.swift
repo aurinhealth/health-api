@@ -26,7 +26,11 @@ struct TrainingView: View {
                                         showToday: { jumpDay = DayJump(date: training.date) }, toast: $toast, pickDay: { calendarDay = $0 }, jumpDay: jumpDay, day: calendarDay)
                             .padding(.bottom, 100)
                     }
-                    .refreshable { await model.refreshTraining() }
+                    .refreshable {
+                        async let recalc: Void = model.loadWeekRecalc()
+                        await model.refreshTraining()
+                        await recalc
+                    }
                     .tabTopBar {
                         let day = calendarDay ?? training.date
                         DayCapsule(date: day, today: training.date,
@@ -83,7 +87,11 @@ struct TrainingView: View {
             // Also when the screen went away or another toast came: a cancel still reaches the server.
             if let commit = current.settle(undo: false) { Task { await commit() } }
         }
-        .task { await model.refreshIfStale(.training) }
+        .task {
+            async let recalc: Void = model.loadWeekRecalc()
+            await model.refreshIfStale(.training)
+            await recalc
+        }
         // Every planned session of the week done: the App Store rating (AurinTips.swift).
         .reviewAfterFinishedWeek(model.training?.sessions, demo: model.demo)
         .sheet(isPresented: $addingWorkout) { ManualWorkoutSheet() }
@@ -196,6 +204,11 @@ struct TrainingContent: View {
         // else the next planned day's, with Začít trénink. In a wide window
         // it heads the right column instead.
         if !wide { sessions(top: 14) }
+
+        if shownDay == training.date, let recalc = model.weekRecalc {
+            WeekRecalcCard(recalc: recalc, plain: false)
+                .padding(.top, 18)
+        }
 
         // Today's opens the same Námaha detail as Dnes, a past day its own;
         // a day ahead has no detail yet.
