@@ -11,7 +11,7 @@ import { sleepSessionFromRow, joinSplitNights } from "./sleep-sessions.js";
 import { energyBaseline, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg, trendAdjustment, TREND_REASONS } from "./energy-profile.js";
 import { dayMacros, dietSummary } from "./diet.js";
 import { recipesOn } from "./recipes.js";
-import { fuelDay, dayBefore, eveningsKept } from "./fuel-day.js";
+import { fuelDay, dayBefore, eveningsKept, profileRaceSession, carbLoadPlan } from "./fuel-day.js";
 import { deficitStop, planFloor } from "./deficit-guard.js";
 import { rideCarbsPerHour as rideCarbsPerHourFor, preRideCarbsGrams } from "./nutrition-intelligence.js";
 import { d1WeightTrend } from "./strength-context.js";
@@ -2016,7 +2016,7 @@ function activityIsStrength(activity) {
 // tomorrow and the day after, yesterday's done sessions, and whether the
 // week's cap keeps this evening's extra (eveningsKept). One read of the
 // planned week (Monday to the Wednesday after) and yesterday's two.
-async function fuelInputs(env, date) {
+async function fuelInputs(env, date, profile = null) {
   const monday = dateDaysFromDate(date, -((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7));
   const yesterday = dateDaysFromDate(date, -1);
   const [planned, done, exercises] = await Promise.all([
@@ -2030,6 +2030,13 @@ async function fuelInputs(env, date) {
     const day = String(w.start || row.start_time || "").slice(0, 10);
     (byDate[day] ||= []).push(w);
   }
+  if (profile?.eventDate && profile.eventDate >= monday && profile.eventDate <= dateDaysFromDate(monday, 8)) {
+    const existing = byDate[profile.eventDate] || [];
+    if (!existing.some(w => /\brace\b|\bzavod|race_[abc]/i.test(`${w.name || ""} ${w.type || ""} ${w.category || ""}`))) {
+      const race = profileRaceSession(profile, profile.eventDate);
+      if (race) (byDate[profile.eventDate] ||= []).push(race);
+    }
+  }
   const on = d => byDate[d] || [];
   const week = Array.from({ length: 7 }, (_, i) => dateDaysFromDate(monday, i));
   const weekMinutes = week.reduce((sum, d) => sum + on(d).reduce((a, w) => a + Math.round(Number(w.durationHours || 0) * 60), 0), 0);
@@ -2037,10 +2044,17 @@ async function fuelInputs(env, date) {
   const intervals = (done.results || []).map(row => {
     try { const p = JSON.parse(row.payload_json || "{}"); return { type: p.type || p.category || "", name: p.name || "", durationHours: (activityNumber(p, ["moving_time", "elapsed_time", "duration_seconds", "duration"]) || 0) / 3600 || hoursBetween(row.start_time, row.end_time), tss: activityNumber(p, ["icu_training_load", "training_load", "tss"]) }; } catch { return null; }
   }).filter(Boolean);
+  const start = dateDaysFromDate(date, 1);
+  const nextRide = [...on(start), ...on(dateDaysFromDate(date, 2))].find(workout => workout?.cycling && Number(workout.durationHours || 0) >= 1);
   return {
-    tomorrow: on(dateDaysFromDate(date, 1)), later: on(dateDaysFromDate(date, 2)),
+    tomorrow: on(start), later: on(dateDaysFromDate(date, 2)),
     yesterday: [...intervals, ...(exercises.results || []).map(googleExerciseActivity)],
-    eveningKept: kept.has(date)
+    eveningKept: kept.has(date),
+    nearbyRide: {
+      preRide: Boolean(nextRide && String(nextRide.start || '').slice(0, 10) === start),
+      nextRideName: nextRide?.name || nextRide?.type || null,
+      nextRideDate: nextRide?.start ? String(nextRide.start).slice(0, 10) : null
+    }
   };
 }
 
@@ -2284,8 +2298,13 @@ async function energyForDate(env, date) {
   // The food version (Close testers, RECIPES_ENABLED): the day's carbohydrate
   // by its training and tomorrow's (fuel-day.js); hard and long days, and the
   // day before a long one, keep no deficit, so training counts in full.
-  const around = recipesOn(env) ? await fuelInputs(env, date) : null;
-  const fuel = around ? fuelDay([...completed, ...energyPlanned], around.tomorrow, around) : null;
+  const around = recipesOn(env) ? await fuelInputs(env, date, profile) : null;
+  const todaySessions = [...completed, ...energyPlanned];
+  if (around && profile?.eventDate === date && !todaySessions.some(w => /\brace\b|\bzavod|race_[abc]/i.test(`${w.name || ""} ${w.type || ""} ${w.category || ""}`))) {
+    const race = profileRaceSession(profile, date);
+    if (race) todaySessions.push(race);
+  }
+  const fuel = around ? fuelDay(todaySessions, around.tomorrow, around) : null;
   const weightTrend = baseline.ready && !isCompleteDay ? await d1WeightTrend(env, date) : null;
   const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
   // The food version's floor follows lean mass (deficit-guard.js), and a
@@ -2318,7 +2337,7 @@ async function energyForDate(env, date) {
   let target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
   const context = {
     ...nutritionContext({ completedActivities: completed, unmatchedPlannedWorkouts: energyPlanned }),
-    ...(await nearbyRideContext(env, date))
+    ...(around ? around.nearbyRide : await nearbyRideContext(env, date))
   };
   // Raised before the coverage below, so the breakdown describes the raised target.
   let fuelRaiseKcal = 0;
@@ -2343,6 +2362,14 @@ async function energyForDate(env, date) {
   // Protein, carbs and fat by the athlete's diet (diet.js); the same split
   // for the Food screen, Today, the coach and the meal ideas.
   const macroTargets = dayMacros(proteinKg, target, context, profile);
+  const eveningCarbsG = fuel?.before && !["race_mid", "race_long"].includes(fuel.before) && macroTargets?.carbs_min_g != null
+    ? Math.max(0, Math.min(Number(macroTargets.carbs_g) || 0, Math.round(proteinKg * (fuel.carbsPerKg - fuel.basePerKg))))
+    : 0;
+  const carbLoad = fuel ? carbLoadPlan({
+    date, fuel, tomorrow: around.tomorrow, later: around.later,
+    proteinKg, carbsTargetG: macroTargets?.carbs_g, eveningCarbsG,
+    dietStyle: profile?.dietStyle || "balanced", L
+  }) : null;
 
   return {
     date,
@@ -2387,7 +2414,8 @@ async function energyForDate(env, date) {
       // Tomorrow's extra carbohydrate in grams, eaten in the evening
       // (fuel-day.js mealSplit; balanced and high protein only). A race from
       // 90 minutes loads over the whole day instead (too much for one dinner).
-      eveningCarbsG: fuel?.before && !["race_mid", "race_long"].includes(fuel.before) && macroTargets?.carbs_min_g != null ? Math.max(0, Math.min(Number(macroTargets.carbs_g) || 0, Math.round(proteinKg * (fuel.carbsPerKg - fuel.basePerKg)))) : 0,
+      eveningCarbsG,
+      ...(carbLoad ? { carbLoad } : {}),
       trendAdjustment: trend.adjustment,
       trendReason: trend.reason,
       // From 10 h of sport a week losing goes at most 0.5 % a week (energy-profile.js).

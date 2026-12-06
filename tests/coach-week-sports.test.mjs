@@ -45,16 +45,21 @@ test("only from the athlete's own message, in an app that shows them", () => {
 
 test("the run off Thursday of this week only, back with Vrátit once", async () => {
   const { env } = setup();
+  const thuDate = new Date(Date.now() + 864e5);
+  while (thuDate.getUTCDay() !== 4) thuDate.setUTCDate(thuDate.getUTCDate() + 1);
+  const thu = thuDate.toISOString().slice(0, 10);
+  const nextThuDate = new Date(thuDate.getTime() + 7 * 864e5);
+  const nextThu = nextThuDate.toISOString().slice(0, 10);
   await withTimeZone("Europe/Prague", async () => {
     const usual = await getWeekPlan(env.DB);
     usual.days[3] = ["run"]; await saveWeekPlan(env.DB, usual);
-    const done = await applyWeekSportRemove(env, { date: THURSDAY, sport: "run" }, meta);
-    assert.deepEqual((await getWeekPlan(env.DB, THURSDAY, { calendar: false })).days[3], []);
-    assert.deepEqual((await getWeekPlan(env.DB, "2026-12-10", { calendar: false })).days[3], ["run"], "the usual week stays");
-    await assert.rejects(applyWeekSportRemove(env, { date: THURSDAY, sport: "run" }, meta), /nemá/);
+    const done = await applyWeekSportRemove(env, { date: thu, sport: "run" }, meta);
+    assert.deepEqual((await getWeekPlan(env.DB, thu, { calendar: false })).days[3], []);
+    assert.deepEqual((await getWeekPlan(env.DB, nextThu, { calendar: false })).days[3], ["run"], "the usual week stays");
+    await assert.rejects(applyWeekSportRemove(env, { date: thu, sport: "run" }, meta), /nemá/);
     const back = await undoActivityChange(env, done.undo);
     assert.equal(back.kind, "week_sport");
-    assert.deepEqual((await getWeekPlan(env.DB, THURSDAY, { calendar: false })).days[3], ["run"]);
+    assert.deepEqual((await getWeekPlan(env.DB, thu, { calendar: false })).days[3], ["run"]);
     await assert.rejects(undoActivityChange(env, done.undo));
   });
 });
