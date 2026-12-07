@@ -293,7 +293,7 @@ struct LiveSetCard<Table: View>: View {
                 HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
             }
             if let onFilm {
-                triple(L10n.tr("Jak na to"), onTechnique, L10n.tr("Natočit"), onFilm, L10n.tr("Historie"), onHistory)
+                triple(L10n.tr("Technika"), onTechnique, L10n.tr("Kontrola"), onFilm, L10n.tr("Historie"), onHistory)
             } else {
                 pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
             }
