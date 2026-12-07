@@ -10,3 +10,5 @@
 "NSBluetoothAlwaysUsageDescription" = "Aurin connects to the heart rate sensor you pair, to show your heart rate in workout mode.";
 "NSCalendarsFullAccessUsageDescription" = "Aurin uses the events in your calendar to see how much time you have for training each day and, if you turn it on, adds your planned workouts to it. Your events stay on your phone.";
 "NSCalendarsUsageDescription" = "Aurin uses the events in your calendar to see how much time you have for training each day and, if you turn it on, adds your planned workouts to it. Your events stay on your phone.";
+"NSRemindersFullAccessUsageDescription" = "Aurin can keep your shopping list synced two-way with the Aurin shopping list in Apple Reminders.";
+"NSRemindersUsageDescription" = "Aurin can keep your shopping list synced two-way with the Aurin shopping list in Apple Reminders.";

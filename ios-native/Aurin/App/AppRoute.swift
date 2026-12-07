@@ -79,12 +79,15 @@ enum AppRoute: Hashable {
     case trainingPlan
     /// Training → Load: "balance" (every workout) or "muscle" (gym sets only).
     case load(String)
+    /// Linked household invite acceptance (/h/<token>, aurin://open/household/<token>).
+    case householdInvite(String)
 
     /// The tab a deep link (aurin://open/sleep) opens the route on.
     var tab: AppTab {
         switch self {
         case .readiness, .sleep, .metric, .weight, .cycle, .aurinAge: return .health
         case .sleepSettings, .dayReview, .steps, .strain, .recoveryTime, .coachPick, .journal, .journalImpact, .journalItem: return .today
+        case .householdInvite: return .food
         default: return .training
         }
     }
@@ -101,17 +104,23 @@ enum AppRoute: Hashable {
     /// The app's own link scheme.
     static let schemes: Set<String> = ["aurin"]
 
-    /// Hosts of shared workout links.
+    /// Hosts of shared workout & household invite links.
     static let linkHosts: Set<String> = ["aurin.health", "www.aurin.health"]
 
     /// aurin://open/<name>: the home-screen widgets link here. A shared
-    /// workout's link opens here too, as a universal link or from its web page.
+    /// workout's or household invite's link opens here too, as a universal link or from its web page.
     init?(url: URL) {
         let parts = url.pathComponents.filter { $0 != "/" }
         if url.scheme == "https", Self.linkHosts.contains(url.host() ?? "") {
-            guard parts.count == 2, parts[0] == "t", Self.isShareId(parts[1]) else { return nil }
-            self = .sharedWorkout(parts[1])
-            return
+            if parts.count == 2, parts[0] == "t", Self.isShareId(parts[1]) {
+                self = .sharedWorkout(parts[1])
+                return
+            }
+            if parts.count == 2, parts[0] == "h", Self.isInviteToken(parts[1]) {
+                self = .householdInvite(parts[1])
+                return
+            }
+            return nil
         }
         guard Self.schemes.contains(url.scheme ?? ""), url.host() == "open" else { return nil }
         switch parts.first {
@@ -145,6 +154,7 @@ enum AppRoute: Hashable {
         case "my-workouts": self = .myWorkouts
         case "friend-workouts": self = .friendWorkouts
         case "share" where parts.count > 1 && Self.isShareId(parts[1]): self = .sharedWorkout(parts[1])
+        case "household" where parts.count > 1 && Self.isInviteToken(parts[1]): self = .householdInvite(parts[1])
         default: return nil
         }
     }
@@ -162,6 +172,11 @@ enum AppRoute: Hashable {
     /// A link's id: ten letters and digits (src/workout-templates.js).
     static func isShareId(_ id: String) -> Bool {
         id.count == 10 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
+    /// Household invite token: 10–32 URL-safe characters (src/household.js TOKEN_RE).
+    static func isInviteToken(_ token: String) -> Bool {
+        (10...32).contains(token.count) && token.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
     }
 }
 
@@ -237,6 +252,8 @@ struct RouteScreen: View {
         case .trainingPlan: TrainingPlanRouteView()
         case .load(let kind):
             if let training = model.training { LoadDetailView(kind: LoadKind(rawValue: kind) ?? .balance, training: training) } else { LoadingScreen { await model.refreshTraining() } }
+        case .householdInvite(let token):
+            HouseholdInviteAcceptView(token: token)
         }
     }
 }

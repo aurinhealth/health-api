@@ -178,9 +178,12 @@ struct MealSlotsSettingsView: View {
                             }))
                     }
                 }
-                SettingsGroup(title: "Vaříš pro", footer: L10n.tr("Recept na uvaření počítá porce pro všechny, tvoje porce zůstává podle tvého cíle.")) {
-                    CountRow(title: "Lidí", value: household, range: 1...8) { household = $0; saved = false }
-                        .padding(.horizontal, 16)
+                HouseholdSectionView()
+                if HouseholdState.shared.household == nil && !LocalHouseholdStore.shared.hasAny {
+                    SettingsGroup(title: "Vaříš pro", footer: L10n.tr("Recept na uvaření počítá porce pro všechny, tvoje porce zůstává podle tvého cíle.")) {
+                        CountRow(title: "Lidí", value: household, range: 1...8) { household = $0; saved = false }
+                            .padding(.horizontal, 16)
+                    }
                 }
                 SettingsGroup(title: "Jak často vaříš", footer: L10n.tr(Self.cookFooter(cookOften))) {
                     ForEach(Array(["daily", "twice", "weekly"].enumerated()), id: \.element) { index, value in
@@ -230,7 +233,16 @@ struct MealSlotsSettingsView: View {
             if case .array(let values)? = s.profile["recipeMeals"] { recipeMeals = Set(values.compactMap(\.string)); recipeOriginal = recipeMeals }
             if case .string(let value)? = s.profile["cookOften"], ["daily", "twice", "weekly"].contains(value) { cookOften = value; cookOriginal = value }
             if case .number(let value)? = s.profile["household"] { household = min(8, max(1, Int(value))); householdOriginal = household }
-            if !model.demo { recipesOn = (try? await model.api.recipeMarks()) != nil }
+            if !model.demo {
+                recipesOn = (try? await model.api.recipeMarks()) != nil
+                if recipesOn {
+                    await HouseholdState.shared.refresh(api: model.api, demo: false)
+                    if let hhCook = HouseholdState.shared.household?.cookOften, ["daily", "twice", "weekly"].contains(hhCook) {
+                        cookOften = hhCook
+                        cookOriginal = hhCook
+                    }
+                }
+            }
         }
     }
 
@@ -260,6 +272,11 @@ struct MealSlotsSettingsView: View {
             changes["household"] = .number(Double(household))
         }
         guard await store.saveProfile(changes) else { return }
+        if recipesOn, HouseholdState.shared.isLinked, cookOften != cookOriginal {
+            if let res = try? await model.api.updateHouseholdMe(cookOften: cookOften) {
+                HouseholdState.shared.household = res.household
+            }
+        }
         original = chosen
         recipeOriginal = recipeMeals
         cookOriginal = cookOften
