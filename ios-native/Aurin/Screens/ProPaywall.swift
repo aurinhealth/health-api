@@ -338,9 +338,13 @@ struct PaywallView: View {
     /// renewal and how cancelling works, Terms, Privacy and Restore (D-PRO-1).
     private var finePrint: some View {
         VStack(spacing: 0) {
-            Text(verbatim: chosen.terms(trialDays: withTrial)).font(.caption2).foregroundStyle(Palette.muted)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
+            // As tall as the longest plan's text, so the plans and the button stay put
+            // when another plan is chosen (Petr 2026-12-07).
+            ZStack(alignment: .top) {
+                ForEach(ProOffer.all(store)) { o in terms(o).hidden() }
+                terms(chosen)
+            }
+            .padding(.top, 8)
             if store.pricesFailed {
                 Button { Task { await store.load() } } label: {
                     Text("Zkusit znovu").font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(minHeight: 44)
@@ -363,6 +367,12 @@ struct PaywallView: View {
             .font(.caption2).foregroundStyle(Palette.muted)
             .padding(.top, -8)
         }
+    }
+
+    private func terms(_ offer: ProOffer) -> some View {
+        Text(verbatim: offer.terms(trialDays: offer.trial)).font(.caption2).foregroundStyle(Palette.muted)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
     }
 
     private var cta: String {
@@ -1064,8 +1074,7 @@ struct ProFeatureList: View {
             ForEach(Self.free, id: \.self) { row($0, report: nil) }
         }
         .padding(.horizontal, 24)
-        // The loop's seam: room before the Pro rows come round again.
-        .padding(.bottom, 40)
+        // No seam: the Pro rows come round again at the same spacing (Petr 2026-12-07).
     }
 
     private func row(_ row: Row, report: Int?) -> some View {
