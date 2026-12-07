@@ -44,6 +44,7 @@ import {buildHealth} from './app-health.js';
 import {buildHealthSeries,SERIES_METRICS,SERIES_RANGES} from './health-series.js';
 import {seriesRows} from './health-series-store.js';
 import {historyFacts,asksHistory} from './coach-history.js';
+import {translateMemories} from './memory-translate.js';
 import {vo2maxView,aurinAgeView,estimateSeries,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
 import {buildDays,DAYS_MAX} from './app-days.js';
 import {buildFood} from './app-food.js';
@@ -1712,7 +1713,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const memoryScreen=async state=>({memories:memoryList(state),pastMemories:pastMemoryList(state),recentChats:await recentNotes(env.DB,{days:coachNoteDays(env)}).catch(()=>[]),memoryOff:Boolean(state.memoryOff),
         // Back from Sick: the "Easing back in" card, its length set here (illness-return.js), no speed choice.
         illnessReturn:illnessReturn(state,localToday())});
-      if(request.method==='GET'){const state=await getAthleteState(env.DB);return Response.json({status:'ok',state,...await memoryScreen(state)},{headers:{'Cache-Control':'no-store'}});}
+      if(request.method==='GET'){const state=await translateMemories(env,env.DB,await getAthleteState(env.DB));return Response.json({status:'ok',state,...await memoryScreen(state)},{headers:{'Cache-Control':'no-store'}});}
       if(request.method!=='POST')return Response.json({message:'Method not allowed'},{status:405});
       if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
       const body=await request.json();

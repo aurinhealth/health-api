@@ -127,7 +127,11 @@ struct FoodDraft: Decodable, Equatable {
 
 /// One thing the coach remembers (GET /app/api/athlete-state, src/athlete-state.js memoryList).
 struct CoachMemory: Decodable, Equatable, Identifiable {
+    /// The saved words, which edits and forgetting name.
     let text: String
+    /// The same memory in the app's language when it was saved in the other one.
+    var shown: String? = nil
+    var display: String { shown ?? text }
     let since: String?
     let check: String?
     /// goals, training, health or life.
@@ -161,6 +165,8 @@ struct CoachMemoryScreen: Decodable, Equatable {
 
     struct PastMemory: Decodable, Equatable, Identifiable {
         let text: String
+        var shown: String? = nil
+        var display: String { shown ?? text }
         let since: String?
         let ended: String?
         var id: String { text }
