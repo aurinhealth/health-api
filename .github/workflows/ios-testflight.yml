@@ -38,6 +38,10 @@ on:
         type: boolean
         required: false
         default: false
+      build:
+        description: "Build number N to use instead of this run's number: the food track's N.2 then matches redesign's N (Petr 2026-12-07)"
+        required: false
+        default: ""
   push:
     branches:
       - main
@@ -146,7 +150,7 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          BUILD: ${{ github.run_number }}
+          BUILD: ${{ inputs.build || github.run_number }}
           TWIN: ${{ inputs.food_track && '2' || '1' }}
         run: |
           xcodebuild -project Aurin.xcodeproj -scheme Aurin -configuration Release \
@@ -225,9 +229,9 @@ jobs:
               -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           done
           if [ "${{ inputs.food_track }}" = true ]; then
-            echo "Uploaded build ${{ github.run_number }}.2 (food version, with the Apple Watch app); it shows in TestFlight once Apple finishes processing it." >> "$GITHUB_STEP_SUMMARY"
+            echo "Uploaded build ${{ inputs.build || github.run_number }}.2 (food version, with the Apple Watch app); it shows in TestFlight once Apple finishes processing it." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Uploaded build ${{ github.run_number }} (without the Apple Watch app) and ${{ github.run_number }}.1 (with it); they show in TestFlight once Apple finishes processing them." >> "$GITHUB_STEP_SUMMARY"
+            echo "Uploaded build ${{ inputs.build || github.run_number }} (without the Apple Watch app) and ${{ inputs.build || github.run_number }}.1 (with it); they show in TestFlight once Apple finishes processing them." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Remove the API key
@@ -281,7 +285,7 @@ jobs:
           ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
           BUNDLE_ID: health.aurin.app
           MARKETING_VERSION: ${{ needs.testflight.outputs.version }}
-          BUILD: ${{ github.run_number }}
+          BUILD: ${{ inputs.build || github.run_number }}
           GROUP: ${{ inputs.food_track && (vars.WATCH_GROUP || 'Close testers') || '' }}
         run: |
           printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
