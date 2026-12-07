@@ -609,6 +609,11 @@ final class GymStore: ObservableObject {
         guard !workout.running else { return }
         load()
         openedFromPhone = true
+        // The workout starts now, not once the gym has loaded and its screen is
+        // up: the iPhone hears of it in time and doesn't start its own, which
+        // made the system end this one and left the watch without a heart rate
+        // (Petr 2026-12-07). The gym screen's begin() then goes on with it.
+        Task { await workout.begin() }
     }
 
     /// A workout still running from an earlier day with no set for 30 min ends
