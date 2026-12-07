@@ -4712,8 +4712,6 @@
 "Co funguje i bez zpráv" = "What still works without messages";
 "Karty kouče dál potvrdíš a plán na týden přijde jako obvykle." = "You can still confirm the coach's cards, and your week plan arrives as usual.";
 "Cvik" = "Exercise";
-"Natočit sérii" = "Film set";
-"Moje technika spočítá opakování a ukáže, co pohlídat." = "My form counts your reps and shows what to watch.";
 "Nově" = "New";
 "%@: teď %@, nově %@" = "%1$@: now %2$@, new %3$@";
 "Plánovat s ohledem na bolest %@?" = "Plan around your %@?";
@@ -5706,7 +5704,7 @@
 "Rozebrat nastavení a techniku koučem" = "Review setup and form with coach";
 "Pošle 2–6 snímků ke kouči (obličeje rozmažeme). Video zůstává jen v telefonu." = "Sends 2–6 frames to the coach (faces are blurred). The video stays on your phone.";
 "Nepodařilo se vytáhnout snímky z videa." = "Could not extract frames from the video.";
-"Natočit" = "Film";
+"Kontrola" = "Check form";
 
 /* Replace exercise (concept 07-vymena-cviku, 16 Nov) */
 "Osa s kotouči" = "Barbell";
