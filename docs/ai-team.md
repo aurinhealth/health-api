@@ -199,11 +199,11 @@ rounds) only when the owner asks for it.
 | Food | `sports-nutritionist`, `ai-coach-engineer` | |
 | Sleep | `sleep-scientist`, `health-scientist` | |
 | Check-in, journal, habits, reminders, onboarding | `behaviour-scientist`, `ios-designer`, `qa-tester` | |
-| AI prompts, AI limits, paywall, prices | `ai-coach-engineer`, `monetization-analyst` | coach eval 3 rounds |
+| AI prompts, AI limits, paywall, prices | `ai-coach-engineer`, `monetization-analyst` | coach eval 3 rounds; `privacy-compliance` when subscription texts change |
 | Accounts, payments, user data | `security-red-team`, `privacy-compliance` | Fable 5.2 high (see Models) |
 | Server, sync, D1 | `data-engineer`, `performance-cost` | |
 | Outage | `data-engineer` (server) or `ios-engineer` (app), Fable 5.2 high | |
-| Legal texts, consents, AI disclosures, other companies' names | `privacy-compliance`, `marketing` (plain writing) | |
+| Legal texts, consents, subscriptions and their terms, AI disclosures, other companies' names | `privacy-compliance`, `marketing` (plain writing) | |
 | App Store page, screenshots, previews, website | `marketing` (ASO), `visual-designer`, `privacy-compliance` | `qa-tester` (customer) |
 | Posts and videos for social media | `marketing`, `visual-designer` | `qa-tester` (customer), `critic` |
 | Release, TestFlight, App Review | `.claude/skills/release`, `qa-tester`, `privacy-compliance` (Review Notes) | `marketing` (plain writing of What to Test) |
