@@ -52,6 +52,20 @@ export function parseItems(text) {
   return items;
 }
 
+// Whole eggs (~55 g each) and garlic cloves (~5 g each) show as piece counts in the UI.
+export function pieceInfo(en, grams) {
+  if (!(grams > 0)) return null;
+  if (/\begg(s)?\b/i.test(en) && !/\b(eggplant|noodle|pasta|white|yolk|powder|dried)\b/i.test(en)) {
+    const gramPerUnit = 55;
+    return { count: Math.max(1, Math.round(grams / gramPerUnit)), unitKey: 'egg', gramPerUnit };
+  }
+  if (/\bgarlic\b/i.test(en) && !/\b(powder|granules|salt|paste|oil|sauce)\b/i.test(en)) {
+    const gramPerUnit = 5;
+    return { count: Math.max(1, Math.round(grams / gramPerUnit)), unitKey: 'clove', gramPerUnit };
+  }
+  return null;
+}
+
 // The list for parsed items: { sections: [{ key, title, items: [{ k, name, grams }] }], pantry: [{ k, name }] }.
 export async function shoppingList(bucket, index, items) {
   index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
@@ -78,8 +92,18 @@ export async function shoppingList(bucket, index, items) {
   const sections = Object.keys(TITLES).map(key => ({
     key, title: TITLES[key][lang() === 'en' ? 1 : 0],
     items: rows.filter(r => !staple(r) && sectionOf(r.en) === key && r.grams > 0).map(r => {
-      const packs = tins(r.grams, index.names.get(r.k)?.tin);
-      return { k: r.k, name: r.name, grams: roundGrams(r.grams), ...(packs ? { packs } : {}) };
+      const tin = index.names.get(r.k)?.tin || null;
+      const packs = tins(r.grams, tin);
+      const rounded = roundGrams(r.grams);
+      const piece = pieceInfo(r.en, rounded);
+      return {
+        k: r.k,
+        name: r.name,
+        grams: rounded,
+        ...(packs ? { packs } : {}),
+        ...(tin ? { tin } : {}),
+        ...(piece ? piece : {})
+      };
     })
   })).filter(s => s.items.length);
   return { sections, pantry };

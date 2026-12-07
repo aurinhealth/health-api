@@ -9,7 +9,13 @@ const get = (path, method = "GET") => new Request("https://aurin.health" + path,
 
 test("the file names the app for passkeys (webcredentials) with the team id", async () => {
   assert.deepEqual(appleAppSiteAssociationBody(env).webcredentials, { apps: ["ABCDE12345.health.aurin.app"] });
-  assert.deepEqual(appleAppSiteAssociationBody(env).applinks.details[0], { appIDs: ["ABCDE12345.health.aurin.app"], components: [{ "/": "/t/*", comment: "Shared workouts" }] });
+  assert.deepEqual(appleAppSiteAssociationBody(env).applinks.details[0], {
+    appIDs: ["ABCDE12345.health.aurin.app"],
+    components: [
+      { "/": "/t/*", comment: "Shared workouts" },
+      { "/": "/h/*", comment: "Household meal plan invites" }
+    ]
+  });
   const response = appleAppSiteAssociation(get("/.well-known/apple-app-site-association"), env);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "application/json");

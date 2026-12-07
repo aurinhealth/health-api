@@ -305,3 +305,39 @@ test('ensureMarks/ensurePlans run DDL once per DB and saveMealPlan skips identic
   const row2 = await db.prepare('SELECT created_at FROM meal_plans WHERE user_id=7 AND start=? AND meal=?').bind('2026-12-03', 'lunch').first();
   assert.equal(row1.created_at, row2.created_at);
 });
+
+test('shopping list includes piece metadata for eggs and garlic and structured tin info', async () => {
+  const { build } = await import('../scripts/build-recipes.mjs');
+  const { pieceInfo } = await import('../src/shopping.js');
+  assert.deepEqual(pieceInfo('Egg, whole, raw', 165), { count: 3, unitKey: 'egg', gramPerUnit: 55 });
+  assert.deepEqual(pieceInfo('Garlic, raw', 20), { count: 4, unitKey: 'clove', gramPerUnit: 5 });
+  assert.equal(pieceInfo('Eggplant, raw', 200), null);
+  assert.equal(pieceInfo('Garlic powder', 10), null);
+  const b = build([
+    recipe('p1', {
+      components: [{
+        role: 'protein',
+        items: [
+          { k: 'usda_sr_legacy:171287', grams: 110, display: { cs: '2 vejce', en: '2 eggs' } },
+          { k: 'usda_sr_legacy:169230', grams: 15, display: { cs: '3 stroužky česneku', en: '3 cloves garlic' } },
+          { k: 'usda_sr_legacy:173801', grams: 240, display: { cs: 'cizrna (okapaná, z plechovky 400 g)', en: 'chickpeas' } }
+        ]
+      }]
+    })
+  ], {
+    extra: [
+      { k: 'usda_sr_legacy:171287', cs: 'vejce', en: 'Egg, whole, raw' },
+      { k: 'usda_sr_legacy:169230', cs: 'česnek', en: 'Garlic, raw' },
+      { k: 'usda_sr_legacy:173801', cs: 'cizrna', en: 'Chickpeas, canned' }
+    ]
+  });
+  const e = { RECIPES_ENABLED: 'true', FOOD_CATALOG_R2: bucketOf({ 'recipes/current.json': JSON.stringify({ format: 1, version: b.version }), [`recipes/${b.version}/index.json`]: JSON.stringify(b.index), [`recipes/${b.version}/details.txt`]: b.details }) };
+  const list = await (await call(e, '/app/api/recipes/shopping?items=p1:2', { lang: 'cs' })).json();
+  const all = list.sections.flatMap(s => s.items);
+  const eggs = all.find(i => i.k === 'usda_sr_legacy:171287');
+  assert.deepEqual({ count: eggs.count, unitKey: eggs.unitKey, gramPerUnit: eggs.gramPerUnit }, { count: 4, unitKey: 'egg', gramPerUnit: 55 });
+  const garlic = all.find(i => i.k === 'usda_sr_legacy:169230');
+  assert.deepEqual({ count: garlic.count, unitKey: garlic.unitKey, gramPerUnit: garlic.gramPerUnit }, { count: 6, unitKey: 'clove', gramPerUnit: 5 });
+  const chickpeas = all.find(i => i.k === 'usda_sr_legacy:173801');
+  assert.deepEqual(chickpeas.tin, { size: 400, unit: 'g', drained: true });
+});
