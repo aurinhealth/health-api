@@ -544,4 +544,42 @@ extension APIClient {
         let r: Response = try await send("/app/api/coach/welcome-back", method: "POST", body: ["answer": JSONValue.string(answer)])
         return (r.coach, r.week)
     }
+
+    // MARK: - Sunday week summary Steps 2–5
+
+    /// Step 2 → Step 3: build next week's read-only draft (optionally swapping recurring missed weekdays).
+    func sundayNextWeek(chatId: Int, weekStart: String, decision: String, fromWeekday: Int? = nil, toWeekday: Int? = nil, userText: String? = nil) async throws -> SundayWeekResponse {
+        struct Swap: Encodable { let fromWeekday: Int; let toWeekday: Int }
+        struct Body: Encodable {
+            let chatId: Int
+            let weekStart: String
+            let decision: String
+            let swap: Swap?
+            let userText: String?
+        }
+        let swap = fromWeekday.flatMap { from in toWeekday.map { Swap(fromWeekday: from, toWeekday: $0) } }
+        return try await send("/app/api/coach/week-summary/next-week", method: "POST",
+                              body: Body(chatId: chatId, weekStart: weekStart, decision: decision, swap: swap, userText: userText))
+    }
+
+    /// Step 3 → Step 4: modify the drafted week via a quick chip or free text without spending allowance.
+    func adjustSundayWeek(draftId: Int, chatId: Int, chip: String? = nil, text: String? = nil) async throws -> SundayWeekResponse {
+        struct Body: Encodable { let draftId: Int; let chatId: Int; let chip: String?; let text: String? }
+        return try await send("/app/api/coach/week-summary/adjust", method: "POST",
+                              body: Body(draftId: draftId, chatId: chatId, chip: chip, text: text))
+    }
+
+    /// Step 5: confirm the drafted week so workouts are scheduled into Training.
+    func confirmSundayWeek(draftId: Int, chatId: Int, userText: String? = nil) async throws -> SundayWeekResponse {
+        struct Body: Encodable { let draftId: Int; let chatId: Int; let userText: String? }
+        return try await send("/app/api/coach/week-summary/confirm", method: "POST",
+                              body: Body(draftId: draftId, chatId: chatId, userText: userText))
+    }
+
+    /// Step 5 undo: revert workouts written when confirming the Sunday draft.
+    func undoSundayWeek(draftId: Int, chatId: Int) async throws -> SundayWeekResponse {
+        struct Body: Encodable { let draftId: Int; let chatId: Int }
+        return try await send("/app/api/coach/week-summary/undo", method: "POST",
+                              body: Body(draftId: draftId, chatId: chatId))
+    }
 }

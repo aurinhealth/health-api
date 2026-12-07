@@ -144,4 +144,61 @@ import SwiftUI
         XCTAssertEqual(czech.runs.filter { $0[AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self] != nil }.map { String(czech[$0.range].characters) }, ["Únava"])
         XCTAssertEqual(String(ChatsPanel.marked("text", "").characters), "text")
     }
+
+    func testSundaySummaryAndNextWeekDraftDecodeAndConfirm() throws {
+        let json = """
+        {
+          "id": 91,
+          "title": "Shrnutí týdne",
+          "messages": [{"id": 501, "role": "assistant", "content": "Dobrý týden."}],
+          "card": {"kind": "week_summary", "messageId": 501, "key": "2026-11-09"},
+          "weekDraft": {
+            "draftId": 12,
+            "weekStart": "2026-11-16",
+            "weekEnd": "2026-11-22",
+            "status": "draft",
+            "planMeta": {"planName": "Půlmaraton", "week": 4, "weeks": 13, "phase": "build"},
+            "days": [
+              {"date": "2026-11-16", "weekday": 0, "dayShort": "Po", "rest": true, "sport": null, "title": "Volno", "minutes": 0},
+              {"date": "2026-11-17", "weekday": 1, "dayShort": "Út", "rest": false, "sport": "run", "title": "Dlouhý běh", "minutes": 80, "movedFrom": "2026-11-22", "movedLabel": "přesunuto z neděle"}
+            ],
+            "chips": [{"id": "lighter", "label": "Lehčí týden"}]
+          }
+        }
+        """
+        let chat = try JSONDecoder().decode(ChatDetail.self, from: Data(json.utf8))
+        XCTAssertEqual(chat.weekDraft?.draftId, 12)
+        XCTAssertEqual(chat.weekDraft?.days.count, 2)
+        XCTAssertEqual(chat.weekDraft?.days[1].movedLabel, "přesunuto z neděle")
+        XCTAssertEqual(chat.weekDraft?.chips.first?.id, "lighter")
+
+        let summaryJson = """
+        {
+          "start": "2026-11-09",
+          "end": "2026-11-15",
+          "headline": "Dobrý týden.",
+          "subline": "Jedna věc k úpravě: čtvrtek.",
+          "workouts": {"done": 4, "planned": 5},
+          "minutes": {"total": 240},
+          "sports": [{"sport": "gym", "done": 1, "planned": 1, "minutes": 45, "sets": 14}],
+          "load": {"state": "usual", "level": "usual", "label": "Obvyklá", "text": "Zátěž je v obvyklém rytmu."},
+          "stoodOut": {
+            "wentWell": [{"date": "2026-11-14", "sport": "run", "title": "Dlouhý běh", "detail": "14 km"}],
+            "missed": [{"date": "2026-11-12", "sport": "gym", "title": "Posilovna", "weekday": 4, "weekdayName": "čtvrtek", "repeatCount": 2, "pattern": "Čtvrtek, podruhé za poslední čtyři týdny"}],
+            "note": "Vynechaný trénink nedoháním.",
+            "suggestion": {"kind": "swap_days", "fromWeekday": 3, "fromSport": "gym", "toWeekday": 4, "toSport": "run", "question": "Chceš prohodit čtvrtek?", "actions": [{"id": "swap", "label": "Prohodit je"}]}
+          }
+        }
+        """
+        let summary = try JSONDecoder().decode(WeekSummary.self, from: Data(summaryJson.utf8))
+        XCTAssertEqual(summary.load?.label, "Obvyklá")
+        XCTAssertEqual(summary.sports?.first?.sets, 14)
+        XCTAssertEqual(summary.stoodOut?.missed.first?.repeatCount, 2)
+        XCTAssertEqual(summary.stoodOut?.suggestion?.kind, "swap_days")
+
+        XCTAssertTrue(CoachView.isSundayConfirmation("ano"))
+        XCTAssertTrue(CoachView.isSundayConfirmation("Yes!"))
+        XCTAssertTrue(CoachView.isSundayConfirmation("Potvrdit"))
+        XCTAssertFalse(CoachView.isSundayConfirmation("přesuň běh na sobotu"))
+    }
 }
