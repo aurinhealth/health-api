@@ -3092,7 +3092,8 @@ struct TrainingModeView: View {
         guard var next = day else { return }
         if letter == "D" {
             next.addDrop(after: row)
-        } else if let set = next.exercises.flatMap(\.sets).first(where: { $0.row == row }), !set.drop {
+        } else if let set = next.exercises.flatMap(\.sets).first(where: { $0.row == row }), !set.drop || ["E", "M", "H", "F"].contains(letter) {
+            // A drop set takes how hard it was (Petr 2026-12-07), never W or T: it stays a drop set.
             // The letter of a set still to do rates it; the weight it was
             // given keeps following the plan's letter.
             if !set.done, planLetters[row] == nil { planLetters[row] = GymIntensity.letter(set.intensity) ?? "" }

@@ -648,7 +648,7 @@ struct GymSessionView: View {
     private func pickIntensity(_ row: Int, _ letter: String) async {
         if letter == "D" {
             day?.addDrop(after: row)
-        } else if day?.exercises.flatMap(\.sets).first(where: { $0.row == row })?.drop != true {
+        } else if day?.exercises.flatMap(\.sets).first(where: { $0.row == row })?.drop != true || ["E", "M", "H", "F"].contains(letter) {
             day?.setIntensity(row: row, letter)
         }
         await save()
