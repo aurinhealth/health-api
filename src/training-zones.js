@@ -186,14 +186,18 @@ export function hrZones(profile = {}) {
     // The last zone ends at the max heart rate, as with the presets.
     return names.map((name, i) => ({ zone: i + 1, name, bpmLow: i === 0 ? null : tops[i - 1] + 1, bpmHigh: i < tops.length ? tops[i] : profile.maxHr || null }));
   }
-  const model = HR_ZONE_MODELS[profile.hrZoneModel] || HR_ZONE_MODELS.frielLthr;
+  const rawModel = HR_ZONE_MODELS[profile.hrZoneModel] || HR_ZONE_MODELS.frielLthr;
+  // Without LTHR, fall back to % max HR when maxHr is known so every zone is
+  // populated rather than leaving a lone Z5c cap (audit CYK-2).
+  const model = rawModel.reference === "lthr" && !profile.lthr && profile.maxHr ? HR_ZONE_MODELS.hrMax5 : rawModel;
   const reserve = profile.maxHr && profile.restHr ? profile.maxHr - profile.restHr : null;
   const toBpm = pct => model.reference === "lthr" ? (profile.lthr ? profile.lthr * pct / 100 : null)
     : model.reference === "maxHr" ? (profile.maxHr ? profile.maxHr * pct / 100 : null)
     : reserve != null ? profile.restHr + reserve * pct / 100 : null;
+  const hasRef = toBpm(model.bounds[0]) != null;
   return model.names.map((name, i) => {
     const low = i === 0 ? null : toBpm(model.bounds[i - 1]), high = i < model.bounds.length ? toBpm(model.bounds[i]) : null;
-    return { zone: i + 1, name, bpmLow: low == null ? null : round(low) + 1, bpmHigh: high == null ? (i === model.names.length - 1 && profile.maxHr ? profile.maxHr : null) : round(high) };
+    return { zone: i + 1, name, bpmLow: low == null ? null : round(low) + 1, bpmHigh: high == null ? (hasRef && i === model.names.length - 1 && profile.maxHr ? profile.maxHr : null) : round(high) };
   });
 }
 

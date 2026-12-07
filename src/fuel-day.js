@@ -45,8 +45,8 @@ export function sessionType(w) {
   if (s === "rest") return "rest";
   if (s === "gym" || s === "other") return m > 0 || s === "gym" ? "easy" : "rest";
   if (m >= LONG_MIN[s]) return "long";
-  const hard = isHardSession(w, s === "swim" ? undefined : s) || (s === "ride" && num(w.tss) >= 100) || (s === "run" && num(w.tss) >= 90);
-  if (hard && s !== "swim") return "hard";
+  const hard = isHardSession(w, s === "swim" ? undefined : s) || (s === "ride" && num(w.tss) >= 100) || (s === "run" && num(w.tss) >= 90) || (s === "swim" && num(w.tss) >= 85);
+  if (hard) return "hard";
   return m >= MODERATE_MIN[s] ? "moderate" : "easy";
 }
 
@@ -60,15 +60,15 @@ const top = asks => asks.reduce((a, t) => (RANK.indexOf(t) > RANK.indexOf(a) ? t
 
 // What tomorrow asks of today: "race_long", "race_mid", "race" (a race by its
 // length), "long", "hard" or null. A session under 60 minutes never does (a race does), the gym
-// never, a swim only from 90 minutes. Only what is still planned counts: a
+// never, an easy/long swim only from 90 minutes. Only what is still planned counts: a
 // cancelled session asks nothing.
 export function dayBefore(tomorrow = []) {
   const asks = tomorrow.map(w => {
     const s = sport(w), m = minutes(w);
     if (race(w) && s !== "gym") return raceKind(m);
     if (s === "gym" || s === "rest" || s === "other" || m < 60) return null;
-    if (s === "swim" && m < 90) return null;
     const t = sessionType(w);
+    if (s === "swim" && t !== "hard" && m < 90) return null;
     return t === "long" || t === "hard" ? t : null;
   }).filter(Boolean);
   return top(asks);
@@ -143,4 +143,125 @@ export function mealSplit(types = []) {
   const sum = Object.values(out).reduce((a, b) => a + b, 0);
   for (const k of Object.keys(out)) out[k] = Math.round(out[k] / sum * 100) / 100;
   return out;
+}
+
+const shiftDate = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + days * 86400000).toISOString().slice(0, 10);
+
+// A goal race from the athlete's profile (Settings -> Focus) as a session for
+// fuelDay when the calendar doesn't already list one on that date.
+export function profileRaceSession(profile, targetDate) {
+  if (!profile?.eventDate || profile.eventDate !== targetDate) return null;
+  const rawSport = String(profile.eventSport || "").toLowerCase();
+  const km = Number(profile.eventKm);
+  let minutes = 95;
+  if (Number.isFinite(km) && km > 0) {
+    if (rawSport === "ride") minutes = Math.round(km * 2.4);
+    else if (rawSport === "swim") minutes = Math.round(km * 22);
+    else if (rawSport === "triathlon") minutes = Math.round(km * 4);
+    else minutes = Math.round(km * 6.5);
+  }
+  const type = rawSport === "swim" ? "Swim" : rawSport === "ride" || rawSport === "triathlon" ? "Ride" : "Run";
+  return {
+    name: String(profile.eventName || "").trim() || "Race",
+    type,
+    sport: rawSport === "swim" ? "swim" : rawSport === "ride" || rawSport === "triathlon" ? "ride" : "run",
+    category: "RACE_A",
+    minutes,
+    fromProfile: true
+  };
+}
+
+export const CARB_LOAD_TRIGGERS = new Set(["race_long", "race_mid", "race", "long"]);
+
+// Automatic carb-loading plan for 1-2 days before a race or long endurance
+// session, built deterministically from fuelDay() (0 AI cost).
+export function carbLoadPlan({ date, fuel, tomorrow = [], later = [], proteinKg = null, carbsTargetG = null, eveningCarbsG = 0, dietStyle = "balanced", L }) {
+  if (!fuel || !date) return null;
+  let phase, trigger, dayNumber, totalDays, eventDate, sessions;
+  if (fuel.before && CARB_LOAD_TRIGGERS.has(fuel.before)) {
+    phase = "day_before";
+    trigger = fuel.before;
+    const twoDay = trigger === "race_mid" || trigger === "race_long" || (trigger === "long" && Boolean(twoDaysBefore(tomorrow)));
+    dayNumber = twoDay ? 2 : 1;
+    totalDays = twoDay ? 2 : 1;
+    eventDate = shiftDate(date, 1);
+    sessions = tomorrow;
+  } else if (fuel.twoBefore && CARB_LOAD_TRIGGERS.has(fuel.twoBefore)) {
+    phase = "two_before";
+    trigger = fuel.twoBefore;
+    dayNumber = 1;
+    totalDays = 2;
+    eventDate = shiftDate(date, 2);
+    sessions = later;
+  } else {
+    return null;
+  }
+
+  const list = Array.isArray(sessions) ? sessions : [];
+  const match = trigger.startsWith("race")
+    ? list.find(w => race(w) && sport(w) !== "gym") || list[0]
+    : [...list].filter(w => sessionType(w) === "long").sort((a, b) => minutes(b) - minutes(a))[0] || list[0];
+  const rawName = String(match?.name || "").trim().slice(0, 80);
+  const eventName = rawName && !(match?.fromProfile && rawName === "Race") ? rawName : null;
+
+  const targetPerKg = Math.max(Number(fuel.carbsPerKg) || 0, phase === "day_before" ? (BEFORE[trigger] || 0) : (TWO_BEFORE[trigger] || 0));
+  const suppressedByDiet = dietStyle === "keto" || dietStyle === "lower_carb";
+  const targetGrams = Number(carbsTargetG) > 0
+    ? Math.round(Number(carbsTargetG))
+    : Number(proteinKg) > 0 ? Math.round(Number(proteinKg) * targetPerKg / 5) * 5 : null;
+  const eveningExtraGrams = suppressedByDiet ? 0 : Math.max(0, Math.round(Number(eveningCarbsG) || 0));
+  const wholeDay = phase === "two_before" || trigger === "race_mid" || trigger === "race_long" || eveningExtraGrams === 0;
+
+  const title = totalDays === 2
+    ? L(`Carb loading · den ${dayNumber} ze 2`, `Carb loading · day ${dayNumber} of 2`)
+    : L("Carb loading na zítra", "Carb loading for tomorrow");
+  const when = phase === "day_before" ? L("Zítra", "Tomorrow") : L("Za dva dny", "In two days");
+  const isRace = trigger.startsWith("race");
+  const what = eventName
+    ? L(`„${eventName}“`, `“${eventName}”`)
+    : isRace ? L("závod", "your race") : L("dlouhý trénink", "a long session");
+  const gramsText = targetGrams
+    ? L(`cca ${targetGrams} g (${targetPerKg} g/kg)`, `about ${targetGrams} g (${targetPerKg} g/kg)`)
+    : `${targetPerKg} g/kg`;
+
+  let summary;
+  if (suppressedByDiet) {
+    summary = L(
+      `${when} tě čeká ${what}. Tvůj styl stravy drží limit sacharidů, takže cíl neměníme — pro nabití glykogenu můžeš dočasně přepnout stravu na Vyváženou.`,
+      `${when} you have ${what}. Your diet style keeps a carb limit, so your target stays unchanged — switch temporarily to Balanced if you want to carb-load.`
+    );
+  } else if (wholeDay) {
+    summary = L(
+      `${when} tě čeká ${what} — cíl sacharidů jsme automaticky zvedli na ${gramsText} po celý den.`,
+      `${when} you have ${what} — your carb target is automatically raised to ${gramsText} across the day.`
+    );
+  } else {
+    summary = L(
+      `${when} tě čeká ${what} — přidali jsme +${eveningExtraGrams} g sacharidů hlavně k večeři (cíl ${gramsText}).`,
+      `${when} you have ${what} — we added +${eveningExtraGrams} g of carbs mainly to dinner (target ${gramsText}).`
+    );
+  }
+
+  const tips = suppressedByDiet ? [] : [
+    L("Vol lehčí sacharidy s méně vlákniny a tuku (rýže, těstoviny, pečivo, banán).", "Choose lighter carbs with less fibre and fat (rice, pasta, bread, banana)."),
+    L("Pij o něco víc vody — glykogen na sebe váže vodu, mírně vyšší váha ráno je běžná.", "Drink a little more water — glycogen stores water, so a slight weight uptick is normal."),
+    L("Nezkoušej nová jídla. Čísla jsou odhady, ne lékařská rada.", "Stick to familiar foods. Numbers are estimates, not medical advice.")
+  ];
+
+  return {
+    phase,
+    dayNumber,
+    totalDays,
+    trigger,
+    eventName,
+    eventDate,
+    targetPerKg,
+    targetGrams,
+    eveningExtraGrams,
+    wholeDay,
+    suppressedByDiet,
+    title,
+    summary,
+    tips
+  };
 }

@@ -118,6 +118,7 @@ export const PERSONAL_TABLES = {
   cycle_days: {},
   // The morning readiness locked for the day (readiness-lock.js).
   readiness_locks: { pk: ["user_id", "date"] },
+  strain_targets: { pk: ["user_id", "date"] },
   // The athlete's training plans (training-plans.js).
   training_plans: {},
   // Pairings made by hand (manual-pairs.js) and the choice of an activity's
@@ -160,7 +161,9 @@ export const PERSONAL_TABLES = {
   // The chips under a coach question the server asked (coach-questions.js).
   coach_questions: {},
   // Missed workouts let go on Today's coach card (missed-workout.js).
-  missed_decisions: { pk: ["user_id", "item_key"] }
+  missed_decisions: { pk: ["user_id", "item_key"] },
+  // Weekly recalculation decisions and undo backups (week-recalc.js).
+  week_recalc_state: { pk: ["user_id", "week_start"] }
 };
 const PERSONAL_TABLE_PATTERN = new RegExp("\\b(" + Object.keys(PERSONAL_TABLES).join("|") + ")\\b", "i");
 

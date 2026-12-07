@@ -135,6 +135,9 @@ export const CATALOG = [
   y("acupuncture", "Akupunktura", "Acupuncture", "recovery", "sparkle"),
   y("red_light", "Červené světlo", "Red-light therapy", "recovery", "sun.max"),
   y("long_walk", "Dlouhá procházka", "Long walk", "recovery", "figure.walk", { auto: "long_walk" }),
+  y("workout", "Trénink", "Workout", "recovery", "figure.run", { auto: "workout" }),
+  y("zone2_30", "Zóna 2 30+ min", "Zone 2 30+ min", "recovery", "heart.fill", { auto: "zone2_30" }),
+  y("steps_8000", "8 000+ kroků", "8,000+ steps", "recovery", "shoeprints.fill", { auto: "steps_8000" }),
 
   // Zdraví
   y("sick", "Nemoc", "Illness", "health", "bandage.fill"),
@@ -200,9 +203,12 @@ export const CATALOG = [
 const BY_KEY = new Map(CATALOG.map(item => [item.key, item]));
 export const catalogItem = key => BY_KEY.get(key) || null;
 
-// What a new journal starts with: the four filled in from the data and five
-// common questions (the "Dnes" card's "4 z 9").
-export const DEFAULT_PINNED = ["alcohol", "caffeine", "late_meal", "evening_training", "phone_in_bed", "late_bed", "sleep_away", "sauna", "outdoors", "mood"];
+// What a new journal starts with: the rows filled in from the data and a few
+// common questions.
+export const DEFAULT_PINNED = ["alcohol", "caffeine", "late_meal", "evening_training", "phone_in_bed", "late_bed", "sleep_away", "sauna", "outdoors", "workout", "zone2_30", "steps_8000", "mood"];
+// Rows filled in from training and steps (Deník after the review, 2026-11-16):
+// added once to journals that were set up before them.
+export const AUTO_ROWS = ["workout", "zone2_30", "steps_8000"];
 
 // The mood's words (1–5) and the words that describe it, in the order of the
 // bits of its extra.labels (Apple Health's State of Mind labels of the same name).

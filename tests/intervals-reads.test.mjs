@@ -83,10 +83,10 @@ test("a write or a change Intervals.icu reports makes only its own kind old", as
 
 test("a failed answer is not kept and other hosts pass through", async () => {
   const { env, store } = setup();
-  let status = 429;
+  let status = 500;
   const fetchImpl = async () => new Response("{}", { status });
   const reads = intervalsReads(env, null, { fetchImpl, store, now: () => NOW });
-  assert.equal((await reads("https://intervals.icu/api/v1/athlete/0")).status, 429);
+  assert.equal((await reads("https://intervals.icu/api/v1/athlete/0")).status, 500);
   status = 200;
   assert.equal((await reads("https://intervals.icu/api/v1/athlete/0")).status, 200);
   assert.equal((await reads("https://health.googleapis.com/v4/x")).status, 200);

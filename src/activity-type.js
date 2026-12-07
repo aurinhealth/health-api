@@ -16,6 +16,7 @@ import { L } from './lang.js';
 import { intervalsAuthorization } from './intervals-auth.js';
 import { sendActivity } from './sync-destinations.js';
 import { otherSportKind } from './strength-balance.js';
+import { intervalsFetch } from "./intervals-backoff.js";
 
 // [Intervals.icu type, Czech, English, group]
 export const ACTIVITY_TYPES = [
@@ -235,7 +236,7 @@ async function sendAgain(env, key, type, options) {
 // POST /app/api/activity/type { id, type }: id is the row's external_id (the
 // calendar's activity id), or gym:<date> for a gym session. Returns where the
 // change went, and `key` when the app replaces its Apple Health copy.
-export async function changeActivityType(env, { id, type } = {}, { fetchImpl = fetch, googleToken = null } = {}) {
+export async function changeActivityType(env, { id, type } = {}, { fetchImpl = intervalsFetch(env), googleToken = null } = {}) {
   const entry = BY_TYPE.get(String(type || ''));
   if (!entry) throw fail(L('Neznámý typ aktivity.', 'Unknown activity type.'));
   const key = String(id || '').slice(0, 300);

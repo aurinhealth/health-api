@@ -75,3 +75,54 @@ test('the evening push knows swims and key gym days, and today\'s session still 
   // A gym day is never swapped (the generator makes rides, runs and swims).
   assert.equal(coachNudge({ date, hour: 8, morning: true, recovery: { id: 'x' }, upcoming: [{ ...legs, date, kind: 'gym' }] }), null);
 }));
+
+test('tiredCheck: waits, asks two hours before, then says what happened', async () => {
+  const { tiredCheck } = await import('../src/coach-push.js');
+  await withLang('en', async () => {
+  const date = '2026-12-02', evening = [{ kind: 'workout', title: 'Upper body strength', done: false, status: 'planned', session: { time: '17:30', minutes: 45 } }];
+  assert.equal(tiredCheck({ date, feeling: 'normal', sessions: evening }), null);
+  assert.equal(tiredCheck({ date, feeling: 'tired', sessions: [] }), null);
+  const wait = tiredCheck({ date, feeling: 'tired', sessions: evening, now: '09:10', zone: 'green' });
+  assert.equal(wait.state, 'wait');
+  assert.match(wait.text, /numbers look ready/);
+  assert.match(wait.advice, /17:30/);
+  const ask = tiredCheck({ date, feeling: 'tired', sessions: evening, now: '15:30' });
+  assert.equal(ask.state, 'ask');
+  assert.deepEqual(ask.options, ['better', 'lighter', 'keep']);
+  assert.match(ask.advice, /tonight/);
+  // A morning or untimed session: asked right away.
+  assert.equal(tiredCheck({ date, feeling: 'tired', sessions: [{ kind: 'workout', title: 'Run', status: 'planned', session: { time: '08:00' } }], now: '07:00' }).state, 'ask');
+  assert.equal(tiredCheck({ date, feeling: 'tired', sessions: [{ kind: 'workout', title: 'Run', status: 'planned', session: {} }], now: '07:00' }).state, 'ask');
+  // Done already: nothing to ask.
+  assert.equal(tiredCheck({ date, feeling: 'tired', sessions: [{ ...evening[0], done: true, status: 'done' }], now: '15:30' }), null);
+  assert.equal(tiredCheck({ date, feeling: 'normal', tired: { day: date, answer: 'better' }, sessions: evening }).advice, 'Upper body strength as planned.');
+  assert.equal(tiredCheck({ date, feeling: 'tired', tired: { day: date, answer: 'keep' }, sessions: evening }).text, 'The plan stays.');
+  // Yesterday's answer is gone.
+  assert.equal(tiredCheck({ date, feeling: 'tired', tired: { day: '2026-12-01', answer: 'keep' }, sessions: evening, now: '15:40' }).state, 'ask');
+  const eased = { day: date, status: 'eased', source: 'tired', items: [{ fromName: 'Threshold ride', fromMinutes: 60 }] };
+  const lighter = tiredCheck({ date, feeling: 'tired', tired: { day: date, answer: 'lighter' }, eased, sessions: [{ ...evening[0], session: { time: '18:00' } }], target: { low: 9, high: 11 } });
+  assert.equal(lighter.text, 'Done, tonight is a lighter session.');
+  assert.equal(lighter.advice, "Today's strain target is now 9 to 11.");
+  assert.equal(lighter.from, 'Threshold ride, 60 min');
+  // Undo: the plan stands.
+  assert.equal(tiredCheck({ date, feeling: 'tired', tired: { day: date, answer: 'lighter' }, eased: { ...eased, status: 'restored' }, sessions: evening }).answer, 'keep');
+  // Untimed session with history waits until 2h before typical workout time for that weekday.
+  const hist = [
+    { start_date_local: '2026-11-18T17:10:00' }, // Wed
+    { start_date_local: '2026-11-25T17:40:00' }, // Wed
+    { start_date_local: '2026-11-28T09:00:00' }, // Sat
+  ];
+  const untimedWait = tiredCheck({ date, feeling: 'tired', sessions: [{ kind: 'workout', title: 'Gym', status: 'planned', session: {} }], now: '09:00', history: hist });
+  assert.equal(untimedWait.state, 'wait');
+  assert.match(untimedWait.advice, /around 17:45|around 17:30|around 17:15/);
+  const untimedAsk = tiredCheck({ date, feeling: 'tired', sessions: [{ kind: 'workout', title: 'Gym', status: 'planned', session: {} }], now: '16:00', history: hist });
+  assert.equal(untimedAsk.state, 'ask');
+  });
+});
+
+test('easedCard leaves the tired easing to tiredCheck', async () => {
+  const { easedCard } = await import('../src/coach-push.js');
+  const eased = { day: '2026-12-02', status: 'eased', items: [{ fromName: 'Ride', fromMinutes: 60 }] };
+  assert.ok(easedCard({ eased }, '2026-12-02'));
+  assert.equal(easedCard({ eased: { ...eased, source: 'tired' } }, '2026-12-02'), null);
+});

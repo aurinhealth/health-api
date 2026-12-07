@@ -46,6 +46,7 @@ export async function handleAccountApi(request,env,ctx,url,session,internalAuth)
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     if(request.method==='GET')return Response.json({status:'ok',...await appSettings(env.DB)},{headers:{'Cache-Control':'no-store'}});
     if(request.method!=='PUT')return Response.json({message:'Method not allowed'},{status:405});
+    if(request.headers.get('Origin')&&request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     let body;try{body=await request.json();}catch{return Response.json({message:L('Neplatný požadavek.','Invalid request.')},{status:400});}
     try{return Response.json(await saveAppSettings(env.DB,body),{headers:{'Cache-Control':'no-store'}});}
     catch(error){return Response.json({message:error.message},{status:400});}
@@ -54,6 +55,7 @@ export async function handleAccountApi(request,env,ctx,url,session,internalAuth)
   if(url.pathname==='/app/api/profile/photo'){
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     if(request.method==='GET')return Response.json({status:'ok',...await profilePhoto(env.DB)},{headers:{'Cache-Control':'no-store'}});
+    if(request.headers.get('Origin')&&request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     if(request.method==='DELETE')return Response.json(await removeProfilePhoto(env.DB),{headers:{'Cache-Control':'no-store'}});
     if(request.method!=='PUT')return Response.json({message:'Method not allowed'},{status:405});
     let body;try{body=await request.json();}catch{return Response.json({message:L('Neplatný požadavek.','Invalid request.')},{status:400});}

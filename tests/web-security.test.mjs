@@ -92,7 +92,7 @@ test("no script runs unless the page names it", async () => {
   // The hash is the browser's: SHA-256 of what stands between the tags, as crypto.subtle gives it.
   for (const code of ["", "abc", "x".repeat(55), "y".repeat(56), "ž".repeat(300), "location.href='/'"]) {
     const digest = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code))).toString("base64");
-    assert.equal(scriptPolicy(`<p><script>${code}</script></p>`), `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; script-src 'sha256-${digest}'`);
+    assert.equal(scriptPolicy(`<p><script>${code}</script></p>`), `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'sha256-${digest}'`);
   }
   assert.match(scriptPolicy("<p>no scripts</p>"), /script-src 'none'$/);
   assert.doesNotMatch(scriptPolicy('<script type="application/ld+json">{}</script>'), /sha256/);

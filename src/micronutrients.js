@@ -202,6 +202,34 @@ export function buildNutrientDetail({ key, today, week = [], profile = {}, kcalT
   };
 }
 
+// One nutrient's history (the detail's History chart, concept 117 Fiber):
+// each day of 30 days to a year with the amount eaten, null when nothing was
+// logged (a forgotten day is missing data, not a day without fibre). rows are
+// the eaten food_logs rows of the period (date, fiber_g, note), read in one go.
+export function buildNutrientHistory({ key, today, days = 30, rows = [] }) {
+  if (!BY_KEY.has(key) || !/^\d{4}-\d{2}-\d{2}$/.test(String(today || ''))) return null;
+  const span = [30, 90, 180, 365].includes(Number(days)) ? Number(days) : 30;
+  const sums = new Map();
+  for (const row of rows || []) {
+    if (!row?.date || ['planned', 'cancelled'].includes(row.status)) continue;
+    sums.set(row.date, (sums.get(row.date) || 0) + (entryNutrients(row)[key] || 0));
+  }
+  const at = i => new Date(Date.parse(today + 'T12:00:00Z') + (i - span + 1) * 864e5).toISOString().slice(0, 10);
+  const list = Array.from({ length: span }, (_, i) => at(i)).map(date => ({ date, value: sums.has(date) ? fmt(sums.get(date)) : null }));
+  const logged = list.filter(d => d.value != null);
+  return {
+    key, today, days: span,
+    daysLogged: logged.length,
+    average: logged.length ? fmt(logged.reduce((s, d) => s + d.value, 0) / logged.length) : null,
+    list
+  };
+}
+
+export async function loadNutrientRows(db, from, to) {
+  return db.prepare("SELECT consumed_date AS date, fiber_g, note, status FROM food_logs WHERE user_id = ? AND consumed_date >= ? AND consumed_date <= ? AND (status IS NULL OR status='eaten')")
+    .bind(db.userId, from, to).all().then(r => r.results || [], error => { if (/no such table/i.test(String(error?.message || error))) return []; throw error; });
+}
+
 // Up to three nutrients a Pro account pins to the Jídlo screen (dashboard_profile row 5).
 export const FAVORITES_ROW = 5;
 export const cleanFavorites = value => [...new Set((Array.isArray(value) ? value : []).map(String).filter(k => BY_KEY.has(k)))].slice(0, 3);

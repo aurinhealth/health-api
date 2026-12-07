@@ -140,7 +140,7 @@ export function swapOffer(state = {}, date) {
 // card on Today with "Vrátit původní" (/app/api/coach/eased) until the day ends.
 export function easedCard(state = {}, date) {
   const e = state?.eased;
-  if (!e || e.day !== date || e.status !== 'eased' || !e.items?.length || (state.dismissed || []).includes(date + ':eased')) return null;
+  if (!e || e.day !== date || e.status !== 'eased' || e.source === 'tired' || !e.items?.length || (state.dismissed || []).includes(date + ':eased')) return null;
   const item = e.items[0], named = (name, minutes) => (name || L('Trénink', 'Session')) + (minutes ? ', ' + minutes + ' min' : '');
   return { kind: 'eased', id: date + ':eased', headline: L('Dnešní trénink jsem zlehčil', "I eased today's session"), date, from: named(item.fromName, item.fromMinutes), to: named(item.toName, item.toMinutes), message: item.why || null, count: e.items.length };
 }
@@ -152,5 +152,74 @@ export function easedPush(eased) {
     kind: 'eased',
     title: L('Dnešní trénink jsem zlehčil', "I eased today's session"),
     body: L(`Místo ${item.fromName || 'plánu'} dnes ${item.toName || 'lehčí trénink'}${item.toMinutes ? ', ' + item.toMinutes + ' min' : ''}, i v připojených aplikacích. Původní vrátíš na Dnes.`, `Instead of ${item.fromName || 'the plan'}, today is ${item.toName || 'an easier session'}${item.toMinutes ? ', ' + item.toMinutes + ' min' : ''}, in your connected apps too. You can restore the original on Today.`)
+  };
+}
+
+// "Unavený" in the morning (Ranní otázka concept, 2026-11-16): the coach keeps
+// the answer for the day and asks again about two hours before the next
+// planned session, right away for a morning or untimed one: Better now, Go
+// lighter, Keep plan. Then one line on what happened; nothing on a day without
+// a session left. tired: the answer saved for the day {day, answer};
+// sessions: Today's plan items; eased: the coach's lighter version (Undo);
+// now: "HH:MM"; zone and target: the readiness zone and the strain band.
+export const TIRED_ANSWERS = ['better', 'lighter', 'keep'];
+const minus2h = t => { const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) - 120; return m < 0 ? '00:00' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+export function typicalWorkoutTime(history = [], date = '') {
+  if (!Array.isArray(history) || !history.length) return null;
+  const targetDow = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T12:00:00Z').getUTCDay() : -1;
+  const sameDay = [], all = [];
+  for (const a of history) {
+    const raw = String(a?.start_date_local || a?.start || '');
+    const m = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/);
+    if (!m) continue;
+    const mins = Number(m[2]) * 60 + Number(m[3]);
+    if (mins < 240 || mins > 1380) continue; // ignore 00:00–04:00 synthetic timestamps
+    all.push(mins);
+    if (targetDow >= 0 && new Date(m[1] + 'T12:00:00Z').getUTCDay() === targetDow) sameDay.push(mins);
+  }
+  const pool = sameDay.length >= 2 ? sameDay : all;
+  if (!pool.length) return null;
+  pool.sort((a, b) => a - b);
+  const med = pool[Math.floor(pool.length / 2)];
+  const rounded = Math.round(med / 15) * 15;
+  return String(Math.floor(rounded / 60)).padStart(2, '0') + ':' + String(rounded % 60).padStart(2, '0');
+}
+export function tiredCheck({ date, feeling, tired = null, sessions = [], eased = null, now = '12:00', zone = null, target = null, history = null }) {
+  const answer = tired?.day === date && TIRED_ANSWERS.includes(tired.answer) ? tired.answer : null;
+  if (feeling !== 'tired' && !answer) return null;
+  const open = (sessions || []).filter(s => s?.kind === 'workout' && !s.done && (s.status || 'planned') === 'planned')
+    .sort((a, b) => String(a.session?.time || '99').localeCompare(String(b.session?.time || '99')));
+  const next = open[0], explicitTime = /^\d\d:\d\d$/.test(String(next?.session?.time || '')) ? next.session.time : null;
+  const estimatedTime = !explicitTime && history ? typicalWorkoutTime(history, date) : null;
+  const time = explicitTime || estimatedTime;
+  const evening = time != null && time >= '17:00';
+  const name = next?.title || L('Trénink', 'The session');
+  if (answer === 'lighter' && eased?.day === date && eased.status === 'eased' && eased.items?.length) {
+    const item = eased.items[0], band = target?.low != null && target?.high != null ? `${target.low} ${L('až', 'to')} ${target.high}` : null;
+    return {
+      state: 'done', answer,
+      text: evening ? L('Hotovo, večer je lehčí trénink.', 'Done, tonight is a lighter session.') : L('Hotovo, dnešní trénink je lehčí.', "Done, today's session is lighter."),
+      advice: band ? L(`Dnešní cíl zátěže je teď ${band}.`, `Today's strain target is now ${band}.`) : null,
+      from: (item.fromName || L('Trénink', 'Session')) + (item.fromMinutes ? ', ' + item.fromMinutes + ' min' : '')
+    };
+  }
+  if (answer === 'better') return { state: 'done', answer, text: L('To rád slyším.', 'Good to hear.'), advice: next ? L(`${name} podle plánu.`, `${name} as planned.`) : null };
+  // Kept, or the lighter version taken back with Undo.
+  if (answer) return { state: 'done', answer: 'keep', text: L('Plán zůstává.', 'The plan stays.'), advice: L('Když to půjde ztěžka, uber.', 'Ease off if it feels heavy.') };
+  if (!next) return null;
+  const ask = time && time >= '11:00' ? minus2h(time) : null;
+  if (ask && now < ask) {
+    return {
+      state: 'wait', time,
+      text: zone === 'green' ? L('Čísla vypadají dobře, ale cítíš se unavený.', 'Your numbers look ready, but you feel tired.') : L('Ráno ses cítil unavený.', 'You felt tired this morning.'),
+      advice: explicitTime
+        ? L(`Před tréninkem v ${explicitTime} se tě zeptám znovu.`, `I will check with you before the ${explicitTime} session.`)
+        : L(`Před tréninkem (kolem ${time}) se tě zeptám znovu.`, `I will check with you before your session (around ${time}).`)
+    };
+  }
+  return {
+    state: 'ask', time, options: TIRED_ANSWERS,
+    text: L('Ráno ses cítil unavený.', 'Earlier today you felt tired.'),
+    advice: evening ? L('Pořád unavený? Večerní trénink můžu zlehčit.', 'Still tired? I can make tonight lighter.') : L('Pořád unavený? Dnešní trénink můžu zlehčit.', "Still tired? I can make today's session lighter.")
   };
 }

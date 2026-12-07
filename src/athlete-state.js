@@ -96,6 +96,8 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
   if (patch.nudge !== undefined) state.nudge = patch.nudge;
   // Today's plans the day coach eased in Wahoo and Intervals.icu too, and how to put them back (entrypoint.js easeTodayPlans).
   if (patch.eased !== undefined) state.eased = patch.eased;
+  if (patch.tired !== undefined) state.tired = patch.tired;
+  if (patch.returnFeel !== undefined) state.returnFeel = patch.returnFeel;
   // The coach's question after a training gap (coach-gap-checkin.js): the gap it was asked for.
   if (validDay(patch.gapAsked)) state.gapAsked = patch.gapAsked;
   // "Trained elsewhere" or "Keep as is" on Welcome back: the gap's last session day; the R2 rules after a break do not apply to it (cycling-coach-v2.js).

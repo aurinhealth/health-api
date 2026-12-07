@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
-import { ownerOverview, ownerPageResponse } from "../src/owner-overview.js";
+import { ownerOverview, ownerPageResponse, _resetAccessKeysForTest } from "../src/owner-overview.js";
 import { ensureTenancy, inviteUser, signInEmailUser, _resetTenancyForTest } from "../src/tenancy.js";
 import { ensureStoreColumns } from "../src/app-store.js";
 import { ensureAiUsage } from "../src/ai-usage.js";
@@ -131,9 +131,16 @@ test("with Cloudflare Access set up, the data also needs Access's signed token f
   const forged = (await token(good)).split("."); forged[1] = b64({ ...good, email: "owner@example.com", exp: good.exp + 1 });
   assert.equal(await accessAllowed(new Request("https://aurin.health/", { headers: { "Cf-Access-Jwt-Assertion": forged.join(".") } }), env, certs), false, "a changed token");
   assert.equal(await accessAllowed(await request(null), { OWNER_EMAIL: "owner@example.com" }, certs), true, "before Access is set up the session decides");
+  let fetches = 0;
+  const counted = async url => { fetches++; return certs(url); };
+  const unknownKid = async () => { const data = b64({ alg: "RS256", kid: "forged" }) + "." + b64(good); return new Request("https://aurin.health/app/owner/data", { headers: { "Cf-Access-Jwt-Assertion": data + ".AAAA" } }); };
+  for (let i = 0; i < 5; i++) assert.equal(await accessAllowed(await unknownKid(), env, counted), false, "an unknown key id");
+  assert.ok(fetches <= 1, "unknown key ids refetch Access's keys at most once a minute");
+  assert.equal(await accessAllowed(await request(good), env, counted), true, "the owner's real token still opens it");
 });
 
 test("with Cloudflare Access set up, Access's token for the owner alone opens the data from any browser", async () => {
+  _resetAccessKeysForTest();
   const { default: worker } = await import("../src/entrypoint.js");
   const { env } = await setup();
   env.CONNECTION_KEY = "k".repeat(40);

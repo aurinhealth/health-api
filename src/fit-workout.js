@@ -96,10 +96,13 @@ const zone = (sport, pct) => sport === "ride"
   : sport === "run" ? (pct < 78 ? "Z1" : pct < 89 ? "Z2" : pct < 96 ? "Z3" : pct < 102 ? "Z4" : "Z5")
     : (pct < 90 ? "Z1" : pct < 96 ? "Z2" : pct < 99 ? "Z3" : pct < 103 ? "Z4" : "Z5");
 
+const FIT_KIND_LIMITS = { ride: { warmup: 75, cooldown: 75 }, run: { warmup: 88, cooldown: 80 }, swim: { warmup: 95, cooldown: 92 } };
+
 // The template (endurance-templates.js: sport, name, blocks of repeats and
 // steps with seconds / km / meters and low–high %) as FIT steps.
 export function fitSteps(template, { thresholdPace = null } = {}) {
   const sport = SPORT[template.sport] ? template.sport : "ride";
+  const limits = FIT_KIND_LIMITS[sport] || FIT_KIND_LIMITS.ride;
   const speed = sport === "run" && thresholdPace >= 150 && thresholdPace <= 600 ? 1000 / thresholdPace : null;
   const blocks = template.blocks || [];
   const steps = [];
@@ -109,17 +112,18 @@ export function fitSteps(template, { thresholdPace = null } = {}) {
       const pct = s.rest ? 0 : (s.low + s.high) / 2;
       const alone = block.repeats <= 1 && block.steps.length === 1;
       const intensity = s.rest ? INTENSITY.rest
-        : alone && bi === 0 && blocks.length > 1 && pct <= 75 ? INTENSITY.warmup
-          : alone && bi === blocks.length - 1 && blocks.length > 1 && pct <= 75 ? INTENSITY.cooldown : INTENSITY.active;
+        : alone && bi === 0 && blocks.length > 1 && pct <= limits.warmup ? INTENSITY.warmup
+          : alone && bi === blocks.length - 1 && blocks.length > 2 && pct <= limits.cooldown ? INTENSITY.cooldown : INTENSITY.active;
       const duration = s.meters != null ? [DURATION.distance, Math.round(s.meters * 100)]
         : s.km != null ? [DURATION.distance, Math.round(s.km * 100000)]
           : [DURATION.time, Math.round((s.seconds || 0) * 1000)];
       let target = [TARGET.open, 0, 0];
-      if (!s.rest && sport === "ride") target = [TARGET.power, Math.round(s.low), Math.round(s.high)];
-      if (!s.rest && speed) target = [TARGET.speed, Math.round(speed * s.low / 100 * 1000), Math.round(speed * s.high / 100 * 1000)];
+      if (!s.rest && !s.free && sport === "ride") target = [TARGET.power, Math.round(s.low), Math.round(s.high)];
+      if (!s.rest && !s.free && speed) target = [TARGET.speed, Math.round(speed * s.low / 100 * 1000), Math.round(speed * s.high / 100 * 1000)];
       const range = s.low === s.high ? `${s.low}` : `${s.low}-${s.high}`;
       const unit = sport === "ride" ? "% FTP" : sport === "run" ? "% pace" : "% CSS";
-      const name = s.rest ? (s.label || "Rest") : (s.label || zone(sport, pct)) + (target[0] === TARGET.open ? ` ${range}${unit}` : "");
+      const showTarget = target[0] === TARGET.open && !s.free && !s.drill;
+      const name = s.rest ? (s.label || "Rest") : (s.label || zone(sport, pct)) + (showTarget ? ` ${range}${unit}` : "");
       steps.push({ name, durationType: duration[0], durationValue: duration[1], targetType: target[0], targetValue: 0, low: target[1], high: target[2], intensity });
     });
     if (block.repeats > 1) steps.push({ name: "", durationType: DURATION.repeat, durationValue: first, targetType: TARGET.open, targetValue: block.repeats, low: 0, high: 0, intensity: INTENSITY.active });

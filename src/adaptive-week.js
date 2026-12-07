@@ -72,10 +72,23 @@ export function activityHistoryEstimate(history = [], reference, weeklyHours = n
       +L('Počet můžeš nastavit ručně.', 'You can set the number by hand.');
   return { status: enough ? 'ready' : activities ? 'short' : 'empty', activities, days, count, message };
 }
+// The day's best hours outside for a ride or a run: {start, end}, null when
+// none fit, undefined when the forecast has no hours for the day.
+const hourlyWindow = (sport, weather) => {
+  if ((sport !== 'ride' && sport !== 'run') || !weather?.outdoors || typeof weather.outdoors !== 'object') return undefined;
+  const w = weather.outdoors[sport];
+  return w && Number.isInteger(w.start) && Number.isInteger(w.end) ? w : null;
+};
 export function environmentFor(date, sport, weather = null) {
   if (sport === 'gym') return { environment: 'indoor', reason: '' };
   // A swim is in the pool; open water only by the athlete's choice (openWaterSwim).
   if (sport === 'swim') return { environment: 'indoor', reason: L('Plavání je v bazénu.', 'Swims are in the pool.') };
+  // With the forecast's hours (weatherkit.js outdoorWindow): 2+ dry daylight
+  // hours keep the day outdoors, none send it indoors (concept Weather, item 14).
+  const window = hourlyWindow(sport, weather);
+  if (window !== undefined) return window
+    ? { environment: 'outdoor', reason: L('Aspoň 2 suché hodiny za světla.', 'At least 2 dry hours in daylight.') }
+    : { environment: 'indoor', reason: L('Za světla nejsou 2 suché hodiny v kuse.', 'No 2 dry hours in a row in daylight.') };
   const month = Number(date.slice(5, 7));
   const winter = [11, 12, 1, 2].includes(month);
   const poor = weather && (Number(weather.max) < (sport === 'ride' ? 8 : 0) || Number(weather.wind) >= (sport === 'ride' ? 35 : 50) || Number(weather.rain) >= 3 || Number(weather.rainProb) >= 70 || Number(weather.code) >= 95);
@@ -94,11 +107,19 @@ export function openWaterDue(date, openWater, daysToRace = null) {
 // or one whose place the athlete chose by hand.
 export function withOpenWater(items, { start, openWater = null, daysToRace = null, weather = {} } = {}) {
   if (!openWaterDue(start, openWater, daysToRace)) return items;
-  const swim = items.filter(x => x.sport === 'swim' && !x.chosenEnvironment && !(weather[x.date] && environmentFor(x.date, 'run', weather[x.date]).environment === 'indoor')).sort((a, b) => b.minutes - a.minutes || a.date.localeCompare(b.date))[0];
+  const openWaterOk = x => {
+    if (x.sport !== 'swim' || x.chosenEnvironment || x.role === 'race' || x.role === 'test') return false;
+    if (weather[x.date] && environmentFor(x.date, 'run', weather[x.date]).environment === 'indoor') return false;
+    const fam = String(x.plan?.family || x.family || '');
+    if (fam && /^swim-(css|speed|sprint|technique|first)/.test(fam)) return false;
+    if (!fam && x.role === 'quality') return false;
+    return true;
+  };
+  const swim = items.filter(openWaterOk).sort((a, b) => (b.role === 'long') - (a.role === 'long') || b.minutes - a.minutes || a.date.localeCompare(b.date))[0];
   return swim ? items.map(x => x === swim ? { ...x, environment: 'outdoor', openWater: true, reason: L('Jednou týdně volná voda. Nikdy neplav sám, vezmi si výraznou čepici a bójku.', 'Open water once a week. Never swim alone; wear a bright cap and take a tow float.') } : x) : items;
 }
 // The reason for one day's place in the weather's detail: what decided it,
-// with its number ("High of 6°, too cold outside.", "Dry, high of 14°.").
+// with its number and its limit ("High of 7°, below your 8° minimum.", "Dry, high of 14°.").
 export function weatherReason(date, sport, weather) {
   const e = environmentFor(date, sport, weather);
   if (!weather) return e.reason;
@@ -109,11 +130,20 @@ export function weatherReason(date, sport, weather) {
   const deg = max == null ? null : imperial ? Math.round(Number(weather.max) * 9 / 5 + 32) + '°F' : max + '°';
   const windText = wind == null ? null : imperial ? Math.round(Number(weather.wind) / 1.609344) + ' mph' : wind + ' km/h';
   const rainText = !Number.isFinite(rain) ? null : imperial ? num(rain / 25.4, 2) + ' in' : num(rain, 1) + ' mm';
+  const ride = sport === 'ride', minDeg = ride ? 8 : 0, maxWind = ride ? 35 : 50;
+  const minText = imperial ? Math.round(minDeg * 9 / 5 + 32) + '°F' : minDeg + '°';
+  const maxWindText = imperial ? Math.round(maxWind / 1.609344) + ' mph' : maxWind + ' km/h';
+  const maxRainText = imperial ? num(3 / 25.4, 2) + ' in' : '3 mm';
+  // With the hours, a dry window outweighs the day's totals (concept Weather).
+  const window = hourlyWindow(sport, weather);
+  if (window && (max == null || (chance ?? 0) < 30 && !(rain >= 3))) return max == null ? e.reason : L('Sucho, nejvýš ' + deg + '.', 'Dry, high of ' + deg + '.');
+  if (window) return L('Aspoň 2 suché hodiny za světla, nejvýš ' + deg + '.', '2+ dry hours in daylight, high of ' + deg + '.');
+  // "High of 7°, below your 8° minimum" (concept Weather): the number and the limit.
   if (Number(weather.code) >= 95) return L('Hlásí bouřky.', 'Storms are forecast.');
-  if (max != null && max < (sport === 'ride' ? 8 : 0)) return L('Nejvýš ' + deg + ', venku je zima.', 'High of ' + deg + ', too cold outside.');
-  if (wind != null && wind >= (sport === 'ride' ? 35 : 50)) return L('Vítr až ' + windText + '.', 'Wind up to ' + windText + '.');
-  if (rainText != null && rain >= 3) return L('Naprší ' + rainText + '.', rainText + ' of rain.');
-  if (chance != null && chance >= 70) return L('Déšť na ' + chance + ' %.', chance + ' % chance of rain.');
+  if (max != null && max < minDeg) return L('Nejvýš ' + deg + ', pod tvým minimem ' + minText + '.', 'High of ' + deg + ', below your ' + minText + ' minimum.');
+  if (wind != null && wind >= maxWind) return L('Vítr až ' + windText + ', nad tvým limitem ' + maxWindText + '.', 'Wind up to ' + windText + ', above your ' + maxWindText + ' limit.');
+  if (rainText != null && rain >= 3) return L('Naprší ' + rainText + ', nad tvým limitem ' + maxRainText + '.', rainText + ' of rain, above your ' + maxRainText + ' limit.');
+  if (chance != null && chance >= 70) return L('Déšť na ' + chance + ' %, nad tvým limitem 70 %.', chance + ' % chance of rain, above your 70 % limit.');
   if (e.environment === 'indoor') return e.reason;
   if (max == null) return e.reason;
   return chance != null && chance >= 30 ? L('Nejvýš ' + deg + ', déšť na ' + chance + ' %.', 'High of ' + deg + ', ' + chance + ' % chance of rain.') : L('Sucho, nejvýš ' + deg + '.', 'Dry, high of ' + deg + '.');
@@ -194,8 +224,13 @@ export function capWeekTargets(targets, prefs, days = [], weather = {}) {
   const list = targets.items || [], out = [], openCounts=new Map();
   for(const x of list)openCounts.set(x.date,(openCounts.get(x.date)||0)+1);
   // A day's sessions with a set length (a brick, a capped one) take their
-  // minutes first, the day's main session (long or quality) gets the rest.
-  const rank = x => x.brick || x.maxMinutes != null ? 0 : ['long', 'quality'].includes(x.role) ? 2 : 1;
+  // minutes first, then the day's key session (long or quality), then easy/recovery.
+  const rank = x => x.brick || x.maxMinutes != null ? 0 : ['long', 'quality'].includes(x.role) ? 1 : 2;
+  const hasRecoveryOnly = new Map();
+  for (const x of list) {
+    const others = list.filter(y => y !== x && y.date === x.date);
+    hasRecoveryOnly.set(x, others.length > 0 && others.every(y => y.role === 'recovery'));
+  }
   for (const i of list.map((x, i) => i).sort((a, b) => rank(list[a]) - rank(list[b]) || a - b)) {
     const x = list[i], available = availabilityOn(prefs, x.date), own = prefs?.sessions?.[weekdayOf(x.date) + '|' + x.sport + '|' + (x.slot || 0)] || {};
     const auto = environmentFor(x.date, x.sport, weather[x.date]);
@@ -203,9 +238,10 @@ export function capWeekTargets(targets, prefs, days = [], weather = {}) {
     const open = openCounts.get(x.date);openCounts.set(x.date,open-1);
     let minutes, short = false, outdoorMinutes = null;
     if (own.minutes) minutes = own.minutes;
+    else if (x.role === 'race') minutes = x.minutes;
     else {
-      minutes = Math.min(x.minutes, x.maxMinutes ?? Infinity, remaining.get(x.date) / open);
-      const free = remaining.get(x.date) / open;
+      const free = rank(x) === 1 && hasRecoveryOnly.get(x) ? remaining.get(x.date) : remaining.get(x.date) / open;
+      minutes = Math.min(x.minutes, x.maxMinutes ?? Infinity, free);
       short = free < Math.min(x.minutes, x.maxMinutes ?? Infinity);
       // The indoor cap is always said (week warning, the session's reason), never silent (audit 22.6).
       const outside = minutes < x.minutes ? Math.floor(minutes / 5) * 5 : minutes;

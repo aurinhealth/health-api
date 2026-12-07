@@ -324,8 +324,9 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r] });
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
-      // Legs stay fresh for intervals; a long easy ride the next day tolerates leg work.
-      const hardSoon = ["quality", "long"].includes(role[i]) || role[(i + 1) % 7] === "quality" || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
+      // Legs stay fresh for ride/run intervals and long sessions (not swim, which loads shoulders).
+      const legDay = idx => (days[idx] || []).some(s => s === "ride" || s === "run");
+      const hardSoon = (["quality", "long"].includes(role[i]) && legDay(i)) || (role[(i + 1) % 7] === "quality" && legDay((i + 1) % 7)) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
       const r = hardSoon ? "gym_upper" : "gym_full";
       items.push({ sport: "gym", slot: slot("gym"), role: r, label: ROLE_LABELS[r], share: SHARE[r], focus: null });
     }
@@ -455,6 +456,7 @@ const SWIM_IF = { recovery: .8, endurance: .88, long: .88, quality: .95 };
 const ROLE_RANGE = { recovery: [.35, .6], endurance: [.8, 1.6], long: [1.4, 2.6], quality: [1, 1.5] };
 const GYM_TSS = { gym_full: 35, gym_upper: 25 };
 const SPORT_MINUTES = { ride: [30, 300], run: [20, 150], swim: [20, 75] };
+const ROLE_MAX = { ride: { recovery: 60, quality: 150 }, run: { recovery: 45, quality: 90 }, swim: { recovery: 45, quality: 75 } };
 const round5 = v => Math.round(v / 5) * 5;
 
 // `plan` (training-plans.js planLoad) replaces the usual +5 % with the plan's
@@ -462,12 +464,12 @@ const round5 = v => Math.round(v / 5) * 5;
 // calls stays one, and a ramp above 8 a week only holds.
 // The main race (athlete-focus.js) shapes the days before it: race day has no
 // other chips, the day before only an easy session without the gym, and up
-// to 3 days before the gym keeps a reserve and a long day becomes endurance.
+// to 3 days before the gym keeps a reserve and long/quality days become endurance.
 export function raceDayRole(x, date, eventDate) {
   const left = eventDate ? Math.round((Date.parse(eventDate + "T12:00:00Z") - Date.parse(date + "T12:00:00Z")) / 86400000) : null;
   if (left == null || left < 0 || left > 3) return x;
   if (left === 0 || (left === 1 && x.sport === "gym")) return null;
-  const role = left === 1 ? "recovery" : x.sport === "gym" ? "gym_upper" : x.role === "long" ? "endurance" : x.role;
+  const role = left === 1 ? "recovery" : x.sport === "gym" ? "gym_upper" : (x.role === "long" || x.role === "quality") ? "endurance" : x.role;
   return role === x.role ? x : { ...x, role, label: ROLE_LABELS[role], share: x.share != null && SHARE[x.role] ? x.share * SHARE[role] / SHARE[x.role] : SHARE[role], ...(x.sport === "gym" ? {} : { focus: ROLE_FOCUS[role] }) };
 }
 export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoads = null, days = [], today, weekStart, hrvDown = false, rampRate = null, plan = null, eventDate = null, taperDays = 7, strained = false } = {}) {
@@ -504,7 +506,8 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
     if (x.sport === "gym") return { date: x.date, sport: x.sport, slot: x.slot || 0, role: x.role, label: x.label, tss: GYM_TSS[x.role] || 30, minutes: (x.role === "gym_upper" ? 60 : 70) - (recovery ? 10 : 0) };
     const [lo, hi] = ROLE_RANGE[x.role] || [.8, 1.6], cap = recovery ? .85 : 1;
     const tss = Math.round(Math.max(lo * fitness * cap, Math.min(hi * fitness * cap, shares ? remaining * (x.share || 1) / shares : 0)));
-    const [min, max] = SPORT_MINUTES[x.sport] || [30, 300], intensity = (x.sport === "run" ? RUN_IF : x.sport === "swim" ? SWIM_IF : ROLE_IF)[x.role] || .68;
+    const [min, sportMax] = SPORT_MINUTES[x.sport] || [30, 300], max = Math.min(sportMax, ROLE_MAX[x.sport]?.[x.role] ?? sportMax);
+    const intensity = (x.sport === "run" ? RUN_IF : x.sport === "swim" ? SWIM_IF : ROLE_IF)[x.role] || .68;
     const minutes = Math.max(min, Math.min(max, round5(tss / (intensity * intensity * 100) * 60)));
     return { date: x.date, sport: x.sport, slot: x.slot || 0, role: x.role, label: x.label, tss: Math.round(minutes / 60 * intensity * intensity * 100), minutes, intensity };
   });

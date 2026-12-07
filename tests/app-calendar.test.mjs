@@ -49,6 +49,7 @@ test("plans ahead, missed past plans, gym plans and rest days", () => {
   assert.equal(day("2026-10-10").activities[0].status, "planned");
   assert.equal(day("2026-10-10").activities[0].minutes, 80);
   assert.equal(day("2026-10-10").activities[0].eventId, "planned:55");
+  assert.equal(day("2026-10-10").activities[0].environment, "outdoor", "a run with no place picked is outdoors");
   assert.equal(day("2026-10-11").primary, "strength", "the Weekly note is no workout, the gym plan is");
   assert.equal(day("2026-10-11").planned, 1);
   assert.equal(day("2026-10-11").count, 0);
