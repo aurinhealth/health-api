@@ -27,6 +27,11 @@ struct LiftSetupView: View {
     @State private var saving = false
     @State private var error: String?
 
+    /// Velké fitko and Malé fitko, as Vybavení offers them.
+    private var presetGyms: [GymPlace] {
+        EquipmentView.seeded([], active: "", all: (data?.stations ?? []).map(\.id), firstTime: false).places.filter { $0.kind == "gym" }
+    }
+
     private var ready: Bool {
         (!gymOn || gym?.stations.isEmpty == false) && (!homeOn || !home.stations.isEmpty)
     }
@@ -57,6 +62,16 @@ struct LiftSetupView: View {
                             link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
                                  systemImage: "magnifyingglass", value: nil) { findMode = .search }
                         } else {
+                            // Without AI first, as the approved concept: a ready gym to check and adjust.
+                            ForEach(presetGyms, id: \.name) { preset in
+                                link(preset.name, L10n.f("%lld stanovišť, upravíš je", preset.stations.count),
+                                     systemImage: "figure.strengthtraining.traditional", value: nil) {
+                                    var place = preset
+                                    place.id = ""
+                                    gym = place
+                                }
+                                Divider().overlay(Palette.hairline).padding(.leading, 60)
+                            }
                             link(L10n.tr("Najdi svou posilovnu"), L10n.tr("Podle webu nebo fotek"),
                                  systemImage: "magnifyingglass", value: nil) { findMode = .search }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
