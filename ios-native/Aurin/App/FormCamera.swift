@@ -105,8 +105,14 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        guard let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        // The connection is asked to turn the picture upright, but frames can still arrive
+        // as the sensor gives them: landscape, the picture lying on its side (Petr's
+        // iPhone, 2026-12-07). Then Vision and the video file are told to turn it.
+        let sideways = CVPixelBufferGetWidth(pixels) > CVPixelBufferGetHeight(pixels)
         if let w = writer, let input = writerInput {
             if startTime == nil, w.status == .unknown {
+                if sideways { input.transform = CGAffineTransform(rotationAngle: .pi / 2) }
                 w.startWriting()
                 w.startSession(atSourceTime: time)
                 startTime = time
@@ -114,9 +120,10 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             if w.status == .writing, input.isReadyForMoreMediaData { input.append(sampleBuffer) }
         }
         frameCount += 1
-        guard frameCount % 2 == 0, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard frameCount % 2 == 0 else { return }
         let request = VNDetectHumanBodyPoseRequest()
-        try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: .up).perform([request])
+        // Upright phone, back camera: the sensor's top is the picture's right.
+        try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: sideways ? .right : .up).perform([request])
         var points: [FormJoint: CGPoint] = [:]
         if let body = request.results?.first {
             for (joint, name) in Self.names {

@@ -5560,6 +5560,7 @@
 "počítáno" = "counted";
 "Opakování jsem nenašel. Zkus to znovu, celý pohyb na kameře." = "I didn't find any reps. Try again with the whole move on camera.";
 "Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám." = "I counted %d reps. From this view I only count them.";
+"Našel jsem jen %d opakování, to na rozbor nestačí. Zkus to znovu, celý pohyb na kameře." = "I found only %d of your reps, too few to check. Try again with the whole move on camera.";
 "Všech %d opakování vypadá stejně dobře." = "All %d reps look equally good.";
 "Stehno se nedostane do vodorovné polohy v %d z %d opakování." = "Your thigh doesn't reach level in %d of %d reps.";
 "Nejdeš tak hluboko jako jindy v %d z %d opakování." = "You don't go as deep as usual in %d of %d reps.";
