@@ -163,7 +163,10 @@ export const PERSONAL_TABLES = {
   // Missed workouts let go on Today's coach card (missed-workout.js).
   missed_decisions: { pk: ["user_id", "item_key"] },
   // Weekly recalculation decisions and undo backups (week-recalc.js).
-  week_recalc_state: { pk: ["user_id", "week_start"] }
+  week_recalc_state: { pk: ["user_id", "week_start"] },
+  // Linked household memberships and daily meal portion factors (household.js, central DB).
+  household_members: { pk: ["household_id", "user_id"] },
+  household_portions: { pk: ["household_id", "user_id", "date", "meal"] }
 };
 const PERSONAL_TABLE_PATTERN = new RegExp("\\b(" + Object.keys(PERSONAL_TABLES).join("|") + ")\\b", "i");
 

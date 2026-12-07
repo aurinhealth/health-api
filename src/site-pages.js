@@ -1550,7 +1550,7 @@ const PUBLIC_PAGES = ['/', '/support', '/privacy', '/terms', '/health-data', '/c
 
 export function robotsTxt(request) {
   const {origin} = pageLang(request);
-  return new Response(`User-agent: *\nDisallow: /app/\nDisallow: /auth/\nDisallow: /oauth/\nDisallow: /t/\n\nSitemap: ${origin}/sitemap.xml\n`,
+  return new Response(`User-agent: *\nDisallow: /app/\nDisallow: /auth/\nDisallow: /oauth/\nDisallow: /t/\nDisallow: /h/\n\nSitemap: ${origin}/sitemap.xml\n`,
     {headers: {'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600'}});
 }
 
