@@ -73,7 +73,7 @@ import { createReflection, listReflections, activityFromRow, dedupeActivities, f
 import { addLoads } from "./training-load.js";
 import { savePersonalFood } from './personal-foods.js';
 import { processFoodGoogle, backfillFoodGoogle } from './food-google-sync.js';
-import { recentWorkoutRatings, workoutRatings } from "./exercise-feedback.js";
+import { recentWorkoutRatings, workoutRatings, exercisePreferences } from "./exercise-feedback.js";
 import { isFoodLogMessage, buildFoodDraft, foodDraftSummary } from "./food-chat.js";
 import { loadRecoveryValidation } from "./recovery-validation.js";
 import { handleGoogleOAuth } from "./google-oauth.js";
@@ -91,7 +91,7 @@ import { grantedExtras } from "./google-scopes.js";
 import { renderForEnvironment, MAX_MINUTES } from "./workout-model.js";
 import { plannedEventWorkout } from "./planned-detail.js";
 import { getWeekPlan, saveWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
-import { availabilityOn, trainingBudget, validDay as validTrainingDay } from './training-availability.js';
+import { availabilityOn, trainingBudget, validDay as validTrainingDay, parseTimeWindow } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
 import { getCheckin, readinessCheckin, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
 import { HISTORY_DAYS, nutritionDayOf, nutritionDayOfToday, saveNutritionDay, loadFoodHistory, buildFoodHistory } from './nutrition-days.js';
@@ -115,7 +115,9 @@ import { loadMuscleFatigue, loadTrainingDoses, muscleFatigue } from "./muscle-fa
 import { loadMuscleDetail } from "./muscle-detail.js";
 import { withRecoveryTime, todayRecovery } from "./recovery-time.js";
 import { saveDayDecision, readDayDecision, intensityCap } from "./day-decision.js";
-import { readGymPlan, ensureGymPlans, saveGymPlan } from "./gym-plan-store.js";
+import { readGymPlan, ensureGymPlans, saveGymPlan, cancelGymPlan, restoreGymPlan, writeStrengthPlanToDb } from "./gym-plan-store.js";
+import { writeStrengthPlanToIntervals } from "./intervals-strength.js";
+import { generateStrengthPlan, plannedSessionFromRows } from "./strength-generator.js";
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';

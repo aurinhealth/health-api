@@ -251,8 +251,8 @@ struct PaywallView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .animation(reduceMotion ? .none : .easeInOut(duration: 0.45), value: now.screen.page)
-            .animation(reduceMotion ? .none : .snappy(duration: 0.35), value: now.screen)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: now.screen.page)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: now.screen)
         }
         .padding(.top, 18).padding(.bottom, 14)
         .accessibilityElement(children: .ignore)
@@ -418,7 +418,7 @@ struct PaywallView: View {
                 flight = nil
             }
         }
-        withAnimation(reduceMotion ? .none : .easeInOut(duration: 0.45)) { step = next }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { step = next }
         started = Date()
     }
 
@@ -564,6 +564,7 @@ enum ProScreen: Equatable, Sendable {
         }
     }
 
+    @MainActor
     var transition: AnyTransition {
         switch self {
         case .foodCamera:
@@ -642,9 +643,9 @@ private struct DemoTapRing: View {
 
 /// Fresh coach conversation view for each of the 3 Pro demo scenes.
 private struct ProCoachSceneView: View {
-    enum Scene { case plan, food, age }
+    enum Chapter { case plan, food, age }
 
-    let scene: Scene
+    let scene: Chapter
     let showAnswer: Bool
     let progress: Double
 
