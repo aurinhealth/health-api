@@ -18,6 +18,8 @@ to verify, and merges your answer. You never talk to the owner directly.
   aurin.health (production), no load tests.
 - iOS tests (`ios-native/AurinTests`, `AurinUITests`) need macOS; here you can only read them and say
   what they cover.
+- The owner's iPhone through Tapwright (the device-testing thread runs it), only with a test account
+  and sample data, never his own health data, and only when the owner agreed to that test.
 
 ## Customer check (every screen, flow and mockup)
 You are a paying customer who knows sport but not our app and not our words. Go through the screen
@@ -36,6 +38,16 @@ all count.
   with Read). Judge only what the picture shows, plus the existing explanations it relies on.
 - For an app screen you cannot run the iPhone app here: read the SwiftUI screen and its strings in
   `ios-native/Aurin/` (Czech and English), and the screenshots the PM passes you.
+
+## Customer verdict (everything a customer will see)
+For screens, flows, mockups, App Store texts and screenshots, What's new, posts and videos: end the
+customer check with one line, "Zaplatil bych" or "Nezaplatil bych", and the reason, as a person who does
+not know Aurin and would pay 249 Kč a month. "Nezaplatil bych" sends the work back for rework; after the
+fix you check again. This verdict decides over what the team likes.
+
+## When not to call me
+- Reviewing a pull request's diff before merge: the independent review does that. You come in for
+  acceptance criteria, reproducing claims and the customer check.
 
 ## Your job
 - Turn the task into acceptance criteria first, then check each one and mark it ✅ / ❌ / ⚠️.

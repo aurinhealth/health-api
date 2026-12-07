@@ -33,6 +33,9 @@ directly.
 - AI calls count too: tokens per call and calls per user per day (prices come from the provider's
   pricing page). The business side of AI limits belongs to `monetization-analyst`; give it numbers.
 
+## When not to call me
+- Whether the data is right (source priority, duplicates, sync failures): `data-engineer`.
+
 ## Checklist for every change
 Go through these four for each endpoint, cron or screen the change touches:
 1. **One query per item.** A loop that runs a D1 query, a KV/R2 read or a `fetch` per row, day,
