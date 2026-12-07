@@ -54,10 +54,10 @@ struct LiftSetupView: View {
                             link(gym.name, L10n.tr("Zkontrolovat vybavení"),
                                  systemImage: "figure.strengthtraining.traditional", value: count(gym)) { editingGym = true }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
-                            link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle názvu, webu nebo fotek"),
+                            link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
                                  systemImage: "magnifyingglass", value: nil) { findMode = .search }
                         } else {
-                            link(L10n.tr("Najdi svou posilovnu"), L10n.tr("Podle názvu nebo webu"),
+                            link(L10n.tr("Najdi svou posilovnu"), L10n.tr("Podle webu nebo fotek"),
                                  systemImage: "magnifyingglass", value: nil) { findMode = .search }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
                             link(L10n.tr("Raději vyfoť"), L10n.tr("Aurin vypíše, co uvidí"),

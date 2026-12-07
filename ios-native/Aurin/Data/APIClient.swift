@@ -253,7 +253,7 @@ final class APIClient: @unchecked Sendable {
         struct Response: Decodable { let chat: ChatDetail }
         let gen = CoachChatCache.generation
         let (r, data): (Response, Data) = try await getWithData("/app/api/assistant/chats/\(id)")
-        CoachChatCache.saveChat(data, id: id, chat: r.chat, generation: gen)
+        if r.chat.ghost != true { CoachChatCache.saveChat(data, id: id, chat: r.chat, generation: gen) }
         return r.chat
     }
 
@@ -277,6 +277,12 @@ final class APIClient: @unchecked Sendable {
     func deleteChat(id: Int) async throws {
         CoachChatCache.removeChat(id: id)
         let _: JSONValue = try await send("/app/api/assistant/chats/\(id)", method: "DELETE", body: JSONObject())
+    }
+
+    /// Every chat of the account (DELETE /app/api/assistant/chats); the phone's copy goes after.
+    func deleteAllChats() async throws {
+        let _: JSONValue = try await send("/app/api/assistant/chats", method: "DELETE", body: JSONObject())
+        CoachChatCache.clear()
     }
 
     func coaches(date: String) async throws -> CoachesSnapshot {

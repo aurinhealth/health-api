@@ -168,11 +168,15 @@ final class ProStore {
         }
     }
 
+    /// The App Store's prices didn't come (offline): the paywall says so and offers another try.
+    private(set) var pricesFailed = false
+
     func load() async {
         guard products.isEmpty else { return }
         do {
             let found = try await Product.products(for: Self.ids + Self.packIDs)
             products = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            pricesFailed = found.isEmpty
             if let yearly = products[Self.yearlyID], yearly.subscription?.introductoryOffer?.paymentMode == .freeTrial {
                 trialEligible = await yearly.subscription?.isEligibleForIntroOffer ?? false
             } else {
@@ -180,6 +184,7 @@ final class ProStore {
             }
             commitment = products[Self.yearlyID].flatMap(Self.commitmentPlan)
         } catch {
+            pricesFailed = true
             ErrorLog.add(path: "StoreKit products", status: nil, message: error.localizedDescription)
         }
     }

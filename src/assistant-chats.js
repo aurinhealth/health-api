@@ -148,7 +148,8 @@ export async function readChat(db, id) {
   if (!chat) return null;
   const rows = (await db.prepare('SELECT id,role,content,created_at FROM assistant_messages WHERE user_id=? AND chat_id=? ORDER BY id').bind(db.userId, chat.id).all()).results || [];
   const ratings = await chatRatings(db, chat.id, rows);
-  return { id: chat.id, title: chat.title, updatedAt: chat.updated_at, messages: rows.map(r => ({ id: r.id, role: r.role, content: r.content, createdAt: r.created_at, ...(ratings.has(r.id) ? { rating: ratings.get(r.id) } : {}) })) };
+  // ghost: a temporary chat, which the phone keeps no copy of.
+  return { id: chat.id, title: chat.title, updatedAt: chat.updated_at, ...(chat.ghost ? { ghost: true } : {}), messages: rows.map(r => ({ id: r.id, role: r.role, content: r.content, createdAt: r.created_at, ...(ratings.has(r.id) ? { rating: ratings.get(r.id) } : {}) })) };
 }
 
 // Thumbs up or down under the coach's answers. Only the answer's id, the chat
@@ -217,6 +218,31 @@ export async function deleteChat(db, id) {
   // chat was in no note; its proposals go instead (they carry the question).
   if (chat?.ghost) await forgetGhostProposals(db, chat).catch(error => console.error('Ghost proposals not cleared', error.message));
   else if (chat) await forgetChatNotes(db, chat).catch(error => console.error('Chat notes not cleared', error.message));
+  return true;
+}
+// "Smazat všechny chaty": every chat of the account in one request, not only
+// the ones the app has loaded. The coach forgets them all: summaries, ratings,
+// open ghost proposals and the notes of the last 31 days (written again from
+// what remains, which is nothing from the chats).
+export async function deleteAllChats(db) {
+  await ensureAssistantChats(db);
+  const tolerate = error => { if (!/no such table/i.test(String(error?.message || error))) throw error; };
+  await db.batch([
+    db.prepare('DELETE FROM assistant_messages WHERE user_id=?').bind(db.userId),
+    db.prepare('DELETE FROM assistant_chats WHERE user_id=?').bind(db.userId)
+  ]);
+  await db.prepare('DELETE FROM assistant_feedback WHERE user_id=?').bind(db.userId).run().catch(tolerate);
+  await db.prepare("DELETE FROM coach_inbox WHERE user_id=? AND json_extract(draft_json,'$.ghost')=1 AND status<>'confirmed'").bind(db.userId).run().catch(tolerate);
+  await db.prepare("UPDATE coach_inbox SET message='' WHERE user_id=? AND json_extract(draft_json,'$.ghost')=1 AND status='confirmed'").bind(db.userId).run().catch(tolerate);
+  await ensureCoachNotes(db);
+  await db.prepare('DELETE FROM assistant_chat_summaries WHERE user_id=?').bind(db.userId).run().catch(tolerate);
+  const today = localToday(), first = shiftDate(today, -31);
+  await db.prepare('DELETE FROM coach_notes WHERE user_id=? AND day>=?').bind(db.userId, first).run();
+  await ensureNoteQueue(db);
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const queue = [];
+  for (let d = first; d < today; d = shiftDate(d, 1)) queue.push(db.prepare('INSERT INTO coach_note_queue (user_id, day, due_at) VALUES (?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET due_at=excluded.due_at').bind(db.userId, d, now));
+  if (queue.length) await db.batch(queue);
   return true;
 }
 // Open and rejected proposals of a ghost chat go; a confirmed one is a plan

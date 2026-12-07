@@ -69,6 +69,8 @@ final class AppModel {
     /// of every tab for 6 s or until tapped away (the screens' own errors show
     /// only without data).
     var notice: String?
+    /// Settings open straight on Zdroje dat (Today's "Připojit zařízení").
+    var settingsOpenSources = false
     var loading = false
     /// Loading with no day on screen yet: the day arrows and swipes wait. With
     /// one (saved or loaded) they work while the refresh goes on behind.

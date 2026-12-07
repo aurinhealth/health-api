@@ -45,8 +45,8 @@ struct ProOffer: Identifiable, Equatable {
     @MainActor
     static func all(_ store: ProStore) -> [ProOffer] {
         let fixed = ProStore.hostsUnitTests
-        return plans(yearly: store.price(ProStore.yearlyID) ?? (fixed ? L10n.tr("1 490 Kč") : unpriced),
-                     monthly: store.price(ProStore.monthlyID) ?? (fixed ? L10n.tr("199 Kč") : unpriced),
+        return plans(yearly: store.price(ProStore.yearlyID) ?? (fixed ? L10n.tr("1 990 Kč") : unpriced),
+                     monthly: store.price(ProStore.monthlyID) ?? (fixed ? L10n.tr("249 Kč") : unpriced),
                      perMonth: store.perMonth(ProStore.yearlyID), commitment: store.commitment,
                      trial: store.trialEligible)
     }
@@ -95,8 +95,9 @@ struct ProOffer: Identifiable, Equatable {
 
     /// What Apple asks for by the button (guideline 3.1.2): the price, the
     /// period, what is charged when, that it renews and how cancelling works.
+    @MainActor
     func terms(trialDays: Bool) -> String {
-        guard priced else { return L10n.tr("Načítám ceny z App Store…") }
+        guard priced else { return ProStore.shared.pricesFailed ? L10n.tr("Ceny z App Store se nenačetly. Zkontroluj připojení.") : L10n.tr("Načítám ceny z App Store…") }
         switch kind {
         case .yearMonthly:
             let start = trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : ""
@@ -339,6 +340,12 @@ struct PaywallView: View {
             Text(verbatim: chosen.terms(trialDays: withTrial)).font(.caption2).foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
+            if store.pricesFailed {
+                Button { Task { await store.load() } } label: {
+                    Text("Zkusit znovu").font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
             // Not at the end of the setup: the sheet's button would allow the AI without saying so.
             if allowAI == nil {
             Button { allPlans = true } label: {
@@ -1027,7 +1034,7 @@ struct ProFeatureList: View {
     private func list(reports: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Self.pro.indices, id: \.self) { i in row(Self.pro[i], report: reports && i < 4 ? i : nil) }
-            Text("také v ceně").font(.subheadline).foregroundStyle(Palette.muted)
+            Text("zdarma pro všechny").font(.subheadline).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity).padding(.vertical, 10)
                 .accessibilityAddTraits(.isHeader)
             ForEach(Self.free, id: \.self) { row($0, report: nil) }
@@ -1260,7 +1267,8 @@ struct PlanCard: View {
         Button(action: choose) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: name).font(.subheadline.weight(.medium)).lineLimit(2).minimumScaleFactor(0.8)
+                    // Whole at any text size: the commitment is in the name ("Ročně, placeno měsíčně").
+                    Text(verbatim: name).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .scaledFont(18, cap: .denseCap)

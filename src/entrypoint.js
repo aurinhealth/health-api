@@ -134,7 +134,7 @@ import { reviewRefusal, isReviewAccount, isStagingSampleAccount } from "./app-re
 import { updateFitnessEstimate, fitnessEstimatesSince } from "./own-vo2max-store.js";
 import { ensureReviewSample } from "./review-sample.js";
 import { handleNativeAppleLogin, forgetUsedAppleTokens } from "./apple-login.js";
-import { ensureAssistantChats, chatContext, appendChatTurnIds, openChatForAnswer, dropEmptyChat, listChats, searchChats, readChat, deleteChat, startChatWithCoach, ownedChat, saveAnswerFeedback } from "./assistant-chats.js";
+import { ensureAssistantChats, chatContext, appendChatTurnIds, openChatForAnswer, dropEmptyChat, listChats, searchChats, readChat, deleteChat, deleteAllChats, startChatWithCoach, ownedChat, saveAnswerFeedback } from "./assistant-chats.js";
 import { COACH_REPLY_CATEGORY, PUSH_REPLY_CHARS, pushOpening, replyPush, failedReplyPush, foreignPushReply } from "./coach-push-reply.js";
 import { intervalsAuthorization, INTERVALS_TOKEN_PREFIX } from "./intervals-auth.js";
 import { isStaging, markStaging } from "./staging.js";
@@ -3256,6 +3256,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     if(limited.response)return limited.response;
     let body;try{body=JSON.parse(await limited.request.text())||{};}catch{body={};}
     return Response.json({status:'ok',results:await searchChats(env.DB,body.q)},{headers:{'Cache-Control':'no-store'}});
+  }
+  // Every chat at once ("Smazat všechny chaty"), so none beyond the loaded list stays behind.
+  if(url.pathname==='/app/api/assistant/chats'&&request.method==='DELETE'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    await deleteAllChats(env.DB);return Response.json({status:'ok'},{headers:{'Cache-Control':'no-store'}});
   }
   const chatPath=url.pathname.match(/^\/app\/api\/assistant\/chats\/(\d+)$/);
   if(chatPath){

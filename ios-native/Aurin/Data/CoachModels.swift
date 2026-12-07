@@ -585,6 +585,8 @@ struct ChatDetail: Decodable, Equatable {
     var question: Question? = nil
     /// The coach's own message from the rules (the week's summary, the race week) with its card under it.
     var card: Card? = nil
+    /// A temporary chat: the phone keeps no copy of it (CoachChatCache).
+    var ghost: Bool? = nil
 
     struct Question: Decodable, Equatable {
         let messageId: Int

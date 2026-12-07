@@ -1723,6 +1723,7 @@ struct ChatsPanel: View {
     @State private var results: [ChatSearchResult]?
     @State private var showSettings = false
     @State private var confirmDeleteAll = false
+    @State private var deleteFailed: String?
     @AppStorage("coach.defaultGhost") private var defaultGhost = false
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -1845,16 +1846,23 @@ struct ChatsPanel: View {
         .alert(L10n.tr("Smazat všechny konverzace?"), isPresented: $confirmDeleteAll) {
             Button(L10n.tr("Zrušit"), role: .cancel) {}
             Button(L10n.tr("Smazat vše"), role: .destructive) {
-                let ids = chats.map(\.id)
-                chats.removeAll()
-                CoachChatCache.clear()
+                // All of them on the server in one request, beyond the loaded list;
+                // the list empties only once that went through.
                 Task {
-                    for id in ids { try? await model.api.deleteChat(id: id) }
-                    CoachChatCache.clear()
+                    do {
+                        try await model.api.deleteAllChats()
+                        chats.removeAll()
+                        deleteFailed = nil
+                    } catch {
+                        deleteFailed = L10n.tr("Konverzace se nepodařilo smazat. Zkus to znovu, až budeš online.")
+                    }
                 }
             }
         } message: {
             Text(L10n.tr("Smaže se celá historie chatu s koučem. Paměť kouče zůstane."))
+        }
+        .alert(deleteFailed ?? "", isPresented: Binding(get: { deleteFailed != nil }, set: { if !$0 { deleteFailed = nil } })) {
+            Button(L10n.tr("OK"), role: .cancel) {}
         }
         .task {
             defer { loading = false }
