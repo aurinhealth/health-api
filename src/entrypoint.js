@@ -1179,8 +1179,10 @@ async function waterPush(env, ctx) {
 // of them has something to say, and kept for the cache's minutes.
 async function todayVerdict(env, ctx, date, state) {
   const value = await cached(env, ctx, 'day-verdict:' + date, async () => {
-    const r = await todayReadiness(env, ctx, date, { plan: true });
-    return { key: dayVerdict({ ...r, athleteState: state?.status || null, context: r?.context ? { ...r.context, memories: usedMemories(state) } : null, date })?.key || null };
+    const [r, day] = await Promise.all([todayReadiness(env, ctx, date, { plan: true }), readDayDecision(env.DB, env.USER_ID, date).catch(() => null)]);
+    const key = dayVerdict({ ...r, athleteState: state?.status || null, context: r?.context ? { ...r.context, memories: usedMemories(state) } : null, date })?.key || null;
+    // A hard day held back for the recovery time (day-decision.js) is steady, as Today says.
+    return { key: day?.recovering && key === 'hard' ? 'steady' : key };
   }).catch(() => null);
   return value?.key || null;
 }
@@ -4598,7 +4600,7 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       const heat=day===localToday()&&w.environment!=='indoor'?heatAdvice({sport:w.sport,weather:(await todayPlace(env,ctx,day)).forecast,time:/^\d{1,2}:\d{2}/.test(time||'')?time:null,minutes:w.duration_minutes,intervals:isHardSession(w,kind)})?.text||null:null;
       // Carbs per hour for the card and the detail (Carbs B): the same table as the
       // calendars and the coach, capped by the athlete's level in the sport.
-      const fuel=kind==='swim'?null:fuelPlan(w.duration_minutes,w.primary_system||systemOfIntensity(w.intensity_factor,kind),kind,await capabilitiesWithLevel(env.DB,kind).then(c=>c.level,()=>null));
+      const fuel=kind==='swim'||(!library&&!['ride','run'].includes(eventSport(planned.event)))?null:fuelPlan(w.duration_minutes,w.primary_system||systemOfIntensity(w.intensity_factor,kind),kind,await capabilitiesWithLevel(env.DB,kind).then(c=>c.level,()=>null));
       return Response.json({status:'ok',source:coachDay?'coach':library?'library':'intervals',workout:w,...(coachDay?{coachToday:{from:coachDay.from,why:coachDay.why}}:{}),...(heat?{heat}:{}),...(fuel?{fuel}:{}),athlete:{ftp:thresholds.ftp,indoorFtp:rideFtpFor(thresholds,'indoor').ftp,indoorFtpEstimated:rideFtpFor(thresholds,'indoor').estimated,runThresholdPace:thresholds.runThresholdPace}},{headers:{'Cache-Control':'no-store'}});
     }
     // The library's day: the coach of the week plan's role and the day's time

@@ -179,6 +179,8 @@ extension AppModel {
         // A TestFlight build or the App Store one, for this account's AI limits (ProStore.swift).
         await ProStore.shared.reportInstall()
         // A Pro bought from the App Store page before signing in (ProStore.swift).
+        // This account's Pro (forgetAccount cleared the last one's).
+        await ProStore.shared.refresh()
         await ProStore.shared.resumePendingPurchase()
     }
 
@@ -338,7 +340,8 @@ extension AppModel {
             RequestTrail.clear()
             // The next account looks for its own kept settings.
             SettingsBackup.forget()
-            for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey] { UserDefaults.standard.removeObject(forKey: key) }
+            for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey,
+                        "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen"] { UserDefaults.standard.removeObject(forKey: key) }
             PendingDrinks.account = nil
             // The photo stays for this account's next sign-in (AvatarStore.keep).
         }

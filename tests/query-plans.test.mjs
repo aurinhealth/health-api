@@ -72,3 +72,24 @@ test("a workout's or night's heart rate reads only its own window through the in
   for (const p of plans) assert.ok(p.plan.some(d => /data_type=\? AND sample_time>\? AND sample_time<\?/.test(d)), p.plan.join("; "));
   assert.ok(plans.every(p => !/UNION/i.test(p.sql)));
 });
+
+test("the workouts and nights behind a sync are read from their own days, not all ever saved", async () => {
+  const { db, plans } = datapoints();
+  const insert = db.sqlite.prepare("INSERT INTO health_datapoints (user_id, source_family, data_type, external_id, start_time, end_time) VALUES (1, 'google-wearables', ?, ?, ?, ?)");
+  db.sqlite.exec("BEGIN");
+  for (let i = 0; i < 400; i++) { const s = new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString(); insert.run(i % 2 ? "exercise" : "sleep", String(i), s, new Date(Date.parse(s) + 8 * 3600e3).toISOString()); }
+  db.sqlite.exec("ALTER TABLE health_datapoints ADD COLUMN matched_activity_id TEXT; ALTER TABLE health_datapoints ADD COLUMN match_confidence REAL; ALTER TABLE health_datapoints ADD COLUMN updated_at TEXT");
+  // The history is read only when two sources measured the same night.
+  db.sqlite.prepare("INSERT INTO health_datapoints (user_id, source_family, data_type, external_id, start_time, end_time) VALUES (1, 'apple-health', 'sleep', 'a', '2027-01-21T22:00:00Z', '2027-01-22T06:00:00Z')").run();
+  db.sqlite.prepare("INSERT INTO health_datapoints (user_id, source_family, data_type, external_id, start_time, end_time) VALUES (1, 'google-wearables', 'sleep', 'g', '2027-01-21T22:05:00Z', '2027-01-22T06:00:00Z')").run();
+  db.sqlite.exec("COMMIT; ANALYZE");
+  const { workoutHeartRate } = await import("../src/index.js");
+  const { resolveSources } = await import("../src/source-priority.js");
+  await workoutHeartRate({ DB: db, USER_ID: 1 }, "token", async () => { throw new Error("no fetch"); }).catch(() => null);
+  await resolveSources(db, 1, { types: ["sleep"], since: "2027-01-20", now: Date.parse("2027-01-25T12:00:00Z") }).catch(() => null);
+  for (const type of ["'exercise'", "'sleep'"]) {
+    const read = plans.find(p => p.sql.includes(type) && /end_time\s*>=/.test(p.sql));
+    assert.ok(read, type);
+    assert.ok(read.plan.some(d => /start_time>/.test(d)), type + ": " + read.plan.join("; "));
+  }
+});

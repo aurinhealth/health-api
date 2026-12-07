@@ -298,7 +298,7 @@ function sitePage({title, description, lang, origin, path, body, czech=false, in
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-scheme:light)">\n<meta name="theme-color" content="#0A0B0C" media="(prefers-color-scheme:dark)">' : '<meta name="theme-color" content="#F3EFE8">'}
+${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-scheme:light)">\n<meta name="theme-color" content="#1B1D20" media="(prefers-color-scheme:dark)">' : '<meta name="theme-color" content="#F3EFE8">'}
 <title>${title}</title>
 <meta name="description" content="${description}">
 <meta property="og:title" content="${title}">
@@ -853,7 +853,7 @@ export function termsPage(request, {pro = false} = {}) {
 <h2>What Aurin does</h2>
 <ul>
 <li>Aurin reads the data you connect (Apple Health, Google Health, Intervals.icu, Ultrahuman Ring, WHOOP, Wahoo), evaluates your recovery and training load, and suggests workouts, training plans and nutrition targets.</li>
-<li>Readiness, strain, calories, zones and similar numbers are estimates calculated from your devices’ measurements. They depend on the quality of that data and can be wrong.</li>
+<li>Readiness, strain, calories, zones, Aurin age and similar numbers are estimates calculated from your devices’ measurements. They depend on the quality of that data and can be wrong. Aurin age is for wellness only: it is not a medical measurement and says nothing about your health risk.</li>
 </ul>
 <h2>Aurin is not medical care</h2>
 <ul>
@@ -923,7 +923,7 @@ export function termsPage(request, {pro = false} = {}) {
 <h2>Co Aurin dělá</h2>
 <ul>
 <li>Aurin čte data, která propojíš (Apple Zdraví, Google Health, Intervals.icu, prsten Ultrahuman, WHOOP, Wahoo), vyhodnocuje tvou regeneraci a tréninkovou zátěž a navrhuje tréninky, tréninkové plány a cíle výživy.</li>
-<li>Připravenost, námaha, kalorie, zóny a podobná čísla jsou odhady spočítané z měření tvých zařízení. Závisí na kvalitě těchto dat a můžou být nepřesné.</li>
+<li>Připravenost, námaha, kalorie, zóny, Aurin age a podobná čísla jsou odhady spočítané z měření tvých zařízení. Závisí na kvalitě těchto dat a můžou být nepřesné. Aurin age slouží jen pro wellness: není to lékařské měření a neříká nic o tvém zdravotním riziku.</li>
 </ul>
 <h2>Aurin není zdravotní péče</h2>
 <ul>

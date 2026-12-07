@@ -111,6 +111,8 @@ final class ProStore {
     func forgetAccount() {
         accountToken = nil
         pendingIntent = nil
+        // The next account's Pro is its own (refresh at its sign-in).
+        entitled = false
         UserDefaults.standard.removeObject(forKey: Self.installSentKey)
     }
 
@@ -130,8 +132,12 @@ final class ProStore {
     private func handle(_ intent: PurchaseIntent) async {
         let id = intent.product.id
         if products[id] == nil { products[id] = intent.product }
-        guard await accountUUID() != nil else {
+        // Nobody signed in yet: the purchase waits for the account, so it lands
+        // on its Pro. Signed in, it goes ahead even when the account's token
+        // didn't load (no signal): the transaction still reaches the server.
+        if AppModel.live?.phase != .signedIn, await accountUUID() == nil {
             pendingIntent = intent
+            AppModel.live?.notice = L10n.tr("Přihlas se a nákup se dokončí.")
             return
         }
         if Self.ids.contains(id) {

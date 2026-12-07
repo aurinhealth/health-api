@@ -1096,7 +1096,10 @@ async function syncGoogleRecent(env){
 const WORKOUT_HR_HOURS=6,WORKOUT_HR_MAX=3;
 export async function workoutHeartRate(env,token,fetchImpl=fetch){
   const since=new Date(Date.now()-WORKOUT_HR_HOURS*3600e3).toISOString().replace(/\.\d{3}Z$/,'Z');
-  const rows=(await env.DB.prepare("SELECT start_time,end_time FROM health_datapoints WHERE user_id=? AND source_family='google-wearables' AND data_type='exercise' AND end_time>=? AND COALESCE(record_role,'')!='duplicate' ORDER BY end_time DESC LIMIT ?").bind(env.USER_ID,since,WORKOUT_HR_MAX).all()).results||[];
+  // The start bounds the index read (workouts over 6 hours are skipped below):
+  // by the end alone every Google workout of the user was read, every 5 minutes.
+  const from=new Date(Date.now()-2*WORKOUT_HR_HOURS*3600e3).toISOString().replace(/\.\d{3}Z$/,'Z');
+  const rows=(await env.DB.prepare("SELECT start_time,end_time FROM health_datapoints WHERE user_id=? AND source_family='google-wearables' AND data_type='exercise' AND start_time>=? AND end_time>=? AND COALESCE(record_role,'')!='duplicate' ORDER BY end_time DESC LIMIT ?").bind(env.USER_ID,from,since,WORKOUT_HR_MAX).all()).results||[];
   const step=WORKOUT_HEART_RATE_STEP;
   let saved=0;
   for(const r of rows){
