@@ -1061,7 +1061,7 @@ struct TechniqueSheet: View {
             .padding(.horizontal, PageGrid.margin).padding(.top, 24)
             taste.padding(.horizontal, PageGrid.margin)
             Picker("Zobrazit", selection: $page) {
-                Text("Jak na to").tag(0)
+                Text("Technika").tag(0)
                 Text("Historie").tag(1)
             }
             .pickerStyle(.segmented)

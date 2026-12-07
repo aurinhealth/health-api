@@ -291,7 +291,7 @@ struct LiveSetCard<Table: View>: View {
             if let cable {
                 HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
             }
-            pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
+            pair(L10n.tr("Technika"), onTechnique, L10n.tr("Historie"), onHistory)
             // A full line between the buttons and the sets (608: they blended in).
             Rectangle().fill(Palette.cardEdge).frame(height: 1.5).padding(.bottom, 4)
             table
