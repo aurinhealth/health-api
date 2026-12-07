@@ -121,7 +121,6 @@ struct PaywallView: View {
     /// Opened once at the end of the setup (SetupProOffer) with the AI features
     /// still off: the note says the coach needs them and the button allows them too.
     let allowAI: (() async throws -> Void)?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var demo = AppModel(demo: true)
     /// 0 the demo in the phone, 1 the offer.
     @State private var step: Int
@@ -250,12 +249,12 @@ struct PaywallView: View {
                 PhoneMockup(height: max(200, geo.size.height - 24)) {
                     ProScreenPage(screen: now.screen, progress: frozenTime == nil ? now.progress : 0.45)
                         .id(now.screen.page)
-                        .transition(reduceMotion ? .opacity : now.screen.transition)
+                        .transition(now.screen.transition)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: now.screen.page)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: now.screen)
+            .animation(.easeInOut(duration: 0.45), value: now.screen.page)
+            .animation(.snappy(duration: 0.35), value: now.screen)
         }
         .padding(.top, 18).padding(.bottom, 14)
         .accessibilityElement(children: .ignore)
@@ -416,7 +415,7 @@ struct PaywallView: View {
     }
 
     private func go(_ next: Int) {
-        if step == 0, next == 1, !reduceMotion, frozenTime == nil, demoFrame.width > 0 {
+        if step == 0, next == 1, frozenTime == nil, demoFrame.width > 0 {
             flight = demoFrame
             landed = false
             Task {
@@ -427,7 +426,7 @@ struct PaywallView: View {
                 flight = nil
             }
         }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { step = next }
+        withAnimation(.easeInOut(duration: 0.45)) { step = next }
         started = Date()
     }
 
