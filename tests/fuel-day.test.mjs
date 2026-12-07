@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fuelDay, sessionType, dayBefore, twoDaysBefore, dayAfter, eveningsKept, mealSplit } from '../src/fuel-day.js';
+import { fuelDay, sessionType, dayBefore, twoDaysBefore, dayAfter, eveningsKept, mealSplit, profileRaceSession, carbLoadPlan } from '../src/fuel-day.js';
+import { withLang, L } from '../src/lang.js';
 import { dayMacros } from '../src/diet.js';
 
 const ride = (min, o = {}) => ({ type: 'Ride', name: 'Endurance', durationHours: min / 60, cycling: true, ...o });
@@ -106,4 +107,65 @@ test('the evening\'s extra: 50 % dinner, 30 % late snack, 20 % lunch; no late sn
   assert.deepEqual(mealSplit(['breakfast']), {});
   const day = fuelDay([ride(45)], [ride(200)]);
   assert.deepEqual([day.basePerKg, day.carbsPerKg], [4, 8]);
+});
+
+test('profileRaceSession turns profile goal race into a fuelDay session', () => {
+  assert.equal(profileRaceSession({ eventDate: '2026-12-10' }, '2026-12-09'), null);
+  const marathon = profileRaceSession({ eventDate: '2026-12-10', eventName: 'Pražský maraton', eventSport: 'run', eventKm: 42.2 }, '2026-12-10');
+  assert.equal(dayBefore([marathon]), 'race_long');
+  assert.equal(twoDaysBefore([marathon]), 'race_long');
+  const half = profileRaceSession({ eventDate: '2026-12-10', eventSport: 'run', eventKm: 21.1 }, '2026-12-10');
+  assert.equal(dayBefore([half]), 'race_mid');
+  const tenK = profileRaceSession({ eventDate: '2026-12-10', eventSport: 'run', eventKm: 10 }, '2026-12-10');
+  assert.equal(dayBefore([tenK]), 'race');
+  const fondo = profileRaceSession({ eventDate: '2026-12-10', eventSport: 'ride', eventKm: 120 }, '2026-12-10');
+  assert.equal(dayBefore([fondo]), 'race_long');
+  const dateOnly = profileRaceSession({ eventDate: '2026-12-10' }, '2026-12-10');
+  assert.equal(dayBefore([dateOnly]), 'race_mid');
+});
+
+test('carbLoadPlan triggers 1-2 days before races and long sessions, localized CS/EN and keto-aware', () => {
+  const marathon = { name: 'Prague Marathon', type: 'Run', sport: 'run', category: 'RACE_A', minutes: 240 };
+  const twoBeforeFuel = fuelDay([], [], { later: [marathon] });
+  const twoCs = withLang('cs', () => carbLoadPlan({ date: '2026-12-08', fuel: twoBeforeFuel, later: [marathon], proteinKg: 70, carbsTargetG: 560, L }));
+  assert.equal(twoCs.phase, 'two_before');
+  assert.equal(twoCs.dayNumber, 1);
+  assert.equal(twoCs.totalDays, 2);
+  assert.equal(twoCs.wholeDay, true);
+  assert.equal(twoCs.targetPerKg, 8);
+  assert.equal(twoCs.targetGrams, 560);
+  assert.equal(twoCs.tips.length, 3);
+  assert.match(twoCs.title, /den 1 ze 2/);
+
+  const dayBeforeFuel = fuelDay([], [marathon]);
+  const oneEn = withLang('en', () => carbLoadPlan({ date: '2026-12-09', fuel: dayBeforeFuel, tomorrow: [marathon], proteinKg: 70, carbsTargetG: 700, L }));
+  assert.equal(oneEn.phase, 'day_before');
+  assert.equal(oneEn.dayNumber, 2);
+  assert.equal(oneEn.totalDays, 2);
+  assert.equal(oneEn.targetPerKg, 10);
+  assert.doesNotMatch(JSON.stringify(oneEn), /[áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/);
+
+  // 3h ride: 2-day protocol; 2.5h ride: 1-day evening protocol
+  const ride3h = ride(180);
+  const f3h = fuelDay([], [ride3h]);
+  const c3h = withLang('cs', () => carbLoadPlan({ date: '2026-12-09', fuel: f3h, tomorrow: [ride3h], proteinKg: 70, carbsTargetG: 560, eveningCarbsG: 210, L }));
+  assert.equal(c3h.totalDays, 2);
+  assert.equal(c3h.dayNumber, 2);
+  const ride25h = ride(150);
+  const f25h = fuelDay([], [ride25h]);
+  const c25h = withLang('cs', () => carbLoadPlan({ date: '2026-12-09', fuel: f25h, tomorrow: [ride25h], proteinKg: 70, carbsTargetG: 560, eveningCarbsG: 210, L }));
+  assert.equal(c25h.totalDays, 1);
+  assert.equal(c25h.wholeDay, false);
+  assert.equal(c25h.eveningExtraGrams, 210);
+
+  // Ordinary hard workout: no full carb loading
+  const hardOnly = fuelDay([], [ride(75, { name: 'VO2max 5x4' })]);
+  assert.equal(withLang('cs', () => carbLoadPlan({ date: '2026-12-09', fuel: hardOnly, tomorrow: [ride(75)], L })), null);
+
+  // Keto / lower-carb: suppressedByDiet
+  const ketoPlan = withLang('en', () => carbLoadPlan({ date: '2026-12-09', fuel: dayBeforeFuel, tomorrow: [marathon], proteinKg: 70, carbsTargetG: 30, eveningCarbsG: 200, dietStyle: 'keto', L }));
+  assert.equal(ketoPlan.suppressedByDiet, true);
+  assert.equal(ketoPlan.eveningExtraGrams, 0);
+  assert.deepEqual(ketoPlan.tips, []);
+  assert.match(ketoPlan.summary, /Balanced/);
 });

@@ -302,6 +302,7 @@ extension AppModel {
         muscleFatigue = nil
         musclesAt = nil
         pastStrain = [:]
+        weekRecalc = nil
     }
 
     /// The gym's day on this phone belongs to the account: the kept proposal,

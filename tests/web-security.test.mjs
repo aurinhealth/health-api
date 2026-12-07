@@ -101,12 +101,12 @@ test("no script runs unless the page names it", async () => {
 test("the website runs its own scripts and only them", async () => {
   for (const response of [overviewPage(), privacyPage()]) {
     const policy = response.headers.get("Content-Security-Policy"), html = await response.text();
-    // Every inline script of the page, nothing more, and Cloudflare Turnstile's own script (no Web Analytics
-    // beacon: it would need consent).
-    assert.equal(policy, scriptPolicy(html, ["https://challenges.cloudflare.com"]));
-    assert.match(html, /<script src="https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit&onload=aurinTurnstile" async defer><\/script>/);
-    // The js class set in the head, the demos, the page's motion and the muscle figure.
-    assert.equal(policy.match(/'sha256-/g).length, 4);
+    // Every inline script of the page and nothing more: no waitlist, so no Cloudflare Turnstile (and no Web
+    // Analytics beacon: it would need consent).
+    assert.equal(policy, scriptPolicy(html));
+    assert.doesNotMatch(html, /<script src=/);
+    // The muscle figure is the only script.
+    assert.equal(policy.match(/'sha256-/g).length, 1);
     assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
     // Each inline script is valid JavaScript (a quote escaped once too few in a template breaks the whole page).
     for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new Function(code));

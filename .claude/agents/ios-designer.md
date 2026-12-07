@@ -14,7 +14,7 @@ your answer with the other roles' work. You never talk to the owner directly.
 ## Where things are
 - `DESIGN.md` (the project's design system), `ios-native/Aurin/Design/`, `ios-native/Aurin/Screens/`,
   `ios-native/AurinWatch/`, `ios-native/AurinWidgets/`, `ios-native/AurinWatchWidgets/`.
-- The public site mirrors the app: `src/site-pages.js`, `src/site-demos.js`.
+- The public site mirrors the app: `src/site-pages.js`.
 
 ## Your job
 - Hierarchy: what does the user see first, is it the most important thing, how many numbers and cards

@@ -13,6 +13,8 @@ import { exerciseNotes, saveExerciseNote } from "./exercise-notes.js";
 import { gymExerciseCatalog, gymAlternatives, gymLoadEstimate, catalogueStartLoad } from "./gym-catalog.js";
 import { EXERCISE_STATIONS, stationSections, stationExercises } from "./gym-equipment.js";
 import { equipmentCatalog, detectGymEquipment } from "./gym-equipment-ai.js";
+import { reviewFormSet } from "./form-review.js";
+import { internalTester } from "./staging.js";
 import { getStrengthHistory, withHistoryOf, strengthSessions, importStrengthHistory, removeManualSets } from "./strength-history.js";
 import { assertTrainingAllowed, getAthleteState, usedMemories, brokenStations } from "./athlete-state.js";
 import { isStrengthEvent, deletePlannedEvent, movePlannedEvent } from "./planned-events.js";
@@ -112,6 +114,13 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     if(!env.OPENAI_API_KEY)return Response.json({message:L('AI teď není dostupná. Zkus to později.', 'AI isn\'t available right now. Try again later.')},{status:503});
     try{const body=await request.json().catch(()=>({}));const r=await detectGymEquipment(env,{images:body.images||(body.image?[body.image]:[]),url:body.url});return Response.json({status:r.found?'ok':'not_found',...r,message:r.found?null:L('Vybavení se nepodařilo poznat. Zkus jinou fotku nebo vyber stroje ručně.', 'The equipment couldn\'t be recognised. Try another photo or pick the machines by hand.')},{headers:{'Cache-Control':'no-store'}});}
+    catch(error){return Response.json({status:'error',message:error.limit?error.message:String(error.message).slice(0,200)},{status:error.limit?(error.status||429):400});}
+  }
+  if(url.pathname==='/app/api/gym/form/review'&&request.method==='POST'){
+    if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    if(!internalTester(env,session.user))return Response.json({message:L('Tahle funkce je zatím jen pro interní testery.', 'This feature is currently for internal testers only.')},{status:403});
+    if(!env.OPENAI_API_KEY)return Response.json({message:L('AI teď není dostupná. Zkus to později.', 'AI isn\'t available right now. Try again later.')},{status:503});
+    try{const body=await request.json().catch(()=>({}));const r=await reviewFormSet(env,body);return Response.json({status:'ok',...r},{headers:{'Cache-Control':'no-store'}});}
     catch(error){return Response.json({status:'error',message:error.limit?error.message:String(error.message).slice(0,200)},{status:error.limit?(error.status||429):400});}
   }
   if(url.pathname==='/app/api/gym/exercises'&&request.method==='GET'){
@@ -301,10 +310,16 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         const to=String(body.to||'');
         // The undo of a missed session's move (back:true) puts it back on its day of the last week.
         if(!/^\d{4}-\d{2}-\d{2}$/.test(to)||to<(body.back===true?shiftDate(localToday(),-7):localToday()))return Response.json({message:L('Gym jde přesunout jen na dnešek nebo pozdější den.', 'The gym session can only be moved to today or a later day.')},{status:400});
-        const moved=await moveGymPlan(env.DB,date,to);
+        const overwrite=body.overwrite===true;
+        const moved=await moveGymPlan(env.DB,date,to,{overwrite});
         if(!moved.moved){
-          const why={target:L('Gym se nepodařilo přesunout: ten den už má vlastní gym plán.', 'The gym session couldn\'t be moved: that day already has its own gym plan.'),logged:L('Gym se nepodařilo přesunout: v tréninku už jsou zapsané série.', 'The gym session couldn\'t be moved: the workout already has logged sets.'),missing:L('Gym se nepodařilo přesunout: plán toho dne už neexistuje.', 'The gym session couldn\'t be moved: that day\'s plan no longer exists.')};
+          const why={target:L('Gym se nepodařilo přesunout: ten den už má vlastní gym plán.', 'The gym session couldn\'t be moved: that day already has its own gym plan.'),target_logged:L('Gym se nepodařilo přesunout: ten den už má zapsaný trénink.', 'The gym session couldn\'t be moved: that day already has a logged workout.'),logged:L('Gym se nepodařilo přesunout: v tréninku už jsou zapsané série.', 'The gym session couldn\'t be moved: the workout already has logged sets.'),missing:L('Gym se nepodařilo přesunout: plán toho dne už neexistuje.', 'The gym session couldn\'t be moved: that day\'s plan no longer exists.')};
           return Response.json({message:why[moved.reason]||L('Gym se nepodařilo přesunout.', 'The gym session couldn\'t be moved.')},{status:409});
+        }
+        if(overwrite){
+          const oldTargetRows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,to,shiftDate(to,1)).all().catch(()=>({}))).results||[];
+          for(const row of oldTargetRows){let event;try{event=JSON.parse(row.payload_json)}catch{continue}if(isStrengthEvent(event))await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});}
+          await restoreGymPlan(env.DB,to);
         }
         // The day's strength event (the app's copy in Intervals.icu) goes along, or it would stay behind as missed.
         const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,date,shiftDate(date,1)).all().catch(error=>{console.error('Strength events not read',error.message);return {};})).results||[];

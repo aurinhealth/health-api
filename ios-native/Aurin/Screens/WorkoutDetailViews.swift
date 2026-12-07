@@ -59,6 +59,9 @@ struct WeekSessionsList: View {
                                 }
                             }
                             if changeable {
+                                if session.status == "missed" {
+                                    Button { moving = session } label: { Label("Přesunout", systemImage: "arrow.right") }
+                                }
                                 Button { changing = session } label: { Label("Změnit trénink", systemImage: "calendar") }
                             }
                             // When the automatic pairing missed it: the activity that fulfilled this plan.
