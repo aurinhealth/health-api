@@ -53,6 +53,8 @@ struct FirstDaysCard: View {
     private var history: Bool { (today.readiness.pastNights ?? 0) > 0 || model.noWearable }
     private var steps: [Bool] { (history ? [] : [night]) + [meal, coach] }
     private var doneCount: Int { steps.filter { $0 }.count }
+    /// Nights until readiness has its own normal (14, less the ones measured).
+    private var nightsLeft: Int { max(1, FirstDays.days - (today.readiness.learningDays ?? 0)) }
 
     /// Within two weeks of the setup and not everything done yet.
     private var showing: Bool {
@@ -72,7 +74,8 @@ struct FirstDaysCard: View {
                 VStack(spacing: 0) {
                     if !history {
                         RouteLink(route: .readiness) {
-                            row("Nos dnes v noci hodinky nebo prsten", "Ráno uvidíš připravenost.", done: night)
+                            // One true line: readiness needs 14 nights of its own (no promise of tomorrow).
+                            row("Nos každou noc hodinky nebo prsten", LocalizedStringKey(L10n.plural("Připravenost za %lld nocí", nightsLeft)), done: night)
                         }
                         Divider().overlay(Palette.hairline)
                     }
@@ -85,12 +88,6 @@ struct FirstDaysCard: View {
                         row("Zeptej se kouče", model.noWearable ? "Zná tvůj trénink a jídlo." : "Zná tvůj spánek, trénink i jídlo.", done: coach)
                     }
                     .buttonStyle(PressableCardStyle())
-                }
-                if !history {
-                    // No promise of numbers tomorrow (part O): two weeks of nights first.
-                    Text("Připravenost se ukáže, až bude mít Aurin dva týdny tvého spánku.")
-                        .font(Typo.caption).foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
