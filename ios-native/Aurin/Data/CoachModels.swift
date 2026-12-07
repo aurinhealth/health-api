@@ -585,6 +585,8 @@ struct ChatDetail: Decodable, Equatable {
     var question: Question? = nil
     /// The coach's own message from the rules (the week's summary, the race week) with its card under it.
     var card: Card? = nil
+    /// Sunday flow next-week draft/confirmed/undone proposal attached to this chat (src/coach-sunday-week.js).
+    var weekDraft: NextWeekProposal? = nil
 
     struct Question: Decodable, Equatable {
         let messageId: Int
@@ -613,51 +615,146 @@ struct CoachesSnapshot: Decodable, Equatable {
 
 /// GET /app/api/coach/week-summary?start= (src/coach-week-summary.js): the
 /// numbers of the coach's Sunday message, from the rules, against the week before.
-struct WeekSummary: Decodable, Equatable {
+struct WeekSummary: Decodable, Equatable, Sendable {
     let start: String
     let end: String
     let headline: String?
+    var subline: String? = nil
     let workouts: Workouts
     let minutes: Minutes
     let sports: [Sport]?
     /// The load in words only, never the ratio (Petr 2026-11-16).
     let load: Load?
     let sleep: Sleep?
+    var stoodOut: StoodOut? = nil
     /// "From your workouts and sleep this week".
     let from: String?
 
-    struct Workouts: Decodable, Equatable {
+    struct Workouts: Decodable, Equatable, Sendable {
         let done: Int
         let planned: Int
         let was: Was?
 
-        struct Was: Decodable, Equatable {
+        struct Was: Decodable, Equatable, Sendable {
             let done: Int
             let planned: Int
         }
     }
 
-    struct Minutes: Decodable, Equatable {
+    struct Minutes: Decodable, Equatable, Sendable {
         let total: Int
         let was: Int?
     }
 
-    /// ride, run, swim or gym; km for the ones with a distance.
-    struct Sport: Decodable, Equatable {
+    /// ride, run, swim or gym; km for the ones with a distance; sets for gym.
+    struct Sport: Decodable, Equatable, Sendable {
         let sport: String
         let done: Int
         let planned: Int
         let minutes: Int
         let km: Double?
+        var sets: Int? = nil
     }
 
-    struct Load: Decodable, Equatable {
+    struct Load: Decodable, Equatable, Sendable {
+        var state: String? = nil
+        var level: String? = nil
+        var label: String? = nil
         let text: String
     }
 
-    struct Sleep: Decodable, Equatable {
+    struct Sleep: Decodable, Equatable, Sendable {
         let text: String
     }
+
+    /// Step 2 of the Sunday Coach chat flow ("What stood out" / "Co z týdne vyčnívá").
+    struct StoodOut: Decodable, Equatable, Sendable {
+        let wentWell: [Highlight]
+        let missed: [MissedItem]
+        let note: String?
+        let suggestion: Suggestion?
+
+        struct Highlight: Decodable, Equatable, Sendable {
+            let date: String
+            let sport: String
+            let title: String
+            let detail: String
+        }
+
+        struct MissedItem: Decodable, Equatable, Sendable {
+            let date: String
+            let sport: String
+            let title: String
+            let weekday: Int
+            let weekdayName: String
+            let repeatCount: Int
+            let pattern: String
+        }
+
+        struct SuggestionAction: Decodable, Equatable, Identifiable, Sendable {
+            let id: String
+            let label: String
+        }
+
+        struct Suggestion: Decodable, Equatable, Sendable {
+            let kind: String
+            let fromWeekday: Int?
+            let fromSport: String?
+            let toWeekday: Int?
+            let toSport: String?
+            let question: String
+            let actions: [SuggestionAction]
+        }
+    }
+}
+
+/// Steps 3–5 of the Sunday Coach chat flow: Mon–Sun next-week draft, adjustments,
+/// confirmation, and undo (src/coach-sunday-week.js).
+struct NextWeekProposal: Decodable, Equatable, Sendable {
+    let draftId: Int
+    let weekStart: String
+    let weekEnd: String
+    let status: String
+    let planMeta: PlanMeta?
+    let days: [Day]
+    let chips: [Chip]
+
+    struct PlanMeta: Decodable, Equatable, Sendable {
+        let planName: String?
+        let week: Int?
+        let weeks: Int?
+        let phase: String?
+    }
+
+    struct Day: Decodable, Equatable, Identifiable, Sendable {
+        let date: String
+        let weekday: Int
+        let dayShort: String
+        let rest: Bool
+        let sport: String?
+        let title: String
+        let minutes: Int
+        let role: String?
+        let environment: String?
+        let focus: String?
+        let movedFrom: String?
+        let movedLabel: String?
+        var id: String { date }
+    }
+
+    struct Chip: Decodable, Equatable, Identifiable, Sendable {
+        let id: String
+        let label: String
+    }
+}
+
+struct SundayWeekResponse: Decodable, Sendable {
+    let draftId: Int
+    let messageId: Int?
+    let reply: String?
+    let appliedCount: Int?
+    let undone: Bool?
+    let week: NextWeekProposal
 }
 
 /// GET /app/api/coach/race-week (src/coach-race-week.js): the main race's last

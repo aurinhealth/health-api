@@ -63,6 +63,13 @@ struct CoachView: View {
     @State private var allowance: CoachAllowance?
     /// Used up and this conversation can't go on: the card and a dimmed field.
     @State private var usedUp = false
+    /// Sunday flow Step 2–5 interactive request in flight and free-text edit target.
+    @State private var sundayBusy = false
+    @State private var editingSundayDraftId: Int?
+
+    private var activeSundayDraft: NextWeekProposal? {
+        messages.last(where: { $0.weekDraft != nil })?.weekDraft.flatMap { $0.status == "draft" ? $0 : nil }
+    }
     /// Packs of extra messages can be bought (the App Store is set up on the server).
     @State private var packsOnSale = false
     @State private var morePacks = false
@@ -137,6 +144,10 @@ struct CoachView: View {
         var followUps: [String] = []
         /// The coach's Sunday message: the week's card under it (ChatDetail.card).
         var week: WeekSummary? = nil
+        /// Sunday Steps 3–5 interactive next-week proposal card attached to this message.
+        var weekDraft: NextWeekProposal? = nil
+        /// Hides Step 2 suggestion action buttons once a next-week draft is created.
+        var sundaySuggestionTapped = false
         /// The race-week message: its chips (without the tapped ones) open the
         /// fuel or pacing card here; a bubble with `raceCard` is that card.
         var raceWeek: RaceWeek? = nil
@@ -183,7 +194,19 @@ struct CoachView: View {
                                            proDot: hasPro == false,
                                            openRoute: { route in dismiss(); model.open(route) },
                                            askWhy: sending || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } },
-                                           askFollowUp: sending || usedUp ? nil : { q in input = q; Task { await send() } })
+                                           askFollowUp: sending || usedUp ? nil : { q in input = q; Task { await send() } },
+                                           sundayBusy: sundayBusy,
+                                           editingSundayDraftId: editingSundayDraftId,
+                                           onSundaySuggestion: { summary, action, suggestion in
+                                               Task { await sundaySuggestion(summary, action: action, suggestion: suggestion, in: bubble.id) }
+                                           },
+                                           onConfirmSundayDraft: { draft in Task { await confirmSundayDraft(draft, userText: nil) } },
+                                           onEditSundayDraft: { draft in
+                                               editingSundayDraftId = editingSundayDraftId == draft.draftId ? nil : draft.draftId
+                                               focused = editingSundayDraftId != nil
+                                           },
+                                           onSundayChip: { draft, chip in Task { await adjustSundayDraft(draft, chip: chip, text: nil) } },
+                                           onUndoSundayDraft: { draft in Task { await undoSundayDraft(draft) } })
                                     .id(bubble.id)
                             }
                             // Until the first step arrives: the two lights turning and what the coach does;
@@ -353,7 +376,7 @@ struct CoachView: View {
     private func openPosted() async {
         guard !model.demo, !askedPosted, openChat == nil, subject == nil else { return }
         askedPosted = true
-        for kind in ["race-week"] {
+        for kind in ["week-summary", "race-week"] {
             guard let id = try? await model.api.postedCoachChat(kind) else { continue }
             // Only on the empty opening: a question the athlete already sent stays in its chat.
             if messages.isEmpty, chatId == nil, !sending, !ghost { await open(id) }
@@ -481,7 +504,7 @@ struct CoachView: View {
     /// One glass capsule: the camera, the text and the send circle, ink once
     /// there is something to send and grey otherwise (D-KOUC-2).
     private var composer: some View {
-        let canSend = hasText && !sending && !usedUp
+        let canSend = hasText && !sending && (!usedUp || (activeSundayDraft != nil && photo == nil))
         return HStack(alignment: .bottom, spacing: 4) {
             photoMenu
             VStack(alignment: .leading, spacing: 8) {
@@ -561,6 +584,20 @@ struct CoachView: View {
             guard !text.isEmpty, !sending else { return }
             await demoAnswer(text)
             return
+        }
+        // Sunday Step 4–5 free-text edits and confirmations stay off the weekly allowance.
+        if !text.isEmpty, picture == nil, replyTo == nil, !sending, let draft = activeSundayDraft {
+            if Self.isSundayConfirmation(text) {
+                input = ""
+                await confirmSundayDraft(draft, userText: text)
+                return
+            }
+            if editingSundayDraftId == draft.draftId {
+                input = ""
+                editingSundayDraftId = nil
+                await adjustSundayDraft(draft, chip: nil, text: text)
+                return
+            }
         }
         // A chip of the server's question is a free answer, also with the week's messages used up.
         guard !text.isEmpty || picture != nil, !sending, !usedUp || replyTo != nil else { return }
@@ -1117,6 +1154,14 @@ struct CoachView: View {
             let photo = Self.withoutPhotoMark(m.content)
             return Bubble(mine: true, text: photo.text, photoMark: photo.marked)
         }
+        if let draft = chat.weekDraft {
+            for i in messages.indices { messages[i].sundaySuggestionTapped = true }
+            if let idx = messages.lastIndex(where: { !$0.mine }) {
+                messages[idx].weekDraft = draft
+            } else {
+                messages.append(Bubble(mine: false, text: "", weekDraft: draft))
+            }
+        }
         if let card = chat.card { Task { await loadCard(card) } }
     }
 
@@ -1126,7 +1171,11 @@ struct CoachView: View {
         switch card.kind {
         case "week_summary":
             guard let summary = try? await model.api.weekSummary(start: card.key) else { return }
-            editMessage(card.messageId) { $0.week = summary }
+            let hasDraft = messages.contains { $0.weekDraft != nil }
+            editMessage(card.messageId) {
+                $0.week = summary
+                $0.sundaySuggestionTapped = hasDraft
+            }
         case "race_week":
             // Only while it is still this race's week.
             guard let race = try? await model.api.raceWeek(), race.race.date == card.key else { return }
@@ -1135,6 +1184,116 @@ struct CoachView: View {
             break
         }
     }
+
+    // MARK: - Sunday summary Steps 2–5
+
+    private func clearSundayDrafts() {
+        for i in messages.indices { messages[i].weekDraft = nil }
+    }
+
+    private func sundaySuggestion(_ summary: WeekSummary,
+                                  action: WeekSummary.StoodOut.SuggestionAction,
+                                  suggestion: WeekSummary.StoodOut.Suggestion,
+                                  in bubbleId: UUID) async {
+        guard !sundayBusy, let chatId else { return }
+        sundayBusy = true
+        defer { sundayBusy = false }
+        error = nil
+        edit(bubbleId) { $0.sundaySuggestionTapped = true }
+        let decision = action.id == "swap" ? "swap" : action.id == "keep" ? "keep" : "next_week"
+        do {
+            let res = try await model.api.sundayNextWeek(
+                chatId: chatId,
+                weekStart: summary.start,
+                decision: decision,
+                fromWeekday: suggestion.fromWeekday,
+                toWeekday: suggestion.toWeekday,
+                userText: action.label
+            )
+            clearSundayDrafts()
+            messages.append(Bubble(mine: true, text: action.label))
+            messages.append(Bubble(mine: false, text: res.reply ?? "", serverId: res.messageId, at: Date(), weekDraft: res.week))
+        } catch {
+            edit(bubbleId) { $0.sundaySuggestionTapped = false }
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func adjustSundayDraft(_ draft: NextWeekProposal, chip: NextWeekProposal.Chip?, text: String?) async {
+        guard !sundayBusy, let chatId else { return }
+        sundayBusy = true
+        defer { sundayBusy = false }
+        error = nil
+        do {
+            let res = try await model.api.adjustSundayWeek(
+                draftId: draft.draftId,
+                chatId: chatId,
+                chip: chip?.id,
+                text: text
+            )
+            clearSundayDrafts()
+            let userLabel = chip?.label ?? (text ?? "")
+            if !userLabel.isEmpty { messages.append(Bubble(mine: true, text: userLabel)) }
+            messages.append(Bubble(mine: false, text: res.reply ?? "", serverId: res.messageId, at: Date(), weekDraft: res.week))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func confirmSundayDraft(_ draft: NextWeekProposal, userText: String?) async {
+        guard !sundayBusy, let chatId else { return }
+        sundayBusy = true
+        defer { sundayBusy = false }
+        error = nil
+        do {
+            let res = try await model.api.confirmSundayWeek(
+                draftId: draft.draftId,
+                chatId: chatId,
+                userText: userText
+            )
+            clearSundayDrafts()
+            editingSundayDraftId = nil
+            if let userText, !userText.isEmpty { messages.append(Bubble(mine: true, text: userText)) }
+            messages.append(Bubble(mine: false, text: res.reply ?? "", serverId: res.messageId, at: Date(), weekDraft: res.week))
+            await model.refreshTraining()
+            await model.refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func undoSundayDraft(_ draft: NextWeekProposal) async {
+        guard !sundayBusy, let chatId else { return }
+        sundayBusy = true
+        defer { sundayBusy = false }
+        error = nil
+        do {
+            let res = try await model.api.undoSundayWeek(draftId: draft.draftId, chatId: chatId)
+            if let idx = messages.lastIndex(where: { $0.weekDraft?.draftId == draft.draftId }) {
+                messages[idx].weekDraft = res.week
+            }
+            editingSundayDraftId = nil
+            await model.refreshTraining()
+            await model.refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    static func isSundayConfirmation(_ text: String) -> Bool {
+        let clean = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".!?…"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Self.sundayConfirmationPhrases.contains(clean)
+    }
+
+    private static let sundayConfirmationPhrases: Set<String> = [
+        "ano", "jo", "jasně", "jasne", "ok", "okay", "dobře", "dobre",
+        "platí", "plati", "potvrzuji", "potvrzuju", "potvrdit", "souhlasím", "souhlasim",
+        "yes", "yep", "yeah", "sure", "confirm", "sounds good", "looks good"
+    ]
 
     /// A chip under the race-week message: the chip as the athlete's bubble and
     /// its card under it, on the phone only (no AI, no message counted).
@@ -1184,6 +1343,14 @@ struct BubbleView: View {
     var askWhy: ((String) -> Void)? = nil
     /// A suggested follow-up under the last answer goes to the coach; nil while an answer is on its way.
     var askFollowUp: ((String) -> Void)? = nil
+    /// Sunday summary Steps 2–5 interactive state and callbacks.
+    var sundayBusy = false
+    var editingSundayDraftId: Int? = nil
+    var onSundaySuggestion: ((WeekSummary, WeekSummary.StoodOut.SuggestionAction, WeekSummary.StoodOut.Suggestion) -> Void)? = nil
+    var onConfirmSundayDraft: ((NextWeekProposal) -> Void)? = nil
+    var onEditSundayDraft: ((NextWeekProposal) -> Void)? = nil
+    var onSundayChip: ((NextWeekProposal, NextWeekProposal.Chip) -> Void)? = nil
+    var onUndoSundayDraft: ((NextWeekProposal) -> Void)? = nil
     /// Nastavení kouče → Navazující otázky.
     @AppStorage("coach.followUpsOn") private var followUpsOn = true
     /// The messages are long text: they follow the iPhone's text size past the
@@ -1272,7 +1439,25 @@ struct BubbleView: View {
                 FoodDraftCard(draft: food, logged: bubble.logged, ok: bubble.loggedOK, log: logFood)
             }
             if let week = bubble.week {
-                WeekSummaryCard(summary: week)
+                WeekSummaryCard(
+                    summary: week,
+                    suggestionTapped: bubble.sundaySuggestionTapped,
+                    busy: sundayBusy,
+                    onSuggestion: onSundaySuggestion.map { callback in
+                        { action, suggestion in callback(week, action, suggestion) }
+                    }
+                )
+            }
+            if let draft = bubble.weekDraft {
+                NextWeekProposalCard(
+                    draft: draft,
+                    busy: sundayBusy,
+                    editing: editingSundayDraftId == draft.draftId,
+                    onConfirm: { onConfirmSundayDraft?(draft) },
+                    onEdit: { onEditSundayDraft?(draft) },
+                    onChip: { chip in onSundayChip?(draft, chip) },
+                    onUndo: { onUndoSundayDraft?(draft) }
+                )
             }
             if let race = bubble.raceWeek {
                 if let card = bubble.raceCard {
