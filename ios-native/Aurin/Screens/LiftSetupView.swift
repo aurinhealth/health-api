@@ -14,6 +14,7 @@ struct LiftSetupView: View {
     @State private var gymOn = true
     @State private var homeOn = false
     @State private var gym: GymPlace?
+    @State private var gymDeleted = false
     @State private var home = GymPlace(id: "", kind: "home", name: L10n.tr("Doma"), stations: [], url: "", dumbbellWeights: [])
     @State private var catalog: [GymCatalogExercise] = []
     private enum FindMode: String, Identifiable {
@@ -97,8 +98,15 @@ struct LiftSetupView: View {
         .navigationDestination(isPresented: $editingGym) {
             if let gymBinding = Binding($gym) {
                 GymPlaceView(place: gymBinding, stations: data?.stations ?? [], sections: data?.pickerSections ?? [],
-                             catalog: $catalog, onDelete: { gym = nil; editingGym = false })
+                             catalog: $catalog, onDelete: {
+                                 // Pop first: the open screen still binds to the gym, which goes once it closed.
+                                 gymDeleted = true
+                                 editingGym = false
+                             })
             }
+        }
+        .onChange(of: editingGym) { _, open in
+            if !open, gymDeleted { gym = nil; gymDeleted = false }
         }
         .navigationDestination(isPresented: $editingHome) {
             GymPlaceView(place: $home, stations: data?.stations ?? [], sections: data?.pickerSections ?? [],
