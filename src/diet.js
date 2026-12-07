@@ -52,10 +52,10 @@ export function normalizeDiet(p = {}) {
 // At most 40 items: a lower-case word (an allergen or a group) or an
 // ingredient key of the recipe library ("usda_sr_legacy:169251", "u:coriander").
 export const AVOID_MAX = 40;
-const AVOID_ITEM = /^(?:[a-z_]{2,24}|(?:usda_sr_legacy|extra|u):[a-z0-9_]{1,60})$/;
-function cleanAvoid(v) {
+export const AVOID_ITEM = /^(?:[a-z_]{2,24}|(?:usda_sr_legacy|extra|u):[a-z0-9_]{1,60})$/;
+export function cleanAvoid(v, max = AVOID_MAX) {
   if (!Array.isArray(v)) return [];
-  return [...new Set(v.map(x => String(x || '').trim()).map(x => x.includes(':') ? x : x.toLowerCase()).filter(x => AVOID_ITEM.test(x)))].slice(0, AVOID_MAX);
+  return [...new Set(v.map(x => String(x || '').trim()).map(x => x.includes(':') ? x : x.toLowerCase()).filter(x => AVOID_ITEM.test(x)))].slice(0, max);
 }
 
 // Own vitamin and mineral targets, {key: amount}; the keys are checked by

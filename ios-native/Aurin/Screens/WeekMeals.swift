@@ -8,7 +8,10 @@ struct WeekMealsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var days: [FoodSnapshot] = []
+    @State private var householdInfo: HouseholdInfo?
     @State private var failed = false
+    @AppStorage(WorkoutTimes.key) private var workoutTimes = ""
+    private var localHousehold: LocalHouseholdStore { .shared }
 
     var body: some View {
         ZStack {
@@ -16,12 +19,15 @@ struct WeekMealsView: View {
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     NutrientsTopBar(title: "Týden", back: { dismiss() })
-                    // The shopping list, and the settings the plan follows (Petr 2026-11-29: hard to find in Settings).
+                    if !days.isEmpty {
+                        topHouseholdCard.padding(.top, 14)
+                        shoppingRow.padding(.top, 10)
+                    }
+                    // The settings the plan follows (Petr 2026-11-29: hard to find in Settings).
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            if !days.isEmpty { pill("Nákupní seznam") { ShoppingListView(items: shopping) } }
+                            pill("Domácnost a jídla") { MealSlotsSettingsView() }
                             pill("Nejím") { AvoidSettingsView() }
-                            pill("Jídla dne") { MealSlotsSettingsView() }
                         }
                     }
                     .padding(.top, 12)
@@ -46,6 +52,88 @@ struct WeekMealsView: View {
         .task { await load() }
     }
 
+    private var summaryNamesLine: String {
+        var names: [String] = [HouseholdState.shared.household?.me.name ?? L10n.tr("Ty")]
+        if let partners = householdInfo?.partners, !partners.isEmpty {
+            names.append(contentsOf: partners.map(\.name))
+        } else if let hh = HouseholdState.shared.household, !hh.partners.isEmpty {
+            names.append(contentsOf: hh.partners.map(\.name))
+        }
+        names.append(contentsOf: localHousehold.activeMembers.map(\.name))
+        if names.count == 1, let count = days.first?.household, count > 1 {
+            return L10n.f("Vaříš pro %lld lidi", count)
+        }
+        return L10n.f("Vaříš pro: %@", names.joined(separator: " + "))
+    }
+
+    private var peopleNamesOnly: String {
+        var names: [String] = [HouseholdState.shared.household?.me.name ?? L10n.tr("Ty")]
+        if let partners = householdInfo?.partners, !partners.isEmpty {
+            names.append(contentsOf: partners.map(\.name))
+        } else if let hh = HouseholdState.shared.household, !hh.partners.isEmpty {
+            names.append(contentsOf: hh.partners.map(\.name))
+        }
+        names.append(contentsOf: localHousehold.activeMembers.map(\.name))
+        if names.count == 1, let count = days.first?.household, count > 1 {
+            return L10n.f("%lld lidé", count)
+        }
+        return names.joined(separator: " + ")
+    }
+
+    private var topHouseholdCard: some View {
+        NavigationLink { MealSlotsSettingsView() } label: {
+            HStack(spacing: 12) {
+                SettingsIcon(systemImage: householdInfo?.linked == true ? "person.2.fill" : "fork.knife", color: Palette.green, disc: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: summaryNamesLine).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    if let often = householdInfo?.cookOften ?? HouseholdState.shared.household?.cookOften {
+                        HStack(spacing: 4) {
+                            Text(MealSlotsSettingsView.cookLabel(often))
+                            if householdInfo?.linked == true {
+                                Text(verbatim: "·")
+                                Text("Propojený jídelníček")
+                            }
+                        }
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                    } else {
+                        Text("Upravit domácnost a porce").font(Typo.caption).foregroundStyle(Palette.muted)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .cardSurface(cornerRadius: 22)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var shoppingRow: some View {
+        let context = shoppingContext
+        return NavigationLink {
+            ShoppingListView(
+                items: context.items,
+                mealsCount: context.mealsCount,
+                dateRangeText: context.dateRangeText,
+                peopleSummary: context.peopleSummary,
+                shoppingKeyOverride: context.shoppingKey
+            )
+        } label: {
+            HStack(spacing: 12) {
+                SettingsIcon(systemImage: "basket.fill", color: Palette.amber, disc: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nákupní seznam").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    Text(verbatim: context.subtitle).font(Typo.caption).foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .cardSurface(cornerRadius: 22)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func pill<Destination: View>(_ title: LocalizedStringKey, @ViewBuilder _ destination: @escaping () -> Destination) -> some View {
         NavigationLink { destination() } label: {
             HStack(spacing: 6) {
@@ -57,36 +145,101 @@ struct WeekMealsView: View {
         .buttonStyle(.plain)
     }
 
-    /// What the coming cooking needs: each dish not cooked yet, for everyone
-    /// at home and every day it covers; the user's carb side by each day's
-    /// portion (a day past this week counts as the recipe's).
-    private var shopping: [ShoppingItem] {
+    private struct ShoppingContext {
+        let items: [ShoppingItem]
+        let mealsCount: Int
+        let dateRangeText: String
+        let peopleSummary: String
+        let subtitle: String
+        let shoppingKey: String
+    }
+
+    /// What the coming cooking needs: each dish not cooked yet, scaled by
+    /// everyone eating at home (linked partner + local non-Aurin members + user)
+    /// across every day it covers.
+    private var shoppingContext: ShoppingContext {
         let today = AppModel.localDate(Date())
-        var dishes: [String: (id: String, days: Int, people: Int, mine: [Double], carbs: [Double])] = [:], order: [String] = []
+        let activeLocal = localHousehold.activeMembers
+        struct DishAcc {
+            let id: String
+            let daysCount: Int
+            var dayBaseServings: [Double]
+            var dayCarbServings: [Double]
+            let defaultDayServings: Double
+        }
+        var dishes: [String: DishAcc] = [:]
+        var order: [String] = []
+        var cookDates: [String] = []
+        var mealsCount = 0
+
         for day in days {
-            let people = max(1, day.household ?? 1)
+            let fallbackCount = max(1, day.household ?? 1)
             for meal in day.meals {
                 guard let recipe = meal.recipe else { continue }
                 let cook = recipe.batch?.cook ?? day.date
                 guard cook >= today else { continue }
+                mealsCount += 1
+                cookDates.append(cook)
                 let key = recipe.id + ":" + (recipe.batch?.from ?? day.date)
-                if dishes[key] == nil { dishes[key] = (recipe.id, recipe.batch?.days ?? 1, people, [], []); order.append(key) }
-                // A one-pot dish changes as a whole, else only the carb side.
-                dishes[key]?.mine.append(recipe.portion?.whole ?? 1)
-                dishes[key]?.carbs.append(recipe.portion?.whole ?? recipe.portion?.side ?? 1)
+                let eaters = RecipePortion.eaters(
+                    meName: HouseholdState.shared.household?.me.name ?? L10n.tr("Ty"),
+                    myPortion: recipe.portion,
+                    partners: recipe.partnerPortions ?? [],
+                    localMembers: activeLocal,
+                    fallbackHouseholdCount: fallbackCount
+                )
+                let baseForDay = eaters.map(\.baseFactor).reduce(0, +)
+                let carbForDay = eaters.map(\.carbFactor).reduce(0, +)
+                let partnerDefaultCount = recipe.partnerPortions?.count ?? max(0, fallbackCount - 1)
+                let defaultDay = 1.0 + Double(partnerDefaultCount) + activeLocal.map(\.effectiveFactor).reduce(0, +)
+
+                if dishes[key] == nil {
+                    dishes[key] = DishAcc(id: recipe.id, daysCount: recipe.batch?.days ?? 1, dayBaseServings: [], dayCarbServings: [], defaultDayServings: defaultDay)
+                    order.append(key)
+                }
+                dishes[key]?.dayBaseServings.append(baseForDay)
+                dishes[key]?.dayCarbServings.append(carbForDay)
             }
         }
+
         var items: [ShoppingItem] = []
         for key in order {
             guard let dish = dishes[key] else { continue }
-            let others = Double((dish.people - 1) * dish.days), rest = Double(max(0, dish.days - dish.mine.count))
-            let servings = others + dish.mine.reduce(0, +) + rest
-            let carb = others + dish.carbs.reduce(0, +) + rest
-            if let i = items.firstIndex(where: { $0.id == dish.id }) { items[i].servings += servings; items[i].carb += carb }
-            else { items.append(ShoppingItem(id: dish.id, servings: servings, carb: carb)) }
+            let rest = Double(max(0, dish.daysCount - dish.dayBaseServings.count))
+            let servings = dish.dayBaseServings.reduce(0, +) + rest * dish.defaultDayServings
+            let carb = dish.dayCarbServings.reduce(0, +) + rest * dish.defaultDayServings
+            if let i = items.firstIndex(where: { $0.id == dish.id }) {
+                items[i].servings += servings
+                items[i].carb += carb
+            } else {
+                items.append(ShoppingItem(id: dish.id, servings: servings, carb: carb))
+            }
         }
-        return items
+
+        let sortedDates = cookDates.sorted()
+        let rangeText: String
+        if let first = sortedDates.first, let last = sortedDates.last {
+            rangeText = first == last ? Fmt.dayMonthShort(first) : "\(Fmt.dayMonthShort(first))–\(Fmt.dayMonthShort(last))"
+        } else if let firstDay = days.first?.date, let lastDay = days.last?.date {
+            rangeText = "\(Fmt.dayMonthShort(firstDay))–\(Fmt.dayMonthShort(lastDay))"
+        } else {
+            rangeText = ""
+        }
+
+        let peopleText = peopleNamesOnly
+        let posix = Locale(identifier: "en_US_POSIX")
+        let keyParts = [
+            days.first?.date ?? today,
+            items.map { $0.id + ":" + String(format: "%.1f", locale: posix, $0.servings) }.joined(separator: ",")
+        ]
+        let shoppingKey = String(keyParts.joined(separator: "/").prefix(240))
+        let subtitle = items.isEmpty
+            ? L10n.tr("Na příští vaření zatím nic")
+            : (rangeText.isEmpty ? peopleText : "\(rangeText) · \(peopleText)")
+        return ShoppingContext(items: items, mealsCount: mealsCount, dateRangeText: rangeText, peopleSummary: peopleText, subtitle: subtitle, shoppingKey: shoppingKey)
     }
+
+    private var shopping: [ShoppingItem] { shoppingContext.items }
 
     /// The dishes cooked on this day, each once: what the batch covers.
     private func cooking(on date: String) -> [LibraryRecipe] {
@@ -95,15 +248,41 @@ struct WeekMealsView: View {
             .filter { $0.batch?.cook == date && seen.insert($0.id).inserted }
     }
 
+    private func workoutsFor(_ day: FoodSnapshot, between meals: [FoodSnapshot.Meal], before index: Int) -> [FoodWorkout] {
+        let list = day.workouts ?? []
+        let wTime = { (w: FoodWorkout) in WorkoutTimes.time(workoutTimes, date: day.date, workout: w) }
+        let mTime = { (m: FoodSnapshot.Meal) in m.entries.isEmpty ? (MealTimes.chosen(m.type) ?? m.time) : m.time }
+        let from = index > 0 ? mTime(meals[index - 1]) : nil
+        let to = index < meals.count ? mTime(meals[index]) : nil
+        return list.filter { w in
+            let t = wTime(w)
+            return (from.map { t >= $0 } ?? true) && (to.map { t < $0 } ?? true)
+        }
+        .sorted { wTime($0) < wTime($1) }
+    }
+
     private func dayCard(_ day: FoodSnapshot) -> some View {
-        let cook = cooking(on: day.date), meals = day.meals.filter { $0.recipe != nil }
+        let cook = cooking(on: day.date)
+        let meals = day.meals.filter { $0.recipe != nil }
+        let activeLocal = localHousehold.activeMembers
+        let allMealPairs = day.meals.map { m in
+            (name: m.label, time: m.entries.isEmpty ? (MealTimes.chosen(m.type) ?? m.time) : m.time)
+        }
         return VStack(alignment: .leading, spacing: 0) {
             if !cook.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Vaříš").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     ForEach(cook) { recipe in
+                        let eaters = RecipePortion.eaters(
+                            meName: HouseholdState.shared.household?.me.name ?? L10n.tr("Ty"),
+                            myPortion: recipe.portion,
+                            partners: recipe.partnerPortions ?? [],
+                            localMembers: activeLocal,
+                            fallbackHouseholdCount: max(1, day.household ?? 1)
+                        )
+                        let totalServings = eaters.map(\.baseFactor).reduce(0, +) * Double(recipe.batch?.days ?? 1)
                         HStack(spacing: 12) {
-                            Text(verbatim: recipe.title + ", " + RecipePortion.servings(max(1, day.household ?? 1) * (recipe.batch?.days ?? 1)))
+                            Text(verbatim: recipe.title + ", " + RecipePortion.servingsFormatted(totalServings))
                                 .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
                             NavigationLink { RecipeDetailView(row: recipe, cook: true) } label: {
@@ -114,9 +293,19 @@ struct WeekMealsView: View {
                     }
                 }
                 .padding(.vertical, 14)
-                if !meals.isEmpty { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                if !meals.isEmpty || !(day.workouts ?? []).isEmpty { Rectangle().fill(Palette.hairline).frame(height: 1) }
             }
             ForEach(Array(meals.enumerated()), id: \.element.id) { index, meal in
+                let beforeWorkouts = workoutsFor(day, between: meals, before: index)
+                if !beforeWorkouts.isEmpty {
+                    ForEach(beforeWorkouts) { workout in
+                        let wTime = WorkoutTimes.time(workoutTimes, date: day.date, workout: workout)
+                        let rel = FoodWorkoutTimeline.relation(workoutTime: wTime, durationMinutes: workout.minutes, meals: allMealPairs)
+                        FoodWorkoutRow(workout: workout, date: day.date, mealBefore: rel.beforeMeal, mealAfter: rel.afterMeal, indented: true)
+                            .padding(.vertical, 8)
+                    }
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                }
                 if let recipe = meal.recipe {
                     NavigationLink { RecipeDetailView(row: recipe, meal: meal.type) } label: {
                         // The same type as the recipe in a Food cell (MealRecipe): name, then kcal.
@@ -136,7 +325,26 @@ struct WeekMealsView: View {
                     if index < meals.count - 1 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 }
             }
-            if meals.isEmpty && cook.isEmpty {
+            if !meals.isEmpty {
+                let trailingWorkouts = workoutsFor(day, between: meals, before: meals.count)
+                if !trailingWorkouts.isEmpty {
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                    ForEach(trailingWorkouts) { workout in
+                        let wTime = WorkoutTimes.time(workoutTimes, date: day.date, workout: workout)
+                        let rel = FoodWorkoutTimeline.relation(workoutTime: wTime, durationMinutes: workout.minutes, meals: allMealPairs)
+                        FoodWorkoutRow(workout: workout, date: day.date, mealBefore: rel.beforeMeal, mealAfter: rel.afterMeal, indented: true)
+                            .padding(.vertical, 8)
+                    }
+                }
+            } else if let allWorkouts = day.workouts, !allWorkouts.isEmpty {
+                ForEach(allWorkouts) { workout in
+                    let wTime = WorkoutTimes.time(workoutTimes, date: day.date, workout: workout)
+                    let rel = FoodWorkoutTimeline.relation(workoutTime: wTime, durationMinutes: workout.minutes, meals: allMealPairs)
+                    FoodWorkoutRow(workout: workout, date: day.date, mealBefore: rel.beforeMeal, mealAfter: rel.afterMeal, indented: true)
+                        .padding(.vertical, 8)
+                }
+            }
+            if meals.isEmpty && cook.isEmpty && (day.workouts ?? []).isEmpty {
                 Text("Na tenhle den žádný recept.").font(Typo.small).foregroundStyle(Palette.muted).padding(.vertical, 14)
             }
         }
@@ -147,16 +355,18 @@ struct WeekMealsView: View {
     }
 
     private func load() async {
-        let today = AppModel.localDate(Date()), api = model.api
-        // One day after another: the first day of a cooking period stores its
-        // dish, and the period's other days then read it (at once they would
-        // each pick their own).
-        var loaded: [FoodSnapshot] = []
-        for offset in 0..<7 {
-            if let day = try? await api.food(date: ISODay.shift(today, offset)) { loaded.append(day); days = loaded }
+        let today = AppModel.localDate(Date())
+        do {
+            let res = try await model.api.foodWeekPlan(date: today)
             if Task.isCancelled { return }
+            days = res.days
+            householdInfo = res.householdInfo
+            failed = res.days.isEmpty
+            await HouseholdState.shared.refresh(api: model.api, demo: model.demo)
+        } catch {
+            if Task.isCancelled { return }
+            failed = days.isEmpty
         }
-        failed = loaded.isEmpty
     }
 }
 

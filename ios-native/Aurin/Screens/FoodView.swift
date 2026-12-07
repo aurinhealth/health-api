@@ -148,9 +148,23 @@ struct FoodContent: View {
         .sorted { time($0) < time($1) }
     }
 
-    @ViewBuilder private func workoutRows(_ list: [FoodWorkout]) -> some View {
+    @ViewBuilder private func workoutRows(_ list: [FoodWorkout], before index: Int) -> some View {
+        let mealTime = { (m: FoodSnapshot.Meal) in
+            m.entries.isEmpty ? (MealTimes.chosen(m.type) ?? m.time) : m.time
+        }
+        let mealPairs = food.meals.map { (name: $0.label, time: mealTime($0)) }
         ForEach(list) { workout in
-            FoodWorkoutRow(workout: workout, date: food.date)
+            let wTime = WorkoutTimes.time(workoutTimes, date: food.date, workout: workout)
+            let rel = FoodWorkoutTimeline.relation(workoutTime: wTime, durationMinutes: workout.minutes, meals: mealPairs)
+            let fallbackBefore = index > 0 ? food.meals[index - 1].label : nil
+            let fallbackAfter = index < food.meals.count ? food.meals[index].label : nil
+            FoodWorkoutRow(
+                workout: workout,
+                date: food.date,
+                mealBefore: rel.beforeMeal ?? fallbackBefore,
+                mealAfter: rel.afterMeal ?? fallbackAfter,
+                indented: true
+            )
         }
     }
 
@@ -275,6 +289,15 @@ struct FoodContent: View {
                         .linkPill()
                     }
                     .buttonStyle(.plain)
+                    NavigationLink { MealSlotsSettingsView() } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .scaledFont(15, weight: .semibold, cap: .denseCap)
+                            .foregroundStyle(Palette.ink)
+                            .frame(width: 44, height: 44)
+                            .background(Palette.track, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("Jídla dne a domácnost"))
                 }
             }
             .padding(.top, 12)
@@ -283,11 +306,11 @@ struct FoodContent: View {
             // Every meal and every workout is its own cell (jidlo-meals-detail-v10).
             VStack(spacing: 10) {
                 ForEach(Array(food.meals.enumerated()), id: \.element.id) { index, meal in
-                    workoutRows(workouts(before: index))
+                    workoutRows(workouts(before: index), before: index)
                     MealRow(meal: meal, showTargets: food.target != nil, date: food.date, next: meal.id == food.meals.first { $0.entries.isEmpty && $0.recipe != nil }?.id, add: { add(meal.type) })
                     pendingRows(pending.filter { $0.meal == meal.type })
                 }
-                if !food.meals.isEmpty { workoutRows(workouts(before: food.meals.count)) }
+                if !food.meals.isEmpty { workoutRows(workouts(before: food.meals.count), before: food.meals.count) }
                 // A meal the day has no row for.
                 pendingRows(pending.filter { item in !food.meals.contains { $0.type == item.meal } })
                 if food.meals.isEmpty {

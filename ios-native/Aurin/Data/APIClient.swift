@@ -588,8 +588,19 @@ final class APIClient: @unchecked Sendable {
 
     // MARK: - Food
 
+    private func foodPath(date: String?) -> String {
+        var items: [URLQueryItem] = []
+        if let date { items.append(URLQueryItem(name: "date", value: date)) }
+        let extra = LocalHouseholdStore.extraExcludeTokens()
+        if !extra.isEmpty { items.append(URLQueryItem(name: "extraExclude", value: extra.joined(separator: ","))) }
+        guard !items.isEmpty else { return "/app/api/food-today" }
+        var parts = URLComponents()
+        parts.queryItems = items
+        return "/app/api/food-today" + (parts.url?.absoluteString ?? "")
+    }
+
     func food(date: String? = nil) async throws -> FoodSnapshot {
-        try await get("/app/api/food-today" + (date.map { "?date=" + $0 } ?? ""), cacheKey: date == nil ? "food" : nil)
+        try await get(foodPath(date: date), cacheKey: date == nil ? "food" : nil)
     }
 
     /// "Skip this week" (food version): this week plans maintenance; false plans the goal again.
@@ -598,7 +609,7 @@ final class APIClient: @unchecked Sendable {
     }
 
     func foodData(date: String? = nil) async throws -> (FoodSnapshot, Data) {
-        try await getWithData("/app/api/food-today" + (date.map { "?date=" + $0 } ?? ""), cacheKey: SnapshotCache.dayKey("food", date))
+        try await getWithData(foodPath(date: date), cacheKey: SnapshotCache.dayKey("food", date))
     }
 
     /// Živiny: the day (days 1) or the last 7 days up to date.

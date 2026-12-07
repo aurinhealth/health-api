@@ -14,9 +14,20 @@ export function appleAppSiteAssociationBody(env = {}) {
   const team = String(env.APPLE_TEAM_ID || "").trim();
   if (!/^[A-Z0-9]{10}$/.test(team)) return null;
   const apps = [team + "." + APP_BUNDLE_ID];
-  // applinks: a shared workout's link (/t/<id>, workout-templates.js) opens
-  // the app when it is installed (applinks:aurin.health in project.yml).
-  return { webcredentials: { apps }, applinks: { details: [{ appIDs: apps, components: [{ "/": "/t/*", comment: "Shared workouts" }] }] } };
+  // applinks: a shared workout's link (/t/<id>, workout-templates.js) and
+  // household invite links (/h/<token>, household.js) open the app when installed.
+  return {
+    webcredentials: { apps },
+    applinks: {
+      details: [{
+        appIDs: apps,
+        components: [
+          { "/": "/t/*", comment: "Shared workouts" },
+          { "/": "/h/*", comment: "Household meal plan invites" }
+        ]
+      }]
+    }
+  };
 }
 
 // The answer for the file, null for every other path.

@@ -162,7 +162,10 @@ export const PERSONAL_TABLES = {
   // The chips under a coach question the server asked (coach-questions.js).
   coach_questions: {},
   // Missed workouts let go on Today's coach card (missed-workout.js).
-  missed_decisions: { pk: ["user_id", "item_key"] }
+  missed_decisions: { pk: ["user_id", "item_key"] },
+  // Linked household memberships and daily meal portion factors (household.js, central DB).
+  household_members: { pk: ["household_id", "user_id"] },
+  household_portions: { pk: ["household_id", "user_id", "date", "meal"] }
 };
 const PERSONAL_TABLE_PATTERN = new RegExp("\\b(" + Object.keys(PERSONAL_TABLES).join("|") + ")\\b", "i");
 

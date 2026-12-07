@@ -32,6 +32,8 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     var avoid: [String]? = nil
     /// The first day of the cooking period the dish belongs to (Swap keeps it there).
     var plan: String? = nil
+    /// Linked household partners' daily portion factors for this dish (src/entrypoint.js).
+    var partnerPortions: [HouseholdPartnerPortion]? = nil
 
     struct Portion: Decodable, Hashable {
         let side: Double?
@@ -410,13 +412,41 @@ struct RecipeDetailView: View {
             .replacing(#/(\d)–(\d)/#) { "\($0.1)–\u{2060}\($0.2)" }
     }
 
-    /// How many people the user cooks for (Settings → Jídla dne).
-    private var household: Int { max(1, model.food?.household ?? 1) }
-    /// The servings to cook: everyone, for every day of the batch, at most 8.
-    private var cookServings: Int { servings ?? min(8, household * (row.batch?.days ?? 1)) }
+    private var localHousehold: LocalHouseholdStore { .shared }
+
+    private var eaters: [RecipePortion.HouseholdEater] {
+        RecipePortion.eaters(
+            meName: HouseholdState.shared.household?.me.name ?? L10n.tr("Ty"),
+            myPortion: row.portion,
+            partners: row.partnerPortions ?? [],
+            localMembers: localHousehold.activeMembers,
+            fallbackHouseholdCount: max(1, model.food?.household ?? 1)
+        )
+    }
+
+    private var batchDays: Double { Double(max(1, row.batch?.days ?? 1)) }
+    private var exactBasePerDay: Double { eaters.map(\.baseFactor).reduce(0, +) }
+    private var exactCarbPerDay: Double { eaters.map(\.carbFactor).reduce(0, +) }
+    /// Exact fractional total servings for the batch unless manually stepped.
+    private var exactCookServings: Double { exactBasePerDay * batchDays }
+    private var cookBaseServings: Double { servings.map(Double.init) ?? min(16.0, max(0.5, exactCookServings)) }
+    private var cookCarbServings: Double? {
+        guard row.batch != nil else { return servings.map(Double.init) ?? exactCarbPerDay }
+        return servings == nil ? exactCarbPerDay : min(Double(servings ?? 1), exactCarbPerDay)
+    }
+    /// How many people the user cooks for (UI stepper default).
+    private var household: Int { max(1, eaters.count, model.food?.household ?? 1) }
+    private var cookServings: Int { servings ?? min(8, max(1, Int(exactCookServings.rounded()))) }
 
     @ViewBuilder private func content(_ recipe: LibraryRecipeDetail) -> some View {
-        let items = cooking ? RecipePortion.cook(recipe, servings: cookServings, carbServings: row.batch == nil ? nil : household) : RecipePortion.today(recipe, portion: row.portion)
+        let items = cooking
+            ? RecipePortion.cook(recipe, servings: cookBaseServings, carbServings: row.batch == nil ? nil : cookCarbServings)
+            : RecipePortion.today(recipe, portion: row.portion)
+        let shareRows = eaters.count > 1
+            ? RecipePortion.breakdown(eaters: eaters, rawCarbSideGramsPerBaseServing: RecipePortion.rawCarbSideGrams(recipe))
+            : []
+        let sideNotes = RecipePortion.sideAllergenNotes(recipe: recipe, localMembers: localHousehold.activeMembers)
+
         SectionLabel(text: "Suroviny").padding(.top, 26).padding(.horizontal, 4)
         Picker("", selection: $cooking) {
             Text(row.portion == nil ? "Jedna porce" : "Tvoje porce dnes").tag(false)
@@ -425,15 +455,20 @@ struct RecipeDetailView: View {
         .pickerStyle(.segmented)
         .padding(.top, 8)
         if cooking {
-            CountRow(title: "Porcí", value: cookServings, range: 1...8) { servings = $0 }
+            CountRow(title: "Porcí", value: cookServings, range: 1...12) { servings = $0 }
                 .padding(.horizontal, 16)
                 .cardSurface(cornerRadius: 22)
                 .padding(.top, 8)
+            if servings == nil && abs(exactCookServings - Double(cookServings)) >= 0.08 {
+                Text(L10n.f("Přesně pro domácnost: %@.", RecipePortion.servingsFormatted(exactCookServings)))
+                    .font(Typo.small).foregroundStyle(Palette.muted)
+                    .padding(.top, 8).padding(.horizontal, 4)
+            }
             if row.batch != nil {
                 Text("Přílohu vař každý den zvlášť, podle porce toho dne.").font(Typo.small).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.horizontal, 4)
             }
-            if household * (row.batch?.days ?? 1) > 8 {
+            if exactCookServings > 8 {
                 Text("Na víc než 8 porcí uvař dvakrát.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 6).padding(.horizontal, 4)
             }
         } else if row.portion?.short == true {
@@ -444,10 +479,41 @@ struct RecipeDetailView: View {
         } else if let side = row.portion?.side, side > 1 {
             Text("Víc přílohy na dnešní trénink.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 10).padding(.horizontal, 4)
         }
-        if cooking, household > 1, let share = RecipePortion.share(mine: row.portion?.kcal ?? recipe.nutrition_per_serving?.kcal, base: recipe.nutrition_per_serving?.kcal, people: household) {
-            Text(L10n.f("Dnes při dělení: ty cca %lld %%, každý další cca %lld %%.", share.mine, share.other))
-                .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10).padding(.horizontal, 4)
+        if cooking, !shareRows.isEmpty {
+            SectionLabel(text: "Kdo kolik dostane").padding(.top, 20).padding(.horizontal, 4)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(shareRows.enumerated()), id: \.element.id) { index, person in
+                    HStack(spacing: 8) {
+                        Text(verbatim: person.name).font(Typo.body).foregroundStyle(Palette.ink)
+                        if person.estimated {
+                            Text("odhad").font(Typo.caption).foregroundStyle(Palette.muted)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Palette.track, in: Capsule())
+                        }
+                        Spacer(minLength: 8)
+                        Text(verbatim: "\(person.basePercent)\(Fmt.percentSign)")
+                            .font(Typo.bodyStrong).foregroundStyle(Palette.ink).monospacedDigit()
+                        if let g = person.carbSideGrams {
+                            Text(verbatim: "· " + L10n.f("příloha %@ g", Fmt.int(Double(g))))
+                                .font(Typo.small).foregroundStyle(Palette.muted).monospacedDigit()
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    if index < shareRows.count - 1 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                }
+            }
+            .padding(.horizontal, 16)
+            .cardSurface(cornerRadius: 22)
+            .padding(.top, 8)
+            if !sideNotes.isEmpty {
+                ForEach(sideNotes, id: \.self) { note in
+                    Text(verbatim: note).font(Typo.small).foregroundStyle(Palette.rust)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8).padding(.horizontal, 4)
+                }
+            }
+            Text("Vždy zkontroluj etikety.").font(Typo.caption).foregroundStyle(Palette.muted)
+                .padding(.top, 8).padding(.horizontal, 4)
         }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
@@ -480,7 +546,7 @@ struct RecipeDetailView: View {
         }
         .padding(.top, 26).padding(.horizontal, 4)
         .fullScreenCover(isPresented: $cookMode) {
-            CookModeView(recipe: recipe, ingredients: RecipePortion.cook(recipe, servings: cookServings, carbServings: row.batch == nil ? nil : household))
+            CookModeView(recipe: recipe, ingredients: RecipePortion.cook(recipe, servings: cookBaseServings, carbServings: row.batch == nil ? nil : cookCarbServings))
         }
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array((recipe.phases ?? []).enumerated()), id: \.offset) { _, phase in
