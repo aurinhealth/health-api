@@ -502,7 +502,9 @@ export async function saveAppleHealth(db, userId, body = {}, { now = Date.now() 
   // decide between them) go by source-priority.js; a night ends a day later in UTC.
   if (oldest && types.some(t => MANAGED_TYPES.includes(t) || t === "daily-wear-hours")) {
     const since = new Date(Date.parse(oldest + "T12:00:00Z") - 86400000).toISOString().slice(0, 10);
-    replaced += await resolveSources(db, userId, { types: types.includes("daily-wear-hours") ? [...types, "steps", "active-energy-burned", "distance", "time-in-heart-rate-zone"] : types, since });
+    // The 30-day history behind the home source is kept an hour (as the Google
+    // sync does): the phone uploads many times a day. New hours worn read it fresh.
+    replaced += await resolveSources(db, userId, { types: types.includes("daily-wear-hours") ? [...types, "steps", "active-energy-burned", "distance", "time-in-heart-rate-zone"] : types, since, cacheHistory: !types.includes("daily-wear-hours") });
   }
   // Steps, energy and zones Today adds up per hour (hour-summary.js).
   if (oldest && types.some(t => SUMMARY_TYPES.includes(t) || t === "daily-wear-hours")) {
