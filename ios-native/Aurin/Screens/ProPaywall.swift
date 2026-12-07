@@ -118,6 +118,7 @@ struct PaywallView: View {
     /// Opened once at the end of the setup (SetupProOffer) with the AI features
     /// still off: the note says the coach needs them and the button allows them too.
     let allowAI: (() async throws -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var demo = AppModel(demo: true)
     /// 0 the demo in the phone, 1 the offer.
     @State private var step: Int
@@ -244,14 +245,14 @@ struct PaywallView: View {
             let now = ProScreen.at(time)
             GeometryReader { geo in
                 PhoneMockup(height: max(200, geo.size.height - 24)) {
-                    ProScreenPage(screen: now.screen, scroll: frozenTime == nil ? now.progress : 0)
+                    ProScreenPage(screen: now.screen, progress: frozenTime == nil ? now.progress : 0.45)
+                        .id(now.screen.page)
+                        .transition(reduceMotion ? .opacity : now.screen.transition)
                 }
-                .id(now.screen.page)
-                .transition(.opacity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .animation(.easeInOut(duration: 0.5), value: now.screen.page)
-            .animation(.snappy, value: now.screen)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: now.screen.page)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: now.screen)
         }
         .padding(.top, 18).padding(.bottom, 14)
         .accessibilityElement(children: .ignore)
@@ -406,7 +407,7 @@ struct PaywallView: View {
     }
 
     private func go(_ next: Int) {
-        if step == 0, next == 1, frozenTime == nil, demoFrame.width > 0 {
+        if step == 0, next == 1, !reduceMotion, frozenTime == nil, demoFrame.width > 0 {
             flight = demoFrame
             landed = false
             Task {
@@ -417,14 +418,14 @@ struct PaywallView: View {
                 flight = nil
             }
         }
-        withAnimation(.easeInOut(duration: 0.45)) { step = next }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { step = next }
         started = Date()
     }
 
     /// The chat, the plan, the meal and Aurin age leave the phone, each onto
     /// its row (Aurin Intelligence, plans, food, Aurin Age) and into its icon.
     private func flyingScreens(from phone: CGRect) -> some View {
-        let screens: [ProScreen] = [.chat(2), .plan, .food, .age]
+        let screens: [ProScreen] = [.planAnswer, .planStart, .foodPhoto, .age]
         // The phone inside the demo's frame: 18 pt above, 14 below, 24 less tall (demoPhone).
         let screenHeight = max(200, phone.height - 32 - 24) - 14
         let startScale = screenHeight / 844
@@ -508,16 +509,26 @@ struct PaywallView: View {
 
 // MARK: - The app's screens
 
-/// One of the app's screens in a phone, with the sample day: the coach's chat
-/// with its first `chat` messages, or a page it opens.
-enum ProScreen: Equatable {
-    case chat(Int), plan, training, food, age
+/// One of the app's screens in a phone, across three separate coach chats
+/// (half-marathon plan, meal recognition from photo, and Aurin Age) that slide
+/// horizontally between screens, with a bottom-up camera modal for the photo.
+enum ProScreen: Equatable, Sendable {
+    case planPrompt, planAnswer, planStart, training
+    case foodAnswer, foodCamera, foodPhoto, food
+    case ageAnswer, age
 
-    /// The script, a screen and its seconds; the chat grows one message at a time.
+    /// The 3-scene script (~27.5 s loop).
     static let script: [(screen: ProScreen, seconds: Double)] = [
-        (.chat(1), 1.4), (.chat(2), 2.8), (.plan, 3.0), (.training, 3.0),
-        (.chat(3), 1.4), (.chat(4), 2.8), (.food, 3.0),
-        (.chat(5), 1.4), (.chat(6), 2.8), (.age, 3.4)
+        (.planPrompt, 1.3),
+        (.planAnswer, 3.2),
+        (.planStart, 3.0),
+        (.training, 2.8),
+        (.foodAnswer, 3.2),
+        (.foodCamera, 2.0),
+        (.foodPhoto, 2.8),
+        (.food, 2.6),
+        (.ageAnswer, 3.2),
+        (.age, 3.4)
     ]
 
     /// The screen `time` seconds in, looping, and how far through it (0 to 1).
@@ -531,109 +542,189 @@ enum ProScreen: Equatable {
         return (script[0].screen, 0)
     }
 
-    /// The page it is on: the chat stays one page while it grows.
+    /// The page identity: intra-chat growth stays on the same page.
     var page: Int {
         switch self {
-        case .chat: return 0
-        case .plan: return 1
+        case .planPrompt, .planAnswer: return 0
+        case .planStart: return 1
         case .training: return 2
-        case .food: return 3
-        case .age: return 4
+        case .foodAnswer: return 3
+        case .foodCamera: return 4
+        case .foodPhoto: return 5
+        case .food: return 6
+        case .ageAnswer: return 7
+        case .age: return 8
         }
     }
 
-    /// The screen's page without its background, as tall as it is in the app.
-    @ViewBuilder
-    fileprivate var view: some View {
+    var scrolls: Bool {
         switch self {
-        case .chat(let shown): ProCoachScript(shown: shown)
-        case .plan: ProPlanSample().padding(.horizontal, 24).padding(.top, 70)
+        case .training, .food, .age: return true
+        default: return false
+        }
+    }
+
+    @MainActor
+    var transition: AnyTransition {
+        switch self {
+        case .foodCamera:
+            return .asymmetric(insertion: .move(edge: .bottom), removal: .opacity)
+        default:
+            return .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading))
+        }
+    }
+
+    /// The screen's page without its background.
+    @ViewBuilder @MainActor
+    fileprivate func view(progress: Double) -> some View {
+        switch self {
+        case .planPrompt: ProCoachSceneView(scene: .plan, showAnswer: false, progress: progress)
+        case .planAnswer: ProCoachSceneView(scene: .plan, showAnswer: true, progress: progress)
+        case .planStart: ProPlanStartSample(progress: progress).padding(.horizontal, 24).padding(.top, 70)
         case .training: TrainingContent(training: DemoData.training).padding(.top, 54)
+        case .foodAnswer: ProCoachSceneView(scene: .food, showAnswer: true, progress: progress)
+        case .foodCamera: ProCameraSample(progress: progress)
+        case .foodPhoto: ProPhotoRecognizedSample(progress: progress).padding(.horizontal, 24).padding(.top, 70)
         case .food: FoodContent(food: DemoData.food).padding(.top, 54)
+        case .ageAnswer: ProCoachSceneView(scene: .age, showAnswer: true, progress: progress)
         case .age: ProAgeSample().padding(.horizontal, 20).padding(.top, 70)
         }
     }
 
     fileprivate var glow: Color {
         switch self {
-        case .chat: return Palette.Glow.today
-        case .plan, .training: return Palette.Glow.training
-        case .food: return Palette.Glow.food
+        case .planPrompt, .planAnswer, .foodAnswer, .ageAnswer: return Palette.Glow.today
+        case .planStart, .training: return Palette.Glow.training
+        case .foodCamera, .foodPhoto, .food: return Palette.Glow.food
         case .age: return Palette.Glow.health
         }
     }
 }
 
-/// A phone's screen: the page at its full height, as in the app's scroll view,
-/// scrolled down by `scroll` (0 the top, 1 its end) under a still background.
+/// A phone's screen: scrolls long destinations while fixed scenes use `progress`
+/// for tap rings, shutter flash, and button confirmations.
 struct ProScreenPage: View {
     let screen: ProScreen
-    var scroll: Double = 0
+    var progress: Double = 0
     @State private var height: CGFloat = 844
 
     var body: some View {
         ZStack(alignment: .top) {
-            ScreenBackground(glow: screen.glow)
-            screen.view
+            if screen == .foodCamera {
+                Color.black
+            } else {
+                ScreenBackground(glow: screen.glow)
+            }
+            screen.view(progress: progress)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                .offset(y: -max(0, height - 844) * scroll)
+                .offset(y: screen.scrolls ? -max(0, height - 844) * progress : 0)
         }
         .frame(width: 390, height: 844, alignment: .top)
         .clipped()
     }
 }
 
-/// The coach's chat of the demo, `shown` messages in: the greeting, then the
-/// questions and answers at the bottom over the field, as in the chat.
-struct ProCoachScript: View {
-    let shown: Int
-
-    private static let messages: [(mine: Bool, text: String)] = [
-        (true, "Zvládnu maraton za 3:30?"),
-        (false, "Na tvůj maraton je 3:30 reálný cíl. Upravil jsem ti plán: tempový běh ve středu a sobotní dlouhý běh až 30 km."),
-        (true, "Co sníst po běhu?"),
-        (false, "Do hodiny bílkoviny se sacharidy, třeba kuře s rýží. Vyfoť oběd a zapíšu ho za tebe."),
-        (true, "Jak poznám, že to funguje?"),
-        (false, "Podle Aurin age. Za posledních 12 týdnů klesá, nejvíc díky kondici.")
-    ]
+/// Expanding translucent ring showing where the simulated finger taps a button.
+private struct DemoTapRing: View {
+    let active: Bool
 
     var body: some View {
+        Circle()
+            .stroke(Palette.amber.opacity(active ? 0.15 : 0.9), lineWidth: 2.5)
+            .background(Circle().fill(Color.white.opacity(active ? 0.08 : 0.28)))
+            .frame(width: 44, height: 44)
+            .scaleEffect(active ? 1.28 : 0.65)
+            .opacity(active ? 1 : 0)
+            .animation(.easeOut(duration: 0.45), value: active)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Fresh coach conversation view for each of the 3 Pro demo scenes.
+private struct ProCoachSceneView: View {
+    enum Chapter { case plan, food, age }
+
+    let scene: Chapter
+    let showAnswer: Bool
+    let progress: Double
+
+    private var question: String {
+        switch scene {
+        case .plan: return L10n.tr("Zvládnu půlmaraton za 1:45?")
+        case .food: return L10n.tr("Co sníst po běhu?")
+        case .age: return L10n.tr("Jak poznám, že plán funguje?")
+        }
+    }
+
+    private var answer: String {
+        switch scene {
+        case .plan:
+            return L10n.tr("Je to na dosah. Dnes bys ho běžel kolem 1:49:30. Třináctitýdenní plán Půlmaraton ten rozdíl zvládne.")
+        case .food:
+            return L10n.tr("Kuře s rýží a zeleninou. Sacharidy doplní energii z běhu a bílkoviny pomohou svalům zregenerovat.")
+        case .age:
+            let ageValue = Fmt.decimal(DemoData.health.aurinAge?.value ?? 29.6, digits: 1)
+            return L10n.f("Sleduj svůj Aurin Age. Dnes je %@, odhad z kondice, spánku a regenerace. Pravidelný trénink ho postupně snižuje.", ageValue)
+        }
+    }
+
+    private var cardMeta: (symbol: String, title: String, detail: String, action: String) {
+        switch scene {
+        case .plan:
+            return ("flag.fill", L10n.tr("Půlmaraton, 13 týdnů"), L10n.tr("68 tréninků, začíná dnes"), L10n.tr("Prohlédnout"))
+        case .food:
+            return ("camera.fill", L10n.tr("Zapsat toto jídlo"), L10n.tr("Vyfoť talíř"), L10n.tr("Fotka"))
+        case .age:
+            let ageValue = Fmt.decimal(DemoData.health.aurinAge?.value ?? 29.6, digits: 1)
+            return ("figure.run", "Aurin Age", L10n.f("%@, odhad", ageValue), L10n.tr("Prohlédnout"))
+        }
+    }
+
+    var body: some View {
+        let tapped = showAnswer && progress > 0.65
         VStack(spacing: 0) {
             Text(verbatim: L10n.tr("Kouč").uppercased(with: Fmt.locale))
                 .font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Palette.ink)
                 .padding(.top, 66)
-            if shown < 3 {
+
+            if scene == .plan {
                 VStack(spacing: 10) {
                     TwoLights(size: 64)
                     Text("Dobré ráno.").font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                     Text("Na co se chceš zeptat?").font(Typo.body).foregroundStyle(Palette.muted)
                 }
-                .padding(.top, 70)
-                .transition(.opacity)
+                .padding(.top, 46)
             }
+
             Spacer(minLength: 0)
+
             VStack(spacing: 12) {
-                // The last three: older ones have scrolled away under the top.
-                ForEach(Array(Self.messages.prefix(shown).enumerated()).suffix(3), id: \.offset) { index, message in
-                    VStack(spacing: 8) {
-                        BubbleView(bubble: CoachView.Bubble(mine: message.mine, text: L10n.tr(message.text)), decide: { _, _ in })
-                        // What the answer offers, then what it did once its page was shown (Pro concept):
-                        // the plan View then Started, the meal Log this meal then Added, Aurin age View.
-                        if index == 1 {
-                            card("flag.fill", DemoData.training.event?.name ?? L10n.tr("Půlmaraton"), L10n.tr("Plán upravený"),
-                                 action: shown > 2 ? L10n.tr("Spuštěno") : L10n.tr("Prohlédnout"), done: shown > 2)
-                        }
-                        if index == 3 {
-                            if shown > 4 {
-                                card("fork.knife", L10n.tr("Kuře s rýží"), L10n.tr("asi 640 kcal, ve tvém zápisu jídla"), action: L10n.tr("Přidáno"), done: true)
-                            } else {
-                                card("camera.fill", L10n.tr("Zapsat toto jídlo"), L10n.tr("Vyfoť talíř"), action: L10n.tr("Fotka"), done: false)
+                BubbleView(bubble: CoachView.Bubble(mine: true, text: question), decide: { _, _ in })
+                if showAnswer {
+                    let meta = cardMeta
+                    VStack(spacing: 10) {
+                        BubbleView(bubble: CoachView.Bubble(mine: false, text: answer), decide: { _, _ in })
+                        HStack(spacing: 12) {
+                            Image(systemName: meta.symbol).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
+                                .frame(width: 36, height: 36).background(Palette.track, in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: meta.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                    .lineLimit(1)
+                                Text(verbatim: meta.detail).font(Typo.caption).foregroundStyle(Palette.muted)
+                                    .lineLimit(1)
                             }
+                            Spacer(minLength: 4)
+                            Text(verbatim: meta.action)
+                                .font(Typo.small.weight(.semibold))
+                                .foregroundStyle(Palette.onButton)
+                                .padding(.horizontal, 12).frame(height: 30)
+                                .background(Palette.button, in: Capsule())
+                                .scaleEffect(tapped ? 0.94 : 1)
+                                .overlay { DemoTapRing(active: tapped) }
                         }
-                        if index == 5, let age = DemoData.health.aurinAge {
-                            card("figure.run", "Aurin Age", L10n.f("%@, odhad", Fmt.decimal(age.value, digits: 1)), action: L10n.tr("Prohlédnout"), done: false)
-                        }
+                        .padding(12)
+                        .cardSurface(cornerRadius: 18)
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -643,32 +734,7 @@ struct ProCoachScript: View {
         }
         .frame(width: 390, height: 844)
         .clipped()
-        // A sample in a capped page: the bubbles stay at the page's size.
         .environment(\.fullTypeSize, nil)
-    }
-
-    /// What the answer did: the plan, the meal.
-    private func card(_ symbol: String, _ title: String, _ detail: String, action: String, done: Bool) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
-                .frame(width: 36, height: 36).background(Palette.track, in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                Text(verbatim: detail).font(Typo.caption).foregroundStyle(Palette.muted)
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 4) {
-                if done { Image(systemName: "checkmark").scaledFont(11, weight: .bold) }
-                Text(verbatim: action)
-            }
-            .font(Typo.small.weight(.semibold))
-            .foregroundStyle(done ? Palette.ink : Palette.onButton)
-            .padding(.horizontal, 12).frame(height: 30)
-            .background(done ? Palette.track : Palette.button, in: Capsule())
-            .animation(.snappy, value: done)
-        }
-        .padding(12)
-        .cardSurface(cornerRadius: 18)
     }
 
     private var field: some View {
@@ -680,6 +746,157 @@ struct ProCoachScript: View {
         }
         .padding(.leading, 18).padding(.trailing, 8).frame(height: 48)
         .background(Palette.card, in: Capsule())
+    }
+}
+
+/// Half-marathon plan screen with animated "Start plan" -> "Started" tap state.
+private struct ProPlanStartSample: View {
+    let progress: Double
+
+    var body: some View {
+        let tapped = progress > 0.55
+        VStack(alignment: .leading, spacing: 18) {
+            ProPlanSample()
+            HStack(spacing: 8) {
+                if tapped { Image(systemName: "checkmark").scaledFont(13, weight: .bold) }
+                Text(verbatim: L10n.tr(tapped ? "Spuštěno" : "Začít plán"))
+            }
+            .font(.body.weight(.semibold))
+            .foregroundStyle(tapped ? Palette.ink : Palette.onButton)
+            .frame(maxWidth: .infinity).frame(height: 50)
+            .background(tapped ? Palette.track : Palette.button, in: Capsule())
+            .scaleEffect(progress > 0.42 && !tapped ? 0.96 : 1)
+            .overlay { DemoTapRing(active: progress > 0.42 && progress < 0.8) }
+            .animation(.snappy, value: tapped)
+        }
+    }
+}
+
+/// Simulated camera viewfinder with plate preview, reticle corners, shutter button, and shutter flash.
+private struct ProCameraSample: View {
+    let progress: Double
+
+    private var flashOpacity: Double {
+        if progress > 0.62 && progress < 0.85 {
+            let mid = 0.72
+            let dist = abs(progress - mid) / 0.13
+            return max(0, (1 - dist) * 0.9)
+        }
+        return 0
+    }
+
+    var body: some View {
+        let shutterActive = progress > 0.48
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.10, green: 0.11, blue: 0.12), Color(red: 0.05, green: 0.05, blue: 0.06)],
+                startPoint: .top, endPoint: .bottom
+            )
+            VStack(spacing: 0) {
+                HStack {
+                    Image(systemName: "xmark")
+                    Spacer()
+                    Text("Vyfoť talíř").font(Typo.small.weight(.medium))
+                    Spacer()
+                    Image(systemName: "bolt.slash")
+                }
+                .font(.body.weight(.medium))
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(.horizontal, 24).padding(.top, 64)
+
+                Spacer()
+
+                ZStack {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(.white.opacity(0.32), style: StrokeStyle(lineWidth: 2, dash: [14, 10]))
+                        .frame(width: 264, height: 264)
+
+                    Circle()
+                        .fill(Color(white: 0.95))
+                        .frame(width: 204, height: 204)
+                        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+                    Circle()
+                        .strokeBorder(Color(white: 0.82), lineWidth: 2)
+                        .frame(width: 174, height: 174)
+
+                    // Stylized meal on plate: chicken, rice, greens.
+                    HStack(spacing: 10) {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(Palette.protein.opacity(0.85))
+                            .frame(width: 66, height: 54)
+                        VStack(spacing: 8) {
+                            Circle().fill(Palette.carbs.opacity(0.9)).frame(width: 56, height: 56)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Palette.green.opacity(0.85))
+                                .frame(width: 54, height: 34)
+                        }
+                    }
+                }
+
+                Spacer()
+
+                ZStack {
+                    Circle()
+                        .strokeBorder(.white, lineWidth: 4)
+                        .frame(width: 72, height: 72)
+                    Circle()
+                        .fill(.white)
+                        .frame(width: 58, height: 58)
+                        .scaleEffect(shutterActive ? 0.88 : 1)
+                    DemoTapRing(active: shutterActive)
+                }
+                .padding(.bottom, 56)
+            }
+            Color.white.opacity(flashOpacity).ignoresSafeArea().allowsHitTesting(false)
+        }
+        .frame(width: 390, height: 844)
+    }
+}
+
+/// Recognized photo card after capture: shows calories, macros, and "Add" -> "Added".
+private struct ProPhotoRecognizedSample: View {
+    let progress: Double
+
+    var body: some View {
+        let added = progress > 0.55
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Z fotky").font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Spacer()
+                Label(L10n.tr("Fotka"), systemImage: "camera.fill")
+                    .font(Typo.caption.weight(.semibold))
+                    .foregroundStyle(Palette.muted)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        Circle().fill(Palette.cardLift).frame(width: 64, height: 64)
+                        Image(systemName: "fork.knife").scaledFont(22, weight: .semibold).foregroundStyle(Palette.ink)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Kuře s rýží a zeleninou").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Text("540 kcal").font(Typo.heading(22, relativeTo: .title3)).foregroundStyle(Palette.ink)
+                    }
+                }
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+                Text(verbatim: L10n.f("%@ g bílkovin, %@ g sacharidů, %@ g tuků", "42", "58", "14"))
+                    .font(Typo.small).foregroundStyle(Palette.secondary)
+
+                HStack(spacing: 6) {
+                    if added { Image(systemName: "checkmark").scaledFont(13, weight: .bold) }
+                    Text(verbatim: L10n.tr(added ? "Přidáno" : "Přidat"))
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(added ? Palette.ink : Palette.onButton)
+                .frame(maxWidth: .infinity).frame(height: 50)
+                .background(added ? Palette.greenSoft : Palette.button, in: Capsule())
+                .scaleEffect(progress > 0.42 && !added ? 0.96 : 1)
+                .overlay { DemoTapRing(active: progress > 0.42 && progress < 0.8) }
+                .animation(.snappy, value: added)
+            }
+            .padding(18)
+            .cardSurface(cornerRadius: 24)
+        }
     }
 }
 
