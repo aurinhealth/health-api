@@ -199,6 +199,10 @@ struct WeekPlanView: View {
                         if hasPlan && !generating { caption.padding(.top, 8) }
                         if hasPlan && !generating { pills.padding(.top, 14) }
                         if let affects, !generating, !generateFailed { recalculateCard(affects).padding(.top, 18) }
+                        // Missed sessions this week: the same offer as Today and Training, with the day choice (Petr 2026-12-07).
+                        if affects == nil, !generating, let recalc = model.weekRecalc {
+                            WeekRecalcCard(recalc: recalc).padding(.top, 18)
+                        }
                         content.padding(.top, 22)
                     }
                     .padding(.horizontal, 20)
@@ -574,20 +578,24 @@ struct WeekPlanView: View {
     private func load() async {
         await model.loadCalendar(from: monday, to: ISODay.shift(nextMonday, 6))
         guard !model.demo else { return }
+        async let recalc: Void = model.loadWeekRecalc()
         plans = try? await model.api.trainingPlans()
         let a = try? await model.api.weekPlan(start: monday), b = try? await model.api.weekPlan(start: nextMonday)
         // The names of the athlete's own practice and match rows, before they show.
         if [a, b].contains(where: { OtherSports.events($0?.prefs).contains { !$0.isEmpty } }) { await OtherSports.loadNames(model.api) }
         if let a { weekPlans[monday] = a }
         if let b { weekPlans[nextMonday] = b }
+        await recalc
     }
 
     private func reload() async {
         guard !model.demo else { return }
+        async let recalc: Void = model.loadWeekRecalc()
         await model.loadCalendar(from: monday, to: ISODay.shift(nextMonday, 6), force: true)
         await model.refreshTraining()
         if let a = try? await model.api.weekPlan(start: monday) { weekPlans[monday] = a }
         if let b = try? await model.api.weekPlan(start: nextMonday) { weekPlans[nextMonday] = b }
+        await recalc
     }
 
     // MARK: Changes
@@ -596,6 +604,23 @@ struct WeekPlanView: View {
         guard date != a.date, !model.demo else { return }
         working = a.id
         defer { working = nil }
+        // Onto a day with one planned session: the two swap days (Petr 2026-12-07).
+        let others = (model.calendar[date]?.activities ?? []).filter { $0.status == "planned" && $0.id != a.id }
+        if others.count == 1, let other = others.first, PlanSessionActions.canSwap(a.session, today: today) {
+            do {
+                let note = try await PlanSessionActions.swap(model, session: a.session, with: other.session, time: nil)
+                error = nil
+                opened = nil
+                await reload()
+                show(PlanToast(title: L10n.f("Prohozeno s %@", other.title), note: note, cancelled: false, undo: {
+                    try? await PlanSessionActions.swapBack(model, session: a.session, other: other.session)
+                    await reload()
+                }))
+            } catch {
+                self.error = error.localizedDescription
+            }
+            return
+        }
         do {
             let note = try await PlanSessionActions.move(model, session: a.session, to: date, time: nil)
             error = nil

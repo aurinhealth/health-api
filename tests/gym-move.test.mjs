@@ -132,3 +132,60 @@ test("move with overwrite replaces an unlogged target gym plan and its strength 
   assert.equal(blocked.status, 409);
   assert.match(blocked.body.message, /logged|zapsan/i);
 });
+
+async function swap(env, date, to) {
+  const url = new URL(ORIGIN + "/app/api/gym");
+  const request = new Request(url, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/json" }, body: JSON.stringify({ date, action: "swap", to }) });
+  const response = await handleGymPlanApi(request, env, {}, url, { signedIn: true }, {});
+  return { status: response.status, body: await response.json() };
+}
+
+test("two gym days trade their plans, each dated for its new day", async () => {
+  const { env } = setup(), today = localToday(), next = shiftDate(today, 2);
+  await saveGymPlan(env.DB, today, plan(today, "Upper Body"));
+  await saveGymPlan(env.DB, next, plan(next, "Legs"));
+  const r = await swap(env, today, next);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.swapped, true);
+  const a = await readGymPlan(env.DB, today), b = await readGymPlan(env.DB, next);
+  assert.equal(a.values[2][3], "Legs");
+  assert.equal(a.values[2][1], today);
+  assert.equal(b.values[2][3], "Upper Body");
+  assert.equal(b.values[2][1], next);
+});
+
+test("a swap onto a day without a plan is a plain move", async () => {
+  const { env } = setup(), today = localToday(), next = shiftDate(today, 1);
+  await saveGymPlan(env.DB, today, plan(today));
+  const r = await swap(env, today, next);
+  assert.equal(r.status, 200);
+  assert.equal((await readGymPlan(env.DB, next)).values[2][3], "Upper Body");
+  assert.equal((await readGymPlan(env.DB, today)).stored, false);
+});
+
+test("a swap keeps both plans when one has logged sets", async () => {
+  const { env } = setup(), today = localToday(), next = shiftDate(today, 1);
+  const done = plan(next, "Legs"); done[7][8] = "TRUE"; done[7][6] = "8";
+  await saveGymPlan(env.DB, today, plan(today));
+  await saveGymPlan(env.DB, next, done);
+  const r = await swap(env, today, next);
+  assert.equal(r.status, 409);
+  assert.equal((await readGymPlan(env.DB, today)).values[2][3], "Upper Body");
+  assert.equal((await readGymPlan(env.DB, next)).values[2][3], "Legs");
+});
+
+test("a past day cannot be swapped", async () => {
+  const { env } = setup(), today = localToday(), past = shiftDate(today, -1);
+  await saveGymPlan(env.DB, past, plan(past));
+  await saveGymPlan(env.DB, today, plan(today, "Legs"));
+  assert.equal((await swap(env, past, today)).status, 400);
+});
+
+test("a swap with the plan only on the other day brings it to this day", async () => {
+  const { env } = setup(), today = localToday(), next = shiftDate(today, 1);
+  await saveGymPlan(env.DB, next, plan(next, "Legs"));
+  const r = await swap(env, today, next);
+  assert.equal(r.status, 200);
+  assert.equal((await readGymPlan(env.DB, today)).values[2][3], "Legs");
+  assert.equal((await readGymPlan(env.DB, next)).stored, false);
+});

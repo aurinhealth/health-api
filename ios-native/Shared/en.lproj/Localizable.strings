@@ -5799,6 +5799,10 @@
 "Přesunout %@ na volný den" = "Move %@ to a free day";
 "Navrhovaný volný den: %@" = "Suggested free day: %@";
 "obsazeno" = "occupied";
+"Prohodit tréninky" = "Swap workouts";
+"%@ se přesune na %@." = "%@ moves to %@.";
+"Prohodit s %@" = "Swap with %@";
+"Prohozeno s %@" = "Swapped with %@";
 
 /* Weekly recalculation after missed workouts */
 "Vynechané tréninky" = "Missed workouts";

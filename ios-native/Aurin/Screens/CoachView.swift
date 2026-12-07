@@ -162,6 +162,8 @@ struct CoachView: View {
                                     CoachOpening(headline: nil, sessions: todaySessions, subject: current)
                                 } else if topic == nil {
                                     CoachDayOpening(headline: home?.morningSummary?.headline)
+                                    // Missed sessions this week: the same offer as Today and Training (Petr 2026-12-07).
+                                    if let recalc = model.weekRecalc { WeekRecalcCard(recalc: recalc) }
                                 }
                             } else if let subject = current { CoachSubjectCard(subject: subject) }
                             ForEach(messages) { bubble in
