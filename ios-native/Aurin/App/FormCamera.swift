@@ -175,14 +175,27 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         }
         session.commitConfiguration()
         if (try? device.lockForConfiguration()) != nil {
-            // 1x, the whole scene: Vision needs the whole body.
+            // 1x, the whole scene: Vision needs the whole body. The 16:9 video preset cuts
+            // the 4:3 sensor's sides off (looked zoomed in, Petr 2026-12-07), so 4:3 when the lens has it.
+            if let format = Self.fullFrame(device) { device.activeFormat = format }
             device.videoZoomFactor = 1
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
             device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
             device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
             device.unlockForConfiguration()
         }
-        aspect = 1080.0 / 1920
+        let d = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
+        aspect = d.width > 0 && d.height > 0 ? Double(min(d.width, d.height)) / Double(max(d.width, d.height)) : 1080.0 / 1920
         return true
+    }
+
+    /// The lens's whole 4:3 picture at 30 fps, at most 1920 wide (more only costs Vision time).
+    private static func fullFrame(_ device: AVCaptureDevice) -> AVCaptureDevice.Format? {
+        func size(_ f: AVCaptureDevice.Format) -> CMVideoDimensions { CMVideoFormatDescriptionGetDimensions(f.formatDescription) }
+        return device.formats.filter { f in
+            let d = size(f)
+            return d.width * 3 == d.height * 4 && d.width >= 1280 && d.width <= 1920
+                && f.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 30 && $0.maxFrameRate >= 30 }
+        }.max { size($0).width < size($1).width }
     }
 }
