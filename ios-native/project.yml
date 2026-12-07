@@ -102,7 +102,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # The permission prompts in Czech, the development language; the phone's
         # language picks the text from Shared/{cs,en}.lproj/InfoPlist.strings.
-        NSCameraUsageDescription: "Aurin čte čárové kódy, fotí etikety a jídlo, aby je zapsal, fotky pro kouče a pozadí obrázků ke sdílení. Se zapnutou AI posílá fotky etiket, jídla a pro kouče k přečtení společnosti OpenAI."
+        NSCameraUsageDescription: "Aurin čte čárové kódy, fotí etikety a jídlo, aby je zapsal, fotky pro kouče a pozadí obrázků ke sdílení. V Mojí technice natočí sérii bez zvuku a video nechá jen v iPhonu. Se zapnutou AI posílá fotky etiket, jídla a pro kouče k přečtení společnosti OpenAI."
         NSPhotoLibraryUsageDescription: "Aurin načte fotku, kterou vybereš: jídlo nebo etiketu do jídelníčku, posilovnu, fotku pro kouče nebo pozadí ke sdílení. Se zapnutou AI posílá fotky jídla, etiket a pro kouče k přečtení společnosti OpenAI."
         NSLocationWhenInUseUsageDescription: Aurin vezme polohu jen když o to požádáš, aby ukázal počasí a kouč poradil trénink venku nebo uvnitř.
         NSHealthShareUsageDescription: "Aurin čte spánek, tréninky a jejich trasy (ukáže je jen v telefonu), tep, HRV, okysličení krve, dech, teplotu, kroky, váhu, tělesný tuk, výšku, věk a pohlaví, jídlo a pití, aby spočítal regeneraci, zátěž a kalorický cíl. Když je zapneš: náladu, příznaky, všímavost a sexuální aktivitu pro deník a cyklus. Data jdou na server Aurinu v EU, do AI jen s tvým svolením."
