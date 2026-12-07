@@ -298,7 +298,7 @@ function sitePage({title, description, lang, origin, path, body, czech=false, in
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-scheme:light)">\n<meta name="theme-color" content="#0A0B0C" media="(prefers-color-scheme:dark)">' : '<meta name="theme-color" content="#F3EFE8">'}
+${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-scheme:light)">\n<meta name="theme-color" content="#1B1D20" media="(prefers-color-scheme:dark)">' : '<meta name="theme-color" content="#F3EFE8">'}
 <title>${title}</title>
 <meta name="description" content="${description}">
 <meta property="og:title" content="${title}">
