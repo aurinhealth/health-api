@@ -1062,9 +1062,7 @@ struct ProFeatureList: View {
     private func list(reports: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Self.pro.indices, id: \.self) { i in row(Self.pro[i], report: reports && i < 4 ? i : nil) }
-            Text("zdarma pro všechny").font(.subheadline).foregroundStyle(Palette.muted)
-                .frame(maxWidth: .infinity).padding(.vertical, 10)
-                .accessibilityAddTraits(.isHeader)
+            // The free rows just go on, no heading or line between (Petr 2026-12-07, as Bevel).
             ForEach(Self.free, id: \.self) { row($0, report: nil) }
         }
         .padding(.horizontal, 24)
