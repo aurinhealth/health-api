@@ -98,15 +98,16 @@ struct ProOffer: Identifiable, Equatable {
     @MainActor
     func terms(trialDays: Bool) -> String {
         guard priced else { return ProStore.shared.pricesFailed ? L10n.tr("Ceny z App Store se nenačetly. Zkontroluj připojení.") : L10n.tr("Načítám ceny z App Store…") }
+        // The subscription's name first (App Review 3.1.2).
         switch kind {
         case .yearMonthly:
-            let start = trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : ""
+            let start = L10n.tr("Aurin Pro, roční předplatné. ") + (trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : "")
             return start + L10n.f("%@ měsíčně po 12 měsíců (%@). Obnovuje se každých 12 měsíců, dokud ho nezrušíš; zrušení zastaví obnovení, platby za rok běží dál.", price, total ?? "")
         case .yearOnce:
-            let start = trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : ""
+            let start = L10n.tr("Aurin Pro, roční předplatné. ") + (trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : "")
             return start + L10n.f("%@ ročně. Obnovuje se automaticky, zrušíš kdykoli.", price)
         case .monthly:
-            return L10n.f("%@ měsíčně. Obnovuje se automaticky, zrušíš kdykoli.", price)
+            return L10n.tr("Aurin Pro, měsíční předplatné. ") + L10n.f("%@ měsíčně. Obnovuje se automaticky, zrušíš kdykoli.", price)
         }
     }
 }
