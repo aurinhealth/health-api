@@ -110,13 +110,30 @@ final class ProStore {
     /// and the next account hears where this app came from.
     func forgetAccount() {
         accountToken = nil
+        pendingIntent = nil
         UserDefaults.standard.removeObject(forKey: Self.installSentKey)
+    }
+
+    /// A promoted purchase tapped in the App Store before anyone signed in:
+    /// it waits for the account (signedIn calls resumePendingPurchase), so the
+    /// purchase always carries the account's token and lands on its Pro.
+    @ObservationIgnored private var pendingIntent: PurchaseIntent?
+
+    /// The purchase from the App Store that waited for sign-in, now with the account.
+    func resumePendingPurchase() async {
+        guard let intent = pendingIntent else { return }
+        pendingIntent = nil
+        await handle(intent)
     }
 
     /// Promoted in-app purchase tapped directly in the App Store.
     private func handle(_ intent: PurchaseIntent) async {
         let id = intent.product.id
         if products[id] == nil { products[id] = intent.product }
+        guard await accountUUID() != nil else {
+            pendingIntent = intent
+            return
+        }
         if Self.ids.contains(id) {
             _ = try? await purchase(id)
         } else if Self.packs[id] != nil {

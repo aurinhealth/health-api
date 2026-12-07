@@ -178,6 +178,8 @@ extension AppModel {
         await PushRegistration.refresh(api: api)
         // A TestFlight build or the App Store one, for this account's AI limits (ProStore.swift).
         await ProStore.shared.reportInstall()
+        // A Pro bought from the App Store page before signing in (ProStore.swift).
+        await ProStore.shared.resumePendingPurchase()
     }
 
     /// Signed in, but not yet known whether to the account this phone kept things
