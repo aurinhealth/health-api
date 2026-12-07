@@ -735,10 +735,13 @@ struct TrainingModeView: View {
             if let note = GymSides.note(exercise), viewing == nil { CoachNote(text: note) }
             if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
             if !upcoming.isEmpty {
-                LiveListRow(title: L10n.f("Ještě %@", String(upcoming.count)),
-                            detail: L10n.f("Potom %@", upcoming[0].name), open: showUpcoming) {
+                // "Next: DB reverse lunge" first, how many are left on the right; set apart
+                // from the exercise above (Petr 2026-12-07: "Ještě 5 / Potom" read badly, too tight).
+                LiveListRow(title: L10n.f("Další: %@", upcoming[0].name),
+                            detail: L10n.f("zbývá %@", String(upcoming.count)), open: showUpcoming) {
                     withMotion(.snappy) { showUpcoming.toggle() }
                 }
+                .padding(.top, 8)
                 if showUpcoming {
                     ForEach(upcoming) { row in listItem(row, day) }
                 }

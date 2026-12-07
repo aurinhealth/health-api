@@ -138,6 +138,8 @@ extension GymDayParts {
             let c = choice(part)
             return GymCardio.name(c.type) + ", " + GymCardio.length(c.minutes)
         }
+        // Free time has no planned length: "Free time", never "Free time, 0 min".
+        if LivePartDraft.isFree(routine(part, day: day)) { return L10n.tr("Volný čas") }
         let name = routine(part, day: day)?.name?.nilIfBlank ?? L10n.tr("Automaticky")
         return name + ", \(minutes(part, day: day)) min"
     }
