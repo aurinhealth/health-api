@@ -422,6 +422,12 @@ final class SmokeTests: XCTestCase {
         let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
         guard field.waitForExistence(timeout: 4) else { return false }
         field.tap()
+        // A slow runner can still be busy with the last answer: one more tap,
+        // and without the keyboard the website's pictures go on without it.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 10) {
+            field.tap()
+            guard app.keyboards.firstMatch.waitForExistence(timeout: 10) else { return false }
+        }
         field.typeText(text)
         return tapIfThere(app.buttons[send])
     }
