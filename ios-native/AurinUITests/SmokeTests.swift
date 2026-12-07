@@ -423,13 +423,19 @@ final class SmokeTests: XCTestCase {
         guard field.waitForExistence(timeout: 4) else { return false }
         field.tap()
         // A slow runner can still be busy with the last answer: one more tap,
-        // and without the keyboard the website's pictures go on without it.
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 10) {
+        // and without the focus the website's pictures go on without it.
+        if !focused(field) {
             field.tap()
-            guard app.keyboards.firstMatch.waitForExistence(timeout: 10) else { return false }
+            guard focused(field) else { return false }
         }
         field.typeText(text)
         return tapIfThere(app.buttons[send])
+    }
+
+    /// The field has the keyboard focus within 10 s (a hardware keyboard shows none).
+    private func focused(_ field: XCUIElement) -> Bool {
+        let has = NSPredicate { object, _ in ((object as? XCUIElement)?.value(forKey: "hasKeyboardFocus") as? Bool) ?? false }
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: has, object: field)], timeout: 10) == .completed
     }
 
     /// The app in English and US English formats, as the website shows it: light,
