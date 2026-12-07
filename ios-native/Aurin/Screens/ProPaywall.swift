@@ -86,11 +86,13 @@ struct ProOffer: Identifiable, Equatable {
         return (1...90).contains(percent) ? percent : nil
     }
 
-    /// The two plans on the offer: the 12-month ones, or yearly and monthly where Apple has no monthly payments.
+    /// The two plans on the offer: yearly paid monthly and monthly, or yearly and monthly where Apple has no monthly payments.
     @MainActor
     static func main(_ store: ProStore) -> [ProOffer] {
         let plans = all(store)
-        return store.commitment != nil ? Array(plans.prefix(2)) : plans
+        // With Apple's monthly payments: yearly paid monthly and monthly without a
+        // commitment side by side, so the cancel-any-month plan is never hidden (Petr 2026-12-07).
+        return store.commitment != nil ? plans.filter { $0.kind != .yearOnce } : plans
     }
 
     /// What Apple asks for by the button (guideline 3.1.2): the price, the
@@ -955,6 +957,9 @@ struct ProFeatureList: View {
     @State private var height: CGFloat = 0
     /// Where the loop was when a finger took over, as a share of the list.
     @State private var pausedAt: CGFloat = 0
+    /// Where the hand left the list (points from its top), for the loop to go on from there.
+    @State private var handOffset: CGFloat = 0
+    @State private var resume: Task<Void, Never>?
 
     struct Row: Hashable {
         let icon: String
@@ -992,7 +997,18 @@ struct ProFeatureList: View {
                     ScrollView { list(reports: true).padding(.vertical, 12) }
                         .scrollIndicators(.hidden)
                         // The hand starts where the loop was, not at the top.
-                        .onAppear { if pausedAt > 0 { proxy.scrollTo(Self.rowAt(pausedAt), anchor: .top) } }
+                        .onAppear {
+                            if pausedAt > 0 { proxy.scrollTo(Self.rowAt(pausedAt), anchor: .top) }
+                            scheduleResume()
+                        }
+                        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in handOffset = max(0, y) }
+                        // Left alone for 2 s, the list moves on by itself from where the hand left it
+                        // (not with VoiceOver or in the snapshot test).
+                        .onScrollPhaseChange { _, phase in
+                            resume?.cancel()
+                            if phase == .idle { scheduleResume() }
+                        }
+                        .onDisappear { resume?.cancel() }
                 }
             } else {
                 GeometryReader { _ in
@@ -1018,6 +1034,17 @@ struct ProFeatureList: View {
                            startPoint: .top, endPoint: .bottom)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private func scheduleResume() {
+        resume?.cancel()
+        guard manual, !voiceOver, !frozen else { return }
+        resume = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            started = Date().addingTimeInterval(-Double(handOffset) / Self.speed)
+            manual = false
+        }
     }
 
     private func takeOver() {
