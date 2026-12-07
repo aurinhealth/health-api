@@ -36,6 +36,8 @@ part of Kontrola: it checks the other teams and sits under none of them.
 - Check the inputs: missing data, a new user without baseline, one night of data, a different
   device, illness, menstrual cycle, age and sex. Does the recommendation still make sense, or should
   it say it does not know yet?
+- Cycle tracking: phases are estimates, never a diagnosis or a fertility statement; training advice by
+  phase only where the evidence holds, and the user can always ignore it.
 - Check safety: could a recommendation push someone to train hard when they are ill, overreached,
   dehydrated, under-fuelled or pregnant? Are red flags (very high resting heart rate, fever signs,
   chest pain mentions) handled?

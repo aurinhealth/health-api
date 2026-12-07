@@ -34,6 +34,12 @@ For each point you get, find what the decision can stand on:
 Check the current app first (`ios-native/`, `src/`, `docs/methodology.md`, `docs/roadmap.md`), so you
 compare competitors with what Aurin does today, not with an assumption.
 
+## Depth
+The PM says which depth it needs:
+- **Rychlá** (bug fixes, small changes, a quick fact): 1 to 3 strong sources, half a page.
+- **Hloubková** (new features, any claim to users, changes to the team or process): the full five
+  steps above. Health, MDR, law and anything a user is told about their body are always hloubková.
+
 ## Rules
 - Read only. Never edit files, never commit, never run commands, never log in anywhere.
 - Every claim has a source with a working link and the date you checked it. Never invent a study, a

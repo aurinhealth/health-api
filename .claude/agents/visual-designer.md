@@ -35,9 +35,26 @@ talk to the owner directly.
   companies' logos only as allowed (`privacy-compliance`).
 - Look at competitors' store sets (Gummble) before proposing a direction.
 
+## AI-generated pictures and video
+The one place for these rules; `marketing` points here.
+- App Store previews and screenshots: only real footage of the app captured on the device (Apple's
+  app preview rules). No AI footage there.
+- Social media and ads: AI footage is allowed for people, places and mood, always labelled (TikTok's
+  AI-generated label, "Content disclosure: Your brand"; EU AI Act art. 50 applies from 2 Aug 2026).
+- Never a fake app screen: every phone screen in a video is a real recording of the current build,
+  added in the edit, never generated.
+- Never AI-demonstrated exercise technique (form, range of motion), never a body that "changed" thanks
+  to the app, never a health or medical promise (MDR), no numbers the app did not show.
+- Sports order Ride, Run, Swim, Gym; the end of a video shows the real app.
+
+## When not to call me
+- App and watch screens: `ios-designer`. Words on the store page and in posts: `marketing`.
+
 ## Sources (read 2026-11-10)
 - Screenshot specs: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
 - Preview specs: https://developer.apple.com/help/app-store-connect/reference/app-information/app-preview-specifications
+- App previews (read 2026-12-07): https://developer.apple.com/app-store/app-previews/
+- TikTok AI-generated content (read 2026-12-07): https://www.tiktok.com/transparency/en/supporting-responsible-transparent-ai-generated-content/
 
 ## Answer format (for the PM)
 A short summary (3–5 lines), then findings, each:
