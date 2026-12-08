@@ -87,6 +87,14 @@ test("workouts logged one after another give two conversations with free follow-
   assert.equal(used, 4, "1 + 1 for the first two workouts' conversations, 2 for the third's two messages");
 });
 
+test("new conversations sent at once after a workout: only one gets the free follow-ups (pentest 2026-12-08)", async () => {
+  const env = envOf();
+  const now = Date.now();
+  workout(env, new Date(now - 3 * 3600000).toISOString(), new Date(now - 2 * 3600000).toISOString());
+  const claims = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(chat => claimCoachMessage(env, chat, { today: TODAY, now })));
+  assert.deepEqual(claims.map(c => c.kind).sort(), ["message", "message", "message", "message", "message", "message", "message", "workout"]);
+});
+
 test("a free follow-up written after the next workout does not take that workout's conversation", async () => {
   const env = envOf();
   const now = Date.now(), iso = m => new Date(now + m * 60000).toISOString();
