@@ -211,11 +211,11 @@ enum ReadinessText {
     static func label(_ key: String) -> String {
         switch key {
         case "hrv": return "HRV"
-        case "restingHR": return "Klidový tep"
-        case "sleep": return "Spánek"
-        case "respiration": return "Dech"
-        case "skinTemp", "wristTemp": return "Teplota"
-        case "checkin": return "Nemoc v Deníku"
+        case "restingHR": return L10n.tr("Klidový tep")
+        case "sleep": return L10n.tr("Spánek")
+        case "respiration": return L10n.tr("Dech")
+        case "skinTemp", "wristTemp": return L10n.tr("Teplota")
+        case "checkin": return L10n.tr("Nemoc v Deníku")
         default: return key
         }
     }

@@ -59,6 +59,8 @@ final class LiveWorkout: NSObject {
     /// The watch's workout this one follows; one closed here is not taken up
     /// again by its next reading.
     @ObservationIgnored private var watchStart: Date?
+    /// The watch app opened the gym when asked (startWatchApp).
+    @ObservationIgnored private var watchOpened = false
     @ObservationIgnored private var closedWatchStart: Date?
     /// Seconds the workout stood between Dokončit and Pokračovat v tréninku:
     /// not counted on the clock nor in Apple Health (a pause in the workout).
@@ -321,9 +323,13 @@ final class LiveWorkout: NSObject {
     /// left the start without a beat (Petr 2026-11-09); a watch that answers
     /// later still takes over (watch(_:), GymWorkout.lost on the watch).
     private func sessionUnlessWatch(at begun: Date) async {
-        for _ in 0..<10 {
+        // The watch said it opened the gym (startWatchApp): up to 30 s for its
+        // first word, as a cold launch takes that long; an iPhone workout of its
+        // own sooner made the system end the watch's (Petr 2026-12-07).
+        for second in 0..<30 {
             try? await Task.sleep(for: .seconds(1))
             guard start == begun, !onWatch else { return }
+            if second >= 9, !watchOpened { break }
         }
         guard start == begun, !onWatch, session == nil else { return }
         if #available(iOS 26.0, *) { await startSession(at: begun) }
@@ -336,7 +342,9 @@ final class LiveWorkout: NSObject {
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
+        watchOpened = false
         store.startWatchApp(with: configuration) { ok, _ in
+            if ok { Task { @MainActor in LiveWorkout.shared.watchOpened = true } }
             guard !ok else { return }
             // Not launched (the watch asleep or locked): once more a little later.
             Task { @MainActor in
@@ -345,7 +353,9 @@ final class LiveWorkout: NSObject {
                 let again = HKWorkoutConfiguration()
                 again.activityType = .traditionalStrengthTraining
                 again.locationType = .indoor
-                HKHealthStore().startWatchApp(with: again) { _, _ in }
+                HKHealthStore().startWatchApp(with: again) { ok, _ in
+                    if ok { Task { @MainActor in LiveWorkout.shared.watchOpened = true } }
+                }
             }
         }
         // A watch app already running opens the gym at once.

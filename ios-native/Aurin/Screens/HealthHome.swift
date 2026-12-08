@@ -126,7 +126,7 @@ struct AurinOrb: View {
     private var glow: Color { mood == .older ? Self.olderGlow : Self.youngerGlow }
 
     var body: some View {
-        let still = reduceMotion || LowPower.shared.on
+        let still = LowPower.shared.on
         // Not on a hidden tab, a day drawn beside or scrolled away (as TwoLights).
         let paused = still || scenePhase != .active || !tabShown || drawnAsNeighbour != nil || !onScreen
         TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { timeline in
@@ -348,7 +348,10 @@ struct AurinAgeTrendCard: View {
 
     private var chart: some View {
         let values = points.map(\.value)
-        let lo = (values.min() ?? 0) - 0.3, hi = (values.max() ?? 1) + 0.3
+        let rawLo = values.min() ?? 0, rawHi = values.max() ?? 1
+        let half = max((rawHi - rawLo) / 2 + 0.3, 0.8)
+        let mid = (rawLo + rawHi) / 2
+        let lo = mid - half, hi = mid + half
         let older = (points.last?.value ?? 0) - (points.first?.value ?? 0) > 0.05
         // The line in the estimate's colour, as in the concept: green younger, orange older.
         let colour = older ? Palette.amber : Palette.Status.good
@@ -1072,10 +1075,10 @@ struct AurinAgeDetailContent: View {
                         // the sentence, not a weekly average with no line (device test
                         // of build 604, DES-2).
                         DetailChart(points: points, today: health.date,
-                                    period: .constant(.days30), digits: 1, note: AurinAgeText.shortText(age), periods: [.days30])
+                                    period: .constant(.days30), digits: 1, note: AurinAgeText.shortText(age), periods: [.days30], minSpan: 2.0)
                     } else {
                         DetailChart(points: points, today: health.date, period: $period, digits: 1,
-                                    note: "Každý bod je odhad Aurinu z toho dne.", latest: ChartPoint(date: age.date, value: age.value))
+                                    note: "Každý bod je odhad Aurinu z toho dne.", latest: ChartPoint(date: age.date, value: age.value), minSpan: 2.0)
                     }
                 }
                 .padding(.top, 12)

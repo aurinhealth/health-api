@@ -39,17 +39,17 @@ function catalog(t) {
     ([d, r], at) => [...WU, drills(d, at), set(r, 100, 91, 20, t("plynule, mysli na drily", "smooth, think of the drills")), ...CD],
     t("Drily na polohu těla, záběr a dýchání, pak plavání, kde je zkusíš použít.", "Drills for body position, the catch and breathing, then swimming where you use them."), ["technique"]);
   // Endurance: long repeats a little slower than CSS.
-  add("swim-endurance", "endurance", [[3, 300], [4, 300], [3, 400], [4, 400], [2, 800], [3, 600]],
+  add("swim-endurance", "endurance", [[3, 300], [4, 300], [3, 400], [4, 400], [2, 800], [3, 600], [4, 600], [5, 600]],
     ([r, m]) => t(`Vytrvalost ${r}×${m} m`, `Endurance ${r}×${m} m`),
     ([r, m], at) => [...WU, drills(2, at), set(r, m, 93, 30, t("plynule, stejné tempo", "steady, even pace")), ...CD],
     t("Delší úseky o kus pomaleji než prahové tempo: vytrvalost a stejnoměrné tempo.", "Longer repeats a little slower than threshold pace: endurance and even pacing."));
   // CSS: threshold repeats with short rests.
-  add("swim-css", "threshold", [[6, 100], [8, 100], [10, 100], [4, 200], [5, 200], [6, 200], [3, 400]],
+  add("swim-css", "threshold", [[6, 100], [8, 100], [10, 100], [4, 200], [5, 200], [6, 200], [3, 400], [12, 100], [8, 200], [5, 400]],
     ([r, m]) => t(`Práh ${r}×${m} m`, `Threshold ${r}×${m} m`),
     ([r, m], at) => [...WU, drills(2, at), set(r, m, 100, m >= 400 ? 30 : m >= 200 ? 20 : 15, t("prahové tempo (CSS)", "threshold pace (CSS)")), swim(200, 86, t("volně, piškot (ne při bolesti ramene)", "easy, pull buoy (not with a sore shoulder)")), ...CD],
     t("Úseky v prahovém tempu s krátkou pauzou: naučí tě držet rychlost i unavený.", "Repeats at threshold pace with short rests teach you to hold speed when tired."), ["css"]);
   // Speed: short fast repeats with full rests.
-  add("swim-speed", "vo2max", [[8, 50], [10, 50], [12, 50], [6, 100], [8, 100]],
+  add("swim-speed", "vo2max", [[8, 50], [10, 50], [12, 50], [6, 100], [8, 100], [16, 50], [12, 100]],
     ([r, m]) => t(`Rychlost ${r}×${m} m`, `Speed ${r}×${m} m`),
     ([r, m], at) => [...WU, drills(2, at), set(r, m, 106, m >= 100 ? 40 : 25, t("rychle, technika drží", "fast, keep your technique")), swim(200, 86, t("volně", "easy")), ...CD],
     t("Krátké rychlé úseky s delší pauzou: rychlost bez rozpadlé techniky.", "Short fast repeats with longer rests: speed without losing technique."));
@@ -58,7 +58,7 @@ function catalog(t) {
     ([r, m], at) => [...WU, drills(2, at), set(r, m, 115, 45, t("naplno", "all out")), swim(200, 86, t("volně", "easy")), ...CD],
     t("Krátké sprinty s plnou pauzou: síla záběru a rychlost.", "Short sprints with full rests: a stronger catch and speed."));
   // Recovery: easy swimming, partly with a pull buoy.
-  add("swim-recovery", "recovery", [[600], [800], [1000], [1200]],
+  add("swim-recovery", "recovery", [[600], [800], [1000], [1200], [1500], [1800]],
     ([m]) => t(`Volné plavání ${m} m`, `Easy swim ${m} m`),
     ([m]) => [swim(m / 2, 84, t("volně", "easy")), swim(m / 2, 84, t("volně, piškot (ne při bolesti ramene)", "easy, pull buoy (not with a sore shoulder)"))],
     t("Lehké plavání: uvolní ramena a záda po náročnějších dnech.", "Easy swimming loosens shoulders and back after harder days."), ["recovery"]);
@@ -66,12 +66,12 @@ function catalog(t) {
   // 2–4 km: the long swim of the open-water race plan (about 80 % of the race).
   add("swim-continuous", "endurance", [[300], [400], [600], [800], [1000], [1200], [1500], [2000], [2500], [3000], [4000]],
     ([m]) => t(`Souvisle ${m} m`, `Continuous ${m} m`),
-    ([m]) => [swim(100, 84, t("rozplavání, volně", "warm-up, easy")), swim(m, 88, t("souvisle, klidné tempo, pravidelný dech", "without stopping, an easy pace, steady breathing")), swim(100, 82, t("vyplavání", "cool-down"))],
+    ([m]) => [swim(100, 84, t("rozplavání, volně", "warm-up, easy")), swim(m, 90, t("souvisle, klidné tempo, pravidelný dech", "without stopping, an easy pace, steady breathing")), swim(100, 82, t("vyplavání", "cool-down"))],
     t("Souvislé plavání bez zastavení: klidné tempo, které vydržíš celou vzdálenost.", "Swimming without stopping: an easy pace you can hold for the whole distance."), ["continuous"]);
   // Open water practice: goes by time outside (workout-model.js adaptStructure).
   add("swim-open-water", "endurance", [[1000], [1500], [2000], [3000]],
     ([m]) => t(`Volná voda ≈ ${m} m`, `Open water ≈ ${m} m`),
-    ([m]) => [swim(200, 86, t("rozplavání, zvykni si na vodu", "warm-up, get used to the water")), rep(6, [swim(50, 96, t("podívej se dopředu každých 6 záběrů", "look ahead every 6 strokes")), swim(50, 88, t("volně", "easy"))]), swim(m - 900, 95, t("plynule v závodním úsilí", "steady at race effort")), swim(100, 84, t("vyplavání", "cool-down"))],
+    ([m]) => { const sight = m <= 1000 ? 3 : 6; return [swim(200, 86, t("rozplavání, zvykni si na vodu", "warm-up, get used to the water")), rep(sight, [swim(50, 96, t("podívej se dopředu každých 6 záběrů", "look ahead every 6 strokes")), swim(50, 88, t("volně", "easy"))]), swim(m - 300 - sight * 100, 95, t("plynule v závodním úsilí", "steady at race effort")), swim(100, 84, t("vyplavání", "cool-down"))]; },
     t("Orientace ve vodě a plynulé tempo jako v závodě. Nikdy neplav sám.", "Sighting and a steady race effort. Never swim alone."), ["open-water"]);
   // Sighting in the pool: a look ahead every 25 m and turns without pushing
   // off the wall, as in open water, where poor sighting adds 3–12 % to the

@@ -1341,5 +1341,25 @@
 			<string>%lld bricks</string>
 		</dict>
 	</dict>
+	<key>Připravenost za %lld nocí</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Readiness in %lld night</string>
+			<key>few</key>
+			<string>Readiness in %lld nights</string>
+			<key>many</key>
+			<string>Readiness in %lld nights</string>
+			<key>other</key>
+			<string>Readiness in %lld nights</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

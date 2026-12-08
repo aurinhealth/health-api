@@ -133,6 +133,8 @@ struct CoachView: View {
         var sources: AssistantResult.Sources? = nil
         /// The chips of the server's question under this message (ChatDetail.question): one tap answers.
         var chips: [String] = []
+        /// 2–3 short follow-up questions the coach suggests under a live answer (followUps).
+        var followUps: [String] = []
         /// The coach's Sunday message: the week's card under it (ChatDetail.card).
         var week: WeekSummary? = nil
         /// The race-week message: its chips (without the tapped ones) open the
@@ -160,6 +162,8 @@ struct CoachView: View {
                                     CoachOpening(headline: nil, sessions: todaySessions, subject: current)
                                 } else if topic == nil {
                                     CoachDayOpening(headline: home?.morningSummary?.headline)
+                                    // Missed sessions this week: the same offer as Today and Training (Petr 2026-12-07).
+                                    if let recalc = model.weekRecalc { WeekRecalcCard(recalc: recalc) }
                                 }
                             } else if let subject = current { CoachSubjectCard(subject: subject) }
                             ForEach(messages) { bubble in
@@ -180,7 +184,9 @@ struct CoachView: View {
                                            raceChip: { chip in showRace(chip, from: bubble.id) },
                                            proDot: hasPro == false,
                                            openRoute: { route in dismiss(); model.open(route) },
-                                           askWhy: sending || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } })
+                                           training: model.training,
+                                           askWhy: sending || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } },
+                                           askFollowUp: sending || usedUp ? nil : { q in input = q; Task { await send() } })
                                     .id(bubble.id)
                             }
                             // Until the first step arrives: the two lights turning and what the coach does;
@@ -214,6 +220,8 @@ struct CoachView: View {
             .navigationBarTitleDisplayMode(.inline)
             // [history, two lights + Coach, ×]: the chat is where the coach
             // leads, so no coach capsule here (PRAVIDLO-KOUC-VPRAVO-NAHORE).
+            // A workout card in the chat opens its detail here; Back returns to the chat.
+            .appRoutes()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { withMotion(.easeOut(duration: 0.25)) { showChats = true } } label: {
@@ -306,6 +314,8 @@ struct CoachView: View {
         .tint(Palette.ink)
         .task {
             guard !model.demo, home == nil else { return }
+            if openChat == nil, subject == nil, ask == nil, messages.isEmpty, chatId == nil,
+               UserDefaults.standard.bool(forKey: "coach.defaultGhost") { ghost = true }
             if let openChat, chatId == nil { await open(openChat) }
             if let ask, messages.isEmpty || messages.allSatisfy({ !$0.mine }) { input = ask; await send() }
             home = try? await model.api.coaches(date: AppModel.localDate(Date()))
@@ -567,7 +577,7 @@ struct CoachView: View {
         // A message that failed before goes out again as this one (Try again), not twice.
         messages.removeAll { $0.mine && $0.failed != nil }
         // The question's chips go once the athlete answers, with a chip or in words.
-        for i in messages.indices { messages[i].chips = [] }
+        for i in messages.indices { messages[i].chips = []; messages[i].followUps = [] }
         // A stored answer has a higher id than any before it: how "Načíst odpověď" knows it came.
         let newestStored = messages.compactMap(\.serverId).max() ?? 0
         let mine = Bubble(mine: true, text: text, photo: picture)
@@ -631,6 +641,7 @@ struct CoachView: View {
                         $0.sources = result.sources
                         $0.actions = result.actions ?? []
                         $0.visuals = result.visuals ?? []
+                        $0.followUps = Array((result.followUps ?? []).filter { s in !s.isEmpty }.prefix(3))
                         $0.memory = (result.sportChanges?.chips ?? []) + (result.memoryChanges?.chips ?? []) + (result.memoryProposals?.proposals ?? [])
                         // A food sentence: the card says it all, the summary text is not shown.
                         if result.kind == "food_draft", let draft = result.draft, draft.items.contains(where: { $0.product != nil }) {
@@ -1064,6 +1075,13 @@ struct CoachView: View {
     }
 
     private func open(_ id: Int, at message: Int? = nil) async {
+        // The phone's copy (last 14 days) first, so a chat opens at once and offline too.
+        var shownCached = false
+        if message == nil, let cached = CoachChatCache.loadChat(id: id) {
+            found = nil
+            show(cached)
+            shownCached = true
+        }
         do {
             unfinished = nil
             let chat = try await model.api.chat(id: id)
@@ -1077,7 +1095,7 @@ struct CoachView: View {
             try? await Task.sleep(for: .seconds(2.5))
             if found == bubble { withMotion(.easeOut(duration: 0.4)) { found = nil } }
         } catch {
-            self.error = error.localizedDescription
+            if !shownCached { self.error = error.localizedDescription }
         }
     }
 
@@ -1141,6 +1159,12 @@ struct CoachView: View {
 }
 
 struct BubbleView: View {
+    /// The next workout of the answer, as Training has it (the same /app/api/training).
+    static func nextSession(_ card: DataAnswer.Card, _ training: TrainingSnapshot?) -> TrainingSnapshot.Session? {
+        guard card.intent == "next_workout", card.empty != true, let training else { return nil }
+        return training.todaySessions?.first ?? training.next
+    }
+
     let bubble: CoachView.Bubble
     /// The last answer: thumbs, copy and its time under it. Older answers have them on a long press.
     var last = false
@@ -1167,8 +1191,14 @@ struct BubbleView: View {
     var proDot = false
     /// "Open Sleep" under a data answer: the screen it comes from.
     var openRoute: (AppRoute) -> Void = { _ in }
+    /// Training's data: "What is my next workout?" shows Training's own card of it.
+    var training: TrainingSnapshot? = nil
     /// The "why" under a data answer goes to the coach; nil while an answer is on its way.
     var askWhy: ((String) -> Void)? = nil
+    /// A suggested follow-up under the last answer goes to the coach; nil while an answer is on its way.
+    var askFollowUp: ((String) -> Void)? = nil
+    /// Nastavení kouče → Navazující otázky.
+    @AppStorage("coach.followUpsOn") private var followUpsOn = true
     /// The messages are long text: they follow the iPhone's text size past the
     /// screens' cap, the cards around them stay capped (audit 20.b1).
     @Environment(\.fullTypeSize) private var fullTypeSize
@@ -1219,7 +1249,20 @@ struct BubbleView: View {
                 }
             }
             if let data = bubble.data {
-                CoachDataCard(card: data, open: openRoute)
+                if let next = Self.nextSession(data, training), let training {
+                    // Training's own card of the next workout (Petr 2026-12-07): its colour,
+                    // numbers and parts, and a tap opens its detail.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Z TVÝCH DAT").font(Typo.tiny.weight(.semibold)).tracking(0.6).foregroundStyle(Palette.muted).padding(.leading, 4)
+                        TodaySessions(sessions: [next], today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
+                        if let source = data.source {
+                            Text(verbatim: source).font(Typo.caption).foregroundStyle(Palette.muted).padding(.leading, 4)
+                        }
+                    }
+                    .accessibilityIdentifier("coach.nextWorkout")
+                } else {
+                    CoachDataCard(card: data, open: openRoute)
+                }
                 if let why = data.why, let askWhy {
                     CoachWhyChip(text: why, proDot: proDot) { askWhy(why) }
                 }
@@ -1264,6 +1307,10 @@ struct BubbleView: View {
                     let chips = (race.chips ?? []).enumerated().filter { !bubble.raceTapped.contains($0.offset) }.map { $0.element }
                     if !chips.isEmpty { CoachChips(chips: chips, tap: raceChip) }
                 }
+            }
+            // Suggested follow-ups (Nastavení kouče → Navazující otázky), only under the latest answer.
+            if last, followUpsOn, !bubble.mine, !bubble.followUps.isEmpty, let askFollowUp {
+                CoachChips(chips: bubble.followUps, tap: askFollowUp)
             }
             // Under everything the answer brought (cards, memory lines), as at Bevel.
             if last, !bubble.mine, !bubble.text.isEmpty {
@@ -1698,6 +1745,10 @@ struct ChatsPanel: View {
     @State private var query = ""
     /// nil while nothing is searched (fewer than 2 letters) or the search is on its way.
     @State private var results: [ChatSearchResult]?
+    @State private var showSettings = false
+    @State private var confirmDeleteAll = false
+    @State private var deleteFailed: String?
+    @AppStorage("coach.defaultGhost") private var defaultGhost = false
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -1709,61 +1760,92 @@ struct ChatsPanel: View {
                     .accessibilityLabel(L10n.tr("Zavřít"))
                     .accessibilityAddTraits(.isButton)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Konverzace").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 18).padding(.top, 18)
-                    if !chats.isEmpty || !query.isEmpty { searchField }
-                    Button { newChat(); close() } label: {
-                        Label("Nová konverzace", systemImage: "square.and.pencil")
-                            .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14).frame(height: 46)
-                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 12).padding(.top, 14)
-                    Button { newGhost(); close() } label: {
-                        HStack(spacing: 10) {
-                            GhostGlyph(filled: ghost).frame(width: 15, height: 17)
-                            Text("Dočasný chat").font(Typo.bodyStrong)
+                    // Bevel-style top bar: compact Search + New Chat icon button on the right.
+                    HStack(spacing: 10) {
+                        searchField
+                        Button { newChat(); close() } label: {
+                            Image(systemName: "square.and.pencil")
+                                .scaledFont(16, weight: .medium, cap: .denseCap)
+                                .foregroundStyle(Palette.ink)
+                                .frame(width: 40, height: 40)
+                                .background(Palette.card, in: Circle())
                         }
-                        .foregroundStyle(Palette.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14).frame(height: 46)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.tr("Nová konverzace"))
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 12).padding(.top, 8)
-                    .accessibilityHint(L10n.tr("Kouč si z něj nic nezapamatuje."))
+                    .padding(.horizontal, 14).padding(.top, 14)
+
+                    // Compact quick actions (Temporary chat + Memory).
+                    VStack(spacing: 0) {
+                        Button { newGhost(); close() } label: {
+                            HStack(spacing: 12) {
+                                GhostGlyph(filled: ghost).frame(width: 18, height: 18)
+                                Text("Dočasný chat").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 16).frame(height: 42)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L10n.tr("Kouč si z něj nic nezapamatuje."))
+
+                        Button { close(); memory() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "text.book.closed").scaledFont(15, weight: .medium, cap: .denseCap)
+                                    .foregroundStyle(Palette.ink).frame(width: 18)
+                                Text("Co si kouč pamatuje").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 16).frame(height: 42)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 8)
+
+                    Divider().overlay(Palette.ink.opacity(0.08)).padding(.top, 6)
+
+                    // Compact flat chat history (no huge per-day section headers).
                     List {
                         if searchText.count >= 2 {
                             found
                         } else {
-                            ForEach(Self.days(chats)) { group in
+                            if !chats.isEmpty {
                                 Section {
-                                    ForEach(group.chats) { chat in row(chat) }
+                                    ForEach(chats) { chat in row(chat) }
                                         .onDelete { offsets in
-                                            let ids = offsets.map { group.chats[$0].id }
+                                            let ids = offsets.map { chats[$0].id }
                                             chats.removeAll { ids.contains($0.id) }
                                             Task { for id in ids { try? await model.api.deleteChat(id: id) } }
                                         }
                                 } header: {
-                                    SectionLabel(text: Self.title(group.day))
+                                    Text(verbatim: L10n.tr("Konverzace"))
+                                        .font(Typo.caption.weight(.semibold))
+                                        .foregroundStyle(Palette.muted)
+                                        .textCase(nil)
                                 }
-                            }
-                            if !loading && chats.isEmpty {
+                            } else if !loading {
                                 Text("Zatím žádné konverzace.").font(Typo.small).foregroundStyle(Palette.muted)
                                     .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
                             }
                         }
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .environment(\.defaultMinListRowHeight, 44)
+
                     Divider().overlay(Palette.ink.opacity(0.08))
-                    Button { close(); memory() } label: {
-                        Label("Co si kouč pamatuje", systemImage: "text.book.closed")
-                            .font(Typo.body).foregroundStyle(Palette.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 18).frame(height: 52)
+                    Button { showSettings = true } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "gearshape").scaledFont(16, weight: .regular, cap: .denseCap)
+                            Text("Nastavení").font(Typo.bodyStrong)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 18).frame(height: 50)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -1773,10 +1855,48 @@ struct ChatsPanel: View {
                 .shadow(color: .black.opacity(0.25), radius: 20, x: 6)
             }
         }
+        .sheet(isPresented: $showSettings) {
+            CoachSettingsSheet(
+                defaultGhost: $defaultGhost,
+                openMemory: { showSettings = false; close(); memory() },
+                openPro: { showSettings = false; Paywall.present(model) },
+                deleteAll: { confirmDeleteAll = true },
+                resync: { await resync() },
+                hasChats: !chats.isEmpty
+            )
+            .presentationDetents([.large])
+            .presentationBackground(Palette.sheet)
+        }
+        .alert(L10n.tr("Smazat všechny konverzace?"), isPresented: $confirmDeleteAll) {
+            Button(L10n.tr("Zrušit"), role: .cancel) {}
+            Button(L10n.tr("Smazat vše"), role: .destructive) {
+                // All of them on the server in one request, beyond the loaded list;
+                // the list empties only once that went through.
+                Task {
+                    do {
+                        try await model.api.deleteAllChats()
+                        chats.removeAll()
+                        deleteFailed = nil
+                    } catch {
+                        deleteFailed = L10n.tr("Konverzace se nepodařilo smazat. Zkus to znovu, až budeš online.")
+                    }
+                }
+            }
+        } message: {
+            Text(L10n.tr("Smaže se celá historie chatu s koučem. Paměť kouče zůstane."))
+        }
+        .alert(deleteFailed ?? "", isPresented: Binding(get: { deleteFailed != nil }, set: { if !$0 { deleteFailed = nil } })) {
+            Button(L10n.tr("OK"), role: .cancel) {}
+        }
         .task {
             defer { loading = false }
             guard !model.demo else { return }
-            chats = (try? await model.api.chats()) ?? []
+            // The phone's copy of the last 14 days at once, then the server's list.
+            if let cached = CoachChatCache.loadList(), !cached.isEmpty {
+                chats = cached
+                loading = false
+            }
+            if let fresh = try? await model.api.chats() { chats = fresh }
         }
         // Searched once the typing stops for a moment, so not every letter reads the chats.
         .task(id: searchText) {
@@ -1789,10 +1909,17 @@ struct ChatsPanel: View {
         }
     }
 
+    /// Znovu načíst historii chatů: the phone's copy goes, the server's list comes again. Nothing is deleted on the server.
+    private func resync() async {
+        CoachChatCache.clear()
+        guard !model.demo else { return }
+        if let fresh = try? await model.api.chats() { chats = fresh }
+    }
+
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
-            TextField("Hledat v konverzacích", text: $query)
+            Image(systemName: "magnifyingglass").scaledFont(14, cap: .denseCap).foregroundStyle(Palette.muted)
+            TextField("Hledat", text: $query)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
             if !query.isEmpty {
@@ -1802,8 +1929,7 @@ struct ChatsPanel: View {
         }
         .font(Typo.body)
         .padding(.horizontal, 12).frame(height: 40)
-        .background(Palette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 12).padding(.top, 14)
+        .background(Palette.ink.opacity(0.06), in: Capsule())
     }
 
     /// The chats with the word: the title, the day and the sentence it is in.
@@ -1858,16 +1984,34 @@ struct ChatsPanel: View {
 
     private func row(_ chat: ChatSummary) -> some View {
         Button { open(chat.id, nil); close() } label: {
-            HStack(spacing: 10) {
-                Text(chat.title ?? L10n.tr("Konverzace")).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(chat.title ?? L10n.tr("Konverzace"))
+                    .font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
                 if let date = Self.date(chat.updatedAt) {
-                    Text(ClockText.format(date)).font(Typo.caption).foregroundStyle(Palette.muted)
+                    Text(verbatim: Self.compactDate(date))
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowSeparator(.hidden)
         .listRowBackground(chat.id == current ? Palette.card : Color.clear)
+    }
+
+    /// Compact date subtitle for each row: "10:42" today, "Yesterday" or "Nov 11".
+    static func compactDate(_ date: Date) -> String {
+        let day = AppModel.localDate(date)
+        let today = AppModel.localDate(Date())
+        if day == today { return ClockText.format(date) }
+        if day == ISODay.shift(today, -1) { return L10n.tr("Včera") }
+        let f = DateFormatter()
+        f.locale = Fmt.locale
+        f.setLocalizedDateFormatFromTemplate("MMMd")
+        return f.string(from: date)
     }
 
     /// The server's "2026-10-28 18:32:10" is UTC.
@@ -2026,3 +2170,443 @@ struct GhostGlyph: View {
         .accessibilityHidden(true)
     }
 }
+
+/// AI kouč settings, opened from the bottom of the conversations drawer
+/// (Bevel-style, approved mockup coach_settings_mockup v2, Petr 2026-12-03):
+/// the AI coach switch, Usage (weekly limit and extra messages, greyed out
+/// without Pro), Customization, Memory and temporary chat, what the coach may
+/// read (the same GDPR art. 9 consents as Soukromí a data) and the resets.
+struct CoachSettingsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Binding var defaultGhost: Bool
+    var openMemory: () -> Void
+    var openPro: () -> Void
+    var deleteAll: () -> Void
+    /// Znovu načíst historii chatů: the drawer's list again from the server.
+    var resync: () async -> Void = {}
+    var hasChats: Bool
+
+    @AppStorage("coach.stepsOpen") private var stepsOpen = false
+    @AppStorage("coach.followUpsOn") private var followUpsOn = true
+    @State private var status: SubscriptionStatus?
+    @State private var packs: CoachPacks?
+    @State private var memoryOff = false
+    @State private var memoryLoaded = false
+    @State private var journalOn = false
+    @State private var shareSensitive = false
+    @State private var askingAI = false
+    @State private var askingSensitive = false
+    @State private var askingCycle = false
+    @State private var showPacks = false
+    @State private var confirmClearMemory = false
+    @State private var saving = false
+    @State private var resyncing = false
+    @State private var notice: String?
+    @State private var error: String?
+
+    private var isPro: Bool {
+        status?.hasAI == true || status?.pilot == true || ProStore.shared.entitled
+    }
+    private var cycleOn: Bool { model.cycle?.enabled == true }
+    private var cycleShared: Bool { model.cycle?.settings?.shareWithCoach == true }
+    private var aiOn: Bool { !model.aiOff }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    hero
+                    Text("Aurin není zdravotnický prostředek a nediagnostikuje, neléčí ani nepředchází nemocem. Při potížích se vždy poraď s lékařem.")
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4).padding(.bottom, 8)
+
+                    usage
+
+                    header("Přizpůsobení")
+                    VStack(spacing: 0) {
+                        toggleRow("Rozbalené kroky úvah", "Automaticky ukázat, ze kterých dat kouč vycházel.", isOn: $stepsOpen)
+                        divider
+                        toggleRow("Navazující otázky", "Pod odpovědí kouče ukázat 2–3 otázky, na které se můžeš zeptat dál.", isOn: $followUpsOn)
+                    }
+                    .cardSurface(cornerRadius: 18)
+
+                    header("Paměť a dočasný chat")
+                    VStack(spacing: 0) {
+                        toggleRow("Používat paměť kouče", "Kouč čte a ukládá tvé cíle, preference a omezení.",
+                                  isOn: Binding(get: { !memoryOff }, set: { on in Task { await setMemory(on) } }),
+                                  disabled: !memoryLoaded || model.demo)
+                        divider
+                        Button(action: openMemory) {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Co si kouč pamatuje").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                    Text("Cíle, preference, vybavení a omezení.").font(Typo.caption).foregroundStyle(Palette.muted)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        divider
+                        toggleRow("Výchozí dočasný chat", "Otevírat nové konverzace v dočasném režimu.", isOn: $defaultGhost)
+                    }
+                    .cardSurface(cornerRadius: 18)
+
+                    header("Sdílení dat s koučem")
+                    VStack(spacing: 0) {
+                        toggleRow("Kouč ví o cyklu",
+                                  !aiOn ? "Nejdřív zapni AI kouče" : !cycleOn ? "Nejdřív zapni sledování cyklu" : "Kouč vidí, ve které části cyklu jsi.",
+                                  isOn: Binding(get: { cycleShared }, set: { on in if on { askingCycle = true } else { Task { await setCycle(false) } } }),
+                                  disabled: saving || model.demo || ((!aiOn || !cycleOn) && !cycleShared))
+                        divider
+                        toggleRow("Citlivé položky z Deníku",
+                                  !aiOn ? "Nejdřív zapni AI kouče" : !journalOn ? "Nejdřív zapni Deník" : "Kouč vidí náladu, úzkost, konopí, CBD a léky z Deníku.",
+                                  isOn: Binding(get: { shareSensitive }, set: { on in if on { askingSensitive = true } else { Task { await setSensitive(false) } } }),
+                                  disabled: saving || model.demo || ((!aiOn || !journalOn) && !shareSensitive))
+                    }
+                    .cardSurface(cornerRadius: 18)
+
+                    VStack(spacing: 8) {
+                        actionButton(resyncing ? "Načítám…" : "Znovu načíst historii chatů", color: Palette.ink) {
+                            Task {
+                                resyncing = true
+                                await resync()
+                                resyncing = false
+                                notice = L10n.tr("Historie chatů je znovu načtená ze serveru.")
+                            }
+                        }
+                        .disabled(resyncing || model.demo)
+                        if hasChats {
+                            actionButton("Smazat všechny konverzace", color: Palette.rust) {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { deleteAll() }
+                            }
+                        }
+                        actionButton("Vymazat paměť kouče", color: Palette.rust) { confirmClearMemory = true }
+                            .disabled(model.demo)
+                    }
+                    .padding(.top, 14)
+                    Text("Znovu načtení nic nemaže. Smazání konverzací a paměti je trvalé a odstraní záznamy přímo ze serveru Aurin.")
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                    if let notice {
+                        Text(verbatim: notice).font(Typo.small).foregroundStyle(Palette.green)
+                            .frame(maxWidth: .infinity)
+                    }
+                    if let error {
+                        Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, PageGrid.margin).padding(.top, 12).padding(.bottom, 32)
+            }
+            .navigationTitle(L10n.tr("AI kouč"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").scaledFont(13, weight: .semibold, cap: .denseCap)
+                    }
+                    .accessibilityLabel(L10n.tr("Zavřít"))
+                }
+            }
+            .navigationDestination(isPresented: $showPacks) { CoachPacksView() }
+            .onChange(of: showPacks) { _, open in if !open { Task { await loadUsage() } } }
+        }
+        .sheet(isPresented: $askingAI) {
+            SheetFrame(title: "AI kouč") {
+                VStack(spacing: 10) {
+                    AIConsentCard(allow: { try await model.api.allowAI() }) {
+                        model.setAIOff(false)
+                        error = nil
+                        askingAI = false
+                    }
+                    SecondaryButton(title: "Teď ne") { askingAI = false }
+                }
+            }
+            .glassSheetBackground()
+        }
+        .sheet(isPresented: $askingSensitive) {
+            JournalSensitiveConsentSheet { Task { await setSensitive(true) } }
+        }
+        .sheet(isPresented: $askingCycle) {
+            CoachCycleConsentSheet(isOn: cycleShared) { Task { await setCycle(true) } }
+        }
+        .alert(L10n.tr("Vymazat paměť kouče?"), isPresented: $confirmClearMemory) {
+            Button(L10n.tr("Zrušit"), role: .cancel) {}
+            Button(L10n.tr("Vymazat"), role: .destructive) { Task { await clearMemory() } }
+        } message: {
+            Text(L10n.tr("Kouč zapomene všechno, co si o tobě pamatuje, i poznámky z nedávných chatů. Konverzace zůstanou."))
+        }
+        .task { await load() }
+    }
+
+    // MARK: Parts
+
+    private var hero: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 8) {
+                TwoLights(size: 56)
+                Text("AI kouč").font(Typo.heading(24, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                Text("Chytrý průvodce pro tvůj denní trénink, spánek, výživu a cíle.")
+                    .font(Typo.small).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 18).padding(.bottom, 14)
+            Divider().overlay(Palette.hairline)
+            Toggle(isOn: Binding(get: { aiOn }, set: { on in if on { askingAI = true } else { Task { await setAI(false) } } })) {
+                Text("AI kouč").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            }
+            .tint(Palette.green)
+            .disabled(saving || model.demo)
+            .padding(.vertical, 10)
+        }
+        .padding(.horizontal, 16)
+        .cardSurface(cornerRadius: 20)
+    }
+
+    @ViewBuilder private var usage: some View {
+        header("Využití")
+        if status != nil, !isPro {
+            HStack(spacing: 12) {
+                AurinMark(size: 32, gold: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Více prostoru pro chat").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    Text("Odemkni AI kouče a týdenní limit s Aurin Pro.")
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button(action: openPro) {
+                    Text("Získat Pro").font(Typo.small.weight(.semibold))
+                        .foregroundStyle(Palette.onButton)
+                        .padding(.horizontal, 14).frame(height: 34)
+                        .background(Palette.button, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .cardSurface(cornerRadius: 18)
+        }
+        weeklyCard
+        extraCard
+        Text("Zprávy navíc nepropadají a čerpají se až po vyčerpání týdenního limitu.")
+            .font(Typo.caption).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4).padding(.bottom, 8)
+    }
+
+    private var weeklyCard: some View {
+        let allowance = status?.coachAllowance
+        let used: Double = {
+            guard isPro, let a = allowance, a.limit > 0 else { return 0 }
+            return min(1, max(0, Double(a.used) / Double(a.limit)))
+        }()
+        let percent = Int((used * 100).rounded())
+        let trailing: String = isPro && allowance != nil ? L10n.f("%lld %% využito", percent) : ""
+        let subtitle: String = {
+            guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
+            guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
+            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + " · " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
+        }()
+        return usageCard(title: "Týdenní limit", trailing: trailing, fraction: isPro ? used : 0.04,
+                         color: used >= 0.9 ? Palette.amber : Palette.blue, subtitle: subtitle)
+    }
+
+    private var extraCard: some View {
+        let total = (packs?.purchases ?? []).filter { $0.counted && !$0.refunded }.reduce(0) { $0 + $1.messages }
+        let left = packs?.left ?? status?.coachAllowance?.extra ?? 0
+        let base = max(total, left)
+        let fraction: Double = isPro && base > 0 ? min(1, Double(left) / Double(base)) : 0
+        let trailing: String = {
+            guard isPro, base > 0 else { return L10n.plural("%lld zpráv", left) }
+            return L10n.f("%lld %% zbývá (%lld / %lld)", Int((fraction * 100).rounded()), left, base)
+        }()
+        let subtitle: String = {
+            guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
+            return base > 0 ? L10n.f("Z koupených balíčků, celkem %lld zpráv", base) : L10n.tr("Zatím žádné zprávy navíc")
+        }()
+        return VStack(alignment: .leading, spacing: 0) {
+            usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: Palette.green, subtitle: subtitle)
+            if isPro {
+                Divider().overlay(Palette.hairline).padding(.top, 10)
+                Button { showPacks = true } label: {
+                    HStack {
+                        Text("Spravovat zprávy navíc").font(Typo.small.weight(.medium)).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                    }
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.demo)
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 13).padding(.bottom, isPro ? 2 : 13)
+        .cardSurface(cornerRadius: 18)
+        .opacity(isPro ? 1 : 0.45)
+    }
+
+    private func usageCard(title: String, trailing: String, fraction: Double, color: Color, subtitle: String) -> some View {
+        usageContent(title: title, trailing: trailing, fraction: fraction, color: color, subtitle: subtitle)
+            .padding(.horizontal, 14).padding(.vertical, 13)
+            .cardSurface(cornerRadius: 18)
+            .opacity(isPro ? 1 : 0.45)
+    }
+
+    private func usageContent(title: String, trailing: String, fraction: Double, color: Color, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.tr(title)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                Spacer(minLength: 8)
+                if !trailing.isEmpty {
+                    Text(verbatim: trailing).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                }
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.track)
+                    Capsule().fill(color).frame(width: max(4, geo.size.width * fraction))
+                }
+            }
+            .frame(height: 7)
+            .padding(.top, 10).padding(.bottom, 8)
+            Text(verbatim: subtitle).font(Typo.caption).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func header(_ text: String) -> some View {
+        Text(L10n.tr(text)).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+            .padding(.horizontal, 4).padding(.top, 8)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var divider: some View { Divider().overlay(Palette.hairline).padding(.leading, 16) }
+
+    private func toggleRow(_ title: String, _ subtitle: String, isOn: Binding<Bool>, disabled: Bool = false) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.tr(title)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                Text(L10n.tr(subtitle)).font(Typo.caption).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(Palette.green)
+        .disabled(disabled)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private func actionButton(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(L10n.tr(title))
+                .font(Typo.bodyStrong).foregroundStyle(color)
+                .frame(maxWidth: .infinity).frame(height: 48)
+                .cardSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Loading and saving
+
+    private func load() async {
+        if model.cycle == nil { await model.loadCycle() }
+        guard !model.demo else {
+            status = SubscriptionStatus.demo
+            journalOn = true
+            memoryLoaded = true
+            return
+        }
+        await loadUsage()
+        if let screen = try? await model.api.coachMemoryScreen() {
+            memoryOff = screen.memoryOff
+            memoryLoaded = true
+        }
+        if let catalog = try? await model.api.journalCatalog() {
+            journalOn = catalog.enabled ?? true
+            shareSensitive = catalog.shareSensitive ?? false
+        }
+    }
+
+    private func loadUsage() async {
+        guard !model.demo else { return }
+        if let s = try? await model.api.subscription() { status = s }
+        if isPro { packs = try? await model.api.coachPacks() }
+    }
+
+    private func setAI(_ on: Bool) async {
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.api.setAI(on)
+            model.setAIOff(!on)
+            error = nil
+        } catch {
+            self.error = L10n.f("Změna se neuložila: %@", error.localizedDescription)
+        }
+    }
+
+    private func setMemory(_ on: Bool) async {
+        let before = memoryOff
+        memoryOff = !on
+        do {
+            let screen = try await model.api.changeMemoryScreen(["memoryOff": .bool(!on)])
+            memoryOff = screen.memoryOff
+            error = nil
+        } catch {
+            memoryOff = before
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func setCycle(_ on: Bool) async {
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.saveCycleSettings(["shareWithCoach": .bool(on)])
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func setSensitive(_ on: Bool) async {
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.api.setJournalOptions(["shareSensitive": .bool(on)])
+            shareSensitive = on
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Every memory, past one and recent chat note forgotten on the server; the conversations stay.
+    private func clearMemory() async {
+        saving = true
+        defer { saving = false }
+        do {
+            var screen = try await model.api.coachMemoryScreen()
+            for memory in screen.memories { screen = try await model.api.changeMemoryScreen(["forget": .string(memory.text)]) }
+            for past in screen.pastMemories { screen = try await model.api.changeMemoryScreen(["forgetPast": .string(past.text)]) }
+            for note in screen.recentChats { screen = try await model.api.changeMemoryScreen(["forgetNote": .string(note.day)]) }
+            error = nil
+            notice = L10n.tr("Paměť kouče je vymazaná.")
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+

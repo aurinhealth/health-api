@@ -236,7 +236,9 @@ struct SourcesSettingsView: View {
         }
         for id in ["google", "whoop", "ultrahuman", "intervals", "wahoo"] {
             guard let provider = available.first(where: { $0.id == id }) else { continue }
-            list.append(Offer(id: id, name: provider.name ?? id, detail: Self.detail(provider.metrics ?? [])))
+            // Google Health is where a Fitbit's data is: its owner looks for that name.
+            let detail = Self.detail(provider.metrics ?? [])
+            list.append(Offer(id: id, name: provider.name ?? id, detail: id == "google" ? L10n.f("Fitbit: %@", detail) : detail))
         }
         return list
     }

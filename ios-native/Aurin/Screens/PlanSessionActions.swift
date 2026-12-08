@@ -211,13 +211,48 @@ enum PlanSessionActions {
     /// time: nil keeps the time of day (a gym plan saved in the app has none),
     /// "" leaves the day without one, "HH:MM" sets it. Returns the server's note.
     @MainActor
-    static func move(_ model: AppModel, session: WeekSession, to date: String, time: String?) async throws -> String? {
+    static func move(_ model: AppModel, session: WeekSession, to date: String, time: String?, overwrite: Bool = false) async throws -> String? {
         if let eventId = session.eventId {
-            let change: PlannedChange = try await model.api.reschedulePlanned(eventId: eventId, to: date, time: time)
+            let change: PlannedChange = try await model.api.reschedulePlanned(eventId: eventId, to: date, time: time, overwrite: overwrite)
             return change.note
         }
-        try await model.api.moveGym(from: session.date, to: date)
+        try await model.api.moveGym(from: session.date, to: date, overwrite: overwrite)
         return nil
+    }
+
+    /// A session moved onto a day with another one: the two trade days. Two
+    /// gym sessions trade on the server in one step (their plans can't share a
+    /// day); otherwise the other one goes to this one's day first.
+    @MainActor
+    static func swap(_ model: AppModel, session: WeekSession, with other: WeekSession, time: String?) async throws -> String? {
+        if strength(session) && strength(other) {
+            try await model.api.swapGym(from: session.date, to: other.date)
+            return nil
+        }
+        _ = try await move(model, session: other, to: session.date, time: other.time)
+        return try await move(model, session: session, to: other.date, time: time)
+    }
+
+    /// The undo of a swap: each back to the day it had.
+    @MainActor
+    static func swapBack(_ model: AppModel, session: WeekSession, other: WeekSession) async throws {
+        if strength(session) && strength(other) {
+            try await model.api.swapGym(from: session.date, to: other.date)
+            return
+        }
+        try await moveBack(model, session: session, from: other.date)
+        try await moveBack(model, session: other, from: session.date)
+    }
+
+    /// A gym session, planned in the app or as a strength event in Intervals.icu.
+    private static func strength(_ s: WeekSession) -> Bool { s.kind == "gym" || s.sport == "strength" }
+
+    /// Only days from today on can take a session, so a missed one can't trade.
+    static func canSwap(_ session: WeekSession, today: String) -> Bool { session.date >= today }
+
+    @MainActor
+    static func cancel(_ model: AppModel, session: WeekSession) async throws {
+        try await GymPlanActions.cancel(model, date: session.date, eventId: session.eventId)
     }
 
     /// The undo of a move: back to the day and the time it had.
@@ -316,6 +351,9 @@ struct MovePlannedSheet: View {
     @Environment(\.dismiss) private var dismiss
     let session: WeekSession
     let today: String
+    /// After a swap went through: the session it traded days with and the
+    /// server's note. Without it the sheet offers no swap.
+    var onSwapped: ((WeekSession, String?) -> Void)? = nil
     /// After the move went through: the new day and the server's note.
     let onMoved: (String, String?) -> Void
 
@@ -343,11 +381,15 @@ struct MovePlannedSheet: View {
         }
     }
 
+    enum ConflictAction { case swap, deleteOther, moveOther }
+
     @State private var day = ""
     @State private var slot: Slot = .any
     @State private var exact = Date()
     @State private var working = false
     @State private var error: String?
+    @State private var conflictAction: ConflictAction = .moveOther
+    @State private var shiftOtherTo = ""
 
     /// Seven days from today, without the day the session is on now.
     private var days: [String] {
@@ -372,59 +414,91 @@ struct MovePlannedSheet: View {
         return parts.compactMap { $0 }.joined(separator: ", ")
     }
 
+    private func conflictingSession(on d: String) -> WeekSession? {
+        guard !d.isEmpty else { return nil }
+        return (model.training?.sessions ?? []).first { $0.date == d && $0.id != session.id && $0.status != "done" }
+    }
+
+    private func freeDays(excluding target: String) -> [String] {
+        let sessions = model.training?.sessions ?? []
+        let candidates: [String] = (0...13).map { ISODay.shift(today, $0) }
+        return Array(candidates.filter { d in
+            guard d != target, d != session.date else { return false }
+            if sessions.contains(where: { $0.date == d && $0.status != "done" }) { return false }
+            if let cal = model.calendar[d], cal.activities.contains(where: { $0.status != "missed" }) { return false }
+            return true
+        }.prefix(4))
+    }
+
     /// What the new day already holds, from the week's list.
     private var coachLine: String {
         guard !day.isEmpty else { return "" }
         let when = Fmt.capitalized(Fmt.onWeekday(day))
         let known: [String] = (model.training?.days ?? []).map { $0.date }
         guard known.contains(day) else { return L10n.f("Trénink se přesune na %@, zbytek plánu zůstane.", Fmt.weekdayName(day)) }
-        let others: [WeekSession] = (model.training?.sessions ?? []).filter { $0.date == day && $0.id != session.id }
-        if let other = others.first { return L10n.f("%@ už máš %@.", when, other.title) }
+        if let other = conflictingSession(on: day) { return L10n.f("%@ už máš %@.", when, other.title) }
         return L10n.f("%@ máš volno.", when)
     }
 
     var body: some View {
+        let conflict = conflictingSession(on: day)
+        let free = freeDays(excluding: day)
+        let chosenShift = free.contains(shiftOtherTo) ? shiftOtherTo : (free.first ?? "")
+        let activeConflictChoice: ConflictAction = (conflictAction == .swap && !canSwap) || (conflictAction == .moveOther && free.isEmpty)
+            ? (canSwap ? .swap : .deleteOther) : conflictAction
+
         VStack(alignment: .leading, spacing: 0) {
-            Text("Přesunout trénink").font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
-            Text(verbatim: subtitle).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1).padding(.top, 2)
-            HStack(spacing: 6) {
-                ForEach(days, id: \.self) { d in
-                    Button { day = d } label: { dayCell(d) }
-                        .buttonStyle(.plain)
-                }
-            }
-            .padding(.top, 18)
-            if timed {
-                Text("ČAS")
-                    .font(.caption.weight(.medium)).tracking(1.2)
-                    .foregroundStyle(Palette.muted)
-                    .padding(.top, 20)
-                Picker("Čas", selection: $slot) {
-                    ForEach(Slot.allCases) { s in
-                        Text(verbatim: L10n.tr(s.label)).tag(s)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Přesunout trénink").font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    Text(verbatim: subtitle).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1).padding(.top, 2)
+                    HStack(spacing: 6) {
+                        ForEach(days, id: \.self) { d in
+                            Button { day = d } label: { dayCell(d) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 18)
+                    if timed {
+                        Text("ČAS")
+                            .font(.caption.weight(.medium)).tracking(1.2)
+                            .foregroundStyle(Palette.muted)
+                            .padding(.top, 20)
+                        Picker("Čas", selection: $slot) {
+                            ForEach(Slot.allCases) { s in
+                                Text(verbatim: L10n.tr(s.label)).tag(s)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(.top, 8)
+                        if slot == .exact {
+                            DatePicker("Přesný čas", selection: $exact, displayedComponents: .hourAndMinute)
+                                .environment(\.locale, Fmt.locale)
+                                .padding(.top, 10)
+                        }
+                    }
+                    if let other = conflict {
+                        conflictCard(other: other, free: free, chosenShift: chosenShift, activeChoice: activeConflictChoice)
+                            .padding(.top, 18)
+                    } else {
+                        Text(verbatim: coachLine)
+                            .font(Typo.sentence(17, relativeTo: .body))
+                            .foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 18)
+                    }
+                    if let error {
+                        Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 10)
                     }
                 }
-                .pickerStyle(.segmented)
-                .padding(.top, 8)
-                if slot == .exact {
-                    DatePicker("Přesný čas", selection: $exact, displayedComponents: .hourAndMinute)
-                        .environment(\.locale, Fmt.locale)
-                        .padding(.top, 10)
-                }
-            }
-            Text(verbatim: coachLine)
-                .font(Typo.sentence(17, relativeTo: .body))
-                .foregroundStyle(Palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 18)
-            if let error {
-                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
             }
             Spacer(minLength: 16)
-            Button { Task { await move() } } label: {
-                Text(verbatim: working ? L10n.tr("Přesouvám…") : L10n.f("Přesunout na %@", Fmt.weekdayName(day)))
+            Button {
+                Task { await move(conflict: conflict, action: activeConflictChoice, shiftTo: chosenShift) }
+            } label: {
+                Text(verbatim: buttonTitle(conflict: conflict, action: activeConflictChoice))
                     .font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                     .frame(maxWidth: .infinity).frame(height: 50)
                     .background(Palette.button, in: Capsule())
@@ -439,32 +513,225 @@ struct MovePlannedSheet: View {
         .onAppear {
             if day.isEmpty { day = days.first ?? today }
             exact = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date()) ?? Date()
+            syncConflictDefaults()
+        }
+        .onChange(of: day) { _, _ in
+            syncConflictDefaults()
+        }
+    }
+
+    private var canSwap: Bool { onSwapped != nil && PlanSessionActions.canSwap(session, today: today) }
+
+    private func syncConflictDefaults() {
+        let free = freeDays(excluding: day)
+        shiftOtherTo = free.first ?? ""
+        conflictAction = canSwap ? .swap : (free.isEmpty ? .deleteOther : .moveOther)
+    }
+
+    private func buttonTitle(conflict: WeekSession?, action: ConflictAction) -> String {
+        if working { return L10n.tr("Přesouvám…") }
+        if conflict != nil && action == .deleteOther {
+            return L10n.f("Smazat a přesunout na %@", Fmt.weekdayName(day))
+        }
+        if conflict != nil && action == .swap {
+            return L10n.f("Prohodit s %@", Fmt.weekdayName(day))
+        }
+        return L10n.f("Přesunout na %@", Fmt.weekdayName(day))
+    }
+
+    @ViewBuilder
+    private func conflictCard(other: WeekSession, free: [String], chosenShift: String, activeChoice: ConflictAction) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.circle")
+                    .scaledFont(15, weight: .semibold, cap: .denseCap)
+                    .foregroundStyle(Palette.amber)
+                Text(verbatim: L10n.f("%@ už máš %@.", Fmt.capitalized(Fmt.onWeekday(day)), other.title))
+                    .font(Typo.bodyStrong)
+                    .foregroundStyle(Palette.amber)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if canSwap {
+                Button { conflictAction = .swap } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: activeChoice == .swap ? "checkmark.circle.fill" : "circle")
+                            .scaledFont(19, cap: .denseCap)
+                            .foregroundStyle(activeChoice == .swap ? Palette.amberBar : Palette.faint)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Prohodit tréninky")
+                                .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                            Text(verbatim: L10n.f("%@ se přesune na %@.", other.title, Fmt.weekdayName(session.date)))
+                                .font(Typo.caption).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(activeChoice == .swap ? Palette.amberSoft : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            Button { conflictAction = .deleteOther } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: activeChoice == .deleteOther ? "checkmark.circle.fill" : "circle")
+                        .scaledFont(19, cap: .denseCap)
+                        .foregroundStyle(activeChoice == .deleteOther ? Palette.rust : Palette.faint)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: L10n.f("Smazat %@ a přesunout sem", other.title))
+                            .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Text("Původní trénink se zruší a nahradí ho přesunutý.")
+                            .font(Typo.caption).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .background(activeChoice == .deleteOther ? Palette.rust.opacity(0.10) : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            if !free.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button { conflictAction = .moveOther } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: activeChoice == .moveOther ? "checkmark.circle.fill" : "circle")
+                                .scaledFont(19, cap: .denseCap)
+                                .foregroundStyle(activeChoice == .moveOther ? Palette.amberBar : Palette.faint)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: L10n.f("Přesunout %@ na volný den", other.title))
+                                    .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                if !chosenShift.isEmpty {
+                                    Text(verbatim: L10n.f("Navrhovaný volný den: %@", Fmt.weekdayName(chosenShift)))
+                                        .font(Typo.caption).foregroundStyle(Palette.secondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    if activeChoice == .moveOther {
+                        HStack(spacing: 6) {
+                            ForEach(free, id: \.self) { fd in
+                                let picked = fd == chosenShift
+                                Button { shiftOtherTo = fd } label: {
+                                    Text(verbatim: Fmt.weekdayShort(fd) + " " + ISODay.day(fd))
+                                        .font(Typo.caption.weight(.semibold))
+                                        .foregroundStyle(picked ? Palette.onButton : Palette.ink)
+                                        .padding(.horizontal, 10).padding(.vertical, 6)
+                                        .background(picked ? Palette.button : Palette.card, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.leading, 28)
+                    }
+                }
+                .padding(10)
+                .background(activeChoice == .moveOther ? Palette.amberSoft : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+        .padding(14)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.amberBar, lineWidth: 1.5)
         }
     }
 
     private func dayCell(_ d: String) -> some View {
         let selected: Bool = d == day
+        let occupied = conflictingSession(on: d) != nil
         return VStack(spacing: 2) {
             Text(verbatim: Fmt.weekdayShort(d)).font(Typo.tiny)
             Text(verbatim: ISODay.day(d)).font(Typo.number(20))
+            Circle()
+                .fill(occupied ? (selected ? Palette.onAccent : Palette.amberBar) : .clear)
+                .frame(width: 5, height: 5)
         }
         .foregroundStyle(selected ? Palette.onAccent : Palette.ink)
         .frame(maxWidth: .infinity)
-        .frame(height: 58)
+        .frame(height: 62)
         .background(selected ? Palette.amberBar : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Fmt.weekdayShort(d) + " " + Fmt.dayMonth(d))
+        .accessibilityLabel(Fmt.weekdayShort(d) + " " + Fmt.dayMonth(d) + (occupied ? ", " + L10n.tr("obsazeno") : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func move() async {
+    private func move(conflict: WeekSession?, action: ConflictAction, shiftTo: String) async {
+        if let other = conflict {
+            if action == .swap {
+                await swapWith(other)
+            } else if action == .deleteOther {
+                await moveOverwriting(other)
+            } else if !shiftTo.isEmpty {
+                await moveAndShiftOther(other, to: shiftTo)
+            } else {
+                await moveOverwriting(other)
+            }
+            return
+        }
+        await performMove(overwrite: false)
+    }
+
+    private func swapWith(_ other: WeekSession) async {
+        let newTime: String? = timed ? time : nil
+        working = true
+        defer { working = false }
+        do {
+            let note = try await PlanSessionActions.swap(model, session: session, with: other, time: newTime)
+            error = nil
+            dismiss()
+            onSwapped?(other, note)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func moveOverwriting(_ other: WeekSession) async {
         let target = day
         let newTime: String? = timed ? time : nil
         working = true
         defer { working = false }
         do {
-            let note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime)
+            let note: String?
+            if session.eventId == nil && other.kind == "gym" {
+                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            } else {
+                try await PlanSessionActions.cancel(model, session: other)
+                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            }
+            error = nil
+            dismiss()
+            onMoved(target, note)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func moveAndShiftOther(_ other: WeekSession, to freeDay: String) async {
+        let target = day
+        let newTime: String? = timed ? time : nil
+        working = true
+        defer { working = false }
+        do {
+            _ = try await PlanSessionActions.move(model, session: other, to: freeDay, time: other.time)
+            let note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            error = nil
+            dismiss()
+            onMoved(target, note)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func performMove(overwrite: Bool) async {
+        let target = day
+        let newTime: String? = timed ? time : nil
+        working = true
+        defer { working = false }
+        do {
+            let note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: overwrite)
             error = nil
             dismiss()
             onMoved(target, note)

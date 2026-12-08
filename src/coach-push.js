@@ -164,12 +164,34 @@ export function easedPush(eased) {
 // now: "HH:MM"; zone and target: the readiness zone and the strain band.
 export const TIRED_ANSWERS = ['better', 'lighter', 'keep'];
 const minus2h = t => { const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) - 120; return m < 0 ? '00:00' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
-export function tiredCheck({ date, feeling, tired = null, sessions = [], eased = null, now = '12:00', zone = null, target = null }) {
+export function typicalWorkoutTime(history = [], date = '') {
+  if (!Array.isArray(history) || !history.length) return null;
+  const targetDow = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T12:00:00Z').getUTCDay() : -1;
+  const sameDay = [], all = [];
+  for (const a of history) {
+    const raw = String(a?.start_date_local || a?.start || '');
+    const m = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/);
+    if (!m) continue;
+    const mins = Number(m[2]) * 60 + Number(m[3]);
+    if (mins < 240 || mins > 1380) continue; // ignore 00:00–04:00 synthetic timestamps
+    all.push(mins);
+    if (targetDow >= 0 && new Date(m[1] + 'T12:00:00Z').getUTCDay() === targetDow) sameDay.push(mins);
+  }
+  const pool = sameDay.length >= 2 ? sameDay : all;
+  if (!pool.length) return null;
+  pool.sort((a, b) => a - b);
+  const med = pool[Math.floor(pool.length / 2)];
+  const rounded = Math.round(med / 15) * 15;
+  return String(Math.floor(rounded / 60)).padStart(2, '0') + ':' + String(rounded % 60).padStart(2, '0');
+}
+export function tiredCheck({ date, feeling, tired = null, sessions = [], eased = null, now = '12:00', zone = null, target = null, history = null }) {
   const answer = tired?.day === date && TIRED_ANSWERS.includes(tired.answer) ? tired.answer : null;
   if (feeling !== 'tired' && !answer) return null;
   const open = (sessions || []).filter(s => s?.kind === 'workout' && !s.done && (s.status || 'planned') === 'planned')
     .sort((a, b) => String(a.session?.time || '99').localeCompare(String(b.session?.time || '99')));
-  const next = open[0], time = /^\d\d:\d\d$/.test(String(next?.session?.time || '')) ? next.session.time : null;
+  const next = open[0], explicitTime = /^\d\d:\d\d$/.test(String(next?.session?.time || '')) ? next.session.time : null;
+  const estimatedTime = !explicitTime && history ? typicalWorkoutTime(history, date) : null;
+  const time = explicitTime || estimatedTime;
   const evening = time != null && time >= '17:00';
   const name = next?.title || L('Trénink', 'The session');
   if (answer === 'lighter' && eased?.day === date && eased.status === 'eased' && eased.items?.length) {
@@ -190,7 +212,9 @@ export function tiredCheck({ date, feeling, tired = null, sessions = [], eased =
     return {
       state: 'wait', time,
       text: zone === 'green' ? L('Čísla vypadají dobře, ale cítíš se unavený.', 'Your numbers look ready, but you feel tired.') : L('Ráno ses cítil unavený.', 'You felt tired this morning.'),
-      advice: L(`Před tréninkem v ${time} se tě zeptám znovu.`, `I will check with you before the ${time} session.`)
+      advice: explicitTime
+        ? L(`Před tréninkem v ${explicitTime} se tě zeptám znovu.`, `I will check with you before the ${explicitTime} session.`)
+        : L(`Před tréninkem (kolem ${time}) se tě zeptám znovu.`, `I will check with you before your session (around ${time}).`)
     };
   }
   return {

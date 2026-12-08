@@ -234,8 +234,11 @@ final class APIClient: @unchecked Sendable {
 
     func chats() async throws -> [ChatSummary] {
         struct Response: Decodable { let chats: [ChatSummary]? }
-        let r: Response = try await get("/app/api/assistant/chats")
-        return r.chats ?? []
+        let gen = CoachChatCache.generation
+        let (r, data): (Response, Data) = try await getWithData("/app/api/assistant/chats")
+        let list = r.chats ?? []
+        CoachChatCache.saveList(data, chats: list, generation: gen)
+        return list
     }
 
     /// A word in the athlete's own chats; POST keeps it out of the request logs.
@@ -248,7 +251,9 @@ final class APIClient: @unchecked Sendable {
 
     func chat(id: Int) async throws -> ChatDetail {
         struct Response: Decodable { let chat: ChatDetail }
-        let r: Response = try await get("/app/api/assistant/chats/\(id)")
+        let gen = CoachChatCache.generation
+        let (r, data): (Response, Data) = try await getWithData("/app/api/assistant/chats/\(id)")
+        if r.chat.ghost != true { CoachChatCache.saveChat(data, id: id, chat: r.chat, generation: gen) }
         return r.chat
     }
 
@@ -270,7 +275,14 @@ final class APIClient: @unchecked Sendable {
     }
 
     func deleteChat(id: Int) async throws {
+        CoachChatCache.removeChat(id: id)
         let _: JSONValue = try await send("/app/api/assistant/chats/\(id)", method: "DELETE", body: JSONObject())
+    }
+
+    /// Every chat of the account (DELETE /app/api/assistant/chats); the phone's copy goes after.
+    func deleteAllChats() async throws {
+        let _: JSONValue = try await send("/app/api/assistant/chats", method: "DELETE", body: JSONObject())
+        CoachChatCache.clear()
     }
 
     func coaches(date: String) async throws -> CoachesSnapshot {
@@ -498,16 +510,19 @@ final class APIClient: @unchecked Sendable {
         return response.comparison
     }
 
-    func movePlanned(eventId: String, to date: String) async throws {
-        let _: JSONValue = try await send("/app/api/planned/move", method: "POST", body: ["eventId": JSONValue.string(eventId), "date": .string(date)], repeatable: true)
+    func movePlanned(eventId: String, to date: String, overwrite: Bool = false) async throws {
+        var body: JSONObject = ["eventId": JSONValue.string(eventId), "date": .string(date)]
+        if overwrite { body["overwrite"] = .bool(true) }
+        let _: JSONValue = try await send("/app/api/planned/move", method: "POST", body: body, repeatable: true)
     }
 
     /// Another day and the time of day: time "" leaves the day without one,
     /// "HH:MM" sets it, nil keeps it. The answer may carry a note about other changes.
     /// back: the undo of a missed session's move, to its past day.
-    func reschedulePlanned(eventId: String, to date: String, time: String?, back: Bool = false) async throws -> PlannedChange {
+    func reschedulePlanned(eventId: String, to date: String, time: String?, back: Bool = false, overwrite: Bool = false) async throws -> PlannedChange {
         var body: JSONObject = ["eventId": .string(eventId), "date": .string(date)]
         if back { body["back"] = .bool(true) }
+        if overwrite { body["overwrite"] = .bool(true) }
         if let time { body["time"] = time.isEmpty ? JSONValue.null : JSONValue.string(time) }
         let change: PlannedChange = try await send("/app/api/planned/move", method: "POST", body: body, repeatable: true)
         return change
@@ -1002,7 +1017,10 @@ final class APIClient: @unchecked Sendable {
     }
 
     private func makeRequest(_ path: String, method: String = "GET") -> URLRequest {
-        var request = URLRequest(url: URL(string: path, relativeTo: baseURL)!.absoluteURL)
+        let resolved = URL(string: path, relativeTo: baseURL)?.absoluteURL
+            ?? path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap { URL(string: $0, relativeTo: baseURL)?.absoluteURL }
+            ?? baseURL
+        var request = URLRequest(url: resolved)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         // The server counts days in the user's zone and writes its texts in the

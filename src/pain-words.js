@@ -56,9 +56,9 @@ export const PAIN_AREAS = [
   { id: 'hip', part: /kyčl|kycl|kyčel|kycel|třísl|trisl|(?<!\p{L})hip(?!\s*thrust)|groin/iu, sports: ['run', 'ride'], label: ['kyčle', 'hip'],
     exercises: /hip thrust|glute bridge|adduction|abduction|lunge|split squat|sumo|cossack|fire hydrant|clamshell|frog pump/i },
   { id: 'back', part: /z[aá]d(?:a|ech|ou)(?!\p{L})|bedr|k[řr][íi][žz]|p[áa]te[řr]|plot[ée]nk|(?<!\p{L})back(?!\p{L})|lumbar/iu, sports: ['run'], label: ['zad', 'lower back'],
-    exercises: /deadlift|good morning/i },
+    exercises: /deadlift|good morning|back squat|front squat|smith machine squat|overhead squat|pause squat|barbell row|bent-?over|hyperextension|back extension|kettlebell swing|superman|crunch|sit-?up|v-?up|russian twist|wood ?chop|torso rotation|overhead press|military press|push press|thruster|rack pull|clean/i },
   { id: 'shoulder', part: /ramen|shoulder/i, sports: ['swim'], label: ['ramene', 'shoulder'],
-    exercises: /shoulder press|overhead press|military press|push press|arnold|landmine press|bench press|incline press|floor press|chest flat press|chest press|standing dumbbell press|clean (?:&|and) press|cuban press|thruster|^dips$|assisted dip|bench dips/i },
+    exercises: /shoulder press|overhead press|military press|push press|arnold|landmine press|bench press|incline press|floor press|chest flat press|chest press|standing dumbbell press|clean (?:&|and) press|cuban press|thruster|^dips$|assisted dip|bench dips|pec deck|chest fly|cable fly|dumbbell fly|upright row|front raise|lateral raise|push-?up|pull-?up|chin-?up|pulldown|pullover/i },
   { id: 'arm', part: /zápěst|zapest|(?<!\p{L})lok(?:et|t)|předlok|predlok|wrist|elbow|forearm/iu, sports: [], label: ['zápěstí a lokte', 'wrist and elbow'],
     exercises: /curl|tricep|pushdown|push down|skull|^dips$|assisted dip|bench dips|push-up|push up|wrist/i },
   // The thigh, the back of the thigh, the glutes and the ribs (load ramp-back

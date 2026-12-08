@@ -14,12 +14,24 @@ struct LiftSetupView: View {
     @State private var gymOn = true
     @State private var homeOn = false
     @State private var gym: GymPlace?
+    @State private var gymDeleted = false
     @State private var home = GymPlace(id: "", kind: "home", name: L10n.tr("Doma"), stations: [], url: "", dumbbellWeights: [])
     @State private var catalog: [GymCatalogExercise] = []
-    @State private var finding = false
+    private enum FindMode: String, Identifiable {
+        case search, photos
+        var id: String { rawValue }
+    }
+
+    @State private var findMode: FindMode?
     @State private var editingHome = false
+    @State private var editingGym = false
     @State private var saving = false
     @State private var error: String?
+
+    /// Velké fitko and Malé fitko, as Vybavení offers them.
+    private var presetGyms: [GymPlace] {
+        EquipmentView.seeded([], active: "", all: (data?.stations ?? []).map(\.id), firstTime: false).places.filter { $0.kind == "gym" }
+    }
 
     private var ready: Bool {
         (!gymOn || gym?.stations.isEmpty == false) && (!homeOn || !home.stations.isEmpty)
@@ -33,20 +45,39 @@ struct LiftSetupView: View {
                     .font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
 
                 VStack(spacing: 0) {
-                    check("V posilovně", "Stroje, stojany a volné váhy", tint: Palette.indigo, on: gymOn) { toggle(gym: true) }
+                    check("V posilovně", "Stroje, stojany a volné váhy",
+                          systemImage: "figure.strengthtraining.traditional", tint: Palette.indigo, on: gymOn) { toggle(gym: true) }
                     Divider().overlay(Palette.hairline).padding(.leading, 60)
-                    check("U sebe doma", "Jen to, co máš", tint: Palette.Sport.gym, on: homeOn) { toggle(gym: false) }
+                    check("U sebe doma", "Jen to, co máš",
+                          systemImage: "dumbbell.fill", tint: Palette.Sport.gym, on: homeOn) { toggle(gym: false) }
                 }
                 .cardSurface(cornerRadius: 18).padding(.top, 18)
 
                 if gymOn {
                     SectionLabel(text: "Tvoje posilovna").padding(.top, 24).padding(.leading, 4)
                     VStack(spacing: 0) {
-                        link(gym?.name ?? L10n.tr("Najdi svou posilovnu"), gym == nil ? L10n.tr("Podle názvu nebo webu") : L10n.tr("Změnit posilovnu"),
-                             systemImage: "magnifyingglass", value: gym.map(count)) { finding = true }
-                        if gym == nil {
+                        if let gym {
+                            link(gym.name, L10n.tr("Zkontrolovat vybavení"),
+                                 systemImage: "figure.strengthtraining.traditional", value: count(gym)) { editingGym = true }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
-                            link(L10n.tr("Raději vyfoť"), L10n.tr("Aurin vypíše, co uvidí"), systemImage: "camera", value: nil) { finding = true }
+                            link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
+                                 systemImage: "magnifyingglass", value: nil) { findMode = .search }
+                        } else {
+                            // Without AI first, as the approved concept: a ready gym to check and adjust.
+                            ForEach(presetGyms, id: \.name) { preset in
+                                link(preset.name, L10n.f("%lld stanovišť, upravíš je", preset.stations.count),
+                                     systemImage: "figure.strengthtraining.traditional", value: nil) {
+                                    var place = preset
+                                    place.id = ""
+                                    gym = place
+                                }
+                                Divider().overlay(Palette.hairline).padding(.leading, 60)
+                            }
+                            link(L10n.tr("Najdi svou posilovnu"), L10n.tr("Podle webu nebo fotek"),
+                                 systemImage: "magnifyingglass", value: nil) { findMode = .search }
+                            Divider().overlay(Palette.hairline).padding(.leading, 60)
+                            link(L10n.tr("Raději vyfoť"), L10n.tr("Aurin vypíše, co uvidí"),
+                                 systemImage: "camera", value: nil) { findMode = .photos }
                         }
                     }
                     .cardSurface(cornerRadius: 18).padding(.top, 8)
@@ -69,8 +100,8 @@ struct LiftSetupView: View {
                 .background { LivePinnedBackground().ignoresSafeArea(edges: .bottom) }
         }
         .task { await load() }
-        .sheet(isPresented: $finding) {
-            AddGymSheet(catalog: data?.stations ?? []) { name, stations, url in
+        .sheet(item: $findMode) { mode in
+            AddGymSheet(startWithPhotos: mode == .photos, catalog: data?.stations ?? []) { name, stations, url in
                 // The saved gym keeps its own settings (favourite, cable); only what was found changes.
                 var place = gym ?? GymPlace(id: "", kind: "gym", name: "", stations: [], url: "", dumbbellWeights: [])
                 place.name = name?.nilIfBlank ?? L10n.tr("Posilovna")
@@ -78,6 +109,19 @@ struct LiftSetupView: View {
                 place.url = url
                 gym = place
             }
+        }
+        .navigationDestination(isPresented: $editingGym) {
+            if let gymBinding = Binding($gym) {
+                GymPlaceView(place: gymBinding, stations: data?.stations ?? [], sections: data?.pickerSections ?? [],
+                             catalog: $catalog, onDelete: {
+                                 // Pop first: the open screen still binds to the gym, which goes once it closed.
+                                 gymDeleted = true
+                                 editingGym = false
+                             })
+            }
+        }
+        .onChange(of: editingGym) { _, open in
+            if !open, gymDeleted { gym = nil; gymDeleted = false }
         }
         .navigationDestination(isPresented: $editingHome) {
             GymPlaceView(place: $home, stations: data?.stations ?? [], sections: data?.pickerSections ?? [],
@@ -94,11 +138,12 @@ struct LiftSetupView: View {
         L10n.plural("%lld věcí", Set(place.stations).subtracting(["floor_mats"]).count)
     }
 
-    private func check(_ title: String, _ subtitle: String, tint: Color, on: Bool, action: @escaping () -> Void) -> some View {
+    private func check(_ title: String, _ subtitle: String, systemImage: String, tint: Color, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Circle().fill(tint.opacity(0.18)).frame(width: 36, height: 36)
-                    .overlay { Circle().fill(tint).frame(width: 10, height: 10) }
+                Image(systemName: systemImage).scaledFont(15, weight: .semibold).foregroundStyle(tint)
+                    .frame(width: 36, height: 36).background(tint.opacity(0.18), in: Circle())
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.tr(title)).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
                     Text(L10n.tr(subtitle)).font(Typo.caption).foregroundStyle(Palette.muted)

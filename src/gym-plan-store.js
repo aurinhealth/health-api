@@ -64,21 +64,48 @@ export async function restoreGymPlan(db, date) {
 // (plan-context.js): ticked off or reps written in, not a weight left behind.
 const loggedRows = values => values.slice(7).filter(r => r?.[1] && (DONE.has(String(r?.[8] ?? "")) || Number(r?.[6]) > 0)).length;
 
-export async function moveGymPlan(db, from, to) {
+export async function moveGymPlan(db, from, to, { overwrite = false } = {}) {
   const valid = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
   if (!valid(from) || !valid(to) || from === to) return { moved: false, reason: "invalid" };
   const source = await readGymPlan(db, from), target = await readGymPlan(db, to, { includeCancelled: true });
   if (!source.stored) return { moved: false, reason: "missing" };
-  if (target.stored && (!target.cancelled || loggedRows(target.values))) return { moved: false, reason: "target" };
+  if (target.stored && loggedRows(target.values)) return { moved: false, reason: "target_logged" };
+  if (target.stored && !overwrite && !target.cancelled) return { moved: false, reason: "target" };
   if (loggedRows(source.values)) return { moved: false, reason: "logged" };
-  const label = d => d.split("-").reverse().join(". ");
-  const values = source.values.map(r => Array.isArray(r) ? [...r] : r);
-  if (typeof values[1]?.[0] === "string") values[1][0] = values[1][0].replace(label(from), label(to));
-  if (values[2]?.[0] === "Datum") values[2][1] = to;
-  await saveGymPlan(db, to, values);
+  await saveGymPlan(db, to, redated(source.values, from, to));
   await restoreGymPlan(db, to);
   await db.prepare("DELETE FROM gym_plans WHERE user_id=? AND workout_date=?").bind(db.userId, from).run();
   return { moved: true };
+}
+
+// The plan's own date (title and Datum row) set to the day it now is on.
+function redated(stored, from, to) {
+  const label = d => d.split("-").reverse().join(". ");
+  const values = stored.map(r => Array.isArray(r) ? [...r] : r);
+  if (typeof values[1]?.[0] === "string") values[1][0] = values[1][0].replace(label(from), label(to));
+  if (values[2]?.[0] === "Datum") values[2][1] = to;
+  return values;
+}
+
+// Two gym days trade their plans (a session moved onto a day that already
+// has one). Neither may have logged sets; when only one day has a live plan
+// it moves, and with none there is nothing to trade (reason "none").
+export async function swapGymPlans(db, a, b) {
+  const valid = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
+  if (!valid(a) || !valid(b) || a === b) return { swapped: false, reason: "invalid" };
+  const first = await readGymPlan(db, a), second = await readGymPlan(db, b, { includeCancelled: true });
+  const live = second.stored && !second.cancelled;
+  // One side without a plan (a strength event alone): the plan there is moves.
+  if (!first.stored || !live) {
+    if (!first.stored && !live) return { swapped: false, moved: false, reason: "none" };
+    const moved = first.stored ? await moveGymPlan(db, a, b) : await moveGymPlan(db, b, a);
+    return { swapped: false, moved: moved.moved, reason: moved.reason };
+  }
+  if (loggedRows(first.values)) return { swapped: false, reason: "logged" };
+  if (loggedRows(second.values)) return { swapped: false, reason: "target_logged" };
+  await saveGymPlan(db, b, redated(first.values, a, b));
+  await saveGymPlan(db, a, redated(second.values, b, a));
+  return { swapped: true };
 }
 
 export async function saveGymPlan(db, date, values) {

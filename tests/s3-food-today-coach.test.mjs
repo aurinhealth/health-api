@@ -99,8 +99,8 @@ test("a calendar event without a system takes the CARBS row of its intensity fac
   assert.equal(systemOfIntensity(.87, "run"), "tempo", "the run table has no sweet spot");
   assert.equal(systemOfIntensity(.95), "threshold");
   assert.equal(systemOfIntensity(null), null);
-  // 90 min at IF 0.95: the threshold row, not the endurance one.
-  assert.equal(fuelPlan(90, systemOfIntensity(.95), "ride").perHour, 75);
+  // 90 min at IF 0.95: the threshold row (60 g/h since #1375), not the endurance one (45).
+  assert.equal(fuelPlan(90, systemOfIntensity(.95), "ride").perHour, 60);
   assert.equal(fuelPlan(40, systemOfIntensity(.95), "ride"), null, "45 min or less: water is enough");
 });
 

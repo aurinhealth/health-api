@@ -33,10 +33,10 @@ enum EnduranceZones {
         if step.isRest { return L10n.tr("u stěny") }
         let percent = step.low == step.high ? "\(step.low)" + Fmt.percentSign : "\(step.low)–\(step.high)" + Fmt.percentSign
         if sport == "swim" {
-            guard let css = athlete.swimCss else { return percent + " CSS" }
+            guard let css = athlete.swimCss, step.low > 0, step.high > 0 else { return percent + " CSS" }
             return percent + ", " + ZonesSettingsView.pace(css * 100 / Double(step.high)) + "–" + ZonesSettingsView.pace(css * 100 / Double(step.low)) + " /100 m"
         }
-        if sport == "run", let pace = athlete.runThresholdPace {
+        if sport == "run", let pace = athlete.runThresholdPace, step.low > 0, step.high > 0 {
             return percent + ", " + ZonesSettingsView.pace(Units.pace(pace * 100 / Double(step.high))) + "–" + ZonesSettingsView.pace(Units.pace(pace * 100 / Double(step.low))) + " " + Units.paceUnit
         }
         if sport != "run", let ftp = athlete.ftp {
@@ -138,7 +138,7 @@ struct EnduranceEditorSheet: View {
                     .buttonStyle(.borderless)
                     .disabled(blocks.count >= 20)
                 } header: {
-                    Text(blocks.isEmpty ? "Úseky" : Fmt.duration(Int(template.enduranceMinutes(thresholdPace: athlete.runThresholdPace, swimCss: athlete.swimCss).rounded())))
+                    Text(blocks.isEmpty ? L10n.tr("Úseky") : Fmt.duration(Int(template.enduranceMinutes(thresholdPace: athlete.runThresholdPace, swimCss: athlete.swimCss).rounded())))
                 } footer: {
                     Text(sport == "swim" ? "Intenzita je v procentech CSS, kamarádovi se přepočte na jeho tempo na 100 m." : sport == "run" ? "Intenzita je v procentech prahového tempa, kamarádovi se přepočte na jeho tempo." : "Intenzita je v procentech FTP, kamarádovi se přepočte na jeho watty.")
                 }

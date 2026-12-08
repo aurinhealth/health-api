@@ -708,7 +708,8 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   const capability=capabilities?.[capabilitySystem]||null;
   const capabilityLevel=n(capability?.level,3);
   const progressionOffset=(awaitingNight||noBodyData)&&readiness==="green"?0:readiness==="green"?.45:readiness==="yellow"?-.25:-1;
-  const targetDifficulty=Math.round(clamp(capabilityLevel+progressionOffset+(phase==="build"?.2:phase==="recovery"?-.6:0)-(returning||novice?1:0),1,10)*10)/10;
+  const rampPenalty=ramp!=null&&ramp>8?-.5:0;
+  const targetDifficulty=Math.round(clamp(capabilityLevel+progressionOffset+(phase==="build"?.2:phase==="recovery"?-.6:phase==="taper"?-.5:0)+rampPenalty-(returning||novice?1:0),1,10)*10)/10;
   const progressionAction=readiness==="red"?"deload":targetDifficulty>capabilityLevel+.1?"progress":targetDifficulty<capabilityLevel-.1?"regress":"maintain";
   const alternatives=[];
   if(kind!=="endurance") alternatives.push(workoutTemplate("endurance",Math.min(requestedMinutes,short?60:90),cadence,sport));

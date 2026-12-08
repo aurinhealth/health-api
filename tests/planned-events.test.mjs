@@ -108,3 +108,28 @@ test("a move can set the time of day, or leave the day without one", async () =>
   assert.deepEqual(JSON.parse(calls[1].body), { start_date_local: "2026-10-06T00:00:00" });
   await assert.rejects(movePlannedEvent(env, { eventId: "77", date: "2026-10-06", time: "25:00" }, fetchImpl), /time|čas/i);
 });
+
+test("moving a strength event with overwrite replaces target gym plan and event without leaving it cancelled", async () => {
+  const { raw, env, fetchImpl } = await setup();
+  await writeStrengthPlanToDb(env.DB, { date: "2026-10-02", planName: "Horní tělo", rows: [["WORK", "Bench press", "1", "60", "8"]] });
+  raw.sqlite.prepare("UPDATE health_datapoints SET payload_json=? WHERE user_id=1 AND external_id='planned:77'")
+    .run(JSON.stringify({ id: 77, type: "WeightTraining", start_date_local: "2026-10-02T17:30:00" }));
+
+  await writeStrengthPlanToDb(env.DB, { date: "2026-10-04", planName: "Nohy", rows: [["WORK", "Squat", "1", "80", "8"]] });
+  raw.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,sample_time,start_time,payload_json) VALUES(1,'intervals','planned-workout','planned:88','2026-10-04T00:00:00','2026-10-04T00:00:00',?)")
+    .run(JSON.stringify({ id: 88, type: "WeightTraining", start_date_local: "2026-10-04T00:00:00" }));
+
+  const moved = await movePlannedEvent(env, { eventId: "planned:77", date: "2026-10-04", overwrite: true }, fetchImpl);
+  assert.equal(moved.gymPlanMoved, true);
+  assert.equal((await readGymPlan(env.DB, "2026-10-02")).stored, false);
+  const target = await readGymPlan(env.DB, "2026-10-04");
+  assert.equal(target.stored, true);
+  assert.equal(target.cancelled, false);
+  assert.equal(target.values[2][3], "Horní tělo");
+  assert.equal(raw.sqlite.prepare("SELECT COUNT(*) n FROM health_datapoints WHERE user_id=1 AND external_id='planned:88'").get().n, 0);
+
+  // Target with logged sets still rejects even when overwrite is true
+  await writeStrengthPlanToDb(env.DB, { date: "2026-10-05", planName: "Nohy", rows: [["WORK", "Squat", "1", "80", "8", "80", "8", "8", "TRUE"]] });
+  await assert.rejects(movePlannedEvent(env, { eventId: "planned:77", date: "2026-10-05", overwrite: true }, fetchImpl), /logged|zapsan/i);
+  assert.equal((await readGymPlan(env.DB, "2026-10-04")).stored, true);
+});

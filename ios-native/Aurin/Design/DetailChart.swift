@@ -31,6 +31,8 @@ struct DetailChart: View {
     /// of them however far apart, and no average line, as they have no usual
     /// range (concepts 39 to 41).
     var measurements = false
+    /// Minimum Y-axis span (e.g. 2.0 years for Aurin Age) so tiny 0.1 oscillations don't fill the chart.
+    var minSpan: Double? = nil
 
     /// How many periods back the arrows went, 0 = the one ending today.
     @State private var page = 0
@@ -115,7 +117,11 @@ struct DetailChart: View {
         // One point has no average: the Avg pill would hide the only dot (review 2026-11-25).
         let average = measurements || list.count < 2 ? nil : ChartBuckets.mean(list.map(\.value))
         let values = list.map(\.value) + list.compactMap(\.low) + list.compactMap(\.high)
-        let lo = values.min() ?? 0, hi = values.max() ?? 1
+        let rawLo = values.min() ?? 0, rawHi = values.max() ?? 1
+        let span = max(rawHi - rawLo, minSpan ?? 0)
+        let mid = (rawLo + rawHi) / 2
+        let lo = (minSpan != nil && rawHi - rawLo < span) ? mid - span / 2 : rawLo
+        let hi = (minSpan != nil && rawHi - rawLo < span) ? mid + span / 2 : rawHi
         let pad = max((hi - lo) * 0.18, hi == lo ? max(abs(hi) * 0.1, 1) : 0)
         let domainStart = ISODay.date(weekly ? ChartBuckets.monday(start) : start) ?? Date()
         // A little room after the last day for the Avg pill, so it never covers today's dot.

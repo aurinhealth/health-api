@@ -69,6 +69,8 @@ final class AppModel {
     /// of every tab for 6 s or until tapped away (the screens' own errors show
     /// only without data).
     var notice: String?
+    /// Settings open straight on Zdroje dat (Today's "Připojit zařízení").
+    var settingsOpenSources = false
     var loading = false
     /// Loading with no day on screen yet: the day arrows and swipes wait. With
     /// one (saved or loaded) they work while the refresh goes on behind.
@@ -106,6 +108,8 @@ final class AppModel {
     var muscleFatigue: MuscleFatigue?
     /// When the muscles came from the server; nil after a gym day was saved (musclesStale).
     @ObservationIgnored var musclesAt: Date?
+    /// Weekly recalculation offer when missed sessions throw off the remaining week.
+    var weekRecalc: WeekRecalc?
     /// Apple Health's cycle data went to the server in this run of the app.
     @ObservationIgnored var cycleHealthSynced = false
 
@@ -430,6 +434,13 @@ final class AppModel {
         let account = scope
         guard let snapshot = try? await api.today(date: date), snapshot.date == date, stillSignedIn(account) else { return }
         pastStrain[date] = snapshot.strain.score ?? 0
+    }
+
+    func loadWeekRecalc() async {
+        guard !demo, phase == .signedIn else { return }
+        let account = scope
+        guard let answer = try? await api.weekRecalc(), stillSignedIn(account) else { return }
+        weekRecalc = answer.recalc
     }
 
     nonisolated static func localDate(_ date: Date) -> String {
