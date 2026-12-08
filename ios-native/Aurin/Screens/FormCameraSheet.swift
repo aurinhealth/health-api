@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import StoreKit
 
 /// My form: the camera opens straight away (no setup screen). On top one sentence
 /// on where the phone goes; over the picture a thin line through the joints that
@@ -318,7 +319,10 @@ struct FormEntry: ViewModifier {
                 }
             }
             .task {
-                guard !model.demo, let roles = try? await model.api.roles() else { return }
+                // 1.1.1: only in TestFlight and Xcode builds, never the App Store one (Petr 2026-12-07, E).
+                guard !model.demo, case .verified(let app)? = try? await AppTransaction.shared,
+                      app.environment != .production,
+                      let roles = try? await model.api.roles() else { return }
                 on = roles.internalTester || roles.owner
             }
     }

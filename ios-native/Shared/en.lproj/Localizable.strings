@@ -5003,7 +5003,6 @@
 "Zjisti, co opravdu pomáhá tvé regeneraci." = "Find what really moves your recovery.";
 "Přehled cyklu" = "Cycle Insights";
 "Zmapuj každou fázi a její vzorce." = "Map each phase and its patterns.";
-"také v ceně" = "also included";
 "Na rok" = "Yearly";
 "Ukázka aplikace" = "App preview";
 "Povolit AI a předplatit" = "Allow AI and subscribe";
@@ -5799,6 +5798,10 @@
 "Přesunout %@ na volný den" = "Move %@ to a free day";
 "Navrhovaný volný den: %@" = "Suggested free day: %@";
 "obsazeno" = "occupied";
+"Prohodit tréninky" = "Swap workouts";
+"%@ se přesune na %@." = "%@ moves to %@.";
+"Prohodit s %@" = "Swap with %@";
+"Prohozeno s %@" = "Swapped with %@";
 
 /* Weekly recalculation after missed workouts */
 "Vynechané tréninky" = "Missed workouts";
@@ -5830,4 +5833,14 @@
 "Zkontrolovat vybavení" = "Review equipment";
 "Najít jinou posilovnu" = "Find another gym";
 "Podle názvu, webu nebo fotek" = "By name, website or photos";
+"Konverzace se nepodařilo smazat. Zkus to znovu, až budeš online." = "The conversations couldn't be deleted. Try again when you're online.";
+"Otevře Zdroje dat, kde připojíš hodinky nebo prsten" = "Opens Data sources, where you connect a watch or ring";
+"Podle webu nebo fotek" = "By website or photos";
+"Fitbit: %@" = "Fitbit: %@";
+"Ceny z App Store se nenačetly. Zkontroluj připojení." = "Prices from the App Store didn't load. Check your connection.";
+"1 990 Kč" = "CZK 1,990";
+"249 Kč" = "CZK 249";
+"Jednorázové nákupy přes Apple. Zprávy navíc čerpáš, když máš aktivní Aurin Pro. Patří tomuto účtu a nejdou převést na nový." = "One-time purchases through Apple. You use extra messages while you have active Aurin Pro. They belong to this account and can’t be moved to a new one.";
+"Nos každou noc hodinky nebo prsten" = "Wear your watch or ring each night";
+"%lld stanovišť, upravíš je" = "%lld stations, adjust them";
 "Přihlas se a nákup se dokončí." = "Sign in and the purchase will finish.";

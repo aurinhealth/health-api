@@ -391,7 +391,7 @@ struct CoachPacksPage: View {
                         }
                     }
                 }
-                Text("Jednorázové nákupy přes Apple. Zprávy navíc patří tomuto účtu a nejdou převést na nový.")
+                Text("Jednorázové nákupy přes Apple. Zprávy navíc čerpáš, když máš aktivní Aurin Pro. Patří tomuto účtu a nejdou převést na nový.")
                     .font(.caption).foregroundStyle(ProLook.faint)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)

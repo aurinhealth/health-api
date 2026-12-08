@@ -30,6 +30,12 @@ extension APIClient {
         if back { body["back"] = .bool(true) }
         let _: JSONValue = try await send("/app/api/gym", method: "POST", body: body)
     }
+
+    /// Two gym days trade their plans and strength events (src/routes-gym.js action "swap").
+    func swapGym(from: String, to: String) async throws {
+        let body: JSONObject = ["date": .string(from), "action": .string("swap"), "to": .string(to)]
+        let _: JSONValue = try await send("/app/api/gym", method: "POST", body: body)
+    }
 }
 
 // MARK: - Feedback (POST /app/api/feedback/exercise and /workout, src/exercise-feedback.js)

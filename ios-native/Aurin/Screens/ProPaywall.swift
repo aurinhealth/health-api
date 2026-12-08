@@ -45,8 +45,8 @@ struct ProOffer: Identifiable, Equatable {
     @MainActor
     static func all(_ store: ProStore) -> [ProOffer] {
         let fixed = ProStore.hostsUnitTests
-        return plans(yearly: store.price(ProStore.yearlyID) ?? (fixed ? L10n.tr("1 490 Kč") : unpriced),
-                     monthly: store.price(ProStore.monthlyID) ?? (fixed ? L10n.tr("199 Kč") : unpriced),
+        return plans(yearly: store.price(ProStore.yearlyID) ?? (fixed ? L10n.tr("1 990 Kč") : unpriced),
+                     monthly: store.price(ProStore.monthlyID) ?? (fixed ? L10n.tr("249 Kč") : unpriced),
                      perMonth: store.perMonth(ProStore.yearlyID), commitment: store.commitment,
                      trial: store.trialEligible)
     }
@@ -86,17 +86,20 @@ struct ProOffer: Identifiable, Equatable {
         return (1...90).contains(percent) ? percent : nil
     }
 
-    /// The two plans on the offer: the 12-month ones, or yearly and monthly where Apple has no monthly payments.
+    /// The two plans on the offer: yearly paid monthly and monthly, or yearly and monthly where Apple has no monthly payments.
     @MainActor
     static func main(_ store: ProStore) -> [ProOffer] {
         let plans = all(store)
-        return store.commitment != nil ? Array(plans.prefix(2)) : plans
+        // With Apple's monthly payments: yearly paid monthly and monthly without a
+        // commitment side by side, so the cancel-any-month plan is never hidden (Petr 2026-12-07).
+        return store.commitment != nil ? plans.filter { $0.kind != .yearOnce } : plans
     }
 
     /// What Apple asks for by the button (guideline 3.1.2): the price, the
     /// period, what is charged when, that it renews and how cancelling works.
+    @MainActor
     func terms(trialDays: Bool) -> String {
-        guard priced else { return L10n.tr("Načítám ceny z App Store…") }
+        guard priced else { return ProStore.shared.pricesFailed ? L10n.tr("Ceny z App Store se nenačetly. Zkontroluj připojení.") : L10n.tr("Načítám ceny z App Store…") }
         switch kind {
         case .yearMonthly:
             let start = trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : ""
@@ -118,7 +121,6 @@ struct PaywallView: View {
     /// Opened once at the end of the setup (SetupProOffer) with the AI features
     /// still off: the note says the coach needs them and the button allows them too.
     let allowAI: (() async throws -> Void)?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var demo = AppModel(demo: true)
     /// 0 the demo in the phone, 1 the offer.
     @State private var step: Int
@@ -247,12 +249,12 @@ struct PaywallView: View {
                 PhoneMockup(height: max(200, geo.size.height - 24)) {
                     ProScreenPage(screen: now.screen, progress: frozenTime == nil ? now.progress : 0.45)
                         .id(now.screen.page)
-                        .transition(reduceMotion ? .opacity : now.screen.transition)
+                        .transition(now.screen.transition)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: now.screen.page)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: now.screen)
+            .animation(.easeInOut(duration: 0.45), value: now.screen.page)
+            .animation(.snappy(duration: 0.35), value: now.screen)
         }
         .padding(.top, 18).padding(.bottom, 14)
         .accessibilityElement(children: .ignore)
@@ -336,9 +338,19 @@ struct PaywallView: View {
     /// renewal and how cancelling works, Terms, Privacy and Restore (D-PRO-1).
     private var finePrint: some View {
         VStack(spacing: 0) {
-            Text(verbatim: chosen.terms(trialDays: withTrial)).font(.caption2).foregroundStyle(Palette.muted)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
+            // As tall as the longest plan's text, so the plans and the button stay put
+            // when another plan is chosen (Petr 2026-12-07).
+            ZStack(alignment: .top) {
+                ForEach(ProOffer.all(store)) { o in terms(o).hidden() }
+                terms(chosen)
+            }
+            .padding(.top, 8)
+            if store.pricesFailed {
+                Button { Task { await store.load() } } label: {
+                    Text("Zkusit znovu").font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
             // Not at the end of the setup: the sheet's button would allow the AI without saying so.
             if allowAI == nil {
             Button { allPlans = true } label: {
@@ -355,6 +367,12 @@ struct PaywallView: View {
             .font(.caption2).foregroundStyle(Palette.muted)
             .padding(.top, -8)
         }
+    }
+
+    private func terms(_ offer: ProOffer) -> some View {
+        Text(verbatim: offer.terms(trialDays: offer.trial)).font(.caption2).foregroundStyle(Palette.muted)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
     }
 
     private var cta: String {
@@ -407,7 +425,7 @@ struct PaywallView: View {
     }
 
     private func go(_ next: Int) {
-        if step == 0, next == 1, !reduceMotion, frozenTime == nil, demoFrame.width > 0 {
+        if step == 0, next == 1, frozenTime == nil, demoFrame.width > 0 {
             flight = demoFrame
             landed = false
             Task {
@@ -418,7 +436,7 @@ struct PaywallView: View {
                 flight = nil
             }
         }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { step = next }
+        withAnimation(.easeInOut(duration: 0.45)) { step = next }
         started = Date()
     }
 
@@ -947,6 +965,9 @@ struct ProFeatureList: View {
     @State private var height: CGFloat = 0
     /// Where the loop was when a finger took over, as a share of the list.
     @State private var pausedAt: CGFloat = 0
+    /// Where the hand left the list (points from its top), for the loop to go on from there.
+    @State private var handOffset: CGFloat = 0
+    @State private var resume: Task<Void, Never>?
 
     struct Row: Hashable {
         let icon: String
@@ -984,7 +1005,14 @@ struct ProFeatureList: View {
                     ScrollView { list(reports: true).padding(.vertical, 12) }
                         .scrollIndicators(.hidden)
                         // The hand starts where the loop was, not at the top.
-                        .onAppear { if pausedAt > 0 { proxy.scrollTo(Self.rowAt(pausedAt), anchor: .top) } }
+                        .onAppear {
+                            if pausedAt > 0 { proxy.scrollTo(Self.rowAt(pausedAt), anchor: .top) }
+                            scheduleResume()
+                        }
+                        // Left alone for 2 s, the list moves on by itself from where the hand left it
+                        // (not with VoiceOver or in the snapshot test).
+                        .modifier(HandScroll(offset: $handOffset, touched: { resume?.cancel() }, idle: scheduleResume))
+                        .onDisappear { resume?.cancel() }
                 }
             } else {
                 GeometryReader { _ in
@@ -1012,6 +1040,38 @@ struct ProFeatureList: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// Where the hand scrolled to and when it let go: the scroll phase on iOS 18,
+    /// the end of the drag on iOS 17 (the list then goes on from where it stopped).
+    private struct HandScroll: ViewModifier {
+        @Binding var offset: CGFloat
+        let touched: () -> Void
+        let idle: () -> Void
+
+        func body(content: Content) -> some View {
+            if #available(iOS 18.0, *) {
+                content
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in offset = max(0, y) }
+                    .onScrollPhaseChange { _, phase in
+                        touched()
+                        if phase == .idle { idle() }
+                    }
+            } else {
+                content.simultaneousGesture(DragGesture().onChanged { _ in touched() }.onEnded { _ in idle() })
+            }
+        }
+    }
+
+    private func scheduleResume() {
+        resume?.cancel()
+        guard manual, !voiceOver, !frozen else { return }
+        resume = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            started = Date().addingTimeInterval(-Double(handOffset) / Self.speed)
+            manual = false
+        }
+    }
+
     private func takeOver() {
         guard !manual else { return }
         if height > 0 { pausedAt = CGFloat(Date().timeIntervalSince(started) * Self.speed).truncatingRemainder(dividingBy: height) / height }
@@ -1027,14 +1087,11 @@ struct ProFeatureList: View {
     private func list(reports: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Self.pro.indices, id: \.self) { i in row(Self.pro[i], report: reports && i < 4 ? i : nil) }
-            Text("také v ceně").font(.subheadline).foregroundStyle(Palette.muted)
-                .frame(maxWidth: .infinity).padding(.vertical, 10)
-                .accessibilityAddTraits(.isHeader)
+            // The free rows just go on, no heading or line between (Petr 2026-12-07, as Bevel).
             ForEach(Self.free, id: \.self) { row($0, report: nil) }
         }
         .padding(.horizontal, 24)
-        // The loop's seam: room before the Pro rows come round again.
-        .padding(.bottom, 40)
+        // No seam: the Pro rows come round again at the same spacing (Petr 2026-12-07).
     }
 
     private func row(_ row: Row, report: Int?) -> some View {
@@ -1260,7 +1317,8 @@ struct PlanCard: View {
         Button(action: choose) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: name).font(.subheadline.weight(.medium)).lineLimit(2).minimumScaleFactor(0.8)
+                    // Whole at any text size: the commitment is in the name ("Ročně, placeno měsíčně").
+                    Text(verbatim: name).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .scaledFont(18, cap: .denseCap)
