@@ -50,7 +50,9 @@ main:focus{outline:none}
 h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spacing:-.02em}
 /* A screen of the app: CI's screenshot of the sample day, with no drawn iPhone around it (Apple's marketing rules). */
 .phone{width:330px;max-width:100%;aspect-ratio:600/1230;border-radius:44px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
-.phone img{display:block;width:100%;height:auto;-webkit-mask-image:linear-gradient(#000 88%,transparent);mask-image:linear-gradient(#000 88%,transparent)}
+.phone img{display:block;width:100%;height:auto;-webkit-mask-image:linear-gradient(#000 96%,transparent);mask-image:linear-gradient(#000 96%,transparent)}
+/* Screens whose content scrolls on under the tab bar: cut right below the bar. */
+.phone.cut img{-webkit-mask-image:linear-gradient(#000 94.6%,transparent 95.3%);mask-image:linear-gradient(#000 94.6%,transparent 95.3%)}
 .phone.s{width:290px}
 
 /* Hero: the line and the badge on the left, Today on the right with the coach's card over its foot. */
@@ -67,7 +69,11 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 @media (prefers-color-scheme:dark){.sports .ride{--c:#B7A0F5}.sports .run{--c:#FF9238}.sports .swim{--c:#5CC8E8}.sports .gym{--c:#8FE6C4}}
 .lead{max-width:520px;margin:24px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
 .fine{max-width:460px;margin-top:16px;font-size:var(--fs-14);color:var(--muted)}
-.stage{position:relative;display:flex;justify-content:center}
+.stage{position:relative;display:flex;flex-direction:column;align-items:center}
+/* The hero phone ends under the three rings, so the coach card sits below it and hides nothing. */
+.stage .phone{aspect-ratio:600/895}
+.stage .phone img{-webkit-mask-image:linear-gradient(#000 70.8%,transparent 71.6%);mask-image:linear-gradient(#000 70.8%,transparent 71.6%)}
+.stage .coach{position:static;transform:none;margin-top:20px}
 .coach{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:370px;max-width:calc(100% - 16px);padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
 .coach .h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-14);color:var(--muted)}
 .coach p{font:400 var(--fs-20)/1.35 var(--serif)}
@@ -203,7 +209,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .hero{padding:32px 0 56px}.hgrid{gap:28px}.lead{margin:20px 0 24px}
   /* The coach's card above the screen, so it shows on the first screen of a phone. */
   .stage{flex-direction:column;align-items:center}
-  .stage .coach{position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;order:-1;width:100%;max-width:360px;margin-bottom:-36px;z-index:1}
+  .stage .coach{position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;order:-1;width:100%;max-width:360px;margin:0 0 16px;z-index:1}
   .pair .phone:first-child{display:none}
   .data,.questions{padding-top:72px}
   .final{padding:88px 0 72px}
@@ -308,7 +314,7 @@ const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], 
 
 // The share image (link previews on X, Facebook, LinkedIn, Slack, iMessage). The networks keep an image
 // for days by its URL, so ?v= goes up whenever og-en.jpg is rendered again (a JPEG: a tenth of the PNG's size).
-const SHARE_IMAGE = '/site/og-en.jpg?v=15';
+const SHARE_IMAGE = '/site/og-en.jpg?v=16';
 const SHARE_IMAGE_ALT = 'Aurin: One week for ride, run, swim and gym, planned around how you slept. The Today screen with readiness 78, good and in your usual range.';
 
 function sitePage({title, description, lang, origin, path, body, czech=false, index=true, jsonLd=null, status=200}) {
@@ -449,7 +455,7 @@ export function overviewPage(request) {
     const img = `<img src="/site/app/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
     return DARK_SITE ? `<picture><source srcset="/site/app/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
   };
-  const phone = (name, cls = '') => `<div class="phone${cls}">${shot(name)}</div>`;
+  const phone = (name, cls = '') => `<div class="phone${cls}${['training', 'health'].includes(name) ? ' cut' : ''}">${shot(name)}</div>`;
   // A chapter per tab of the app, in its order, Today's coach right after Today: [id, tag, tint, glow,
   // headline, text, small print, screens]. Sides alternate.
   const chapters = [
