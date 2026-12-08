@@ -192,12 +192,19 @@ export function daySessions(d, date, training = {}, gymDay = null) {
     const gymMark = gymSets && (!plan || implicit.has(String(a.id ?? ""))) ? { pairedGym: true } : gymUnpaired && session.sport === "strength" ? { unpaired: true } : {};
     sessions.push({ ...(plan?.id && !implicit.has(String(a.id ?? "")) ? { ...session, plannedId: String(plan.id) } : session), ...fit, ...gymMark });
   }
-  // On a past day a plan counts as done by an activity of its sport that no other
-  // plan took (pairing can miss one), or by a stub without a sport; a walk does
-  // not do a ride.
-  const unpaired = completed.filter(a => !pairedIds.has(String(a.id ?? "")));
-  const doneLike = w => unpaired.some(a => sportOf(a) === sportOf(w) || sportOf(a) === "other");
-  for (const w of planned) if (!matchedIds.has(w.id) && !(d < date && doneLike(w))) sessions.push(sessionOf(w, d, d < date ? "missed" : "planned"));
+  // A plan counts as done by an activity of its sport that no other plan took
+  // (pairing can miss one: another name or start, 1.1.1 check), or on a past
+  // day by a stub without a sport; a walk does not do a ride. Each activity
+  // does one plan.
+  // Unpaired by the user: the day's lifting session never does a plan.
+  const unpaired = completed.filter(a => !pairedIds.has(String(a.id ?? "")) && !(gymUnpaired && sportOf(a) === "strength"));
+  const used = new Set();
+  const doneLike = w => {
+    const a = unpaired.find(a => !used.has(a) && (sportOf(a) === sportOf(w) || (d < date && sportOf(a) === "other")));
+    if (a) used.add(a);
+    return Boolean(a);
+  };
+  for (const w of planned) if (!matchedIds.has(w.id) && !(d <= date && doneLike(w))) sessions.push(sessionOf(w, d, d < date ? "missed" : "planned"));
   if (gymPlan) sessions.push({ id: "gym:" + d, kind: "gym", status: gymLogged ? "done" : d < date ? "missed" : "planned", date: d, time: null, title: gymPlan.name || L("Posilovna", "Gym"), sport: gymPlan.type ? groupOfType(gymPlan.type) || "other" : "strength", ...(gymPlan.type ? { type: gymPlan.type } : {}), minutes: gymPlan.minutes || null, tss: gymTss(gymPlan), activityId: null, eventId: null, ...(gymLogged ? adherenceOf({}, {}, gymPlan) : {}) });
   return { sessions, planned, completed, gymPlan, gymLogged, pTss, cTss };
 }
@@ -274,7 +281,8 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
   const today = week.find(w => w.today) || {};
   const todayTraining = byDate.get(date)?.training || {};
   const matched = new Set((todayTraining.matched || []).map(m => m?.planned?.name + "|" + m?.planned?.start));
-  const remaining = (todayTraining.planned || []).filter(w => w && !matched.has(w.name + "|" + w.start));
+  const matchedIds = new Set((todayTraining.matched || []).map(m => m?.planned?.id).filter(Boolean));
+  const remaining = (todayTraining.planned || []).filter(w => w && !matched.has(w.name + "|" + w.start) && !(w.id && matchedIds.has(w.id)));
   const remainingTss = remaining.reduce((s, w) => s + (num(w.tss) || 0), 0);
   // Strain is not additive: back to the heart-rate load (strainScore inverted),
   // add the session (TSS × 2.5 is the same load, see plannedStrain) and back.
@@ -321,9 +329,9 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
     // A strength session done today (a cancelled gym plan too) does the day's
     // strength plan the pairing missed, as daySessions.
     const planned = (d === date ? remaining : byDate.get(d)?.training?.planned || []).filter(w => w && !(d === date && (gym[d]?.logged > 0 ? appCopy(w) : gymDone && isStrength(w))))
-      // Today: a strength plan the week's list counts as done (paired with the
-      // session done today) never stays as a card still to do.
-      .filter(w => !(d === date && openToday && isStrength(w) && /^planned:/.test(String(w.id || "")) && !openToday.has(String(w.id))));
+      // Today: a plan the week's list counts as done (paired with, or done by,
+      // a session today) never stays as a card still to do, any sport.
+      .filter(w => !(d === date && openToday && /^planned:/.test(String(w.id || "")) && !openToday.has(String(w.id))));
     const plan = gymDone ? null : gym[d];
     const gymAt = plan?.exercises?.length ? planned.findIndex(isStrength) : -1;
     const list = planned.map((w, i) => sessionOf(d, w, i === gymAt ? plan : null));
