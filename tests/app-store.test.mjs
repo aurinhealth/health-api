@@ -107,8 +107,10 @@ test("the app's transaction unlocks Pro for the account until it expires", async
   assert.equal((await subscriptionStatus({ ...user(2), APP_STORE_APP_ID: "6740000000" })).checkoutAvailable, false);
   assert.equal((await subscriptionStatus({ ...user(2), APP_STORE_APP_ID: "6740000000", AI_PAYWALL_ENABLED: "true" })).checkoutAvailable, true);
   // AI_PAYWALL_ENABLED=owner: the paid split for the owner's account only, the testers stay in the pilot.
-  const owner = await subscriptionStatus({ ...user(2), APP_STORE_APP_ID: "6740000000", AI_PAYWALL_ENABLED: "owner", USER_IS_OWNER: true });
+  // The owner has Pro without a purchase on the live server, and meets the paywall on the test server.
+  const owner = await subscriptionStatus({ ...user(2), APP_STORE_APP_ID: "6740000000", AI_PAYWALL_ENABLED: "owner", USER_IS_OWNER: true, ENVIRONMENT: "staging" });
   assert.deepEqual([owner.mode, owner.plan, owner.aiAccess, owner.checkoutAvailable], ["paid", "free", false, true]);
+  assert.equal((await subscriptionStatus({ ...user(2), APP_STORE_APP_ID: "6740000000", AI_PAYWALL_ENABLED: "owner", USER_IS_OWNER: true })).plan, "ai", "the owner's Pro on the live server");
   assert.equal((await subscriptionStatus({ ...env, APP_STORE_APP_ID: "6740000000", AI_PAYWALL_ENABLED: "owner", USER_IS_OWNER: true, CONSENT_REQUIRED: false })).aiAccess, true, "the owner's bought plan gives AI");
   const tester = await subscriptionStatus({ ...user(2), APP_STORE_APP_ID: "6740000000", AI_PAYWALL_ENABLED: "owner" });
   assert.deepEqual([tester.mode, tester.plan, tester.aiAccess, tester.checkoutAvailable], ["pilot", "ai", true, false]);
@@ -571,6 +573,11 @@ test("a Sandbox purchase gives Pro on the live server only to the owner and the 
   assert.equal((await subscriptionStatus({ ...listed, USER_EMAIL: "other@aurin.health" })).plan, "free", "an unlisted account does not");
   assert.equal((await subscriptionStatus({ ...listed, APP_REVIEW_EMAIL: "tester@aurin.health" })).plan, "ai", "the review account's own Sandbox purchase still counts");
   assert.equal(proTester({ ...listed, APP_REVIEW_EMAIL: "tester@aurin.health" }), false, "the review account is never a Pro tester");
+  // The owner and AI_PAID_LIMIT_USER_IDS accounts have Pro without a purchase; App Review never.
+  assert.equal(proTester({ ...live, USER_IS_OWNER: true }), true, "the owner has Pro without a purchase");
+  assert.equal(proTester({ ...live, USER_ID: 6, AI_PAID_LIMIT_USER_IDS: "6" }), true, "a listed account has Pro");
+  assert.equal(proTester({ ...live, USER_ID: 7, AI_PAID_LIMIT_USER_IDS: "6" }), false, "an unlisted one does not");
+  assert.equal(proTester({ ...live, USER_ID: 6, AI_PAID_LIMIT_USER_IDS: "6", APP_REVIEW_EMAIL: "r@aurin.health", USER_EMAIL: "r@aurin.health" }), false, "never the review account");
   // PRO_TESTFLIGHT=true: every account last seen on TestFlight has Pro, without a purchase; App Review never.
   const until = row(raw, 1).valid_until;
   raw.sqlite.prepare("UPDATE subscriptions SET testflight=1, install_hash='ab', valid_until='2000-01-01T00:00:00Z' WHERE user_id=1").run();

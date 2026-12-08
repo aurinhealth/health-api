@@ -299,7 +299,7 @@ test("the night arriving or a new readiness zone is waited for, not left for the
 
 test("without Aurin Pro once the paywall is on: marked pro, no data read and no AI call (Today audit 40)", async () => {
   const never = async () => { throw new Error("must not be called"); };
-  const env = { ...owner(), AI_PAYWALL_ENABLED: "owner" };
+  const env = { ...owner(), AI_PAYWALL_ENABLED: "owner", ENVIRONMENT: "staging" };
   const locked = await screenText(env, { screen: "today", load: never, ask: never });
   assert.deepEqual([locked.source, locked.reason, locked.text], ["rules", "pro", null]);
   // With Pro the AI writes as before.

@@ -196,10 +196,15 @@ async function accountToken(env) {
 // PRO_TESTER_EMAILS (Worker secret, separated by commas or spaces) lists the TestFlight
 // testers who have Pro without a purchase once the paywall is on; the App
 // Review account never, so the reviewer still meets the paywall. Petr, 10 Nov 2026.
+// The owner and the AI_PAID_LIMIT_USER_IDS accounts (ai-limit-share.js) have Pro without a
+// purchase too, so it does not end when their Sandbox subscription runs out; the owner on the
+// live server only, so the test server still shows him the paywall. Petr, 8 Dec 2026.
 export function proTester(env) {
+  if (isReviewAccount(env)) return false;
+  if (env?.USER_IS_OWNER === true && !isStaging(env)) return true;
+  if (Number(env?.USER_ID) > 0 && String(env?.AI_PAID_LIMIT_USER_IDS || '').split(/[,\s]+/).some(id => id !== '' && Number(id) === Number(env.USER_ID))) return true;
   const email = String(env?.USER_EMAIL || '').trim().toLowerCase();
-  if (!email || isReviewAccount(env)) return false;
-  return String(env?.PRO_TESTER_EMAILS || '').split(/[,\s]+/).some(listed => listed.toLowerCase() === email);
+  return Boolean(email) && String(env?.PRO_TESTER_EMAILS || '').split(/[,\s]+/).some(listed => listed.toLowerCase() === email);
 }
 
 // PRO_TESTFLIGHT=true (Worker secret) gives Pro to every account last seen on a
