@@ -1009,13 +1009,9 @@ struct ProFeatureList: View {
                             if pausedAt > 0 { proxy.scrollTo(Self.rowAt(pausedAt), anchor: .top) }
                             scheduleResume()
                         }
-                        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in handOffset = max(0, y) }
                         // Left alone for 2 s, the list moves on by itself from where the hand left it
                         // (not with VoiceOver or in the snapshot test).
-                        .onScrollPhaseChange { _, phase in
-                            resume?.cancel()
-                            if phase == .idle { scheduleResume() }
-                        }
+                        .modifier(HandScroll(offset: $handOffset, touched: { resume?.cancel() }, idle: scheduleResume))
                         .onDisappear { resume?.cancel() }
                 }
             } else {
@@ -1042,6 +1038,27 @@ struct ProFeatureList: View {
                            startPoint: .top, endPoint: .bottom)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Where the hand scrolled to and when it let go: the scroll phase on iOS 18,
+    /// the end of the drag on iOS 17 (the list then goes on from where it stopped).
+    private struct HandScroll: ViewModifier {
+        @Binding var offset: CGFloat
+        let touched: () -> Void
+        let idle: () -> Void
+
+        func body(content: Content) -> some View {
+            if #available(iOS 18.0, *) {
+                content
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in offset = max(0, y) }
+                    .onScrollPhaseChange { _, phase in
+                        touched()
+                        if phase == .idle { idle() }
+                    }
+            } else {
+                content.simultaneousGesture(DragGesture().onChanged { _ in touched() }.onEnded { _ in idle() })
+            }
+        }
     }
 
     private func scheduleResume() {
