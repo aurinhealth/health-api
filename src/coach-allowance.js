@@ -113,20 +113,27 @@ async function nextKind(env, chatId, today, now) {
   if (chat) return { chat, kind: chat.workout && chat.count < coachWorkoutChatMessages(env) ? 'workout-free' : 'message' };
   const end = await lastWorkoutEnd(env, now).catch(() => null);
   if (end === null || now - end > WORKOUT_CHAT_HOURS * 3600000) return { chat: null, kind: 'message' };
-  return { chat: null, kind: await workoutChatLeft(env, end, now, today) ? 'workout' : 'message' };
+  return { chat: null, kind: await workoutChatLeft(env, end, now, today) ? 'workout' : 'message', end };
 }
 
 // One conversation after a workout, and two a day at most: more workouts
 // logged by hand never multiply the week's messages (launch check, point 32).
 async function workoutChatLeft(env, end, now, today) {
-  // Each conversation by when it started (its free follow-ups later don't count), from
-  // last week's Monday on, so the index on (user_id, week) keeps the rows read small.
-  const since = new Date(now - 24 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+  const [condition, ...values] = workoutChatsLeft(env, end, now, today);
+  const row = await env.DB.prepare(`SELECT ${condition} AS ok`).bind(...values).first().catch(() => null);
+  return Boolean(row?.ok);
+}
+
+// The same rule as an SQL condition, also inside the claim's INSERT, so new
+// conversations sent at once cannot all pass a count none of them is in yet
+// (pentest 2026-12-08). Each conversation counts by when it started (its free
+// follow-ups later don't), from last week's Monday on, so the index on
+// (user_id, week) keeps the rows read small.
+function workoutChatsLeft(env, end, now, today) {
+  const time = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
   const week = mondayOfDate(shiftDate(today, -7));
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(started) AS last FROM (SELECT MIN(created_at) AS started FROM coach_messages WHERE user_id = ? AND week >= ? AND kind = 'workout' GROUP BY chat_id) WHERE started >= ?")
-    .bind(env.USER_ID, week, since).first().catch(() => null);
-  if (!row) return true;
-  return Number(row.n || 0) < WORKOUT_CHATS_A_DAY && !(sqlTime(row.last) >= end);
+  const started = "(SELECT COUNT(*) FROM (SELECT MIN(created_at) AS started FROM coach_messages WHERE user_id = ? AND week >= ? AND kind = 'workout' GROUP BY chat_id) WHERE started >= ?)";
+  return [`${started} < ${WORKOUT_CHATS_A_DAY} AND ${started} = 0`, env.USER_ID, week, time(now - 24 * 3600000), env.USER_ID, week, time(end)];
 }
 
 // Whether the next message may go and how it will count, without taking it.
@@ -135,8 +142,8 @@ export async function checkCoachMessage(env, chatId, { today, now = Date.now() }
   today ??= await limitToday(env);
   const allowance = await coachAllowance(env, today);
   if (!allowance) return null;
-  const { chat, kind } = await nextKind(env, chatId, today, now);
-  if (kind === 'workout-free' || allowance.weekLeft > 0) return { kind, before: allowance };
+  const { chat, kind, end } = await nextKind(env, chatId, today, now);
+  if (kind === 'workout-free' || allowance.weekLeft > 0) return { kind, before: allowance, end };
   if (chat && chat.last > now - RUNNING_MINUTES * 60000 && chat.extras < coachExtraMessages(env)) return { kind: 'extra', before: allowance };
   if (allowance.extra > 0) return { kind: 'pack', before: allowance };
   const error = new Error(L('Zprávy koučovi na tento týden jsou vyčerpané.', 'Your coach messages for this week are used up.'));
@@ -187,8 +194,10 @@ export async function claimCoachMessage(env, chatId, { today, now = Date.now() }
       : claim.kind === 'extra'
         ? ["SELECT COUNT(*) FROM coach_messages WHERE user_id = ? AND week = ? AND chat_id = ? AND kind = 'extra'", env.USER_ID, week, chat, coachExtraMessages(env)]
         : ['SELECT COUNT(*) FROM coach_messages WHERE user_id = ? AND week = ? AND chat_id = ?', env.USER_ID, week, chat, coachWorkoutChatMessages(env)];
-    const row = await env.DB.prepare(`INSERT INTO coach_messages (user_id, week, chat_id, kind, counted) SELECT ?, ?, ?, ?, ? WHERE (${condition}) < ? RETURNING id`)
-      .bind(env.USER_ID, week, chat, kind, counted, ...values).first();
+    // A new conversation after a workout: the day's and the workout's rule in the same statement.
+    const [workout, ...workoutValues] = claim.kind === 'workout' ? workoutChatsLeft(env, claim.end, now, today) : ['1'];
+    const row = await env.DB.prepare(`INSERT INTO coach_messages (user_id, week, chat_id, kind, counted) SELECT ?, ?, ?, ?, ? WHERE (${condition}) < ? AND ${workout} RETURNING id`)
+      .bind(env.USER_ID, week, chat, kind, counted, ...values, ...workoutValues).first();
     if (row?.id) return { ...claim, id: row.id };
     // Another message took the last one in between: ask again how this one counts.
     if (attempt >= 2) throw usedUp(await coachAllowance(env, today));
