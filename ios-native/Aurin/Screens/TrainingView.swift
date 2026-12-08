@@ -493,8 +493,14 @@ struct TodaySessions: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Training's card shown in a coach answer (CoachView's next-workout card).
+    @Entry var inCoachChat = false
+}
+
 struct NextSession: View {
     @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.inCoachChat) private var inCoachChat
     let session: TrainingSnapshot.Session
     let today: String
     /// Where a tap on the card opens (Start workout keeps its own tap).
@@ -539,7 +545,11 @@ struct NextSession: View {
             }
             // As on Today (TodayTrainingRow): with Aurin Pro the coach makes it
             // lighter; without it the session's detail opens, where it can be changed.
-            if let lighter, session.date == today, !kept {
+            // In the coach's chat the card only opens its detail: no second coach
+            // over it, no live workout inside the coach's sheet (launch check 1.1.1).
+            if inCoachChat {
+                EmptyView()
+            } else if let lighter, session.date == today, !kept {
                 // A worse morning (point e, Petr 1 Dec): one question over today's
                 // workout, three answers, instead of a line that only explains.
                 keepQuestion(lighter)
@@ -557,7 +567,7 @@ struct NextSession: View {
                     CoachEntry.chat(subject: planned.map(CoachSubject.planned), view: "training", date: nil)
                 }
             }
-            if isGym && session.date == today {
+            if isGym && session.date == today && !inCoachChat {
                 NavigationLink(value: AppRoute.trainingMode(session.date)) {
                     Text(verbatim: L10n.tr("Začít trénink")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 52)
