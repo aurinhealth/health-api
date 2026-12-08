@@ -71,7 +71,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .coach{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:370px;max-width:calc(100% - 16px);padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
 .coach .h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-14);color:var(--muted)}
 .coach p{font:400 var(--fs-20)/1.35 var(--serif)}
-.vis.stage .coach{top:150px;bottom:auto;left:auto;right:-24px;transform:none;width:330px}
+.coach.inline{position:static;transform:none;width:auto;max-width:440px;margin:24px 0 0}
 
 /* Works with: the watches and rings Aurin reads, as names, or their makers' own wordmark where they allow it. */
 .works{padding:24px 0 40px;text-align:center}
@@ -180,6 +180,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .hgrid,.cgrid{grid-template-columns:1fr;gap:48px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:center}
   .lead,.fine,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
+  .coach.inline{margin-left:auto;margin-right:auto;text-align:left}
   .ch.rev .cgrid>.vis{order:0}
   .muscles .key{justify-content:center}
   .sports{justify-content:center}
@@ -202,7 +203,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .hero{padding:32px 0 56px}.hgrid{gap:28px}.lead{margin:20px 0 24px}
   /* The coach's card above the screen, so it shows on the first screen of a phone. */
   .stage{flex-direction:column;align-items:center}
-  .stage .coach,.vis.stage .coach{position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;order:-1;width:100%;max-width:360px;margin-bottom:-36px;z-index:1}
+  .stage .coach{position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;order:-1;width:100%;max-width:360px;margin-bottom:-36px;z-index:1}
   .pair .phone:first-child{display:none}
   .data,.questions{padding-top:72px}
   .final{padding:88px 0 72px}
@@ -476,8 +477,8 @@ export function overviewPage(request) {
 </div></section>
 <div class="muscle-card" role="dialog" aria-modal="true" aria-labelledby="mc-name"><div class="card"><button type="button" class="close" aria-label="Close">×</button><div class="zoom"></div><h3 id="mc-name"></h3><p class="state"></p></div></div>`;
   const chapter = ([id, tag, tone, glow, h, text, foot, screens], n) => id === 'muscles' ? muscles(n) : `<section id="${id}" class="ch${n % 2 ? '' : ' rev'}" style="--tone:var(--${tone});--glow:var(--${glow})"><div class="wrap cgrid">
-<div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${foot ? `<p class="foot">${foot}</p>` : ''}</div>
-<div class="vis${screens.length > 1 ? ' pair' : ''}${id === 'training' ? ' stage' : ''}">${screens.map(s => phone(s, screens.length > 1 ? ' s' : '')).join('')}${id === 'training' ? `<div class="coach" aria-hidden="true"><div class="h">${mark(16)}Coach</div><p>${TRAINING_COACH[0]} <em class="g">${TRAINING_COACH[1]}</em></p></div>` : ''}</div>
+<div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${id === 'training' ? `<div class="coach inline"><div class="h">${mark(16)}Coach</div><p>${TRAINING_COACH[0]} <em class="g">${TRAINING_COACH[1]}</em></p></div>` : ''}${foot ? `<p class="foot">${foot}</p>` : ''}</div>
+<div class="vis${screens.length > 1 ? ' pair' : ''}">${screens.map(s => phone(s, screens.length > 1 ? ' s' : '')).join('')}</div>
 </div></section>`;
 
   const steps = [
