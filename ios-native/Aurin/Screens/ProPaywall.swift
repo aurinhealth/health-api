@@ -159,9 +159,13 @@ struct PaywallView: View {
     }
 
     private var offers: [ProOffer] { ProOffer.all(store) }
-    /// The chosen plan; the first one when Apple has no monthly payments here.
+    /// The chosen plan among the plans on screen: the main cards, or every plan while
+    /// "See all plans" is open. A plan picked there and left (or the yearly plan set
+    /// while offline) falls back to the first card, so the button never buys a plan
+    /// no card shows (launch check 1.1.1).
     private var chosen: ProOffer {
-        offers.first { $0.kind == plan } ?? offers[0]
+        let shown = allPlans ? offers : ProOffer.main(store)
+        return shown.first { $0.kind == plan } ?? shown.first ?? offers[0]
     }
     private var withTrial: Bool { chosen.trial }
 
@@ -214,7 +218,7 @@ struct PaywallView: View {
         // Opened from UIKit too (Paywall.present), so the app's cap is set here: the button always fits.
         .dynamicTypeSize(...DynamicTypeSize.screenCap)
         .sheet(isPresented: $allPlans) {
-            AllProPlans(offers: offers, selected: $plan, buying: store.purchasing || !chosen.priced, start: { allPlans = false; buy() },
+            AllProPlans(offers: offers, selected: $plan, buying: store.purchasing || !chosen.priced, start: { let pick = chosen; allPlans = false; buy(pick) },
                         redeem: { allPlans = false; redeemCode = true }, restore: restore)
                 .presentationDetents([.large])
                 .presentationBackground(Palette.sheet)
@@ -468,8 +472,8 @@ struct PaywallView: View {
         .accessibilityHidden(true)
     }
 
-    private func buy() {
-        let offer = chosen
+    private func buy(_ pick: ProOffer? = nil) {
+        let offer = pick ?? chosen
         Task {
             do {
                 switch try await store.purchase(offer.product, monthly: offer.kind == .yearMonthly) {

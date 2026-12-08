@@ -121,6 +121,14 @@ final class ProStore {
     /// purchase always carries the account's token and lands on its Pro.
     @ObservationIgnored private var pendingIntent: PurchaseIntent?
 
+    /// Purchases the server has not heard of yet (no signal or nobody signed in when
+    /// they were made, a pack or a code redeemed before sign-in): sent now, not only
+    /// at the next start. The server counts each transaction once.
+    func sendUnfinished() async {
+        guard !Self.hostsUnitTests else { return }
+        for await result in Transaction.unfinished { await handle(result) }
+    }
+
     /// The purchase from the App Store that waited for sign-in, now with the account.
     func resumePendingPurchase() async {
         guard let intent = pendingIntent else { return }
