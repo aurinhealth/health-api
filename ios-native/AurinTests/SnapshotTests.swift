@@ -1534,14 +1534,16 @@ final class SnapshotTests: XCTestCase {
     /// The offer (part Pro): the demo with the coach first, then the offer with
     /// the plans, with and without the free week, and with the AI note of the setup.
     func testPaywallTour() throws {
-        // One conversation in a loop: the chat grows, the pages it opens come between.
-        // The chat opens with the first message (3049928e), the loop takes 25 s.
-        XCTAssertEqual(ProScreen.at(0.5).screen, .chat(1))
-        XCTAssertEqual(ProScreen.at(4).screen, .chat(2))
-        XCTAssertEqual(ProScreen.at(7).screen, .plan)
-        XCTAssertEqual(ProScreen.at(23).screen, .age)
-        XCTAssertEqual(ProScreen.at(ProScreen.script.reduce(0) { $0 + $1.seconds } + 0.5).screen, .chat(1))
-        for time in [0.5, 4.0, 7.0, 14.0, 23.0] {
+        // Three separate coach conversations in a loop with slide-in screens between.
+        XCTAssertEqual(ProScreen.at(0.5).screen, .planPrompt)
+        XCTAssertEqual(ProScreen.at(2.5).screen, .planAnswer)
+        XCTAssertEqual(ProScreen.at(5.5).screen, .planStart)
+        XCTAssertEqual(ProScreen.at(11.5).screen, .foodAnswer)
+        XCTAssertEqual(ProScreen.at(14.5).screen, .foodCamera)
+        XCTAssertEqual(ProScreen.at(16.5).screen, .foodPhoto)
+        XCTAssertEqual(ProScreen.at(25.5).screen, .age)
+        XCTAssertEqual(ProScreen.at(ProScreen.script.reduce(0) { $0 + $1.seconds } + 0.5).screen, .planPrompt)
+        for time in [0.5, 2.5, 5.5, 14.5, 16.5, 25.5] {
             try render("paywall-\(Int(time * 10))", height: 844) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
         }
         try render("paywall-plans", height: 844) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }

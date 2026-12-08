@@ -2,7 +2,8 @@ import Foundation
 
 /// Short-term encrypted local cache of the last 14 days of coach conversations
 /// and their opened messages. Lives in the iOS Caches directory (excluded from
-/// iCloud backups) with `.completeUntilFirstUserAuthentication` file protection,
+/// iCloud backups) with `.complete` file protection (iOS encrypts it with a key
+/// that exists only while the phone is unlocked; the coach is read in the app),
 /// and is wiped immediately on sign-out, pausing health data, account deletion,
 /// or "Re-sync chat history".
 enum CoachChatCache {
@@ -21,7 +22,7 @@ enum CoachChatCache {
     private static func ensureDirectory() {
         var dir = directory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
-                                                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+                                                 attributes: [.protectionKey: FileProtectionType.complete])
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
@@ -33,12 +34,19 @@ enum CoachChatCache {
         if let generation, generation != round { return }
         ensureDirectory()
         let url = directory.appending(path: name)
-        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 
-    /// Saves the full chat list JSON from `/app/api/assistant/chats` and prunes detail files older than 14 days.
+    /// Saves the chats of the last 14 days from `/app/api/assistant/chats` (older
+    /// titles never reach the phone's disk) and prunes detail files older than 14 days.
     static func saveList(_ data: Data, chats: [ChatSummary], generation: Int? = nil) {
-        write(data, to: "list.json", generation: generation)
+        if var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let list = object["chats"] as? [[String: Any]] {
+            object["chats"] = list.filter { withinWindow($0["updatedAt"] as? String) }
+            if let recent = try? JSONSerialization.data(withJSONObject: object) {
+                write(recent, to: "list.json", generation: generation)
+            }
+        }
         prune(keeping: chats)
     }
 
@@ -48,13 +56,13 @@ enum CoachChatCache {
         let url = directory.appending(path: "list.json")
         guard let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode(Response.self, from: data) else { return nil }
-        return decoded.chats
+        // An app left closed for weeks: only the window shows, the rest waits for the server.
+        return decoded.chats?.filter { withinWindow($0.updatedAt) }
     }
 
     /// Saves a single chat detail JSON only when its last message falls within the last 14 days.
     static func saveChat(_ data: Data, id: Int, chat: ChatDetail, generation: Int? = nil) {
-        let newest = chat.messages.last?.createdAt
-        if let newest, !withinWindow(newest) { return }
+        guard withinWindow(chat.messages.last?.createdAt) else { return }
         write(data, to: "chat-\(id).json", generation: generation)
     }
 
@@ -92,13 +100,14 @@ enum CoachChatCache {
         }
     }
 
+    /// A time the phone cannot read counts as old: nothing stays past the 14 days by mistake.
     static func withinWindow(_ serverTimestamp: String?) -> Bool {
-        guard let text = serverTimestamp else { return true }
+        guard let text = serverTimestamp else { return false }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        guard let date = f.date(from: text) else { return true }
+        guard let date = f.date(from: text) ?? ISO8601DateFormatter().date(from: text) else { return false }
         return Date().timeIntervalSince(date) <= Double(keepDays) * 86400
     }
 

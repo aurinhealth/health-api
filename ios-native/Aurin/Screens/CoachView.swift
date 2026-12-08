@@ -182,6 +182,7 @@ struct CoachView: View {
                                            raceChip: { chip in showRace(chip, from: bubble.id) },
                                            proDot: hasPro == false,
                                            openRoute: { route in dismiss(); model.open(route) },
+                                           training: model.training,
                                            askWhy: sending || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } },
                                            askFollowUp: sending || usedUp ? nil : { q in input = q; Task { await send() } })
                                     .id(bubble.id)
@@ -217,6 +218,8 @@ struct CoachView: View {
             .navigationBarTitleDisplayMode(.inline)
             // [history, two lights + Coach, ×]: the chat is where the coach
             // leads, so no coach capsule here (PRAVIDLO-KOUC-VPRAVO-NAHORE).
+            // A workout card in the chat opens its detail here; Back returns to the chat.
+            .appRoutes()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { withMotion(.easeOut(duration: 0.25)) { showChats = true } } label: {
@@ -1154,6 +1157,12 @@ struct CoachView: View {
 }
 
 struct BubbleView: View {
+    /// The next workout of the answer, as Training has it (the same /app/api/training).
+    static func nextSession(_ card: DataAnswer.Card, _ training: TrainingSnapshot?) -> TrainingSnapshot.Session? {
+        guard card.intent == "next_workout", card.empty != true, let training else { return nil }
+        return training.todaySessions?.first ?? training.next
+    }
+
     let bubble: CoachView.Bubble
     /// The last answer: thumbs, copy and its time under it. Older answers have them on a long press.
     var last = false
@@ -1180,6 +1189,8 @@ struct BubbleView: View {
     var proDot = false
     /// "Open Sleep" under a data answer: the screen it comes from.
     var openRoute: (AppRoute) -> Void = { _ in }
+    /// Training's data: "What is my next workout?" shows Training's own card of it.
+    var training: TrainingSnapshot? = nil
     /// The "why" under a data answer goes to the coach; nil while an answer is on its way.
     var askWhy: ((String) -> Void)? = nil
     /// A suggested follow-up under the last answer goes to the coach; nil while an answer is on its way.
@@ -1236,7 +1247,20 @@ struct BubbleView: View {
                 }
             }
             if let data = bubble.data {
-                CoachDataCard(card: data, open: openRoute)
+                if let next = Self.nextSession(data, training), let training {
+                    // Training's own card of the next workout (Petr 2026-12-07): its colour,
+                    // numbers and parts, and a tap opens its detail.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Z TVÝCH DAT").font(Typo.tiny.weight(.semibold)).tracking(0.6).foregroundStyle(Palette.muted).padding(.leading, 4)
+                        TodaySessions(sessions: [next], today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
+                        if let source = data.source {
+                            Text(verbatim: source).font(Typo.caption).foregroundStyle(Palette.muted).padding(.leading, 4)
+                        }
+                    }
+                    .accessibilityIdentifier("coach.nextWorkout")
+                } else {
+                    CoachDataCard(card: data, open: openRoute)
+                }
                 if let why = data.why, let askWhy {
                     CoachWhyChip(text: why, proDot: proDot) { askWhy(why) }
                 }

@@ -78,7 +78,7 @@ export function build(recipes, { extra = [] } = {}) {
       // Days it keeps in the fridge, and whether it can be frozen (batch cooking, meal-plan.js).
       fridgeDays: r.meal_prep?.fridge_days ?? 0, freezer: !!r.meal_prep?.freezer,
       // The carb side (portions by day, meal-plan.js portion) and whether it cooks in one pot with the rest.
-      carbSide: carbSide(r), onePot: !!r.one_pot,
+      carbSide: carbSide(r), onePot: !!r.one_pot, giFriendly: !!r.gi_friendly,
       kcal: round(n.kcal), protein: round(n.protein), carbs: round(n.carbs), fat: round(n.fat),
       at: [offset, length]
     });

@@ -162,7 +162,9 @@ export const PERSONAL_TABLES = {
   // The chips under a coach question the server asked (coach-questions.js).
   coach_questions: {},
   // Missed workouts let go on Today's coach card (missed-workout.js).
-  missed_decisions: { pk: ["user_id", "item_key"] }
+  missed_decisions: { pk: ["user_id", "item_key"] },
+  // Weekly recalculation decisions and undo backups (week-recalc.js).
+  week_recalc_state: { pk: ["user_id", "week_start"] }
 };
 const PERSONAL_TABLE_PATTERN = new RegExp("\\b(" + Object.keys(PERSONAL_TABLES).join("|") + ")\\b", "i");
 

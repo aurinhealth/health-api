@@ -64,12 +64,13 @@ export async function restoreGymPlan(db, date) {
 // (plan-context.js): ticked off or reps written in, not a weight left behind.
 const loggedRows = values => values.slice(7).filter(r => r?.[1] && (DONE.has(String(r?.[8] ?? "")) || Number(r?.[6]) > 0)).length;
 
-export async function moveGymPlan(db, from, to) {
+export async function moveGymPlan(db, from, to, { overwrite = false } = {}) {
   const valid = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
   if (!valid(from) || !valid(to) || from === to) return { moved: false, reason: "invalid" };
   const source = await readGymPlan(db, from), target = await readGymPlan(db, to, { includeCancelled: true });
   if (!source.stored) return { moved: false, reason: "missing" };
-  if (target.stored && (!target.cancelled || loggedRows(target.values))) return { moved: false, reason: "target" };
+  if (target.stored && loggedRows(target.values)) return { moved: false, reason: "target_logged" };
+  if (target.stored && !overwrite && !target.cancelled) return { moved: false, reason: "target" };
   if (loggedRows(source.values)) return { moved: false, reason: "logged" };
   const label = d => d.split("-").reverse().join(". ");
   const values = source.values.map(r => Array.isArray(r) ? [...r] : r);
