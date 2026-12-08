@@ -72,6 +72,19 @@ test("a conversation started within 3 hours after a workout counts once for its 
   for (let i = 0; i < 5; i++) assert.equal((await send(env, 1, { now: now + i * 3600000 })).used, 1, "messages 2 to 5 are free even when written later");
   assert.equal((await send(env, 1, { now })).used, 2, "the 6th counts as usual");
   assert.equal((await send(env, 2, { now })).used, 3, "another conversation only counts if it also starts after a workout");
+  assert.equal((await send(env, 2, { now })).used, 4, "only one conversation per workout has the free follow-ups");
+});
+
+test("workouts logged one after another give two conversations with free follow-ups a day at most", async () => {
+  const env = envOf();
+  const now = Date.now(), iso = m => new Date(now + m * 60000).toISOString();
+  let used = 0;
+  for (let chat = 1; chat <= 3; chat++) {
+    workout(env, iso(chat * 60 - 30), iso(chat * 60));
+    used = (await send(env, chat, { now: now + (chat * 60 + 1) * 60000 })).used;
+    used = (await send(env, chat, { now: now + (chat * 60 + 1) * 60000 })).used;
+  }
+  assert.equal(used, 4, "1 + 1 for the first two workouts' conversations, 2 for the third's two messages");
 });
 
 test("the window runs from the latest workout, and a workout not yet synced counts nothing back", async () => {

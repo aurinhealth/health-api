@@ -37,10 +37,18 @@ test('a failed or broken translation leaves the saved words', async () => {
   await withLang('en', () => updateAthleteState(db, { memory: 'No running' }, { date }));
   await withLang('cs', async () => {
     const before = await getAthleteState(db, { date });
-    for (const ask of [async () => { throw new Error('AI 429'); }, async () => ({ text: '{"items":[]}' }), async () => ({ text: 'nope' })]) {
+    // A failed call (limit, no signal) or an unreadable answer: asked again at the next opening.
+    for (const ask of [async () => { throw new Error('AI 429'); }, async () => ({ text: 'nope' })]) {
       const state = await translateMemories(env, db, before, { ask });
       assert.equal(memoryList(state)[0].shown, undefined);
     }
     assert.deepEqual(untranslatedMemories(await getAthleteState(db, { date })), ['No running']);
+    // An answer that doesn't fit the lines: the saved words stay, and the model is not asked on every opening.
+    const calls = [];
+    const wrong = async () => { calls.push(1); return { text: '{"items":[]}' }; };
+    const state = await translateMemories(env, db, before, { ask: wrong });
+    assert.equal(memoryList(state)[0].shown ?? memoryList(state)[0].text, 'No running');
+    await translateMemories(env, db, await getAthleteState(db, { date }), { ask: wrong });
+    assert.equal(calls.length, 1);
   });
 });

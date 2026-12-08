@@ -28,6 +28,7 @@ const weeklyLimit = async env => Math.floor(coachWeeklyMessages(env) * await aiL
 export const coachExtraMessages = env => n(env.COACH_EXTRA_MESSAGES, 2);
 export const coachWorkoutChatMessages = env => n(env.COACH_WORKOUT_CHAT_MESSAGES, 5);
 const WORKOUT_CHAT_HOURS = 3;
+const WORKOUT_CHATS_A_DAY = 2;
 // A conversation counts as still going on while its last message is this recent.
 const RUNNING_MINUTES = 30;
 // Free replies (AI-4, 2026-11-16): a typed confirmation of a card
@@ -111,7 +112,18 @@ async function nextKind(env, chatId, today, now) {
   const chat = await chatState(env, chatId, today);
   if (chat) return { chat, kind: chat.workout && chat.count < coachWorkoutChatMessages(env) ? 'workout-free' : 'message' };
   const end = await lastWorkoutEnd(env, now).catch(() => null);
-  return { chat: null, kind: end !== null && now - end <= WORKOUT_CHAT_HOURS * 3600000 ? 'workout' : 'message' };
+  if (end === null || now - end > WORKOUT_CHAT_HOURS * 3600000) return { chat: null, kind: 'message' };
+  return { chat: null, kind: await workoutChatLeft(env, end, now) ? 'workout' : 'message' };
+}
+
+// One conversation after a workout, and two a day at most: more workouts
+// logged by hand never multiply the week's messages (launch check, point 32).
+async function workoutChatLeft(env, end, now) {
+  const since = new Date(now - 24 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+  const row = await env.DB.prepare("SELECT COUNT(DISTINCT chat_id) AS n, MAX(created_at) AS last FROM coach_messages WHERE user_id = ? AND kind = 'workout' AND created_at >= ?")
+    .bind(env.USER_ID, since).first().catch(() => null);
+  if (!row) return true;
+  return Number(row.n || 0) < WORKOUT_CHATS_A_DAY && !(sqlTime(row.last) >= end);
 }
 
 // Whether the next message may go and how it will count, without taking it.

@@ -169,7 +169,8 @@ export const memoryList = (state, date = localToday()) => (state.memories || [])
 });
 // shown: the memory in the app's language when it was saved in the other one;
 // text stays the saved words, which edits and forgetting name.
-const shownIn = (meta, lng = lang()) => meta?.lang !== lng && meta?.tr?.[lng] ? { shown: meta.tr[lng] } : {};
+// A translation is the light model's words: marked as AI output (AI Act art. 50).
+const shownIn = (meta, lng = lang()) => meta?.lang !== lng && meta?.tr?.[lng] ? { shown: meta.tr[lng], aiGenerated: true } : {};
 // The lines with no translation into the app's language yet (old ones have no lang).
 export const untranslatedMemories = (state, lng = lang()) => [...new Set([
   ...(state.memories || []).filter(text => { const meta = state.memoryMeta?.[text]; return meta?.lang !== lng && !meta?.tr?.[lng]; }),
