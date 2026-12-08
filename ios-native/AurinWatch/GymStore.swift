@@ -596,7 +596,9 @@ final class GymStore: ObservableObject {
 
     func openFromPhone() {
         let workout = GymWorkout.shared
-        if workout.running, !screenOpen, let gym, gym.date != WatchStore.localDate(Date()) {
+        // Not one this open started a moment ago (iPhone's start, then its message).
+        let today = WatchStore.localDate(Date())
+        if workout.running, !screenOpen, let gym, gym.date != today, workout.start.map({ WatchStore.localDate($0) != today }) ?? true {
             // A workout left running from an earlier day (its screen closed with
             // the ✕): it ends at its last set, then the iPhone's gym opens.
             // The iPhone closed that day long ago, so it isn't told.
