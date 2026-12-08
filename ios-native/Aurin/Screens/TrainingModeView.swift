@@ -2968,7 +2968,10 @@ struct TrainingModeView: View {
         // The start and end in the sheet: opened again, the workout shows its
         // summary (the rating, Pokračovat v tréninku) and can go on from its start.
         if var next = day {
-            if next.startedAt == nil, let start = live.start { next.markStarted(start) }
+            // A start left in the sheet by an earlier session that never finished
+            // (a lost save, 1.1.1 check) gives way to this session's own start:
+            // a gap over the 30 min that end a workout by itself means a new workout.
+            if let start = live.start, next.startedAt.map({ start.timeIntervalSince($0) > 30 * 60 }) ?? true { next.markStarted(start) }
             // The time without the pauses, one number for the summary, Training's row and the sending (617 C3).
             next.markFinished(end, activeMinutes: active)
             day = next
