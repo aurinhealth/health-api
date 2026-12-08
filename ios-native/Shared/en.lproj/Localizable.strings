@@ -5844,3 +5844,8 @@
 "Nos každou noc hodinky nebo prsten" = "Wear your watch or ring each night";
 "%lld stanovišť, upravíš je" = "%lld stations, adjust them";
 "Přihlas se a nákup se dokončí." = "Sign in and the purchase will finish.";
+"Zkusit uložit znovu" = "Try saving again";
+"Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
+"Trénink není uložený" = "Workout not saved";
+"Zavřít bez uložení" = "Close without saving";
+"Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";

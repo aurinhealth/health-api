@@ -92,6 +92,9 @@ struct TrainingModeView: View {
     @State private var sendRows: [SyncReport.Row]?
     @State private var sendStarted: Date?
     @State private var closeReady = true
+    /// Dokončit could not save the workout: Zkusit znovu, and Zavřít asks first.
+    @State private var saveFailed = false
+    @State private var confirmUnsaved = false
     /// Only the save is waited for (usually under 1 s): the sending goes on after
     /// Zavřít through the queue, and a failed one keeps its toast. At most this long.
     static let closeWait: TimeInterval = 10
@@ -432,6 +435,13 @@ struct TrainingModeView: View {
             Button("Pokračovat v tréninku", role: .cancel) {}
         } message: {
             Text("Ještě nemáš hotové všechny série.")
+        }
+        .confirmationDialog("Trénink není uložený", isPresented: $confirmUnsaved, titleVisibility: .visible) {
+            Button("Zkusit uložit znovu") { Task { await retrySave() } }
+            Button("Zavřít bez uložení", role: .destructive) { live.reset(); dismiss() }
+            Button("Zrušit", role: .cancel) {}
+        } message: {
+            Text("Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není.")
         }
         .confirmationDialog("Zahodit trénink?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Zahodit trénink", role: .destructive) { Task { await discard() } }
@@ -2125,8 +2135,16 @@ struct TrainingModeView: View {
     /// Zavřít: grey while the workout is saved; what still sends goes on in the background.
     private var closeButton: some View {
         VStack(spacing: 8) {
-            PrimaryButton(title: L10n.tr("Zavřít")) { close() }
-                .disabled(closeLocked)
+            if saveFailed {
+                PrimaryButton(title: L10n.tr("Zkusit uložit znovu")) { Task { await retrySave() } }
+                    .disabled(saving)
+                SecondaryButton(title: "Zavřít") { close() }
+                Text("Trénink zatím není uložený na serveru. Zůstává v telefonu.")
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            } else {
+                PrimaryButton(title: L10n.tr("Zavřít")) { close() }
+                    .disabled(closeLocked)
+            }
             if closeLocked {
                 Text("Ukládám…")
             } else if saving {
@@ -2844,12 +2862,30 @@ struct TrainingModeView: View {
     private func close() {
         // Zavřít after Pokračovat v tréninku: the workout stays finished.
         resumeAfterFinish = false
-        if !finishedSession, let day, day != original, !day.exercises.isEmpty {
+        if finishedSession, saveFailed {
+            confirmUnsaved = true
+        } else if !finishedSession, let day, day != original, !day.exercises.isEmpty {
             confirmClose = true
         } else {
             // Nothing done here: the recording (if any) stops with the screen.
             live.reset()
             dismiss()
+        }
+    }
+
+    /// Zkusit uložit znovu after a failed save; once saved, the summary goes on as after Dokončit.
+    private func retrySave() async {
+        guard let day, !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.saveGym(day, date: date)
+            error = nil
+            saveFailed = false
+            await model.refreshTraining()
+            await model.loadMuscles()
+        } catch {
+            self.error = L10n.f("Trénink se nepodařilo uložit: %@", error.localizedDescription)
         }
     }
 
@@ -2942,10 +2978,15 @@ struct TrainingModeView: View {
             do {
                 try await model.saveGym(day, date: date)
                 error = nil
+                saveFailed = false
                 // Saved: Zavřít is free, the sending below goes on after it too.
                 closeReady = true
             } catch {
+                // Never lost silently (1.1.1 check): the summary says so, offers
+                // Zkusit znovu, and Zavřít asks first.
                 self.error = L10n.f("Trénink se nepodařilo uložit: %@", error.localizedDescription)
+                saveFailed = true
+                closeReady = true
                 return
             }
             // To Intervals.icu and Google Health as chosen in Zdroje dat (Aurin posílá),
