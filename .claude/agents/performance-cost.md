@@ -17,7 +17,7 @@ directly.
   `src/user-data-shards.js`, `src/user-jobs-entrypoint.js` (per-user cron jobs),
   `docs/d1-sync-write-costs.md`, `docs/user-data-shards.md`, `migrations/` (indexes).
 - App: `ios-native/Aurin/Data/` (fetching, caching, refresh), `ios-native/AurinWatch/`, widgets.
-- Website: `src/site-pages.js`, `src/site-demos.js`, `public/`.
+- Website: `src/site-pages.js`, `public/`.
 
 ## Your job
 - Speed: requests per screen open, duplicate work inside one request, response size, cold start, what

@@ -25,7 +25,7 @@ export const themeTokens = `
   --plate-25:#C98A7C;--plate-25-line:#A86A5C;--plate-20:#7E8DB5;--plate-20-line:#5F6F98;--plate-15:#B39A5E;--plate-15-line:#937A40;
   --plate-10:#8AA58C;--plate-10-line:#6A866D;--plate-5:#AEB2B9;--plate-5-line:#8E939B;--plate-2-5:#85817B;--plate-2-5-line:#66625C;--plate-1-25:#A8A39B;--plate-1-25-line:#88837B;
   /* Type scale of the site's own text (DESIGN.md): nothing outside it. Headlines grow fluidly from one step to the
-     next. The app's screens rebuilt in site-demos.js keep the app's own sizes. */
+     next. */
   --fs-12:12px;--fs-14:14px;--fs-17:17px;--fs-20:20px;--fs-28:28px;--fs-44:44px;--fs-64:64px;--fs-88:88px;
   --serif:Newsreader,"New York",Georgia,serif;
   --sans:-apple-system,BlinkMacSystemFont,Inter,"Segoe UI",system-ui,sans-serif;

@@ -5790,3 +5790,44 @@
 "Zatím žádné zprávy navíc" = "No extra messages yet";
 "Chytrý průvodce pro tvůj denní trénink, spánek, výživu a cíle." = "A smart guide for your daily training, sleep, nutrition and goals.";
 "Aurin není zdravotnický prostředek a nediagnostikuje, neléčí ani nepředchází nemocem. Při potížích se vždy poraď s lékařem." = "Aurin is not a medical device and does not diagnose, treat or prevent any disease. Always consult a doctor if you have health concerns.";
+"Rozcvička šla jinak než plán. Další %@ %@." = "The warm-up went off the plan. Next %@ %@.";
+
+/* Moving planned workouts onto occupied days */
+"Smazat a přesunout na %@" = "Delete existing and move to %@";
+"Smazat %@ a přesunout sem" = "Delete %@ and move here";
+"Původní trénink se zruší a nahradí ho přesunutý." = "The existing workout will be cancelled and replaced with the moved one.";
+"Přesunout %@ na volný den" = "Move %@ to a free day";
+"Navrhovaný volný den: %@" = "Suggested free day: %@";
+"obsazeno" = "occupied";
+
+/* Weekly recalculation after missed workouts */
+"Vynechané tréninky" = "Missed workouts";
+"Jak přepočítat" = "How to recalculate";
+"Upravit délku a objem" = "Adjust duration & volume";
+"Stejné zaměření a partie, upraví délku a objem (např. 60 → 75 min)." = "Keeps the same focus and muscle groups, adjusts duration and volume (e.g. 60 → 75 min).";
+"Navrhnout jiný trénink" = "Rethink workout";
+"Přizpůsobí rozdělení partií na zbývající dny, případně doplní vynechanou vytrvalost." = "Adapts the split across the remaining days, or replaces missed endurance work.";
+"Které dny přepočítat" = "Which days to recalculate";
+"%lld z %lld vybráno" = "%1$lld of %2$lld selected";
+"Zbytek týdne po úpravě" = "Rest of week after update";
+"Vyber alespoň jeden den" = "Choose at least one day";
+"Upravit vybrané dny (%lld)" = "Update selected days (%lld)";
+"Přepočítat týden" = "Recalculate week";
+"Zůstane beze změny" = "Stays unchanged";
+"Týden přepočítán" = "Week recalculated";
+"Upravené tréninky jsou v plánu." = "Updated workouts are in your plan.";
+
+/* Pro preview: three coach conversations (ProPaywall.swift), and Lift setup (LiftSetupView.swift). */
+"Zvládnu půlmaraton za 1:45?" = "Can I run a half marathon in 1:45?";
+"Je to na dosah. Dnes bys ho běžel kolem 1:49:30. Třináctitýdenní plán Půlmaraton ten rozdíl zvládne." = "It is within reach. You would run about 1:49:30 today. The 13-week Half marathon plan can close the gap.";
+"Půlmaraton, 13 týdnů" = "Half marathon, 13 weeks";
+"68 tréninků, začíná dnes" = "68 workouts, starts today";
+"Kuře s rýží a zeleninou. Sacharidy doplní energii z běhu a bílkoviny pomohou svalům zregenerovat." = "Chicken with rice and vegetables. The carbs refill what the run used. The protein helps your muscles recover.";
+"Kuře s rýží a zeleninou" = "Chicken with rice & vegetables";
+"540 kcal" = "540 kcal";
+"Jak poznám, že plán funguje?" = "How do I know the plan is working?";
+"Sleduj svůj Aurin Age. Dnes je %@, odhad z kondice, spánku a regenerace. Pravidelný trénink ho postupně snižuje." = "Watch your Aurin Age. It is %@ today, an estimate from your fitness, sleep and recovery. Steady training can bring it down.";
+"Zkontrolovat vybavení" = "Review equipment";
+"Najít jinou posilovnu" = "Find another gym";
+"Podle názvu, webu nebo fotek" = "By name, website or photos";
+"Přihlas se a nákup se dokončí." = "Sign in and the purchase will finish.";

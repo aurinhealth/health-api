@@ -117,18 +117,20 @@ test("5-minute heart rate older than a month becomes hourly rows, weighted by co
 test("a Google sync marks what changed; the source is chosen and the summary rebuilt once after it", async () => {
   const t = setup();
   const env = { DB: t.db, USER_ID: 1 };
-  t.row("google-wearables", "steps", Date.parse("2026-10-30T05:00:00Z"), 60, 500, { steps: { count: 500 } });
-  t.row("google-wearables", "steps", Date.parse("2026-10-30T06:00:00Z"), 60, 700, { steps: { count: 700 } });
-  await afterGoogleSync(env, "steps", [{}], { since: "2026-10-30T06" });
-  await afterGoogleSync(env, "steps", [{}], { since: "2026-10-30T05" });
-  await afterGoogleSync(env, "sleep", [{}], { since: "2026-10-29" });
+  const dSteps = new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10);
+  const dSleep = new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10);
+  t.row("google-wearables", "steps", Date.parse(`${dSteps}T05:00:00Z`), 60, 500, { steps: { count: 500 } });
+  t.row("google-wearables", "steps", Date.parse(`${dSteps}T06:00:00Z`), 60, 700, { steps: { count: 700 } });
+  await afterGoogleSync(env, "steps", [{}], { since: `${dSteps}T06` });
+  await afterGoogleSync(env, "steps", [{}], { since: `${dSteps}T05` });
+  await afterGoogleSync(env, "sleep", [{}], { since: dSleep });
   assert.deepEqual(t.raw.sqlite.prepare("SELECT data_type, since, marks FROM health_pending ORDER BY data_type").all().map(r => ({ ...r })),
-    [{ data_type: "sleep", since: "2026-10-29", marks: 1 }, { data_type: "steps", since: "2026-10-30T05", marks: 2 }]);
+    [{ data_type: "sleep", since: dSleep, marks: 1 }, { data_type: "steps", since: `${dSteps}T05`, marks: 2 }]);
   assert.equal(t.raw.sqlite.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'health_hour_summary'").get().n, 0, "nothing ran per page");
   await flushGoogleSync(env);
   assert.equal(t.raw.sqlite.prepare("SELECT COUNT(*) n FROM health_pending").get().n, 0);
   assert.deepEqual(t.raw.sqlite.prepare("SELECT hour, steps FROM health_hour_summary ORDER BY hour").all().map(r => ({ ...r })),
-    [{ hour: "2026-10-30T05:00:00Z", steps: 500 }, { hour: "2026-10-30T06:00:00Z", steps: 700 }]);
+    [{ hour: `${dSteps}T05:00:00Z`, steps: 500 }, { hour: `${dSteps}T06:00:00Z`, steps: 700 }]);
   assert.equal(await flushGoogleSync(env), 0, "nothing left to do");
 });
 
