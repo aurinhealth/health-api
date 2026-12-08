@@ -401,3 +401,26 @@ test("a planned walk that was done, and a hike, still count toward the week", ()
   const week = completed => buildTraining({ ...input, days: days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed, matched: completed.length ? [{ planned: plan, actualId: "gw:2" }] : [] } } } : d) }).thisWeek;
   assert.equal(week([walk, hike]).done - week([]).done, 2);
 });
+
+test("a session done today under another name or start does today's plan, so it is not the next workout (1.1.1 check)", () => {
+  const plan = { id: "planned:local-r1", source: "local", type: "Ride", name: "Endurance ride", start: DATE + "T17:00:00", durationHours: 1, tss: 50 };
+  const done = { id: "i9", source: "intervals", type: "Ride", name: "Morning Ride", durationHours: 1.1, tss: 55, start: DATE + "T07:10:00" };
+  const { sessions } = daySessions(DATE, DATE, { planned: [plan], completed: [done], matched: [] });
+  assert.deepEqual(sessions.map(s => s.status), ["done"]);
+  const today = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed: [done], matched: [] } } } : d);
+  const t = buildTraining({ ...input, days: today, gym: {} });
+  assert.deepEqual(t.todaySessions, []);
+  assert.notEqual(t.next?.date, DATE);
+  // A run does not do the ride.
+  const run = { ...done, id: "i10", type: "Run", name: "Run" };
+  assert.deepEqual(daySessions(DATE, DATE, { planned: [plan], completed: [run], matched: [] }).sessions.map(s => s.status), ["done", "planned"]);
+  // Paired on record with an older copy of the plan (renamed since): matched by id.
+  const paired = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed: [done], matched: [{ planned: { ...plan, name: "Old name", start: DATE + "T08:00:00" }, actualId: "i9" }] } } } : d);
+  assert.deepEqual(buildTraining({ ...input, days: paired, gym: {} }).todaySessions, []);
+});
+
+test("a short extra session today does not do a longer plan of its sport", () => {
+  const plan = { id: "planned:local-r2", source: "local", type: "Run", name: "Long run", start: DATE + "T17:00:00", durationHours: 1.5 };
+  const shake = { id: "i11", source: "intervals", type: "Run", name: "Shakeout", durationHours: 0.33, start: DATE + "T07:00:00" };
+  assert.deepEqual(daySessions(DATE, DATE, { planned: [plan], completed: [shake], matched: [] }).sessions.map(s => s.status), ["done", "planned"]);
+});

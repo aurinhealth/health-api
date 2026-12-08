@@ -1431,15 +1431,31 @@ function choosePlan(context, options = {}) {
     const lastOf = part => [...gymDates].filter(([, list]) => partOf(list).has(part)).map(([d]) => d).sort().at(-1);
     const lastDay = d => new Date(d + "T12:00:00Z").toLocaleDateString(L("cs-CZ", "en-GB"), { weekday: "short", day: "numeric", month: L("numeric", "short"), timeZone: "UTC" });
     const allowed = parts.filter(usable);
-    const part = allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))[0];
     const upperAccessories = upperSmall();
-    const template = {
+    const templates = {
       push: ["horizontalPush", "verticalPush", "lateralRaise", "triceps", ["horizontalPush", "verticalPush"], "core", "lateralRaise", "triceps"],
       pull: ["verticalPull", "horizontalPull", "rearDelts", "biceps", ["horizontalPull", "verticalPull"], "core", "forearms", "traps"],
       legs: ["quad", "hinge", oneLeg, "posterior", ["calves", "hips"], "core", ["quad", "hinge"]],
       upper: ["horizontalPush", "horizontalPull", "verticalPush", "verticalPull", ...upperAccessories.slice(0, 4)],
       lower: ["quad", "hinge", oneLeg, "posterior", ["calves", "hips"], "core"]
-    }[part];
+    };
+    // The part that rested longest whose main movements the picks really
+    // filled (a staging Pull day was only Bicycle Crunches, 1.1.1 check: the
+    // equipment had a pull, the picks left none); none filled, the full-body
+    // session below.
+    let part = null, exercises = [];
+    for (const p of allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))) {
+      const saved = [new Set(used), new Set(usedPatterns), oneSidedPicked, { ...stallSwaps }];
+      const list = build(templates[p]);
+      // Each main group filled (Upper Body: a push and a pull), and at least 3 exercises.
+      if ((main[p] || []).every(group => list.some(ex => group.some(pat => (candidatesByPattern[pat] || []).includes(ex)))) && list.length >= 3) { part = p; exercises = list; break; }
+      for (const k of Object.keys(stallSwaps)) delete stallSwaps[k];
+      Object.assign(stallSwaps, saved[3]);
+      used.clear(); for (const x of saved[0]) used.add(x);
+      usedPatterns.clear(); for (const x of saved[1]) usedPatterns.add(x);
+      oneSidedPicked = saved[2];
+    }
+    if (part) {
     const names = { push: L("Push: prsa, ramena, triceps", "Push: chest, shoulders, triceps"), pull: L("Pull: záda, biceps", "Pull: back, biceps"), legs: L("Nohy", "Legs"), upper: "Upper Body", lower: "Lower Body" };
     const label = { push: L("tlaky (prsa, ramena, triceps)", "pushing (chest, shoulders, triceps)"), pull: L("tahy (záda, biceps)", "pulling (back, biceps)"), legs: L("nohy", "legs"), upper: L("horní polovina těla", "upper body"), lower: L("dolní polovina těla", "lower body") };
     const days = Math.round(Number(options.weeklyGymDays));
@@ -1448,11 +1464,12 @@ function choosePlan(context, options = {}) {
       ...base,
       name: names[part],
       split: part,
-      exercises: build(template),
+      exercises,
       rationale: L("Při " + days + " posilovnách týdně trénuješ ve splitu (" + parts.map(p => label[p]).join(" / ") + "), aby se partie nepřekrývaly a stihly zregenerovat. Dnes přichází na řadu " + label[part] + ": " + (rested(part) >= 99 ? "v posledních dnech nebyly na programu." : "naposledy " + lastDay(lastOf(part))) + " Cviky se střídají podle toho, co jsi dělal naposledy.", "With " + days + " gym sessions a week you train a split (" + parts.map(p => label[p]).join(" / ") + "), so the muscle groups don't overlap and have time to recover. Today it's " + label[part] + ": " + (rested(part) >= 99 ? "not trained in the last days." : "last trained " + lastDay(lastOf(part)) + ".") + " The exercises rotate by what you did last.") + sexNote,
       lighterDay: fourthInRow,
       protectedLegs: part === "legs" || part === "lower" ? false : protectLegs
     };
+    }
   }
 
   if (forceUpper || (acuteRecovery && !forceLower)) {
