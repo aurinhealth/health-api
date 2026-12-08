@@ -23,6 +23,7 @@ import { saveSourcePriority } from "./source-priority.js";
 import { connectionEnvironment, saveConnectionSecret, deleteConnectionSecret, missingProviders, backfillConnectionAccounts } from "./connection-secrets.js";
 import { withIntervalsSleep, intervalsWellness } from './intervals-sleep.js';
 import { dayVerdict } from './day-verdict.js';
+import { relocalizeGymPlans } from "./gym-language.js";
 import { coachMorningGym } from './gym-morning.js';
 import { buildStrengthContext } from './strength-context.js';
 import { cached, cachedOnly, keepCached, forgetCached, bumpCacheVersion, cacheVersion, FOOD_WRITE, UNCHANGED_HEADER, closedDay, CLOSED_DAY_TTL_SECONDS } from './api-cache.js';
@@ -3615,6 +3616,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const syncing=syncedPlans(env).catch(()=>({}));
       // A gym day of the week plan gets the coach on its morning, in the background (gym-morning.js).
       if(isToday&&ctx?.waitUntil)ctx.waitUntil(coachMorningGym(env,{build:buildStrengthContext}).then(r=>{if(r.result!=='none'&&r.result!=='off')console.log(JSON.stringify({gym_morning:r.result}));if(r.plan)return Promise.all([...SCREEN_PATHS].map(path=>forgetCached(env,'screen:'+path)));}).catch(error=>console.error('Gym morning failed',error.message)));
+      // Days to come written in another language are rebuilt in this one (gym-language.js).
+      if(isToday&&ctx?.waitUntil)ctx.waitUntil(relocalizeGymPlans(env,{build:buildStrengthContext}).then(r=>{if(r.rebuilt){console.log(JSON.stringify({gym_relocalized:r.rebuilt}));return Promise.all([...SCREEN_PATHS].map(path=>forgetCached(env,'screen:'+path)));}}).catch(error=>console.error('Gym relocalize failed',error.message)));
       const planWeekLeft={};
       const proposing=syncing.then(p=>isToday&&p.active?planProposal(env,ctx,planWeekLeft).catch(()=>null):null);
       // A key workout of the calendar missed this week (missed-workout.js): this week's calendar and what was let go.

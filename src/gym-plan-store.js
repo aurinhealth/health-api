@@ -1,7 +1,7 @@
 // Strength workouts live in D1 (gym_plans): one editable plan per user and
 // day, stored in the layout the dashboard uses (title rows 1–7, the column
 // header on row 7, sets from row 8). Completed sets go to strength_sets.
-import { L } from './lang.js';
+import { L, lang } from './lang.js';
 import { parseStrengthPlan, importStrengthHistory, getStrengthHistory } from "./strength-history.js";
 import { strengthSetOptions } from './gym-set-options.js';
 import { intensityOf } from './gym-intensity.js';
@@ -101,7 +101,8 @@ export function planValues(body = {}) {
   const planName = String(body.planName || L("Dnešní trénink", "Today's workout")).trim();
   const load = Number(body.loadFactor);
   const header = [
-    ["ADAPTIVNÍ SILOVÝ TRÉNINK"],
+    // The language it is written in (gym-language.js).
+    ["ADAPTIVNÍ SILOVÝ TRÉNINK", lang()],
     [planName + "  •  " + date.split("-").reverse().join(". ")],
     ["Datum", date, "Plán", planName, "Nohy", body.protectedLegs === true ? "CHRÁNĚNO" : "NORMÁLNĚ", "Load", Number.isFinite(load) ? load.toFixed(2).replace(".", ",") : "—"],
     ["Poznámka", String(body.rationale || "").trim()],
