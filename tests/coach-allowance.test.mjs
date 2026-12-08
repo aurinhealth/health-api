@@ -59,6 +59,14 @@ test("used up: a conversation going on gets 2 more, a new one is refused", async
   assert.equal((await coachAllowance(env, TODAY)).used, 3, "the extra messages are not counted");
 });
 
+test("the 2 extra messages are the week's, not each conversation's (pentest 2026-12-08)", async () => {
+  const env = envOf({ COACH_WEEKLY_MESSAGES: "3" });
+  for (let chat = 1; chat <= 3; chat++) await send(env, chat);
+  assert.equal((await send(env, 1)).more, true);
+  await send(env, 2);
+  await assert.rejects(claimCoachMessage(env, 3, { today: TODAY }), error => error.status === 429, "another running conversation gets no more");
+});
+
 test("a conversation left for half an hour gets no extra messages", async () => {
   const env = envOf({ COACH_WEEKLY_MESSAGES: "1" });
   await send(env, 1);
@@ -85,6 +93,14 @@ test("workouts logged one after another give two conversations with free follow-
     used = (await send(env, chat, { now: now + (chat * 60 + 1) * 60000 })).used;
   }
   assert.equal(used, 4, "1 + 1 for the first two workouts' conversations, 2 for the third's two messages");
+});
+
+test("new conversations sent at once after a workout: only one gets the free follow-ups (pentest 2026-12-08)", async () => {
+  const env = envOf();
+  const now = Date.now();
+  workout(env, new Date(now - 3 * 3600000).toISOString(), new Date(now - 2 * 3600000).toISOString());
+  const claims = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(chat => claimCoachMessage(env, chat, { today: TODAY, now })));
+  assert.deepEqual(claims.map(c => c.kind).sort(), ["message", "message", "message", "message", "message", "message", "message", "workout"]);
 });
 
 test("a free follow-up written after the next workout does not take that workout's conversation", async () => {
