@@ -223,7 +223,7 @@ test('deleting a chat that runs for months clears the notes of its recent days',
 
 test('the night drops the day unasked for an account without Pro once the paywall is on', async () => {
   const raw = createD1(), db = scopedDb(raw, 1);
-  const env = { DB: db, OPENAI_API_KEY: 'test', USER_IS_OWNER: true, USER_ID: 1, AI_PAYWALL_ENABLED: 'true' };
+  const env = { DB: db, OPENAI_API_KEY: 'test', USER_ID: 1, AI_PAYWALL_ENABLED: 'true' };
   await withTimeZone('Europe/Prague', async () => {
     await appendChatTurn(db, null, 'Kolo jen o víkendu.', 'Super.');
     await raw.prepare("UPDATE assistant_messages SET created_at='2026-11-02 18:00:00'").run();
