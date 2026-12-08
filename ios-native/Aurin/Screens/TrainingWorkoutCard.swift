@@ -41,8 +41,10 @@ enum WorkoutCardParts {
         }
     }
 
-    /// Warm-up, the main part named by its hardest work, cool-down: at most
-    /// three lines, so the card stays calm (the detail has every step).
+    /// Warm-up, the main part named by the zone where its work spends the most
+    /// time, cool-down: at most three lines, so the card stays calm (the detail
+    /// has every step). Never by its single hardest step: three 10 s sprints in a
+    /// 30 min activation are not "Anaerobic 30 min" (Petr 2026-12-08).
     static func endurance(_ blocks: [PlannedWorkout.Block], sport: String) -> [WorkoutCardPart] {
         let segments = WorkoutProfile.segments(blocks)
         guard !segments.isEmpty else { return [] }
@@ -54,12 +56,41 @@ enum WorkoutCardParts {
         var parts: [WorkoutCardPart] = []
         if !warm.isEmpty { parts.append(.init(name: L10n.tr("Rozcvička"), minutes: minutes(warm), zone: 0)) }
         if !main.isEmpty {
-            let hardest = main.max { WorkoutProfile.shown($0.percent, sport: sport) < WorkoutProfile.shown($1.percent, sport: sport) }
-            let zone = hardest.map { Self.zone(percent: WorkoutProfile.shown($0.percent, sport: sport)) } ?? 1
-            parts.append(.init(name: word(zone: zone), minutes: minutes(main), zone: zone, target: hardest.flatMap { target($0.step, sport: sport) }))
+            let work = mainWork(main, sport: sport)
+            parts.append(.init(name: word(zone: work.zone), minutes: minutes(main), zone: work.zone, target: work.target))
         }
         if !cool.isEmpty { parts.append(.init(name: L10n.tr("Zklidnění"), minutes: minutes(cool), zone: 0)) }
         return parts.filter { $0.minutes > 0 }
+    }
+
+    /// The main part's zone and target. The work (Tempo or harder, no rests)
+    /// picks the zone it spends the most time in, a tie goes to the harder one;
+    /// without work, the zone with the most time. Repeats of one length and
+    /// target show as "3× 1 min 281 W", so the target never reads as the whole part.
+    static func mainWork(_ main: [WorkoutProfile.Segment], sport: String) -> (zone: Int, target: String?) {
+        func zoneOf(_ s: WorkoutProfile.Segment) -> Int { Self.zone(percent: WorkoutProfile.shown(s.percent, sport: sport)) }
+        let moving = main.filter { $0.step.rest != true }
+        let work = moving.filter { WorkoutProfile.shown($0.percent, sport: sport) >= 76 }
+        let pool = work.isEmpty ? moving : work
+        guard !pool.isEmpty else { return (1, nil) }
+        var time: [Int: Double] = [:]
+        for s in pool { time[zoneOf(s), default: 0] += s.end - s.start }
+        let best = time.max { $0.value == $1.value ? $0.key < $1.key : $0.value < $1.value }!.key
+        let steps = pool.filter { zoneOf($0) == best }
+        let top = steps.max { $0.percent < $1.percent }!
+        guard let value = target(top.step, sport: sport) else { return (best, nil) }
+        let lengths = Set(steps.map { Int((($0.end - $0.start) * 60).rounded()) })
+        // Only when every rep is the same: a ladder keeps the plain target.
+        let same = Set(steps.map { target($0.step, sport: sport) }).count == 1
+        guard !work.isEmpty, steps.count > 1, same, lengths.count == 1, let seconds = lengths.first else { return (best, value) }
+        return (best, "\(steps.count)×\u{00A0}" + length(seconds) + " " + value)
+    }
+
+    /// "10 s", "1 min", "1 min 30 s".
+    static func length(_ seconds: Int) -> String {
+        if seconds < 60 { return "\(seconds)\u{00A0}s" }
+        let rest = seconds % 60
+        return Fmt.duration(seconds / 60) + (rest == 0 ? "" : "\u{00A0}\(rest)\u{00A0}s")
     }
 
     /// Minutes at Tempo or harder: the card's "Work" for a short workout.
