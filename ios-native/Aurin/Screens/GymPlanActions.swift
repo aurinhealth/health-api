@@ -220,10 +220,17 @@ struct GymPlanActionsSheet: View {
                 }
             } else {
                 await run {
-                    if !(event == nil && other.kind == "gym") {
+                    if other.eventId != nil {
+                        // Moved first, the other deleted after: a failed move never
+                        // leaves the day without both (launch check 1.1.1).
+                        try await performMove(to: to, overwrite: true)
                         try await PlanSessionActions.cancel(model, session: other)
+                    } else {
+                        if !(event == nil && other.kind == "gym") {
+                            try await PlanSessionActions.cancel(model, session: other)
+                        }
+                        try await performMove(to: to, overwrite: true)
                     }
-                    try await performMove(to: to, overwrite: true)
                 }
             }
             return

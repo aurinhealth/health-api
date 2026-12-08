@@ -23,14 +23,18 @@ struct LiftSetupView: View {
     }
 
     @State private var findMode: FindMode?
+    /// "Vybrat sám" in the find sheet: the gym's equipment opens once the sheet is gone.
+    @State private var pickAfterSheet = false
     @State private var editingHome = false
     @State private var editingGym = false
     @State private var saving = false
     @State private var error: String?
 
-    /// Velké fitko and Malé fitko, as Vybavení offers them.
+    /// Velké fitko and Malé fitko, as Vybavení offers them; only once the
+    /// equipment list is in (before it both would be the small gym).
     private var presetGyms: [GymPlace] {
-        EquipmentView.seeded([], active: "", all: (data?.stations ?? []).map(\.id), firstTime: false).places.filter { $0.kind == "gym" }
+        guard data != nil else { return [] }
+        return EquipmentView.seeded([], active: "", all: (data?.stations ?? []).map(\.id), firstTime: false).places.filter { $0.kind == "gym" }
     }
 
     private var ready: Bool {
@@ -61,7 +65,7 @@ struct LiftSetupView: View {
                                  systemImage: "figure.strengthtraining.traditional", value: count(gym)) { editingGym = true }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
                             link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
-                                 systemImage: "magnifyingglass", value: nil) { findMode = .search }
+                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
                         } else {
                             // Without AI first, as the approved concept: a ready gym to check and adjust.
                             ForEach(presetGyms, id: \.name) { preset in
@@ -74,10 +78,10 @@ struct LiftSetupView: View {
                                 Divider().overlay(Palette.hairline).padding(.leading, 60)
                             }
                             link(L10n.tr("Najdi svou posilovnu"), L10n.tr("Podle webu nebo fotek"),
-                                 systemImage: "magnifyingglass", value: nil) { findMode = .search }
+                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
                             link(L10n.tr("Raději vyfoť"), L10n.tr("Aurin vypíše, co uvidí"),
-                                 systemImage: "camera", value: nil) { findMode = .photos }
+                                 systemImage: "camera", value: nil, pro: aiLocked) { findMode = .photos }
                         }
                     }
                     .cardSurface(cornerRadius: 18).padding(.top, 8)
@@ -100,10 +104,23 @@ struct LiftSetupView: View {
                 .background { LivePinnedBackground().ignoresSafeArea(edges: .bottom) }
         }
         .task { await load() }
-        .sheet(item: $findMode) { mode in
+        .sheet(item: $findMode, onDismiss: {
+            if pickAfterSheet { pickAfterSheet = false; editingGym = true }
+        }) { mode in
             AddGymSheet(startWithPhotos: mode == .photos, catalog: data?.stations ?? []) { name, stations, url in
                 // The saved gym keeps its own settings (favourite, cable); only what was found changes.
                 var place = gym ?? GymPlace(id: "", kind: "gym", name: "", stations: [], url: "", dumbbellWeights: [])
+                // "Vybrat sám": nothing found, so the gym keeps what it has and its
+                // equipment opens to tick (never saved with the plates alone).
+                if stations.isEmpty {
+                    if gym == nil {
+                        place.name = L10n.tr("Posilovna")
+                        place.stations = EquipmentView.withPlates([])
+                        gym = place
+                    }
+                    pickAfterSheet = true
+                    return
+                }
                 place.name = name?.nilIfBlank ?? L10n.tr("Posilovna")
                 place.stations = EquipmentView.withPlates(stations)
                 place.url = url
@@ -157,13 +174,20 @@ struct LiftSetupView: View {
         .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 
-    private func link(_ title: String, _ subtitle: String, systemImage: String, value: String?, action: @escaping () -> Void) -> some View {
+    /// Finding a gym by its website or photos is an AI feature: without Pro the
+    /// rows carry Pro's gold dot, as the coach's Pro chips do.
+    private var aiLocked: Bool { model.coachLocked && !ProStore.shared.entitled }
+
+    private func link(_ title: String, _ subtitle: String, systemImage: String, value: String?, pro: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: systemImage).scaledFont(15).foregroundStyle(Palette.amber)
                     .frame(width: 36, height: 36).background(Palette.amberSoft, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: title).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(verbatim: title).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                        if pro { Circle().fill(Palette.gold).frame(width: 6, height: 6).accessibilityHidden(true) }
+                    }
                     Text(verbatim: subtitle).font(Typo.caption).foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 8)
