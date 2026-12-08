@@ -577,7 +577,8 @@ struct GymSessionView: View {
     }
 
     private func loadCatalog() async {
-        guard catalog.isEmpty, !model.demo else { return }
+        guard catalog.isEmpty else { return }
+        if model.demo { catalog = DemoGymSwap.catalog; return }
         catalog = (try? await model.api.gymExercises()) ?? []
     }
 
@@ -686,7 +687,7 @@ struct GymSessionView: View {
         let before = day
         day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
         await save()
-        await load()
+        if !model.demo { await load() }
         if let before, error == nil { withMotion(.snappy) { swapUndo = GymSwapUndo(from: exercise, to: alt.name, before: before, after: day) } }
     }
 

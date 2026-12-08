@@ -285,3 +285,26 @@ extension DemoData {
         return decode(L10n.isEnglish ? inEnglish(text) : text)
     }
 }
+
+/// The bench press swap of the sample workout (promo "Bench taken"): a small
+/// catalog and the coach's alternatives, as the server would send them.
+enum DemoGymSwap {
+    static var catalog: [GymCatalogExercise] {
+        DemoData.decode(L10n.isEnglish ? DemoData.inEnglish(catalogJSON) : catalogJSON)
+    }
+    static var alternatives: [GymAlternative] {
+        DemoData.decode(L10n.isEnglish ? DemoData.inEnglish(alternativesJSON) : alternativesJSON)
+    }
+
+    private static let catalogJSON = """
+[{"name": "Tlak na lavici", "muscles": {"chest": 1, "triceps": 0.6, "front_delts": 0.5}, "fits": true, "fatigue": 1.1},
+ {"name": "Tlak s jednoručkami na lavici", "muscles": {"chest": 1, "triceps": 0.5, "front_delts": 0.5}, "fits": true, "fatigue": 1},
+ {"name": "Kliky", "muscles": {"chest": 0.9, "triceps": 0.6, "front_delts": 0.5}, "fits": true, "fatigue": 0.6},
+ {"name": "Tlak na hrudník na stroji", "muscles": {"chest": 1, "triceps": 0.5}, "fits": true, "fatigue": 0.8}]
+"""
+    private static let alternativesJSON = """
+[{"name": "Tlak s jednoručkami na lavici", "sets": 4, "reps": "8", "kg": 24, "note": "Lavička obsazená? Stejné svaly, stejná váha na ruku."},
+ {"name": "Tlak na hrudník na stroji", "sets": 4, "reps": "8", "kg": 50},
+ {"name": "Kliky", "sets": 4, "reps": "12"}]
+"""
+}

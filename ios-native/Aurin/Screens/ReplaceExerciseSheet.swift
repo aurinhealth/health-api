@@ -197,7 +197,7 @@ struct ReplaceExerciseSheet: View {
             TechniqueSheet(exercise: item.name)
         }
         .task {
-            guard !model.demo else { return }
+            guard !model.demo else { recommended = DemoGymSwap.alternatives; return }
             recommended = (try? await model.api.gymAlternatives(date: date, exercise: exercise, inPlan: inPlan)) ?? []
         }
     }
