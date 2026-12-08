@@ -72,7 +72,8 @@ h1 em{font-style:italic;color:var(--green)}
 #og .aurora{transform:scale(.6);transform-origin:top right}
 #og .words{position:absolute;left:80px;top:0;bottom:0;width:640px;display:flex;flex-direction:column;justify-content:center;z-index:2}
 #og .brand{font-size:40px;gap:14px}
-#og h1{font-size:88px;margin:30px 0 34px}
+#og h1{font-size:64px;margin:30px 0 34px}
+#og h1 em{display:block;margin-top:8px;font-size:.62em}
 #og .meta{display:flex;align-items:center;gap:22px}
 #og .kicker{font-size:20px;padding:10px 20px;gap:10px}
 #og .kicker i{width:11px;height:11px}
@@ -80,6 +81,8 @@ h1 em{font-style:italic;color:var(--green)}
 /* The app's Today as the website shows it: the screen alone, no drawn iPhone (Apple's marketing rules). */
 #og .screenshot{position:absolute;left:800px;top:70px;width:330px;border-radius:44px;overflow:hidden;z-index:3;box-shadow:0 0 0 1px var(--line),0 30px 70px -28px rgba(60,40,10,.42)}
 #og .screenshot img{display:block;width:100%}
+#og .screenshot{height:480px}
+#og .screenshot img{-webkit-mask-image:linear-gradient(#000 90%,transparent);mask-image:linear-gradient(#000 90%,transparent)}
 
 /* 2. Everything on one board. */
 #all{width:2000px;height:3100px;padding:120px 96px 0}
@@ -149,7 +152,7 @@ h1 em{font-style:italic;color:var(--green)}
   <div class="sunrise"></div>
   <div class="words">
     <div class="brand"><span class="mark" data-mark="52"></span>Aurin</div>
-    <h1>A coach that knows <em>how you slept.</em></h1>
+    <h1>One week for ride, run, swim and gym. <em>Planned around how you slept.</em></h1>
     <div class="meta"><span class="kicker"><i></i>For iPhone</span><span class="site">aurin.health</span></div>
   </div>
   <div class="screenshot"><img src="/site/app/today.webp" alt=""></div>

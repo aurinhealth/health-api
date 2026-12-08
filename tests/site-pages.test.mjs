@@ -32,7 +32,7 @@ test('the overview follows the app tab by tab and every file it loads exists',as
   const html=await overviewPage(new Request('https://aurin.health/')).text();
   // The app's tabs in its order, the coach right after Today, the muscles under Training.
   const ids=[...html.matchAll(/<section id="([a-z]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(ids,['today','coach','training','svaly','food','health','privacy','faq']);
+  assert.deepEqual(ids,['today','coach','training','muscles','food','health','privacy','faq']);
   const files=[...new Set([...html.matchAll(/(?:src|srcset|href|content)="(?:https:\/\/aurin\.health)?\/site\/([^"?]+)(?:\?[^"]*)?"/g)].map(m=>m[1]))];
   assert.ok(files.includes('og-en.jpg'),'share image');
   assert.ok(files.includes('fonts/newsreader.woff2'));
@@ -102,7 +102,9 @@ test('the overview speaks English and leads to the App Store, with no waitlist l
   assert.match(en,/<img src="\/site\/badges\/app-store-black\.svg" alt="Download on the App Store"/);
   for(const c of ['black','white'])assert.ok(existsSync(new URL(`../public/site/badges/app-store-${c}.svg`,import.meta.url)),c);
   assert.ok(en.split('href="'+APP_STORE_URL+'"').length-1>=3,'the badge, the nav and the end');
-  assert.match(en,/<h1>A coach that knows <em class="g">how you slept\.<\/em><\/h1>/);
+  assert.match(en,/<h1>One week for ride, run, swim and gym\. <em class="g">Planned around how you slept\.<\/em><\/h1>/);
+  assert.match(en,/<ul class="sports" aria-label="Sports"><li class="ride">Ride<\/li><li class="run">Run<\/li><li class="swim">Swim<\/li><li class="gym">Gym<\/li><\/ul>/,'the sports in the app order');
+  assert.ok(!/photo[^.]*part of Aurin Pro|Pro adds[^.]*food from a photo/.test(en),'5 food photos a month are free, the page must not say photos are Pro only');
   assert.doesNotMatch(en,/waitlist|early access|TestFlight|turnstile/i);
   assert.doesNotMatch(en,/href="\/app"/);
   assert.doesNotMatch(en,/unlimited/i,'Pro AI has caps');

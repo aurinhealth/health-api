@@ -50,23 +50,37 @@ main:focus{outline:none}
 h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spacing:-.02em}
 /* A screen of the app: CI's screenshot of the sample day, with no drawn iPhone around it (Apple's marketing rules). */
 .phone{width:330px;max-width:100%;aspect-ratio:600/1230;border-radius:44px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
-.phone img{display:block;width:100%;height:auto;-webkit-mask-image:linear-gradient(#000 88%,transparent);mask-image:linear-gradient(#000 88%,transparent)}
+.phone img{display:block;width:100%;height:auto;-webkit-mask-image:linear-gradient(#000 96%,transparent);mask-image:linear-gradient(#000 96%,transparent)}
+/* Screens whose content scrolls on under the tab bar: cut right below the bar. */
+.phone.cut img{-webkit-mask-image:linear-gradient(#000 94.6%,transparent 95.3%);mask-image:linear-gradient(#000 94.6%,transparent 95.3%)}
 .phone.s{width:290px}
 
 /* Hero: the line and the badge on the left, Today on the right with the coach's card over its foot. */
 .hero{position:relative;padding:72px 0 120px;overflow:clip}
 .hero::before{content:"";position:absolute;right:-160px;top:-80px;width:900px;height:900px;border-radius:50%;background:radial-gradient(circle,var(--glow-today) 0,transparent 65%);pointer-events:none}
 .hgrid{position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
-.hero h1{font-size:clamp(var(--fs-44),5vw,var(--fs-88));line-height:1;letter-spacing:-.025em}
-.lead{max-width:520px;margin:28px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
+.hero h1{font-size:clamp(var(--fs-44),4.4vw,var(--fs-64));line-height:1.02;letter-spacing:-.025em}
+.hero h1 em{display:block;margin-top:6px;font-size:.62em}
+/* The four sports in their colours from the app (Ride, Run, Swim, Gym), light and dark. */
+.sports{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 0;padding:0;list-style:none}
+.sports li{display:flex;align-items:center;gap:7px;padding:5px 12px;border-radius:var(--r-pill);background:color-mix(in srgb,currentColor 13%,transparent);color:var(--c);font-size:var(--fs-14);font-weight:600}
+.sports li::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.sports .ride{--c:#7657D6}.sports .run{--c:#C8600A}.sports .swim{--c:#0B7FAB}.sports .gym{--c:#1F6B52}
+@media (prefers-color-scheme:dark){.sports .ride{--c:#B7A0F5}.sports .run{--c:#FF9238}.sports .swim{--c:#5CC8E8}.sports .gym{--c:#8FE6C4}}
+.lead{max-width:520px;margin:24px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
 .fine{max-width:460px;margin-top:16px;font-size:var(--fs-14);color:var(--muted)}
-.stage{position:relative;display:flex;justify-content:center}
+.stage{position:relative;display:flex;flex-direction:column;align-items:center}
+/* The hero phone ends under the three rings, so the coach card sits below it and hides nothing. */
+.stage .phone{aspect-ratio:600/895}
+.stage .phone img{-webkit-mask-image:linear-gradient(#000 70.8%,transparent 71.6%);mask-image:linear-gradient(#000 70.8%,transparent 71.6%)}
+.stage .coach{position:static;transform:none;margin-top:20px}
 .coach{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:370px;max-width:calc(100% - 16px);padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
 .coach .h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-14);color:var(--muted)}
 .coach p{font:400 var(--fs-20)/1.35 var(--serif)}
+.coach.inline{position:static;transform:none;width:auto;max-width:440px;margin:24px 0 0}
 
 /* Works with: the watches and rings Aurin reads, as names, or their makers' own wordmark where they allow it. */
-.works{padding:24px 0 72px;text-align:center}
+.works{padding:24px 0 40px;text-align:center}
 .works h2{font-size:clamp(var(--fs-28),3.4vw,var(--fs-44))}
 .works ul{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:20px 56px;margin:28px 0 0;padding:0;list-style:none;font-size:var(--fs-28);font-weight:600;letter-spacing:-.01em}
 .works .wm img{display:block;height:22px;width:auto}.works .wm.ultrahuman img{height:17px}
@@ -79,7 +93,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .steps .n{font:400 var(--fs-44)/1 var(--serif);color:var(--green)}
 .steps h3{font:400 var(--fs-28)/1.15 var(--serif);margin:14px 0 8px}
 .steps p{color:var(--sec)}
-.pro{max-width:760px;margin-top:20px;color:var(--sec)}
+.pro{display:table;max-width:880px;margin:24px auto 0;padding:12px 22px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line);font-size:var(--fs-14);color:var(--sec);text-align:center}
 
 /* Chapters, one per tab of the app in its order: the words on one side, the screen on the other over the tab's glow. */
 .ch{position:relative;padding:112px 0;overflow:clip}
@@ -172,8 +186,10 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .hgrid,.cgrid{grid-template-columns:1fr;gap:48px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:center}
   .lead,.fine,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
+  .coach.inline{margin-left:auto;margin-right:auto;text-align:left}
   .ch.rev .cgrid>.vis{order:0}
   .muscles .key{justify-content:center}
+  .sports{justify-content:center}
   .hero{padding:48px 0 72px}
   .ch{padding:72px 0}
   .priv{grid-template-columns:repeat(2,1fr)}
@@ -183,12 +199,17 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 @media (max-width:700px){
   .wrap{padding:0 16px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:left}
+  .sports{justify-content:flex-start}
   .lead,.ch .t{font-size:var(--fs-17)}
   .steps,.priv,.site-foot .top{grid-template-columns:1fr}
   .site-foot .top{grid-template-columns:1fr 1fr}
   .faq div{grid-template-columns:1fr;gap:8px}
   .works ul{gap:16px 32px;font-size:var(--fs-20)}.works .wm img{height:16px}.works .wm.ultrahuman img{height:13px}
   .phone,.phone.s{width:300px}
+  .hero{padding:32px 0 56px}.hgrid{gap:28px}.lead{margin:20px 0 24px}
+  /* The coach's card above the screen, so it shows on the first screen of a phone. */
+  .stage{flex-direction:column;align-items:center}
+  .stage .coach{position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;order:-1;width:100%;max-width:360px;margin:0 0 16px;z-index:1}
   .pair .phone:first-child{display:none}
   .data,.questions{padding-top:72px}
   .final{padding:88px 0 72px}
@@ -219,6 +240,11 @@ const BADGE_IMG = '<img src="/site/badges/app-store-black.svg" alt="Download on 
 const BADGE = `<a class="badge" href="${APP_STORE_URL}">${DARK_SITE ? `<picture><source srcset="/site/badges/app-store-white.svg" media="(prefers-color-scheme:dark)">${BADGE_IMG}</picture>` : BADGE_IMG}</a>`;
 // The coach's card beside the hero's Today: the sample morning's coach card (DemoEnglish.swift), the reason and
 // then the advice in green italic, as the screenshot under it shows it.
+// The sports, in the app's order, with their colours (.sports).
+export const SPORTS = [['ride', 'Ride'], ['run', 'Run'], ['swim', 'Swim'], ['gym', 'Gym']];
+// The coach's card over Training's screen: the sample week's easier day (DemoData.easierDay: resting heart rate
+// +6 bpm and HRV −18% against the usual range on Tuesday, Tempo, 60 min became Easy ride, 60 min).
+export const TRAINING_COACH = ['Tuesday: resting heart rate up, HRV 18% below your usual range.', 'The tempo became an easy ride.'];
 export const HERO_COACH = ['Sleep 7 h 12 min, a little under your need.', 'Go all in on the upper body, keep the squat short.'];
 
 // The muscles' 3D figure is the page's only script.
@@ -288,8 +314,8 @@ const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], 
 
 // The share image (link previews on X, Facebook, LinkedIn, Slack, iMessage). The networks keep an image
 // for days by its URL, so ?v= goes up whenever og-en.jpg is rendered again (a JPEG: a tenth of the PNG's size).
-const SHARE_IMAGE = '/site/og-en.jpg?v=14';
-const SHARE_IMAGE_ALT = 'Aurin: A coach that knows how you slept. The Today screen with readiness 78, good and in your usual range.';
+const SHARE_IMAGE = '/site/og-en.jpg?v=16';
+const SHARE_IMAGE_ALT = 'Aurin: One week for ride, run, swim and gym, planned around how you slept. The Today screen with readiness 78, good and in your usual range.';
 
 function sitePage({title, description, lang, origin, path, body, czech=false, index=true, jsonLd=null, status=200}) {
   const self = `${origin}${lang === 'cs' ? '/cs' : ''}${path}`;
@@ -429,7 +455,7 @@ export function overviewPage(request) {
     const img = `<img src="/site/app/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
     return DARK_SITE ? `<picture><source srcset="/site/app/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
   };
-  const phone = (name, cls = '') => `<div class="phone${cls}">${shot(name)}</div>`;
+  const phone = (name, cls = '') => `<div class="phone${cls}${['training', 'health'].includes(name) ? ' cut' : ''}">${shot(name)}</div>`;
   // A chapter per tab of the app, in its order, Today's coach right after Today: [id, tag, tint, glow,
   // headline, text, small print, screens]. Sides alternate.
   const chapters = [
@@ -441,7 +467,7 @@ export function overviewPage(request) {
     ['training', 'Training', 'amber', 'glow-training', 'A plan that moves when your week does.',
       'Ride, run, swim and gym in one week plan. A rough week of sleep and HRV brings a lighter week sooner, and every change says why. Gym workouts are built from your rested muscles and your gym’s equipment.',
       'Rides and runs go to Wahoo, Intervals.icu or your Apple Watch. Adaptive plans are part of Aurin Pro.', ['training']],
-    ['svaly'],
+    ['muscles'],
     ['food', 'Food', 'pink', 'glow-food', 'Eat for the training you actually did.',
       'Your daily target grows on training days and shrinks on rest days. Scan a barcode or search for free, or snap a photo of your plate: 5 a month free, more with Aurin Pro. The coach tells you what to eat before tonight’s session.', '', ['food-day']],
     ['health', 'Health', 'indigo', 'glow-health', 'See your long trend, not just today.',
@@ -449,15 +475,15 @@ export function overviewPage(request) {
       'Aurin age is an estimate from your fitness, sleep and activity, for wellness only. It appears once Aurin has your VO2max and a few weeks of habits. It is not a medical measurement and says nothing about your health risk.', ['sleep-need', 'health']]];
   // The muscles sit under Training, as in the app: the app's 3D figure that turns and names a muscle on a tap.
   // The bubble's words are the sample day's (DemoData.muscles), in English.
-  const muscles = n => `<section id="svaly" class="ch muscles${n % 2 ? '' : ' rev'}" style="--tone:var(--amber);--glow:var(--glow-training)"><div class="wrap cgrid">
+  const muscles = n => `<section id="muscles" class="ch muscles${n % 2 ? '' : ' rev'}" style="--tone:var(--amber);--glow:var(--glow-training)"><div class="wrap cgrid">
 <div><span class="tag">Muscles</span><h2>Know what’s recovered.</h2><p class="t">From the gym and from your rides, runs and swims. Turn the figure and tap a muscle.</p>
 <div class="key" aria-hidden="true"><span style="--c:var(--rust)"><i></i>Tired</span><span style="--c:var(--amber-bar)"><i></i>Recovering</span><span style="--c:color-mix(in srgb,var(--text) 22%,var(--bg))"><i></i>Rested</span></div>
 <div class="mpick" role="group" aria-label="Open a muscle"></div></div>
 <div class="vis"><div class="fig" data-base="/site/muscles/"><canvas width="640" height="1000" role="img" aria-label="Aurin’s 3D figure of the muscles: legs and glutes tired, chest and back recovering, the rest rested"></canvas><p class="hint">Drag to turn, tap a muscle</p><button type="button" class="bubble"><span class="txt"><span class="vh">Muscle: </span><b></b><span></span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
 </div></section>
 <div class="muscle-card" role="dialog" aria-modal="true" aria-labelledby="mc-name"><div class="card"><button type="button" class="close" aria-label="Close">×</button><div class="zoom"></div><h3 id="mc-name"></h3><p class="state"></p></div></div>`;
-  const chapter = ([id, tag, tone, glow, h, text, foot, screens], n) => id === 'svaly' ? muscles(n) : `<section id="${id}" class="ch${n % 2 ? '' : ' rev'}" style="--tone:var(--${tone});--glow:var(--${glow})"><div class="wrap cgrid">
-<div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${foot ? `<p class="foot">${foot}</p>` : ''}</div>
+  const chapter = ([id, tag, tone, glow, h, text, foot, screens], n) => id === 'muscles' ? muscles(n) : `<section id="${id}" class="ch${n % 2 ? '' : ' rev'}" style="--tone:var(--${tone});--glow:var(--${glow})"><div class="wrap cgrid">
+<div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${id === 'training' ? `<div class="coach inline"><div class="h">${mark(16)}Coach</div><p>${TRAINING_COACH[0]} <em class="g">${TRAINING_COACH[1]}</em></p></div>` : ''}${foot ? `<p class="foot">${foot}</p>` : ''}</div>
 <div class="vis${screens.length > 1 ? ' pair' : ''}">${screens.map(s => phone(s, screens.length > 1 ? ' s' : '')).join('')}</div>
 </div></section>`;
 
@@ -474,7 +500,7 @@ export function overviewPage(request) {
     ['Do I need an Apple Watch?', 'No. Any watch or ring that saves to Apple Health or Google Health works, and WHOOP and the Ultrahuman Ring connect directly. Readiness and sleep need something you wear at night.'],
     ['Is there an Android app?', 'No, Aurin is iPhone only. A Fitbit works through Google Health.'],
     ['How soon does Aurin know me?', 'By the next morning if your watch already has a few weeks of data. Starting fresh, readiness comes after about two weeks.'],
-    ['What is free?', 'Readiness, sleep, food logging and a starter plan stay free. Aurin Pro adds the AI coach, adaptive plans and food from a photo, words or the web. The App Store shows the price before you buy.'],
+    ['What is free?', 'Readiness, sleep, food logging, a starter plan and 5 food photos a month stay free. Aurin Pro adds the AI coach, adaptive plans, more food photos and food from words or the web. The App Store shows the price before you buy.'],
     ['Is Aurin a medical device?', 'No. Aurin helps you plan training, food and rest. It does not diagnose or treat anything, so if you feel unwell, see a doctor.']];
 
   const description = 'Aurin for iPhone reads sleep, HRV and workouts from your watch or ring, shows your readiness each morning and plans training and food.';
@@ -489,15 +515,16 @@ export function overviewPage(request) {
     {'@type': 'WebSite', url: origin, name: 'Aurin', inLanguage: 'en', publisher: {'@id': `${origin}/#org`}}]};
 
   return sitePage({lang, origin, path: '/', jsonLd,
-    title: 'Aurin: a coach that knows how you slept',
+    title: 'Aurin: one week for ride, run, swim and gym',
     description,
     body: `<main id="main" tabindex="-1">
 <section class="hero"><div class="wrap hgrid">
 <div>
-<h1>A coach that knows <em class="g">how you slept.</em></h1>
-<p class="lead">Aurin reads your sleep, heart rate variability and workouts from the watch or ring you wear. Every morning it turns them into one number, one plan and an AI coach who explains why.</p>
+<h1>One week for ride, run, swim and gym. <em class="g">Planned around how you slept.</em></h1>
+<ul class="sports" aria-label="Sports">${SPORTS.map(([c, n]) => `<li class="${c}">${n}</li>`).join('')}</ul>
+<p class="lead">Aurin reads sleep, heart rate variability (HRV) and workouts from the watch or ring you already wear, and moves your week when recovery dips. An AI coach explains every change.</p>
 ${BADGE}
-<p class="fine">Free on iPhone. Aurin Pro adds the AI coach and adaptive training plans.</p>
+<p class="fine">Free on iPhone. Aurin Pro adds the AI coach and adaptive plans.</p>
 </div>
 <div class="stage"><div class="phone">${shot('today', false)}</div>
 <div class="coach" aria-hidden="true"><div class="h">${mark(16)}Coach</div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p></div></div>
@@ -512,7 +539,7 @@ ${BADGE}
 <section class="how"><div class="wrap">
 <h2 class="kick">How it works</h2>
 <ol class="steps">${steps.map(([h, p], i) => `<li><div class="n" aria-hidden="true">${i + 1}</div><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol>
-<p class="pro">Readiness, sleep, food logging and a starter plan are free. The AI coach, adaptive plans and food from a photo, words or the web are part of Aurin Pro.</p>
+<p class="pro">Free: readiness, sleep, food logging, a starter plan and 5 food photos a month. Aurin Pro: the AI coach, adaptive plans, more food photos and food from words or the web.</p>
 </div></section>
 
 ${chapters.map(chapter).join('\n')}
