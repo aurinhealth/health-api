@@ -572,8 +572,10 @@ private struct PageHeader: ViewModifier {
     private var locked: Bool { coach != nil && model?.coachLocked == true && !ProStore.shared.entitled }
 
     func body(content: Content) -> some View {
+        // An inset, not an overlay: the page's last rows (Send to and the rest)
+        // scroll up above the pill instead of staying under it (655 check).
         let page = content
-            .overlay(alignment: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if locked, let model {
                     ZStack(alignment: .bottom) {
                         LinearGradient(
