@@ -61,6 +61,19 @@ final class WorkoutCardPartsTests: XCTestCase {
         XCTAssertEqual(parts[0].target, "160–170 W")
     }
 
+    /// A ladder in one zone keeps the plain target, never "3× 4 min" at the top watts.
+    func testLadderKeepsPlainTarget() throws {
+        let b = try blocks("""
+        [{"steps":[{"durationSeconds":240,"percentLow":95,"percentHigh":95,"wattsLow":228,"intensity":"interval"},{"durationSeconds":120,"rest":true},
+                   {"durationSeconds":240,"percentLow":100,"percentHigh":100,"wattsLow":240,"intensity":"interval"},{"durationSeconds":120,"rest":true},
+                   {"durationSeconds":240,"percentLow":104,"percentHigh":104,"wattsLow":250,"intensity":"interval"}]}]
+        """)
+        L10n.setLanguage("en")
+        let parts = WorkoutCardParts.endurance(b, sport: "ride")
+        XCTAssertEqual(parts.map(\.name), ["Threshold"])
+        XCTAssertEqual(parts[0].target, "250 W")
+    }
+
     func testShortRepLengths() {
         XCTAssertEqual(WorkoutCardParts.length(10), "10\u{00A0}s")
         XCTAssertEqual(WorkoutCardParts.length(90), "1\u{00A0}min\u{00A0}30\u{00A0}s")

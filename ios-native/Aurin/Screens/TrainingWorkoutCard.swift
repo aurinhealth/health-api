@@ -65,8 +65,8 @@ enum WorkoutCardParts {
 
     /// The main part's zone and target. The work (Tempo or harder, no rests)
     /// picks the zone it spends the most time in, a tie goes to the harder one;
-    /// without work, the zone with the most time. Repeated work of one length
-    /// shows as "3× 1 min 281 W", so the target never reads as the whole part.
+    /// without work, the zone with the most time. Repeats of one length and
+    /// target show as "3× 1 min 281 W", so the target never reads as the whole part.
     static func mainWork(_ main: [WorkoutProfile.Segment], sport: String) -> (zone: Int, target: String?) {
         func zoneOf(_ s: WorkoutProfile.Segment) -> Int { zone(percent: WorkoutProfile.shown(s.percent, sport: sport)) }
         let moving = main.filter { $0.step.rest != true }
@@ -80,7 +80,9 @@ enum WorkoutCardParts {
         let top = steps.max { $0.percent < $1.percent }!
         guard let value = target(top.step, sport: sport) else { return (zone, nil) }
         let lengths = Set(steps.map { Int((($0.end - $0.start) * 60).rounded()) })
-        guard !work.isEmpty, steps.count > 1, lengths.count == 1, let seconds = lengths.first else { return (zone, value) }
+        // Only when every rep is the same: a ladder keeps the plain target.
+        let same = Set(steps.map { target($0.step, sport: sport) }).count == 1
+        guard !work.isEmpty, steps.count > 1, same, lengths.count == 1, let seconds = lengths.first else { return (zone, value) }
         return (zone, "\(steps.count)×\u{00A0}" + length(seconds) + " " + value)
     }
 
