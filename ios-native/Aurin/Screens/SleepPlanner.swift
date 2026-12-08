@@ -353,7 +353,7 @@ struct WakeSheet: View {
             DatePicker("Zítra vstávám", selection: $time, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel)
                 .labelsHidden()
-                .environment(\.locale, Fmt.locale)
+                .environment(\.locale, SleepSettingsForm.pickerLocale)
                 .frame(maxWidth: .infinity)
             Picker("", selection: $every) {
                 Text("Jen zítra").tag(false)
@@ -396,7 +396,7 @@ struct BedSheet: View {
             DatePicker("Dnes jdu spát", selection: $time, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel)
                 .labelsHidden()
-                .environment(\.locale, Fmt.locale)
+                .environment(\.locale, SleepSettingsForm.pickerLocale)
                 .frame(maxWidth: .infinity)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Spánek").font(Typo.small).foregroundStyle(Palette.muted)
