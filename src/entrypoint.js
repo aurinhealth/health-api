@@ -1217,7 +1217,7 @@ async function generateReplacement(env, ctx, c) {
   const generateUrl = new URL('https://internal/app/api/workouts/generate');
   const response = await handleDashboardApi(new Request(generateUrl, { method: 'POST', headers: { Origin: generateUrl.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ date: c.date, sport: c.sport, environment: c.environment, availabilityMinutes: c.minutes, focus: FOCUS_OF[c.kind] || null, userInitiated: true }) }), env, ctx, generateUrl, { signedIn: true }).catch(() => null);
   const g = response ? await response.json().catch(() => null) : null;
-  return g?.status === 'ok' && g.workout?.id ? { workoutId: g.workout.id, name: g.workout.name, minutes: Math.round(Number(g.workout.duration_minutes) || c.minutes), kind: kindOfSystem(g.workout.primary_system, c.kind) } : null;
+  return g?.status === 'ok' && g.workout?.id ? { workoutId: g.workout.id, name: g.workout.name, minutes: Math.round(Number(g.workout.duration_minutes) || c.minutes), kind: kindOfSystem(g.workout.primary_system, c.kind), ...(g.workout.ai?.aiGenerated ? { aiGenerated: true } : {}) } : null;
 }
 
 // c.to.workoutId on c.date in place of the planned session c.eventId: the new
@@ -2343,7 +2343,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const body=await request.json().catch(()=>({}));
       const start=validTrainingDay(body.weekStart)?mondayOfDate(body.weekStart):mondayOfDate(today);
       if(body.decision==='keep'){
-        await saveWeekRecalcState(env.DB,{weekStart:start,signature:String(body.signature||''),status:'kept'});
+        await saveWeekRecalcState(env.DB,{weekStart:start,signature:String(body.signature||'').slice(0,128),status:'kept'});
         return Response.json({status:'ok',kept:true},noStore);
       }
       if(body.decision==='undo'){
@@ -2407,14 +2407,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           if(dp.eventId&&dp.sport!=='gym'){
             const oldLocalId=dp.eventId.startsWith('planned:local-')?dp.eventId.replace(/^planned:/,''):null;
             const scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g});
-            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes});
+            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
             backups.push({date:dp.date,newEventId:scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null,oldLocalEventId:oldLocalId,oldEventDeleted:Boolean(oldLocalId)});
           }else{
             const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,dp.date,shiftDate(dp.date,1)).all().catch(()=>({}))).results||[];
             for(const row of rows){let ev;try{ev=JSON.parse(row.payload_json);}catch{continue;}if(isStrengthEvent(ev))await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});}
             await cancelGymPlan(env.DB,dp.date).catch(()=>{});
             const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
-            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes});
+            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
             backups.push({date:dp.date,oldGymValues,newEventId:scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null});
           }
         }
@@ -4031,7 +4031,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const start=valid(url.searchParams.get('start'))?url.searchParams.get('start'):shiftDate(today,-35);
       let end=valid(url.searchParams.get('end'))?url.searchParams.get('end'):shiftDate(today,14);
       if(end<start||end>shiftDate(start,92))end=shiftDate(start,92);
-      const result=await cached(env,ctx,'training-calendar:'+start+':'+end+':'+today,async()=>{
+      const result=await cached(env,ctx,'training-calendar:'+start+':'+end+':'+today+':'+lang(),async()=>{
         const rows=(await env.DB.prepare("SELECT data_type,source_family,external_id,start_time,end_time,value_numeric,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('planned-workout','activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type IN ('planned-workout','activity')) OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate') ORDER BY start_time").bind(env.USER_ID,shiftDate(start,-1),shiftDate(end,2)).all().catch(()=>({results:[]}))).results||[];
         // Past gym plans too: one nothing was done for shows as missed.
         const planned=rows.filter(r=>r.data_type==='planned-workout');

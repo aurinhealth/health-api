@@ -220,10 +220,18 @@ struct GymPlanActionsSheet: View {
                 }
             } else {
                 await run {
-                    if !(event == nil && other.kind == "gym") {
+                    // A gym on that day goes with the move itself (overwrite), so only another sport is deleted after.
+                    if other.eventId != nil, other.kind != "gym", other.sport != "strength" {
+                        // Moved first, the other deleted after: a failed move never
+                        // leaves the day without both (launch check 1.1.1).
+                        try await performMove(to: to, overwrite: true)
                         try await PlanSessionActions.cancel(model, session: other)
+                    } else {
+                        if !(event == nil && other.kind == "gym") {
+                            try await PlanSessionActions.cancel(model, session: other)
+                        }
+                        try await performMove(to: to, overwrite: true)
                     }
-                    try await performMove(to: to, overwrite: true)
                 }
             }
             return

@@ -42,6 +42,10 @@ on:
         description: "Build number N to use instead of this run's number: the food track's N.2 then matches redesign's N (Petr 2026-12-07)"
         required: false
         default: ""
+      archives:
+        description: "Which uploads: both, or only watch (N.1) or only phone (N) when the other one is already in App Store Connect"
+        required: false
+        default: "both"
   push:
     branches:
       - main
@@ -219,6 +223,8 @@ jobs:
           EOF
           # The food track (N.2) uploads only the build with the watch app.
           archives="AurinNoWatch Aurin"
+          if [ "${{ inputs.archives }}" = watch ]; then archives="Aurin"; fi
+          if [ "${{ inputs.archives }}" = phone ]; then archives="AurinNoWatch"; fi
           if [ "${{ inputs.food_track }}" = true ]; then archives="Aurin"; fi
           for archive in $archives; do
             xcodebuild -exportArchive -archivePath "build/$archive.xcarchive" \

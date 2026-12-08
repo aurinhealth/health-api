@@ -181,6 +181,7 @@ extension AppModel {
         // A Pro bought from the App Store page before signing in (ProStore.swift).
         // This account's Pro (forgetAccount cleared the last one's).
         await ProStore.shared.refresh()
+        await ProStore.shared.sendUnfinished()
         await ProStore.shared.resumePendingPurchase()
     }
 
