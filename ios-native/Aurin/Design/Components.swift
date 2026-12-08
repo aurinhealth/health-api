@@ -550,6 +550,14 @@ private struct PinnedBarBackground: View {
 /// the buttons; scrolled down it shows (always with pinTitle). On iOS 26 the
 /// page fades out under the bar (the system's soft edge) with the paper behind
 /// it, before it a light blur goes behind it.
+/// Room under a locked page's scrolling content for "Unlock with Pro".
+private struct PillMargin: ViewModifier {
+    var on: Bool
+    func body(content: Content) -> some View {
+        if on { content.contentMargins(.bottom, 88, for: .scrollContent) } else { content }
+    }
+}
+
 private struct PageHeader: ViewModifier {
     var title: String?
     /// The title in small spaced capitals ("RESTING HR"), as the detail pages draw it.
@@ -572,7 +580,10 @@ private struct PageHeader: ViewModifier {
     private var locked: Bool { coach != nil && model?.coachLocked == true && !ProStore.shared.entitled }
 
     func body(content: Content) -> some View {
+        // The page's last rows (Send to and the rest) scroll up above the pill
+        // instead of staying under it (655 check); unlocked pages stay as they were.
         let page = content
+            .modifier(PillMargin(on: locked))
             .overlay(alignment: .bottom) {
                 if locked, let model {
                     ZStack(alignment: .bottom) {

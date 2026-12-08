@@ -1249,12 +1249,14 @@ struct BubbleView: View {
                 }
             }
             if let data = bubble.data {
-                if let next = Self.nextSession(data, training), let training {
+                if last, let next = Self.nextSession(data, training), let training {
                     // Training's own card of the next workout (Petr 2026-12-07): its colour,
-                    // numbers and parts, and a tap opens its detail.
+                    // numbers and parts, and a tap opens its detail. Only on the last answer:
+                    // an older one keeps the card it was answered with, not today's workout.
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Z TVÝCH DAT").font(Typo.tiny.weight(.semibold)).tracking(0.6).foregroundStyle(Palette.muted).padding(.leading, 4)
                         TodaySessions(sessions: [next], today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
+                            .environment(\.inCoachChat, true)
                         if let source = data.source {
                             Text(verbatim: source).font(Typo.caption).foregroundStyle(Palette.muted).padding(.leading, 4)
                         }

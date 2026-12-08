@@ -1546,14 +1546,15 @@ final class SnapshotTests: XCTestCase {
         for time in [0.5, 2.5, 5.5, 14.5, 16.5, 25.5] {
             try render("paywall-\(Int(time * 10))", height: 844) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
         }
-        try render("paywall-plans", height: 844) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
-        try render("paywall-plans-trial", height: 844) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true)) }
+        try render("paywall-plans", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
+        try render("paywall-plans-trial", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true)) }
         // The end of the first setup with the AI features left off: the note and "Povolit AI a začít týden zdarma",
         // at the safe-area height of a 6.1" iPhone (852 − 59 − 34).
-        try render("paywall-setup-end-ai", height: 759) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true), allowAI: {}) }
+        try render("paywall-setup-end-ai", height: 759, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true), allowAI: {}) }
         // "View more plans" (variant 8c): where the year can be paid monthly (CZ) and where it can't (US).
-        let czech = ProOffer.plans(yearly: "1 490 Kč", monthly: "199 Kč", perMonth: "124 Kč",
-                                   commitment: ProStore.Commitment(monthly: "149 Kč", total: "1 788 Kč"), trial: true)
+        // The App Store prices (Aurin.storekit): 1 990 Kč a year, 179 Kč a month for 12 months, 249 Kč a month.
+        let czech = ProOffer.plans(yearly: "1 990 Kč", monthly: "249 Kč", perMonth: "166 Kč",
+                                   commitment: ProStore.Commitment(monthly: "179 Kč", total: "2 148 Kč"), trial: true)
         try render("paywall-all-plans", height: 900, window: true) {
             AllProPlans(offers: czech, selected: .constant(.yearMonthly), buying: false, start: {}, redeem: {}, restore: {})
                 .background(Palette.background)
@@ -1607,11 +1608,11 @@ final class SnapshotTests: XCTestCase {
         let day = { (m: Int, d: Int, y: Int) in calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 9))! }
         let extra = CoachAllowance(limit: 30, used: 12, left: 55, weekLeft: 18, extra: 37, resetsOn: "2026-11-09", near: false)
         let low = CoachAllowance(limit: 30, used: 27, left: 3, weekLeft: 3, extra: 0, resetsOn: "2026-11-09", near: true)
-        let active = ProPageState(hasPro: true, unlocked: true, renewal: "Obnoví se 5. listopadu", allowance: extra, packsOnSale: true)
+        let active = ProPageState(hasPro: true, unlocked: true, renewal: "Obnoví se 5. listopadu", allowance: extra, packsOnSale: true, loaded: true)
         try render("pro-settings-active", height: 1100, window: true) { ProPage(state: active, calendar: calendar) }
         var week = active
         week.freeWeek = DateInterval(start: day(10, 29, 2026), end: day(11, 5, 2026))
-        week.firstPayment = "Čt 5. 11., 149 Kč"
+        week.firstPayment = "Čt 5. 11., 179 Kč"
         week.allowance = nil
         try render("pro-settings-free-week", height: 1000, window: true) { ProPage(state: week, now: day(10, 31, 2026), calendar: calendar) }
         var monthly = active

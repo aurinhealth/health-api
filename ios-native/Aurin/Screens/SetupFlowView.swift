@@ -521,7 +521,15 @@ struct SetupFlowView: View {
                         } else {
                             Text("Hledám tvoje noci…").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         }
-                        Text("Spánek a tep").font(Typo.caption).foregroundStyle(Palette.muted)
+                        if health.nightsFound == 0 {
+                            // None found (access to sleep turned off, or nothing worn at night):
+                            // where to turn it on, not a bare 0 (launch check 650, point 5).
+                            Text("Povol Spánek a Tep v Nastavení iPhonu → Zdraví → Přístup k datům → Aurin, nebo si na noc nech hodinky.")
+                                .font(Typo.caption).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("Spánek a tep").font(Typo.caption).foregroundStyle(Palette.muted)
+                        }
                     }
                     Spacer(minLength: 8)
                     if health.nightsFound != nil, health.readyToScore {

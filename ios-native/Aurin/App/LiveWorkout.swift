@@ -61,6 +61,8 @@ final class LiveWorkout: NSObject {
     @ObservationIgnored private var watchStart: Date?
     /// The watch app opened the gym when asked (startWatchApp).
     @ObservationIgnored private var watchOpened = false
+    /// The watch said no to both starts (asleep, locked): no use waiting for it.
+    @ObservationIgnored private var watchRefused = false
     @ObservationIgnored private var closedWatchStart: Date?
     /// Seconds the workout stood between Dokončit and Pokračovat v tréninku:
     /// not counted on the clock nor in Apple Health (a pause in the workout).
@@ -329,7 +331,10 @@ final class LiveWorkout: NSObject {
         for second in 0..<30 {
             try? await Task.sleep(for: .seconds(1))
             guard start == begun, !onWatch else { return }
-            if second >= 9, !watchOpened { break }
+            // Only a watch that refused both starts is given up after 10 s; one
+            // whose answer is still on its way (a cold launch) gets the 30 s, as
+            // an iPhone workout now would end the watch's (launch check 1.1.1).
+            if second >= 9, !watchOpened, watchRefused { break }
         }
         guard start == begun, !onWatch, session == nil else { return }
         if #available(iOS 26.0, *) { await startSession(at: begun) }
@@ -343,6 +348,7 @@ final class LiveWorkout: NSObject {
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
         watchOpened = false
+        watchRefused = false
         store.startWatchApp(with: configuration) { ok, _ in
             if ok { Task { @MainActor in LiveWorkout.shared.watchOpened = true } }
             guard !ok else { return }
@@ -354,7 +360,9 @@ final class LiveWorkout: NSObject {
                 again.activityType = .traditionalStrengthTraining
                 again.locationType = .indoor
                 HKHealthStore().startWatchApp(with: again) { ok, _ in
-                    if ok { Task { @MainActor in LiveWorkout.shared.watchOpened = true } }
+                    Task { @MainActor in
+                        if ok { LiveWorkout.shared.watchOpened = true } else { LiveWorkout.shared.watchRefused = true }
+                    }
                 }
             }
         }

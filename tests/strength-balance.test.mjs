@@ -97,6 +97,14 @@ test('a split day names the date its part was last trained, never "N days ago" (
   const plan=generateStrengthPlan(context,{durationMinutes:60,weeklyGymDays:4});
   assert.match(plan.rationale,/naposledy ne 15\. 11\. Cviky/);assert.doesNotMatch(plan.rationale,/před \d+ dny/);
 });
+test('a split day never names a planned day later in the week as last trained (655: "Sun 13 Dec" on a Tuesday)',()=>{
+  const at=(date,list)=>list.map(exercise=>({workout_date:date,exercise,actual_kg:40,actual_reps:10,set_type:'WORK'}));
+  const context=base();context.date='2026-11-21';
+  context.strength={recentCompletedSets:[...at('2026-11-15',['Pivot leg press','Leg extension Prime','Prone leg curl Prime']),...at('2026-11-19',['DB bench press','Lat pulldown','DB shoulder press'])],
+    plannedSessions:[{date:'2026-11-25',exercises:['Pivot leg press','Leg extension Prime','Prone leg curl Prime']}]};
+  const plan=generateStrengthPlan(context,{durationMinutes:60,weeklyGymDays:4});
+  assert.match(plan.rationale,/naposledy ne 15\. 11\./);assert.doesNotMatch(plan.rationale,/naposledy st 25\. 11\./);
+});
 
 test('a match two days ago counts on the legs for the gym, like a run', () => {
   const context = { ...base(), sports: { recentActivities: [{ id: 'm1', date: '2026-10-03', type: 'Soccer', name: 'Zápas', durationHours: 1.5 }] } };

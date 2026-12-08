@@ -230,7 +230,13 @@ enum PlanSessionActions {
             return nil
         }
         _ = try await move(model, session: other, to: session.date, time: other.time)
-        return try await move(model, session: session, to: other.date, time: time)
+        do {
+            return try await move(model, session: session, to: other.date, time: time)
+        } catch {
+            // The second half failed: the other one goes back, so the two never share a day.
+            try? await moveBack(model, session: other, from: session.date)
+            throw error
+        }
     }
 
     /// The undo of a swap: each back to the day it had.
@@ -697,6 +703,10 @@ struct MovePlannedSheet: View {
             let note: String?
             if session.eventId == nil && other.kind == "gym" {
                 note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            } else if other.eventId != nil, other.kind != "gym", other.sport != "strength" {
+                // Moved first, the other deleted after: a failed move never loses both.
+                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+                try await PlanSessionActions.cancel(model, session: other)
             } else {
                 try await PlanSessionActions.cancel(model, session: other)
                 note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
