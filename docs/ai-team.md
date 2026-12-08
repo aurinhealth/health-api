@@ -16,6 +16,7 @@ builds the app; none of it runs inside the app (the in-app AI coach is one model
 | Kouč | Sports Nutritionist | `sports-nutritionist` | no | Sonnet 5.5 |
 | Kouč | Physiotherapist | `physiotherapist` | no | Opus 5.5 |
 | Marketing (team) | **Marketing, lead** | `marketing` | read-only commands, public web | Sonnet 5.5 |
+| Marketing | Scriptwriter | `scriptwriter` | public web | Opus 5.5 (medium) |
 | Produkt a vývoj (led by the PM): Design | iOS & watchOS Designer, owner | `ios-designer` | no | Fable 5.2 (medium) |
 | Produkt a vývoj: Design | Visual & Web Designer | `visual-designer` | no; creates mockups in Figma | Fable 5.2 (medium) |
 | Produkt a vývoj: Data | Data & Integrations Engineer, owner | `data-engineer` | read-only commands | Opus 5.5 |
@@ -205,7 +206,7 @@ rounds) only when the owner asks for it.
 | Outage | `data-engineer` (server) or `ios-engineer` (app), Fable 5.2 high | |
 | Legal texts, consents, subscriptions and their terms, AI disclosures, other companies' names | `privacy-compliance`, `marketing` (plain writing) | |
 | App Store page, screenshots, previews, website | `marketing` (ASO), `visual-designer`, `privacy-compliance` | `qa-tester` (customer) |
-| Posts and videos for social media | `marketing`, `visual-designer` | `qa-tester` (customer), `critic` |
+| Posts and videos for social media | `marketing`, `scriptwriter` (videos: 3 scripts before any cut), `visual-designer` | `qa-tester` (customer), `critic` |
 | Release, TestFlight, App Review | `.claude/skills/release`, `qa-tester`, `privacy-compliance` (Review Notes) | `marketing` (plain writing of What to Test) |
 | Support e-mail, App Store reviews, testers' feedback | support rules below | `privacy-compliance` when health data is in it |
 | Finance, invoices, papers for the accountant | `finance-controller` | |
