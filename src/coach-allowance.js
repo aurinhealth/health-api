@@ -81,15 +81,15 @@ export async function coachAllowance(env, today) {
   return { limit, used, left, weekLeft, extra, resetsOn: shiftDate(week, 7), near: left <= nearAt(limit) };
 }
 
-// This week's messages of one conversation: how many, what kind it started as,
-// how many extra ones it had and when the last one was. Free replies (a chip,
+// This week's messages of one conversation: how many, what kind it started as
+// and when the last one was. Free replies (a chip,
 // a bare yes) are left out: they neither use the conversation's follow-ups nor keep it running.
 async function chatState(env, chatId, today) {
   if (!(Number(chatId) > 0)) return null;
   const rows = (await env.DB.prepare("SELECT kind, created_at FROM coach_messages WHERE user_id = ? AND week = ? AND chat_id = ? AND kind NOT IN ('confirm', 'chip') ORDER BY id")
     .bind(env.USER_ID, mondayOfDate(today), Number(chatId)).all()).results || [];
   if (!rows.length) return null;
-  return { count: rows.length, workout: rows[0].kind === 'workout', extras: rows.filter(r => r.kind === 'extra').length, last: sqlTime(rows.at(-1).created_at) };
+  return { count: rows.length, workout: rows[0].kind === 'workout', last: sqlTime(rows.at(-1).created_at) };
 }
 
 // The end of the last workout from the watches and services (health_datapoints), in ms.
@@ -114,6 +114,13 @@ async function nextKind(env, chatId, today, now) {
   return { chat: null, kind: end !== null && now - end <= WORKOUT_CHAT_HOURS * 3600000 ? 'workout' : 'message' };
 }
 
+// The week's extra messages, in all conversations together: spreading the last
+// messages over new conversations does not multiply them (pentest 2026-12-08).
+async function weekExtras(env, today) {
+  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM coach_messages WHERE user_id = ? AND week = ? AND kind = 'extra'").bind(env.USER_ID, mondayOfDate(today)).first();
+  return Number(row?.n) || 0;
+}
+
 // Whether the next message may go and how it will count, without taking it.
 // Throws (status 429, coachAllowance) when the week's messages are used up.
 export async function checkCoachMessage(env, chatId, { today, now = Date.now() } = {}) {
@@ -122,7 +129,7 @@ export async function checkCoachMessage(env, chatId, { today, now = Date.now() }
   if (!allowance) return null;
   const { chat, kind } = await nextKind(env, chatId, today, now);
   if (kind === 'workout-free' || allowance.weekLeft > 0) return { kind, before: allowance };
-  if (chat && chat.last > now - RUNNING_MINUTES * 60000 && chat.extras < coachExtraMessages(env)) return { kind: 'extra', before: allowance };
+  if (chat && chat.last > now - RUNNING_MINUTES * 60000 && await weekExtras(env, today) < coachExtraMessages(env)) return { kind: 'extra', before: allowance };
   if (allowance.extra > 0) return { kind: 'pack', before: allowance };
   const error = new Error(L('Zprávy koučovi na tento týden jsou vyčerpané.', 'Your coach messages for this week are used up.'));
   Object.assign(error, { limit: true, status: 429, coachAllowance: { ...allowance, exhausted: true } });
@@ -170,7 +177,7 @@ export async function claimCoachMessage(env, chatId, { today, now = Date.now() }
     const [condition, ...values] = counted
       ? ['SELECT COUNT(*) FROM coach_messages WHERE user_id = ? AND week = ? AND counted = 1', env.USER_ID, week, await weeklyLimit(env) - await carriedOver(env, week)]
       : claim.kind === 'extra'
-        ? ["SELECT COUNT(*) FROM coach_messages WHERE user_id = ? AND week = ? AND chat_id = ? AND kind = 'extra'", env.USER_ID, week, chat, coachExtraMessages(env)]
+        ? ["SELECT COUNT(*) FROM coach_messages WHERE user_id = ? AND week = ? AND kind = 'extra'", env.USER_ID, week, coachExtraMessages(env)]
         : ['SELECT COUNT(*) FROM coach_messages WHERE user_id = ? AND week = ? AND chat_id = ?', env.USER_ID, week, chat, coachWorkoutChatMessages(env)];
     const row = await env.DB.prepare(`INSERT INTO coach_messages (user_id, week, chat_id, kind, counted) SELECT ?, ?, ?, ?, ? WHERE (${condition}) < ? RETURNING id`)
       .bind(env.USER_ID, week, chat, kind, counted, ...values).first();
