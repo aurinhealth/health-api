@@ -418,3 +418,9 @@ test("a session done today under another name or start does today's plan, so it 
   const paired = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed: [done], matched: [{ planned: { ...plan, name: "Old name", start: DATE + "T08:00:00" }, actualId: "i9" }] } } } : d);
   assert.deepEqual(buildTraining({ ...input, days: paired, gym: {} }).todaySessions, []);
 });
+
+test("a short extra session today does not do a longer plan of its sport", () => {
+  const plan = { id: "planned:local-r2", source: "local", type: "Run", name: "Long run", start: DATE + "T17:00:00", durationHours: 1.5 };
+  const shake = { id: "i11", source: "intervals", type: "Run", name: "Shakeout", durationHours: 0.33, start: DATE + "T07:00:00" };
+  assert.deepEqual(daySessions(DATE, DATE, { planned: [plan], completed: [shake], matched: [] }).sessions.map(s => s.status), ["done", "planned"]);
+});

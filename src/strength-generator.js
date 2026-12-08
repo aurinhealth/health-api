@@ -1443,12 +1443,14 @@ function choosePlan(context, options = {}) {
     // filled (a staging Pull day was only Bicycle Crunches, 1.1.1 check: the
     // equipment had a pull, the picks left none); none filled, the full-body
     // session below.
-    const mainPatterns = part => new Set((main[part] || []).flat());
     let part = null, exercises = [];
     for (const p of allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))) {
-      const saved = [new Set(used), new Set(usedPatterns), oneSidedPicked];
+      const saved = [new Set(used), new Set(usedPatterns), oneSidedPicked, { ...stallSwaps }];
       const list = build(templates[p]);
-      if (list.filter(ex => [...mainPatterns(p)].some(pat => (candidatesByPattern[pat] || []).includes(ex))).length >= (main[p] || []).length && list.length >= 3) { part = p; exercises = list; break; }
+      // Each main group filled (Upper Body: a push and a pull), and at least 3 exercises.
+      if ((main[p] || []).every(group => list.some(ex => group.some(pat => (candidatesByPattern[pat] || []).includes(ex)))) && list.length >= 3) { part = p; exercises = list; break; }
+      for (const k of Object.keys(stallSwaps)) delete stallSwaps[k];
+      Object.assign(stallSwaps, saved[3]);
       used.clear(); for (const x of saved[0]) used.add(x);
       usedPatterns.clear(); for (const x of saved[1]) usedPatterns.add(x);
       oneSidedPicked = saved[2];

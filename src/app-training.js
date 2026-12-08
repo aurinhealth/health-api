@@ -199,8 +199,11 @@ export function daySessions(d, date, training = {}, gymDay = null) {
   // Unpaired by the user: the day's lifting session never does a plan.
   const unpaired = completed.filter(a => !pairedIds.has(String(a.id ?? "")) && !(gymUnpaired && sportOf(a) === "strength"));
   const used = new Set();
+  // Today it must be at least half the plan's length: a short extra session
+  // (a shakeout before an evening run) does not do the plan.
+  const longEnough = (a, w) => d < date || !(num(w.durationHours) > 0) || (num(a.durationHours) || 0) >= num(w.durationHours) / 2;
   const doneLike = w => {
-    const a = unpaired.find(a => !used.has(a) && (sportOf(a) === sportOf(w) || (d < date && sportOf(a) === "other")));
+    const a = unpaired.find(a => !used.has(a) && (sportOf(a) === sportOf(w) || (d < date && sportOf(a) === "other")) && longEnough(a, w));
     if (a) used.add(a);
     return Boolean(a);
   };
