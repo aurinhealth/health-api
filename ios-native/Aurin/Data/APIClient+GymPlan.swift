@@ -22,10 +22,11 @@ extension APIClient {
                                           body: ["date": JSONValue.string(date), "action": .string("uncancel")])
     }
 
-    /// To today or later; the server refuses (409) a plan with logged sets or a day that has its own plan.
+    /// To today or later; the server refuses (409) a plan with logged sets or a day that has its own plan unless overwrite is true.
     /// back: the undo of a missed session's move, to its past day.
-    func moveGym(from: String, to: String, back: Bool = false) async throws {
+    func moveGym(from: String, to: String, overwrite: Bool = false, back: Bool = false) async throws {
         var body: JSONObject = ["date": JSONValue.string(from), "action": .string("move"), "to": .string(to)]
+        if overwrite { body["overwrite"] = .bool(true) }
         if back { body["back"] = .bool(true) }
         let _: JSONValue = try await send("/app/api/gym", method: "POST", body: body)
     }

@@ -20,7 +20,11 @@ struct TrainingView: View {
                                         showToday: { jumpDay = DayJump(date: training.date) }, toast: $toast, pickDay: { calendarDay = $0 }, jumpDay: jumpDay, day: calendarDay)
                             .padding(.bottom, PageGrid.tabBottom)
                     }
-                    .refreshable { await model.refreshTraining() }
+                    .refreshable {
+                        async let recalc: Void = model.loadWeekRecalc()
+                        await model.refreshTraining()
+                        await recalc
+                    }
                     .tabTopBar {
                         let day = calendarDay ?? training.date
                         DayCapsule(date: day, today: training.date,
@@ -60,7 +64,11 @@ struct TrainingView: View {
             // Also when the screen went away or another toast came: a cancel still reaches the server.
             if let commit = current.settle(undo: false) { Task { await commit() } }
         }
-        .task { await model.refreshIfStale(.training) }
+        .task {
+            async let recalc: Void = model.loadWeekRecalc()
+            await model.refreshIfStale(.training)
+            await recalc
+        }
         // Every planned session of the week done: the App Store rating (AurinTips.swift).
         .reviewAfterFinishedWeek(model.training?.sessions, demo: model.demo)
     }
@@ -197,6 +205,11 @@ struct TrainingContent: View {
             }
             // Without the coach's own word (no AI, the sample day) the plan's
             // reason for the workout stands in, so the card is always there.
+            // The week recalculated after a missed workout (WeekRecalc.swift), today only.
+            if let recalc = model.weekRecalc {
+                WeekRecalcCard(recalc: recalc, plain: false)
+                    .padding(.top, 14)
+            }
             CoachTextCard(screen: "training", fallbackText: upcoming.first?.advice).padding(.top, 14)
         } else {
             // D-TRENINK-8: the load and the overview are today's, never shown under another day.

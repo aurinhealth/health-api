@@ -93,43 +93,48 @@ test('a long chat gets its older part summarised once ten messages fell out of v
 });
 
 test('a day with chats is queued once and its note written after midnight', async () => {
+  const shift = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const dPrev = shift(-4), dChat = shift(-3), dNext = shift(-2);
+  const pragueOffsetMs = Date.parse(new Date(dNext + 'T12:00:00Z').toLocaleString('en-US', { timeZone: 'Europe/Prague' }))
+    - Date.parse(new Date(dNext + 'T12:00:00Z').toLocaleString('en-US', { timeZone: 'UTC' }));
+  const midnightUtc = Date.parse(dNext + 'T00:00:00Z') - pragueOffsetMs;
   const raw = createD1(), db = scopedDb(raw, 1);
   const env = { DB: db, OPENAI_API_KEY: 'test', USER_IS_OWNER: true, USER_ID: 1 };
   await raw.prepare("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT, role TEXT, disabled INTEGER DEFAULT 0)").run();
   await raw.prepare("CREATE TABLE user_consents (user_id INTEGER, kind TEXT, version TEXT, granted_at TEXT, withdrawn_at TEXT, PRIMARY KEY (user_id, kind))").run();
   await raw.prepare("INSERT INTO users (id, email, role) VALUES (1, 'a@example.com', 'user')").run();
   await raw.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at) VALUES (1, 'health', '1', '2026-10-01')").run();
-  await updateAthleteState(db, { memory: 'Bolí mě koleno', group: 'health' }, { date: '2026-11-01' });
-  await updateAthleteState(db, { memory: 'Kolo jen v úterý', group: 'training' }, { date: '2026-11-01' });
-  await updateAthleteState(db, { memory: 'Kolo pouze v úterý', group: 'training' }, { date: '2026-11-01' });
+  await updateAthleteState(db, { memory: 'Bolí mě koleno', group: 'health' }, { date: dPrev });
+  await updateAthleteState(db, { memory: 'Kolo jen v úterý', group: 'training' }, { date: dPrev });
+  await updateAthleteState(db, { memory: 'Kolo pouze v úterý', group: 'training' }, { date: dPrev });
   await withTimeZone('Europe/Prague', async () => {
     const chat = await appendChatTurn(db, null, 'Koleno už nebolí. Kolo jen o víkendu. V dubnu běžím půlmaraton.', 'Super.');
-    await raw.prepare("UPDATE assistant_messages SET created_at='2026-11-02 18:00:00'").run();
-    await raw.prepare("UPDATE assistant_chats SET created_at='2026-11-02 18:00:00', updated_at='2026-11-02 18:00:00'").run();
-    await queueDayNote(db, '2026-11-02');
-    await queueDayNote(db, '2026-11-02');
+    await raw.prepare('UPDATE assistant_messages SET created_at=?').bind(`${dChat} 18:00:00`).run();
+    await raw.prepare('UPDATE assistant_chats SET created_at=?, updated_at=?').bind(`${dChat} 18:00:00`, `${dChat} 18:00:00`).run();
+    await queueDayNote(db, dChat);
+    await queueDayNote(db, dChat);
     assert.equal((await raw.prepare('SELECT COUNT(*) AS n FROM coach_note_queue').first()).n, 1);
-    // Due half an hour after the user's midnight: 23:30 UTC in Prague's winter.
-    assert.deepEqual(await usersWithNotesDue(raw, env, Date.parse('2026-11-02T23:00:00Z')), []);
-    assert.deepEqual((await usersWithNotesDue(raw, env, Date.parse('2026-11-02T23:31:00Z'))).map(u => u.id), [1]);
+    // Due half an hour after the user's midnight.
+    assert.deepEqual(await usersWithNotesDue(raw, env, midnightUtc), []);
+    assert.deepEqual((await usersWithNotesDue(raw, env, midnightUtc + 31 * 60e3)).map(u => u.id), [1]);
     const asked = [];
     const ask = async (_, p) => { asked.push(p); return { text: JSON.stringify({ note: 'Agreed to ride only at the weekend; half marathon in April.', memory: {
       save: [{ text: 'Half marathon in April', group: 'goals' }, { text: 'Kolo jen v úterý', group: 'training' }],
       update: [{ from: 'Kolo jen v úterý', to: 'Kolo jen o víkendu', group: 'training' }, { from: 'Neznámé', to: 'X', group: 'life' }],
       past: ['Bolí mě koleno'], forget: ['Kolo pouze v úterý', 'Neznámé'] } }) }; };
-    const r = await runCoachNotes(env, { now: Date.parse('2026-11-03T05:00:00Z'), ask });
+    const r = await runCoachNotes(env, { now: midnightUtc + 6 * 3600e3, ask });
     assert.equal(r.days, 1);
     assert.match(asked[0].input, /Koleno už nebolí/);
     assert.equal(asked[0].feature, 'coach-notes');
-    assert.deepEqual(await recentNotes(db, { today: '2026-11-03' }), [{ day: '2026-11-02', note: 'Agreed to ride only at the weekend; half marathon in April.' }]);
+    assert.deepEqual(await recentNotes(db, { today: dNext }), [{ day: dChat, note: 'Agreed to ride only at the weekend; half marathon in April.' }]);
     const state = await getAthleteState(db, { date });
     assert.deepEqual(memoryList(state, date).map(m => [m.text, m.group, m.badge]), [['Kolo jen o víkendu', 'training', 'updated'], ['Half marathon in April', 'goals', 'new']]);
     assert.deepEqual(pastMemoryList(state).map(p => p.text), ['Bolí mě koleno']);
     assert.equal((await raw.prepare('SELECT COUNT(*) AS n FROM coach_note_queue').first()).n, 0);
     // Deleting the chat forgets the day's note and writes it again from what remains.
     await deleteChat(db, chat);
-    assert.deepEqual(await recentNotes(db, { today: '2026-11-03' }), []);
-    assert.equal((await raw.prepare("SELECT day FROM coach_note_queue").first()).day, '2026-11-02');
+    assert.deepEqual(await recentNotes(db, { today: dNext }), []);
+    assert.equal((await raw.prepare("SELECT day FROM coach_note_queue").first()).day, dChat);
   });
 });
 

@@ -178,6 +178,10 @@ extension AppModel {
         await PushRegistration.refresh(api: api)
         // A TestFlight build or the App Store one, for this account's AI limits (ProStore.swift).
         await ProStore.shared.reportInstall()
+        // A Pro bought from the App Store page before signing in (ProStore.swift).
+        // This account's Pro (forgetAccount cleared the last one's).
+        await ProStore.shared.refresh()
+        await ProStore.shared.resumePendingPurchase()
     }
 
     /// Signed in, but not yet known whether to the account this phone kept things
@@ -302,6 +306,7 @@ extension AppModel {
         muscleFatigue = nil
         musclesAt = nil
         pastStrain = [:]
+        weekRecalc = nil
     }
 
     /// The gym's day on this phone belongs to the account: the kept proposal,
@@ -335,7 +340,8 @@ extension AppModel {
             RequestTrail.clear()
             // The next account looks for its own kept settings.
             SettingsBackup.forget()
-            for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey] { UserDefaults.standard.removeObject(forKey: key) }
+            for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey,
+                        "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen"] { UserDefaults.standard.removeObject(forKey: key) }
             PendingDrinks.account = nil
             // The photo stays for this account's next sign-in (AvatarStore.keep).
         }

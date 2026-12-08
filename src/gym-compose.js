@@ -14,7 +14,7 @@
 import { L } from "./lang.js";
 import { consentStatus } from "./consent.js";
 import { callOpenAI, lightModel } from "./coach-assistant.js";
-import { EXERCISES, generateStrengthPlan, painfulExercises } from "./strength-generator.js";
+import { EXERCISES, generateStrengthPlan, painfulExercises, variantsOf } from "./strength-generator.js";
 import { instructions } from "./private/gym-compose.js";
 
 export const coachFirstGymOn = env => env?.COACH_FIRST_GYM === "true";
@@ -54,13 +54,16 @@ export function cappedSession(session, plan) {
 }
 
 // What the AI's session breaks; empty when it keeps to the brief.
+const gripRoot = name => EXERCISES[name]?.grip ? EXERCISES[name].variantOf : variantsOf(name).some(v => EXERCISES[v]?.grip) ? name : null;
+
 export function gymComposeFaults({ session, plan, history = [], zone = null }) {
   const faults = [], rules = sessionOf(plan), ruleNames = new Set(rules.map(e => e.name));
   const swaps = plan.swaps || {}, allowed = new Set([...ruleNames, ...Object.values(swaps).flat()]);
   const list = Array.isArray(session?.exercises) ? session.exercises : [];
   const names = list.map(e => String(e?.name || ""));
   if (names.some(n => !allowed.has(n) || !EXERCISES[n])) faults.push("unknown");
-  if (new Set(names).size !== names.length) faults.push("duplicate");
+  const gripRoots = names.map(gripRoot).filter(Boolean);
+  if (new Set(names).size !== names.length || new Set(gripRoots).size !== gripRoots.length) faults.push("duplicate");
   if (list.length > rules.length || list.length < Math.max(2, rules.length - 2)) faults.push("count");
   if (list.some(e => !(Number.isInteger(e?.sets) && e.sets >= 1 && e.sets <= 4))) faults.push("sets");
   if (faults.includes("unknown")) return faults;
@@ -80,8 +83,13 @@ export function gymComposeFaults({ session, plan, history = [], zone = null }) {
   for (const n of names) { const d = EXERCISES[n]; if (d.warmup && seen.has(d.muscle)) { faults.push("order"); break; } if (!d.warmup) seen.add(d.muscle); }
   // Legs kept fresh: no leg or hinge exercise the rules did not put there.
   if (plan.protectedLegs && names.some(n => !ruleNames.has(n) && (LEGS.has(EXERCISES[n].muscle) || EXERCISES[n].pattern === "hinge"))) faults.push("legs");
-  // The rules' main lifts stay: the same lift session after session lets the load progress.
-  if (rules.some(e => EXERCISES[e.name].warmup && !names.includes(e.name))) faults.push("main");
+  // The rules' main lifts stay (same movement; same-machine grip swaps are allowed).
+  if (rules.some(e => {
+    if (!EXERCISES[e.name].warmup) return false;
+    if (names.includes(e.name)) return false;
+    const root = gripRoot(e.name);
+    return !(root && names.some(n => gripRoot(n) === root));
+  })) faults.push("main");
   // At most one exercise the athlete has never done.
   const done = new Set(history.map(r => r.exercise));
   if (names.filter(n => !ruleNames.has(n) && !done.has(n)).length > 1) faults.push("new");
