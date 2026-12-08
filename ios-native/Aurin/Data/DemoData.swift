@@ -297,10 +297,10 @@ enum DemoGymSwap {
     }
 
     private static let catalogJSON = """
-[{"name": "Tlak na lavici", "muscles": {"chest": 1, "triceps": 0.6, "front_delts": 0.5}, "fits": true, "fatigue": 1.1},
- {"name": "Tlak s jednoručkami na lavici", "muscles": {"chest": 1, "triceps": 0.5, "front_delts": 0.5}, "fits": true, "fatigue": 1},
+[{"name": "Tlak na lavici", "stations": ["bench_press", "barbells"], "muscles": {"chest": 1, "triceps": 0.6, "front_delts": 0.5}, "fits": true, "fatigue": 1.1},
+ {"name": "Tlak s jednoručkami na lavici", "stations": ["dumbbells", "adjustable_bench"], "muscles": {"chest": 1, "triceps": 0.5, "front_delts": 0.5}, "fits": true, "fatigue": 1},
  {"name": "Kliky", "muscles": {"chest": 0.9, "triceps": 0.6, "front_delts": 0.5}, "fits": true, "fatigue": 0.6},
- {"name": "Tlak na hrudník na stroji", "muscles": {"chest": 1, "triceps": 0.5}, "fits": true, "fatigue": 0.8}]
+ {"name": "Tlak na hrudník na stroji", "stations": ["chest_press"], "muscles": {"chest": 1, "triceps": 0.5}, "fits": true, "fatigue": 0.8}]
 """
     private static let alternativesJSON = """
 [{"name": "Tlak s jednoručkami na lavici", "sets": 4, "reps": "8", "kg": 24, "note": "Lavička obsazená? Stejné svaly, stejná váha na ruku."},

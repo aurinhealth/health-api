@@ -174,8 +174,8 @@ final class AppPreviewTests: XCTestCase {
         pause(1)
     }
 
-    /// Promo "Bench taken" (app-preview-promo-bench.mp4): the bench press swapped for
-    /// dumbbells in the sample gym day (DemoGymSwap), then the workout started and a set done.
+    /// Promo "Bench taken" (app-preview-promo-bench.mp4): the bench press of the sample
+    /// gym day swapped for dumbbells (DemoGymSwap), ending on the swapped card.
     func testPromoBenchTaken() {
         language = "en"
         video = "promo-bench"
@@ -185,26 +185,16 @@ final class AppPreviewTests: XCTestCase {
         guard swaps.element(boundBy: 1).waitForExistence(timeout: 20) else { return }
         pause(2)
         mark("in")
-        pause(1.5)
+        pause(1)
         swaps.element(boundBy: 1).tap()
-        let dumbbells = button(containing: "Dumbbell bench press")
+        // The row itself, not its info button ("How to …").
+        let dumbbells = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dumbbell bench press")).firstMatch
         guard dumbbells.waitForExistence(timeout: 10) else { return }
-        pause(1.5)
-        dumbbells.tap()
         pause(1.2)
+        dumbbells.tap()
+        pause(1)
         tapIfThere(button(containing: "Replace for today"))
         // The sheet closes on the swapped card and the undo strip.
-        pause(3)
-        mark("out")
-
-        let start = button(containing: "Start workout")
-        guard start.waitForExistence(timeout: 10) else { return }
-        mark("in")
-        pause(1)
-        tapIfThere(start)
-        tapIfThere(button(containing: "Start workout"))
-        pause(1)
-        tapIfThere(button(containing: "Set done"))
         pause(2.5)
         mark("out")
     }
