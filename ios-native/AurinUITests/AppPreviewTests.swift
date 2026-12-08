@@ -108,6 +108,47 @@ final class AppPreviewTests: XCTestCase {
         }
     }
 
+    /// The social video "Not recovered" (promo thread 2026-12-07), app-preview-promo.mp4:
+    /// the easier-day card and its "Go easier" tap, then the week in Training. English
+    /// only; the AI clips and captions are cut around it outside CI. The clip ends on the
+    /// tap: the demo has no server, so what follows the tap is not real.
+    func testPromoNotRecovered() {
+        language = "en"
+        video = "promo"
+
+        launch("-tab", "today", "-scene", "easier-day")
+        let easier = app.buttons["Go easier"]
+        guard easier.waitForExistence(timeout: 20) else { return }
+        pause(4)
+        // Short drags, as SmokeTests' lehci-den: a swipe hides the tab bar.
+        for _ in 0..<10 where !(easier.isHittable && easier.frame.maxY < app.frame.maxY * 0.75) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+            pause(1)
+        }
+        pause(1)
+        mark("in")
+        pause(3)
+        if easier.isHittable { easier.tap() }
+        pause(0.4)
+        mark("out")
+
+        // The week: Training as it opens, then a slow scroll down through the days.
+        launch("-tab", "training")
+        guard tab("Training").waitForExistence(timeout: 20) else { return }
+        pause(3)
+        mark("in")
+        pause(1)
+        for _ in 0..<3 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+            pause(0.6)
+        }
+        pause(0.5)
+        mark("out")
+    }
+
     // MARK: - Helpers
 
     /// The first rest asks to send notifications: answered here, before the
