@@ -101,3 +101,12 @@ test("Praha is a city, not a threshold; a tempo finish keeps an endurance ride e
   // Ridden hard all the same: the load decides.
   assert.equal(isHardSession({ name: "Durability – tempo na konci", type: "Ride", normalizedPower: 260, ftp: 280 }), true);
 });
+
+test("openers before a race are easy, not a race or a hard day", () => {
+  for (const name of ["Předzávodní aktivace (60 min)", "Aktivace před závodem", "Pre-race openers", "Openers"]) {
+    assert.equal(qualityDomain(name), null, name);
+    assert.ok(!isHardSession({ name, type: "VirtualRide", durationHours: 1, tags: ["indoor", "endurance"] }, "ride"), name);
+  }
+  // The race itself and race pace stay hard.
+  for (const name of ["Závod", "Race day", "Race pace 3×10", "Předzávodní tempo 3x10", "Pre-race VO2 openers 5x3", "Race simulation, no openers"]) assert.ok(isHardSession(name, "ride"), name);
+});
