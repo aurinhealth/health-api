@@ -87,6 +87,19 @@ test("workouts logged one after another give two conversations with free follow-
   assert.equal(used, 4, "1 + 1 for the first two workouts' conversations, 2 for the third's two messages");
 });
 
+test("a free follow-up written after the next workout does not take that workout's conversation", async () => {
+  const env = envOf();
+  const now = Date.now(), iso = m => new Date(now + m * 60000).toISOString();
+  workout(env, iso(-200), iso(-180));
+  await send(env, 1, { now });
+  await send(env, 1, { now });
+  // Conversation 1 started 2 hours ago; its follow-up (now) came after the second workout.
+  env.DB.sqlite.prepare("UPDATE coach_messages SET created_at = datetime('now', '-120 minutes') WHERE id = (SELECT MIN(id) FROM coach_messages)").run();
+  workout(env, iso(-90), iso(-60));
+  await send(env, 2, { now });
+  assert.equal((await send(env, 2, { now })).used, 2, "conversation 2 after the second workout: 1 counted, its follow-up free");
+});
+
 test("the window runs from the latest workout, and a workout not yet synced counts nothing back", async () => {
   const env = envOf();
   const now = Date.now(), iso = h => new Date(now + h * 3600000).toISOString();

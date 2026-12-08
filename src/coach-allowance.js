@@ -113,15 +113,18 @@ async function nextKind(env, chatId, today, now) {
   if (chat) return { chat, kind: chat.workout && chat.count < coachWorkoutChatMessages(env) ? 'workout-free' : 'message' };
   const end = await lastWorkoutEnd(env, now).catch(() => null);
   if (end === null || now - end > WORKOUT_CHAT_HOURS * 3600000) return { chat: null, kind: 'message' };
-  return { chat: null, kind: await workoutChatLeft(env, end, now) ? 'workout' : 'message' };
+  return { chat: null, kind: await workoutChatLeft(env, end, now, today) ? 'workout' : 'message' };
 }
 
 // One conversation after a workout, and two a day at most: more workouts
 // logged by hand never multiply the week's messages (launch check, point 32).
-async function workoutChatLeft(env, end, now) {
+async function workoutChatLeft(env, end, now, today) {
+  // Each conversation by when it started (its free follow-ups later don't count), from
+  // last week's Monday on, so the index on (user_id, week) keeps the rows read small.
   const since = new Date(now - 24 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
-  const row = await env.DB.prepare("SELECT COUNT(DISTINCT chat_id) AS n, MAX(created_at) AS last FROM coach_messages WHERE user_id = ? AND kind = 'workout' AND created_at >= ?")
-    .bind(env.USER_ID, since).first().catch(() => null);
+  const week = mondayOfDate(shiftDate(today, -7));
+  const row = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(started) AS last FROM (SELECT MIN(created_at) AS started FROM coach_messages WHERE user_id = ? AND week >= ? AND kind = 'workout' GROUP BY chat_id) WHERE started >= ?")
+    .bind(env.USER_ID, week, since).first().catch(() => null);
   if (!row) return true;
   return Number(row.n || 0) < WORKOUT_CHATS_A_DAY && !(sqlTime(row.last) >= end);
 }

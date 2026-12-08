@@ -165,18 +165,19 @@ function remember(state, text, date, { group = null, by = null, station = null, 
 export const memoryList = (state, date = localToday()) => (state.memories || []).map(text => {
   const meta = state.memoryMeta?.[text] || {};
   const badge = meta.changed && meta.changedAt && meta.changedAt > shiftDate(date, -BADGE_DAYS) ? meta.changed : null;
-  return { text, ...shownIn(meta), since: meta.at || null, check: meta.check || null, group: groupOf(text, meta), badge, ...(meta.pausedSports?.length ? { pausedSports: meta.pausedSports } : {}) };
+  return { text, ...shownIn(meta, text), since: meta.at || null, check: meta.check || null, group: groupOf(text, meta), badge, ...(meta.pausedSports?.length ? { pausedSports: meta.pausedSports } : {}) };
 });
 // shown: the memory in the app's language when it was saved in the other one;
 // text stays the saved words, which edits and forgetting name.
 // A translation is the light model's words: marked as AI output (AI Act art. 50).
-const shownIn = (meta, lng = lang()) => meta?.lang !== lng && meta?.tr?.[lng] ? { shown: meta.tr[lng], aiGenerated: true } : {};
+// A line the model couldn't translate keeps its saved words (tr = text): shown as saved, no label.
+const shownIn = (meta, text, lng = lang()) => meta?.lang !== lng && meta?.tr?.[lng] && meta.tr[lng] !== text ? { shown: meta.tr[lng], aiGenerated: true } : {};
 // The lines with no translation into the app's language yet (old ones have no lang).
 export const untranslatedMemories = (state, lng = lang()) => [...new Set([
   ...(state.memories || []).filter(text => { const meta = state.memoryMeta?.[text]; return meta?.lang !== lng && !meta?.tr?.[lng]; }),
   ...(state.pastMemories || []).filter(p => p.lang !== lng && !p.tr?.[lng]).map(p => p.text)])];
 // What no longer holds: a past pain or illness, newest first.
-export const pastMemoryList = state => [...(state.pastMemories || [])].reverse().map(p => ({ text: p.text, ...shownIn(p), group: p.group || 'health', since: p.at || null, ended: p.endedAt || null }));
+export const pastMemoryList = state => [...(state.pastMemories || [])].reverse().map(p => ({ text: p.text, ...shownIn(p, p.text), group: p.group || 'health', since: p.at || null, ended: p.endedAt || null }));
 // The oldest passing memory whose check day has come: "Is this still true?"
 // Chest or heart symptoms are never asked about again, also ones saved with a
 // check day before (R10, Petr 2026-11-26: asking after symptoms again and

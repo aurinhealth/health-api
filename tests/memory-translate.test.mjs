@@ -47,7 +47,7 @@ test('a failed or broken translation leaves the saved words', async () => {
     const calls = [];
     const wrong = async () => { calls.push(1); return { text: '{"items":[]}' }; };
     const state = await translateMemories(env, db, before, { ask: wrong });
-    assert.equal(memoryList(state)[0].shown ?? memoryList(state)[0].text, 'No running');
+    assert.equal(memoryList(state)[0].shown, undefined, 'the saved words, not labelled as AI');
     await translateMemories(env, db, await getAthleteState(db, { date }), { ask: wrong });
     assert.equal(calls.length, 1);
   });

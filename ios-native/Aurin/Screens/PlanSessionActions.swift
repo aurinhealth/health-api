@@ -703,7 +703,7 @@ struct MovePlannedSheet: View {
             let note: String?
             if session.eventId == nil && other.kind == "gym" {
                 note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
-            } else if other.eventId != nil {
+            } else if other.eventId != nil, other.kind != "gym", other.sport != "strength" {
                 // Moved first, the other deleted after: a failed move never loses both.
                 note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
                 try await PlanSessionActions.cancel(model, session: other)
