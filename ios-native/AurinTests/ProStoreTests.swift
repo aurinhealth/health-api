@@ -121,10 +121,10 @@ final class ProStoreTests: XCTestCase {
         XCTAssertEqual(Set(store.products.keys), Set(ProStore.ids + ProStore.packIDs))
         XCTAssertTrue(store.trialEligible, "a new Apple ID starts the yearly plan with the free week")
         let yearly = try XCTUnwrap(store.price(ProStore.yearlyID))
-        XCTAssertTrue(yearly.contains("490"), yearly)
+        XCTAssertTrue(yearly.contains("990"), yearly)
         let perMonth = try XCTUnwrap(store.perMonth(ProStore.yearlyID))
         let yearlyProduct = try XCTUnwrap(store.products[ProStore.yearlyID])
-        XCTAssertTrue(perMonth.contains("124"), "\(perMonth): price \(yearlyProduct.price), shown \(yearlyProduct.displayPrice)")
+        XCTAssertTrue(perMonth.contains("166"), "\(perMonth): price \(yearlyProduct.price), shown \(yearlyProduct.displayPrice)")
         XCTAssertEqual(ProPlans.priced(store).first?.price, L10n.f("%@ / rok", yearly))
 
         let outcome = try await step("purchase yearly") { try await store.purchase(ProStore.yearlyID) }
