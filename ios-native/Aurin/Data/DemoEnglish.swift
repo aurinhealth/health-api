@@ -41,6 +41,8 @@ extension DemoData {
             "Sleep 7 h 12 min, a little under your need. HRV is above your usual range for the third day.",
         "Spánek 7 h 38 min, kousek pod potřebou. HRV je pod obvyklým rozmezím a klidový tep nad ním.":
             "Sleep 7 h 38 min, a little under your need. HRV is below your usual range and resting heart rate above it.",
+        "Lehká jízda místo Tempa, ať se tělo dotáhne.":
+            "An easy ride instead of tempo while your body catches up.",
         "Tempo dnes vyměň za lehkou jízdu, ať se tělo dotáhne.":
             "Swap today's tempo for an easy ride while your body catches up.",
         "Horní polovinu těla dej naplno, dřep jen krátce.":

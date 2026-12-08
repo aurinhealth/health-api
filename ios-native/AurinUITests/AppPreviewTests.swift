@@ -130,7 +130,16 @@ final class AppPreviewTests: XCTestCase {
         mark("in")
         pause(3)
         if easier.isHittable { easier.tap() }
-        pause(0.4)
+        // The demo swaps the plan without a server: the card goes and the Tempo row turns into the easy ride.
+        pause(1.5)
+        let eased = app.staticTexts["Easy ride Z2"]
+        for _ in 0..<4 where eased.exists && !(eased.isHittable && eased.frame.maxY < app.frame.maxY * 0.8) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+            pause(0.6)
+        }
+        pause(2.5)
         mark("out")
 
         // The week: Training as it opens, then a slow scroll down through the days.
