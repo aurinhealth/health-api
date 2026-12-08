@@ -438,7 +438,7 @@ struct TrainingModeView: View {
         }
         .confirmationDialog("Trénink není uložený", isPresented: $confirmUnsaved, titleVisibility: .visible) {
             Button("Zkusit uložit znovu") { Task { await retrySave() } }
-            Button("Zavřít bez uložení", role: .destructive) { live.reset(); dismiss() }
+            Button("Zavřít") { live.reset(); dismiss() }
             Button("Zrušit", role: .cancel) {}
         } message: {
             Text("Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není.")
@@ -2880,13 +2880,32 @@ struct TrainingModeView: View {
         defer { saving = false }
         do {
             try await model.saveGym(day, date: date)
-            error = nil
-            saveFailed = false
-            await model.refreshTraining()
-            await model.loadMuscles()
         } catch {
             self.error = L10n.f("Trénink se nepodařilo uložit: %@", error.localizedDescription)
+            return
         }
+        // A sheet that went back to the queue (no signal, or refused again) is not saved yet.
+        guard model.writes.waitingGym(date: date) == nil else {
+            error = L10n.tr("Trénink zatím není uložený na serveru. Zůstává v telefonu.")
+            return
+        }
+        error = nil
+        saveFailed = false
+        await afterSave(day)
+    }
+
+    /// After the save: to Intervals.icu and Google Health as chosen in Zdroje dat
+    /// (Aurin posílá), at once and beside the reloads; Apple Health has the live workout already.
+    private func afterSave(_ day: GymDay) async {
+        let minutes = totals.map { max(1, $0.minutes) }
+        let model = model, date = date, appleSaved = totals?.saved == true
+        let start = minutes.map { (day.finishedAt ?? Date()).addingTimeInterval(-Double($0) * 60) }
+        async let shared = model.shareGym(day, date: date, start: start, minutes: minutes, appleSaved: appleSaved)
+        await model.refreshTraining()
+        await model.loadMuscles()
+        // Today's strain with this workout in it, for the summary's strain card.
+        await model.reloadToday()
+        sendRows = await shared
     }
 
     /// Zahodit trénink: the workout leaves the day (its plan, the logged sets
@@ -2978,8 +2997,9 @@ struct TrainingModeView: View {
             do {
                 try await model.saveGym(day, date: date)
                 error = nil
-                saveFailed = false
-                // Saved: Zavřít is free, the sending below goes on after it too.
+                // A sheet left waiting in the queue (no signal, or refused before) is not on the server yet.
+                saveFailed = model.writes.waitingGym(date: date) != nil
+                // Saved or queued: Zavřít is free, the sending below goes on after it too.
                 closeReady = true
             } catch {
                 // Never lost silently (1.1.1 check): the summary says so, offers
@@ -2989,17 +3009,7 @@ struct TrainingModeView: View {
                 closeReady = true
                 return
             }
-            // To Intervals.icu and Google Health as chosen in Zdroje dat (Aurin posílá),
-            // at once and beside the reloads; Apple Health has the live workout already.
-            let minutes = totals.map { max(1, $0.minutes) }
-            let model = model, date = date, appleSaved = totals?.saved == true
-            let start = minutes.map { end.addingTimeInterval(-Double($0) * 60) }
-            async let shared = model.shareGym(day, date: date, start: start, minutes: minutes, appleSaved: appleSaved)
-            await model.refreshTraining()
-            await model.loadMuscles()
-            // Today's strain with this workout in it, for the summary's strain card.
-            await model.reloadToday()
-            sendRows = await shared
+            await afterSave(day)
         }
     }
 
@@ -3080,6 +3090,7 @@ struct TrainingModeView: View {
         totals = nil
         endedIdle = false
         finishedSession = false
+        saveFailed = false
         startTapped = true
         startAtFirstOpen()
         await live.resume(saved: saved, since: start, pausedAt: pausedAt, weightKg: model.today?.weight?.latest)
