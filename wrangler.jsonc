@@ -123,6 +123,8 @@
     // Each card also needs the app's API level (5 to 12), so the live 1.0.x app (level 2)
     // gets none; on for the redesign build (Petr 2026-11-29).
     "CHAT_V1": "true",
+    // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans): on with the 1.1.0 redesign app.
+    "PLAN_EASE": "true",
     // The account the deploy smoke test acts as: its own, empty and disabled, never the
     // owner's (src/tenancy.js smokeUser; security audit 2026-11, SEC-010). Nobody receives mail there.
     "SMOKE_USER_EMAIL": "deploy-check@aurin.health",
@@ -235,7 +237,7 @@
         "ACCESS_AUD": "",
         // Chat v1 (src/coach-actions.js chatV1On), as on the live server (an env does not inherit vars).
         "CHAT_V1": "true",
-        // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans): on here, off on the live server until the redesign app with its card ships.
+        // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans).
         "PLAN_EASE": "true",
         // Coach writes today's ride or run first (src/ai-workout-compose.js coachFirstOn).
         "COACH_FIRST": "true",

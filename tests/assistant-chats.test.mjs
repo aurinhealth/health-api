@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createD1 } from './helpers/d1.mjs';
 import { scopedDb } from '../src/tenancy.js';
-import { appendChatTurn, appendChatTurnIds, chatContext, listChats, readChat, deleteChat, chatTitle, openChatForAnswer, dropEmptyChat } from '../src/assistant-chats.js';
+import { appendChatTurn, appendChatTurnIds, chatContext, listChats, readChat, deleteChat, deleteAllChats, chatTitle, openChatForAnswer, dropEmptyChat } from '../src/assistant-chats.js';
 
 test('a chat keeps its own turns; a new chat starts without the old context',async()=>{
   const raw=createD1(),db=scopedDb(raw,1),other=scopedDb(raw,2);
@@ -136,4 +136,14 @@ test('a stored coach answer keeps the model that wrote it, the athlete\'s messag
   const {chatId}=await appendChatTurnIds(db,null,'Jak dnes?','Lehce.',{model:'gpt-6.2-sol'});
   const rows=(await raw.prepare('SELECT role,model FROM assistant_messages WHERE chat_id=? ORDER BY id').bind(chatId).all()).results;
   assert.deepEqual(rows.map(r=>[r.role,r.model]),[['user',null],['assistant','gpt-6.2-sol']]);
+});
+
+test('deleting all chats removes every one, beyond the 50 listed, and only the athlete\'s own',async()=>{
+  const raw=createD1(),db=scopedDb(raw,1),other=scopedDb(raw,2);
+  for(let i=0;i<55;i++)await appendChatTurn(db,null,'Otázka '+i,'Odpověď.');
+  const theirs=await appendChatTurn(other,null,'Cizí','Odpověď.');
+  assert.equal((await listChats(db)).length,50);
+  await deleteAllChats(db);
+  assert.equal((await listChats(db,100)).length,0);
+  assert.equal((await readChat(other,theirs)).messages.length,2);
 });

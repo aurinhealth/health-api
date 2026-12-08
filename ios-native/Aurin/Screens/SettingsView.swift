@@ -8,12 +8,14 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var store: SettingsStore?
+    @State private var showSources = false
 
     var body: some View {
         NavigationStack {
             Group {
                 if let store {
                     SettingsMenu(store: store, signOut: signOut)
+                        .navigationDestination(isPresented: $showSources) { SourcesSettingsView(store: store) }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -33,6 +35,7 @@ struct SettingsView: View {
             if store == nil {
                 let s = SettingsStore(api: model.api, demo: model.demo)
                 store = s
+                if model.settingsOpenSources { model.settingsOpenSources = false; showSources = true }
                 await s.load()
             }
         }

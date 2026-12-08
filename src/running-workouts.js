@@ -32,7 +32,7 @@ const FAMILIES = [
     core: ([m]) => [step(m, 97)], desc: "Souvislý běh těsně pod prahem – psychická i fyzická odolnost v tempu." },
   // ---- VO2max ------------------------------------------------------------
   { key: "run-vo2", system: "vo2max", label: l => `VO₂ ${l[0]}×${l[1]} min`, warmup: WU_STRIDES,
-    levels: [[5, 3], [6, 3], [4, 4], [5, 4], [6, 4], [4, 5], [5, 5], [6, 5]],
+    levels: [[4, 3], [5, 3], [6, 3], [4, 4], [5, 4], [6, 4], [4, 5], [5, 5], [6, 5]],
     core: ([r, m]) => [blocks(r, m, m >= 4 ? 106 : 107, m >= 4 ? 3 : 2)], desc: "Klasické VO₂max úseky (tempo zhruba na 3–5 km) s klusovou pauzou." },
   { key: "run-vo2-short", system: "vo2max", secondary: "anaerobic", label: l => `Krátké VO₂ ${l[0]}×${l[1] === 2.5 ? "2,5" : l[1]} min`, warmup: WU_STRIDES,
     levels: [[6, 2], [8, 2], [10, 2], [6, 2.5], [8, 2.5]],
@@ -72,15 +72,15 @@ function session(core, total, family) {
 
 const ENDURANCE = [
   { key: "run-easy", label: "Lehký běh", totals: [30, 40, 45, 50, 60, 75, 90], desc: "Lehký běh v konverzačním tempu – aerobní základ a objem.",
-    build: t => [step(5, 78, null, "rozklus"), step(t - 5, 84, null, "lehce, konverzační tempo")] },
+    build: t => [step(5, 78, null, "rozklus"), step(t - 5, 79, null, "lehce, konverzační tempo")] },
   { key: "run-easy-strides", label: "Lehký běh s rovinkami", totals: [40, 45, 50, 60, 75], desc: "Lehký běh a na konci 6 rovinek – rychlost a technika bez únavy.",
-    build: t => [step(5, 78, null, "rozklus"), step(t - 5 - 8 - 3, 84, null, "lehce"), rep(6, [step(sec(20), 118, null, "rovinka – svižně, uvolněně"), step(sec(60), 70, null, "volně / chůze")]), step(3, 76, null, "výklus")] },
+    build: t => [step(5, 78, null, "rozklus"), step(t - 5 - 8 - 3, 79, null, "lehce"), rep(6, [step(sec(20), 118, null, "rovinka – svižně, uvolněně"), step(sec(60), 70, null, "volně / chůze")]), step(3, 76, null, "výklus")] },
   { key: "run-long", label: "Dlouhý běh", totals: [75, 90, 105, 120, 135, 150, 180, 210, 240, 300, 360], desc: "Dlouhý běh v lehkém tempu – vytrvalost, odolnost nohou a práce s palivem.",
-    build: t => [step(10, 78, null, "rozklus"), step(t - 10, 83, null, "lehce, stabilně")] },
+    build: t => [step(10, 78, null, "rozklus"), step(t - 10, 79, null, "lehce, stabilně")] },
   { key: "run-long-progressive", label: "Dlouhý běh s rychlým závěrem", secondary: "tempo", totals: [75, 90, 105, 120, 150], desc: "Dlouhý běh, posledních ~20 % v tempu – učí běžet rychle v únavě.",
-    build: t => { const fast = Math.round(t * .2); return [step(10, 78, null, "rozklus"), step(t - 10 - fast, 83, null, "lehce"), step(fast, 91, null, "tempo v únavě")]; } },
+    build: t => { const fast = Math.round(t * .2); return [step(10, 78, null, "rozklus"), step(t - 10 - fast, 79, null, "lehce"), step(fast, 91, null, "tempo v únavě")]; } },
   { key: "run-long-mp", label: "Dlouhý běh s maratonským tempem", secondary: "tempo", totals: [90, 105, 120, 150, 180], desc: "Dlouhý běh se 2–3 bloky v maratonském tempu ve druhé polovině.",
-    build: t => { const r = t >= 120 ? 3 : 2, m = t >= 150 ? 20 : 15, easy = t - 10 - r * (m + 5); return [step(10, 78, null, "rozklus"), step(easy, 83, null, "lehce"), rep(r, [step(m, 90, null, "maratonské tempo"), step(5, 80, null, "lehce")])]; } },
+    build: t => { const r = t >= 120 ? 3 : 2, m = t >= 150 ? 20 : 15, easy = t - 10 - 5 - r * (m + 5); return [step(10, 78, null, "rozklus"), step(easy, 79, null, "lehce"), rep(r, [step(m, 90, null, "maratonské tempo"), step(5, 79, null, "lehce")]), step(5, 76, null, "výklus")]; } },
   { key: "run-progression", label: "Progresivní běh", secondary: "tempo", totals: [40, 50, 60, 75], desc: "Tři třetiny se zrychlujícím tempem 80 → 86 → 93 %.",
     build: t => { const x = Math.round(t / 3); return [step(x, 80, null, "lehce"), step(x, 86, null, "svižněji"), step(t - 2 * x, 93, null, "tempo")]; } }
 ];

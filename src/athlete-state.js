@@ -2,7 +2,7 @@ import { reflectionSignals, fillWellness } from './coach-reflection.js';
 
 import { ATHLETE_STATUSES, PRO_LINE } from './training-status.js';
 import { validDay } from './training-availability.js';
-import { L, plural } from './lang.js';
+import { L, plural, lang } from './lang.js';
 import { localToday } from "./user-time.js";
 import { PASSING_WORDS, PAIN_WORDS, checkDays, heartSymptom } from './pain-words.js';
 import { knownStation } from './gym-equipment.js';
@@ -58,7 +58,7 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
     const meta = state.memoryMeta[patch.forget];
     // "No longer true" about a pain or an illness keeps it under Past: the coach
     // knows the history but does not coach on it. Deleting from the list erases it.
-    if (patch.toPast && state.memories.includes(patch.forget) && groupOf(patch.forget, meta) === 'health') state.pastMemories = [...state.pastMemories.filter(p => p.text !== patch.forget), { text: patch.forget, group: 'health', at: meta?.at || null, endedAt: date }].slice(-PAST_KEEP);
+    if (patch.toPast && state.memories.includes(patch.forget) && groupOf(patch.forget, meta) === 'health') state.pastMemories = [...state.pastMemories.filter(p => p.text !== patch.forget), { text: patch.forget, group: 'health', at: meta?.at || null, endedAt: date, ...(meta?.lang ? { lang: meta.lang } : {}), ...(meta?.tr ? { tr: meta.tr } : {}) }].slice(-PAST_KEEP);
     state.memories = state.memories.filter(x => x !== patch.forget);delete state.memoryMeta[patch.forget];state.conversation=state.conversation.filter(t=>!String(t.content).includes(patch.forget));
   }
   // "Plan around your knee?" (T-KOUC-1, 2026-11-16): the sports the athlete
@@ -115,6 +115,13 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
     state.cancelled = [...(state.cancelled || []), ...patch.cancelled.map(c => ({ date: validDay(c?.date) ? c.date : null, name: clean(c?.name).slice(0, 80) || null, type: clean(c?.type).slice(0, 30) || null, minutes: Number(c?.minutes) > 0 ? Math.round(Number(c.minutes)) : null, at: date }))]
       .filter(c => c.at >= since).slice(-14);
   }
+  // The memory screen's translations (memory-translate.js), kept per language.
+  const tr = patch.translations;
+  if ((tr?.lang === 'cs' || tr?.lang === 'en') && Array.isArray(tr.pairs)) for (const [text, to] of tr.pairs) {
+    if (typeof to !== 'string' || !to) continue;
+    if (state.memoryMeta[text]) state.memoryMeta[text].tr = { ...state.memoryMeta[text].tr, [tr.lang]: to };
+    for (const p of state.pastMemories) if (p.text === text) p.tr = { ...p.tr, [tr.lang]: to };
+  }
   if (patch.dismiss) state.dismissed = [...new Set([...state.dismissed, clean(patch.dismiss)])].slice(-30);
   await db.prepare('INSERT INTO athlete_state(user_id,state_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET state_json=excluded.state_json').bind(db.userId, JSON.stringify(state)).run();
   return state;
@@ -125,7 +132,8 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
 const KEEP_DAYS = 14;
 const shiftDate = (day, days) => new Date(Date.parse(day + 'T12:00:00Z') + days * 864e5).toISOString().slice(0, 10);
 const PASSING = PASSING_WORDS;
-const memoryMeta = (text, date) => ({ at: date, check: checkDays(text) ? shiftDate(date, checkDays(text)) : null });
+// lang: the language the memory was saved in, so the list translates it only for the other one.
+const memoryMeta = (text, date) => ({ at: date, check: checkDays(text) ? shiftDate(date, checkDays(text)) : null, lang: lang() });
 // What the coach remembers, in four groups (the WHOOP-like sections of the list).
 export const MEMORY_GROUPS = ['goals', 'training', 'health', 'life'];
 const validGroup = group => MEMORY_GROUPS.includes(group) ? group : null;
@@ -157,10 +165,17 @@ function remember(state, text, date, { group = null, by = null, station = null, 
 export const memoryList = (state, date = localToday()) => (state.memories || []).map(text => {
   const meta = state.memoryMeta?.[text] || {};
   const badge = meta.changed && meta.changedAt && meta.changedAt > shiftDate(date, -BADGE_DAYS) ? meta.changed : null;
-  return { text, since: meta.at || null, check: meta.check || null, group: groupOf(text, meta), badge, ...(meta.pausedSports?.length ? { pausedSports: meta.pausedSports } : {}) };
+  return { text, ...shownIn(meta), since: meta.at || null, check: meta.check || null, group: groupOf(text, meta), badge, ...(meta.pausedSports?.length ? { pausedSports: meta.pausedSports } : {}) };
 });
+// shown: the memory in the app's language when it was saved in the other one;
+// text stays the saved words, which edits and forgetting name.
+const shownIn = (meta, lng = lang()) => meta?.lang !== lng && meta?.tr?.[lng] ? { shown: meta.tr[lng] } : {};
+// The lines with no translation into the app's language yet (old ones have no lang).
+export const untranslatedMemories = (state, lng = lang()) => [...new Set([
+  ...(state.memories || []).filter(text => { const meta = state.memoryMeta?.[text]; return meta?.lang !== lng && !meta?.tr?.[lng]; }),
+  ...(state.pastMemories || []).filter(p => p.lang !== lng && !p.tr?.[lng]).map(p => p.text)])];
 // What no longer holds: a past pain or illness, newest first.
-export const pastMemoryList = state => [...(state.pastMemories || [])].reverse().map(p => ({ text: p.text, group: p.group || 'health', since: p.at || null, ended: p.endedAt || null }));
+export const pastMemoryList = state => [...(state.pastMemories || [])].reverse().map(p => ({ text: p.text, ...shownIn(p), group: p.group || 'health', since: p.at || null, ended: p.endedAt || null }));
 // The oldest passing memory whose check day has come: "Is this still true?"
 // Chest or heart symptoms are never asked about again, also ones saved with a
 // check day before (R10, Petr 2026-11-26: asking after symptoms again and
@@ -169,7 +184,7 @@ export function memoryCheck(state, date = localToday()) {
   if (state?.memoryOff) return null;
   const due = memoryList(state).filter(m => m.check && m.check <= date && !heartSymptom(m.text)).sort((a, b) => a.check.localeCompare(b.check))[0];
   const pain = due && PAIN_WORDS.test(due.text) && due.since && due.since <= shiftDate(date, -7);
-  return due ? { id: 'memory:' + due.check + ':' + due.text, kind: 'memory_check', memory: due.text, headline: L('Platí to pořád?', 'Is this still true?'), reasons: [due.text], message: pain ? PRO_LINE() : null } : null;
+  return due ? { id: 'memory:' + due.check + ':' + due.text, kind: 'memory_check', memory: due.text, headline: L('Platí to pořád?', 'Is this still true?'), reasons: [due.shown || due.text], message: pain ? PRO_LINE() : null } : null;
 }
 // Nemoc or Zranění without an end day: after 3 days of Nemoc, 7 of Zranění,
 // the coach asks whether the athlete is better, again every 3 or 7 days until

@@ -1,6 +1,7 @@
 import AVFoundation
 import PhotosUI
 import SwiftUI
+import StoreKit
 import UniformTypeIdentifiers
 
 /// My form: the camera opens straight away (no setup screen). On top one sentence
@@ -399,7 +400,6 @@ struct FormEntry: ViewModifier {
     @Binding var filming: FormTarget?
     @Binding var on: Bool
 
-    @MainActor private static var cachedAccess: (server: String, on: Bool)?
 
     func body(content: Content) -> some View {
         content
@@ -407,16 +407,11 @@ struct FormEntry: ViewModifier {
                 FormCameraSheet(exercise: FormExercise.forAny(item.name), title: item.name, setLine: item.setLine)
             }
             .task {
-                guard !model.demo else { return }
-                let server = APIClient.server.absoluteString
-                if let cached = Self.cachedAccess, cached.server == server {
-                    on = cached.on
-                    return
-                }
-                guard let roles = try? await model.api.roles() else { return }
-                let allowed = roles.internalTester || roles.owner
-                Self.cachedAccess = (server, allowed)
-                on = allowed
+                // 1.1.1: only in TestFlight and Xcode builds, never the App Store one (Petr 2026-12-07, E).
+                guard !model.demo, case .verified(let app)? = try? await AppTransaction.shared,
+                      app.environment != .production,
+                      let roles = try? await model.api.roles() else { return }
+                on = roles.internalTester || roles.owner
             }
     }
 }

@@ -595,6 +595,8 @@ struct AddGymSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Only recognising, for a place that exists.
     var detectOnly = false
+    /// Open photo picker right when the sheet appears ("Raději vyfoť").
+    var startWithPhotos = false
     @State var url = ""
     /// The place's stations now (recognising again), for what changes.
     var current: [String]? = nil
@@ -604,14 +606,17 @@ struct AddGymSheet: View {
     let onDone: (String?, [String], String) -> Void
 
     @State private var photos: [PhotosPickerItem] = []
+    @State private var pickingPhotos = false
+    @State private var autoOpenedPhotos = false
     @State private var busy = false
     @State private var error: String?
     /// What AI found, and the web page it read.
     @State private var result: (answer: GymDetectResult, link: String)?
 
-    init(detectOnly: Bool = false, url: String = "", current: [String]? = nil, catalog: [GymEquipment.Station] = [],
+    init(detectOnly: Bool = false, startWithPhotos: Bool = false, url: String = "", current: [String]? = nil, catalog: [GymEquipment.Station] = [],
          onDone: @escaping (String?, [String], String) -> Void) {
         self.detectOnly = detectOnly
+        self.startWithPhotos = startWithPhotos
         _url = State(initialValue: url)
         self.current = current
         self.catalog = catalog
@@ -632,6 +637,13 @@ struct AddGymSheet: View {
         .presentationDragIndicator(.visible)
         .glassSheetBackground()
         .interactiveDismissDisabled(busy)
+        .photosPicker(isPresented: $pickingPhotos, selection: $photos, maxSelectionCount: 8, matching: .images)
+        .onAppear {
+            if startWithPhotos && !autoOpenedPhotos {
+                autoOpenedPhotos = true
+                pickingPhotos = true
+            }
+        }
     }
 
     /// What AI found: the stations (or what comes and goes), what the app has

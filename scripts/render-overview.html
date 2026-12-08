@@ -47,7 +47,7 @@ h1 em{font-style:italic;color:var(--green)}
 .device::before,.device::after{content:"";position:absolute;width:4px;border-radius:2px;background:linear-gradient(var(--device-mid),var(--device-lo))}
 .device::before{left:-3px;top:150px;height:58px}.device::after{right:-3px;top:190px;height:86px}
 .bezel{padding:5px;border-radius:49px;background:#000}
-.screen{position:relative;aspect-ratio:1206/2622;border-radius:44px;overflow:hidden;background:var(--bg)}
+.screen{position:relative;aspect-ratio:600/1220;border-radius:44px;overflow:hidden;background:var(--bg)}
 .screen img{display:block;width:100%;height:100%}
 .screen::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:inherit;background:linear-gradient(118deg,rgba(255,255,255,.28),rgba(255,255,255,0) 32%)}
 /* Positioned without zoom (zoom would scale the offsets too); the device inside is zoomed by --z. */
@@ -77,7 +77,9 @@ h1 em{font-style:italic;color:var(--green)}
 #og .kicker{font-size:20px;padding:10px 20px;gap:10px}
 #og .kicker i{width:11px;height:11px}
 #og .site{font-family:Newsreader,serif;font-size:30px;color:var(--sec)}
-#og .phone{left:790px;top:74px;--z:1.18;z-index:3}
+/* The app's Today as the website shows it: the screen alone, no drawn iPhone (Apple's marketing rules). */
+#og .screenshot{position:absolute;left:800px;top:70px;width:330px;border-radius:44px;overflow:hidden;z-index:3;box-shadow:0 0 0 1px var(--line),0 30px 70px -28px rgba(60,40,10,.42)}
+#og .screenshot img{display:block;width:100%}
 
 /* 2. Everything on one board. */
 #all{width:2000px;height:3100px;padding:120px 96px 0}
@@ -148,9 +150,9 @@ h1 em{font-style:italic;color:var(--green)}
   <div class="words">
     <div class="brand"><span class="mark" data-mark="52"></span>Aurin</div>
     <h1>A coach that knows <em>how you slept.</em></h1>
-    <div class="meta"><span class="kicker"><i></i>Early access for iPhone</span><span class="site">aurin.health</span></div>
+    <div class="meta"><span class="kicker"><i></i>For iPhone</span><span class="site">aurin.health</span></div>
   </div>
-  <div class="phone" data-phone="today"></div>
+  <div class="screenshot"><img src="/site/app/today.webp" alt=""></div>
 </section>
 
 <section class="shot" id="hero" data-shot="01-hero">
@@ -217,7 +219,7 @@ const chips = list => list.map(([v, t]) => `<span class="chip">${v ? `<b>${v}</b
 
 // One card per area of the app: [file, eyebrow, headline, line, tone, glow, phones, chips].
 const AREAS = [
-  ['03-readiness', 'Readiness', 'One number every morning.', 'HRV, resting heart rate and sleep, weighed against your own normal. The journal shows what a sauna, a late meal or alcohol does to your mornings.', 'green', 'glow-today', ['readiness-parts', 'journal-impact'], [['78', 'readiness, high'], ['−4', 'points from sleep'], ['+9', 'points from HRV'], ['', 'what affects you']]],
+  ['03-readiness', 'Readiness', 'One number every morning.', 'HRV, resting heart rate and sleep, weighed against your own usual range. The journal shows how a sauna, a late meal or alcohol go with your mornings.', 'green', 'glow-today', ['readiness-parts', 'journal-impact'], [['78', 'readiness, usual range'], ['−4', 'points from sleep'], ['+9', 'points from HRV'], ['', 'what affects you']]],
   ['04-sleep', 'Sleep', 'Every night, in detail.', 'Deep, REM and light sleep, when you fell asleep and when you woke up. Your sleep need grows with a hard day and the debt from the week, and the dial says when to go to bed.', 'indigo', 'glow-health', ['sleep', 'bedtime'], [['7:12', 'last night, score 82'], ['8:30', 'need tonight'], ['4:51', 'debt over 7 days'], ['', 'bedtime on a dial']]],
   ['05-strain', 'Strain', 'Know when to push.', 'Every workout and every step adds up. Aurin shows where today’s strain should land, from your readiness, sleep debt and plan, and what fills it.', 'amber', 'glow-training', ['strain-target'], [['8.4', 'of 21 today'], ['11–14', 'today’s target'], ['', 'workout and movement apart']]],
   ['06-training', 'Training', 'A plan that adapts.', 'An activity for every day, picked for how you recovered. Follow a plan, plan the week yourself or let the AI do it, and sync it with Intervals.icu.', 'green', 'glow-today', ['training'], [['', 'week and month'], ['', 'AI plans the week'], ['', 'Intervals.icu sync']]],
@@ -241,7 +243,7 @@ document.getElementById('cards').innerHTML = AREAS.map(([file, eyebrow, h, p, to
 const TILES = [
   ['today', 'h2', 'Today', 'green', 'glow-today', 'Your morning on one screen.', 'Readiness, how you feel, the weather, sleep, strain and HRV.'],
   ['sleep', '', 'Sleep', 'indigo', 'glow-health', 'Every night, in detail.', 'Stages, need and debt, a bedtime dial.'],
-  ['readiness-parts', '', 'Readiness', 'green', 'glow-today', 'One number every morning.', 'Against your own normal.'],
+  ['readiness-parts', '', 'Readiness', 'green', 'glow-today', 'One number every morning.', 'Against your own usual range.'],
   ['strain-target', '', 'Strain', 'amber', 'glow-training', 'Know when to push.', 'A target for today and what fills it.'],
   ['training', '', 'Training', 'green', 'glow-today', 'A plan that adapts.', 'Plan it, let the AI do it, sync Intervals.icu.'],
   ['builder', '', 'Gym', 'amber', 'glow-training', 'A workout made for today.', 'Rested muscles, your time, your gym.'],

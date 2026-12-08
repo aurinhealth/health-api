@@ -110,13 +110,36 @@ final class ProStore {
     /// and the next account hears where this app came from.
     func forgetAccount() {
         accountToken = nil
+        pendingIntent = nil
+        // The next account's Pro is its own (refresh at its sign-in).
+        entitled = false
         UserDefaults.standard.removeObject(forKey: Self.installSentKey)
+    }
+
+    /// A promoted purchase tapped in the App Store before anyone signed in:
+    /// it waits for the account (signedIn calls resumePendingPurchase), so the
+    /// purchase always carries the account's token and lands on its Pro.
+    @ObservationIgnored private var pendingIntent: PurchaseIntent?
+
+    /// The purchase from the App Store that waited for sign-in, now with the account.
+    func resumePendingPurchase() async {
+        guard let intent = pendingIntent else { return }
+        pendingIntent = nil
+        await handle(intent)
     }
 
     /// Promoted in-app purchase tapped directly in the App Store.
     private func handle(_ intent: PurchaseIntent) async {
         let id = intent.product.id
         if products[id] == nil { products[id] = intent.product }
+        // Nobody signed in yet: the purchase waits for the account, so it lands
+        // on its Pro. Signed in, it goes ahead even when the account's token
+        // didn't load (no signal): the transaction still reaches the server.
+        if AppModel.live?.phase != .signedIn, await accountUUID() == nil {
+            pendingIntent = intent
+            AppModel.live?.notice = L10n.tr("Přihlas se a nákup se dokončí.")
+            return
+        }
         if Self.ids.contains(id) {
             _ = try? await purchase(id)
         } else if Self.packs[id] != nil {
@@ -151,11 +174,15 @@ final class ProStore {
         }
     }
 
+    /// The App Store's prices didn't come (offline): the paywall says so and offers another try.
+    private(set) var pricesFailed = false
+
     func load() async {
         guard products.isEmpty else { return }
         do {
             let found = try await Product.products(for: Self.ids + Self.packIDs)
             products = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            pricesFailed = found.isEmpty
             if let yearly = products[Self.yearlyID], yearly.subscription?.introductoryOffer?.paymentMode == .freeTrial {
                 trialEligible = await yearly.subscription?.isEligibleForIntroOffer ?? false
             } else {
@@ -163,6 +190,7 @@ final class ProStore {
             }
             commitment = products[Self.yearlyID].flatMap(Self.commitmentPlan)
         } catch {
+            pricesFailed = true
             ErrorLog.add(path: "StoreKit products", status: nil, message: error.localizedDescription)
         }
     }

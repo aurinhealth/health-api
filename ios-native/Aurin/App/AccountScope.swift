@@ -34,6 +34,7 @@ final class AccountScope {
 enum AccountCaches {
     @MainActor static func forget() {
         SnapshotCache.clear()
+        CoachChatCache.clear()
         CoachPick.forget()
         GymDayCache.clear()
         CoachTextMemory.values = [:]

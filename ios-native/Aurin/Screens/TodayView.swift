@@ -241,7 +241,10 @@ struct TodayContent: View {
 
         // No watch or ring: one way to add one (D-DNES-1, "Connect a device").
         if selectedDate == nil && model.noWearable && today.readiness.score == nil && !model.demo {
-            Button(action: openSettings) {
+            Button {
+                model.settingsOpenSources = true
+                openSettings()
+            } label: {
                 Text("Připojit zařízení").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                     .padding(.horizontal, 18).frame(minHeight: 44)
                     .background(Palette.button, in: Capsule())
@@ -249,7 +252,7 @@ struct TodayContent: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 14)
-            .accessibilityHint(Text(verbatim: L10n.tr("Otevře Nastavení, kde připojíš hodinky nebo prsten")))
+            .accessibilityHint(Text(verbatim: L10n.tr("Otevře Zdroje dat, kde připojíš hodinky nebo prsten")))
         }
 
         // Right after the setup, what it left for Today (concept v38): the

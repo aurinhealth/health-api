@@ -10,7 +10,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 // no script: a page with scripts of its own names them (scriptPolicy), so text
 // that slipped into a page unescaped still cannot run. public/_headers sends
 // the same to the static files, which never reach the Worker.
-const BASE_POLICY = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+const BASE_POLICY = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'";
 export const SECURITY_HEADERS = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",

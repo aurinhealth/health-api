@@ -261,7 +261,7 @@ function explainSwim(workout, structure, { coach, environment, thresholds, plann
 const FRIEL_FROM_FTP = [55, 75, 90, 95, 105, 120];
 function heartRateFor(percent, ranges, hrZones) {
   const zones = (Array.isArray(hrZones) ? hrZones : []).filter(z => z && (z.bpmLow != null || z.bpmHigh != null));
-  if (!zones.length || !(percent > 0)) return null;
+  if (zones.length < 3 || !(percent > 0)) return null;
   const tops = ranges === ZONE_RANGE && zones.length === 7 ? FRIEL_FROM_FTP : Object.values(ranges).map(([, high]) => high);
   const index = tops.findIndex(high => percent <= high);
   const z = zones[Math.min(index < 0 ? tops.length : index, zones.length - 1)];

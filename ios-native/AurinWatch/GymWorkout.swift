@@ -46,6 +46,7 @@ final class GymWorkout: NSObject, ObservableObject {
 
     var running: Bool { session != nil }
     private var lastLive = Date.distantPast
+    private var beginning = false
 
     /// The sample day's gym (WatchDemo): 12 minutes in, without HealthKit
     /// (its question would cover the screenshot).
@@ -56,6 +57,11 @@ final class GymWorkout: NSObject, ObservableObject {
     }
 
     func begin() async {
+        // Opened from the iPhone, the workout starts at once and the gym screen
+        // calls this again: one start at a time, or two sessions could start.
+        guard !beginning else { return }
+        beginning = true
+        defer { beginning = false }
         // The iPhone hears of the start at once (Training mode opens there),
         // not only with the first heart rate.
         // Only with a HealthKit workout here: the iPhone then leaves Apple Health to it.

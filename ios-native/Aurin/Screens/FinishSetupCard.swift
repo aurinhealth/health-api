@@ -189,7 +189,7 @@ struct FinishSetupCard: View {
         notifications = true
     }
 
-    /// iOS asks once; whatever the answer, the row is done (Nastavení → Oznámení changes it later).
+    /// iOS asks once; the row is done only when they were allowed (Nastavení → Oznámení changes it later).
     private func allowNotifications() async {
         // Turned off before: iOS asks no more, so its settings for the app open.
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
@@ -197,11 +197,11 @@ struct FinishSetupCard: View {
             await UIApplication.shared.open(url)
             return
         }
-        _ = await Reminders.requestPermission()
+        let allowed = await Reminders.requestPermission()
         await PushRegistration.refresh(api: model.api)
         // Tonight's reminders are planned now, not on the next refresh.
         if let today = model.today { await Reminders.reschedule(from: today) }
-        notifications = true
+        notifications = allowed
     }
 
     /// The goal into the profile, as the setup's goal page saved it.

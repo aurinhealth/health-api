@@ -175,7 +175,7 @@ export function stepIntensities(structure = [], sport = "ride") {
     if (Array.isArray(block.steps)) return block.steps.map(s => s.intensity || kind(s, block.steps.some(o => o !== s && (o.free || n(o.power, 0) >= lim.work))));
     if (block.intensity) return block.intensity;
     if (i === 0 && last > 0 && !block.free && n(block.power, 100) <= lim.warmup) return "warmup";
-    if (i === last && i > 0 && !block.free && n(block.power, 100) <= lim.cooldown) return "cooldown";
+    if (i === last && i > 1 && !block.free && n(block.power, 100) <= lim.cooldown) return "cooldown";
     return kind(block, false);
   });
 }
@@ -207,8 +207,14 @@ export function intervalsText(structure = [], { sport = "ride", environment = "i
 export function adaptStructure(structure = [], environment = "indoor", sport = "ride", system = null) {
   if (environment !== "outdoor") return structure;
   if (sport === "swim") {
-    const timed = s => { const { meters, ...rest } = s; void meters; return { ...rest, durationMinutes: Math.max(.5, Math.round(n(s.durationMinutes, 0) * 2) / 2) }; };
-    return structure.map(block => Array.isArray(block.steps) ? { ...block, steps: block.steps.filter(s => !s.rest).map(timed) } : timed(block)).filter(b => !Array.isArray(b.steps) || b.steps.length);
+    const cleanNote = note => note ? String(note).replace(/,?\s*(?:s\s+)?piškot(?:em)?(?:\s*\([^)]*\))?/gi, '').replace(/,?\s*pull\s*buoy(?:\s*\([^)]*\))?/gi, '').trim() || null : note;
+    const timed = s => {
+      const { meters, ...rest } = s; void meters;
+      const durationMinutes = Math.max(.5, Math.round(n(s.durationMinutes, 0) * 2) / 2);
+      if (s.rest) return { ...rest, rest: false, power: 80, durationMinutes, note: L("volně / šlapání vody", "easy float / treading water") };
+      return { ...rest, durationMinutes, ...(rest.note ? { note: cleanNote(rest.note) } : {}) };
+    };
+    return structure.map(block => Array.isArray(block.steps) ? { ...block, steps: block.steps.map(timed) } : timed(block)).filter(b => !Array.isArray(b.steps) || b.steps.length);
   }
   const roundStep = s => {
     const d = n(s.durationMinutes, 0);

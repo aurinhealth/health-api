@@ -73,7 +73,7 @@
           "adHocOffers" : [],
           "codeOffers" : [
             {
-              "displayPrice" : "745",
+              "displayPrice" : "995",
               "eligibility" : [
                 "expired",
                 "new"
@@ -86,7 +86,7 @@
               "subscriptionPeriod" : "P1Y"
             }
           ],
-          "displayPrice" : "1490",
+          "displayPrice" : "1990",
           "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "21540002",
@@ -118,7 +118,7 @@
         {
           "adHocOffers" : [],
           "codeOffers" : [],
-          "displayPrice" : "199",
+          "displayPrice" : "249",
           "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "21540003",

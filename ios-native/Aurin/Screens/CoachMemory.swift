@@ -101,7 +101,7 @@ struct CoachMemoryView: View {
             }
         }
         .sheet(item: $editing) { e in
-            CoachMemoryEditor(original: e.from?.text, originalGroup: e.from?.group ?? CoachMemoryGroup.training.rawValue) { text, group in
+            CoachMemoryEditor(original: e.from?.display, originalGroup: e.from?.group ?? CoachMemoryGroup.training.rawValue) { text, group in
                 if let from = e.from {
                     if text != from.text {
                         await run(["edit": .object(["from": .string(from.text), "to": .string(text), "group": .string(group)])])
@@ -139,7 +139,7 @@ private struct MemoryRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(memory.text).font(.body).foregroundStyle(Palette.ink)
+            Text(memory.display).font(.body).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if memory.badge == "new" {
@@ -164,7 +164,7 @@ struct PastMemoriesView: View {
             Section {
                 ForEach(past) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(verbatim: item.text).font(.body).foregroundStyle(Palette.ink)
+                        Text(verbatim: item.display).font(.body).foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         if let ended = item.ended {

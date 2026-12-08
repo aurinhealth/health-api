@@ -59,6 +59,9 @@ struct WeekSessionsList: View {
                                 }
                             }
                             if changeable {
+                                if session.status == "missed" {
+                                    Button { moving = session } label: { Label("Přesunout", systemImage: "arrow.right") }
+                                }
                                 Button { changing = session } label: { Label("Změnit trénink", systemImage: "calendar") }
                             }
                             // When the automatic pairing missed it: the activity that fulfilled this plan.
@@ -98,7 +101,7 @@ struct WeekSessionsList: View {
             GymPlanActionsSheet(date: s.date, title: s.title, eventId: s.eventId)
         }
         .sheet(item: $moving) { s in
-            MovePlannedSheet(session: s, today: today) { date, note in moved(s, to: date, note: note) }
+            MovePlannedSheet(session: s, today: today, onSwapped: { other, note in swapped(s, with: other, note: note) }) { date, note in moved(s, to: date, note: note) }
         }
         .sheet(item: $joining) { s in
             if let p = PlanLinks.pair(of: s, in: sessions) {
@@ -161,6 +164,27 @@ struct WeekSessionsList: View {
             undo: {
                 do {
                     try await PlanSessionActions.moveBack(model, session: s, from: date)
+                    error = nil
+                } catch {
+                    self.error = error.localizedDescription
+                }
+                async let training: Void = model.refreshTraining()
+                await model.refresh()
+                await training
+            })
+    }
+
+    /// Swapped: the toast names the other session, "Zpět" swaps them back.
+    private func swapped(_ s: WeekSession, with other: WeekSession, note: String?) {
+        let model: AppModel = self.model
+        Task { await reload() }
+        toast.wrappedValue = PlanToast(
+            title: L10n.f("Prohozeno s %@", other.title),
+            note: note,
+            cancelled: false,
+            undo: {
+                do {
+                    try await PlanSessionActions.swapBack(model, session: s, other: other)
                     error = nil
                 } catch {
                     self.error = error.localizedDescription

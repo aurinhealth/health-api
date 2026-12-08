@@ -95,10 +95,13 @@ export async function saveSourcePriority(db, userId, input = {}, { now = Date.no
 }
 
 // Per family and day: full nights (sleep of 3 h or more) and hours worn.
+// A night starts at most a day before it ends: the start bounds the index read
+// (by the end alone every night of the user was read).
+const dayBefore = d => new Date(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
 async function history(db, userId, from, to) {
   const [nights, worn, zones] = await Promise.all([
     db.prepare(`SELECT source_family f, ${DAY_OF} d FROM health_datapoints WHERE user_id = ? AND data_type = 'sleep' AND source_family IN ${FAMILY_SQL}
-      AND end_time >= ? AND end_time < ? AND (julianday(end_time) - julianday(start_time)) * 24 >= 3 GROUP BY 1, 2`).bind(userId, from, to).all(),
+      AND start_time >= ? AND end_time >= ? AND end_time < ? AND (julianday(end_time) - julianday(start_time)) * 24 >= 3 GROUP BY 1, 2`).bind(userId, dayBefore(from), from, to).all(),
     // Hours with heart rate: Apple Watch's from the phone, Google's from its zone minutes (every minute worn),
     // counted by their length: Google's zone rows carry no value.
     db.prepare(`SELECT source_family f, sample_time d, MAX(value_numeric) h FROM health_datapoints WHERE user_id = ? AND data_type = '${WEAR_TYPE}' AND sample_time >= ? AND sample_time < ? GROUP BY 1, 2`).bind(userId, from, to).all(),

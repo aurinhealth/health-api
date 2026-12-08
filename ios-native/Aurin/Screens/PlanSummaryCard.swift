@@ -13,10 +13,11 @@ struct PlanSummaryCard: View {
     @State private var choosing = false
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if let card {
                 RouteLink(route: .trainingPlan) { PlanCardBody(card: card) }
             } else if tried || model.demo {
+                // Only once the plans are loaded: no "Žádný tréninkový plán" flash before a plan shows.
                 Button(action: open) {
                     HStack(spacing: 8) {
                         Text(verbatim: L10n.tr("Žádný tréninkový plán")).font(Typo.body).foregroundStyle(Palette.muted)

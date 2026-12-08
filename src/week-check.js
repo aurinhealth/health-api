@@ -166,7 +166,12 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
         if (s.sport === "gym") remove(s, "recovery");
         else if (isHard(s) || isLong(s) || num(s.minutes) > 60) { add(s, { type: "ease", to: { kind: "recovery", minutes: Math.min(45, num(s.minutes) || 45) } }); list = list.map(x => x.id === s.id ? { ...x, kind: "recovery", minutes: Math.min(45, num(s.minutes) || 45), tss: null } : x); }
         reason = reason || "readiness";
-      } else if (zone === "yellow" && level >= 1 && isHard(s)) { ease(s); reason = reason || "readiness"; }
+      } else if (zone === "yellow" && level >= 1 && isHard(s)) {
+        const minutes = Math.max(MIN_MINUTES[s.sport], round5((num(s.minutes) || 60) * .85));
+        add(s, { type: "ease", to: { kind: "endurance", minutes } });
+        list = list.map(x => x.id === s.id ? { ...x, kind: "endurance", minutes, tss: null } : x);
+        reason = reason || "readiness";
+      }
     }
   }
 
