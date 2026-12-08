@@ -33,6 +33,14 @@ on:
         description: "What to Test (empty: the changes since the last build)"
         required: false
         default: ""
+      build:
+        description: "Build number instead of the run number (to redo one upload of a run with the same number)"
+        required: false
+        default: ""
+      archives:
+        description: "Which uploads: both, or only watch (N.1) or only phone (N) when the other one is already in App Store Connect"
+        required: false
+        default: "both"
   push:
     branches:
       - main
@@ -141,7 +149,7 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          BUILD: ${{ github.run_number }}
+          BUILD: ${{ inputs.build || github.run_number }}
         run: |
           xcodebuild -project Aurin.xcodeproj -scheme Aurin -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/Aurin.xcarchive \
@@ -207,7 +215,10 @@ jobs:
           </dict>
           </plist>
           EOF
-          for archive in AurinNoWatch Aurin; do
+          archives="AurinNoWatch Aurin"
+          if [ "${{ inputs.archives }}" = watch ]; then archives="Aurin"; fi
+          if [ "${{ inputs.archives }}" = phone ]; then archives="AurinNoWatch"; fi
+          for archive in $archives; do
             xcodebuild -exportArchive -archivePath "build/$archive.xcarchive" \
               -exportOptionsPlist build/ExportOptions.plist -exportPath "build/export-$archive" \
               -allowProvisioningUpdates \
@@ -215,7 +226,7 @@ jobs:
               -authenticationKeyID "$ASC_KEY_ID" \
               -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           done
-          echo "Uploaded build ${{ github.run_number }} (without the Apple Watch app) and ${{ github.run_number }}.1 (with it); they show in TestFlight once Apple finishes processing them." >> "$GITHUB_STEP_SUMMARY"
+          echo "Uploaded build ${{ inputs.build || github.run_number }} (without the Apple Watch app) and ${{ inputs.build || github.run_number }}.1 (with it); they show in TestFlight once Apple finishes processing them." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the API key
         if: always()
@@ -268,7 +279,7 @@ jobs:
           ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
           BUNDLE_ID: health.aurin.app
           MARKETING_VERSION: ${{ needs.testflight.outputs.version }}
-          BUILD: ${{ github.run_number }}
+          BUILD: ${{ inputs.build || github.run_number }}
         run: |
           printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
           chmod 600 "$ASC_KEY_PATH"
