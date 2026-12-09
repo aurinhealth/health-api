@@ -47,3 +47,9 @@ test('a ride or run cell: what to eat on the way, and to drink per hour from an 
   assert.equal(workoutFuel({ sport: 'swim', minutes: 90, title: 'Swim' }), null);
   assert.equal(workoutFuel({ sport: 'strength', minutes: 60, title: 'Gym' }), null);
 });
+
+test('a recovery ride eats by the recovery row: 30 g/h from 90 min, nothing below', () => {
+  assert.equal(workoutFuel({ sport: 'ride', minutes: 120, title: 'Recovery spin' }).eatKcal, Math.round(30 * 2 * 4 / 10) * 10);
+  assert.equal(workoutFuel({ sport: 'ride', minutes: 75, title: 'Regenerace' }).eatKcal, undefined);
+  assert.equal(workoutFuel({ sport: 'ride', minutes: 120, title: 'Endurance' }).eatKcal, Math.round(60 * 2 * 4 / 10) * 10);
+});

@@ -237,7 +237,7 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
       weightKg: num(weight.current ?? nutrition.currentWeight), average7dKg: num(weight.average7d), average30dKg: num(weight.average30d),
       targetWeightKg: num(nutrition.targetWeightKg), deficitKcal: num(breakdown.weightLossDeficit)
     },
-    sentence: sentence({ eaten: eaten.kcal || 0, target, bonus, left, next: meals.find(m => m.suggestion) }),
+    sentence: sentence({ eaten: eaten.kcal || 0, target, bonus, left, next: meals.find(m => m.suggestion), meals: meals.filter(m => m.suggestion).length }),
     // From 10 h of sport a week a losing goal goes at most 0.5 % a week
     // (energy-profile.js heavyTrainingCap); the coach card says why (T-NUT-2).
     heavyTraining: breakdown.heavyTraining ? L("Hodně trénuješ a to potřebuje energii. Tvůj cíl jí nechává dost na regeneraci.", "Heavy training needs fuel. Your target keeps energy for recovery.") : null,
@@ -279,13 +279,16 @@ function heatLine(date, daily, forecast) {
 const kcalText = v => Math.round(v).toLocaleString(L("cs-CZ", "en-US"));
 const capped = (v, cap) => (v == null || cap == null ? v : Math.min(v, cap));
 
-function sentence({ eaten, target, bonus, left, next }) {
+function sentence({ eaten, target, bonus, left, next, meals = 1 }) {
   if (target == null) return null;
   const parts = [];
   if (bonus > 50) parts.push(L(`Tréninkový den: o ${kcalText(bonus)} kcal víc.`, `Training day: ${kcalText(bonus)} kcal extra.`));
   if (eaten > target + 100) parts.push(L(`Dnes je to o ${kcalText(eaten - target)} kcal nad cílem.`, `${kcalText(eaten - target)} kcal over today's target.`));
   else if (left != null && left <= 100) parts.push(L("Cíl na dnešek je splněný.", "Today's target is reached."));
-  else if (next) parts.push(L(`Zbývá ${kcalText(left)} kcal, ${next.label.toLowerCase()} kolem ${kcalText(next.suggestion.kcal)} kcal.`, `${kcalText(left)} kcal left, ${next.label.toLowerCase()} around ${kcalText(next.suggestion.kcal)} kcal.`));
+  // With more meals ahead, the two numbers say how they fit: what is left is
+  // for all of them, the next one takes its part.
+  else if (next && meals > 1) parts.push(L(`Zbývá ${kcalText(left)} kcal na ${meals} ${meals < 5 ? 'jídla' : 'jídel'}, ${next.label.toLowerCase()} kolem ${kcalText(next.suggestion.kcal)} kcal.`, `${kcalText(left)} kcal left for ${meals} meals, ${next.label.toLowerCase()} around ${kcalText(next.suggestion.kcal)} kcal.`));
+  else if (next) parts.push(L(`Zbývá ${kcalText(left)} kcal na ${next.label.toLowerCase()}.`, `${kcalText(left)} kcal left for ${next.label.toLowerCase()}.`));
   else parts.push(L(`Zbývá ${kcalText(left)} kcal.`, `${kcalText(left)} kcal left.`));
   return parts.join(" ");
 }

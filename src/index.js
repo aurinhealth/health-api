@@ -2047,7 +2047,8 @@ async function coachMemories(env) {
   const row = await env.DB.prepare("SELECT json_extract(state_json,'$.memories') AS m FROM athlete_state WHERE user_id=?").bind(env.USER_ID).first().catch(() => null);
   try { const m = JSON.parse(row?.m || "[]"); return Array.isArray(m) ? m : []; } catch { return []; }
 }
-// Each of the n days before the date: the kcal eaten (0 for a day with nothing logged).
+// The kcal eaten on each of the n days before the date that has food logged;
+// a day with nothing logged is left out (deficit-guard.js counts logged days only).
 async function loggedKcalBefore(env, date, n) {
   const rows = await env.DB.prepare("SELECT consumed_date AS d, SUM(kcal) AS k FROM food_logs WHERE user_id=? AND consumed_date>=? AND consumed_date<? AND (status IS NULL OR status='eaten') GROUP BY consumed_date")
     .bind(env.USER_ID, dateDaysFromDate(date, -n), date).all().catch(() => ({ results: [] }));

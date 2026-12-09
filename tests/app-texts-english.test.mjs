@@ -36,7 +36,7 @@ const foodInput = {
 
 test("Food in English: the sentence, meal labels and amounts", () => {
   const f = en(() => buildFood(foodInput));
-  assert.match(f.sentence, /^Training day: 350 kcal extra\. 1,385 kcal left, afternoon snack around \d+ kcal\.$/);
+  assert.match(f.sentence, /^Training day: 350 kcal extra\. 1,385 kcal left for \d meals, afternoon snack around \d+ kcal\.$/);
   assert.deepEqual(f.meals.map(m => m.label), ["Breakfast", "Morning snack", "Lunch", "Afternoon snack", "Dinner", "Late snack"]);
   const all = f.meals.flatMap(m => m.entries);
   assert.equal(all.find(e => e.id === 1).amount, "1 serving");

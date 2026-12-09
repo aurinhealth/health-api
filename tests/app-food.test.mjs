@@ -37,7 +37,7 @@ test("Food: eaten against the target, macros and meals in their slots", () => {
   assert.equal(f.kcal, 1175);
   assert.equal(f.target, 2650);
   assert.equal(f.trainingBonus, 350);
-  assert.match(f.sentence, /^Tréninkový den: o 350 kcal víc\. Zbývá 1\u00a0475 kcal, odpolední svačina kolem 270 kcal\./);
+  assert.match(f.sentence, /^Tréninkový den: o 350 kcal víc\. Zbývá 1\u00a0475 kcal na 2 jídla, odpolední svačina kolem 270 kcal\./);
   assert.deepEqual(f.macros.protein, { eaten: 59, target: 150 });
   const types = f.meals.map(m => m.type);
   assert.deepEqual(types, ["breakfast", "snack_am", "lunch", "snack_pm", "dinner"], "every slot stays, breakfast included");

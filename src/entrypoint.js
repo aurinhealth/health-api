@@ -16,7 +16,6 @@ import {heartRateWindow,heartRateKcal,watchWorkoutIn} from './manual-heart-rate.
 import {latestStoredWeight} from './athlete-weight.js';
 import {runRaceSeconds,rideRace,runEstimates,rideEstimates,goalVerdict,goalCheck} from './race-estimate.js';
 import app from "./strength-gateway.js";
-import { foodRecommend } from "./food-recommend.js";
 import { buildCoachCouncil } from "./coach-engine.js";
 import { connectionStatus } from "./connections.js";
 import { saveSourcePriority } from "./source-priority.js";
@@ -4291,10 +4290,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     const dates = Array.from({length:7}, (_, i) => shiftDate(start, i));
     // lite=1, for the coach's inputs: each day's analysis only, which already
     // has the day's food totals and targets (daily.nutrition); the full food
-    // log and the meal recommendations are for the Food screens, and the coach
-    // read neither (loadCoachInputs).
+    // log is for the Food screens, and the coach does not read it (loadCoachInputs).
     const lite = url.searchParams.get("lite") === "1";
-    // Seven days of analysis, food and recommendations are the slowest read of
+    // Seven days of analysis and food are the slowest read of
     // the app; it is cached for two minutes and dropped by any change the user
     // makes (the cache version), so a new ride still shows up soon.
     const week = await cached(env, ctx, (lite ? 'week-api-lite:' : 'week-api:') + start, async () => {
@@ -4319,8 +4317,6 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       dailyUrl.searchParams.set("date", date);
       const foodUrl = new URL("/food/log", request.url);
       foodUrl.searchParams.set("date", date);
-      const recommendUrl = new URL("/food/recommend", request.url);
-      recommendUrl.searchParams.set("date", date);
       const read = () => Promise.all([
         app.fetch(new Request(dailyUrl, {method:"GET",headers:internalAuth}), env, ctx),
         ...(lite ? [] : [app.fetch(new Request(foodUrl, {method:"GET",headers:internalAuth}), env, ctx)])
@@ -4332,11 +4328,6 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const reads = closedDay(date, localToday())
         ? cached(env, ctx, (lite ? 'closed-daily:' : 'closed-day:') + date, () => read().then(parts => parts.every(p => p.ok) ? parts : { status: 'error', parts }), { ttl: CLOSED_DAY_TTL_SECONDS }).then(v => Array.isArray(v) ? v : v.parts)
         : read();
-      // Meal recommendations (the costliest part) only for today and later:
-      // nothing is eaten on a past day any more. They fit meals to the day's
-      // calorie target and food log read here (before the energy budget below,
-      // as /analysis/energy gives it), instead of computing the day again.
-      const known = lite ? null : reads.then(([d, f]) => d.ok && f.ok ? { energy: { final: { calorieTarget: Number(profile?.kcalGoal) > 0 ? Number(profile.kcalGoal) : d.body.calories?.target ?? null, estimatedTDEE: d.body.calories?.estimatedTDEE ?? null, macroTargets: d.body.nutrition?.macros ?? null, diet: d.body.nutrition?.diet ?? null }, energyProfile: { missing: d.body.nutrition?.missing || [] } }, food: f.body } : null);
       const dayOf = daily => ({
         date,
         gymCancelled:cancelledGym.has(date),
@@ -4344,11 +4335,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         daily: applyEnergyBudget(daily, profile, {today: health?.wellness?.find(w => w.id === date) || {}})
       });
       if (lite) return dayOf((await reads)[0].body);
-      const [[{ body: daily }, { body: food }], recommendations] = await Promise.all([
-        reads,
-        date >= localToday() ? foodRecommend(env, recommendUrl, known).then(r => r.json()).catch(error => ({ status: "error", message: error.message })) : null
-      ]);
-      return { ...dayOf(daily), food, recommendations };
+      const [{ body: daily }, { body: food }] = await reads;
+      return { ...dayOf(daily), food };
     }).finally(together);
     return {status:"ok",start,end:dates[6],days};
     }, { ttl: 120 });

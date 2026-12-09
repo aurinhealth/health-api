@@ -1,6 +1,5 @@
 import { L } from './lang.js';
 import app from "./index.js";
-import { foodRecommend } from "./food-recommend.js";
 import { isInternalCall } from "./internal-auth.js";
 import { buildStrengthContext } from "./strength-context.js";
 import { parseStrengthPlan } from "./strength-history.js";
@@ -30,7 +29,6 @@ export default {
     }
     if (url.pathname === "/strength/write-plan" && request.method === "POST") return writeStrengthPlanRoute(env, request);
     if (url.pathname === "/strength/generate-plan" && request.method === "POST") return generateStrengthPlanRoute(env, request, url, ctx);
-    if (url.pathname === "/food/recommend") return foodRecommend(env, url);
     return app.fetch(request, env, ctx);
   }
 };
