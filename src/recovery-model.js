@@ -107,8 +107,10 @@ function dedupeDaySleep(sessions) {
   }
   return byDay;
 }
+// `need` may be a function of the night's morning ("2026-12-10"): each
+// alarm's own sleep goal (energy-profile.js sleepGoalOn).
 export function sleepDebtMinutes(nights, date, need) {
-  const want = need || 480, end = Date.parse(date + "T12:00:00Z");
+  const wantOn = d => (typeof need === "function" ? need(d) : need) || 480, want = wantOn(date), end = Date.parse(date + "T12:00:00Z");
   const deduped = dedupeDaySleep(nights);
   const byDay = new Map();
   for (const [d, entry] of deduped) {
@@ -118,14 +120,16 @@ export function sleepDebtMinutes(nights, date, need) {
   }
   if (!byDay.size) return null;
   const days = [...byDay.values()];
-  const net = days.reduce((s, m) => s + Math.max(-60, want - m), 0);
+  const net = [...byDay].reduce((s, [d, m]) => s + Math.max(-60, wantOn(d) - m), 0);
   return { minutes: Math.max(0, Math.round(net)), nights: days.length, average: days.reduce((s, m) => s + m, 0) / days.length, need: want };
 }
 // The week's sleep debt up to `date` from all sleep sessions (naps too)
 // against the usual need ({ age, goal }, without the day's strain): Today,
 // Health, the coach and tonight's need count it the same.
+// options.goalOn(morning) gives each night its own goal (the alarm's).
 export function weekSleepDebt(sessions, date, options) {
-  return sleepDebtMinutes((sessions || []).filter(s => s && (s.date || String(s.endTime || "").slice(0, 10)) <= date), date, sleepNeedMinutes(options));
+  const goalOn = options?.goalOn, need = goalOn ? d => sleepNeedMinutes({ ...options, goal: goalOn(d) ?? options.goal }) : sleepNeedMinutes(options);
+  return sleepDebtMinutes((sessions || []).filter(s => s && (s.date || String(s.endTime || "").slice(0, 10)) <= date), date, need);
 }
 
 // HRV status low: the 7-day lnRMSSD average up to `date` below the 60-day
@@ -165,7 +169,7 @@ export function sleepNeedFor(input) {
   const goal = Number(input.goal) >= 360 && Number(input.goal) <= 600 ? Math.round(Number(input.goal)) : null;
   const base = sleepNeedMinutes({ age: input.age, strain, goal });
   const hrv = hrvStatusLow(rows, prev) ? 15 : 0;
-  const debtState = weekSleepDebt(sessions, prev, { age: input.age, goal });
+  const debtState = weekSleepDebt(sessions, prev, { age: input.age, goal, goalOn: input.goalOn });
   const debt = debtState ? Math.min(30, debtState.minutes) : 0;
   const prevEntry = dedupeDaySleep(sessions).get(prev);
   const naps = prevEntry ? prevEntry.naps.reduce((t, n) => t + n.dur, 0) : 0;
@@ -196,7 +200,8 @@ export function bedtimePlan(input) {
   });
   const set = input.wake || {}, validWake = v => v != null && v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 1440;
   const onWeekend = (set.weekendDays || [0, 6]).includes(morning), onWork = (set.workdayDays || [1, 2, 3, 4, 5]).includes(morning);
-  const chosen = onWeekend && validWake(set.weekend) ? Number(set.weekend) : (onWork || onWeekend) && validWake(set.workday) ? Number(set.workday) : null;
+  const extra = (set.extra || []).find(a => (a.days || []).includes(morning) && validWake(a.wake));
+  const chosen = extra ? Number(extra.wake) : onWeekend && validWake(set.weekend) ? Number(set.weekend) : (onWork || onWeekend) && validWake(set.workday) ? Number(set.workday) : null;
   const calendarKind = [0, 6].includes(morning) ? "weekend" : "workday", kind = onWork && !onWeekend ? "workday" : "weekend", kept = chosen == null && validWake(input.usual?.[kind]) ? Number(input.usual[kind]) : null;
   if (!recent.length && chosen == null && kept == null) return null;
   const median = xs => { const v = [...xs].sort((a, b) => a - b), m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };

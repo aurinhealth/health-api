@@ -67,7 +67,7 @@ test("sleep settings: a goal of 6–10 h and alarm clock times", () => {
   assert.equal(p.wakeTime, "06:30");
   assert.equal(p.wakeTimeWeekend, "", "an impossible time is dropped");
   assert.equal(normalizeProfile({ sleepGoal: 200 }).sleepGoal, null);
-  assert.deepEqual(sleepSettings(p), { goal: 450, wake: { workday: 390, weekend: null, workdayDays: [1, 2, 3, 4, 5], weekendDays: [0, 6] }, usual: { workday: null, weekend: null }, tonight: null });
+  assert.deepEqual(sleepSettings(p), { goal: 450, goals: { workday: null, weekend: null }, wake: { workday: 390, weekend: null, workdayDays: [1, 2, 3, 4, 5], weekendDays: [0, 6], extra: [] }, usual: { workday: null, weekend: null }, tonight: null });
   // Own days: a free Friday, repeated and impossible days dropped.
   const days = normalizeProfile({ wakeDays: [4, 1, 2, 3, 3, 9, "x"], wakeDaysWeekend: [6, 0] });
   assert.deepEqual([days.wakeDays, days.wakeDaysWeekend], [[1, 2, 3, 4], [0, 6]]);
@@ -87,7 +87,7 @@ test("sleep settings: tonight's own length and wake time", () => {
 test("the profile endpoint keeps only known values", () => {
   assert.deepEqual(normalizeProfile({ displayName: "  Petr   Bouma ", sex: "x", age: 12, height: 180, activity: "couch", sportHours: "3-6", goal: "lose_0.5", targetWeight: "72.5", extra: 1 }),
     { displayName: "Petr Bouma", sex: "", birthDate: "", age: null, height: 180, hrmax: null, rhr: null, activity: "", sportHours: "3-6", goal: "lose_0.5", targetWeight: 72.5,
-      sleepGoal: null, fitnessNorm: "", wakeTime: "", wakeTimeWeekend: "", wakeDays: [1, 2, 3, 4, 5], wakeDaysWeekend: [0, 6], sleepTonight: null, meals: [], recipeMeals: null, cookOften: "", household: null, kcalGoal: null, waterMode: "", waterGoal: null, waterStart: null, waterFrom: "", deficitSkipWeek: "", otherSports: [],
+      sleepGoal: null, fitnessNorm: "", wakeTime: "", wakeTimeWeekend: "", wakeDays: [1, 2, 3, 4, 5], wakeDaysWeekend: [0, 6], wakeGoal: null, wakeGoalWeekend: null, wakeAlarms: [], sleepTonight: null, meals: [], recipeMeals: null, cookOften: "", household: null, kcalGoal: null, waterMode: "", waterGoal: null, waterStart: null, waterFrom: "", deficitSkipWeek: "", otherSports: [],
       dietEating: "everything", dietStyle: "balanced", proteinPerKg: null, netCarbLimit: null, customSet: "fat", customCarbs: null, customFatPerKg: null, nutrientTargets: {}, dietAvoid: [],
       mainSport: "general", sportGoal: "", eventName: "", eventDate: "", weeklyHours: null });
 });
@@ -180,4 +180,20 @@ test("other sports: kept as given, at most five, and kept from the saved profile
   assert.deepEqual(normalizeProfile({}).otherSports, []);
   assert.deepEqual(keptOtherSports({ sex: "male" }, { otherSports: ["Hockey"] }), ["Hockey"]);
   assert.deepEqual(keptOtherSports({ otherSports: [] }, { otherSports: ["Hockey"] }), []);
+});
+
+test("each alarm has its own sleep goal and alarms for other days keep their days", async () => {
+  const { sleepGoalOn } = await import("../src/energy-profile.js");
+  const p = normalizeProfile({ wakeTime: "06:00", wakeDays: [1, 2, 3, 4], wakeGoal: 420, wakeTimeWeekend: "08:30", wakeGoalWeekend: null,
+    wakeAlarms: [{ time: "07:00", days: [5], goal: 450 }, { time: "05:00", days: [5, 3], goal: 900 }, { time: "x", days: [2] }] });
+  assert.equal(p.wakeGoal, 420);
+  assert.equal(p.wakeGoalWeekend, null);
+  // Friday belongs to the first alarm; the second keeps Wednesday and drops the 15 h goal.
+  assert.deepEqual(p.wakeAlarms, [{ time: "07:00", days: [5], goal: 450 }, { time: "05:00", days: [3], goal: null }]);
+  const set = sleepSettings({ ...p, sleepGoal: 480 });
+  assert.equal(sleepGoalOn(set, "2026-12-07"), 420); // Monday: work day alarm
+  assert.equal(sleepGoalOn(set, "2026-12-11"), 450); // Friday: alarm for other days
+  assert.equal(sleepGoalOn(set, "2026-12-09"), 480); // Wednesday: other alarm without a goal, the profile's
+  assert.equal(sleepGoalOn(set, "2026-12-13"), 480); // Sunday: weekend alarm, Auto falls back to the profile's goal
+  assert.equal(sleepGoalOn(sleepSettings({}), "2026-12-13"), null);
 });

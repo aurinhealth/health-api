@@ -86,6 +86,21 @@ const clockText = v => { const m = String(v ?? "").trim().match(/^(\d{1,2}):(\d{
 export const WORK_DAYS = [1, 2, 3, 4, 5], WEEKEND_DAYS = [0, 6];
 const weekdays = (v, fallback) => Array.isArray(v) ? [...new Set(v.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b) : [...fallback];
 
+// Alarms for other days (Wake up → Add alarm): up to three, each with its
+// time, its days and its own sleep goal (6–10 h in minutes, null = Auto).
+// A day belongs to one alarm: an earlier alarm keeps a day a later one also names.
+export const MAX_EXTRA_ALARMS = 3;
+function extraAlarms(v) {
+  const taken = new Set(), out = [];
+  for (const a of Array.isArray(v) ? v : []) {
+    const time = clockText(a?.time), days = weekdays(a?.days, []).filter(d => !taken.has(d)), g = num(a?.goal);
+    if (!time || !days.length || out.length >= MAX_EXTRA_ALARMS) continue;
+    days.forEach(d => taken.add(d));
+    out.push({ time, days, goal: g >= 360 && g <= 600 ? Math.round(g) : null });
+  }
+  return out;
+}
+
 // One night's own choice from the Spánek screen: the evening's date, how long
 // to sleep (5–12 h in minutes, null = the whole need) and a wake time for
 // that morning only ("HH:MM", empty = the alarm). Null when nothing is chosen.
@@ -99,15 +114,31 @@ function sleepTonight(v) {
 // the wake times in minutes after midnight and tonight's own choice.
 export function sleepSettings(profile = {}) {
   const minutes = t => { const m = String(t || "").match(/^(\d{2}):(\d{2})$/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
-  const goal = num(profile.sleepGoal), once = sleepTonight(profile.sleepTonight);
+  const goalOf = v => { const g = num(v); return g >= 360 && g <= 600 ? g : null; }, once = sleepTonight(profile.sleepTonight);
   return {
-    goal: goal >= 360 && goal <= 600 ? goal : null,
+    goal: goalOf(profile.sleepGoal),
+    // Each alarm's own sleep goal (null = the goal above, else Auto).
+    goals: { workday: goalOf(profile.wakeGoal), weekend: goalOf(profile.wakeGoalWeekend) },
     wake: { workday: minutes(profile.wakeTime), weekend: minutes(profile.wakeTimeWeekend),
-      workdayDays: weekdays(profile.wakeDays, WORK_DAYS), weekendDays: weekdays(profile.wakeDaysWeekend, WEEKEND_DAYS) },
+      workdayDays: weekdays(profile.wakeDays, WORK_DAYS), weekendDays: weekdays(profile.wakeDaysWeekend, WEEKEND_DAYS),
+      extra: extraAlarms(profile.wakeAlarms).map(a => ({ wake: minutes(a.time), days: a.days, goal: a.goal })) },
     // The usual wake times kept once worked out (profile-suggestions.js pinUsualWake).
     usual: { workday: minutes(profile.wakeUsual?.workday), weekend: minutes(profile.wakeUsual?.weekend) },
     tonight: once ? { date: once.date, minutes: once.minutes, wake: minutes(once.wake) } : null
   };
+}
+
+// The sleep goal of the night that ends on the morning `morning`
+// ("2026-12-10"): the goal of the alarm that rings that morning (an alarm for
+// other days first, then the weekend, then the work day one), else the
+// profile's goal, null = Auto. Today, Health, readiness and the coach count it the same.
+export function sleepGoalOn(sleepSet, morning) {
+  const day = new Date(Date.parse(morning + "T12:00:00Z")).getUTCDay(), w = sleepSet?.wake || {}, g = sleepSet?.goals || {};
+  const extra = (w.extra || []).find(a => a.days.includes(day) && a.wake != null);
+  const own = extra ? extra.goal
+    : (w.weekendDays || WEEKEND_DAYS).includes(day) && w.weekend != null ? g.weekend
+    : (w.workdayDays || WORK_DAYS).includes(day) && w.workday != null ? g.workday : null;
+  return own ?? sleepSet?.goal ?? null;
 }
 
 // The night that starts on the evening of sleepDay as planned: the user's own
@@ -156,6 +187,10 @@ export function normalizeProfile(p = {}) {
     // The days each alarm rings (Friday off: no work day alarm that morning).
     wakeDays: weekdays(p.wakeDays, WORK_DAYS),
     wakeDaysWeekend: weekdays(p.wakeDaysWeekend, WEEKEND_DAYS),
+    // Each alarm's own sleep goal (6–10 h in minutes, null = Auto) and the alarms for other days.
+    wakeGoal: inRange(p.wakeGoal, 360, 600),
+    wakeGoalWeekend: inRange(p.wakeGoalWeekend, 360, 600),
+    wakeAlarms: extraAlarms(p.wakeAlarms),
     sleepTonight: sleepTonight(p.sleepTonight),
     // The meals of the day the app plans (app-food.js MEALS); empty is the usual five.
     meals: mealSlots(p.meals),
