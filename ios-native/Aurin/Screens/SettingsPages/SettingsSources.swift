@@ -30,6 +30,22 @@ struct SourcesSettingsView: View {
 
     var body: some View {
         SettingsPage(title: "Zdroje dat", hero: hero) {
+            // A source that lost its access: what happened and Reconnect (b27 point 4).
+            if !store.demo {
+                ForEach(connected.filter { $0.problemText != nil }) { provider in
+                    problemCard(provider)
+                }
+            }
+
+            // Which source gave today's night and day; a tap chooses, once two can (b27 point 1).
+            if !nightChoices.isEmpty || !dayChoices.isEmpty {
+                SettingsGroup(title: "Dnešní data jsou z", footer: todayFooter) {
+                    if !nightChoices.isEmpty { priorityRow(.night) }
+                    if !nightChoices.isEmpty && !dayChoices.isEmpty { SettingsDivider() }
+                    if !dayChoices.isEmpty { priorityRow(.day) }
+                }
+            }
+
             if !connected.isEmpty {
                 SettingsGroup(title: "Připojeno") {
                     ForEach(Array(connected.enumerated()), id: \.element.id) { index, provider in
@@ -49,16 +65,6 @@ struct SourcesSettingsView: View {
                         }
                     }
                 }
-            }
-
-            // Where the night and the day come from, once two devices can measure them.
-            if nightChoices.count > 1 || dayChoices.count > 1 {
-                SettingsGroup(title: "Odkud brát data") {
-                    if nightChoices.count > 1 { priorityRow(.night) }
-                    if nightChoices.count > 1 && dayChoices.count > 1 { SettingsDivider() }
-                    if dayChoices.count > 1 { priorityRow(.day) }
-                }
-                .padding(.top, 10)
             }
 
             // Each type of data: where it comes from and where it goes (SettingsHealthData.swift).
@@ -131,11 +137,14 @@ struct SourcesSettingsView: View {
         guard !connected.isEmpty else {
             return SettingsHero(systemImage: "link", color: Palette.green, text: store.loaded ? "Zatím není nic propojené." : "Odkud Aurin bere tvoje data.")
         }
-        let n = connected.count
-        let count = n == 1 ? L10n.tr("Připojený je jeden zdroj")
-            : n < 5 ? L10n.f("Připojené jsou %d zdroje", n) : L10n.f("Připojeno je %d zdrojů", n)
         let now = Date()
         let issues = connected.filter { IntegrationCard.issue($0, dataAt: dataAt($0), now: now) != nil }.count
+        // With a problem the line counts the working ones, so the problem one isn't counted twice (b27 point 3).
+        let n = connected.count - issues
+        let count = issues == 0
+            ? (n == 1 ? L10n.tr("Připojený je jeden zdroj") : n < 5 ? L10n.f("Připojené jsou %d zdroje", n) : L10n.f("Připojeno je %d zdrojů", n))
+            : (n == 0 ? L10n.tr("Teď nefunguje žádný zdroj") : n == 1 ? L10n.tr("Funguje jeden zdroj")
+                : n < 5 ? L10n.f("Fungují %d zdroje", n) : L10n.f("Funguje %d zdrojů", n))
         let attention = issues == 0 ? "." : issues == 1 ? L10n.tr(", jeden potřebuje tvou pozornost.") : L10n.tr(", některé potřebují tvou pozornost.")
         let logos = HStack(spacing: 8) {
             ForEach(connected) { IntegrationIcon(id: $0.id, size: 40) }
@@ -143,27 +152,18 @@ struct SourcesSettingsView: View {
         return SettingsHero(text: count + attention, art: AnyView(logos))
     }
 
-    /// One source on the Connected card: its page, and Opravit when something is wrong.
+    /// One source on the Connected card: its page, with when its data last came
+    /// (Reconnect is on the card above, b27 point 5).
     private func sourceRow(_ provider: ConnectionsResponse.Provider) -> some View {
-        let at = dataAt(provider)
-        let issue = IntegrationCard.issue(provider, dataAt: at, now: Date())
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
             NavigationLink {
                 IntegrationDetailView(provider: provider, store: store, actions: actions)
             } label: {
-                IntegrationCard(provider: provider, dataAt: at, lastNight: lastNight(provider))
+                IntegrationCard(provider: provider, dataAt: dataAt(provider))
             }
             .buttonStyle(.plain)
             if actions.working == provider.id {
                 Text(L10n.tr("připojuji…")).font(Typo.caption).foregroundStyle(Palette.muted)
-            } else if issue != nil && provider.problemText != nil && !store.demo {
-                // Fix reconnects, so only for an access problem; old data alone shows its line.
-                Button { start(provider.id) } label: {
-                    Text(L10n.tr("Opravit")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.amber)
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(actions.working != nil)
             }
             Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
                 .accessibilityHidden(true)
@@ -173,16 +173,98 @@ struct SourcesSettingsView: View {
         .frame(minHeight: 60)
     }
 
+    /// A lost access or missing permissions, in plain words, with one button.
+    private func problemCard(_ provider: ConnectionsResponse.Provider) -> some View {
+        let name = provider.name ?? provider.id
+        let lost = provider.needsReconnect == true
+        let since = dataAt(provider).map { L10n.f("Od %@ nic nedorazilo.", Self.since($0, now: Date())) + " " } ?? ""
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(lost ? L10n.f("Aurin ztratil přístup k %@", name) : L10n.f("%@ nedává Aurinu všechna oprávnění", name))
+                .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(since + L10n.tr("Po novém připojení ti historie zůstane."))
+                .font(Typo.small).foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { start(provider.id) } label: {
+                Text(actions.working == provider.id ? L10n.tr("připojuji…") : L10n.tr(lost ? "Připojit znovu" : "Povolit chybějící"))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
+                    .frame(maxWidth: .infinity).frame(minHeight: 44)
+                    .background(Palette.button, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(actions.working != nil)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(cornerRadius: 22)
+    }
+
+    /// "9:15 PM", "yesterday, 9:15 PM" or "Dec 7, 9:15 PM".
+    static func since(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let time = ClockText.format(date)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return L10n.f("včera %@", time)
+        }
+        let day = DateFormatters.make(L10n.isEnglish ? "MMM d" : "d. M.", locale: Fmt.locale, timeZone: calendar.timeZone, template: L10n.isEnglish)
+        return day.string(from: date) + ", " + time
+    }
+
     /// The connected sources that measure the night (the ring too) and the day, in the server's order.
     private var nightChoices: [String] { ["ultrahuman", "whoop", "google", "apple"].filter { id in connected.contains { $0.id == id } } }
     private var dayChoices: [String] { ["google", "apple"].filter { id in connected.contains { $0.id == id } } }
 
+    /// Night or Day: the source that gave it, and whether Aurin chose it. A tap
+    /// opens the choice only when two sources can give it.
+    @ViewBuilder
     private func priorityRow(_ part: PriorityPart) -> some View {
-        let value = part == .night ? store.priority.night : store.priority.day
-        return Button { choosing = part } label: {
-            SettingsRow(title: part.title, value: SourcePrioritySheet.name(value))
+        let canChoose = (part == .night ? nightChoices : dayChoices).count > 1
+        let row = SettingsRow(title: part == .night ? L10n.tr("Noc") : L10n.tr("Den"),
+                              subtitle: part == .night ? L10n.tr("Spánek, HRV") : L10n.tr("Kroky, aktivní energie"),
+                              value: todaySource(part), chevron: canChoose)
+        if canChoose {
+            Button { choosing = part } label: { row }.buttonStyle(.plain)
+        } else {
+            row
         }
-        .buttonStyle(.plain)
+    }
+
+    /// "WHOOP, automatic", "Apple Health" or "Automatic": the night's real
+    /// source (Today's tonight.source), the chosen one, or the only one there is.
+    private func todaySource(_ part: PriorityPart) -> String {
+        let chosen = part == .night ? store.priority.night : store.priority.day
+        let choices = part == .night ? nightChoices : dayChoices
+        let measured = part == .night ? nightSource : (choices.count == 1 ? choices.first : nil)
+        if let measured {
+            let name = SourcePrioritySheet.name(measured)
+            return chosen == "auto" && choices.count > 1 ? L10n.f("%@, automaticky", name) : name
+        }
+        return SourcePrioritySheet.name(chosen)
+    }
+
+    /// The connected source this morning's night came from (Today's tonight.source,
+    /// "apple-health", "google-wearables", "whoop" …).
+    private var nightSource: String? {
+        guard let today = model.today, today.date == AppModel.localDate(Date()), today.sleep?.minutes != nil,
+              let source = today.tonight?.source else { return nil }
+        let id = ["apple-health": "apple", "google-wearables": "google"][source] ?? source
+        return nightChoices.contains(id) ? id : nil
+    }
+
+    /// How Automatic picks, how to choose, and why the night came from another
+    /// source when the usual one sent nothing.
+    private var todayFooter: String {
+        var lines = [L10n.tr("Automaticky bere zdroj s nejúplnějšími a nejstabilnějšími daty.")]
+        let night = nightChoices.count > 1, day = dayChoices.count > 1
+        if night && day { lines.append(L10n.tr("Zdroj si vybereš klepnutím na Noc nebo Den.")) }
+        else if night { lines.append(L10n.tr("Zdroj si vybereš klepnutím na Noc.")) }
+        else if day { lines.append(L10n.tr("Zdroj si vybereš klepnutím na Den.")) }
+        let now = Date()
+        if let source = nightSource, let silent = connected.first(where: { nightChoices.contains($0.id) && $0.id != source
+            && IntegrationCard.issue($0, dataAt: dataAt($0), now: now) != nil }) {
+            lines.append(L10n.f("%@ minulou noc nic neposlal, noc je proto z %@.", silent.name ?? silent.id, SourcePrioritySheet.name(source)))
+        }
+        return lines.joined(separator: " ")
     }
 
     /// When the source's data last reached Aurin: Apple Health from the phone,
@@ -197,15 +279,6 @@ struct SourcesSettingsView: View {
     static func dataAt(_ provider: ConnectionsResponse.Provider) -> Date? {
         if provider.id == "apple", let last = AppleHealth.shared.lastSync { return last }
         return provider.lastSuccessAt.flatMap(SourceActions.date)
-    }
-
-    /// This morning's night came from this source (Today's tonight.source,
-    /// "apple-health", "google-wearables", "whoop" …).
-    private func lastNight(_ provider: ConnectionsResponse.Provider) -> Bool {
-        guard let today = model.today, today.date == AppModel.localDate(Date()), today.sleep?.minutes != nil,
-              let source = today.tonight?.source else { return false }
-        let id = ["apple-health": "apple", "google-wearables": "google"][source] ?? source
-        return id == provider.id
     }
 
     /// The newest finished sync: a connected service's last good fetch (the server

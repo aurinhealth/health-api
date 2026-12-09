@@ -42,9 +42,8 @@ struct IntegrationOfferCard: View {
 struct IntegrationCard: View {
     let provider: ConnectionsResponse.Provider
     /// When its newest data reached Aurin (Today audit 20: every source, not
-    /// only Apple Health), and whether this morning's night came from it.
+    /// only Apple Health).
     var dataAt: Date? = nil
-    var lastNight = false
     var now = Date()
 
     /// Older than 12 hours: the source needs a look.
@@ -64,12 +63,14 @@ struct IntegrationCard: View {
             IntegrationIcon(id: provider.id, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: provider.name ?? provider.id).font(.body).foregroundStyle(Palette.ink)
-                if let issue = Self.issue(provider, dataAt: dataAt, now: now) {
-                    Text(verbatim: issue).font(Typo.caption).foregroundStyle(Palette.amber)
+                // A problem shows when the data last came, in amber; what happened is on the card above (b27 point 5).
+                let issue = Self.issue(provider, dataAt: dataAt, now: now)
+                if let dataAt {
+                    Text(verbatim: DataAgePill.age(last: dataAt, now: now))
+                        .font(Typo.caption).foregroundStyle(issue == nil ? Palette.muted : Palette.amber)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if let dataAt {
-                    Text(verbatim: DataAgePill.age(last: dataAt, now: now) + (lastNight ? ", " + L10n.tr("poslední noc dorazila") : ""))
-                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                } else if let issue {
+                    Text(verbatim: issue).font(Typo.caption).foregroundStyle(Palette.amber)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
