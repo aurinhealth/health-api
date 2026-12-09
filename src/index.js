@@ -8,11 +8,12 @@ import { appGymPlanWorkout } from './gym-plan-store.js';
 import {walkingEnergyCheck,activityTelemetryEnergy,strengthEnergyCheck,settleEnergyCheck} from './activity-energy-check.js';
 import {energyChoices,applyEnergyChoice} from './activity-energy-choices.js';
 import { sleepSessionFromRow, joinSplitNights } from "./sleep-sessions.js";
-import { energyBaseline, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg, trendAdjustment, TREND_REASONS } from "./energy-profile.js";
+import { energyBaseline, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg, ageFrom, trendAdjustment, TREND_REASONS } from "./energy-profile.js";
 import { dayMacros, dietSummary } from "./diet.js";
 import { recipesOn } from "./recipes.js";
 import { fuelDay, dayBefore, eveningsKept, profileRaceSession, carbLoadPlan } from "./fuel-day.js";
 import { deficitStop, planFloor } from "./deficit-guard.js";
+import { plannedKcalPerHour } from "./workout-kcal.js";
 import { rideCarbsPerHour as rideCarbsPerHourFor, preRideCarbsGrams } from "./nutrition-intelligence.js";
 import { d1WeightTrend } from "./strength-context.js";
 import { loadEffectiveProfile } from "./profile-suggestions.js";
@@ -223,21 +224,6 @@ const CONFIG = {
   // energyBaseline in energy-profile.js.
   preRideWindowHours: 2,
   fluidMlPerHour: 700,
-
-  // For an activity without measured calories. Weight-bearing sports are
-  // scaled by body weight (activityKcalPerHourFor); these are for 88 kg.
-  activityKcalPerHour: {
-    Ride: 500,
-    VirtualRide: 500,
-    Run: 650,
-    VirtualRun: 650,
-    TrailRun: 700,
-    Walk: 250,
-    Hike: 350,
-    Swim: 500,
-    WeightTraining: 400,
-    Workout: 450
-  },
 
   maxCalorieTarget: 3800,
 
@@ -1875,6 +1861,10 @@ function plannedWorkoutInfo(
     category: payload.category || null,
     // Intervals.icu workout text (steps), used to classify the session.
     description: typeof payload.description === "string" ? payload.description.slice(0, 4000) : null,
+    // Indoor or outdoor, and the planned intensity factor, for its kcal (workout-kcal.js).
+    tags: Array.isArray(payload.tags) ? payload.tags : null,
+    trainer: payload.trainer ?? null,
+    intensityFactor: payload.icu_intensity ?? null,
     cycling
   };
 }
@@ -1993,15 +1983,6 @@ export function googleExerciseActivity(row) {
     sources: sourcesOf(row, payload),
     payload
   };
-}
-
-// Running and walking cost energy in proportion to body weight; riding depends
-// on power, so its rate stays as agreed (cyclingKcalPerHour).
-const WEIGHT_BEARING = /^(Run|VirtualRun|TrailRun|Walk|Hike)$/;
-function activityKcalPerHourFor(type, weightKg) {
-  const base = CONFIG.activityKcalPerHour[type] || 400;
-  const kg = Number(weightKg);
-  return WEIGHT_BEARING.test(type) && kg > 0 ? Math.round(base * Math.min(1.3, Math.max(0.6, kg / 88))) : base;
 }
 
 function activityIsEndurance(activity) {
@@ -2276,7 +2257,7 @@ async function energyForDate(env, date) {
   const workoutCalories = [];
   let activityAdjustment = 0;
   for (const a of completed) {
-    const rate = CONFIG.activityKcalPerHour[a.type] ? activityKcalPerHourFor(a.type, weight?.value_numeric) : (a.payload && a.payload.category === "Ride" ? CONFIG.activityKcalPerHour.Ride : 400);
+    const rate = plannedKcalPerHour({ ...a, trainer: a.payload?.trainer, tags: a.payload?.tags, intensityFactor: a.payload?.icu_intensity }, profile?.workoutRates, weight?.value_numeric);
     const actual = Number(a.caloriesForPlanning??a.calories), kcal = actual > 0 ? actual : (a.durationHours || 0) * rate;
     activityAdjustment += kcal;
     workoutCalories.push({ kind: "done", id: a.id ?? null, type: a.type || null, name: a.name || null, minutes: Math.round((a.durationHours || 0) * 60), kcal: Math.round(kcal) });
@@ -2284,7 +2265,8 @@ async function energyForDate(env, date) {
   for (const w of energyPlanned) {
     if (!w.durationHours) continue;
     const type = w.type === "Ride" || w.cycling ? "Ride" : w.type;
-    const rate = type === "Ride" || w.cycling ? cyclingKcalPerHour(w) : activityKcalPerHourFor(type, weight?.value_numeric);
+    // The athlete's own kcal per hour for this kind and effort (workout-kcal.js).
+    const rate = plannedKcalPerHour(w, profile?.workoutRates, weight?.value_numeric);
     activityAdjustment += w.durationHours * rate;
     workoutCalories.push({ kind: "planned", id: w.id ?? null, type: type || null, name: w.name || null, minutes: Math.round(w.durationHours * 60), kcal: Math.round(w.durationHours * rate) });
   }
@@ -2313,7 +2295,7 @@ async function energyForDate(env, date) {
   // The food version's floor follows lean mass (deficit-guard.js), and a
   // losing goal stops for a reason it names (young, pregnant, skipped week,
   // race, fast loss, little logged).
-  const restFloor = fuel && baseline.ready ? planFloor(baseline.floor, proteinKg, profile?.sex) : baseline.floor;
+  const restFloor = fuel && baseline.ready ? planFloor(baseline.floor, weight ? Number(weight.value_numeric) : null, profile?.sex, profile?.height, ageFrom(profile?.birthDate) ?? profile?.age) : baseline.floor;
   const deficitStopped = fuel && baseline.ready && baseline.deficit > 0 ? deficitStop({
     date, age: profile?.age, memories: await coachMemories(env), skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
     weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric,
@@ -2335,8 +2317,12 @@ async function energyForDate(env, date) {
   // metabolism plus what the training burns: what is left after training then
   // stays near 30 kcal per kg of lean mass, where low energy availability
   // begins (IOC REDs 2023). Lean mass is not measured, resting metabolism
-  // stands in for it.
-  const floorTarget = baseline.ready ? Math.round(restFloor + plannedTrainingCalories) : null;
+  // stands in for it. The food version's floor is lean mass itself
+  // (deficit-guard.js); losing, the training counts there with the same 70 %:
+  // energy availability takes the training's net cost (without the resting
+  // part) and the watch's number can be 20-30 % high, so a training day keeps
+  // a deficit too (Petr 2026-12-09) instead of planning maintenance.
+  const floorTarget = baseline.ready ? Math.round(restFloor + plannedTrainingCalories * (fuel ? ruleCoverage : 1)) : null;
   let target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
   const context = {
     ...nutritionContext({ completedActivities: completed, unmatchedPlannedWorkouts: energyPlanned }),
@@ -2384,8 +2370,7 @@ async function energyForDate(env, date) {
     matchedPlannedWorkouts,
     estimatedPlannedActivityCalories: Math.round(unmatchedPlanned.reduce((sum, w) => {
       if (!w.durationHours) return sum;
-      const type = w.type === "Ride" || w.cycling ? "Ride" : w.type;
-      return sum + w.durationHours * (type === "Ride" || w.cycling ? cyclingKcalPerHour(w) : activityKcalPerHourFor(type, weight?.value_numeric));
+      return sum + w.durationHours * plannedKcalPerHour(w, profile?.workoutRates, weight?.value_numeric);
     }, 0)),
     actualActivityCalories: Math.round(completed.reduce((sum, a) => sum + Number(a.calories || 0), 0)),
     suppressedPlannedWorkouts: plannedWorkouts.length - unmatchedPlanned.length,

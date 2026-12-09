@@ -4,13 +4,21 @@ import { PREGNANCY_WORDS } from './pain-words.js';
 
 // Energy left after training stays at 30 kcal per kg of lean mass or more,
 // where low energy availability begins (Loucks 2003, Mountjoy 2018/2023).
-// Lean mass is not measured: the protein weight × 0.85 for men, 0.75 for women.
+// Lean mass is not measured: body fat is estimated from BMI, age and sex
+// (Deurenberg 1991, BF % = 1.2 BMI + 0.23 age - 10.8 male - 5.4), kept within
+// 8-35 %. Without height or age, 85 % of the weight for men, 75 % for women.
 export const EA_KCAL_PER_LEAN_KG = 30;
-export const leanMassKg = (proteinKg, sex) => Number(proteinKg) > 0 && (sex === 'male' || sex === 'female') ? Number(proteinKg) * (sex === 'male' ? 0.85 : 0.75) : null;
+export function leanMassKg(weightKg, sex, heightCm = null, age = null) {
+  const kg = Number(weightKg), m = Number(heightCm) / 100, years = Number(age);
+  if (!(kg > 0) || (sex !== 'male' && sex !== 'female')) return null;
+  if (!(m >= 1 && m <= 2.3) || !(years >= 18)) return kg * (sex === 'male' ? 0.85 : 0.75);
+  const fat = 1.2 * kg / (m * m) + 0.23 * years - 10.8 * (sex === 'male' ? 1 : 0) - 5.4;
+  return kg * (1 - Math.min(35, Math.max(8, fat)) / 100);
+}
 // The rest day's floor: the lean mass rule, never below the profile's own
 // floor (resting metabolism, 1500 men / 1200 women, energy-profile.js).
-export function planFloor(baseFloor, proteinKg, sex) {
-  const lean = leanMassKg(proteinKg, sex);
+export function planFloor(baseFloor, weightKg, sex, heightCm = null, age = null) {
+  const lean = leanMassKg(weightKg, sex, heightCm, age);
   return Math.round(Math.max(Number(baseFloor) || 0, lean ? EA_KCAL_PER_LEAN_KG * lean : 0));
 }
 

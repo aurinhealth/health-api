@@ -17,6 +17,20 @@ test("the floor is 30 kcal per kg of lean mass, never below the profile's own", 
   assert.equal(planFloor(1500, null, "male"), 1500);
 });
 
+test("with height and age, lean mass comes from the BMI body fat estimate (Deurenberg 1991)", () => {
+  // 87.7 kg, 180 cm, 32 years: BMI 27.1, 23.6 % fat, 67.0 kg lean.
+  assert.equal(Math.round(leanMassKg(87.7, "male", 180, 32) * 10) / 10, 67);
+  assert.equal(planFloor(1847, 87.7, "male", 180, 32), 2009);
+  // 60 kg, 165 cm, 30 years: 28 % fat.
+  assert.equal(planFloor(1200, 60, "female", 165, 30), 1297);
+  assert.equal(Math.round(leanMassKg(60, "female", 165, 30) * 10) / 10, 43.2);
+  // Very lean: body fat is kept at 8 % or more.
+  assert.equal(Math.round(leanMassKg(55, "male", 190, 18) * 10) / 10, 50.6);
+  // A height or age out of range falls back to the share of the weight.
+  assert.equal(leanMassKg(80, "male", 50, 30), 68);
+  assert.equal(leanMassKg(80, "male", 180, null), 68);
+});
+
 test("a losing goal stops for each reason", () => {
   assert.equal(deficitStop(base), null);
   assert.equal(deficitStop({ ...base, age: 17 }), "young");

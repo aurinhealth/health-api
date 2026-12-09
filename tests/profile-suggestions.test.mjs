@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createD1 } from "./helpers/d1.mjs";
-import { activityFromSteps, averageDailySteps, googleHeightCm, refreshSuggestions, loadEffectiveProfile, pinUsualWake, averageRestingHeartRate, observedMaxHeartRate, activityMaxHeartRate, calibratedMaxHeartRate } from "../src/profile-suggestions.js";
+import { activityFromSteps, averageDailySteps, dailySteps, googleHeightCm, refreshSuggestions, loadEffectiveProfile, pinUsualWake, averageRestingHeartRate, observedMaxHeartRate, activityMaxHeartRate, calibratedMaxHeartRate } from "../src/profile-suggestions.js";
 import { effectiveProfile } from "../src/energy-profile.js";
 import legacy from "../src/index.js";
 
@@ -38,6 +38,28 @@ test("average steps skip duplicates and days without the watch, and need a week"
   assert.equal(await averageDailySteps(d, 7, NOW), 8000);
   const few = db(); steps(few, 8000, 5);
   assert.equal(await averageDailySteps(few, 7, NOW), null);
+});
+
+test("everyday steps leave out the steps inside a workout", async () => {
+  const d = db();
+  steps(d, 6000, 10);
+  // A run on four days: its 5 000 steps come with the workout, not everyday movement.
+  for (let i = 1; i <= 4; i++) {
+    const day = new Date(NOW - i * 86400000).toISOString().slice(0, 10);
+    d.sqlite.prepare("INSERT INTO health_datapoints (user_id, data_type, start_time, end_time, value_numeric, record_role) VALUES (7, 'steps', ?, NULL, 5000, 'primary'), (7, 'exercise', ?, ?, 45, NULL)")
+      .run(day + "T12:10:00Z", day + "T12:00:00Z", day + "T12:45:00Z");
+  }
+  assert.deepEqual(await dailySteps(d, 7, NOW), { average: 8000, everyday: 6000 });
+});
+
+test("an hour's steps count outside a workout by the share the workout leaves", async () => {
+  const d = db();
+  steps(d, 6000, 10);
+  // An hourly bucket of 4 000 steps with a 30 min run inside it: half stays everyday.
+  const day = new Date(NOW - 86400000).toISOString().slice(0, 10);
+  d.sqlite.prepare("INSERT INTO health_datapoints (user_id, data_type, start_time, end_time, value_numeric, record_role) VALUES (7, 'steps', ?, ?, 4000, 'primary'), (7, 'exercise', ?, ?, 30, NULL)")
+    .run(day + "T12:00:00Z", day + "T13:00:00Z", day + "T12:10:00Z", day + "T12:40:00Z");
+  assert.deepEqual(await dailySteps(d, 7, NOW), { average: 6400, everyday: 6200 });
 });
 
 test("the latest Google Health height, in cm", async () => {
@@ -136,4 +158,19 @@ test("the usual wake time is kept in row 3 once per kind of morning, apart from 
   profile = await loadEffectiveProfile(d, 7);
   assert.deepEqual(profile.wakeUsual, { workday: "06:00", weekend: "08:30" });
   assert.equal(profile.sex, "male");
+});
+
+test("own kcal per hour come from the last half year's workouts and reach the effective profile", async () => {
+  const { ownWorkoutRates } = await import("../src/profile-suggestions.js");
+  const d = db();
+  for (const [i, kcal] of [[1, 640], [2, 660], [3, 700], [800, 900]].map(([i, k]) => [i, k])) {
+    const day = new Date(NOW - i * 86400000).toISOString();
+    d.sqlite.prepare("INSERT INTO health_datapoints (user_id, data_type, source_family, start_time, payload_json) VALUES (7, 'activity', 'intervals', ?, ?)")
+      .run(day, JSON.stringify({ type: "Ride", name: "Endurance", calories: kcal, moving_time: 3600, icu_intensity: 78 }));
+  }
+  const rates = await ownWorkoutRates(d, 7, NOW);
+  // The ride 800 days ago is out of the two-year window.
+  assert.deepEqual(rates.ride.moderate, { kcalPerHour: 660, n: 3 });
+  assert.deepEqual(effectiveProfile({ sex: "male" }, { workoutRates: rates }).workoutRates, rates);
+  assert.equal(await ownWorkoutRates(db(), 7, NOW), null);
 });
