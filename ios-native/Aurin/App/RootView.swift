@@ -435,6 +435,8 @@ struct RootView: View {
                 }
                 // A fresh install takes back the settings the account kept.
                 if !model.demo { await SettingsBackup.restore(api: model.api) }
+                // A gym workout the app was closed in gets its bar back.
+                await model.resumeGymBar()
             }
             // Back in the app: new data, and what waited for signal (and water
             // added from the widget) goes out.
