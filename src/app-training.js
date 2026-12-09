@@ -114,20 +114,6 @@ const hm = minutes => minutes >= 60 ? Math.floor(minutes / 60) + " h" + (minutes
 // (strengthLoad), 45 without one as before.
 const gymTss = plan => strengthLoad({ minutes: plan?.minutes }) ?? 45;
 
-// The sets logged in a gym day's sheet (rows from 7 on: ticked, or with reps
-// written). A workout that is still running counts none: started within the
-// last 4 hours and not finished (header row 5: "Odcvičeno", start, end, after
-// the warm-up cells when there), so a workout hidden or cut off by a closed
-// app is not a finished day with the planned length (667 check).
-const TICKED = ["TRUE", "true", "1", "ANO", "ano", "✓", "☑"];
-export function gymSheetLogged(values, now = Date.now()) {
-  if (!Array.isArray(values)) return 0;
-  const times = Array.isArray(values[5]) ? values[5] : [], base = times[0] === "Rozcvička a protažení" ? 2 : 0;
-  const started = Date.parse(String(times[base + 1] || "")), finished = String(times[base + 2] || "").trim();
-  if (!finished && Number.isFinite(started) && now - started >= 0 && now - started < 4 * 3600000) return 0;
-  return values.slice(7).filter(r => r?.[1] && (TICKED.includes(String(r?.[8] ?? "")) || Number(r?.[6]) > 0)).length;
-}
-
 export function adherenceOf(done = {}, plan = {}, gym = null) {
   const sets = num(gym?.sets), logged = num(gym?.logged);
   if (sets > 0 && logged > 0) {
@@ -261,6 +247,11 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
   const rows = mergeWellnessRows(google, intervals);
   const start = weekStart(date);
   const byDate = new Map(days.map(d => [d.date, d.daily || {}]));
+  // A gym workout still running today (trainingGymPlans): the activity the app
+  // keeps for it while sets are saved is no finished session yet (667 check:
+  // the day read done, "50 min, 0 sets", after the app was closed mid-workout).
+  const running = gym[date]?.running && byDate.get(date)?.training;
+  if (running) byDate.set(date, { ...byDate.get(date), training: { ...running, completed: (running.completed || []).filter(a => !a?.payload?.aurinGym) } });
 
   // The week, Monday to Sunday: what was done (heart rate through the day) and
   // what is planned (the planned sessions' TSS).
