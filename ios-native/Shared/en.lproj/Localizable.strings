@@ -5845,3 +5845,23 @@
 "Nos každou noc hodinky nebo prsten" = "Wear your watch or ring each night";
 "%lld stanovišť, upravíš je" = "%lld stations, adjust them";
 "Přihlas se a nákup se dokončí." = "Sign in and the purchase will finish.";
+
+/* Wake up sheet: alarms with days and sleep goals (AlarmsSheet). */
+"Budíky" = "Alarms";
+"Každý den patří jednomu budíku. Klepnutím na den ho přesuneš sem, budíku vždy zůstane aspoň jeden den." = "A day belongs to one alarm. Tap a day to move it here; an alarm always keeps at least one day.";
+"Přidat budík" = "Add alarm";
+"Zítra, %@" = "Tomorrow, %@";
+"Bez budíku" = "No alarm";
+"Změnit jen zítra" = "Change once";
+"Jen zítra, budíky dál beze změny" = "Tomorrow only, your alarms stay as they are";
+"Žádný budík na tento den" = "No alarm on this day";
+"Z budíku: %@" = "From alarm: %@";
+"Změní čas budíku" = "Changes the alarm time";
+"aspoň %@" = "At least %@";
+"Vyber dny" = "Pick days";
+"Zvonění" = "Ringing";
+"Nic nezazvoní. Aurin jen plánuje večerku." = "Nothing rings. Aurin only plans your bedtime.";
+"Zítra nic nezazvoní." = "Nothing rings tomorrow.";
+"Zítra zazvoní v %@, i v tichém režimu a soustředění." = "Rings tomorrow at %@, also in silent mode and Focus.";
+"%@ spánku a asi %@ na usnutí a probuzení, podle tvých nocí." = "%@ asleep plus about %@ to fall asleep and wake-ups, from your last nights.";
+"Žádný budík" = "No alarm";

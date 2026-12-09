@@ -332,7 +332,8 @@ final class WatchBridge: NSObject {
             workDays: AlarmDays.mask(profile?["wakeDays"], fallback: AlarmDays.work),
             weekendDays: AlarmDays.mask(profile?["wakeDaysWeekend"], fallback: AlarmDays.weekend),
             evening: tonight?.date, wake: tonight?.wake.map(clock), wakeOnce: tonight?.wakeOnce,
-            bedtime: tonight?.bedtime.map(clock), inBed: tonight?.inBed, sleep: tonight?.sleep ?? tonight?.need) : nil
+            bedtime: tonight?.bedtime.map(clock), inBed: tonight?.inBed, sleep: tonight?.sleep ?? tonight?.need,
+            others: OtherAlarm.list(profile?["wakeAlarms"]).map { .init(time: $0.time, days: $0.days) }) : nil
         return WatchSnapshot(date: today.date, updated: Date(), language: L10n.language,
                              readiness: today.readiness.score, zone: today.readiness.zone, learningDays: today.readiness.learningDays,
                              numbersLine: today.readiness.numbersLine, numbersOff: today.readiness.numbersOff,

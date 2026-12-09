@@ -15,13 +15,12 @@ struct SleepPlanner: View {
     let weekendMorning: Bool
     /// Tonight's own length (nil = the whole need) and wake time (nil = the alarm).
     let onChoose: (Int?, Int?) -> Void
-    /// A new alarm for every work day (false) or weekend day (true).
-    let onEveryDay: (Int, Bool) -> Void
+    /// Vstávání: the alarms sheet (AlarmsSheet).
+    let onEditWake: () -> Void
 
     @State private var wake = 0
     @State private var sleep = 0
     @State private var dragging = false
-    @State private var editingWake = false
     @State private var editingBed = false
 
     private var need: Int { tonight.need }
@@ -60,7 +59,7 @@ struct SleepPlanner: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Změní čas, kdy jdeš spát")
-                    Button { editingWake = true } label: {
+                    Button { onEditWake() } label: {
                         tile(title: "Vstávání", time: wake, note: wakeNote, chevron: true)
                     }
                     .buttonStyle(.plain)
@@ -101,12 +100,6 @@ struct SleepPlanner: View {
         }
         .onAppear(perform: load)
         .onChange(of: tonight) { _, _ in if !dragging { load() } }
-        .sheet(isPresented: $editingWake) {
-            WakeSheet(wake: wake, sleep: sleep, efficiency: efficiency, weekend: weekendMorning) { minutes, every in
-                wake = minutes
-                if every { onEveryDay(minutes, weekendMorning) } else { onChoose(tonight.chosen, minutes) }
-            }
-        }
         .sheet(isPresented: $editingBed) {
             BedSheet(bed: bed, wake: wake, efficiency: efficiency) { newBed in
                 sleep = SleepPlanner.asleep(from: newBed, to: wake, efficiency: efficiency)
@@ -331,51 +324,6 @@ struct SleepDial: View {
         var a = atan2(Double(p.y - c.y), Double(p.x - c.x)) + .pi / 2
         if a < 0 { a += 2 * .pi }
         return SleepPlanner.wrap(Int((a / (2 * .pi) * 1440 / 5).rounded()) * 5)
-    }
-}
-
-/// Tomorrow's wake time: for tomorrow only, or for every work day (weekend
-/// day) as the alarm. The bedtime under it follows the wheel.
-struct WakeSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let wake: Int
-    let sleep: Int
-    let efficiency: Double
-    let weekend: Bool
-    let done: (Int, Bool) -> Void
-
-    @State private var time = Date()
-    @State private var every = false
-
-    var body: some View {
-        SheetFrame(title: "Zítra vstávám") {
-        VStack(alignment: .leading, spacing: 18) {
-            DatePicker("Zítra vstávám", selection: $time, displayedComponents: .hourAndMinute)
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-                .environment(\.locale, SleepSettingsForm.pickerLocale)
-                .frame(maxWidth: .infinity)
-            Picker("", selection: $every) {
-                Text("Jen zítra").tag(false)
-                Text(weekend ? "Každý víkend" : "Každý pracovní den").tag(true)
-            }
-            .pickerStyle(.segmented)
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Do postele").font(Typo.small).foregroundStyle(Palette.muted)
-                Text(ClockText.format(minutes: SleepPlanner.wrap(minutes - Int((Double(sleep) / efficiency / 5).rounded()) * 5)))
-                    .font(Typo.number(36)).foregroundStyle(Palette.green)
-                    .contentTransition(.numericText())
-            }
-            PrimaryButton(title: L10n.tr("Hotovo")) { done(minutes, every); dismiss() }
-        }
-        }
-        .glassSheetBackground()
-        .onAppear { time = SleepSettingsForm.clock(SleepSettingsForm.text(minutes: wake)) }
-    }
-
-    private var minutes: Int {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: time)
-        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }
 }
 

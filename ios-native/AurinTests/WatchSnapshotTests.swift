@@ -100,6 +100,17 @@ final class WatchSnapshotTests: XCTestCase {
         XCTAssertEqual(AlarmDays.mask(nil, fallback: AlarmDays.work), AlarmDays.work)
     }
 
+    /// An alarm for other days wins on its days and its goal survives the
+    /// profile round trip (2026-11-06 is a Friday).
+    func testOtherAlarm() throws {
+        let friday = try XCTUnwrap(WatchSnapshot.Alarm.day("2026-11-06"))
+        var alarm = WatchSnapshot.Alarm(work: "06:30", weekend: "08:30")
+        alarm.others = [.init(time: "07:15", days: 1 << 5)]
+        XCTAssertEqual(alarm.wake(on: friday), "07:15")
+        let saved = [OtherAlarm(time: "07:15", days: 1 << 5, goal: 450), OtherAlarm(time: "09:00", days: 1, goal: nil)]
+        XCTAssertEqual(OtherAlarm.list(OtherAlarm.json(saved)), saved)
+    }
+
     /// Strain against the target, one rule for the watch app and its
     /// complications: under it is neutral until 18:00, then off.
     func testStrainStanding() throws {

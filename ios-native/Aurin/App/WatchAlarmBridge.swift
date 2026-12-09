@@ -43,7 +43,7 @@ extension WatchBridge {
     }
 
     /// Saves the new wake time: tonight's only, or every work or weekend day
-    /// (then tonight's own wake time goes, as SleepSettingsForm.saveEveryDay).
+    /// (then tonight's own wake time goes, as AlarmsSheet does).
     func applyAlarm(_ change: WatchSnapshot.AlarmChange) async -> Bool {
         let api = AppModel.live?.api ?? APIClient()
         guard api.hasSession, var profile = try? await api.profile() else { return false }
