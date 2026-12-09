@@ -226,6 +226,8 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
     kcal: eaten.kcal,
     target,
     trainingBonus: bonus,
+    // Without a target the Food screen says what the profile is missing (index.js reason).
+    missingText: target == null && Array.isArray(nutrition.missing) && nutrition.missing.length ? nutrition.reason || null : null,
     // The day's target without what training and movement add (Týdenní kalorie).
     everyday,
     // The target in its parts: base, workouts done and planned (Food screen).

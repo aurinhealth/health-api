@@ -194,3 +194,11 @@ test("the food coach text is written again when the target or a portion moves by
   assert.notEqual(screenFacts("food", { ...f, kcal: f.kcal + 200 }).fingerprint, base, "a bigger portion");
   assert.equal(screenFacts("food", { ...f, kcal: f.kcal + 10 }).fingerprint, base, "a few kcal change nothing");
 });
+
+test("without a target the Food screen gets what is missing", () => {
+  const reason = "Kalorický cíl zatím nepočítám, chybí: váha.";
+  const f = buildFood({ date: "2026-12-09", daily: { nutrition: { missing: ["weight"], reason } } });
+  assert.equal(f.target, null);
+  assert.equal(f.missingText, reason);
+  assert.equal(buildFood({ date: "2026-12-09", daily: { nutrition: { calorieTarget: 2000 } } }).missingText, null);
+});
