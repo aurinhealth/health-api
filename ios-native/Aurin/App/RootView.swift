@@ -236,10 +236,11 @@ struct RootView: View {
                     .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(2)
                 }
-                // "+" open: the page blurs and dims a little under its card
-                // (concept 14-plus B, 602 point 41); a tap there closes it.
+                // "+" open: the page dims and softens a little under its card but
+                // stays visible (Petr 2026-12-09: the regular material read as an
+                // empty background); a tap there closes it.
                 if showAdd && !model.immersive {
-                    Rectangle().fill(.regularMaterial)
+                    Rectangle().fill(.ultraThinMaterial)
                         .overlay(Color.black.opacity(0.12))
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
