@@ -215,4 +215,13 @@ final class ProStoreTests: XCTestCase {
         XCTAssertEqual(ProStore.reprice("199,00 Kč", Decimal(1490), fractionDigits: 0), "1\u{00A0}490 Kč")
         XCTAssertNil(ProStore.reprice("Kč", 1, fractionDigits: 0))
     }
+
+    /// Another account's subscription on the same Apple ID unlocks nothing (test 667).
+    func testPurchaseBelongsToItsAccount() {
+        let mine = UUID(), other = UUID()
+        XCTAssertTrue(ProStore.belongs(mine, to: mine))
+        XCTAssertFalse(ProStore.belongs(other, to: mine))
+        XCTAssertTrue(ProStore.belongs(nil, to: mine), "a code or a purchase before sign-in")
+        XCTAssertTrue(ProStore.belongs(other, to: nil), "offline: as before")
+    }
 }
