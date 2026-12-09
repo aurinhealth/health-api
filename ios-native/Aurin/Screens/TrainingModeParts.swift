@@ -484,7 +484,7 @@ struct GymSetRow: View {
         if state != .current, onEdit != nil {
             // A ticked set stays editable: tap the number to fix it. A set to
             // come too, in a faint frame: its weight or reps typed in ahead.
-            TextField("–", text: edit)
+            TextField("–", text: keyboard == .decimalPad ? edit.weightTyped : edit)
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
                 .font(numberFont(edit.wrappedValue))
@@ -511,7 +511,7 @@ struct GymSetRow: View {
             .accessibilityValue(binding?.wrappedValue.nilIfBlank ?? value)
             .accessibilityHint(L10n.tr("Naložit kotouče"))
         } else if let binding, state == .current {
-            TextField("–", text: binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(Palette.faint))
+            TextField("–", text: keyboard == .decimalPad ? binding.weightTyped : binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(Palette.faint))
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
                 .font(numberFont(binding.wrappedValue.nilIfBlank ?? hint ?? ""))
