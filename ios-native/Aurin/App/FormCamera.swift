@@ -105,8 +105,14 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        guard let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        // The connection is asked to turn the picture upright, but frames can still arrive
+        // as the sensor gives them: landscape, the picture lying on its side (Petr's
+        // iPhone, 2026-12-07). Then Vision and the video file are told to turn it.
+        let sideways = CVPixelBufferGetWidth(pixels) > CVPixelBufferGetHeight(pixels)
         if let w = writer, let input = writerInput {
             if startTime == nil, w.status == .unknown {
+                if sideways { input.transform = CGAffineTransform(rotationAngle: .pi / 2) }
                 w.startWriting()
                 w.startSession(atSourceTime: time)
                 startTime = time
@@ -114,9 +120,10 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             if w.status == .writing, input.isReadyForMoreMediaData { input.append(sampleBuffer) }
         }
         frameCount += 1
-        guard frameCount % 2 == 0, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard frameCount % 2 == 0 else { return }
         let request = VNDetectHumanBodyPoseRequest()
-        try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: .up).perform([request])
+        // Upright phone, back camera: the sensor's top is the picture's right.
+        try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: sideways ? .right : .up).perform([request])
         var points: [FormJoint: CGPoint] = [:]
         if let body = request.results?.first {
             for (joint, name) in Self.names {
@@ -168,14 +175,27 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         }
         session.commitConfiguration()
         if (try? device.lockForConfiguration()) != nil {
-            // 1x, the whole scene: Vision needs the whole body.
+            // 1x, the whole scene: Vision needs the whole body. The 16:9 video preset cuts
+            // the 4:3 sensor's sides off (looked zoomed in, Petr 2026-12-07), so 4:3 when the lens has it.
+            if let format = Self.fullFrame(device) { device.activeFormat = format }
             device.videoZoomFactor = 1
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
             device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
             device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
             device.unlockForConfiguration()
         }
-        aspect = 1080.0 / 1920
+        let d = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
+        aspect = d.width > 0 && d.height > 0 ? Double(min(d.width, d.height)) / Double(max(d.width, d.height)) : 1080.0 / 1920
         return true
+    }
+
+    /// The lens's whole 4:3 picture at 30 fps, at most 1920 wide (more only costs Vision time).
+    private static func fullFrame(_ device: AVCaptureDevice) -> AVCaptureDevice.Format? {
+        func size(_ f: AVCaptureDevice.Format) -> CMVideoDimensions { CMVideoFormatDescriptionGetDimensions(f.formatDescription) }
+        return device.formats.filter { f in
+            let d = size(f)
+            return d.width * 3 == d.height * 4 && d.width >= 1280 && d.width <= 1920
+                && f.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 30 && $0.maxFrameRate >= 30 }
+        }.max { size($0).width < size($1).width }
     }
 }

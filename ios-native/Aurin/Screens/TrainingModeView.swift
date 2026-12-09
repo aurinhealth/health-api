@@ -745,10 +745,13 @@ struct TrainingModeView: View {
             if let note = GymSides.note(exercise), viewing == nil { CoachNote(text: note) }
             if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
             if !upcoming.isEmpty {
-                LiveListRow(title: L10n.f("Ještě %@", String(upcoming.count)),
-                            detail: L10n.f("Potom %@", upcoming[0].name), open: showUpcoming) {
+                // "Next: DB reverse lunge" first, how many are left on the right; set apart
+                // from the exercise above (Petr 2026-12-07: "Ještě 5 / Potom" read badly, too tight).
+                LiveListRow(title: L10n.f("Další: %@", upcoming[0].name),
+                            detail: L10n.f("zbývá %@", String(upcoming.count)), open: showUpcoming) {
                     withMotion(.snappy) { showUpcoming.toggle() }
                 }
+                .padding(.top, 8)
                 if showUpcoming {
                     ForEach(upcoming) { row in listItem(row, day) }
                 }
@@ -3144,7 +3147,8 @@ struct TrainingModeView: View {
         guard var next = day else { return }
         if letter == "D" {
             next.addDrop(after: row)
-        } else if let set = next.exercises.flatMap(\.sets).first(where: { $0.row == row }), !set.drop {
+        } else if let set = next.exercises.flatMap(\.sets).first(where: { $0.row == row }), !set.drop || ["E", "M", "H", "F"].contains(letter) {
+            // A drop set takes how hard it was (Petr 2026-12-07), never W or T: it stays a drop set.
             // The letter of a set still to do rates it; the weight it was
             // given keeps following the plan's letter.
             if !set.done, planLetters[row] == nil { planLetters[row] = GymIntensity.letter(set.intensity) ?? "" }

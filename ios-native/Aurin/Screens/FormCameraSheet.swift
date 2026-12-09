@@ -224,13 +224,14 @@ struct FormCameraSheet: View {
     }
 }
 
-/// The camera picture, filling the screen.
+/// The camera picture, whole: what you see is what Vision and the video get (filling
+/// the screen cut its sides off and looked zoomed in).
 struct FormCameraPreview: UIViewRepresentable {
     let camera: FormCamera
 
     func makeUIView(context: Context) -> BarcodeScanner.PreviewView {
         let view = BarcodeScanner.PreviewView()
-        view.previewLayer.videoGravity = .resizeAspectFill
+        view.previewLayer.videoGravity = .resizeAspect
         camera.start(on: view.previewLayer)
         return view
     }
@@ -273,10 +274,10 @@ struct FormSkeleton: View {
         .accessibilityHidden(true)
     }
 
-    /// Vision's 0...1 point (y up) on the screen, where the aspect-filled video shows it.
+    /// Vision's 0...1 point (y up) on the screen, where the whole (aspect-fit) video shows it.
     private func place(_ p: CGPoint) -> CGPoint {
         let videoW = aspect, videoH = 1.0
-        let scale = max(size.width / videoW, size.height / videoH)
+        let scale = min(size.width / videoW, size.height / videoH)
         let ox = (size.width - videoW * scale) / 2, oy = (size.height - videoH * scale) / 2
         return CGPoint(x: p.x * videoW * scale + ox, y: (1 - p.y) * videoH * scale + oy)
     }

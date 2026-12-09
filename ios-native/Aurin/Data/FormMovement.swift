@@ -112,6 +112,10 @@ enum FormMovement {
     static let curlSway = 10.0
     /// The hip moving this many thigh lengths from its place in the set is getting up, not a rep.
     static let leaves = 0.5
+    /// Fewer reps than this give no verdict: each rep is judged against the set.
+    static let minJudged = 3
+    /// Machine squat: a rep's hip may sit this many thigh lengths higher over the knee than the set's usual.
+    static let shallower = 0.15
 
     static func analyse(_ frames: [FormFrame], move: FormMove, aspect: Double = 1) -> FormMoveResult {
         let frames = aspect == 1 ? frames : frames.map { f in
@@ -134,6 +138,8 @@ enum FormMovement {
             let next = k + 1 < peaks.count ? peaks[k + 1].index : min(raw.count - 1, p.index + Int(2.5 * fps))
             found.append((edge(filtered, from: prev, to: p.index, last: true), p.index, edge(filtered, from: p.index, to: next, last: false)))
         }
+        // A movement whose way in or back isn't on the video is no rep (it showed as "0.0 s").
+        found.removeAll { $0.start >= $0.peak || $0.end <= $0.peak }
         // Getting up from the bench or out of the machine after the last rep: the hip
         // travels away from where it was for the set. Only moves with a still hip; on the others
         // (squats, hinge, hip thrust, crunch) the hip is part of the rep.
@@ -150,7 +156,7 @@ enum FormMovement {
         }
         let countedOnly = move == .countOnly || (move.needsSide && (view == .front || view == .back))
         var reps = found.map { FormMoveRep(start: frames[$0.start].time, peak: frames[$0.peak].time, end: frames[$0.end].time) }
-        if !countedOnly, !found.isEmpty {
+        if !countedOnly, found.count >= minJudged {
             let judged = judge(move, frames, found, side)
             for i in reps.indices { (reps[i].ok, reps[i].value) = judged[i] }
         }
@@ -227,8 +233,10 @@ enum FormMovement {
     // MARK: Verdicts
 
     private struct Pose {
-        var elbow: Double?, upperArm: Double?, trunk: Double?, knee: Double?, hipY: Double?, thigh: Double?
+        var elbow: Double?, upperArm: Double?, trunk: Double?, hipY: Double?, thigh: Double?
         var hipX: Double?, wristBelowShoulder: Double?
+        /// The hip's height over the knee, in thigh lengths (0 = thigh level).
+        var thighRise: Double?
     }
 
     private static func pose(_ f: FormFrame, _ side: Side) -> Pose {
@@ -245,7 +253,7 @@ enum FormMovement {
         }
         if let h = p[j.hip], let k = p[j.kn] {
             r.hipY = Double(h.y); r.hipX = Double(h.x); r.thigh = FormAnalysis.distance(h, k)
-            if let a = p[j.an] { r.knee = FormAnalysis.angle(h, k, a) }
+            if r.thigh! > 0 { r.thighRise = Double(h.y - k.y) / r.thigh! }
         }
         return r
     }
@@ -259,9 +267,11 @@ enum FormMovement {
         func med(_ xs: [Double?]) -> Double? { let v = xs.compactMap { $0 }; return v.isEmpty ? nil : percentile(v, 0.5) }
         switch move {
         case .machineSquat:
-            // The platform hides the foot, so the knee angle at the bottom against the set.
-            guard let m = med(at.map(\.knee)) else { return found.map { _ in (nil, nil) } }
-            return at.map { p in p.knee.map { ($0 <= m + 10, r5($0)) } ?? (nil, nil) }
+            // The platform hides the foot and Vision's ankle jumps onto it, so no knee angle:
+            // the hip's height over the knee at the bottom against the set. No number for
+            // Details, the verdict is the set's own depth.
+            guard let m = med(at.map(\.thighRise)) else { return found.map { _ in (nil, nil) } }
+            return at.map { p in p.thighRise.map { ($0 <= m + shallower, nil) } ?? (nil, nil) }
         case .hinge:
             guard let m = med(at.map(\.trunk)) else { return found.map { _ in (nil, nil) } }
             return zip(at, back).map { p, o in

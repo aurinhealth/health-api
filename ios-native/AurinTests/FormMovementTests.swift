@@ -145,6 +145,43 @@ final class FormMovementTests: XCTestCase {
         XCTAssertEqual(r.reps.map(\.ok), [true, true, true, false, true, true])
     }
 
+    func testMachineSquatJudgesDepthFromTheThighNotTheAnkle() {
+        // Eight pendulum squats from the side, the sixth stops well above the others. The
+        // platform hides the foot, so Vision's ankle jumps between two places every frame.
+        let bottoms: [Double] = [0.3, 0.3, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3]
+        var hips: [Double] = Array(repeating: 0.6, count: 45)
+        for b in bottoms {
+            for k in 0...30 { hips.append(0.6 - (0.6 - b) * Double(k) / 30) }
+            hips += Array(repeating: b, count: 6)
+            for k in 0...30 { hips.append(b + (0.6 - b) * Double(k) / 30) }
+            hips += Array(repeating: 0.6, count: 20)
+        }
+        let frames = hips.enumerated().map { i, y in
+            FormFrame(time: Double(i) / 30, points: [
+                .leftShoulder: CGPoint(x: 0.45, y: y + 0.3), .rightShoulder: CGPoint(x: 0.46, y: y + 0.3),
+                .leftHip: CGPoint(x: 0.5, y: y), .rightHip: CGPoint(x: 0.51, y: y),
+                .leftKnee: CGPoint(x: 0.62, y: 0.35),
+                .leftAnkle: i % 2 == 0 ? CGPoint(x: 0.6, y: 0.1) : CGPoint(x: 0.75, y: 0.3),
+            ])
+        }
+        let r = FormMovement.analyse(frames, move: .machineSquat)
+        XCTAssertEqual(r.view, .side)
+        XCTAssertEqual(r.reps.count, 8)
+        XCTAssertEqual(r.reps.map(\.ok), [true, true, true, true, true, false, true, true])
+        XCTAssertTrue(r.reps.allSatisfy { $0.back > 0.5 })
+    }
+
+    func testOneRepGetsNoVerdictAndSaysTooFew() {
+        // A set judged against itself: one rep found says nothing about the set.
+        let r = FormMovement.analyse(pushdowns([40]), move: .pushdown)
+        XCTAssertEqual(r.reps.count, 1)
+        XCTAssertNil(r.reps[0].ok)
+        let data = FormResultData.make(exercise: .move(.pushdown), frames: pushdowns([40]),
+                                       video: URL(fileURLWithPath: "/tmp/x.mov"), aspect: 1)
+        XCTAssertTrue(data.headline.format.hasPrefix("Našel jsem jen %d"))
+        XCTAssertNil(data.cue)
+    }
+
     func testSettingUpIsNotARep() {
         // One movement getting the handle into place, about 6 s before the set.
         var frames = pushdowns([0])

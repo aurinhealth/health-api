@@ -49,6 +49,10 @@ struct FormResultData: Identifiable, Sendable {
     var headline: (format: String, faults: Int?, total: Int) {
         let n = reps.count
         if n == 0 { return ("Opakování jsem nenašel. Zkus to znovu, celý pohyb na kameře.", nil, 0) }
+        // Judged against the set, so one or two reps say nothing; usually most of the set was missed.
+        if case .move = exercise, n < FormMovement.minJudged {
+            return ("Našel jsem jen %d opakování, to na rozbor nestačí. Zkus to znovu, celý pohyb na kameře.", nil, n)
+        }
         if countedOnly || judged == 0 { return ("Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám.", nil, n) }
         if faults == 0 { return ("Všech %d opakování vypadá stejně dobře.", nil, n) }
         return (fault, faults, n)

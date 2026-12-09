@@ -291,7 +291,7 @@ struct LiveSetCard<Table: View>: View {
             if let cable {
                 HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
             }
-            pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
+            pair(L10n.tr("Technika"), onTechnique, L10n.tr("Historie"), onHistory)
             // A full line between the buttons and the sets (608: they blended in).
             Rectangle().fill(Palette.cardEdge).frame(height: 1.5).padding(.bottom, 4)
             table
@@ -336,8 +336,8 @@ struct LiveListRow: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 8) {
-                Text(verbatim: title).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
+                Text(verbatim: title).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                Spacer(minLength: 16)
                 Text(verbatim: detail).font(Typo.caption).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1)
                 Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
             }
