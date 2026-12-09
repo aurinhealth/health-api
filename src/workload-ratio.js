@@ -15,7 +15,8 @@
 // acute week included); with less history, the mean of the days since the first
 // load, so 21 days of the same load are 1.0 and not 1.33 (the days before
 // anything was recorded are no rest days). It is null with fewer than MIN_HISTORY_DAYS days since
-// the first load on record (the 28-day mean is not representative yet) or
+// the first load on record, or since the first load after a break of
+// BREAK_DAYS without load (the 28-day mean is not representative yet), or
 // with a chronic load of 0.
 // It is shown only in words, the last 7 days against the usual 28 (Today
 // audit D4, 2026-11-05): no ratio number, no bands, no "sweet spot" and no
@@ -36,6 +37,9 @@ export const CHRONIC_DAYS = 28;
 export const SERIES_DAYS = 42;
 export const MIN_HISTORY_DAYS = 21;
 export const HIGH_MONOTONY = 2.0;
+// A break: this many days in a row without load. The history starts again
+// after it, so the weeks back are not judged against the empty weeks.
+export const BREAK_DAYS = 14;
 
 const DAY = 86400000;
 const shift = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + days * DAY).toISOString().slice(0, 10);
@@ -70,6 +74,14 @@ export function dailyLoadSeries(rows, date, days = SERIES_DAYS) {
     const d = shift(date, i - days + 1);
     return { date: d, load: byDay.get(d) || 0 };
   });
+  // After a break the history counts from the first load after it (a 3-week
+  // break made the first 2 weeks back "well above your usual 28").
+  let rest = 0;
+  for (const d of series) {
+    if (!(d.load > 0)) { rest++; continue; }
+    if (rest >= BREAK_DAYS && first && first < d.date) first = d.date;
+    rest = 0;
+  }
   return { series, historyDays: first ? daysBetween(first, date) + 1 : 0 };
 }
 
