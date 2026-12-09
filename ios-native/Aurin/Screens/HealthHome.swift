@@ -646,7 +646,7 @@ struct HealthMonitorCard: View {
     /// The score, or how far a new athlete's baseline is.
     private var readinessText: String? {
         if let score = health.readiness.score { return String(score) }
-        if let days = health.readiness.learningDays { return L10n.f("učí se, %@ ze 14 dní", String(days)) }
+        if let days = health.readiness.learningDays { return days >= 14 ? L10n.tr("zítra ráno") : L10n.f("učí se, %@ ze 14 dní", String(days)) }
         return nil
     }
 
