@@ -164,6 +164,7 @@ test("a rest day offers to take the athlete's own session off the day; never a r
   assert.deepEqual([card.from, card.to], ['Předzávodní aktivace (60 min), 60 min', 'Rest day']);
   assert.equal(restDayOffer([{ ...openers, kind: 'endurance', name: 'Závod Brno' }], date), null);
   assert.equal(restDayOffer([{ ...openers, done: true }], date), null);
+  assert.equal(restDayOffer([{ ...openers, fixed: true }], date), null);
   assert.equal(restDayOffer([{ ...openers, eventId: 'planned:123' }], date), null);
   assert.equal(restDayOffer([{ ...openers, sport: 'gym' }], date), null);
   // Taken off: the card with the way back says so.

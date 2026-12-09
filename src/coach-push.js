@@ -142,7 +142,7 @@ export const REST_DAY = () => L('Volno', 'Rest day');
 // and the day had no button for it). Never a race; a plan from the
 // Intervals.icu calendar stays there.
 export function restDayOffer(upcoming = [], date) {
-  const open = (upcoming || []).find(u => u.date === date && !u.done && SWAP_SPORTS.includes(u.sport) && /^planned:local-/.test(String(u.eventId || ''))
+  const open = (upcoming || []).find(u => u.date === date && !u.done && !u.fixed && SWAP_SPORTS.includes(u.sport) && /^planned:local-/.test(String(u.eventId || ''))
     && (u.kind === 'openers' || !/\brace\b|závod|zavod|\btest\b/i.test(String(u.name || ''))));
   return open ? { eventId: open.eventId, date, sport: open.sport, name: open.name || null, fromMinutes: open.minutes || null, skip: true, title: L('Dnes je den na odpočinek', 'Today is a day to rest') } : null;
 }
