@@ -290,6 +290,9 @@ function sentence({ eaten, target, bonus, left, next, meals = 1 }) {
   // With more meals ahead, the two numbers say how they fit: what is left is
   // for all of them, the next one takes its part.
   else if (next && meals > 1) parts.push(L(`Zbývá ${kcalText(left)} kcal na ${meals} ${meals < 5 ? 'jídla' : 'jídel'}, ${next.label.toLowerCase()} kolem ${kcalText(next.suggestion.kcal)} kcal.`, `${kcalText(left)} kcal left for ${meals} meals, ${next.label.toLowerCase()} around ${kcalText(next.suggestion.kcal)} kcal.`));
+  // One meal left that can't hold it all (a day with little logged): the meal
+  // says its own size, not the whole rest (phone test 667: 2,486 for dinner).
+  else if (next && next.suggestion.kcal < left - 100) parts.push(L(`Zbývá ${kcalText(left)} kcal, ${next.label.toLowerCase()} kolem ${kcalText(next.suggestion.kcal)} kcal.`, `${kcalText(left)} kcal left, ${next.label.toLowerCase()} around ${kcalText(next.suggestion.kcal)} kcal.`));
   else if (next) parts.push(L(`Zbývá ${kcalText(left)} kcal na ${next.label.toLowerCase()}.`, `${kcalText(left)} kcal left for ${next.label.toLowerCase()}.`));
   else parts.push(L(`Zbývá ${kcalText(left)} kcal.`, `${kcalText(left)} kcal left.`));
   return parts.join(" ");
