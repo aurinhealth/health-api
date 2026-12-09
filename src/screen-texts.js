@@ -548,17 +548,22 @@ const pushes = (f, s) => holdBack(f) ? PUSHES.test(s)
 // easy) and the sentence calls it off: the app would show a session and a
 // coach saying to skip it (Petr 2026-12-09, a yellow morning before a race).
 // "Don't skip the ride" keeps it; a red or sick day and "Rest today" may skip.
-const GAP = String.raw`(?:(?!(?:and|then|but|a|pak|ale)\s)[\p{L}'’]+\s+){0,3}`;
-const SESSION_EN = String.raw`(?:workout|training|session|openers|rides?|runs?|swim|gym)(?!\p{L})`, SESSION_CS = String.raw`(?:trénink|aktivac|jízd|běh|plav|posil)\p{L}*`, OFF_CS = String.raw`(?<!\p{L})(?:vynech|zruš)\p{L}*`;
+// Only the bare session counts ("skip today's 45 min ride"), not a part of it
+// ("skip the intervals"), another thing near it ("skip the snack before
+// training"), another day, a condition, or a clause that keeps or eases it.
+const EN_FILL = String.raw`(?:(?:the|your|today['’]s|today|this|planned|whole|entire|morning|afternoon|evening|endurance|min|minute|\d+(?:[-\s]?(?:min|minute|h))?)[-\s]+){0,4}`;
+const CS_FILL = String.raw`(?:(?:dnes|dneska|dnešní|cel\p{L}+|ten|tu|si|radši|raději|klidně|plánovan\p{L}+|min|\d+(?:\s?min\p{L}*)?)\s+){0,3}`;
+const SESSION_EN = String.raw`(?:workout|training|session|openers|rides?|runs?|running|cycling|swim|swimming|gym)(?!\p{L})(?!\s+(?:snack|plan|notes|meal|fuel|food))`, SESSION_CS = String.raw`(?<!\p{L})(?:trénink|jízdu|běh|plavání|posilovnu|aktivaci)(?!\p{L})`, OFF_CS = String.raw`(?<!\p{L})(?:vynech|zruš|odpusť)\p{L}*`;
 const SKIPS = new RegExp([
-  String.raw`(?<!\p{L})(?<!(?:don't|don’t|do not|never|no need to)\s)(?:skip|cancel|call off)\s+${GAP}${SESSION_EN}`,
-  String.raw`${OFF_CS}\s+${GAP}${SESSION_CS}`,
-  String.raw`(?<!\p{L})${SESSION_CS}\s+${GAP}${OFF_CS}`
+  String.raw`(?<!\p{L})(?:skip(?:ping)?|cancel(?:l?ing)?|call(?:ing)? off)\s+${EN_FILL}${SESSION_EN}`,
+  String.raw`${OFF_CS}\s+${CS_FILL}${SESSION_CS}`,
+  String.raw`${SESSION_CS}\s+${CS_FILL}${OFF_CS}`
 ].join("|"), "iu");
+const KEEPS = /(?<!\p{L})(?:do(?:n['’]?t| not)|never|no (?:need|reason)|not to|avoid|easy|shorten|instead|tomorrow|if|unless|nemus\p{L}+|není (?:třeba|nutné|důvod)|nemáš důvod|lehce|lehk\p{L}+|zkrať|místo|zítra|zítřejší|pokud|když|jestli)(?!\p{L})/iu;
 const TRAIN_VERDICTS = ["hard", "steady", "easy", "no_intensity"];
 export const skipsForTest = (f, s) => skips(f, s);
 const skips = (f, s) => Boolean(f?.sessionOpen) && !holdBack(f) && TRAIN_VERDICTS.some(k => verdictText(k) === f.dayVerdict)
-  && String(s).split(/[.;,!?]/).some(clause => SKIPS.test(clause));
+  && String(s).split(/[.;,!?]/).some(clause => SKIPS.test(clause) && !KEEPS.test(clause));
 
 function parseBasis(json) {
   try { const v = JSON.parse(json || "{}"); return { chips: Array.isArray(v.chips) ? v.chips : [], basis: Array.isArray(v.basis) ? v.basis : [], version: v.version ?? null, checked: v.checked ?? 0, writing: v.writing ?? 0 }; }

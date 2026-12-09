@@ -125,8 +125,9 @@ test("the AI may not say to keep the plan when the verdict is anything but a har
   assert.equal(pushesForTest({ readinessZone: "green", dayVerdict: verdictText("hard") }, "Stick to the plan today."), false);
   // A yellow day that keeps its workout: the sentence may ease it, not call it off.
   const kept = { readinessZone: "yellow", dayVerdict: verdictText("easy"), sessionOpen: true };
-  for (const text of ["Skip the openers today and rest.", "HRV is low. Cancel today's ride.", "Dnešní trénink vynech.", "Aktivaci dnes zruš a odpočívej."]) assert.equal(skipsForTest(kept, text), true, text);
-  for (const text of ["Don't skip the ride, keep it easy.", "Skip the intervals and ride easy.", "Shorten the openers to 30 min.", "Skip the late snack."]) assert.equal(skipsForTest(kept, text), false, text);
+  for (const text of ["Skip the openers today and rest.", "HRV is low. Cancel today's ride.", "Skip today's 45 min ride.", "Skip the 30-min ride.", "Consider skipping the ride.", "Skip running today.", "Dnešní trénink vynech.", "Aktivaci dnes zruš a odpočívej.", "Vynech dnes 45 min jízdu.", "Trénink si dnes odpusť."]) assert.equal(skipsForTest(kept, text), true, text);
+  for (const text of ["Don't skip the ride, keep it easy.", "You don't have to skip the ride.", "No reason to skip the ride.", "Dont skip the workout.", "Skip the intervals and ride easy.", "Skip the hard workout and ride easy.", "Shorten the openers to 30 min.", "Skip the late snack.", "Skip the late workout snack.", "Skip the stretching session.", "Skip the ride tomorrow.", "Skip the workout if you feel worse.",
+    "Vynech svačinu před tréninkem.", "Vynech intervaly v tréninku.", "Vynech alkohol po tréninku.", "Vynech tvrdý trénink a jeď lehce.", "Nemusíš trénink vynechávat.", "Není třeba trénink vynechat.", "Nevynechávej trénink.", "Trénink nezruš."]) assert.equal(skipsForTest(kept, text), false, text);
   // Nothing to call off, a red day or a rest verdict: skipping is fine.
   assert.equal(skipsForTest({ ...kept, sessionOpen: false }, "Skip the ride today."), false);
   assert.equal(skipsForTest({ ...kept, readinessZone: "red" }, "Skip the ride today."), false);
