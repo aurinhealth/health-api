@@ -159,7 +159,7 @@ enum FormAnalysis {
         return t[b] - t[a]
     }
 
-    private static func scaled(_ frames: [FormFrame], _ aspect: Double) -> [FormFrame] {
+    static func scaled(_ frames: [FormFrame], _ aspect: Double) -> [FormFrame] {
         guard aspect != 1 else { return frames }
         return frames.map { f in
             FormFrame(time: f.time, points: f.points.mapValues { CGPoint(x: $0.x * aspect, y: $0.y) })

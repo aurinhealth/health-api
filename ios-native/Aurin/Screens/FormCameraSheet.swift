@@ -179,7 +179,7 @@ struct FormCameraSheet: View {
         if !frame.points.isEmpty { lastBody = frame.time }
         switch phase {
         case .adjusting, .countdown:
-            check = FormSetupCheck.of(recent, tilt: tilt, exercise: exercise)
+            check = FormSetupCheck.of(recent, tilt: tilt, exercise: exercise, aspect: camera.aspect)
             countdown(at: frame.time)
         case .recording(let since):
             // Walked away from the phone: the set is over.

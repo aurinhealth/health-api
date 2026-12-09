@@ -48,6 +48,12 @@ final class FormSetupTests: XCTestCase {
         let c = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat)
         XCTAssertEqual(c.side, false)
         XCTAssertFalse(c.allSet)
+        // An upright video stretches x: the same points are a side view once scaled
+        // back, exactly as the analysis sees them.
+        let upright = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat, aspect: 9.0 / 16)
+        XCTAssertEqual(c.side, false)
+        XCTAssertEqual(upright.side, true)
+        XCTAssertEqual(FormAnalysis.view(FormAnalysis.scaled(oblique, 9.0 / 16)), .side)
     }
 
     func testAllSetFromTheSide() {
