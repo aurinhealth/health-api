@@ -34,21 +34,26 @@ const MIN_WORN_STEPS = 1000;
 export async function dailySteps(db, userId, now = Date.now()) {
   const since = new Date(now - 28 * DAY_MS).toISOString().slice(0, 10);
   const [steps, workouts] = await Promise.all([
-    db.prepare(`SELECT COALESCE(start_time, sample_time) AS at, value_numeric AS steps FROM health_datapoints
+    db.prepare(`SELECT COALESCE(start_time, sample_time) AS at, end_time, value_numeric AS steps FROM health_datapoints
       WHERE user_id = ? AND data_type = 'steps' AND record_role = 'primary' AND COALESCE(start_time, sample_time) >= ?`).bind(userId, since).all(),
     db.prepare(`SELECT start_time, end_time FROM health_datapoints WHERE user_id = ? AND data_type IN ('activity', 'exercise')
       AND start_time >= ? AND end_time > start_time AND (record_role IS NULL OR record_role != 'duplicate')`).bind(userId, since).all()
   ]);
   // Everyday movement is the steps outside sport: a run's or a walk's steps
   // count again with the workout itself (index.js energyForDate), so the
-  // steps inside a workout are left out. A day is worn by all its steps.
+  // steps inside a workout are left out: of a step bucket (an hour, a
+  // minute) the share its workouts overlap. A day is worn by all its steps.
   const windows = (workouts.results || []).map(w => [Date.parse(w.start_time), Date.parse(w.end_time)]);
   const days = new Map();
   for (const r of steps.results || []) {
     const n = Number(r.steps) || 0, t = Date.parse(r.at), day = String(r.at).slice(0, 10);
+    const end = Date.parse(r.end_time) > t ? Date.parse(r.end_time) : t;
+    const inside = end > t
+      ? Math.min(1, windows.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, end) - Math.max(a, t)), 0) / (end - t))
+      : windows.some(([a, b]) => t >= a && t < b) ? 1 : 0;
     const d = days.get(day) || { all: 0, everyday: 0 };
     d.all += n;
-    if (!windows.some(([a, b]) => t >= a && t < b)) d.everyday += n;
+    d.everyday += n * (1 - inside);
     days.set(day, d);
   }
   const worn = [...days.values()].filter(d => d.all >= MIN_WORN_STEPS);
@@ -177,7 +182,10 @@ export async function refreshSuggestions(env, { googleToken, fetchImpl = interva
     return next;
   }
   const history=await trainingHistory(env.DB,env.USER_ID,{now});
-  const workoutRates = await ownWorkoutRates(env.DB, env.USER_ID, now).catch(() => null);
+  // Half a year of workouts is read once a day, also when a sync forces the refresh.
+  const ratesFresh = current?.workoutRatesAt && now - Date.parse(current.workoutRatesAt) < DAY_MS;
+  const workoutRates = ratesFresh ? current.workoutRates ?? null : await ownWorkoutRates(env.DB, env.USER_ID, now).catch(() => null);
+  const workoutRatesAt = ratesFresh ? current.workoutRatesAt : new Date(now).toISOString();
   const stepDays = await dailySteps(env.DB, env.USER_ID, now).catch(() => null), averageSteps = stepDays?.average ?? null;
   const rhr = await averageRestingHeartRate(env.DB, env.USER_ID, now).catch(() => null)
     ?? await intervalsRestingHeartRate(env, fetchImpl, now).catch(() => null);
@@ -204,6 +212,7 @@ export async function refreshSuggestions(env, { googleToken, fetchImpl = interva
     activity: activityFromSteps(stepDays?.everyday),
     averageSteps,
     workoutRates,
+    workoutRatesAt,
     rhr,
     hrmax,
     birthDate,

@@ -52,6 +52,16 @@ test("everyday steps leave out the steps inside a workout", async () => {
   assert.deepEqual(await dailySteps(d, 7, NOW), { average: 8000, everyday: 6000 });
 });
 
+test("an hour's steps count outside a workout by the share the workout leaves", async () => {
+  const d = db();
+  steps(d, 6000, 10);
+  // An hourly bucket of 4 000 steps with a 30 min run inside it: half stays everyday.
+  const day = new Date(NOW - 86400000).toISOString().slice(0, 10);
+  d.sqlite.prepare("INSERT INTO health_datapoints (user_id, data_type, start_time, end_time, value_numeric, record_role) VALUES (7, 'steps', ?, ?, 4000, 'primary'), (7, 'exercise', ?, ?, 30, NULL)")
+    .run(day + "T12:00:00Z", day + "T13:00:00Z", day + "T12:10:00Z", day + "T12:40:00Z");
+  assert.deepEqual(await dailySteps(d, 7, NOW), { average: 6400, everyday: 6200 });
+});
+
 test("the latest Google Health height, in cm", async () => {
   const fake = body => async () => new Response(JSON.stringify(body), { status: 200 });
   assert.equal(await googleHeightCm("t", fake({ dataPoints: [
