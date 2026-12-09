@@ -306,7 +306,8 @@ test('remarks about the proposal are not kept as lasting preferences; the questi
   assert.equal(engineSport({sport:'cycling'},null,'Should I run or ride?'),'ride');
   const entry=readFileSync(new URL('../src/entrypoint.js',import.meta.url),'utf8');
   // Dropped proposals are named in the answer; the plan's week and the cycle reach the coach.
-  assert.match(entry,/neprošl'\+\(dropped===1\?'':'y'\)\+' kontrolou aplikace/);
+  assert.match(entry,/nepodařilo připravit\.'\)\+' Napiš, co upravit, a zkusím to znovu\./);
+  assert.doesNotMatch(entry,/pass the app\\'s checks|kontrolou aplikace \(den/);
   assert.match(entry,/coachCtx\.trainingPlan=\{name:targets\.plan\.name/);
   assert.match(entry,/sleepGoal:profile\.sleepGoal,cycle:profile\.cycle\|\|null/);
 });
