@@ -124,9 +124,14 @@ struct GymSessionView: View {
         // Start workout pinned at the bottom as an ink pill (concept K04/017).
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
-                if let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo) }
+                if planned, let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo) }
                 if planned, let day, !model.demo || previewing { startPill(day) }
             }
+        }
+        // Without the pill the Undo strip takes its own room at the bottom, so it
+        // never covers Finish workout or the last rows (promo recording 2026-12-08).
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !planned, let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo).padding(.bottom, 8) }
         }
         .task { if !previewing { await load() } }
         .onAppear {
