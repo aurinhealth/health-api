@@ -7,20 +7,58 @@
 // Written in both languages here, not through workout-i18n.js.
 import { buildWorkout, swimMinutes, rep, sec } from "./workout-model.js";
 
+// The drills, each with what it is for and how to swim it in three short steps
+// and what to feel (b24 mockup, swim coach). The app shows them under the drill set.
+export const SWIM_DRILLS = [
+  { id: "616", cs: { name: "6-1-6", focus: "Rotace těla", line: "Jedno cvičení na rotaci, pak hlavní série, kde ji použiješ.",
+      steps: ["Lehni si na bok: spodní ruka natažená dopředu, horní na boku.", "Kopni 6krát na boku, obličejem dolů. Kdykoli potřebuješ, nadechni se: otoč hlavu, nezvedej ji.", "Udělej 1 záběr, přetoč se na druhý bok a zase 6 kopů."],
+      feel: "boky a ramena se otáčejí spolu.", tip: "Když ti klesají nohy, pomůžou krátké ploutve, pokud je bazén dovolí." },
+    en: { name: "6-1-6", focus: "Body rotation", line: "One drill for rotation, then the main set to use it.",
+      steps: ["Lie on your side: lower arm forward, upper arm on your hip.", "Kick 6 times on your side, face down. Breathe whenever you need: roll your head, don't lift it.", "Take 1 stroke to roll to the other side and kick 6 again."],
+      feel: "hips and shoulders roll together as one.", tip: "Short fins help if your legs sink, if your pool allows them." } },
+  { id: "catch-up", cs: { name: "Catch-up", focus: "Dlouhý záběr", line: "Jedno cvičení na dlouhý záběr, pak hlavní série, kde ho použiješ.",
+      steps: ["Plav kraul, přední ruka zůstává natažená dopředu.", "Druhá ruka udělá celý záběr a dotkne se jí.", "Teprve pak začne záběr přední ruka."],
+      feel: "každý záběr začíná z dlouhé natažené ruky.", tip: "Nespěchej: pomalé a dlouhé je tady správně." },
+    en: { name: "Catch-up", focus: "Long stroke", line: "One drill for a long stroke, then the main set to use it.",
+      steps: ["Swim freestyle with your front arm reaching forward.", "The other arm does a full stroke and touches it.", "Only then does the front arm start its stroke."],
+      feel: "each pull starts from a long arm.", tip: "Don't rush: slow and long is right here." } },
+  { id: "fingertip", cs: { name: "Prsty po hladině", focus: "Uvolněný návrat ruky", line: "Jedno cvičení na uvolněný návrat ruky, pak hlavní série, kde ho použiješ.",
+      steps: ["Plav kraul a při návratu zvedni loket vysoko.", "Konečky prstů táhni po hladině až dopředu.", "Ruka visí z lokte volně, rameno se neprohýbá."],
+      feel: "vede loket, ruka visí volně.", tip: "Bolí-li tě rameno, plav klidně a zkrať úsek." },
+    en: { name: "Fingertip drag", focus: "Relaxed recovery", line: "One drill for a relaxed arm recovery, then the main set to use it.",
+      steps: ["Swim freestyle and lift your elbow high on the recovery.", "Trail your fingertips along the surface all the way forward.", "Let the hand hang loose from the elbow, shoulder relaxed."],
+      feel: "the elbow leads, the hand hangs loose.", tip: "If your shoulder hurts, swim it gently and shorten the length." } },
+  { id: "side-kick", cs: { name: "Kraul na boku, nohy", focus: "Poloha těla", line: "Jedno cvičení na polohu těla, pak hlavní série, kde ji použiješ.",
+      steps: ["Lehni si na bok, spodní ruka natažená dopředu, obličej dolů.", "Kopej rovnoměrně z kyčlí, ne z kolen.", "V půlce délky se přetoč a změň bok."],
+      feel: "boky u hladiny, tělo v jedné rovné čáře.", tip: "Dech: otoč hlavu k hladině, nezvedej ji." },
+    en: { name: "Kick on the side", focus: "Body position", line: "One drill for body position, then the main set to use it.",
+      steps: ["Lie on your side, lower arm forward, face down.", "Kick evenly from the hips, not the knees.", "Switch sides halfway down the length."],
+      feel: "hips at the surface, one straight line.", tip: "To breathe, roll your head to the surface; don't lift it." } },
+  { id: "single-arm", cs: { name: "Jednou rukou", focus: "Záběr", line: "Jedno cvičení na záběr, pak hlavní série, kde ho použiješ.",
+      steps: ["Plav jen jednou rukou, druhá zůstává natažená vpředu.", "Záběrem tlač vodu dozadu dlaní i předloktím.", "V půlce délky ruce vyměň."],
+      feel: "dlaň a předloktí tlačí rovně dozadu.", tip: "Nadechuj se na stranu ruky, která táhne." },
+    en: { name: "Single arm", focus: "The catch", line: "One drill for the catch, then the main set to use it.",
+      steps: ["Swim with one arm only, the other stays forward.", "Push the water back with your palm and forearm.", "Switch arms halfway down the length."],
+      feel: "hand and forearm press straight back.", tip: "Breathe to the side of the arm that pulls." } }
+];
+
 function catalog(t) {
   const swim = (meters, pace, note = null) => ({ durationMinutes: swimMinutes(meters, pace), power: pace, meters, note });
   const rest = seconds => ({ durationMinutes: sec(seconds), power: 0, rest: true, note: null });
   const set = (repeats, meters, pace, restSeconds, note = null) => rep(repeats, [swim(meters, pace, note), rest(restSeconds)]);
   const WU = [swim(200, 86, t("rozplavání, volně", "warm-up, easy"))];
   const CD = [swim(100, 84, t("vyplavání", "cool-down"))];
-  const DRILLS = [t("catch-up: ruka čeká na ruku", "catch-up: one hand waits for the other"), t("prsty po hladině", "fingertip drag"),
-    t("kraul na boku, nohy", "kick on the side"), t("jednou rukou", "single arm"), t("6 kopů, 1 záběr, 6 kopů", "6-1-6")];
-  // A drill is technique at an easy effort: no pace target (`drill`, not
-  // `free`, which marks an all-out effort), its 88 % only for the minutes and the load.
-  // Each workout starts the drills one further, so the pair changes from
-  // workout to workout instead of catch-up and fingertip drag every time
-  // (audit pestrosti 2026-11-30, chyba 7); the same in both languages.
-  const drills = (count, from = 0) => rep(1, Array.from({ length: count }, (_, i) => [{ ...swim(50, 88, DRILLS[(from + i) % DRILLS.length]), drill: true }, rest(20)]).flat());
+  const DRILLS = SWIM_DRILLS.map(d => ({ id: d.id, name: t(d.cs.name, d.en.name) }));
+  // One drill a swim (b24, swim coach 2026-11-26): its reps are all the same
+  // drill, 50 m of it each, so a beginner learns one thing at a time. A drill
+  // is technique at an easy effort: no pace target (`drill`, not `free`, which
+  // marks an all-out effort); its 75 % of CSS (about 2:40 at a 2:00 CSS) only
+  // for the minutes and the load. Each workout takes the next drill, so it
+  // changes from workout to workout (audit pestrosti 2026-11-30, chyba 7).
+  const drills = (count, from = 0) => {
+    const drill = DRILLS[from % DRILLS.length];
+    return rep(count, [{ ...swim(50, 75, drill.name), drill: true, drillId: drill.id }, rest(20)]);
+  };
   const sw = props => buildWorkout({ sport: "swim", sourceName: "Aurin", ...props });
   const out = [];
   const add = (key, system, levels, name, structureOf, desc, tags = []) => levels.forEach((level, index) => {
