@@ -236,12 +236,11 @@ struct RootView: View {
                     .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(2)
                 }
-                // "+" open: the page dims and softens a little under its card but
-                // stays visible (Petr 2026-12-09: the regular material read as an
-                // empty background); a tap there closes it.
+                // "+" open: the page only dims under its card and stays readable,
+                // with no blur (Petr 2026-12-09: any material read as an empty
+                // background, the ultra-thin one too); a tap there closes it.
                 if showAdd && !model.immersive {
-                    Rectangle().fill(.ultraThinMaterial)
-                        .overlay(Color.black.opacity(0.12))
+                    Color.black.opacity(0.3)
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
                         .onTapGesture { closeAdd() }
