@@ -130,6 +130,7 @@ struct IntegrationDetailView: View {
     /// What "Synchronizovat znovu" brought, until the page is left (SyncStatus.pageLine).
     @State private var syncLine: (text: String, problem: Bool, at: Date)? = nil
     @State private var sync: SyncSettingsStore?
+    @State private var savingRead = false
 
     /// The live state after a reconnect or a sync.
     private var current: ConnectionsResponse.Provider { store.connections.first { $0.id == provider.id } ?? provider }
@@ -171,8 +172,9 @@ struct IntegrationDetailView: View {
                         .buttonStyle(.plain)
                         .disabled(actions.working != nil || store.demo)
                         SettingsDivider()
-                    } else {
+                    } else if current.problemText != nil {
                         // Intervals.icu, Wahoo, WHOOP, Ultrahuman: the same connect screen, the history stays.
+                        // A working source shows only Sync again (b27 point 6).
                         Button { flow.start(current.id) } label: {
                             SettingsRow(title: "Připojit znovu", chevron: false, titleColor: Palette.blue)
                         }
@@ -254,6 +256,24 @@ struct IntegrationDetailView: View {
         withMotion { syncLine = (line.text, line.problem, Date()) }
     }
 
+    /// When the type last came: the service's last good fetch while it sent the
+    /// type this week, otherwise that nothing came (as on the type's page).
+    private func typeSubtitle(_ type: HealthCategory) -> String? {
+        guard store.reads(current.id, type.rawValue) == true else { return nil }
+        if store.sending != nil, !store.sent(current.id, type.rawValue) { return L10n.tr("Žádná data za 7 dní") }
+        return current.lastSuccessAt.flatMap(SourceActions.date).map { DataAgePill.age(last: $0, now: Date()) }
+    }
+
+    /// What off does, and whether today's night came from this service.
+    private var readsFooter: String {
+        var text = L10n.tr("Vypnuté Aurin přestane číst. Co už má, zůstane.")
+        if let today = model.today, today.date == AppModel.localDate(Date()), today.sleep?.minutes != nil,
+           let source = today.tonight?.source, (["apple-health": "apple", "google-wearables": "google"][source] ?? source) == current.id {
+            text += " " + L10n.f("Dnešní noc (spánek, HRV) je z %@.", current.name ?? current.id)
+        }
+        return text
+    }
+
     /// "Aurin čte": Google's permissions, Apple Health's switches, or what the service gives.
     @ViewBuilder
     private var reads: some View {
@@ -282,7 +302,24 @@ struct IntegrationDetailView: View {
         } else {
             let metrics = current.metrics ?? []
             let pull = sync?.destination(current.id)?.supports.pullActivities == true
-            if !metrics.isEmpty || pull {
+            // The types the server reads from this service, each with its switch (b27 point 6);
+            // the same switches as on each type's page under Health data.
+            let types = HealthDataSources.types.filter { $0 != .workouts && store.reads(current.id, $0.rawValue) != nil }
+            if !types.isEmpty {
+                SettingsGroup(title: "Aurin čte", footer: readsFooter) {
+                    if let sync, pull {
+                        SyncPullToggle(id: current.id, sync: sync)
+                        SettingsDivider()
+                    }
+                    ForEach(Array(types.enumerated()), id: \.element) { index, type in
+                        if index > 0 { SettingsDivider() }
+                        SettingsToggle(title: type.title, subtitle: typeSubtitle(type), isOn: Binding(
+                            get: { store.reads(current.id, type.rawValue) ?? false },
+                            set: { on in Task { savingRead = true; await store.saveRead(current.id, type.rawValue, on: on); savingRead = false } }))
+                    }
+                }
+                .disabled(savingRead || store.demo)
+            } else if !metrics.isEmpty || pull {
                 SettingsGroup(title: "Aurin čte") {
                     if let sync, pull {
                         SyncPullToggle(id: current.id, sync: sync)
