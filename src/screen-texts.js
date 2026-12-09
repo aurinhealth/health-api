@@ -553,7 +553,7 @@ const pushes = (f, s) => holdBack(f) ? PUSHES.test(s)
 // training"), another day, a condition, or a clause that keeps or eases it.
 const EN_FILL = String.raw`(?:(?:the|your|today['’]s|today|this|planned|whole|entire|morning|afternoon|evening|endurance|min|minute|\d+(?:[-\s]?(?:min|minute|h))?)[-\s]+){0,4}`;
 const CS_FILL = String.raw`(?:(?:dnes|dneska|dnešní|cel\p{L}+|ten|tu|si|radši|raději|klidně|plánovan\p{L}+|min|\d+(?:\s?min\p{L}*)?)\s+){0,3}`;
-const SESSION_EN = String.raw`(?:workout|training|session|openers|rides?|runs?|running|cycling|swim|swimming|gym)(?!\p{L})(?!\s+(?:snack|plan|notes|meal|fuel|food))`, SESSION_CS = String.raw`(?<!\p{L})(?:trénink|jízdu|běh|plavání|posilovnu|aktivaci)(?!\p{L})`, OFF_CS = String.raw`(?<!\p{L})(?:vynech|zruš|odpusť)\p{L}*`;
+const SESSION_EN = String.raw`(?:workout|training|session|openers|activation|rides?|runs?|running|cycling|swim|swimming|gym)(?!\p{L})(?!\s+(?:snack|plan|notes|meal|fuel|food))`, SESSION_CS = String.raw`(?<!\p{L})(?:trénink|jízdu|běh|plavání|posilovnu|aktivaci)(?!\p{L})`, OFF_CS = String.raw`(?<!\p{L})(?:vynech|zruš|odpusť)\p{L}*`;
 const SKIPS = new RegExp([
   String.raw`(?<!\p{L})(?:skip(?:ping)?|cancel(?:l?ing)?|call(?:ing)? off)\s+${EN_FILL}${SESSION_EN}`,
   String.raw`${OFF_CS}\s+${CS_FILL}${SESSION_CS}`,

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nightOffValues, easierDayCard, restingHRAbove } from '../src/night-check.js';
-import { coachNudge, easierSwap, hardSession, swapOffer } from '../src/coach-push.js';
+import { coachNudge, easierSwap, hardSession, swapOffer, restDayOffer, easedCard } from '../src/coach-push.js';
 import { withLang } from '../src/lang.js';
 
 const date = '2026-10-14';
@@ -138,4 +138,37 @@ test('no easier-day card once today\'s training is done (Petr 2026-11-24)', asyn
   assert.equal(trainedOut(day([{ type: 'Walk' }])), false);
   assert.equal(easierDayCard({ date, readiness: off, trained: true }), null);
   assert.ok(easierDayCard({ date, readiness: off, trained: false }));
+});
+
+test("today's pre-race openers get the swap offer for a short easy session; short ones and tomorrow's do not", () => {
+  const openers = { eventId: 'planned:9', date, sport: 'ride', kind: 'openers', name: 'Předzávodní aktivace (60 min)', minutes: 60 };
+  const hard = hardSession([openers], [date]);
+  assert.equal(hard, openers);
+  const state = { nudge: { ...easierSwap(hard), title: 'x', day: date, status: 'pending' } };
+  assert.equal(state.nudge.minutes, 30);
+  assert.equal(withLang('en', () => swapOffer(state, date).to), 'Shorter version, 30 min');
+  assert.equal(hardSession([{ ...openers, minutes: 30 }], [date]), null);
+  const tomorrow = new Date(Date.parse(date + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+  assert.equal(hardSession([{ ...openers, date: tomorrow }], [date, tomorrow]), null);
+  // A hard session still comes first.
+  const vo2 = { eventId: 'planned:7', date, sport: 'ride', kind: 'vo2max', name: 'VO2max', minutes: 75 };
+  assert.equal(hardSession([openers, vo2], [date]), vo2);
+});
+
+test("a rest day offers to take the athlete's own session off the day; never a race, a done one or a calendar plan", () => {
+  const openers = { eventId: 'planned:local-9', date, sport: 'ride', kind: 'openers', name: 'Předzávodní aktivace (60 min)', minutes: 60 };
+  const off = restDayOffer([openers], date);
+  assert.equal(off.skip, true);
+  const state = { nudge: { ...off, day: date, status: 'pending' } };
+  const card = withLang('en', () => swapOffer(state, date));
+  assert.deepEqual([card.from, card.to], ['Předzávodní aktivace (60 min), 60 min', 'Rest day']);
+  assert.equal(restDayOffer([{ ...openers, kind: 'endurance', name: 'Závod Brno' }], date), null);
+  assert.equal(restDayOffer([{ ...openers, done: true }], date), null);
+  assert.equal(restDayOffer([{ ...openers, fixed: true }], date), null);
+  assert.equal(restDayOffer([{ ...openers, eventId: 'planned:123' }], date), null);
+  assert.equal(restDayOffer([{ ...openers, sport: 'gym' }], date), null);
+  // Taken off: the card with the way back says so.
+  const eased = { eased: { day: date, status: 'eased', source: 'skip', items: [{ from: 'local-9', to: null, fromName: openers.name, fromMinutes: 60, toName: 'Rest day', toMinutes: null }] } };
+  const done = withLang('en', () => easedCard(eased, date));
+  assert.deepEqual([done.headline, done.to], ["Today's session is off", 'Rest day']);
 });

@@ -21,6 +21,8 @@ export const EVENING_FROM_HOUR = 17;
 const MORNING_TO_HOUR = 11;
 const ZONE_HOURS = 3;
 const EASY_MINUTES = 60;
+// The easy session offered in place of pre-race openers.
+const OPENERS_EASY_MINUTES = 30;
 // A long session: the night before it needs carbohydrates.
 const LONG_MINUTES = { ride: 150, run: 90, swim: 60 };
 // The sports a hard session can be swapped in (an easy one from the generator).
@@ -30,7 +32,7 @@ export const KEY_GYM = /dolní|nohy|celé tělo|lower body|\blegs?\b|full[ -]?bo
 
 const round5 = m => Math.round(m / 5) * 5;
 const shift = (day, days) => new Date(Date.parse(day + 'T12:00:00Z') + days * 864e5).toISOString().slice(0, 10);
-const KIND_NAME = () => ({ tempo: L('tempo', 'tempo'), sweet_spot: L('sweet spot', 'sweet spot'), threshold: L('práh', 'threshold'), vo2max: 'VO2max', long: L('dlouhý trénink', 'long session') });
+const KIND_NAME = () => ({ tempo: L('tempo', 'tempo'), sweet_spot: L('sweet spot', 'sweet spot'), threshold: L('práh', 'threshold'), vo2max: 'VO2max', long: L('dlouhý trénink', 'long session'), openers: L('předzávodní aktivaci', 'pre-race openers') });
 
 // Nights in a row, up to `date`, shorter than six hours or 45 minutes under the
 // two weeks before.
@@ -54,8 +56,13 @@ export function zoneShiftHours(fromOffsetMs, toOffsetMs) {
 }
 
 // The first hard ride, run or swim of `days` among the upcoming sessions.
+// Without one, today's pre-race openers longer than the short easy session
+// that can stand in for them: the coach advised to ease the day before a race
+// and the day had no button for it (Petr 2026-12-09).
 export function hardSession(upcoming = [], days = []) {
-  return (upcoming || []).find(u => days.includes(u.date) && HARD_KINDS.has(u.kind) && SWAP_SPORTS.includes(u.sport)) || null;
+  const swappable = u => days.includes(u.date) && SWAP_SPORTS.includes(u.sport);
+  return (upcoming || []).find(u => swappable(u) && HARD_KINDS.has(u.kind))
+    || (upcoming || []).find(u => swappable(u) && u.date === days[0] && u.kind === 'openers' && u.minutes > OPENERS_EASY_MINUTES) || null;
 }
 
 // "an easy 60 min ride" in the swap question, "Easy ride" on the card.
@@ -64,9 +71,9 @@ const easyName = sport => sport === 'run' ? L('Lehký běh', 'Easy run') : sport
 
 // An easy session of the same sport in place of the hard one (/app/api/coach/nudge "swap").
 export function easierSwap(hard) {
-  const minutes = Math.max(MIN_MINUTES[hard.sport], round5(Math.min(EASY_MINUTES, hard.minutes || EASY_MINUTES)));
+  const minutes = Math.max(MIN_MINUTES[hard.sport], round5(Math.min(hard.kind === 'openers' ? OPENERS_EASY_MINUTES : EASY_MINUTES, hard.minutes || EASY_MINUTES)));
   const what = KIND_NAME()[hard.kind] || hard.name || L('trénink', 'session');
-  return { eventId: hard.eventId, date: hard.date, sport: hard.sport, environment: hard.environment || 'outdoor', minutes, kind: 'endurance', name: hard.name || null, what, fromMinutes: hard.minutes || null };
+  return { eventId: hard.eventId, date: hard.date, sport: hard.sport, environment: hard.environment || 'outdoor', minutes, kind: 'endurance', name: hard.name || null, what, fromMinutes: hard.minutes || null, ...(hard.kind === 'openers' ? { openers: true } : {}) };
 }
 
 // The message for this moment, or null:
@@ -99,7 +106,9 @@ export function coachNudge({ date, hour, zone = null, easier = null, recovery = 
       return {
         kind: night ? 'easier_day' : 'recovery',
         title: night ? easier.headline : nights >= 2 ? L(`${word} krátké noci za sebou`, `${word} short nights in a row`) : L('Tělo se ještě nezotavilo', "Your body hasn't recovered yet"),
-        body: L(`${today ? 'Dnešní' : 'Zítřejší'} ${swap.what} vyměním za ${easyIn(hard.sport, swap.minutes)}?`, `Swap ${today ? "today's" : "tomorrow's"} ${swap.what} for ${easyIn(hard.sport, swap.minutes)}?`),
+        // Openers the day before a race stay openers when the generator says so: the offer names only the length.
+        body: swap.openers ? L(`Dnešní ${swap.what} zkrátím na ${swap.minutes} min?`, `Shorten today's ${swap.what} to ${swap.minutes} min?`)
+          : L(`${today ? 'Dnešní' : 'Zítřejší'} ${swap.what} vyměním za ${easyIn(hard.sport, swap.minutes)}?`, `Swap ${today ? "today's" : "tomorrow's"} ${swap.what} for ${easyIn(hard.sport, swap.minutes)}?`),
         swap
       };
     }
@@ -126,6 +135,18 @@ export function coachNudge({ date, hour, zone = null, easier = null, recovery = 
   return null;
 }
 
+export const REST_DAY = () => L('Volno', 'Rest day');
+// On a day the coach calls a rest day, the athlete's own ride, run or swim
+// still planned today gets the offer to take it off the day, with the same
+// Swap and Keep as a swap (Petr 2026-12-09: the coach said to skip the session
+// and the day had no button for it). Never a race; a plan from the
+// Intervals.icu calendar stays there.
+export function restDayOffer(upcoming = [], date) {
+  const open = (upcoming || []).find(u => u.date === date && !u.done && !u.fixed && SWAP_SPORTS.includes(u.sport) && /^planned:local-/.test(String(u.eventId || ''))
+    && (u.kind === 'openers' || !/\brace\b|závod|zavod|\btest\b/i.test(String(u.name || ''))));
+  return open ? { eventId: open.eventId, date, sport: open.sport, name: open.name || null, fromMinutes: open.minutes || null, skip: true, title: L('Dnes je den na odpočinek', 'Today is a day to rest') } : null;
+}
+
 // The swap the morning push offered, as a card on Today until it is answered:
 // "VO2max, 75 min → Lehká jízda, 45 min" with Vyměnit and Nechat.
 export function swapOffer(state = {}, date) {
@@ -133,7 +154,9 @@ export function swapOffer(state = {}, date) {
   if (!n || n.status !== 'pending' || n.day !== date || !n.date || n.date < date) return null;
   const easy = easyName(n.sport);
   const from = (n.name || n.what || L('Trénink', 'Session')) + (n.fromMinutes ? ', ' + n.fromMinutes + ' min' : '');
-  return { kind: 'swap', id: date + ':swap', headline: n.title || L('Tělo se ještě nezotavilo', "Your body hasn't recovered yet"), date: n.day, from, to: easy + ', ' + n.minutes + ' min' };
+  // A rest day's offer takes the session off the day (restDayOffer); shortened openers name only their length.
+  const to = n.skip ? REST_DAY() : (n.openers ? L('Kratší verze', 'Shorter version') : easy) + ', ' + n.minutes + ' min';
+  return { kind: 'swap', id: date + ':swap', headline: n.title || L('Tělo se ještě nezotavilo', "Your body hasn't recovered yet"), date: n.day, from, to };
 }
 
 // The plans the coach eased this morning (entrypoint.js easeTodayPlans), as a
@@ -142,7 +165,7 @@ export function easedCard(state = {}, date) {
   const e = state?.eased;
   if (!e || e.day !== date || e.status !== 'eased' || e.source === 'tired' || !e.items?.length || (state.dismissed || []).includes(date + ':eased')) return null;
   const item = e.items[0], named = (name, minutes) => (name || L('Trénink', 'Session')) + (minutes ? ', ' + minutes + ' min' : '');
-  return { kind: 'eased', id: date + ':eased', headline: L('Dnešní trénink jsem zlehčil', "I eased today's session"), date, from: named(item.fromName, item.fromMinutes), to: named(item.toName, item.toMinutes), message: item.why || null, count: e.items.length };
+  return { kind: 'eased', id: date + ':eased', headline: e.source === 'skip' ? L('Dnešní trénink je zrušený', "Today's session is off") : L('Dnešní trénink jsem zlehčil', "I eased today's session"), date, from: named(item.fromName, item.fromMinutes), to: named(item.toName, item.toMinutes), message: item.why || null, count: e.items.length };
 }
 
 // The morning push about it: what changed, no health values.

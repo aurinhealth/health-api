@@ -175,7 +175,7 @@ import { handleSupportReport, handleReportView } from "./support-report.js";
 import { handleUnsubscribe } from "./product-emails.js";
 import { saveAppleHealth, appleHealthStatus, disconnectAppleHealth, connectAppleHealth, appleBodyTooLarge } from "./apple-health.js";
 import { handlePushToken, sendMorningReadiness, hasLastNight, inMorningWindow, pushConfigured, listPushTokens, sendPush, deletePushToken, MORNING_READINESS, hidesValues, COACH_THREAD } from "./push.js";
-import { coachNudge, tiredCheck, TIRED_ANSWERS, swapOffer, easedCard, easedPush, hardSession, easierSwap, zoneShiftHours, COACH_PUSH, COACH_SWAP_CATEGORY, COACH_FROM_HOUR, COACH_TO_HOUR, EVENING_FROM_HOUR } from "./coach-push.js";
+import { coachNudge, tiredCheck, TIRED_ANSWERS, swapOffer, easedCard, easedPush, hardSession, easierSwap, restDayOffer, REST_DAY, zoneShiftHours, COACH_PUSH, COACH_SWAP_CATEGORY, COACH_FROM_HOUR, COACH_TO_HOUR, EVENING_FROM_HOUR } from "./coach-push.js";
 import { waterNudge } from "./water-goal.js";
 import { overviewPage, privacyPage, termsPage, supportPage, healthDataPage, notFoundPage, robotsTxt, sitemapXml } from './site-pages.js';
 import { cachedPage } from './page-cache.js';
@@ -1093,7 +1093,7 @@ async function coachPush(env, ctx) {
   let nudge = zoneDue ? coachNudge({ date, hour, zone: state.zone }) : null;
   // The race week's first morning (concept 09 page 8); the chat posts its message when it opens.
   // The plans the coach eased this morning (easeTodayPlans), with "Vrátit původní" on Today.
-  if (!nudge && morningDue && state.eased?.day === date && state.eased.status === 'eased') nudge = easedPush(state.eased);
+  if (!nudge && morningDue && state.eased?.day === date && state.eased.status === 'eased' && state.eased.source !== 'skip') nudge = easedPush(state.eased);
   if (!nudge && morningDue) {
     const race = await raceWeekFor(env, ctx).catch(() => null);
     // Once per race: an athlete who does not open the chat is not reminded every morning.
@@ -1199,7 +1199,9 @@ async function upcomingSessions(env, days, sports = ['ride', 'run']) {
       const link = links.get(id) ?? await env.DB.prepare('SELECT workout_id,environment FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=? ORDER BY id DESC LIMIT 1').bind(env.USER_ID, id).first().catch(() => null); links.set(id, link);
       const workout = link?.workout_id ? await getWorkout(env.DB, link.workout_id).catch(() => null) : null;
       // A swim without a chosen place: the generator picks it (pool unless open water is due).
-      upcoming.push({ eventId: 'planned:' + id, date: d.date, sport, name: a.name || workout?.name || null, minutes: Math.round((Number(a.durationHours) || Number(workout?.duration_minutes) / 60 || 1) * 60), kind: kindOfSystem(workout?.primary_system || a.name, 'endurance'), environment: link?.environment || (sport === 'swim' ? 'auto' : /virtual/i.test(String(a.type || '')) ? 'indoor' : 'outdoor'), done });
+      upcoming.push({ eventId: 'planned:' + id, date: d.date, sport, name: a.name || workout?.name || null, minutes: Math.round((Number(a.durationHours) || Number(workout?.duration_minutes) / 60 || 1) * 60), kind: workout?.family === 'openers' || /^(pre-race openers|předzávodní aktivace|aktivace před závodem)/i.test(String(a.name || workout?.name || '').trim()) ? 'openers' : kindOfSystem(workout?.primary_system || a.name, 'endurance'), environment: link?.environment || (sport === 'swim' ? 'auto' : /virtual/i.test(String(a.type || '')) ? 'indoor' : 'outdoor'), done,
+        // A race, a test or one of a joined pair (restDayOffer keeps these).
+        ...((a.race ?? a.payload?.race) === true || (a.after ?? a.payload?.after) || (a.next ?? a.payload?.next) || ['race', 'test'].includes(workout?.family) ? { fixed: true } : {}) });
     }
   }
   return upcoming;
@@ -1839,6 +1841,17 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Today's training done: no "an easier day fits today" under "Today's training is done" (Petr 2026-11-24).
       const trained=trainedOut((inputs.week?.days||[]).find(d=>d.date===date));
       const verdict=easierDayCard({date,readiness,yesterday,state,trained})||proactiveAdvice({...inputs,state,readiness})?await todayVerdict(env,ctx,date,state):null;
+      // A rest day with the athlete's own session still planned: the offer to take it off the day (restDayOffer).
+      // Read while no swap waits and nothing was eased today; an offer the day no longer backs (the verdict
+      // changed, the session is done or gone) is taken back. A failure here never costs the other cards.
+      try{
+        const mine=state.nudge?.skip&&state.nudge.day===date&&state.nudge.status==='pending';
+        if((mine||!(state.nudge?.day===date||(state.nudge?.status==='pending'&&state.nudge.date>=date)))&&(state.status||'active')==='active'&&state.eased?.day!==date){
+          const rest=(verdict??await todayVerdict(env,ctx,date,state))==='rest';
+          const off=rest?restDayOffer(await upcomingSessions(env,(inputs.week?.days||[]).filter(d=>d.date===date),ALL_SPORTS),date):null;
+          if(mine?off?.eventId!==state.nudge.eventId:off){state.nudge=off?{...off,day:date,status:'pending'}:null;await updateAthleteState(env.DB,{nudge:state.nudge});}
+        }
+      }catch(error){console.error('Rest day offer failed',error.message);}
       let easier=easierDayCard({date,readiness,yesterday,state,verdict,trained});
       if(easier){
         // The swap waits in the athlete's state, so Ulehčit dnešek answers it as the push's Vyměnit does
@@ -1912,7 +1925,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(item.restored)continue;
         try{
           // The coach's session already done: it stays, and the plan does not come back beside it.
-          const coach=(await localWorkout(env.DB,item.to.replace(/^planned:/,'')).catch(()=>null))?.status;
+          const coach=item.to?(await localWorkout(env.DB,item.to.replace(/^planned:/,'')).catch(()=>null))?.status:null;
           if(coach&&coach!=='scheduled'&&coach!=='deleted'){item.restored=true;continue;}
           if(coach==='scheduled')await deletePlannedEvent(env,{eventId:item.to});
           if((await localWorkout(env.DB,item.from))?.status==='deleted')await restoreLocalWorkout(env,item.from,item.link?{...item.link,scheduled_date:item.link.scheduled_date||date}:null);
@@ -1983,6 +1996,21 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(!['swap','keep'].includes(body.decision))throw new Error(L('Neplatná volba.', 'Invalid choice.'));
       if(!nudge||nudge.day!==body.date||nudge.status!=='pending'||nudge.date<localToday())return Response.json({status:'ok',nudge:nudge||null},{headers:{'Cache-Control':'no-store'}});
       if(body.decision==='keep'){const next={...nudge,status:'kept'};await updateAthleteState(env.DB,{nudge:next});return Response.json({status:'ok',nudge:next},{headers:{'Cache-Control':'no-store'}});}
+      // A rest day's offer: the session goes off the day, with "Vrátit původní" (/app/api/coach/eased) to put it back.
+      if(nudge.skip){
+        const id=String(nudge.eventId).replace(/^planned:/,'');
+        const event=await env.DB.prepare("SELECT start_time FROM health_datapoints WHERE user_id=? AND source_family='local' AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID,'planned:'+id).first().catch(()=>null);
+        // Moved to another day or gone since the offer: nothing is taken off.
+        if(String(event?.start_time||'').slice(0,10)!==nudge.date||(await localWorkout(env.DB,id).catch(()=>null))?.status!=='scheduled'){await updateAthleteState(env.DB,{nudge:null});throw new Error(L('Ten trénink už v plánu není.', 'That session is no longer in the plan.'));}
+        const link=await env.DB.prepare('SELECT sport,workout_id,family,scheduled_date,environment,intervals_external_id FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=? ORDER BY id DESC LIMIT 1').bind(env.USER_ID,id).first().catch(()=>null);
+                // Saved before the plan goes, so a stop on the way still leaves the way back.
+        await updateAthleteState(env.DB,{eased:{day:nudge.day,status:'eased',source:'skip',items:[{from:id,link:link||null,to:null,fromName:nudge.name,fromMinutes:nudge.fromMinutes,toName:REST_DAY(),toMinutes:null,why:null}]}});
+        // Not taken off: no card saying it is.
+        try{await deletePlannedEvent(env,{eventId:id});}catch(error){await updateAthleteState(env.DB,{eased:state.eased||null});throw error;}
+        const next={...nudge,status:'swapped',to:{name:REST_DAY(),minutes:0}};
+        await updateAthleteState(env.DB,{nudge:next});await bumpCacheVersion(env.DB);
+        return Response.json({status:'ok',nudge:next},{headers:{'Cache-Control':'no-store'}});
+      }
       assertTrainingAllowed(state);
       const to=await generateReplacement(env,ctx,nudge);
       if(!to)throw new Error(L('Lehčí trénink se nepodařilo připravit.', 'Could not prepare an easier session.'));
