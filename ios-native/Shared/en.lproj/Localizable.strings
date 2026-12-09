@@ -5871,8 +5871,8 @@
 "Tento stroj má" = "This machine uses";
 "Závaží s pinem" = "Weight stack";
 "Kotouče" = "Plates";
-"Klepni na plotnu nebo posuň pin" = "Tap a plate or drag the pin";
-"Krok mezi plotnami" = "Step between plates";
+"Klepni na plotnu nebo posuň pin" = "Tap a weight or drag the pin";
+"Krok mezi plotnami" = "Step size";
 "Malé přídavné závaží" = "Small add-on weight";
-"Stroj je v" = "This machine is in";
+"Stroj je v" = "Machine units";
 "Přídavné závaží %@ %@" = "Add-on %@ %@";

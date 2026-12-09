@@ -103,8 +103,15 @@ struct WeightStackSheet: View {
     @State private var addOn = false
     @State private var dragFrom: Int?
 
-    private static let rowHeight: CGFloat = 40
-    private static let shown = 9
+    private static let rowHeight: CGFloat = 44
+    private static let gap: CGFloat = 18
+
+    /// As many plates as the screen has room for, an odd count so the pin sits
+    /// in the middle: 9 on a large iPhone, 5 on a small one.
+    private static func fitting(_ height: CGFloat) -> Int {
+        let rows = Int((height - gap - 24) / (rowHeight + 2))
+        return max(3, min(9, rows % 2 == 0 ? rows - 1 : rows))
+    }
 
     private var unit: String { LiftWeight.unit(machineLb: pounds) }
     /// The stack is in pounds: this machine, or the whole app.
@@ -115,7 +122,9 @@ struct WeightStackSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Hotovo").font(.subheadline.weight(.semibold)).hidden().accessibilityHidden(true)
+                // Dragging the pin is the same move as pulling the sheet down: it
+                // closes only here, without keeping the weight.
+                Button("Zrušit") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
                 Spacer()
                 Text(title).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1)
                 Spacer()
@@ -132,13 +141,15 @@ struct WeightStackSheet: View {
                 .padding(.top, 4)
             }
             Text("Klepni na plotnu nebo posuň pin").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 6)
-            stackView.padding(.top, 10)
-            settingsList.padding(.top, 14)
-            Spacer(minLength: 0)
+            GeometryReader { space in
+                stackView(shown: Self.fitting(space.size.height)).frame(maxHeight: .infinity)
+            }
+                .padding(.top, 10)
+            settingsList.padding(.vertical, 14)
         }
         .padding(.horizontal, PageGrid.margin)
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled()
         .glassSheetBackground()
         .onAppear { load(start: startKg.flatMap { LiftWeight.number(LiftWeight.shown(GymCoach.kgText($0), machineLb: pounds) ?? "") }) }
         .onChange(of: pounds) { was, now in
@@ -169,10 +180,10 @@ struct WeightStackSheet: View {
 
     // MARK: The stack
 
-    /// Nine plates around the pin; the ones above it and its own are lifted,
+    /// The plates around the pin; the ones above it and its own are lifted,
     /// so a gap shows under the pin as on the machine.
-    private var stackView: some View {
-        let first = max(0, min(plate - Self.shown / 2, count - Self.shown))
+    private func stackView(shown: Int) -> some View {
+        let first = max(0, min(plate - shown / 2, count - shown))
         return ZStack {
             RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(light: 0x1C1D1F, dark: 0x111214))
             HStack {
@@ -182,13 +193,13 @@ struct WeightStackSheet: View {
             }
             .padding(.horizontal, 40)
             VStack(spacing: 2) {
-                ForEach(first..<(first + Self.shown), id: \.self) { index in
-                    plateRow(index).padding(.bottom, index == plate ? 18 : 0)
+                ForEach(first..<(first + shown), id: \.self) { index in
+                    plateRow(index).padding(.bottom, index == plate ? Self.gap : 0)
                 }
             }
             .padding(.horizontal, 28)
         }
-        .frame(height: CGFloat(Self.shown) * (Self.rowHeight + 2) + 40)
+        .frame(height: CGFloat(shown) * (Self.rowHeight + 2) + Self.gap + 24)
         .mask {
             LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
                                    .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
