@@ -6,7 +6,7 @@ import { RUNNING_WORKOUTS } from "../src/running-workouts.js";
 import { SWIMMING_WORKOUTS } from "../src/swimming-workouts.js";
 import { weekTargets, raceDayRole, planWeekRoles } from "../src/week-planner.js";
 import { capWeekTargets } from "../src/adaptive-week.js";
-import { applyPlan, planRedMorning } from "../src/training-plans.js";
+import { applyPlan, planEase } from "../src/training-plans.js";
 import { checkWeek } from "../src/week-check.js";
 import { resizeWorkout, rankWorkoutCandidates } from "../src/workout-library.js";
 import { generateStrengthPlan, fitsEquipment } from "../src/strength-generator.js";
@@ -93,15 +93,16 @@ test("CYK-3 & BEH-3 & BEH-4: cycling recovery uses Z1, ultra backToBack fires on
 });
 
 test("TRI-5 & TRI-6 & TRI-7 & TRI-9 & TRI-12: triathlon red morning, double-day priority, advanced swim catalog, swim-continuous difficulty, and swim+gym", () => {
-  // TRI-5: planRedMorning works for triathlon
+  // TRI-5: a triathlon plan moves no sessions, so a red morning offers the day off and a yellow one nothing
   const triTargets = {
     items: [
       { date: "2026-06-16", sport: "run", slot: 0, role: "quality", plan: { templateId: "tri-olympic", kind: "quality", family: "run-cruise" } },
       { date: "2026-06-18", sport: "run", slot: 0, role: "endurance", plan: { templateId: "tri-olympic", kind: "easy", family: "run-easy" } }
     ]
   };
-  const moved = planRedMorning({ templateId: "tri-olympic", startDate: "2026-05-04" }, triTargets, "2026-06-16", { hrv: 40 });
-  assert.equal(moved?.edits?.["2026-06-16"]?.to, "2026-06-18");
+  const triPlan = { templateId: "tri-olympic", startDate: "2026-05-04" };
+  assert.equal(planEase(triPlan, triTargets, "2026-06-16", "red", { hrv: 40 })?.option, "skip");
+  assert.equal(planEase(triPlan, triTargets, "2026-06-16", "yellow"), null);
 
   // TRI-6: double day prioritizes quality over recovery
   const capped = capWeekTargets({

@@ -277,7 +277,7 @@ test("every changed session says why and what it was", async () => {
 });
 
 test("the plan follows the trend: a lighter week sooner, a level up, a red morning", async () => {
-  const { planTrend, planChoice, planChanges, planOriginal, planRedMorning, proposalView, planEdit } = await import("../src/training-plans.js");
+  const { planTrend, planChoice, planUndo, planChanges, planOriginal, planEase, proposalView, planEdit } = await import("../src/training-plans.js");
   const plan = { templateId: "run-10k", startDate: monday, raceDate: "2026-12-20", raceKm: 10 };
   const targets = (p, start) => { const pw = planWeek(p, start); return applyPlan(weekTargets({ roles: planWeekRoles(days, { quality: planQuality(pw), prefer: "run" }), ctl: 50, days: [], today: start, weekStart: start, plan: planLoad(pw) }), p, start, { thresholdPace: 280 }); };
   const template = getTemplate("run-10k"), recovery = template.weeks.findIndex((w, i) => i > 0 && w.phase === "recovery");
@@ -315,19 +315,50 @@ test("the plan follows the trend: a lighter week sooner, a level up, a red morni
   assert.equal(planTrend(plan, week(1), { keysDone: false, rpe: [5, 5, 5] }).proposal, undefined);
   const up = planChanges(targets(steady, week(2)).items, targets(planOriginal(steady), week(2)).items, steady, week(2)).filter(x => x.plan?.change);
   assert.ok(up.some(x => x.plan.change.kind === "harder"));
-  // A red morning: today's key session swaps with an easy day ahead; it stays there.
+  // A red or yellow morning: the plan offers to swap today's key session with an easy day ahead; nothing changes until the answer.
   const runDays = [["run"], [], ["run"], ["run"], [], ["run"], []];
   const t2 = (p, start) => { const pw = planWeek(p, start); return applyPlan(weekTargets({ roles: planWeekRoles(runDays, { quality: planQuality(pw), prefer: "run" }), ctl: 50, days: [], today: start, weekStart: start, plan: planLoad(pw) }), p, start, { thresholdPace: 280 }); };
   const start = week(2), key = t2(plan, start).items.filter(x => x.sport === "run" && x.plan?.kind === "quality")[1];
-  const red = planRedMorning(plan, t2(plan, start), key.date, { hrv: 38, low: 52, high: 64, sleep: 320 });
+  assert.equal(planEase(plan, t2(plan, start), key.date, "green"), null);
+  const offer = planEase(plan, t2(plan, start), key.date, "red", { hrv: 38, low: 52, high: 64, sleep: 320 });
+  assert.equal(offer.type, "ease");
+  assert.equal(offer.option, "swap");
+  const easeView = proposalView(offer, plan, key.date);
+  assert.equal(easeView.options.length, 1);
+  assert.match(easeView.text, /HRV 38 ms/);
+  // Keep: the plan as it was, the offer gone.
+  const keptEase = planChoice({ ...plan, ease: offer }, offer, "keep", { today: key.date });
+  assert.equal(keptEase.ease, null);
+  assert.equal(keptEase.edits?.[key.date], undefined);
+  assert.throws(() => planChoice(plan, offer, "swap", { today: week(3) }));
+  // Apply: the swap, with the reason on both days; undo puts the plan and the offer back.
+  const red = planChoice({ ...plan, ease: offer }, offer, "swap", { today: key.date });
   assert.equal(red.edits[key.date].auto, "red");
+  assert.equal(red.edits[key.date].to, offer.to);
   const after = planChanges(t2(red, start).items, t2(planOriginal(red), start).items, red, start);
   const today = after.find(x => x.sport === "run" && x.date === key.date), moved = after.find(x => x.sport === "run" && x.date === red.edits[key.date].to);
   assert.equal(today.plan.change.kind, "easier");
   assert.match(today.plan.change.text, /HRV 38 ms/);
   assert.equal(moved.plan.change.kind, "moved");
   assert.equal(moved.label, key.label);
-  assert.throws(() => planEdit(red, { date: key.date, op: "reset" }, key.date));
-  // Already moved that day: nothing more.
-  assert.equal(planRedMorning(red, t2(red, start), key.date), null);
+  const undone = planUndo(red);
+  assert.equal(undone.edits?.[key.date], undefined);
+  assert.equal(undone.ease.date, key.date);
+  // Already changed that day: nothing more.
+  assert.equal(planEase(red, t2(red, start), key.date, "red"), null);
+  // A yellow morning offers the same swap, in yellow words.
+  const yellow = planEase(plan, t2(plan, start), key.date, "yellow");
+  assert.equal(yellow.option, "swap");
+  const y = planChoice(plan, yellow, "swap", { today: key.date });
+  assert.match(planChanges(t2(y, start).items, t2(planOriginal(y), start).items, y, start).find(x => x.date === key.date).plan.change.line, /lower readiness|nižší připravenost/);
+  // No easy day ahead to swap with: an easy session instead on yellow, the day off on red.
+  const last = t2(plan, start).items.filter(x => x.sport === "run" && x.plan).at(-1), lone = { items: t2(plan, start).items.filter(x => x.date <= key.date).map(x => x.date === key.date ? x : x) };
+  const easy = planEase(plan, lone, key.date, "yellow");
+  assert.equal(easy.option, "easy");
+  assert.equal(planEase(plan, lone, key.date, "red").option, "skip");
+  const eased = planChoice(plan, easy, "easy", { today: key.date });
+  const easedDay = t2(eased, start).items.find(x => x.sport === "run" && x.date === key.date);
+  assert.equal(easedDay.plan.kind, "easy");
+  assert.ok(easedDay.minutes <= 60);
+  assert.ok(last);
 });
