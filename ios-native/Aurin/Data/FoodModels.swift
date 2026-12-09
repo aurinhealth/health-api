@@ -7,6 +7,8 @@ struct FoodSnapshot: Decodable, Equatable {
     let target: Double?
     let trainingBonus: Double?
     let sentence: String?
+    /// Without a target: what the profile is missing (src/app-food.js missingText).
+    var missingText: String? = nil
     let macros: Macros
     let meals: [Meal]
     let water: Water

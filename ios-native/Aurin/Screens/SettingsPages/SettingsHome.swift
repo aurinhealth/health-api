@@ -411,6 +411,7 @@ struct GymSettingsView: View {
 
 /// Výživa: the meals of the day, the favourite drinks, the figure and the food region.
 struct FoodDrinkSettingsView: View {
+    @Environment(AppModel.self) private var model
     @AppStorage(FoodRegion.key) private var foodRegion = FoodRegion.automatic
 
     var body: some View {
@@ -441,6 +442,10 @@ struct FoodDrinkSettingsView: View {
                 }
             }
             .buttonStyle(.plain)
+        }
+        // Recipes follow the food region too (server meal-plan region), not only search.
+        .onChange(of: foodRegion) {
+            Task { _ = await SettingsStore(api: model.api, demo: model.demo).saveProfile(["foodRegion": .string(FoodRegion.market)]) }
         }
     }
 }

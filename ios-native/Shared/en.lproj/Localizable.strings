@@ -5968,3 +5968,5 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
+"Výměna se nepovedla. Zkus to znovu." = "Couldn't swap the recipe. Try again.";
+"Některé dny se teď nenačetly. Zkus to za chvíli znovu." = "Some days didn't load. Try again in a moment.";

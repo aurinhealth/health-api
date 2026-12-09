@@ -75,11 +75,17 @@ struct MealRecipe: View {
             .sheet(isPresented: $swapping) {
                 NavigationStack {
                     SwapRecipeList(choices: choices, current: recipe.id) { picked in
-                        stored = RecipeSwaps.write(stored, date: date, meal: meal.type, id: picked.id == meal.recipe?.id ? nil : picked.id)
                         swapping = false
                         let start = meal.recipe?.plan ?? meal.recipe?.batch?.from ?? date, type = meal.type
                         Task {
-                            guard (try? await model.api.planRecipe(start: start, meal: type, id: picked.id)) != nil else { return }
+                            // The server's plan holds the swap for the whole cooking period; only
+                            // once it took it does the day drop an older swap kept on the phone.
+                            guard (try? await model.api.planRecipe(start: start, meal: type, id: picked.id)) != nil else {
+                                failed = L10n.tr("Výměna se nepovedla. Zkus to znovu.")
+                                return
+                            }
+                            failed = nil
+                            stored = RecipeSwaps.write(stored, date: date, meal: type, id: nil)
                             await model.refreshFood()
                         }
                     }

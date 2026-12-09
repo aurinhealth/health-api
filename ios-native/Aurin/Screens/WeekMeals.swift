@@ -9,6 +9,8 @@ struct WeekMealsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var days: [FoodSnapshot] = []
     @State private var failed = false
+    /// Days that did not load after a second try: said under the list, never left out silently.
+    @State private var missing = 0
 
     var body: some View {
         ZStack {
@@ -35,6 +37,9 @@ struct WeekMealsView: View {
                     ForEach(days, id: \.date) { day in
                         SectionLabel(text: Fmt.weekdayDayMonth(day.date)).padding(.top, 24).padding(.horizontal, 4)
                         dayCard(day)
+                    }
+                    if missing > 0, !days.isEmpty {
+                        Text("Některé dny se teď nenačetly. Zkus to za chvíli znovu.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 16)
                     }
                 }
                 .padding(24)
@@ -151,11 +156,16 @@ struct WeekMealsView: View {
         // One day after another: the first day of a cooking period stores its
         // dish, and the period's other days then read it (at once they would
         // each pick their own).
-        var loaded: [FoodSnapshot] = []
+        var loaded: [FoodSnapshot] = [], skipped = 0
         for offset in 0..<7 {
-            if let day = try? await api.food(date: ISODay.shift(today, offset)) { loaded.append(day); days = loaded }
+            let date = ISODay.shift(today, offset)
+            // One more try before a day is left out.
+            if let day = try? await api.food(date: date) { loaded.append(day); days = loaded }
+            else if let day = try? await api.food(date: date) { loaded.append(day); days = loaded }
+            else { skipped += 1 }
             if Task.isCancelled { return }
         }
+        missing = skipped
         failed = loaded.isEmpty
     }
 }
