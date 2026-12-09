@@ -994,6 +994,53 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The live gym mode's sheets in English, for a design review of the whole mode:
+    /// replace exercise, edit exercises, plates, technique and the cable rows.
+    func testLiveModeSheetsEnglish() throws {
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        func ex(_ name: String, _ muscle: String, _ stations: [String]) -> GymCatalogExercise {
+            GymCatalogExercise(name: name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, stations: stations,
+                               muscles: [muscle: 1], fits: true, fatigue: 1)
+        }
+        let catalog = [ex("Back squat", "quads", ["squat_rack"]), ex("Front squat", "quads", ["squat_rack"]),
+                       ex("Hack squat", "quads", ["hack_squat"]), ex("Goblet squat", "quads", ["dumbbells"]),
+                       ex("Leg extension Prime", "quads", ["leg_extension"]), ex("DB reverse lunge", "quads", ["dumbbells"]),
+                       ex("Bulgarian split squat", "quads", ["dumbbells"])]
+        try render("live-swap-en", glow: Palette.Glow.gym, height: 844, window: true) {
+            ReplaceExerciseSheet(date: "2026-10-08", exercise: "Back squat", catalog: catalog, history: DemoGymHistory.history,
+                                 done: 1, total: 4, everyWorkout: true) { _, _ in }
+                .environment(AppModel(demo: true))
+        }
+        try render("live-edit-exercises-en", glow: Palette.Glow.gym, height: 844, window: true) {
+            EditExercisesSheet(day: DemoData.gym, catalog: catalog, current: 1, save: { _, _ in })
+                .environment(AppModel(demo: true))
+        }
+        try render("live-plates-en", glow: Palette.Glow.gym, height: 844, window: true) {
+            PlateLoaderSheet(title: "Back squat", exercise: "Back squat", startKg: 80, usual: .barbell) { _ in }
+                .environment(AppModel(demo: true))
+        }
+        try render("live-technique-en", glow: Palette.Glow.gym, height: 844, window: true) {
+            TechniqueSheet(exercise: "Back squat", replace: {}, plan: "4 × 6, 80 kg", planSets: 4, planReps: "6",
+                           history: DemoGymHistory.history, inWorkout: true, remove: {})
+                .environment(AppModel(demo: true))
+        }
+        try render("live-workout-en", glow: Palette.Glow.gym, height: 844, window: true) {
+            TrainingModeView(date: "2026-10-08").environment(AppModel(demo: true))
+        }
+        try render("live-cable-en", glow: Palette.Glow.gym, height: 420) {
+            VStack(alignment: .leading, spacing: 16) {
+                LiveCableChip(ratio: 0.5, header: "Cable crunch", pick: { _ in })
+                CableLastTimeCard(kg: "65 kg", answer: { _ in })
+                CableConvertedRow(from: 0.5, fix: { _ in })
+            }
+            .padding(20)
+        }
+    }
+
     /// The first-run setup's sport, goal and time pages, in English as the site and App Store show the app.
     func testSetupFocusPages() throws {
         L10n.setLanguage("en")
