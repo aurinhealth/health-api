@@ -36,6 +36,9 @@ final class FormSetupTests: XCTestCase {
         XCTAssertEqual(FormExercise.of("Pendulum Squat"), .move(.machineSquat))
         XCTAssertEqual(FormExercise.of("Tricep Pushdown"), .move(.pushdown))
         XCTAssertNil(FormExercise.of("Bulgarian Split Squat"))
+        XCTAssertNil(FormExercise.of("Dumbbell Cossack Squat"))
+        XCTAssertNil(FormExercise.of("Side Plank Lateral Raise"))
+        XCTAssertNil(FormExercise.of("Straight-Arm Lat Pulldown"))
         XCTAssertNil(FormExercise.of("Plank"))
     }
 
@@ -111,5 +114,15 @@ final class FormSetupTests: XCTestCase {
         let counted = FormResultData(exercise: .move(.countOnly), video: url, reps: [rep(nil)], countedOnly: true)
         XCTAssertEqual(counted.checked, "Zkontrolováno: počet opakování a tempo.")
         XCTAssertNil(counted.cue)
+        // Why the reps are only counted: the exercise, the view, or too little to judge.
+        XCTAssertEqual(counted.headline.format, "Napočítal jsem %d opakování. U tohoto cviku je jen počítám.")
+        let front = FormResultData(exercise: .move(.pushdown), video: url, reps: [rep(nil)], countedOnly: true, faceOn: true)
+        XCTAssertEqual(front.headline.format, "Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám, techniku uvidím z boku.")
+        let short = FormResultData(exercise: .move(.curl), video: url, reps: [rep(nil), rep(nil)], countedOnly: false)
+        XCTAssertEqual(short.headline.format, "Napočítal jsem %d opakování. Na posouzení techniky to nestačilo.")
+        // A lateral raise from the front promises only what it can see.
+        let raise = FormResultData(exercise: .move(.lateralRaise), video: url, reps: [rep(false), rep(true)], countedOnly: false, faceOn: true)
+        XCTAssertEqual(raise.checked, "Zkontrolováno: výška paže a tempo.")
+        XCTAssertEqual(raise.headline.format, "Paže nedojde do výšky ramen v %d z %d opakování.")
     }
 }

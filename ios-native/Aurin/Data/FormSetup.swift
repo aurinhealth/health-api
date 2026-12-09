@@ -14,7 +14,7 @@ enum FormExercise: Equatable, Sendable {
     static func of(_ name: String) -> FormExercise? {
         if let m = FormMove.of(name) { return .move(m) }
         let n = name.lowercased()
-        let other = ["split", "jump", "sissy", "pistol", "goblet", "belt", "smith"]
+        let other = ["split", "jump", "sissy", "pistol", "goblet", "belt", "smith", "cossack"]
         if n.contains("squat"), !other.contains(where: { n.contains($0) }) { return .squat }
         return nil
     }
