@@ -27,6 +27,10 @@ test("a day to come written in English is rebuilt in Czech with the same exercis
   const env = { DB: scopedDb(createD1(), 1), USER_ID: 1 };
   const week = withLang("en", () => generateStrengthPlan(context(), { durationMinutes: 60 }));
   await withLang("en", () => writeStrengthPlanToDb(env.DB, week));
+  // A weight changed by hand stays.
+  const edited = (await readGymPlan(env.DB, date)).values.map(r => [...r]);
+  edited[7][3] = 33;
+  await saveGymPlan(env.DB, date, edited);
   const before = await readGymPlan(env.DB, date);
   assert.equal(before.values[0][1], "en");
   const r = await withLang("cs", () => relocalizeGymPlans(env, { build: async () => context(), language: "cs", from: localToday() }));
@@ -35,6 +39,7 @@ test("a day to come written in English is rebuilt in Czech with the same exercis
   assert.equal(after.values[0][1], "cs");
   assert.equal(after.values[2][3], planNameIn(before.values[2][3], "cs"));
   assert.match(after.values[3][1], /[áčěířšůýž]/);
+  assert.deepEqual(after.values.slice(4), before.values.slice(4));
   assert.deepEqual(sessionOf({ rows: after.values.slice(7) }).map(e => e.name).sort(), sessionOf({ rows: before.values.slice(7) }).map(e => e.name).sort());
   // Once per language: nothing more to do.
   assert.equal((await relocalizeGymPlans(env, { build: async () => context(), language: "cs" })).rebuilt, 0);
@@ -43,7 +48,17 @@ test("a day to come written in English is rebuilt in Czech with the same exercis
   const env2 = { DB: scopedDb(createD1(), 2), USER_ID: 2 };
   await withLang("en", () => writeStrengthPlanToDb(env2.DB, week));
   const ticked = (await readGymPlan(env2.DB, date)).values.map(r => [...r]);
-  ticked[7][8] = "TRUE";
+  ticked[7][6] = 8;
   await saveGymPlan(env2.DB, date, ticked);
   assert.equal((await relocalizeGymPlans(env2, { build: async () => context(), language: "cs" })).rebuilt, 0);
+
+  // Today's plan is the morning coach's; a failed check is tried again.
+  const env3 = { DB: scopedDb(createD1(), 3), USER_ID: 3 };
+  await withLang("en", () => writeStrengthPlanToDb(env3.DB, week));
+  assert.equal((await relocalizeGymPlans(env3, { build: async () => context(), language: "cs", from: date })).rebuilt, 0);
+  const failing = { DB: { prepare: () => { throw new Error("D1 down"); } }, USER_ID: 4 };
+  await assert.rejects(relocalizeGymPlans(failing, { build: async () => context(), language: "cs" }));
+  const env4 = { DB: scopedDb(createD1(), 4), USER_ID: 4 };
+  await withLang("en", () => writeStrengthPlanToDb(env4.DB, week));
+  assert.equal((await withLang("cs", () => relocalizeGymPlans(env4, { build: async () => context(), language: "cs" }))).rebuilt, 1);
 });
