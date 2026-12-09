@@ -646,7 +646,7 @@ struct HealthMonitorCard: View {
     /// The score, or how far a new athlete's baseline is.
     private var readinessText: String? {
         if let score = health.readiness.score { return String(score) }
-        if let days = health.readiness.learningDays { return L10n.f("učí se, %@ ze 14 dní", String(days)) }
+        if let days = health.readiness.learningDays { return days >= 14 ? L10n.tr("zítra ráno") : L10n.f("učí se, %@ ze 14 dní", String(days)) }
         return nil
     }
 
@@ -931,6 +931,10 @@ struct BodyCard: View {
                                         Text(verbatim: L10n.tr(v.unit)).font(.caption2).foregroundStyle(Palette.faint)
                                     }
                                     .lineLimit(1).minimumScaleFactor(0.7)
+                                    // The day of the last entry when it is not today (TF 667: 87.7 kg from early November read as today's).
+                                    if let day = list.last?.date, day != AppModel.localDate(Date()) {
+                                        Text(verbatim: Fmt.dayMonth(day)).font(.caption2).foregroundStyle(Palette.faint).lineLimit(1)
+                                    }
                                 }
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                                 .background(Palette.track.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -975,6 +979,8 @@ struct BodyCard: View {
             }
         }
         .chartYScale(domain: lo...hi)
+        // The axis spans the entries themselves, first to last day (TF 667 drew Nov 24 – Dec 1 under early-November data).
+        .chartXScale(domain: xDomain(list))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
@@ -988,6 +994,12 @@ struct BodyCard: View {
             }
         }
         .accessibilityHidden(true)
+    }
+
+    private func xDomain(_ list: [Point]) -> ClosedRange<Date> {
+        let days = list.compactMap { ISODay.date($0.date) }
+        guard let first = days.min(), let last = days.max() else { let now = Date(); return now...now.addingTimeInterval(86_400) }
+        return first...max(last, first.addingTimeInterval(86_400))
     }
 
     /// "Down 1.2 kg since Aug 17. Not part of your Aurin age."

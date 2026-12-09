@@ -4436,6 +4436,7 @@
 "Vše v tvém obvyklém rozmezí." = "All within your usual range.";
 "Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí." = "Dot is last night. The green arc is your usual range.";
 "učí se, %@ ze 14 dní" = "learning, %@ of 14 days";
+"zítra ráno" = "tomorrow morning";
 "Dnes v noci" = "Tonight";
 "v posteli do %@" = "in bed by %@";
 "%@ v posteli" = "%@ in bed";
@@ -4795,6 +4796,7 @@
 "Aurin se učí, co je u tebe obvyklé" = "Aurin is learning what's usual for you";
 "Den %@ ze 14." = "Day %@ of 14.";
 "Připravenost se ukáže, až bude mít Aurin dva týdny tvého spánku." = "Readiness shows up once Aurin has two weeks of your sleep.";
+"Připravenost uvidíš zítra ráno." = "Your readiness comes tomorrow morning.";
 "Tvoje první Připravenost. Klepni a uvidíš, jak funguje." = "Your first Readiness. Tap to see how it works.";
 "Nos dnes v noci hodinky nebo prsten, číslo přijde zítra ráno." = "Wear your watch or ring tonight, your number comes tomorrow morning.";
 "Nos dnes v noci hodinky nebo prsten" = "Wear your watch or ring tonight";
