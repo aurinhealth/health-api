@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createD1 } from "./helpers/d1.mjs";
-import { activityFromSteps, averageDailySteps, googleHeightCm, refreshSuggestions, loadEffectiveProfile, pinUsualWake, averageRestingHeartRate, observedMaxHeartRate, activityMaxHeartRate, calibratedMaxHeartRate } from "../src/profile-suggestions.js";
+import { activityFromSteps, averageDailySteps, dailySteps, googleHeightCm, refreshSuggestions, loadEffectiveProfile, pinUsualWake, averageRestingHeartRate, observedMaxHeartRate, activityMaxHeartRate, calibratedMaxHeartRate } from "../src/profile-suggestions.js";
 import { effectiveProfile } from "../src/energy-profile.js";
 import legacy from "../src/index.js";
 
@@ -38,6 +38,18 @@ test("average steps skip duplicates and days without the watch, and need a week"
   assert.equal(await averageDailySteps(d, 7, NOW), 8000);
   const few = db(); steps(few, 8000, 5);
   assert.equal(await averageDailySteps(few, 7, NOW), null);
+});
+
+test("everyday steps leave out the steps inside a workout", async () => {
+  const d = db();
+  steps(d, 6000, 10);
+  // A run on four days: its 5 000 steps come with the workout, not everyday movement.
+  for (let i = 1; i <= 4; i++) {
+    const day = new Date(NOW - i * 86400000).toISOString().slice(0, 10);
+    d.sqlite.prepare("INSERT INTO health_datapoints (user_id, data_type, start_time, end_time, value_numeric, record_role) VALUES (7, 'steps', ?, NULL, 5000, 'primary'), (7, 'exercise', ?, ?, 45, NULL)")
+      .run(day + "T12:10:00Z", day + "T12:00:00Z", day + "T12:45:00Z");
+  }
+  assert.deepEqual(await dailySteps(d, 7, NOW), { average: 8000, everyday: 6000 });
 });
 
 test("the latest Google Health height, in cm", async () => {
