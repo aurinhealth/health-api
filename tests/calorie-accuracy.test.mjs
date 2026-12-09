@@ -210,3 +210,15 @@ test("a 4 h ride day is not cut at 4000 kcal and its macros stay eatable", async
   assert.ok(n.macros.fat_g * 9 >= target * 0.2 - 9, "fat at least 20 % of the energy");
   assert.ok(n.macros.carbs_g <= 12 * 90, "carbs at most 12 g/kg");
 });
+
+test("the food version keeps a deficit on a training day: its floor counts the training at 70 % too", async () => {
+  const d = db();
+  profile(d, man);
+  point(d, "manual", "weight", "w", { sample: "2098-12-30T07:00:00Z", value: 88 });
+  point(d, "intervals", "activity", "run", { start: "2099-01-05T07:00:00", payload: { type: "Run", name: "Lehký běh", calories: 600, moving_time: 3600 } });
+  const env = { DB: d, USER_ID: 7, CONNECTED_PROVIDERS: ["google", "intervals"], RECIPES_ENABLED: "true" };
+  const b = (await (await legacy.fetch(new Request("https://internal/analysis/daily?date=2099-01-05"), env, ctx)).json()).nutrition.calorieBreakdown;
+  // Lean mass 67.5 kg (88 kg, 180 cm, 30 years): floor 2025, plus 70 % of 600.
+  assert.equal(b.floorTarget, 2025 + 420);
+  assert.equal(b.weightLossDeficit, 550);
+});

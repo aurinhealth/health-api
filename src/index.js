@@ -2335,8 +2335,12 @@ async function energyForDate(env, date) {
   // metabolism plus what the training burns: what is left after training then
   // stays near 30 kcal per kg of lean mass, where low energy availability
   // begins (IOC REDs 2023). Lean mass is not measured, resting metabolism
-  // stands in for it.
-  const floorTarget = baseline.ready ? Math.round(restFloor + plannedTrainingCalories) : null;
+  // stands in for it. The food version's floor is lean mass itself
+  // (deficit-guard.js); losing, the training counts there with the same 70 %:
+  // energy availability takes the training's net cost (without the resting
+  // part) and the watch's number can be 20-30 % high, so a training day keeps
+  // a deficit too (Petr 2026-12-09) instead of planning maintenance.
+  const floorTarget = baseline.ready ? Math.round(restFloor + plannedTrainingCalories * (fuel ? ruleCoverage : 1)) : null;
   let target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
   const context = {
     ...nutritionContext({ completedActivities: completed, unmatchedPlannedWorkouts: energyPlanned }),
