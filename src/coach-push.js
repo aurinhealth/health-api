@@ -136,6 +136,11 @@ export function coachNudge({ date, hour, zone = null, easier = null, recovery = 
 }
 
 export const REST_DAY = () => L('Volno', 'Rest day');
+// "Endurance, 60 min"; a name that already ends with its length is not given it twice (667 check: "60 min, 60 min").
+const withMinutes = (name, minutes) => {
+  const text = name || L('Trénink', 'Session');
+  return !minutes || new RegExp('\\b' + minutes + ' ?min\\)?$').test(text) ? text : text + ', ' + minutes + ' min';
+};
 // On a day the coach calls a rest day, the athlete's own ride, run or swim
 // still planned today gets the offer to take it off the day, with the same
 // Swap and Keep as a swap (Petr 2026-12-09: the coach said to skip the session
@@ -153,7 +158,7 @@ export function swapOffer(state = {}, date) {
   const n = state?.nudge;
   if (!n || n.status !== 'pending' || n.day !== date || !n.date || n.date < date) return null;
   const easy = easyName(n.sport);
-  const from = (n.name || n.what || L('Trénink', 'Session')) + (n.fromMinutes ? ', ' + n.fromMinutes + ' min' : '');
+  const from = withMinutes(n.name || n.what, n.fromMinutes);
   // A rest day's offer takes the session off the day (restDayOffer); shortened openers name only their length.
   const to = n.skip ? REST_DAY() : (n.openers ? L('Kratší verze', 'Shorter version') : easy) + ', ' + n.minutes + ' min';
   return { kind: 'swap', id: date + ':swap', headline: n.title || L('Tělo se ještě nezotavilo', "Your body hasn't recovered yet"), date: n.day, from, to };
@@ -164,7 +169,7 @@ export function swapOffer(state = {}, date) {
 export function easedCard(state = {}, date) {
   const e = state?.eased;
   if (!e || e.day !== date || e.status !== 'eased' || e.source === 'tired' || !e.items?.length || (state.dismissed || []).includes(date + ':eased')) return null;
-  const item = e.items[0], named = (name, minutes) => (name || L('Trénink', 'Session')) + (minutes ? ', ' + minutes + ' min' : '');
+  const item = e.items[0], named = withMinutes;
   return { kind: 'eased', id: date + ':eased', headline: e.source === 'skip' ? L('Dnešní trénink je zrušený', "Today's session is off") : L('Dnešní trénink jsem zlehčil', "I eased today's session"), date, from: named(item.fromName, item.fromMinutes), to: named(item.toName, item.toMinutes), message: item.why || null, count: e.items.length };
 }
 
@@ -217,13 +222,14 @@ export function tiredCheck({ date, feeling, tired = null, sessions = [], eased =
   const time = explicitTime || estimatedTime;
   const evening = time != null && time >= '17:00';
   const name = next?.title || L('Trénink', 'The session');
-  if (answer === 'lighter' && eased?.day === date && eased.status === 'eased' && eased.items?.length) {
+  // Only its own lighter version: a session taken off the day later (source 'skip') has its own card.
+  if (answer === 'lighter' && eased?.day === date && eased.status === 'eased' && eased.source !== 'skip' && eased.items?.length) {
     const item = eased.items[0], band = target?.low != null && target?.high != null ? `${target.low} ${L('až', 'to')} ${target.high}` : null;
     return {
       state: 'done', answer,
       text: evening ? L('Hotovo, večer je lehčí trénink.', 'Done, tonight is a lighter session.') : L('Hotovo, dnešní trénink je lehčí.', "Done, today's session is lighter."),
       advice: band ? L(`Dnešní cíl zátěže je teď ${band}.`, `Today's strain target is now ${band}.`) : null,
-      from: (item.fromName || L('Trénink', 'Session')) + (item.fromMinutes ? ', ' + item.fromMinutes + ' min' : '')
+      from: withMinutes(item.fromName, item.fromMinutes)
     };
   }
   if (answer === 'better') return { state: 'done', answer, text: L('To rád slyším.', 'Good to hear.'), advice: next ? L(`${name} podle plánu.`, `${name} as planned.`) : null };

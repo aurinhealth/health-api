@@ -161,7 +161,7 @@ test("a rest day offers to take the athlete's own session off the day; never a r
   assert.equal(off.skip, true);
   const state = { nudge: { ...off, day: date, status: 'pending' } };
   const card = withLang('en', () => swapOffer(state, date));
-  assert.deepEqual([card.from, card.to], ['Předzávodní aktivace (60 min), 60 min', 'Rest day']);
+  assert.deepEqual([card.from, card.to], ['Předzávodní aktivace (60 min)', 'Rest day']);
   assert.equal(restDayOffer([{ ...openers, kind: 'endurance', name: 'Závod Brno' }], date), null);
   assert.equal(restDayOffer([{ ...openers, done: true }], date), null);
   assert.equal(restDayOffer([{ ...openers, fixed: true }], date), null);
