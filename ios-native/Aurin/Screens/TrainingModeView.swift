@@ -493,7 +493,9 @@ struct TrainingModeView: View {
             if let day, !model.demo { WatchBridge.shared.gymSaved(day, date: date) }
         }
         .sheet(item: $loadingBar) { target in
-            PlateLoaderSheet(title: target.title, exercise: target.exercise, startKg: target.kg, usual: target.usual) { total in loaded(total, on: target) }
+            MachineLoadSheet(target: target, pounds: lb(target.exercise), setPounds: { on in
+                if let exercise = day?.exercises.first(where: { $0.name == target.exercise }) { setPounds(exercise, on) }
+            }) { total in loaded(total, on: target) }
         }
         .sheet(isPresented: $editing) {
             if let day {
@@ -1277,11 +1279,16 @@ struct TrainingModeView: View {
         return PlateBar.usual(catalog.first { $0.name == exercise.name }?.stations ?? [])
     }
 
-    /// A set's weight loaded as plates (a weight as shown); nil when no plates go on it.
+    /// A set's weight loaded as plates or picked on a machine's weight stack
+    /// (a weight as shown); nil when neither goes with the exercise.
     private func plateTarget(_ set: GymSet, in exercise: GymExercise, shown: String) -> PlateTarget? {
-        guard let usual = usualBar(exercise) else { return nil }
+        let stations = catalog.first { $0.name == exercise.name }?.stations ?? []
+        let machine = WeightStack.machine(stations)
+        let stack = machine && WeightStack.uses(exercise.name, stations: stations)
+        // Plates are in kilos: a plate-loaded machine in pounds is typed in, a stack is not.
+        guard let usual = usualBar(exercise) ?? (stack || (machine && !lb(exercise.name)) ? .machine : nil) else { return nil }
         return PlateTarget(id: set.row, exercise: exercise.name, title: set.warmup ? exercise.name : L10n.f("%@, série %@", exercise.name, set.number),
-                           kg: LiftWeight.number(LiftWeight.kgText(shown)), usual: usual)
+                           kg: LiftWeight.number(LiftWeight.kgText(shown, machineLb: lb(exercise.name))), usual: usual, stack: machine ? stack : nil)
     }
 
     /// The bar loaded: the set at hand takes the weight, and so do the work
@@ -1289,7 +1296,7 @@ struct TrainingModeView: View {
     /// waits: its weight is typed in ahead, as under Teď.
     private func loaded(_ total: Double, on target: PlateTarget) {
         let text = GymCoach.kgText(total)
-        let shown = LiftWeight.shown(text) ?? text
+        let shown = LiftWeight.shown(text, machineLb: lb(target.exercise)) ?? text
         guard let exercise = day?.exercises.first(where: { $0.name == target.exercise }),
               let set = exercise.sets.first(where: { $0.row == target.id }) else { return }
         if restEnd != nil, !set.done {

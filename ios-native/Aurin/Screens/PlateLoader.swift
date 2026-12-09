@@ -156,6 +156,8 @@ struct PlateTarget: Identifiable {
     let kg: Double?
     /// The bar the exercise is done with, unless the athlete chose another.
     let usual: PlateBar
+    /// A machine: true while it uses a weight stack, false plates; nil a bar.
+    var stack: Bool? = nil
 }
 
 /// Tapping the weight of a set done with plates (a bar or a plate-loaded
@@ -167,6 +169,8 @@ struct PlateLoaderSheet: View {
     let exercise: String
     let startKg: Double?
     let usual: PlateBar
+    /// "This machine uses" on a machine (WeightStack); nil for a bar.
+    var stack: Binding<Bool>? = nil
     let done: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var bar: PlateBar
@@ -174,11 +178,12 @@ struct PlateLoaderSheet: View {
     @State private var askingBar = false
     @State private var barTyped = ""
 
-    init(title: String, exercise: String, startKg: Double?, usual: PlateBar, done: @escaping (Double) -> Void) {
+    init(title: String, exercise: String, startKg: Double?, usual: PlateBar, stack: Binding<Bool>? = nil, done: @escaping (Double) -> Void) {
         self.title = title
         self.exercise = exercise
         self.startKg = startKg
         self.usual = usual
+        self.stack = stack
         self.done = done
         _bar = State(initialValue: PlateBar.saved(exercise) ?? usual)
     }
@@ -197,6 +202,7 @@ struct PlateLoaderSheet: View {
                 Button("Hotovo") { finish() }.font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green)
             }
             .padding(.top, 22)
+            if let stack { MachineUsesPicker(stack: stack).padding(.top, 10) }
             weight.padding(.top, 10)
             Text(summary).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 4)
             barView.padding(.top, 14).padding(.horizontal, -24)
@@ -213,7 +219,7 @@ struct PlateLoaderSheet: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, PageGrid.margin)
-        .presentationDetents([.height(600)])
+        .presentationDetents([.height(stack == nil ? 600 : 660)])
         .presentationDragIndicator(.visible)
         .glassSheetBackground()
         .onAppear {

@@ -5868,3 +5868,11 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
+"Tento stroj má" = "This machine uses";
+"Závaží s pinem" = "Weight stack";
+"Kotouče" = "Plates";
+"Klepni na plotnu nebo posuň pin" = "Tap a plate or drag the pin";
+"Krok mezi plotnami" = "Step between plates";
+"Malé přídavné závaží" = "Small add-on weight";
+"Stroj je v" = "This machine is in";
+"Přídavné závaží %@ %@" = "Add-on %@ %@";
