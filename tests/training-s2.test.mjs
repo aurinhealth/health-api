@@ -279,3 +279,16 @@ test("Load by intensity splits the last 7 days by the heart's zones, next to the
   const training = buildTraining({ date, fitness: { wellness: days(40, 60) }, insights: { cardioFocus: focus } });
   assert.equal(training.loadBalance.intensity.length, 3);
 });
+
+test("Muscle load after a gym break of 3 weeks starts its history again, older gym days or not", () => {
+  const sets = [];
+  for (let i = 30; i < 60; i += 3) sets.push(...squats(shift(date, -i)));
+  for (let i = 0; i < 9; i += 3) sets.push(...squats(shift(date, -i)));
+  const view = muscleLoad(gymSessions(sets), date, strengthLoad, shift(date, -400));
+  assert.equal(view.level, null);
+  assert.equal(view.state, "learning");
+  // Steady lifting with older history keeps its level.
+  const steady = [];
+  for (let i = 0; i < 60; i += 3) steady.push(...squats(shift(date, -i)));
+  assert.ok(muscleLoad(gymSessions(steady), date, strengthLoad, shift(date, -400)).level);
+});

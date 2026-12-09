@@ -57,7 +57,8 @@ export function rowLoad(row) {
 
 // The daily loads of the `days` days up to `date` (oldest first, rest days 0)
 // and how many days of history there are: from the first day with a load in
-// `rows` to `date`, both included (0 without any load).
+// `rows` (or the first after a break of BREAK_DAYS without load) to `date`,
+// both included (0 without any load).
 export function dailyLoadSeries(rows, date, days = SERIES_DAYS) {
   if (!isDate(date)) return { series: [], historyDays: 0 };
   const byDay = new Map();
@@ -249,11 +250,14 @@ export function loadBalance(rows, date) {
 // day's session RPE load (strengthLoad), so cardio and endurance never count.
 // Null without a gym session in the window: a swimmer gets an empty dial, not 0.
 // `since`: the first gym day on record, when it is older than the sets read,
-// so a lifter back from a break is not "learning" again.
+// so a lifter with steady history is not "learning" again; after a break of
+// BREAK_DAYS the history starts again as for the cardio dial.
 export function muscleLoad(sessions, date, loadOf, since = null) {
   const rows = (Array.isArray(sessions) ? sessions : []).map(s => ({ id: s.date, load: loadOf(s) })).filter(r => r.load > 0);
   if (!rows.length) return null;
   const { series, historyDays } = dailyLoadSeries(rows, date, LOAD_HISTORY_DAYS);
-  const first = isDate(since) && since <= date ? daysBetween(since, date) + 1 : 0;
+  const read = series.find(d => d.load > 0)?.date;
+  const reset = read && historyDays < daysBetween(read, date) + 1;
+  const first = !reset && isDate(since) && since <= date ? daysBetween(since, date) + 1 : 0;
   return loadView(series, Math.max(historyDays, first));
 }
