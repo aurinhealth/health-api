@@ -44,7 +44,9 @@ enum WeightStack {
     /// Step and add-on of this machine, in its own unit: [step, add-on].
     @MainActor static func settings(_ exercise: String, pounds: Bool) -> (step: Double, add: Double) {
         let saved = (UserDefaults.standard.dictionary(forKey: "weightStacks") as? [String: [Double]])?[key(exercise) + (pounds ? "|lb" : "|kg")]
-        return (saved?.first ?? (pounds ? 10 : 5), saved.flatMap { $0.count > 1 ? $0[1] : nil } ?? 0)
+        let step: Double = saved?.first ?? (pounds ? 10 : 5)
+        let add: Double = (saved?.count ?? 0) > 1 ? saved![1] : 0
+        return (step, add)
     }
 
     @MainActor static func save(step: Double, add: Double, for exercise: String, pounds: Bool) {
@@ -105,6 +107,8 @@ struct WeightStackSheet: View {
     private static let shown = 9
 
     private var unit: String { LiftWeight.unit(machineLb: pounds) }
+    /// The stack is in pounds: this machine, or the whole app.
+    private var inLb: Bool { pounds || Units.imperial }
     private var total: Double { Double(plate + 1) * step + (addOn ? add : 0) }
     private var count: Int { max(20, plate + 6) }
 
@@ -146,7 +150,7 @@ struct WeightStackSheet: View {
     }
 
     private func load(start: Double?) {
-        let saved = WeightStack.settings(exercise, pounds: pounds)
+        let saved = WeightStack.settings(exercise, pounds: inLb)
         step = saved.step
         add = saved.add
         let pin = WeightStack.pin(for: start ?? step, step: step, add: add)
@@ -255,21 +259,24 @@ struct WeightStackSheet: View {
         VStack(spacing: 0) {
             menuRow("Krok mezi plotnami", value: PlateLoad.text(step) + " " + unit) {
                 Picker("Krok mezi plotnami", selection: Binding(get: { step }, set: changeStep)) {
-                    ForEach(WeightStack.steps(pounds: pounds), id: \.self) { Text(PlateLoad.text($0) + " " + unit).tag($0) }
+                    ForEach(WeightStack.steps(pounds: inLb), id: \.self) { Text(PlateLoad.text($0) + " " + unit).tag($0) }
                 }
             }
             Divider().padding(.leading, 16)
             menuRow("Malé přídavné závaží", value: add > 0 ? PlateLoad.text(add) + " " + unit : L10n.tr("Žádná")) {
                 Picker("Malé přídavné závaží", selection: Binding(get: { add }, set: changeAdd)) {
-                    ForEach(WeightStack.addOns(pounds: pounds), id: \.self) { Text($0 > 0 ? PlateLoad.text($0) + " " + unit : L10n.tr("Žádná")).tag($0) }
+                    ForEach(WeightStack.addOns(pounds: inLb), id: \.self) { Text($0 > 0 ? PlateLoad.text($0) + " " + unit : L10n.tr("Žádná")).tag($0) }
                 }
             }
+            // The machine's own unit only while the app is in kilos (LiftUnits).
+            if !Units.imperial {
             Divider().padding(.leading, 16)
             menuRow("Stroj je v", value: unit) {
                 Picker("Stroj je v", selection: Binding(get: { pounds }, set: { setPounds($0) })) {
                     Text(verbatim: "kg").tag(false)
                     Text(verbatim: "lb").tag(true)
                 }
+            }
             }
         }
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -297,13 +304,13 @@ struct WeightStackSheet: View {
         let pin = WeightStack.pin(for: was, step: new, add: add)
         plate = pin.plate
         addOn = pin.add
-        WeightStack.save(step: new, add: add, for: exercise, pounds: pounds)
+        WeightStack.save(step: new, add: add, for: exercise, pounds: inLb)
     }
 
     private func changeAdd(_ new: Double) {
         add = new
         if new == 0 { addOn = false }
-        WeightStack.save(step: step, add: new, for: exercise, pounds: pounds)
+        WeightStack.save(step: step, add: new, for: exercise, pounds: inLb)
     }
 
     private func finish() {
