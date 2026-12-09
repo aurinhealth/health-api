@@ -122,6 +122,8 @@ function todayFacts(d) {
     restingHR: num(rhr?.value), restingHRBaseline: num(rhr?.baseline) == null ? null : Math.round(num(rhr.baseline)),
     strainToday: num(d.strain?.score), strainPlanned: num(d.strain?.planned), strainTarget: d.strain?.target ? [num(d.strain.target.low), num(d.strain.target.high)] : null,
     plan: plan.map(i => ({ title: i.title, detail: i.detail || null, done: Boolean(i.done) })).slice(0, 6),
+    // A workout of the day still ahead: the sentence may ease it, not call it off (skips).
+    ...(plan.some(i => i.kind === "workout" && !i.done) ? { sessionOpen: true } : {}),
     kcalEaten: num(n.kcal), kcalTarget: num(n.target),
     bedtimeTonight: d.tonight?.bedtime ?? null,
     ...(clock ? { now: clock } : {}),
@@ -449,7 +451,7 @@ export async function screenText(env, { screen, load, ask = callOpenAI, now = Da
         if (limited) await letGo();
         return keptSafe || fallback();
       }
-      if (!["empty", "pushes", "late", "avoid"].includes(error?.message)) console.error("Screen text AI failed", error?.message || error);
+      if (!["empty", "pushes", "skips", "late", "avoid"].includes(error?.message)) console.error("Screen text AI failed", error?.message || error);
       if (limited) await letGo();
       await env.DB.prepare(`INSERT INTO ai_screen_texts (user_id, day, screen, lang, failed_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(user_id, day, screen, lang) DO UPDATE SET failed_at=excluded.failed_at`).bind(userId, day, screen, language, new Date(now).toISOString()).run().catch(() => {});
@@ -482,10 +484,12 @@ export function checkedText(facts, answer, fallbackAdvice = null) {
   const text = hoursMinutes(String(parsed?.text || "").trim()).slice(0, 400);
   let advice = hoursMinutes(String(parsed?.advice || "").trim()).slice(0, 160);
   if (pushes(facts, text)) throw new Error("pushes");
+  if (skips(facts, text)) throw new Error("skips");
   if (aimsPastBedtime(facts, text)) throw new Error("late");
   // A food the user said they don't eat (Nejím): the rule-based text instead.
   if (avoidedIn(text + " " + advice, facts?.diet?.avoid)) throw new Error("avoid");
   if (pushes(facts, advice)) advice = fallbackAdvice || L("Dnes volno nebo jen lehký pohyb.", "Rest today or just easy movement.");
+  if (skips(facts, advice)) advice = fallbackAdvice || L("Trénink dnes zkrať nebo jeď lehce.", "Shorten today's session or keep it easy.");
   advice = lateAdvice(facts, advice);
   if (!text) throw new Error("empty");
   return { text, advice };
@@ -539,6 +543,27 @@ const KEEPS_PLAN = /drž(?:et)? se plánu|podle plánu|dodrž|stick to (?:the|yo
 export const pushesForTest = (f, s) => pushes(f, s);
 const pushes = (f, s) => holdBack(f) ? PUSHES.test(s)
   : ((f?.readinessZone || f?.readiness?.zone) === "yellow" || (f?.dayVerdict && f.dayVerdict !== verdictText("hard"))) && KEEPS_PLAN.test(s);
+
+// The day keeps its workout (the plan and the day's verdict say train, hard or
+// easy) and the sentence calls it off: the app would show a session and a
+// coach saying to skip it (Petr 2026-12-09, a yellow morning before a race).
+// "Don't skip the ride" keeps it; a red or sick day and "Rest today" may skip.
+// Only the bare session counts ("skip today's 45 min ride"), not a part of it
+// ("skip the intervals"), another thing near it ("skip the snack before
+// training"), another day, a condition, or a clause that keeps or eases it.
+const EN_FILL = String.raw`(?:(?:the|your|today['’]s|today|this|planned|whole|entire|morning|afternoon|evening|endurance|min|minute|\d+(?:[-\s]?(?:min|minute|h))?)[-\s]+){0,4}`;
+const CS_FILL = String.raw`(?:(?:dnes|dneska|dnešní|cel\p{L}+|ten|tu|si|radši|raději|klidně|plánovan\p{L}+|min|\d+(?:\s?min\p{L}*)?)\s+){0,3}`;
+const SESSION_EN = String.raw`(?:workout|training|session|openers|rides?|runs?|running|cycling|swim|swimming|gym)(?!\p{L})(?!\s+(?:snack|plan|notes|meal|fuel|food))`, SESSION_CS = String.raw`(?<!\p{L})(?:trénink|jízdu|běh|plavání|posilovnu|aktivaci)(?!\p{L})`, OFF_CS = String.raw`(?<!\p{L})(?:vynech|zruš|odpusť)\p{L}*`;
+const SKIPS = new RegExp([
+  String.raw`(?<!\p{L})(?:skip(?:ping)?|cancel(?:l?ing)?|call(?:ing)? off)\s+${EN_FILL}${SESSION_EN}`,
+  String.raw`${OFF_CS}\s+${CS_FILL}${SESSION_CS}`,
+  String.raw`${SESSION_CS}\s+${CS_FILL}${OFF_CS}`
+].join("|"), "iu");
+const KEEPS = /(?<!\p{L})(?:do(?:n['’]?t| not)|never|no (?:need|reason)|not to|avoid|easy|shorten|instead|tomorrow|if|unless|nemus\p{L}+|není (?:třeba|nutné|důvod)|nemáš důvod|lehce|lehk\p{L}+|zkrať|místo|zítra|zítřejší|pokud|když|jestli)(?!\p{L})/iu;
+const TRAIN_VERDICTS = ["hard", "steady", "easy", "no_intensity"];
+export const skipsForTest = (f, s) => skips(f, s);
+const skips = (f, s) => Boolean(f?.sessionOpen) && !holdBack(f) && TRAIN_VERDICTS.some(k => verdictText(k) === f.dayVerdict)
+  && String(s).split(/[.;,!?]/).some(clause => SKIPS.test(clause) && !KEEPS.test(clause));
 
 function parseBasis(json) {
   try { const v = JSON.parse(json || "{}"); return { chips: Array.isArray(v.chips) ? v.chips : [], basis: Array.isArray(v.basis) ? v.basis : [], version: v.version ?? null, checked: v.checked ?? 0, writing: v.writing ?? 0 }; }
