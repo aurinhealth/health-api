@@ -3354,6 +3354,8 @@
 "Tyč" = "Bar";
 "%@ na stranu + tyč %@ %@" = "%@ per side + %@ %@ bar";
 "%@ na stranu, stroj se nepočítá" = "%@ per side, machine not counted";
+"%@, stroj se nepočítá" = "%@, machine not counted";
+"Kotouče: %@" = "Plates: %@";
 "Olympijská osa" = "Barbell";
 "Dámská osa" = "Women's barbell";
 "EZ osa" = "EZ bar";

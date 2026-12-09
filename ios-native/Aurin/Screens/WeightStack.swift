@@ -389,7 +389,7 @@ struct MachineLoadSheet: View {
                 WeightStackSheet(title: target.title, exercise: target.exercise, startKg: target.kg, stack: $stack, pounds: pounds, setPounds: setPounds, done: done)
             } else {
                 PlateLoaderSheet(title: target.title, exercise: target.exercise, startKg: target.kg, usual: target.usual,
-                                 stack: target.stack == nil ? nil : $stack, done: done)
+                                 stack: target.stack == nil ? nil : $stack, oneSide: target.oneSide, done: done)
             }
         }
         .onChange(of: stack) { _, new in WeightStack.setUses(new, for: target.exercise) }

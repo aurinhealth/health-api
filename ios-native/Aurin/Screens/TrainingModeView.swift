@@ -1288,7 +1288,8 @@ struct TrainingModeView: View {
         // Plates are in kilos: a plate-loaded machine in pounds is typed in, a stack is not.
         guard let usual = usualBar(exercise) ?? (stack || (machine && !lb(exercise.name)) ? .machine : nil) else { return nil }
         return PlateTarget(id: set.row, exercise: exercise.name, title: set.warmup ? exercise.name : L10n.f("%@, série %@", exercise.name, set.number),
-                           kg: LiftWeight.number(LiftWeight.kgText(shown, machineLb: lb(exercise.name))), usual: usual, stack: machine ? stack : nil)
+                           kg: LiftWeight.number(LiftWeight.kgText(shown, machineLb: lb(exercise.name))), usual: usual, stack: machine ? stack : nil,
+                           oneSide: !PlateBar.oneSided.isDisjoint(with: stations))
     }
 
     /// The bar loaded: the set at hand takes the weight, and so do the work
@@ -1312,6 +1313,10 @@ struct TrainingModeView: View {
     private func platesText(_ exercise: GymExercise, _ weight: String) -> String? {
         guard let usual = usualBar(exercise), let shown = LiftWeight.number(weight) else { return nil }
         let bar = PlateBar.saved(exercise.name) ?? usual
+        // One sleeve (a T-bar row): the plates are the weight, counted once.
+        if bar == .machine, !PlateBar.oneSided.isDisjoint(with: catalog.first(where: { $0.name == exercise.name })?.stations ?? []) {
+            return PlateLoad.perSide(shown * 2, bar: 0, sizes: PlateLoad.sizes).map { L10n.f("Kotouče: %@", $0) }
+        }
         guard shown > bar.weight, let plates = PlateLoad.perSide(shown, bar: bar.weight, sizes: PlateLoad.sizes) else { return nil }
         return L10n.f("Kotouče: %@ na stranu", plates)
     }
