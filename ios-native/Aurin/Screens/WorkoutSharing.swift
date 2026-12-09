@@ -54,7 +54,7 @@ enum WorkoutSharing {
                 if let g = groupOf[muscle] { total[g, default: 0] += share * Double(e.sets) }
             }
         }
-        return total.sorted { $0.value > $1.value }.prefix(4).map { groupLabel[$0.key] ?? $0.key }
+        return total.sorted { $0.value > $1.value }.prefix(4).map { groupLabel[$0.key].map { L10n.tr($0) } ?? $0.key }
     }
 
     private static let groupOf = [
@@ -66,7 +66,7 @@ enum WorkoutSharing {
     private static let groupLabel = [
         "chest": "Hrudník", "back": "Záda", "shoulders": "Ramena", "arms": "Paže", "core": "Střed těla",
         "glutes": "Hýždě", "quads": "Stehna", "hamstrings": "Zadní stehna", "calves": "Lýtka"
-    ].mapValues { L10n.tr($0) }
+    ]
 }
 
 /// The link with its card for the share sheet and iMessage.

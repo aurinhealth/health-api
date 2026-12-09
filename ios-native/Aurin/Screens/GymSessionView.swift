@@ -439,7 +439,7 @@ struct GymSessionView: View {
             let sets = Double(exercise.sets.filter { $0.work && $0.done && $0.side != "P" }.count)
             guard sets > 0 else { continue }
             for (muscle, weight) in muscles[exercise.name] ?? [:] {
-                let g = group[muscle] ?? BodyFigure.label(muscle)
+                let g = group[muscle].map { L10n.tr($0) } ?? BodyFigure.label(muscle)
                 groups[g, default: 0] += sets * weight
             }
         }
@@ -530,16 +530,17 @@ struct GymSessionView: View {
 
     static func names(_ load: [String: Double]) -> [String] {
         var groups: [String: Double] = [:]
-        for (muscle, value) in load { let g = group[muscle] ?? BodyFigure.label(muscle); groups[g] = max(groups[g] ?? 0, value) }
+        for (muscle, value) in load { let g = group[muscle].map { L10n.tr($0) } ?? BodyFigure.label(muscle); groups[g] = max(groups[g] ?? 0, value) }
         return groups.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.map(\.key)
     }
 
+    /// Translated when read, not once: the names stayed in the language the app had at their first use (667 check).
     private static let group: [String: String] = [
         "chest": "Hrudník", "upper_back": "Záda", "lats": "Záda", "lower_back": "Záda", "traps": "Záda",
         "front_delts": "Ramena", "side_delts": "Ramena", "rear_delts": "Ramena", "biceps": "Biceps", "triceps": "Triceps",
         "forearms": "Předloktí", "abs": "Střed těla", "obliques": "Střed těla", "hips": "Hýždě", "quads": "Stehna",
         "hamstrings": "Zadní stehna", "calves": "Lýtka"
-    ].mapValues { L10n.tr($0) }
+    ]
 
     /// Start workout (today) or Resume workout (the live workout still running), pinned.
     @ViewBuilder
