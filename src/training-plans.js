@@ -1452,7 +1452,7 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
   if (proposal.applied) return choice === "keep" ? { ...planUndo(plan), proposal: null } : { ...plan, proposal: null };
   // Easing the day (planEase): kept as it is, the offer is gone for the day.
   if (proposal.type === "ease") {
-    if (proposal.date !== today) throw new Error(L("Plán se mezitím změnil.", "The plan changed in the meantime."));
+    if (proposal.date !== today || plan.edits?.[today]) throw new Error(L("Plán se mezitím změnil.", "The plan changed in the meantime."));
     if (choice === "keep") return { ...plan, ease: null };
   }
   const snapshot = Object.fromEntries(["startDate", ...STATE_KEYS.filter(k => k !== "undo")].map(k => [k, plan[k] ?? null]));

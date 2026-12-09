@@ -326,6 +326,8 @@ test("the plan follows the trend: a lighter week sooner, a level up, a red morni
   const easeView = proposalView(offer, plan, key.date);
   assert.equal(easeView.options.length, 1);
   assert.match(easeView.text, /HRV 38 ms/);
+  // Today changed by hand since the offer: the offer no longer applies.
+  assert.throws(() => planChoice({ ...plan, ease: offer, edits: { [key.date]: { minutes: 30 } } }, offer, "swap", { today: key.date }));
   // Keep: the plan as it was, the offer gone.
   const keptEase = planChoice({ ...plan, ease: offer }, offer, "keep", { today: key.date });
   assert.equal(keptEase.ease, null);

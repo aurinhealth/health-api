@@ -1430,9 +1430,9 @@ async function planResult(env,ctx,today){
 // Returns it for Today's card, or null.
 async function planEaseCheck(env,ctx,date,readiness){
   const targets=await computeWeekTargets(env,ctx,mondayOfDate(date)).catch(()=>null),plan=(await syncedPlans(env,date).catch(()=>({}))).active;
-  if(!plan||plan.easeChecked===date||plan.pauseFrom)return null;
+  if(!plan||plan.easeChecked===date||plan.pauseFrom||plan.proposal)return null;
   const done=await planSportDates(env,plan,date,shiftDate(date,1)).catch(()=>[]),hrv=readiness?.components?.hrv;
-  const ease=!done.length&&targets&&!plan.proposal?planEase(plan,targets,date,readiness.zone,{hrv:hrv?.value,low:hrv?.low,high:hrv?.high,sleep:readiness?.night?.durationMin}):null;
+  const ease=!done.length&&targets?planEase(plan,targets,date,readiness.zone,{hrv:hrv?.value,low:hrv?.low,high:hrv?.high,sleep:readiness?.night?.durationMin}):null;
   await savePlanState(env.DB,{...plan,ease,easeChecked:date});
   return ease?{...proposalView(ease,plan,date),raw:ease}:null;
 }
@@ -1446,8 +1446,9 @@ async function planProposal(env,ctx,week=null){
   const pf=await planForWeek(env,ctx,monday).catch(()=>null);
   const plan=pf?.plan??await syncedPlans(env,today).then(p=>p.active).catch(()=>null);
   if(!plan||plan.pauseFrom)return null;
-  // An answer pending, then today's offer to ease the day (planEaseCheck), then a missed session.
-  let proposal=plan.proposal||(plan.ease?.date===today?plan.ease:null);
+  // An answer pending, then a missed session, then today's offer to ease the day (planEaseCheck),
+  // the same order as Today's card; the offer is gone once the athlete changed today by hand.
+  let proposal=plan.proposal;
   if(!proposal&&pf?.plan){
     const targets=await computeWeekTargets(env,ctx,monday).catch(()=>null);
     // One read to tomorrow: the past days for a missed session, today for what is left.
@@ -1455,6 +1456,7 @@ async function planProposal(env,ctx,week=null){
     proposal=missedSession(targets,plan,monday,today,(done||[]).filter(d=>d<today));
     if(week&&done)week.left=planSessionsLeft(targets,plan,today,done);
   }
+  if(!proposal&&plan.ease?.date===today&&!plan.edits?.[today])proposal=plan.ease;
   return proposal?{...proposalView(proposal,plan,today),raw:proposal}:null;
 }
 
@@ -2892,7 +2894,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           w.steps=athleteSteps(structure,x.sport,w.environment,thresholds);w.duration_minutes=athleteMinutes(w,structure,x.sport,thresholds);
           workout={id:w.id,name:planName(w.name),sport:w.sport,environment:w.environment,duration_minutes:w.duration_minutes,target_load:w.target_load,intensity_factor:w.intensity_factor,description:w.description,steps:w.steps};
         }
-        sessions.push({date:x.date,sport:x.sport,label:planName(x.label),kind:x.plan.kind,minutes:x.minutes,workoutId:x.plan.workoutId,workout,done:done.has(x.date),editable:x.date>=today&&!done.has(x.date),edited:Boolean(plan.edits?.[x.plan.movedFrom||x.date])&&plan.edits[x.plan.movedFrom||x.date].auto!=='red',...(x.plan.change?{change:x.plan.change}:{})});
+        sessions.push({date:x.date,sport:x.sport,label:planName(x.label),kind:x.plan.kind,minutes:x.minutes,workoutId:x.plan.workoutId,workout,done:done.has(x.date),editable:x.date>=today&&!done.has(x.date),edited:Boolean(plan.edits?.[x.plan.movedFrom||x.date])&&!plan.edits[x.plan.movedFrom||x.date].auto,...(x.plan.change?{change:x.plan.change}:{})});
       }
       // This week's free time by weekday ("Time this week"), and whether it is its own.
       const weekPrefs=await getWeekPlan(env.DB,monday,{calendar:false}).catch(()=>null);
@@ -3653,7 +3655,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const sessionsLeft=synced.active?planWeekLeft.left:gymDone!=null&&summary?.perWeek?Math.max(0,summary.perWeek-gymDone):null;
       // A yellow or red morning offers to ease today's hard session of the plan (planEaseCheck), once a day.
       let asked=proposal;
-      if(isToday&&synced.active&&synced.active.easeChecked!==date&&!synced.active.pauseFrom){
+      if(isToday&&synced.active&&synced.active.easeChecked!==date&&!synced.active.pauseFrom&&!synced.active.proposal){
         const readiness=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin});
         if(['yellow','red'].includes(readiness?.zone)){const ease=await planEaseCheck(env,ctx,date,readiness).catch(()=>null);if(ease&&!asked)asked=ease;}
       }
