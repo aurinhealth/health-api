@@ -2494,6 +2494,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     profile.otherSports=keptOtherSports(sent,before).filter(isOtherSport);
     // "Skip this week" has its own route (food-skip-week): the app's Settings never send it.
     if(!Object.hasOwn(sent||{},'deficitSkipWeek'))profile.deficitSkipWeek=normalizeProfile(before).deficitSkipWeek;
+    // An app before per-alarm goals and alarms for other days (Wake up sheet) keeps the saved ones.
+    for(const key of ['wakeGoal','wakeGoalWeekend','wakeAlarms'])if(!Object.hasOwn(sent||{},key))profile[key]=normalizeProfile(before)[key];
     // The main goal as a key (athlete-focus.js withGoalType): leaving Lose weight resets an unchanged losing calorie goal to maintain.
     profile=withGoalType(profile,before,sent?.goalType);
     // Custom macros, own protein and own nutrient targets are Aurin Pro (diet.js); checked only when one is set.

@@ -217,3 +217,12 @@ test('resting heart rate is compared within its source; a new source borrows the
   const plain=history(20,i=>({restingHR:50+(i%2),hrv:60}));
   assert.equal(recoveryReadiness({rows:[...plain,{id:day(20),restingHR:51,hrv:60}],date:day(20)}).components.restingHR.days,20);
 });
+
+test('bedtimePlan wakes with an alarm for other days and the debt counts each night against its own goal', () => {
+  const plan = bedtimePlan({ date: '2026-12-10', need: 450, wake: { workday: 360, weekend: 510, workdayDays: [1, 2, 3, 4], extra: [{ wake: 420, days: [5] }] } });
+  assert.equal(plan.wake, 420);
+  assert.equal(plan.wakeSource, 'setting');
+  const nights = [{ date: '2026-12-08', durationMin: 420 }, { date: '2026-12-09', durationMin: 420 }];
+  assert.equal(sleepDebtMinutes(nights, '2026-12-09', 480).minutes, 120);
+  assert.equal(sleepDebtMinutes(nights, '2026-12-09', d => d === '2026-12-08' ? 420 : 480).minutes, 60);
+});

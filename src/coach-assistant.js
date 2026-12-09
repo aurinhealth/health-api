@@ -23,6 +23,7 @@ import { AI_FEATURES, COACH_CHAT_FEATURE, isFoodFeature } from './ai-features.js
 import { trendFacts } from './trend-facts.js';
 import { localDateTime, halfDay } from './user-time.js';
 import { sleepNeedFor, weekSleepDebt } from './recovery-model.js';
+import { sleepSettings, sleepGoalOn } from './energy-profile.js';
 import { SPORT_RULES, coachInstructionsFor, safetyNote } from './private/coach-assistant.js';
 export { coachInstructionsFor, safetyNote };
 
@@ -171,8 +172,9 @@ export function sleepNights(sessions=[],date,nights=7){
 export function sleepNeedContext(sessions=[],{date,profile=null,wellness=[]}={}){
   const nights=(sessions||[]).filter(s=>!s.nap);
   if(!nights.length)return null;
-  const need=sleepNeedFor({date,age:num(profile?.age),goal:profile?.sleepGoal,rows:wellness||[],sessions:sessions||[]});
-  const debt=weekSleepDebt(sessions,date,{age:num(profile?.age),goal:profile?.sleepGoal});
+  const set=sleepSettings(profile||{}),goalOn=d=>sleepGoalOn(set,d);
+  const need=sleepNeedFor({date,age:num(profile?.age),goal:goalOn(date),goalOn,rows:wellness||[],sessions:sessions||[]});
+  const debt=weekSleepDebt(sessions,date,{age:num(profile?.age),goal:profile?.sleepGoal,goalOn});
   return compactObject({tonightMinutes:need?.need??null,usualMinutes:debt?.need??null,debt7dMinutes:debt?.minutes??null,nights7d:debt?.nights??null});
 }
 // The engine plans rides, runs or swims: the open screen first, then the
