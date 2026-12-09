@@ -43,8 +43,10 @@ enum FormMove: String, Equatable, Sendable {
         if has("romanian deadlift", "stiff-leg", "stiff leg") { return .hinge }
         if has("pushdown", "push-down", "pressdown") { return .pushdown }
         if has("overhead") && has("tricep", "extension") { return .overheadExtension }
-        if has("lateral raise") { return .lateralRaise }
-        if has("pulldown", "pull-down") { return .pulldown }
+        // Not these: a side plank raise lies on the floor, a straight-arm or kneeling
+        // pulldown has no seat to stay on.
+        if has("lateral raise"), !has("plank") { return .lateralRaise }
+        if has("pulldown", "pull-down"), !has("straight", "kneeling") { return .pulldown }
         if has("face pull", "cable row", "seated row") { return .row }
         if has("dumbbell row", "db row", "arm row") { return .countOnly }
         if has("cable crunch", "kneeling crunch") { return .crunch }
@@ -59,6 +61,15 @@ enum FormMove: String, Equatable, Sendable {
     var needsSide: Bool {
         switch self {
         case .machineSquat, .hinge, .pushdown, .row, .crunch, .pulldown, .curl: return true
+        default: return false
+        }
+    }
+
+    /// Moves judged against the set's usual rep (the usual depth, trunk or elbow), so a
+    /// set too short to have a usual rep is only counted.
+    var againstTheSet: Bool {
+        switch self {
+        case .machineSquat, .hinge, .row, .crunch, .pulldown, .curl: return true
         default: return false
         }
     }
@@ -112,6 +123,8 @@ enum FormMovement {
     static let curlSway = 10.0
     /// The hip moving this many thigh lengths from its place in the set is getting up, not a rep.
     static let leaves = 0.5
+    /// A rule against the set's usual rep needs this many reps; fewer are only counted.
+    static let usualNeeds = 4
 
     static func analyse(_ frames: [FormFrame], move: FormMove, aspect: Double = 1) -> FormMoveResult {
         let frames = aspect == 1 ? frames : frames.map { f in
@@ -150,8 +163,8 @@ enum FormMovement {
         }
         let countedOnly = move == .countOnly || (move.needsSide && (view == .front || view == .back))
         var reps = found.map { FormMoveRep(start: frames[$0.start].time, peak: frames[$0.peak].time, end: frames[$0.end].time) }
-        if !countedOnly, !found.isEmpty {
-            let judged = judge(move, frames, found, side)
+        if !countedOnly, !found.isEmpty, !(move.againstTheSet && found.count < usualNeeds) {
+            let judged = judge(move, frames, found, side, view)
             for i in reps.indices { (reps[i].ok, reps[i].value) = judged[i] }
         }
         return FormMoveResult(move: move, view: view, countedOnly: countedOnly, reps: reps)
@@ -251,7 +264,7 @@ enum FormMovement {
     }
 
     /// One verdict per rep: (ok, the number behind it). nil ok: not measurable in that rep.
-    private static func judge(_ move: FormMove, _ frames: [FormFrame], _ found: [(start: Int, peak: Int, end: Int)], _ side: Side) -> [(Bool?, Int?)] {
+    private static func judge(_ move: FormMove, _ frames: [FormFrame], _ found: [(start: Int, peak: Int, end: Int)], _ side: Side, _ view: FormView) -> [(Bool?, Int?)] {
         let at = found.map { pose(frames[$0.peak], side) }
         let back = found.map { pose(frames[$0.end], side) }
         let before = found.map { pose(frames[$0.start], side) }
@@ -285,7 +298,9 @@ enum FormMovement {
                 return (top >= 150 && deep, r5(top))
             }
         case .lateralRaise:
-            let ref = med(back.map(\.trunk))
+            // From the front or the back a trunk swinging forward and back can't be seen,
+            // so only the arm's height is judged there.
+            let ref = view == .front || view == .back ? nil : med(back.map(\.trunk))
             return at.map { p in
                 guard let a = p.upperArm else { return (nil, nil) }
                 let still = ref == nil || p.trunk == nil || abs(p.trunk! - ref!) <= 10

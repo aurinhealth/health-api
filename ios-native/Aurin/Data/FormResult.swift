@@ -10,6 +10,8 @@ struct FormResultData: Identifiable, Sendable {
     let reps: [Rep]
     /// Only counted: the move, the view or a hidden joint.
     let countedOnly: Bool
+    /// The camera looked from the front or the back.
+    var faceOn = false
 
     struct Rep: Equatable, Sendable {
         var start: Double
@@ -25,16 +27,16 @@ struct FormResultData: Identifiable, Sendable {
         switch exercise {
         case .squat:
             let r = FormAnalysis.squat(frames, aspect: aspect)
-            let side = r.view == .side || r.view == .oblique
+            let side = r.view == .side
             let reps = r.reps.map { rep in
                 Rep(start: rep.start, peak: rep.bottom, end: rep.end,
                     ok: side ? rep.depth.map { $0 != .above } : nil, value: side ? rep.kneeAngle : nil)
             }
-            return FormResultData(exercise: exercise, video: video, reps: reps, countedOnly: !side)
+            return FormResultData(exercise: exercise, video: video, reps: reps, countedOnly: !side, faceOn: r.view == .front || r.view == .back)
         case .move(let m):
             let r = FormMovement.analyse(frames, move: m, aspect: aspect)
             let reps = r.reps.map { Rep(start: $0.start, peak: $0.peak, end: $0.end, ok: $0.ok, value: $0.value) }
-            return FormResultData(exercise: exercise, video: video, reps: reps, countedOnly: r.countedOnly)
+            return FormResultData(exercise: exercise, video: video, reps: reps, countedOnly: r.countedOnly, faceOn: r.view == .front || r.view == .back)
         }
     }
 
@@ -49,27 +51,37 @@ struct FormResultData: Identifiable, Sendable {
     var headline: (format: String, faults: Int?, total: Int) {
         let n = reps.count
         if n == 0 { return ("Opakování jsem nenašel. Zkus to znovu, celý pohyb na kameře.", nil, 0) }
-        if countedOnly || judged == 0 { return ("Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám.", nil, n) }
+        if countedOnly || judged == 0 { return (counted, nil, n) }
         if faults == 0 { return ("Všech %d opakování vypadá stejně dobře.", nil, n) }
         return (fault, faults, n)
     }
+
+    /// Why the reps are only counted: the exercise, the view, or too little to judge.
+    private var counted: String {
+        if exercise == .move(.countOnly) { return "Napočítal jsem %d opakování. U tohoto cviku je jen počítám." }
+        if countedOnly { return "Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám, techniku uvidím z boku." }
+        return "Napočítal jsem %d opakování. Na posouzení techniky to nestačilo."
+    }
+
+    /// Lateral raise from the front or the back: only the arm's height can be seen.
+    private var armOnly: Bool { exercise == .move(.lateralRaise) && faceOn }
 
     private var fault: String {
         switch exercise {
         case .squat: return "Stehno se nedostane do vodorovné polohy v %d z %d opakování."
         case .move(let m):
             switch m {
-            case .machineSquat: return "Nejdeš tak hluboko jako jindy v %d z %d opakování."
+            case .machineSquat: return "Nejdeš tak hluboko jako ve zbytku série v %d z %d opakování."
             case .hinge: return "Předklon se mění nebo se nahoře nenarovnáš v %d z %d opakování."
             case .pushdown: return "Lokty ti nahoře utíkají dopředu v %d z %d opakování."
             case .overheadExtension: return "Nahoře nedopneš paže nebo dole zkrátíš pohyb v %d z %d opakování."
-            case .lateralRaise: return "Paže nedojde do výšky ramen nebo se houpe trup v %d z %d opakování."
+            case .lateralRaise: return armOnly ? "Paže nedojde do výšky ramen v %d z %d opakování." : "Paže nedojde do výšky ramen nebo se houpe trup v %d z %d opakování."
             case .pulldown: return "Zvedáš se ze sedačky v %d z %d opakování."
             case .row: return "Trup se ti hýbe v %d z %d opakování."
             case .crunch: return "Zkracuješ pohyb nebo posouváš boky v %d z %d opakování."
             case .dumbbellPress: return "Nahoře nedopneš paži nebo zkrátíš pohyb v %d z %d opakování."
-            case .curl: return "Loket jde víc dopředu než jindy nebo se houpe trup v %d z %d opakování."
-            case .countOnly: return "Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám."
+            case .curl: return "Loket jde víc dopředu než ve zbytku série nebo se houpe trup v %d z %d opakování."
+            case .countOnly: return counted
             }
         }
     }
@@ -78,14 +90,14 @@ struct FormResultData: Identifiable, Sendable {
     var cue: String? {
         guard faults > 0 else { return nil }
         switch exercise {
-        case .squat: return "Příští sérii dřepni aspoň tak, ať je stehno vodorovně, nebo uber váhu."
+        case .squat: return "Do hloubky s vodorovným stehnem se dostaneš snáz s menší váhou nebo pomalejší cestou dolů."
         case .move(let m):
             switch m {
             case .machineSquat: return "Příští sérii drž stejnou hloubku v každém opakování."
             case .hinge: return "Příští sérii drž stejný předklon a nahoře se narovnej."
             case .pushdown: return "Příští sérii lokty u těla, nebo jdi o stupeň lehčí."
             case .overheadExtension: return "Příští sérii nahoře dopni paže a dole jdi stejně hluboko."
-            case .lateralRaise: return "Příští sérii paže do výšky ramen a trup v klidu, nebo lehčí váha."
+            case .lateralRaise: return armOnly ? "Příští sérii paže do výšky ramen, nebo lehčí váha." : "Příští sérii paže do výšky ramen a trup v klidu, nebo lehčí váha."
             case .pulldown: return "Příští sérii zůstaň sedět, nebo uber váhu."
             case .row: return "Příští sérii trup v klidu, táhni jen rukama."
             case .crunch: return "Příští sérii stejná hloubka a boky na místě."
@@ -107,7 +119,7 @@ struct FormResultData: Identifiable, Sendable {
             case .hinge, .row: return "Zkontrolováno: poloha trupu a tempo."
             case .pushdown: return "Zkontrolováno: poloha loktů a tempo."
             case .overheadExtension, .dumbbellPress: return "Zkontrolováno: propnutí paží, hloubka a tempo."
-            case .lateralRaise: return "Zkontrolováno: výška paže, klid trupu a tempo."
+            case .lateralRaise: return armOnly ? "Zkontrolováno: výška paže a tempo." : "Zkontrolováno: výška paže, klid trupu a tempo."
             case .pulldown: return "Zkontrolováno: sed a tempo."
             case .curl: return "Zkontrolováno: poloha lokte, klid trupu a tempo."
             case .countOnly: return "Zkontrolováno: počet opakování a tempo."
