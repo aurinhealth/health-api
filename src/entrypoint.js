@@ -3199,7 +3199,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       for(const a of actions)if(a.type==='plan')a.trainingPlan=await coachPlanPreview(env,ctx,a).catch(error=>{console.error('Plan preview failed',error.message);return null;});
       // A proposal the checks dropped leaves no "below is the workout" without a card.
       const dropped=(Array.isArray(answer.actions)?answer.actions.length:0)-checked.length;
-      if(dropped>0)answer.answer=String(answer.answer||'').trimEnd()+L('\n\n'+(dropped===1?'Jeden návrh':'Některé návrhy')+' neprošl'+(dropped===1?'':'y')+' kontrolou aplikace (den, délka, sport nebo stav), proto tu chybí. Napiš, co upravit, a připravím nový.','\n\n'+(dropped===1?'One proposal':'Some proposals')+' didn\'t pass the app\'s checks (day, length, sport or status), so '+(dropped===1?'it is':'they are')+' missing here. Tell me what to change and I\'ll prepare a new one.');
+      // Said as the coach, without the app's inner checks (TF 667: the old line read as an error log).
+      if(dropped>0)answer.answer=String(answer.answer||'').trimEnd()+L('\n\n'+(dropped===1?'Tenhle návrh se mi tu nepodařilo připravit.':'Některé návrhy se mi tu nepodařilo připravit.')+' Napiš, co upravit, a zkusím to znovu.','\n\n'+(dropped===1?'I couldn\'t set that one up here.':'I couldn\'t set some of those up here.')+' Tell me what to change and I\'ll try again.');
       await saveMemory();
       const changes=keeps?memoryChanges(answer.memory,athleteState.memories):{forgotten:[],updated:[]};
       // The chat keeps a one-line summary of the proposals, so later turns can refer to them.
