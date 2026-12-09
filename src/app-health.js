@@ -133,7 +133,8 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
   // Tonight's need from today's strain as Today counts it (done sessions too),
   // with the day's analysis and gym plan the route reads; else the zones alone.
   const strainToday = sleepDay === date && daily ? dayStrainNow({ date, hour, daily, google, profile, gym }).strainParts.score : null;
-  const tonight = strainToday != null ? sleepNeedFor({ date: shift(sleepDay, 1), age, goal: goalOn(shift(sleepDay, 1)), goalOn, strain: strainToday, rows, sessions }) : needOn(shift(sleepDay, 1));
+  const tonightGoal = goalOn(shift(sleepDay, 1));
+  const tonight = strainToday != null ? sleepNeedFor({ date: shift(sleepDay, 1), age, goal: tonightGoal, goalOn, strain: strainToday, rows, sessions }) : needOn(shift(sleepDay, 1));
   const choice = tonightChoice(sleepSet, sleepDay, tonight.need);
   const plan = bedtimePlan({
     date: sleepDay,
@@ -262,7 +263,7 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
       // Last 14 nights: the index of each, its average and the usual range.
       index: indexNights.length >= 2 ? { nights: indexNights, average: Math.round(mean(indexNights.map(p => p.value))), low: indexUsual?.low ?? null, high: indexUsual?.high ?? null } : null,
       need: needToday.need,
-      tonight: { need: tonight.need, parts: sleepNeedParts(tonight, { age, goal: sleepSet.goal }), base: sleepNeedMinutes({ age, goal: sleepSet.goal }), autoNeed: sleepNeedMinutes({ age }), strain: tonight.base - sleepNeedMinutes({ age, goal: sleepSet.goal }), goalSet: sleepSet.goal != null, wakeSet: plan?.wakeSource === "setting", hrv: tonight.hrv, debt: tonight.debt, naps: tonight.naps, bedtime: plan ? clock(plan.bed) : null, wake: plan ? clock(plan.wake) : null,
+      tonight: { need: tonight.need, parts: sleepNeedParts(tonight, { age, goal: tonightGoal }), base: sleepNeedMinutes({ age, goal: tonightGoal }), autoNeed: sleepNeedMinutes({ age, goal: sleepSet.goal }), strain: tonight.base - sleepNeedMinutes({ age, goal: tonightGoal }), goalSet: tonightGoal != null, wakeSet: plan?.wakeSource === "setting", hrv: tonight.hrv, debt: tonight.debt, naps: tonight.naps, bedtime: plan ? clock(plan.bed) : null, wake: plan ? clock(plan.wake) : null,
         // The planned night (Spánek): its evening, the sleep it plans (the need or
         // the user's own length), the time in bed and the user's choices.
         date: sleepDay, sleep: choice.need, inBed: plan ? plan.inBed : null, chosen: choice.chosen, wakeOnce: choice.wakeOnce,

@@ -58,8 +58,11 @@ struct AlarmsSheet: View {
                 }
                 if SystemAlarm.supported { ringing }
                 bedtime
+                if alarms.contains(where: { $0.kind == .other && $0.days == 0 }) {
+                    Text("Vyber budíku aspoň jeden den.").font(Typo.small).foregroundStyle(Palette.rust)
+                }
                 PrimaryButton(title: L10n.tr("Hotovo")) { Task { await save() } }
-                    .disabled(saving)
+                    .disabled(saving || alarms.contains { $0.kind == .other && $0.days == 0 })
             }
         }
         .glassSheetBackground()
@@ -336,7 +339,10 @@ struct AlarmsSheet: View {
         switch item.kind {
         case .work: return p["wakeGoal"]?.number.map { Int($0) } ?? 0
         case .weekend: return p["wakeGoalWeekend"]?.number.map { Int($0) } ?? 0
-        case .other: return -1
+        case .other:
+            let saved = OtherAlarm.list(p["wakeAlarms"])
+            guard let i = Int(item.id.dropFirst("other-".count)), saved.indices.contains(i) else { return -1 }
+            return saved[i].goal ?? 0
         }
     }
 

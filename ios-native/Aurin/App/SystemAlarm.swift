@@ -74,11 +74,18 @@ enum SystemAlarm {
                 }
                 // The weekday of tomorrow's own wake time (bit 0 = Sunday).
                 let onceBit = once.map { 1 << (Calendar(identifier: .gregorian).component(.weekday, from: $0) - 1) } ?? 0
-                // An alarm for other days takes its days from the weekend and work day ones.
-                let otherDays = others.reduce(0) { $0 | $1.days }
-                let alarms: [(String?, Int, String)] = [(work, workDays & ~otherDays, L10n.tr("Budík na pracovní den")),
-                                                        (weekend, weekendDays & ~otherDays, L10n.tr("Budík na víkend"))]
-                    + others.map { ($0.time, $0.days, L10n.tr("Budík")) }
+                // A day rings once, as the server plans it: an alarm for other days
+                // first (the earlier one), then the weekend, then work days.
+                var alarms: [(String?, Int, String)] = []
+                var taken = 0
+                for other in others {
+                    alarms.append((other.time, other.days & ~taken, L10n.tr("Budík")))
+                    taken |= other.days
+                }
+                let weekendLeft = weekendDays & ~taken
+                if weekend != nil { taken |= weekendDays }
+                alarms.insert((work, workDays & ~taken, L10n.tr("Budík na pracovní den")), at: 0)
+                alarms.insert((weekend, weekendLeft, L10n.tr("Budík na víkend")), at: 1)
                 for (time, days, title) in alarms {
                     guard let time, days != 0 else { continue }
                     guard let once, days & onceBit != 0 else {
