@@ -450,3 +450,9 @@ test("Training: a gym workout still running keeps today's gym card, although the
   // Finished (or left for hours): the activity does the day.
   assert.deepEqual(buildTraining({ ...input, days: today, gym: { [DATE]: { ...plan, logged: 2 } } }).todaySessions, []);
 });
+
+test("a stored gym day's name follows the app's language now, whatever language it was written in", async () => {
+  const { planNameIn } = await import("../src/gym-language.js");
+  assert.equal(planNameIn("Push: chest, shoulders, triceps", "cs"), "Push: prsa, ramena, triceps");
+  assert.equal(planNameIn("Push: prsa, ramena, triceps, odlehčený týden", "en"), "Push: chest, shoulders, triceps, deload week");
+});
