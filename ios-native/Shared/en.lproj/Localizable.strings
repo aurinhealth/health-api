@@ -5875,4 +5875,6 @@
 "Krok mezi plotnami" = "Step size";
 "Malé přídavné závaží" = "Small add-on weight";
 "Stroj je v" = "Machine units";
-"Přídavné závaží %@ %@" = "Add-on %@ %@";
+"Přídavné závaží" = "Add-on weight";
+"Bez přídavného" = "No add-on";
+"Horní plotna" = "Top plate";
