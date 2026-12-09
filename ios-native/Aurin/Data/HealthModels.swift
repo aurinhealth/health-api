@@ -147,6 +147,8 @@ struct HealthSnapshot: Decodable, Equatable {
         var inBed: Int? = nil
         var chosen: Int? = nil
         var wakeOnce: Bool? = nil
+        /// The usual need by age without an own goal (an alarm's Auto).
+        var autoNeed: Int? = nil
     }
 
     struct Debt: Decodable, Equatable {

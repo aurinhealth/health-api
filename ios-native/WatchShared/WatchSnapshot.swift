@@ -89,6 +89,13 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
         var inBed: Int?
         /// The sleep tonight plans, minutes.
         var sleep: Int?
+        /// Alarms for other days (Wake up → Add alarm), before the weekend and work day ones.
+        var others: [Other]? = nil
+
+        struct Other: Codable, Equatable, Sendable {
+            var time: String
+            var days: Int
+        }
     }
 
     /// The watch moves a wake time: for the next morning only ("once"), or

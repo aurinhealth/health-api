@@ -7,7 +7,7 @@ import { environmentFor, weatherReason } from "./adaptive-week.js";
 import { sleepNeedFor, bedtimePlan, heartRateLoad, strainScore, dayStrainParts, hrvMetric, weekSleepDebt } from "./recovery-model.js";
 import { readinessFor, primaryNights, sleepIndexFor } from "./readiness.js";
 import { localDate, localDateTime } from "./user-time.js";
-import { sleepSettings, tonightChoice } from "./energy-profile.js";
+import { sleepSettings, sleepGoalOn, tonightChoice } from "./energy-profile.js";
 import { L } from "./lang.js";
 import { dayCalories } from "./app-food.js";
 import { readinessMessage } from "./push.js";
@@ -288,7 +288,7 @@ export function buildToday({ date, hour = null, morning = null, training: traine
   const open = daySession.filter(s => s.status !== "done");
   const strainNow = strainParts.score;
   // The user's own length or wake time for tonight (Spánek) moves the bedtime.
-  const choice = tonightChoice(sleepSet, sleepDay, sleepNeedFor({ date: shift(sleepDay, 1), age, goal: sleepSet.goal, strain: sleepDay === date ? strainNow : dayStrain(google, sleepDay), rows, sessions }).need);
+  const choice = tonightChoice(sleepSet, sleepDay, sleepNeedFor({ date: shift(sleepDay, 1), age, goal: sleepGoalOn(sleepSet, shift(sleepDay, 1)), goalOn: d => sleepGoalOn(sleepSet, d), strain: sleepDay === date ? strainNow : dayStrain(google, sleepDay), rows, sessions }).need);
   const tonightNeed = choice.need;
   const plan = bedtimePlan({
     date: sleepDay,
@@ -299,7 +299,7 @@ export function buildToday({ date, hour = null, morning = null, training: traine
   });
 
   // The week's sleep debt up to last night, for the strain target.
-  const debtNow = weekSleepDebt(sessions, date, { age, goal: sleepSet.goal });
+  const debtNow = weekSleepDebt(sessions, date, { age, goal: sleepSet.goal, goalOn: d => sleepGoalOn(sleepSet, d) });
 
   const planned = Array.isArray(training.planned) ? training.planned : [];
   // A plan exists (Today audit D3): a running Aurin training plan, a gym plan
