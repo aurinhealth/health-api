@@ -38,24 +38,13 @@ struct SleepSettingsForm: View {
     var route = false
     /// 0 = by age and the day (automatic); else minutes.
     @State private var goal = 0
-    @State private var workAlarm = false
-    @State private var workTime = SleepSettingsForm.clock("07:00")
-    @State private var weekendAlarm = false
-    @State private var weekendTime = SleepSettingsForm.clock("08:30")
-    /// The days each alarm rings (AlarmDays bits): Monday to Friday and the weekend unless chosen.
-    @State private var workDays = AlarmDays.work
-    @State private var weekendDays = AlarmDays.weekend
     @State private var original: JSONObject = [:]
     @State private var saved = false
-    @AppStorage("systemAlarm") private var systemAlarm = false
-    @AppStorage(SystemAlarm.snoozeKey) private var snoozeOn = true
-    @AppStorage(SystemAlarm.snoozeMinutesKey) private var snoozeMinutes = 5
-    /// The row whose wheel is open, as the Clock app's: "work", "weekend" or "snooze".
-    @State private var open: String?
-    @State private var snoozeTask: Task<Void, Never>?
-    @State private var alarmNote: String?
     @State private var plannerSaving = false
     @State private var info = false
+    /// Vstávání or Budíky: the alarms sheet.
+    @State private var alarmsOpen = false
+    @AppStorage("systemAlarm") private var systemAlarm = false
 
     static let goals: [Int] = Array(stride(from: 360, through: 600, by: 15))
 
@@ -63,12 +52,7 @@ struct SleepSettingsForm: View {
         page
             .onAppear(perform: fill)
             .task { if model.health == nil { await model.refreshHealth() } }
-            .onChange(of: systemAlarm) { _, on in Task { await syncAlarm(on) } }
-            .onChange(of: snoozeOn) { _, _ in snoozeChanged() }
-            .onChange(of: snoozeMinutes) { _, _ in snoozeChanged() }
-            // A day added to one alarm leaves the other, unless it was its last.
-            .onChange(of: workDays) { old, new in weekendDays = Self.without(new & ~old, in: weekendDays) }
-            .onChange(of: weekendDays) { old, new in workDays = Self.without(new & ~old, in: workDays) }
+            .sheet(isPresented: $alarmsOpen) { AlarmsSheet(store: store) }
     }
 
     private var hasTonight: Bool {
@@ -76,8 +60,8 @@ struct SleepSettingsForm: View {
     }
 
     /// From Today or Health: only Tonight (concept 19), the coach and "i" top
-    /// right; the alarm changes with a tap on Wake up, the goal stays in Settings.
-    /// Without a night to plan yet (the bedtime setup card) the goal and alarm.
+    /// right; the alarms open with a tap on Wake up, the goal stays in Settings.
+    /// Without a night to plan yet (the bedtime setup card) the goal and alarms.
     @ViewBuilder private var page: some View {
         if route && hasTonight {
             DetailScreen(glow: Palette.Glow.today, title: "Dnes v noci", pinTitle: true,
@@ -99,9 +83,9 @@ struct SleepSettingsForm: View {
     @ViewBuilder private var planner: some View {
         if let tonight = model.health?.sleep.tonight, tonight.bedtime != nil, tonight.wake != nil {
             SleepPlanner(tonight: tonight, usual: model.health?.sleep.regularity?.bedtime, saving: plannerSaving,
-                         weekendMorning: Self.weekendMorning(after: tonight.date, days: weekendDays),
+                         weekendMorning: Self.weekendMorning(after: tonight.date, days: AlarmDays.mask(store.profile["wakeDaysWeekend"], fallback: AlarmDays.weekend)),
                          onChoose: { minutes, wake in Task { await saveTonight(minutes: minutes, wake: wake) } },
-                         onEveryDay: { wake, weekend in Task { await saveEveryDay(wake, weekend: weekend) } })
+                         onEditWake: { alarmsOpen = true })
         }
     }
 
@@ -127,41 +111,20 @@ struct SleepSettingsForm: View {
             }
 
             SettingsGroup(title: "Budík") {
-                alarmRow("Pracovní dny", subtitle: Self.daysText(workDays, usual: AlarmDays.work, "pondělí až pátek"),
-                         isOn: $workAlarm, time: $workTime, days: $workDays, key: "work")
-                SettingsDivider()
-                alarmRow("Víkend", subtitle: Self.daysText(weekendDays, usual: AlarmDays.weekend, "sobota a neděle"),
-                         isOn: $weekendAlarm, time: $weekendTime, days: $weekendDays, key: "weekend")
-            }
-
-            if SystemAlarm.supported {
-                SettingsGroup {
-                    SettingsToggle(title: "Budit mě v iPhonu", isOn: $systemAlarm.animation(.easeOut(duration: 0.2)))
-                    // Snooze and its length, as the Clock app's alarm (iOS 26).
-                    if systemAlarm {
-                        SettingsDivider()
-                        SettingsToggle(title: "Odložit", isOn: $snoozeOn.animation(.easeOut(duration: 0.2)))
-                        if snoozeOn {
-                            SettingsDivider()
-                            wheelRow("Délka odložení", value: "\(snoozeMinutes) min", key: "snooze")
-                            if open == "snooze" {
-                                Picker("Délka odložení", selection: $snoozeMinutes) {
-                                    ForEach(Array(SystemAlarm.snoozeRange), id: \.self) { Text(verbatim: "\($0) min").tag($0) }
-                                }
-                                .pickerStyle(.wheel)
-                                .labelsHidden()
-                                .padding(.horizontal, 16).padding(.bottom, 8)
-                            }
+                Button { alarmsOpen = true } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Budíky").font(.body).foregroundStyle(Palette.ink)
+                            Text(verbatim: alarmSentence).font(Typo.caption).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
                     }
+                    .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 50)
+                    .contentShape(Rectangle())
                 }
-                if let alarmNote {
-                    Text(alarmNote).font(Typo.small).foregroundStyle(Palette.rust)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if systemAlarm, let alarmSentence {
-                    Text(alarmSentence).font(Typo.small).foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .buttonStyle(.plain)
             }
 
             if saved {
@@ -179,48 +142,6 @@ struct SleepSettingsForm: View {
         days & ~added == 0 ? days : days & ~added
     }
 
-    /// "pondělí až pátek" for the usual days, else "Po–Čt" or "každou sobotu".
-    static func daysText(_ days: Int, usual: Int, _ text: String) -> String {
-        days == usual ? L10n.tr(text) : ReminderDays.summary(days)
-    }
-
-    private func alarmRow(_ title: String, subtitle: String, isOn: Binding<Bool>, time: Binding<Date>, days: Binding<Int>, key: String) -> some View {
-        VStack(spacing: 0) {
-            SettingsToggle(title: title, subtitle: subtitle, isOn: isOn.animation(.easeOut(duration: 0.2)))
-            if isOn.wrappedValue {
-                ReminderWeekdayChips(days: days)
-                    .padding(.horizontal, 16).padding(.bottom, 4)
-                wheelRow("Vstávám v", value: ClockText.format(Self.text(time.wrappedValue)), key: key)
-                if open == key {
-                    DatePicker("Vstávám v", selection: time, displayedComponents: .hourAndMinute)
-                        .datePickerStyle(.wheel)
-                        .labelsHidden()
-                        .environment(\.locale, Self.pickerLocale)
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 16).padding(.bottom, 8)
-                }
-            }
-        }
-    }
-
-    /// A row with its value muted and the up-down glyph; a tap opens its wheel below (and closes any other).
-    private func wheelRow(_ title: String, value: String, key: String) -> some View {
-        Button {
-            withMotion(.easeOut(duration: 0.2)) { open = open == key ? nil : key }
-        } label: {
-            HStack(spacing: 8) {
-                Text(title).font(.body).foregroundStyle(Palette.ink)
-                Spacer(minLength: 0)
-                Text(verbatim: value).font(.body).foregroundStyle(Palette.muted).monospacedDigit()
-                Image(systemName: "chevron.up.chevron.down").scaledFont(11, weight: .semibold).foregroundStyle(Palette.faint)
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 50)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
     /// The app's language with the phone's 12/24-hour setting: "6:00 AM" or "6:00".
     static var pickerLocale: Locale {
         var parts = Locale.Components(locale: Fmt.locale)
@@ -228,41 +149,19 @@ struct SleepSettingsForm: View {
         return Locale(components: parts)
     }
 
-    /// The alarms already set take the new Snooze once the wheel stops.
-    private func snoozeChanged() {
-        snoozeTask?.cancel()
-        snoozeTask = Task {
-            try? await Task.sleep(for: .milliseconds(700))
-            guard !Task.isCancelled else { return }
-            await SystemAlarm.reschedule()
-        }
-    }
-
     private func fill() {
-        let p = store.profile
-        goal = p["sleepGoal"]?.number.map { Int($0) } ?? 0
-        if let w = p["wakeTime"]?.string { workAlarm = true; workTime = Self.clock(w) }
-        if let w = p["wakeTimeWeekend"]?.string { weekendAlarm = true; weekendTime = Self.clock(w) }
-        workDays = AlarmDays.mask(p["wakeDays"], fallback: AlarmDays.work)
-        weekendDays = AlarmDays.mask(p["wakeDaysWeekend"], fallback: AlarmDays.weekend)
+        goal = store.profile["sleepGoal"]?.number.map { Int($0) } ?? 0
         original = changes
     }
 
     private var changes: JSONObject {
-        [
-            "sleepGoal": goal == 0 ? .null : .number(Double(goal)),
-            "wakeTime": .string(workAlarm ? Self.text(workTime) : ""),
-            "wakeTimeWeekend": .string(weekendAlarm ? Self.text(weekendTime) : ""),
-            "wakeDays": AlarmDays.json(workDays),
-            "wakeDaysWeekend": AlarmDays.json(weekendDays)
-        ]
+        ["sleepGoal": goal == 0 ? .null : .number(Double(goal))]
     }
 
     private func save() async {
         guard await store.saveProfile(changes) else { return }
         fill()
         saved = true
-        if systemAlarm { await syncAlarm(true) }
         await model.refresh()
         await model.refreshHealth()
     }
@@ -279,27 +178,10 @@ struct SleepSettingsForm: View {
             "wake": .string(wake.map { Self.text(minutes: $0) } ?? "")
         ])
         guard await store.saveProfile(["sleepTonight": value]) else { return }
-        // Tomorrow's own wake time rings on the iPhone too, with the saved alarms
-        // (not the screen's unsaved ones); a failure keeps the alarms set before.
+        // Tomorrow's own wake time rings on the iPhone too, with the saved alarms.
         if systemAlarm, let problem = await SystemAlarm.sync(profile: store.profile) {
-            alarmNote = problem
+            store.errorMessage = problem
         }
-        await model.refreshHealth()
-        await model.refresh()
-    }
-
-    /// A new wake time for every work day (or weekend day): the alarm itself,
-    /// with tonight's own wake time dropped.
-    private func saveEveryDay(_ wake: Int, weekend: Bool) async {
-        if weekend { weekendAlarm = true; weekendTime = Self.clock(Self.text(minutes: wake)) } else { workAlarm = true; workTime = Self.clock(Self.text(minutes: wake)) }
-        let chosen = model.health?.sleep.tonight.chosen
-        var next = changes
-        next["sleepTonight"] = chosen.map { JSONValue.object(["date": .string(model.health?.sleep.tonight.date ?? ""), "minutes": .number(Double($0)), "wake": .string("")]) } ?? .null
-        plannerSaving = true
-        defer { plannerSaving = false }
-        guard await store.saveProfile(next) else { return }
-        fill()
-        if systemAlarm { await syncAlarm(true) }
         await model.refreshHealth()
         await model.refresh()
     }
@@ -318,41 +200,24 @@ struct SleepSettingsForm: View {
         return String(format: "%02d:%02d", m / 60, m % 60)
     }
 
-    /// The iPhone alarm at the times on screen, or none.
-    private func syncAlarm(_ on: Bool) async {
-        guard on else { SystemAlarm.cancel(); return }
-        let work = workAlarm ? Self.text(workTime) : nil, weekend = weekendAlarm ? Self.text(weekendTime) : nil
-        // Both alarms turned off and saved: the ones set before go too.
-        guard work != nil || weekend != nil else {
-            SystemAlarm.cancel()
-            alarmNote = L10n.tr("Nejdřív zapni budík na pracovní dny nebo víkend.")
-            return
+    /// "Work days at 6:40, weekend at 8:00, Friday at 7:00.", from the saved alarms.
+    private var alarmSentence: String {
+        let p = store.profile
+        let time = { (key: String) in p[key]?.string.flatMap { $0.isEmpty ? nil : ClockText.format($0) } }
+        var parts: [String] = []
+        if let work = time("wakeTime") {
+            let days = AlarmDays.mask(p["wakeDays"], fallback: AlarmDays.work)
+            parts.append(days == AlarmDays.work ? L10n.f("v pracovní dny v %@", work) : L10n.f("%@ v %@", ReminderDays.summary(days), work))
         }
-        if let problem = await SystemAlarm.sync(work: work, weekend: weekend, workDays: workDays, weekendDays: weekendDays,
-                                                  once: SystemAlarm.onceWake(store.profile["sleepTonight"])) {
-            alarmNote = problem
-            systemAlarm = false
-        } else {
-            alarmNote = nil
+        if let weekend = time("wakeTimeWeekend") {
+            let days = AlarmDays.mask(p["wakeDaysWeekend"], fallback: AlarmDays.weekend)
+            parts.append(days == AlarmDays.weekend ? L10n.f("o víkendu v %@", weekend) : L10n.f("%@ v %@", ReminderDays.summary(days), weekend))
         }
-    }
-
-    /// "Alarm rings on weekdays at 6:40 and on weekends at 8:00.", from the alarms on screen.
-    private var alarmSentence: String? {
-        var when: [String] = []
-        if workAlarm {
-            let work = ClockText.format(Self.text(workTime))
-            when.append(workDays == AlarmDays.work ? L10n.f("v pracovní dny v %@", work)
-                        : L10n.f("%@ v %@", ReminderDays.summary(workDays), work))
+        for other in OtherAlarm.list(p["wakeAlarms"]) {
+            parts.append(L10n.f("%@ v %@", ReminderDays.summary(other.days), ClockText.format(other.time)))
         }
-        if weekendAlarm {
-            let weekend = ClockText.format(Self.text(weekendTime))
-            when.append(weekendDays == AlarmDays.weekend ? L10n.f("o víkendu v %@", weekend)
-                        : L10n.f("%@ v %@", ReminderDays.summary(weekendDays), weekend))
-        }
-        guard !when.isEmpty else { return nil }
-        let joined = when.count > 1 ? L10n.f("%@ a %@", when[0], when[1]) : when[0]
-        return L10n.f("Budík zvoní %@.", joined)
+        guard !parts.isEmpty else { return L10n.tr("Žádný budík") }
+        return Fmt.capitalized(parts.joined(separator: ", ")) + "."
     }
 
     static func clock(_ text: String) -> Date {

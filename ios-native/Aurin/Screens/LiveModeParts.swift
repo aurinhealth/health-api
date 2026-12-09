@@ -261,6 +261,7 @@ struct LiveSetCard<Table: View>: View {
     var onFold: (() -> Void)? = nil
     let onHistory: () -> Void
     let onTechnique: () -> Void
+    /// Check form (My form's camera); nil where My form is off or can't judge the exercise.
     var onFilm: (() -> Void)? = nil
     /// "Each side" or "Both sides"; nil: no such button (a set by sides can't change).
     var sidesTitle: String? = nil
@@ -292,10 +293,11 @@ struct LiveSetCard<Table: View>: View {
             if let cable {
                 HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
             }
+            // Technique | Check form | History (Petr 2026-12-07).
             if let onFilm {
-                triple(L10n.tr("Jak na to"), onTechnique, L10n.tr("Natočit"), onFilm, L10n.tr("Historie"), onHistory)
+                triple(L10n.tr("Technika"), onTechnique, L10n.tr("Kontrola"), onFilm, L10n.tr("Historie"), onHistory)
             } else {
-                pair(L10n.tr("Jak na to"), onTechnique, L10n.tr("Historie"), onHistory)
+                pair(L10n.tr("Technika"), onTechnique, L10n.tr("Historie"), onHistory)
             }
             // A full line between the buttons and the sets (608: they blended in).
             Rectangle().fill(Palette.cardEdge).frame(height: 1.5).padding(.bottom, 4)

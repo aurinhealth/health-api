@@ -23,6 +23,7 @@ extension WatchSnapshot.Alarm {
             return wake
         }
         let weekday = Calendar(identifier: .gregorian).component(.weekday, from: morning)
+        if let other = others?.first(where: { AlarmDays.has($0.days, weekday) }) { return other.time }
         if AlarmDays.has(weekendDays ?? AlarmDays.weekend, weekday) { return weekend }
         return AlarmDays.has(workDays ?? AlarmDays.work, weekday) ? work : nil
     }
@@ -65,5 +66,28 @@ enum AlarmDays {
 
     static func json(_ days: Int) -> JSONValue {
         .array((0...6).filter { days & (1 << $0) != 0 }.map { .number(Double($0)) })
+    }
+}
+
+/// An alarm for other days (the profile's wakeAlarms): its time ("07:00"), its
+/// days (AlarmDays bits) and its own sleep goal in minutes (nil = Auto).
+struct OtherAlarm: Equatable, Sendable {
+    var time: String
+    var days: Int
+    var goal: Int?
+
+    static func list(_ value: JSONValue?) -> [OtherAlarm] {
+        guard case .array(let items)? = value else { return [] }
+        return items.compactMap { item in
+            guard case .object(let o) = item, let time = o["time"]?.string, !time.isEmpty else { return nil }
+            return OtherAlarm(time: time, days: AlarmDays.mask(o["days"], fallback: 0), goal: o["goal"]?.number.map { Int($0) })
+        }
+    }
+
+    static func json(_ alarms: [OtherAlarm]) -> JSONValue {
+        .array(alarms.map { alarm -> JSONValue in
+            let goal: JSONValue = alarm.goal.map { JSONValue.number(Double($0)) } ?? JSONValue.null
+            return JSONValue.object(["time": .string(alarm.time), "days": AlarmDays.json(alarm.days), "goal": goal])
+        })
     }
 }

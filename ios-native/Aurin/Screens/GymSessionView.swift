@@ -124,9 +124,14 @@ struct GymSessionView: View {
         // Start workout pinned at the bottom as an ink pill (concept K04/017).
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
-                if let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo) }
+                if planned, let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo) }
                 if planned, let day, !model.demo || previewing { startPill(day) }
             }
+        }
+        // Without the pill the Undo strip takes its own room at the bottom, so it
+        // never covers Finish workout or the last rows (promo recording 2026-12-08).
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !planned, let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo).padding(.bottom, 8) }
         }
         .task { if !previewing { await load() } }
         .onAppear {
@@ -1028,9 +1033,6 @@ struct TechniqueSheet: View {
     @State private var writingNote = false
     /// The thumb: true, false or nil, saved at once (src/exercise-feedback.js).
     @State private var liked: Bool?
-    /// My form's camera (Natočit sérii), owner and internal testers until its release.
-    @State private var filming: FormTarget?
-    @State private var formOn = false
 
     init(exercise: String, replace: (() -> Void)? = nil, showHistory: Bool = false, plan: String? = nil,
          planSets: Int? = nil, planReps: String? = nil,
@@ -1061,7 +1063,7 @@ struct TechniqueSheet: View {
             .padding(.horizontal, PageGrid.margin).padding(.top, 24)
             taste.padding(.horizontal, PageGrid.margin)
             Picker("Zobrazit", selection: $page) {
-                Text("Jak na to").tag(0)
+                Text("Technika").tag(0)
                 Text("Historie").tag(1)
             }
             .pickerStyle(.segmented)
@@ -1096,7 +1098,6 @@ struct TechniqueSheet: View {
         .presentationDetents([.large])
         .presentationBackground(Palette.sheet)
         .sheet(isPresented: $writingNote) { ExerciseNoteSheet(exercise: exercise) }
-        .modifier(FormEntry(filming: $filming, on: $formOn))
         .fullScreenCover(isPresented: $playing) {
             if let id = videoId { ExerciseVideoPlayer(id: id) }
         }
@@ -1183,7 +1184,6 @@ struct TechniqueSheet: View {
 
     @ViewBuilder private var howTo: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if inWorkout, formOn { filmSet }
             if let t = technique {
                 photo
                 video
@@ -1201,23 +1201,6 @@ struct TechniqueSheet: View {
             }
         }
         .padding(.top, 6)
-    }
-
-    /// Natočit sérii: My form films this exercise's next set and counts its reps.
-    private var filmSet: some View {
-        Button { filming = FormTarget(name: exercise, setLine: plan) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "video").font(.body.weight(.medium))
-                Text("Natočit sérii").font(Typo.bodyStrong)
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
-            }
-            .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 16).frame(minHeight: 48)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(L10n.tr("Moje technika spočítá opakování a ukáže, co pohlídat."))
     }
 
     /// Svaly: the body map (as in the library) over the chips; nothing when the exercise has none.

@@ -66,6 +66,7 @@ struct TrainingModeView: View {
     @State private var zoneLows: [Double] = []
     @State private var technique: String?
     @State private var historyFor: String?
+    /// My form films this exercise's next set (Check form); formOn: owner and internal testers in TestFlight.
     @State private var filming: FormTarget?
     @State private var formOn = false
     /// "Odebrat tento cvik" from the menu, waiting for the yes.
@@ -94,6 +95,9 @@ struct TrainingModeView: View {
     @State private var sendRows: [SyncReport.Row]?
     @State private var sendStarted: Date?
     @State private var closeReady = true
+    /// Dokončit could not save the workout: Zkusit znovu, and Zavřít asks first.
+    @State private var saveFailed = false
+    @State private var confirmUnsaved = false
     /// Only the save is waited for (usually under 1 s): the sending goes on after
     /// Zavřít through the queue, and a failed one keeps its toast. At most this long.
     static let closeWait: TimeInterval = 10
@@ -435,6 +439,13 @@ struct TrainingModeView: View {
             Button("Pokračovat v tréninku", role: .cancel) {}
         } message: {
             Text("Ještě nemáš hotové všechny série.")
+        }
+        .confirmationDialog("Trénink není uložený", isPresented: $confirmUnsaved, titleVisibility: .visible) {
+            Button("Zkusit uložit znovu") { Task { await retrySave() } }
+            Button("Zavřít") { live.reset(); dismiss() }
+            Button("Zrušit", role: .cancel) {}
+        } message: {
+            Text("Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není.")
         }
         .confirmationDialog("Zahodit trénink?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Zahodit trénink", role: .destructive) { Task { await discard() } }
@@ -2129,8 +2140,16 @@ struct TrainingModeView: View {
     /// Zavřít: grey while the workout is saved; what still sends goes on in the background.
     private var closeButton: some View {
         VStack(spacing: 8) {
-            PrimaryButton(title: L10n.tr("Zavřít")) { close() }
-                .disabled(closeLocked)
+            if saveFailed {
+                PrimaryButton(title: L10n.tr("Zkusit uložit znovu")) { Task { await retrySave() } }
+                    .disabled(saving)
+                SecondaryButton(title: "Zavřít") { close() }
+                Text("Trénink zatím není uložený na serveru. Zůstává v telefonu.")
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            } else {
+                PrimaryButton(title: L10n.tr("Zavřít")) { close() }
+                    .disabled(closeLocked)
+            }
             if closeLocked {
                 Text("Ukládám…")
             } else if saving {
@@ -2848,13 +2867,50 @@ struct TrainingModeView: View {
     private func close() {
         // Zavřít after Pokračovat v tréninku: the workout stays finished.
         resumeAfterFinish = false
-        if !finishedSession, let day, day != original, !day.exercises.isEmpty {
+        if finishedSession, saveFailed {
+            confirmUnsaved = true
+        } else if !finishedSession, let day, day != original, !day.exercises.isEmpty {
             confirmClose = true
         } else {
             // Nothing done here: the recording (if any) stops with the screen.
             live.reset()
             dismiss()
         }
+    }
+
+    /// Zkusit uložit znovu after a failed save; once saved, the summary goes on as after Dokončit.
+    private func retrySave() async {
+        guard let day, !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.saveGym(day, date: date)
+        } catch {
+            self.error = L10n.f("Trénink se nepodařilo uložit: %@", error.localizedDescription)
+            return
+        }
+        // A sheet that went back to the queue (no signal, or refused again) is not saved yet.
+        guard model.writes.waitingGym(date: date) == nil else {
+            error = L10n.tr("Trénink zatím není uložený na serveru. Zůstává v telefonu.")
+            return
+        }
+        error = nil
+        saveFailed = false
+        await afterSave(day)
+    }
+
+    /// After the save: to Intervals.icu and Google Health as chosen in Zdroje dat
+    /// (Aurin posílá), at once and beside the reloads; Apple Health has the live workout already.
+    private func afterSave(_ day: GymDay) async {
+        let minutes = totals.map { max(1, $0.minutes) }
+        let model = model, date = date, appleSaved = totals?.saved == true
+        let start = minutes.map { (day.finishedAt ?? Date()).addingTimeInterval(-Double($0) * 60) }
+        async let shared = model.shareGym(day, date: date, start: start, minutes: minutes, appleSaved: appleSaved)
+        await model.refreshTraining()
+        await model.loadMuscles()
+        // Today's strain with this workout in it, for the summary's strain card.
+        await model.reloadToday()
+        sendRows = await shared
     }
 
     /// Zahodit trénink: the workout leaves the day (its plan, the logged sets
@@ -2917,7 +2973,10 @@ struct TrainingModeView: View {
         // The start and end in the sheet: opened again, the workout shows its
         // summary (the rating, Pokračovat v tréninku) and can go on from its start.
         if var next = day {
-            if next.startedAt == nil, let start = live.start { next.markStarted(start) }
+            // A start left in the sheet by an earlier session that never finished
+            // (a lost save, 1.1.1 check) gives way to this session's own start:
+            // a gap over the 30 min that end a workout by itself means a new workout.
+            if let start = live.start, next.startedAt.map({ start.timeIntervalSince($0) > 30 * 60 }) ?? true { next.markStarted(start) }
             // The time without the pauses, one number for the summary, Training's row and the sending (617 C3).
             next.markFinished(end, activeMinutes: active)
             day = next
@@ -2946,23 +3005,19 @@ struct TrainingModeView: View {
             do {
                 try await model.saveGym(day, date: date)
                 error = nil
-                // Saved: Zavřít is free, the sending below goes on after it too.
+                // A sheet left waiting in the queue (no signal, or refused before) is not on the server yet.
+                saveFailed = model.writes.waitingGym(date: date) != nil
+                // Saved or queued: Zavřít is free, the sending below goes on after it too.
                 closeReady = true
             } catch {
+                // Never lost silently (1.1.1 check): the summary says so, offers
+                // Zkusit znovu, and Zavřít asks first.
                 self.error = L10n.f("Trénink se nepodařilo uložit: %@", error.localizedDescription)
+                saveFailed = true
+                closeReady = true
                 return
             }
-            // To Intervals.icu and Google Health as chosen in Zdroje dat (Aurin posílá),
-            // at once and beside the reloads; Apple Health has the live workout already.
-            let minutes = totals.map { max(1, $0.minutes) }
-            let model = model, date = date, appleSaved = totals?.saved == true
-            let start = minutes.map { end.addingTimeInterval(-Double($0) * 60) }
-            async let shared = model.shareGym(day, date: date, start: start, minutes: minutes, appleSaved: appleSaved)
-            await model.refreshTraining()
-            await model.loadMuscles()
-            // Today's strain with this workout in it, for the summary's strain card.
-            await model.reloadToday()
-            sendRows = await shared
+            await afterSave(day)
         }
     }
 
@@ -3043,6 +3098,7 @@ struct TrainingModeView: View {
         totals = nil
         endedIdle = false
         finishedSession = false
+        saveFailed = false
         startTapped = true
         startAtFirstOpen()
         await live.resume(saved: saved, since: start, pausedAt: pausedAt, weightKg: model.today?.weight?.latest)

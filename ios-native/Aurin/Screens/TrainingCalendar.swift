@@ -14,6 +14,8 @@ struct TrainingCalendarCard: View {
     @State private var selected: String?
     /// The strip's slide while a week changes.
     @State private var direction = 1
+    /// A week changed by a swipe: its days load after the slide.
+    @State private var swiped = false
 
     private var day: String { selected ?? today }
     /// How far the strip goes ahead.
@@ -52,7 +54,16 @@ struct TrainingCalendarCard: View {
             direction = date > day ? 1 : -1
             withMotion(.snappy(duration: 0.3)) { selected = date }
         }
-        .task(id: week.first) { await model.loadCalendar(from: week.first ?? today, to: week.last ?? today) }
+        // After the slide (0.3 s): the days landing mid-swipe redrew the strip
+        // and dropped frames (1.1.1 check, 21–41 fps); a quick second swipe
+        // cancels the first week's load.
+        .task(id: week.first) {
+            if swiped {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+            }
+            await model.loadCalendar(from: week.first ?? today, to: week.last ?? today)
+        }
     }
 
     // The header's month and the day below change with the strip, not a render later (638: "December" over November).
@@ -63,6 +74,7 @@ struct TrainingCalendarCard: View {
         let next = ISODay.shift(day, 7 * by)
         guard next <= ISODay.shift(today, Self.daysAhead) || by < 0 else { return }
         direction = by
+        swiped = true
         onPick(next)
         withMotion(.snappy(duration: 0.3)) { selected = next }
     }
