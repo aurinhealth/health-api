@@ -26,6 +26,7 @@ struct FormCameraSheet: View {
     @State private var setSince: Double?
     @State private var lastBody: Double?
     @State private var result: FormResultData?
+    @State private var lost = false
 
     enum Phase: Equatable { case adjusting, countdown(Int), recording(Double), analysing }
 
@@ -149,7 +150,7 @@ struct FormCameraSheet: View {
         switch phase {
         case .recording: return "Cvič. Až sérii dokončíš, klepni na Hotovo."
         case .analysing: return "Procházím opakování."
-        default: return check.fix ?? "Vidím tě. Nahrávání začne samo."
+        default: return check.fix ?? (lost ? "Video se neuložilo. Zkontroluj místo v iPhonu a natoč sérii znovu." : "Vidím tě. Nahrávání začne samo.")
         }
     }
 
@@ -200,6 +201,7 @@ struct FormCameraSheet: View {
         let left = 4 - Int(time - since)
         if left <= 0 {
             phase = .recording(time)
+            lost = false
             camera.startRecording()
             UIAccessibility.post(notification: .announcement, argument: L10n.tr("Nahrávám"))
         } else if left <= 3, phase != .countdown(left) {
@@ -212,6 +214,7 @@ struct FormCameraSheet: View {
         guard recording else { return }
         phase = .analysing
         guard let done = await camera.finishRecording() else {
+            lost = true
             setSince = nil
             phase = .adjusting
             return
@@ -220,6 +223,7 @@ struct FormCameraSheet: View {
         let data = await Task.detached(priority: .userInitiated) {
             FormResultData.make(exercise: exercise, frames: done.frames, video: done.url, aspect: aspect)
         }.value
+        camera.pause()
         result = data
     }
 }

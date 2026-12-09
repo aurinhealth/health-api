@@ -25,7 +25,7 @@ struct FormResultData: Identifiable, Sendable {
         switch exercise {
         case .squat:
             let r = FormAnalysis.squat(frames, aspect: aspect)
-            let side = r.view == .side || r.view == .oblique
+            let side = r.view == .side
             let reps = r.reps.map { rep in
                 Rep(start: rep.start, peak: rep.bottom, end: rep.end,
                     ok: side ? rep.depth.map { $0 != .above } : nil, value: side ? rep.kneeAngle : nil)

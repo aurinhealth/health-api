@@ -112,7 +112,11 @@ struct FormSetupCheck: Equatable, Sendable {
         let body = frames.contains { !$0.points.isEmpty }
         let joints = !frames.isEmpty && Double(seen) >= seenShare * Double(frames.count)
         let view = FormAnalysis.view(frames)
-        let side: Bool? = exercise.wantsSide ? (view == .side || view == .oblique) : nil
+        // The squat is judged from a true side view only; an oblique one gives no reps (FormAnalysis.squat).
+        let side: Bool? = switch exercise {
+        case .squat: view == .side
+        case .move: exercise.wantsSide ? (view == .side || view == .oblique) : nil
+        }
 
         let fix: String?
         if !level {
