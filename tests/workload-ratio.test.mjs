@@ -160,3 +160,19 @@ test("the deterministic coach warns when the last 7 days are well above the usua
   // Without the warning and without other facts there is no summary.
   assert.equal(buildCoachCouncil({ date: DATE, workload: { acwr: { level: "usual" }, monotony: { value: 1.5 } } }).morningSummary, null);
 });
+
+test("after a break of 14 days or more the history starts again: no 'well above' for the weeks back", () => {
+  // 3 weeks of training, a 3-week break, then 8 days back at the same load.
+  const loads = [...repeat(14, 0), ...repeat(21, 60), ...repeat(21, 0), ...repeat(8, 60)];
+  const { historyDays } = dailyLoadSeries(rows(loads), DATE);
+  assert.equal(historyDays, 8);
+  const m = workloadMetrics(rows(loads), DATE);
+  assert.equal(m.acwr.value, null);
+  assert.equal(workloadCaution(m), null);
+  // 3 weeks back at the same load: the usual range again.
+  const later = [...repeat(21, 60), ...repeat(21, 0), ...repeat(22, 60)];
+  assert.equal(workloadMetrics(rows(later), DATE).acwr.level, "usual");
+  // 13 days off is no break: the week back counts against the usual 28.
+  const short = [...repeat(30, 60), ...repeat(13, 0), ...repeat(7, 60)];
+  assert.notEqual(workloadMetrics(rows(short), DATE).acwr.value, null);
+});
