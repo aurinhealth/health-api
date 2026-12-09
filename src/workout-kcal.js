@@ -17,8 +17,10 @@ export const BASELINE = {
   hike: { easy: 5.3, moderate: 5.3, hard: 6.5 },
   other: { easy: 4, moderate: 5, hard: 6.5 }
 };
-// Own sessions counted, and how many make a median.
-export const HISTORY_DAYS = 180, MIN_SESSIONS = 3;
+// Own sessions of the last two years count, the newest RECENT of each kind
+// and effort, so the rate follows the athlete's form; three make a median.
+// The rates are worked out again once a month (profile-suggestions.js).
+export const HISTORY_DAYS = 730, RECENT = 20, MIN_SESSIONS = 3, RATES_EVERY_DAYS = 30;
 
 export function kindOf({ type = "", name = "", trainer = false, tags = [] } = {}) {
   const t = String(type), text = `${t} ${name}`.toLowerCase();
@@ -50,17 +52,22 @@ export function effortOf({ intensity = null, tss = null, hours = null, name = ""
 const median = xs => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // The athlete's kcal per hour by kind and effort from past sessions:
-// [{ type, name, trainer, tags, kcal, hours, intensity, tss }].
+// [{ at, type, name, trainer, tags, kcal, hours, intensity, tss, ftp }].
+// A ride's power and so its kcal follow the FTP: an older ride counts as if
+// ridden at the latest FTP (kcal/h x latest FTP / its FTP).
 export function personalRates(sessions = []) {
+  const sorted = [...sessions].sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
+  const latestFtp = Number(sorted.find(s => Number(s.ftp) > 0)?.ftp) || null;
   const groups = {};
-  for (const s of sessions) {
+  for (const s of sorted) {
     const kcal = Number(s.kcal), hours = Number(s.hours);
     if (!(kcal > 0) || !(hours >= 0.25 && hours <= 8)) continue;
-    const rate = kcal / hours;
+    const kind = kindOf(s), ftp = Number(s.ftp);
+    const rate = kcal / hours * (latestFtp && ftp > 0 && kind.startsWith("ride") ? latestFtp / ftp : 1);
     if (rate < 100 || rate > 1500) continue;
-    const kind = kindOf(s), effort = effortOf({ intensity: s.intensity, tss: s.tss, hours, name: s.name });
-    ((groups[kind] ||= { all: [] })[effort] ||= []).push(rate);
-    groups[kind].all.push(rate);
+    const effort = effortOf({ intensity: s.intensity, tss: s.tss, hours, name: s.name });
+    const g = groups[kind] ||= { all: [] };
+    for (const key of [effort, "all"]) if ((g[key] ||= []).length < RECENT) g[key].push(rate);
   }
   const out = {};
   for (const [kind, g] of Object.entries(groups)) {
@@ -92,10 +99,10 @@ export function sessionOfRow(row) {
   if (row.data_type === "exercise") {
     const e = p.exercise || {}, active = String(e.activeDuration || "").match(/([0-9.]+)s/i);
     const hours = active ? Number(active[1]) / 3600 : (Date.parse(row.end_time) - Date.parse(row.start_time)) / 3600000;
-    return { type: watchType(String(e.exerciseType || "")) || "Workout", name: e.displayName || "", kcal: Number(e.metricsSummary?.caloriesKcal || 0), hours };
+    return { at: row.start_time, type: watchType(String(e.exerciseType || "")) || "Workout", name: e.displayName || "", kcal: Number(e.metricsSummary?.caloriesKcal || 0), hours };
   }
   const seconds = Number(p.moving_time ?? p.elapsed_time ?? p.duration ?? 0);
-  return { type: p.type || p.category || "", name: p.name || "", trainer: p.trainer, tags: p.tags,
+  return { at: row.start_time, type: p.type || p.category || "", name: p.name || "", trainer: p.trainer, tags: p.tags,
     kcal: Number(p.calories ?? p.calories_kcal ?? p.icu_calories ?? 0), hours: seconds / 3600,
-    intensity: p.icu_intensity ?? null, tss: p.icu_training_load ?? p.training_load ?? null };
+    intensity: p.icu_intensity ?? null, tss: p.icu_training_load ?? p.training_load ?? null, ftp: p.icu_ftp ?? null };
 }

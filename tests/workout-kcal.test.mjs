@@ -41,6 +41,20 @@ test("own medians by kind and effort need three sessions", () => {
   assert.equal(rates.run, undefined);
 });
 
+test("older rides count at the latest FTP, and only the newest 20 of a kind count", () => {
+  const at = d => `2026-${String(d).padStart(2, "0")}-01`;
+  const rates = personalRates([
+    { ...ride(600, 60, 78), at: at(12), ftp: 250 },
+    { ...ride(600, 60, 78), at: at(11), ftp: 250 },
+    // Ridden at FTP 300: 720 kcal/h is 600 at today's 250.
+    { ...ride(720, 60, 78), at: at(1), ftp: 300 }
+  ]);
+  assert.equal(rates.ride.moderate.kcalPerHour, 600);
+  const many = [...Array.from({ length: 20 }, (_, i) => ({ ...ride(500, 60, 60), at: `2026-11-${String(i + 1).padStart(2, "0")}` })),
+    ...Array.from({ length: 10 }, (_, i) => ({ ...ride(900, 60, 60), at: `2024-01-${String(i + 1).padStart(2, "0")}` }))];
+  assert.deepEqual(personalRates(many).ride.easy, { kcalPerHour: 500, n: 20 });
+});
+
 test("a planned workout takes the own effort median, then the own kind median shifted, then body weight", () => {
   const rates = { ride: { moderate: { kcalPerHour: 667, n: 3 }, all: { kcalPerHour: 667, n: 5 } } };
   assert.equal(plannedKcalPerHour({ type: "Ride", name: "Endurance", tss: 70, durationHours: 1.2 }, rates, 88), 667);
@@ -56,7 +70,7 @@ test("a planned workout takes the own effort median, then the own kind median sh
 
 test("stored rows become sessions", () => {
   const intervals = sessionOfRow({ data_type: "activity", payload_json: JSON.stringify({ type: "VirtualRide", name: "Endurance", calories: 574, moving_time: 3480, icu_intensity: 64.6, trainer: true }) });
-  assert.deepEqual(intervals, { type: "VirtualRide", name: "Endurance", trainer: true, tags: undefined, kcal: 574, hours: 3480 / 3600, intensity: 64.6, tss: null });
+  assert.deepEqual(intervals, { at: undefined, type: "VirtualRide", name: "Endurance", trainer: true, tags: undefined, kcal: 574, hours: 3480 / 3600, intensity: 64.6, tss: null, ftp: null });
   const watch = sessionOfRow({ data_type: "exercise", start_time: "2026-12-01T10:00:00Z", end_time: "2026-12-01T11:00:00Z", payload_json: JSON.stringify({ exercise: { exerciseType: "RUNNING", displayName: "Běh", activeDuration: "2700s", metricsSummary: { caloriesKcal: 520 } } }) });
   assert.equal(watch.type, "Run");
   assert.equal(watch.kcal, 520);

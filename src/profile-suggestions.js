@@ -11,7 +11,7 @@ import { effectiveProfile, ageFrom } from "./energy-profile.js";
 import { grantedExtras, birthdayScopes } from "./google-scopes.js";
 import { intervalsAuthorization } from "./intervals-auth.js";
 import {trainingHistory} from './training-history.js';
-import { personalRates, sessionOfRow, HISTORY_DAYS } from "./workout-kcal.js";
+import { personalRates, sessionOfRow, HISTORY_DAYS, RATES_EVERY_DAYS } from "./workout-kcal.js";
 import { intervalsFetch } from "./intervals-backoff.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -64,7 +64,7 @@ export async function dailySteps(db, userId, now = Date.now()) {
 export const averageDailySteps = async (db, userId, now = Date.now()) => (await dailySteps(db, userId, now))?.average ?? null;
 
 // The athlete's own kcal per hour by sport and effort from the workouts of
-// the last half year (workout-kcal.js), counted with the daily refresh.
+// the last two years (workout-kcal.js), worked out again once a month.
 export async function ownWorkoutRates(db, userId, now = Date.now()) {
   const since = new Date(now - HISTORY_DAYS * DAY_MS).toISOString().slice(0, 10);
   const rows = (await db.prepare(`SELECT data_type, start_time, end_time, payload_json FROM health_datapoints WHERE user_id = ?
@@ -182,8 +182,8 @@ export async function refreshSuggestions(env, { googleToken, fetchImpl = interva
     return next;
   }
   const history=await trainingHistory(env.DB,env.USER_ID,{now});
-  // Half a year of workouts is read once a day, also when a sync forces the refresh.
-  const ratesFresh = current?.workoutRatesAt && now - Date.parse(current.workoutRatesAt) < DAY_MS;
+  // Two years of workouts are read once a month, also when a sync forces the refresh.
+  const ratesFresh = current?.workoutRatesAt && now - Date.parse(current.workoutRatesAt) < RATES_EVERY_DAYS * DAY_MS;
   const workoutRates = ratesFresh ? current.workoutRates ?? null : await ownWorkoutRates(env.DB, env.USER_ID, now).catch(() => null);
   const workoutRatesAt = ratesFresh ? current.workoutRatesAt : new Date(now).toISOString();
   const stepDays = await dailySteps(env.DB, env.USER_ID, now).catch(() => null), averageSteps = stepDays?.average ?? null;

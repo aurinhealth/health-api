@@ -163,13 +163,13 @@ test("the usual wake time is kept in row 3 once per kind of morning, apart from 
 test("own kcal per hour come from the last half year's workouts and reach the effective profile", async () => {
   const { ownWorkoutRates } = await import("../src/profile-suggestions.js");
   const d = db();
-  for (const [i, kcal] of [[1, 640], [2, 660], [3, 700], [200, 900]].map(([i, k]) => [i, k])) {
+  for (const [i, kcal] of [[1, 640], [2, 660], [3, 700], [800, 900]].map(([i, k]) => [i, k])) {
     const day = new Date(NOW - i * 86400000).toISOString();
     d.sqlite.prepare("INSERT INTO health_datapoints (user_id, data_type, source_family, start_time, payload_json) VALUES (7, 'activity', 'intervals', ?, ?)")
       .run(day, JSON.stringify({ type: "Ride", name: "Endurance", calories: kcal, moving_time: 3600, icu_intensity: 78 }));
   }
   const rates = await ownWorkoutRates(d, 7, NOW);
-  // The ride 200 days ago is out of the window.
+  // The ride 800 days ago is out of the two-year window.
   assert.deepEqual(rates.ride.moderate, { kcalPerHour: 660, n: 3 });
   assert.deepEqual(effectiveProfile({ sex: "male" }, { workoutRates: rates }).workoutRates, rates);
   assert.equal(await ownWorkoutRates(db(), 7, NOW), null);
