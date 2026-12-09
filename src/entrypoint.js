@@ -50,7 +50,7 @@ import {buildFood} from './app-food.js';
 import {buildFoodWeek} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports} from './energy-profile.js';
 import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
-import {withoutProDiet, cleanAvoid} from './diet.js';
+import {withoutProDiet, cleanAvoid, avoidedIn} from './diet.js';
 import {athleteFocus,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
 import { splitFacts, triathlonSplit } from './triathlon-split.js';
 import { getTrainingProfile } from './training-profile.js';
@@ -3130,6 +3130,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const onPhase=phase=>{if(!shows)return;if(phase==='check')step(checkStep());else if(phase==='rewrite'){step(checkStep('done'));step(refineStep());}else if(phase==='done'){step(checkStep('done'));if(steps.list.some(s=>s.id==='refine'))step(refineStep('done'));}};
         ({answer,check}=await checkedCoachAnswer(env,answer,{context:coachCtx,message,rewrite,onPhase}));
       }
+      // "I don't eat" checked in the answer's words (food audit J1): a named avoided food gets a note under it.
+      const avoided=answer.status==='ok'?avoidedIn(answer.answer,coachCtx.today?.nutrition?.diet?.avoid):null;
+      if(avoided)answer={...answer,answer:String(answer.answer||'')+'\n\n'+L('V odpovědi je něco, co máš v seznamu Nejím. Složení si vždy ověř.',"This answer mentions something on your I don't eat list. Always check the ingredients.")};
       // The answer is written; the app keeps the line under it while the proposals are checked.
       if(Array.isArray(answer.actions)&&answer.actions.length)onProgress(L('Kontroluji návrhy…', 'Checking the proposals…'));
       coachCtx.userMessage=message;coachCtx.appContext=coachCtx.appContext||appContext;

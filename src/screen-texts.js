@@ -16,6 +16,7 @@ import { partsForAI } from "./cycle-model.js";
 import { verdictText } from "./day-verdict.js";
 import { eveningPhase } from "./coach-pick.js";
 import { cacheVersion, CACHE_TTL_SECONDS } from "./api-cache.js";
+import { avoidedIn } from "./diet.js";
 import { READINESS_RULE, TRENDS_RULE, FOOD_RULE, instructions } from './private/screen-texts.js';
 
 export const SCREENS = ["today", "training", "food"];
@@ -448,7 +449,7 @@ export async function screenText(env, { screen, load, ask = callOpenAI, now = Da
         if (limited) await letGo();
         return keptSafe || fallback();
       }
-      if (!["empty", "pushes", "late"].includes(error?.message)) console.error("Screen text AI failed", error?.message || error);
+      if (!["empty", "pushes", "late", "avoid"].includes(error?.message)) console.error("Screen text AI failed", error?.message || error);
       if (limited) await letGo();
       await env.DB.prepare(`INSERT INTO ai_screen_texts (user_id, day, screen, lang, failed_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(user_id, day, screen, lang) DO UPDATE SET failed_at=excluded.failed_at`).bind(userId, day, screen, language, new Date(now).toISOString()).run().catch(() => {});
@@ -482,6 +483,8 @@ export function checkedText(facts, answer, fallbackAdvice = null) {
   let advice = hoursMinutes(String(parsed?.advice || "").trim()).slice(0, 160);
   if (pushes(facts, text)) throw new Error("pushes");
   if (aimsPastBedtime(facts, text)) throw new Error("late");
+  // A food the user said they don't eat (Nejím): the rule-based text instead.
+  if (avoidedIn(text + " " + advice, facts?.diet?.avoid)) throw new Error("avoid");
   if (pushes(facts, advice)) advice = fallbackAdvice || L("Dnes volno nebo jen lehký pohyb.", "Rest today or just easy movement.");
   advice = lateAdvice(facts, advice);
   if (!text) throw new Error("empty");
