@@ -5876,3 +5876,25 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
+
+/* Swim sets (SwimSetsSection.swift, b36) */
+"Stejné tempo a záběry jako minule, kromě označených" = "Same pace and strokes as last time, except where marked";
+"Stejné tempo jako minule, kromě označených" = "Same pace as last time, except where marked";
+"Až tyhle série zaplaveš příště, Aurin porovná tempo a záběry s dneškem." = "Next time you swim these sets, Aurin compares pace and strokes with today.";
+"Tempo plavání" = "Swim pace";
+"bez odpočinku" = "rest excluded";
+"%@ s odpočinek" = "%@ s rest";
+"Zavře opakování" = "Closes the reps";
+"Ukáže každé opakování" = "Shows each rep";
+"Každých %@" = "Each %@";
+"Záběry na %@ dlouhou délku, jeden záběr = obě paže" = "Strokes per %@ length, one stroke = both arms";
+"Počet záběrů" = "Stroke count";
+"Ukázat záběry na délku u každé série" = "Show strokes per length for each set";
+"Aurin si od Apple Health vyžádá počet záběrů, aby u každé série ukázal záběry na délku. Bez něj dál uvidíš čas a tempo každé série." = "Aurin asks Apple Health for your stroke count so it can show strokes per length for each set. Without it you still see time and pace for each set.";
+"%@ záběrů na délku" = "%@ strokes per length";
+"O %@ s na 100 m rychleji než %@" = "%@ s faster per 100 m than %@";
+"O %@ s na 100 m pomaleji než %@" = "%@ s slower per 100 m than %@";
+"O %@ záběry na délku méně než %@" = "%@ fewer strokes per length than %@";
+"O %@ záběry na délku více než %@" = "%@ more strokes per length than %@";
+"Vyšší = rychlejší" = "Taller = faster";
+"Čas plavání" = "Swimming";
