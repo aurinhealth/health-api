@@ -178,3 +178,19 @@ test("The day before a long ride: the extra carbs go to dinner and lunch, the ot
   assert.ok(Math.abs(sum("carbs") - 500) <= 10, String(sum("carbs")));
   assert.ok(Math.abs(sum("kcal") - 3000) <= 30, String(sum("kcal")));
 });
+
+test("an unlogged dinner stays open until 22:00, after an evening workout too", () => {
+  const empty = { ...input, food: { entries: [], totals: {} } };
+  const dinner = hour => buildFood({ ...empty, hour }).meals.find(m => m.type === "dinner")?.suggestion;
+  assert.ok(dinner(20)?.kcal > 0);
+  assert.ok(dinner(21)?.kcal > 0);
+  assert.equal(dinner(22) ?? null, null);
+});
+
+test("the food coach text is written again when the target or a portion moves by 50 kcal", async () => {
+  const { screenFacts } = await import("../src/screen-texts.js");
+  const f = buildFood(input), base = screenFacts("food", f).fingerprint;
+  assert.notEqual(screenFacts("food", { ...f, target: f.target + 300 }).fingerprint, base, "a synced workout raises the target");
+  assert.notEqual(screenFacts("food", { ...f, kcal: f.kcal + 200 }).fingerprint, base, "a bigger portion");
+  assert.equal(screenFacts("food", { ...f, kcal: f.kcal + 10 }).fingerprint, base, "a few kcal change nothing");
+});

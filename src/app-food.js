@@ -168,7 +168,10 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
   // Slots still ahead get a share of what is left of the target, in the
   // proportions of a usual day (a quarter for breakfast and dinner, …).
   const now = hour == null ? null : String(hour).padStart(2, "0") + ":00";
-  const open = active.filter(m => !entries.some(e => e.meal === m.type) && (now == null || MEAL_DEFAULT_TIMES[m.type] >= now));
+  // A dinner not logged yet stays open until 22:00: after an evening workout
+  // it is still to come, not only "X kcal left".
+  const lastHour = { dinner: "21:00" };
+  const open = active.filter(m => !entries.some(e => e.meal === m.type) && (now == null || (lastHour[m.type] ?? MEAL_DEFAULT_TIMES[m.type]) >= now));
   const left = target != null ? Math.max(0, target - (eaten.kcal || 0)) : null;
   const shares = open.reduce((s, m) => s + m.share, 0);
   const leftOf = (key, eatenValue) => num(macros[key]) != null ? Math.max(0, num(macros[key]) - (eatenValue || 0)) : null;
