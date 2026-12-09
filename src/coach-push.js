@@ -21,6 +21,8 @@ export const EVENING_FROM_HOUR = 17;
 const MORNING_TO_HOUR = 11;
 const ZONE_HOURS = 3;
 const EASY_MINUTES = 60;
+// The easy session offered in place of pre-race openers.
+const OPENERS_EASY_MINUTES = 30;
 // A long session: the night before it needs carbohydrates.
 const LONG_MINUTES = { ride: 150, run: 90, swim: 60 };
 // The sports a hard session can be swapped in (an easy one from the generator).
@@ -30,7 +32,7 @@ export const KEY_GYM = /dolní|nohy|celé tělo|lower body|\blegs?\b|full[ -]?bo
 
 const round5 = m => Math.round(m / 5) * 5;
 const shift = (day, days) => new Date(Date.parse(day + 'T12:00:00Z') + days * 864e5).toISOString().slice(0, 10);
-const KIND_NAME = () => ({ tempo: L('tempo', 'tempo'), sweet_spot: L('sweet spot', 'sweet spot'), threshold: L('práh', 'threshold'), vo2max: 'VO2max', long: L('dlouhý trénink', 'long session') });
+const KIND_NAME = () => ({ tempo: L('tempo', 'tempo'), sweet_spot: L('sweet spot', 'sweet spot'), threshold: L('práh', 'threshold'), vo2max: 'VO2max', long: L('dlouhý trénink', 'long session'), openers: L('předzávodní aktivaci', 'pre-race openers') });
 
 // Nights in a row, up to `date`, shorter than six hours or 45 minutes under the
 // two weeks before.
@@ -54,8 +56,13 @@ export function zoneShiftHours(fromOffsetMs, toOffsetMs) {
 }
 
 // The first hard ride, run or swim of `days` among the upcoming sessions.
+// Without one, today's pre-race openers longer than the short easy session
+// that can stand in for them: the coach advised to ease the day before a race
+// and the day had no button for it (Petr 2026-12-09).
 export function hardSession(upcoming = [], days = []) {
-  return (upcoming || []).find(u => days.includes(u.date) && HARD_KINDS.has(u.kind) && SWAP_SPORTS.includes(u.sport)) || null;
+  const swappable = u => days.includes(u.date) && SWAP_SPORTS.includes(u.sport);
+  return (upcoming || []).find(u => swappable(u) && HARD_KINDS.has(u.kind))
+    || (upcoming || []).find(u => swappable(u) && u.date === days[0] && u.kind === 'openers' && u.minutes > OPENERS_EASY_MINUTES) || null;
 }
 
 // "an easy 60 min ride" in the swap question, "Easy ride" on the card.
@@ -64,7 +71,7 @@ const easyName = sport => sport === 'run' ? L('Lehký běh', 'Easy run') : sport
 
 // An easy session of the same sport in place of the hard one (/app/api/coach/nudge "swap").
 export function easierSwap(hard) {
-  const minutes = Math.max(MIN_MINUTES[hard.sport], round5(Math.min(EASY_MINUTES, hard.minutes || EASY_MINUTES)));
+  const minutes = Math.max(MIN_MINUTES[hard.sport], round5(Math.min(hard.kind === 'openers' ? OPENERS_EASY_MINUTES : EASY_MINUTES, hard.minutes || EASY_MINUTES)));
   const what = KIND_NAME()[hard.kind] || hard.name || L('trénink', 'session');
   return { eventId: hard.eventId, date: hard.date, sport: hard.sport, environment: hard.environment || 'outdoor', minutes, kind: 'endurance', name: hard.name || null, what, fromMinutes: hard.minutes || null };
 }

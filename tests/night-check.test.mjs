@@ -139,3 +139,18 @@ test('no easier-day card once today\'s training is done (Petr 2026-11-24)', asyn
   assert.equal(easierDayCard({ date, readiness: off, trained: true }), null);
   assert.ok(easierDayCard({ date, readiness: off, trained: false }));
 });
+
+test("today's pre-race openers get the swap offer for a short easy session; short ones and tomorrow's do not", () => {
+  const openers = { eventId: 'planned:9', date, sport: 'ride', kind: 'openers', name: 'Předzávodní aktivace (60 min)', minutes: 60 };
+  const hard = hardSession([openers], [date]);
+  assert.equal(hard, openers);
+  const state = { nudge: { ...easierSwap(hard), title: 'x', day: date, status: 'pending' } };
+  assert.equal(state.nudge.minutes, 30);
+  assert.equal(withLang('en', () => swapOffer(state, date).to), 'Easy ride, 30 min');
+  assert.equal(hardSession([{ ...openers, minutes: 30 }], [date]), null);
+  const tomorrow = new Date(Date.parse(date + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+  assert.equal(hardSession([{ ...openers, date: tomorrow }], [date, tomorrow]), null);
+  // A hard session still comes first.
+  const vo2 = { eventId: 'planned:7', date, sport: 'ride', kind: 'vo2max', name: 'VO2max', minutes: 75 };
+  assert.equal(hardSession([openers, vo2], [date]), vo2);
+});
