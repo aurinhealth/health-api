@@ -226,7 +226,13 @@ extension DemoData {
     /// The same sample day as the easier-day card reads it: readiness under the
     /// usual range, HRV under it (−18 %) and the resting heart rate over it (+6),
     /// a Tempo ride planned instead of the gym, and the coach's words to match.
-    private static let easierDayToday: TodaySnapshot? = {
+    private static let easierDayToday: TodaySnapshot? = easierDaySnapshot(eased: false)
+
+    /// The same day after "Go easier": the Tempo ride became an easy ride, so the
+    /// promo video shows the tap change the plan (no server in the demo).
+    static var easedDay: TodaySnapshot? { easierDaySnapshot(eased: true) }
+
+    private static func easierDaySnapshot(eased: Bool) -> TodaySnapshot? {
         guard easierDayScene,
               var day = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return nil }
         // Tuesday 6 Oct, not the sample Thursday (readiness 78): one set of
@@ -257,7 +263,7 @@ extension DemoData {
         lastValue("restingHR", 56)
         day["summary"] = ["headline": "Jak dnes začít",
                           "text": "Spánek 7 h 38 min, kousek pod potřebou. HRV je pod obvyklým rozmezím a klidový tep nad ním.",
-                          "recommendation": "Tempo dnes vyměň za lehkou jízdu, ať se tělo dotáhne."]
+                          "recommendation": eased ? "Lehká jízda místo Tempa, ať se tělo dotáhne." : "Tempo dnes vyměň za lehkou jízdu, ať se tělo dotáhne."]
         if var plan = day["plan"] as? [[String: Any]] {
             for i in plan.indices {
                 guard var session = plan[i]["session"] as? [String: Any] else { continue }
@@ -268,13 +274,37 @@ extension DemoData {
         }
         if var plan = day["plan"] as? [[String: Any]],
            let gym = plan.firstIndex(where: { ($0["sport"] as? String) == "strength" && ($0["done"] as? Bool) == false }) {
-            plan[gym] = ["kind": "workout", "time": "17:30", "title": "Tempo", "detail": "60 min, 62 TSS", "done": false, "sport": "ride", "status": "planned",
-                         "session": ["id": "planned:\(date):Tempo", "kind": "planned", "status": "planned", "date": date, "time": "17:30",
-                                     "title": "Tempo", "sport": "ride", "minutes": 60, "tss": 62, "eventId": "planned:\(date):Tempo"]]
+            let title = eased ? "Lehká jízda Z2" : "Tempo", tss = eased ? 38 : 62
+            plan[gym] = ["kind": "workout", "time": "17:30", "title": title, "detail": "60 min, \(tss) TSS", "done": false, "sport": "ride", "status": "planned",
+                         "session": ["id": "planned:\(date):\(title)", "kind": "planned", "status": "planned", "date": date, "time": "17:30",
+                                     "title": title, "sport": "ride", "minutes": 60, "tss": tss, "eventId": "planned:\(date):\(title)"]]
             day["plan"] = plan
         }
         guard let data = try? JSONSerialization.data(withJSONObject: day, options: .withoutEscapingSlashes) else { return nil }
         let text = String(decoding: data, as: UTF8.self)
         return decode(L10n.isEnglish ? inEnglish(text) : text)
-    }()
+    }
+}
+
+/// The bench press swap of the sample workout (promo "Bench taken"): a small
+/// catalog and the coach's alternatives, as the server would send them.
+enum DemoGymSwap {
+    static var catalog: [GymCatalogExercise] {
+        DemoData.decode(L10n.isEnglish ? DemoData.inEnglish(catalogJSON) : catalogJSON)
+    }
+    static var alternatives: [GymAlternative] {
+        DemoData.decode(L10n.isEnglish ? DemoData.inEnglish(alternativesJSON) : alternativesJSON)
+    }
+
+    private static let catalogJSON = """
+[{"name": "Tlak na lavici", "stations": ["bench_press", "barbells"], "muscles": {"chest": 1, "triceps": 0.6, "front_delts": 0.5}, "fits": true, "fatigue": 1.1},
+ {"name": "Tlak s jednoručkami na lavici", "stations": ["dumbbells", "adjustable_bench"], "muscles": {"chest": 1, "triceps": 0.5, "front_delts": 0.5}, "fits": true, "fatigue": 1},
+ {"name": "Kliky", "muscles": {"chest": 0.9, "triceps": 0.6, "front_delts": 0.5}, "fits": true, "fatigue": 0.6},
+ {"name": "Tlak na hrudník na stroji", "stations": ["chest_press"], "muscles": {"chest": 1, "triceps": 0.5}, "fits": true, "fatigue": 0.8}]
+"""
+    private static let alternativesJSON = """
+[{"name": "Tlak s jednoručkami na lavici", "sets": 4, "reps": "8", "kg": 24, "note": "Lavička obsazená? Stejné svaly, stejná váha na ruku."},
+ {"name": "Tlak na hrudník na stroji", "sets": 4, "reps": "8", "kg": 50},
+ {"name": "Kliky", "sets": 4, "reps": "12"}]
+"""
 }

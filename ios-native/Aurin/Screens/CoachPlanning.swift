@@ -108,6 +108,12 @@ struct CoachCheckInCard: View {
     private func answerSwap(_ advice: CoachCheckIn.Advice, swap: Bool) async {
         guard let date = advice.date else { return }
         swapError = nil
+        if model.demo {
+            // The App Store preview: the plan changes without a server.
+            withMotion { things.advice = nil }
+            if swap, let eased = DemoData.easedDay { withMotion { model.today = eased } }
+            return
+        }
         do {
             _ = try await model.api.answerCoachNudge(date: date, decision: swap ? "swap" : "keep")
             withMotion { things.advice = nil }
