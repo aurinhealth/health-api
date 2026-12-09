@@ -1842,12 +1842,15 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const trained=trainedOut((inputs.week?.days||[]).find(d=>d.date===date));
       const verdict=easierDayCard({date,readiness,yesterday,state,trained})||proactiveAdvice({...inputs,state,readiness})?await todayVerdict(env,ctx,date,state):null;
       // A rest day with the athlete's own session still planned: the offer to take it off the day (restDayOffer).
-      // Read while no swap waits and nothing was eased today; an offer the day no longer backs (the verdict
+      // Sick or injured too (the 667 check: a sick athlete kept a 60 min ride and its calories).
+      // Read while no swap waits and nothing is eased today; an offer the day no longer backs (the verdict
       // changed, the session is done or gone) is taken back. A failure here never costs the other cards.
       try{
         const mine=state.nudge?.skip&&state.nudge.day===date&&state.nudge.status==='pending';
-        if((mine||!(state.nudge?.day===date||(state.nudge?.status==='pending'&&state.nudge.date>=date)))&&(state.status||'active')==='active'&&state.eased?.day!==date){
-          const rest=(verdict??await todayVerdict(env,ctx,date,state))==='rest';
+        if((mine||!(state.nudge?.day===date||(state.nudge?.status==='pending'&&state.nudge.date>=date)))&&!(state.eased?.day===date&&state.eased.status==='eased')){
+          // The days the coach's text may call a session off (screen-texts.js holdBack): a red morning, signs of
+          // illness, a sick or paused athlete; else the day's verdict.
+          const rest=readiness?.zone==='red'||(readiness?.flags||[]).some(f=>/^(respiration|skin_temp|wrist_temp)_elevated$|^checkin_sick$/.test(f))||(state.status||'active')!=='active'||(verdict??await todayVerdict(env,ctx,date,state))==='rest';
           const off=rest?restDayOffer(await upcomingSessions(env,(inputs.week?.days||[]).filter(d=>d.date===date),ALL_SPORTS),date):null;
           if(mine?off?.eventId!==state.nudge.eventId:off){state.nudge=off?{...off,day:date,status:'pending'}:null;await updateAthleteState(env.DB,{nudge:state.nudge});}
         }

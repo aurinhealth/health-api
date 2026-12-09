@@ -144,7 +144,7 @@ export const REST_DAY = () => L('Volno', 'Rest day');
 export function restDayOffer(upcoming = [], date) {
   const open = (upcoming || []).find(u => u.date === date && !u.done && !u.fixed && SWAP_SPORTS.includes(u.sport) && /^planned:local-/.test(String(u.eventId || ''))
     && (u.kind === 'openers' || !/\brace\b|závod|zavod|\btest\b/i.test(String(u.name || ''))));
-  return open ? { eventId: open.eventId, date, sport: open.sport, name: open.name || null, fromMinutes: open.minutes || null, skip: true, title: L('Dnes je den na odpočinek', 'Today is a day to rest') } : null;
+  return open ? { eventId: open.eventId, date, sport: open.sport, name: open.name || null, fromMinutes: open.minutes || null, skip: true, title: L('Den na odpočinek', 'A day to recover') } : null;
 }
 
 // The swap the morning push offered, as a card on Today until it is answered:
