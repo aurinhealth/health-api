@@ -11,6 +11,7 @@ import { effectiveProfile, ageFrom } from "./energy-profile.js";
 import { grantedExtras, birthdayScopes } from "./google-scopes.js";
 import { intervalsAuthorization } from "./intervals-auth.js";
 import {trainingHistory} from './training-history.js';
+import { personalRates, sessionOfRow, HISTORY_DAYS } from "./workout-kcal.js";
 import { intervalsFetch } from "./intervals-backoff.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -56,6 +57,16 @@ export async function dailySteps(db, userId, now = Date.now()) {
   return { average: mean("all"), everyday: mean("everyday") };
 }
 export const averageDailySteps = async (db, userId, now = Date.now()) => (await dailySteps(db, userId, now))?.average ?? null;
+
+// The athlete's own kcal per hour by sport and effort from the workouts of
+// the last half year (workout-kcal.js), counted with the daily refresh.
+export async function ownWorkoutRates(db, userId, now = Date.now()) {
+  const since = new Date(now - HISTORY_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const rows = (await db.prepare(`SELECT data_type, start_time, end_time, payload_json FROM health_datapoints WHERE user_id = ?
+    AND data_type IN ('activity', 'exercise') AND start_time >= ? AND (record_role IS NULL OR record_role != 'duplicate')`).bind(userId, since).all()).results || [];
+  const rates = personalRates(rows.map(sessionOfRow).filter(Boolean));
+  return Object.keys(rates).length ? rates : null;
+}
 
 // Average of Google Health's daily resting heart rate over 30 days.
 export async function averageRestingHeartRate(db, userId, now = Date.now()) {
@@ -166,6 +177,7 @@ export async function refreshSuggestions(env, { googleToken, fetchImpl = interva
     return next;
   }
   const history=await trainingHistory(env.DB,env.USER_ID,{now});
+  const workoutRates = await ownWorkoutRates(env.DB, env.USER_ID, now).catch(() => null);
   const stepDays = await dailySteps(env.DB, env.USER_ID, now).catch(() => null), averageSteps = stepDays?.average ?? null;
   const rhr = await averageRestingHeartRate(env.DB, env.USER_ID, now).catch(() => null)
     ?? await intervalsRestingHeartRate(env, fetchImpl, now).catch(() => null);
@@ -191,6 +203,7 @@ export async function refreshSuggestions(env, { googleToken, fetchImpl = interva
     height,
     activity: activityFromSteps(stepDays?.everyday),
     averageSteps,
+    workoutRates,
     rhr,
     hrmax,
     birthDate,

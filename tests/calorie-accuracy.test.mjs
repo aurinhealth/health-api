@@ -54,9 +54,9 @@ test("running without measured calories is costed by body weight", async () => {
     point(d, "intervals", "activity", "run", { start: "2099-01-05T07:00:00", payload: { type: "Run", name: "Běh", moving_time: 3600 } });
     return (await daily(d)).nutrition.calorieBreakdown.activityAdjustment;
   };
-  // 650 kcal/h at 88 kg.
-  assert.equal(await at(88), 650);
-  assert.equal(await at(66), Math.round(650 * 66 / 88));
+  // 8.3 kcal per kg an hour without own runs (workout-kcal.js BASELINE).
+  assert.equal(await at(88), Math.round(8.3 * 88));
+  assert.equal(await at(66), Math.round(8.3 * 66));
 });
 
 test("protein above BMI 30 uses the weight at BMI 27", async () => {
