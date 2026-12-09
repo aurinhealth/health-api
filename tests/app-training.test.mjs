@@ -424,3 +424,18 @@ test("a short extra session today does not do a longer plan of its sport", () =>
   const shake = { id: "i11", source: "intervals", type: "Run", name: "Shakeout", durationHours: 0.33, start: DATE + "T07:00:00" };
   assert.deepEqual(daySessions(DATE, DATE, { planned: [plan], completed: [shake], matched: [] }).sessions.map(s => s.status), ["done", "planned"]);
 });
+
+test("a gym workout still running counts no logged sets; finished or left for hours it does", async () => {
+  const { gymSheetLogged } = await import("../src/app-training.js");
+  const now = Date.parse("2026-12-09T18:45:00Z"), row = (type, done) => [type, "DB shoulder press", 2, 10, 20, "", "", "", done ? "TRUE" : ""];
+  const sheet = (times, rows) => [[], [], [], [], [], times, [], ...rows];
+  const rows = [row("WARMUP", true), row("WORK", false), row("WORK", false)];
+  // Started a minute ago, not finished: the day is not done.
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T18:43:35Z", ""], rows), now), 0);
+  // The same with the warm-up cells before the times.
+  assert.equal(gymSheetLogged(sheet(["Rozcvička a protažení", "{}", "Odcvičeno", "2026-12-09T18:43:35Z", ""], rows), now), 0);
+  // Finished, never started in the app (sets written by hand), or left unfinished for hours: the sets count.
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T18:43:35Z", "2026-12-09T18:45:00Z"], rows), now), 1);
+  assert.equal(gymSheetLogged(sheet([], rows), now), 1);
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T13:00:00Z", ""], rows), now), 1);
+});

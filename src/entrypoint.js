@@ -33,7 +33,7 @@ import {googleDashboard} from './google-dashboard.js';
 import {applyEnergyBudget} from './energy-budget.js';
 import {buildToday,todayUnavailable,todayWorkouts} from './app-today.js';
 import {withIdempotency} from './idempotency.js';
-import {buildTraining, weekStart} from './app-training.js';
+import {buildTraining, weekStart, gymSheetLogged} from './app-training.js';
 import {buildCalendar,walkWindows} from './app-calendar.js';
 import {activityTelemetryEnergy} from './activity-energy-check.js';
 import { minuteRows } from './google-hourly.js';
@@ -2312,7 +2312,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const out={};
       for(const row of plansRes.results||[]){
         let values=[];try{values=JSON.parse(row.values_json||'[]');}catch{continue;}
-        const logged=Array.isArray(values)?values.slice(7).filter(r=>r?.[1]&&(['TRUE','true','1','ANO','ano','✓','☑'].includes(String(r?.[8]??''))||Number(r?.[6])>0)).length:0;
+        const logged=gymSheetLogged(values);
         out[row.workout_date]={stored:true,cancelled:cancelled.has(row.workout_date),title:String(values?.[2]?.[3]||L('Posilovna','Gym')),minutes:Number(values?.[4]?.[1])||60,logged};
       }
       return out;
