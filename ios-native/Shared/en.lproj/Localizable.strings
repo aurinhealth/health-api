@@ -5866,3 +5866,7 @@
 "%@ spánku a asi %@ na usnutí a probuzení, podle tvých nocí." = "%@ asleep plus about %@ to fall asleep and wake-ups, from your last nights.";
 "Žádný budík" = "No alarm";
 "Vyber budíku aspoň jeden den." = "Pick at least one day for the alarm.";
+"Zkusit uložit znovu" = "Try saving again";
+"Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
+"Trénink není uložený" = "Workout not saved";
+"Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
