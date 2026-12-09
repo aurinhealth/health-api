@@ -561,7 +561,7 @@ struct GymSetTableRow: View {
     }
 
     private func field(_ text: Binding<String>, placeholder: String, width: CGFloat, keyboard: UIKeyboardType) -> some View {
-        TextField(placeholder, text: text)
+        TextField(placeholder, text: keyboard == .decimalPad ? text.weightTyped : text)
             .keyboardType(keyboard)
             .font(Typo.number(20))
             .foregroundStyle(Palette.ink)
