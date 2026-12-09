@@ -6,6 +6,11 @@ import { intervalsText } from './workout-model.js';
 
 // Names: the Czech words of a name; numbers and the rest stay.
 const NAME_RULES = [
+  [/^Předzávodní aktivace /, 'Pre-race openers '],
+  [/^Předzávodní rozjetí /, 'Race-day warm-up '],
+  [/^Silové nástupy (\S+) \(nízká kadence \+ sprint\)/, 'Strength bursts $1 (low cadence + sprint)'],
+  [/^Závodní MTB nástupy /, 'MTB race surges '],
+  [/^Dlouhé VO₂ úseky /, 'Long VO₂ intervals '],
   [/^Norský double threshold, dopolední/, 'Norwegian double threshold, morning'],
   [/^Norský double threshold, odpolední/, 'Norwegian double threshold, afternoon'],
   [/^Norský (\S+) \(běh\)/, 'Norwegian $1 (run)'],
@@ -47,12 +52,45 @@ const NAME_RULES = [
   [/^Dlouhý běh/, 'Long run'],
   [/^Progresivní běh/, 'Progressive run'],
   [/^Běh s chůzí /, 'Run-walk '],
-  [/^Regenerační běh/, 'Recovery run']
+  [/^Regenerační běh/, 'Recovery run'],
+  [/^Práh /, 'Threshold ']
 ];
 
 // Descriptions, sources and notes; longer texts first, so a sentence wins over
 // a word inside it.
 const TEXT = {
+  // cycling: race openers, threshold and VO₂ standards (#1496)
+  'Krátká aktivace den před závodem: udrží napětí v nohou bez únavy.': 'A short activation the day before a race: keeps the legs sharp without fatigue.',
+  'Klasická předzávodní aktivace: rozjetí, tři minutové otvíráky a krátké roztočení kadence.': 'Classic pre-race openers: a warm-up, three one-minute openers and a short cadence spin-up.',
+  'Hodinová aktivace den před závodem pro uvolnění nohou před startem.': 'An hour of activation the day before a race to loosen the legs before the start.',
+  'Krátké rozjetí v den závodu: zahřátí a dvě 30s otevření nohou.': 'A short race-day warm-up: warm up and two 30 s leg openers.',
+  'Rozjetí před startem závodu: zahřátí a tři 30s otevření nohou.': 'A warm-up before the race start: warm up and three 30 s leg openers.',
+  'Sedm bloků kombinujících silový tah při 50 rpm a krátké maximální zrychlení.': 'Seven blocks combining a strength pull at 50 rpm and a short all-out acceleration.',
+  'Tři 8minutové série 40/20 nad a pod prahem pro práci s laktátem a změny tempa.': 'Three 8-minute sets of 40/20 above and below threshold for lactate handling and changes of pace.',
+  'Svalová vytrvalost při nízké kadenci kolem 50 rpm pro sílu v pedálu a stoupání.': 'Muscular endurance at a low cadence around 50 rpm for pedal force and climbing.',
+  'Nízká kadence pod prahem pro sílu v pedálu a stoupání.': 'Low cadence below threshold for pedal force and climbing.',
+  'Klasický prahový trénink 2×20 min s delším vytrvalostním dojezdem v Z2.': 'Classic 2×20 min threshold session with a longer Z2 endurance finish.',
+  'Dvě série po pěti 3minutových prahových úsecích pro opakovatelnost na FTP.': 'Two sets of five 3-minute threshold intervals for repeatability at FTP.',
+  'Klasický 4×4 min VO₂max trénink pro rozvoj maximální aerobní kapacity.': 'Classic 4×4 min VO₂max session to build maximal aerobic capacity.',
+  'Krátké ostré nástupy s návratem do tempa pro opakovatelnost závodních zrychlení.': 'Short sharp surges back into tempo for repeatable race accelerations.',
+  'Objemový VO₂max trénink 7×3 min s dostatečným odpočinkem pro udržení kvality.': 'A high-volume 7×3 min VO₂max session with enough rest to keep the quality.',
+  'Tréninkový standard – 40/20': 'Training standard – 40/20',
+  'Tréninkový standard – MTB nástupy': 'Training standard – MTB surges',
+  'Tréninkový standard – VO₂max': 'Training standard – VO₂max',
+  'Tréninkový standard – dělený práh': 'Training standard – split threshold',
+  'Tréninkový standard – nízká kadence': 'Training standard – low cadence',
+  'Tréninkový standard – objemové VO₂max': 'Training standard – high-volume VO₂max',
+  'Tréninkový standard – práh': 'Training standard – threshold',
+  'Tréninkový standard – silové nástupy': 'Training standard – strength bursts',
+  '50 rpm v blocích': '50 rpm in the blocks',
+  'smíšená': 'mixed',
+  'lehce, progresivně': 'easy, building',
+  'otvírák, svižně': 'opener, brisk',
+  'kadenční zrychlení': 'cadence spin-up',
+  'krátké otevření': 'short opener',
+  'postupné zahřátí': 'gradual warm-up',
+  'volně do startu': 'easy until the start',
+  'volně': 'easy spin',
   // cycling: research protocols
   '3 série 13× 30 s / 15 s s 3 min mezi sériemi – ve studii lepší adaptace než 4×5 min.': '3 sets of 13× 30 s / 15 s with 3 min between sets – better adaptations than 4×5 min in the study.',
   'Publikovaný výzkum': 'Published research',
@@ -179,7 +217,7 @@ const PHRASES = Object.entries(TEXT).sort((a, b) => b[0].length - a[0].length);
 export function workoutNameEn(name) {
   let out = String(name || '');
   for (const [re, en] of NAME_RULES) if (re.test(out)) { out = out.replace(re, en); break; }
-  return out;
+  return out.replace(' (nízká kadence)', ' (low cadence)');
 }
 // A text made of known sentences and notes; anything unknown stays as is.
 export function workoutTextEn(text) {
