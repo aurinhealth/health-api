@@ -1428,7 +1428,8 @@ function choosePlan(context, options = {}) {
     const rested = part => Math.min(99, ...[...gymDates].filter(([, list]) => partOf(list).has(part)).map(([d]) => daysBetween(d, context.date)));
     // The date itself in the text, never "N days ago": the text stays on the plan
     // and a count would go stale the next day (606: "5 days ago" on a Saturday for a Sunday).
-    const lastOf = part => [...gymDates].filter(([, list]) => partOf(list).has(part)).map(([d]) => d).sort().at(-1);
+    // For the sentence only the days behind: a session planned ahead is no "last trained" (667 check: "last trained Sun 13 Dec" on a Thursday).
+    const lastOf = part => [...gymDates].filter(([d, list]) => d < dateKey(context.date) && partOf(list).has(part)).map(([d]) => d).sort().at(-1);
     const lastDay = d => new Date(d + "T12:00:00Z").toLocaleDateString(L("cs-CZ", "en-GB"), { weekday: "short", day: "numeric", month: L("numeric", "short"), timeZone: "UTC" });
     const allowed = parts.filter(usable);
     const upperAccessories = upperSmall();
@@ -1465,7 +1466,7 @@ function choosePlan(context, options = {}) {
       name: names[part],
       split: part,
       exercises,
-      rationale: L("Při " + days + " posilovnách týdně trénuješ ve splitu (" + parts.map(p => label[p]).join(" / ") + "), aby se partie nepřekrývaly a stihly zregenerovat. Dnes přichází na řadu " + label[part] + ": " + (rested(part) >= 99 ? "v posledních dnech nebyly na programu." : "naposledy " + lastDay(lastOf(part))) + " Cviky se střídají podle toho, co jsi dělal naposledy.", "With " + days + " gym sessions a week you train a split (" + parts.map(p => label[p]).join(" / ") + "), so the muscle groups don't overlap and have time to recover. Today it's " + label[part] + ": " + (rested(part) >= 99 ? "not trained in the last days." : "last trained " + lastDay(lastOf(part)) + ".") + " The exercises rotate by what you did last.") + sexNote,
+      rationale: L("Při " + days + " posilovnách týdně trénuješ ve splitu (" + parts.map(p => label[p]).join(" / ") + "), aby se partie nepřekrývaly a stihly zregenerovat. Dnes přichází na řadu " + label[part] + ": " + (!lastOf(part) ? "v posledních dnech nebyly na programu." : "naposledy " + lastDay(lastOf(part))) + " Cviky se střídají podle toho, co jsi dělal naposledy.", "With " + days + " gym sessions a week you train a split (" + parts.map(p => label[p]).join(" / ") + "), so the muscle groups don't overlap and have time to recover. Today it's " + label[part] + ": " + (!lastOf(part) ? "not trained in the last days." : "last trained " + lastDay(lastOf(part)) + ".") + " The exercises rotate by what you did last.") + sexNote,
       lighterDay: fourthInRow,
       protectedLegs: part === "legs" || part === "lower" ? false : protectLegs
     };
@@ -2165,7 +2166,9 @@ export function generateStrengthPlan(context, options = {}) {
   const shortText = focusMuscles && timing.estimatedMinutes < requestedMinutes * .75 ? L('Zvolené partie vyplní asi ' + timing.estimatedMinutes + ' min; na delší trénink přidej další partii. ', 'The chosen muscle groups fill about ' + timing.estimatedMinutes + ' min; add another muscle group for a longer workout. ') : '';
   const baseRationale = focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + shortText + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
   const fmtDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString(L('cs-CZ', 'en-GB'), { weekday: 'short', day: 'numeric', month: L('numeric', 'short'), timeZone: 'UTC' });
-  const nearby = (chosen.plannedSessions || []).map(x => fmtDay(x.date).replace(/\.$/, ''));
+  // "po 7. 12., út 8. 12. a ne 13. 12." (the Czech date keeps its dot, the sentence adds no second one).
+  const nearbyDays = (chosen.plannedSessions || []).map(x => fmtDay(x.date));
+  const nearby = nearbyDays.length ? [(nearbyDays.length > 1 ? nearbyDays.slice(0, -1).join(', ') + L(' a ', ' and ') : '') + nearbyDays.at(-1).replace(/\.$/, '')] : [];
   const swapped = Object.entries(stallSwaps).filter(([ex]) => rows.some(r => r[1] === ex)).map(([ex, old]) => old + ' → ' + ex);
   const extraMinutes = [warmup && [L('rozcvička', 'warm-up'), warmup.minutes], stretching && [L('protažení', 'stretching'), stretching.minutes]].filter(Boolean);
   const extraText = extraMinutes.length ? L(' Navíc ', ' On top: ') + extraMinutes.map(([name, min]) => name + ' ' + min + ' min').join(L(' a ', ' and ')) + '.' : '';
