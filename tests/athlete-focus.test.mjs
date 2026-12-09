@@ -59,3 +59,8 @@ test("the coach's role and direction follow the main sport and goal", () => {
 });
 
 
+
+test("the food region is kept in the profile for recipes", () => {
+  assert.equal(normalizeProfile({ foodRegion: "intl" }).foodRegion, "intl");
+  assert.equal(normalizeProfile({ foodRegion: "mars" }).foodRegion, "");
+});

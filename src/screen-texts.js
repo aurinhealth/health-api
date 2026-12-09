@@ -239,9 +239,10 @@ function foodFacts(d) {
     facts, basis, chips,
     fallback: d.sentence ? { text: d.sentence, advice: null } : null,
     ready: facts.kcalTarget != null,
-    // A new text after every logged item and in the evening, when what is
-    // left has to fit one meal (MAX_PER_DAY caps it).
-    fingerprint: String(logged) + (facts.hour >= 18 ? ":evening" : "")
+    // A new text after every logged item, a changed portion or target (a
+    // synced workout) by 50 kcal, and in the evening, when what is left has
+    // to fit one meal (MAX_PER_DAY caps it).
+    fingerprint: [logged, step(facts.kcalEaten, 50), step(facts.kcalTarget, 50)].join(":") + (facts.hour >= 18 ? ":evening" : "")
   };
 }
 

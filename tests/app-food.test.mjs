@@ -37,7 +37,7 @@ test("Food: eaten against the target, macros and meals in their slots", () => {
   assert.equal(f.kcal, 1175);
   assert.equal(f.target, 2650);
   assert.equal(f.trainingBonus, 350);
-  assert.match(f.sentence, /^Tréninkový den: o 350 kcal víc\. Zbývá 1\u00a0475 kcal, odpolední svačina kolem 270 kcal\./);
+  assert.match(f.sentence, /^Tréninkový den: o 350 kcal víc\. Zbývá 1\u00a0475 kcal na 2 jídla, odpolední svačina kolem 270 kcal\./);
   assert.deepEqual(f.macros.protein, { eaten: 59, target: 150 });
   const types = f.meals.map(m => m.type);
   assert.deepEqual(types, ["breakfast", "snack_am", "lunch", "snack_pm", "dinner"], "every slot stays, breakfast included");
@@ -177,4 +177,28 @@ test("The day before a long ride: the extra carbs go to dinner and lunch, the ot
   const sum = key => raised.meals.reduce((s, m) => s + m.target[key], 0);
   assert.ok(Math.abs(sum("carbs") - 500) <= 10, String(sum("carbs")));
   assert.ok(Math.abs(sum("kcal") - 3000) <= 30, String(sum("kcal")));
+});
+
+test("an unlogged dinner stays open until 22:00, after an evening workout too", () => {
+  const empty = { ...input, food: { entries: [], totals: {} } };
+  const dinner = hour => buildFood({ ...empty, hour }).meals.find(m => m.type === "dinner")?.suggestion;
+  assert.ok(dinner(20)?.kcal > 0);
+  assert.ok(dinner(21)?.kcal > 0);
+  assert.equal(dinner(22) ?? null, null);
+});
+
+test("the food coach text is written again when the target or a portion moves by 50 kcal", async () => {
+  const { screenFacts } = await import("../src/screen-texts.js");
+  const f = buildFood(input), base = screenFacts("food", f).fingerprint;
+  assert.notEqual(screenFacts("food", { ...f, target: f.target + 300 }).fingerprint, base, "a synced workout raises the target");
+  assert.notEqual(screenFacts("food", { ...f, kcal: f.kcal + 200 }).fingerprint, base, "a bigger portion");
+  assert.equal(screenFacts("food", { ...f, kcal: f.kcal + 10 }).fingerprint, base, "a few kcal change nothing");
+});
+
+test("without a target the Food screen gets what is missing", () => {
+  const reason = "Kalorický cíl zatím nepočítám, chybí: váha.";
+  const f = buildFood({ date: "2026-12-09", daily: { nutrition: { missing: ["weight"], reason } } });
+  assert.equal(f.target, null);
+  assert.equal(f.missingText, reason);
+  assert.equal(buildFood({ date: "2026-12-09", daily: { nutrition: { calorieTarget: 2000 } } }).missingText, null);
 });

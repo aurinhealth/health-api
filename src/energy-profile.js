@@ -167,6 +167,8 @@ export function normalizeProfile(p = {}) {
     cookOften: ['daily', 'twice', 'weekly'].includes(p.cookOften) ? p.cookOften : "",
     // How many people the user cooks for, 1 to 8 (null = 1).
     household: inRange(p.household, 1, 8) == null ? null : Math.round(p.household),
+    // Settings → Nutrition → Food region (world-foods.js MARKETS): recipes follow it; "" = by language.
+    foodRegion: ["cz", "intl"].includes(p.foodRegion) ? p.foodRegion : "",
     // Own daily goals (Cíle): calories instead of the computed target; water as
     // Custom (waterGoal) or Build-up from waterStart since waterFrom (water-goal.js).
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),

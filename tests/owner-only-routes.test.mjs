@@ -7,7 +7,7 @@ const owner = { id: 1, isOwner: true, isAdmin: true };
 const friend = { id: 2, isOwner: false, isAdmin: false };
 
 test("routes only the old web dashboard used are the owner's", () => {
-  for (const path of ["/app/api/daily", "/app/api/sleep", "/app/api/activities", "/app/api/nutrition", "/app/api/nutrition/log", "/app/api/fitness", "/app/api/week", "/app/api/me/apple", "/app/api/training-profile/estimate", "/food/today", "/food/log", "/food/recommend", "/sync/google", "/sync/google/status", "/sync/intervals", "/health/sleep", "/analysis/daily", "/strength/write-plan"]) {
+  for (const path of ["/app/api/daily", "/app/api/sleep", "/app/api/activities", "/app/api/nutrition", "/app/api/nutrition/log", "/app/api/fitness", "/app/api/week", "/app/api/me/apple", "/app/api/training-profile/estimate", "/food/today", "/food/log", "/sync/google", "/sync/google/status", "/sync/intervals", "/health/sleep", "/analysis/daily", "/strength/write-plan"]) {
     assert.equal(ownerOnlyPath(path), true, path);
   }
 });

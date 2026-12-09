@@ -16,7 +16,6 @@ import {heartRateWindow,heartRateKcal,watchWorkoutIn} from './manual-heart-rate.
 import {latestStoredWeight} from './athlete-weight.js';
 import {runRaceSeconds,rideRace,runEstimates,rideEstimates,goalVerdict,goalCheck} from './race-estimate.js';
 import app from "./strength-gateway.js";
-import { foodRecommend } from "./food-recommend.js";
 import { buildCoachCouncil } from "./coach-engine.js";
 import { connectionStatus } from "./connections.js";
 import { saveSourcePriority } from "./source-priority.js";
@@ -51,7 +50,7 @@ import {buildFood} from './app-food.js';
 import {buildFoodWeek} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports} from './energy-profile.js';
 import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
-import {withoutProDiet} from './diet.js';
+import {withoutProDiet, cleanAvoid} from './diet.js';
 import {athleteFocus,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
 import { splitFacts, triathlonSplit } from './triathlon-split.js';
 import { getTrainingProfile } from './training-profile.js';
@@ -3690,7 +3689,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     const often=profile?.cookOften||'twice',start=cookPeriod(date,often).start;
     const [marks,stored]=await Promise.all([recipeMarks(env.DB,env.USER_ID),mealPlan(env.DB,env.USER_ID,start)]);
     const style=profile?.dietStyle;
-    const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly,region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard,training});
+    const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:cleanAvoid(profile?.dietAvoid).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly,region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard,training});
     // The period's first picks stay for its other days (meal-plan.js).
     if(Object.keys(fresh).length)await saveMealPlan(env.DB,env.USER_ID,start,fresh).catch(error=>console.error('Meal plan save failed',error.message));
   }
@@ -3789,7 +3788,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(index){
           const pStart=cookPeriod(date,often).start,stored=storedByPeriod.get(pStart)||{};
           const longest=(built.workouts||[]).filter(w=>w.status!=='missed').sort((a,b)=>(b.minutes||0)-(a.minutes||0))[0]||null;
-          const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly:Boolean(carbLoad&&!carbLoad.suppressedByDiet),region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard:Boolean(b.hardDay),training:longest});
+          const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:cleanAvoid(profile?.dietAvoid).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly:Boolean(carbLoad&&!carbLoad.suppressedByDiet),region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard:Boolean(b.hardDay),training:longest});
           if(Object.keys(fresh).length){
             storedByPeriod.set(pStart,{...stored,...fresh});
             freshByPeriod.set(pStart,{...(freshByPeriod.get(pStart)||{}),...fresh});
@@ -4291,10 +4290,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     const dates = Array.from({length:7}, (_, i) => shiftDate(start, i));
     // lite=1, for the coach's inputs: each day's analysis only, which already
     // has the day's food totals and targets (daily.nutrition); the full food
-    // log and the meal recommendations are for the Food screens, and the coach
-    // read neither (loadCoachInputs).
+    // log is for the Food screens, and the coach does not read it (loadCoachInputs).
     const lite = url.searchParams.get("lite") === "1";
-    // Seven days of analysis, food and recommendations are the slowest read of
+    // Seven days of analysis and food are the slowest read of
     // the app; it is cached for two minutes and dropped by any change the user
     // makes (the cache version), so a new ride still shows up soon.
     const week = await cached(env, ctx, (lite ? 'week-api-lite:' : 'week-api:') + start, async () => {
@@ -4319,8 +4317,6 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       dailyUrl.searchParams.set("date", date);
       const foodUrl = new URL("/food/log", request.url);
       foodUrl.searchParams.set("date", date);
-      const recommendUrl = new URL("/food/recommend", request.url);
-      recommendUrl.searchParams.set("date", date);
       const read = () => Promise.all([
         app.fetch(new Request(dailyUrl, {method:"GET",headers:internalAuth}), env, ctx),
         ...(lite ? [] : [app.fetch(new Request(foodUrl, {method:"GET",headers:internalAuth}), env, ctx)])
@@ -4332,11 +4328,6 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const reads = closedDay(date, localToday())
         ? cached(env, ctx, (lite ? 'closed-daily:' : 'closed-day:') + date, () => read().then(parts => parts.every(p => p.ok) ? parts : { status: 'error', parts }), { ttl: CLOSED_DAY_TTL_SECONDS }).then(v => Array.isArray(v) ? v : v.parts)
         : read();
-      // Meal recommendations (the costliest part) only for today and later:
-      // nothing is eaten on a past day any more. They fit meals to the day's
-      // calorie target and food log read here (before the energy budget below,
-      // as /analysis/energy gives it), instead of computing the day again.
-      const known = lite ? null : reads.then(([d, f]) => d.ok && f.ok ? { energy: { final: { calorieTarget: Number(profile?.kcalGoal) > 0 ? Number(profile.kcalGoal) : d.body.calories?.target ?? null, estimatedTDEE: d.body.calories?.estimatedTDEE ?? null, macroTargets: d.body.nutrition?.macros ?? null, diet: d.body.nutrition?.diet ?? null }, energyProfile: { missing: d.body.nutrition?.missing || [] } }, food: f.body } : null);
       const dayOf = daily => ({
         date,
         gymCancelled:cancelledGym.has(date),
@@ -4344,11 +4335,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         daily: applyEnergyBudget(daily, profile, {today: health?.wellness?.find(w => w.id === date) || {}})
       });
       if (lite) return dayOf((await reads)[0].body);
-      const [[{ body: daily }, { body: food }], recommendations] = await Promise.all([
-        reads,
-        date >= localToday() ? foodRecommend(env, recommendUrl, known).then(r => r.json()).catch(error => ({ status: "error", message: error.message })) : null
-      ]);
-      return { ...dayOf(daily), food, recommendations };
+      const [{ body: daily }, { body: food }] = await reads;
+      return { ...dayOf(daily), food };
     }).finally(together);
     return {status:"ok",start,end:dates[6],days};
     }, { ttl: 120 });

@@ -1,6 +1,7 @@
 import { trendAdjustment } from "./energy-profile.js";
 import { refillMacros } from "./diet.js";
 import { carbsPerHour } from "./workout-explanation.js";
+import { DRINK_ML_PER_HOUR } from "./food-workouts.js";
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const n = (v, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
 
@@ -16,8 +17,7 @@ export const NUTRITION_DEFAULTS = {
   carbPerKgLong: 3.5,
   trainingCalorieCoverage: 0.7,
   maxTrainingAdjustment: 1400,
-  fatMinimumPerKg: 0.7,
-  rideFluidMlPerHour: 700
+  fatMinimumPerKg: 0.7
 };
 
 // The same g/h as the workout card and the calendars (CARBS table): a hard
@@ -191,7 +191,7 @@ export function buildNutritionPlan(context, options = {}) {
     },
     macros: { proteinGrams: protein, carbsGrams: adjustedCarbsFromCalories, fatGrams: fatFromMacros, caloriesFromMacros: finalCaloriesFromMacros },
     fueling: {
-      plannedRide: next ? { name: next.name, durationHours, intensity: !!next.intensity, carbsDuringRideGrams: plannedRideCarbs, carbsPerHourGrams: rideRate, preRideCarbsGrams: preRideCarbs, fluidMl: durationHours ? Math.round(durationHours * defaults.rideFluidMlPerHour) : 0 } : null
+      plannedRide: next ? { name: next.name, durationHours, intensity: !!next.intensity, carbsDuringRideGrams: plannedRideCarbs, carbsPerHourGrams: rideRate, preRideCarbsGrams: preRideCarbs, fluidMl: durationHours ? Math.round(durationHours * DRINK_ML_PER_HOUR.ride) : 0 } : null
     },
     context: { recentCyclingCaloriesLast3: recentCalories, recentRideHours: context?.cycling?.recentRideHours || 0, recentRideTss: context?.cycling?.recentRideTss || 0 }
   };

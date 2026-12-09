@@ -225,3 +225,10 @@ test("Balanced: a high carbohydrate day never takes fat under 20 % of the energy
     assert.equal(r.protein_g * 4 + r.carbs_g * 4 + r.fat_g * 9 <= 3010, true);
   }
 });
+
+test("I don't eat: unknown words are not kept, and the coach gets the list in words", () => {
+  assert.deepEqual(normalizeDiet({ dietAvoid: ["Peanuts", "pork", "kale", "tree_nuts", "u:coriander", "usda_sr_legacy:169251"] }).dietAvoid,
+    ["peanuts", "pork", "tree_nuts", "u:coriander", "usda_sr_legacy:169251"]);
+  assert.deepEqual(dietSummary({ dietAvoid: ["peanuts", "tree_nuts", "u:fresh_basil", "usda_sr_legacy:169251"] }).avoid, ["peanuts", "tree nuts", "fresh basil"]);
+  assert.deepEqual(dietSummary({}).avoid, []);
+});
