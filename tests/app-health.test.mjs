@@ -5,6 +5,7 @@ import { buildHealth, readinessParts } from "../src/app-health.js";
 import { buildToday } from "../src/app-today.js";
 import { withTimeZone } from "../src/user-time.js";
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
+import { partsForAI } from "../src/cycle-model.js";
 
 const DATE = "2026-10-08";
 const day = offset => new Date(Date.parse(DATE + "T12:00:00Z") + offset * 86400000).toISOString().slice(0, 10);
@@ -117,7 +118,8 @@ test("the coach gets the readiness parts Health shows", () => {
   const h = buildHealth(input);
   const coach = buildCyclingCoachV2({ date: DATE, health: { wellness, sleep: sessions }, fitness: { wellness: intervals }, profile: input.profile });
   assert.equal(coach.readiness.todayScore, h.readiness.score);
-  assert.deepEqual(coach.readiness.todayParts, h.readiness.parts);
+  // The same parts, sleep's minutes as "7 h 39 min" for the AI.
+  assert.deepEqual(coach.readiness.todayParts, partsForAI(h.readiness.parts, true));
 });
 
 test("Health stays usable without data", () => {

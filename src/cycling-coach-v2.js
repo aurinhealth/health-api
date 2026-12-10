@@ -10,7 +10,7 @@ function recoveryWhy(half){
   const [date,part]=half.split(" "),day=Number(date.slice(8,10))+". "+Number(date.slice(5,7))+".";
   return L("regenerace po posledních trénincích potrvá zhruba do "+day+" "+{morning:"dopoledne",afternoon:"odpoledne",evening:"večer"}[part],"recovery from the last sessions lasts until about "+date+" "+part);
 }
-import { cycleState, cycleTrainingCaution } from "./cycle-model.js";
+import { cycleState, cycleTrainingCaution, partsForAI } from "./cycle-model.js";
 import { L, plural as pluralWord } from "./lang.js";
 import { readinessFor } from "./readiness.js";
 import { readinessParts } from "./app-health.js";
@@ -741,7 +741,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
     // flags: the recovery model's warnings (respiration_elevated, skin_temp_elevated, wrist_temp_elevated, hrv_trend_down) and a tired or sick check-in.
     // The "HRV +15, Tep −8, Spánek −13" row under the readiness on Health:
     // points each signal added to or took from 70, never beats or ms.
-    readiness:{score,status:readiness,todayZone:ready.zone||null,todayScore:ready.score??null,todayParts:ready.score==null?[]:[...readinessParts(body),...(body.score!=null&&ready.score<body.score?[{key:"checkin",points:ready.score-body.score}]:[])],reasons:readinessReasons,awaitingNight,noBodyData,flags:[...(body.flags||[]),...(journalSick?["checkin_sick"]:[])],provisional:!!ready.provisional,sleepMinutes,ctl,atl,tsb,rampRate:ramp,hrv,restingHr:rhr,wristTempDeviation:bw?.deviation??null,manualReadiness:manualReadiness??(journalSick?15:null)},
+    readiness:{score,status:readiness,todayZone:ready.zone||null,todayScore:ready.score??null,todayParts:ready.score==null?[]:[...partsForAI(readinessParts(body),true),...(body.score!=null&&ready.score<body.score?[{key:"checkin",points:ready.score-body.score}]:[])],reasons:readinessReasons,awaitingNight,noBodyData,flags:[...(body.flags||[]),...(journalSick?["checkin_sick"]:[])],provisional:!!ready.provisional,sleepMinutes,ctl,atl,tsb,rampRate:ramp,hrv,restingHr:rhr,wristTempDeviation:bw?.deviation??null,manualReadiness:manualReadiness??(journalSick?15:null)},
     load:{bikeTssRolling7d:Math.round(tss7),hardBikeDaysRolling7d:hard7,domainLoadRolling7d:domains,lowerBodyGymSignals48h:lowerGym.length},
     athleteState:policy,rationale:pause?pause.guidance:rationale,week:{recoveryWeek,thisWeekLoad,lastWeekLoad},
     constraints:{availableMinutes:requestedMinutes,autoLength,novice,returning,lastHardDays:[lastHard,lastOtherHard].filter(d=>d!=null).sort((a,b)=>a-b)[0]??null,capacityMinutes:capacity?Math.round(capacity.minutes):null,plannedToday:plannedToday?{name:plannedToday.name,type:plannedToday.type,durationHours:plannedToday.durationHours,tss:plannedToday.tss,system:plannedInfo?.system||null,minutes:plannedInfo?.minutes||null,intensityFactor:plannedInfo?.intensityFactor??null,structure:plannedInfo?.structure||[]}:null,cadence,phase:phase||"auto"},
