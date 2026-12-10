@@ -2587,7 +2587,8 @@ struct TrainingModeView: View {
     /// A one-sided exercise by its name (single arm, lunge) not begun yet
     /// goes by sides without a tap, unless Both sides was picked for it.
     private func applySides() async {
-        guard var next = day, !model.demo else { return }
+        // Not a finished day (its summary counts the rows) and not while the watch leads.
+        guard var next = day, !model.demo, !finishedSession, !watchTook, next.finishedAt == nil else { return }
         for (offset, e) in next.exercises.enumerated()
         where GymSides.splitsItself(e.name) && !e.bySides && !e.sets.contains(where: \.done) {
             next.setSides(at: offset, true)
@@ -2707,7 +2708,7 @@ struct TrainingModeView: View {
         let rows = Set(next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row))
         let onScreen = next.exercises[safe: index]?.name == name
         next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
-        if GymSides.splitsItself(alt.name), let at = next.exercises.firstIndex(where: { $0.name == alt.name }),
+        if GymSides.splitsItself(alt.name), let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }),
            let swapped = next.exercises[safe: at], !swapped.bySides, !swapped.sets.contains(where: \.done) {
             next.setSides(at: at, true)
         }
