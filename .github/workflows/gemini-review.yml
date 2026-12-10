@@ -23,11 +23,13 @@ concurrency:
 
 jobs:
   review:
+    # Off until the repository variable GEMINI_REVIEW is "on" (the key's AI Studio project needs credit).
     if: >-
+      vars.GEMINI_REVIEW == 'on' && (
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        startsWith(github.event.comment.body, '/gemini review') &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

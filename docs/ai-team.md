@@ -192,6 +192,9 @@ marked "Neshoda" with both views.
   `.gemini/styleguide.md`; a comment `/gemini review` runs it again after fixes). Google's Gemini Code
   Assist app for individuals was shut down in July 2026. No merge while a CRITICAL or HIGH comment is open: fix it, or answer under it why it is not a
   bug (verified). The result goes under "Code review" in the pull request, next to Claude's review.
+  The workflow runs only while the repository variable `GEMINI_REVIEW` is `on`. Until the key's AI
+  Studio project has credit (owner 2026-12-10), the thread pastes the diff into the Gemini app in the
+  owner's Chrome instead, with the same rules, and puts the answer into the pull request.
 - **A new feature or a fix in the app:** before the code is done, the thread opens Gemini (app, model
   4 Neon, the owner's Google AI Pro) in the owner's Chrome and gives it only the request and the mockup,
   never the solution. Gemini writes edge-case scenarios and unit tests; the thread turns the useful ones
@@ -209,8 +212,9 @@ marked "Neshoda" with both views.
   app's tests run in CI on a Mac.
 - When the owner's PC or Chrome is off, only the GitHub review runs; the pull request says so.
 - **Data:** code only, the repository is public. Never users' health data (no consent names Google; the
-  free quota forbids personal data). The owner's own data only once billing is on for the key (paid terms,
-  no training); otherwise the sample day or synthetic data (owner 2026-12-10, privacy-compliance check).
+  free quota forbids personal data). The owner's own data only in the Gemini app on his account (his
+  choice) or once billing is on for the key; otherwise the sample day or synthetic data (owner
+  2026-12-10, privacy-compliance check).
 
 ## How the PM briefs a role
 A role does not see the thread's history, so every brief carries what it needs, in this order:
