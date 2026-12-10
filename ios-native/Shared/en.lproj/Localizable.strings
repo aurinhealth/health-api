@@ -5938,3 +5938,7 @@
 "Mřížku se nepodařilo načíst. Zkusit znovu" = "The grid couldn't load. Try again";
 "Každý den má barvu sportu, kterému jsi dal nejvíc času. Šedá je den bez tréninku. Chůze se nepočítá." = "Each day shows the sport you spent the most time on. Grey is a day with no workout. Walks don't count.";
 "Dny s víc sporty (%@) se do součtu počítají jednou." = "Days with several sports (%@) count once in the total.";
+"Měsíce" = "Months";
+"Tvůj rok %@" = "Your %@";
+"Dny s víc sporty se počítají jednou." = "Days with several sports count once.";
+"Sdílet rok" = "Share the year";

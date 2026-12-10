@@ -9,6 +9,8 @@ struct ShareSheet: View {
     enum Source {
         case today(TodaySnapshot)
         case activity(WeekSession, ActivityDetail?)
+        /// The training grid's year, with the sports it showed.
+        case year(ShareYear, showing: Set<String>)
     }
 
     @Environment(AppModel.self) private var model
@@ -20,6 +22,7 @@ struct ShareSheet: View {
     @State private var food: ShareFood? = nil
     @State private var week: ShareWeek? = nil
     @State private var milestones: ShareMilestones? = nil
+    @State private var year: ShareYear? = nil
     @State private var editing = false
     @State private var busy = false
     @State private var instagram = false
@@ -45,8 +48,13 @@ struct ShareSheet: View {
         case .activity(let session, let detail):
             _workout = State(initialValue: ShareWorkout(session: session, detail: detail))
             _kind = State(initialValue: .activity)
+        case .year(let year, _):
+            _year = State(initialValue: year)
+            _kind = State(initialValue: .year)
         }
-        _options = State(initialValue: Dictionary(uniqueKeysWithValues: ShareKind.allCases.map { ($0, ShareOptions.load($0)) }))
+        var options = Dictionary(uniqueKeysWithValues: ShareKind.allCases.map { ($0, ShareOptions.load($0)) })
+        if case .year(_, let showing) = source { options[.year]?.hidden = ShareYear.hidden(showing: showing) }
+        _options = State(initialValue: options)
     }
 
     private var kinds: [ShareKind] {
@@ -57,6 +65,7 @@ struct ShareSheet: View {
             case .food: return food != nil
             case .week: return week != nil
             case .milestone: return milestones?.isEmpty == false
+            case .year: return year != nil
             }
         }
     }
@@ -70,7 +79,7 @@ struct ShareSheet: View {
     }
 
     private func card(_ options: ShareOptions, width: CGFloat) -> ShareCard {
-        ShareCard(kind: kind, options: options, day: day, workout: workout, food: food, week: week, milestones: milestones, width: width,
+        ShareCard(kind: kind, options: options, day: day, workout: workout, food: food, week: week, milestones: milestones, year: year, width: width,
                   photo: photo, offsets: offsets[Self.offsetKey(kind, options)] ?? [:])
     }
 
@@ -108,12 +117,12 @@ struct ShareSheet: View {
             .background { Palette.background.ignoresSafeArea() }
             .navBarVisibility(.hidden)
             .navigationDestination(isPresented: $editing) {
-                ShareEditView(kind: kind, options: current, workout: workout, milestones: milestones?.items ?? [], hasPhoto: photo != nil) { self.card($0, width: $1) }
+                ShareEditView(kind: kind, options: current, workout: workout, milestones: milestones?.items ?? [], yearSports: year?.sports ?? [], hasPhoto: photo != nil) { self.card($0, width: $1) }
             }
         }
         .fullScreenCover(item: Binding(get: { photoFlow.map { FlowStart(step: $0) } }, set: { photoFlow = $0?.step })) { start in
             SharePhotoFlow(kind: kind, layouts: kind.layouts(workout), options: current, card: { options, width in
-                ShareCard(kind: kind, options: options, day: day, workout: workout, food: food, week: week, milestones: milestones, width: width)
+                ShareCard(kind: kind, options: options, day: day, workout: workout, food: food, week: week, milestones: milestones, year: year, width: width)
             }, step: start.step, photo: start.step == .camera ? nil : flowPhoto, offsets: offsets) { image, moved in
                 photo = image
                 offsets = moved
@@ -296,8 +305,8 @@ struct ShareSheet: View {
         defer { busy = false }
         let options = current.wrappedValue
         guard let image = ShareExport.image(card(options, width: ShareCard.width), clear: clear) else { return }
-        let date = (kind == .week ? week?.start : nil) ?? day?.date ?? food?.date ?? workout?.date ?? AppModel.localDate(Date())
-        let title = kind == .week ? week.map { ShareText.range($0.start, $0.end) } ?? ShareText.date(date) : ShareText.date(date)
+        let date = (kind == .year ? year.map { String($0.year) } : nil) ?? (kind == .week ? week?.start : nil) ?? day?.date ?? food?.date ?? workout?.date ?? AppModel.localDate(Date())
+        let title = kind == .year ? date : kind == .week ? week.map { ShareText.range($0.start, $0.end) } ?? ShareText.date(date) : ShareText.date(date)
         guard let url = ShareExport.file(image, name: "Aurin-" + kind.rawValue + "-" + date) else { return }
         ShareExport.present(url, title: "Aurin: " + title, image: image)
     }
@@ -366,6 +375,8 @@ struct ShareEditView: View {
     @Binding var options: ShareOptions
     let workout: ShareWorkout?
     var milestones: [ShareMilestones.Item] = []
+    /// Rok: the sports with a day that year.
+    var yearSports: [String] = []
     /// With a photo behind it the image has no background of its own to pick.
     var hasPhoto = false
     let card: (ShareOptions, CGFloat) -> ShareCard
@@ -416,7 +427,7 @@ struct ShareEditView: View {
                     .padding(.top, 10)
                 }
                 if !(kind == .milestone && options.variant == 2) && !(kind == .week && options.variant == 1) {
-                    SectionLabel(text: kind == .day && options.variant == 0 ? "Na ose" : "Údaje").padding(.top, 26).padding(.horizontal, 4)
+                    SectionLabel(text: kind == .year ? "Sporty" : kind == .day && options.variant == 0 ? "Na ose" : "Údaje").padding(.top, 26).padding(.horizontal, 4)
                     rows.padding(.top, 10)
                 }
             }
@@ -548,6 +559,8 @@ struct ShareEditView: View {
             return ShareWeek.rows.map { Row(key: $0, color: colors[$0] ?? Palette.secondary) }
         case .milestone:
             return ShareMilestones.rows.map { Row(key: $0, color: Palette.amber) }
+        case .year:
+            return yearSports.compactMap { sport in ShareYear.keys[sport].map { Row(key: $0, color: Palette.Sport.color(sport)) } }
         }
     }
 
@@ -556,7 +569,11 @@ struct ShareEditView: View {
         return VStack(spacing: 0) {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, row in
                 VStack(alignment: .leading, spacing: 0) {
-                    Toggle(isOn: Binding(get: { options.shows(row.key) }, set: { _ in options.toggle(row.key) })) {
+                    Toggle(isOn: Binding(get: { options.shows(row.key) }, set: { on in
+                        // Rok keeps at least one sport on.
+                        if !on, kind == .year, list.filter({ options.shows($0.key) }).count <= 1 { return }
+                        options.toggle(row.key)
+                    })) {
                         HStack(spacing: 12) {
                             Circle().strokeBorder(row.color, lineWidth: 3).frame(width: 12, height: 12)
                             Text(L10n.tr(row.key)).font(.body).foregroundStyle(Palette.ink)
