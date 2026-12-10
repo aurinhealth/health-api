@@ -82,7 +82,10 @@ struct SetupFoundView: View {
             heading(L10n.tr("Začínáme dnes"))
             Text(verbatim: found.wearable
                  ? L10n.f("%@ má zatím %@ z hodinek nebo prstenu, na tvoje obvyklé hodnoty je to málo.", source, L10n.plural("%lld nocí", found.readiness.nights))
-                 : L10n.f("%@ nemá žádný spánek ani tep z hodinek nebo prstenu.", source))
+                 : found.nights == 0
+                    ? L10n.f("%@ nemá žádný spánek ani tep z hodinek nebo prstenu.", source)
+                    // Sleep alone (an iPhone's sleep schedule): no HRV or resting heart rate (src/setup-found.js wearable).
+                    : L10n.f("%@ nemá žádnou HRV ani klidový tep z hodinek nebo prstenu.", source))
                 .font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         }
         SettingsGroup {

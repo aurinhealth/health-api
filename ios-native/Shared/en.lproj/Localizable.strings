@@ -5940,6 +5940,7 @@
 "Začínáme dnes" = "We start today";
 "%@ má zatím %@ z hodinek nebo prstenu, na tvoje obvyklé hodnoty je to málo." = "%@ has %@ from your watch or ring so far, too few to show your usual numbers yet.";
 "%@ nemá žádný spánek ani tep z hodinek nebo prstenu." = "%@ has no sleep or heart data from a watch or ring.";
+"%@ nemá žádnou HRV ani klidový tep z hodinek nebo prstenu." = "%@ has no HRV or resting heart rate from a watch or ring.";
 "Vezmi si hodinky nebo prsten do postele" = "Wear your watch or ring to bed";
 "Zítra ráno" = "Tomorrow morning";
 "Tady bude tvoje další noc spánku" = "Your next night of sleep is here";
