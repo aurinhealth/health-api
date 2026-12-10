@@ -9,6 +9,17 @@ struct YourWeekView: View {
     /// Back in the chat with next week's proposal; nil when the chat already shows one.
     var planNext: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
+    /// The focus picked here; starts from the server's.
+    @State private var focus: String?
+    @State private var saving = false
+    @State private var focusError: String?
+
+    init(summary: WeekSummary, planNext: (() -> Void)? = nil) {
+        self.summary = summary
+        self.planNext = planNext
+        _focus = State(initialValue: summary.focusChosen)
+    }
 
     var body: some View {
         DetailTemplate(title: L10n.f("%@ až %@", Fmt.dayMonthShort(summary.start), Fmt.dayMonthShort(summary.end)), glow: Palette.Glow.training) {
@@ -53,6 +64,31 @@ struct YourWeekView: View {
                     .cardSurface(cornerRadius: 22)
                     .padding(.top, 8)
                 }
+                if let options = summary.focusOptions, !options.isEmpty {
+                    Text("JEDEN FOKUS NA PŘÍŠTÍ TÝDEN").font(Typo.caption.weight(.semibold)).tracking(2).foregroundStyle(Palette.muted)
+                        .padding(.top, 18).padding(.horizontal, 4)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(options, id: \.id) { option in
+                        Button { Task { await pick(option.id) } } label: {
+                            HStack(spacing: 12) {
+                                Text(verbatim: option.text).font(Typo.body.weight(.medium)).foregroundStyle(Palette.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 8)
+                                Circle().strokeBorder(focus == option.id ? Palette.green : Palette.ink.opacity(0.3), lineWidth: 1.5)
+                                    .overlay(Circle().fill(focus == option.id ? Palette.green : .clear).padding(5))
+                                    .frame(width: 22, height: 22)
+                            }
+                            .padding(.horizontal, 16).frame(minHeight: 52)
+                            .cardSurface(cornerRadius: 18)
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(focus == option.id ? Palette.green : .clear, lineWidth: 1.5))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(saving)
+                        .accessibilityAddTraits(focus == option.id ? .isSelected : [])
+                    }
+                    Text(focusError ?? (focus == nil ? L10n.tr("Klepnutím jeden uložíš. Během týdne ho můžeš změnit.") : L10n.tr("Uloženo. Kouč ti ho během týdne připomene.")))
+                        .font(Typo.caption).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+                }
                 if let planNext {
                     Button { dismiss(); planNext() } label: {
                         Text("Naplánovat příští týden s koučem").font(.body.weight(.semibold)).foregroundStyle(Palette.onButton)
@@ -67,6 +103,21 @@ struct YourWeekView: View {
                 }
             }
             .padding(.top, 20)
+        }
+    }
+
+    /// One tap saves the focus, a tap on the saved one clears it.
+    private func pick(_ id: String) async {
+        guard !model.demo else { focus = focus == id ? nil : id; return }
+        let next = focus == id ? nil : id
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.api.setWeekFocus(start: summary.start, id: next)
+            focus = next
+            focusError = nil
+        } catch {
+            focusError = error.localizedDescription
         }
     }
 
