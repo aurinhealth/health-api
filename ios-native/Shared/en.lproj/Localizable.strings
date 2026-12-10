@@ -3363,6 +3363,8 @@
 "Tyč" = "Bar";
 "%@ na stranu + tyč %@ %@" = "%@ per side + %@ %@ bar";
 "%@ na stranu, stroj se nepočítá" = "%@ per side, machine not counted";
+"%@, stroj se nepočítá" = "%@, machine not counted";
+"Kotouče: %@" = "Plates: %@";
 "Olympijská osa" = "Barbell";
 "Dámská osa" = "Women's barbell";
 "EZ osa" = "EZ bar";
@@ -5886,6 +5888,16 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
+"Tento stroj má" = "This machine uses";
+"Závaží s pinem" = "Weight stack";
+"Kotouče" = "Plates";
+"Klepni na plotnu nebo posuň pin" = "Tap a weight or drag the pin";
+"Krok mezi plotnami" = "Step size";
+"Malé přídavné závaží" = "Small add-on weight";
+"Stroj je v" = "Machine units";
+"Přídavné závaží" = "Add-on weight";
+"Bez přídavného" = "No add-on";
+"Horní plotna" = "Top plate";
 
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
@@ -5899,3 +5911,27 @@
 "Nachystej: tyč %@ a %@ na každou stranu." = "Set up: %@ bar and %@ per side.";
 "%@: %@ opak. na %@, minule %@." = "%@: %@ reps at %@, last time %@.";
 "%@: %@ opak. na %@." = "%@: %@ reps at %@.";
+/* A2 weekly review + Sunday summary in the coach chat (1.1.2) */
+"Otevřít" = "Open";
+"CO VYČNÍVALO" = "WHAT STOOD OUT";
+"%@, vynecháno" = "%@, missed";
+"TÝDEN OD %@" = "WEEK OF %@";
+"1 trénink" = "1 session";
+"%d tréninků" = "%d sessions";
+"%d tréninky" = "%d sessions";
+"Uložit do Tréninku" = "Save to Training";
+"Otevřít Trénink" = "Open Training";
+"Vrátit dá zpátky plán, který jsi měl předtím." = "Undo puts back the plan you had before.";
+"Vráceno. Plán je jako předtím." = "Undone. Your plan is back as it was.";
+"tréninků hotovo, %@" = "sessions done, %@";
+"zaznamenaných tréninků, %@" = "sessions logged, %@";
+"Průměrný spánek" = "Average sleep";
+"Průměrný spánek, jako obvykle" = "Average sleep, the same as usual";
+"Průměrný spánek, o %@ víc než obvykle" = "Average sleep, %@ more than usual";
+"Průměrný spánek, o %@ méně než obvykle" = "Average sleep, %@ less than usual";
+"%@, vynecháno." = "%@, missed.";
+"Naplánovat příští týden s koučem" = "Plan next week with the coach";
+"JEDEN FOKUS NA PŘÍŠTÍ TÝDEN" = "ONE FOCUS FOR NEXT WEEK";
+"Klepnutím jeden uložíš. Během týdne ho můžeš změnit." = "Tap one to save it. You can change it any time next week.";
+"Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
+"Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
