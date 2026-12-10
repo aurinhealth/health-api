@@ -1927,7 +1927,10 @@
 "Úpravu se nepodařilo udělat." = "The change couldn't be made.";
 
 /* Revize po tréninku (CoachPlanning.swift WeekRevisionCard) */
-"Revize po tréninku" = "Review after the workout";
+"Revize po tréninku" = "Workout review";
+"Úroveň: %@" = "%@ level";
+"%@ na %@" = "%@ to %@";
+"Odhad z tvých tréninků. 10 = nejtěžší tréninky toho typu." = "Estimated from your workouts. 10 = the hardest sessions of this type.";
 "Upraveno i v kalendáři" = "Changed in the calendar too";
 "Tento trénink se nepodařilo změnit." = "This workout couldn't be changed.";
 "Některé tréninky se nepodařilo změnit, zůstaly beze změny." = "Some workouts couldn't be changed and were left as they were.";
@@ -3820,6 +3823,7 @@
 "Podle plavání %@" = "Your swims say %@";
 "Měním…" = "Swapping…";
 "Nechat plán" = "Keep plan";
+"Použít změny" = "Apply";
 "Zapisovat do Wahoo" = "Write to Wahoo";
 "FTP a výkonové zóny se po uložení pošlou do Wahoo" = "FTP and power zones are sent to Wahoo after saving";
 "Zapsáno do Wahoo" = "Written to Wahoo";
