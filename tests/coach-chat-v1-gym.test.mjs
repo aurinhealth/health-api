@@ -209,3 +209,15 @@ test('persona run 77: "swap upper for lower" replaces the plan, a card at anothe
   const { todayGymContext } = await import('../src/coach-gym-adjustment.js');
   assert.equal(todayGymContext({ values: full }, date).estimatedMinutes, minutesOf(full));
 });
+
+test('a length asked in the chat is the whole session: the warm-up, stretching and cardio keep their minutes', () => {
+  // Petr 2026-12-10: "pak vůbec neřeší warmupy". 75 min with 8 min of warm-up and 6 of stretching leaves 61 for the exercises.
+  const routine = minutes => ({ minutes, items: [{ id: 'x', name: 'x', seconds: minutes * 60 }] });
+  const rows = [...sets('DB bench press', 26, '8-12'), ...sets('Lat pulldown', 55, '8-12'), ...sets('DB shoulder press', 18, '8-12')];
+  const timing = { requestedMinutes: 75, estimatedMinutes: minutesOf(upper) };
+  const bare = extendGymPlan({ values: planValues({ date, planName: 'Upper Body', timing, rows }), history: [] }, 75);
+  const withParts = extendGymPlan({ values: planValues({ date, planName: 'Upper Body', timing, rows, warmup: routine(8), stretching: routine(6) }), history: [] }, 75);
+  assert.ok(withParts.estimatedMinutes <= 61, String(withParts.estimatedMinutes));
+  assert.ok(withParts.added.length < bare.added.length || withParts.estimatedMinutes < bare.estimatedMinutes);
+  assert.equal(withParts.values.find(r => r[0] === 'Časový limit (min)')?.[1], 61, 'the lifting limit, so the day reads 1 h 15 min with its parts');
+});
