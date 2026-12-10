@@ -249,3 +249,18 @@ test('add and remove cards pass the checks, an app before API 2 gets none',()=>{
   assert.deepEqual(validateCoachActions(actions,context,date).map(a=>a.type),['gym_add','gym_remove']);
   assert.deepEqual(validateCoachActions(actions,{...context,oldAppCards:true},date),[]);
 });
+test('a skip question brings Skip and Move cards, also with a "decide in the morning" answer (TF 671 C01/C02)',()=>{
+  const today='2026-12-10',week=[{date:'2026-12-10',planned:[]},{date:'2026-12-11',planned:[{id:'planned:r1',name:'Endurance',type:'Ride',durationHours:1}]},{date:'2026-12-12',planned:[{id:'planned:g1',name:'Gym',type:'WeightTraining'}]},{date:'2026-12-13',planned:[]},{date:'2026-12-14',planned:[]}];
+  const ctx=m=>({athleteState:'active',userMessage:m,week});
+  // No card from the coach: both come, the move to the next free day.
+  const a=validateCoachActions([],ctx("I feel exhausted. Should I skip tomorrow's ride?"),today,{userInitiated:true});
+  assert.deepEqual(a.map(x=>[x.type,x.eventId,x.date]),[['rest','planned:r1','2026-12-11'],['move','planned:r1','2026-12-13']]);
+  // The coach gave only the rest: the move to the asked Sunday joins it.
+  const b=validateCoachActions([{type:'rest',eventId:'planned:r1',reason:'Rest.'}],ctx("Skip tomorrow's ride or move it to Sunday"),today,{userInitiated:true});
+  assert.deepEqual(b.map(x=>[x.type,x.date]),[['rest','2026-12-11'],['move','2026-12-13']]);
+  const c=validateCoachActions([],ctx('Mám vynechat zítřejší kolo, nebo ho přesunout na pondělí?'),today,{userInitiated:true});
+  assert.deepEqual(c.map(x=>[x.type,x.date]),[['rest','2026-12-11'],['move','2026-12-14']]);
+  // Not asked, or not by the athlete: nothing added.
+  assert.deepEqual(validateCoachActions([],ctx('How was my sleep?'),today,{userInitiated:true}),[]);
+  assert.deepEqual(validateCoachActions([],ctx("Should I skip tomorrow's ride?"),today),[]);
+});

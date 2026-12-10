@@ -65,10 +65,16 @@ test("the AI request itself carries neither", async () => {
   assert.doesNotMatch(input, /Knee/);
 });
 
+test("the AI gets sleep's minutes as hours and minutes (TF 671: 'your usual 459–536')", () => {
+  const sleep = { key: "sleep", points: -9, value: 294, low: 459, high: 536 };
+  assert.deepEqual(partsForAI([sleep], false), [{ key: "sleep", points: -9, value: "4 h 54 min", low: "7 h 39 min", high: "8 h 56 min" }]);
+  assert.deepEqual(partsForAI([{ key: "sleep", points: 0, value: 480 }], true), [{ key: "sleep", points: 0, value: "8 h" }]);
+});
+
 test("readiness parts lose the luteal mark unless the cycle is shared", () => {
   const parts = [{ key: "restingHR", points: -2, cycle: true }, { key: "hrv", points: 3 }];
   assert.deepEqual(partsForAI(parts, false), [{ key: "restingHR", points: -2 }, { key: "hrv", points: 3 }]);
-  assert.equal(partsForAI(parts, true), parts);
+  assert.deepEqual(partsForAI(parts, true), parts);
   assert.equal(cycleShared(cycleOf(true)), true);
   assert.equal(cycleShared(cycleOf(false)), false);
   assert.equal(cycleShared({ settings: { enabled: false, shareWithCoach: true } }), false);

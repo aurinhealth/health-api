@@ -18,6 +18,7 @@ import { EVENT_MINUTES } from './week-planner.js';
 import { FOOD_CARD_TYPES, MEAL_IDS, DRINKS, checkFoodCard, foodSummary } from './coach-food-cards.js';
 import { checkActivityLog, activityLogSummary } from './coach-manual-workout.js';
 import { checkFeeling, checkEffort, feelingSummary, effortSummary } from './coach-day-cards.js';
+import { askedSession } from './chat-ask.js';
 import { checkWeekSportRemove, checkSportOn, weekSportRemoveSummary, sportOnSummary } from './coach-week-sports.js';
 import { checkWeight, checkJournal, weightSummary, journalSummary } from './coach-body-cards.js';
 import { checkSleepWake, checkActivityType, sleepWakeSummary, activityTypeSummary } from './coach-sleep-type-cards.js';
@@ -203,6 +204,35 @@ export function gymMusclesOf(a,message){
 }
 // One card per setting: units, language, or the one notification turned on.
 const settingGroup=a=>String(a.setting||'')==='notify_on'?'notify:'+String(a.notifyKind||''):String(a.setting||'').split('_')[0];
+// "Skip tomorrow's ride?" or "skip it or move it to Sunday": the cards to
+// skip and to move it come with any answer, firm or "decide in the morning"
+// (Petr 2026-12-10, TF 671 C01/C02). The day is the one the message names,
+// else the one the coach's own card is about; the move goes to the weekday
+// named after it, else the next day without a session within a week.
+const SKIP_ASK=/(?<!\p{L})(?:skip|cancel|move|postpone|reschedule|vynech\p{L}*|zruš\p{L}*|zrus\p{L}*|přesu\p{L}*|presu\p{L}*|přeh[oa]\p{L}*|posun\p{L}*|odlož\p{L}*|odloz\p{L}*)(?!\p{L})/iu;
+function skipOrMove(kept,context,events,today){
+  const message=String(context.userMessage||'');
+  if(!SKIP_ASK.test(message))return [];
+  // "zítřejší kolo" names tomorrow as "zítra" does.
+  const asked=askedSession(message.replace(/zítřejší\p{L}*|zitrejsi\p{L}*/giu,'zítra').replace(/dnešní\p{L}*|dnesni\p{L}*/giu,'dnes'),today).date;
+  const sport=['ride','run','swim','gym'].find(x=>new RegExp(x==='ride'?'ride|kol[oa]|jízd|jizd':x==='run'?'(?<!\\p{L})run|běh|beh':x==='swim'?'swim|plav':'gym|posil','iu').test(message));
+  const own=kept.find(a=>['rest','move'].includes(a.type));
+  const pick=[...events].filter(([id,e])=>String(id).startsWith('planned:')&&e.date>=today&&(asked?e.date===asked:own?id===own.eventId:false)&&(!sport||eventSport(e)===sport));
+  if(pick.length!==1)return [];
+  const [id,e]=pick[0],out=[],snapshot={name:e.name,date:e.date,durationHours:e.durationHours},reason=own?.reason||L('Když se na něj necítíš.','If you are not up for it.');
+  if(!kept.some(a=>a.type==='rest'&&a.eventId===id))out.push({type:'rest',eventId:id,date:e.date,sport:eventSport(e),reason,eventSnapshot:snapshot});
+  if(!kept.some(a=>a.type==='move'&&a.eventId===id)){
+    const shift=n=>new Date(Date.parse(e.date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
+    const at=message.search(/(?<!\p{L})(?:move|postpone|reschedule|přesu|presu|přeh[oa]|posun|odlož|odloz)/iu);
+    const after=at<0?'':message.slice(at).replace(/pozítří|pozitri|zítr\p{L}*|zitr\p{L}*|tomorrow\p{L}*|dnes\p{L}*|today|tonight/giu,'');
+    const named=after?askedSession(after,shift(1)).date:null;
+    const busy=d=>(context.week||[]).some(x=>x.date===d&&(x.planned||[]).length);
+    const to=named&&named>e.date&&named<=shift(7)?named:[1,2,3,4,5,6].map(shift).find(d=>(context.week||[]).some(x=>x.date===d)&&!busy(d));
+    if(to)out.push({type:'move',eventId:id,date:to,sport:eventSport(e),reason,eventSnapshot:snapshot});
+  }
+  return out;
+}
+
 export function validateCoachActions(actions,context,today,{userInitiated=false}={}){
   // A sport off in Sports to suggest only when the athlete asks for it in this chat (sport-choice.js).
   const allowed=sport=>sportAllowed(context.focus,sport,[context.userMessage,...(context.conversation||[]).filter(t=>t.role==='user').map(t=>t.content)]);
@@ -232,6 +262,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
   // out (point 1); the athlete confirms it, as any status card.
   if(userInitiated&&!trainingStatus(context.athleteState).paused&&illNow(context.userMessage)&&!kept.some(a=>a.type==='status'))
     kept.push({type:'status',status:'sick',reason:L('Během nemoci běžné tréninky pozastavím, dokud se nebudeš cítit zase dobře.','While you are ill I will pause regular training until you feel well again.')});
+  if(userInitiated&&!trainingStatus(context.athleteState).paused)kept.push(...skipOrMove(kept,context,events,today));
   return kept;
   function check(a){
     const reason=String(a.reason||'').trim().slice(0,500);if(!reason)return [];
