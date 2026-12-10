@@ -5,6 +5,7 @@ import { scopedDb } from "../src/tenancy.js";
 import { withLang } from "../src/lang.js";
 import {
   buildWeekRecalc,
+  recalcDecided,
   ensureWeekRecalcTable,
   readWeekRecalcState,
   saveWeekRecalcState,
@@ -162,4 +163,34 @@ test("week_recalc_state stores, scopes per user, and clears kept/applied state",
 
   await clearWeekRecalcState(db1, WEEK);
   assert.equal(await readWeekRecalcState(db1, WEEK), null);
+});
+
+test("an answered offer stays answered after Recalculate changes the upcoming workouts", () => {
+  const today = d(3);
+  const week = minutes => [
+    dayEntry(d(1), { planned: [{ id: "planned:r", type: "Ride", name: "Endurance ride", minutes: 90 }] }),
+    dayEntry(d(4), { planned: [{ id: "planned:g", type: "WeightTraining", name: "Upper Body", minutes }] })
+  ];
+  const before = buildWeekRecalc({ weekStart: WEEK, today, days: week(60) });
+  const after = buildWeekRecalc({ weekStart: WEEK, today, days: week(75) });
+  assert.notEqual(before.signature, after.signature);
+  assert.equal(recalcDecided({ status: "applied", signature: before.signature }, after), true);
+  assert.equal(recalcDecided({ status: "kept", signature: before.signature }, after), true);
+  assert.equal(recalcDecided({ status: "pending", signature: before.signature }, after), false);
+  assert.equal(recalcDecided(null, after), false);
+  // Another missed workout asks again.
+  const more = buildWeekRecalc({ weekStart: WEEK, today, days: [...week(75), dayEntry(d(2), { planned: [{ id: "planned:r2", type: "Run", name: "Easy run", minutes: 40 }] })] });
+  assert.equal(recalcDecided({ status: "applied", signature: before.signature }, more), false);
+});
+
+test("a missed ride with every gym day in place does not compare the gym count with itself", () => {
+  const today = d(3);
+  const days = [
+    dayEntry(d(0), { planned: [{ id: "planned:1", type: "WeightTraining", name: "Push", minutes: 60 }], completed: [{ id: "a1", type: "WeightTraining", name: "Push", minutes: 60 }], matched: [{ planned: { id: "planned:1" }, actualId: "a1" }] }),
+    dayEntry(d(1), { planned: [{ id: "planned:r", type: "Ride", name: "Endurance ride", minutes: 90 }] }),
+    dayEntry(d(4), { planned: [{ id: "planned:g", type: "WeightTraining", name: "Upper Body", minutes: 60 }] })
+  ];
+  const recalc = withLang("en", () => buildWeekRecalc({ weekStart: WEEK, today, days }));
+  assert.equal(recalc.summary, "You can recalculate the rest of the week around the missed sessions.");
+  assert.deepEqual(recalc.chips, ["1 missed", "−1 ride"]);
 });

@@ -119,7 +119,7 @@ import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restor
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
-import { buildWeekRecalc, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
+import { buildWeekRecalc, recalcDecided, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
 import { screenText, SCREENS, markScreenTextsStale } from "./screen-texts.js";
@@ -2772,7 +2772,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const runCap=(await computeWeekTargets(env,ctx,start,null).catch(()=>null))?.runCap||null;
         const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
         if(!recalc)return Response.json({status:'ok',recalc:null},noStore);
-        if(stored&&stored.signature===recalc.signature&&['kept','applied'].includes(stored.status))return Response.json({status:'ok',recalc:null},noStore);
+        if(recalcDecided(stored,recalc))return Response.json({status:'ok',recalc:null},noStore);
         return Response.json({status:'ok',recalc},noStore);
       }
       const body=await request.json().catch(()=>({}));
@@ -2854,6 +2854,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           }
         }
       }
+      if(!applied.length)throw new Error(L('Přepočet se nepovedl. Zkus to prosím znovu.','The recalculation did not work. Please try again.'));
       await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied,backups}});
       await bumpCacheVersion(env.DB);
       return Response.json({status:'ok',applied,count:applied.length},noStore);
