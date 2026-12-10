@@ -593,6 +593,8 @@ struct ChatDetail: Decodable, Equatable {
     var card: Card? = nil
     /// A temporary chat: the phone keeps no copy of it (CoachChatCache).
     var ghost: Bool? = nil
+    /// The Sunday message's proposal for next week, the latest one (src/coach-sunday-week.js).
+    var weekDraft: WeekDraft? = nil
 
     struct Question: Decodable, Equatable {
         let messageId: Int
@@ -633,6 +635,43 @@ struct WeekSummary: Decodable, Equatable {
     let sleep: Sleep?
     /// "From your workouts and sleep this week".
     let from: String?
+    /// What stood out, the coach's note and the next step (A2 mockup v2).
+    var stoodOut: StoodOut? = nil
+
+    struct StoodOut: Decodable, Equatable {
+        var wentWell: [Item]? = nil
+        var missed: [Missed]? = nil
+        var note: String? = nil
+        var suggestion: Suggestion? = nil
+
+        struct Item: Decodable, Equatable {
+            let sport: String
+            let title: String
+            let detail: String?
+        }
+
+        struct Missed: Decodable, Equatable {
+            let sport: String
+            let title: String
+            /// "Thursday, the second Thursday in four weeks".
+            let pattern: String?
+        }
+
+        struct Suggestion: Decodable, Equatable {
+            /// "swap_days" or "continue".
+            let kind: String
+            let question: String
+            let actions: [Action]
+            var fromWeekday: Int? = nil
+            var toWeekday: Int? = nil
+
+            struct Action: Decodable, Equatable {
+                /// "swap", "keep" or "next_week".
+                let id: String
+                let label: String
+            }
+        }
+    }
 
     struct Workouts: Decodable, Equatable {
         let done: Int
@@ -665,6 +704,8 @@ struct WeekSummary: Decodable, Equatable {
 
     struct Sleep: Decodable, Equatable {
         let text: String
+        var averageMinutes: Double? = nil
+        var usualMinutes: Double? = nil
     }
 }
 
@@ -755,4 +796,40 @@ struct DataAnswer: Decodable, Equatable {
         var metric: String? = nil
         var period: String? = nil
     }
+}
+
+/// The proposal for next week in the coach chat (src/coach-sunday-week.js
+/// formatWeekDraftResponse): nothing is in Training until it is confirmed.
+struct WeekDraft: Decodable, Equatable {
+    let draftId: Int
+    let weekStart: String
+    /// "draft", "confirmed" or "undone".
+    let status: String
+    let days: [Day]
+    var chips: [Chip]? = nil
+
+    struct Day: Decodable, Equatable {
+        let date: String
+        let dayShort: String
+        let rest: Bool
+        let sport: String?
+        let title: String
+        let minutes: Int
+        var movedLabel: String? = nil
+    }
+
+    struct Chip: Decodable, Equatable {
+        /// "lighter", "fewer_days" or "move_long".
+        let id: String
+        let label: String
+    }
+
+    var sessions: [Day] { days.filter { !$0.rest } }
+    var minutes: Int { sessions.reduce(0) { $0 + $1.minutes } }
+}
+
+/// An answer of the week proposal's endpoints: the coach's reply and the week as it is now.
+struct WeekDraftReply: Decodable, Equatable {
+    var reply: String? = nil
+    let week: WeekDraft?
 }

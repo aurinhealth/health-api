@@ -27,6 +27,8 @@ struct CoachView: View {
     @State private var ghost = false
     @State private var input = ""
     @State private var sending = false
+    /// A step of the Sunday proposal for next week is on its way.
+    @State private var weekBusy = false
     /// Proposals whose Potvrdit or Odmítnout is on its way: a second tap does nothing.
     @State private var deciding: Set<Int> = []
     @State private var progress: String?
@@ -137,6 +139,8 @@ struct CoachView: View {
         var followUps: [String] = []
         /// The coach's Sunday message: the week's card under it (ChatDetail.card).
         var week: WeekSummary? = nil
+        /// The proposal for next week this reply brought (src/coach-sunday-week.js).
+        var weekDraft: WeekDraft? = nil
         /// The race-week message: its chips (without the tapped ones) open the
         /// fuel or pacing card here; a bubble with `raceCard` is that card.
         var raceWeek: RaceWeek? = nil
@@ -182,6 +186,7 @@ struct CoachView: View {
                                            found: bubble.id == found,
                                            answer: sending ? nil : { chip in answer(chip, to: bubble.serverId) },
                                            raceChip: { chip in showRace(chip, from: bubble.id) },
+                                           week: weekHooks(bubble),
                                            proDot: hasPro == false,
                                            openRoute: { route in dismiss(); model.open(route) },
                                            training: model.training,
@@ -352,13 +357,14 @@ struct CoachView: View {
     }
 
     /// The opening asks the server for the coach's own message, in this order:
-    /// the race week. The question after a training gap is on Welcome back
+    /// the race week, then the week's summary (Sunday from 19:00 to Monday, A2
+    /// mockup v2). The question after a training gap is on Welcome back
     /// (WelcomeBackSheet), no longer a chat.
     /// The first one posted (a new chat, once) opens as History would open it.
     private func openPosted() async {
         guard !model.demo, !askedPosted, openChat == nil, subject == nil else { return }
         askedPosted = true
-        for kind in ["race-week"] {
+        for kind in ["race-week", "week-summary"] {
             guard let id = try? await model.api.postedCoachChat(kind) else { continue }
             // Only on the empty opening: a question the athlete already sent stays in its chat.
             if messages.isEmpty, chatId == nil, !sending, !ghost { await open(id) }
@@ -1122,6 +1128,7 @@ struct CoachView: View {
             let photo = Self.withoutPhotoMark(m.content)
             return Bubble(mine: true, text: photo.text, photoMark: photo.marked)
         }
+        if let draft = chat.weekDraft, let i = messages.lastIndex(where: { !$0.mine }) { messages[i].weekDraft = draft }
         if let card = chat.card { Task { await loadCard(card) } }
     }
 
@@ -1149,6 +1156,81 @@ struct CoachView: View {
         messages[i].raceTapped.insert(n)
         messages.append(Bubble(mine: true, text: chip))
         messages.append(Bubble(mine: false, text: "", raceWeek: race, raceCard: n))
+    }
+
+    /// The Sunday message's buttons for this bubble (A2 mockup v2): the step under
+    /// the week only until a proposal exists, the proposal's taps only on the latest one.
+    private func weekHooks(_ bubble: Bubble) -> BubbleView.WeekHooks {
+        let latest = messages.last(where: { $0.weekDraft != nil })?.id
+        return BubbleView.WeekHooks(started: latest != nil, live: bubble.id == latest, busy: weekBusy || sending,
+                                    step: { action, suggestion in Task { await weekStep(action, suggestion) } },
+                                    adjust: { chip in Task { await weekAdjust(chip) } },
+                                    save: { Task { await weekSave() } },
+                                    undo: { Task { await weekUndo() } },
+                                    planNext: latest == nil ? ({ Task { await weekStep(nil, nil) } } as () -> Void) : nil,
+                                    openTraining: { dismiss(); model.tab = .training; model.paths[.training] = [] })
+    }
+
+    private var latestDraft: WeekDraft? { messages.last(where: { $0.weekDraft != nil })?.weekDraft }
+
+    /// "Move it", "Keep Thursday" or "Show next week" under the Sunday message:
+    /// the proposal for next week, a missed day moved in it only. Free, no AI.
+    private func weekStep(_ action: WeekSummary.StoodOut.Suggestion.Action?, _ suggestion: WeekSummary.StoodOut.Suggestion?) async {
+        guard let chatId, !weekBusy, !model.demo else { return }
+        let label = action?.label ?? L10n.tr("Ukázat příští týden")
+        weekBusy = true
+        defer { weekBusy = false }
+        messages.append(Bubble(mine: true, text: label))
+        do {
+            let r = try await model.api.weekDraftStart(chatId: chatId, decision: action?.id ?? "next_week", label: label,
+                                                       from: suggestion?.fromWeekday, to: suggestion?.toWeekday)
+            messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+        } catch {
+            messages.append(Bubble(mine: false, text: error.localizedDescription))
+        }
+    }
+
+    private func weekAdjust(_ chip: WeekDraft.Chip) async {
+        guard let draft = latestDraft, !weekBusy else { return }
+        weekBusy = true
+        defer { weekBusy = false }
+        messages.append(Bubble(mine: true, text: chip.label))
+        do {
+            let r = try await model.api.weekDraftAdjust(draftId: draft.draftId, chip: chip.id)
+            messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+        } catch {
+            messages.append(Bubble(mine: false, text: error.localizedDescription))
+        }
+    }
+
+    /// "Save to Training": the proposal goes to Training (and on to Intervals as any plan).
+    private func weekSave() async {
+        guard let draft = latestDraft, !weekBusy else { return }
+        let label = L10n.tr("Uložit do Tréninku")
+        weekBusy = true
+        defer { weekBusy = false }
+        messages.append(Bubble(mine: true, text: label))
+        do {
+            let r = try await model.api.weekDraftConfirm(draftId: draft.draftId, label: label)
+            messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+            await model.refreshTraining()
+        } catch {
+            messages.append(Bubble(mine: false, text: error.localizedDescription))
+        }
+    }
+
+    /// Undo after saving: the plan from before comes back.
+    private func weekUndo() async {
+        guard let draft = latestDraft, draft.status == "confirmed", !weekBusy else { return }
+        weekBusy = true
+        defer { weekBusy = false }
+        do {
+            let r = try await model.api.weekDraftUndo(draftId: draft.draftId)
+            messages.append(Bubble(mine: false, text: L10n.tr("Vráceno. Plán je jako předtím."), weekDraft: r.week))
+            await model.refreshTraining()
+        } catch {
+            messages.append(Bubble(mine: false, text: error.localizedDescription))
+        }
     }
 
     /// A coach message by its id on the server.
@@ -1187,6 +1269,23 @@ struct BubbleView: View {
     var answer: ((String) -> Void)? = nil
     /// A tap on a chip under the race-week message.
     var raceChip: (String) -> Void = { _ in }
+    /// The Sunday message's next step and next week's proposal.
+    var week = WeekHooks()
+
+    struct WeekHooks {
+        /// A proposal for next week exists in the chat: the step under the week is gone.
+        var started = false
+        /// This bubble holds the chat's latest proposal: only that one takes taps.
+        var live = false
+        var busy = false
+        var step: (WeekSummary.StoodOut.Suggestion.Action, WeekSummary.StoodOut.Suggestion) -> Void = { _, _ in }
+        var adjust: (WeekDraft.Chip) -> Void = { _ in }
+        var save: () -> Void = {}
+        var undo: () -> Void = {}
+        /// "Plan next week with the coach" on Your week; nil once a proposal exists.
+        var planNext: (() -> Void)? = nil
+        var openTraining: () -> Void = {}
+    }
     /// Without Pro the "why" under a data answer has Pro's gold dot.
     var proDot = false
     /// "Open Sleep" under a data answer: the screen it comes from.
@@ -1299,8 +1398,22 @@ struct BubbleView: View {
             if let food = bubble.food {
                 FoodDraftCard(draft: food, logged: bubble.logged, ok: bubble.loggedOK, log: logFood)
             }
-            if let week = bubble.week {
-                WeekSummaryCard(summary: week)
+            if let summary = bubble.week {
+                WeekSummaryCard(summary: summary, planNext: week.planNext)
+                if let stoodOut = summary.stoodOut {
+                    StoodOutCard(stoodOut: stoodOut)
+                    if !week.started, let suggestion = stoodOut.suggestion {
+                        CoachWords(text: [stoodOut.note, "*" + suggestion.question + "*"].compactMap { $0 }.joined(separator: " "))
+                        CoachChips(chips: suggestion.actions.map(\.label)) { label in
+                            if let action = suggestion.actions.first(where: { $0.label == label }) { week.step(action, suggestion) }
+                        }
+                        .disabled(week.busy)
+                    }
+                }
+            }
+            if let draft = bubble.weekDraft, draft.status != "undone" {
+                WeekDraftCard(draft: draft, live: week.live, busy: week.busy, adjust: week.adjust,
+                              save: week.save, undo: week.undo, openTraining: week.openTraining)
             }
             if let race = bubble.raceWeek {
                 if let card = bubble.raceCard {
