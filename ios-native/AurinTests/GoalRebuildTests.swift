@@ -32,7 +32,8 @@ final class GoalRebuildTests: XCTestCase {
         XCTAssertEqual(offer?.nextWeek, 1)
         XCTAssertEqual(offer?.taper, false)
         L10n.setLanguage("en")
-        XCTAssertEqual(GoalRebuild.sentence(old), "Your goal is now Get fitter.")
+        XCTAssertEqual(GoalRebuild.sentence(old), "Your goal is now to get fitter.")
+        XCTAssertTrue(GoalRebuild.sentence(["goalType": .string("race"), "eventDate": .string("2027-10-10")]).hasPrefix("Your goal is now a race on "))
         XCTAssertTrue(GoalRebuild.sentence(race).hasPrefix("Your goal is now Chicago Marathon on "))
         // Nothing planned ahead, or an unchanged goal: no sheet.
         XCTAssertNil(GoalRebuild.offer(from: old, to: race, calendar: [:], today: today, monday: monday))

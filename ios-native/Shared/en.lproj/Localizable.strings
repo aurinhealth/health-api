@@ -4588,7 +4588,10 @@
 "Nechat, jak je" = "Keep as is";
 "Přestavět tento a příští týden?" = "Rebuild this week and next?";
 "Tvůj cíl je teď %@ %@." = "Your goal is now %@ on %@.";
-"Tvůj cíl je teď %@." = "Your goal is now %@.";
+"Tvůj cíl je teď závod %@." = "Your goal is now a race on %@.";
+"Tvůj cíl je teď zlepšit kondici." = "Your goal is now to get fitter.";
+"Tvůj cíl je teď zhubnout." = "Your goal is now to lose weight.";
+"Tvůj cíl je teď síla a svaly." = "Your goal is now strength and muscle.";
 "Tréninky před tebou byly naplánované pro předchozí cíl." = "The sessions ahead were planned for your previous goal.";
 "%@, nahradí tvůj taper" = "%@, replaces your taper";
 "Hotové tréninky zůstanou. Naplánované se postaví znovu, i s tvými úpravami." = "Done workouts stay. Planned sessions are rebuilt, your own edits to them too.";

@@ -41,10 +41,16 @@ struct GoalRebuild: Identifiable, Equatable {
         let type = profile["goalType"]?.string ?? ""
         if type == "race", let day = profile["eventDate"]?.string, !day.isEmpty {
             let name = profile["eventName"]?.string?.trimmingCharacters(in: .whitespaces) ?? ""
-            return L10n.f("Tvůj cíl je teď %@ %@.", name.isEmpty ? L10n.tr("závod") : name, Fmt.dayMonthYearShort(day))
+            // A race without a name has its own sentence ("a race on …").
+            if name.isEmpty { return L10n.f("Tvůj cíl je teď závod %@.", Fmt.dayMonthYearShort(day)) }
+            return L10n.f("Tvůj cíl je teď %@ %@.", name, Fmt.dayMonthYearShort(day))
         }
-        let label = FocusChoice.goals.first { $0.0 == type }?.1 ?? "Zlepšit kondici"
-        return L10n.f("Tvůj cíl je teď %@.", L10n.tr(label))
+        // Whole sentences, so the goal reads in lower case and with "to" in English.
+        switch type {
+        case "lose": return L10n.tr("Tvůj cíl je teď zhubnout.")
+        case "muscle": return L10n.tr("Tvůj cíl je teď síla a svaly.")
+        default: return L10n.tr("Tvůj cíl je teď zlepšit kondici.")
+        }
     }
 }
 
