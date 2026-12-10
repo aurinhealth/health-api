@@ -10,8 +10,8 @@ First read and follow `docs/test-runs.md`. Then work as the tester: read `.claud
 
 ## 1. What is new
 - If the owner named a pull request, a branch or a feature, test exactly that.
-- Otherwise take everything merged since the commit written in the newest `../testy/*-nove-funkce.md`
-  report; with no earlier report, the last 14 days. Look at both `main` (server, website) and
+- Otherwise take everything merged since the commit written in the earlier `nove-funkce` report the owner
+  attached; with no earlier report, the last 14 days. Look at both `main` (server, website) and
   `redesign` (the app's new design, the TestFlight builds): `git log --merges --first-parent <from>..origin/<branch>`.
 - Write the list of features at the top of the report, one line each with its pull request number.
 

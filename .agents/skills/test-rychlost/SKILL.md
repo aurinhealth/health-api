@@ -35,8 +35,8 @@ arithmetic. No load tests: a handful of requests per endpoint.
 
 ## 4. Website
 - Pages of `https://staging.aurin.health` (home, the app overview, pricing or features, legal pages):
-  run Lighthouse in mobile mode (`npx lighthouse <url> --preset=perf --form-factor=mobile` or the
-  browser's Lighthouse) and report LCP, CLS, TBT, total weight, the biggest images and fonts. Code in
+  run Lighthouse in mobile mode (`npx lighthouse <url> --only-categories=performance --form-factor=mobile`
+  when Chrome is installed, otherwise measure with the browser agent: network panel, page weight, timing) and report LCP, CLS, TBT, total weight, the biggest images and fonts. Code in
   `src/site-pages.js` and `public/`.
 
 ## 5. App smoothness (iOS code, `ios-native/Aurin/`)

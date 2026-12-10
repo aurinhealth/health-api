@@ -1,8 +1,9 @@
 # Test runs (rules shared by the test skills)
 
-The skills `test-bezpecnost`, `test-rychlost`, `test-nove-funkce` and `test-celek` in `.claude/skills/`
-run a thorough test of Aurin. They work in Claude Code and in Antigravity (Gemini), which loads them
-through `.agents/skills.json`. Every run follows this page first, then its own skill.
+The skills `test-bezpecnost`, `test-rychlost`, `test-nove-funkce` and `test-celek` in `.agents/skills/`
+run a thorough test of Aurin. The owner runs them in Antigravity (Gemini), also as a remote agent in the
+cloud, by typing `/test-…`; Claude Code can follow them by reading the file. Every run follows this page
+first, then its own skill.
 
 ## Hard rules
 - **Targets:** only `https://staging.aurin.health` and a local `npm run dev` (`http://localhost:8787`).
@@ -12,8 +13,9 @@ through `.agents/skills.json`. Every run follows this page first, then its own s
   20 requests, a few per second. `scripts/load-test.mjs` runs only from CI; do not start it.
 - **Accounts:** only accounts you create on staging. Test sign-in is `sample…@test.aurin.health` (gets the
   sample athlete with data) or another `…@test.aurin.health` address (empty account), with the fixed test
-  code. The owner types the code (and the `+tag` if the address needs one) in the chat; never write it into
-  a file, a report, a commit or a command that is saved. If you see data that looks like a real person's,
+  code. Take the code from the environment variable `AURIN_TEST_CODE` if the project has it, otherwise ask
+  the owner to type it (and the `+tag` if the address needs one) in the chat. Never write it into a file,
+  a report, a commit or a saved command. If you see data that looks like a real person's,
   stop and report it.
 - **AI cost:** at most 10 coach/AI calls per run on staging.
 - **Read only:** never edit repository files, commit, push, change secrets, Worker settings or GitHub
@@ -24,13 +26,17 @@ through `.agents/skills.json`. Every run follows this page first, then its own s
 - No secrets, tokens, test codes or anyone's health data in the report; redact them (`Bearer ***`).
 
 ## Start of every run
-1. `git fetch origin` and work on the newest `main` (or the branch or pull request the owner named;
-   the app's new design lives on `redesign`). Write the commit hash into the report.
-2. `npm ci`, then `npm run check`. `npm test` needs `src/private` (the private prompt repository); when it
-   is missing, say so under "Co jsem nemohl ověřit" instead of failing the run.
-3. Read the previous reports of the same type in `../testy/` (next to the repository folder). A finding
-   that is still there gets "(opakuje se z <datum>)"; a fixed one is not repeated.
-4. Write a short coverage plan (the areas you will go through) before testing, and keep to it.
+1. `git fetch origin` and check out the newest `main` (or the branch or pull request the owner named;
+   the app's new design lives on `redesign`). A cloud workspace may start on another branch, so always
+   check. Write the commit hash into the report.
+2. `npm ci`, then `npm run check`. `npm test` needs `src/private` (the private prompt repository
+   aurinhealth/aurin-prompts, gitignored). Only if the owner attached that repository to the project,
+   copy it to `src/private`; otherwise say so under "Co jsem nemohl ověřit" instead of failing the run.
+3. Check that `https://staging.aurin.health/` answers. If it does not (for example a network limit of the
+   cloud workspace), test locally with `npm run migrate:local` and `npm run dev` and say so.
+4. If the owner attached or pasted an earlier report of the same type, read it. A finding that is still
+   there gets "(opakuje se z <datum>)"; a fixed one is not repeated.
+5. Write a short coverage plan (the areas you will go through) before testing, and keep to it.
 
 ## What counts as a finding
 - A real bug or a real risk, with evidence: code (`file:line` and the quoted line), a request and its
@@ -50,8 +56,9 @@ does not survive. Then read the list once more as the critic (`.claude/agents/cr
 real, is the severity honest, is the proposal the smallest fix? Mark each finding's confidence.
 
 ## Report (in Czech)
-Save it as `../testy/<YYYY-MM-DD>-<typ>.md` (outside the repository, never committed) and show it in the
-chat. Layout:
+Give it in the chat as one Markdown document (an artifact where the tool offers one) named
+`test-<typ>-<YYYY-MM-DD>.md`, so the owner can download or copy it. Never commit it or open a pull
+request with it; a cloud workspace is deleted after the conversation. Layout:
 
 ```
 # Test <typ> – <datum>
