@@ -4,6 +4,7 @@ import { isHardSession, isHardKind } from './session-intensity.js';
 import { hardDayConflict, holdBackToday } from './coach-actions.js';
 import { trainingStatus } from './training-status.js';
 import { trimGymPlan } from './gym-trim.js';
+import { routineMinutes } from './stretching.js';
 import { parseStrengthPlan } from './strength-history.js';
 import { EASIER, HARDER, MIN_MINUTES, MAX_MINUTES, kindOfSystem } from './week-ai.js';
 import { MAX_MINUTES as LONGEST } from './workout-model.js';
@@ -94,7 +95,9 @@ export function quickChange(a, chip, quick, { date } = {}) {
     if (!options[chip]) throw new Error(chip === 'shorter' ? L('Kratší už to být nemůže.', 'It can\'t be any shorter.') : L('Delší trénink se do dne nevejde.', 'A longer session doesn\'t fit the day.'));
     out.minutes = chip === 'shorter' ? shorterMinutes(a) : longerMinutes(a, quick);
     if (a.trim) {
-      const trimmed = trimGymPlan(a.trim.source, out.minutes), base = trimmed ? trimmed.values : a.trim.source;
+      // A lengthened plan keeps its added exercises: Shorter trims that plan, Longer keeps it.
+      const from = a.trim.added?.length ? a.trim.base || a.trim.values : a.trim.source;
+      const trimmed = trimGymPlan(from, out.minutes, { parts: routineMinutes(from) }), base = trimmed ? trimmed.values : from;
       out.trim = { ...a.trim, base, values: (a.loadStep && scalePlanLoads(base, a.loadStep)) || base, removed: trimmed ? trimmed.removed : [] };
     }
     const diff = Math.abs(out.minutes - a.minutes);

@@ -593,6 +593,14 @@ export function readRoutines(values) {
   } catch { return { warmup: null, stretching: null }; }
 }
 
+// The minutes the day's warm-up, stretching and cardio take on top of the
+// lifting (the parts that are on), 0 for a plan without them. A length asked in
+// the coach chat is the whole session, so the lifting gets the rest (Petr 2026-12-10).
+export function routineMinutes(values) {
+  const r = readRoutines(values), off = new Set(r.off || []);
+  return ['warmup', 'stretching'].reduce((sum, k) => sum + (r[k] && !off.has(k) ? Number(r[k].minutes) || 0 : 0), 0) + (Number(r.cardio?.start) || 0) + (Number(r.cardio?.end) || 0);
+}
+
 // A plan stored before saved workouts got their routines (or with a length
 // of 600 min, the old saved-workout limit) is read with the warm-up, the
 // cardio and the stretching from today's Posilovna and its real length.

@@ -6,6 +6,7 @@ import { gymLoadEstimate } from './gym-catalog.js';
 import { availableAt, stationExercises } from './gym-equipment.js';
 import { splitSides } from './gym-sides.js';
 import { estimateStrengthTiming } from './strength-timing.js';
+import { routineMinutes } from './stretching.js';
 
 // An exercise the athlete's own equipment allows (/app/api/gym sends it); the
 // default gym's only when it is unknown.
@@ -95,10 +96,13 @@ export function extendGymPlan(gym,minutes,memories=[],broken=[]){
   let parsed;try{parsed=parseStrengthPlan(gym.values);}catch{return null;}
   const header=gym.values.findIndex(r=>r?.[0]==='Typ'&&r?.[1]==='Cvik');if(header<0||!parsed.rows.length)return null;
   const rowsOf=values=>values.slice(header+1).filter(r=>r?.[1]);
-  const estimate=values=>estimateStrengthTiming(rowsOf(values),EXERCISES,minutes).estimatedMinutes;
+  // The asked length is the whole session: the warm-up, stretching and cardio
+  // keep their minutes and the exercises fill the rest (Petr 2026-12-10).
+  const lift=minutes-routineMinutes(gym.values);if(lift<10)return null;
+  const estimate=values=>estimateStrengthTiming(rowsOf(values),EXERCISES,lift).estimatedMinutes;
   // Longer than the plan's exercises take, or it is no lengthening. Not the plan's
   // own limit: a 75 min plan with 37 min of exercises asked for 75 is filled (TF 669).
-  const before=estimate(gym.values);if(before>=minutes-5)return null;
+  const before=estimate(gym.values);if(before>=lift-5)return null;
   const painful=new Set([...painfulExercises(memories).avoid,...stationExercises(broken)]),inPlan=new Set(parsed.rows.map(r=>r.exercise));
   const work=parsed.rows.filter(r=>r.type==='WORK'),setsIn=g=>work.filter(r=>FOCUS_GROUPS[g].exercises.includes(r.exercise)).length;
   // The halves of the body the plan trains stay the only ones (an upper-body
@@ -124,7 +128,7 @@ export function extendGymPlan(gym,minutes,memories=[],broken=[]){
       if(!rows.length||last>=addSets(name)||rows.filter(([r])=>Number(r[2])===last).length!==rows.filter(([r])=>Number(r[2])===1).length)continue;
       const at=rows[rows.length-1][1],more=rows.filter(([r])=>Number(r[2])===last).map(([r])=>[...r.slice(0,2),String(last+1),...r.slice(3)]);
       const next=[...values.slice(0,at+1),...more,...values.slice(at+1)];
-      if(estimate(next)>minutes)continue;
+      if(estimate(next)>lift)continue;
       values=next;grew=true;if(!raised.includes(name))raised.push(name);
     }
   }
@@ -135,14 +139,14 @@ export function extendGymPlan(gym,minutes,memories=[],broken=[]){
       while(list.length&&added.length<4){
         const name=list.shift();if(added.includes(name))continue;
         const next=placeExercise([...values,...newExerciseRows(name,gym).rows],name);
-        if(next.length-7>100||estimate(next)>minutes)continue;
+        if(next.length-7>100||estimate(next)>lift)continue;
         values=next;added.push(name);grew=true;break;
       }
     }
   }
   if(!added.length&&!raised.length)return null;
   const out=values.map(r=>Array.isArray(r)?r.slice():r),timingRow=out.findIndex(r=>r?.[0]==='Časový limit (min)'),after=estimate(out);
-  if(timingRow>=0)out[timingRow]=['Časový limit (min)',minutes,'Odhad (min)',after];
+  if(timingRow>=0)out[timingRow]=['Časový limit (min)',lift,'Odhad (min)',after];
   return {values:out,added,raised,estimatedMinutes:after,name:L('Dnešní plán prodloužený na '+minutes+' min','Today\'s plan lengthened to '+minutes+' min')};
 }
 

@@ -7,6 +7,7 @@ import { prepareGymSwap,prepareGymAdd,prepareGymRemove,gymAdjustmentRequest,exte
 import { kcalTargets } from './activity-edits.js';
 import { isHardSession, isHardKind } from './session-intensity.js';
 import { trimGymPlan } from './gym-trim.js';
+import { routineMinutes } from './stretching.js';
 import { scalePlanLoads, weightsName } from './coach-quick-change.js';
 import { parseStrengthPlan } from './strength-history.js';
 import { unwantedExercises } from './strength-generator.js';
@@ -407,7 +408,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
           if(context.chatV1&&replaceAsked(context.userMessage)&&focusChanges(values,{focus,muscles}))return planStarted(values)?[]:[{...session,replace:{source:values}}];
           // Lighter or heavier weights of the same plan (Chat v1), not another length.
           // Cut to the asked length first, then the weights (review of #1091).
-          const trimmed=trimGymPlan(values,a.minutes),load=context.chatV1?gymLoadAsked(context.userMessage):0,base=trimmed?.values||values,scaled=load?scalePlanLoads(base,load):null;
+          const trimmed=trimGymPlan(values,a.minutes,{parts:routineMinutes(values)}),load=context.chatV1?gymLoadAsked(context.userMessage):0,base=trimmed?.values||values,scaled=load?scalePlanLoads(base,load):null;
           if(scaled)return [{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,loadStep:load,workoutName:weightsName(load),trim:{values:scaled,base,source:values,removed:trimmed?.removed||[],weights:true}}];
           if(trimmed)return [{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,workoutName:trimmed.name,trim:{values:trimmed.values,source:values,removed:trimmed.removed}}];
           // Only on an ask for more time: a card of another focus at the plan's own length is no lengthening (persona run 77, P07.1).
