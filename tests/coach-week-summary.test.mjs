@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
 import { scopedDb } from '../src/tenancy.js';
 import { withLang } from '../src/lang.js';
-import { weekSummary, summaryWeek, summaryDue, summaryText, postWeekSummary } from '../src/coach-week-summary.js';
+import { weekSummary, summaryWeek, summaryDue, summaryText, postWeekSummary, focusOptions } from '../src/coach-week-summary.js';
 import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, formatWeekDraftResponse, buildNextWeekDays, adjustWeekByChip, adjustWeekByTextRules, isConfirmationText, swapDates, claimWeekDraft } from '../src/coach-sunday-week.js';
 import { appendChatTurnIds } from '../src/assistant-chats.js';
 
@@ -197,4 +197,25 @@ test('"Save to Training" claims the draft once', async () => {
   const draft = await saveWeekDraft(db, { chatId: 1, weekStart: '2026-11-23', items: [] });
   assert.deepEqual(await Promise.all([claimWeekDraft(db, draft.id), claimWeekDraft(db, draft.id)]), [true, false]);
   assert.equal((await readWeekDraft(db, draft.id)).status, 'confirming');
+});
+
+test('one focus for next week: the most telling first, three at most (A2 mockup v2)', () => withLang('en', () => {
+  const recurring = { sport: 'run', weekday: 4 };
+  assert.deepEqual(focusOptions({ recurring, sleep: { averageMinutes: 400, usualMinutes: 440 }, load: { level: 'above' } }).map(o => o.id), ['keep_day', 'sleep_earlier', 'easy_easy']);
+  assert.equal(focusOptions({ recurring }).find(o => o.id === 'keep_day').text, "Thursday's run as planned");
+  assert.deepEqual(focusOptions({}).map(o => o.id), ['easy_easy', 'same_bedtime', 'fuel_before']);
+  assert.equal(withLang('cs', () => focusOptions({ recurring }))[0].text, 'Běh ve čtvrtek podle plánu');
+}));
+
+test('the picked focus is stored for its week and reaches the coach only then', async () => {
+  const { updateAthleteState, getAthleteState } = await import('../src/athlete-state.js');
+  const { coachContext } = await import('../src/coach-assistant.js');
+  const db = scopedDb(createD1(), 1);
+  await updateAthleteState(db, { weekFocus: { week: '2026-11-23', until: '2026-11-29', id: 'easy_easy', text: 'Easy sessions truly easy' } }, { date: '2026-11-22' });
+  const state = await getAthleteState(db, { date: '2026-11-24' });
+  assert.equal(state.weekFocus.text, 'Easy sessions truly easy');
+  assert.equal(coachContext({ date: '2026-11-24', athleteState: state }).weekFocus, 'Easy sessions truly easy');
+  assert.equal(coachContext({ date: '2026-11-30', athleteState: state }).weekFocus, undefined);
+  await updateAthleteState(db, { weekFocus: null }, { date: '2026-11-24' });
+  assert.equal((await getAthleteState(db, { date: '2026-11-24' })).weekFocus, undefined);
 });

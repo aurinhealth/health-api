@@ -2168,7 +2168,30 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     try{
       const today=localToday(),asked=url.searchParams.get('start'),start=validTrainingDay(asked)?mondayOfDate(asked):summaryWeek(today,mondayOfDate(today));
       if(start>today)throw new Error(L('Ten týden ještě nezačal.', 'That week has not started yet.'));
-      return Response.json({status:'ok',summary:await weekSummaryFor(env,ctx,internalAuth,start,today)},{headers:{'Cache-Control':'no-store'}});
+      const [summary,state]=await Promise.all([weekSummaryFor(env,ctx,internalAuth,start,today),getAthleteState(env.DB).catch(()=>null)]);
+      const chosen=state?.weekFocus?.week===shiftDate(start,7)?state.weekFocus.id:null;
+      return Response.json({status:'ok',summary:{...summary,...(chosen?{focusChosen:chosen}:{})}},{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({message:error.message},{status:400})}
+  }
+  // "One focus for next week" on Your week (A2 mockup v2): the athlete's pick of
+  // the summary's focusOptions, kept for that week so the coach can remind them.
+  // Free, no AI. An empty id clears it.
+  if(url.pathname==='/app/api/coach/week-summary/focus'&&request.method==='POST'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    const limited=await limitBody(request,SIGNED_IN_BODY_LIMIT);
+    if(limited.response)return limited.response;
+    try{
+      const body=JSON.parse(await limited.request.text()||'{}')||{};
+      if(!validTrainingDay(body.start))throw new Error(L('Chybí týden.','Missing week.'));
+      const start=mondayOfDate(body.start),today=localToday(),week=shiftDate(start,7);
+      if(!body.id){await updateAthleteState(env.DB,{weekFocus:null});return Response.json({status:'ok',focus:null},{headers:{'Cache-Control':'no-store'}});}
+      const summary=await weekSummaryFor(env,ctx,internalAuth,start,today);
+      const option=(summary.focusOptions||[]).find(o=>o.id===body.id);
+      if(!option)return Response.json({message:L('Neznámý fokus.','Unknown focus.')},{status:400});
+      const focus={week,until:shiftDate(week,6),id:option.id,text:option.text};
+      await updateAthleteState(env.DB,{weekFocus:focus});
+      return Response.json({status:'ok',focus},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
   }
   // The Sunday message (coach-week-summary.js postWeekSummary): the app asks when

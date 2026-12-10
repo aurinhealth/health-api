@@ -304,8 +304,33 @@ export function weekSummary({ start, today, days = [], sleep = [], load = null, 
       note: stoodOut.note,
       suggestion: stoodOut.suggestion
     },
+    focusOptions: focusOptions({ recurring: stoodOut.recurring, sleep: sleepOf(sleep, start, last), load }),
     from: L('Z tvých tréninků a spánku tento týden', 'From your workouts and sleep this week')
   };
+}
+
+// "One focus for next week" (A2 mockup v2, Petr 2026-12-10): three short habits
+// from what the week showed, the most telling first. Rules only, no AI; the
+// athlete picks one (POST /app/api/coach/week-summary/focus) and the coach
+// keeps it in mind during the week (athleteState.weekFocus).
+export const FOCUS_IDS = ['keep_day', 'sleep_earlier', 'easy_easy', 'same_bedtime', 'fuel_before'];
+export function focusOptions({ recurring = null, sleep = null, load = null } = {}) {
+  const noms = WEEKDAY_NOM(), words = SPORT_WORDS();
+  const texts = {
+    keep_day: recurring ? L(`${capFirst(words[recurring.sport])} ${ON_DAY()[recurring.weekday]} podle plánu`, `${noms[recurring.weekday]}'s ${words[recurring.sport]} as planned`) : null,
+    sleep_earlier: L('Do postele o 30 min dřív v pracovní dny', 'In bed 30 min earlier on work days'),
+    easy_easy: L('Lehké tréninky opravdu lehce', 'Easy sessions truly easy'),
+    same_bedtime: L('Každý večer stejná doba ulehnutí', 'The same bedtime every night'),
+    fuel_before: L('Svačina se sacharidy před těžkým tréninkem', 'A carb snack before hard sessions')
+  };
+  const shortSleep = sleep?.usualMinutes != null && sleep.averageMinutes - sleep.usualMinutes <= -SLEEP_DIFF_MINUTES;
+  const order = [
+    recurring ? 'keep_day' : null,
+    shortSleep ? 'sleep_earlier' : null,
+    load?.level === 'above' || load?.level === 'wellAbove' ? 'easy_easy' : null,
+    'easy_easy', 'same_bedtime', 'fuel_before'
+  ].filter(Boolean);
+  return [...new Set(order)].slice(0, 3).map(id => ({ id, text: texts[id] }));
 }
 
 // The week a summary is about: this one on Sunday, the one before on other days.
