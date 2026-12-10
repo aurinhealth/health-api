@@ -222,6 +222,6 @@ final class ProStoreTests: XCTestCase {
         XCTAssertTrue(ProStore.belongs(mine, to: mine))
         XCTAssertFalse(ProStore.belongs(other, to: mine))
         XCTAssertTrue(ProStore.belongs(nil, to: mine), "a code or a purchase before sign-in")
-        XCTAssertTrue(ProStore.belongs(other, to: nil), "offline: as before")
+        XCTAssertFalse(ProStore.belongs(other, to: nil), "the account's token not known yet: not this account's (TF 671)")
     }
 }
