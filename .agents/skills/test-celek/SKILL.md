@@ -9,6 +9,14 @@ First read and follow `docs/test-runs.md`. This run looks at Aurin as one produc
 (`.claude/agents/qa-tester.md`) and, for the final pass, as the critic (`.claude/agents/critic.md`).
 For depth in one area the owner runs `test-bezpecnost`, `test-rychlost` or `test-nove-funkce`.
 
+## 0. Sign in once (see "Sign-in budget" in `docs/test-runs.md`)
+Open the sessions first, before any other staging call: A = a new empty `…@test.aurin.health` account,
+B = `sample…@test.aurin.health` with data, C = a second `sample…` account (only for the cross-account
+check in part 5). Keep the three session cookies and reuse them in parts 2 to 5, so the whole run needs
+exactly three sign-ins. Part 2 includes the coach chat, adding a workout and food, and deleting account A
+at its very end; part 3 includes B's coach chat. These steps are the core of the run: if the limit blocks
+one, wait once as the rules say and say in the report which step was not done, never skip it silently.
+
 ## 1. Suites
 `npm ci`, `npm run check`, `npm run lint` (after `npm run lint:install`), `npm test`. Report the real
 counts and every failure with its message. Look at the newest `ios-native` workflow run on `redesign`:
