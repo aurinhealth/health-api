@@ -5927,3 +5927,9 @@
 "Klepnutím jeden uložíš. Během týdne ho můžeš změnit." = "Tap one to save it. You can change it any time next week.";
 "Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
 "Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
+
+/* Today: the Sunday summary in the coach card (SundayWeekToday.swift) */
+"%@ z %@ tréninků tohoto týdne hotovo." = "%1$@ of %2$@ sessions done this week.";
+"1 trénink tento týden." = "1 workout this week.";
+"%@ tréninků tento týden." = "%@ workouts this week.";
+"Otevři svůj týden a vyber si jeden cíl." = "Open your week and pick one focus.";
