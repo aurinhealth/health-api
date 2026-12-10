@@ -82,6 +82,13 @@ export async function readWeekDraft(db, draftId) {
   return hydrateDraft(row);
 }
 
+// "Save to Training" once: two taps at the same moment cannot both write the week (code review #1585).
+export async function claimWeekDraft(db, draftId) {
+  await ensureWeekDrafts(db);
+  const r = await db.prepare("UPDATE coach_week_drafts SET status='confirming', updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND status='draft'").bind(db.userId, Number(draftId)).run();
+  return Number(r?.meta?.changes) === 1;
+}
+
 export async function readLatestWeekDraft(db, chatId) {
   if (!Number.isInteger(Number(chatId)) || Number(chatId) <= 0) return null;
   await ensureWeekDrafts(db);
@@ -189,7 +196,8 @@ export function buildNextWeekDays(start, items = [], previousItems = null) {
     let movedFrom = null;
     if (Array.isArray(previousItems)) {
       const sig = `${sport}|${primary.role || primary.kind || ''}`;
-      const sameDayMatch = (previousItems || []).some(p => p.date === date && (p.sport === 'strength' ? 'gym' : p.sport) === sport && (p.role || p.kind || '') === (primary.role || primary.kind || ''));
+      // The same sport on the same day did not move, even when "Lighter week" changed its role (code review #1585).
+      const sameDayMatch = (previousItems || []).some(p => p.date === date && (p.sport === 'strength' ? 'gym' : p.sport) === sport);
       if (!sameDayMatch) {
         const prevDates = prevBySignature.get(sig) || [];
         const from = prevDates.find(d => d !== date)
@@ -325,14 +333,17 @@ export function swapDates(list, d1, d2) {
   }).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// Czech letters are not \b word characters in JavaScript: a word starts after
+// a non-letter ((?<!\p{L}), flag u). Bare two-letter forms ("po", "so", "ne")
+// are left out: in a sentence they are "after", "so" and "no" (code review #1585).
 const WEEKDAY_PATTERNS = [
-  [0, /\b(?:pond[eě]l[ií]|po|mon(?:day)?)\b/i],
-  [1, /\b(?:[uú]ter[yý]|[uú]t|tue(?:sday)?)\b/i],
-  [2, /\b(?:st[rř]ed[au]|st|wed(?:nesday)?)\b/i],
-  [3, /\b(?:[cč]tvrt(?:ek|ku)|[cč]t|thu(?:rsday)?)\b/i],
-  [4, /\b(?:p[aá]t(?:ek|ku)|p[aá]|fri(?:day)?)\b/i],
-  [5, /\b(?:sobot[au]|so|sat(?:urday)?)\b/i],
-  [6, /\b(?:ned[eě]l[ei]|ne|sun(?:day)?)\b/i]
+  [0, /(?<!\p{L})(?:pond[eě]l[ií]|mon(?:day)?(?!\p{L}))/iu],
+  [1, /(?<!\p{L})(?:[uú]ter[yý]|tue(?:s(?:day)?)?(?!\p{L}))/iu],
+  [2, /(?<!\p{L})(?:st[rř]ed[auy]|wed(?:nesday)?(?!\p{L}))/iu],
+  [3, /(?<!\p{L})(?:[cč]tvrt(?:ek|ku)|thu(?:rs(?:day)?)?(?!\p{L}))/iu],
+  [4, /(?<!\p{L})(?:p[aá]t(?:ek|ku)|fri(?:day)?(?!\p{L}))/iu],
+  [5, /(?<!\p{L})(?:sobot[auy]|sat(?:urday)?(?!\p{L}))/iu],
+  [6, /(?<!\p{L})(?:ned[eě]l[eiy]|sun(?:day)?(?!\p{L}))/iu]
 ];
 
 function extractWeekdays(text) {
@@ -345,13 +356,13 @@ function extractWeekdays(text) {
 }
 
 function extractSportFilter(text) {
-  if (/\b(?:dlouh[ýáé]\s+b[eě]h|long\s+run)\b/i.test(text)) return x => x.sport === 'run' && x.role === 'long';
-  if (/\b(?:dlouh[ýáé]\s+(?:j[ií]zd[au]|kolo)|long\s+(?:ride|bike))\b/i.test(text)) return x => x.sport === 'ride' && x.role === 'long';
-  if (/\b(?:dlouh|long)\b/i.test(text)) return x => x.role === 'long';
-  if (/\b(?:b[eě]h|run)\b/i.test(text)) return x => x.sport === 'run';
-  if (/\b(?:kolo|j[ií]zd[au]|ride|bike|cycling)\b/i.test(text)) return x => x.sport === 'ride';
-  if (/\b(?:plav[aá]n[ií]|swim)\b/i.test(text)) return x => x.sport === 'swim';
-  if (/\b(?:posilovn[au]|silov|gym|strength|lift)\b/i.test(text)) return x => x.sport === 'gym' || x.sport === 'strength';
+  if (/(?<!\p{L})(?:dlouh[ýáé]\s+b[eě]h|long\s+run)/iu.test(text)) return x => x.sport === 'run' && x.role === 'long';
+  if (/(?<!\p{L})(?:dlouh[ýáé]\s+(?:j[ií]zd[au]|kolo)|long\s+(?:ride|bike))/iu.test(text)) return x => x.sport === 'ride' && x.role === 'long';
+  if (/(?<!\p{L})(?:dlouh|long)/iu.test(text)) return x => x.role === 'long';
+  if (/(?<!\p{L})(?:b[eě]h|run)/iu.test(text)) return x => x.sport === 'run';
+  if (/(?<!\p{L})(?:kolo|j[ií]zd[au]|ride|bike|cycling)/iu.test(text)) return x => x.sport === 'ride';
+  if (/(?<!\p{L})(?:plav[aá]n[ií]|swim)/iu.test(text)) return x => x.sport === 'swim';
+  if (/(?<!\p{L})(?:posilovn[au]|silov|gym|strength|lift)/iu.test(text)) return x => x.sport === 'gym' || x.sport === 'strength';
   return null;
 }
 
@@ -359,7 +370,7 @@ export function adjustWeekByTextRules(items = [], text = '', { start } = {}) {
   const q = String(text || '').trim();
   if (!q || !VALID_DATE.test(String(start || ''))) return null;
 
-  if (/\b(?:leh[cč][ií]|m[eé]n[eě]\s+objem|odpo[cč]inkov|snadn[eě]j[sš][ií]|lighter|easier|less\s+volume)\b/i.test(q) && !/\b(?:na|to|do)\s+\w+/i.test(q)) {
+  if (/(?<!\p{L})(?:leh[cč][ií]|m[eé]n[eě]\s+objem|odpo[cč]inkov|snadn[eě]j[sš][ií]|lighter|easier|less\s+volume)/iu.test(q) && !/\b(?:na|to|do)\s+\w+/i.test(q)) {
     return adjustWeekByChip(items, 'lighter', { start });
   }
 
@@ -369,7 +380,7 @@ export function adjustWeekByTextRules(items = [], text = '', { start } = {}) {
   const onAcc = L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
 
   // "Volno ve středu" / "Rest day on Wednesday" / "Odeber čtvrtek"
-  if (/\b(?:volno|vynech|odeber|zru[sš]|skip|rest|drop|remove)\b/i.test(q)) {
+  if (/(?<!\p{L})(?:volno|vynech|odeber|zru[sš]|skip|rest|drop|remove)/iu.test(q)) {
     if (days.length === 1) {
       const targetDate = shiftDate(start, days[0]);
       const removed = items.filter(x => x.date === targetDate);
@@ -380,13 +391,13 @@ export function adjustWeekByTextRules(items = [], text = '', { start } = {}) {
         };
       }
     }
-    if (/\b(?:m[eé]n[eě]\s+dn[ií]|fewer\s+days)\b/i.test(q)) {
+    if (/(?<!\p{L})(?:m[eé]n[eě]\s+dn[ií]|fewer\s+days)/iu.test(q)) {
       return adjustWeekByChip(items, 'fewer_days', { start });
     }
   }
 
   // "Prohoď středu a čtvrtek" / "Swap Wednesday and Thursday"
-  if (/\b(?:proho[dď]|vym[eě][nň]|swap|switch)\b/i.test(q) && days.length >= 2) {
+  if (/(?<!\p{L})(?:proho[dď]|vym[eě][nň]|swap|switch)/iu.test(q) && days.length >= 2) {
     const d1 = shiftDate(start, days[0]), d2 = shiftDate(start, days[1]);
     return {
       items: swapDates(items, d1, d2),

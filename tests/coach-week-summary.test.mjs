@@ -5,7 +5,7 @@ import { createD1 } from './helpers/d1.mjs';
 import { scopedDb } from '../src/tenancy.js';
 import { withLang } from '../src/lang.js';
 import { weekSummary, summaryWeek, summaryDue, summaryText, postWeekSummary } from '../src/coach-week-summary.js';
-import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, formatWeekDraftResponse, buildNextWeekDays, adjustWeekByChip, adjustWeekByTextRules, isConfirmationText, swapDates } from '../src/coach-sunday-week.js';
+import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, formatWeekDraftResponse, buildNextWeekDays, adjustWeekByChip, adjustWeekByTextRules, isConfirmationText, swapDates, claimWeekDraft } from '../src/coach-sunday-week.js';
 import { appendChatTurnIds } from '../src/assistant-chats.js';
 
 const START = '2026-11-09', SUNDAY = '2026-11-15';
@@ -176,4 +176,25 @@ test('"Move it" changes only next week\'s draft, never the usual week (mockup v2
   assert.match(route, /swapDates\(proposed\.items,shiftDate\(nextStart,from\),shiftDate\(nextStart,to\)\)/);
   const items = [{ date: '2026-11-26', sport: 'run', minutes: 50 }, { date: '2026-11-27', sport: 'gym', minutes: 45 }];
   assert.deepEqual(swapDates(items, '2026-11-26', '2026-11-25').map(x => [x.date, x.sport]), [['2026-11-25', 'run'], ['2026-11-27', 'gym']]);
+});
+
+test('Czech free text with diacritics, no two-letter weekdays, lighter keeps "moved" off (code review #1585)', () => withLang('cs', () => {
+  const start = '2026-11-23';
+  const items = [{ date: '2026-11-24', sport: 'run', minutes: 40, role: 'recovery' }, { date: '2026-11-26', sport: 'ride', minutes: 60, role: 'tempo' }, { date: '2026-11-29', sport: 'run', minutes: 90, role: 'long' }];
+  assert.ok(adjustWeekByTextRules(items, 'Lehčí týden', { start }));
+  assert.deepEqual(adjustWeekByTextRules(items, 'Prohoď úterý a pátek', { start }).items.map(x => x.date), ['2026-11-26', '2026-11-27', '2026-11-29']);
+  assert.equal(adjustWeekByTextRules(items, 'Zruš úterý', { start }).items.length, 2);
+  // "so" is not Saturday: the long run goes to Friday.
+  const moved = withLang('en', () => adjustWeekByTextRules(items, 'Move the long run to Friday so I can recover', { start }));
+  assert.ok(moved.items.some(x => x.date === '2026-11-27' && x.role === 'long'));
+  // Lighter changes the tempo ride to endurance on the same day: it did not move.
+  const lighter = adjustWeekByChip(items, 'lighter', { start });
+  assert.ok(buildNextWeekDays(start, lighter.items, items).every(d => d.movedFrom === null));
+}));
+
+test('"Save to Training" claims the draft once', async () => {
+  const db = scopedDb(createD1(), 1);
+  const draft = await saveWeekDraft(db, { chatId: 1, weekStart: '2026-11-23', items: [] });
+  assert.deepEqual(await Promise.all([claimWeekDraft(db, draft.id), claimWeekDraft(db, draft.id)]), [true, false]);
+  assert.equal((await readWeekDraft(db, draft.id)).status, 'confirming');
 });
