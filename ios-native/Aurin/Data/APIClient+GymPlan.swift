@@ -58,6 +58,7 @@ extension APIClient {
             return JSONValue.object(["exercise": JSONValue.string(item.exercise), "liked": liked])
         }
         let _: JSONValue = try await send("/app/api/feedback/exercise", method: "POST", body: ["items": JSONValue.array(list)])
+        Self.forgetGymLists()
     }
 
     func rateWorkout(date: String, sessionId: String, sport: String, rating: String, text: String) async throws {
