@@ -1,0 +1,436 @@
+// Next-week draft storage, 7-day board formatting, and deterministic rules
+// adjustments for Steps 3–5 of the Sunday Coach chat flow. Nothing is written
+// to Intervals.icu or Wahoo until explicit confirmation (/confirm), and all
+// responses stay free of the weekly coach message allowance.
+import { L } from './lang.js';
+import { shiftDate } from './dashboard-shared.js';
+import { ensureAssistantChats, ownedChat } from './assistant-chats.js';
+
+const VALID_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const DAY_SHORT = () => L(['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+const DAY_NOM = () => L(['pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota', 'neděle'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+const DAY_FROM = () => L(
+  ['z pondělí', 'z úterý', 'ze středy', 'ze čtvrtka', 'z pátku', 'ze soboty', 'z neděle'],
+  ['from Monday', 'from Tuesday', 'from Wednesday', 'from Thursday', 'from Friday', 'from Saturday', 'from Sunday']
+);
+
+const monIdx = date => (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7;
+const round5 = (m, min = 20) => Math.max(min, Math.round(Number(m || 0) / 5) * 5);
+
+export async function ensureWeekDrafts(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS coach_week_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    chat_id INTEGER NOT NULL,
+    week_start TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft',
+    plan_meta_json TEXT,
+    items_json TEXT NOT NULL,
+    previous_items_json TEXT,
+    backups_json TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_coach_week_drafts_user_chat ON coach_week_drafts(user_id, chat_id, id DESC)').run();
+}
+
+const parseJson = (text, fallback = null) => {
+  if (!text) return fallback;
+  try { return JSON.parse(text); } catch { return fallback; }
+};
+
+function hydrateDraft(row) {
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    chatId: Number(row.chat_id),
+    weekStart: row.week_start,
+    status: row.status || 'draft',
+    planMeta: parseJson(row.plan_meta_json, null),
+    items: parseJson(row.items_json, []),
+    previousItems: parseJson(row.previous_items_json, null),
+    backups: parseJson(row.backups_json, null),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+export async function saveWeekDraft(db, { id = null, chatId, weekStart, status = 'draft', planMeta = null, items = [], previousItems = null, backups = null }) {
+  await ensureWeekDrafts(db);
+  const metaJson = planMeta ? JSON.stringify(planMeta) : null;
+  const itemsJson = JSON.stringify(Array.isArray(items) ? items : []);
+  const prevJson = previousItems ? JSON.stringify(previousItems) : null;
+  const backupsJson = backups ? JSON.stringify(backups) : null;
+  if (id) {
+    await db.prepare(`UPDATE coach_week_drafts
+      SET status=?, plan_meta_json=?, items_json=?, previous_items_json=?, backups_json=?, updated_at=CURRENT_TIMESTAMP
+      WHERE user_id=? AND id=?`)
+      .bind(status, metaJson, itemsJson, prevJson, backupsJson, db.userId, Number(id)).run();
+    return readWeekDraft(db, id);
+  }
+  const row = await db.prepare(`INSERT INTO coach_week_drafts(user_id,chat_id,week_start,status,plan_meta_json,items_json,previous_items_json,backups_json)
+    VALUES(?,?,?,?,?,?,?,?) RETURNING id`)
+    .bind(db.userId, Number(chatId), weekStart, status, metaJson, itemsJson, prevJson, backupsJson).first();
+  return readWeekDraft(db, row?.id);
+}
+
+export async function readWeekDraft(db, draftId) {
+  if (!Number.isInteger(Number(draftId)) || Number(draftId) <= 0) return null;
+  await ensureWeekDrafts(db);
+  const row = await db.prepare('SELECT * FROM coach_week_drafts WHERE user_id=? AND id=?').bind(db.userId, Number(draftId)).first();
+  return hydrateDraft(row);
+}
+
+export async function readLatestWeekDraft(db, chatId) {
+  if (!Number.isInteger(Number(chatId)) || Number(chatId) <= 0) return null;
+  await ensureWeekDrafts(db);
+  const row = await db.prepare('SELECT * FROM coach_week_drafts WHERE user_id=? AND chat_id=? ORDER BY id DESC LIMIT 1').bind(db.userId, Number(chatId)).first();
+  return hydrateDraft(row);
+}
+
+export async function appendSundayTurn(db, chatId, userText, assistantReply) {
+  await ensureAssistantChats(db);
+  const chat = await ownedChat(db, chatId);
+  if (!chat) return null;
+  const ops = [];
+  if (userText && String(userText).trim()) {
+    ops.push(db.prepare("INSERT INTO assistant_messages(chat_id,user_id,role,content) VALUES(?,?,'user',?)").bind(chat.id, db.userId, String(userText).trim().slice(0, 4000)));
+  }
+  const replySql = db.prepare("INSERT INTO assistant_messages(chat_id,user_id,role,content) VALUES(?,?,'assistant',?)").bind(chat.id, db.userId, String(assistantReply || '').slice(0, 8000));
+  ops.push(replySql);
+  ops.push(db.prepare('UPDATE assistant_chats SET updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?').bind(db.userId, chat.id));
+  const res = await db.batch(ops);
+  const replyResult = res[userText && String(userText).trim() ? 1 : 0];
+  return Number(replyResult?.meta?.last_row_id) || null;
+}
+
+export function workoutTitle(item) {
+  if (item?.label && String(item.label).trim()) return String(item.label).trim();
+  const sport = item?.sport === 'strength' ? 'gym' : item?.sport;
+  const role = item?.role || item?.kind || 'endurance';
+  if (sport === 'gym') return role === 'gym_upper' ? L('Posilovna – vršek těla', 'Upper body strength') : L('Posilovna', 'Strength training');
+  if (sport === 'run') {
+    if (role === 'long') return L('Dlouhý běh', 'Long run');
+    if (['quality', 'threshold', 'vo2max'].includes(role)) return L('Intervaly', 'Intervals');
+    if (role === 'tempo' || role === 'sweet_spot') return L('Tempový běh', 'Tempo run');
+    if (role === 'recovery') return L('Lehký běh', 'Easy run');
+    return L('Vytrvalostní běh', 'Endurance run');
+  }
+  if (sport === 'ride') {
+    if (role === 'long') return L('Dlouhá jízda', 'Long ride');
+    if (['quality', 'threshold', 'vo2max', 'sweet_spot', 'tempo'].includes(role)) return L('Intervaly na kole', 'Bike intervals');
+    if (role === 'recovery') return L('Lehká jízda', 'Easy ride');
+    return L('Vytrvalostní jízda', 'Endurance ride');
+  }
+  if (sport === 'swim') {
+    if (role === 'long') return L('Delší plavání', 'Long swim');
+    if (['quality', 'threshold', 'vo2max'].includes(role)) return L('Plavání, úseky', 'Swim intervals');
+    return L('Plavání', 'Swim');
+  }
+  return L('Trénink', 'Workout');
+}
+
+export function nextWeekChips(items = []) {
+  const longItem = [...items]
+    .filter(x => x && x.sport !== 'gym')
+    .sort((a, b) => (b.role === 'long' ? 1 : 0) - (a.role === 'long' ? 1 : 0) || (Number(b.minutes) || 0) - (Number(a.minutes) || 0))[0];
+  const moveLabel = longItem?.sport === 'run'
+    ? L('Přesunout dlouhý běh', 'Move the long run')
+    : longItem?.sport === 'ride'
+      ? L('Přesunout dlouhou jízdu', 'Move the long ride')
+      : L('Přesunout dlouhý trénink', 'Move the long session');
+  return [
+    { id: 'lighter', label: L('Lehčí týden', 'Lighter week') },
+    { id: 'fewer_days', label: L('Méně dní', 'Fewer days') },
+    { id: 'move_long', label: moveLabel }
+  ];
+}
+
+export function buildNextWeekDays(start, items = [], previousItems = null) {
+  if (!VALID_DATE.test(String(start || ''))) return [];
+  const shorts = DAY_SHORT(), froms = DAY_FROM();
+  const prevBySignature = new Map();
+  if (Array.isArray(previousItems)) {
+    for (const p of previousItems) {
+      if (!p?.date || !p?.sport) continue;
+      const sig = `${p.sport === 'strength' ? 'gym' : p.sport}|${p.role || p.kind || ''}`;
+      if (!prevBySignature.has(sig)) prevBySignature.set(sig, []);
+      prevBySignature.get(sig).push(p.date);
+    }
+  }
+
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = shiftDate(start, i);
+    const dayItems = (Array.isArray(items) ? items : []).filter(x => x && x.date === date);
+    if (!dayItems.length) {
+      return {
+        date,
+        weekday: i,
+        dayShort: shorts[i],
+        rest: true,
+        sport: null,
+        title: L('Volno', 'Rest day'),
+        minutes: 0,
+        role: null,
+        environment: null,
+        focus: null,
+        movedFrom: null,
+        movedLabel: null
+      };
+    }
+    const primary = [...dayItems].sort((a, b) => (b.role === 'long' ? 1 : 0) - (a.role === 'long' ? 1 : 0) || (Number(b.minutes) || 0) - (Number(a.minutes) || 0))[0];
+    const sport = primary.sport === 'strength' ? 'gym' : primary.sport;
+    const totalMinutes = dayItems.reduce((s, x) => s + Math.max(0, Math.round(Number(x.minutes) || 0)), 0);
+    const title = dayItems.length > 1
+      ? dayItems.map(workoutTitle).join(' + ')
+      : workoutTitle(primary);
+
+    let movedFrom = null;
+    if (Array.isArray(previousItems)) {
+      const sig = `${sport}|${primary.role || primary.kind || ''}`;
+      const sameDayMatch = (previousItems || []).some(p => p.date === date && (p.sport === 'strength' ? 'gym' : p.sport) === sport && (p.role || p.kind || '') === (primary.role || primary.kind || ''));
+      if (!sameDayMatch) {
+        const prevDates = prevBySignature.get(sig) || [];
+        const from = prevDates.find(d => d !== date)
+          || (previousItems || []).find(p => (p.sport === 'strength' ? 'gym' : p.sport) === sport && p.date !== date && !items.some(cur => cur.date === p.date && (cur.sport === 'strength' ? 'gym' : cur.sport) === sport))?.date
+          || null;
+        if (from && VALID_DATE.test(from)) movedFrom = from;
+      }
+    }
+    const movedLabel = movedFrom
+      ? L(`přesunuto ${froms[monIdx(movedFrom)]}`, `moved ${froms[monIdx(movedFrom)]}`)
+      : null;
+
+    return {
+      date,
+      weekday: i,
+      dayShort: shorts[i],
+      rest: false,
+      sport,
+      title,
+      minutes: totalMinutes,
+      role: primary.role || primary.kind || 'endurance',
+      environment: primary.environment || null,
+      focus: primary.focus || null,
+      movedFrom,
+      movedLabel
+    };
+  });
+}
+
+export function formatWeekDraftResponse(draft) {
+  if (!draft) return null;
+  const days = buildNextWeekDays(draft.weekStart, draft.items, draft.previousItems);
+  return {
+    draftId: draft.id,
+    weekStart: draft.weekStart,
+    weekEnd: shiftDate(draft.weekStart, 6),
+    status: draft.status,
+    planMeta: draft.planMeta || null,
+    days,
+    chips: draft.status === 'draft' ? nextWeekChips(draft.items) : []
+  };
+}
+
+export function adjustWeekByChip(items = [], chip, { start } = {}) {
+  const list = items.map(x => ({ ...x }));
+  if (chip === 'lighter') {
+    const updated = list.map(x => {
+      const sport = x.sport === 'strength' ? 'gym' : x.sport;
+      const minDur = sport === 'run' || sport === 'swim' ? 20 : 30;
+      const nextMinutes = round5((Number(x.minutes) || 45) * 0.8, minDur);
+      const softRole = ['quality', 'threshold', 'vo2max', 'tempo', 'sweet_spot'].includes(x.role) ? 'endurance' : x.role;
+      const nextFocus = softRole === 'endurance' && x.sport !== 'gym' ? 'endurance' : x.focus;
+      const changedRole = softRole !== x.role;
+      return {
+        ...x,
+        minutes: nextMinutes,
+        role: softRole,
+        ...(nextFocus ? { focus: nextFocus } : {}),
+        ...(changedRole ? { label: null } : {})
+      };
+    });
+    return {
+      items: updated,
+      reply: L(
+        'Stáhl jsem objem zhruba o pětinu a náročné tréninky zjemnil na vytrvalost, aby se tělo dobře zotavilo.',
+        'I eased the durations by about 20% and softened hard sessions to endurance so you recover well.'
+      )
+    };
+  }
+
+  if (chip === 'fewer_days') {
+    // Drop the shortest non-key endurance/recovery session to free up one more rest day.
+    const sorted = [...list].sort((a, b) => {
+      const aKey = ['long', 'quality', 'threshold', 'vo2max', 'race', 'test'].includes(a.role) ? 1 : 0;
+      const bKey = ['long', 'quality', 'threshold', 'vo2max', 'race', 'test'].includes(b.role) ? 1 : 0;
+      if (aKey !== bKey) return aKey - bKey;
+      return (Number(a.minutes) || 0) - (Number(b.minutes) || 0);
+    });
+    const drop = sorted[0];
+    if (!drop) {
+      return { items: list, reply: L('V týdnu už není žádný trénink k odebrání.', 'There are no sessions left to drop this week.') };
+    }
+    const dayName = DAY_NOM()[monIdx(drop.date)];
+    const title = workoutTitle(drop);
+    const updated = list.filter(x => x !== drop);
+    return {
+      items: updated,
+      reply: L(
+        `Odebral jsem ${title.toLowerCase()} (${dayName}), takže máš o jeden volný den víc.`,
+        `I removed ${dayName}'s ${title.toLowerCase()} to give you an extra rest day.`
+      )
+    };
+  }
+
+  if (chip === 'move_long') {
+    const noms = DAY_NOM();
+    const accs = L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+    const longs = list
+      .filter(x => x.sport !== 'gym')
+      .sort((a, b) => (b.role === 'long' ? 1 : 0) - (a.role === 'long' ? 1 : 0) || (Number(b.minutes) || 0) - (Number(a.minutes) || 0));
+    const target = longs[0];
+    if (!target) {
+      return { items: list, reply: L('V tomto týdnu nevidím žádný dlouhý trénink k přesunutí.', 'I do not see a long session to move this week.') };
+    }
+    const curIdx = monIdx(target.date);
+    // Swap Sunday <-> Saturday cleanly; otherwise move to Saturday if not already there, else Sunday.
+    const nextIdx = curIdx === 6 ? 5 : curIdx === 5 ? 6 : 5;
+    const baseStart = VALID_DATE.test(String(start || '')) ? start : shiftDate(target.date, -curIdx);
+    const fromDate = target.date;
+    const toDate = shiftDate(baseStart, nextIdx);
+    const updated = swapDates(list, fromDate, toDate);
+    const swappedWith = list.find(x => x.date === toDate);
+    const reply = swappedWith
+      ? L(
+          `Přesunul jsem ${workoutTitle(target).toLowerCase()} na ${accs[nextIdx]} a ${workoutTitle(swappedWith).toLowerCase()} jde na ${accs[curIdx]}.`,
+          `Moved the ${workoutTitle(target).toLowerCase()} to ${noms[nextIdx]}, and the ${workoutTitle(swappedWith).toLowerCase()} goes to ${noms[curIdx]}.`
+        )
+      : L(
+          `Přesunul jsem ${workoutTitle(target).toLowerCase()} na ${accs[nextIdx]}, takže ${noms[curIdx]} zůstává volná.`,
+          `Moved the ${workoutTitle(target).toLowerCase()} to ${noms[nextIdx]}, leaving ${noms[curIdx]} as a rest day.`
+        );
+    return { items: updated, reply };
+  }
+
+  return null;
+}
+
+function swapDates(list, d1, d2) {
+  return list.map(x => {
+    if (x.date === d1) return { ...x, date: d2 };
+    if (x.date === d2) return { ...x, date: d1 };
+    return x;
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const WEEKDAY_PATTERNS = [
+  [0, /\b(?:pond[eě]l[ií]|po|mon(?:day)?)\b/i],
+  [1, /\b(?:[uú]ter[yý]|[uú]t|tue(?:sday)?)\b/i],
+  [2, /\b(?:st[rř]ed[au]|st|wed(?:nesday)?)\b/i],
+  [3, /\b(?:[cč]tvrt(?:ek|ku)|[cč]t|thu(?:rsday)?)\b/i],
+  [4, /\b(?:p[aá]t(?:ek|ku)|p[aá]|fri(?:day)?)\b/i],
+  [5, /\b(?:sobot[au]|so|sat(?:urday)?)\b/i],
+  [6, /\b(?:ned[eě]l[ei]|ne|sun(?:day)?)\b/i]
+];
+
+function extractWeekdays(text) {
+  const hits = [];
+  for (const [idx, rx] of WEEKDAY_PATTERNS) {
+    const m = rx.exec(text);
+    if (m) hits.push({ idx, pos: m.index });
+  }
+  return hits.sort((a, b) => a.pos - b.pos).map(h => h.idx);
+}
+
+function extractSportFilter(text) {
+  if (/\b(?:dlouh[ýáé]\s+b[eě]h|long\s+run)\b/i.test(text)) return x => x.sport === 'run' && x.role === 'long';
+  if (/\b(?:dlouh[ýáé]\s+(?:j[ií]zd[au]|kolo)|long\s+(?:ride|bike))\b/i.test(text)) return x => x.sport === 'ride' && x.role === 'long';
+  if (/\b(?:dlouh|long)\b/i.test(text)) return x => x.role === 'long';
+  if (/\b(?:b[eě]h|run)\b/i.test(text)) return x => x.sport === 'run';
+  if (/\b(?:kolo|j[ií]zd[au]|ride|bike|cycling)\b/i.test(text)) return x => x.sport === 'ride';
+  if (/\b(?:plav[aá]n[ií]|swim)\b/i.test(text)) return x => x.sport === 'swim';
+  if (/\b(?:posilovn[au]|silov|gym|strength|lift)\b/i.test(text)) return x => x.sport === 'gym' || x.sport === 'strength';
+  return null;
+}
+
+export function adjustWeekByTextRules(items = [], text = '', { start } = {}) {
+  const q = String(text || '').trim();
+  if (!q || !VALID_DATE.test(String(start || ''))) return null;
+
+  if (/\b(?:leh[cč][ií]|m[eé]n[eě]\s+objem|odpo[cč]inkov|snadn[eě]j[sš][ií]|lighter|easier|less\s+volume)\b/i.test(q) && !/\b(?:na|to|do)\s+\w+/i.test(q)) {
+    return adjustWeekByChip(items, 'lighter', { start });
+  }
+
+  const days = extractWeekdays(q);
+  const noms = DAY_NOM();
+  const accs = L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+  const onAcc = L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+
+  // "Volno ve středu" / "Rest day on Wednesday" / "Odeber čtvrtek"
+  if (/\b(?:volno|vynech|odeber|zru[sš]|skip|rest|drop|remove)\b/i.test(q)) {
+    if (days.length === 1) {
+      const targetDate = shiftDate(start, days[0]);
+      const removed = items.filter(x => x.date === targetDate);
+      if (removed.length) {
+        return {
+          items: items.filter(x => x.date !== targetDate),
+          reply: L(`Dobře, ${onAcc[days[0]]} jsem nechal volný den.`, `Done, I made ${noms[days[0]]} a rest day.`)
+        };
+      }
+    }
+    if (/\b(?:m[eé]n[eě]\s+dn[ií]|fewer\s+days)\b/i.test(q)) {
+      return adjustWeekByChip(items, 'fewer_days', { start });
+    }
+  }
+
+  // "Prohoď středu a čtvrtek" / "Swap Wednesday and Thursday"
+  if (/\b(?:proho[dď]|vym[eě][nň]|swap|switch)\b/i.test(q) && days.length >= 2) {
+    const d1 = shiftDate(start, days[0]), d2 = shiftDate(start, days[1]);
+    return {
+      items: swapDates(items, d1, d2),
+      reply: L(
+        `Prohodil jsem ${accs[days[0]]} a ${accs[days[1]]}.`,
+        `Swapped ${noms[days[0]]} and ${noms[days[1]]}.`
+      )
+    };
+  }
+
+  // "Přesuň dlouhý běh na sobotu" / "Move the long run to Saturday"
+  if (days.length >= 1) {
+    const targetDay = days[days.length - 1];
+    const toDate = shiftDate(start, targetDay);
+    const sportPred = extractSportFilter(q);
+    if (sportPred) {
+      let src = items.find(x => sportPred(x) && x.date !== toDate);
+      if (!src && /\blong|dlouh/i.test(q)) {
+        // Fall back to longest matching endurance session if not tagged role === 'long'.
+        const fallbackPred = /\brun|b[eě]h/i.test(q) ? (x => x.sport === 'run') : /\bride|bike|kolo|j[ií]zd/i.test(q) ? (x => x.sport === 'ride') : (x => x.sport !== 'gym');
+        src = [...items].filter(x => fallbackPred(x) && x.date !== toDate).sort((a, b) => (Number(b.minutes) || 0) - (Number(a.minutes) || 0))[0];
+      }
+      if (src) {
+        const fromIdx = monIdx(src.date);
+        const swappedWith = items.find(x => x.date === toDate);
+        const updated = swapDates(items, src.date, toDate);
+        const reply = swappedWith
+          ? L(
+              `Jasně, ${workoutTitle(src).toLowerCase()} přesunu na ${accs[targetDay]} a ${workoutTitle(swappedWith).toLowerCase()} jde na ${accs[fromIdx]}.`,
+              `Then the ${workoutTitle(swappedWith).toLowerCase()} goes to ${noms[fromIdx]} and the ${workoutTitle(src).toLowerCase()} moves to ${noms[targetDay]}.`
+            )
+          : L(
+              `Jasně, ${workoutTitle(src).toLowerCase()} přesunu na ${accs[targetDay]}, takže ${onAcc[fromIdx]} máš volno.`,
+              `Moved the ${workoutTitle(src).toLowerCase()} to ${noms[targetDay]}, leaving ${noms[fromIdx]} as a rest day.`
+            );
+        return { items: updated, reply };
+      }
+    }
+  }
+
+  return null;
+}
+
+export function isConfirmationText(text = '') {
+  const clean = String(text || '').trim().toLowerCase().replace(/[.!?…]+$/g, '').trim();
+  return ['ano', 'jo', 'jasně', 'jasne', 'ok', 'okay', 'dobře', 'dobre', 'platí', 'plati', 'potvrzuji', 'potvrzuju', 'potvrdit', 'souhlasím', 'souhlasim', 'yes', 'yep', 'yeah', 'sure', 'confirm', 'sounds good', 'looks good'].includes(clean);
+}
