@@ -122,6 +122,8 @@ final class LiveWorkout: NSObject {
     @ObservationIgnored private var kcalTrail: [(at: Date, kcal: Double)] = []
     /// The workout last saved to Apple Health, for Zahodit trénink after Dokončit.
     @ObservationIgnored private var savedWorkout: HKWorkout?
+    /// `finish` is saving the workout.
+    @ObservationIgnored private var finishing = false
     /// Beats from the Bluetooth sensor, one per 5 s, saved with the workout.
     @ObservationIgnored private var sensorBeats: [(Date, Double)] = []
     /// Pokračovat v tréninku: the pauses (those before Dokončit, then the time
@@ -429,7 +431,13 @@ final class LiveWorkout: NSObject {
     /// whether it did.
     @discardableResult
     func finish(at end: Date = Date()) async -> Bool {
-        guard let begun = start else { return false }
+        // One finish at a time: a second call while the first still saves (the
+        // button and the end that comes by itself, together) found the session
+        // gone and wrote the workout to Apple Health once more (667 check: two
+        // Aurin workouts of the same minute).
+        guard !finishing, let begun = start else { return false }
+        finishing = true
+        defer { finishing = false }
         resumeFromPause()
         finishedPauses = (carried?.pauses ?? []) + pauses
         Task { await IdleWorkout.plan(after: nil) }

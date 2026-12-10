@@ -14,7 +14,7 @@ enum FormExercise: Equatable, Sendable {
     static func of(_ name: String) -> FormExercise? {
         if let m = FormMove.of(name) { return .move(m) }
         let n = name.lowercased()
-        let other = ["split", "jump", "sissy", "pistol", "goblet", "belt", "smith"]
+        let other = ["split", "jump", "sissy", "pistol", "goblet", "belt", "smith", "cossack"]
         if n.contains("squat"), !other.contains(where: { n.contains($0) }) { return .squat }
         return nil
     }
@@ -104,15 +104,20 @@ struct FormSetupCheck: Equatable, Sendable {
 
     /// `frames`: about the last second, points in Vision's space (0-1, y up);
     /// `tilt`: the phone's roll from upright in degrees (CoreMotion).
-    static func of(_ frames: [FormFrame], tilt: Double, exercise: FormExercise) -> FormSetupCheck {
+    /// `aspect`: the video's width over height, so the view is measured the way the analysis measures it.
+    static func of(_ frames: [FormFrame], tilt: Double, exercise: FormExercise, aspect: Double = 1) -> FormSetupCheck {
         let level = abs(tilt) <= levelTolerance
         let seen = frames.filter { f in
             exercise.joints.allSatisfy { f.points[$0.left] != nil } || exercise.joints.allSatisfy { f.points[$0.right] != nil }
         }.count
         let body = frames.contains { !$0.points.isEmpty }
         let joints = !frames.isEmpty && Double(seen) >= seenShare * Double(frames.count)
-        let view = FormAnalysis.view(frames)
-        let side: Bool? = exercise.wantsSide ? (view == .side || view == .oblique) : nil
+        let view = FormAnalysis.view(FormAnalysis.scaled(frames, aspect))
+        // The squat is judged from a true side view only; an oblique one gives no reps (FormAnalysis.squat).
+        let side: Bool? = switch exercise {
+        case .squat: view == .side
+        case .move: exercise.wantsSide ? (view == .side || view == .oblique) : nil
+        }
 
         let fix: String?
         if !level {

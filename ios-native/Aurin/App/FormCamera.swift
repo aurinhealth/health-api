@@ -55,6 +55,14 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         }
     }
 
+    /// The camera and Vision rest while the result is shown; the video stays.
+    func pause() {
+        motion.stopDeviceMotionUpdates()
+        queue.async { [self] in
+            if session.isRunning { session.stopRunning() }
+        }
+    }
+
     func startRecording() {
         queue.async { [self] in
             guard configured, writer == nil else { return }
@@ -80,6 +88,8 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 guard let w = writer, let file = url, startTime != nil else {
                     writer?.cancelWriting()
                     writer = nil
+                    if let url { try? FileManager.default.removeItem(at: url) }
+                    url = nil
                     continuation.resume(returning: nil)
                     return
                 }
@@ -92,6 +102,7 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                     values.isExcludedFromBackup = true
                     var u = file
                     try? u.setResourceValues(values)
+                    if w.status != .completed { try? FileManager.default.removeItem(at: file) }
                     continuation.resume(returning: w.status == .completed ? (url: file, frames: frames) : nil)
                 }
                 url = nil
@@ -118,7 +129,7 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         let request = VNDetectHumanBodyPoseRequest()
         try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: .up).perform([request])
         var points: [FormJoint: CGPoint] = [:]
-        if let body = request.results?.first {
+        if let body = Self.nearest(request.results ?? []) {
             for (joint, name) in Self.names {
                 if let p = try? body.recognizedPoint(name), p.confidence >= Self.minConfidence { points[joint] = p.location }
             }
@@ -137,6 +148,16 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private func roll() -> Double {
         guard let g = motion.deviceMotion?.gravity else { return 0 }
         return atan2(g.x, -g.y) * 180 / .pi
+    }
+
+    /// The person filmed is the biggest one in the picture: someone walking
+    /// behind in a busy gym must not take over the curve.
+    static func nearest(_ bodies: [VNHumanBodyPoseObservation]) -> VNHumanBodyPoseObservation? {
+        func height(_ body: VNHumanBodyPoseObservation) -> CGFloat {
+            let ys = ((try? body.recognizedPoints(.all)) ?? [:]).values.filter { $0.confidence >= minConfidence }.map(\.location.y)
+            return (ys.max() ?? 0) - (ys.min() ?? 0)
+        }
+        return bodies.max { height($0) < height($1) }
     }
 
     private static let names: [(FormJoint, VNHumanBodyPoseObservation.JointName)] = [

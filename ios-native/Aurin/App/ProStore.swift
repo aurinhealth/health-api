@@ -207,9 +207,12 @@ final class ProStore {
     /// last time had no signal.
     func refresh() async {
         var active = false, week: DateInterval?, paid: Payments?
+        let mine = await accountUUID()
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, Self.ids.contains(transaction.productID) else { continue }
-            if transaction.revocationDate == nil {
+            // Another account's purchase on this Apple ID unlocks nothing here (test 667):
+            // the server binds a purchase to the account whose token it carries.
+            if transaction.revocationDate == nil, Self.belongs(transaction.appAccountToken, to: mine) {
                 active = true
                 week = week ?? Self.freeWeek(transaction)
                 paid = paid ?? Self.payments(transaction)
@@ -447,7 +450,8 @@ final class ProStore {
         }
         guard Self.ids.contains(transaction.productID) else { await transaction.finish(); return }
         if await send(result, transaction) { await transaction.finish() }
-        if transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date() { entitled = true }
+        if transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(),
+           Self.belongs(transaction.appAccountToken, to: await accountUUID()) { entitled = true }
     }
 
     /// true once the server answered (or nothing is to be sent); without
@@ -476,6 +480,14 @@ final class ProStore {
         let saved: Saved? = try? await api.send("/app/api/subscription/transaction", method: "POST",
                                                  body: ["signedTransaction": JSONValue.string(result.jwsRepresentation)])
         return saved.map { $0.left ?? 0 }
+    }
+
+    /// A purchase is this account's when it carries no token (a code, a purchase
+    /// before sign-in: the server binds it at the next send) or this account's
+    /// token; without the account's token (offline) it counts as before.
+    static func belongs(_ token: UUID?, to account: UUID?) -> Bool {
+        guard let token, let account else { return true }
+        return token == account
     }
 
     /// The account's UUID from the server (/app/api/subscription).

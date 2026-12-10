@@ -236,11 +236,11 @@ struct RootView: View {
                     .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(2)
                 }
-                // "+" open: the page blurs and dims a little under its card
-                // (concept 14-plus B, 602 point 41); a tap there closes it.
+                // "+" open: the page only dims under its card and stays readable,
+                // with no blur (Petr 2026-12-09: any material read as an empty
+                // background, the ultra-thin one too); a tap there closes it.
                 if showAdd && !model.immersive {
-                    Rectangle().fill(.regularMaterial)
-                        .overlay(Color.black.opacity(0.12))
+                    Color.black.opacity(0.3)
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
                         .onTapGesture { closeAdd() }
@@ -435,6 +435,8 @@ struct RootView: View {
                 }
                 // A fresh install takes back the settings the account kept.
                 if !model.demo { await SettingsBackup.restore(api: model.api) }
+                // A gym workout the app was closed in gets its bar back.
+                await model.resumeGymBar()
             }
             // Back in the app: new data, and what waited for signal (and water
             // added from the widget) goes out.
