@@ -113,6 +113,10 @@ test("a step harder: the next session of the type, only when nothing speaks agai
   no({ phase: "taper" });
   no({ rise: { ...rise, after: 4.2 } });
   no({ rise: { ...rise, sport: "run" } });
+  no({ rise: { ...rise, before: 3.06, after: 3.12 } });
+  no({ rise: { ...rise, system: "anaerobic" } });
+  no({ until: "2026-12-11" });
+  no({ done: [{ date: "2026-12-11", sport: "ride", kind: "threshold" }], upcoming: upcoming.slice(0, 2) });
   // A hard day next to it, a gym the day before or a second session that day: the later session of the type instead.
   for (const extra of [U("v", "2026-12-13", "ride", "vo2max", 60), U("g", "2026-12-11", "gym", "gym", 60), U("s", "2026-12-12", "swim", "other", 45)])
     assert.equal(levelStep({ rise, upcoming: [...upcoming, extra], readiness: { zone: "green" } }).change.eventId, "t2");

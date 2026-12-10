@@ -555,17 +555,23 @@ export async function trainingLevels(db, today) {
 // row rose, or null.
 export async function levelRise(db, date) {
   await ensureTrainingTables(db);
-  const rows = (await db.prepare("SELECT sport,workout_id,scheduled_date,capability_before,capability_after FROM workout_feedback WHERE user_id=? ORDER BY id DESC LIMIT 12").bind(db.userId).all()).results || [];
+  const rows = (await db.prepare("SELECT sport,workout_id,COALESCE(scheduled_date,substr(created_at,1,10)) AS day,capability_before,capability_after FROM workout_feedback WHERE user_id=? ORDER BY day DESC,id DESC LIMIT 16").bind(db.userId).all()).results || [];
   const workouts = await Promise.all(rows.map(r => getWorkout(db, r.workout_id).catch(() => null)));
-  const list = rows.map((r, i) => ({ date: r.scheduled_date, sport: sportOf(r.sport), system: workouts[i]?.primary_system || null, before: n(r.capability_before, 0), after: n(r.capability_after, 0) })).filter(r => r.system);
-  const rose = r => r.after > r.before, top = list.find(r => r.date === date && rose(r));
+  // One entry per workout of a day and type, newest first, with its net change:
+  // the automatic rating and the athlete's own are one workout.
+  const sessions = [];
+  rows.forEach((r, i) => {
+    const system = workouts[i]?.primary_system; if (!system) return;
+    const sport = sportOf(r.sport), s = sessions.find(x => x.day === r.day && x.sport === sport && x.system === system);
+    if (s) s.before = n(r.capability_before, 0);
+    else sessions.push({ day: r.day, sport, system, before: n(r.capability_before, 0), after: n(r.capability_after, 0) });
+  });
+  const rose = x => x.after > x.before, top = sessions.find(x => x.day === date && rose(x));
   if (!top) return null;
-  const same = list.filter(r => r.sport === top.sport && r.system === top.system);
+  const same = sessions.filter(x => x.sport === top.sport && x.system === top.system && x.day <= date);
   let streak = 0;
   while (streak < same.length && rose(same[streak])) streak++;
-  // Several ratings of one day (the automatic one, then the athlete's): from the first to the last.
-  const day = same.filter(r => r.date === date);
-  return { sport: top.sport, system: top.system, before: day[day.length - 1].before, after: day[0].after, streak };
+  return { sport: top.sport, system: top.system, before: top.before, after: top.after, streak };
 }
 
 export function calculateCapabilityUpdate(current,workout,feedback={}){

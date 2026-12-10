@@ -2259,17 +2259,20 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       let summary=(r.changes||[]).length&&!changes.length?rulesRevision({...facts,upcoming:[]}).summary:r.summary,level=null;
       // A step harder (week-revision.js levelStep) when the review itself changes nothing: on with the app that
       // shows the level (LEVEL_STEP; version 1.1.2).
-      if(env.LEVEL_STEP==='true'&&!(r.changes||[]).length&&date===today&&upcoming.length){
+      // Never over a session that did not suit or felt very hard.
+      if(env.LEVEL_STEP==='true'&&!(r.changes||[]).length&&date===today&&upcoming.length&&!planFit.some(f=>f.rating==='bad')&&!feedback.some(f=>Number(f.rpe)>=9)){
         const rise=await levelRise(env.DB,date).catch(()=>null);
         if(rise){
           const wellness=inputs.fitness?.wellness||[],form=[...wellness].reverse().find(w=>w.id<=today&&Number(w.ctl)>0),load=workloadMetrics(wellness,shiftDate(today,-1));
           // Every planned session counts as "another session that day", gym for its own rule.
           const others=days.filter(d=>d.date>today).flatMap(d=>(d.daily?.training?.planned||[]).filter(a=>!['ride','run'].includes(sportOf(a))).map(a=>({eventId:String(a.id||''),date:d.date,sport:sportOf(a),kind:sportOf(a)==='gym'?'gym':'other'})));
-          const gymToday=(days.find(d=>d.date===today)?.daily?.training?.completed||[]).filter(a=>sportOf(a)==='gym').map(()=>({date:today,sport:'gym',kind:'gym'}));
-          const step=levelStep({rise,upcoming:[...upcoming,...others],done:[...doneFacts,...gymToday],readiness:facts.readiness,loadSign:load.acwr.level==='wellAbove'||load.monotony.high&&!['wellBelow','below'].includes(load.acwr.level),tsb:form?Number(form.ctl)-Number(form.atl):null,phase:racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)});
-          const [c]=step?sanitizeChanges([step.change],upcoming,{done:doneFacts,availabilityByDate,readiness:facts.readiness,paused:pausedSports(athlete),runCap,weekEnd}):[];
+          // Today's gym, done or still planned, and a ride or run still planned today count as the day before.
+          const now=days.find(d=>d.date===today)?.daily?.training,gymToday=[...(now?.completed||[]),...(now?.planned||[])].filter(a=>sportOf(a)==='gym').map(()=>({date:today,sport:'gym',kind:'gym'}));
+          const laterToday=(now?.planned||[]).filter(a=>['ride','run'].includes(sportOf(a))&&!(now?.completed||[]).some(c=>sportOf(c)===sportOf(a))).map(a=>({date:today,sport:sportOf(a),kind:kindOfSystem(a.name)}));
+          const step=levelStep({rise,upcoming:[...upcoming,...others],done:[...doneFacts,...gymToday,...laterToday],until:shiftDate(date,5),readiness:facts.readiness,loadSign:load.acwr.level==='wellAbove'||load.monotony.high&&!['wellBelow','below'].includes(load.acwr.level),tsb:form?Number(form.ctl)-Number(form.atl):null,phase:racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)});
+          const [c]=step?sanitizeChanges([step.change],upcoming,{done:doneFacts,availabilityByDate:{...availabilityByDate,...(step&&availabilityByDate[upcoming.find(u=>u.eventId===step.change.eventId)?.date]==null?{[upcoming.find(u=>u.eventId===step.change.eventId)?.date]:step.change.minutes}:{})},readiness:facts.readiness,paused:pausedSports(athlete),runCap,weekEnd}):[];
           const to=c&&c.kind===step.change.kind&&c.minutes>(c.from?.minutes||0)?await generateReplacement(env,ctx,c):null;
-          if(to&&to.kind===c.kind){changes.push({...c,to});level=step.level;summary=levelStepSummary({sport:rise.sport,system:rise.system,date:c.date});}
+          if(to&&to.kind===c.kind&&to.minutes>(c.from?.minutes||0)){changes.push({...c,to});level=step.level;summary=levelStepSummary({sport:rise.sport,system:rise.system,date:c.date});}
         }
       }
       const revision=await saveRevision(env.DB,{date,signature,revision:{summary,changes,source:level?'rules':r.source,...(level?{level}:{}),...(!level&&r.aiGenerated&&summary===r.summary?{aiGenerated:true}:{})}});
