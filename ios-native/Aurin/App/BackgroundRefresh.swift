@@ -64,7 +64,11 @@ enum BackgroundRefresh {
     /// the widgets show the morning before the app is opened.
     static func morningPush(api: APIClient) async -> Bool {
         guard api.hasSession else { return false }
-        return await followToday(api: api, tabs: true)
+        guard await followToday(api: api, tabs: true) else { return false }
+        // Today's coach text, kept on the phone: once a morning, not on the
+        // HealthKit wakes (each new state could have the AI write a text nobody reads).
+        _ = try? await api.coachText(screen: "today")
+        return true
     }
 
     /// The server's Today for the widgets and the reminders (water after the
