@@ -33,6 +33,8 @@ jobs:
     env:
       PR: ${{ github.event.pull_request.number || github.event.issue.number }}
       GH_TOKEN: ${{ github.token }}
+      # The checkout is this repository's own code; without this the CLI stops.
+      GEMINI_CLI_TRUST_WORKSPACE: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +51,9 @@ jobs:
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           gemini_model: ${{ vars.GEMINI_MODEL }}
+          # Read-only review: no shell, no web, no file writes.
+          settings: |
+            {"tools": {"exclude": ["run_shell_command", "write_file", "replace", "web_fetch", "google_web_search"]}}
           prompt: |
             Review pull request #${{ env.PR }} of this repository. Its title and description are in /tmp/pr.md,
             the diff in /tmp/pr.diff. Follow the rules in .gemini/styleguide.md exactly. You may read files of
