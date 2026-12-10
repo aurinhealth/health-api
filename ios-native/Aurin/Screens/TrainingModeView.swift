@@ -1180,13 +1180,7 @@ struct TrainingModeView: View {
     /// any other is the exercise's own. Only Settings changes the gym's after.
     private func pickCable(_ name: String, _ ratio: Double?) async {
         guard var next = day, var g = gym, let i = g.places?.firstIndex(where: { $0.id == g.activePlace }) else { return }
-        let was = planRatio(name, in: next)
-        let step = cableStep(name)
-        let onSame = ratio.flatMap { lastOn($0, name) }
-        next.setCable(name, ratio) { kg, _ in
-            guard let was, let ratio else { return kg }
-            return GymCable.convert(kg, from: was, to: ratio, step: step, lastOnSame: onSame)
-        }
+        next.pickCable(name, ratio, last: history.last(name, before: date), step: cableStep(name), lastOnSame: ratio.flatMap { lastOn($0, name) })
         var p = g.places![i]
         if (p.cableRatio == nil && cableDefaultBy == nil && ratio != nil) || cableDefaultBy == name {
             p.cableRatio = ratio.map { Int($0) }

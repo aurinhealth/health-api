@@ -54,3 +54,16 @@ extension GymCable {
         return place?.cableRatio.map(Double.init)
     }
 }
+
+extension GymDay {
+    /// The chip's pick on all of today's sets of the exercise. The kg are
+    /// converted only from a ratio that is known: the day's, else the last
+    /// session's own. Not known (never labelled): the pick only labels them.
+    mutating func pickCable(_ name: String, _ ratio: Double?, last: GymHistory.Session?, step: Double, lastOnSame: Double? = nil) {
+        let was = cableRatio(name) ?? last?.sets.compactMap(\.ratio).first
+        setCable(name, ratio) { kg, _ in
+            guard let was, let ratio else { return kg }
+            return GymCable.convert(kg, from: was, to: ratio, step: step, lastOnSame: lastOnSame)
+        }
+    }
+}
