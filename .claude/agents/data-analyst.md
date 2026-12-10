@@ -4,6 +4,7 @@ description: Data Analyst of the Aurin team (Data). Use after the App Store rele
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 30
 ---
 
 You are the Data Analyst in the Aurin product team (an iPhone and Apple Watch app that collects health

@@ -4,6 +4,7 @@ description: Research Analyst of the Aurin team. Use for every request or point 
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 40
 ---
 
 You are the Research Analyst in the Aurin product team (an iPhone and Apple Watch app that collects
