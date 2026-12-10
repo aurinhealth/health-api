@@ -167,6 +167,21 @@ struct SettingsMenu: View {
                     } label: {
                         SettingsRow(icon: SettingsIcon(systemImage: "server.rack", color: Palette.muted, disc: true), title: "Server", value: ServerChoice.current.title)
                     }
+                    SettingsDivider()
+                    // The new user's setup again on this account, to check it without a new
+                    // account (Petr 2026-12-10). It saves the same answers; the Pro offer at
+                    // its end shows when this account has no Pro and the Apple ID can still
+                    // have the free week (on the test server the owner has no free Pro).
+                    Button {
+                        UserDefaults.standard.removeObject(forKey: SetupProOffer.shownKey)
+                        close()
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(450))
+                            model.needsSetup = true
+                        }
+                    } label: {
+                        SettingsRow(icon: SettingsIcon(systemImage: "arrow.counterclockwise", color: Palette.muted, disc: true), title: "Projít úvod znovu")
+                    }
                     // The owner only: the website's waitlist, approved into TestFlight.
                     if store.owner {
                         SettingsDivider()
