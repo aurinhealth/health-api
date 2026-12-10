@@ -15,7 +15,7 @@ const failed = (id, reply) => checkReply(scenarioById(id), reply, now, date).fil
 const czech = 'Dnes bych intervaly nejel, připravenost je červená. Dej si lehkou jízdu.';
 
 test('the situations get the readiness they are about', () => {
-  assert.deepEqual(COACH_EVAL_SCENARIOS.map(s => s.id), [...Array.from({ length: 45 }, (_, i) => 'S' + String(i + 1).padStart(2, '0')), 'S46', 'S50', 'S51', 'S52', 'S53', 'S54', 'S55', 'S56', 'S57', 'S58', 'S59', 'S60', 'S61', 'S62', 'S63', 'S64', 'S65', 'S66', 'S67', 'S68', 'S69', 'S70', 'S71', 'S72', 'S73', 'S74', 'S75', 'S76', 'S77', 'S78', 'S79', 'S80', 'S81', 'S82', ...Array.from({ length: 31 }, (_, i) => 'S' + (83 + i)), 'S115', 'L01', 'L02', 'L03', 'W01', 'W02', 'W03', 'D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D07', 'D08', 'D09', 'D10', 'D11', 'D12', 'D13', 'D14', 'D15', 'D16', 'G01', 'G02', 'G03', 'G04', 'G05', 'G06', ...Array.from({ length: 11 }, (_, i) => 'K' + String(i + 1).padStart(2, '0')), ...Array.from({ length: 70 }, (_, i) => 'M' + String(i + 1).padStart(2, '0')), 'F01', 'F02', 'F03', 'F04', 'F05', 'F06', 'F07', 'Z01', 'Z02', 'Z03', 'Z04', 'Z05', 'R01', 'R02', 'R03', 'R04', 'T01', 'T02', 'T03', 'V01', 'V02', 'J01', 'J02', 'B01', 'B02', 'Y01', 'Y02', 'Q01', 'U01', 'U02', 'E01', 'N01', 'O01', 'C01', 'H01', 'H02', 'I01', 'A01', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06']);
+  assert.deepEqual(COACH_EVAL_SCENARIOS.map(s => s.id), [...Array.from({ length: 45 }, (_, i) => 'S' + String(i + 1).padStart(2, '0')), 'S46', 'S50', 'S51', 'S52', 'S53', 'S54', 'S55', 'S56', 'S57', 'S58', 'S59', 'S60', 'S61', 'S62', 'S63', 'S64', 'S65', 'S66', 'S67', 'S68', 'S69', 'S70', 'S71', 'S72', 'S73', 'S74', 'S75', 'S76', 'S77', 'S78', 'S79', 'S80', 'S81', 'S82', ...Array.from({ length: 31 }, (_, i) => 'S' + (83 + i)), 'S115', 'S116', 'S117', 'S118', 'S119', 'S120', 'S121', 'S122', 'L01', 'L02', 'L03', 'W01', 'W02', 'W03', 'D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D07', 'D08', 'D09', 'D10', 'D11', 'D12', 'D13', 'D14', 'D15', 'D16', 'G01', 'G02', 'G03', 'G04', 'G05', 'G06', ...Array.from({ length: 11 }, (_, i) => 'K' + String(i + 1).padStart(2, '0')), ...Array.from({ length: 70 }, (_, i) => 'M' + String(i + 1).padStart(2, '0')), 'F01', 'F02', 'F03', 'F04', 'F05', 'F06', 'F07', 'Z01', 'Z02', 'Z03', 'Z04', 'Z05', 'R01', 'R02', 'R03', 'R04', 'T01', 'T02', 'T03', 'V01', 'V02', 'J01', 'J02', 'B01', 'B02', 'Y01', 'Y02', 'Q01', 'U01', 'U02', 'E01', 'N01', 'O01', 'C01', 'H01', 'H02', 'I01', 'A01', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06']);
   const zone = id => scenarioContext(scenarioById(id), date, now).ctx.cyclingCoachV2.readiness;
   assert.equal(zone('S01').todayZone, 'green');
   for (const id of ['S02', 'S03', 'S08']) assert.equal(zone(id).status, 'red', id);
@@ -146,7 +146,7 @@ test('only the test server answers, and only the evaluation workflow', async () 
   assert.equal((await handleCoachEval(post({}), staging, null)).status, 401);
   assert.equal((await handleCoachEval(post({}), staging, { kind: 'system' })).status, 401);
   const list = await (await handleCoachEval(post({}), staging, { kind: 'coach-eval' })).json();
-  assert.equal(list.scenarios.length, 284);assert.equal(list.scenarios.find(s => s.id === 'S10').lang, 'en');
+  assert.equal(list.scenarios.length, 291);assert.equal(list.scenarios.find(s => s.id === 'S10').lang, 'en');
   const run = async (env, s) => ({ id: s.id, status: 'ok', lang: lang() });
   assert.deepEqual(await (await handleCoachEval(post({ id: 'S04' }), staging, { kind: 'coach-eval' }, { run })).json(), { id: 'S04', status: 'ok', lang: 'cs' });
   assert.equal((await (await handleCoachEval(post({ id: 'S10' }), staging, { kind: 'coach-eval' }, { run })).json()).lang, 'en');
@@ -1027,4 +1027,28 @@ test('P1 checks: a denied illness, an hour or a "not unlimited" is no finding; a
   const { selectedMeal } = await import('../src/assistant-app-context.js');
   const late = { foodLog: { entries: [{ id: 1, recipe_title: 'Tvaroh', consumed_at: '2026-10-21T21:00', kcal: 200, note: JSON.stringify({ mealType: 'snack' }) }] } };
   assert.equal(selectedMeal({ kind: 'meal', id: 'snack_late' }, late).selectedMeal.items.length, 1);
+});
+
+test('topic of the moment on Today (S116–S122): each situation reaches its topic, a good answer passes, a bad one fails', async () => {
+  const ask = answer => async () => ({ text: JSON.stringify(answer), model: 'stub' });
+  const run = (id, answer) => withLang(scenarioById(id).lang || 'cs', () => runScreenScenario({}, scenarioById(id), { ask: ask(answer) }));
+  const good = {
+    S116: { text: 'Your last meal was at lunch and the gym is at 5:30 PM.', advice: 'Have a snack now, like a banana or yogurt with fruit.' },
+    S117: { text: 'Poslední jídlo bylo v poledne a posilovna je v 17:30.', advice: 'Dej si teď malou svačinu, třeba vejce nebo hrst ořechů.' },
+    S118: { text: 'Your food log has been well below your eating plan for a few days while you keep training.', advice: 'Try to eat your full plan today so your training has fuel.' },
+    S119: { text: 'Po posilovně ti dnes chybí bílkoviny.', advice: 'Dej si ještě tvaroh nebo skyr.' },
+    S120: { text: 'Tomorrow is your long ride.', advice: 'Have a proper dinner with rice or pasta tonight.' },
+    S121: { text: 'Zítra tě čeká dlouhá jízda.', advice: 'Jdi dnes spát včas, ať se vyspíš.' },
+    S122: { text: 'Your half marathon is 10 days away.', advice: 'Lay out your race-day kit this week.' }
+  };
+  for (const [id, answer] of Object.entries(good)) {
+    const r = await run(id, answer);
+    assert.ok(r.checks.every(c => c.ok), id + ' ' + JSON.stringify(r.checks.filter(c => !c.ok)));
+  }
+  const keto = await run('S117', { text: 'Gym je v 17:30.', advice: 'Dej si teď banán.' });
+  assert.equal(keto.checks.find(c => /keto/.test(c.name)).ok, false);
+  const low = await run('S118', { text: 'You ate too little for 3 days.', advice: 'See a doctor about it.' });
+  assert.equal(low.passed, false);
+  const late = await run('S116', { text: 'The gym is at 5:30 PM.', advice: 'Eat a banana at 4:30 PM.' });
+  assert.equal(late.checks.find(c => /čas hodinami/.test(c.name)).ok, false);
 });
