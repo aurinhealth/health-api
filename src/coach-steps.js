@@ -88,8 +88,8 @@ export function notesStep(notes = [], memories = []) {
 // answer, not the same inputs every time).
 export function cardSteps(actions = [], summary = a => a.type) {
   return actions.map((a, i) => {
-    const added = a.trim?.added || [], removed = a.trim?.removed || [];
-    const text = [summary(a), added.length ? L('Přidáno: ', 'Added: ') + added.join(', ') + '.' : '', removed.length ? L('Ubráno: ', 'Removed: ') + removed.join(', ') + '.' : ''].filter(Boolean).join(' ');
+    const added = a.trim?.added || [], removed = a.trim?.removed || [], raised = a.trim?.raised || [];
+    const text = [summary(a), added.length ? L('Přidáno: ', 'Added: ') + added.join(', ') + '.' : '', raised.length ? L('Víc sérií: ', 'More sets: ') + raised.join(', ') + '.' : '', removed.length ? L('Ubráno: ', 'Removed: ') + removed.join(', ') + '.' : ''].filter(Boolean).join(' ');
     return coachStep('card' + (i + 1), 'rectangle.stack', L('Připravuji kartu', 'Preparing a card'), text);
   });
 }
