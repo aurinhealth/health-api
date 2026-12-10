@@ -2,7 +2,7 @@ import SwiftUI
 
 // The pieces of the live gym screen (Režim tréninku) in the redesign's look
 // (concept 08, rezim-1-serie and rezim-5-zivy, approved 2026-11-16): the
-// stats panel, the exercise segments under the header, the rest between the
+// stats panel, the exercise segments under the header, the rest's cell under the
 // set rows, the pinned button and the folded cards of the rest of the workout.
 
 /// Time, heart rate, calories and volume over the sets, with the heart rate
@@ -126,116 +126,116 @@ struct ExerciseSegments: View {
     }
 }
 
-/// Between two set rows: a hairline with the rest in the middle. A rest that
-/// was taken shows its length in ink, a planned one in grey, the rest running
-/// now fills the line in green and counts down.
-struct LiveRestGap: View {
-    /// Seconds: taken or planned; nil or 0 draws only the hairline.
-    var seconds: Int?
-    var taken = false
-    /// The rest running here: its end and length.
-    var end: Date? = nil
-    var total: Int = 0
-    /// After the planned time: "before the next exercise".
-    var note: String? = nil
+/// What the rest's cell says (set screen v13): the next set's target the
+/// biggest, or the next exercise with what to load, and a line to compare.
+struct LiveRestInfo: Equatable {
+    /// "Next set" or "Next exercise".
+    var label: String
+    /// "25 kg × 8" or "Hip thrust 60 kg".
+    var title: String
+    /// "−2,5": how the weight moved against the set before.
+    var delta: String? = nil
+    /// "Keep 27,5 kg": goes on with the weight of the set before.
+    var keep: String? = nil
+    var lines: [String] = []
 
-    var body: some View {
-        if let end {
-            // Ticks on the rest's own seconds, as the pinned button does, so
-            // the two clocks never show 0:55 and 0:56 at once (608).
-            TimelineView(.periodic(from: end.addingTimeInterval(-TimeInterval(total)), by: 1)) { context in
-                let left = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
-                let share = total > 0 ? 1 - Double(left) / Double(total) : 1
-                line(TrainingModeView.clock(left), strong: true, fill: share)
-            }
-            .accessibilityLabel(L10n.f("Pauza, zbývá %@", TrainingModeView.clock(max(0, Int(end.timeIntervalSinceNow)))))
-        } else if let seconds, seconds > 0 {
-            line(TrainingModeView.clock(seconds) + (note.map { " " + $0 } ?? ""), strong: taken, fill: nil)
-                .accessibilityLabel(L10n.f(taken ? "Pauza %@" : "Pauza podle plánu %@", TrainingModeView.clock(seconds)))
-        } else {
-            Rectangle().fill(Palette.cardEdge).frame(height: 1.5).padding(.horizontal, 6)
-                .accessibilityHidden(true)
-        }
-    }
-
-    /// The time in its own chip (608): the rest running now dark on green,
-    /// a rest taken in ink on grey, a planned one only in grey text.
-    private func line(_ text: String, strong: Bool, fill: Double?) -> some View {
-        let running = fill != nil
-        return HStack(spacing: 8) {
-            hair(fill: fill.map { min(1, $0 * 2) })
-            // Before the hairlines: the HStack would otherwise give the text a
-            // third of the row and cut "2:30 before the next exercise". The
-            // priority goes on the outermost modifier: the HStack reads it only
-            // there, so on the Text under the padding it did nothing (Petr 2026-11-28).
-            Text(verbatim: text).font(Typo.small.weight(strong ? .semibold : .medium)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .foregroundStyle(running ? Palette.onAccent : strong ? Palette.ink : Palette.muted)
-                .padding(.horizontal, strong ? 10 : 0).padding(.vertical, running ? 3 : 1)
-                .background(running ? Palette.green : strong ? Palette.track : .clear, in: Capsule())
-                .layoutPriority(1)
-            hair(fill: fill.map { max(0, $0 * 2 - 1) })
-        }
-        .frame(height: running ? 34 : 24)
-        .padding(.horizontal, 6)
-    }
-
-    /// Half of the line: the green fill runs left to right across both halves.
-    private func hair(fill: Double?) -> some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Rectangle().fill(Palette.cardEdge).frame(height: 1.5)
-                if let fill { Rectangle().fill(Palette.green).frame(width: geo.size.width * fill, height: 3) }
-            }
-            .frame(maxHeight: .infinity)
-        }
-        .frame(height: 3)
+    /// "−2,5" or "+5" between two weights as shown; nil when they are the same or no numbers.
+    static func delta(from: String?, to: String?) -> String? {
+        guard let a = from.flatMap(LiftWeight.number), let b = to.flatMap(LiftWeight.number), a != b else { return nil }
+        return (b < a ? "−" : "+") + PlateLoad.text(abs(b - a))
     }
 }
 
-/// The pinned button while a rest runs: "Start set 3" with the time left,
-/// filling as the rest goes; a tap starts the set now. −15 s and +15 s on the
-/// sides shorten or lengthen only this rest.
-struct LiveRestButton: View {
-    let title: String
+/// The rest running now, as a cell under the set just done (or over the next
+/// exercise): the time left in green, what comes next, and a line that fills
+/// along the top as the rest goes. The only clock of the rest on the screen.
+struct LiveRestCell: View {
+    let info: LiveRestInfo
     let end: Date
     let total: Int
+    var onKeep: () -> Void = {}
+
+    var body: some View {
+        // Ticks on the rest's own seconds.
+        TimelineView(.periodic(from: end.addingTimeInterval(-TimeInterval(total)), by: 1)) { context in
+            let left = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
+            let share = total > 0 ? 1 - Double(left) / Double(total) : 1
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: L10n.tr("Odpočinek")).font(Typo.tiny).foregroundStyle(Palette.muted)
+                        Text(verbatim: TrainingModeView.clock(left)).font(Typo.tabular(.title)).foregroundStyle(Palette.green)
+                            .contentTransition(.numericText(countsDown: true))
+                            .animation(.snappy(duration: 0.25), value: left)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.f("Pauza, zbývá %@", TrainingModeView.clock(left)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: info.label).font(Typo.tiny).foregroundStyle(Palette.muted)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(verbatim: info.title).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
+                                .lineLimit(2).minimumScaleFactor(0.7)
+                            if let delta = info.delta {
+                                Text(verbatim: delta).font(Typo.small.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.amber)
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
+                    if let keep = info.keep {
+                        Button(action: onKeep) {
+                            Text(verbatim: keep).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                                .padding(.horizontal, 10).frame(height: 30)
+                                .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
+                                .tapTarget(width: 44, height: 30)
+                        }
+                        .buttonStyle(.plain)
+                        .tapTarget(width: 60, height: 30)
+                    }
+                }
+                if !info.lines.isEmpty {
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(info.lines, id: \.self) { line in
+                            Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.cardEdge, lineWidth: 1.5) }
+            .overlay(alignment: .top) {
+                GeometryReader { geo in
+                    Capsule().fill(Palette.green).frame(width: geo.size.width * share, height: 2.5)
+                        .animation(.linear(duration: 1), value: share)
+                }
+                .frame(height: 2.5).padding(.horizontal, 14)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// The pinned row while a rest runs: Skip rest, with −15 s and +15 s on the
+/// sides to shorten or lengthen only this rest. The time is in the rest's cell.
+struct LiveRestButton: View {
+    let end: Date
     let shift: (Int) -> Void
-    let start: () -> Void
+    let skip: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             side("−15 s", label: "Zkrátit pauzu o 15 sekund") { shift(-15) }
-            Button(action: start) {
-                TimelineView(.periodic(from: end.addingTimeInterval(-TimeInterval(total)), by: 1)) { context in
-                    let left = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
-                    let share = total > 0 ? 1 - Double(left) / Double(total) : 1
-                    HStack {
-                        Text(verbatim: title).font(Typo.bodyStrong).lineLimit(1).minimumScaleFactor(0.8)
-                        Spacer(minLength: 8)
-                        // Each second rolls the digits that change; the old
-                        // number never fades through the new one (608).
-                        Text(verbatim: TrainingModeView.clock(left)).font(Typo.tabular(.title))
-                            .contentTransition(.numericText(countsDown: true))
-                            .animation(.snappy(duration: 0.25), value: left)
-                    }
-                    .foregroundStyle(Palette.onButton)
-                    .padding(.horizontal, 22)
+            Button(action: skip) {
+                Text(verbatim: L10n.tr("Přeskočit pauzu")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity).frame(height: 56)
-                    .background(alignment: .leading) {
-                        GeometryReader { geo in
-                            // Only the fill glides over the second; the same green
-                            // as the rest's chip between the sets.
-                            Rectangle().fill(Palette.green).frame(width: geo.size.width * share)
-                                .animation(.linear(duration: 1), value: share)
-                        }
-                    }
-                    .background(Palette.button)
-                    .clipShape(Capsule())
-                }
+                    .background(Palette.button, in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(title)
             .accessibilityValue(TrainingModeView.clock(max(0, Int(end.timeIntervalSinceNow))))
             .accessibilityHint(L10n.tr("Ukončí pauzu"))
             side("+15 s", label: "Prodloužit pauzu o 15 sekund") { shift(15) }
@@ -253,8 +253,9 @@ struct LiveRestButton: View {
     }
 }
 
-/// The two layers of an exercise's sets (like Bevel): History and Technique on
-/// top, the table on a lighter card, Each side and Add set under it.
+/// An exercise's sets (set screen v13): Technique, Check form and History as
+/// glass capsules on top, the table on its card, and under it Each side as a
+/// switch, the planned rest as a button and Add set.
 struct LiveSetCard<Table: View>: View {
     /// The name with a fold arrow on top, for an exercise opened in place.
     var title: String? = nil
@@ -263,9 +264,12 @@ struct LiveSetCard<Table: View>: View {
     let onTechnique: () -> Void
     /// Check form (My form's camera); nil where My form is off or can't judge the exercise.
     var onFilm: (() -> Void)? = nil
-    /// "Each side" or "Both sides"; nil: no such button (a set by sides can't change).
-    var sidesTitle: String? = nil
+    /// Each side on or off; nil: no such switch (a set by sides can't change).
+    var sidesOn: Bool? = nil
     var onSides: () -> Void = {}
+    /// "Rest 1:30": the rest planned after the set at hand; nil while a rest runs.
+    var restTitle: String? = nil
+    var onRest: () -> Void = {}
     let onAddSet: () -> Void
     var disabled = false
     /// "Cable 1:1 ⌄" on a cable exercise (GymCable).
@@ -273,7 +277,7 @@ struct LiveSetCard<Table: View>: View {
     @ViewBuilder var table: Table
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             if let title {
                 Button { onFold?() } label: {
                     HStack {
@@ -294,51 +298,45 @@ struct LiveSetCard<Table: View>: View {
                 HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
             }
             // Technique | Check form | History (Petr 2026-12-07).
-            if let onFilm {
-                triple(L10n.tr("Technika"), onTechnique, L10n.tr("Kontrola"), onFilm, L10n.tr("Historie"), onHistory)
-            } else {
-                pair(L10n.tr("Technika"), onTechnique, L10n.tr("Historie"), onHistory)
+            HStack(spacing: 8) {
+                capsule(L10n.tr("Technika"), onTechnique)
+                if let onFilm { capsule(L10n.tr("Kontrola"), onFilm) }
+                capsule(L10n.tr("Historie"), onHistory)
             }
-            // A full line between the buttons and the sets (608: they blended in).
-            Rectangle().fill(Palette.cardEdge).frame(height: 1.5).padding(.bottom, 4)
             table
                 .padding(.vertical, 6).padding(.horizontal, 2)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            Rectangle().fill(Palette.cardEdge).frame(height: 1.5).padding(.top, 4)
-            pair(sidesTitle, onSides, "+ " + L10n.tr("Přidat sérii"), onAddSet)
-                .disabled(disabled)
-        }
-        .padding(4)
-        .background(Palette.track, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private func pair(_ left: String?, _ leftAction: @escaping () -> Void, _ right: String, _ rightAction: @escaping () -> Void) -> some View {
-        HStack(spacing: 0) {
-            // Without a left button (no sides to pick) the right one takes the
-            // whole row: no divider beside an empty half (IMG_0529).
-            if let left {
-                Button(action: leftAction) { label(left) }.buttonStyle(.plain).frame(maxWidth: .infinity)
-                Rectangle().fill(Palette.hairline).frame(width: 1, height: 16)
+            HStack(spacing: 8) {
+                if let sidesOn {
+                    Toggle(isOn: Binding(get: { sidesOn }, set: { _ in onSides() })) {
+                        Text(verbatim: L10n.tr("Každá strana")).font(Typo.caption.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                    }
+                    .tint(Palette.green)
+                    .fixedSize()
+                    .padding(.horizontal, 12).frame(height: 44)
+                    .chromeGlass(in: Capsule(), interactive: false)
+                }
+                if let restTitle {
+                    capsule(restTitle, onRest).accessibilityHint(L10n.tr("Délka pauzy"))
+                } else {
+                    Spacer(minLength: 0)
+                }
+                capsule(L10n.tr("+ Série"), onAddSet).accessibilityLabel(L10n.tr("Přidat sérii"))
+                    .frame(maxWidth: restTitle == nil ? 130 : .infinity)
             }
-            Button(action: rightAction) { label(right) }.buttonStyle(.plain).frame(maxWidth: .infinity)
+            .disabled(disabled)
         }
-        .frame(height: 44)
     }
 
-    private func triple(_ first: String, _ firstAction: @escaping () -> Void, _ second: String, _ secondAction: @escaping () -> Void, _ third: String, _ thirdAction: @escaping () -> Void) -> some View {
-        HStack(spacing: 0) {
-            Button(action: firstAction) { label(first) }.buttonStyle(.plain).frame(maxWidth: .infinity)
-            Rectangle().fill(Palette.hairline).frame(width: 1, height: 16)
-            Button(action: secondAction) { label(second) }.buttonStyle(.plain).frame(maxWidth: .infinity)
-            Rectangle().fill(Palette.hairline).frame(width: 1, height: 16)
-            Button(action: thirdAction) { label(third) }.buttonStyle(.plain).frame(maxWidth: .infinity)
+    private func capsule(_ text: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: text).font(Typo.caption.weight(.medium)).monospacedDigit().foregroundStyle(Palette.ink)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .chromeGlass(in: Capsule())
         }
-        .frame(height: 44)
-    }
-
-    private func label(_ text: String) -> some View {
-        Text(verbatim: text).font(Typo.caption.weight(.medium)).foregroundStyle(Palette.secondary)
-            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        .buttonStyle(.plain)
     }
 }
 
@@ -505,7 +503,7 @@ struct HeadClock: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let time = TrainingModeView.clock(live.seconds(of: key, at: context.date))
             // Paused (concept 08): the time stands, in amber.
-            Text(verbatim: live.pausedAt != nil ? L10n.f("Pozastaveno na %@", time) : exercise ? L10n.f("%@ na tomto cviku", time) : time)
+            Text(verbatim: live.pausedAt != nil ? L10n.f("Pozastaveno na %@", time) : exercise ? L10n.f("Tento cvik: %@", time) : time)
                 .font(Typo.small.weight(.medium)).monospacedDigit()
                 .foregroundStyle(live.pausedAt == nil ? Palette.secondary : Palette.amber)
         }

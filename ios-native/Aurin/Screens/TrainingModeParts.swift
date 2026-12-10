@@ -293,7 +293,8 @@ struct GymSetTableHeader: View {
             Text("Opak.").lineLimit(1).fixedSize().frame(width: repsWidth)
             if effort {
                 Text("Úsilí").lineLimit(1).fixedSize().frame(width: 52)
-                Color.clear.frame(width: 44, height: 1)
+                // The tick's column has its own header (set screen v13).
+                Image(systemName: "checkmark").frame(width: 44).accessibilityHidden(true)
             } else if !planOnly {
                 Color.clear.frame(width: 40, height: 1)
                 Color.clear.frame(width: 34, height: 1)
@@ -426,8 +427,15 @@ struct GymSetRow: View {
             field(reps, repsText, keyboard: .numberPad, edit: $editReps, field: .reps, hint: repsHint).frame(width: repsWidth)
             if let onIntensity {
                 Button(action: onIntensity) {
-                    IntensityPill(letter: intensity, planned: planned, large: large)
-                        .opacity(state == .next ? 0.75 : 1)
+                    Group {
+                        // Live: only the set at hand shows the empty oval, the others a dash (set screen v13).
+                        if large, intensity == nil, state != .current {
+                            Text(verbatim: "—").font(.footnote).foregroundStyle(Palette.faint)
+                        } else {
+                            IntensityPill(letter: intensity, planned: planned, large: large)
+                                .opacity(state == .next ? 0.75 : 1)
+                        }
+                    }
                         .frame(width: large ? 52 : 40, height: large ? 44 : 40)
                         .tapTarget(width: 40, height: 40)
                 }
@@ -440,11 +448,12 @@ struct GymSetRow: View {
                 Group {
                     if state == .done {
                         Image(systemName: "checkmark").scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(Palette.onAccent)
-                            .frame(width: large ? 38 : 30, height: large ? 38 : 30).background(Palette.green, in: RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous))
+                            .frame(width: large ? 44 : 30, height: 30).background(Palette.green, in: RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous))
                     } else {
-                        RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous)
+                        // Live: a capsule as wide as the effort's oval (set screen v13).
+                        RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous)
                             .stroke(state == .current ? Palette.amber : large ? Palette.faint : Palette.hairline, lineWidth: large ? 2 : 1.5)
-                            .frame(width: large ? 38 : 30, height: large ? 38 : 30)
+                            .frame(width: large ? 42 : 30, height: 30)
                     }
                 }
                 .frame(width: large ? 44 : 34, height: large ? 44 : 40)

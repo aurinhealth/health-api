@@ -4826,7 +4826,7 @@
 "opak." = "reps";
 "před dalším cvikem" = "before the next exercise";
 "Série hotová: %@, %@" = "Set done: %1$@, %2$@";
-"%@ na tomto cviku" = "%@ on this exercise";
+"Tento cvik: %@" = "This exercise: %@";
 "Trénink se ukončil sám, 30 minut po poslední sérii." = "The workout ended by itself, 30 minutes after the last set.";
 "Upravit rozcvičku" = "Edit warm-up";
 "Upravit protažení" = "Edit stretching";
@@ -5884,3 +5884,12 @@
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
 "Zítra v %@" = "Tomorrow at %@";
+
+/* Set and rest screen v13 (LiveModeParts.swift LiveRestCell, LiveSetCard) */
+"Odpočinek %@" = "Rest %@";
+"Další série" = "Next set";
+"+ Série" = "+ Set";
+"Nachystej: %@ na každou stranu." = "Set up: %@ per side.";
+"Nachystej: tyč %@ a %@ na každou stranu." = "Set up: %@ bar and %@ per side.";
+"%@: %@ opak. na %@, minule %@." = "%@: %@ reps at %@, last time %@.";
+"%@: %@ opak. na %@." = "%@: %@ reps at %@.";
