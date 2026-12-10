@@ -34,6 +34,9 @@ struct SetupFlowView: View {
     /// Product news by e-mail: a new account's soft opt-in, ticked unless refused
     /// (restrictions audit 2026-11-25, point 1). Accounts set up before it are asked once (RootView).
     @State private var agreeNews = true
+    /// "Share usage data": counts from the app's own requests (legitimate interest,
+    /// not a consent), so on unless turned off here (Petr 2026-12-10).
+    @State private var shareUsage = true
     /// The setup is done: Today is put together from the answers (SetupBuildToday).
     @State private var building = false
     // Data sources
@@ -280,6 +283,13 @@ struct SetupFlowView: View {
                          note: "Občas, o nových funkcích. Vypneš je v Nastavení → Oznámení nebo odkazem v každém e-mailu.",
                          isOn: $agreeNews)
             }
+        }
+        // Told at the first contact, apart from the consents (GDPR art. 21(4)).
+        Card {
+            SettingsToggle(title: "Sdílet data o používání",
+                           subtitle: "Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data.",
+                           isOn: $shareUsage)
+                .padding(.horizontal, -16)
         }
         Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy")).font(Typo.small)
     }
@@ -823,7 +833,7 @@ struct SetupFlowView: View {
         saving = true
         defer { saving = false }
         do {
-            try await model.api.giveHealthConsent(ai: agreeAI, productEmails: consentOnly ? nil : agreeNews)
+            try await model.api.giveHealthConsent(ai: agreeAI, productEmails: consentOnly ? nil : agreeNews, usage: shareUsage)
             // Apple Health may send from now on (AppleHealth.run).
             AppModel.healthConsentGiven = true
             // The coach and the AI parts of the screens follow the choice the server

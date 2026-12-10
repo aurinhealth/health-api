@@ -9,6 +9,8 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var showAdd = false
     @State private var showSettings = false
+    /// Once, for an account set up before "Share usage data" (src/usage-stats.js).
+    @State private var usageNotice = false
     @State private var showCoach = false
     /// Sdílet in the header of Trénink, Jídlo and Zdraví (Dnes has its own).
     @State private var showShare = false
@@ -435,8 +437,17 @@ struct RootView: View {
                 }
                 // A fresh install takes back the settings the account kept.
                 if !model.demo { await SettingsBackup.restore(api: model.api) }
+                // Told once before anything is counted (GDPR art. 21(4)); a new account is told on the setup's consent page.
+                if !model.demo, !model.needsSetup, !model.healthPaused, let choice = try? await model.api.usageSharing(), choice == nil { usageNotice = true }
                 // A gym workout the app was closed in gets its bar back.
                 await model.resumeGymBar()
+            }
+            // Saved as told either way; Settings opens where it is turned off.
+            .alert("Statistika používání", isPresented: $usageNotice) {
+                Button("Nastavení") { told(); showSettings = true }
+                Button("OK", role: .cancel) { told() }
+            } message: {
+                Text("Aurin teď počítá, které části aplikace se používají, jako denní součty, nikdy zdravotní data. Vypneš to v Nastavení → Soukromí a data.")
             }
             // Back in the app: new data, and what waited for signal (and water
             // added from the widget) goes out.
@@ -490,6 +501,8 @@ struct RootView: View {
         closeSheets { Task { await open(id) } }
     }
 
+    /// The usage notice seen: the server starts counting (src/usage-stats.js).
+    private func told() { Task { [api = model.api] in try? await api.setUsageSharing(true) } }
     private func openAdd() { withMotion(.snappy) { showAdd = true } }
     private func closeAdd() { withMotion(.snappy) { showAdd = false } }
 

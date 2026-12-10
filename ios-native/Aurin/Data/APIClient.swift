@@ -327,6 +327,19 @@ final class APIClient: @unchecked Sendable {
     /// The same wrapped, so a failed read (nil from try?) differs from never asked (.some(nil)).
     func productEmailsChoice() async throws -> Bool?? { .some(try await productEmails()) }
 
+    /// "Share usage data" (src/usage-stats.js): true while counted, false once
+    /// turned off, .some(nil) while the app has not told this account yet.
+    func usageSharing() async throws -> Bool?? {
+        struct Consent: Decodable { let usage: Bool? }
+        struct Me: Decodable { let consent: Consent? }
+        let me: Me = try await get("/app/api/me")
+        return .some(me.consent?.usage)
+    }
+
+    func setUsageSharing(_ on: Bool) async throws {
+        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["usage": JSONValue.bool(on)])
+    }
+
     func setProductEmails(_ wanted: Bool) async throws {
         let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["productEmails": JSONValue.bool(wanted)])
     }

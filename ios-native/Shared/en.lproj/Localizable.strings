@@ -5927,3 +5927,10 @@
 "Klepnutím jeden uložíš. Během týdne ho můžeš změnit." = "Tap one to save it. You can change it any time next week.";
 "Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
 "Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
+
+/* Share usage data (SettingsPrivacy, SetupFlowView consent page, RootView notice; src/usage-stats.js) */
+"Statistika používání" = "Usage statistics";
+"Sdílet data o používání" = "Share usage data";
+"Aurin každý den počítá, které části aplikace se používají, z požadavků, které aplikace stejně posílá. Ukládají se jen denní součty, nikdy tvoje zdravotní data. Když to vypneš, přestaneme tě počítat." = "Aurin counts which parts of the app are used each day, from requests the app already sends. Only daily totals are kept, never your health data. Turn this off and we stop counting you.";
+"Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data." = "Daily totals of which parts of Aurin you use, never your health data. Turn it off here or later in Settings → Privacy & data.";
+"Aurin teď počítá, které části aplikace se používají, jako denní součty, nikdy zdravotní data. Vypneš to v Nastavení → Soukromí a data." = "Aurin now counts which parts of the app are used, as daily totals, never health data. You can turn it off in Settings → Privacy & data.";
