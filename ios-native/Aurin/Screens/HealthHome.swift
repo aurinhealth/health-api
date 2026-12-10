@@ -652,8 +652,10 @@ struct HealthMonitorCard: View {
         return nil
     }
 
+    /// A dial opens its detail as Today's dials do (RouteLink's style): a plain
+    /// link inside the widget's context menu did not open on the phone (TF 671).
     private func dialLink(_ d: Dial) -> some View {
-        NavigationLink(value: d.id == .temperature ? AppRoute.metric(.temperature) : AppRoute.metric(HealthMetric(rawValue: d.id.rawValue) ?? .hrv)) {
+        RouteLink(route: d.id == .temperature ? AppRoute.metric(.temperature) : AppRoute.metric(HealthMetric(rawValue: d.id.rawValue) ?? .hrv)) {
             VStack(spacing: 4) {
                 MiniDial(value: Self.drawn(d), low: d.low, high: d.high, off: d.state != nil && d.state != .within) {
                     VStack(spacing: 0) {
@@ -669,10 +671,10 @@ struct HealthMonitorCard: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([L10n.tr(d.label), d.text + " " + d.unit, d.state?.words].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("monitor." + d.id.rawValue)
     }
 }
 
