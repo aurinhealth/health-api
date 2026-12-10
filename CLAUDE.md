@@ -28,6 +28,6 @@ are read-only sub agents in `.claude/agents/`. Tests and attacks only on staging
 never production; nothing changes before the owner approves. A new larger task starts with a task brief from
 `prompter` (skipped when the coordinator already wrote one) and a sourced brief from `research-analyst`, then the team goes through the points one by one. See [docs/ai-team.md](docs/ai-team.md).
 
-Gemini is the independent second reviewer: Gemini Code Assist reviews every pull request (no merge with an
+Gemini is the independent second reviewer: the Gemini review workflow comments on every pull request (no merge with an
 open CRITICAL or HIGH comment until fixed or refuted by `verifier`), and for app changes Gemini writes edge-case
 tests before the code is done. See "Gemini in development and testing" in [docs/ai-team.md](docs/ai-team.md).
