@@ -112,13 +112,16 @@ export function extendGymPlan(gym,minutes,memories=[],broken=[]){
   // First the sets a cut plan lost (two per exercise on a day of poor recovery):
   // an exercise under its usual count gets one more per round, in the plan's
   // order, while the time holds. Not one in a superset or already begun.
-  for(let grew=true;grew;){
+  // A deload week or a return after illness or a break cut them on purpose: those stay.
+  const held=/odlehčený týden|deload week|po nemoci|after being ill|po pauze|after a break/i.test(String(gym.values.find(r=>r?.[0]==='Datum')?.[3]||''));
+  for(let grew=!held;grew;){
     grew=false;
     for(const name of inPlan){
       const mine=parsed.rows.filter(r=>r.exercise===name);
       if(!EXERCISES[name]||mine.some(r=>started(r)||r.superset))continue;
       const rows=values.map((r,i)=>[r,i]).filter(([r,i])=>i>header&&r?.[0]==='WORK'&&r[1]===name),last=Math.max(...rows.map(([r])=>Number(r[2])||0));
-      if(!rows.length||last>=addSets(name))continue;
+      // Whole sets only: a one-sided exercise whose last set has one side stays as it is.
+      if(!rows.length||last>=addSets(name)||rows.filter(([r])=>Number(r[2])===last).length!==rows.filter(([r])=>Number(r[2])===1).length)continue;
       const at=rows[rows.length-1][1],more=rows.filter(([r])=>Number(r[2])===last).map(([r])=>[...r.slice(0,2),String(last+1),...r.slice(3)]);
       const next=[...values.slice(0,at+1),...more,...values.slice(at+1)];
       if(estimate(next)>minutes)continue;
