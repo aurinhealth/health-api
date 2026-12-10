@@ -124,6 +124,14 @@ struct TodayContent: View {
     @AppStorage(FinishSetup.goalKey) private var setupGoalSet = false
     @AppStorage(FirstDays.sinceKey) private var setupSince: Double = 0
     @AppStorage(FirstDays.firstScoreKey) private var firstScoreDay = ""
+    /// Sunday 19:00 to Monday 12:00: the week's numbers for the coach card (SundayWeek).
+    @State private var sundayWeek: WeekSummary?
+    @AppStorage(SundayWeek.openedKey) private var weekOpened = ""
+    private var weekShown: (WeekSummary, String)? {
+        guard selectedDate == nil, page == nil, !model.demo, let week = sundayWeek, week.start == SundayWeek.start(),
+              weekOpened != week.start, let text = SundayWeek.text(week) else { return nil }
+        return (week, text)
+    }
 
     /// Part O (zadani/O.md 2 and 4): the coach's fixed first words for a new
     /// athlete, today only: without a number yet while the goal is not set,
@@ -163,6 +171,10 @@ struct TodayContent: View {
                 .daySwipe(date: today.date, enabled: !editing) { page in page.today.map { AnyView(TodayContent(today: $0)) } }
         }
         .sheet(isPresented: $showMonth) { MonthCalendarSheet(date: today.date) }
+        .task(id: page == nil && !model.demo ? SundayWeek.start() : nil) {
+            guard page == nil, !model.demo, let start = SundayWeek.start(), weekOpened != start else { return }
+            sundayWeek = try? await model.api.weekSummary(start: start)
+        }
     }
 
     /// The day under the week: what a swipe moves.
@@ -323,6 +335,19 @@ struct TodayContent: View {
                                   }
                                   coachThings(plain: true)
                               }), pinned: (L10n.tr("Postupný návrat"), back.text))
+                    .padding(.top, 12)
+            } else if coachShown, let shown = weekShown {
+                // Sunday evening to Monday noon: how the week went, Open leads to the chat's summary.
+                let (week, text) = shown, advice = L10n.tr("Otevři svůj týden a vyber si jeden cíl.")
+                CoachTextCard(screen: "today", fallbackText: text, fallbackAdvice: advice,
+                              tip: AnyView(VStack(alignment: .leading, spacing: 0) {
+                                  SundayWeekRow(summary: week) { weekOpened = week.start; openCoach() }
+                                  if !TodayCoachAction.planned(today).isEmpty {
+                                      Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
+                                      TodayCoachAction(today: today)
+                                  }
+                                  coachThings(plain: true)
+                              }), pinned: (text, advice))
                     .padding(.top, 12)
             } else if coachShown, let missed = today.missedWorkout {
                 // A key workout missed this week: the card proposes its day (Petr 2026-11-21).

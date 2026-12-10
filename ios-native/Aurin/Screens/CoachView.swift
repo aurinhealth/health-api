@@ -366,6 +366,8 @@ struct CoachView: View {
         askedPosted = true
         for kind in ["race-week", "week-summary"] {
             guard let id = try? await model.api.postedCoachChat(kind) else { continue }
+            // The week's summary is in the chat now: Today's card goes back to the day (SundayWeek).
+            if kind == "week-summary", let start = SundayWeek.start() { UserDefaults.standard.set(start, forKey: SundayWeek.openedKey) }
             // Only on the empty opening: a question the athlete already sent stays in its chat.
             if messages.isEmpty, chatId == nil, !sending, !ghost { await open(id) }
             return
