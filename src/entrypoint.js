@@ -115,7 +115,7 @@ import { loadFitnessInsights, exerciseMuscles } from "./fitness-insights.js";
 import { loadMuscleFatigue, loadTrainingDoses, muscleFatigue } from "./muscle-fatigue.js";
 import { loadMuscleDetail } from "./muscle-detail.js";
 import { withRecoveryTime } from "./recovery-time.js";
-import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan, gymLiftMinutes } from "./gym-plan-store.js";
+import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
@@ -190,7 +190,7 @@ import { shiftDate, googleHealthFor, weekHealthDate, dashboardProfile, mondayOfD
 import { recentCoachProposals, ensureCoachInboxTable } from "./coach-inbox.js";
 import { chatUndo, lastUndoInChat, chatConfirmation, confirmationOnly, openDraftsOfLastAnswer, confirmInChat, notConfirmedAgain, answerAsks } from "./coach-chat-confirm.js";
 import { recentWorkoutFeedback, reconcileWorkoutLibraryCompletions, matchScheduledActivity, writeIntervalsRpe } from "./library-workouts.js";
-import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedPlans, planSportDates, planSportMinutes, todayPlace, weekForecast, trainingGymPlans, gymSheetLogged, weightKg } from "./plan-context.js";
+import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedPlans, planSportDates, planSportMinutes, todayPlace, weekForecast, trainingGymPlans, gymSheetLogged, weightKg, gymPlanMinutes } from "./plan-context.js";
 import { rideReviewsForCoach, rideDetailsFor, isRideType } from "./coach-ride-reviews.js";
 import { gapCheckin, postGapCheckin, welcomeBack, welcomeAnswer, easierWeek, injuryTrial, trialQuestion } from "./coach-gap-checkin.js";
 import { weekSummary, summaryWeek, summaryDue, postWeekSummary, SUMMARY_FROM_HOUR } from "./coach-week-summary.js";
@@ -2401,7 +2401,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             if(b.oldGymValues){
               await saveGymPlan(env.DB,b.date,b.oldGymValues);
               await restoreGymPlan(env.DB,b.date);
-              await writeStrengthPlanToIntervals(env,{date:b.date,rows:b.oldGymValues.slice(7),planName:b.oldGymValues[2]?.[3]||L('Posilovna','Gym'),rationale:b.oldGymValues[3]?.[1]||''},{durationMinutes:Number(b.oldGymValues[4]?.[1])||60}).catch(()=>{});
+              await writeStrengthPlanToIntervals(env,{date:b.date,rows:b.oldGymValues.slice(7),planName:b.oldGymValues[2]?.[3]||L('Posilovna','Gym'),rationale:b.oldGymValues[3]?.[1]||''},{durationMinutes:gymPlanMinutes(b.oldGymValues)||60}).catch(()=>{});
             }
           }catch(error){console.error('Sunday week undo restore failed',error?.message||error);}
         }
@@ -2752,7 +2752,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       for(const row of plansRes.results||[]){
         let values=[];try{values=JSON.parse(row.values_json||'[]');}catch{continue;}
         const logged=gymSheetLogged(values);
-        out[row.workout_date]={stored:true,cancelled:cancelled.has(row.workout_date),title:String(values?.[2]?.[3]||L('Posilovna','Gym')),minutes:gymLiftMinutes(values)||60,logged};
+        out[row.workout_date]={stored:true,cancelled:cancelled.has(row.workout_date),title:String(values?.[2]?.[3]||L('Posilovna','Gym')),minutes:gymPlanMinutes(values)||60,logged};
       }
       return out;
     };
@@ -2805,7 +2805,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
               if(b.oldGymValues){
                 await saveGymPlan(env.DB,b.date,b.oldGymValues);
                 await restoreGymPlan(env.DB,b.date);
-                await writeStrengthPlanToIntervals(env,{date:b.date,rows:b.oldGymValues.slice(7),planName:b.oldGymValues[2]?.[3]||L('Posilovna','Gym'),rationale:b.oldGymValues[3]?.[1]||''},{durationMinutes:Number(b.oldGymValues[4]?.[1])||60}).catch(()=>{});
+                await writeStrengthPlanToIntervals(env,{date:b.date,rows:b.oldGymValues.slice(7),planName:b.oldGymValues[2]?.[3]||L('Posilovna','Gym'),rationale:b.oldGymValues[3]?.[1]||''},{durationMinutes:gymPlanMinutes(b.oldGymValues)||60}).catch(()=>{});
               }
             }catch(error){console.error('Week recalc undo item failed',error?.message||error);}
           }

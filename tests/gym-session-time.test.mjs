@@ -35,3 +35,11 @@ test('with every routine off the lifting has the whole time, and a plan without 
   const free = generateStrengthPlan(context(), {});
   assert.equal(free.timing.liftMinutes, free.timing.requestedMinutes);
 });
+
+test('a 30 minute session has no cardio, and a short session with chosen muscles still builds', () => {
+  const short = generateStrengthPlan(context({ cardio: 'both' }), { durationMinutes: 30 });
+  assert.equal(short.cardio, null);
+  assert.ok(new Set(short.rows.filter(r => r[0] === 'WORK').map(r => r[1])).size >= 2);
+  for (const focusMuscles of [['chest', 'lats', 'quads'], ['chest', 'front_delts', 'side_delts', 'triceps', 'abs']]) for (const minutes of [25, 30, 35])
+    assert.ok(generateStrengthPlan(context(), { durationMinutes: minutes, focusMuscles }).rows.some(r => r[0] === 'WORK'), focusMuscles + ' ' + minutes);
+});

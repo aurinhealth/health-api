@@ -380,7 +380,8 @@ function routine(items) {
 
 /** Shorter routines for a shorter session, so most of the time stays for the lifting. */
 export function routineSize(minutes) {
-  if (minutes <= 30) return { warmup: { count: 2, cardioSeconds: 60 }, stretching: { count: 2, doubled: 0 }, cardio: { start: 5, end: 5 } };
+  // Half an hour: one stretch, so two exercises still fit (strength coach 2026-12-10).
+  if (minutes <= 30) return { warmup: { count: 2, cardioSeconds: 60 }, stretching: { count: 1, doubled: 0 }, cardio: { start: 5, end: 5 } };
   if (minutes <= 45) return { warmup: { count: 2, cardioSeconds: 120 }, stretching: { count: 2, doubled: 0 }, cardio: { start: 5, end: 10 } };
   if (minutes <= 75) return { warmup: { count: 3, cardioSeconds: 180 }, stretching: { count: 3, doubled: 1 }, cardio: { start: 10, end: 10 } };
   return { warmup: {}, stretching: {}, cardio: { start: 10, end: 15 } };
@@ -618,9 +619,11 @@ export function withRoutines(values, setup, muscleOf) {
 // The cardio inside a session of `sessionMinutes` (Petr 2026-12-10: the chosen
 // time is the whole session): the lifting keeps two thirds of it at least, so
 // next to the warm-up and the stretching (`otherMinutes`) the cardio gives way,
-// the end first, then the start; under 3 min a part is left out.
+// the end first, then the start; under 3 min a part is left out. A session of
+// half an hour or less has no cardio: its minutes go to the lifting
+// (strength coach 2026-12-10: one exercise is no session).
 export function fitCardio(cardio, sessionMinutes, otherMinutes = 0) {
-  if (!cardio) return null;
+  if (!cardio || sessionMinutes <= 30) return null;
   const room = Math.max(0, Math.floor(sessionMinutes / 3) - otherMinutes);
   const fit = (asked, left) => { const m = Math.min(Number(asked) || 0, left); return m >= 3 ? m : 0; };
   const start = fit(cardio.start, room), end = fit(cardio.end, room - start);
