@@ -226,7 +226,9 @@ final class ProStore {
             // A Sandbox one unlocked Pro on a new staging account (TF 671, Petr 2026-12-10).
             let own: Bool
             if transaction.appAccountToken == nil {
-                own = Self.owns(nil, account: mine, kept: all || transaction.environment == .xcode ? await post(result, transaction) : nil)
+                var kept: Bool?
+                if all || transaction.environment == .xcode { kept = await post(result, transaction) }
+                own = Self.owns(nil, account: mine, kept: kept)
             } else {
                 own = Self.owns(transaction.appAccountToken, account: mine, kept: nil)
                 if own || all { await send(result, transaction) }
@@ -469,15 +471,23 @@ final class ProStore {
         }
         guard Self.ids.contains(transaction.productID) else { await transaction.finish(); return }
         let started = generation
-        // A renewal without a token is an old purchase on this Apple ID, not this account's
-        // new one: Apple tells the server itself, this account does not claim it (TF 671).
-        guard transaction.appAccountToken != nil || Self.claims(id: transaction.id, originalID: transaction.originalID) else {
+        let mine = await accountUUID()
+        if let token = transaction.appAccountToken {
+            // Not known yet whose it is (offline, nobody signed in): it comes again.
+            guard let mine else { return }
+            // Another account's (maybe on the other server, which this one cannot
+            // check): never sent from here, Apple tells the server itself (TF 671).
+            guard token == mine else { await transaction.finish(); return }
+        } else if !Self.claims(id: transaction.id, originalID: transaction.originalID) {
+            // A renewal without a token is an old purchase on this Apple ID, not this
+            // account's new one: Apple tells the server itself.
             await transaction.finish()
             return
         }
         let answer = await post(result, transaction)
-        if answer != nil { await transaction.finish() }
-        let own = Self.owns(transaction.appAccountToken, account: await accountUUID(), kept: answer)
+        // Finished only once the server kept it: a refusal or a server error comes again.
+        if answer == true { await transaction.finish() }
+        let own = Self.owns(transaction.appAccountToken, account: mine, kept: answer)
         if started == generation, transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(), own { entitled = true }
     }
 
