@@ -171,7 +171,7 @@ extension SwimSets {
     /// The pool swim's sets with last time's same sets; nil for open water,
     /// a swim without lengths or one not from Apple Health.
     static func load(workout uuid: UUID) async -> SwimSets? {
-        guard HKHealthStore.isHealthDataAvailable(), let workout = await workout(uuid), let sets = await sets(of: workout, strokes: true) else { return nil }
+        guard HKHealthStore.isHealthDataAvailable(), let workout = await Self.workout(uuid), let sets = await Self.sets(of: workout, strokes: true) else { return nil }
         // The last pool swim of the same sets in the 120 days before it.
         let from = workout.startDate.addingTimeInterval(-120 * 86400)
         let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
@@ -179,7 +179,7 @@ extension SwimSets {
             HKQuery.predicateForSamples(withStart: from, end: workout.startDate, options: .strictEndDate)
         ])
         for earlier in await workouts(predicate, limit: 30) where earlier.uuid != workout.uuid {
-            guard let shape = await sets(of: earlier, strokes: false), shape.shape == sets.shape,
+            guard let shape = await Self.sets(of: earlier, strokes: false), shape.shape == sets.shape,
                   let full = await Self.sets(of: earlier, strokes: true) else { continue }
             return sets.compared(with: full, on: earlier.startDate)
         }
