@@ -170,6 +170,9 @@ function todayFacts(d) {
   // kcal or grams to quote (staging eval 2026-12-10: "400 of 2,600 kcal",
   // "60 g of 140 g"); "Proč?" above keeps them.
   if (["lowIntake", "recover"].includes(topic.key)) for (const k of ["kcalEaten", "kcalTarget", "trainingKcal", "protein", "carbs"]) delete facts[k];
+  if (topic.key === "recover") facts.proteinLow = true;
+  // Before a session the last meal's clock time made a second number beside the session's (eval 2026-12-10).
+  if (topic.key === "fuel" && facts.foodLog) facts.foodLog = { ...facts.foodLog, lastAt: null, lastMealOver3h: true };
   const chips = [
     // Only what the dials above do not show (617 p6): sleep and HRV are dials there.
     facts.restingHR != null && L("Klidový tep ", "RHR ") + Math.round(facts.restingHR)
