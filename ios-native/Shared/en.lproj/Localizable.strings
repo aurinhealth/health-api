@@ -5899,3 +5899,7 @@
 "Nachystej: tyč %@ a %@ na každou stranu." = "Set up: %@ bar and %@ per side.";
 "%@: %@ opak. na %@, minule %@." = "%@: %@ reps at %@, last time %@.";
 "%@: %@ opak. na %@." = "%@: %@ reps at %@.";
+
+/* Tempo cue in the live gym workout (LiveModeParts.swift GymCue) */
+"Dolů 2–3 s, nahoru výbušně" = "Lower in 2–3 s, explode up";
+"Dolů 2 s, nahoru 1 s" = "Lower in 2 s, up in 1 s";
