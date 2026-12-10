@@ -156,7 +156,7 @@ final class SmokeTests: XCTestCase {
     /// food and the coach. It only takes pictures and never fails, so a changed
     /// label costs a picture, not a release.
     func test4WebsiteScenes() {
-        continueAfterFailure = true
+        picturesOnly()
         for (route, file, swipes) in [("sleep", "spanek", 3), ("sleep-settings", "planovac", 1), ("readiness", "pripravenost", 2),
                                       ("gym-builder", "sestavit", 1), ("muscles", "svaly", 2), ("muscle/glutes", "sval", 2),
                                       ("library/ride", "jizda", 1), ("strain", "namaha", 1)] {
@@ -347,7 +347,7 @@ final class SmokeTests: XCTestCase {
     /// The App Store screenshots in Czech (the Czech App Store page): the same
     /// sample-day screens as test4's English ones, on a Czech phone. Pictures only.
     func test5AppStoreCzech() {
-        continueAfterFailure = true
+        picturesOnly()
         for (route, file) in [("readiness", "pripravenost"), ("muscles", "svaly"), ("sleep", "spanek")] {
             launch("-demo", "-open", route)
             pause(4)
@@ -416,6 +416,16 @@ final class SmokeTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A test that only takes pictures: it goes on after a failure and none of
+    /// them fails it, also not XCTest's own "Failed to terminate" when a slow
+    /// simulator does not quit the app in time before the next launch.
+    private func picturesOnly() {
+        continueAfterFailure = true
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        XCTExpectFailure("pictures only", options: options)
+    }
 
     /// Types a question to the coach and sends it.
     private func ask(_ text: String, send: String) -> Bool {
