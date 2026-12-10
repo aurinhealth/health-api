@@ -305,11 +305,12 @@ struct AurinAgeTrendCard: View {
 
     private var points: [Point] { AurinAgeText.twelveWeeks(age) }
 
-    /// Days between the first and the newest estimate shown.
-    private var span: Int {
-        guard let first = points.first?.date, let last = points.last?.date,
-              let a = ISODay.date(first), let b = ISODay.date(last) else { return 0 }
-        return Calendar(identifier: .gregorian).dateComponents([.day], from: a, to: b).day ?? 0
+    /// The whole 12 weeks up to the newest estimate, also when the estimates
+    /// started later: the axis matches the title and the line starts where the
+    /// first estimate is (TF 671: "Last 12 weeks" over an axis of 3 weeks).
+    private var window: ClosedRange<Date> {
+        let end = points.last.flatMap { ISODay.date($0.date) } ?? Date()
+        return end.addingTimeInterval(-84 * 86_400)...end
     }
 
     /// A line needs a few estimates over two weeks at least; before that the
@@ -369,8 +370,9 @@ struct AurinAgeTrendCard: View {
             }
         }
         .chartYScale(domain: lo...hi)
+        .chartXScale(domain: window)
         .chartXAxis {
-            AxisMarks(values: .stride(by: .day, count: max(7, span / 3))) { _ in
+            AxisMarks(values: .stride(by: .day, count: 28)) { _ in
                 AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
             }
         }
