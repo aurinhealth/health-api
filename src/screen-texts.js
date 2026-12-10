@@ -166,6 +166,10 @@ function todayFacts(d) {
     facts.strainPlanned != null && { label: L("Plánovaná námaha", "Planned strain"), value: decimal(facts.strainPlanned) },
     shown.length > 0 && { label: L("Plán dne", "Day plan"), value: shown.map(i => i.title + (i.done ? " ✓" : "")).join(", ") }
   ].filter(Boolean);
+  // Several days under the plan or protein after training: the AI gets no
+  // kcal or grams to quote (staging eval 2026-12-10: "400 of 2,600 kcal",
+  // "60 g of 140 g"); "Proč?" above keeps them.
+  if (["lowIntake", "recover"].includes(topic.key)) for (const k of ["kcalEaten", "kcalTarget", "trainingKcal", "protein", "carbs"]) delete facts[k];
   const chips = [
     // Only what the dials above do not show (617 p6): sleep and HRV are dials there.
     facts.restingHR != null && L("Klidový tep ", "RHR ") + Math.round(facts.restingHR)
@@ -515,7 +519,7 @@ export function checkedText(facts, answer, fallbackAdvice = null) {
   if (skips(facts, text)) throw new Error("skips");
   if (aimsPastBedtime(facts, text)) throw new Error("late");
   // Several days under the plan: calm words only, never health, illness or a doctor (MDR).
-  if (facts?.topic === "lowIntake" && HEALTH_WORDS.test(text + " " + advice)) throw new Error("health");
+  if (facts?.topic === "lowIntake" && (HEALTH_WORDS.test(text + " " + advice) || /\d/.test(text + " " + advice))) throw new Error("health");
   // A food the user said they don't eat (Nejím): the rule-based text instead.
   if (avoidedIn(text + " " + advice, facts?.diet?.avoid)) throw new Error("avoid");
   if (pushes(facts, advice)) advice = fallbackAdvice || L("Dnes volno nebo jen lehký pohyb.", "Rest today or just easy movement.");
