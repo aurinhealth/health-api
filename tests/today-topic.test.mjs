@@ -122,3 +122,24 @@ test("lowIntake text with health words is not kept", async () => {
   assert.throws(() => checkedText(facts, JSON.stringify({ text: "Your log is low, see a doctor.", advice: "Eat your plan." })), /health/);
   assert.equal(checkedText(facts, JSON.stringify({ text: "Your food log has been well below your eating plan for a few days.", advice: "Try to eat your full plan today." })).advice, "Try to eat your full plan today.");
 });
+
+test("lowIntake and recover: the AI gets no kcal or grams, Proč? keeps them; a number in a lowIntake text is not kept", async () => {
+  const { checkedText } = await import("../src/screen-texts.js");
+  const info = screenFacts("today", todayData({ clock: "10:00", coachFoodDays: [day(1500), day(1600), day(2500), day(1700)] }));
+  assert.equal(info.facts.topic, "lowIntake");
+  for (const k of ["kcalEaten", "kcalTarget", "protein", "carbs"]) assert.ok(!(k in info.facts), k);
+  assert.ok(info.basis.some(b => b.label === "Energy" || b.label === "Energie"));
+  assert.throws(() => checkedText({ topic: "lowIntake" }, JSON.stringify({ text: "You've logged 400 kcal so far.", advice: "Eat your plan." })), /health/);
+});
+
+test("fuel: the AI gets no clock time of the last meal; recover: protein is low without grams", () => {
+  const fuel = screenFacts("today", todayData({ clock: "15:00" }));
+  assert.equal(fuel.facts.topic, "fuel");
+  assert.equal(fuel.facts.foodLog.lastAt, null);
+  assert.equal(fuel.facts.foodLog.lastMealOver3h, true);
+  const rec = screenFacts("today", todayData({ clock: "19:30", plan: [{ kind: "workout", title: "Gym", sport: "strength", done: true, session: { title: "Gym", time: "16:00", minutes: 60 } }],
+    nutrition: { kcal: 2200, target: 2600, protein: { eaten: 50, target: 140 }, log: { entries: 4, lastAt: "19:00", dinner: true, minimum: null } } }));
+  assert.equal(rec.facts.topic, "recover");
+  assert.equal(rec.facts.proteinLow, true);
+  assert.ok(!("protein" in rec.facts));
+});

@@ -104,6 +104,10 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
   if (validDay(patch.elsewhere)) state.elsewhere = patch.elsewhere;
   // R4: the plan after the trial session, only a plan choice (not for the AI).
   if (patch.trial === 'slow' || patch.trial === 'repeat') state.trial = { choice: patch.trial, on: date };
+  // "One focus for next week" (A2, coach-week-summary.js focusOptions): its week, last day and words; null clears it.
+  if (patch.weekFocus === null) delete state.weekFocus;
+  else if (patch.weekFocus && validDay(patch.weekFocus.week) && validDay(patch.weekFocus.until) && typeof patch.weekFocus.id === 'string' && typeof patch.weekFocus.text === 'string')
+    state.weekFocus = { week: patch.weekFocus.week, until: patch.weekFocus.until, id: patch.weekFocus.id.slice(0, 40), text: patch.weekFocus.text.slice(0, 120) };
   // The coach's own chat messages from the rules (coach-week-summary.js, coach-race-week.js):
   // the week or race each was posted for and where, so it is posted once and the chat shows its card.
   if (['week', 'race'].includes(patch.posted?.kind) && validDay(patch.posted.key) && Number.isInteger(patch.posted.chatId) && Number.isInteger(patch.posted.messageId))
