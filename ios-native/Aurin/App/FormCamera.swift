@@ -3,7 +3,8 @@ import CoreMotion
 import UIKit
 import Vision
 
-/// My form's camera: the main lens at 1x, upright, picture only (no microphone).
+/// My form's camera: the main lens at 1x, the ultra-wide 0.5x when the phone stands
+/// close, or the front camera; upright, picture only (no microphone).
 /// Every second frame goes through Apple Vision's body pose on the phone; while
 /// recording, every frame is written to a video file in the app's temporary folder.
 /// Nothing leaves the iPhone.
@@ -17,6 +18,9 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private let motion = CMMotionManager()
     private var configured = false
     private var frameCount = 0
+    /// The camera in use, touched on `queue` only.
+    private var lens = Lens()
+    private var input: AVCaptureDeviceInput?
 
     // Recording, touched on `queue` only.
     private var writer: AVAssetWriter?
@@ -31,7 +35,41 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     /// and the phone's roll from upright in degrees.
     var onFrame: (@MainActor (FormFrame, Double) -> Void)?
 
-    static var device: AVCaptureDevice? { AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) }
+    /// Which camera films: the back one at 1x, its ultra-wide 0.5x (the whole body
+    /// from about a metre), or the front one.
+    struct Lens: Equatable, Sendable {
+        var front = false
+        var wide = false
+    }
+
+    static func device(_ lens: Lens) -> AVCaptureDevice? {
+        AVCaptureDevice.default(lens.wide && !lens.front ? .builtInUltraWideCamera : .builtInWideAngleCamera,
+                                for: .video, position: lens.front ? .front : .back)
+    }
+
+    /// The iPhone has an ultra-wide camera on its back.
+    static let hasWide = device(Lens(wide: true)) != nil
+
+    /// Switches the camera; not while recording.
+    func use(_ next: Lens) {
+        queue.async { [self] in
+            guard writer == nil, next != lens else { return }
+            guard configured else { lens = next; return }
+            guard let device = Self.device(next), let new = try? AVCaptureDeviceInput(device: device) else { return }
+            session.beginConfiguration()
+            if let input { session.removeInput(input) }
+            if session.canAddInput(new) {
+                session.addInput(new)
+                input = new
+                lens = next
+            } else if let input, session.canAddInput(input) {
+                session.addInput(input)
+            }
+            orient()
+            session.commitConfiguration()
+            if lens == next { tune(device) }
+        }
+    }
 
     func start(on layer: AVCaptureVideoPreviewLayer) {
         layer.session = session
@@ -171,7 +209,8 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     ]
 
     private func configure() -> Bool {
-        guard let device = Self.device, let input = try? AVCaptureDeviceInput(device: device) else { return false }
+        if Self.device(lens) == nil { lens = Lens() }
+        guard let device = Self.device(lens), let input = try? AVCaptureDeviceInput(device: device) else { return false }
         session.beginConfiguration()
         session.sessionPreset = .hd1920x1080
         guard session.canAddInput(input), session.canAddOutput(output) else {
@@ -179,24 +218,37 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             return false
         }
         session.addInput(input)
+        self.input = input
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
         // Every frame reaches the video file; a late one waits instead of being dropped.
         output.alwaysDiscardsLateVideoFrames = false
         output.setSampleBufferDelegate(self, queue: queue)
         session.addOutput(output)
-        if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
-        }
+        orient()
         session.commitConfiguration()
+        tune(device)
+        aspect = 1080.0 / 1920
+        return true
+    }
+
+    /// Upright frames; the front camera mirrored, so the points sit on the mirrored preview.
+    private func orient() {
+        guard let connection = output.connection(with: .video) else { return }
+        if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+        if connection.isVideoMirroringSupported {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = lens.front
+        }
+    }
+
+    private func tune(_ device: AVCaptureDevice) {
         if (try? device.lockForConfiguration()) != nil {
-            // 1x, the whole scene: Vision needs the whole body.
+            // The lens's whole scene: Vision needs the whole body.
             device.videoZoomFactor = 1
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
             device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
             device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
             device.unlockForConfiguration()
         }
-        aspect = 1080.0 / 1920
-        return true
     }
 }
