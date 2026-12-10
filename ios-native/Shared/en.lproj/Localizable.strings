@@ -3356,8 +3356,6 @@
 "Přidat kotouč %@ %@" = "Add a %@ %@ plate";
 "Tyč" = "Bar";
 "%@ na stranu + tyč %@ %@" = "%@ per side + %@ %@ bar";
-"%@ na stranu, stroj se nepočítá" = "%@ per side, machine not counted";
-"%@, stroj se nepočítá" = "%@, machine not counted";
 "Kotouče: %@" = "Plates: %@";
 "Olympijská osa" = "Barbell";
 "Dámská osa" = "Women's barbell";
@@ -5896,3 +5894,13 @@
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
 "Zítra v %@" = "Tomorrow at %@";
+
+/* Weight sheet A5 (PlateLoader.swift) */
+"Sundat vnější" = "Remove outer";
+"%@ na stranu, jen kotouče" = "%@ per side, plates only";
+"%@, jedna strana, jen kotouče" = "%@, one side, plates only";
+"Zadáno číslem, kotouče ho přesně nesloží" = "Typed in, the plates can't make it exactly";
+"Zadat váhu číslem" = "Type the weight in";
+"Kolíky" = "Pegs";
+"Jeden kolík" = "One peg";
+"Dva kolíky" = "Two pegs";

@@ -107,6 +107,23 @@ enum PlateBar: Hashable {
         return nil
     }
 
+    // MARK: Pegs of a plate-loaded machine
+
+    private static let pegsKey = "platePegs"
+
+    /// A machine with one peg: a plate counts once. As chosen for the exercise
+    /// in the weight sheet, else by the machine's kind (a T-bar row).
+    static func onePeg(_ exercise: String, stations: [String]) -> Bool {
+        if let pegs = (UserDefaults.standard.dictionary(forKey: pegsKey) as? [String: Int])?[exercise] { return pegs == 1 }
+        return !oneSided.isDisjoint(with: stations)
+    }
+
+    static func savePegs(_ pegs: Int, for exercise: String) {
+        var all = UserDefaults.standard.dictionary(forKey: pegsKey) as? [String: Int] ?? [:]
+        all[exercise] = pegs
+        UserDefaults.standard.set(all, forKey: pegsKey)
+    }
+
     // MARK: Kept for each exercise
 
     private static let key = "plateBars"
@@ -175,10 +192,16 @@ struct PlateLoaderSheet: View {
     let usual: PlateBar
     /// "This machine uses" on a machine (WeightStack); nil for a bar.
     var stack: Binding<Bool>? = nil
-    /// A machine with one sleeve: a plate counts once, not as a pair.
+    /// A machine with one peg: a plate counts once, not as a pair (PlateBar.onePeg).
     var oneSide = false
     let done: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
+    /// One peg or two on this machine: its own property, changed here.
+    @State private var onePeg: Bool
+    /// A weight typed in that the plates don't make exactly: it is what counts.
+    @State private var typed: Double?
+    @State private var askingWeight = false
+    @State private var weightTyped = ""
     @State private var bar: PlateBar
     @State private var plates: [Double] = []
     @State private var askingBar = false
@@ -193,12 +216,13 @@ struct PlateLoaderSheet: View {
         self.stack = stack
         self.done = done
         _bar = State(initialValue: PlateBar.saved(exercise) ?? usual)
+        _onePeg = State(initialValue: oneSide)
     }
 
-    private var total: Double { sum(plates, on: bar) }
+    private var total: Double { typed ?? sum(plates, on: bar) }
 
-    /// One sleeve only on the machine itself, not on a bar picked instead.
-    private func single(_ bar: PlateBar) -> Bool { oneSide && bar == .machine }
+    /// One peg only on the machine itself, not on a bar picked instead.
+    private func single(_ bar: PlateBar) -> Bool { onePeg && bar == .machine }
     private func sum(_ plates: [Double], on bar: PlateBar) -> Double {
         single(bar) ? plates.reduce(0, +) : PlateLoad.total(plates, bar: bar.weight)
     }
@@ -222,29 +246,55 @@ struct PlateLoaderSheet: View {
             weight.padding(.top, 10)
             Text(summary).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 4)
             barView.padding(.top, 14).padding(.horizontal, -24)
-            Text("Přidat kotouče").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.muted)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14)
+            HStack {
+                Text("Přidat kotouče").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.muted)
+                Spacer(minLength: 8)
+                // The outer plate comes off first, as on the bar.
+                Button("Sundat vnější") { withMotion(.snappy) { typed = nil; _ = plates.popLast() } }
+                    .font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                    .frame(minHeight: 44)
+                    .opacity(plates.isEmpty ? 0 : 1).disabled(plates.isEmpty)
+            }
+            .padding(.top, 6)
             HStack(spacing: 0) {
                 ForEach(sizes, id: \.self) { plate in
                     disc(plate)
                     if plate != sizes.last { Spacer(minLength: 4) }
                 }
             }
-            .padding(.top, 10)
-            barMenu.padding(.top, 18)
+            .padding(.top, 2)
+            HStack(spacing: 10) {
+                barMenu
+                if bar == .machine { pegMenu }
+            }
+            .padding(.top, 18)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, PageGrid.margin)
-        .presentationDetents([.height(stack == nil ? 600 : 660)])
+        .presentationDetents([.height(stack == nil ? 620 : 680)])
         .presentationDragIndicator(.visible)
         .glassSheetBackground()
         .onAppear {
-            plates = loading(startKg.map(LiftWeight.shownValue) ?? bar.weight, on: bar)
+            let start = startKg.map(LiftWeight.shownValue) ?? bar.weight
+            plates = loading(start, on: bar)
+            // A weight the plates can't make (typed in before) stays as it is.
+            if startKg != nil, abs(sum(plates, on: bar) - start) >= 0.01 { typed = start }
         }
         .onChange(of: bar) { old, new in
             // A lighter or heavier bar keeps the weight where the plates can.
             plates = loading(sum(plates, on: old), on: new)
+            typed = nil
             PlateBar.save(new, for: exercise)
+        }
+        .alert("Váha", isPresented: $askingWeight) {
+            TextField(Units.weightUnit, text: $weightTyped).keyboardType(.decimalPad)
+            Button("Zrušit", role: .cancel) {}
+            Button("Uložit") {
+                guard let weight = LiftWeight.number(weightTyped), weight >= 0 else { return }
+                // The nearest the plates make, and the typed number when they can't make it.
+                plates = loading(weight, on: bar)
+                typed = abs(sum(plates, on: bar) - weight) < 0.01 ? nil : weight
+            }
         }
         .alert("Váha tyče", isPresented: $askingBar) {
             TextField(Units.weightUnit, text: $barTyped).keyboardType(.decimalPad)
@@ -256,21 +306,31 @@ struct PlateLoaderSheet: View {
     }
 
     @ViewBuilder private var weight: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(PlateLoad.text(total)).font(Typo.number(64)).foregroundStyle(Palette.ink)
-                .contentTransition(.numericText())
-            Text(verbatim: Units.weightUnit).font(.title3.weight(.medium)).foregroundStyle(Palette.muted)
+        // A tap on the weight types it in (Petr 2026-12-10): the plates follow.
+        Button {
+            weightTyped = PlateLoad.text(total)
+            askingWeight = true
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(PlateLoad.text(total)).font(Typo.number(64)).foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText())
+                Text(verbatim: Units.weightUnit).font(.title3.weight(.medium)).foregroundStyle(Palette.muted)
+                Image(systemName: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
+            }
         }
+        .buttonStyle(.plain)
+        .accessibilityHint(L10n.tr("Zadat váhu číslem"))
         .animation(.snappy, value: total)
     }
 
-    /// "25 + 5 na stranu + tyč 20 kg", "25 + 25 na stranu, stroj se nepočítá".
+    /// "25 + 5 na stranu + tyč 20 kg", "25 + 25 na stranu, jen kotouče".
     private var summary: String {
         let side = plates.map(PlateLoad.text).joined(separator: " + ")
         let barText = PlateLoad.text(bar.weight)
         if plates.isEmpty { return bar.weight > 0 ? L10n.f("Prázdná tyč %@ %@", barText, Units.weightUnit) : L10n.tr("Bez kotoučů") }
-        if single(bar) { return L10n.f("%@, stroj se nepočítá", side) }
-        if bar == .machine { return L10n.f("%@ na stranu, stroj se nepočítá", side) }
+        if typed != nil { return L10n.tr("Zadáno číslem, kotouče ho přesně nesloží") }
+        if single(bar) { return L10n.f("%@, jedna strana, jen kotouče", side) }
+        if bar == .machine { return L10n.f("%@ na stranu, jen kotouče", side) }
         return bar.weight > 0 ? L10n.f("%@ na stranu + tyč %@ %@", side, barText, Units.weightUnit) : L10n.f("%@ na stranu", side)
     }
 
@@ -299,7 +359,7 @@ struct PlateLoaderSheet: View {
                 RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Self.metal).frame(width: 14, height: 44)
                 ForEach(Array(plates.enumerated()), id: \.offset) { offset, plate in
                     Button {
-                        withMotion(.snappy) { _ = plates.remove(at: offset) }
+                        withMotion(.snappy) { typed = nil; _ = plates.remove(at: offset) }
                     } label: {
                         plateShape(plate)
                     }
@@ -342,7 +402,7 @@ struct PlateLoaderSheet: View {
         let count = plates.filter { $0 == plate }.count
         let look = PlateLoad.look(plate)
         return Button {
-            withMotion(.snappy) { plates = PlateLoad.adding(plate, to: plates) }
+            withMotion(.snappy) { typed = nil; plates = PlateLoad.adding(plate, to: plates) }
         } label: {
             Text(verbatim: PlateLoad.text(plate))
                 .scaledFont(13, weight: .semibold, cap: .denseCap).foregroundStyle(.white)
@@ -353,7 +413,7 @@ struct PlateLoaderSheet: View {
                 .overlay { Circle().stroke(Self.line(look), lineWidth: 1.5) }
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
-                        Text(verbatim: "×\(count)").scaledFont(11, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.onButton)
+                        Text(verbatim: "\(count)×").scaledFont(11, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.onButton)
                             .padding(.horizontal, 4).frame(minWidth: 19, minHeight: 19)
                             .background { Capsule().fill(Palette.button) }
                             .offset(x: 6, y: -6)
@@ -393,6 +453,30 @@ struct PlateLoaderSheet: View {
         } label: {
             HStack(spacing: 5) {
                 Text(bar.label)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.muted)
+            }
+            .font(Typo.small.weight(.medium)).foregroundStyle(Palette.secondary)
+            .padding(.horizontal, 12).frame(height: 32)
+            .overlay { Capsule().stroke(Palette.hairline, lineWidth: 1) }
+        }
+    }
+
+    /// "One peg" or "Two pegs": how many sleeves the machine has, kept for the exercise.
+    private var pegMenu: some View {
+        Menu {
+            Picker("Kolíky", selection: Binding(get: { onePeg }, set: { one in
+                let weight = sum(plates, on: bar)
+                onePeg = one
+                plates = loading(weight, on: bar)
+                typed = nil
+                PlateBar.savePegs(one ? 1 : 2, for: exercise)
+            })) {
+                Text("Jeden kolík").tag(true)
+                Text("Dva kolíky").tag(false)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(verbatim: L10n.tr(onePeg ? "Jeden kolík" : "Dva kolíky"))
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.muted)
             }
             .font(Typo.small.weight(.medium)).foregroundStyle(Palette.secondary)
