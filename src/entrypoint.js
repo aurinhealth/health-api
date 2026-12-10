@@ -1265,7 +1265,7 @@ function weekCheckOverload(inputs,today,state){
   const mornings=Array.from({length:7},(_,i)=>shiftDate(today,-i)).map(date=>({date,zone:known.has(date)?known.get(date):readinessFor({date,google:inputs.health?.wellness||[],intervals:wellness,sessions:inputs.health?.sleep||[],profile:inputs.profile})?.zone||null}));
   let hard=0;
   for(const d of days.filter(d=>d.date>shiftDate(today,-7)&&d.date<=today))for(const a of d.daily?.training?.completed||[]){const raw=Number(a.intensityFactor??a.payload?.icu_intensity);if((raw>3?raw/100:raw)>=.8)hard++;}
-  return overloadOf({today,mornings,load:workloadMetrics(wellness,today).acwr.level,hard,taper:racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)==='taper'});
+  return overloadOf({today,mornings,load:workloadMetrics(wellness,shiftDate(today,-1)).acwr.level,hard,taper:racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)==='taper'});
 }
 // The planned sessions of `days` (rides and runs with their workout's kind,
 // gym sessions), as week-check.js reads them; a race or a test stays.
@@ -2336,8 +2336,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The coach's own offer for today and a revision after a workout keep their sessions.
       const [checked,sessions,freeOn,revision]=await Promise.all([weekCheckState(env,inputs,today),weekCheckSessions(env,days),weekCheckFreeOn(env,Array.from({length:10},(_,i)=>shiftDate(today,i))),readRevision(env.DB,today).catch(()=>null)]);
       // The load's own signs count in the morning check (week-check.js withLoadSigns), on with version 1.1.2 (WEEK_LOAD_SIGNS).
-      const workload=env.WEEK_LOAD_SIGNS==='true'?workloadMetrics(inputs.fitness?.wellness||[],today):null;
-      const state=workload?{...checked,strain:withLoadSigns(checked.strain,{spike:workload.acwr.level==='wellAbove',monotonous:workload.monotony.high})}:checked;
+      // Read as of yesterday, so today's not yet done day does not count as a rest day and the signs hold all day. Not in a
+      // taper, and an alike week below the usual load is no sign.
+      const workload=env.WEEK_LOAD_SIGNS==='true'&&racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)!=='taper'?workloadMetrics(inputs.fitness?.wellness||[],shiftDate(today,-1)):null;
+      const state=workload?{...checked,strain:withLoadSigns(checked.strain,{spike:workload.acwr.level==='wellAbove',monotonous:workload.monotony.high&&!['wellBelow','below'].includes(workload.acwr.level)})}:checked;
       const taken=new Set([...(athlete?.nudge?.status==='pending'&&athlete.nudge.day===today?[athlete.nudge.eventId]:[]),...(revision?.status==='pending'?(revision.changes||[]).map(c=>c.eventId):[])]);
       // Two easy days: on with the app that shows their note and "Vrátit" (EASY_DAYS; version 1.1.2).
       const o=env.EASY_DAYS==='true'?weekCheckOverload(inputs,today,state):null;

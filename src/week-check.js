@@ -112,14 +112,16 @@ export function strainOf({ today, readiness = null, past = [], efforts = [], tsb
 
 // The load's own signs (adaptive plans point 2, Petr 2026-12-09): the last 7
 // days well above the usual 28 (spike) and a load too alike day after day
-// (monotonous), both from workload-ratio.js, each one more point of strain and
-// one chip. In words only, no ratio and no risk (Today audit D4).
+// (monotonous), both from workload-ratio.js, each one chip and a reason for
+// rule 4 of checkWeek. The level stays: on a green morning the signs do not
+// move sessions with a sentence about a tired body. In words only, no ratio
+// and no risk (Today audit D4).
 export function withLoadSigns(strain, { spike = false, monotonous = false } = {}) {
   if (!spike && !monotonous) return strain;
   const chips = [...(strain?.chips || [])];
   if (spike) chips.push(L("Zátěž za 7 dní výrazně nad obvyklou", "7-day load well above usual"));
   if (monotonous) chips.push(L("Každý den podobná zátěž", "Similar load every day"));
-  return { ...strain, level: Math.min(2, (strain?.level || 0) + (spike ? 1 : 0) + (monotonous ? 1 : 0)), chips, load: { spike, monotonous } };
+  return { ...strain, level: strain?.level || 0, chips, load: { spike, monotonous } };
 }
 
 // "2 easy days" (Petr 2026-12-10): the last 7 days well above the usual 28
@@ -286,7 +288,7 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
     const key = list.filter(s => s.date > today && open(s) && (isHard(s) || isLong(s))).sort((a, b) => a.date.localeCompare(b.date));
     for (const s of key.slice(0, strain.load.spike ? 2 : 1)) {
       const hard = isHard(s), minutes = Math.max(MIN_MINUTES[s.sport], round5((num(s.minutes) || 60) * (hard ? 2 / 3 : .75)));
-      const kind = hard ? "endurance" : s.kind;
+      const kind = !hard && s.kind === "long" ? "long" : "endurance";
       add(s, { type: "ease", to: { kind, minutes } });
       list = list.map(x => x.id === s.id ? { ...x, kind, minutes, tss: null } : x);
     }

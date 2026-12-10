@@ -199,14 +199,14 @@ test("two easy days applied stay on Today for the day with the way back", () => 
 });
 
 // Adaptive plans point 2 (Petr 2026-12-09): a load spike and a monotonous week are signs of their own.
-test("the load's own signs: a point and a chip each, and an easing even on a green morning", () => {
+test("the load's own signs: a chip each, the level stays, and an easing even on a green morning", () => {
   const fresh = { level: 0, chips: [] };
   assert.equal(withLoadSigns(fresh, {}), fresh);
   const both = withLoadSigns(fresh, { spike: true, monotonous: true });
-  assert.deepEqual([both.level, both.chips], [2, ["Zátěž za 7 dní výrazně nad obvyklou", "Každý den podobná zátěž"]]);
+  assert.deepEqual([both.level, both.chips], [0, ["Zátěž za 7 dní výrazně nad obvyklou", "Každý den podobná zátěž"]]);
   assert.equal(withLoadSigns({ level: 2, chips: ["Forma −31"] }, { spike: true }).level, 2);
   const sessions = [S("t", today, "run", 50, "Tempo run", "tempo"), S("a", "2026-10-22", "run", 90, "Threshold", "threshold"), S("b", "2026-10-23", "run", 40, "Easy run"), S("c", "2026-10-24", "run", 120, "Long run", "long"), S("d", "2026-10-26", "run", 60, "VO2max", "vo2max")];
-  const check = strain => checkWeek({ today, from: today, to: "2026-10-27", sessions, strain, morning: true, readiness: { zone: "green", score: 74 } });
+  const check = (strain, list = sessions) => checkWeek({ today, from: today, to: "2026-10-27", sessions: list, strain, morning: true, readiness: { zone: "green", score: 74 } });
   const r = check(both);
   assert.equal(r.reason, "load");
   assert.deepEqual(r.changes.map(c => [c.id, c.to.kind, c.to.minutes]), [["a", "endurance", 60], ["c", "long", 90]], "today and the third key session stay");
@@ -217,5 +217,7 @@ test("the load's own signs: a point and a chip each, and an easing even on a gre
   assert.deepEqual(one.changes.map(c => c.id), ["a"]);
   assert.equal(checkSummary({ ...one, strain: same, today }), "Zátěž je den po dni hodně podobná. Ulehčení jednoho tréninku přidá odpočinek.");
   assert.equal(check(fresh).changes.length, 0, "without a sign a green morning keeps the week");
-  assert.notEqual(checkSignature(sessions, spike, null), checkSignature(sessions, { level: 1, chips: [] }, null));
+  assert.notEqual(checkSignature(sessions, spike, null), checkSignature(sessions, fresh, null));
+  const openers = check(withLoadSigns(fresh, { monotonous: true }), [S("o", "2026-10-22", "ride", 160, "Openers", "openers")]);
+  assert.equal(openers.changes[0].to.kind, "endurance", "a long session of another kind becomes endurance");
 });
