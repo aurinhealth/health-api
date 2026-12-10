@@ -27,7 +27,7 @@ did the smoke test pass, and do its screenshots look right?
 With a new empty `…@test.aurin.health` account on staging, follow what the app does from the first start
 (read `ios-native/Aurin/` and call the same endpoints): sign-in, onboarding, health permissions, goals and
 sports, the paywall and the free state, the first Today, the first coach message, adding a workout, food,
-settings, export and delete account. Count the taps to the first useful result. Every dead end, wrong
+settings, export (`GET /app/api/account/export`) and delete account (`POST /app/api/account/delete`, body `{"confirm":"SMAZAT"}`). Count the taps to the first useful result. Every dead end, wrong
 number, empty screen with no explanation or text the user cannot understand is a finding.
 
 ## 3. Long-term user journey
