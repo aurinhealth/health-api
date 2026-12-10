@@ -227,7 +227,7 @@ struct TodayContent: View {
     /// Readiness and, in the first two weeks, what fills Today.
     @ViewBuilder private var readiness: some View {
         RouteLink(route: .readiness) {
-            ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: today.steps.hour != nil, noWearable: model.noWearable)
+            ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: today.steps.hour != nil, noWearable: model.noWearable, learningInCard: journey)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -250,6 +250,11 @@ struct TodayContent: View {
         }
         // Close under the week strip, as Food's "Eaten today" (Petr, 611: the gap was too big).
         .padding(.top, 24)
+
+        // Readiness still learning: the First days card counts the nights in the headline's place (A1 part b).
+        if journey {
+            FirstDaysCard(today: today, openCoach: openCoach).padding(.top, 12)
+        }
 
         // No watch or ring: one way to add one (D-DNES-1, "Connect a device").
         if selectedDate == nil && model.noWearable && today.readiness.score == nil && !model.demo {
@@ -285,10 +290,13 @@ struct TodayContent: View {
         }
 
         // The first two weeks after the setup: what fills Today (FirstDaysCard).
-        if selectedDate == nil && !model.demo {
+        if selectedDate == nil && !model.demo && !journey {
             FirstDaysCard(today: today, openCoach: openCoach).padding(.top, 20)
         }
     }
+
+    /// Today with readiness still learning: the First days card replaces the headline.
+    private var journey: Bool { selectedDate == nil && !model.demo && FirstDaysCard.journey(today, noWearable: model.noWearable) }
 
     /// The key numbers, then the coach with today's workout (the activity of
     /// the day) and the weather, then what the coach asks. In a wide window they
@@ -1009,6 +1017,8 @@ struct ReadinessHero: View {
     var isToday = true
     /// No watch or ring (audit 14.2): say where readiness comes from instead of waiting for a night.
     var noWearable = false
+    /// The First days card under it counts the nights (A1 part b): no learning headline here.
+    var learningInCard = false
     /// The setup on this phone (FirstDays) and the day the first number showed:
     /// a new athlete's first Readiness says where it comes from (part O).
     @AppStorage(FirstDays.sinceKey) private var setupSince: Double = 0
@@ -1061,7 +1071,7 @@ struct ReadinessHero: View {
                         .font(Typo.small).foregroundStyle(Palette.muted)
                 }
             } else if let days = readiness.learningDays {
-                ReadinessLearning(days: days)
+                if !learningInCard { ReadinessLearning(days: days) }
             } else if noWearable {
                 NoWearableText()
             } else if readiness.flags?.contains("no_night") == true && (!isToday || Calendar.current.component(.hour, from: Date()) >= 12) {
@@ -1110,7 +1120,8 @@ struct NoWearableText: View {
                 .font(title)
                 .foregroundStyle(Palette.ink)
                 .padding(.top, 8)
-            Text("Připravenost počítají hodinky nebo prsten z HRV, klidového tepu a spánku. Bez nich ti radím podle tréninku a zátěže. Připojíš je v Nastavení → Zdroje dat.")
+            // One voice (A1 part b): the coach plans; the Connect a device button sits under it.
+            Text("Hodinky nebo prsten počítají připravenost z HRV, klidového tepu a spánku. Bez nich kouč plánuje podle tvého tréninku a zátěže.")
                 .font(Typo.small).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
