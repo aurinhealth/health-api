@@ -29,6 +29,8 @@ struct LiftSetupView: View {
     @State private var editingGym = false
     @State private var saving = false
     @State private var error: String?
+    /// A ready gym tapped before the equipment list was in: it opens when the list arrives.
+    @State private var pendingPreset: String?
 
     /// Velké fitko and Malé fitko, as Vybavení offers them; only once the
     /// equipment list is in (before it both would be the small gym).
@@ -66,20 +68,13 @@ struct LiftSetupView: View {
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
                             link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
                                  systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
-                        } else if data == nil, error == nil, !model.demo {
-                            // Until the equipment list is in: the ready gyms would push the rows down as they arrive (Petr 2026-12-10).
-                            ProgressView().frame(maxWidth: .infinity, minHeight: 180)
                         } else {
                             // Without AI first, as the approved concept: a ready gym to check and adjust.
-                            ForEach(presetGyms, id: \.name) { preset in
-                                link(preset.name, L10n.f("%lld stanovišť, upravíš je", preset.stations.count),
-                                     systemImage: "figure.strengthtraining.traditional", value: nil) {
-                                    var place = preset
-                                    place.id = ""
-                                    gym = place
-                                    // Straight to its equipment, to check and save there (Petr 2026-12-10).
-                                    editingGym = true
-                                }
+                            // Shown at once, the list loads behind (Petr 2026-12-10: no waiting, not even the first time).
+                            ForEach(Self.presetNames, id: \.self) { name in
+                                let preset = presetGyms.first { $0.name == L10n.tr(name) }
+                                link(L10n.tr(name), preset.map { L10n.f("%lld stanovišť, upravíš je", $0.stations.count) } ?? L10n.tr("Zkontroluješ a upravíš"),
+                                     systemImage: "figure.strengthtraining.traditional", value: nil) { open(name) }
                                 Divider().overlay(Palette.hairline).padding(.leading, 60)
                             }
                             // One row: the sheet it opens takes a website or photos (a second row "Take photos instead" said the same).
@@ -217,10 +212,23 @@ struct LiftSetupView: View {
         do {
             let d = try await model.api.gymEquipment()
             if data == nil || (gym, home, gymOn, homeOn) == shown { apply(d) } else { data = d; saved = d.places ?? [] }
+            if let pendingPreset { open(pendingPreset) }
             catalog = (try? await model.api.gymExercises()) ?? []
         } catch {
             if data == nil { self.error = error.localizedDescription }
         }
+    }
+
+    private static let presetNames = ["Velké fitko", "Malé fitko"]
+
+    /// A ready gym straight to its equipment, to check and save there (Petr
+    /// 2026-12-10); tapped before the list is in, it opens when it arrives.
+    private func open(_ name: String) {
+        guard var place = presetGyms.first(where: { $0.name == L10n.tr(name) }) else { pendingPreset = name; return }
+        pendingPreset = nil
+        place.id = ""
+        gym = place
+        editingGym = true
     }
 
     private func apply(_ d: GymEquipment) {
