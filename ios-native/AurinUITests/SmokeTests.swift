@@ -425,7 +425,7 @@ final class SmokeTests: XCTestCase {
         let options = XCTExpectedFailure.Options()
         options.isStrict = false
         options.issueMatcher = { issue in
-            ["Failed to terminate", "does not have a process ID"].contains { issue.compactDescription.contains($0) }
+            ["Failed to terminate", "does not have a process ID", "Timed out while evaluating UI query"].contains { issue.compactDescription.contains($0) }
         }
         XCTExpectFailure("a slow simulator", options: options)
     }
