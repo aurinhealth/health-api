@@ -220,9 +220,9 @@ final class ProStore {
             // another account unlocked Pro on a new account (TF 671, Petr 2026-12-10).
             let own: Bool
             if transaction.appAccountToken == nil {
-                own = await post(result, transaction) == true
+                own = Self.owns(nil, account: mine, kept: await post(result, transaction))
             } else {
-                own = Self.belongs(transaction.appAccountToken, to: mine)
+                own = Self.owns(transaction.appAccountToken, account: mine, kept: nil)
                 if own || all { await send(result, transaction) }
             }
             if transaction.revocationDate == nil, own {
@@ -463,8 +463,7 @@ final class ProStore {
         guard Self.ids.contains(transaction.productID) else { await transaction.finish(); return }
         let answer = await post(result, transaction)
         if answer != nil { await transaction.finish() }
-        // No token: this account's only once the server kept it (refresh).
-        let own = transaction.appAccountToken == nil ? answer == true : Self.belongs(transaction.appAccountToken, to: await accountUUID())
+        let own = Self.owns(transaction.appAccountToken, account: await accountUUID(), kept: answer)
         if transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(), own { entitled = true }
     }
 
@@ -502,13 +501,13 @@ final class ProStore {
         return saved.map { $0.left ?? 0 }
     }
 
-    /// A purchase is this account's when it carries no token (a code, a purchase
-    /// before sign-in: the server binds it at the next send) or this account's
-    /// token. A token while the account's is unknown is nobody's here: a new
-    /// staging account whose /subscription had not answered yet showed the live
-    /// account's Pro (TF 671, Petr 2026-12-10).
-    static func belongs(_ token: UUID?, to account: UUID?) -> Bool {
-        guard let token else { return true }
+    /// A purchase is this account's when it carries this account's token. One
+    /// without a token (a code, a purchase before sign-in) only once the server
+    /// kept it for this account (kept true; false refused, nil no answer). A
+    /// token while the account's is unknown is nobody's here. Both unlocked the
+    /// phone's Sandbox Pro on a new staging account (TF 671, Petr 2026-12-10).
+    static func owns(_ token: UUID?, account: UUID?, kept: Bool?) -> Bool {
+        guard let token else { return kept == true }
         return token == account
     }
 
