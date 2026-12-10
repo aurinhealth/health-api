@@ -228,7 +228,7 @@ struct LiftSetupView: View {
     /// The ticked places into the saved list (new ones get the next id); the
     /// plan follows the gym, else home. No ready-made Big/Small gym after this.
     private func save() async {
-        guard ready else { return }
+        guard ready, !saving else { return }
         if model.demo { onSaved(); dismiss(); return }
         saving = true
         defer { saving = false }
