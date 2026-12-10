@@ -252,13 +252,14 @@ struct NextWorkoutWidget: Widget {
         }
         .configurationDisplayName(Text(verbatim: L10n.tr("Další trénink")))
         .description(Text(verbatim: L10n.tr("Tvoje další jízda, běh, plavání nebo posilovna")))
-        .supportedFamilies([.systemSmall])
+        .supportedFamilies([.systemSmall, .systemLarge])
     }
 }
 
 struct NextWorkoutWidgetView: View {
     /// False in StandBy: the name big, without the card.
     @Environment(\.showsWidgetContainerBackground) private var card
+    @Environment(\.widgetFamily) private var family
     let entry: SnapshotEntry
 
     var body: some View {
@@ -269,6 +270,10 @@ struct NextWorkoutWidgetView: View {
                     .lineLimit(3).minimumScaleFactor(0.6).widgetAccentable()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        } else if family == .systemLarge {
+            // Training's workout card (concept v3), from what Training saved last.
+            let today = PendingDrinks.localDate(entry.date)
+            NextWorkoutLargeFace(next: WidgetWeek.load()?.nextDetail.flatMap { $0.date >= today ? $0 : nil }, today: today)
         } else if let s = entry.snapshot {
             // The redesign's face: a Training row (sport disc, name, when, how long).
             WidgetFaces.next(s)
