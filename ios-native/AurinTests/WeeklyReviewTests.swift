@@ -31,6 +31,16 @@ final class WeeklyReviewTests: XCTestCase {
         XCTAssertEqual(YourWeekView.missedLine(s), L10n.f("%@, vynecháno.", "Tempo run") + " Thursday, the second Thursday in four weeks.")
     }
 
+    func testYourWeekLinesOlderServer() throws {
+        // No stood-out block and no sleep minutes: the done count and the server's sleep sentence.
+        let json = #"{"start":"2026-11-16","end":"2026-11-22","headline":null,"workouts":{"done":3,"planned":5},"minutes":{"total":150},"sports":[],"load":null,"sleep":{"text":"Sleep averaged 7 h."},"from":null}"#
+        let s = try JSONDecoder().decode(WeekSummary.self, from: Data(json.utf8))
+        let lines = YourWeekView.lines(s)
+        XCTAssertEqual(lines[0].number, L10n.f("%@ z %@", "3", "5"))
+        XCTAssertEqual(lines[1].text, "Sleep averaged 7 h.")
+        XCTAssertNil(lines[1].number)
+    }
+
     func testDraftDecodeAndTotals() throws {
         let json = #"{"draftId":9,"weekStart":"2026-11-23","weekEnd":"2026-11-29","status":"draft","planMeta":null,"days":[{"date":"2026-11-23","weekday":0,"dayShort":"Mon","rest":false,"sport":"gym","title":"Strength training","minutes":45,"role":"strength","environment":null,"focus":null,"movedFrom":null,"movedLabel":null},{"date":"2026-11-24","weekday":1,"dayShort":"Tue","rest":true,"sport":null,"title":"Rest day","minutes":0},{"date":"2026-11-25","weekday":2,"dayShort":"Wed","rest":false,"sport":"run","title":"Tempo run","minutes":50,"movedFrom":"2026-11-26","movedLabel":"moved from Thursday"}],"chips":[{"id":"lighter","label":"Lighter week"}]}"#
         let d = try JSONDecoder().decode(WeekDraft.self, from: Data(json.utf8))

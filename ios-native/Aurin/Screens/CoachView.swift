@@ -1161,8 +1161,11 @@ struct CoachView: View {
     /// The Sunday message's buttons for this bubble (A2 mockup v2): the step under
     /// the week only until a proposal exists, the proposal's taps only on the latest one.
     private func weekHooks(_ bubble: Bubble) -> BubbleView.WeekHooks {
-        let latest = messages.last(where: { $0.weekDraft != nil })?.id
-        return BubbleView.WeekHooks(started: latest != nil, live: bubble.id == latest, busy: weekBusy || sending,
+        // An undone proposal no longer counts: the step under the week comes back.
+        let latest = messages.last(where: { $0.weekDraft.map { $0.status != "undone" } ?? false })?.id
+        let index = messages.firstIndex(where: { $0.id == bubble.id }) ?? 0
+        let listAbove = messages[..<index].contains { $0.weekDraft != nil }
+        return BubbleView.WeekHooks(started: latest != nil, live: bubble.id == latest, listAbove: listAbove, busy: weekBusy || sending,
                                     step: { action, suggestion in Task { await weekStep(action, suggestion) } },
                                     adjust: { chip in Task { await weekAdjust(chip) } },
                                     save: { Task { await weekSave() } },
@@ -1171,7 +1174,10 @@ struct CoachView: View {
                                     openTraining: { dismiss(); model.tab = .training; model.paths[.training] = [] })
     }
 
-    private var latestDraft: WeekDraft? { messages.last(where: { $0.weekDraft != nil })?.weekDraft }
+    private var latestDraft: WeekDraft? { messages.last(where: { $0.weekDraft.map { $0.status != "undone" } ?? false })?.weekDraft }
+
+    /// A failed week step, in the coach's words (not the system's error text).
+    private var weekFailed: String { L10n.tr("Teď se to nepovedlo. Zkus to prosím znovu.") }
 
     /// "Move it", "Keep Thursday" or "Show next week" under the Sunday message:
     /// the proposal for next week, a missed day moved in it only. Free, no AI.
@@ -1183,10 +1189,11 @@ struct CoachView: View {
         messages.append(Bubble(mine: true, text: label))
         do {
             let r = try await model.api.weekDraftStart(chatId: chatId, decision: action?.id ?? "next_week", label: label,
-                                                       from: suggestion?.fromWeekday, to: suggestion?.toWeekday)
+                                                       from: action?.id == "swap" ? suggestion?.fromWeekday : nil,
+                                                       to: action?.id == "swap" ? suggestion?.toWeekday : nil)
             messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
         } catch {
-            messages.append(Bubble(mine: false, text: error.localizedDescription))
+            messages.append(Bubble(mine: false, text: weekFailed))
         }
     }
 
@@ -1199,7 +1206,7 @@ struct CoachView: View {
             let r = try await model.api.weekDraftAdjust(draftId: draft.draftId, chip: chip.id)
             messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
         } catch {
-            messages.append(Bubble(mine: false, text: error.localizedDescription))
+            messages.append(Bubble(mine: false, text: weekFailed))
         }
     }
 
@@ -1215,7 +1222,7 @@ struct CoachView: View {
             messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
             await model.refreshTraining()
         } catch {
-            messages.append(Bubble(mine: false, text: error.localizedDescription))
+            messages.append(Bubble(mine: false, text: weekFailed))
         }
     }
 
@@ -1229,7 +1236,7 @@ struct CoachView: View {
             messages.append(Bubble(mine: false, text: L10n.tr("Vráceno. Plán je jako předtím."), weekDraft: r.week))
             await model.refreshTraining()
         } catch {
-            messages.append(Bubble(mine: false, text: error.localizedDescription))
+            messages.append(Bubble(mine: false, text: weekFailed))
         }
     }
 
@@ -1277,6 +1284,8 @@ struct BubbleView: View {
         var started = false
         /// This bubble holds the chat's latest proposal: only that one takes taps.
         var live = false
+        /// An earlier bubble already shows this proposal's week (so a saved one need not repeat it).
+        var listAbove = false
         var busy = false
         var step: (WeekSummary.StoodOut.Suggestion.Action, WeekSummary.StoodOut.Suggestion) -> Void = { _, _ in }
         var adjust: (WeekDraft.Chip) -> Void = { _ in }
@@ -1412,7 +1421,7 @@ struct BubbleView: View {
                 }
             }
             if let draft = bubble.weekDraft, draft.status != "undone" {
-                WeekDraftCard(draft: draft, live: week.live, busy: week.busy, adjust: week.adjust,
+                WeekDraftCard(draft: draft, live: week.live, listAbove: week.listAbove, busy: week.busy, adjust: week.adjust,
                               save: week.save, undo: week.undo, openTraining: week.openTraining)
             }
             if let race = bubble.raceWeek {

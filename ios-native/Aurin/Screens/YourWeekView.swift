@@ -131,7 +131,9 @@ struct YourWeekView: View {
     static func lines(_ s: WeekSummary) -> [Line] {
         var out: [Line] = []
         let w = s.workouts
-        out.append(Line(number: WeekSummaryCard.count(w.planned > 0 ? w.planned - (s.stoodOut?.missed?.count ?? 0) : w.done, of: w.planned),
+        // Planned minus missed, as the server's headline; without the missed list, the done count.
+        let done = w.planned > 0 && s.stoodOut?.missed != nil ? w.planned - (s.stoodOut?.missed?.count ?? 0) : w.done
+        out.append(Line(number: WeekSummaryCard.count(max(0, done), of: w.planned),
                         text: L10n.f(w.planned > 0 ? "tréninků hotovo, %@" : "zaznamenaných tréninků, %@", Fmt.duration(s.minutes.total))))
         if let sleep = s.sleep, let avg = sleep.averageMinutes {
             let minutes = Int(avg.rounded())
@@ -143,6 +145,8 @@ struct YourWeekView: View {
                     : L10n.f("Průměrný spánek, o %@ méně než obvykle", Fmt.duration(-diff))
             }
             out.append(Line(number: Fmt.duration(minutes), text: text))
+        } else if let sleep = s.sleep, !sleep.text.isEmpty {
+            out.append(Line(text: sleep.text))
         }
         if let best = s.stoodOut?.wentWell?.first, let detail = best.detail {
             out.append(Line(title: best.title, text: detail))
