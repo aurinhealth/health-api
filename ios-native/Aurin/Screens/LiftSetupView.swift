@@ -66,6 +66,9 @@ struct LiftSetupView: View {
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
                             link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
                                  systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
+                        } else if data == nil, error == nil, !model.demo {
+                            // Until the equipment list is in: the ready gyms would push the rows down as they arrive (Petr 2026-12-10).
+                            ProgressView().frame(maxWidth: .infinity, minHeight: 180)
                         } else {
                             // Without AI first, as the approved concept: a ready gym to check and adjust.
                             ForEach(presetGyms, id: \.name) { preset in
@@ -74,14 +77,14 @@ struct LiftSetupView: View {
                                     var place = preset
                                     place.id = ""
                                     gym = place
+                                    // Straight to its equipment, to check and save there (Petr 2026-12-10).
+                                    editingGym = true
                                 }
                                 Divider().overlay(Palette.hairline).padding(.leading, 60)
                             }
+                            // One row: the sheet it opens takes a website or photos (a second row "Take photos instead" said the same).
                             link(L10n.tr("Najdi svou posilovnu"), L10n.tr("Podle webu nebo fotek"),
                                  systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
-                            Divider().overlay(Palette.hairline).padding(.leading, 60)
-                            link(L10n.tr("Raději vyfoť"), L10n.tr("Aurin vypíše, co uvidí"),
-                                 systemImage: "camera", value: nil, pro: aiLocked) { findMode = .photos }
                         }
                     }
                     .cardSurface(cornerRadius: 18).padding(.top, 8)
@@ -134,6 +137,10 @@ struct LiftSetupView: View {
                                  // Pop first: the open screen still binds to the gym, which goes once it closed.
                                  gymDeleted = true
                                  editingGym = false
+                             }, onSave: {
+                                 // Saved from the equipment itself: the step is done without a second Save on the page before.
+                                 editingGym = false
+                                 if ready { Task { await save() } }
                              })
             }
         }
@@ -142,7 +149,8 @@ struct LiftSetupView: View {
         }
         .navigationDestination(isPresented: $editingHome) {
             GymPlaceView(place: $home, stations: data?.stations ?? [], sections: data?.pickerSections ?? [],
-                         catalog: $catalog, onDelete: { home.stations = []; editingHome = false })
+                         catalog: $catalog, onDelete: { home.stations = []; editingHome = false },
+                         onSave: { editingHome = false; if ready { Task { await save() } } })
         }
     }
 
