@@ -164,7 +164,7 @@ struct LevelsView: View {
             levels = loaded
             error = nil
             // Opens on the first sport trained (a runner would see six rows of "Not trained yet" under Ride).
-            if first, let trained = Self.sports.map(\.0).first(where: { name in
+            if first, let trained = Self.sports.map({ $0.0 }).first(where: { name in
                 loaded.sports.first { $0.sport == name }?.types.contains { $0.lastDays != nil } == true
             }) { sport = trained }
         } catch {
