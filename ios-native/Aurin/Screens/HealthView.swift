@@ -19,14 +19,8 @@ struct HealthView: View {
                         Spacer(minLength: 0)
                         HeaderCapsule(coach: actions.coach, settings: actions.settings)
                     }
-                } else if let message = model.healthError {
-                    VStack(spacing: 16) {
-                        Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                        Button("Zkusit znovu") { Task { await model.refreshHealth() } }.font(Typo.bodyStrong)
-                    }
-                    .padding(32)
                 } else {
-                    ProgressView()
+                    TabWaiting(message: model.healthError, coach: actions.coach, settings: actions.settings) { await model.refreshHealth() }
                 }
             }
             .navBarVisibility(.hidden)

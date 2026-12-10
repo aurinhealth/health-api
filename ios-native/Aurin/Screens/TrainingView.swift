@@ -34,14 +34,8 @@ struct TrainingView: View {
                         Spacer(minLength: 0)
                         HeaderCapsule(coach: actions.coach, settings: actions.settings) { LibraryHeaderIcon() }
                     }
-                } else if let message = model.trainingError {
-                    VStack(spacing: 16) {
-                        Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                        Button("Zkusit znovu") { Task { await model.refreshTraining() } }.font(Typo.bodyStrong)
-                    }
-                    .padding(32)
                 } else {
-                    ProgressView()
+                    TabWaiting(message: model.trainingError, coach: actions.coach, settings: actions.settings) { await model.refreshTraining() }
                 }
             }
             .navBarVisibility(.hidden)

@@ -31,6 +31,9 @@ struct ProBanner: View {
         return setup || offer || SetupProOffer.pending
     }
 
+    /// On screen now.
+    private var visible: Bool { banner?.show == true && !offeredToday && !store.entitled }
+
     /// The free week only when the server and the App Store both say it is still there (App Review 3.1.2).
     private var trial: Bool { banner?.offer == "trial" && (store.trialEligible || ProStore.hostsUnitTests) }
 
@@ -38,7 +41,7 @@ struct ProBanner: View {
         // A VStack, not a Group: its task runs while the banner is still hidden.
         VStack(spacing: 0) {
             // Bought on this phone (anywhere, before the server hears of it): gone at once.
-            if banner?.show == true, !offeredToday, !store.entitled {
+            if visible {
                 HStack(alignment: .top, spacing: 8) {
                     Button { Paywall.present(model) { Task { await load() } } } label: {
                         HStack(spacing: 12) {
@@ -74,6 +77,8 @@ struct ProBanner: View {
             }
         }
         .task { if !fixed { await load() } }
+        .onChange(of: visible, initial: true) { _, now in if !fixed { model.proBannerShown = now } }
+        .onDisappear { if !fixed { model.proBannerShown = false } }
     }
 
     private func load() async {

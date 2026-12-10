@@ -42,14 +42,8 @@ struct TodayView: View {
                     Spacer(minLength: 0)
                     HeaderCapsule(share: { sharing = true }, coach: openCoach, settings: openSettings)
                 }
-            } else if let message = model.errorMessage {
-                VStack(spacing: 16) {
-                    Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                    Button("Zkusit znovu") { Task { await model.refresh() } }.font(Typo.bodyStrong)
-                }
-                .padding(32)
             } else {
-                ProgressView()
+                TabWaiting(message: model.errorMessage, week: true, coach: openCoach, settings: openSettings) { await model.refresh() }
             }
         }
         .task {
@@ -208,7 +202,6 @@ struct TodayContent: View {
         if selectedDate == nil && !model.demo {
             DataAgePill()
             ConnectionProblemCard()
-            ProBanner()
         }
     }
 
@@ -367,6 +360,10 @@ struct TodayContent: View {
             if !model.demo, let played = today.played, !coachShown || firstWords != nil || today.missedWorkout != nil {
                 PlayedCard(played: played).id(played.date + played.type).padding(.top, 12)
             }
+
+            // Aurin Pro under the coach, so a late answer never pushes the
+            // readiness down (UX review 2026-12-10, point 11).
+            if !model.demo { ProBanner() }
 
             // Day 1 with a number (screen 02-todayh): what the setup left, after the coach.
             if !model.demo && FinishSetup.showing(finishingSetup) && setupCardAfterCoach {
@@ -1053,7 +1050,7 @@ struct ReadinessHero: View {
                     .foregroundStyle(Palette.ink)
                     .padding(.top, 8)
                 Text(nightMissing && isToday
-                     ? "Ukáže se, až hodinky nahrají dnešní spánek. Předchozí den najdeš šipkou vlevo nahoře."
+                     ? "Ukáže se, až hodinky nahrají dnešní spánek. Předchozí den uvidíš, když přejedeš doprava nebo klepneš na den v týdnu nahoře."
                      : "Připravenost potřebuje aspoň 14 dní HRV nebo klidového tepu.")
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }
@@ -1324,5 +1321,45 @@ struct ConnectionProblemCard: View {
     /// The service's connect screen (ServiceConnectSheet), the same as in Zdroje dat.
     private func start(_ provider: String) {
         connecting = ConnectTarget(id: provider)
+    }
+}
+
+/// A tab before its first data (UX review 2026-12-10, point 3): the header
+/// (and on Today the week) at once, quiet placeholders where the cards come,
+/// or the error as a card with "Zkusit znovu". Never a bare spinner, and the
+/// coach and Settings stay a tap away.
+struct TabWaiting: View {
+    @Environment(AppModel.self) private var model
+    let message: String?
+    var week = false
+    var coach: () -> Void
+    var settings: () -> Void
+    var retry: () async -> Void
+
+    var body: some View {
+        PageScroll {
+            VStack(alignment: .leading, spacing: 0) {
+                TabHeader(date: model.shownDay, coach: coach, settings: settings)
+                if week { WeekStrip(date: model.shownDay).padding(.top, 14) }
+                if let message {
+                    Card { RetryRow(message: message, retry: retry) }
+                        .padding(.top, 24)
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(0..<3, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(Palette.card.opacity(0.6))
+                                .frame(height: i == 0 ? 180 : 120)
+                        }
+                    }
+                    .padding(.top, 24)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: L10n.tr("Načítám…")))
+                }
+            }
+            .padding(.horizontal, PageGrid.margin)
+            .padding(.top, 16)
+            .padding(.bottom, PageGrid.tabBottom)
+        }
     }
 }
