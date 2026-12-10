@@ -118,7 +118,7 @@ import { withRecoveryTime } from "./recovery-time.js";
 import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
-import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
+import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
 import { buildWeekRecalc, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
@@ -2334,7 +2334,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const inputs=await loadCoachInputs(env,ctx,internalAuth,today),to=shiftDate(today,6);
       const days=(inputs.week?.days||[]).filter(d=>d.date>=today&&d.date<=to);
       // The coach's own offer for today and a revision after a workout keep their sessions.
-      const [state,sessions,freeOn,revision]=await Promise.all([weekCheckState(env,inputs,today),weekCheckSessions(env,days),weekCheckFreeOn(env,Array.from({length:10},(_,i)=>shiftDate(today,i))),readRevision(env.DB,today).catch(()=>null)]);
+      const [checked,sessions,freeOn,revision]=await Promise.all([weekCheckState(env,inputs,today),weekCheckSessions(env,days),weekCheckFreeOn(env,Array.from({length:10},(_,i)=>shiftDate(today,i))),readRevision(env.DB,today).catch(()=>null)]);
+      // The load's own signs count in the morning check (week-check.js withLoadSigns), on with version 1.1.2 (WEEK_LOAD_SIGNS).
+      const workload=env.WEEK_LOAD_SIGNS==='true'?workloadMetrics(inputs.fitness?.wellness||[],today):null;
+      const state=workload?{...checked,strain:withLoadSigns(checked.strain,{spike:workload.acwr.level==='wellAbove',monotonous:workload.monotony.high})}:checked;
       const taken=new Set([...(athlete?.nudge?.status==='pending'&&athlete.nudge.day===today?[athlete.nudge.eventId]:[]),...(revision?.status==='pending'?(revision.changes||[]).map(c=>c.eventId):[])]);
       // Two easy days: on with the app that shows their note and "Vrátit" (EASY_DAYS; version 1.1.2).
       const o=env.EASY_DAYS==='true'?weekCheckOverload(inputs,today,state):null;
