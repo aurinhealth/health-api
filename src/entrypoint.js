@@ -36,6 +36,7 @@ import {withIdempotency} from './idempotency.js';
 import {buildTraining, weekStart, eventPlan} from './app-training.js';
 import {buildCalendar,walkWindows} from './app-calendar.js';
 import {buildYear,hasHistory,yearRange} from './app-year.js';
+import {buildFound} from './setup-found.js';
 import {activityTelemetryEnergy} from './activity-energy-check.js';
 import { minuteRows } from './google-hourly.js';
 import {buildMilestones} from './app-milestones.js';
@@ -4483,6 +4484,24 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The saved profile says whether the athlete has set a focus yet ("Nastav si zaměření a cíle").
       return Response.json(buildTraining({date,days,gym,health,fitness,insights,coaches,profile:profiles.effective||{},savedProfile:profiles.saved,planRace,gymSets,gymSince}),{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
+  }
+
+  // Setup → What Aurin found (setup-found.js): after the import, the last 90 days in
+  // numbers and when readiness comes. Read once per setup, cached a minute (the import may still add).
+  if(url.pathname==='/app/api/setup/found'&&request.method==='GET'){
+    try{
+      const today=localToday(),from=shiftDate(today,-91),to=shiftDate(today,1);
+      const result=await cached(env,ctx,'setup-found:'+today,async()=>{
+        const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalHeaders()}),env,ctx).then(r=>r.ok?r.json():{});
+        const [sleep,health,rows]=await Promise.all([
+          read('/health/sleep?start='+from+'&end='+to).then(d=>Object.keys(d).length?intervalsSleep(env,ctx,d,from,to):d),
+          googleHealthFor(env,ctx,today),
+          env.DB.prepare("SELECT source_family,external_id,start_time,end_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type='activity') OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND (record_role IS NULL OR record_role!='duplicate') AND start_time>=? AND start_time<?").bind(env.USER_ID,from,to).all().then(r=>r.results||[])
+        ]);
+        return buildFound({today,sessions:Array.isArray(sleep?.sessions)?sleep.sessions:[],wellness:Array.isArray(health?.wellness)?health.wellness:[],activities:dedupeActivities(rows.map(activityFromRow))});
+      },{ttl:60});
+      return Response.json(result,{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({status:'error',message:error.message},{status:500})}
   }
 
   // Training → Your training grid: the days of one year with what was done (app-year.js),
