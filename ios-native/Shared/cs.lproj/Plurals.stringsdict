@@ -498,6 +498,26 @@
 			<string>%lld tréninků</string>
 		</dict>
 	</dict>
+	<key>%lld tréninků v týdnu</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld tréninky</string>
+			<key>many</key>
+			<string>%lld tréninků</string>
+			<key>one</key>
+			<string>%lld trénink</string>
+			<key>other</key>
+			<string>%lld tréninků</string>
+		</dict>
+	</dict>
 	<key>%lld týdnů</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
