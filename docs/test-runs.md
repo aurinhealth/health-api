@@ -80,6 +80,17 @@ first, then its own skill.
   away; **střední** = a real bug with a workaround or for a smaller group; **nízké** = a small bug with low
   impact.
 
+## Settled, do not report again
+- **Delete account** is `POST /app/api/account/delete` with `{"confirm":"SMAZAT"}` and **export** is
+  `GET /app/api/account/export`, the calls the app makes (`APIClient.swift`). Both work without the health
+  consent (`health-pause.js`, tests `health-pause.test.mjs`). `DELETE /app/api/account` does not exist; its
+  403 `health_consent_required` is not a bug. Withdrawing the consent is `POST /app/api/health-pause`.
+- **`Server-Timing` "N queries"** counts statements, not trips to D1 (`trips` is the number of calls). The
+  first `sample…` sign-in writes 42 days of sample data in batches of 200 statements, about 12 trips, once
+  per test account: not a finding.
+- **Local database:** `npm run migrate:local` builds it from `staging/schema.sql` first (fixed 2026-12-10).
+- **Sign-in limits and the test-code secret tag:** known and accepted (see "Sign-in budget").
+
 ## Disprove pass (before writing the report)
 For every finding, try to prove it wrong: re-read the code around it (a guard in the caller, a check in
 middleware, an existing index or cache), repeat the request, look for a test that covers it. Drop what
