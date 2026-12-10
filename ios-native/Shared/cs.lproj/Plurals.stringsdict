@@ -498,11 +498,7 @@
 			<string>%lld tréninků</string>
 		</dict>
 	</dict>
-<<<<<<< HEAD
 	<key>%lld tréninků v týdnu</key>
-=======
-	<key>Naposledy: před %lld týdny</key>
->>>>>>> origin/release-1.1.2
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@n@</string>
@@ -513,7 +509,6 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>few</key>
-<<<<<<< HEAD
 			<string>%lld tréninky</string>
 			<key>many</key>
 			<string>%lld tréninků</string>
@@ -521,7 +516,19 @@
 			<string>%lld trénink</string>
 			<key>other</key>
 			<string>%lld tréninků</string>
-=======
+		</dict>
+	</dict>
+	<key>Naposledy: před %lld týdny</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
 			<string>Naposledy: před %lld týdny</string>
 			<key>many</key>
 			<string>Naposledy: před %lld týdny</string>
@@ -529,7 +536,6 @@
 			<string>Naposledy: před %lld týdnem</string>
 			<key>other</key>
 			<string>Naposledy: před %lld týdny</string>
->>>>>>> origin/release-1.1.2
 		</dict>
 	</dict>
 	<key>%lld týdnů</key>
