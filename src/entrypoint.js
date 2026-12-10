@@ -4575,7 +4575,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         return {...buildShareMilestones({...inputs,today}),record};
       },{ttl:300});
       // Apps from before swim and multisport (no ?swim=1) would name them "days in a row".
-      const items=url.searchParams.get('swim')==='1'?result.items:result.items.filter(i=>i.key!=='swim'&&i.key!=='multisport');
+      const swim=url.searchParams.get('swim')==='1',weeks=url.searchParams.get('weeks')==='1';
+      // Apps from 1.1.2 (?weeks=1) get weeks in a row instead of days in a row; older ones keep the days.
+      const items=result.items.filter(i=>(swim||(i.key!=='swim'&&i.key!=='multisport'))&&i.key!==(weeks?'streak':'weeks'));
       return Response.json({...result,items},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({status:'error',message:error.message},{status:500})}
   }
