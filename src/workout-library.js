@@ -521,6 +521,34 @@ async function resizeGenerated(db, { sport, environment, date, coach, thresholds
   };
 }
 
+// Training › Levels (adaptive plans point 4, Petr 2026-12-09): the level of
+// each workout type a sport really trains, today's change and the days since
+// the type was last trained (the app says "Last: 5 weeks ago" past 3 weeks).
+// An estimate from the workouts, not a test.
+export const LEVEL_TYPES = { ride: ["endurance", "tempo", "sweet_spot", "threshold", "vo2max", "anaerobic"], run: ["endurance", "tempo", "threshold", "vo2max", "anaerobic"], swim: ["endurance", "threshold", "vo2max"] };
+export function levelRows(sport, capabilities, changes, today) {
+  const day = Date.parse(today + "T00:00:00Z");
+  return LEVEL_TYPES[sport].map(system => {
+    const c = capabilities?.[system] || {}, at = c.updated_at ? Date.parse(String(c.updated_at).slice(0, 10) + "T00:00:00Z") : NaN;
+    const change = Math.round(changes.filter(x => x.sport === sport && x.system === system).reduce((sum, x) => sum + x.delta, 0) * 10) / 10;
+    return { system, level: Math.round(n(c.level, 3) * 10) / 10, today: change || null, lastDays: Number.isFinite(at) ? Math.max(0, Math.round((day - at) / 864e5)) : null };
+  });
+}
+export async function trainingLevels(db, today) {
+  await ensureTrainingTables(db);
+  const sports = Object.keys(LEVEL_TYPES);
+  const [capabilities, feedback] = await Promise.all([
+    Promise.all(sports.map(s => getCapabilities(db, s))),
+    db.prepare("SELECT sport,workout_id,capability_before,capability_after FROM workout_feedback WHERE user_id=? AND (scheduled_date=? OR (scheduled_date IS NULL AND substr(created_at,1,10)=?)) LIMIT 20").bind(db.userId, today, today).all()
+  ]);
+  const changes = [];
+  for (const f of feedback.results || []) {
+    const w = await getWorkout(db, f.workout_id);
+    if (w) changes.push({ sport: sportOf(f.sport), system: w.primary_system, delta: n(f.capability_after, 0) - n(f.capability_before, 0) });
+  }
+  return sports.map((sport, i) => ({ sport, types: levelRows(sport, capabilities[i], changes, today) }));
+}
+
 export function calculateCapabilityUpdate(current,workout,feedback={}){
   const level=n(current?.level,3),difficulty=n(workout?.difficulty,level),completed=clamp(n(feedback.completedPercent,100)/100,0,1),rpe=n(feedback.rpe),survey=String(feedback.survey||"").toLowerCase();
   let delta=0;let success=false;
