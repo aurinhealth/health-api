@@ -38,6 +38,10 @@ test('review, today, notes and writing steps from the loaded data', () => withLa
   assert.equal(todayStep([{ name: 'VO2max 5×4 min', durationHours: 1.25 }]).text, 'Planned for today: VO2max 5×4 min, 75 min.');
   assert.equal(notesStep([], []), null);
   assert.equal(notesStep([{ text: 'Legs heavy after Sunday' }], ['Rides outdoors', 'Gym twice a week']).text, '1 note, 2 things I remember about you. Newest: „Legs heavy after Sunday“');
+  // The newest note whole, with its workout and day (TF 669: cut at 140 and read as a memory).
+  const long = 'Calf cramp on the second sprint. '.repeat(8).trim();
+  assert.equal(notesStep([{ text: long, date: '2026-12-08', name: 'Sprints' }], []).text, `1 note. Newest, from Sprints on Dec 8: „${long}“`);
+  assert.equal(notesStep([{ text: 'x', date: '2026-12-08' }], []).text, '1 note. Newest, from Dec 8: „x“');
   assert.equal(checkStep('done').status, 'done');
 }));
 

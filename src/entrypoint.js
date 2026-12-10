@@ -3528,7 +3528,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(reviews.length)coachCtx.completedRideReviews=reviews;
         step(reviewStep(reviewed,'done'));
         step(todayStep(inputs.daily?.training?.planned||[]));
-        step(notesStep(notes.filter(r=>r.notes).map(r=>({text:r.notes})),usedMemories(athleteState)));
+        // Each note with the name of that day's workout, when the week shows it.
+        const doneOn=d=>(selected.week?.days||[]).find(x=>x.date===d)?.completed?.find(a=>a?.name)?.name||null;
+        step(notesStep(notes.filter(r=>r.notes).map(r=>({text:r.notes,date:r.date,name:doneOn(r.date)})),usedMemories(athleteState)));
         if(blockHistory)Object.assign(coachCtx,{blockHistory,blockFitness:compactWellness(inputs.fitness.wellness,{date,days:90})||[],historyPeriod:{from:shiftDate(date,-84),to:date,source:'cached activities; missing records remain unknown'}});
       }else focus=await dashboardProfile(env).then(profile=>athleteFocus(profile,date)).catch(()=>null);
       Object.assign(coachCtx,{userInitiated:true,...(focus?.cannotSwim100m?{cannotSwim100m:true}:{}),athleteState:athleteState.status,statusNote:athleteState.note,statusUntil:athleteState.statusUntil,...(askIfBetter?{askIfBetter:true}:{}),...(BROKEN_WORDS.test(message)?{gymStations:stationList()}:{}),...(athleteState.cancelled?.length?{cancelledSessions:athleteState.cancelled}:{}),preferenceMemory:memory?[...new Set([...usedMemories(athleteState),memory])]:usedMemories(athleteState),...memoryCtx,...(sportChanges?{sportsToSuggestChange:{turnedOff:noSport}}:{}),...(ghost?{ghostChat:true}:{}),...(coachCtx.focus?{}:{focus}),conversation});
@@ -3609,7 +3611,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // A proposal the checks dropped leaves no "below is the workout" without a card.
       const dropped=(Array.isArray(answer.actions)?answer.actions.length:0)-checked.length;
       // Said as the coach, without the app's inner checks (TF 667: the old line read as an error log).
-      if(dropped>0)answer.answer=String(answer.answer||'').trimEnd()+L('\n\n'+(dropped===1?'Tenhle návrh se mi tu nepodařilo připravit.':'Některé návrhy se mi tu nepodařilo připravit.')+' Napiš, co upravit, a zkusím to znovu.','\n\n'+(dropped===1?'I couldn\'t set that one up here.':'I couldn\'t set some of those up here.')+' Tell me what to change and I\'ll try again.');
+      // In the language of the answer, which follows the athlete's message (TF 669: a Czech answer got an English line).
+      const czech=lang()==='cs'||/[ěščřžýáíéůúťďň]/i.test(String(message||''));
+      if(dropped>0)answer.answer=String(answer.answer||'').trimEnd()+(czech?(a)=>a:(a,b)=>b)('\n\n'+(dropped===1?'Tenhle návrh se mi tu nepodařilo připravit.':'Některé návrhy se mi tu nepodařilo připravit.')+' Napiš, co upravit, a zkusím to znovu.','\n\n'+(dropped===1?'I couldn\'t set that one up here.':'I couldn\'t set some of those up here.')+' Tell me what to change and I\'ll try again.');
       await saveMemory();
       const changes=keeps?memoryChanges(answer.memory,athleteState.memories):{forgotten:[],updated:[]};
       // The chat keeps a one-line summary of the proposals, so later turns can refer to them.

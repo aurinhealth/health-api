@@ -49,6 +49,15 @@ test('an upper-body day stays without legs and a plan that fills the time gets n
   assert.equal(extendGymPlan({ values: full, history: [] }, minutesOf(full) + 3), null);
 });
 
+test("a plan whose exercises fall short of its own length is filled up to it", () => {
+  // TF 669: Upper Body 1 h 15 min in the calendar, 37 min of exercises, "Chci dnešní trénink na 75 minut".
+  const short = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: minutesOf(upper) }, rows: [...sets('DB bench press', 26, '8-12'), ...sets('Lat pulldown', 55, '8-12'), ...sets('DB shoulder press', 18, '8-12')] });
+  assert.ok(minutesOf(short) < 70, String(minutesOf(short)));
+  const longer = extendGymPlan({ values: short, history: [] }, 75);
+  assert.ok(longer?.added.length, 'filled');
+  assert.equal(legWork(longer.values), false);
+});
+
 test('exercises on a sore part or a broken machine are not added', () => {
   const plain = extendGymPlan({ values: full, history: [] }, 90).added;
   assert.ok(plain.includes('Hip thrust') && plain.some(n => /cable/i.test(n)), plain.join(', '));
