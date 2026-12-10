@@ -5567,6 +5567,10 @@
 "Nahrávání za %d" = "Recording in %d";
 "Přepnout kameru" = "Switch camera";
 "Spustit nahrávání" = "Start recording";
+"Moje technika je v betě" = "My form is in beta";
+"Pomůžeš nám zpřesnit funkci Moje technika? Když zvolíš Sdílet, po každé natočené sérii pošleš Aurinu její měření: cvik, napočítaná opakování s tempem a verdikty, nastavení kamery a polohu 15 bodů těla (včetně nosu a uší) v každém snímku. Žádné video, žádný obrázek. Bereme je jako údaje o zdraví a používáme je jen ke kontrole toho, jak Moje technika počítá a hodnotí. Uchováváme je nejdéle 180 dní. Je to dobrovolné a Moje technika funguje stejně i bez toho. Natáčej jen sebe. Sdílení kdykoli vypneš v Nastavení → Soukromí a data, a sdílená měření se tím smažou." = "Help us make My form more accurate? If you choose Share, after each filmed set you send Aurin its measurements: the exercise, the counted reps with tempo and verdicts, the camera settings and the position of 15 body points (including nose and ears) in every frame. No video, no picture. We treat this as health data and use it only to check how My form counts and judges. We keep it for at most 180 days. It’s optional, and My form works the same without it. Film only yourself. Turn sharing off any time in Settings → Privacy and data, which deletes what you shared.";
+"Měření z Moje technika" = "My form measurements";
+"Sdílet měření natočených sérií s Aurinem, bez videa" = "Share the measurements of filmed sets with Aurin, no video";
 "Širokoúhlý objektiv" = "Ultra-wide lens";
 "Hlavní objektiv" = "Main lens";
 "v pořádku" = "fine";

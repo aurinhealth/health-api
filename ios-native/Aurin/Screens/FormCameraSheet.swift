@@ -15,6 +15,14 @@ struct FormCameraSheet: View {
     let title: String
     /// Under the title on the result, e.g. "Set 2, 25 kg × 10".
     let setLine: String?
+    /// Sharing measurements with Aurin (FormShare.swift): nil = not answered yet.
+    @Binding var share: Bool?
+    /// The answer is known to be missing, so the question comes before the first recording.
+    let askShare: Bool
+
+    @Environment(AppModel.self) private var model
+    @State private var asking = false
+    @State private var byHand = false
 
     @State private var camera = FormCamera()
     @State private var cameraAllowed: Bool?
@@ -72,6 +80,20 @@ struct FormCameraSheet: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             camera.onFrame = { frame, tilt in take(frame, tilt: tilt) }
+        }
+        .task {
+            // After the cover has finished appearing, or the sheet would be refused.
+            try? await Task.sleep(for: .milliseconds(500))
+            asking = askShare && share == nil
+        }
+        .sheet(isPresented: $asking) {
+            FormShareConsentSheet { yes in
+                asking = false
+                let api = model.api
+                // "Share" counts only once the server has it; "Not now" holds for this visit either way.
+                if !yes { share = false }
+                Task { if (try? await api.setFormShare(yes)) != nil { share = yes } }
+            }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .fullScreenCover(item: $result) { data in
@@ -152,7 +174,10 @@ struct FormCameraSheet: View {
                 FlowChecks(items: checks)
                 // Starting by hand, when a check won't turn green in this gym.
                 if let now = latest?.time {
-                    Button { record(at: now) } label: {
+                    Button {
+                        byHand = true
+                        record(at: now)
+                    } label: {
                         Text(L10n.tr("Spustit nahrávání")).font(.headline).foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 50)
                             .overlay(Capsule().stroke(Color.white.opacity(0.6), lineWidth: 1))
@@ -213,6 +238,8 @@ struct FormCameraSheet: View {
         recent.append(frame)
         recent.removeAll { $0.time < frame.time - 1 }
         if !frame.points.isEmpty { lastBody = frame.time }
+        // Nothing starts under the question about sharing.
+        guard !asking else { return }
         switch phase {
         case .adjusting, .countdown:
             check = FormSetupCheck.of(recent, tilt: tilt, exercise: exercise, aspect: camera.aspect)
@@ -244,6 +271,7 @@ struct FormCameraSheet: View {
 
     private func record(at time: Double) {
         phase = .recording(time)
+        lastBody = time
         lost = false
         camera.startRecording()
         UIAccessibility.post(notification: .announcement, argument: L10n.tr("Nahrávám"))
@@ -260,6 +288,7 @@ struct FormCameraSheet: View {
         setSince = since
         let left = 4 - Int(time - since)
         if left <= 0 {
+            byHand = false
             record(at: time)
         } else if left <= 3, phase != .countdown(left) {
             phase = .countdown(left)
@@ -282,6 +311,11 @@ struct FormCameraSheet: View {
         }.value
         camera.pause()
         result = data
+        if share == true, !model.demo, !done.frames.isEmpty {
+            let body = FormShareBody.make(title: title, exercise: exercise, data: data, frames: done.frames, aspect: aspect, lens: lens, byHand: byHand)
+            let api = model.api
+            Task { try? await api.shareFormSet(body) }
+        }
     }
 }
 
@@ -371,20 +405,24 @@ struct FormEntry: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var filming: String?
     @Binding var on: Bool
+    @State private var share: Bool?
+    @State private var shareKnown = false
 
     func body(content: Content) -> some View {
         content
             .fullScreenCover(item: Binding(get: { filming.map { Named(name: $0) } }, set: { filming = $0?.name })) { item in
                 if let exercise = FormExercise.of(item.name) {
-                    FormCameraSheet(exercise: exercise, title: item.name, setLine: nil)
+                    FormCameraSheet(exercise: exercise, title: item.name, setLine: nil, share: $share, askShare: shareKnown)
                 }
             }
             .task {
                 // 1.1.1: only in TestFlight and Xcode builds, never the App Store one (Petr 2026-12-07, E).
                 guard !model.demo, case .verified(let app)? = try? await AppTransaction.shared,
                       app.environment != .production,
-                      let roles = try? await model.api.roles() else { return }
-                on = roles.internalTester || roles.owner
+                      let access = try? await model.api.formAccess() else { return }
+                on = access.on
+                share = access.share
+                shareKnown = true
             }
     }
 }

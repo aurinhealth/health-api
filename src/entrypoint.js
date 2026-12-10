@@ -60,7 +60,7 @@ import {syncWeights,storedWeights} from './weight-sync.js';
 import {syncWellnessToIntervals} from './wellness-sync.js';
 import {forwardWatchWorkouts, forwardToGoogle} from './watch-forward.js';
 import {askCoach,coachContext,lightModel,assistantTask,engineSport,compactWellness,callOpenAI} from './coach-assistant.js';
-import { consentStatus } from './consent.js';
+import { consentStatus, FORM_SHARE_VERSION } from './consent.js';
 import {assistantAppContext,selectedAssistantContext} from './assistant-app-context.js';
 import { validateCoachActions, actionSafetyContext, actionsNote, coachPlanTemplates, requestedMuscles, chatV1On, actionSummary, planAroundCard, eventSport } from './coach-actions.js';
 import { QUICK_CHIPS, quickSnapshot, quickOptions, quickChange, previewFollows, scaleGymRows, quickMemory, quickEntry } from './coach-quick-change.js';
@@ -151,6 +151,7 @@ import { wwwRedirect, languageRedirect } from "./app-origin.js";
 import { internalHeaders } from "./internal-auth.js";
 import { deleteAccount, finishAccountDeletions, revokeGoogle, inactiveAccounts } from "./account-data.js";
 import { forgetExpiredAiLimits } from "./ai-limit-memory.js";
+import { tidyFormShares } from "./form-share.js";
 import { withPlainErrors } from "./error-text.js";
 import { handleIntervalsOAuth, disconnectIntervalsApp } from "./intervals-oauth.js";
 import { scheduleIntervalsCatchUp, runIntervalsCatchUp } from "./intervals-catchup.js";
@@ -471,6 +472,15 @@ const USER_JOBS = [
     await syncWellnessToIntervals(scoped, { sleepSessions: (from, to) => legacyHealthApi.fetch(new Request(`https://internal/health/sleep?start=${from}&end=${shiftDate(to, 1)}`), scoped, ctx).then(r => r.json()).then(d => d.sessions || []) }).catch(error => console.error("Wellness sync failed", error.message));
   } }
 ];
+// Everyone who was ever asked about sharing My form measurements (a handful of testers): each one's database is tidied.
+export async function tidyAllFormShares(env, now = new Date()) {
+  const rows = (await env.DB.prepare("SELECT u.id, u.email, u.name, u.role, u.disabled, (SELECT k.version FROM user_consents k WHERE k.user_id = u.id AND k.kind = 'form_share' AND k.withdrawn_at IS NULL) AS sharing FROM users u WHERE EXISTS (SELECT 1 FROM user_consents k WHERE k.user_id = u.id AND k.kind = 'form_share') ORDER BY u.id").all()).results || [];
+  for (const row of rows) {
+    const scoped = await userDataEnvironment(env, row);
+    await tidyFormShares(scoped.DB, row.sharing === FORM_SHARE_VERSION, now);
+  }
+  return rows.length;
+}
 export function dueUserJobs(cron, now) { return USER_JOBS.filter(job => job.due(cron, now)).map(job => job.name); }
 
 // One user's due jobs, in the user's language, units and time zone; a failing
@@ -581,6 +591,8 @@ const worker = {
     if (controller.cron === "* * * * *" && new Date().getUTCHours() === 2 && new Date().getUTCMinutes() % 10 === 5) await forgetOldStoreEvents(env.DB).catch(error => console.error("Store event cleanup failed", error.message));
     // Waitlist addresses a year after they joined, and all of them once Aurin is out (testflight-waitlist.js, privacy policy).
     if (controller.cron === "* * * * *" && new Date().getUTCHours() === 2 && new Date().getUTCMinutes() % 10 === 7) await forgetOldWaitlist(env.DB, { released: paywallOn(env) }).catch(error => console.error("Waitlist cleanup failed", error.message));
+    // My form measurements past their 180 days, and any left after sharing was turned off (form-share.js, privacy policy).
+    if (controller.cron === "* * * * *" && new Date().getUTCHours() === 2 && new Date().getUTCMinutes() % 10 === 7) await tidyAllFormShares(env).catch(error => console.error("Form share cleanup failed", error.message));
     // Request limits nobody has used for two days (ip-rate-limit.js).
     if (controller.cron === "* * * * *" && new Date().getUTCHours() === 2 && new Date().getUTCMinutes() % 10 === 3) await forgetStaleRequestLimits(env.DB).catch(error => console.error("Request limit cleanup failed", error.message));
     // Apple sign-in tokens past their expiry: they cannot sign in anyway (apple-login.js).
