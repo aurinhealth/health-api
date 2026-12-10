@@ -335,6 +335,8 @@ test("A gym plan done in the app leaves today's sessions, with the app's own cop
   const today = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [copy], completed: [], matched: [] } } } : d);
   const gym = { [DATE]: { name: "Lower Body", exercises: ["Pendulum squat"], sets: 12, logged: 0 } };
   assert.equal(buildTraining({ ...input, days: today, gym }).todaySessions[0].title, "Lower Body", "ahead while nothing is logged, named by the gym plan");
+  // Its length is the plan's, as the week's list shows it, not the copy's 1 h 15 min (TF 671).
+  assert.equal(buildTraining({ ...input, days: today, gym: { [DATE]: { ...gym[DATE], minutes: 55 } } }).todaySessions[0].minutes, 55);
   const done = buildTraining({ ...input, days: today, gym: { [DATE]: { ...gym[DATE], logged: 13 } } });
   assert.deepEqual(done.todaySessions, []);
   assert.notEqual(done.next?.date, DATE);

@@ -319,7 +319,9 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
       date: d,
       time: w ? clockOf(w.start) : null,
       // A gym plan alone has its stored length and the sRPE estimate of it (606 test: the card had no time and no strain).
-      minutes: w && num(w.durationHours) ? Math.round(num(w.durationHours) * 60) : !w && gymCard ? plan.minutes || null : null,
+      // A gym card counts as the week's list (daySessions): the plan's length, not
+      // the calendar copy's, written when it was saved (TF 671: 1 h 15 min vs 55 min).
+      minutes: gymCard && plan.minutes ? plan.minutes : w && num(w.durationHours) ? Math.round(num(w.durationHours) * 60) : !w && gymCard ? plan.minutes || null : null,
       // A gym card is named by its gym plan: the calendar event can keep an
       // older plan's name ("Strength — Push") after the plan changed (602 test).
       title: ((gymCard && plan.name) || w?.name || plan?.name || w?.type || L("Trénink", "Workout")).trim(),
