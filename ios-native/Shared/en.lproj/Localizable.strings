@@ -5927,3 +5927,27 @@
 "Klepnutím jeden uložíš. Během týdne ho můžeš změnit." = "Tap one to save it. You can change it any time next week.";
 "Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
 "Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
+
+/* What Aurin found after the import (SetupFoundView, A1 part a; src/setup-found.js) */
+"Co Aurin našel" = "What Aurin found";
+"Za posledních %lld dní." = "From the last %lld days.";
+"Odhady z tvé historie. S každou nocí jsou přesnější." = "Estimates from your history. They get more exact with every night.";
+"Upravit zdroje" = "Edit sources";
+"Skóre připravenosti bude hotové, až dokončíš nastavení." = "Your readiness score is ready when you finish setup.";
+"Obvykle spíš %@" = "Your usual sleep is %@";
+"Nejčastěji trénuješ: %@" = "You train most on %@";
+"Klidový tep obvykle %lld až %lld tepů/min" = "Resting heart rate usually %lld to %lld bpm";
+"Začínáme dnes" = "We start today";
+"%@ má zatím %@ z hodinek nebo prstenu, na tvoje obvyklé hodnoty je to málo." = "%@ has %@ from your watch or ring so far, too few to show your usual numbers yet.";
+"%@ nemá žádný spánek ani tep z hodinek nebo prstenu." = "%@ has no sleep or heart data from a watch or ring.";
+"Vezmi si hodinky nebo prsten do postele" = "Wear your watch or ring to bed";
+"Zítra ráno" = "Tomorrow morning";
+"Tady bude tvoje další noc spánku" = "Your next night of sleep is here";
+"Každé ráno" = "Each morning";
+"Řekni kouči, jak se cítíš: Svěží, Normál nebo Unavený" = "Tell the coach how you feel: Fresh, Normal or Tired";
+"Tvůj plán" = "Your plan";
+"Postavený z tvých tréninků a zátěže" = "Built from your training and load";
+"Skóre připravenosti přijde kolem %@. Dnes ukáže, jak daleko jsi." = "Your readiness score arrives around %@. Today shows how far along you are.";
+"Skóre připravenosti přijde, až bude dost nocí. Dnes ukáže, jak daleko jsi." = "Your readiness score arrives once there are enough nights. Today shows how far along you are.";
+"Připojit další zdroj" = "Connect another source";
+"Skóre připravenosti potřebuje hodinky nebo prsten. Přidat je můžeš kdykoli." = "A readiness score needs a watch or ring. You can add one any time.";
