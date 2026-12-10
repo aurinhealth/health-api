@@ -31,11 +31,17 @@ extension AppModel {
     /// loaded: Today was loaded under the setup's last animation (SetupBuildToday).
     func finishSetup(loaded: Bool = false) async {
         UserDefaults.standard.set(true, forKey: Self.setupDoneKey)
-        // After the setup's animation its card has landed where Today's is:
-        // Today comes without the cover sliding away.
-        var cut = Transaction()
-        cut.disablesAnimations = loaded
-        withTransaction(cut) { needsSetup = false }
+        // After the setup's animation everything but the background has gone:
+        // the cover goes without sliding (a transaction alone still slid it,
+        // Petr's recording 2026-12-10) and Today fades in (RootView).
+        if loaded { UIView.setAnimationsEnabled(false) }
+        needsSetup = false
+        if loaded {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                UIView.setAnimationsEnabled(true)
+            }
+        }
         if resumingHealth { healthResumed() }
         if !loaded || today == nil { await refresh() }
         await refreshFood()

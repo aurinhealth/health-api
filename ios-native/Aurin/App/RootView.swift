@@ -52,6 +52,20 @@ struct RootView: View {
                 .onGeometryChange(for: Bool.self) { $0.size.width >= WideLayout.minWidth } action: { wide = $0 }
                 .environment(\.wideLayout, wide)
                 .environment(\.fullTypeSize, typeSize)
+                // Signed out (deleting the account, a server switch): no sheet comes back
+                // over the next account's setup (Petr 2026-12-10, test server).
+                .onChange(of: model.phase) { _, phase in
+                    guard phase == .signedOut else { return }
+                    showAdd = false
+                    showSettings = false
+                    showCoach = false
+                    showShare = false
+                    showSyncStatus = false
+                    quickFood = nil
+                    plusSheet = nil
+                    fixedFood = nil
+                    coachChat = nil
+                }
         }
     }
 
@@ -156,6 +170,8 @@ struct RootView: View {
                     }
                 }
                 .dynamicTypeSize(Self.textSizes)
+                // Today fades in after the setup's animation, over the same background.
+                .animation(.easeOut(duration: 0.5), value: tabsShown)
                 .onDisappear { visited = []; scrolledTabs = [] }
                 .onChange(of: model.paths, initial: true) { _, paths in
                     ScreenTrail.visit(model.tab, paths[model.tab]?.last)
