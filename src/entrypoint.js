@@ -2761,11 +2761,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       focusMuscles:!target.gymFocus&&target.gymSplit==='push'?['chest','front_delts','side_delts','triceps','abs']:!target.gymFocus&&target.gymSplit==='pull'?['lats','upper_back','rear_delts','biceps','abs']:undefined,
       likedExercises:taste.liked,dislikedExercises:taste.disliked});
     // Each offered gym day is built once to see its real length, so the offer never promises more time than the workout gets.
-    const fitGyms=async(recalc,today)=>{
+    const fitGyms=async(recalc,today,recovery)=>{
       const none={strengthContext:null,taste:{liked:[],disliked:[]}};
       if(!Object.values(recalc.modes).some(m=>m.days.some(d=>d.to.sport==='gym'||d.alt?.sport==='gym')))return none;
       const [strengthContext,taste]=await Promise.all([buildStrengthContext(env,today).catch(()=>null),exercisePreferences(env.DB).catch(()=>none.taste)]);
-      if(strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.estimatedMinutes;}catch{return 0;}});
+      if(strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.estimatedMinutes;}catch{return 0;}},recovery);
       return {strengthContext,taste};
     };
     try{
@@ -2785,7 +2785,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
         if(!recalc)return Response.json({status:'ok',recalc:null},noStore);
         if(recalcDecided(stored,recalc))return Response.json({status:'ok',recalc:null},noStore);
-        await fitGyms(recalc,today);
+        // Only on a day the readiness is not green: that is when the generator shortens a session, and this builds the strength context.
+        if(readiness?.zone&&readiness.zone!=='green')await fitGyms(recalc,today,true);
         return Response.json({status:'ok',recalc},noStore);
       }
       const body=await request.json().catch(()=>({}));
@@ -2825,7 +2826,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const runCap=(await computeWeekTargets(env,ctx,start,null).catch(()=>null))?.runCap||null;
       const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
       if(!recalc)throw new Error(L('Týden není potřeba přepočítávat.','The week does not need recalculating.'));
-      const {strengthContext,taste}=await fitGyms(recalc,today);
+      const {strengthContext,taste}=await fitGyms(recalc,today,Boolean(readiness?.zone&&readiness.zone!=='green'));
       const mode=body.mode==='rethink'?'rethink':'volume';
       const selectedDates=new Set(Array.isArray(body.dates)?body.dates.filter(d=>validTrainingDay(d)&&d>=today):[]);
       const dayPlans=(recalc.modes[mode]?.days||[]).filter(d=>selectedDates.has(d.date));
@@ -2843,9 +2844,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const plan=generateStrengthPlan(ctxForDay,gymOptions(target,taste));
           await writeStrengthPlanToDb(env.DB,plan);
           const startTime=parseTimeWindow(availabilityOn(prefs,dp.date).window)?.start||'00:00';
-          const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:target.minutes,startTime}).catch(()=>null);
+          // The length this day really got (it is built after the days before it, so it can differ from the offer).
+          const asked=target.asked||target.minutes,real=Number(plan.timing?.estimatedMinutes)||0,minutes=real>0&&real<asked-10?Math.ceil(real/5)*5:asked;
+          const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:minutes,startTime}).catch(()=>null);
           builtGyms.push(plannedSessionFromRows(dp.date,plan.rows));
-          applied.push({date:dp.date,sport:'gym',title:plan.planName,minutes:target.minutes});
+          applied.push({date:dp.date,sport:'gym',title:plan.planName,minutes});
           backups.push({date:dp.date,oldGymValues,newEventId:iv?.eventId&&!oldGymValues?'planned:'+iv.eventId:null});
         }else{
           const g=await generateReplacement(env,ctx,{date:dp.date,sport:target.sport,environment:target.environment||'outdoor',minutes:target.minutes,kind:target.kind||'endurance'});

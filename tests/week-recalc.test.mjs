@@ -213,6 +213,9 @@ test("an offered gym day that recovery makes shorter shows its real length and s
   assert.equal(full.to.asked, undefined);
   const kept = fitRecalcGymDays(buildWeekRecalc({ weekStart: WEEK, today, days }), () => 0);
   assert.equal(kept.modes.volume.days[0].to.minutes, 75);
+  // Shorter for another reason (a narrow focus, little equipment): no word about recovery.
+  const other = withLang("en", () => fitRecalcGymDays(buildWeekRecalc({ weekStart: WEEK, today, days }), () => 38, false));
+  assert.equal(other.modes.volume.days[0].to.note, "This session comes out shorter: about 40 min.");
 });
 
 test("a stored gym day shows its real length when the plan is much shorter than the chosen time", async () => {

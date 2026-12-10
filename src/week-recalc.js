@@ -101,10 +101,10 @@ export function recalcDecided(stored, recalc) {
 }
 
 // What the generator really builds for each offered gym day (estimate(day, to)
-// in minutes): when recovery makes it more than 10 min shorter than offered,
+// in minutes): when it comes out more than 10 min shorter than offered,
 // the offer says so and shows that length, instead of promising a time the
 // workout will not have. `asked` keeps the time the plan is generated for.
-export function fitRecalcGymDays(recalc, estimate) {
+export function fitRecalcGymDays(recalc, estimate, recovery = true) {
   for (const mode of Object.values(recalc?.modes || {})) for (const day of mode.days || []) for (const to of [day.to, day.alt]) {
     if (to?.sport !== "gym") continue;
     const real = Number(estimate(day, to));
@@ -112,7 +112,9 @@ export function fitRecalcGymDays(recalc, estimate) {
     to.asked = to.minutes;
     to.minutes = Math.ceil(real / 5) * 5;
     to.tss = estimateTss("gym", to.minutes);
-    to.note = L(`Kvůli regeneraci vyjde kratší: asi ${to.minutes} min.`, `Shorter because of your recovery: about ${to.minutes} min.`);
+    to.note = recovery
+      ? L(`Kvůli regeneraci vyjde kratší: asi ${to.minutes} min.`, `Shorter because of your recovery: about ${to.minutes} min.`)
+      : L(`Tento trénink vyjde kratší: asi ${to.minutes} min.`, `This session comes out shorter: about ${to.minutes} min.`);
   }
   return recalc;
 }
