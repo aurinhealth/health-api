@@ -35,7 +35,7 @@ import {buildToday,todayUnavailable,todayWorkouts} from './app-today.js';
 import {withIdempotency} from './idempotency.js';
 import {buildTraining, weekStart, eventPlan} from './app-training.js';
 import {buildCalendar,walkWindows} from './app-calendar.js';
-import {buildYear,yearRange} from './app-year.js';
+import {buildYear,hasHistory,yearRange} from './app-year.js';
 import {activityTelemetryEnergy} from './activity-energy-check.js';
 import { minuteRows } from './google-hourly.js';
 import {buildMilestones} from './app-milestones.js';
@@ -4485,29 +4485,32 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
 
-  // Training → the day strip and the month: done and planned per day (app-calendar.js).
-  // Training → Your training grid: the days of one year with what was done (app-year.js).
-  // Only done activities and gym plans, one read of the year's rows, cached 10 minutes.
+  // Training → Your training grid: the days of one year with what was done (app-year.js),
+  // built by the same calendar as the month (plans pair stubs and name their sport).
+  // A failed read throws, so an empty year is never cached; cached 10 minutes.
   if(url.pathname==='/app/api/training/year'&&request.method==='GET'){
     try{
       const today=localToday(),asked=Number(url.searchParams.get('year')),thisYear=Number(today.slice(0,4));
       const year=Number.isInteger(asked)&&asked>=2000&&asked<=thisYear?asked:thisYear;
       const {start,end}=yearRange(year,today);
       const result=await cached(env,ctx,'training-year:'+year+':'+today,async()=>{
-        const [rows,before,gym]=await Promise.all([
-          env.DB.prepare("SELECT data_type,source_family,external_id,start_time,end_time,value_numeric,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type='activity') OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND (record_role IS NULL OR record_role!='duplicate') AND start_time>=? AND start_time<? ORDER BY start_time").bind(env.USER_ID,shiftDate(start,-1),shiftDate(end,2)).all().then(r=>r.results||[]).catch(()=>[]),
-          env.DB.prepare("SELECT 1 AS one FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type='activity') OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND (record_role IS NULL OR record_role!='duplicate') AND start_time<? LIMIT 1").bind(env.USER_ID,start).first().catch(()=>null),
-          trainingGymPlans(env,start,end).catch(()=>({}))
+        const [rows,before,gymBefore,gym]=await Promise.all([
+          env.DB.prepare("SELECT data_type,source_family,external_id,start_time,end_time,value_numeric,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('planned-workout','activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type IN ('planned-workout','activity')) OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND (record_role IS NULL OR record_role!='duplicate') AND start_time>=? AND start_time<? ORDER BY start_time").bind(env.USER_ID,shiftDate(start,-1),shiftDate(end,2)).all().then(r=>r.results||[]),
+          // Older history (walks left out in hasHistory): the whole year is drawn.
+          env.DB.prepare("SELECT data_type,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type='activity') OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND (record_role IS NULL OR record_role!='duplicate') AND start_time<? ORDER BY start_time DESC LIMIT 30").bind(env.USER_ID,start).all().then(r=>r.results||[]),
+          env.DB.prepare('SELECT 1 AS one FROM gym_plans WHERE user_id=? AND workout_date<? LIMIT 1').bind(env.USER_ID,start).first().catch(()=>null),
+          trainingGymPlans(env,start,end)
         ]);
-        // Only what was done counts: a gym plan without logged sets is not a gym day.
-        const done=Object.fromEntries(Object.entries(gym).filter(([,g])=>g.logged>0));
-        const calendar=buildCalendar({start,end,today,gym:done,activities:rows.filter(r=>r.data_type==='activity'),google:rows.filter(r=>r.data_type==='exercise')});
-        return buildYear({year,today,calendar,earlier:!!before});
+        const planned=rows.filter(r=>r.data_type==='planned-workout');
+        const manual=await manualPairs(env.DB,env.USER_ID,planned.map(r=>r.external_id));
+        const calendar=buildCalendar({start,end,today,gym,manual,planned,activities:rows.filter(r=>r.data_type==='activity'),google:rows.filter(r=>r.data_type==='exercise')});
+        return buildYear({year,today,calendar,earlier:hasHistory(before)||!!gymBefore});
       },{ttl:600});
       return Response.json(result,{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({status:'error',message:error.message},{status:500})}
   }
 
+  // Training → the day strip and the month: done and planned per day (app-calendar.js).
   if(url.pathname==='/app/api/training/calendar'&&request.method==='GET'){
     try{
       const today=localToday(),valid=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''));

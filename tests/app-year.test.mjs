@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildCalendar } from "../src/app-calendar.js";
-import { buildYear, yearDays, yearRange, yearSport } from "../src/app-year.js";
+import { buildYear, hasHistory, yearDays, yearRange, yearSport } from "../src/app-year.js";
 
 const row = (data_type, source_family, external_id, start_time, end_time, payload) =>
   ({ data_type, source_family, external_id, start_time, end_time, value_numeric: null, payload_json: JSON.stringify(payload) });
@@ -48,4 +48,10 @@ test("a new user's months before the first workout are not drawn; with older his
 test("the range ends today in the current year and on 31 December before", () => {
   assert.deepEqual(yearRange(2026, "2026-03-10"), { start: "2026-01-01", end: "2026-03-10" });
   assert.deepEqual(yearRange(2025, "2026-03-10"), { start: "2025-01-01", end: "2025-12-31" });
+});
+
+test("older history: walks alone do not count, a ride does", () => {
+  assert.equal(hasHistory([walk]), false);
+  assert.equal(hasHistory([walk, ride]), true);
+  assert.equal(hasHistory([]), false);
 });

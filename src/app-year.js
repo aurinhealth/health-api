@@ -3,6 +3,7 @@
 // month shows (app-calendar.js, both sources once, gym plans with sets logged).
 // Walks and hikes do not count (as the milestones). The app colours each day,
 // filters by sport and counts the active days, weeks and days per sport.
+import { activityKindOf } from "./activity-match.js";
 
 const SKIP = new Set(["walk", "walking", "hike", "hiking"]);
 const GROUP = { ride: "ride", run: "run", swim: "swim", strength: "gym", gym: "gym" };
@@ -16,7 +17,7 @@ export function yearSport(sport) {
 
 // calendar: buildCalendar's answer for the year so far. Returns only the days
 // with something done: [{ date, sports: { ride: 62, gym: 45 } }] (minutes,
-// at least 1 so a session without a length still counts).
+// at least 1 so a gym plan without a length still counts).
 export function yearDays(calendar) {
   const out = [];
   for (const day of calendar?.days || []) {
@@ -40,6 +41,16 @@ export function buildYear({ year, today, calendar, earlier = false }) {
   const start = `${year}-01-01`;
   const drawFrom = earlier || !days.length ? start : days[0].date.slice(0, 8) + "01";
   return { year, today, drawFrom, days };
+}
+
+// Older activity rows (health_datapoints, newest first): anything but a walk
+// or a hike means the athlete has history from before the year.
+export function hasHistory(rows = []) {
+  return rows.some(row => {
+    let p = {};
+    try { p = JSON.parse(row.payload_json || "{}"); } catch { p = {}; }
+    return activityKindOf(p.exercise?.exerciseType || p.type || p.category) !== "walk";
+  });
 }
 
 // The range one year asks for: from 1 January to today or 31 December.
