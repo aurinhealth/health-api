@@ -17,6 +17,18 @@ first, then its own skill.
   the owner to type it (and the `+tag` if the address needs one) in the chat. Never write it into a file,
   a report, a commit or a saved command. If you see data that looks like a real person's,
   stop and report it.
+- **Sign-in budget (plan it, it ran out on the first whole-app test):** the e-mail sign-in is limited per
+  caller (`START_LIMITS` in `src/email-login.js`: 5 code requests a minute, 30 an hour, 50 a day; the cloud
+  workspace shares one address, so earlier runs count too) and each address gets one code a minute. A
+  cookie from a sign-in works for the whole run: **sign in once per account, keep the session cookie in a
+  shell variable or a temporary file outside the repository, and reuse it for every later call**; never
+  sign in again "to be safe". Use at most 4 accounts per run (1 empty new user, 1 `sample…` with data, 1
+  more `sample…` only for the cross-account checks, 1 spare) and wait 15 s between sign-ins. Do the
+  steps that need a sign-in first and in this order: new user, long-term user, second account, delete
+  account (last, only an account you created). On a 429 wait the stated time (at most 2 minutes, once),
+  then continue with the sessions you already hold; never retry in a loop, never switch to another
+  address to get around the limit. If a limit still blocks a step, list the step under "Co jsem nemohl
+  ověřit" with the reason and the time you tried.
 - **AI cost:** at most 10 coach/AI calls per run on staging.
 - **Read only:** never edit repository files, commit, push, change secrets, Worker settings or GitHub
   settings. Fixing is a separate task after the owner reads the report.
