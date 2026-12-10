@@ -413,7 +413,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
           if(trimmed)return [{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,workoutName:trimmed.name,trim:{values:trimmed.values,source:values,removed:trimmed.removed}}];
           // Only on an ask for more time: a card of another focus at the plan's own length is no lengthening (persona run 77, P07.1).
           const longer=context.chatV1&&LENGTH_ASK.test(String(context.userMessage||''))&&!SHORTEN_ASK.test(String(context.userMessage||''))?extendGymPlan(context.gymPlan,a.minutes,context.preferenceMemory,context.outOfOrder||[]):null;
-          return longer?[{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,workoutName:longer.name,trim:{values:longer.values,source:values,removed:[],added:longer.added}}]:[];
+          return longer?[{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,workoutName:longer.name,trim:{values:longer.values,source:values,removed:[],added:longer.added,raised:longer.raised}}]:[];
         }
         return [session];
       }

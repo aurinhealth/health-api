@@ -88,7 +88,8 @@ const EXTEND_ORDER=['hips','side_delts','biceps','triceps','rear_delts','calves'
 // "Prodluž mi posilovnu na 90 minut" (Chat v1, Petr 2026-11-14): the day's
 // stored plan gets exercises for its halves of the body, the groups it does
 // not train yet first, each placed where it belongs, while the
-// estimate fits the new length. Nothing already in the plan changes. Null
+// estimate fits the new length. Exercises already in the plan only get back
+// the sets a cut took (`raised`). Null
 // when nothing fits or the plan already fills the time.
 export function extendGymPlan(gym,minutes,memories=[],broken=[]){
   if(!Array.isArray(gym?.values)||!(minutes>0))return null;
@@ -111,8 +112,27 @@ export function extendGymPlan(gym,minutes,memories=[],broken=[]){
   const allowed=EXTEND_ORDER.filter(g=>FOCUS_GROUPS[g]&&(LEGS.includes(g)?legs:CORE.includes(g)||upper));
   const groups=[...allowed.filter(g=>!setsIn(g)),...allowed.filter(g=>setsIn(g)).sort((a,b)=>setsIn(a)-setsIn(b))];
   const queue=groups.map(g=>FOCUS_GROUPS[g].exercises.filter(n=>EXERCISES[n]&&fits(n,gym)&&!painful.has(n)&&!inPlan.has(n)));
-  let values=gym.values;const added=[];
-  // One exercise per group in turn, at most four.
+  let values=gym.values;const added=[],raised=[];
+  // First the sets a cut plan lost (two per exercise on a day of poor recovery):
+  // an exercise under its usual count gets one more per round, in the plan's
+  // order, while the time holds. Not one in a superset or already begun.
+  // A deload week or a return after illness or a break cut them on purpose: those stay.
+  const held=/odlehčený týden|deload week|po nemoci|after being ill|po pauze|after a break/i.test(String(gym.values.find(r=>r?.[0]==='Datum')?.[3]||''));
+  for(let grew=!held;grew;){
+    grew=false;
+    for(const name of inPlan){
+      const mine=parsed.rows.filter(r=>r.exercise===name);
+      if(!EXERCISES[name]||mine.some(r=>started(r)||r.superset))continue;
+      const rows=values.map((r,i)=>[r,i]).filter(([r,i])=>i>header&&r?.[0]==='WORK'&&r[1]===name),last=Math.max(...rows.map(([r])=>Number(r[2])||0));
+      // Whole sets only: a one-sided exercise whose last set has one side stays as it is.
+      if(!rows.length||last>=addSets(name)||rows.filter(([r])=>Number(r[2])===last).length!==rows.filter(([r])=>Number(r[2])===1).length)continue;
+      const at=rows[rows.length-1][1],more=rows.filter(([r])=>Number(r[2])===last).map(([r])=>[...r.slice(0,2),String(last+1),...r.slice(3)]);
+      const next=[...values.slice(0,at+1),...more,...values.slice(at+1)];
+      if(estimate(next)>lift)continue;
+      values=next;grew=true;if(!raised.includes(name))raised.push(name);
+    }
+  }
+  // Then one exercise per group in turn, at most four.
   for(let grew=true;grew&&added.length<4;){
     grew=false;
     for(const list of queue){
@@ -124,10 +144,10 @@ export function extendGymPlan(gym,minutes,memories=[],broken=[]){
       }
     }
   }
-  if(!added.length)return null;
+  if(!added.length&&!raised.length)return null;
   const out=values.map(r=>Array.isArray(r)?r.slice():r),timingRow=out.findIndex(r=>r?.[0]==='Časový limit (min)'),after=estimate(out);
   if(timingRow>=0)out[timingRow]=['Časový limit (min)',lift,'Odhad (min)',after];
-  return {values:out,added,estimatedMinutes:after,name:L('Dnešní plán prodloužený na '+minutes+' min','Today\'s plan lengthened to '+minutes+' min')};
+  return {values:out,added,raised,estimatedMinutes:after,name:L('Dnešní plán prodloužený na '+minutes+' min','Today\'s plan lengthened to '+minutes+' min')};
 }
 
 // Does the asked focus change the day's plan ("Dneska jen horní polovinu")?

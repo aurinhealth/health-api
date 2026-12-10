@@ -42,6 +42,35 @@ test('a longer session adds exercises for the halves the plan trains, the rest s
   assert.equal(longer.values.find(r => r[0] === 'Časový limit (min)')?.[1], 90);
 });
 
+test('a plan cut to two sets gets its usual sets back before any new exercise', () => {
+  // Petr 2026-12-10: Upper Body lengthened to 75 min kept 2 sets on each of 8 exercises.
+  const two = (name, kg) => sets(name, kg, '8-12').slice(0, 2);
+  const cut = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [...two('DB bench press', 26), ...two('Lat pulldown', 55), ...two('DB shoulder press', 18)] });
+  const setsOf = (values, name) => values.slice(7).filter(r => r[0] === 'WORK' && r[1] === name).map(r => r[2]);
+  const longer = extendGymPlan({ values: cut, history: [] }, 75);
+  assert.deepEqual(longer.raised, ['DB bench press', 'Lat pulldown', 'DB shoulder press']);
+  for (const name of longer.raised) assert.deepEqual(setsOf(longer.values, name), ['1', '2', '3'], name);
+  assert.ok(longer.estimatedMinutes <= 75);
+  // The weights stay: every row of a raised exercise has the plan's weight.
+  for (const r of longer.values.slice(7).filter(r => r[0] === 'WORK' && longer.raised.includes(r[1]))) assert.equal(r[3], cut.find(c => c[1] === r[1])[3], r[1]);
+  // A one-sided exercise that ends on one side gets no half set.
+  const side = (n, s) => ['WORK', 'One-arm DB row', String(n), '20', '8-12', '', '', '', 'FALSE', '', '', 'FALSE', '', s, ''];
+  const odd = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [side(1, 'L'), side(1, 'P'), side(2, 'L'), ...two('Lat pulldown', 55)] });
+  assert.ok(!extendGymPlan({ values: odd, history: [] }, 75).raised.includes('One-arm DB row'));
+  assert.equal(quickOptions({ type: 'workout', sport: 'gym', date, minutes: 75, trim: { values: longer.values, source: cut, removed: [], added: [], raised: longer.raised } }, { today: date, days: [] }).shorter, false, 'no Shorter chip on a card of more sets');
+  // A deload week or a return after illness or a break keeps its cut.
+  for (const suffix of [', deload week', ', po nemoci', ', after a break']) {
+    const kept = extendGymPlan({ values: planValues({ date, planName: 'Upper Body' + suffix, timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [...two('DB bench press', 26), ...two('Lat pulldown', 55), ...two('DB shoulder press', 18)] }), history: [] }, 75);
+    assert.deepEqual(kept?.raised || [], [], suffix);
+  }
+  // Only the sets fit: no new exercise, and the card still comes.
+  const tight = extendGymPlan({ values: cut, history: [] }, minutesOf(cut) + 8);
+  assert.ok(tight.raised.length && !tight.added.length, JSON.stringify([tight.raised, tight.added]));
+  // An exercise already begun keeps its sets.
+  const begun = cut.map(r => r[1] === 'DB bench press' && r[2] === '1' ? [...r.slice(0, 5), '26', '10', '', 'TRUE', ...r.slice(9)] : r);
+  assert.ok(!extendGymPlan({ values: begun, history: [] }, 75).raised.includes('DB bench press'));
+});
+
 test('an upper-body day stays without legs and a plan that fills the time gets nothing', () => {
   const longer = extendGymPlan({ values: upper, history: [] }, 80);
   assert.ok(longer?.added.length);
