@@ -104,6 +104,7 @@ struct MachineUsesPicker: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .frame(maxWidth: 260)
+            .frame(minHeight: 44)
         }
     }
 }
@@ -152,7 +153,9 @@ struct WeightStackSheet: View {
                 Button("Hotovo") { finish() }.font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green)
             }
             .padding(.top, 22)
-            MachineUsesPicker(stack: $stack).padding(.top, 10)
+            // Plates are in kilos: a machine in pounds stays on its stack, or the
+            // sheet would not open again after the switch.
+            if !pounds { MachineUsesPicker(stack: $stack).padding(.top, 10) }
             weight.padding(.top, 8)
             if setup.add > 0, setup.adds > 0 {
                 // No add-on, +2.5, +5: as many as the machine has.
@@ -163,6 +166,7 @@ struct WeightStackSheet: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(maxWidth: 300)
+                .frame(minHeight: 44)
                 .padding(.top, 4)
             }
             Text("Klepni na plotnu nebo posuň pin").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 6)
