@@ -707,7 +707,7 @@ final class APIClient: @unchecked Sendable {
     }
 
     func profileWithSuggestions() async throws -> ProfileResponse {
-        try await get("/app/api/profile")
+        try await get("/app/api/profile", cacheKey: "profile")
     }
 
     /// The server stores the whole profile, so this sends all of it.
@@ -716,7 +716,7 @@ final class APIClient: @unchecked Sendable {
     }
 
     func trainingProfile() async throws -> TrainingProfileResponse {
-        try await get("/app/api/training-profile")
+        try await get("/app/api/training-profile", cacheKey: "training-profile")
     }
 
     func saveTrainingProfile(_ profile: JSONObject) async throws -> TrainingProfileResponse {

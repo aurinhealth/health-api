@@ -425,7 +425,15 @@ extension APIClient {
 
     /// The usual week's plan, or with `start` the plan of that one week.
     func weekPlan(start: String?) async throws -> WeekPlanResponse {
-        try await get("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""))
+        try await get("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""), cacheKey: Self.weekPlanKey(start))
+    }
+
+    /// The week at the end, so SnapshotCache.prune drops old weeks.
+    static func weekPlanKey(_ start: String?) -> String { "week-plan-" + (start ?? "usual") }
+
+    /// The plan as last loaded, from the phone (SnapshotCache).
+    func keptWeekPlan(start: String?) -> WeekPlanResponse? {
+        SnapshotCache.load(WeekPlanResponse.self, key: Self.weekPlanKey(start))?.value
     }
 
     /// Saves the plan (days, roles and time per weekday): for one week with

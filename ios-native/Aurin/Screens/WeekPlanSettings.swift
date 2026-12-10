@@ -580,35 +580,52 @@ struct WeekPlanSettingsView: View {
             original = choices
             return
         }
-        do {
-            let usualPlan = try await model.api.weekPlan(start: nil)
-            let thisPlan = try await model.api.weekPlan(start: monday)
-            let nextPlan = try await model.api.weekPlan(start: nextMonday)
-            // The other sports for the tiles (Settings → Sports); without them the row is as before.
-            // The other sports for the tiles (Settings → Sports), and any already in the plan
-            // (a sport removed in Settings stays removable here); without them the row is as before.
-            let plans = [usualPlan.prefs, thisPlan.prefs, nextPlan.prefs]
-            let planned = plans.flatMap { OtherSports.events($0).flatMap { $0.map(\.type) } }
-            otherSports = (OtherSports.list((try? await model.api.profile()) ?? [:]) + planned).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-            if !otherSports.isEmpty { await OtherSports.loadNames(model.api) }
-            // The sports on in Settings, and any a day already holds (it stays visible to turn off).
-            let chosen = (thisPlan.sports ?? []).map { $0 == "strength" ? "gym" : $0 }
-            let inDays = Set(plans.flatMap { WeekPlanPrefs.days($0).flatMap { $0 } })
-            sports = chosen.isEmpty ? WeekPlanPrefs.sports : WeekPlanPrefs.sports.filter { chosen.contains($0) || inDays.contains($0) }
-            usualPrefs = usualPlan.prefs
-            usual = WeekPlanPrefs.minutes(usualPlan.prefs)
-            usualBefore = usual
-            usualEvents = OtherSports.events(usualPlan.prefs)
-            usualEventsBefore = usualEvents
-            weekPrefs = [monday: thisPlan.prefs, nextMonday: nextPlan.prefs]
-            choices = [monday: WeekPlanChoice(prefs: thisPlan.prefs), nextMonday: WeekPlanChoice(prefs: nextPlan.prefs)]
-            original = choices
-            loaded = true
-        } catch {
-            self.error = error.localizedDescription
-            failed = true
+        // The plans from last time at once, the server's over them (no waiting, 2026-12-10).
+        let api = model.api
+        if let usualPlan = api.keptWeekPlan(start: nil), let thisPlan = api.keptWeekPlan(start: monday), let nextPlan = api.keptWeekPlan(start: nextMonday) {
+            let profile = SnapshotCache.load(ProfileResponse.self, key: "profile")?.value.profile ?? [:]
+            show(usualPlan, thisPlan, nextPlan, profile: profile)
             loaded = true
         }
+        do {
+            // Side by side: one after another they took four trips.
+            async let usualAsk = api.weekPlan(start: nil)
+            async let thisAsk = api.weekPlan(start: monday)
+            async let nextAsk = api.weekPlan(start: nextMonday)
+            async let profileAsk = try? api.profile()
+            let (usualPlan, thisPlan, nextPlan) = try await (usualAsk, thisAsk, nextAsk)
+            let shownBefore = loaded
+            // A change made on the copy meanwhile stays.
+            if !shownBefore || !dirty { show(usualPlan, thisPlan, nextPlan, profile: await profileAsk ?? [:]) }
+            if !otherSports.isEmpty { await OtherSports.loadNames(api) }
+            loaded = true
+        } catch {
+            if !loaded {
+                self.error = error.localizedDescription
+                failed = true
+                loaded = true
+            }
+        }
+    }
+
+    private func show(_ usualPlan: WeekPlanResponse, _ thisPlan: WeekPlanResponse, _ nextPlan: WeekPlanResponse, profile: JSONObject) {
+        // The other sports for the tiles (Settings → Sports), and any already in the plan
+        // (a sport removed in Settings stays removable here); without them the row is as before.
+        let plans = [usualPlan.prefs, thisPlan.prefs, nextPlan.prefs]
+        let planned = plans.flatMap { OtherSports.events($0).flatMap { $0.map(\.type) } }
+        otherSports = (OtherSports.list(profile) + planned).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        // The sports on in Settings, and any a day already holds (it stays visible to turn off).
+        let chosen = (thisPlan.sports ?? []).map { $0 == "strength" ? "gym" : $0 }
+        let inDays = Set(plans.flatMap { WeekPlanPrefs.days($0).flatMap { $0 } })
+        sports = chosen.isEmpty ? WeekPlanPrefs.sports : WeekPlanPrefs.sports.filter { chosen.contains($0) || inDays.contains($0) }
+        usualPrefs = usualPlan.prefs
+        usual = WeekPlanPrefs.minutes(usualPlan.prefs)
+        usualBefore = usual
+        usualEvents = OtherSports.events(usualPlan.prefs)
+        usualEventsBefore = usualEvents
+        weekPrefs = [monday: thisPlan.prefs, nextMonday: nextPlan.prefs]
+        choices = [monday: WeekPlanChoice(prefs: thisPlan.prefs), nextMonday: WeekPlanChoice(prefs: nextPlan.prefs)]
+        original = choices
     }
 
     /// Done saves (no replanning); Generate saves, closes and the plan replans.

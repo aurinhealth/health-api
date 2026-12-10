@@ -239,6 +239,9 @@ struct AvailabilityView: View {
         guard !model.demo else { error = L10n.tr("V ukázce se čas na trénink nenastavuje."); return }
         loading = true
         defer { loading = false }
+        // The usual week from last time at once (no waiting, 2026-12-10); a week with
+        // its own plan waits for the server, which also switches the page to it.
+        if initial, prefs == nil, let kept = model.api.keptWeekPlan(start: weekStart), WeekPlanPrefs.source(kept.prefs) != "week" { apply(kept.prefs) }
         if initial { await CalendarTime.shared.send(api: model.api) }
         do {
             // A week without its own plan answers with the usual week.
