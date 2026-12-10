@@ -113,6 +113,7 @@ import { lockReadiness } from "./readiness-lock.js";
 import { saveStrainTarget, strainTargets } from "./strain-targets.js";
 import { loadFitnessInsights, exerciseMuscles } from "./fitness-insights.js";
 import { loadMuscleFatigue, loadTrainingDoses, muscleFatigue } from "./muscle-fatigue.js";
+import { hardSets } from "./hard-sets.js";
 import { loadMuscleDetail } from "./muscle-detail.js";
 import { withRecoveryTime, todayRecovery } from "./recovery-time.js";
 import { saveDayDecision, readDayDecision, intensityCap } from "./day-decision.js";
@@ -4022,7 +4023,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Without a main race in the profile, the race of the running plan is the one Training counts down to.
       const planTemplate=plans.active&&getTemplate(plans.active.templateId),planRace=planTemplate?.race&&plans.active.raceDate>=date?{name:planTemplate.name,date:plans.active.raceDate}:null;
       // The saved profile says whether the athlete has set a focus yet ("Nastav si zaměření a cíle").
-      return Response.json(buildTraining({date,days,gym,health,fitness,insights,coaches,profile:profiles.effective||{},savedProfile:profiles.saved,planRace,gymSets,gymSince,athleteStatus:athlete?.status||'active'}),{headers:{'Cache-Control':'no-store'}});
+      // Hard sets per muscle group, the last 7 days against the 4 weeks before (Svaly → Hard sets, C1), from the same sets.
+      return Response.json({...buildTraining({date,days,gym,health,fitness,insights,coaches,profile:profiles.effective||{},savedProfile:profiles.saved,planRace,gymSets,gymSince,athleteStatus:athlete?.status||'active'}),...(Array.isArray(gymSets)?{hardSets:hardSets(gymSets,date,gymSince)}:{})},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
 

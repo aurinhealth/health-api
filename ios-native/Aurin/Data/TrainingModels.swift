@@ -24,6 +24,35 @@ struct TrainingSnapshot: Decodable, Equatable {
     /// The same from the gym's work sets only; nil without a gym session (a
     /// swimmer's empty dial) and from an older server.
     var muscleLoad: LoadView? = nil
+    /// Svaly → Hard sets (C1, src/hard-sets.js): each muscle group's hard sets
+    /// of the last 7 days against its usual range; nil without gym sets on
+    /// record and from an older server.
+    var hardSets: HardSets? = nil
+
+    struct HardSets: Decodable, Equatable {
+        /// "learning" (under 4 weeks of gym history), "ready" or "empty" (no gym set in the last 7 days).
+        let state: String
+        /// Weeks of gym history so far.
+        let weeks: Int
+        /// The server's sentence for the Muscles row ("Shoulders and arms are below your usual.").
+        let text: String
+        /// What brings the muscles below back ("Two shoulder sets and two arm sets bring both back to your usual.").
+        let advice: String?
+        let groups: [Group]
+
+        struct Group: Decodable, Equatable, Identifiable {
+            /// A FreshnessGroup id (quads, upper_back, arms…).
+            let id: String
+            let label: String
+            /// Hard sets of the last 7 days, whole sets.
+            let week: Int
+            /// The usual range, whole sets, both edges included; nil while learning.
+            let low: Int?
+            let high: Int?
+            /// "usual", "below", "above" or "none" (no sets in 4 weeks); nil while learning.
+            let level: String?
+        }
+    }
     /// The coach's conclusion above the load cards and, below the usual load,
     /// one easy session to add (src/load-advice.js); nil without enough history.
     var loadAdvice: LoadAdvice? = nil
