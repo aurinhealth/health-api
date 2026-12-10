@@ -5,7 +5,7 @@
 // the sessions behind it for the poster's bars and the way there; and a new
 // power record from Intervals.icu (the last 30 days against the year before).
 import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
-import { activityMeters, multisportDays } from "./app-milestones.js";
+import { activityMeters, multisportDays, weekStreak } from "./app-milestones.js";
 import { isImperial, M_PER_MILE } from "./lang.js";
 import { intervalsFetch } from "./intervals-backoff.js";
 
@@ -17,6 +17,7 @@ const round = (v, digits = 0) => (v == null ? null : Math.round(v * 10 ** digits
 export const KM_STEPS = [10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 25000, 30000, 40000, 50000];
 export const GYM_STEPS = [5, 10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000];
 export const STREAK_STEPS = [3, 5, 7, 10, 14, 21, 30, 45, 60, 90, 100, 150, 200, 300, 365];
+export const WEEK_STEPS = [2, 3, 4, 6, 8, 10, 12, 16, 20, 26, 30, 40, 52, 78, 104];
 const BARS = 60;
 
 /** The highest step at or below `value`, null below the first. */
@@ -113,6 +114,22 @@ export function buildShareMilestones({ rows = [], gymDays = [], today, since = "
       sessions: streak.reduce((s, d) => s + activities.filter(a => a.date === d && a.kind !== "walk").length, 0) || streak.length,
       minutes: round(streak.reduce((s, d) => s + (perDay.get(d) || 0), 0)), elevation: null,
       bars: streak.slice(-BARS).map(date => ({ date, value: round(perDay.get(date) || 0) })), start: 0
+    });
+  }
+  // Weeks in a row with training (1.1.2 apps ask for it with ?weeks=1 instead of the days):
+  // one bar a week, its minutes.
+  const weeks = weekStreak(perDay.keys(), today);
+  const weeksValue = reachedStep(WEEK_STEPS, weeks.length);
+  if (weeksValue) {
+    const end = w => shift(w, 6);
+    const inWeeks = d => d >= weeks[0] && d <= end(weeks[weeks.length - 1]);
+    const days = [...perDay.keys()].filter(inWeeks).sort();
+    const minutes = list => round(list.reduce((s, d) => s + (perDay.get(d) || 0), 0));
+    items.push({
+      key: "weeks", value: weeksValue, unit: "", total: weeks.length, since: days[0], reachedOn: days.find(d => d >= weeks[weeksValue - 1]),
+      sessions: activities.filter(a => a.kind !== "walk" && inWeeks(a.date)).length || days.length,
+      minutes: minutes(days), elevation: null,
+      bars: weeks.slice(-BARS).map(w => ({ date: w, value: minutes(days.filter(d => d >= w && d <= end(w))) })), start: 0
     });
   }
   // The newest first: the default of the share sheet.

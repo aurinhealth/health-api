@@ -29,7 +29,7 @@ test("ride, run, gym and streak milestones since joining, the newest first", () 
   const gymDays = ["2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-15", "2026-09-01"];
   const m = buildShareMilestones({ rows, gymDays, today: "2026-10-15", since: "2026-10-01" });
   const byKey = Object.fromEntries(m.items.map(i => [i.key, i]));
-  assert.deepEqual(m.items.map(i => i.key), ["gym", "streak", "run", "ride"]);
+  assert.deepEqual(m.items.map(i => i.key), ["gym", "streak", "run", "weeks", "ride"]);
   assert.equal(byKey.ride.value, 100);
   assert.equal(byKey.ride.total, 110);
   assert.equal(byKey.ride.reachedOn, "2026-10-05");
@@ -42,6 +42,11 @@ test("ride, run, gym and streak milestones since joining, the newest first", () 
   // 13, 14, 15 October: walks alone don't count, so the 12th breaks it.
   assert.equal(byKey.streak.total, 3);
   assert.equal(byKey.streak.since, "2026-10-13");
+  // Weeks in a row: 28 Sep (the 2nd), 5 Oct and 12 Oct; one bar a week.
+  assert.equal(byKey.weeks.value, 3);
+  assert.equal(byKey.weeks.since, "2026-10-02");
+  assert.equal(byKey.weeks.reachedOn, "2026-10-13");
+  assert.deepEqual(byKey.weeks.bars.map(b => b.date), ["2026-09-28", "2026-10-05", "2026-10-12"]);
 });
 
 test("nothing reached yet", () => {
