@@ -225,7 +225,12 @@ function buildStoodOut({ start, today, week, historyDays = [], missed = [], pref
     const candidates = [monFrom === 0 ? 6 : monFrom - 1, (monFrom + 1) % 7, ...[0, 1, 2, 3, 4, 5, 6].filter(i => i !== monFrom)];
     let targetMon = monFrom === 0 ? 6 : monFrom - 1;
     let targetSport = null;
-    for (const c of candidates) {
+    // A free day first (Petr 2026-12-10, mockup v2): the move then shifts one
+    // session and leaves the rest of the week as it is. Only a week without a
+    // free day swaps with another sport.
+    const free = Array.isArray(prefs?.days) ? candidates.find(c => c !== monFrom && !(weekDays[c] || []).length) : undefined;
+    if (free != null) targetMon = free;
+    else for (const c of candidates) {
       if (c === monFrom) continue;
       const list = weekDays[c] || [];
       if (list.length) {
@@ -242,8 +247,8 @@ function buildStoodOut({ start, today, week, historyDays = [], missed = [], pref
     const fromWord = L({ ride: 'kolo', run: 'běh', swim: 'plavání', gym: 'posilovnu' }[recurring.sport], recurring.sport === 'gym' ? 'gym' : recurring.sport);
     const toPhrase = targetSport ? L(`s ${sportWith[targetSport]}`, `with ${toNom}'s ${sportWith[targetSport]}`) : L(`na ${toAcc}`, `to ${toNom}`);
     const question = targetSport
-      ? L(`Chceš odteď prohodit ${fromWord} (${fromNom}) ${toPhrase} (${toNom})?`, `Should I swap ${fromNom}'s ${fromWord} ${toPhrase} from now on?`)
-      : L(`Chceš odteď posunout ${fromWord} ${fromPrep} na ${toAcc}?`, `Should I move ${fromNom}'s ${fromWord} to ${toNom} from now on?`);
+      ? L(`Mám příští týden prohodit ${fromWord} (${fromNom}) ${toPhrase} (${toNom})?`, `Should I swap ${fromNom}'s ${fromWord} ${toPhrase} next week?`)
+      : L(`Mám příští týden posunout ${fromWord} ${fromPrep} na ${toAcc}?`, `Should I move ${fromNom}'s ${fromWord} to ${toNom} next week?`);
     suggestion = {
       kind: 'swap_days',
       fromWeekday: monFrom,
@@ -252,7 +257,7 @@ function buildStoodOut({ start, today, week, historyDays = [], missed = [], pref
       toSport: targetSport,
       question,
       actions: [
-        { id: 'swap', label: L('Prohodit je', 'Swap them') },
+        { id: 'swap', label: targetSport ? L('Prohodit je', 'Swap them') : L('Posunout', 'Move it') },
         { id: 'keep', label: L(`Nechat ${fromAcc}`, `Keep ${fromNom}`) }
       ]
     };
@@ -306,13 +311,13 @@ export function weekSummary({ start, today, days = [], sleep = [], load = null, 
 // The week a summary is about: this one on Sunday, the one before on other days.
 export const summaryWeek = (today, monday) => (new Date(today + 'T12:00:00Z').getUTCDay() === 0 ? monday : shiftDate(monday, -7));
 
-// The Sunday message in the coach chat (concept 09 page 7): from Sunday 18:00
+// The Sunday message in the coach chat (concept 09 page 7, A2 mockup v2): from Sunday 19:00
 // to the end of Monday, once a week (state.posted.week). Its text is the
 // headline and the week's lines in words; the card's numbers come from
 // /app/api/coach/week-summary. Activity names stay out of the text: the text
 // goes to the model when the athlete answers, and names from other services
 // are untrusted (AI-8).
-export const SUMMARY_FROM_HOUR = 18;
+export const SUMMARY_FROM_HOUR = 19;
 export const summaryDue = (today, hour) => {
   const day = new Date(today + 'T12:00:00Z').getUTCDay();
   return (day === 0 && hour >= SUMMARY_FROM_HOUR) || day === 1;

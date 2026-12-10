@@ -317,7 +317,7 @@ export function adjustWeekByChip(items = [], chip, { start } = {}) {
   return null;
 }
 
-function swapDates(list, d1, d2) {
+export function swapDates(list, d1, d2) {
   return list.map(x => {
     if (x.date === d1) return { ...x, date: d2 };
     if (x.date === d2) return { ...x, date: d1 };

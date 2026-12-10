@@ -194,7 +194,7 @@ import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedP
 import { rideReviewsForCoach, rideDetailsFor, isRideType } from "./coach-ride-reviews.js";
 import { gapCheckin, postGapCheckin, welcomeBack, welcomeAnswer, easierWeek, injuryTrial, trialQuestion } from "./coach-gap-checkin.js";
 import { weekSummary, summaryWeek, summaryDue, postWeekSummary, SUMMARY_FROM_HOUR } from "./coach-week-summary.js";
-import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules } from "./coach-sunday-week.js";
+import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates } from "./coach-sunday-week.js";
 import { raceWeek, postRaceWeek, RACE_WEEK_DAYS, RACE_WEEK_SPORTS } from "./coach-race-week.js";
 import { stepList, bodySteps, historyStep, reviewStep, todayStep, notesStep, writingStep, checkStep, refineStep, sourceLines } from "./coach-steps.js";
 import { planComplianceRoute } from "./plan-compliance-route.js";
@@ -1010,27 +1010,6 @@ async function weekSummaryFor(env, ctx, internalAuth, start, today) {
     gymSets,
     focus
   });
-}
-
-// Swaps two weekdays in the athlete's usual week preferences when the Sunday
-// coach suggests swapping a recurring missed weekday with another day.
-async function swapUsualWeekdays(db, fromWeekday, toWeekday) {
-  if (!Number.isInteger(fromWeekday) || !Number.isInteger(toWeekday) || fromWeekday < 0 || fromWeekday > 6 || toWeekday < 0 || toWeekday > 6 || fromWeekday === toWeekday) return null;
-  const prefs = await getWeekPlan(db);
-  const days = prefs.days.map(d => [...d]);
-  const tmp = days[fromWeekday];
-  days[fromWeekday] = days[toWeekday];
-  days[toWeekday] = tmp;
-  const sessions = {};
-  for (const [k, v] of Object.entries(prefs.sessions || {})) {
-    const m = k.match(/^([0-6])(\|(?:ride|run|swim|gym)\|[0-3])$/);
-    if (!m) { sessions[k] = v; continue; }
-    const idx = Number(m[1]);
-    const mapped = idx === fromWeekday ? toWeekday : idx === toWeekday ? fromWeekday : idx;
-    sessions[`${mapped}${m[2]}`] = v;
-  }
-  const longDay = prefs.longDay === fromWeekday ? toWeekday : prefs.longDay === toWeekday ? fromWeekday : prefs.longDay;
-  return saveWeekPlan(db, { ...prefs, days, sessions, longDay });
 }
 
 // Read-only proposal for next Monday (`start`): nothing is written to Training
@@ -2212,7 +2191,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     }catch(error){console.error('Week summary message failed',error.message);return Response.json({message:error.message},{status:500});}
   }
   // Sunday Step 2 → Step 3: create a draft proposal for next week (optionally
-  // swapping a recurring missed weekday in the usual routine). Nothing is
+  // moving a recurring missed weekday in that week only). Nothing is
   // written to Training yet, and no coach message allowance is consumed.
   if(url.pathname==='/app/api/coach/week-summary/next-week'&&request.method==='POST'){
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
@@ -2229,14 +2208,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const baseStart=validTrainingDay(body.weekStart)?mondayOfDate(body.weekStart):summaryWeek(today,mondayOfDate(today));
       const nextStart=shiftDate(baseStart,7);
       const decision=String(body.decision||'next_week');
-      if(decision==='swap'&&body.swap){
-        await swapUsualWeekdays(env.DB,Number(body.swap.fromWeekday),Number(body.swap.toWeekday));
-        await bumpCacheVersion(env.DB);
-      }
       const proposed=await sundayNextWeekProposal(env,ctx,internalAuth,nextStart);
-      const draft=await saveWeekDraft(env.DB,{chatId:chat.id,weekStart:nextStart,status:'draft',planMeta:proposed.planMeta,items:proposed.items});
-      const reply=decision==='swap'
-        ?L('Prohodil jsem ty dny v plánu. Tady je návrh příštího týdne.','Swapped those days in your routine. Here is next week.')
+      // The move is for next week only (Petr 2026-12-10, mockup v2): it changes the
+      // draft, never the usual week; the draft shows "moved from" on both days.
+      const from=Number(body.swap?.fromWeekday),to=Number(body.swap?.toWeekday);
+      const moved=decision==='swap'&&[from,to].every(d=>Number.isInteger(d)&&d>=0&&d<=6)&&from!==to;
+      const draft=await saveWeekDraft(env.DB,{chatId:chat.id,weekStart:nextStart,status:'draft',planMeta:proposed.planMeta,items:moved?swapDates(proposed.items,shiftDate(nextStart,from),shiftDate(nextStart,to)):proposed.items,...(moved?{previousItems:proposed.items}:{})});
+      const reply=moved
+        ?L('Posunul jsem to v návrhu příštího týdne. Uloží se, až klepneš Uložit.','Moved it in the proposal for next week. Nothing goes to Training until you save it.')
         :decision==='keep'
           ?L('Dobře, původní rozvrh zůstává. Tady je návrh příštího týdne.','Got it, keeping the schedule as is. Here is next week.')
           :L('Tady je návrh příštího týdne.','Here is next week.');

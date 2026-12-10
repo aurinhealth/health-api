@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
 import { scopedDb } from '../src/tenancy.js';
 import { withLang } from '../src/lang.js';
 import { weekSummary, summaryWeek, summaryDue, summaryText, postWeekSummary } from '../src/coach-week-summary.js';
-import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, formatWeekDraftResponse, buildNextWeekDays, adjustWeekByChip, adjustWeekByTextRules, isConfirmationText } from '../src/coach-sunday-week.js';
+import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, formatWeekDraftResponse, buildNextWeekDays, adjustWeekByChip, adjustWeekByTextRules, isConfirmationText, swapDates } from '../src/coach-sunday-week.js';
 import { appendChatTurnIds } from '../src/assistant-chats.js';
 
 const START = '2026-11-09', SUNDAY = '2026-11-15';
@@ -87,8 +88,16 @@ test('stoodOut finds pace-at-HR gain and recurring missed weekday swap vs contin
   assert.equal(s.stoodOut.missed[0].repeatCount, 2);
   assert.equal(s.stoodOut.suggestion.kind, 'swap_days');
   assert.equal(s.stoodOut.suggestion.fromWeekday, 3);
-  assert.equal(s.stoodOut.suggestion.toWeekday, 2);
-  assert.deepEqual(s.stoodOut.suggestion.actions.map(a => a.id), ['swap', 'keep']);
+  // A free day first, and only for next week (mockup v2, Petr 2026-12-10).
+  assert.equal(s.stoodOut.suggestion.toWeekday, 4);
+  assert.equal(s.stoodOut.suggestion.toSport, null);
+  assert.equal(s.stoodOut.suggestion.question, "Should I move Thursday's run to Friday next week?");
+  assert.deepEqual(s.stoodOut.suggestion.actions.map(a => [a.id, a.label]), [['swap', 'Move it'], ['keep', 'Keep Thursday']]);
+  // A week without a free day swaps with the day before's other sport.
+  const full = weekSummary({ start: START, today: SUNDAY, days: historyDays, historyDays, sleep, prefs: { days: [['ride'], ['run'], ['gym'], ['run'], ['swim'], ['ride'], ['run']] } });
+  assert.equal(full.stoodOut.suggestion.toWeekday, 2);
+  assert.equal(full.stoodOut.suggestion.question, "Should I swap Thursday's run with Wednesday's gym next week?");
+  assert.equal(full.stoodOut.suggestion.actions[0].label, 'Swap them');
 
   // Without repeat missed days, suggestion falls back to continue -> next_week.
   const noRepeat = weekSummary({ start: START, today: SUNDAY, days });
@@ -96,8 +105,8 @@ test('stoodOut finds pace-at-HR gain and recurring missed weekday swap vs contin
   assert.equal(noRepeat.stoodOut.suggestion.actions[0].id, 'next_week');
 }));
 
-test('the Sunday message: from Sunday 18:00 to Monday, in words, without activity names', async () => {
-  assert.deepEqual([summaryDue(SUNDAY, 17), summaryDue(SUNDAY, 18), summaryDue('2026-11-16', 9), summaryDue('2026-11-17', 20)], [false, true, true, false]);
+test('the Sunday message: from Sunday 19:00 to Monday, in words, without activity names', async () => {
+  assert.deepEqual([summaryDue(SUNDAY, 18), summaryDue(SUNDAY, 19), summaryDue('2026-11-16', 9), summaryDue('2026-11-17', 20)], [false, true, true, false]);
   const s = withLang('en', () => weekSummary({ start: START, today: SUNDAY, days, sleep, load: { state: 'ready', level: 'above', text: 'This week was a little harder than your last four.' } }));
   assert.equal(withLang('en', () => summaryText(s)), 'Good week: 4 of 5 planned workouts done.\n\nMissed: the run on Thursday. Sleep averaged 7 h 5 min, about 20 min under your usual. This week was a little harder than your last four.');
   assert.equal(withLang('cs', () => summaryText(weekSummary({ start: START, today: SUNDAY, days }))), 'Dobrý týden, hotovo 4 z 5 plánovaných tréninků.\n\nVynechané: běh ve čtvrtek.');
@@ -157,4 +166,14 @@ test('next-week draft rules, chips, free-text move, movedLabel and DB isolation'
   assert.equal((await readLatestWeekDraft(db1, chatId)).id, saved.id);
   assert.equal(await readWeekDraft(db2, saved.id), null, 'another user cannot read this draft');
   assert.equal(withLang('cs', () => formatWeekDraftResponse(updated)).days[5].movedLabel, 'přesunuto z neděle');
+});
+
+test('"Move it" changes only next week\'s draft, never the usual week (mockup v2)', () => {
+  const src = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
+  const from = src.indexOf("if(url.pathname==='/app/api/coach/week-summary/next-week'");
+  const route = src.slice(from, src.indexOf("if(url.pathname==='/app/api/coach/week-summary/adjust'", from));
+  assert.doesNotMatch(route, /saveWeekPlan|swapUsualWeekdays/);
+  assert.match(route, /swapDates\(proposed\.items,shiftDate\(nextStart,from\),shiftDate\(nextStart,to\)\)/);
+  const items = [{ date: '2026-11-26', sport: 'run', minutes: 50 }, { date: '2026-11-27', sport: 'gym', minutes: 45 }];
+  assert.deepEqual(swapDates(items, '2026-11-26', '2026-11-25').map(x => [x.date, x.sport]), [['2026-11-25', 'run'], ['2026-11-27', 'gym']]);
 });
