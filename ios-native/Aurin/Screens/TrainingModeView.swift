@@ -837,6 +837,14 @@ struct TrainingModeView: View {
     private func card(_ exercise: GymExercise, offset: Int, running: Bool) -> some View {
         let named = !running
         return VStack(alignment: .leading, spacing: 8) {
+            // Before the first set, the warm-up too: how to move (without a rest its cell is not there to say it).
+            if running, restEnd == nil, !exercise.sets.contains(where: \.done), let cue = cue(exercise) {
+                HStack(spacing: 8) {
+                    TwoLights(size: 14).accessibilityHidden(true)
+                    Text(verbatim: cue).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
+                }
+                .padding(.horizontal, 8)
+            }
             LiveSetCard(title: named ? exercise.name : nil,
                         onFold: running ? nil : { withMotion(.snappy) { viewing = nil } },
                         onHistory: { historyFor = exercise.name },
@@ -1021,6 +1029,7 @@ struct TrainingModeView: View {
         } else if let before = GymSessionMath.lastTime(set, in: exercise, last: last) {
             info.lines = [L10n.f("Minule %@", before)]
         }
+        info.cue = cue(exercise)
         return info
     }
 
@@ -1031,6 +1040,8 @@ struct TrainingModeView: View {
         let weight = (exercise.sets.first { !$0.done && $0.work } ?? exercise.sets.first { !$0.done }).map { restKg($0, in: exercise) } ?? ""
         var info = LiveRestInfo(label: L10n.tr("Další cvik"),
                                 title: weight.isEmpty ? exercise.name : exercise.name + " " + weight + " " + LiftWeight.unit(machineLb: pounds))
+        info.cue = cue(exercise)
+        info.cueSeconds = nil
         if let setup = setupText(exercise, weight) { info.lines.append(setup) }
         if let done = day.exercises.first(where: { $0.sets.contains { $0.row == restAfter } }),
            let top = done.sets.filter(\.done).compactMap({ $0.kg.flatMap(LiftWeight.number) }).max(), top > 0 {
@@ -1041,6 +1052,11 @@ struct TrainingModeView: View {
                               : L10n.f("%@: %@ opak. na %@.", done.name, reps, kg))
         }
         return info
+    }
+
+    /// "Lower in 2–3 s, explode up": the tempo the plan gives the exercise's work sets (GymCue).
+    private func cue(_ exercise: GymExercise) -> String? {
+        GymCue.tempo(exercise.sets.first { $0.work }?.note)
     }
 
     /// "Set up: 20 kg bar and 20 + 5 kg per side." for a lift done with plates, at a weight as shown.
