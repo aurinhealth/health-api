@@ -1326,7 +1326,7 @@ export async function runComposeScenario(env, scenario, { compose = composeWorko
 // of three sessions a week as the rules themselves wrote them (run 97: a made-up
 // history of exercises the rules never pick made every exercise look new).
 const gymSimContext = (date, history, extra = {}) => ({ date, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: history.filter(r => r.workout_date < date), plannedSessions: [] },
-  athleteState: { status: 'active', memories: [] }, trainingSetup: { experience: 'regular' }, recovery: {}, checkin: null, ...extra });
+  athleteState: { status: 'active', memories: [] }, trainingSetup: { experience: 'regular', warmup: false, stretching: false, cardio: 'none' }, recovery: {}, checkin: null, ...extra });
 export function gymEvalHistory(date = COACH_EVAL_DATE) {
   const history = [];
   for (let week = 7; week >= 1; week--) for (const n of [1, 3, 5]) {
@@ -1340,7 +1340,7 @@ export async function runGymScenario(env, scenario, { ask = callOpenAI, date = C
   const recentCompletedSets = gymEvalHistory(date);
   const context = { date, cycling: { recentActivities: c.bigRide ? [{ date: day(-1), tss: 320, durationHours: 4.5 }] : [], plannedWorkouts: [], recentRideTss: c.bigRide ? 320 : 0 },
     strength: { recentCompletedSets, plannedSessions: [] }, athleteState: { status: 'active', memories: c.pain ? [L('Bolí mě koleno při dřepech', 'My knee hurts when I squat')] : [] },
-    trainingSetup: { experience: c.experience || 'regular' }, recovery: {}, checkin: null };
+    trainingSetup: { experience: c.experience || 'regular', warmup: false, stretching: false, cardio: 'none' }, recovery: {}, checkin: null };
   context.adaptive = buildAdaptiveDecision(context);
   context.adaptive.recovery = { ...(context.adaptive.recovery || {}), zone: c.zone, score: c.score };
   const options = { durationMinutes: c.minutes }, plan = generateStrengthPlan(context, options), rules = sessionOf(plan);

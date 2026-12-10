@@ -120,7 +120,9 @@ test('the warm-up moves fit the session and the cardio is its own part', () => {
   assert.equal(warmupFor([], () => null), null);
   assert.deepEqual(upper.cardio, { type: 'exercise_bike', start: 10, end: null, length: 0 });
   assert.equal(generateStrengthPlan(context({ warmupCardio: false }), { durationMinutes: 60, focus: 'upper' }).cardio, null);
-  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 60 }).cardio, { type: 'treadmill', start: 10, end: 10, length: 0 });
+  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 90 }).cardio, { type: 'treadmill', start: 10, end: 8, length: 0 });
+  // The lifting keeps two thirds of an hour: the cardio at the end gives way.
+  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 60 }).cardio, { type: 'treadmill', start: 10, end: null, length: 0 });
   assert.equal(normalizeTraining({ warmupCardio: false }).cardio, 'none');
   assert.equal(normalizeTraining({}).cardio, 'start');
   assert.equal(normalizeTraining({ cardio: 'end' }).warmupCardio, false);

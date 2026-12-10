@@ -2765,7 +2765,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const none={strengthContext:null,taste:{liked:[],disliked:[]}};
       if(!Object.values(recalc.modes).some(m=>m.days.some(d=>d.to.sport==='gym'||d.alt?.sport==='gym')))return none;
       const [strengthContext,taste]=await Promise.all([buildStrengthContext(env,today).catch(()=>null),exercisePreferences(env.DB).catch(()=>none.taste)]);
-      if(strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.estimatedMinutes;}catch{return 0;}},recovery);
+      if(strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.sessionMinutes;}catch{return 0;}},recovery);
       return {strengthContext,taste};
     };
     try{
@@ -2845,7 +2845,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           await writeStrengthPlanToDb(env.DB,plan);
           const startTime=parseTimeWindow(availabilityOn(prefs,dp.date).window)?.start||'00:00';
           // The length this day really got (it is built after the days before it, so it can differ from the offer).
-          const asked=target.asked||target.minutes,real=Number(plan.timing?.estimatedMinutes)||0,minutes=real>0&&real<asked-10?Math.ceil(real/5)*5:asked;
+          const asked=target.asked||target.minutes,real=Number(plan.timing?.sessionMinutes)||0,minutes=real>0&&real<asked-10?Math.ceil(real/5)*5:asked;
           const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:minutes,startTime}).catch(()=>null);
           builtGyms.push(plannedSessionFromRows(dp.date,plan.rows));
           applied.push({date:dp.date,sport:'gym',title:plan.planName,minutes});

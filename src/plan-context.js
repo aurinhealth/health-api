@@ -254,7 +254,7 @@ export function gymPlanMinutes(values){
   if(!(limit>0))return null;
   let parts={};try{parts=values[5]?.[0]==='Rozcvička a protažení'?JSON.parse(values[5][1]):{};}catch{}
   const off=new Set(Array.isArray(parts?.off)?parts.off:[]);
-  return Math.round(limit+['warmup','stretching'].reduce((s,k)=>s+(off.has(k)?0:Number(parts?.[k]?.minutes)||0),0));
+  return Math.round(limit+['warmup','stretching'].reduce((s,k)=>s+(off.has(k)?0:Number(parts?.[k]?.minutes)||0),0)+(Number(parts?.cardio?.start)||0)+(Number(parts?.cardio?.end)||0));
 }
 // A workout finished in the app (Dokončit): its own length, without its pauses
 // when saved so (row 6 as GymSheet.markFinished writes it), not the plan's (636: 2 min shown as 1 h 23 min).

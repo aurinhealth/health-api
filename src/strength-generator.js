@@ -1841,7 +1841,17 @@ function gymBreak(history, date) {
   return Boolean(last) && daysBetween(last, date) >= 14;
 }
 
+// The chosen time is the whole session (Petr 2026-12-10): the warm-up, the
+// stretching and the cardio that are on take their minutes out of it and the
+// plan is built for the rest, the way a session of that length always was.
 export function generateStrengthPlan(context, options = {}) {
+  const whole = buildStrengthPlan(context, options);
+  const asked = Number(options.durationMinutes), routines = whole.timing.sessionMinutes - whole.timing.estimatedMinutes;
+  if (!(asked > 0) || options.sessionMinutes || routines <= 0) return whole;
+  return buildStrengthPlan(context, { ...options, durationMinutes: asked - routines, sessionMinutes: asked });
+}
+
+function buildStrengthPlan(context, options = {}) {
   const policy=trainingStatus(context?.athleteState);
   // The gateway explicitly marks its read-only deployment diagnostic; ordinary
   // gym requests and previews still obey the athlete's status.
@@ -2129,10 +2139,12 @@ export function generateStrengthPlan(context, options = {}) {
   const withWarmup = context.trainingSetup?.warmup !== false, withStretching = context.trainingSetup?.stretching !== false;
   const muscleOf = name => EXERCISES[name]?.muscle;
   let warmup = null, stretching = null;
-  const size = routineSize(requestedMinutes);
+  // The whole session's length sizes the routines; requestedMinutes is the lifting's share.
+  const sessionMinutes = Number(options.sessionMinutes) || requestedMinutes;
+  const size = routineSize(sessionMinutes);
   // Built for the day and the main sport, as long as Posilovna says (or an own one).
   const routineOptions = { date: context.date, sport: context.profile?.mainSport || context.trainingSetup?.history?.mainSport || '', pain: painAreas(context?.athleteState?.memories).map(a => a.id) };
-  const routinesNow = () => { const all = routinesFor(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions); warmup = withWarmup ? all.warmup : null; stretching = withStretching ? all.stretching : null; };
+  const routinesNow = () => { const all = routinesFor(rows, muscleOf, context.trainingSetup || {}, sessionMinutes, routineOptions); warmup = withWarmup ? all.warmup : null; stretching = withStretching ? all.stretching : null; };
   routinesNow();
   // About ten work sets per chosen group (six for a small one): more in one
   // session adds little to the gain (~11 fractional sets, Remmert et al. 2025,
@@ -2155,6 +2167,18 @@ export function generateStrengthPlan(context, options = {}) {
       if (trimmed) { configure(); routinesNow(); }
     }
   }
+  // The lifting keeps two thirds of the session at least: the cardio gives way
+  // first (the end, then the start; under 3 min it is left out), so a short
+  // session is not cardio with one exercise.
+  const cardioAsked = cardioFor(context.trainingSetup || {}, size.cardio);
+  const cardioNow = () => {
+    if (!cardioAsked) return null;
+    const room = Math.max(0, Math.floor(sessionMinutes / 3) - (Number(warmup?.minutes) || 0) - (Number(stretching?.minutes) || 0));
+    const fit = (asked, left) => { const m = Math.min(Number(asked) || 0, left); return m >= 3 ? m : 0; };
+    const start = fit(cardioAsked.start, room), end = fit(cardioAsked.end, room - start);
+    return { ...cardioAsked, start: start || null, end: end || null };
+  };
+  const routineMinutes = () => { const c = cardioNow(); return (Number(warmup?.minutes) || 0) + (Number(stretching?.minutes) || 0) + (Number(c?.start) || 0) + (Number(c?.end) || 0); };
   const measure = () => estimateStrengthTiming(rows, EXERCISES, requestedMinutes);
   let timing = measure();
   while (timing.totalSeconds > requestedMinutes * 60) {
@@ -2167,6 +2191,12 @@ export function generateStrengthPlan(context, options = {}) {
     else if (!focusMuscles && names.length > 1) { const last = names.at(-1); for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === last) rows.splice(i, 1); }
     else throw new Error(L('Zvolené partie se s rozcvičením a pauzami nevejdou do ' + requestedMinutes + ' minut. Vyber méně partií nebo delší čas.', 'The chosen muscle groups with warm-up and rests don\'t fit into ' + requestedMinutes + ' minutes. Choose fewer groups or more time.'));
     configure(); routinesNow(); timing = measure();
+  }
+  // A lighter day whose exercises are all at two sets already (a short session)
+  // leaves out its last exercise, so it is lighter in fact and not only by name.
+  if (chosen.lighterDay && !coachSession) {
+    const names = [...new Set(rows.filter(r => r[0] === 'WORK').map(r => r[1]))], setsOf = name => new Set(rows.filter(r => r[0] === 'WORK' && r[1] === name).map(r => r[2])).size;
+    if (names.length > 2 && names.every(name => setsOf(name) <= 2)) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === names.at(-1)) rows.splice(i, 1); configure(); routinesNow(); timing = measure(); }
   }
   for (let i = loadEstimates.length - 1; i >= 0; i--) {
     loadEstimates[i].sets = rows.filter(r => r[0] === 'WORK' && r[1] === loadEstimates[i].exercise).length;
@@ -2205,7 +2235,7 @@ export function generateStrengthPlan(context, options = {}) {
   const rawPlanName = focusMuscles ? L("Cílený trénink: ", "Targeted workout: ") + focusLabels : planPhase ? planPhase.name : coachSession?.name ? coachSession.name : chosen.name;
   const deloadSuffix = deload ? (deload.illness ? L(', po nemoci', ', after being ill') : deload.gapReturn ? L(', po pauze', ', after a break') : L(', odlehčený týden', ', deload week')) : '';
   const planName = deloadSuffix && !/(?:odlehčený týden|deload week|po nemoci|after being ill|po pauze|after a break)/i.test(rawPlanName) ? rawPlanName + deloadSuffix : rawPlanName;
-  return { date: context.date, planName, deload, rationale: (deload ? deload.reason + ' ' : '') + (planPhase ? planPhase.rationale + ' ' : '') + (coachSession?.why ? coachSession.why + ' ' : '') + rationale + L(' Časový plán: přibližně ' + timing.estimatedMinutes + ' z ' + requestedMinutes + ' minut včetně rozcvičení, pauz, nastavování strojů a rezervy.', ' Time plan: about ' + timing.estimatedMinutes + ' of ' + requestedMinutes + ' minutes including warm-up, rests, machine setup and a buffer.') + extraText, timing: { ...timing, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0) }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioFor(context.trainingSetup || {}, size.cardio), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows,
+  return { date: context.date, planName, deload, rationale: (deload ? deload.reason + ' ' : '') + (planPhase ? planPhase.rationale + ' ' : '') + (coachSession?.why ? coachSession.why + ' ' : '') + rationale + L(' Časový plán: přibližně ' + (timing.estimatedMinutes + routineMinutes()) + ' z ' + sessionMinutes + ' minut včetně rozcvičky, protažení, kardia, pauz a nastavování strojů.', ' Time plan: about ' + (timing.estimatedMinutes + routineMinutes()) + ' of ' + sessionMinutes + ' minutes including the warm-up, stretching, cardio, rests and machine setup.') + extraText, timing: { ...timing, requestedMinutes: sessionMinutes, liftMinutes: options.sessionMinutes ? sessionMinutes - routineMinutes() : requestedMinutes, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0), sessionMinutes: timing.estimatedMinutes + routineMinutes() }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioNow(), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows,
     // Other exercises the athlete's filters allow for each muscle of the
     // session (equipment, pain, dislikes, broken machines): the coach's swaps (gym-compose.js).
     swaps: Object.fromEntries([...new Set(exercises.filter(ex => !PLYOMETRICS.includes(ex)).map(ex => EXERCISES[ex]?.muscle).filter(Boolean))].map(muscle => {

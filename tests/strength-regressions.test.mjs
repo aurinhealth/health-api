@@ -16,7 +16,8 @@ test('focused gym validates the selected groups', () => {
 });
 
 test('focused gym only generates exercises for selected groups', () => {
-  const context={date:'2026-09-28',cycling:{recentRideTss:100,recentRideHours:2,recentActivities:[],nextRide:null},recovery:{},strength:{recentCompletedSets:[]}};
+  // An hour of lifting: the routines are off, or they would take their share of it.
+  const context={date:'2026-09-28',cycling:{recentRideTss:100,recentRideHours:2,recentActivities:[],nextRide:null},recovery:{},strength:{recentCompletedSets:[]},trainingSetup:{warmup:false,stretching:false,cardio:'none'}};
   const plan=generateStrengthPlan(context,{focusMuscles:['chest','upper_back','abs'],durationMinutes:60});
   const work=[...new Set(plan.rows.filter(row=>row[0]==='WORK').map(row=>row[1]))];
   // The hour is filled from the chosen groups only, more than one exercise each.
@@ -47,11 +48,12 @@ test('front, side and rear shoulders map to distinct exercises', () => {
 test('one chosen group fills at most three different movements and ten sets, and says the session is shorter', () => {
   const context={date:'2026-11-09',cycling:{recentRideTss:100,recentRideHours:2,recentActivities:[],nextRide:null},recovery:{},strength:{recentCompletedSets:[]},trainingSetup:{goal:'strength_muscle'}};
   for(const group of ['forearms','biceps','chest','calves']){
-    const plan=generateStrengthPlan(context,{focusMuscles:[group],durationMinutes:75});
+    // 100 minutes: the routines take their share, and one group still leaves a quarter of the lifting free.
+    const plan=generateStrengthPlan(context,{focusMuscles:[group],durationMinutes:100});
     const work=plan.rows.filter(row=>row[0]==='WORK'), names=[...new Set(work.map(row=>row[1]))];
     assert.ok(names.length<=3,group+' '+names);
     assert.ok(work.length<=10,group+' '+work.length);
-    assert.ok(plan.timing.estimatedMinutes<75*.75,group+' '+plan.timing.estimatedMinutes);
+    assert.ok(plan.timing.estimatedMinutes<plan.timing.liftMinutes*.75,group+' '+plan.timing.estimatedMinutes);
     assert.match(plan.rationale,/přidej další partii/,group);
   }
   // A small group: two exercises and six sets; forearms take one overhand
@@ -654,7 +656,7 @@ test('the main sport decides: a cyclist gets heavy legs and back first, a runner
 });
 
 test('a beginner\'s 90 minutes are filled with up to 3 sets per exercise, 45 minutes stay at 2 (audit 2026-11-06, 6.4)', () => {
-  const ctx={date:'2026-10-04',strength:{recentCompletedSets:[]},cycling:{recentActivities:[],plannedWorkouts:[]},recovery:{},trainingSetup:{experience:'beginner'}};
+  const ctx={date:'2026-10-04',strength:{recentCompletedSets:[]},cycling:{recentActivities:[],plannedWorkouts:[]},recovery:{},trainingSetup:{experience:'beginner',warmup:false,stretching:false,cardio:'none'}};
   const counts=min=>{const by={};for(const r of generateStrengthPlan(ctx,{durationMinutes:min}).rows)if(r[0]==='WORK')by[r[1]]=(by[r[1]]||0)+1;return Object.values(by);};
   const long=generateStrengthPlan(ctx,{durationMinutes:90});
   assert.ok(long.timing.estimatedMinutes>=80,String(long.timing.estimatedMinutes));

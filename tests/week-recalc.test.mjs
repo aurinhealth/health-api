@@ -222,7 +222,7 @@ test("a stored gym day shows its real length when the plan is much shorter than 
   const { gymLiftMinutes, planValues } = await import("../src/gym-plan-store.js");
   const { gymPlanMinutes } = await import("../src/plan-context.js");
   const { generateStrengthPlan } = await import("../src/strength-generator.js");
-  const context = extra => ({ date: d(3), strength: { recentCompletedSets: [] }, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 100, recentRideHours: 2, nextRide: null }, recovery: {}, trainingSetup: { warmup: false, stretching: false }, ...extra });
+  const context = extra => ({ date: d(3), strength: { recentCompletedSets: [] }, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 100, recentRideHours: 2, nextRide: null }, recovery: {}, trainingSetup: { warmup: false, stretching: false, cardio: "none" }, ...extra });
   // A very poor recovery: four upper-body exercises, whatever time was asked.
   const short = generateStrengthPlan(context({ adaptive: { recovery: { score: 40 } } }), { durationMinutes: 75 });
   assert.ok(short.timing.estimatedMinutes < 45, String(short.timing.estimatedMinutes));
