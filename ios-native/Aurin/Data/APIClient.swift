@@ -577,8 +577,11 @@ final class APIClient: @unchecked Sendable {
 
     /// Živiny: the day (days 1) or the last 7 days up to date.
     func nutrients(date: String, days: Int) async throws -> NutrientsPage {
-        try await get("/app/api/food/nutrients?date=\(date)&days=\(days)")
+        try await get("/app/api/food/nutrients?date=\(date)&days=\(days)", cacheKey: Self.nutrientsKey(date: date, days: days))
     }
+
+    /// The day at the end, so SnapshotCache.prune drops old days.
+    static func nutrientsKey(date: String, days: Int) -> String { "nutrients\(days)-" + date }
 
     func nutrientDetail(key: String, date: String) async throws -> NutrientDetail {
         try await get("/app/api/food/nutrients?date=\(date)&key=\(key)")

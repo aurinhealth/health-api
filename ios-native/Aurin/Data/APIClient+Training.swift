@@ -32,7 +32,7 @@ extension APIClient {
 
     /// Trénink → Svaly: how tired each muscle is and when it is rested (src/muscle-fatigue.js).
     func muscles() async throws -> MuscleFatigue {
-        try await get("/app/api/muscles")
+        try await get("/app/api/muscles", cacheKey: "muscles")
     }
 
     /// Svaly → one muscle: strength over 8 weeks and how often (src/muscle-detail.js).
@@ -44,9 +44,13 @@ extension APIClient {
 
     /// Every sport a done activity can be (src/activity-type.js).
     func activityTypes() async throws -> [ActivityTypeOption] {
-        struct Response: Decodable { let types: [ActivityTypeOption]? }
-        let r: Response = try await get("/app/api/activity/types")
+        let r: ActivityTypesResponse = try await get("/app/api/activity/types", cacheKey: "activity-types")
         return r.types ?? []
+    }
+
+    /// The list as last loaded, from the phone (SnapshotCache).
+    func keptActivityTypes() -> [ActivityTypeOption]? {
+        SnapshotCache.load(ActivityTypesResponse.self, key: "activity-types")?.value.types
     }
 
     /// Another type for a done activity; Intervals.icu gets it too.
@@ -265,3 +269,5 @@ extension APIClient {
                                           body: ["id": JSONValue.number(Double(id)), "ml": .number(Double(ml)), "kind": .string(kind)])
     }
 }
+
+private struct ActivityTypesResponse: Decodable { let types: [ActivityTypeOption]? }

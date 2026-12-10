@@ -125,10 +125,12 @@ struct ActivityTypeSheet: View {
     private func load() async {
         chosen = current
         guard types.isEmpty else { return }
+        let shown = { (all: [ActivityTypeOption]) in otherOnly ? all.filter { $0.group == "other" && $0.type != "Workout" } : all }
+        // The list from last time at once, the server's answer over it (no waiting, 2026-12-10).
+        if let kept = model.api.keptActivityTypes() { types = shown(kept) }
         do {
-            let all = try await model.api.activityTypes()
-            types = otherOnly ? all.filter { $0.group == "other" && $0.type != "Workout" } : all
-        } catch { self.error = error.localizedDescription }
+            types = shown(try await model.api.activityTypes())
+        } catch { if types.isEmpty { self.error = error.localizedDescription } }
     }
 
     private func save() async {

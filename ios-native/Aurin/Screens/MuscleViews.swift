@@ -248,6 +248,9 @@ struct MusclesView: View {
 
     private func load() async {
         guard !model.demo else { return }
+        // The copy from the last day at once, the server's answer over it (no waiting, 2026-12-10).
+        if model.muscleFatigue == nil, let kept = SnapshotCache.load(MuscleFatigue.self, key: "muscles"),
+           Date().timeIntervalSince(kept.savedAt) < 86400 { model.muscleFatigue = kept.value }
         do { model.muscleFatigue = try await model.api.muscles(); model.musclesAt = Date(); error = nil } catch {
             if model.muscleFatigue == nil { self.error = error.localizedDescription }
         }

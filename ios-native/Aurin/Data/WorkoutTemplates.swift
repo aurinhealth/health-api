@@ -235,8 +235,14 @@ private struct SharedWorkoutResponse: Decodable {
 
 extension APIClient {
     func myWorkouts() async throws -> (workouts: [SavedWorkout], unseen: Int, athlete: AthleteThresholds) {
-        let r: SavedWorkoutsResponse = try await get("/app/api/my-workouts")
+        let r: SavedWorkoutsResponse = try await get("/app/api/my-workouts", cacheKey: "my-workouts")
         return (r.workouts ?? [], r.unseen ?? 0, r.athlete ?? AthleteThresholds())
+    }
+
+    /// The list as last loaded, from the phone (SnapshotCache).
+    func keptWorkouts() -> (workouts: [SavedWorkout], athlete: AthleteThresholds)? {
+        guard let r = SnapshotCache.load(SavedWorkoutsResponse.self, key: "my-workouts")?.value else { return nil }
+        return (r.workouts ?? [], r.athlete ?? AthleteThresholds())
     }
 
     /// A library ride or run kept in Moje tréninky.

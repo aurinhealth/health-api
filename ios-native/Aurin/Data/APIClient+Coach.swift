@@ -483,7 +483,7 @@ extension APIClient {
     }
 
     func fitnessInsights() async throws -> FitnessInsights {
-        try await get("/app/api/fitness-insights")
+        try await get("/app/api/fitness-insights", cacheKey: "fitness-insights")
     }
 
     /// Rekordy: the exercises pinned to the top, at most five.
