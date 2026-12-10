@@ -260,12 +260,14 @@ struct GymSessionView: View {
                 .padding(.top, 18)
                 .task { if !model.demo, extra == nil { extra = (try? await model.api.gymPreferences())?.extraMinutes } }
                 if let added = extra?[String(minutes)], added.warmup + (added.cardio ?? 0) + added.stretching > 0 {
+                    // The chosen time is the whole session: the routines are inside it (Petr 2026-12-10).
+                    Text("Z toho").font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
                     HStack(spacing: 8) {
-                        if added.warmup > 0 { ExtraMinutesPill(text: L10n.f("+ %@ min rozcvička", String(added.warmup)), color: Palette.amber) }
-                        if let cardio = added.cardio, cardio > 0 { ExtraMinutesPill(text: L10n.f("+ %@ min kardio", String(cardio)), color: Palette.rust) }
-                        if added.stretching > 0 { ExtraMinutesPill(text: L10n.f("+ %@ min protažení", String(added.stretching)), color: Palette.indigo) }
+                        if added.warmup > 0 { ExtraMinutesPill(text: L10n.f("%@ min rozcvička", String(added.warmup)), color: Palette.amber) }
+                        if let cardio = added.cardio, cardio > 0 { ExtraMinutesPill(text: L10n.f("%@ min kardio", String(cardio)), color: Palette.rust) }
+                        if added.stretching > 0 { ExtraMinutesPill(text: L10n.f("%@ min protažení", String(added.stretching)), color: Palette.indigo) }
                     }
-                    .padding(.top, 10)
+                    .padding(.top, 4)
                 }
                 Button { Task { await generate() } } label: {
                     Text(saving ? "Sestavuji…" : "Sestavit trénink").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)

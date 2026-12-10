@@ -24,10 +24,10 @@ extension GymCable {
     }
 
     /// A past session in the numbers of today's cable; a set without a
-    /// ratio counts as on `units` (the history's newest known one), else today's.
-    static func shown(_ session: GymHistory.Session, today: Double, units: Double?, step: Double) -> GymHistory.Session {
+    /// ratio stays as typed (picking 2:1 doubled Last time, Petr 2026-12-10).
+    static func shown(_ session: GymHistory.Session, today: Double, step: Double) -> GymHistory.Session {
         let sets = session.sets.map { l in
-            GymHistory.Lift(kg: l.kg.map { convert($0, from: l.ratio ?? units ?? today, to: today, step: step) },
+            GymHistory.Lift(kg: l.kg.map { convert($0, from: l.ratio ?? today, to: today, step: step) },
                             reps: l.reps, target: l.target, rpe: l.rpe, top: l.top, ratio: today)
         }
         return GymHistory.Session(date: session.date, sets: sets)
