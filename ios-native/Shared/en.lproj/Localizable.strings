@@ -5793,8 +5793,8 @@
 "%lld %% využito" = "%lld%% used";
 "Zbývá %lld %% týdenního limitu" = "%lld%% of weekly limit left";
 "Bez týdenního limitu" = "No weekly limit";
-"%lld %% zbývá (%lld / %lld)" = "%lld%% left (%lld / %lld)";
-"Z koupených balíčků, celkem %lld zpráv" = "From your packs, %lld messages in total";
+"Zbývá %lld %% zpráv navíc" = "%lld%% of extra messages left";
+"Nepropadají." = "They never expire.";
 "Zatím žádné zprávy navíc" = "No extra messages yet";
 "Chytrý průvodce pro tvůj denní trénink, spánek, výživu a cíle." = "A smart guide for your daily training, sleep, nutrition and goals.";
 "Aurin není zdravotnický prostředek a nediagnostikuje, neléčí ani nepředchází nemocem. Při potížích se vždy poraď s lékařem." = "Aurin is not a medical device and does not diagnose, treat or prevent any disease. Always consult a doctor if you have health concerns.";

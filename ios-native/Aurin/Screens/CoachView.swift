@@ -2443,17 +2443,17 @@ struct CoachSettingsSheet: View {
         let total = (packs?.purchases ?? []).filter { $0.counted && !$0.refunded }.reduce(0) { $0 + $1.messages }
         let left = packs?.left ?? status?.coachAllowance?.extra ?? 0
         let base = max(total, left)
-        let fraction: Double = isPro && base > 0 ? min(1, Double(left) / Double(base)) : 0
-        let trailing: String = {
-            guard isPro, base > 0 else { return L10n.plural("%lld zpráv", left) }
-            return L10n.f("%lld %% zbývá (%lld / %lld)", Int((fraction * 100).rounded()), left, base)
-        }()
+        // As the weekly limit: the part used, in percent (Petr 2026-12-10).
+        let fraction: Double = isPro && base > 0 ? min(1, max(0, Double(base - left) / Double(base))) : 0
+        let percent = Int((fraction * 100).rounded())
+        let trailing: String = isPro ? L10n.f("%lld %% využito", percent) : ""
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
-            return base > 0 ? L10n.f("Z koupených balíčků, celkem %lld zpráv", base) : L10n.tr("Zatím žádné zprávy navíc")
+            guard base > 0 else { return L10n.tr("Zatím žádné zprávy navíc") }
+            return L10n.f("Zbývá %lld %% zpráv navíc", 100 - percent) + " · " + L10n.tr("Nepropadají.")
         }()
         return VStack(alignment: .leading, spacing: 0) {
-            usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: Palette.green, subtitle: subtitle)
+            usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: fraction >= 0.9 ? Palette.amber : Palette.green, subtitle: subtitle)
             if isPro {
                 Divider().overlay(Palette.hairline).padding(.top, 10)
                 Button { showPacks = true } label: {
