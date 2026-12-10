@@ -146,3 +146,13 @@ test("the route takes a set only from a tester who said yes", async () => {
   assert.equal((await send(set())).status, 403);
   assert.equal(count(), 0);
 });
+
+test("the export reads shared sets in small pages", async () => {
+  const { exportPages } = await import("../src/account-data.js");
+  const { raw, env } = setup();
+  await saveConsent(env, { health: true, formShare: true });
+  for (let i = 0; i < 23; i++) await saveFormShare(env.DB, set());
+  const pages = [];
+  for await (const page of exportPages(env.DB, 2)) if (page.table === "form_shares") pages.push(page.rows.length);
+  assert.deepEqual(pages, [10, 10, 3]);
+});

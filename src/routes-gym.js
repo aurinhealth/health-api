@@ -131,6 +131,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     if(!(internalTester(env,session.user)||proTester(env)))return Response.json({message:L('Tahle funkce je zatím jen pro testery.', 'This feature is currently for testers only.')},{status:403});
     if((await consentStatus(env)).formShare!==true)return Response.json({message:L('Sdílení měření není zapnuté.', 'Sharing measurements is off.')},{status:403});
+    if(Number(request.headers.get('Content-Length'))>FORM_SHARE_BYTES)return Response.json({message:L('Měření je moc velké.', 'The measurements are too large.')},{status:413});
     const text=await request.text();
     if(text.length>FORM_SHARE_BYTES)return Response.json({message:L('Měření je moc velké.', 'The measurements are too large.')},{status:413});
     try{

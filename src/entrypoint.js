@@ -472,9 +472,10 @@ const USER_JOBS = [
     await syncWellnessToIntervals(scoped, { sleepSessions: (from, to) => legacyHealthApi.fetch(new Request(`https://internal/health/sleep?start=${from}&end=${shiftDate(to, 1)}`), scoped, ctx).then(r => r.json()).then(d => d.sessions || []) }).catch(error => console.error("Wellness sync failed", error.message));
   } }
 ];
-// Everyone who was ever asked about sharing My form measurements (a handful of testers): each one's database is tidied.
+// Everyone who shares My form measurements (a handful of testers): each one's database is tidied.
+// A withdrawal, the health pause and account deletion delete at once (consent.js, tenancy.js).
 export async function tidyAllFormShares(env, now = new Date()) {
-  const rows = (await env.DB.prepare("SELECT u.id, u.email, u.name, u.role, u.disabled, (SELECT k.version FROM user_consents k WHERE k.user_id = u.id AND k.kind = 'form_share' AND k.withdrawn_at IS NULL) AS sharing FROM users u WHERE EXISTS (SELECT 1 FROM user_consents k WHERE k.user_id = u.id AND k.kind = 'form_share') ORDER BY u.id").all()).results || [];
+  const rows = (await env.DB.prepare("SELECT u.id, u.email, u.name, u.role, u.disabled, (SELECT k.version FROM user_consents k WHERE k.user_id = u.id AND k.kind = 'form_share' AND k.withdrawn_at IS NULL) AS sharing FROM users u WHERE EXISTS (SELECT 1 FROM user_consents k WHERE k.user_id = u.id AND k.kind = 'form_share' AND k.withdrawn_at IS NULL) ORDER BY u.id").all()).results || [];
   for (const row of rows) {
     const scoped = await userDataEnvironment(env, row);
     await tidyFormShares(scoped.DB, row.sharing === FORM_SHARE_VERSION, now);
@@ -592,7 +593,7 @@ const worker = {
     // Waitlist addresses a year after they joined, and all of them once Aurin is out (testflight-waitlist.js, privacy policy).
     if (controller.cron === "* * * * *" && new Date().getUTCHours() === 2 && new Date().getUTCMinutes() % 10 === 7) await forgetOldWaitlist(env.DB, { released: paywallOn(env) }).catch(error => console.error("Waitlist cleanup failed", error.message));
     // My form measurements past their 180 days, and any left after sharing was turned off (form-share.js, privacy policy).
-    if (controller.cron === "* * * * *" && new Date().getUTCHours() === 2 && new Date().getUTCMinutes() % 10 === 7) await tidyAllFormShares(env).catch(error => console.error("Form share cleanup failed", error.message));
+    if (controller.cron === "* * * * *" && new Date().getUTCHours() === 2 && new Date().getUTCMinutes() === 7) await tidyAllFormShares(env).catch(error => console.error("Form share cleanup failed", error.message));
     // Request limits nobody has used for two days (ip-rate-limit.js).
     if (controller.cron === "* * * * *" && new Date().getUTCHours() === 2 && new Date().getUTCMinutes() % 10 === 3) await forgetStaleRequestLimits(env.DB).catch(error => console.error("Request limit cleanup failed", error.message));
     // Apple sign-in tokens past their expiry: they cannot sign in anyway (apple-login.js).

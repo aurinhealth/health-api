@@ -25,6 +25,8 @@ const missingTable = error => /no such table/i.test(String(error?.message || err
 export const EXPORT_FORMAT = "aurin-export";
 export const EXPORT_VERSION = 2;
 const EXPORT_PAGE_ROWS = 5000;
+// Rows of up to 700 KB each (form-share.js): small pages keep a page far under D1's 50 MB result limit.
+const BIG_ROW_TABLES = new Set(["form_shares"]);
 const EXPORT_TABLES = Object.keys(PERSONAL_TABLES).filter(table => !SECRET_TABLES.has(table));
 
 // Yields the user's rows table by table, one page at a time. env.DB is the
@@ -33,10 +35,11 @@ const EXPORT_TABLES = Object.keys(PERSONAL_TABLES).filter(table => !SECRET_TABLE
 export async function* exportPages(db, userId, { pageRows = EXPORT_PAGE_ROWS } = {}) {
   for (const table of EXPORT_TABLES) {
     let after = 0;
+    const size = BIG_ROW_TABLES.has(table) ? Math.min(pageRows, 10) : pageRows;
     for (;;) {
       let rows;
       try {
-        rows = (await db.prepare(`SELECT rowid AS export_rowid__, * FROM ${table} WHERE user_id = ? AND rowid > ? ORDER BY rowid LIMIT ?`).bind(Number(userId), after, pageRows).all()).results || [];
+        rows = (await db.prepare(`SELECT rowid AS export_rowid__, * FROM ${table} WHERE user_id = ? AND rowid > ? ORDER BY rowid LIMIT ?`).bind(Number(userId), after, size).all()).results || [];
       } catch (error) {
         if (missingTable(error)) break;
         throw error;
@@ -44,7 +47,7 @@ export async function* exportPages(db, userId, { pageRows = EXPORT_PAGE_ROWS } =
       if (!rows.length) break;
       after = rows[rows.length - 1].export_rowid__;
       yield { table, rows: rows.map(({ export_rowid__, user_id, ...row }) => row) };
-      if (rows.length < pageRows) break;
+      if (rows.length < size) break;
     }
   }
 }
