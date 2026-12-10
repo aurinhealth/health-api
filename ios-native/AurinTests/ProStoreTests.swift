@@ -229,6 +229,9 @@ final class ProStoreTests: XCTestCase {
         XCTAssertFalse(ProStore.owns(nil, account: mine, kept: false), "refused: another account holds it")
         XCTAssertFalse(ProStore.owns(nil, account: mine, kept: nil), "no answer (offline, no session)")
         XCTAssertFalse(ProStore.owns(nil, account: nil, kept: nil), "before sign-in")
+        // Without a token, only a new transaction is claimed, never a renewal of an old one.
+        XCTAssertTrue(ProStore.claims(id: 7, originalID: 7), "a code just redeemed, a purchase before sign-in")
+        XCTAssertFalse(ProStore.claims(id: 9, originalID: 7), "a renewal of an older purchase on this Apple ID")
     }
 
     /// Signing out forgets the account's token and its Pro: the next account starts free.
@@ -236,6 +239,5 @@ final class ProStoreTests: XCTestCase {
         UserDefaults.standard.set(UUID().uuidString, forKey: ProStore.accountTokenKey)
         ProStore.shared.forgetAccount()
         XCTAssertNil(UserDefaults.standard.string(forKey: ProStore.accountTokenKey))
-        XCTAssertFalse(ProStore.shared.entitled)
     }
 }

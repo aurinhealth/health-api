@@ -109,6 +109,7 @@ final class ProStore {
     /// Signed out or another account: the next purchase asks for its token again,
     /// and the next account hears where this app came from.
     func forgetAccount() {
+        generation += 1
         accountToken = nil
         UserDefaults.standard.removeObject(forKey: Self.accountTokenKey)
         pendingIntent = nil
@@ -121,6 +122,9 @@ final class ProStore {
     /// it waits for the account (signedIn calls resumePendingPurchase), so the
     /// purchase always carries the account's token and lands on its Pro.
     @ObservationIgnored private var pendingIntent: PurchaseIntent?
+
+    /// One per account: an answer that comes back after sign-out is the last account's and is dropped.
+    @ObservationIgnored private var generation = 0
 
     /// Purchases the server has not heard of yet (no signal or nobody signed in when
     /// they were made, a pack or a code redeemed before sign-in): sent now, not only
@@ -210,17 +214,19 @@ final class ProStore {
     /// server that never saw that account gave it to whoever signed in (Petr 2026-12-10).
     func refresh(all: Bool = false) async {
         var active = false, week: DateInterval?, paid: Payments?
+        let started = generation
         let mine = await accountUUID()
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, Self.ids.contains(transaction.productID) else { continue }
             // Another account's purchase on this Apple ID unlocks nothing here (test 667):
             // the server binds a purchase to the account whose token it carries.
-            // No token (a code, a purchase before sign-in): this account's only once the
-            // server took it for this account. A Sandbox one the test server keeps on
-            // another account unlocked Pro on a new account (TF 671, Petr 2026-12-10).
+            // No token (a code, a purchase before sign-in): whoever sends it first keeps
+            // it, so only Restore sends it from here; its Pro then comes from the server.
+            // (Xcode's StoreKit testing has no server: its purchases stay on the phone.)
+            // A Sandbox one unlocked Pro on a new staging account (TF 671, Petr 2026-12-10).
             let own: Bool
             if transaction.appAccountToken == nil {
-                own = Self.owns(nil, account: mine, kept: await post(result, transaction))
+                own = Self.owns(nil, account: mine, kept: all || transaction.environment == .xcode ? await post(result, transaction) : nil)
             } else {
                 own = Self.owns(transaction.appAccountToken, account: mine, kept: nil)
                 if own || all { await send(result, transaction) }
@@ -231,6 +237,7 @@ final class ProStore {
                 paid = paid ?? Self.payments(transaction)
             }
         }
+        guard started == generation else { return }
         entitled = active
         freeWeek = week
         payments = paid
@@ -461,10 +468,17 @@ final class ProStore {
             return
         }
         guard Self.ids.contains(transaction.productID) else { await transaction.finish(); return }
+        let started = generation
+        // A renewal without a token is an old purchase on this Apple ID, not this account's
+        // new one: Apple tells the server itself, this account does not claim it (TF 671).
+        guard transaction.appAccountToken != nil || Self.claims(id: transaction.id, originalID: transaction.originalID) else {
+            await transaction.finish()
+            return
+        }
         let answer = await post(result, transaction)
         if answer != nil { await transaction.finish() }
         let own = Self.owns(transaction.appAccountToken, account: await accountUUID(), kept: answer)
-        if transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(), own { entitled = true }
+        if started == generation, transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(), own { entitled = true }
     }
 
     /// true once the server answered (or nothing is to be sent); without
@@ -511,6 +525,10 @@ final class ProStore {
         return token == account
     }
 
+    /// A transaction without a token is claimed for the signed-in account only when it
+    /// is new (a code just redeemed, a purchase before sign-in), not a renewal.
+    static func claims(id: UInt64, originalID: UInt64) -> Bool { id == originalID }
+
     /// The account's token as last heard, so offline the account keeps its own Pro.
     static let accountTokenKey = "pro.accountToken"
 
@@ -518,7 +536,9 @@ final class ProStore {
     /// kept from the last answer for this account (offline).
     private func accountUUID() async -> UUID? {
         if let accountToken { return accountToken }
+        let started = generation
         if let api, let text = (try? await api.subscription())?.appAccountToken, let uuid = UUID(uuidString: text) {
+            guard started == generation else { return nil }
             accountToken = uuid
             UserDefaults.standard.set(text, forKey: Self.accountTokenKey)
             return uuid
