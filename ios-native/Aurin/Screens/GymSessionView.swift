@@ -559,8 +559,6 @@ struct GymSessionView: View {
         "hamstrings": "Zadní stehna", "calves": "Lýtka"
     ]
 
-    /// Start workout (today) or Resume workout (the live workout still running), pinned.
-    @ViewBuilder
     /// The proposal's history and worked muscles; the plan itself stays the proposal's.
     private func loadForProposal() async {
         guard !model.demo else { history = DemoGymHistory.history; return }
@@ -584,6 +582,8 @@ struct GymSessionView: View {
         .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
     }
 
+    /// Start workout (today) or Resume workout (the live workout still running), pinned.
+    @ViewBuilder
     private func startPill(_ day: GymDay) -> some View {
         if date < AppModel.localDate(Date()) && day.cancelled != true {
             // A plan of a past day nothing was done for (missed): its pill moves it (Petr 2026-11-22).
