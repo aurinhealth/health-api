@@ -15,7 +15,8 @@ struct LiftSetupView: View {
     @State private var homeOn = false
     @State private var gym: GymPlace?
     @State private var gymDeleted = false
-    @State private var home = GymPlace(id: "", kind: "home", name: L10n.tr("Doma"), stations: [], url: "", dumbbellWeights: [])
+    @State private var home = Self.emptyHome
+    private static var emptyHome: GymPlace { GymPlace(id: "", kind: "home", name: L10n.tr("Doma"), stations: [], url: "", dumbbellWeights: []) }
     @State private var catalog: [GymCatalogExercise] = []
     private enum FindMode: String, Identifiable {
         case search, photos
@@ -67,11 +68,11 @@ struct LiftSetupView: View {
                                  systemImage: "figure.strengthtraining.traditional", value: count(gym)) { editingGym = true }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
                             link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
-                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
+                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { pendingPreset = nil; findMode = .search }
                         } else {
                             // Without AI first, as the approved concept: a ready gym to check and adjust.
                             // Shown at once, the list loads behind (Petr 2026-12-10: no waiting, not even the first time).
-                            ForEach(Self.presetNames, id: \.self) { name in
+                            ForEach(model.demo ? [] : Self.presetNames, id: \.self) { name in
                                 let preset = presetGyms.first { $0.name == L10n.tr(name) }
                                 link(L10n.tr(name), preset.map { L10n.f("%lld stanovišť, upravíš je", $0.stations.count) } ?? L10n.tr("Zkontroluješ a upravíš"),
                                      systemImage: "figure.strengthtraining.traditional", value: nil) { open(name) }
@@ -79,7 +80,7 @@ struct LiftSetupView: View {
                             }
                             // One row: the sheet it opens takes a website or photos (a second row "Take photos instead" said the same).
                             link(L10n.tr("Najdi svou posilovnu"), L10n.tr("Podle webu nebo fotek"),
-                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
+                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { pendingPreset = nil; findMode = .search }
                         }
                     }
                     .cardSurface(cornerRadius: 18).padding(.top, 8)
@@ -212,10 +213,11 @@ struct LiftSetupView: View {
         do {
             let d = try await model.api.gymEquipment()
             if data == nil || (gym, home, gymOn, homeOn) == shown { apply(d) } else { data = d; saved = d.places ?? [] }
-            if let pendingPreset { open(pendingPreset) }
+            if let pendingPreset { if presetGyms.isEmpty { self.pendingPreset = nil } else { open(pendingPreset) } }
             catalog = (try? await model.api.gymExercises()) ?? []
         } catch {
-            if data == nil { self.error = error.localizedDescription }
+            if data == nil || pendingPreset != nil { self.error = error.localizedDescription }
+            pendingPreset = nil
         }
     }
 
@@ -235,8 +237,9 @@ struct LiftSetupView: View {
         data = d
         saved = d.places ?? []
         let active = saved.first { $0.id == d.activePlace }
-        if let g = (active?.kind == "gym" ? active : nil) ?? saved.first(where: { $0.kind == "gym" && !$0.url.isEmpty }) { gym = g }
-        if let h = saved.first(where: { $0.kind == "home" && !$0.bodyweightOnly }) { home = h }
+        // A place the fresh answer no longer has goes too (the copy on the phone may be older).
+        gym = (active?.kind == "gym" ? active : nil) ?? saved.first(where: { $0.kind == "gym" && !$0.url.isEmpty })
+        home = saved.first(where: { $0.kind == "home" && !$0.bodyweightOnly }) ?? Self.emptyHome
         homeOn = active?.kind == "home" && active?.bodyweightOnly == false
         gymOn = !homeOn || gym != nil
     }
