@@ -736,8 +736,16 @@ struct TrainingModeView: View {
                 }
             }
             // The rest before this exercise, after the last set of the one before.
-            if let end = restEnd, !exercise.sets.contains(where: { $0.row == restAfter }) {
-                LiveRestCell(info: restInfo(before: exercise, in: day), end: end, total: restTotal)
+            // The rest's cell here whenever the table can't show it (the rest
+            // before this exercise, another exercise open, a rest begun on the
+            // watch): the cell is the rest's only clock.
+            if let end = restEnd, viewing != nil || restRow(exercise) == nil {
+                if exercise.sets.contains(where: \.done), let set = nextSet(exercise) {
+                    LiveRestCell(info: restInfo(next: set, in: exercise, last: cableShown(history.last(exercise.name, before: date), exercise)),
+                                 end: end, total: restTotal) { keepFromRest(set, in: exercise) }
+                } else {
+                    LiveRestCell(info: restInfo(before: exercise, in: day), end: end, total: restTotal)
+                }
             }
             if let partner, let letter = ExerciseOrder.letter(exercise.superset) {
                 LiveSupersetClasp(letter: letter) {
@@ -1001,10 +1009,25 @@ struct TrainingModeView: View {
         .padding(.top, 8).padding(.bottom, 6)
     }
 
+    /// The done set the running rest's cell stands under in the exercise's
+    /// table: the one the rest began after, with a set still to do after it.
+    private func restRow(_ exercise: GymExercise) -> Int? {
+        guard restEnd != nil, let row = restAfter, exercise.sets.contains(where: { $0.row == row }),
+              exercise.sets.first(where: { $0.row > row })?.done == false else { return nil }
+        return row
+    }
+
+    /// "Keep 27,5 kg" in the rest's cell: as under the set at hand.
+    private func keepFromRest(_ set: GymSet, in exercise: GymExercise) {
+        if let change = adjusted(set, in: exercise) { keep(change.from, in: exercise) } else { keepPlan(in: exercise) }
+    }
+
     /// "Rest 1:30" under the sets: the rest planned after the set at hand
-    /// (a tap opens the rest lengths). Nil while a rest runs: its cell has the time.
+    /// (a tap opens the rest lengths). Nil while a rest runs (its cell has the
+    /// time) and in a superset where the partner follows with no rest.
     private func restTitle(_ exercise: GymExercise, offset: Int) -> String? {
         guard restEnd == nil, let set = nextSet(exercise),
+              set.warmup || day.flatMap({ Self.supersetTurn($0.exercises, from: offset) })?.rest != SupersetRest.none,
               let seconds = plannedRest(after: set, next: exercise.sets.first { $0.row > set.row }, offset: offset), seconds > 0 else { return nil }
         return L10n.f("Odpočinek %@", Self.clock(seconds))
     }
@@ -1017,7 +1040,7 @@ struct TrainingModeView: View {
         let weight = restKg(set, in: exercise)
         let reps = Fmt.range(carried(set, in: exercise)?.reps ?? set.plannedReps ?? "")
         var info = LiveRestInfo(label: L10n.tr(set.warmup ? "Rozcvička" : "Další série"),
-                                title: weight.isEmpty ? L10n.f("%@ opak.", reps) : weight + " " + unit + " × " + reps)
+                                title: weight.isEmpty ? L10n.f("%@ opak.", reps) : weight + " " + unit + (reps.isEmpty ? "" : " × " + reps))
         if let change = adjusted(set, in: exercise) {
             let before = exercise.sets.first { $0.row == change.from }?.kg
             info.delta = LiveRestInfo.delta(from: LiftWeight.shown(before, machineLb: pounds), to: weight)
@@ -1037,13 +1060,15 @@ struct TrainingModeView: View {
     /// load on the bar, and what the exercise just done added up to.
     private func restInfo(before exercise: GymExercise, in day: GymDay) -> LiveRestInfo {
         let pounds = lb(exercise.name)
-        let weight = (exercise.sets.first { !$0.done && $0.work } ?? exercise.sets.first { !$0.done }).map { restKg($0, in: exercise) } ?? ""
+        // The first set to do, a warm-up too: its weight is what goes on the bar now.
+        let weight = exercise.sets.first { !$0.done }.map { restKg($0, in: exercise) } ?? ""
         var info = LiveRestInfo(label: L10n.tr("Další cvik"),
                                 title: weight.isEmpty ? exercise.name : exercise.name + " " + weight + " " + LiftWeight.unit(machineLb: pounds))
         info.cue = cue(exercise)
         info.cueSeconds = nil
         if let setup = setupText(exercise, weight) { info.lines.append(setup) }
-        if let done = day.exercises.first(where: { $0.sets.contains { $0.row == restAfter } }),
+        // Only an exercise that is over: in a superset its sets so far would be compared with all of last time's.
+        if let done = day.exercises.first(where: { $0.sets.contains { $0.row == restAfter } }), done.sets.allSatisfy(\.done),
            let top = done.sets.filter(\.done).compactMap({ $0.kg.flatMap(LiftWeight.number) }).max(), top > 0 {
             let reps = String(GymSessionMath.doneReps([done]))
             let kg = (LiftWeight.shown(GymDay.kgText(top), machineLb: lb(done.name)) ?? "") + " " + LiftWeight.unit(machineLb: lb(done.name))
@@ -1123,10 +1148,8 @@ struct TrainingModeView: View {
                     AdjustmentNote(text: change.text, keep: change.keep) { keepPlan(in: exercise) }
                         .padding(.horizontal, 8).padding(.vertical, 2)
                 }
-                if let end = restEnd, restAfter == s.row, let next = exercise.sets.first(where: { $0.row > s.row }), !next.done {
-                    LiveRestCell(info: restInfo(next: next, in: exercise, last: last), end: end, total: restTotal) {
-                        if let change = adjusted(next, in: exercise) { keep(change.from, in: exercise) } else { keepPlan(in: exercise) }
-                    }
+                if let end = restEnd, viewing == nil, restRow(exercise) == s.row, let next = exercise.sets.first(where: { $0.row > s.row }) {
+                    LiveRestCell(info: restInfo(next: next, in: exercise, last: last), end: end, total: restTotal) { keepFromRest(next, in: exercise) }
                     .padding(.horizontal, 4).padding(.vertical, 4)
                 } else if s.row != exercise.sets.last?.row {
                     Rectangle().fill(Palette.hairline).frame(height: 1).padding(.horizontal, 8)
