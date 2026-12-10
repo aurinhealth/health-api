@@ -615,9 +615,21 @@ export function withRoutines(values, setup, muscleOf) {
   return out;
 }
 
-// Typical minutes the warm-up, the cardio and the stretching add to each
+// The cardio inside a session of `sessionMinutes` (Petr 2026-12-10: the chosen
+// time is the whole session): the lifting keeps two thirds of it at least, so
+// next to the warm-up and the stretching (`otherMinutes`) the cardio gives way,
+// the end first, then the start; under 3 min a part is left out.
+export function fitCardio(cardio, sessionMinutes, otherMinutes = 0) {
+  if (!cardio) return null;
+  const room = Math.max(0, Math.floor(sessionMinutes / 3) - otherMinutes);
+  const fit = (asked, left) => { const m = Math.min(Number(asked) || 0, left); return m >= 3 ? m : 0; };
+  const start = fit(cardio.start, room), end = fit(cardio.end, room - start);
+  return { ...cardio, start: start || null, end: end || null };
+}
+
+// Typical minutes the warm-up, the cardio and the stretching take out of each
 // session length, for the length picker before a plan exists (a full-body
-// session; 0 when off). Cardio without a limit adds no planned minutes.
+// session; 0 when off). Cardio without a limit counts its suggested minutes.
 export function typicalExtraMinutes({ warmup = true, warmupCardio = true, cardio, cardioLength: length = 0, stretching = true, warmupMinutes = null, stretchingMinutes = null } = {}) {
   const rows = ['chest', 'back', 'quads', 'hamstrings', 'shoulders', 'glutes'].map(m => ['WORK', m]);
   const muscleOf = name => name;
@@ -625,11 +637,8 @@ export function typicalExtraMinutes({ warmup = true, warmupCardio = true, cardio
   return Object.fromEntries([30, 45, 60, 75, 90].map(minutes => {
     const size = routineSize(minutes);
     const parts = cardioFor({ cardio: mode, cardioLength: length }, size.cardio);
-    const cardioMinutes = parts?.length ? (parts.start ? parts.length : 0) + (parts.end ? parts.length : 0) : 0;
-    return [minutes, {
-      warmup: warmup ? warmupMinutes || warmupFor(rows, muscleOf, size.warmup).minutes : 0,
-      cardio: cardioMinutes,
-      stretching: stretching ? stretchingMinutes || stretchingFor(rows, muscleOf, size.stretching).minutes : 0
-    }];
+    const warm = warmup ? warmupMinutes || warmupFor(rows, muscleOf, size.warmup).minutes : 0, stretch = stretching ? stretchingMinutes || stretchingFor(rows, muscleOf, size.stretching).minutes : 0;
+    const fitted = fitCardio(parts, minutes, warm + stretch);
+    return [minutes, { warmup: warm, cardio: (fitted?.start || 0) + (fitted?.end || 0), stretching: stretch }];
   }));
 }

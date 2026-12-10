@@ -11,6 +11,7 @@ import { coachFirstGymOn, coachGymSession, sessionOf } from "./gym-compose.js";
 import { generateStrengthPlan } from "./strength-generator.js";
 import { readGymPlan, replaceStrengthPlanInDb } from "./gym-plan-store.js";
 import { localToday } from "./user-time.js";
+import { routineMinutes } from "./stretching.js";
 
 const ensure = db => db.prepare("CREATE TABLE IF NOT EXISTS gym_coach_pending (user_id INTEGER NOT NULL, workout_date TEXT NOT NULL, source_json TEXT NOT NULL, PRIMARY KEY (user_id, workout_date))").run();
 
@@ -37,7 +38,7 @@ export async function coachMorningGym(env, { build, ask, date = localToday() } =
   if (!current.stored || JSON.stringify(current.values) !== mark.source_json) return { result: "changed" };
   const context = await build(env, date);
   if (context?.status !== "ok") return { result: "context" };
-  const rows = source.slice(7), minutes = Number(source[4]?.[1]) || 60, name = String(source[2]?.[3] || "").trim() || null;
+  const rows = source.slice(7), minutes = (Number(source[4]?.[1]) || 60) + routineMinutes(source), name = String(source[2]?.[3] || "").trim() || null;
   const exercises = sessionOf({ rows });
   if (!exercises.length) return { result: "empty" };
   // The week's session rebuilt for this morning: the brief the coach edits.

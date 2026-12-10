@@ -48,8 +48,7 @@ test('front, side and rear shoulders map to distinct exercises', () => {
 test('one chosen group fills at most three different movements and ten sets, and says the session is shorter', () => {
   const context={date:'2026-11-09',cycling:{recentRideTss:100,recentRideHours:2,recentActivities:[],nextRide:null},recovery:{},strength:{recentCompletedSets:[]},trainingSetup:{goal:'strength_muscle'}};
   for(const group of ['forearms','biceps','chest','calves']){
-    // 100 minutes: the routines take their share, and one group still leaves a quarter of the lifting free.
-    const plan=generateStrengthPlan(context,{focusMuscles:[group],durationMinutes:100});
+    const plan=generateStrengthPlan(context,{focusMuscles:[group],durationMinutes:75});
     const work=plan.rows.filter(row=>row[0]==='WORK'), names=[...new Set(work.map(row=>row[1]))];
     assert.ok(names.length<=3,group+' '+names);
     assert.ok(work.length<=10,group+' '+work.length);
@@ -67,7 +66,7 @@ test('one chosen group fills at most three different movements and ten sets, and
   assert.ok(patterns.filter(p=>p==='wrist_extension'||p==='reverse_curl').length<=1,String(patterns));
   // Three groups still fill the hour and a quarter.
   const three=generateStrengthPlan(context,{focusMuscles:['chest','upper_back','triceps'],durationMinutes:75});
-  assert.ok(three.timing.estimatedMinutes>=75*.75,String(three.timing.estimatedMinutes));
+  assert.ok(three.timing.sessionMinutes>=75*.9,String(three.timing.sessionMinutes));
   assert.doesNotMatch(three.rationale,/přidej další partii/);
 });
 

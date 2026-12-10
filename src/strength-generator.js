@@ -19,7 +19,7 @@ import { sportMuscleLoad, strengthCoverage } from './strength-balance.js';
 import { trainingStatus } from './training-status.js';
 import { primaryNights, shortNight } from './readiness.js';
 import { configureStrengthCoaching, estimateStrengthTiming } from './strength-timing.js';
-import { cardioFor, planRoutines, routinesFor, routineSize } from './stretching.js';
+import { cardioFor, fitCardio, planRoutines, routinesFor, routineSize } from './stretching.js';
 
 const DEFAULT_EXECUTION = "BILATERAL";
 
@@ -2167,17 +2167,9 @@ function buildStrengthPlan(context, options = {}) {
       if (trimmed) { configure(); routinesNow(); }
     }
   }
-  // The lifting keeps two thirds of the session at least: the cardio gives way
-  // first (the end, then the start; under 3 min it is left out), so a short
-  // session is not cardio with one exercise.
+  // The lifting keeps two thirds of the session: the cardio gives way first (fitCardio).
   const cardioAsked = cardioFor(context.trainingSetup || {}, size.cardio);
-  const cardioNow = () => {
-    if (!cardioAsked) return null;
-    const room = Math.max(0, Math.floor(sessionMinutes / 3) - (Number(warmup?.minutes) || 0) - (Number(stretching?.minutes) || 0));
-    const fit = (asked, left) => { const m = Math.min(Number(asked) || 0, left); return m >= 3 ? m : 0; };
-    const start = fit(cardioAsked.start, room), end = fit(cardioAsked.end, room - start);
-    return { ...cardioAsked, start: start || null, end: end || null };
-  };
+  const cardioNow = () => fitCardio(cardioAsked, sessionMinutes, (Number(warmup?.minutes) || 0) + (Number(stretching?.minutes) || 0));
   const routineMinutes = () => { const c = cardioNow(); return (Number(warmup?.minutes) || 0) + (Number(stretching?.minutes) || 0) + (Number(c?.start) || 0) + (Number(c?.end) || 0); };
   const measure = () => estimateStrengthTiming(rows, EXERCISES, requestedMinutes);
   let timing = measure();
