@@ -247,6 +247,11 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
   const rows = mergeWellnessRows(google, intervals);
   const start = weekStart(date);
   const byDate = new Map(days.map(d => [d.date, d.daily || {}]));
+  // A gym workout still running today (trainingGymPlans): the activity the app
+  // keeps for it while sets are saved is no finished session yet (667 check:
+  // the day read done, "50 min, 0 sets", after the app was closed mid-workout).
+  const running = gym[date]?.running && byDate.get(date)?.training;
+  if (running) byDate.set(date, { ...byDate.get(date), training: { ...running, completed: (running.completed || []).filter(a => !a?.payload?.aurinGym) } });
 
   // The week, Monday to Sunday: what was done (heart rate through the day) and
   // what is planned (the planned sessions' TSS).

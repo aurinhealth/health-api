@@ -424,3 +424,35 @@ test("a short extra session today does not do a longer plan of its sport", () =>
   const shake = { id: "i11", source: "intervals", type: "Run", name: "Shakeout", durationHours: 0.33, start: DATE + "T07:00:00" };
   assert.deepEqual(daySessions(DATE, DATE, { planned: [plan], completed: [shake], matched: [] }).sessions.map(s => s.status), ["done", "planned"]);
 });
+
+test("a gym workout still running counts no logged sets; finished or left for hours it does", async () => {
+  const { gymSheetLogged } = await import("../src/plan-context.js");
+  const now = Date.parse("2026-12-09T18:45:00Z"), row = (type, done) => [type, "DB shoulder press", 2, 10, 20, "", "", "", done ? "TRUE" : ""];
+  const sheet = (times, rows) => [[], [], [], [], [], times, [], ...rows];
+  const rows = [row("WARMUP", true), row("WORK", false), row("WORK", false)];
+  // Started a minute ago, not finished: the day is not done.
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T18:43:35Z", ""], rows), now), 0);
+  // The same with the warm-up cells before the times.
+  assert.equal(gymSheetLogged(sheet(["Rozcvička a protažení", "{}", "Odcvičeno", "2026-12-09T18:43:35Z", ""], rows), now), 0);
+  // Finished, never started in the app (sets written by hand), or left unfinished for hours: the sets count.
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T18:43:35Z", "2026-12-09T18:45:00Z"], rows), now), 1);
+  assert.equal(gymSheetLogged(sheet([], rows), now), 1);
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T13:00:00Z", ""], rows), now), 1);
+});
+
+test("Training: a gym workout still running keeps today's gym card, although the app already keeps an activity for it", () => {
+  const own = { id: "aurin-gym:" + DATE, source: "local", type: "WeightTraining", name: "Legs", durationHours: 0.8, start: DATE + "T17:00:00", payload: { aurinGym: DATE } };
+  const today = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [], completed: [own], matched: [] } } } : d);
+  const plan = { name: "Legs", exercises: ["Dřep"], minutes: 66, sets: 3, logged: 0 };
+  const t = buildTraining({ ...input, days: today, gym: { [DATE]: { ...plan, running: true } } });
+  assert.deepEqual(t.todaySessions.map(s => s.title), ["Legs"]);
+  assert.deepEqual(t.sessions.filter(s => s.date === DATE).map(s => s.status), ["planned"]);
+  // Finished (or left for hours): the activity does the day.
+  assert.deepEqual(buildTraining({ ...input, days: today, gym: { [DATE]: { ...plan, logged: 2 } } }).todaySessions, []);
+});
+
+test("a stored gym day's name follows the app's language now, whatever language it was written in", async () => {
+  const { planNameIn } = await import("../src/gym-language.js");
+  assert.equal(planNameIn("Push: chest, shoulders, triceps", "cs"), "Push: prsa, ramena, triceps");
+  assert.equal(planNameIn("Push: prsa, ramena, triceps, odlehčený týden", "en"), "Push: chest, shoulders, triceps, deload week");
+});

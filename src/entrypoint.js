@@ -51,7 +51,7 @@ import {topicHistory} from './today-topic.js';
 import {buildFoodWeek} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports} from './energy-profile.js';
 import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
-import {withoutProDiet, cleanAvoid, dietSummary} from './diet.js';
+import {withoutProDiet, cleanAvoid, avoidedIn, dietSummary} from './diet.js';
 import {athleteFocus,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
 import { splitFacts, triathlonSplit } from './triathlon-split.js';
 import { getTrainingProfile } from './training-profile.js';
@@ -100,7 +100,7 @@ import { getChecks, upcomingTest } from './threshold-check.js';
 import { saveSportChoice, sportExclusion, suggestedSports } from './sport-choice.js';
 import { getAthleteState, updateAthleteState, explicitPreference, assertTrainingAllowed, proactiveAdvice, memoryList, pastMemoryList, memoryCheck, memoryChanges, memorySaves, usedMemories, healthMemorySince, statusCheck, pausedSports } from './athlete-state.js';
 import { recentNotes, earlierToday, chatSummary, coachNoteDays, queueDayNote, summarizeChatStart, forgetNote, usersWithNotesDue, runCoachNotes } from './coach-notes.js';
-import { FREE_PLANS, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planChanges, planRedMorning, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
+import { FREE_PLANS, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planChanges, planEase, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
 import { capWeekTargets, estimatedTargets, weekProposal, withoutPlannedFrom, withoutPlannedOn, replanAffects, environmentFor, openWaterDue, activityHistoryEstimate, indoorMinutes, sessionsOn, sportOf } from './adaptive-week.js';
 import { chatLibraryQuery, askedSession } from './chat-ask.js';
 import { proposeWeekAI, adjustByChip, adjustByText, guardSessionChange, coachEases, kindOfSystem, KINDS, FOCUS_OF, WEEK_SPORTS, MIN_MINUTES } from './week-ai.js';
@@ -176,7 +176,7 @@ import { handleSupportReport, handleReportView } from "./support-report.js";
 import { handleUnsubscribe } from "./product-emails.js";
 import { saveAppleHealth, appleHealthStatus, disconnectAppleHealth, connectAppleHealth, appleBodyTooLarge } from "./apple-health.js";
 import { handlePushToken, sendMorningReadiness, hasLastNight, inMorningWindow, pushConfigured, listPushTokens, sendPush, deletePushToken, MORNING_READINESS, hidesValues, COACH_THREAD } from "./push.js";
-import { coachNudge, tiredCheck, TIRED_ANSWERS, swapOffer, easedCard, easedPush, hardSession, easierSwap, zoneShiftHours, COACH_PUSH, COACH_SWAP_CATEGORY, COACH_FROM_HOUR, COACH_TO_HOUR, EVENING_FROM_HOUR } from "./coach-push.js";
+import { coachNudge, tiredCheck, TIRED_ANSWERS, swapOffer, easedCard, easedPush, hardSession, easierSwap, restDayOffer, REST_DAY, zoneShiftHours, COACH_PUSH, COACH_SWAP_CATEGORY, COACH_FROM_HOUR, COACH_TO_HOUR, EVENING_FROM_HOUR } from "./coach-push.js";
 import { waterNudge } from "./water-goal.js";
 import { overviewPage, privacyPage, termsPage, supportPage, healthDataPage, notFoundPage, robotsTxt, sitemapXml } from './site-pages.js';
 import { cachedPage } from './page-cache.js';
@@ -190,7 +190,7 @@ import { shiftDate, googleHealthFor, weekHealthDate, dashboardProfile, mondayOfD
 import { recentCoachProposals, ensureCoachInboxTable } from "./coach-inbox.js";
 import { chatUndo, lastUndoInChat, chatConfirmation, confirmationOnly, openDraftsOfLastAnswer, confirmInChat, notConfirmedAgain, answerAsks } from "./coach-chat-confirm.js";
 import { recentWorkoutFeedback, reconcileWorkoutLibraryCompletions, matchScheduledActivity, writeIntervalsRpe } from "./library-workouts.js";
-import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedPlans, planSportDates, planSportMinutes, todayPlace, weekForecast, trainingGymPlans, weightKg } from "./plan-context.js";
+import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedPlans, planSportDates, planSportMinutes, todayPlace, weekForecast, trainingGymPlans, gymSheetLogged, weightKg } from "./plan-context.js";
 import { rideReviewsForCoach, rideDetailsFor, isRideType } from "./coach-ride-reviews.js";
 import { gapCheckin, postGapCheckin, welcomeBack, welcomeAnswer, easierWeek, injuryTrial, trialQuestion } from "./coach-gap-checkin.js";
 import { weekSummary, summaryWeek } from "./coach-week-summary.js";
@@ -1094,7 +1094,7 @@ async function coachPush(env, ctx) {
   let nudge = zoneDue ? coachNudge({ date, hour, zone: state.zone }) : null;
   // The race week's first morning (concept 09 page 8); the chat posts its message when it opens.
   // The plans the coach eased this morning (easeTodayPlans), with "Vrátit původní" on Today.
-  if (!nudge && morningDue && state.eased?.day === date && state.eased.status === 'eased') nudge = easedPush(state.eased);
+  if (!nudge && morningDue && state.eased?.day === date && state.eased.status === 'eased' && state.eased.source !== 'skip') nudge = easedPush(state.eased);
   if (!nudge && morningDue) {
     const race = await raceWeekFor(env, ctx).catch(() => null);
     // Once per race: an athlete who does not open the chat is not reminded every morning.
@@ -1200,7 +1200,9 @@ async function upcomingSessions(env, days, sports = ['ride', 'run']) {
       const link = links.get(id) ?? await env.DB.prepare('SELECT workout_id,environment FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=? ORDER BY id DESC LIMIT 1').bind(env.USER_ID, id).first().catch(() => null); links.set(id, link);
       const workout = link?.workout_id ? await getWorkout(env.DB, link.workout_id).catch(() => null) : null;
       // A swim without a chosen place: the generator picks it (pool unless open water is due).
-      upcoming.push({ eventId: 'planned:' + id, date: d.date, sport, name: a.name || workout?.name || null, minutes: Math.round((Number(a.durationHours) || Number(workout?.duration_minutes) / 60 || 1) * 60), kind: kindOfSystem(workout?.primary_system || a.name, 'endurance'), environment: link?.environment || (sport === 'swim' ? 'auto' : /virtual/i.test(String(a.type || '')) ? 'indoor' : 'outdoor'), done });
+      upcoming.push({ eventId: 'planned:' + id, date: d.date, sport, name: a.name || workout?.name || null, minutes: Math.round((Number(a.durationHours) || Number(workout?.duration_minutes) / 60 || 1) * 60), kind: workout?.family === 'openers' || /^(pre-race openers|předzávodní aktivace|aktivace před závodem)/i.test(String(a.name || workout?.name || '').trim()) ? 'openers' : kindOfSystem(workout?.primary_system || a.name, 'endurance'), environment: link?.environment || (sport === 'swim' ? 'auto' : /virtual/i.test(String(a.type || '')) ? 'indoor' : 'outdoor'), done,
+        // A race, a test or one of a joined pair (restDayOffer keeps these).
+        ...((a.race ?? a.payload?.race) === true || (a.after ?? a.payload?.after) || (a.next ?? a.payload?.next) || ['race', 'test'].includes(workout?.family) ? { fixed: true } : {}) });
     }
   }
   return upcoming;
@@ -1425,15 +1427,17 @@ async function planResult(env,ctx,today){
   const next=planTemplates().filter(t=>t.sport===plan.sport&&t.id!==template.id&&!t.race).slice(0,2).map(t=>({id:t.id,name:t.name,goal:t.goal}));
   return {id:plan.id,templateId:template.id,name:template.name,sport:plan.sport,startDate:plan.firstDay||plan.startDate,endDate:plan.endDate,ftpStart:plan.sport==='swim'?null:plan.start?.ftp??null,ftpEnd:plan.sport==='swim'?null:Number(thresholds.ftp)||null,...(plan.sport==='swim'&&plan.start?.css&&Number(thresholds.swimCss)>0?{cssStart:plan.start.css,cssEnd:Math.round(Number(thresholds.swimCss))}:{}),ctlStart:plan.start?.ctl??null,ctlEnd:ctl,sessionsDone:doneDates.length,sessionsPlanned:plan.start?.sessions??null,minutesDone:Math.round(minutes),minutesPlanned:plan.start?.minutes??null,completion,weeks:templateSummary(template,template.choose?planSports(plan):null).weeks,next};
 }
-// A red morning: today's key session of the plan swaps with an easy day
-// ahead (training-plans.js planRedMorning). Checked once a day, after Today
-// has answered; the plan is read again after the week's targets (its review).
-async function planRedCheck(env,ctx,date,readiness){
+// A yellow or red morning: the plan offers to ease today's hard session
+// (training-plans.js planEase) and changes nothing by itself. Checked once a
+// day; the offer is kept with the plan until it is answered or the day ends.
+// Returns it for Today's card, or null.
+async function planEaseCheck(env,ctx,date,readiness){
   const targets=await computeWeekTargets(env,ctx,mondayOfDate(date)).catch(()=>null),plan=(await syncedPlans(env,date).catch(()=>({}))).active;
-  if(!plan||plan.redChecked===date||plan.pauseFrom)return;
+  if(!plan||plan.easeChecked===date||plan.pauseFrom||plan.proposal)return null;
   const done=await planSportDates(env,plan,date,shiftDate(date,1)).catch(()=>[]),hrv=readiness?.components?.hrv;
-  const moved=!done.length&&targets?planRedMorning(plan,targets,date,{hrv:hrv?.value,low:hrv?.low,high:hrv?.high,sleep:readiness?.night?.durationMin}):null;
-  await savePlanState(env.DB,{...(moved||plan),redChecked:date});
+  const ease=!done.length&&targets?planEase(plan,targets,date,readiness.zone,{hrv:hrv?.value,low:hrv?.low,high:hrv?.high,sleep:readiness?.night?.durationMin}):null;
+  await savePlanState(env.DB,{...plan,ease,easeChecked:date});
+  return ease?{...proposalView(ease,plan,date),raw:ease}:null;
 }
 // What the active plan asks the athlete about now (training-plans.js): an
 // answer pending (back from a break, last week's key sessions missed) or a key
@@ -1445,7 +1449,9 @@ async function planProposal(env,ctx,week=null){
   const pf=await planForWeek(env,ctx,monday).catch(()=>null);
   const plan=pf?.plan??await syncedPlans(env,today).then(p=>p.active).catch(()=>null);
   if(!plan||plan.pauseFrom)return null;
-  let proposal=plan.proposal||null;
+  // An answer pending, then a missed session, then today's offer to ease the day (planEaseCheck),
+  // the same order as Today's card; the offer is gone once the athlete changed today by hand.
+  let proposal=plan.proposal;
   if(!proposal&&pf?.plan){
     const targets=await computeWeekTargets(env,ctx,monday).catch(()=>null);
     // One read to tomorrow: the past days for a missed session, today for what is left.
@@ -1453,6 +1459,7 @@ async function planProposal(env,ctx,week=null){
     proposal=missedSession(targets,plan,monday,today,(done||[]).filter(d=>d<today));
     if(week&&done)week.left=planSessionsLeft(targets,plan,today,done);
   }
+  if(!proposal&&plan.ease?.date===today&&!plan.edits?.[today])proposal=plan.ease;
   return proposal?{...proposalView(proposal,plan,today),raw:proposal}:null;
 }
 
@@ -1843,6 +1850,20 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Today's training done: no "an easier day fits today" under "Today's training is done" (Petr 2026-11-24).
       const trained=trainedOut((inputs.week?.days||[]).find(d=>d.date===date));
       const verdict=easierDayCard({date,readiness,yesterday,state,trained})||proactiveAdvice({...inputs,state,readiness})?await todayVerdict(env,ctx,date,state):null;
+      // A rest day with the athlete's own session still planned: the offer to take it off the day (restDayOffer).
+      // Sick or injured too (the 667 check: a sick athlete kept a 60 min ride and its calories).
+      // Read while no swap waits and nothing is eased today; an offer the day no longer backs (the verdict
+      // changed, the session is done or gone) is taken back. A failure here never costs the other cards.
+      try{
+        const mine=state.nudge?.skip&&state.nudge.day===date&&state.nudge.status==='pending';
+        if((mine||!(state.nudge?.day===date||(state.nudge?.status==='pending'&&state.nudge.date>=date)))&&!(state.eased?.day===date&&state.eased.status==='eased')){
+          // The days the coach's text may call a session off (screen-texts.js holdBack): a red morning, signs of
+          // illness, a sick or paused athlete; else the day's verdict.
+          const rest=readiness?.zone==='red'||(readiness?.flags||[]).some(f=>/^(respiration|skin_temp|wrist_temp)_elevated$|^checkin_sick$/.test(f))||(state.status||'active')!=='active'||(verdict??await todayVerdict(env,ctx,date,state))==='rest';
+          const off=rest?restDayOffer(await upcomingSessions(env,(inputs.week?.days||[]).filter(d=>d.date===date),ALL_SPORTS),date):null;
+          if(mine?off?.eventId!==state.nudge.eventId:off){state.nudge=off?{...off,day:date,status:'pending'}:null;await updateAthleteState(env.DB,{nudge:state.nudge});}
+        }
+      }catch(error){console.error('Rest day offer failed',error.message);}
       let easier=easierDayCard({date,readiness,yesterday,state,verdict,trained});
       if(easier){
         // The swap waits in the athlete's state, so Ulehčit dnešek answers it as the push's Vyměnit does
@@ -1916,7 +1937,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(item.restored)continue;
         try{
           // The coach's session already done: it stays, and the plan does not come back beside it.
-          const coach=(await localWorkout(env.DB,item.to.replace(/^planned:/,'')).catch(()=>null))?.status;
+          const coach=item.to?(await localWorkout(env.DB,item.to.replace(/^planned:/,'')).catch(()=>null))?.status:null;
           if(coach&&coach!=='scheduled'&&coach!=='deleted'){item.restored=true;continue;}
           if(coach==='scheduled')await deletePlannedEvent(env,{eventId:item.to});
           if((await localWorkout(env.DB,item.from))?.status==='deleted')await restoreLocalWorkout(env,item.from,item.link?{...item.link,scheduled_date:item.link.scheduled_date||date}:null);
@@ -1987,6 +2008,21 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(!['swap','keep'].includes(body.decision))throw new Error(L('Neplatná volba.', 'Invalid choice.'));
       if(!nudge||nudge.day!==body.date||nudge.status!=='pending'||nudge.date<localToday())return Response.json({status:'ok',nudge:nudge||null},{headers:{'Cache-Control':'no-store'}});
       if(body.decision==='keep'){const next={...nudge,status:'kept'};await updateAthleteState(env.DB,{nudge:next});return Response.json({status:'ok',nudge:next},{headers:{'Cache-Control':'no-store'}});}
+      // A rest day's offer: the session goes off the day, with "Vrátit původní" (/app/api/coach/eased) to put it back.
+      if(nudge.skip){
+        const id=String(nudge.eventId).replace(/^planned:/,'');
+        const event=await env.DB.prepare("SELECT start_time FROM health_datapoints WHERE user_id=? AND source_family='local' AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID,'planned:'+id).first().catch(()=>null);
+        // Moved to another day or gone since the offer: nothing is taken off.
+        if(String(event?.start_time||'').slice(0,10)!==nudge.date||(await localWorkout(env.DB,id).catch(()=>null))?.status!=='scheduled'){await updateAthleteState(env.DB,{nudge:null});throw new Error(L('Ten trénink už v plánu není.', 'That session is no longer in the plan.'));}
+        const link=await env.DB.prepare('SELECT sport,workout_id,family,scheduled_date,environment,intervals_external_id FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=? ORDER BY id DESC LIMIT 1').bind(env.USER_ID,id).first().catch(()=>null);
+                // Saved before the plan goes, so a stop on the way still leaves the way back.
+        await updateAthleteState(env.DB,{eased:{day:nudge.day,status:'eased',source:'skip',items:[{from:id,link:link||null,to:null,fromName:nudge.name,fromMinutes:nudge.fromMinutes,toName:REST_DAY(),toMinutes:null,why:null}]}});
+        // Not taken off: no card saying it is.
+        try{await deletePlannedEvent(env,{eventId:id});}catch(error){await updateAthleteState(env.DB,{eased:state.eased||null});throw error;}
+        const next={...nudge,status:'swapped',to:{name:REST_DAY(),minutes:0}};
+        await updateAthleteState(env.DB,{nudge:next});await bumpCacheVersion(env.DB);
+        return Response.json({status:'ok',nudge:next},{headers:{'Cache-Control':'no-store'}});
+      }
       assertTrainingAllowed(state);
       const to=await generateReplacement(env,ctx,nudge);
       if(!to)throw new Error(L('Lehčí trénink se nepodařilo připravit.', 'Could not prepare an easier session.'));
@@ -2316,7 +2352,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const out={};
       for(const row of plansRes.results||[]){
         let values=[];try{values=JSON.parse(row.values_json||'[]');}catch{continue;}
-        const logged=Array.isArray(values)?values.slice(7).filter(r=>r?.[1]&&(['TRUE','true','1','ANO','ano','✓','☑'].includes(String(r?.[8]??''))||Number(r?.[6])>0)).length:0;
+        const logged=gymSheetLogged(values);
         out[row.workout_date]={stored:true,cancelled:cancelled.has(row.workout_date),title:String(values?.[2]?.[3]||L('Posilovna','Gym')),minutes:Number(values?.[4]?.[1])||60,logged};
       }
       return out;
@@ -2898,7 +2934,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           w.steps=athleteSteps(structure,x.sport,w.environment,thresholds);w.duration_minutes=athleteMinutes(w,structure,x.sport,thresholds);
           workout={id:w.id,name:planName(w.name),sport:w.sport,environment:w.environment,duration_minutes:w.duration_minutes,target_load:w.target_load,intensity_factor:w.intensity_factor,description:w.description,steps:w.steps};
         }
-        sessions.push({date:x.date,sport:x.sport,label:planName(x.label),kind:x.plan.kind,minutes:x.minutes,workoutId:x.plan.workoutId,workout,done:done.has(x.date),editable:x.date>=today&&!done.has(x.date),edited:Boolean(plan.edits?.[x.plan.movedFrom||x.date])&&plan.edits[x.plan.movedFrom||x.date].auto!=='red',...(x.plan.change?{change:x.plan.change}:{})});
+        sessions.push({date:x.date,sport:x.sport,label:planName(x.label),kind:x.plan.kind,minutes:x.minutes,workoutId:x.plan.workoutId,workout,done:done.has(x.date),editable:x.date>=today&&!done.has(x.date),edited:Boolean(plan.edits?.[x.plan.movedFrom||x.date])&&!plan.edits[x.plan.movedFrom||x.date].auto,...(x.plan.change?{change:x.plan.change}:{})});
       }
       // This week's free time by weekday ("Time this week"), and whether it is its own.
       const weekPrefs=await getWeekPlan(env.DB,monday,{calendar:false}).catch(()=>null);
@@ -3139,6 +3175,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const onPhase=phase=>{if(!shows)return;if(phase==='check')step(checkStep());else if(phase==='rewrite'){step(checkStep('done'));step(refineStep());}else if(phase==='done'){step(checkStep('done'));if(steps.list.some(s=>s.id==='refine'))step(refineStep('done'));}};
         ({answer,check}=await checkedCoachAnswer(env,answer,{context:coachCtx,message,rewrite,onPhase}));
       }
+      // "I don't eat" checked in the answer's words (food audit J1): a named avoided food gets a note under it.
+      const avoided=answer.status==='ok'?avoidedIn(answer.answer,coachCtx.today?.nutrition?.diet?.avoid):null;
+      if(avoided)answer={...answer,answer:String(answer.answer||'')+'\n\n'+L('V odpovědi je něco, co máš v seznamu Nejím. Složení si vždy ověř.',"This answer mentions something on your I don't eat list. Always check the ingredients.")};
       // The answer is written; the app keeps the line under it while the proposals are checked.
       if(Array.isArray(answer.actions)&&answer.actions.length)onProgress(L('Kontroluji návrhy…', 'Checking the proposals…'));
       coachCtx.userMessage=message;coachCtx.appContext=coachCtx.appContext||appContext;
@@ -3169,7 +3208,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       for(const a of actions)if(a.type==='plan')a.trainingPlan=await coachPlanPreview(env,ctx,a).catch(error=>{console.error('Plan preview failed',error.message);return null;});
       // A proposal the checks dropped leaves no "below is the workout" without a card.
       const dropped=(Array.isArray(answer.actions)?answer.actions.length:0)-checked.length;
-      if(dropped>0)answer.answer=String(answer.answer||'').trimEnd()+L('\n\n'+(dropped===1?'Jeden návrh':'Některé návrhy')+' neprošl'+(dropped===1?'':'y')+' kontrolou aplikace (den, délka, sport nebo stav), proto tu chybí. Napiš, co upravit, a připravím nový.','\n\n'+(dropped===1?'One proposal':'Some proposals')+' didn\'t pass the app\'s checks (day, length, sport or status), so '+(dropped===1?'it is':'they are')+' missing here. Tell me what to change and I\'ll prepare a new one.');
+      // Said as the coach, without the app's inner checks (TF 667: the old line read as an error log).
+      if(dropped>0)answer.answer=String(answer.answer||'').trimEnd()+L('\n\n'+(dropped===1?'Tenhle návrh se mi tu nepodařilo připravit.':'Některé návrhy se mi tu nepodařilo připravit.')+' Napiš, co upravit, a zkusím to znovu.','\n\n'+(dropped===1?'I couldn\'t set that one up here.':'I couldn\'t set some of those up here.')+' Tell me what to change and I\'ll try again.');
       await saveMemory();
       const changes=keeps?memoryChanges(answer.memory,athleteState.memories):{forgotten:[],updated:[]};
       // The chat keeps a one-line summary of the proposals, so later turns can refer to them.
@@ -3654,15 +3694,16 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The active training plan in one line (training-plans.js), with its sessions left this week.
       const active=synced.active??synced.gym,summary=active?planSummary(active,date):null;
       const sessionsLeft=synced.active?planWeekLeft.left:gymDone!=null&&summary?.perWeek?Math.max(0,summary.perWeek-gymDone):null;
-      const trainingPlan=summary?.started?{name:summary.name,week:summary.week,weeksCount:summary.weeksCount,phaseLabel:summary.phaseLabel,raceDate:summary.raceDate,paused:summary.paused,canUndo:Boolean(active.undo),...(Number.isInteger(sessionsLeft)&&!summary.paused?{sessionsLeft}:{}),proposal:proposal?{type:proposal.type,title:proposal.title,text:proposal.text,options:proposal.options,days:proposal.days||null,button:proposal.button,...(proposal.headline?{headline:proposal.headline,keep:proposal.keep}:{}),...(proposal.chart?{chart:proposal.chart}:{})}:null}:null;
+      // A yellow or red morning offers to ease today's hard session of the plan (planEaseCheck), once a day.
+      let asked=proposal;
+      if(isToday&&synced.active&&synced.active.easeChecked!==date&&!synced.active.pauseFrom&&!synced.active.proposal){
+        const readiness=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin});
+        if(['yellow','red'].includes(readiness?.zone)){const ease=await planEaseCheck(env,ctx,date,readiness).catch(()=>null);if(ease&&!asked)asked=ease;}
+      }
+      const trainingPlan=summary?.started?{name:summary.name,week:summary.week,weeksCount:summary.weeksCount,phaseLabel:summary.phaseLabel,raceDate:summary.raceDate,paused:summary.paused,canUndo:Boolean(active.undo),...(Number.isInteger(sessionsLeft)&&!summary.paused?{sessionsLeft}:{}),proposal:asked?{type:asked.type,title:asked.title,text:asked.text,options:asked.options,days:asked.days||null,button:asked.button,...(asked.headline?{headline:asked.headline,keep:asked.keep}:{}),...(asked.chart?{chart:asked.chart}:{})}:null}:null;
       // Connected services that need the user (access refused, Google permissions missing), shown at the top of Today.
       const problems=connectionProblems(status);
       if(date===localToday()&&profile)ctx.waitUntil(lockReadiness(env.DB,{date,health,fitness,sleep,profile}).catch(()=>false));
-      // A red morning moves today's key session of the plan (planRedCheck), once a day.
-      if(isToday&&synced.active&&synced.active.redChecked!==date&&!synced.active.pauseFrom){
-        const readiness=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin});
-        if(readiness?.zone==='red')ctx.waitUntil(planRedCheck(env,ctx,date,readiness).catch(()=>null));
-      }
       // The morning push's advice (push.js), so Today's coach card says the same.
       // A failed context still keeps the athlete's status, so a paused athlete never sees a hard day.
       const morning=isToday?await Promise.all([getAthleteState(env.DB).catch(()=>null),morningContext(env,{date,health,fitness,sleep,profile,doses:training,tomorrowDaily:tomorrow,journal:journaling}).catch(()=>({tomorrow:[],context:null}))])

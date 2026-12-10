@@ -212,3 +212,43 @@ export function fitsEating(text, eating) {
   if (FISH.test(t)) return false;
   return eating === "vegetarian" || !ANIMAL.test(t);
 }
+
+// "I don't eat" checked in the AI's own words (food audit J1): the prompt alone
+// is not enough, so a coach text that names an avoided food, or a common hidden
+// source of it (pesto has nuts, tahini sesame), is caught here. Czech and English
+// stems; an own ingredient ("u:chickpeas") by its own word. Returns the avoided
+// word found, or null.
+const AVOID_TEXT = {
+  gluten: /lepek|lepk|pšeni|žit|ječm|ječn|špald|kuskus|bulgur|těstovin|chléb|chleb|pečiv|rohlík|bageta|pizz|knedl|strouhank|wheat|barley|\brye\b|spelt|couscous|bulgur|pasta|bread|bagel|toast|pizza|noodle|seitan|gluten/iu,
+  crustaceans: /krevet|kreveť|krab|humr|langust|\bshrimps?\b|prawns?|crabs?|lobster|crayfish/iu,
+  eggs: /vejc|vajíč|vaječ|majonéz|omelet|\beggs?\b|mayo|omelette|frittata|meringue/iu,
+  fish: FISH,
+  peanuts: /arašíd|burák|peanut/iu,
+  soy: /\bsój|\bsoj|tofu|tempeh|edamame|miso|\bsoy|\bsoya/iu,
+  milk: /mlék|mléč|sýr|jogurt|skyr|tvaroh|cottage|smetan|másl|mozzarell|parmaz|ricott|mascarpon|syrovátk|kefír|\b(milk|cheese|yogh?urt|quark|cream|butter|whey|feta|kefir|parmesan|ricotta)\b/iu,
+  tree_nuts: /ořech|ořísk|mandl|kešu|pistáci|pekan|makadam|marcipán|nutell|pest[oaeu]|\bnuts?\b|almond|cashew|walnut|hazelnut|pistachio|pecan|macadamia|marzipan|praline/iu,
+  celery: /celer|celery|celeriac/iu,
+  mustard: /hořčic|mustard/iu,
+  sesame: /sezam|tahin|hummus|chummus|sesame|tahini/iu,
+  sulphites: /siřičit|sulphite|sulfite|\bvín[oa]?\b|\bwine\b|sušen(é|ého|ými) ovoc|dried fruit/iu,
+  lupin: /lupin|vlčí bob/iu,
+  molluscs: /slávk|mušl|chobotnic|kalamár|olihn|hřebenatk|ústřic|mussels?|squid|octopus|clams?|scallops?|oysters?|calamari/iu,
+  pork: /vepř|šunk|slanin|klobás|prosciutt|chorizo|\b(pork|ham|bacon|prosciutto|chorizo|pancetta)\b/iu,
+  beef: /hověz|steak|\b(beef|steak)\b/iu,
+  mushrooms: /houb|žampion|hřib|hlív|shiitake|mushroom|champignon/iu,
+  offal: /vnitřnost|játr|ledvin|dršť|offal|liver|kidney|tripe/iu,
+  coriander: /koriandr|cilantro|coriander/iu,
+  olives: /oliv(?!ov[ýéá] olej)|olive(?!\s+oil)/iu,
+  spicy: /pálivé|chilli|chili|jalapeñ|jalapen|sriracha|harissa|spicy|\bhot sauce/iu
+};
+const escaped = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function avoidedIn(text, words = []) {
+  const t = String(text || '');
+  if (!t) return null;
+  for (const word of words || []) {
+    const key = String(word).replace(/ /g, '_');
+    const re = AVOID_TEXT[key] || (word.length >= 3 ? new RegExp(`(?<!\\p{L})${escaped(word)}`, 'iu') : null);
+    if (re && re.test(key === 'milk' ? t.replace(PLANT, ' ') : t)) return word;
+  }
+  return null;
+}

@@ -33,7 +33,10 @@ test("a second gym day in the week gets different exercises", () => {
   assert.ok(sunday.timing.estimatedMinutes <= 60);
   const shared = sundayExercises.filter(x => fridayExercises.includes(x));
   assert.ok(shared.length <= 1, "shared: " + shared.join(", "));
-  assert.match(sunday.rationale, /liší od plánu na/);
+  assert.match(sunday.rationale, /liší od plánu na pá 2\. 10\.(?: |$)/);
+  // Several days: commas, one "a" before the last, every date with its dot.
+  const monday = generateStrengthPlan(context("2026-10-05", [{ date: "2026-10-02", exercises: fridayExercises }, { date: "2026-10-04", exercises: sundayExercises }]), { focus: "upper", durationMinutes: 60 });
+  assert.match(monday.rationale, /liší od plánu na pá 2\. 10\. a ne 4\. 10\.(?: |$)/);
 });
 
 test("an upper-body day has no leg exercises and only one full warm-up", () => {

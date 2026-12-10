@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dayMacros, refillMacros, normalizeDiet, autoProteinPerKg, withoutProDiet, fitsEating, dietSummary, STYLES, FAT_FLOOR_PER_KG } from "../src/diet.js";
+import { dayMacros, refillMacros, normalizeDiet, autoProteinPerKg, withoutProDiet, fitsEating, dietSummary, STYLES, FAT_FLOOR_PER_KG, avoidedIn } from "../src/diet.js";
 import { applyEnergyBudget } from "../src/energy-budget.js";
 import { withAppTarget } from "../src/nutrition-intelligence.js";
 import { targetsFor, buildNutrients, buildNutrientDetail, UPPER } from "../src/micronutrients.js";
@@ -231,4 +231,14 @@ test("I don't eat: unknown words are not kept, and the coach gets the list in wo
     ["peanuts", "pork", "tree_nuts", "u:coriander", "usda_sr_legacy:169251"]);
   assert.deepEqual(dietSummary({ dietAvoid: ["peanuts", "tree_nuts", "u:fresh_basil", "usda_sr_legacy:169251"] }).avoid, ["peanuts", "tree nuts", "fresh basil"]);
   assert.deepEqual(dietSummary({}).avoid, []);
+});
+
+test("an AI text that names an avoided food, or a hidden source of it, is caught", () => {
+  assert.equal(avoidedIn("Dej si těstoviny s pestem.", ["tree nuts"]), "tree nuts");
+  assert.equal(avoidedIn("Add hummus to the wrap.", ["sesame"]), "sesame");
+  assert.equal(avoidedIn("Sójový jogurt s ovocem.", ["milk"]), null);
+  assert.equal(avoidedIn("Řecký jogurt s ovocem.", ["milk"]), "milk");
+  assert.equal(avoidedIn("Chickpeas on the side.", ["chickpeas"]), "chickpeas");
+  assert.equal(avoidedIn("Rýže s kuřecím masem.", ["gluten", "milk", "fresh basil"]), null);
+  assert.equal(avoidedIn("Anything", []), null);
 });
