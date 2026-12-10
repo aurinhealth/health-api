@@ -465,9 +465,8 @@ struct PlateLoaderSheet: View {
     private var pegMenu: some View {
         Menu {
             Picker("Kolíky", selection: Binding(get: { onePeg }, set: { one in
-                let weight = sum(plates, on: bar)
+                // The plates on the peg stay as they are; the total follows the pegs.
                 onePeg = one
-                plates = loading(weight, on: bar)
                 typed = nil
                 PlateBar.savePegs(one ? 1 : 2, for: exercise)
             })) {
@@ -482,6 +481,7 @@ struct PlateLoaderSheet: View {
             .font(Typo.small.weight(.medium)).foregroundStyle(Palette.secondary)
             .padding(.horizontal, 12).frame(height: 32)
             .overlay { Capsule().stroke(Palette.hairline, lineWidth: 1) }
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
     }
 
