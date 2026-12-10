@@ -35,11 +35,19 @@ first, then its own skill.
   (`del<YYYYMMDD>@test.aurin.health`). Test addresses get a roomier sign-in limit than real ones
   (`TEST_START_LIMITS`), so a run of about 10 sign-ins fits.
 - **If a 429 still blocks a step after the one wait:** do not wait for the limit to pass. Run that step
-  locally instead: `npm run migrate:local`, `npm run dev` (http://localhost:8787, the same code, its own
-  empty database, no rate-limit history; test sign-in needs `STAGING_TEST_CODE=246810` and
-  `ENVIRONMENT=staging` as local variables in `.dev.vars`, never committed). Say in the report which
-  steps ran locally and which on staging (if the local sign-in does not work, write what failed). Only if even that cannot run, list the step under "Co jsem
-  nemohl ověřit" with the reason.
+  locally with the same code (verified 2026-12-10: sign-in, `/app/api/today` and the sample data work):
+  1. `npm run migrate:local` (builds the empty local database from `staging/schema.sql`, then the migrations).
+  2. Create `.dev.vars` (gitignored, never commit it) with: `ENVIRONMENT=staging`, `STAGING_TEST_CODE=246810`,
+     `APP_ORIGIN=http://localhost:8787`, `OWNER_EMAIL=owner@local.invalid`,
+     `SESSION_SECRET=<any 32 characters>`, `CONNECTION_KEY=<any 32 characters>`.
+  3. `npm run dev` (http://localhost:8787); wait for "Ready". Every `/auth/*` and `/app/api/*` call needs the
+     headers `X-Aurin-Api: 1` and `Origin: http://localhost:8787`.
+  4. Sign in as before (`POST /auth/email/start`, then `/auth/email/verify` with code 246810; this local
+     code is not the staging one). The local database is empty and has no rate-limit history, so the new
+     account limit and the sign-in limits start from zero. AI calls need provider keys the local server
+     does not have: the coach chat cannot run locally, so say so under "Co jsem nemohl ověřit".
+  Say in the report which steps ran locally and which on staging (if the local sign-in does not work, write
+  what failed). Stop the dev server when you are done.
 - **AI cost:** at most 10 coach/AI calls per run on staging.
 - **Read only:** never edit repository files, commit, push, change secrets, Worker settings or GitHub
   settings. Fixing is a separate task after the owner reads the report.
