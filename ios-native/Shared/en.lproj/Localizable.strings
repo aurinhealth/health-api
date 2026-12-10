@@ -918,6 +918,12 @@
 "Zkus ho dohledat pomocí AI, nebo naskenuj jiný." = "Try looking it up with AI, or scan another one.";
 "Zkus třeba" = "Try asking";
 "Zkusit znovu" = "Try again";
+"Úrovně" = "Levels";
+"Tvoje úroveň pro každý typ tréninku" = "Your level for each workout type";
+"Tvoje současná úroveň pro každý typ tréninku. Mění se po každé jízdě, běhu nebo plavání toho typu." = "Your current level for each workout type. Updates after each ride, run or swim of that type.";
+"Odhad z tvých tréninků, ne test. 10 = nejtěžší tréninky toho typu." = "Estimated from your workouts, not a test. 10 = the hardest sessions of this type.";
+"Zatím netrénováno" = "Not trained yet";
+"Úrovně se nepodařilo načíst." = "Levels could not be loaded.";
 "Průběh noci se nepodařilo načíst." = "Couldn't load the night's timeline.";
 "Tréninky plánu se nepodařilo načíst." = "Couldn't load the plan's workouts.";
 "Porovnání s minulým tréninkem se nepodařilo načíst." = "Couldn't load the comparison with last time.";
@@ -1927,7 +1933,10 @@
 "Úpravu se nepodařilo udělat." = "The change couldn't be made.";
 
 /* Revize po tréninku (CoachPlanning.swift WeekRevisionCard) */
-"Revize po tréninku" = "Review after the workout";
+"Revize po tréninku" = "Workout review";
+"Úroveň: %@" = "%@ level";
+"%@ na %@" = "%@ to %@";
+"Odhad z tvých tréninků. 10 = nejtěžší tréninky toho typu." = "Estimated from your workouts. 10 = the hardest sessions of this type.";
 "Upraveno i v kalendáři" = "Changed in the calendar too";
 "Tento trénink se nepodařilo změnit." = "This workout couldn't be changed.";
 "Některé tréninky se nepodařilo změnit, zůstaly beze změny." = "Some workouts couldn't be changed and were left as they were.";
@@ -3354,6 +3363,8 @@
 "Tyč" = "Bar";
 "%@ na stranu + tyč %@ %@" = "%@ per side + %@ %@ bar";
 "%@ na stranu, stroj se nepočítá" = "%@ per side, machine not counted";
+"%@, stroj se nepočítá" = "%@, machine not counted";
+"Kotouče: %@" = "Plates: %@";
 "Olympijská osa" = "Barbell";
 "Dámská osa" = "Women's barbell";
 "EZ osa" = "EZ bar";
@@ -3820,6 +3831,7 @@
 "Podle plavání %@" = "Your swims say %@";
 "Měním…" = "Swapping…";
 "Nechat plán" = "Keep plan";
+"Použít změny" = "Apply";
 "Zapisovat do Wahoo" = "Write to Wahoo";
 "FTP a výkonové zóny se po uložení pošlou do Wahoo" = "FTP and power zones are sent to Wahoo after saving";
 "Zapsáno do Wahoo" = "Written to Wahoo";
@@ -5898,3 +5910,42 @@
 "O %@ záběry na délku více než %@" = "%@ more strokes per length than %@";
 "Vyšší = rychlejší" = "Taller = faster";
 "Čas plavání" = "Swimming";
+"Tento stroj má" = "This machine uses";
+"Závaží s pinem" = "Weight stack";
+"Kotouče" = "Plates";
+"Klepni na plotnu nebo posuň pin" = "Tap a weight or drag the pin";
+"Krok mezi plotnami" = "Step size";
+"Malé přídavné závaží" = "Small add-on weight";
+"Stroj je v" = "Machine units";
+"Přídavné závaží" = "Add-on weight";
+"Bez přídavného" = "No add-on";
+"Horní plotna" = "Top plate";
+
+/* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
+"Dnes volno" = "Rest day today";
+"Zítra v %@" = "Tomorrow at %@";
+
+/* A2 weekly review + Sunday summary in the coach chat (1.1.2) */
+"Otevřít" = "Open";
+"CO VYČNÍVALO" = "WHAT STOOD OUT";
+"%@, vynecháno" = "%@, missed";
+"TÝDEN OD %@" = "WEEK OF %@";
+"1 trénink" = "1 session";
+"%d tréninků" = "%d sessions";
+"%d tréninky" = "%d sessions";
+"Uložit do Tréninku" = "Save to Training";
+"Otevřít Trénink" = "Open Training";
+"Vrátit dá zpátky plán, který jsi měl předtím." = "Undo puts back the plan you had before.";
+"Vráceno. Plán je jako předtím." = "Undone. Your plan is back as it was.";
+"tréninků hotovo, %@" = "sessions done, %@";
+"zaznamenaných tréninků, %@" = "sessions logged, %@";
+"Průměrný spánek" = "Average sleep";
+"Průměrný spánek, jako obvykle" = "Average sleep, the same as usual";
+"Průměrný spánek, o %@ víc než obvykle" = "Average sleep, %@ more than usual";
+"Průměrný spánek, o %@ méně než obvykle" = "Average sleep, %@ less than usual";
+"%@, vynecháno." = "%@, missed.";
+"Naplánovat příští týden s koučem" = "Plan next week with the coach";
+"JEDEN FOKUS NA PŘÍŠTÍ TÝDEN" = "ONE FOCUS FOR NEXT WEEK";
+"Klepnutím jeden uložíš. Během týdne ho můžeš změnit." = "Tap one to save it. You can change it any time next week.";
+"Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
+"Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";

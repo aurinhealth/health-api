@@ -320,6 +320,108 @@ struct NextWorkoutSmallFace: View {
     }
 }
 
+/// Next workout (large, concept v3): Training's workout card. Gym: Time,
+/// Exercises, Sets and Strain, the first three exercises and Start workout.
+/// Without a workout today: "Rest day today" over the next one, no Start.
+struct NextWorkoutLargeFace: View {
+    var next: WidgetWeek.NextDetail?
+    var today: String
+    var startLink: URL? = URL(string: "aurin://open/gym")
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    private var gym: Bool { WidgetStyle.symbol(next?.sport) == "figure.strengthtraining.traditional" }
+
+    var body: some View {
+        if let next {
+            let restDay = next.date > today
+            VStack(alignment: .leading, spacing: 10) {
+                if restDay {
+                    Text(verbatim: L10n.tr("Dnes volno")).font(.system(size: 12)).foregroundStyle(Palette.muted)
+                }
+                HStack(spacing: 10) {
+                    WidgetSportDisc(sport: next.sport, size: 32)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: next.title).font(WidgetStyle.serif(24)).foregroundStyle(Palette.ink)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Text(verbatim: Self.when(next, today: today)).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
+                    }
+                }
+                HStack(spacing: 0) {
+                    ForEach(Array(cells(next).enumerated()), id: \.offset) { i, cell in
+                        if i > 0 { Rectangle().fill(Palette.hairline).frame(width: 1, height: 34) }
+                        VStack(spacing: 2) {
+                            Text(verbatim: cell.0).font(.system(size: 11)).foregroundStyle(Palette.muted).lineLimit(1)
+                            Text(verbatim: cell.1).font(WidgetStyle.serif(24)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
+                                .widgetAccentable()
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.vertical, 4)
+                if gym, !next.lines.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(next.lines.enumerated()), id: \.offset) { _, line in
+                            Rectangle().fill(Palette.hairline).frame(height: 1)
+                            HStack {
+                                Text(verbatim: line.name).font(.system(size: 13)).foregroundStyle(Palette.ink).lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(verbatim: line.text).font(WidgetStyle.serif(17)).foregroundStyle(Palette.ink).lineLimit(1)
+                            }
+                            .padding(.vertical, 7)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                if gym, !restDay, let startLink {
+                    Link(destination: startLink) { start }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .accessibilityElement(children: .combine)
+        } else {
+            Text(verbatim: L10n.tr("Dnes už nic")).font(WidgetStyle.serif(28)).foregroundStyle(Palette.ink)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    /// Time, then Exercises and Sets for the gym, then Strain (an estimate).
+    private func cells(_ n: WidgetWeek.NextDetail) -> [(String, String)] {
+        var out: [(String, String)] = []
+        if let minutes = n.minutes { out.append((L10n.tr("Čas"), WidgetStyle.length(Double(minutes)))) }
+        if gym, n.exercises > 0 { out.append((L10n.tr("Cviky"), String(n.exercises))) }
+        if gym, n.sets > 0 { out.append((L10n.tr("Série"), String(n.sets))) }
+        if let strain = n.strain { out.append((L10n.tr("Námaha"), WidgetStyle.decimal(strain) + "\u{00A0}" + L10n.tr("odh."))) }
+        return out
+    }
+
+    /// "Today at 17:30", "Tomorrow at 07:00", else the weekday.
+    static func when(_ n: WidgetWeek.NextDetail, today: String) -> String {
+        let time = n.time.map { ClockText.format($0) }
+        if n.date <= today { return time.map { L10n.f("Dnes v %@", $0) } ?? L10n.tr("Dnes") }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd"
+        guard let day = f.date(from: n.date), let now = f.date(from: today) else { return time ?? "" }
+        if day.timeIntervalSince(now) <= 86400 { return time.map { L10n.f("Zítra v %@", $0) } ?? L10n.tr("Zítra") }
+        f.locale = L10n.locale
+        f.setLocalizedDateFormatFromTemplate("EEEE")
+        let weekday = f.string(from: day)
+        return [weekday.prefix(1).uppercased() + weekday.dropFirst(), time].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// Start workout in ink; outlined on a tinted or clear Home Screen.
+    @ViewBuilder private var start: some View {
+        let label = Text(verbatim: L10n.tr("Začít trénink")).font(.system(size: 15, weight: .semibold))
+            .frame(maxWidth: .infinity).frame(height: 44)
+        if renderingMode == .fullColor {
+            label.foregroundStyle(Palette.onButton).background(Palette.button, in: Capsule())
+        } else {
+            label.foregroundStyle(Palette.ink).overlay(Capsule().stroke(Palette.ink, lineWidth: 1))
+        }
+    }
+}
+
 /// Food (small): Food's hero, the calories eaten against the day's target and its bar.
 struct FoodSmallFace: View {
     var kcal: Double?

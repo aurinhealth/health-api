@@ -79,9 +79,23 @@ enum WidgetBridge {
         let done = sessions.filter { $0.status == "done" && $0.plannedId != nil }.count
         let week = WidgetWeek(days: days, minutes: days.reduce(0) { $0 + $1.minutes }, done: done,
                               planned: done + sessions.filter { $0.status == "planned" || $0.status == "missed" }.count,
-                              next: ahead.prefix(3).map { WidgetWeek.Session(title: $0.title, sport: $0.sport, date: $0.date, time: $0.time, minutes: $0.minutes) })
-        if week.save() { WidgetCenter.shared.reloadTimelines(ofKind: "week") }
+                              next: ahead.prefix(3).map { WidgetWeek.Session(title: $0.title, sport: $0.sport, date: $0.date, time: $0.time, minutes: $0.minutes) },
+                              nextDetail: nextDetail(training.next))
+        if week.save() {
+            WidgetCenter.shared.reloadTimelines(ofKind: "week")
+            WidgetCenter.shared.reloadTimelines(ofKind: "next")
+        }
         AurinSpotlight.index(ahead)
+    }
+
+    /// The large Next workout widget: Training's next session, its exercises and sets for a gym day.
+    static func nextDetail(_ next: TrainingSnapshot.Session?) -> WidgetWeek.NextDetail? {
+        guard let next else { return nil }
+        let lines = next.lines ?? []
+        return WidgetWeek.NextDetail(title: next.title, sport: next.sport, date: next.date, time: next.time, minutes: next.minutes,
+                                     strain: next.strain, exercises: lines.isEmpty ? next.exercises.count : lines.count,
+                                     sets: lines.reduce(0) { $0 + $1.sets },
+                                     lines: lines.prefix(3).map { line in WidgetWeek.NextDetail.Line(name: line.name, text: line.reps.map { "\(line.sets) × \($0)" } ?? "\(line.sets) ×") })
     }
 
     /// The week for the large widget when Today shows the saved one is out of
