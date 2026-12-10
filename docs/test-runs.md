@@ -1,7 +1,7 @@
 # Test runs (rules shared by the test skills)
 
-The skills `test-bezpecnost`, `test-rychlost`, `test-nove-funkce`, `test-celek`, `revize-vzhledu` and
-`revize-kodu` in `.agents/skills/` run a thorough test or review of Aurin. The owner runs them in Antigravity (Gemini), also as a remote agent in the
+The skills `test-bezpecnost`, `test-rychlost`, `test-nove-funkce`, `test-celek`, `test-telefon`,
+`revize-vzhledu` and `revize-kodu` in `.agents/skills/` run a thorough test or review of Aurin. The owner runs them in Antigravity (Gemini), also as a remote agent in the
 cloud, by typing `/test-…`; Claude Code can follow them by reading the file. Every run follows this page
 first, then its own skill.
 

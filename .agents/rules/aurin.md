@@ -14,7 +14,7 @@ truth is `CLAUDE.md` (inlined below) and the files it links. Change the rules th
 - Read `.claude/` as if it were `.agents/`: `.claude/rules/` holds the area rules (also mirrored in
   `.agents/rules/`), `.claude/skills/` the skills (loaded through `.agents/skills.json`), `.claude/agents/`
   the team roles (see `team-roles.md`). The test skills (`/test-bezpecnost`, `/test-rychlost`,
-  `/test-nove-funkce`, `/test-celek`, `/revize-vzhledu`, `/revize-kodu`) live in `.agents/skills/`, so a remote agent in the cloud finds them
+  `/test-nove-funkce`, `/test-celek`, `/test-telefon`, `/revize-vzhledu`, `/revize-kodu`) live in `.agents/skills/`, so a remote agent in the cloud finds them
   too; their shared rules are `docs/test-runs.md`.
 - Work on your own branch and open a pull request. Never commit straight to `main` or `redesign`, never
   force-push a branch someone else pushed.
