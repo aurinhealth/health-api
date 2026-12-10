@@ -260,6 +260,11 @@ extension APIClient {
         try await get("/app/api/training/calendar?start=" + start + "&end=" + end)
     }
 
+    /// Your training grid: the year's days with what was done.
+    func trainingYear(_ year: Int) async throws -> TrainingYear {
+        try await get("/app/api/training/year?year=" + String(year))
+    }
+
     func updateFluid(id: Int, ml: Int, kind: String) async throws {
         let _: JSONValue = try await send("/app/api/fluids", method: "PATCH",
                                           body: ["id": JSONValue.number(Double(id)), "ml": .number(Double(ml)), "kind": .string(kind)])

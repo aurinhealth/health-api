@@ -14,6 +14,8 @@ struct TrainingMonthSheet: View {
     let pick: (String) -> Void
     @State private var month: String
     @AppStorage("trainingMonthValue") private var valueRaw = Value.workouts.rawValue
+    /// Your training grid shown in the same sheet ("‹ November" goes back).
+    @State private var grid = false
 
     enum Value: String, CaseIterable {
         case strain, workouts
@@ -33,6 +35,15 @@ struct TrainingMonthSheet: View {
     private var lastMonth: String { ISODay.monthStart(ISODay.shift(today, TrainingCalendarCard.daysAhead)) }
 
     var body: some View {
+        if grid {
+            TrainingGridView(today: today, from: month, back: { withMotion(.snappy(duration: 0.25)) { grid = false } },
+                             open: { day in dismiss(); pick(day) })
+        } else {
+            monthSheet
+        }
+    }
+
+    private var monthSheet: some View {
         MonthSheet(month: $month, first: firstMonth, last: lastMonth,
                    options: Value.allCases.map { ($0.rawValue, $0.title) }, selection: $valueRaw) {
             Text(verbatim: summary).font(Typo.heading(22, relativeTo: .title3)).foregroundStyle(Palette.ink)
@@ -53,6 +64,7 @@ struct TrainingMonthSheet: View {
             }
             .monthSheetCard()
             Text(verbatim: legend).font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            if month <= today { gridRow }
         }
         .task(id: month + valueRaw) { await load() }
     }
@@ -66,6 +78,27 @@ struct TrainingMonthSheet: View {
         case .workouts:
             await model.loadCalendar(from: month, to: end)
         }
+    }
+
+    /// "Your training grid, 24 active days ›": the month in small squares, Year one tap further.
+    private var gridRow: some View {
+        let active = daysSoFar.filter { day in
+            (model.calendar[day]?.activities ?? []).contains { $0.status == "done" && !["walk", "hike"].contains($0.sport) }
+        }.count
+        return Button { withMotion(.snappy(duration: 0.25)) { grid = true } } label: {
+            HStack(spacing: 8) {
+                Text(L10n.tr("Tvoje tréninková mřížka")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                Spacer(minLength: 8)
+                Text(verbatim: L10n.plural("%lld aktivních dní", active)).font(Typo.body).foregroundStyle(Palette.muted)
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 18).frame(minHeight: 56)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("training.grid")
     }
 
     private var daysSoFar: [String] { ISODay.range(month, min(ISODay.monthEnd(month), today)) }

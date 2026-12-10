@@ -1377,5 +1377,21 @@
 			<string>Readiness in %lld nights</string>
 		</dict>
 	</dict>
+	<key>%lld aktivních dní</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld active day</string>
+			<key>other</key>
+			<string>%lld active days</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
