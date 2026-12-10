@@ -3,7 +3,7 @@
 // session of the week (Petr, 2026-10-21).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, forecastForm, sessionLoad, kindOfPlanned, formFloor, shownWeekCheck, CHECK_SHOWN_MS } from "../src/week-check.js";
+import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, forecastForm, sessionLoad, kindOfPlanned, formFloor, shownWeekCheck, CHECK_SHOWN_MS } from "../src/week-check.js";
 import { sanitizeWeekDays } from "../src/week-ai.js";
 import { weekTargets, planWeekRoles } from "../src/week-planner.js";
 
@@ -155,4 +155,41 @@ test("next week's check carries the rest of this week's plan into the form", () 
   assert.ok(monday(carried) < monday(alone) - 10, "this week's load lowers Monday's form");
   assert.ok(carried.forecast.every(f => f.date >= "2026-10-26"), "only next week's days are checked");
   assert.ok(carried.changes.every(c => c.id.startsWith("n")), "this week's sessions stay as they are");
+});
+
+// "2 easy days" (Petr 2026-12-10).
+const M = zones => zones.map((zone, i) => ({ date: new Date(Date.parse(today + "T12:00:00Z") - i * 86400000).toISOString().slice(0, 10), zone }));
+test("two easy days: when the offer is due", () => {
+  assert.deepEqual(overloadOf({ today, mornings: M(["yellow", "green", "yellow", "green", "green", "green", "green"]), load: "wellAbove" }), { red: false, load: true, low: 2, of: 3, hard: 0 });
+  assert.equal(overloadOf({ today, mornings: M(["yellow", "green", "yellow"]), load: "above" }), null, "the load only above the usual is not enough");
+  assert.equal(overloadOf({ today, mornings: M(["yellow", "green", "green", "yellow"]), load: "wellAbove" }), null, "one of the last three mornings");
+  assert.deepEqual(overloadOf({ today, mornings: M(["red", "green", "yellow", "green", "yellow", "red", "green"]), load: "usual", hard: 4 }), { red: true, load: false, low: 4, of: 7, hard: 4 }, "four of seven mornings whatever the load");
+  assert.equal(overloadOf({ today, mornings: M(["yellow", "yellow", "yellow"]), load: "wellAbove", taper: true }), null, "a taper only after a red morning");
+  assert.ok(overloadOf({ today, mornings: M(["red", "yellow", "yellow"]), load: "wellAbove", taper: true }));
+});
+
+test("two easy days: the next two days become easy, the first a rest day after a red morning", () => {
+  const sessions = [S("t", today, "ride", 60, "Tempo", "tempo"), S("a", "2026-10-22", "ride", 60, "Threshold 3 × 12 min", "threshold"), S("b", "2026-10-23", "gym", 60, "Lower body"), S("c", "2026-10-23", "gym", 45, "Upper body"), S("d", "2026-10-23", "run", 30, "Easy run"), S("e", "2026-10-24", "ride", 120, "VO2max", "vo2max")];
+  const yellow = { red: false, load: true, low: 2, of: 3, hard: 0 };
+  const r = checkWeek({ today, from: today, to: "2026-10-27", sessions, strain: { level: 1 }, morning: true, overload: yellow });
+  assert.equal(r.reason, "overload");
+  assert.deepEqual(r.changes.map(c => [c.id, c.type, c.to?.kind || null, c.to?.minutes || null]), [["a", "ease", "recovery", 45], ["b", "recovery", null, null]], "today, the upper body, a short easy run and the third day stay");
+  assert.equal(checkSummary({ ...r, today, overload: yellow }), "Zátěž máš výrazně nad obvyklou a regenerace byla nízká 2 z posledních 3 rán. Další 2 dny ber lehce.");
+  const red = { red: true, load: true, low: 3, of: 3, hard: 4 };
+  const rest = checkWeek({ today, from: today, to: "2026-10-27", sessions: sessions.slice(1), morning: true, overload: red });
+  assert.deepEqual(rest.changes.map(c => [c.id, c.type]), [["a", "cancel"], ["b", "recovery"]]);
+  assert.equal(rest.changes[0].to.name, "Volno");
+  assert.equal(checkSummary({ ...rest, today, overload: red }), "Za 7 dní máš 4 těžké tréninky a regenerace byla nízká každé z posledních 3 rán. Zítra volno, pak lehký den.");
+  assert.equal(checkSummary({ ...r, today, overload: { red: false, load: false, low: 4, of: 7, hard: 0 } }), "Regenerace byla nízká 4 z posledních 7 rán. Další 2 dny ber lehce.");
+  // A fixed session (a race, one from the Intervals.icu calendar) stays; nothing to change falls back to the usual rules.
+  const none = checkWeek({ today, from: today, to: "2026-10-27", sessions: [{ ...sessions[1], fixed: true }], morning: true, overload: yellow });
+  assert.notEqual(none.reason, "overload");
+  assert.notEqual(checkSignature(sessions, { level: 0 }, null, yellow), checkSignature(sessions, { level: 0 }, null));
+});
+
+test("two easy days applied stay on Today for the day with the way back", () => {
+  const applied = { date: today, status: "applied", undo: true, changes: [{ id: "a" }], decidedAt: "2026-10-21 05:00:00" };
+  assert.ok(shownWeekCheck(applied, { today, now: Date.parse("2026-10-21T20:00:00Z") }));
+  assert.equal(shownWeekCheck({ ...applied, undo: undefined }, { today, now: Date.parse("2026-10-21T20:00:00Z") }), null);
+  assert.equal(shownWeekCheck({ ...applied, status: "kept" }, { today }), null, "undone");
 });

@@ -51,7 +51,7 @@ import {buildFoodWeek} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports} from './energy-profile.js';
 import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
 import {withoutProDiet, cleanAvoid, avoidedIn} from './diet.js';
-import {athleteFocus,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
+import {athleteFocus,racePhase,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
 import { splitFacts, triathlonSplit } from './triathlon-split.js';
 import { getTrainingProfile } from './training-profile.js';
 import { loadProfiles, refreshSuggestions, pinUsualWake, loadEffectiveProfile } from './profile-suggestions.js';
@@ -117,7 +117,7 @@ import { withRecoveryTime } from "./recovery-time.js";
 import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
-import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
+import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
 import { buildWeekRecalc, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
@@ -1251,7 +1251,13 @@ async function weekCheckState(env,inputs,today){
   const done={};
   if(start)for(const d of days.filter(d=>d.date>start.id&&d.date<=today))done[d.date]=Number(d.daily?.training?.actualTss)||(d.daily?.training?.completed||[]).reduce((n,a)=>n+(Number(a.tss)||0),0);
   const strain=strainOf({today,readiness,past,efforts,tsb:Number.isFinite(tsb)?tsb:null});
-  return {readiness,strain,done,start:start?{date:start.id,ctl:Number(start.ctl),atl:Number(start.atl)}:null};
+  // "2 easy days" (week-check.js overloadOf): the last seven mornings, the load of 7 days against the usual 28
+  // and the sessions of the last 7 days ridden or run at an intensity of 0.8 and more.
+  const mornings=Array.from({length:7},(_,i)=>shiftDate(today,-i)).map(date=>({date,zone:date===today?readiness.zone:readinessOf(date)?.zone||null}));
+  let hard=0;
+  for(const d of days.filter(d=>d.date>shiftDate(today,-7)&&d.date<=today))for(const a of d.daily?.training?.completed||[]){const raw=Number(a.intensityFactor??a.payload?.icu_intensity);if((raw>3?raw/100:raw)>=.8)hard++;}
+  const overload=overloadOf({today,mornings,load:workloadMetrics(wellness,today).acwr.level,hard,taper:racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)==='taper'});
+  return {readiness,strain,done,overload,start:start?{date:start.id,ctl:Number(start.ctl),atl:Number(start.atl)}:null};
 }
 // The planned sessions of `days` (rides and runs with their workout's kind,
 // gym sessions), as week-check.js reads them; a race or a test stays.
@@ -2249,13 +2255,37 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const today=localToday();
       if(request.method==='POST'){
         const body=await request.json().catch(()=>({}));
-        if(body.date!==today||!['apply','keep'].includes(body.decision))throw new Error(L('Tahle kontrola už neplatí.', 'This check has expired.'));
+        if(body.date!==today||!['apply','keep','undo'].includes(body.decision))throw new Error(L('Tahle kontrola už neplatí.', 'This check has expired.'));
         const stored=await readWeekCheck(env.DB,today);
+        // "Vrátit" after two easy days: the eased session goes, the planned one and the gym come back.
+        if(body.decision==='undo'){
+          if(stored?.status!=='applied'||!stored.undo)return Response.json({status:'ok',check:shownWeekCheck(stored,{today})},noStore);
+          let left=0;
+          for(const c of stored.changes||[]){
+            if(!c.applied||!c.back||c.restored)continue;
+            try{
+              const from=String(c.id).replace(/^planned:/,'');
+              if(c.back.newId&&c.back.newId!==c.id){
+                const easy=(await localWorkout(env.DB,c.back.newId.replace(/^planned:/,'')).catch(()=>null))?.status;
+                if(easy==='scheduled')await deletePlannedEvent(env,{eventId:c.back.newId});
+              }
+              if(c.back.recoveryId)await updateRecovery(env.DB,c.back.recoveryId,{remove:true});
+              if((await localWorkout(env.DB,from))?.status==='deleted')await restoreLocalWorkout(env,from,c.back.link?{...c.back.link,scheduled_date:c.back.link.scheduled_date||c.date}:null);
+              c.restored=true;
+            }catch(error){left++;console.error('Week check change not restored',c.id,error.message);}
+          }
+          await decideWeekCheck(env.DB,today,left?'applied':'kept',{summary:stored.summary,chips:stored.chips,changes:stored.changes,undo:true,note:stored.note});
+          await bumpCacheVersion(env.DB);
+          if(left)throw new Error(L('Část plánu se nepodařilo vrátit, zkus to za chvíli.','Part of the plan could not be restored, try again in a moment.'));
+          return Response.json({status:'ok',check:null},noStore);
+        }
         if(!stored||stored.status!=='pending')return Response.json({status:'ok',check:stored},noStore);
         if(body.decision==='keep'){await decideWeekCheck(env.DB,today,'kept');return Response.json({status:'ok',check:{...stored,status:'kept'}},noStore);}
         assertTrainingAllowed(await getAthleteState(env.DB));
         const changes=[];
         for(const c of stored.changes||[]){
+          // What "Vrátit" needs (two easy days): the plan's link to its workout, the easy session put in its place, the stretching added.
+          const back=stored.undo?{link:await env.DB.prepare('SELECT sport,workout_id,family,scheduled_date,environment,intervals_external_id FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=? ORDER BY id DESC LIMIT 1').bind(env.DB.userId,String(c.id).replace(/^planned:/,'')).first().catch(()=>null)}:null;
           try{
             if(c.date<today){changes.push({...c,applied:false});continue;}
             if(c.type==='move'){
@@ -2264,13 +2294,13 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
               if(c.sport==='gym'&&c.to.minutes){const plan=await readGymPlan(env.DB,c.to.date),trimmed=plan.stored?trimGymPlan(plan.values,c.to.minutes):null;if(trimmed)await saveGymPlan(env.DB,c.to.date,trimmed.values);}
             }
             else if(c.type==='cancel')await deletePlannedEvent(env,{eventId:c.id});
-            else if(c.type==='recovery'){await deletePlannedEvent(env,{eventId:c.id});await addRecovery(env.DB,{date:c.date,kind:'stretch'});}
-            else if(c.type==='ease'){if(!c.to?.workoutId||!(await replacePlannedSession(env,{eventId:c.id,date:c.date,environment:c.environment||'outdoor',to:c.to}))){changes.push({...c,applied:false});continue;}}
-            changes.push({...c,applied:true});
+            else if(c.type==='recovery'){await deletePlannedEvent(env,{eventId:c.id});const added=await addRecovery(env.DB,{date:c.date,kind:'stretch'});if(back)back.recoveryId=added?.id??null;}
+            else if(c.type==='ease'){const scheduled=c.to?.workoutId?await replacePlannedSession(env,{eventId:c.id,date:c.date,environment:c.environment||'outdoor',to:c.to}):null;if(!scheduled){changes.push({...c,applied:false});continue;}if(back)back.newId=scheduled.eventId||null;}
+            changes.push({...c,applied:true,...(back?{back}:{})});
           }catch(error){console.error('Week check change failed',error.message);changes.push({...c,applied:false});}
         }
         const check={...stored,changes,status:'applied'};
-        await decideWeekCheck(env.DB,today,'applied',{summary:stored.summary,chips:stored.chips,changes});
+        await decideWeekCheck(env.DB,today,'applied',{summary:stored.summary,chips:stored.chips,changes,...(stored.undo?{undo:true,note:stored.note}:{})});
         return Response.json({status:'ok',check:{...check,decidedAt:new Date().toISOString()}},noStore);
       }
       // The state, the day's check and the cache's data version in one database trip.
@@ -2283,10 +2313,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The coach's own offer for today and a revision after a workout keep their sessions.
       const [state,sessions,freeOn,revision]=await Promise.all([weekCheckState(env,inputs,today),weekCheckSessions(env,days),weekCheckFreeOn(env,Array.from({length:10},(_,i)=>shiftDate(today,i))),readRevision(env.DB,today).catch(()=>null)]);
       const taken=new Set([...(athlete?.nudge?.status==='pending'&&athlete.nudge.day===today?[athlete.nudge.eventId]:[]),...(revision?.status==='pending'?(revision.changes||[]).map(c=>c.eventId):[])]);
-      const list=sessions.map(s=>taken.has(s.id)?{...s,fixed:true}:s);
-      const signature=checkSignature(list,state.strain,state.readiness);
+      // Two easy days come with a way back, which only the app's own sessions have: one from the Intervals.icu calendar stays.
+      const o=state.overload,soon=shiftDate(today,2);
+      const list=sessions.map(s=>taken.has(s.id)||(o&&s.date>today&&s.date<=soon&&!String(s.id).startsWith('planned:local-'))?{...s,fixed:true}:s);
+      const signature=checkSignature(list,state.strain,state.readiness,o);
       if(stored&&stored.signature===signature)return Response.json({status:'ok',check:shownWeekCheck(stored,{today})},noStore);
-      const r=checkWeek({today,from:today,to,sessions:list,done:state.done,start:state.start,strain:state.strain,readiness:state.readiness,freeOn,morning:true});
+      const r=checkWeek({today,from:today,to,sessions:list,done:state.done,start:state.start,strain:state.strain,readiness:state.readiness,freeOn,morning:true,overload:o});
       // An eased ride or run gets its workout now, so the card shows what replaces what.
       const changes=[];
       for(const c of r.changes){
@@ -2295,7 +2327,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           if(built)changes.push({...c,environment:s?.environment||'outdoor',to:{...c.to,workoutId:built.workoutId,name:built.name,minutes:built.minutes,kind:built.kind}});
         }else changes.push(c.type==='recovery'?{...c,to:{minutes:stretchMinutes()}}:c);
       }
-      const check=changes.length?{summary:checkSummary({...r,changes,strain:state.strain,today}),chips:checkChips({strain:state.strain,lowest:r.lowest,floor:r.floor,today}),changes}:{summary:null,chips:[],changes:[]};
+      // Two easy days: the sentence says why, so no chips; "Vrátit" puts the sessions back until the day ends.
+      const easy=r.reason==='overload';
+      const check=changes.length?{summary:checkSummary({...r,changes,strain:state.strain,today,overload:o}),chips:easy?[]:checkChips({strain:state.strain,lowest:r.lowest,floor:r.floor,today}),changes,...(easy?{undo:true,note:L('Změní se i v Intervals.icu a v hodinkách. Jde to vrátit.','Also updates Intervals.icu and your watch. You can undo it.')}:{})}:{summary:null,chips:[],changes:[]};
       const saved=await saveWeekCheck(env.DB,{date:today,signature,check});
       return Response.json({status:'ok',check:shownWeekCheck(saved,{today})},noStore);
     }catch(error){return Response.json({message:error.message},{status:400})}

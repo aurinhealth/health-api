@@ -9,11 +9,12 @@
 // It runs on the week built in Plán týdne (before it is saved) and every
 // morning on Today over the calendar of the next seven days. The rules decide
 // here; the server's routes collect the data and apply the changes.
-import { L } from "./lang.js";
+import { L, plural } from "./lang.js";
 import { HARD_KINDS, qualityDomain } from "./session-intensity.js";
 import { EASIER } from "./week-ai.js";
 import { EXPECTED_RPE } from "./coach-reflection.js";
 import { readinessFor } from "./readiness.js";
+import { KEY_GYM } from "./coach-push.js";
 
 const DAY = 86400000;
 const shift = (date, n) => new Date(Date.parse(date + "T12:00:00Z") + n * DAY).toISOString().slice(0, 10);
@@ -109,6 +110,20 @@ export function strainOf({ today, readiness = null, past = [], efforts = [], tsb
   return { level: Math.min(2, points), chips };
 }
 
+// "2 easy days" (Petr 2026-12-10): the last 7 days well above the usual 28
+// with 2 of the last 3 mornings yellow or red, or 4 of the last 7 mornings
+// yellow or red whatever the load (many intervals in a small volume). In a
+// taper only on a red morning. mornings: [{ date, zone }] today included;
+// load: the level of workload-ratio.js; hard: hard sessions in the last 7 days.
+// → { red, load, low, of, hard } for the card's sentence, or null.
+export function overloadOf({ today, mornings = [], load = null, hard = 0, taper = false } = {}) {
+  const low = n => mornings.filter(m => m?.date > shift(today, -n) && m.date <= today && ["red", "yellow"].includes(m.zone)).length;
+  const red = mornings.some(m => m?.date === today && m.zone === "red");
+  const byLoad = load === "wellAbove" && low(3) >= 2;
+  if (!(byLoad || low(7) >= 4) || (taper && !red)) return null;
+  return { red, load: byLoad, low: byLoad ? low(3) : low(7), of: byLoad ? 3 : 7, hard: hard >= 3 ? hard : 0 };
+}
+
 // The lowest form allowed ahead: −30 (Intervals.icu's high-risk zone) when
 // fresh, −25 strained, −20 tired.
 export const formFloor = level => [-30, -25, -20][Math.max(0, Math.min(2, level || 0))];
@@ -120,7 +135,7 @@ export const formFloor = level => [-30, -25, -20][Math.max(0, Math.min(2, level 
 // days already behind (today included); start: the wellness row to carry the
 // form from; freeOn(date): true when the day may take a moved session;
 // morning: today's own rules (readiness) apply.
-export function checkWeek({ today, from, to, sessions = [], done = {}, start = null, strain = { level: 0, chips: [] }, readiness = null, freeOn = () => true, morning = false, moveUntil = null }) {
+export function checkWeek({ today, from, to, sessions = [], done = {}, start = null, strain = { level: 0, chips: [] }, readiness = null, freeOn = () => true, morning = false, moveUntil = null, overload = null }) {
   let list = sessions.filter(s => s.date >= from && s.date <= to).map(s => ({ ...s, kind: s.kind || kindOfPlanned(s) }));
   const carried = sessions.filter(s => s.date >= today && s.date < from).map(s => ({ ...s, kind: s.kind || kindOfPlanned(s) }));
   const changes = [], changed = new Set();
@@ -154,6 +169,25 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
   let reason = null;
   // The lowest form ahead as planned, before any change.
   const lowest = [...forecast()].sort((a, b) => a.tsb - b.tsb)[0] || null;
+
+  // 0. Two easy days (overloadOf): tomorrow's and the next day's rides and runs
+  // become an easy Zone 1 session of 45 min at most, after a red morning
+  // tomorrow's is a rest day; a leg or full-body gym becomes stretching, the
+  // upper body stays.
+  if (morning && overload) {
+    const next = [shift(today, 1), shift(today, 2)];
+    for (const s of list.filter(x => next.includes(x.date) && open(x))) {
+      if (changes.length >= MAX_CHANGES) break;
+      if (s.sport === "gym") { if (KEY_GYM.test(s.name || "")) remove(s, "recovery"); continue; }
+      if (overload.red && s.date === next[0]) { remove(s, "cancel", { name: L("Volno", "Rest") }); continue; }
+      if (!(isHard(s) || isLong(s) || num(s.minutes) > 45)) continue;
+      const minutes = Math.max(MIN_MINUTES[s.sport], Math.min(45, num(s.minutes) || 45));
+      add(s, { type: "ease", to: { kind: "recovery", minutes } });
+      list = list.map(x => x.id === s.id ? { ...x, kind: "recovery", minutes, tss: null } : x);
+    }
+    // The card is then only these two days, each with its way back.
+    if (changes.length) return { changes: changes.sort((a, b) => a.date.localeCompare(b.date)), reason: "overload", lowest, forecast: forecast(), floor };
+  }
 
   // 1. The morning: a red day eases today's hard or long session to a short
   // recovery one and swaps today's gym for stretching; a yellow day of a
@@ -234,8 +268,15 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
 }
 
 // The card's sentence: why, and the first change in words.
-export function checkSummary({ changes, reason, strain, lowest, today }) {
+export function checkSummary({ changes, reason, strain, lowest, today, overload = null }) {
   if (!changes.length) return null;
+  if (reason === "overload" && overload) {
+    const o = overload, each = o.low === o.of;
+    const a = o.hard ? L(`Za 7 dní máš ${o.hard} ${plural(o.hard, "těžký trénink", "těžké tréninky", "těžkých tréninků")}`, `You've done ${o.hard} hard sessions in 7 days`) : o.load ? L("Zátěž máš výrazně nad obvyklou", "Your load is well above your usual") : null;
+    const b = each ? L(`regenerace byla nízká každé z posledních ${o.of} rán`, `recovery was low on each of the last ${o.of} mornings`) : L(`regenerace byla nízká ${o.low} z posledních ${o.of} rán`, `recovery was low on ${o.low} of the last ${o.of} mornings`);
+    const rest = changes.some(c => c.type === "cancel" && c.date === shift(today, 1));
+    return (a ? a + L(" a ", " and ") + b : capital(b)) + ". " + (rest ? L("Zítra volno, pak lehký den.", "Rest tomorrow, then an easy day.") : L("Další 2 dny ber lehce.", "Take the next 2 days easy."));
+  }
   const why = reason === "readiness" ? L("Připravenost je dnes nízká.", "Readiness is low today.")
     : reason === "form" && lowest ? L(`Forma by ${dayIn(lowest.date, today)} spadla na ${minus(lowest.tsb)}.`, `Your form would drop to ${minus(lowest.tsb)} ${dayIn(lowest.date, today)}.`)
     : (strain?.level || 0) >= 2 ? L("Tělo je po posledních dnech unavené.", "Your body is tired after the last few days.")
@@ -259,9 +300,9 @@ export function checkChips({ strain, lowest, floor, today }) {
 
 // What a check was made from: the sessions and the state. A new session, a
 // moved one or another readiness makes a new check.
-export function checkSignature(sessions, strain, readiness) {
+export function checkSignature(sessions, strain, readiness, overload = null) {
   return [...sessions.map(s => [s.id, s.date, s.sport, Math.round(num(s.minutes) || 0), s.kind || ""].join(":")).sort(),
-    "r:" + (readiness?.zone || "") + "/" + (readiness?.score ?? ""), "l:" + (strain?.level || 0)].join("|");
+    "r:" + (readiness?.zone || "") + "/" + (readiness?.score ?? ""), "l:" + (strain?.level || 0), ...(overload ? ["o:" + [overload.red, overload.load, overload.low, overload.hard].join("/")] : [])].join("|");
 }
 
 // The same check for the AI coach (coach-assistant.js coachContext weekLoad),
@@ -344,6 +385,8 @@ export const CHECK_SHOWN_MS = 60 * 60000;
 export function shownWeekCheck(check, { today, now = Date.now() } = {}) {
   if (!check || check.date !== today || check.status === "kept") return null;
   if (check.status === "pending") return (check.changes || []).length ? check : null;
+  // Two easy days applied: the card stays for the day with its way back.
+  if (check.undo && check.status === "applied") return check;
   const t = Date.parse(String(check.decidedAt || "").replace(" ", "T") + (/Z$/.test(String(check.decidedAt || "")) ? "" : "Z"));
   return Number.isFinite(t) && now - t < CHECK_SHOWN_MS ? check : null;
 }
