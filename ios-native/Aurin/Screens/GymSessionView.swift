@@ -63,6 +63,20 @@ struct GymSessionView: View {
     }
 
     private var previewing = false
+    /// A coach proposal opened from its card in the chat (1.1.2, Petr 2026-12-10):
+    /// the same planned detail to look at (technique, history, sets), nothing saved
+    /// from here; Confirm takes the proposal as the card's Confirm does.
+    private var proposal = false
+    private var onConfirm: (() -> Void)? = nil
+    /// The proposal's whole length (the card's "1 h 15 min"), not the plan's in Training.
+    private var proposalMinutes: Int? = nil
+
+    init(date: String, proposal day: GymDay, minutes: Int?, confirm: (() -> Void)?) {
+        self.init(date: date, preview: day)
+        proposal = true
+        proposalMinutes = minutes
+        onConfirm = confirm
+    }
 
     /// A plan to do (not done, not cancelled away): the concept's planned detail.
     private var planned: Bool { !showsDone && day?.exercises.isEmpty == false }
@@ -125,7 +139,7 @@ struct GymSessionView: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
                 if planned, let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo) }
-                if planned, let day, !model.demo || previewing { startPill(day) }
+                if proposal { if let onConfirm { confirmPill(onConfirm) } } else if planned, let day, !model.demo || previewing { startPill(day) }
             }
         }
         // Without the pill the Undo strip takes its own room at the bottom, so it
@@ -133,7 +147,9 @@ struct GymSessionView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !planned, let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo).padding(.bottom, 8) }
         }
-        .task { if !previewing { await load() } }
+        .task {
+            if !previewing { await load() } else if proposal { await loadForProposal() }
+        }
         .onAppear {
             guard leftForWorkout else { return }
             leftForWorkout = false
@@ -316,7 +332,7 @@ struct GymSessionView: View {
                 }
                 GymPartsCard(day: day, date: date, total: planEntry.minutes,
                              onExercises: { withMotion(.snappy) { proxy.scrollTo(Self.exercisesID, anchor: .top) } },
-                             onEditExercises: !model.demo || previewing ? { Task { await loadCatalog(); reordering = true } } : nil)
+                             onEditExercises: !proposal && (!model.demo || previewing) ? { Task { await loadCatalog(); reordering = true } } : nil)
                     .padding(.top, 22)
                 // One Edit for the workout (D-TRENINK-12): the exercises' order is in its Edit.
                 SectionLabel(text: "Cviky")
@@ -325,7 +341,7 @@ struct GymSessionView: View {
                 .id(Self.exercisesID)
                 GymExerciseCards(day: day) { card(day, $0, started: started) }
                     .padding(.top, 8)
-                if !model.demo || previewing {
+                if !proposal && (!model.demo || previewing) {
                     Button { Task { await loadCatalog(); adding = true } } label: {
                         Text(verbatim: "+ " + L10n.tr("Přidat cvik")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                             .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
@@ -422,6 +438,7 @@ struct GymSessionView: View {
 
     /// The day's gym session in Training: its hour and its strain estimate.
     private var planEntry: (time: String?, strain: Double?, minutes: Int?) {
+        if proposal { return (nil, nil, proposalMinutes) }
         let training = model.training
         let cards = (training?.todaySessions ?? []) + [training?.next].compactMap { $0 }
         let card = cards.first { $0.date == date && $0.sport == "strength" }
@@ -544,6 +561,29 @@ struct GymSessionView: View {
 
     /// Start workout (today) or Resume workout (the live workout still running), pinned.
     @ViewBuilder
+    /// The proposal's history and worked muscles; the plan itself stays the proposal's.
+    private func loadForProposal() async {
+        guard !model.demo else { history = DemoGymHistory.history; return }
+        let names = day?.exercises.map(\.name) ?? []
+        if !names.isEmpty { muscles = (try? await model.api.gymMuscles(names: names)) ?? [:] }
+        history = await model.gymHistory()
+    }
+
+    private func confirmPill(_ confirm: @escaping () -> Void) -> some View {
+        Button { confirm(); dismiss() } label: {
+            Text("Potvrdit").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                .frame(maxWidth: .infinity).frame(height: 52)
+                .background(Palette.button, in: Capsule())
+                .shadow(color: .black.opacity(0.22), radius: 10, y: 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("gym.proposal-confirm")
+        .padding(.horizontal, 16)
+        .padding(.top, 28)
+        .padding(.bottom, 12)
+        .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
+    }
+
     private func startPill(_ day: GymDay) -> some View {
         if date < AppModel.localDate(Date()) && day.cancelled != true {
             // A plan of a past day nothing was done for (missed): its pill moves it (Petr 2026-11-22).
@@ -612,7 +652,7 @@ struct GymSessionView: View {
                             onUndo: { set in Task { await undo(set) } },
                             onIntensity: { set in intensityFor = SetRef(id: set.row) },
                             onTechnique: { technique = exercise.name },
-                            onAlternatives: { alternativesFor = exercise.name },
+                            onAlternatives: proposal ? nil : { alternativesFor = exercise.name },
                             onAddSet: add,
                             onRemoveSet: remove)
     }
@@ -855,7 +895,8 @@ struct ExerciseCard: View {
     /// The letter tapped: how hard the set was (IntensitySheet).
     var onIntensity: ((GymSet) -> Void)? = nil
     var onTechnique: () -> Void
-    var onAlternatives: () -> Void
+    /// nil: no swap (a coach proposal, swapped from its card in the chat).
+    var onAlternatives: (() -> Void)? = nil
     var onAddSet: (() -> Void)? = nil
     var onRemoveSet: ((GymSet) -> Void)? = nil
     /// Cards start folded (Petr 2026-11-16); the sets unfold under the name.
@@ -897,7 +938,7 @@ struct ExerciseCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(L10n.tr(open ? "Sbalí cvik" : "Otevře cvik"))
-                round("arrow.up.arrow.down", label: "Nahradit cvik", action: onAlternatives)
+                if let onAlternatives { round("arrow.up.arrow.down", label: "Nahradit cvik", action: onAlternatives) }
                 round("info", label: "Technika", action: onTechnique)
                 Button { tapped { withMotion(.snappy) { open.toggle() } } } label: {
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)

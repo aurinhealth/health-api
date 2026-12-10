@@ -1367,7 +1367,7 @@ struct ActionCard: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let preview = action.preview, action.type == "workout", preview.workout != nil || preview.plan != nil {
-                WorkoutPreviewBlock(action: action, preview: preview)
+                WorkoutPreviewBlock(action: action, preview: preview, confirm: result == nil && action.draftId != nil ? { decide(true) } : nil)
             } else if action.type == "plan" {
                 PlanProposalBlock(action: action, decided: result != nil)
             } else if action.type == "plan_around" {
@@ -1659,11 +1659,16 @@ struct PlanProposalBlock: View {
 struct WorkoutPreviewBlock: View {
     let action: CoachAction
     let preview: CoachAction.Preview
+    /// The card's Confirm, for the gym detail's own Confirm; nil once decided.
+    var confirm: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(L10n.tr("Naplánovat") + (action.date.map { " " + Fmt.weekdayShort($0) + " " + Fmt.dayMonth($0) } ?? ""), systemImage: "calendar.badge.plus")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+            // The gym card names its day itself, as the Training card does.
+            if preview.plan == nil || preview.workout != nil {
+                Label(L10n.tr("Naplánovat") + (action.date.map { " " + Fmt.weekdayShort($0) + " " + Fmt.dayMonth($0) } ?? ""), systemImage: "calendar.badge.plus")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+            }
             if let workout = preview.workout {
                 Text(verbatim: workout.name).font(Typo.heading(22)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 if let blocks = workout.steps, !WorkoutProfile.segments(blocks).isEmpty {
@@ -1674,30 +1679,7 @@ struct WorkoutPreviewBlock: View {
                     Text("Nikdy neplav sám, výrazná čepice a bójka.").font(Typo.caption).foregroundStyle(Palette.amber)
                 }
             } else if let plan = preview.plan {
-                let exercises = GymProposal(draftId: nil, planName: plan.planName ?? "", rationale: nil, rows: plan.rows, muscles: [:]).exercises
-                Text(verbatim: plan.planName.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.tr("Posilovna")).font(Typo.heading(22)).foregroundStyle(Palette.ink)
-                VStack(spacing: 0) {
-                    ForEach(Array(exercises.prefix(5).enumerated()), id: \.offset) { _, e in
-                        HStack {
-                            Text(verbatim: e.name).foregroundStyle(Palette.ink)
-                            Spacer(minLength: 8)
-                            HStack(spacing: 12) {
-                                Text(verbatim: "\(max(1, e.sets))×\(e.reps)")
-                                if !e.kg.isEmpty { Text(verbatim: "\(e.kg) kg") }
-                            }
-                            .foregroundStyle(Palette.secondary).monospacedDigit()
-                        }
-                        .font(Typo.caption)
-                        .padding(.vertical, 7)
-                        .overlay(alignment: .top) { Rectangle().fill(Palette.ink.opacity(0.1)).frame(height: 1) }
-                    }
-                }
-                if exercises.count > 5 {
-                    Text(L10n.f("+%@ další", String(exercises.count - 5))).font(Typo.caption).foregroundStyle(Palette.muted)
-                }
-                if let minutes = action.minutes, minutes > 0 {
-                    Text(verbatim: Fmt.duration(Int(minutes))).font(Typo.caption).foregroundStyle(Palette.secondary)
-                }
+                CoachGymCard(action: action, plan: plan, confirm: confirm)
             }
         }
     }

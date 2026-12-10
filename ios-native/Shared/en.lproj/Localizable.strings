@@ -5890,3 +5890,6 @@
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
 "Zítra v %@" = "Tomorrow at %@";
+
+/* Coach chat: the gym proposal card opens the planned detail (1.1.2). */
+"Otevře celý trénink" = "Opens the whole workout";
