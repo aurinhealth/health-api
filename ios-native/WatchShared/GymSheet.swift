@@ -32,7 +32,7 @@ struct GymDay: Decodable, Equatable {
         return values[3][1].string
     }
 
-    /// The length chosen for the lifting (header row 4, "Časový limit (min)"); the routines come on top.
+    /// The length chosen for the lifting (header row 4, "Časový limit (min)"); with the routines it is the time chosen for the session.
     var plannedMinutes: Int? {
         guard values.count > 4, values[4].count > 1, values[4][0].string == "Časový limit (min)" else { return nil }
         return values[4][1].number.map { Int($0) } ?? values[4][1].string.flatMap { Int($0) }

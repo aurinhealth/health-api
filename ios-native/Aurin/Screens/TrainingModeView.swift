@@ -1012,6 +1012,7 @@ struct TrainingModeView: View {
         next.setSides(at: offset, on)
         day = next
         sideChoices[exercise.name] = on ? "sides" : "both"
+        GymSides.pickedBoth(exercise.name, !on)
         guard !model.demo else { return }
         saving = true
         defer { saving = false }
@@ -1118,15 +1119,11 @@ struct TrainingModeView: View {
 
     private func cableStep(_ name: String) -> Double { GymCable.step(pounds: lb(name) || Units.weightUnit == "lb") }
 
-    /// The ratio today's planned kg are in: the sheet's, else the history's.
+    /// The ratio today's planned kg are in: the sheet's, else the last
+    /// session's own. A last session without a ratio: not known, so a pick
+    /// labels the numbers and converts nothing.
     private func planRatio(_ name: String, in day: GymDay) -> Double? {
-        day.cableRatio(name) ?? history.exercise(name)?.next?.ratio
-    }
-
-    /// The heaviest set of the newest session on the ratio (it stays when a
-    /// conversion lands up to one step below it).
-    private func lastOn(_ ratio: Double, _ name: String) -> Double? {
-        history.exercise(name)?.sessions.first { $0.date < date && $0.sets.contains { $0.ratio == ratio } }?.sets.compactMap(\.kg).max()
+        day.cableRatio(name) ?? history.last(name, before: date)?.sets.compactMap(\.ratio).first
     }
 
     private func cableChip(_ exercise: GymExercise) -> LiveCableChip? {
@@ -1149,7 +1146,7 @@ struct TrainingModeView: View {
     /// Last time in the numbers of today's cable.
     private func cableShown(_ last: GymHistory.Session?, _ exercise: GymExercise) -> GymHistory.Session? {
         guard let last, let today = day?.cableRatio(exercise.name), onCables(exercise.name) else { return last }
-        return GymCable.shown(last, today: today, units: history.exercise(exercise.name)?.next?.ratio, step: cableStep(exercise.name))
+        return GymCable.shown(last, today: today, step: cableStep(exercise.name))
     }
 
     /// Each cable exercise on today's ratio of the place: the sets not done
@@ -1177,13 +1174,8 @@ struct TrainingModeView: View {
     /// any other is the exercise's own. Only Settings changes the gym's after.
     private func pickCable(_ name: String, _ ratio: Double?) async {
         guard var next = day, var g = gym, let i = g.places?.firstIndex(where: { $0.id == g.activePlace }) else { return }
-        let was = planRatio(name, in: next)
-        let step = cableStep(name)
-        let onSame = ratio.flatMap { lastOn($0, name) }
-        next.setCable(name, ratio) { kg, _ in
-            guard let was, let ratio else { return kg }
-            return GymCable.convert(kg, from: was, to: ratio, step: step, lastOnSame: onSame)
-        }
+        let before = history.exercise(name).map { GymHistory.Exercise(name: $0.name, sessions: $0.sessions.filter { $0.date < date }) }
+        next.pickCable(name, ratio, history: before, step: cableStep(name))
         var p = g.places![i]
         if (p.cableRatio == nil && cableDefaultBy == nil && ratio != nil) || cableDefaultBy == name {
             p.cableRatio = ratio.map { Int($0) }
@@ -1207,7 +1199,7 @@ struct TrainingModeView: View {
     private func relabelLast(_ exercise: GymExercise, _ when: String, _ ratio: Double?) async {
         guard var next = day, let today = next.cableRatio(exercise.name) else { return }
         // Not sure: asked no more for that session (it stays without a ratio).
-        guard let ratio else { GymCable.answeredNotSure(exercise.name, when); cableTick += 1; return }
+        guard let ratio else { GymCable.answeredNotSure(exercise.name, when); cableFrom[exercise.name] = nil; cableTick += 1; return }
         try? await model.api.setCableRatio(date: when, exercise: exercise.name, ratio: ratio)
         let assumed = cableFrom[exercise.name] ?? today
         if ratio != assumed {
@@ -2561,6 +2553,7 @@ struct TrainingModeView: View {
             let api = model.api
             Task { await MuscleModelStore.shared.load(api: api) }
             sideChoices = (try? await model.api.gymSides())?.choices ?? [:]
+            await applySides()
             if let profile = try? await model.api.trainingProfile() {
                 zoneLows = profile.hrZones.sorted { $0.zone < $1.zone }.map { $0.bpmLow ?? 0 }
             }
@@ -2578,6 +2571,20 @@ struct TrainingModeView: View {
     private func sidesFor(_ name: String) -> Bool {
         if let choice = sideChoices[name] { return choice == "sides" }
         return GymSides.oneSided(name)
+    }
+
+    /// A one-sided exercise by its name (single arm, lunge) not begun yet
+    /// goes by sides without a tap, unless Both sides was picked for it.
+    private func applySides() async {
+        // Not a finished day (its summary counts the rows) and not while the watch leads.
+        guard var next = day, !model.demo, !finishedSession, !watchTook, next.finishedAt == nil else { return }
+        for (offset, e) in next.exercises.enumerated()
+        where GymSides.splitsItself(e.name) && !e.bySides && !e.sets.contains(where: \.done) {
+            next.setSides(at: offset, true)
+        }
+        guard next != day else { return }
+        day = next
+        try? await model.saveGym(next, date: date)
     }
 
     /// The day from the watch (a set done there, a change from its menu): the
@@ -2690,6 +2697,10 @@ struct TrainingModeView: View {
         let rows = Set(next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row))
         let onScreen = next.exercises[safe: index]?.name == name
         next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
+        if GymSides.splitsItself(alt.name), let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }),
+           let swapped = next.exercises[safe: at], !swapped.bySides, !swapped.sets.contains(where: \.done) {
+            next.setSides(at: at, true)
+        }
         // Swapped before a set was done: its time so far goes with it (the watch keeps it by the row).
         if !next.exercises.contains(where: { $0.name == name }) { live.rename(name, to: alt.name) }
         day = next

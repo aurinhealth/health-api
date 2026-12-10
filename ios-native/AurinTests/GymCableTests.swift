@@ -33,6 +33,25 @@ final class GymCableTests: XCTestCase {
         XCTAssertEqual(GymCable.plan(70, from: 2, to: 1, history: entry, step: 2.5, work: true), 32.5)
     }
 
+    func testLastTimeWithoutARatioStaysAsTyped() {
+        // Always on 2:1 and never labelled: picking 2:1 leaves 30 kg at 30 kg (Petr 2026-12-10).
+        let plain = GymHistory.Lift(kg: 30, reps: 12, target: nil, rpe: nil)
+        var full = plain
+        full.ratio = 1
+        let shown = GymCable.shown(.init(date: "2026-12-03", sets: [plain, full]), today: 2, step: 2.5)
+        XCTAssertEqual(shown.sets.map(\.kg), [30, 60])
+    }
+
+    func testSingleArmGoesBySidesUntilBothIsPicked() {
+        let name = "Cable Single Arm Rope Pushdown test"
+        XCTAssertTrue(GymSides.splitsItself(name))
+        XCTAssertFalse(GymSides.splitsItself("Cable curl"))
+        GymSides.pickedBoth(name, true)
+        XCTAssertFalse(GymSides.splitsItself(name))
+        GymSides.pickedBoth(name, false)
+        XCTAssertTrue(GymSides.splitsItself(name))
+    }
+
     func testAsksOnlyAboutAnUnlabelledLastSession() {
         let plain = GymHistory.Lift(kg: 65, reps: 12, target: nil, rpe: nil)
         var labelled = plain

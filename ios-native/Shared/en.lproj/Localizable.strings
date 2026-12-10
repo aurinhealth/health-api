@@ -2125,11 +2125,12 @@
 "Rozcvička hotová" = "Warm-up done";
 "Cvič" = "Go";
 "Rozcvička" = "Warm-up";
-"+%@ min navíc" = "+%@ min extra";
+"%@ min z tréninku" = "%@ min of the session";
 "Celkem %@ min" = "%@ min in total";
 "%@ + %@ navíc" = "%@ + %@ extra";
-"+ %@ min rozcvička" = "+%@ min warm-up";
-"+ %@ min protažení" = "+%@ min stretching";
+"%@ min rozcvička" = "%@ min warm-up";
+"Z toho" = "Includes";
+"%@ min protažení" = "%@ min stretching";
 "Posilování" = "Lifting";
 
 "Ultrahuman je připojený, noci z prstenu se začínají stahovat." = "Ultrahuman is connected; the ring's nights are starting to download.";
@@ -2927,7 +2928,7 @@
 "%@ cvik" = "%@ exercise";
 "%@ cviky" = "%@ exercises";
 "%@ cviků" = "%@ exercises";
-"+ %@ min kardio" = "+%@ min cardio";
+"%@ min kardio" = "%@ min cardio";
 
 /* Weekly allowance of coach messages (CoachAllowance) */
 "zbývá %@ zpráva" = "%@ message left";

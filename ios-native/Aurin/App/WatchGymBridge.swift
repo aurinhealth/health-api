@@ -66,11 +66,11 @@ extension WatchBridge {
             // A cable exercise: last time in today's cable numbers, and asked
             // which cable it was when that is not known (GymCable, as Training mode).
             if let today = day.cableRatio(name) {
-                let entry = history?.exercise(name), units = entry?.next?.ratio
+                let entry = history?.exercise(name)
                 if let ask = GymCable.asks(entry, before: date), let top = ask.sets.compactMap(\.kg).max() {
-                    gym.exercises[e].cableAsk = WatchGym.CableAsk(date: ask.date, kg: top, assumed: units ?? today)
+                    gym.exercises[e].cableAsk = WatchGym.CableAsk(date: ask.date, kg: top, assumed: today)
                 }
-                last = GymCable.shown(last, today: today, units: units, step: GymCable.step(pounds: LiftUnits.pounds(name) || Units.weightUnit == "lb"))
+                last = GymCable.shown(last, today: today, step: GymCable.step(pounds: LiftUnits.pounds(name) || Units.weightUnit == "lb"))
             }
             // The same place among the work sets as Training mode (GymSessionMath.lastTime).
             let work = exercise.sets.filter(\.work)
