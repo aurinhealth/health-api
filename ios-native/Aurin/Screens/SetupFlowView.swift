@@ -27,7 +27,6 @@ struct SetupFlowView: View {
     // Consent
     @State private var consentFirst = false
     @State private var consentOnly = false
-    @State private var agree = false
     // Sending what an AI feature needs to OpenAI: its own choice, never ticked
     // in advance (GDPR, App Review 5.1.2(i), WHOOP API terms 4.2.1).
     @State private var agreeAI = false
@@ -192,6 +191,7 @@ struct SetupFlowView: View {
                 .frame(minHeight: 50)
                 .disabled(!ready || appleWorking || turning)
         } else {
+            if page == .consent && ready { consentStatement }
             PrimaryButton(title: buttonTitle, busy: saving || appleWorking || building) { Task { await next() } }
                 .disabled(saving || appleWorking || building || turning || !ready)
         }
@@ -210,7 +210,6 @@ struct SetupFlowView: View {
     /// What the page still waits for, once "Pokračovat" was tapped without it.
     private var disabledHint: String? {
         guard ready, triedNext else { return nil }
-        if page == .consent && !agree { return L10n.tr("Zaškrtni první políčko, ať můžeš pokračovat.") }
         if page == .about && !aboutComplete {
             var missing: [String] = []
             if sex.isEmpty { missing.append(L10n.tr("pohlaví")) }
@@ -225,6 +224,7 @@ struct SetupFlowView: View {
     private var buttonTitle: String {
         if saving { return "Ukládám…" }
         if appleWorking { return "Moment…" }
+        if page == .consent { return "Souhlasím a pokračovat" }
         return "Pokračovat"
     }
 
@@ -261,8 +261,9 @@ struct SetupFlowView: View {
     ]
 
     /// The consent texts word for word (CONSENT_VERSION stays), laid out to be
-    /// read at a glance: the four points as rows, the consent as one large row,
-    /// the optional choices as switches (UX review 2026-12-10, point 1, variant A).
+    /// read at a glance: the four points as rows,
+    /// the optional choices as switches (UX review 2026-12-10, point 1, variant A);
+    /// the consent itself is the button under the page (consentStatement).
     @ViewBuilder
     private var consentPage: some View {
         title("Tvoje data o zdraví")
@@ -289,7 +290,6 @@ struct SetupFlowView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            agreeRow.padding(.top, 2)
         }
         SectionLabel(text: "nepovinné").padding(.top, 6)
         Card {
@@ -307,40 +307,23 @@ struct SetupFlowView: View {
                        isOn: $agreeNews)
             }
         }
-        Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy")).font(Typo.small)
-            .frame(minHeight: 44)
     }
 
-    /// The health consent: one large row with a round tick, lit amber when
-    /// "Pokračovat" was tapped without it.
-    private var agreeRow: some View {
-        let missing = triedNext && !agree
-        return Button { withMotion { agree.toggle() } } label: {
-            HStack(spacing: 12) {
-                Image(systemName: agree ? "checkmark.circle.fill" : "circle")
-                    .scaledFont(26, weight: .regular)
-                    .foregroundStyle(agree ? Palette.green : (missing ? Palette.amber : Palette.faint))
-                Text("Souhlasím, aby Aurin zpracovával moje údaje o zdraví, jak je popsáno výše.")
-                    .font(Typo.small.weight(.medium)).foregroundStyle(Palette.ink)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .frame(minHeight: 56)
-            .background(Palette.track.opacity(agree ? 0.5 : 0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(missing ? Palette.amber : (agree ? Palette.green.opacity(0.6) : .clear), lineWidth: 1.5)
-            }
-            .contentShape(Rectangle())
+    /// The health consent is given by the button under it (Petr 2026-12-10: one
+    /// button is enough). The sentence sits in the fixed bar right over the
+    /// button, so it is on screen whenever the button is (EDPB 05/2020, 93-94),
+    /// and names health data only: AI and e-mails are the switches above.
+    private var consentStatement: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Klepnutím na Souhlasím a pokračovat souhlasíš, aby Aurin zpracovával tvoje údaje o zdraví, jak je popsáno výše.")
+                .font(Typo.caption).foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy")).font(Typo.caption.weight(.semibold))
+                .frame(minHeight: 44)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(L10n.tr(agree ? "zapnuto" : "vypnuto"))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// An optional choice as a switch: its sentence, a note under it.
     private func choice(_ title: LocalizedStringKey, note: LocalizedStringKey?, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 3) {
@@ -678,7 +661,7 @@ struct SetupFlowView: View {
         defer { settle() }
         error = nil
         // Something missing: say what, and stay (the hint over the button).
-        if (page == .consent && !agree) || (page == .about && !aboutComplete) {
+        if page == .about && !aboutComplete {
             withMotion { triedNext = true }
             return
         }
