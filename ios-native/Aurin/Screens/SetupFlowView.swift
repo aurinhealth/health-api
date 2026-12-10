@@ -40,6 +40,8 @@ struct SetupFlowView: View {
     @State private var appleWorking = false
     @State private var appleRead = false
     @State private var appleFilled = false
+    /// The server's last setup answer: its weight waits while Apple Health's own is read.
+    @State private var lastStatus: SetupStatus?
     @State private var providers: [ConnectionsResponse.Provider] = []
     @State private var connecting: ConnectTarget?
     @State private var syncRun = 0
@@ -757,6 +759,7 @@ struct SetupFlowView: View {
     /// date, the latest weight) where the field is empty or still shows the
     /// earlier suggestion; what the user typed, or Apple Health gave, stays.
     private func apply(_ s: SetupStatus) {
+        lastStatus = s
         guard !appleFilled else { return }
         let saved = s.savedProfile ?? [:], profile = s.profile ?? [:], suggestions = s.suggestions ?? [:]
         if saved["height"]?.number == nil, heightText.isEmpty || heightText == suggested["height"], let v = profile["height"]?.number {
@@ -767,6 +770,14 @@ struct SetupFlowView: View {
             birthYear = String(Self.currentYear - Int(v))
             suggested["age"] = birthYear
         }
+        // With Apple Health allowed, its newest weight is read on the phone (readAppleProfile):
+        // the server's, still importing, showed an older one first, then it jumped (TF 671).
+        if health.enabled, !appleRead { return }
+        applyWeight(s)
+    }
+
+    /// The server's latest weight, where the field is empty or shows the earlier suggestion.
+    private func applyWeight(_ s: SetupStatus) {
         // A weight with no known source is not filled in (an older server does not say).
         if weightText.isEmpty || weightText == prefilledWeight, let v = s.weightKg, let source = s.weightSource {
             weightText = Self.weightTextOf((v * 2).rounded() / 2)
@@ -799,6 +810,8 @@ struct SetupFlowView: View {
         guard health.enabled, !appleRead else { return }
         appleRead = true
         let p = await AppleHealthProfile.read()
+        // No weight in Apple Health: the server's, if it has one.
+        defer { if weightText.isEmpty, let s = lastStatus { applyWeight(s) } }
         guard !p.isEmpty else { return }
         if let v = p.sex, sex.isEmpty { sex = v; appleFilled = true }
         if let v = p.birthYear, birthYear.isEmpty || birthYear == suggested["age"] {
