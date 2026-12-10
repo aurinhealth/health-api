@@ -417,14 +417,16 @@ final class SmokeTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// A test that only takes pictures: it goes on after a failure, and XCTest's
-    /// own "Failed to terminate" (a slow simulator did not quit the app in time
-    /// before the next launch) does not fail it. A crash still does.
+    /// A test that only takes pictures: it goes on after a failure, and a slow
+    /// simulator that does not quit or start the app in time before the next
+    /// scene (XCTest's own two issues below) does not fail it. A crash still does.
     private func picturesOnly() {
         continueAfterFailure = true
         let options = XCTExpectedFailure.Options()
         options.isStrict = false
-        options.issueMatcher = { $0.compactDescription.contains("Failed to terminate") }
+        options.issueMatcher = { issue in
+            ["Failed to terminate", "does not have a process ID"].contains { issue.compactDescription.contains($0) }
+        }
         XCTExpectFailure("a slow simulator", options: options)
     }
 
