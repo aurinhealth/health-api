@@ -131,7 +131,7 @@ struct ProUpgradeCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Přejít na Aurin Pro").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     if ProStore.shared.trialEligible {
-                        Text("7 dní zdarma na 12měsíčním tarifu").font(Typo.caption).foregroundStyle(Palette.muted)
+                        Text("7denní zkouška zdarma na 12měsíčním tarifu").font(Typo.caption).foregroundStyle(Palette.muted)
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -167,32 +167,21 @@ struct SubscriptionView: View {
 
     var body: some View {
         ProPage(state: Self.state(status, store), error: error,
-                morePacks: { morePacks = true }, goPro: { Paywall.present(model) }, manage: { manage = true })
-            .navigationTitle(loading ? "" : L10n.tr("Správa předplatného"))
+                morePacks: { morePacks = true }, goPro: { Paywall.present(model) }, manage: { manage = true },
+                redeem: { redeemCode = true }, restore: restore)
+            .navigationTitle(L10n.tr("Správa předplatného"))
             .navigationBarTitleDisplayMode(.inline)
             // The page's own background behind the bar: without it the feature list
             // showed through under the title and the buttons (636 check).
             .toolbarBackground(Palette.settingsBackground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                if settingsTitles && !loading {
+                if settingsTitles {
                     ToolbarItem(placement: .principal) {
                         Text(L10n.tr("Správa předplatného").uppercased(with: L10n.locale))
                             .font(.footnote.weight(.semibold)).tracking(2.4).foregroundStyle(Palette.ink)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .accessibilityAddTraits(.isHeader)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Uplatnit promo kód") { redeemCode = true }
-                        Button("Obnovit nákup") {
-                            restoring = true
-                            Task { notice = await store.restore(); restoring = false; await load() }
-                        }
-                        .disabled(restoring)
-                    } label: {
-                        Image(systemName: "ellipsis").accessibilityLabel(L10n.tr("Další možnosti"))
                     }
                 }
             }
@@ -212,8 +201,12 @@ struct SubscriptionView: View {
             } message: { Text(notice ?? "") }
     }
 
-    /// Before the server answers (ProPage shows only a spinner then).
-    private var loading: Bool { status == nil && error == nil }
+    /// "Obnovit nákup" (StoreLinks), once at a time.
+    private func restore() {
+        guard !restoring else { return }
+        restoring = true
+        Task { notice = await store.restore(); restoring = false; await load() }
+    }
 
     /// What the page shows, from the server's status and the App Store.
     static func state(_ status: SubscriptionStatus?, _ store: ProStore) -> ProPageState {

@@ -19,6 +19,11 @@ export const CONSENT_VERSION = '2026-11-06';
 // '2026-11-06' builds up to 553 showed the AI paragraph inside the health text,
 // builds from 1.0.1 show it on the AI card (both texts in git history of
 // ios-native/Aurin/Screens/SetupFlowView.swift, consentPoints).
+// 1.1.1 (UX review 2026-12-10): same four points, but the consent is given by the
+// button "Agree and continue" with the sentence "By tapping Agree and continue, you
+// agree that Aurin processes your health data as described above." right over it;
+// earlier builds used a tick box "I agree that Aurin processes my health data as
+// described above.". The processing did not change, so the version stays.
 // A new AI version does not ask again: only the health version does. Its page
 // sends the AI box as ticked, so an AI consent to an older text ends there
 // unless it is ticked again.

@@ -58,14 +58,15 @@ struct ProPage: View {
     var morePacks: () -> Void = {}
     var goPro: () -> Void = {}
     var manage: () -> Void = {}
+    var redeem: () -> Void = {}
+    var restore: () -> Void = {}
 
     var body: some View {
-        if state.loaded, !state.unlocked {
-            ManageFreePage(error: error, goPro: goPro)
-        } else if !state.loaded, error == nil {
-            // Neither page before the server answers: no violet flash for a free account.
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { Palette.settingsBackground.ignoresSafeArea() }
+        // Before the server answers, the App Store's own word on this account
+        // picks the page, so it never waits on a spinner (UX review 2026-12-10,
+        // point 8); the server's answer then corrects it (pilot, AI access).
+        if state.loaded ? !state.unlocked : !state.hasPro {
+            ManageFreePage(error: error, goPro: goPro, redeem: redeem, restore: restore)
         } else {
             nightPage
         }
@@ -97,6 +98,7 @@ struct ProPage: View {
                     Text("Podmínky a ceny").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         .frame(minHeight: 44)
                 }
+                StoreLinks(redeem: redeem, restore: restore)
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
@@ -527,10 +529,12 @@ struct CoachPacksView: View {
 /// 14 Nov 2026) in the app's own look: one screen, what Aurin Free has as a
 /// grid, then the gold card with what Pro adds. Only its first row, "Upgrade
 /// to Aurin Pro", opens the offer (Petr: the whole card caused miss-taps).
-/// The promo code and restore stay in the ⋯ menu (SubscriptionView).
+/// The promo code and restore at its foot (StoreLinks).
 struct ManageFreePage: View {
     var error: String?
     var goPro: () -> Void = {}
+    var redeem: () -> Void = {}
+    var restore: () -> Void = {}
 
     /// The icon in the asset catalog (ProIcon-…) and the name.
     static let free: [(String, String)] = [
@@ -538,7 +542,7 @@ struct ManageFreePage: View {
         ("workouts", "Tréninky"), ("foodlog", "Jídelníček"), ("journal", "Deník"), ("cycle", "Cyklus")
     ]
     static let pro: [(String, String)] = [
-        ("intelligence", "Aurin Intelligence"), ("plans", "Adaptivní plány tréninku"), ("nutrition", "Chytrý zápis jídla"),
+        ("intelligence", "Aurin Coach"), ("plans", "Adaptivní plány tréninku"), ("nutrition", "Chytrý zápis jídla"),
         ("insights", "Kouč u tvých čísel"), ("age", "Aurin Age"), ("gym", "Tréninky pro tvoji posilovnu")
     ]
 
@@ -551,6 +555,7 @@ struct ManageFreePage: View {
                     Text("Podmínky a ceny").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         .frame(minHeight: 44)
                 }
+                StoreLinks(redeem: redeem, restore: restore)
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
@@ -635,5 +640,20 @@ struct ProIcon: View {
         Image("ProIcon-" + name).resizable().scaledToFit()
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+}
+
+/// The promo code and restore as plain links at the foot of the page, where
+/// one finds them without a ⋯ menu (UX review 2026-12-10, point 10).
+struct StoreLinks: View {
+    var redeem: () -> Void
+    var restore: () -> Void
+
+    var body: some View {
+        HStack(spacing: 22) {
+            Button(action: redeem) { Text("Uplatnit promo kód").frame(minHeight: 44).contentShape(Rectangle()) }
+            Button(action: restore) { Text("Obnovit nákup").frame(minHeight: 44).contentShape(Rectangle()) }
+        }
+        .font(Typo.small.weight(.semibold)).foregroundStyle(Palette.muted).buttonStyle(.plain)
     }
 }

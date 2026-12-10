@@ -109,7 +109,7 @@ struct CoachTextCard: View {
     /// Apple ID has Pro, before the server heard of the purchase.
     private var proLine: String? {
         guard screen == "today", shown, live, !model.demo else { return nil }
-        if loaded?.reason == "pro", !ProStore.shared.entitled { return L10n.tr("Osobní rada kouče je v Aurin Pro") }
+        if loaded?.reason == "pro", !ProStore.shared.entitled, !model.proBannerShown { return L10n.tr("Osobní rada kouče je v Aurin Pro") }
         if loaded?.paywall == true, ai != nil, let end = ProStore.shared.freeWeekEnding() {
             return L10n.f("Zkušební týden končí %@. Pak je osobní rada kouče v Aurin Pro.", Fmt.dayMonth(AppModel.localDate(end)))
         }
