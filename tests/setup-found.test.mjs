@@ -35,3 +35,14 @@ test("no watch or ring: no nights, no score date", () => {
   assert.equal(f.sleepMinutes, null);
   assert.deepEqual(f.readiness, { ready: false, nights: 0, readyOn: null });
 });
+
+test("sleep alone (no HRV or resting HR) brings no score date; HRV and resting HR need 14 days each", () => {
+  assert.deepEqual(buildFound({ today, sessions: nights(20) }).readiness, { ready: false, nights: 0, readyOn: null });
+  const split = [...Array.from({ length: 8 }, (_, i) => ({ id: shift(today, -1 - i), hrv: 60 })), ...Array.from({ length: 8 }, (_, i) => ({ id: shift(today, -20 - i), restingHR: 52 }))];
+  assert.equal(buildFound({ today, wellness: split }).readiness.ready, false);
+});
+
+test("training days only when they stand out", () => {
+  const sixDays = Array.from({ length: 78 }, (_, i) => shift(today, -1 - i)).filter(d => new Date(d + "T12:00:00Z").getUTCDay() !== 0).map(date => ({ date, kind: "run" }));
+  assert.deepEqual(buildFound({ today, activities: sixDays }).trainingDays, []);
+});

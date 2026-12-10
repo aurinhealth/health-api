@@ -4493,12 +4493,17 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const today=localToday(),from=shiftDate(today,-91),to=shiftDate(today,1);
       const result=await cached(env,ctx,'setup-found:'+today,async()=>{
         const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalHeaders()}),env,ctx).then(r=>r.ok?r.json():{});
-        const [sleep,health,rows]=await Promise.all([
-          read('/health/sleep?start='+from+'&end='+to).then(d=>Object.keys(d).length?intervalsSleep(env,ctx,d,from,to):d),
-          googleHealthFor(env,ctx,today),
-          env.DB.prepare("SELECT source_family,external_id,start_time,end_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type='activity') OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND (record_role IS NULL OR record_role!='duplicate') AND start_time>=? AND start_time<?").bind(env.USER_ID,from,to).all().then(r=>r.results||[])
+        const internal=path=>handleDashboardApi(new Request('https://internal'+path),env,ctx,new URL('https://internal'+path)).then(r=>r.ok?r.json():{});
+        // Each read falls back to nothing, so the page shows what did come in.
+        const [sleep,health,fitness,rows]=await Promise.all([
+          read('/health/sleep?start='+from+'&end='+to).then(d=>Object.keys(d).length?intervalsSleep(env,ctx,d,from,to):d).catch(()=>({})),
+          googleHealthFor(env,ctx,today).catch(()=>({})),
+          // HRV and resting HR from Intervals.icu (Garmin and others), merged as Today does.
+          cached(env,ctx,'fitness:90',()=>internal('/app/api/fitness?days=90')).catch(()=>({})),
+          env.DB.prepare("SELECT source_family,external_id,start_time,end_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type='activity') OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND (record_role IS NULL OR record_role!='duplicate') AND start_time>=? AND start_time<?").bind(env.USER_ID,from,to).all().then(r=>r.results||[]).catch(()=>[])
         ]);
-        return buildFound({today,sessions:Array.isArray(sleep?.sessions)?sleep.sessions:[],wellness:Array.isArray(health?.wellness)?health.wellness:[],activities:dedupeActivities(rows.map(activityFromRow))});
+        const wellness=fillWellness(Array.isArray(fitness?.wellness)?fitness.wellness:[],Array.isArray(health?.wellness)?health.wellness:[]);
+        return buildFound({today,sessions:Array.isArray(sleep?.sessions)?sleep.sessions:[],wellness,activities:dedupeActivities(rows.map(activityFromRow))});
       },{ttl:60});
       return Response.json(result,{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({status:'error',message:error.message},{status:500})}

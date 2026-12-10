@@ -3,7 +3,8 @@
 // score comes. Readiness needs 14 nights with HRV or resting heart rate in the
 // last 60 days (recovery-model.js personalBaseline), so with that history the
 // score is ready when setup ends; otherwise readyOn is the day the 14th night
-// lands if one comes each night. No watch or ring: wearable false.
+// lands if one comes each night. No HRV or resting HR at all: wearable false.
+// trainingDays: weekdays that stand out (3+ workouts and 1.5x the average day).
 import { primaryNights } from "./readiness.js";
 
 const DAYS = 90, BASELINE_DAYS = 60, BASELINE_MIN = 14;
@@ -24,15 +25,19 @@ export function buildFound({ today, sessions = [], wellness = [], activities = [
   // The two weekdays with the most workouts (Monday 0), only when they stand out.
   const byDay = Array(7).fill(0);
   for (const a of workouts) byDay[weekday(a.date)]++;
-  const trainingDays = byDay.map((n, i) => ({ i, n })).filter(d => d.n >= 3).sort((a, b) => b.n - a.n || a.i - b.i).slice(0, 2).map(d => d.i).sort((a, b) => a - b);
+  const mean = workouts.length / 7;
+  const trainingDays = byDay.map((n, i) => ({ i, n })).filter(d => d.n >= 3 && d.n >= 1.5 * mean).sort((a, b) => b.n - a.n || a.i - b.i).slice(0, 2).map(d => d.i).sort((a, b) => a - b);
 
   const recent = wellness.filter(r => r?.id > from && r.id <= today);
   const rhr = recent.map(r => num(r.restingHR)).filter(Boolean).sort((a, b) => a - b);
   const pct = p => rhr[Math.min(rhr.length - 1, Math.floor(p * (rhr.length - 1)))];
   const restingHR = rhr.length >= 7 ? { low: Math.round(pct(0.25)), high: Math.round(pct(0.75)) } : null;
 
-  const base = recent.filter(r => r.id < today && r.id >= shift(today, -BASELINE_DAYS) && (num(r.hrv) || num(r.restingHR))).length;
-  const wearable = nights.length > 0 || recent.some(r => num(r.hrv) || num(r.restingHR));
+  // Each measure needs its own 14 days (personalBaseline): HRV and resting HR are counted apart.
+  const window = recent.filter(r => r.id < today && r.id >= shift(today, -BASELINE_DAYS));
+  const base = Math.max(window.filter(r => num(r.hrv)).length, window.filter(r => num(r.restingHR)).length);
+  // A watch or ring that gives HRV or resting HR; sleep alone never brings a score.
+  const wearable = recent.some(r => num(r.hrv) || num(r.restingHR));
   const ready = base >= BASELINE_MIN;
   return {
     days: DAYS,
