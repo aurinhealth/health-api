@@ -72,3 +72,31 @@ test("an unpaired gym plan and the day's lifting session show apart", () => {
   assert.equal(apart[0].unpaired, true);
   assert.equal(apart[0].pairedGym, undefined);
 });
+
+test("a gym plan saved after the day's lifting session ended stays a plan of its own", () => {
+  // TF 671: Build workout > Save to plan after a finished gym session opened as done.
+  const lift = { id: "google:s2", name: "Gym", type: "WeightTraining", durationHours: 1.18, start: "2026-10-28T15:46:00" };
+  const plan = { name: "Upper Body", exercises: ["Bench press"], sets: 12, logged: 0, setsBy: { "Bench press": 12 }, done: {}, savedAt: "2026-10-28T17:30" };
+  const day = daySessions("2026-10-28", "2026-10-28", { completed: [lift] }, plan).sessions;
+  assert.deepEqual(day.map(s => [s.id, s.status]), [["google:s2", "done"], ["gym:2026-10-28", "planned"]]);
+  assert.equal(day[0].pairedGym, undefined);
+  // Saved before or during the session, or begun since: the session does it.
+  assert.equal(daySessions("2026-10-28", "2026-10-28", { completed: [lift] }, { ...plan, savedAt: "2026-10-28T16:30" }).sessions.length, 1);
+  assert.equal(daySessions("2026-10-28", "2026-10-28", { completed: [lift] }, { ...plan, begun: true }).sessions.length, 1);
+  assert.equal(daySessions("2026-10-28", "2026-10-28", { completed: [lift] }, { ...plan, logged: 2 }).sessions.length, 1);
+  // A past day: a later edit must not turn a session done by the watch into a missed plan.
+  assert.equal(daySessions("2026-10-28", "2026-10-29", { completed: [lift] }, plan).sessions.length, 1);
+});
+
+test("an activity paired with the app's copy of the gym plan is unpaired as the gym plan", () => {
+  // TF 671: Unpair from plan targeted the copy and the plan was in no list.
+  const lift = { id: "google:s3", name: "Gym", type: "WeightTraining", durationHours: 1, start: "2026-10-28T10:00:00" };
+  const copy = { id: "planned:local-abc", name: "Strength — Upper Body", type: "WeightTraining", start: "2026-10-28T00:00:00", durationHours: 1 };
+  const plan = { name: "Upper Body", exercises: ["Bench press"], sets: 12, logged: 0, setsBy: { "Bench press": 12 }, done: {} };
+  const paired = daySessions("2026-10-28", "2026-10-28", { planned: [copy], completed: [lift], matched: [{ planned: copy, actualId: "google:s3" }] }, plan).sessions;
+  assert.equal(paired.length, 1);
+  assert.equal(paired[0].plannedId, undefined);
+  assert.equal(paired[0].pairedGym, true);
+  const apart = daySessions("2026-10-28", "2026-10-28", { planned: [copy], completed: [lift], matched: [] }, { ...plan, unpaired: true }).sessions;
+  assert.deepEqual(apart.map(s => [s.id, s.status]), [["google:s3", "done"], ["gym:2026-10-28", "planned"]]);
+});

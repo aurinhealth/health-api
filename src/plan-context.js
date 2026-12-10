@@ -1,6 +1,7 @@
 // The active training plans as the week planner and the screens see them, the
 // weather place of Today, the planning history and the saved gym plans per day.
 import { cached } from "./api-cache.js";
+import { localDateTime } from "./user-time.js";
 import { gymTypes } from "./activity-type.js";
 import { unpairedGymDays } from "./manual-pairs.js";
 import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
@@ -282,7 +283,7 @@ export function gymSheetLogged(values,now=Date.now()){
 export async function trainingGymPlans(env,from,to,{summary=false}={}){
   await ensureGymPlans(env.DB);
   const [plans,cancelled,unpaired,types]=await Promise.all([
-    env.DB.prepare('SELECT workout_date,values_json FROM gym_plans WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,from,to).all(),
+    env.DB.prepare('SELECT workout_date,values_json,updated_at FROM gym_plans WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,from,to).all(),
     env.DB.prepare('SELECT workout_date FROM gym_plan_cancellations WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,from,to).all(),
     unpairedGymDays(env.DB,env.USER_ID,from,to),gymTypes(env.DB,env.USER_ID,from,to).catch(()=>({}))
   ]);
@@ -293,7 +294,7 @@ export async function trainingGymPlans(env,from,to,{summary=false}={}){
     const rows=(Array.isArray(v)?v.slice(7):[]).filter(x=>x?.[1]);
     // done: sets per exercise that were ticked off (Hotovo) or have reps written in.
     const isDone=gymRowDone,running=gymRunning(v),count=list=>list.reduce((m,x)=>{const n=String(x[1]).slice(0,80);m[n]=(m[n]||0)+1;return m;},{});
-    if(rows.length)out[r.workout_date]={name:planNameIn(String(v[2]?.[3]||''),lang()).slice(0,120),minutes:gymDoneMinutes(v)??gymPlanMinutes(v),exercises:[...new Set(rows.map(x=>String(x[1]).slice(0,80)))],...(summary?gymPlanSummary(rows):{}),sets:rows.length,logged:running?0:rows.filter(isDone).length,...(running?{running:true}:{}),compliance:gymCompliance(rows.map(x=>({type:String(x[0]||'WORK'),exercise:String(x[1]).slice(0,80),plannedKg:x[3],plannedReps:x[4],actualKg:x[5],actualReps:x[6],completed:['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))})))?.percent??null,setsBy:count(rows),done:count(rows.filter(isDone)),...(types[r.workout_date]?{type:types[r.workout_date]}:{}),...(unpaired.has(r.workout_date)?{unpaired:true}:{})};
+    if(rows.length)out[r.workout_date]={name:planNameIn(String(v[2]?.[3]||''),lang()).slice(0,120),minutes:gymDoneMinutes(v)??gymPlanMinutes(v),exercises:[...new Set(rows.map(x=>String(x[1]).slice(0,80)))],...(summary?gymPlanSummary(rows):{}),sets:rows.length,logged:running?0:rows.filter(isDone).length,...(running?{running:true}:{}),...(running||gymDoneMinutes(v)!=null?{begun:true}:{}),...(r.updated_at?{savedAt:localDateTime(String(r.updated_at).replace(' ','T').replace(/Z?$/,'Z'))}:{}),compliance:gymCompliance(rows.map(x=>({type:String(x[0]||'WORK'),exercise:String(x[1]).slice(0,80),plannedKg:x[3],plannedReps:x[4],actualKg:x[5],actualReps:x[6],completed:['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))})))?.percent??null,setsBy:count(rows),done:count(rows.filter(isDone)),...(types[r.workout_date]?{type:types[r.workout_date]}:{}),...(unpaired.has(r.workout_date)?{unpaired:true}:{})};
   }
   return out;
 }
