@@ -1013,6 +1013,26 @@
 			<string>dní v řadě</string>
 		</dict>
 	</dict>
+	<key>týdnů v řadě</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>týdny v řadě</string>
+			<key>many</key>
+			<string>týdnů v řadě</string>
+			<key>one</key>
+			<string>týden v řadě</string>
+			<key>other</key>
+			<string>týdnů v řadě</string>
+		</dict>
+	</dict>
 	<key>kroků</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
