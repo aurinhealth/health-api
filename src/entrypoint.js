@@ -777,8 +777,8 @@ async function routeRequest(request, env, ctx, { url, rawEnv, principal, user, i
       // The App Review account shows a sample athlete's Apple Health (review-sample.js);
       // only while its fixed code works; two rows read an hour, no query at all for anyone
       // else. Paused health data stays paused.
-      // A sample…@test.aurin.health account on the test server gets the same sample.
-      if (((isReviewAccount(rawEnv, user) && reviewCode(rawEnv, String(user.email || "").trim().toLowerCase())) || isStagingSampleAccount(rawEnv, user)) && !user.healthPaused) await ensureReviewSample(env, { later: job => ctx.waitUntil(job) }).catch(error => console.error("Review sample failed", error.message));
+      // A sample…@test.aurin.health account on the test server gets the same sample; sample+tired@ one with a rough last week.
+      if (((isReviewAccount(rawEnv, user) && reviewCode(rawEnv, String(user.email || "").trim().toLowerCase())) || isStagingSampleAccount(rawEnv, user)) && !user.healthPaused) await ensureReviewSample(env, { later: job => ctx.waitUntil(job), tired: isStagingSampleAccount(rawEnv, user) && /\+tired@/i.test(String(user.email || "")) }).catch(error => console.error("Review sample failed", error.message));
       if (foodCatalogRequestPaused(request, env, url.pathname)) return Response.json({status:'catalog_upgrade',message:new FoodCatalogUnavailable().message},{status:503,headers:{'Retry-After':'30','Cache-Control':'no-store'}});
       // A write the app replays after a lost signal is stored once (idempotency.js).
       const response = await withIdempotency(request, env, url, r => handleDashboardApi(r, env, ctx, url, { user, signedIn }));
