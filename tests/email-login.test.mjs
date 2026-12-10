@@ -579,6 +579,24 @@ test("with STAGING_TEST_TAG set, only name+tag addresses are test addresses; a s
   assert.equal((await verify(env, "a+qx7k@test.aurin.health", "246810")).status, 200);
 });
 
+test("a test run on the test server may ask for more codes from one caller, but the test codes of the day stay capped; the live server keeps the old limit", async () => {
+  const staging = { ENVIRONMENT: "staging", STAGING_TEST_CODE: "246810", OPEN_SIGNUP: "true", EMAIL: undefined, EMAIL_FROM: "" };
+  const t0 = Date.parse("2026-12-10T08:00:00Z"), ip = "203.0.113.77";
+  const { env } = await setup(staging);
+  const answers = [];
+  for (let i = 0; i < 12; i++) answers.push((await at(t0 + i * 10_000, () => start(env, "run" + i + "@test.aurin.health", { ip }))).status);
+  assert.deepEqual(answers, Array(12).fill(200), "past the 5 a minute of an ordinary caller");
+  // A real address from the same caller still has the ordinary limit.
+  const real = [];
+  for (let i = 0; i < 6; i++) real.push((await at(t0 + 200_000 + i * 1000, () => start(env, "real" + i + "@example.com", { ip }))).status);
+  assert.equal(real[5], 429, "an ordinary address keeps 5 a minute");
+  // The live server (no test code there) gives test-looking addresses no extra room.
+  const live = await setup({ OPEN_SIGNUP: "true" });
+  const liveAnswers = [];
+  for (let i = 0; i < 6; i++) liveAnswers.push((await at(t0 + i * 1000, () => start(live.env, "run" + i + "@test.aurin.health", { ip }))).status);
+  assert.equal(liveAnswers[5], 429);
+});
+
 test("test addresses sign in with the fixed code on the test server only, with no e-mail", async () => {
   const staging = { ENVIRONMENT: "staging", STAGING_TEST_CODE: "246810", OPEN_SIGNUP: "true", EMAIL: undefined, EMAIL_FROM: "" };
   // Fail closed: the live server's settings (no ENVIRONMENT, or "production"), a bad code, another domain.

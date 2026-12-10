@@ -10,12 +10,13 @@ First read and follow `docs/test-runs.md`. This run looks at Aurin as one produc
 For depth in one area the owner runs `test-bezpecnost`, `test-rychlost` or `test-nove-funkce`.
 
 ## 0. Sign in once (see "Sign-in budget" in `docs/test-runs.md`)
-Open the sessions first, before any other staging call: A = a new empty `…@test.aurin.health` account,
-B = `sample…@test.aurin.health` with data, C = a second `sample…` account (only for the cross-account
+Open the sessions first, before any other staging call: A = `gemini01@test.aurin.health` (empty until used),
+B = `sample01@test.aurin.health` with data, C = `sample02@test.aurin.health` (only for the cross-account
 check in part 5). Keep the three session cookies and reuse them in parts 2 to 5, so the whole run needs
 exactly three sign-ins. Part 2 includes the coach chat, adding a workout and food, and deleting account A
 at its very end; part 3 includes B's coach chat. These steps are the core of the run: if the limit blocks
-one, wait once as the rules say and say in the report which step was not done, never skip it silently.
+one, wait once as the rules say, then run that step locally (`docs/test-runs.md`), and say in the report
+which steps ran locally. Never skip a step silently.
 
 ## 1. Suites
 `npm ci`, `npm run check`, `npm run lint` (after `npm run lint:install`), `npm test`. Report the real
