@@ -112,14 +112,14 @@ struct ShareYearCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: s.u * 1.6) {
-                let lines = stride(from: 0, to: shown.count, by: 3).map { Array(shown[$0..<min($0 + 3, shown.count)]) }
+                let lines = stride(from: 0, to: shown.count, by: 2).map { Array(shown[$0..<min($0 + 2, shown.count)]) }
                 ForEach(lines, id: \.self) { line in
                     HStack(spacing: s.u * 4) {
                         ForEach(line, id: \.self) { sport in
                             HStack(spacing: s.u * 1.4) {
                                 RoundedRectangle(cornerRadius: s.u * 0.5).fill(colour(sport)).frame(width: s.u * 2.4, height: s.u * 2.4)
                                 Text(verbatim: YearGrid.name(sport) + " " + L10n.plural("%lld dní", counts[sport] ?? 0))
-                                    .font(s.sans(3.3)).foregroundStyle(s.t.ink).lineLimit(1)
+                                    .font(s.sans(3.3)).foregroundStyle(s.t.ink).lineLimit(1).minimumScaleFactor(0.7)
                             }
                         }
                     }
@@ -178,36 +178,39 @@ struct ShareYearCard: View {
             (sport, year.months.map { m in active.filter { $0.date.hasPrefix(String(m.prefix(7))) && $0.sports[sport] != nil }.count })
         })
         let most = max(1, perMonth.values.flatMap { $0 }.max() ?? 1)
+        let first = ISODay.monthStart(year.drawFrom)
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(shown.enumerated()), id: \.element) { i, sport in
-                VStack(alignment: .leading, spacing: s.u * 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: s.u * 1.6) {
-                        RoundedRectangle(cornerRadius: s.u * 0.5).fill(colour(sport)).frame(width: s.u * 2.6, height: s.u * 2.6)
-                        Text(verbatim: YearGrid.name(sport)).font(s.sans(4.2)).foregroundStyle(s.t.ink)
-                        Spacer(minLength: 0)
-                        s.value(String(counts[sport] ?? 0), "", size: 9)
-                        Text(verbatim: unit(counts[sport] ?? 0)).font(s.sans(3.4)).foregroundStyle(s.t.muted)
-                    }
-                    HStack(alignment: .bottom, spacing: s.u * 1) {
+                // One line per sport, so all five and the weeks fit above Instagram's reply line.
+                HStack(alignment: .center, spacing: s.u * 2) {
+                    RoundedRectangle(cornerRadius: s.u * 0.5).fill(colour(sport)).frame(width: s.u * 2.4, height: s.u * 2.4)
+                    Text(verbatim: YearGrid.name(sport)).font(s.sans(3.8)).foregroundStyle(s.t.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7).frame(width: s.u * 17, alignment: .leading)
+                    HStack(alignment: .bottom, spacing: s.u * 0.6) {
                         ForEach(Array((perMonth[sport] ?? []).enumerated()), id: \.offset) { m, n in
-                            RoundedRectangle(cornerRadius: s.u * 0.4)
+                            RoundedRectangle(cornerRadius: s.u * 0.3)
                                 .fill(n > 0 ? colour(sport) : s.t.line(0.1))
-                                .frame(height: max(s.u * 0.6, s.u * 7 * CGFloat(n) / CGFloat(most)))
-                                .opacity(year.months[m] > year.today ? 0 : 1)
+                                .frame(height: max(s.u * 0.5, s.u * 5 * CGFloat(n) / CGFloat(most)))
+                                .opacity(year.months[m] < first || year.months[m] > year.today ? 0 : 1)
                         }
                     }
-                    .frame(height: s.u * 7, alignment: .bottom)
+                    .frame(height: s.u * 5, alignment: .bottom)
+                    HStack(alignment: .firstTextBaseline, spacing: s.u * 0.8) {
+                        s.value(String(counts[sport] ?? 0), "", size: 7)
+                        Text(verbatim: unit(counts[sport] ?? 0)).font(s.sans(3)).foregroundStyle(s.t.muted)
+                    }
+                    .lineLimit(1).fixedSize()
                 }
-                .padding(.vertical, s.u * 3)
+                .padding(.vertical, s.u * 2.4)
                 .overlay(alignment: .top) { s.divider(i) }
                 .sharePiece(sport, s)
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(L10n.tr("Týdny s tréninkem")).font(s.sans(4.2)).foregroundStyle(s.t.ink)
                 Spacer(minLength: 0)
-                s.value(String(YearGrid.weeks(active)), "", size: 9)
+                s.value(String(YearGrid.weeks(active)), "", size: 7)
             }
-            .padding(.vertical, s.u * 3)
+            .padding(.vertical, s.u * 2.4)
             .overlay(alignment: .top) { s.divider(1) }
             .sharePiece("weeks", s)
         }

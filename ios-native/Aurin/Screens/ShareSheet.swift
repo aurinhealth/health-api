@@ -53,7 +53,8 @@ struct ShareSheet: View {
             _kind = State(initialValue: .year)
         }
         var options = Dictionary(uniqueKeysWithValues: ShareKind.allCases.map { ($0, ShareOptions.load($0)) })
-        if case .year(_, let showing) = source { options[.year]?.hidden = ShareYear.hidden(showing: showing) }
+        // Only sports with a day that year: a chip with none would hide every switch in Upravit.
+        if case .year(let year, let showing) = source { options[.year]?.hidden = ShareYear.hidden(showing: showing.intersection(year.sports)) }
         _options = State(initialValue: options)
     }
 
@@ -305,8 +306,20 @@ struct ShareSheet: View {
         defer { busy = false }
         let options = current.wrappedValue
         guard let image = ShareExport.image(card(options, width: ShareCard.width), clear: clear) else { return }
-        let date = (kind == .year ? year.map { String($0.year) } : nil) ?? (kind == .week ? week?.start : nil) ?? day?.date ?? food?.date ?? workout?.date ?? AppModel.localDate(Date())
-        let title = kind == .year ? date : kind == .week ? week.map { ShareText.range($0.start, $0.end) } ?? ShareText.date(date) : ShareText.date(date)
+        let fallback = day?.date ?? food?.date ?? workout?.date ?? AppModel.localDate(Date())
+        let date: String
+        let title: String
+        switch kind {
+        case .year:
+            date = year.map { String($0.year) } ?? fallback
+            title = date
+        case .week:
+            date = week?.start ?? fallback
+            title = week.map { ShareText.range($0.start, $0.end) } ?? ShareText.date(date)
+        default:
+            date = fallback
+            title = ShareText.date(date)
+        }
         guard let url = ShareExport.file(image, name: "Aurin-" + kind.rawValue + "-" + date) else { return }
         ShareExport.present(url, title: "Aurin: " + title, image: image)
     }
