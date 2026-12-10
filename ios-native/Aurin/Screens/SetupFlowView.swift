@@ -336,7 +336,7 @@ struct SetupFlowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(agree ? [.isSelected] : [])
+        .accessibilityAddTraits(.isToggle)
         .accessibilityValue(L10n.tr(agree ? "zapnuto" : "vypnuto"))
     }
 
@@ -708,6 +708,7 @@ struct SetupFlowView: View {
     private func turn(by delta: Int) {
         guard !turning else { return }
         turning = true
+        triedNext = false
         withMotion { index = max(0, index + delta) }
         settle()
     }
