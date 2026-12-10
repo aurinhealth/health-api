@@ -115,11 +115,11 @@ import { loadFitnessInsights, exerciseMuscles } from "./fitness-insights.js";
 import { loadMuscleFatigue, loadTrainingDoses, muscleFatigue } from "./muscle-fatigue.js";
 import { loadMuscleDetail } from "./muscle-detail.js";
 import { withRecoveryTime } from "./recovery-time.js";
-import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
+import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan, gymLiftMinutes } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
-import { buildWeekRecalc, recalcDecided, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
+import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
 import { screenText, SCREENS, markScreenTextsStale } from "./screen-texts.js";
@@ -2752,9 +2752,21 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       for(const row of plansRes.results||[]){
         let values=[];try{values=JSON.parse(row.values_json||'[]');}catch{continue;}
         const logged=gymSheetLogged(values);
-        out[row.workout_date]={stored:true,cancelled:cancelled.has(row.workout_date),title:String(values?.[2]?.[3]||L('Posilovna','Gym')),minutes:Number(values?.[4]?.[1])||60,logged};
+        out[row.workout_date]={stored:true,cancelled:cancelled.has(row.workout_date),title:String(values?.[2]?.[3]||L('Posilovna','Gym')),minutes:gymLiftMinutes(values)||60,logged};
       }
       return out;
+    };
+    // The options a recalculated gym day is generated with; `asked` is the offered time before fitGyms shortened it.
+    const gymOptions=(target,taste)=>({durationMinutes:target.asked||target.minutes,weeklyGymDays:target.weeklyGymDays||undefined,focus:target.gymFocus||undefined,
+      focusMuscles:!target.gymFocus&&target.gymSplit==='push'?['chest','front_delts','side_delts','triceps','abs']:!target.gymFocus&&target.gymSplit==='pull'?['lats','upper_back','rear_delts','biceps','abs']:undefined,
+      likedExercises:taste.liked,dislikedExercises:taste.disliked});
+    // Each offered gym day is built once to see its real length, so the offer never promises more time than the workout gets.
+    const fitGyms=async(recalc,today)=>{
+      const none={strengthContext:null,taste:{liked:[],disliked:[]}};
+      if(!Object.values(recalc.modes).some(m=>m.days.some(d=>d.to.sport==='gym'||d.alt?.sport==='gym')))return none;
+      const [strengthContext,taste]=await Promise.all([buildStrengthContext(env,today).catch(()=>null),exercisePreferences(env.DB).catch(()=>none.taste)]);
+      if(strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.estimatedMinutes;}catch{return 0;}});
+      return {strengthContext,taste};
     };
     try{
       const today=localToday();
@@ -2773,6 +2785,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
         if(!recalc)return Response.json({status:'ok',recalc:null},noStore);
         if(recalcDecided(stored,recalc))return Response.json({status:'ok',recalc:null},noStore);
+        await fitGyms(recalc,today);
         return Response.json({status:'ok',recalc},noStore);
       }
       const body=await request.json().catch(()=>({}));
@@ -2812,13 +2825,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const runCap=(await computeWeekTargets(env,ctx,start,null).catch(()=>null))?.runCap||null;
       const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
       if(!recalc)throw new Error(L('Týden není potřeba přepočítávat.','The week does not need recalculating.'));
+      const {strengthContext,taste}=await fitGyms(recalc,today);
       const mode=body.mode==='rethink'?'rethink':'volume';
       const selectedDates=new Set(Array.isArray(body.dates)?body.dates.filter(d=>validTrainingDay(d)&&d>=today):[]);
       const dayPlans=(recalc.modes[mode]?.days||[]).filter(d=>selectedDates.has(d.date));
       if(!dayPlans.length)throw new Error(L('Vyber alespoň jeden den.','Choose at least one day.'));
       const choices=body.choices&&typeof body.choices==='object'?body.choices:{};
-      const needsGym=dayPlans.some(d=>(mode==='rethink'&&choices[d.date]==='alt'&&d.alt?d.alt:d.to).sport==='gym');
-      const [strengthContext,taste]=needsGym?await Promise.all([buildStrengthContext(env,today),exercisePreferences(env.DB).catch(()=>({liked:[],disliked:[]}))]):[null,{liked:[],disliked:[]}];
       const builtGyms=[],applied=[],backups=[];
       for(const dp of dayPlans){
         const useAlt=mode==='rethink'&&choices[dp.date]==='alt'&&dp.alt;
@@ -2828,8 +2840,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(target.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok')continue;
           const ctxForDay={...strengthContext,date:dp.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==dp.date),...builtGyms]}};
-          const focusMuscles=!target.gymFocus&&target.gymSplit==='push'?['chest','front_delts','side_delts','triceps','abs']:!target.gymFocus&&target.gymSplit==='pull'?['lats','upper_back','rear_delts','biceps','abs']:undefined;
-          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:target.minutes,weeklyGymDays:target.weeklyGymDays||undefined,focus:target.gymFocus||undefined,focusMuscles,likedExercises:taste.liked,dislikedExercises:taste.disliked});
+          const plan=generateStrengthPlan(ctxForDay,gymOptions(target,taste));
           await writeStrengthPlanToDb(env.DB,plan);
           const startTime=parseTimeWindow(availabilityOn(prefs,dp.date).window)?.start||'00:00';
           const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:target.minutes,startTime}).catch(()=>null);

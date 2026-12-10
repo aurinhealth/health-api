@@ -15,7 +15,7 @@ import { reviewPlan, planWeek, planQuality, planLoad, applyPlan, activePlan, pla
 import { runRaceSeconds } from "./race-estimate.js";
 import { weekWeather, dayHours } from "./adaptive-week.js";
 import { weatherKitConfigured, weatherKitDetail } from "./weatherkit.js";
-import { ensureGymPlans } from "./gym-plan-store.js";
+import { ensureGymPlans, gymLiftMinutes } from "./gym-plan-store.js";
 import { localToday } from "./user-time.js";
 import { mondayOfDate, shiftDate } from "./dashboard-shared.js";
 import { gymCompliance } from "./plan-compliance.js";
@@ -245,11 +245,12 @@ export function gymPlanSummary(rows){
 // unpaired: the user unpaired it from that day's lifting session (manual-pairs.js).
 // summary: also each exercise's sets for the Training card (gymPlanSummary), only
 // where it is shown, not for the long reads (milestones) that only count days.
-// The stored day's length as the gym card shows it (GymSessionView): the time
-// chosen for the lifting (row 4) and the warm-up and stretching that are on
+// The stored day's length as the gym card shows it (GymSessionView): the
+// lifting (the chosen time, or the plan's shorter real length: gymLiftMinutes)
+// and the warm-up and stretching that are on
 // (row 5); the cardio, which can run without a limit, is not counted.
 export function gymPlanMinutes(values){
-  const limit=values?.[4]?.[0]==='Časový limit (min)'?Number(values[4][1])||0:0;
+  const limit=gymLiftMinutes(values);
   if(!(limit>0))return null;
   let parts={};try{parts=values[5]?.[0]==='Rozcvička a protažení'?JSON.parse(values[5][1]):{};}catch{}
   const off=new Set(Array.isArray(parts?.off)?parts.off:[]);

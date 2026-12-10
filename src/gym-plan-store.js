@@ -163,6 +163,19 @@ export async function syncGymPlanHistory(db, values) {
   return { status: "ok", completedRows: sets.length, parsed };
 }
 
+// How long the stored day's lifting is, for the calendar and the cards: the
+// chosen time, or the plan's own estimate (to 5 min) when the generator made
+// it more than 10 min shorter (a very short night gives four exercises, not
+// the 1 h 15 min that was asked; Petr 2026-12-10).
+export function gymLiftMinutes(values) {
+  const limit = values?.[4]?.[0] === 'Časový limit (min)' ? Number(values[4][1]) || 0 : 0;
+  if (!(limit > 0)) return 0;
+  const rows = values.slice(7).filter(r => r?.[1]);
+  let real = 0;
+  try { real = rows.length ? estimateStrengthTiming(rows, EXERCISES, limit).estimatedMinutes : 0; } catch { real = 0; }
+  return real > 0 && real < limit - 10 ? Math.ceil(real / 5) * 5 : limit;
+}
+
 // The day's gym plan as a planned workout for the energy target (index.js
 // energyForDate): its exercises' estimated length (strength-timing.js), as
 // the workout shows it. Null without a stored plan or when it is cancelled.
