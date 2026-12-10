@@ -212,7 +212,10 @@ const settingGroup=a=>String(a.setting||'')==='notify_on'?'notify:'+String(a.not
 const SKIP_ASK=/(?<!\p{L})(?:skip|cancel|move|postpone|reschedule|vynech\p{L}*|zruš\p{L}*|zrus\p{L}*|přesu\p{L}*|presu\p{L}*|přeh[oa]\p{L}*|posun\p{L}*|odlož\p{L}*|odloz\p{L}*)(?!\p{L})/iu;
 function skipOrMove(kept,context,events,today){
   const message=String(context.userMessage||'');
-  if(!SKIP_ASK.test(message))return [];
+  // The skip word on a session ("skip tomorrow's ride", "vynechat zítřejší
+  // kolo"), not on an exercise ("vynechal bych leg curl", S73) nor a heartbeat
+  // ("srdce vynechalo úder", S70).
+  if(!SKIP_ASK.test(message)||!new RegExp(SKIP_ASK.source+"[^.?!]{0,40}?(?<!\\p{L})(?:ride|run|swim|workout|session|training|intervals?|gym|tréni\\p{L}*|treni\\p{L}*|kol[oaeu]|jízd\\p{L}*|jizd\\p{L}*|vyjížď\\p{L}*|běh\\p{L}*|beh\\p{L}*|plav\\p{L}*|posil\\p{L}*|intervaly|intervalů)(?!\\p{L})","iu").test(message))return [];
   // "zítřejší kolo" names tomorrow as "zítra" does.
   const asked=askedSession(message.replace(/zítřejší\p{L}*|zitrejsi\p{L}*/giu,'zítra').replace(/dnešní\p{L}*|dnesni\p{L}*/giu,'dnes'),today).date;
   const sport=['ride','run','swim','gym'].find(x=>new RegExp(x==='ride'?'ride|kol[oa]|jízd|jizd':x==='run'?'(?<!\\p{L})run|běh|beh':x==='swim'?'swim|plav':'gym|posil','iu').test(message));
@@ -220,7 +223,8 @@ function skipOrMove(kept,context,events,today){
   const pick=[...events].filter(([id,e])=>String(id).startsWith('planned:')&&e.date>=today&&(asked?e.date===asked:own?id===own.eventId:false)&&(!sport||eventSport(e)===sport));
   if(pick.length!==1)return [];
   const [id,e]=pick[0],out=[],snapshot={name:e.name,date:e.date,durationHours:e.durationHours},reason=own?.reason||L('Když se na něj necítíš.','If you are not up for it.');
-  if(!kept.some(a=>a.type==='rest'&&a.eventId===id))out.push({type:'rest',eventId:id,date:e.date,sport:eventSport(e),reason,eventSnapshot:snapshot});
+  // "Move it to Saturday" alone asks for no Skip card.
+  if(/(?<!\p{L})(?:skip|cancel|vynech\p{L}*|zruš\p{L}*|zrus\p{L}*)(?!\p{L})/iu.test(message)&&!kept.some(a=>a.type==='rest'&&a.eventId===id))out.push({type:'rest',eventId:id,date:e.date,sport:eventSport(e),reason,eventSnapshot:snapshot});
   if(!kept.some(a=>a.type==='move'&&a.eventId===id)){
     const shift=n=>new Date(Date.parse(e.date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
     const at=message.search(/(?<!\p{L})(?:move|postpone|reschedule|přesu|presu|přeh[oa]|posun|odlož|odloz)/iu);
