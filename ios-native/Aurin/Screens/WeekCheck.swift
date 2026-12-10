@@ -18,6 +18,9 @@ struct WeekCheck: Decodable, Equatable {
     /// The state behind it: "Připravenost 52", "Forma v neděli −27".
     let chips: [String]?
     let changes: [Change]?
+    /// Two easy days: the line under the changes, and "Vrátit" after "Použít změny".
+    var note: String? = nil
+    var undo: Bool? = nil
 
     struct Change: Decodable, Equatable, Identifiable {
         /// The calendar session ("planned:…") or the built session's key.
@@ -72,9 +75,9 @@ extension APIClient {
         return r.check
     }
 
-    /// "Upravit" (apply) or "Nechat" (keep) on Today.
-    func decideWeekCheck(date: String, apply: Bool) async throws -> WeekCheck? {
-        let body: JSONObject = ["date": .string(date), "decision": .string(apply ? "apply" : "keep")]
+    /// "Upravit" (apply), "Nechat" (keep) or "Vrátit" (undo) on Today.
+    func decideWeekCheck(date: String, decision: String) async throws -> WeekCheck? {
+        let body: JSONObject = ["date": .string(date), "decision": .string(decision)]
         let r: WeekCheckResponse = try await send("/app/api/coach/week-check", method: "POST", body: body)
         return r.check
     }
@@ -98,6 +101,7 @@ struct WeekCheckContent: View {
     var plain = false
     var onKeep: () -> Void
     var onApply: () -> Void
+    var onUndo: (() -> Void)? = nil
 
     var body: some View {
         MaybeCard(plain: plain) {
@@ -116,15 +120,22 @@ struct WeekCheckContent: View {
             if !applied {
                 ForEach(check.changes ?? []) { change in row(change) }
             }
+            if !applied, let note = check.note {
+                Text(note).font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
             if let error {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
             }
             if !applied {
+                // Two easy days say what the buttons do to the plan: Keep plan, Apply.
+                let easy = check.undo == true
                 HStack(spacing: 10) {
-                    SecondaryButton(title: "Nechat") { onKeep() }
-                    PrimaryButton(title: busy ? "Upravuji…" : "Upravit", busy: busy) { onApply() }
+                    SecondaryButton(title: easy ? "Nechat plán" : "Nechat") { onKeep() }
+                    PrimaryButton(title: busy ? "Upravuji…" : easy ? "Použít změny" : "Upravit", busy: busy) { onApply() }
                 }
                 .disabled(busy)
+            } else if check.undo == true, let onUndo {
+                SecondaryButton(title: "Vrátit") { onUndo() }.disabled(busy)
             }
         }
     }
@@ -160,7 +171,7 @@ struct WeekCheckContent: View {
         case "move":
             let day = L10n.f("Přesunout na %@", c.to?.date.map { Fmt.weekdayName($0) } ?? "")
             return [day, c.to?.minutes.map { Fmt.duration($0) }].compactMap { $0 }.joined(separator: ", ")
-        case "cancel": return L10n.tr("Zrušit")
+        case "cancel": return c.to?.name ?? L10n.tr("Zrušit")
         case "recovery": return L10n.f("Místo toho protažení, %@", Fmt.duration(c.to?.minutes ?? 12))
         default:
             let what = c.to?.name ?? c.to?.kind.flatMap { kindName($0) } ?? L10n.tr("Lehčí trénink")
@@ -237,8 +248,9 @@ struct WeekCheckCard: View {
             let applied = check.status == "applied"
             WeekCheckContent(check: check, today: AppModel.localDate(Date()), applied: applied,
                              appliedText: applied ? appliedText(check) : nil, busy: busy, error: error, plain: true,
-                             onKeep: { Task { await decide(check, apply: false) } },
-                             onApply: { Task { await decide(check, apply: true) } })
+                             onKeep: { Task { await decide(check, "keep") } },
+                             onApply: { Task { await decide(check, "apply") } },
+                             onUndo: { Task { await decide(check, "undo") } })
                 .disabled(model.demo)
         }
     }
@@ -249,16 +261,20 @@ struct WeekCheckCard: View {
             : L10n.tr("Upraveno i v kalendáři.")
     }
 
-    private func decide(_ c: WeekCheck, apply: Bool) async {
+    private func decide(_ c: WeekCheck, _ decision: String) async {
+        let apply = decision == "apply"
         guard let date = c.date else { return }
         busy = true
         defer { busy = false }
         error = nil
         do {
-            let next = try await model.api.decideWeekCheck(date: date, apply: apply)
+            let next = try await model.api.decideWeekCheck(date: date, decision: decision)
             withMotion { things.check = apply ? next : nil }
+            if decision == "undo" { await model.refreshTraining() }
             if apply {
                 await model.refreshTraining()
+                // Two easy days stay with "Vrátit" until the day ends.
+                guard next?.undo != true else { return }
                 // "Upraveno i v kalendáři." for a moment, then the next thing moves up;
                 // a session that did not change keeps its warning in view.
                 guard next?.changes?.contains(where: { $0.applied == false }) != true else { return }
