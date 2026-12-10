@@ -1100,6 +1100,8 @@ struct ReadinessLearning: View {
     let days: Int
     var title: Font = Typo.heading(34, relativeTo: .largeTitle)
 
+    /// Today counts (src/recovery-model.js), so day 14 still has no number:
+    /// it comes with tomorrow's night (TF 667 read "Day 14 of 14" as a contradiction).
     private var shown: Int { min(14, max(1, days)) }
 
     var body: some View {
@@ -1119,7 +1121,7 @@ struct ReadinessLearning: View {
             .accessibilityHidden(true)
             // Part O (screen 03-todayn): the day, then why there is no number yet.
             (Text(L10n.f("Den %@ ze 14.", String(shown))).fontWeight(.semibold).foregroundStyle(Palette.ink)
-             + Text(" ") + Text(L10n.tr("Připravenost se ukáže, až bude mít Aurin dva týdny tvého spánku.")).foregroundStyle(Palette.secondary))
+             + Text(" ") + Text(shown >= 14 ? L10n.tr("Připravenost uvidíš zítra ráno.") : L10n.tr("Připravenost se ukáže, až bude mít Aurin dva týdny tvého spánku.")).foregroundStyle(Palette.secondary))
                 .font(Typo.small)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)

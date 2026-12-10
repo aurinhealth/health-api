@@ -52,6 +52,20 @@ struct RootView: View {
                 .onGeometryChange(for: Bool.self) { $0.size.width >= WideLayout.minWidth } action: { wide = $0 }
                 .environment(\.wideLayout, wide)
                 .environment(\.fullTypeSize, typeSize)
+                // Signed out (deleting the account, a server switch): no sheet comes back
+                // over the next account's setup (Petr 2026-12-10, test server).
+                .onChange(of: model.phase) { _, phase in
+                    guard phase == .signedOut else { return }
+                    showAdd = false
+                    showSettings = false
+                    showCoach = false
+                    showShare = false
+                    showSyncStatus = false
+                    quickFood = nil
+                    plusSheet = nil
+                    fixedFood = nil
+                    coachChat = nil
+                }
         }
     }
 
@@ -156,6 +170,8 @@ struct RootView: View {
                     }
                 }
                 .dynamicTypeSize(Self.textSizes)
+                // Today fades in after the setup's animation, over the same background.
+                .animation(.easeOut(duration: 0.5), value: tabsShown)
                 .onDisappear { visited = []; scrolledTabs = [] }
                 .onChange(of: model.paths, initial: true) { _, paths in
                     ScreenTrail.visit(model.tab, paths[model.tab]?.last)
@@ -236,11 +252,11 @@ struct RootView: View {
                     .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(2)
                 }
-                // "+" open: the page blurs and dims a little under its card
-                // (concept 14-plus B, 602 point 41); a tap there closes it.
+                // "+" open: the page only dims under its card and stays readable,
+                // with no blur (Petr 2026-12-09: any material read as an empty
+                // background, the ultra-thin one too); a tap there closes it.
                 if showAdd && !model.immersive {
-                    Rectangle().fill(.regularMaterial)
-                        .overlay(Color.black.opacity(0.12))
+                    Color.black.opacity(0.3)
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
                         .onTapGesture { closeAdd() }
@@ -435,6 +451,8 @@ struct RootView: View {
                 }
                 // A fresh install takes back the settings the account kept.
                 if !model.demo { await SettingsBackup.restore(api: model.api) }
+                // A gym workout the app was closed in gets its bar back.
+                await model.resumeGymBar()
             }
             // Back in the app: new data, and what waited for signal (and water
             // added from the widget) goes out.

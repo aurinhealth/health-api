@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Aurin
 
@@ -38,5 +39,17 @@ final class GymPoundsTests: XCTestCase {
         XCTAssertFalse(LiftUnits.pounds("Leg press"))
         LiftUnits.set(name, pounds: false)
         XCTAssertFalse(LiftUnits.all.contains(name))
+    }
+
+    /// The keypad types a period, the weights are shown with the region's mark.
+    func testATypedWeightTakesTheRegionsDecimalMark() {
+        var text = ""
+        let field = Binding(get: { text }, set: { text = $0 }).weightTyped
+        let mark = Fmt.locale.decimalSeparator ?? "."
+        field.wrappedValue = "27.5"
+        XCTAssertEqual(text, "27" + mark + "5")
+        field.wrappedValue = "27,5"
+        XCTAssertEqual(text, "27" + mark + "5")
+        XCTAssertEqual(LiftWeight.number(text), 27.5)
     }
 }

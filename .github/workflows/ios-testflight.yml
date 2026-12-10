@@ -184,6 +184,17 @@ jobs:
           done
           echo "version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plain/Info.plist")" >> "$GITHUB_OUTPUT"
 
+      # The build's symbols, so a freeze or crash that MetricKit reports
+      # ("Aurin +0x1a2b3c" in Report a problem) can be read as functions
+      # (TF 667 hangs: iOS wrote no .ips and Instruments is not at hand).
+      - name: Keep the symbols (dSYM)
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dsym-${{ inputs.build || github.run_number }}
+          path: ios-native/build/Aurin.xcarchive/dSYMs
+          retention-days: 90
+
       # The Apple Watch app's ID needs HealthKit for its gym workout; the
       # export below makes its profile but adds no capability to an ID it
       # already registered.

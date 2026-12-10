@@ -484,7 +484,7 @@ struct GymSetRow: View {
         if state != .current, onEdit != nil {
             // A ticked set stays editable: tap the number to fix it. A set to
             // come too, in a faint frame: its weight or reps typed in ahead.
-            TextField("–", text: edit)
+            TextField("–", text: keyboard == .decimalPad ? edit.weightTyped : edit)
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
                 .font(numberFont(edit.wrappedValue))
@@ -511,7 +511,7 @@ struct GymSetRow: View {
             .accessibilityValue(binding?.wrappedValue.nilIfBlank ?? value)
             .accessibilityHint(L10n.tr("Naložit kotouče"))
         } else if let binding, state == .current {
-            TextField("–", text: binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(Palette.faint))
+            TextField("–", text: keyboard == .decimalPad ? binding.weightTyped : binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(Palette.faint))
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
                 .font(numberFont(binding.wrappedValue.nilIfBlank ?? hint ?? ""))
@@ -620,6 +620,36 @@ struct MinimizedGym {
         let kg: String
         let reps: String
         let machineLb: Bool
+    }
+}
+
+extension MinimizedGym {
+    /// A day the app was closed in while its workout ran: started, not
+    /// finished, sets still to do.
+    static func runs(_ day: GymDay) -> Bool {
+        day.startedAt != nil && day.finishedAt == nil && day.exercises.contains { $0.sets.contains { !$0.done } }
+    }
+
+    /// The bar for such a day after a launch: at the first exercise with a set left.
+    init(resumed day: GymDay, date: String) {
+        let index = day.exercises.firstIndex { $0.sets.contains { !$0.done } } ?? 0
+        self.init(date: date, title: day.planName?.nilIfBlank ?? L10n.tr("Posilovna"), day: day, index: index, restStart: nil,
+                  restEnd: nil, restTotal: 0, next: day.exercises.indices.contains(index) ? day.exercises[index].name : nil, startTapped: true)
+    }
+}
+
+extension AppModel {
+    /// After a launch: a gym workout the app was closed in (its checkpoint is
+    /// under 4 hours old) goes on with its clock and gets its bar over the tab
+    /// bar back, so it is not found only behind "+" (667 check). A tap opens it.
+    func resumeGymBar() async {
+        guard !demo, !immersive, minimizedGym == nil, LiveWorkout.resumable else { return }
+        let date = AppModel.localDate(Date())
+        guard let day = try? await gymDay(date: date), MinimizedGym.runs(day) else { return }
+        // Opened meanwhile (the watch, a tap): Training mode restores it itself.
+        guard !immersive, minimizedGym == nil, !paths.values.contains(where: { $0.last == .trainingMode(date) }) else { return }
+        await LiveWorkout.shared.continueWorkout(since: day.startedAt, weightKg: today?.weight?.latest)
+        minimizedGym = MinimizedGym(resumed: day, date: date)
     }
 }
 

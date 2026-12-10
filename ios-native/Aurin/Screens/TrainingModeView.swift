@@ -103,6 +103,8 @@ struct TrainingModeView: View {
     static let closeWait: TimeInterval = 10
     /// Dokončit trénink was tapped: the summary shows the totals.
     @State private var finishedSession = false
+    /// Dokončit is at work: a second one (the button and the end that comes by itself) waits out.
+    @State private var finishing = false
     @State private var totals: (minutes: Int, kcal: Double?, avgHr: Double?, maxHr: Double?, saved: Bool)?
     /// The day as it was before this screen, for Zahodit trénink.
     @State private var original: GymDay?
@@ -2965,6 +2967,10 @@ struct TrainingModeView: View {
     /// The sets are saved as they are ticked: the week shows the session done,
     /// then the rating.
     private func finish(at end: Date = Date()) async {
+        // Twice at once, the second reset the workout while the first still saved it (667 check: two workouts in Apple Health).
+        guard !finishing else { return }
+        finishing = true
+        defer { finishing = false }
         restEnd = nil
         activePart = nil
         // Ended by itself, 30 min after the last set: the summary says so and offers Resume (617 C4).

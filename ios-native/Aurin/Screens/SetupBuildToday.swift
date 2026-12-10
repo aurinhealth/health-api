@@ -86,6 +86,11 @@ struct SetupBuildToday: View {
                 Spacer()
             }
             .padding(.horizontal, PageGrid.margin)
+            // Everything but the background goes, so the hand-over to Today is
+            // between two equal backgrounds and Today fades in (Petr 2026-12-10:
+            // the card's guessed place on Today made a jump at the end).
+            .opacity(landed ? 0 : 1)
+            .animation(.easeInOut(duration: 0.6), value: landed)
         }
         .coordinateSpace(.named("build"))
         .accessibilityElement(children: .ignore)
@@ -187,9 +192,9 @@ struct SetupBuildToday: View {
         withAnimation(.easeInOut(duration: 0.35)) { step = .building }
         for _ in 0..<8 where model.today == nil { try? await Task.sleep(for: .milliseconds(500)) }
         await wait(500)
-        // The card goes down to its place on Today, then Today.
+        // The card sinks towards Today as all of it fades, then Today.
         landed = true
-        await wait(700)
+        await wait(650)
         await finish()
     }
 }

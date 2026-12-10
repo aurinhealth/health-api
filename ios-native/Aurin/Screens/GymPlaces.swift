@@ -13,6 +13,8 @@ struct GymPlaceView: View {
     let sections: [GymEquipment.Section]
     @Binding var catalog: [GymCatalogExercise]
     let onDelete: () -> Void
+    /// Where do you lift?: Save pinned at the bottom, so the gym picked is checked and saved in one place.
+    var onSave: (() -> Void)? = nil
     /// False only in tests: the page without its scroll view, which a snapshot leaves blank.
     var scrolls = true
 
@@ -37,6 +39,14 @@ struct GymPlaceView: View {
                 DetailScreen(glow: Palette.Glow.training, title: place.name, showsCoach: false) { page }
             } else {
                 page.padding(.horizontal, PageGrid.margin).padding(.top, 30)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let onSave {
+                PrimaryButton(title: L10n.tr("Uložit"), action: onSave)
+                    .disabled(place.stations.isEmpty)
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .background { LivePinnedBackground().ignoresSafeArea(edges: .bottom) }
             }
         }
         .overlay(alignment: .bottom) { if let toast { toastView(toast) } }

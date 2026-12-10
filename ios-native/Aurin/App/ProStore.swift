@@ -204,17 +204,23 @@ final class ProStore {
     }
 
     /// What is active now; also sends it to the server again, in case the
-    /// last time had no signal.
-    func refresh() async {
+    /// last time had no signal. Another account's purchase goes to the server
+    /// only when the person asks to restore (all): sent on its own, a test
+    /// server that never saw that account gave it to whoever signed in (Petr 2026-12-10).
+    func refresh(all: Bool = false) async {
         var active = false, week: DateInterval?, paid: Payments?
+        let mine = await accountUUID()
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, Self.ids.contains(transaction.productID) else { continue }
-            if transaction.revocationDate == nil {
+            // Another account's purchase on this Apple ID unlocks nothing here (test 667):
+            // the server binds a purchase to the account whose token it carries.
+            let own = Self.belongs(transaction.appAccountToken, to: mine)
+            if transaction.revocationDate == nil, own {
                 active = true
                 week = week ?? Self.freeWeek(transaction)
                 paid = paid ?? Self.payments(transaction)
             }
-            await send(result, transaction)
+            if own || all { await send(result, transaction) }
         }
         entitled = active
         freeWeek = week
@@ -342,7 +348,7 @@ final class ProStore {
             }
             return L10n.f("Nákupy se nepodařilo obnovit: %@", error.localizedDescription)
         }
-        await refresh()
+        await refresh(all: true)
         return entitled ? L10n.tr("Aurin Pro je obnovené a aktivní.") : L10n.tr("Na tomto Apple ID jsme žádné aktivní předplatné Aurin Pro nenašli.")
     }
 
@@ -447,7 +453,8 @@ final class ProStore {
         }
         guard Self.ids.contains(transaction.productID) else { await transaction.finish(); return }
         if await send(result, transaction) { await transaction.finish() }
-        if transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date() { entitled = true }
+        if transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(),
+           Self.belongs(transaction.appAccountToken, to: await accountUUID()) { entitled = true }
     }
 
     /// true once the server answered (or nothing is to be sent); without
@@ -476,6 +483,14 @@ final class ProStore {
         let saved: Saved? = try? await api.send("/app/api/subscription/transaction", method: "POST",
                                                  body: ["signedTransaction": JSONValue.string(result.jwsRepresentation)])
         return saved.map { $0.left ?? 0 }
+    }
+
+    /// A purchase is this account's when it carries no token (a code, a purchase
+    /// before sign-in: the server binds it at the next send) or this account's
+    /// token; without the account's token (offline) it counts as before.
+    static func belongs(_ token: UUID?, to account: UUID?) -> Bool {
+        guard let token, let account else { return true }
+        return token == account
     }
 
     /// The account's UUID from the server (/app/api/subscription).

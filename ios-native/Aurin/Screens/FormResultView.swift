@@ -48,7 +48,7 @@ struct FormResultView: View {
                     CoachSentenceCard(lead: data.bestRep.map { L10n.f("Opakování %d ukazuje, že to umíš.", $0) } ?? "", key: L10n.tr(cue))
                 }
                 if let t = data.tempo {
-                    Text(L10n.f("Tempo: do pozice %@ s, zpět %@ s.", seconds(t.toWork), seconds(t.back)))
+                    Text(L10n.f("Tempo: do krajní polohy %@ s, zpět %@ s.", seconds(t.toWork), seconds(t.back)))
                         .font(Typo.sentence(17)).foregroundStyle(Palette.ink)
                 }
                 Text(L10n.tr(data.checked)).font(Typo.small).foregroundStyle(Palette.muted)
@@ -346,7 +346,7 @@ private struct FormDetailsSheet: View {
                     .accessibilityElement(children: .combine)
                 }
                 Section {
-                    Text("Čas do pozice a zpět. Úhly jsou zaokrouhlené na 5°, odhad z 2D videa.")
+                    Text("Čas do krajní polohy a zpět. Úhly jsou zaokrouhlené na 5°, odhad z 2D videa.")
                         .font(Typo.small).foregroundStyle(Palette.muted)
                 }
             }

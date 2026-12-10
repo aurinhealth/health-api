@@ -65,6 +65,13 @@ final class FormMovementTests: XCTestCase {
         XCTAssertNil(FormMove.of("DB wrist curl"))
         XCTAssertNil(FormMove.of("Back Squat"), "the free squat stays with FormAnalysis.squat")
         XCTAssertNil(FormMove.of("Plank"))
+        // Names that only sound like a known move.
+        XCTAssertNil(FormMove.of("Side Plank Lateral Raise"))
+        XCTAssertNil(FormMove.of("Straight-Arm Lat Pulldown"))
+        XCTAssertNil(FormMove.of("Band Straight Arm Pulldown"))
+        XCTAssertNil(FormMove.of("Band Kneeling Pulldown"))
+        XCTAssertEqual(FormMove.of("Leaning Cable Lateral Raise"), .lateralRaise)
+        XCTAssertEqual(FormMove.of("Wide-Grip Lat Pulldown"), .pulldown)
     }
 
     func testPushdownCountsRepsAndFlagsElbowsForward() {
@@ -125,16 +132,15 @@ final class FormMovementTests: XCTestCase {
         XCTAssertEqual(FormMovement.analyse(frames, move: .pushdown).reps.count, 11)
     }
 
-    func testCurlFlagsTheRepWhereTheElbowComesForward() {
-        // Six curls from the side; in the fourth the upper arm swings 70° forward instead of 25°.
-        let swings: [Double] = [25, 25, 25, 70, 25, 25]
+    /// Curls from the side, the upper arm swinging `swings` degrees forward at the top.
+    private func curls(_ swings: [Double]) -> [FormFrame] {
         var poses: [(bend: Double, swing: Double)] = Array(repeating: (0, 0), count: 45)
         for f in swings {
             for k in 0...30 { let x = Double(k) / 30; poses.append((140 * x, f * x)) }
             for k in 0...30 { let x = 1 - Double(k) / 30; poses.append((140 * x, f * x)) }
             poses += Array(repeating: (0, 0), count: 20)
         }
-        let frames = poses.enumerated().map { i, pose -> FormFrame in
+        return poses.enumerated().map { i, pose -> FormFrame in
             let hip = CGPoint(x: 0.5, y: 0.4), shoulder = CGPoint(x: 0.5, y: 0.7)
             let a = pose.swing * .pi / 180, b = (pose.bend + pose.swing) * .pi / 180
             let elbow = CGPoint(x: shoulder.x + upperArm * sin(a), y: shoulder.y - upperArm * cos(a))
@@ -146,7 +152,45 @@ final class FormMovementTests: XCTestCase {
                 .leftKnee: CGPoint(x: 0.6, y: 0.25), .leftAnkle: CGPoint(x: 0.5, y: 0.1),
             ])
         }
-        let r = FormMovement.analyse(frames, move: .curl)
+    }
+
+    func testShortSetIsOnlyCountedAgainstTheSet() {
+        // Three curls have no usual rep to compare with: counted, no verdict.
+        let r = FormMovement.analyse(curls([25, 70, 25]), move: .curl)
+        XCTAssertEqual(r.reps.count, 3)
+        XCTAssertTrue(r.reps.allSatisfy { $0.ok == nil })
+        // A rule with its own number (elbows forward in a pushdown) holds for a short set too.
+        let p = FormMovement.analyse(pushdowns([45, 45, 45]), move: .pushdown)
+        XCTAssertEqual(p.reps.map(\.ok), [false, false, false])
+    }
+
+    func testLateralRaiseFromTheFrontJudgesOnlyTheArm() {
+        // Facing the camera, six raises to shoulder height; in the fourth and fifth the
+        // trunk leans 17° to the side. Forward swing can't be seen from here, so no fault.
+        var poses: [(lift: Double, lean: Double)] = Array(repeating: (0, 0), count: 45)
+        for lean in [0, 0, 0, 0.1, 0.1, 0] {
+            for k in 0...30 { let x = Double(k) / 30; poses.append((90 * x, lean * x)) }
+            for k in 0...30 { let x = 1 - Double(k) / 30; poses.append((90 * x, lean * x)) }
+            poses += Array(repeating: (0, 0), count: 20)
+        }
+        let frames = poses.enumerated().map { i, pose -> FormFrame in
+            let a = pose.lift * .pi / 180
+            let shoulder = CGPoint(x: 0.6 + pose.lean, y: 0.7)
+            return FormFrame(time: Double(i) / 30, points: [
+                .leftShoulder: shoulder, .rightShoulder: CGPoint(x: 0.4 + pose.lean, y: 0.7),
+                .leftHip: CGPoint(x: 0.56, y: 0.4), .rightHip: CGPoint(x: 0.44, y: 0.4),
+                .leftElbow: CGPoint(x: shoulder.x + upperArm * sin(a), y: shoulder.y - upperArm * cos(a)),
+            ])
+        }
+        let r = FormMovement.analyse(frames, move: .lateralRaise)
+        XCTAssertEqual(r.view, .front)
+        XCTAssertEqual(r.reps.count, 6)
+        XCTAssertEqual(r.reps.map(\.ok), [true, true, true, true, true, true])
+    }
+
+    func testCurlFlagsTheRepWhereTheElbowComesForward() {
+        // Six curls from the side; in the fourth the upper arm swings 70° forward instead of 25°.
+        let r = FormMovement.analyse(curls([25, 25, 25, 70, 25, 25]), move: .curl)
         XCTAssertEqual(r.reps.count, 6)
         XCTAssertEqual(r.reps.map(\.ok), [true, true, true, false, true, true])
     }

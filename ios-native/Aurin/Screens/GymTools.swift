@@ -1427,6 +1427,17 @@ enum LiftWeight {
     }
 }
 
+extension Binding where Value == String {
+    /// A weight being typed: the keypad's period (or comma) becomes the decimal
+    /// mark the weights around it are shown with ("27,5" on a Czech phone).
+    var weightTyped: Binding<String> {
+        Binding(get: { wrappedValue }, set: { typed in
+            let mark = Fmt.locale.decimalSeparator ?? "."
+            wrappedValue = typed.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: ".", with: mark)
+        })
+    }
+}
+
 /// Pounds for one exercise while the app is in kilos: a machine in pounds in
 /// a gym in kilos, chosen in Training mode's set table and kept on the phone
 /// (the watch gets it with the day's plan). The sheet keeps kilos.

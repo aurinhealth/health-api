@@ -36,6 +36,9 @@ final class FormSetupTests: XCTestCase {
         XCTAssertEqual(FormExercise.of("Pendulum Squat"), .move(.machineSquat))
         XCTAssertEqual(FormExercise.of("Tricep Pushdown"), .move(.pushdown))
         XCTAssertNil(FormExercise.of("Bulgarian Split Squat"))
+        XCTAssertNil(FormExercise.of("Dumbbell Cossack Squat"))
+        XCTAssertNil(FormExercise.of("Side Plank Lateral Raise"))
+        XCTAssertNil(FormExercise.of("Straight-Arm Lat Pulldown"))
         XCTAssertNil(FormExercise.of("Plank"))
         XCTAssertEqual(FormExercise.forAny("Pec Deck"), .move(.countOnly))
     }
@@ -49,6 +52,23 @@ final class FormSetupTests: XCTestCase {
         let c = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat)
         XCTAssertEqual(c.side, false)
         XCTAssertFalse(c.allSet)
+    }
+
+    func testSquatRequiresStrictSideNotOblique() {
+        let oblique = second { t in
+            var f = sideOn(t)
+            f.points[.rightShoulder] = CGPoint(x: 0.60, y: 0.70)
+            return f
+        }
+        let c = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat)
+        XCTAssertEqual(c.side, false)
+        XCTAssertFalse(c.allSet)
+        // An upright video stretches x: the same points are a side view once scaled
+        // back, exactly as the analysis sees them.
+        let upright = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat, aspect: 9.0 / 16)
+        XCTAssertEqual(c.side, false)
+        XCTAssertEqual(upright.side, true)
+        XCTAssertEqual(FormAnalysis.view(FormAnalysis.scaled(oblique, 9.0 / 16)), .side)
     }
 
     func testAllSetFromTheSide() {
@@ -106,5 +126,15 @@ final class FormSetupTests: XCTestCase {
         let counted = FormResultData(exercise: .move(.countOnly), video: url, reps: [rep(nil)], countedOnly: true)
         XCTAssertEqual(counted.checked, "Zkontrolováno: počet opakování a tempo.")
         XCTAssertNil(counted.cue)
+        // Why the reps are only counted: the exercise, the view, or too little to judge.
+        XCTAssertEqual(counted.headline.format, "Napočítal jsem %d opakování. U tohoto cviku je jen počítám.")
+        let front = FormResultData(exercise: .move(.pushdown), video: url, reps: [rep(nil)], countedOnly: true, faceOn: true)
+        XCTAssertEqual(front.headline.format, "Napočítal jsem %d opakování. Z tohoto pohledu je jen počítám, techniku uvidím z boku.")
+        let short = FormResultData(exercise: .move(.curl), video: url, reps: [rep(nil), rep(nil)], countedOnly: false)
+        XCTAssertEqual(short.headline.format, "Napočítal jsem %d opakování. Na posouzení techniky to nestačilo.")
+        // A lateral raise from the front promises only what it can see.
+        let raise = FormResultData(exercise: .move(.lateralRaise), video: url, reps: [rep(false), rep(true)], countedOnly: false, faceOn: true)
+        XCTAssertEqual(raise.checked, "Zkontrolováno: výška paže a tempo.")
+        XCTAssertEqual(raise.headline.format, "Paže nedojde do výšky ramen v %d z %d opakování.")
     }
 }
