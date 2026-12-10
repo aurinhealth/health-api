@@ -65,7 +65,11 @@ struct IntegrationCard: View {
                 Text(verbatim: provider.name ?? provider.id).font(.body).foregroundStyle(Palette.ink)
                 // A problem shows when the data last came, in amber; what happened is on the card above (b27 point 5).
                 let issue = Self.issue(provider, dataAt: dataAt, now: now)
-                if let dataAt {
+                // Stale only (no card above): say so here, not just an amber age.
+                if let issue, provider.problemText == nil {
+                    Text(verbatim: issue).font(Typo.caption).foregroundStyle(Palette.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let dataAt {
                     Text(verbatim: DataAgePill.age(last: dataAt, now: now))
                         .font(Typo.caption).foregroundStyle(issue == nil ? Palette.muted : Palette.amber)
                         .fixedSize(horizontal: false, vertical: true)
@@ -172,7 +176,8 @@ struct IntegrationDetailView: View {
                         .buttonStyle(.plain)
                         .disabled(actions.working != nil || store.demo)
                         SettingsDivider()
-                    } else if current.problemText != nil {
+                    } else if current.problemText != nil
+                                || IntegrationCard.issue(current, dataAt: SourcesSettingsView.dataAt(current), now: Date()) != nil {
                         // Intervals.icu, Wahoo, WHOOP, Ultrahuman: the same connect screen, the history stays.
                         // A working source shows only Sync again (b27 point 6).
                         Button { flow.start(current.id) } label: {
@@ -261,7 +266,7 @@ struct IntegrationDetailView: View {
     private func typeSubtitle(_ type: HealthCategory) -> String? {
         guard store.reads(current.id, type.rawValue) == true else { return nil }
         if store.sending != nil, !store.sent(current.id, type.rawValue) { return L10n.tr("Žádná data za 7 dní") }
-        return current.lastSuccessAt.flatMap(SourceActions.date).map { DataAgePill.age(last: $0, now: Date()) }
+        return current.lastSuccessAt.flatMap(SourceActions.date).map { L10n.f("Poslední synchronizace %@", DataAgePill.age(last: $0, now: Date())) }
     }
 
     /// What off does, and whether today's night came from this service.
@@ -316,9 +321,9 @@ struct IntegrationDetailView: View {
                         SettingsToggle(title: type.title, subtitle: typeSubtitle(type), isOn: Binding(
                             get: { store.reads(current.id, type.rawValue) ?? false },
                             set: { on in Task { savingRead = true; await store.saveRead(current.id, type.rawValue, on: on); savingRead = false } }))
+                        .disabled(savingRead)
                     }
                 }
-                .disabled(savingRead || store.demo)
             } else if !metrics.isEmpty || pull {
                 SettingsGroup(title: "Aurin čte") {
                     if let sync, pull {

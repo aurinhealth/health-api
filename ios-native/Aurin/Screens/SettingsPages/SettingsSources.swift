@@ -177,12 +177,13 @@ struct SourcesSettingsView: View {
     private func problemCard(_ provider: ConnectionsResponse.Provider) -> some View {
         let name = provider.name ?? provider.id
         let lost = provider.needsReconnect == true
-        let since = dataAt(provider).map { L10n.f("Od %@ nic nedorazilo.", Self.since($0, now: Date())) + " " } ?? ""
+        // "Nothing since" only when the access is lost; with a missing permission data still comes.
+        let since = lost ? dataAt(provider).map { L10n.f("Od %@ nic nedorazilo.", Self.since($0, now: Date())) + " " } ?? "" : ""
         return VStack(alignment: .leading, spacing: 12) {
             Text(lost ? L10n.f("Aurin ztratil přístup k %@", name) : L10n.f("%@ nedává Aurinu všechna oprávnění", name))
                 .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(since + L10n.tr("Po novém připojení ti historie zůstane."))
+            Text(lost ? since + L10n.tr("Po novém připojení ti historie zůstane.") : L10n.tr("Bez nich Aurin některá data nedostane. Co už má, zůstane."))
                 .font(Typo.small).foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button { start(provider.id) } label: {
@@ -234,7 +235,7 @@ struct SourcesSettingsView: View {
     private func todaySource(_ part: PriorityPart) -> String {
         let chosen = part == .night ? store.priority.night : store.priority.day
         let choices = part == .night ? nightChoices : dayChoices
-        let measured = part == .night ? nightSource : (choices.count == 1 ? choices.first : nil)
+        let measured = (part == .night ? nightSource : nil) ?? (choices.count == 1 ? choices.first : nil)
         if let measured {
             let name = SourcePrioritySheet.name(measured)
             return chosen == "auto" && choices.count > 1 ? L10n.f("%@, automaticky", name) : name
@@ -260,8 +261,10 @@ struct SourcesSettingsView: View {
         else if night { lines.append(L10n.tr("Zdroj si vybereš klepnutím na Noc.")) }
         else if day { lines.append(L10n.tr("Zdroj si vybereš klepnutím na Den.")) }
         let now = Date()
-        if let source = nightSource, let silent = connected.first(where: { nightChoices.contains($0.id) && $0.id != source
-            && IntegrationCard.issue($0, dataAt: dataAt($0), now: now) != nil }) {
+        // Only the source the athlete chose for the night, and only when nothing came from it since last evening.
+        let evening = Calendar.current.date(byAdding: .hour, value: -6, to: Calendar.current.startOfDay(for: now)) ?? now
+        if let source = nightSource, let silent = connected.first(where: { $0.id == store.priority.night && $0.id != source
+            && (dataAt($0).map { $0 < evening } ?? true) }) {
             lines.append(L10n.f("%@ minulou noc nic neposlal, noc je proto z %@.", silent.name ?? silent.id, SourcePrioritySheet.name(source)))
         }
         return lines.joined(separator: " ")
