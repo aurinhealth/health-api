@@ -254,10 +254,12 @@ struct PaywallView: View {
                     ProScreenPage(screen: now.screen, progress: frozenTime == nil ? now.progress : 0.45)
                         .id(now.screen.page)
                         .transition(now.screen.transition)
+                        .zIndex(Double(now.screen.page))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .animation(.easeInOut(duration: 0.45), value: now.screen.page)
+            // The concept's curve: leaves fast, lands softly.
+            .animation(.timingCurve(0.3, 0.8, 0.3, 1, duration: 0.46), value: now.screen.page)
             .animation(.snappy(duration: 0.35), value: now.screen)
         }
         .padding(.top, 18).padding(.bottom, 14)
@@ -586,13 +588,20 @@ enum ProScreen: Equatable, Sendable {
         }
     }
 
+    /// As in the approved Pro concept (v29): the next screen comes over the one
+    /// before, which stays still under it until covered (Petr 2026-12-10: both
+    /// sliding away together looked cheap). A plan and Aurin age slide in, the
+    /// camera rises, the rest fades in.
     @MainActor
     var transition: AnyTransition {
+        let stay = AnyTransition.opacity.animation(.linear(duration: 0.01).delay(0.5))
         switch self {
         case .foodCamera:
-            return .asymmetric(insertion: .move(edge: .bottom), removal: .opacity)
+            return .asymmetric(insertion: .move(edge: .bottom), removal: stay)
+        case .planStart, .age:
+            return .asymmetric(insertion: .move(edge: .trailing), removal: stay)
         default:
-            return .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading))
+            return .asymmetric(insertion: .opacity, removal: stay)
         }
     }
 
