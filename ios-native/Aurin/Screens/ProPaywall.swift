@@ -637,7 +637,12 @@ struct ProScreenPage: View {
             } else {
                 ScreenBackground(glow: screen.glow)
             }
-            screen.view(progress: progress)
+            // A long screen only scrolls: built once and moved, not built again
+            // on each of the clock's frames, which made the demo stutter
+            // (Petr's recording 2026-12-10).
+            Group {
+                if screen.scrolls { StillProScreen(screen: screen).equatable() } else { screen.view(progress: progress) }
+            }
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                 .offset(y: screen.scrolls ? -max(0, height - 844) * progress : 0)
@@ -645,6 +650,12 @@ struct ProScreenPage: View {
         .frame(width: 390, height: 844, alignment: .top)
         .clipped()
     }
+}
+
+/// A demo screen whose content does not change while it shows (it only scrolls).
+private struct StillProScreen: View, Equatable {
+    let screen: ProScreen
+    var body: some View { screen.view(progress: 0) }
 }
 
 /// Expanding translucent ring showing where the simulated finger taps a button.
