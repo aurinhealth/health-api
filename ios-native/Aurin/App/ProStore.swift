@@ -204,20 +204,23 @@ final class ProStore {
     }
 
     /// What is active now; also sends it to the server again, in case the
-    /// last time had no signal.
-    func refresh() async {
+    /// last time had no signal. Another account's purchase goes to the server
+    /// only when the person asks to restore (all): sent on its own, a test
+    /// server that never saw that account gave it to whoever signed in (Petr 2026-12-10).
+    func refresh(all: Bool = false) async {
         var active = false, week: DateInterval?, paid: Payments?
         let mine = await accountUUID()
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, Self.ids.contains(transaction.productID) else { continue }
             // Another account's purchase on this Apple ID unlocks nothing here (test 667):
             // the server binds a purchase to the account whose token it carries.
-            if transaction.revocationDate == nil, Self.belongs(transaction.appAccountToken, to: mine) {
+            let own = Self.belongs(transaction.appAccountToken, to: mine)
+            if transaction.revocationDate == nil, own {
                 active = true
                 week = week ?? Self.freeWeek(transaction)
                 paid = paid ?? Self.payments(transaction)
             }
-            await send(result, transaction)
+            if own || all { await send(result, transaction) }
         }
         entitled = active
         freeWeek = week
@@ -345,7 +348,7 @@ final class ProStore {
             }
             return L10n.f("Nákupy se nepodařilo obnovit: %@", error.localizedDescription)
         }
-        await refresh()
+        await refresh(all: true)
         return entitled ? L10n.tr("Aurin Pro je obnovené a aktivní.") : L10n.tr("Na tomto Apple ID jsme žádné aktivní předplatné Aurin Pro nenašli.")
     }
 
