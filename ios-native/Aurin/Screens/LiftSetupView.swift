@@ -207,22 +207,30 @@ struct LiftSetupView: View {
         .buttonStyle(.plain)
     }
 
-    /// What is saved already: its gym and home are ticked and filled.
+    /// What is saved already: its gym and home are ticked and filled. The
+    /// last answer on the phone shows at once, the fresh one replaces it
+    /// unless a choice was made meanwhile (Petr 2026-12-10: no waiting).
     private func load() async {
         guard data == nil, !model.demo else { return }
+        if let cached = SnapshotCache.load(GymEquipment.self, key: "gym-equipment")?.value { apply(cached) }
+        let shown = (gym, home, gymOn, homeOn)
         do {
             let d = try await model.api.gymEquipment()
-            data = d
-            saved = d.places ?? []
-            let active = saved.first { $0.id == d.activePlace }
-            if let g = (active?.kind == "gym" ? active : nil) ?? saved.first(where: { $0.kind == "gym" && !$0.url.isEmpty }) { gym = g }
-            if let h = saved.first(where: { $0.kind == "home" && !$0.bodyweightOnly }) { home = h }
-            homeOn = active?.kind == "home" && active?.bodyweightOnly == false
-            gymOn = !homeOn || gym != nil
+            if data == nil || (gym, home, gymOn, homeOn) == shown { apply(d) } else { data = d; saved = d.places ?? [] }
             catalog = (try? await model.api.gymExercises()) ?? []
         } catch {
-            self.error = error.localizedDescription
+            if data == nil { self.error = error.localizedDescription }
         }
+    }
+
+    private func apply(_ d: GymEquipment) {
+        data = d
+        saved = d.places ?? []
+        let active = saved.first { $0.id == d.activePlace }
+        if let g = (active?.kind == "gym" ? active : nil) ?? saved.first(where: { $0.kind == "gym" && !$0.url.isEmpty }) { gym = g }
+        if let h = saved.first(where: { $0.kind == "home" && !$0.bodyweightOnly }) { home = h }
+        homeOn = active?.kind == "home" && active?.bodyweightOnly == false
+        gymOn = !homeOn || gym != nil
     }
 
     /// The ticked places into the saved list (new ones get the next id); the

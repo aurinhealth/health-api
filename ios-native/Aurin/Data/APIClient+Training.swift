@@ -5,7 +5,7 @@ extension APIClient {
     // MARK: Equipment
 
     func gymEquipment() async throws -> GymEquipment {
-        try await get("/app/api/gym/equipment")
+        try await get("/app/api/gym/equipment", cacheKey: "gym-equipment")
     }
 
     func saveGymEquipment(equipment: String, stations: [String], gymName: String, gymUrl: String, dumbbellWeights: [Double] = []) async throws -> GymEquipment {
