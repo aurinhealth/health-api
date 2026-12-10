@@ -1342,6 +1342,9 @@ struct ActionCard: View {
     var adjust: (String, String?) -> Void = { _, _ in }
     var openPlan: () -> Void = {}
     @State private var pickingDay = false
+    /// The preview before the last quick change (Těžší, Lehčí…), so the card shows
+    /// what it changed: "10 → 12,5 kg" (Petr 2026-12-10, TF 669).
+    @State private var before: CoachAction.Preview?
     /// "Plan around your knee?": the sports ticked to rest, all of them at first.
     @State private var resting: Set<String>?
 
@@ -1367,7 +1370,8 @@ struct ActionCard: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let preview = action.preview, action.type == "workout", preview.workout != nil || preview.plan != nil {
-                WorkoutPreviewBlock(action: action, preview: preview)
+                WorkoutPreviewBlock(action: action, preview: preview, before: before)
+                    .onChange(of: preview) { old, _ in before = old }
             } else if action.type == "plan" {
                 PlanProposalBlock(action: action, decided: result != nil)
             } else if action.type == "plan_around" {
@@ -1659,6 +1663,10 @@ struct PlanProposalBlock: View {
 struct WorkoutPreviewBlock: View {
     let action: CoachAction
     let preview: CoachAction.Preview
+    /// The preview before the last quick change: a changed weight shows "old → new".
+    var before: CoachAction.Preview? = nil
+    /// "+3 další" opens the rest of the exercises.
+    @State private var showAll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1677,13 +1685,16 @@ struct WorkoutPreviewBlock: View {
                 let exercises = GymProposal(draftId: nil, planName: plan.planName ?? "", rationale: nil, rows: plan.rows, muscles: [:]).exercises
                 Text(verbatim: plan.planName.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.tr("Posilovna")).font(Typo.heading(22)).foregroundStyle(Palette.ink)
                 VStack(spacing: 0) {
-                    ForEach(Array(exercises.prefix(5).enumerated()), id: \.offset) { _, e in
+                    let was = Dictionary((before?.plan.map { GymProposal(draftId: nil, planName: "", rationale: nil, rows: $0.rows, muscles: [:]).exercises } ?? []).map { ($0.name, $0.kg) }, uniquingKeysWith: { a, _ in a })
+                    ForEach(Array(exercises.prefix(showAll ? exercises.count : 5).enumerated()), id: \.offset) { _, e in
                         HStack {
                             Text(verbatim: e.name).foregroundStyle(Palette.ink)
                             Spacer(minLength: 8)
                             HStack(spacing: 12) {
                                 Text(verbatim: "\(max(1, e.sets))×\(e.reps)")
-                                if !e.kg.isEmpty { Text(verbatim: "\(e.kg) kg") }
+                                if let old = was[e.name], !old.isEmpty, old != e.kg, !e.kg.isEmpty {
+                                    Text(verbatim: "\(old) → \(e.kg) kg").foregroundStyle(Palette.green).fontWeight(.semibold)
+                                } else if !e.kg.isEmpty { Text(verbatim: "\(e.kg) kg") }
                             }
                             .foregroundStyle(Palette.secondary).monospacedDigit()
                         }
@@ -1692,8 +1703,12 @@ struct WorkoutPreviewBlock: View {
                         .overlay(alignment: .top) { Rectangle().fill(Palette.ink.opacity(0.1)).frame(height: 1) }
                     }
                 }
-                if exercises.count > 5 {
-                    Text(L10n.f("+%@ další", String(exercises.count - 5))).font(Typo.caption).foregroundStyle(Palette.muted)
+                if exercises.count > 5 && !showAll {
+                    Button { withMotion(.snappy) { showAll = true } } label: {
+                        Text(L10n.f("+%@ další", String(exercises.count - 5))).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 if let minutes = action.minutes, minutes > 0 {
                     Text(verbatim: Fmt.duration(Int(minutes))).font(Typo.caption).foregroundStyle(Palette.secondary)
