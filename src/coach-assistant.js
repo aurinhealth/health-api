@@ -310,6 +310,8 @@ export function coachContext({date, daily, week, fitness, health, gym, preferenc
     // Sports resting for a pain ("Plan around your knee?", athlete-state.js): no sessions of them.
     ...(pausedSports(athleteState).length?{pausedSports:pausedSports(athleteState)}:{}),
     statusUntil:athleteState?.statusUntil||null,
+    // The habit the athlete picked for this week on Your week (A2, coach-week-summary.js focusOptions).
+    ...(athleteState?.weekFocus?.text&&date>=athleteState.weekFocus.week&&date<=athleteState.weekFocus.until?{weekFocus:athleteState.weekFocus.text}:{}),
     rhythm:preferences.weeklyActivities == null ? null : {weeklyActivities:preferences.weeklyActivities},
     thresholds:thresholdsContext(thresholds),athlete:athleteProfileContext(profile,daily?.weight?.current),
     // The race week's fuel and pacing, the same numbers as the chat's cards (coach-race-week.js).
