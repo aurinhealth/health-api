@@ -176,7 +176,8 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
   // upper body stays.
   if (morning && overload) {
     const next = [shift(today, 1), shift(today, 2)];
-    for (const s of list.filter(x => next.includes(x.date) && open(x))) {
+    // Each change has its way back ("Vrátit"), which a session from the Intervals.icu calendar has not: it stays.
+    for (const s of list.filter(x => next.includes(x.date) && open(x) && !x.calendar)) {
       if (changes.length >= MAX_CHANGES) break;
       if (s.sport === "gym") { if (KEY_GYM.test(s.name || "")) remove(s, "recovery"); continue; }
       if (overload.red && s.date === next[0]) { remove(s, "cancel", { name: L("Volno", "Rest") }); continue; }
@@ -185,8 +186,7 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
       add(s, { type: "ease", to: { kind: "recovery", minutes } });
       list = list.map(x => x.id === s.id ? { ...x, kind: "recovery", minutes, tss: null } : x);
     }
-    // The card is then only these two days, each with its way back.
-    if (changes.length) return { changes: changes.sort((a, b) => a.date.localeCompare(b.date)), reason: "overload", lowest, forecast: forecast(), floor };
+    if (changes.length) reason = "overload";
   }
 
   // 1. The morning: a red day eases today's hard or long session to a short
@@ -194,7 +194,7 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
   // strained athlete eases today's hard session.
   if (morning) {
     const zone = readiness?.zone || null;
-    for (const s of list.filter(x => x.date === today && open(x))) {
+    for (const s of list.filter(x => x.date === today && open(x) && !(reason === "overload" && x.calendar))) {
       if (changes.length >= MAX_CHANGES) break;
       if (zone === "red") {
         if (s.sport === "gym") remove(s, "recovery");
@@ -208,6 +208,9 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
       }
     }
   }
+
+  // Two easy days: the card is those days and today's own easing, each change with its way back.
+  if (reason === "overload") return { changes: changes.sort((a, b) => a.date.localeCompare(b.date)), reason, lowest, forecast: forecast(), floor };
 
   // 2. A heavy day of two activities soon while the athlete is strained, or the
   // form ahead falls below the floor around it: one of them goes. The gym goes

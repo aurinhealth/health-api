@@ -184,6 +184,10 @@ test("two easy days: the next two days become easy, the first a rest day after a
   // A fixed session (a race, one from the Intervals.icu calendar) stays; nothing to change falls back to the usual rules.
   const none = checkWeek({ today, from: today, to: "2026-10-27", sessions: [{ ...sessions[1], fixed: true }], morning: true, overload: yellow });
   assert.notEqual(none.reason, "overload");
+  assert.equal(checkWeek({ today, from: today, to: "2026-10-27", sessions: [{ ...sessions[1], calendar: true }], morning: true, overload: yellow }).changes.length, 0, "one from the Intervals.icu calendar has no way back");
+  // A red morning still eases today's own session on the same card; nothing is moved.
+  const both = checkWeek({ today, from: today, to: "2026-10-27", sessions, readiness: { zone: "red" }, strain: { level: 2 }, start: { date: "2026-10-20", ctl: 40, atl: 80 }, morning: true, overload: red });
+  assert.deepEqual(both.changes.map(c => [c.id, c.type]), [["t", "ease"], ["a", "cancel"], ["b", "recovery"]]);
   assert.notEqual(checkSignature(sessions, { level: 0 }, null, yellow), checkSignature(sessions, { level: 0 }, null));
 });
 

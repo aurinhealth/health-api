@@ -1218,10 +1218,11 @@ async function generateReplacement(env, ctx, c) {
 
 // c.to.workoutId on c.date in place of the planned session c.eventId: the new
 // event, or null when that session is no longer on that day.
-async function replacePlannedSession(env, c) {
+async function replacePlannedSession(env, c, onScheduled = null) {
   const id = String(c.eventId).replace(/^planned:/, ''), event = await env.DB.prepare("SELECT start_time FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID, 'planned:' + id).first();
   if (!event || String(event.start_time).slice(0, 10) !== c.date) return null;
   const scheduled = await scheduleWorkoutInIntervals(env, env.DB, { workoutId: c.to.workoutId, date: c.date, confirm: true, environment: c.environment });
+  onScheduled?.(scheduled);
   // The same workout already on that day is that event itself: it stays.
   if (String(scheduled.intervalsEventId || '') !== id) await deletePlannedEvent(env, { eventId: id });
   return scheduled;
@@ -1251,13 +1252,19 @@ async function weekCheckState(env,inputs,today){
   const done={};
   if(start)for(const d of days.filter(d=>d.date>start.id&&d.date<=today))done[d.date]=Number(d.daily?.training?.actualTss)||(d.daily?.training?.completed||[]).reduce((n,a)=>n+(Number(a.tss)||0),0);
   const strain=strainOf({today,readiness,past,efforts,tsb:Number.isFinite(tsb)?tsb:null});
-  // "2 easy days" (week-check.js overloadOf): the last seven mornings, the load of 7 days against the usual 28
-  // and the sessions of the last 7 days ridden or run at an intensity of 0.8 and more.
-  const mornings=Array.from({length:7},(_,i)=>shiftDate(today,-i)).map(date=>({date,zone:date===today?readiness.zone:readinessOf(date)?.zone||null}));
+  return {readiness,strain,done,past,start:start?{date:start.id,ctl:Number(start.ctl),atl:Number(start.atl)}:null};
+}
+// "2 easy days" (week-check.js overloadOf) for the morning check: the last seven
+// mornings (state: weekCheckState, which has three of them), the load of 7 days
+// against the usual 28 and the sessions of the last 7 days ridden or run at an
+// intensity of 0.8 and more.
+function weekCheckOverload(inputs,today,state){
+  const days=inputs.week?.days||[],wellness=inputs.fitness?.wellness||[];
+  const known=new Map([[today,state.readiness.zone],...state.past.map(p=>[p.date,p.zone])]);
+  const mornings=Array.from({length:7},(_,i)=>shiftDate(today,-i)).map(date=>({date,zone:known.has(date)?known.get(date):readinessFor({date,google:inputs.health?.wellness||[],intervals:wellness,sessions:inputs.health?.sleep||[],profile:inputs.profile})?.zone||null}));
   let hard=0;
   for(const d of days.filter(d=>d.date>shiftDate(today,-7)&&d.date<=today))for(const a of d.daily?.training?.completed||[]){const raw=Number(a.intensityFactor??a.payload?.icu_intensity);if((raw>3?raw/100:raw)>=.8)hard++;}
-  const overload=overloadOf({today,mornings,load:workloadMetrics(wellness,today).acwr.level,hard,taper:racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)==='taper'});
-  return {readiness,strain,done,overload,start:start?{date:start.id,ctl:Number(start.ctl),atl:Number(start.atl)}:null};
+  return overloadOf({today,mornings,load:workloadMetrics(wellness,today).acwr.level,hard,taper:racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)==='taper'});
 }
 // The planned sessions of `days` (rides and runs with their workout's kind,
 // gym sessions), as week-check.js reads them; a race or a test stays.
@@ -1266,9 +1273,11 @@ async function weekCheckSessions(env,days){
   for(const d of days)for(const a of d.daily?.training?.planned||[]){
     const id=String(a.id||'');if(!id.startsWith('planned:'))continue;
     const sport=sportOf(a),minutes=Math.round((Number(a.durationHours)||1)*60),tss=Number(a.tss)||null;
-    if(sport==='gym'){out.push({id,date:d.date,sport,minutes,tss,name:a.name||null,kind:'gym'});continue;}
+    // calendar: a session from the Intervals.icu calendar, which a change cannot put back (two easy days leave it).
+    const calendar=!id.startsWith('planned:local-');
+    if(sport==='gym'){out.push({id,date:d.date,sport,minutes,tss,name:a.name||null,kind:'gym',...(calendar?{calendar}:{})});continue;}
     const r=rides.find(x=>x.eventId===id);if(!r)continue;
-    out.push({id,date:d.date,sport:r.sport,minutes:r.minutes,tss,name:r.name,kind:r.kind==='endurance'?kindOfPlanned({sport:r.sport,name:r.name,minutes:r.minutes}):r.kind,environment:r.environment,fixed:/race|závod|zavod|\btest\b/i.test(String(a.name||''))});
+    out.push({id,date:d.date,sport:r.sport,minutes:r.minutes,tss,name:r.name,kind:r.kind==='endurance'?kindOfPlanned({sport:r.sport,name:r.name,minutes:r.minutes}):r.kind,environment:r.environment,fixed:Boolean(r.fixed)||/race|závod|zavod|\btest\b/i.test(String(a.name||'')),...(calendar?{calendar}:{})});
   }
   return out;
 }
@@ -2262,7 +2271,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           if(stored?.status!=='applied'||!stored.undo)return Response.json({status:'ok',check:shownWeekCheck(stored,{today})},noStore);
           let left=0;
           for(const c of stored.changes||[]){
-            if(!c.applied||!c.back||c.restored)continue;
+            if(!c.back||c.restored)continue;
             try{
               const from=String(c.id).replace(/^planned:/,'');
               if(c.back.newId&&c.back.newId!==c.id){
@@ -2270,7 +2279,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
                 if(easy==='scheduled')await deletePlannedEvent(env,{eventId:c.back.newId});
               }
               if(c.back.recoveryId)await updateRecovery(env.DB,c.back.recoveryId,{remove:true});
-              if((await localWorkout(env.DB,from))?.status==='deleted')await restoreLocalWorkout(env,from,c.back.link?{...c.back.link,scheduled_date:c.back.link.scheduled_date||c.date}:null);
+              if((await localWorkout(env.DB,from))?.status==='deleted'){
+                await restoreLocalWorkout(env,from,c.back.link?{...c.back.link,scheduled_date:c.back.link.scheduled_date||c.date}:null);
+                // The gym's exercises were cancelled with it (planned-events.js).
+                if(c.sport==='gym')await restoreGymPlan(env.DB,c.date);
+              }
               c.restored=true;
             }catch(error){left++;console.error('Week check change not restored',c.id,error.message);}
           }
@@ -2295,9 +2308,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             }
             else if(c.type==='cancel')await deletePlannedEvent(env,{eventId:c.id});
             else if(c.type==='recovery'){await deletePlannedEvent(env,{eventId:c.id});const added=await addRecovery(env.DB,{date:c.date,kind:'stretch'});if(back)back.recoveryId=added?.id??null;}
-            else if(c.type==='ease'){const scheduled=c.to?.workoutId?await replacePlannedSession(env,{eventId:c.id,date:c.date,environment:c.environment||'outdoor',to:c.to}):null;if(!scheduled){changes.push({...c,applied:false});continue;}if(back)back.newId=scheduled.eventId||null;}
+            // The easy session's id is kept as soon as it exists; one that was on the day before is not this change's to take back.
+            else if(c.type==='ease'){const scheduled=c.to?.workoutId?await replacePlannedSession(env,{eventId:c.id,date:c.date,environment:c.environment||'outdoor',to:c.to},s=>{if(back&&s.status==='ok')back.newId=s.eventId||null;}):null;if(!scheduled){changes.push({...c,applied:false});continue;}}
             changes.push({...c,applied:true,...(back?{back}:{})});
-          }catch(error){console.error('Week check change failed',error.message);changes.push({...c,applied:false});}
+          }catch(error){console.error('Week check change failed',error.message);changes.push({...c,applied:false,...(back?{back}:{})});}
         }
         const check={...stored,changes,status:'applied'};
         await decideWeekCheck(env.DB,today,'applied',{summary:stored.summary,chips:stored.chips,changes,...(stored.undo?{undo:true,note:stored.note}:{})});
@@ -2313,9 +2327,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The coach's own offer for today and a revision after a workout keep their sessions.
       const [state,sessions,freeOn,revision]=await Promise.all([weekCheckState(env,inputs,today),weekCheckSessions(env,days),weekCheckFreeOn(env,Array.from({length:10},(_,i)=>shiftDate(today,i))),readRevision(env.DB,today).catch(()=>null)]);
       const taken=new Set([...(athlete?.nudge?.status==='pending'&&athlete.nudge.day===today?[athlete.nudge.eventId]:[]),...(revision?.status==='pending'?(revision.changes||[]).map(c=>c.eventId):[])]);
-      // Two easy days come with a way back, which only the app's own sessions have: one from the Intervals.icu calendar stays.
-      const o=state.overload,soon=shiftDate(today,2);
-      const list=sessions.map(s=>taken.has(s.id)||(o&&s.date>today&&s.date<=soon&&!String(s.id).startsWith('planned:local-'))?{...s,fixed:true}:s);
+      const o=weekCheckOverload(inputs,today,state);
+      const list=sessions.map(s=>taken.has(s.id)?{...s,fixed:true}:s);
       const signature=checkSignature(list,state.strain,state.readiness,o);
       if(stored&&stored.signature===signature)return Response.json({status:'ok',check:shownWeekCheck(stored,{today})},noStore);
       const r=checkWeek({today,from:today,to,sessions:list,done:state.done,start:state.start,strain:state.strain,readiness:state.readiness,freeOn,morning:true,overload:o});
