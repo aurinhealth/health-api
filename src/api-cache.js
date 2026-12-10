@@ -107,8 +107,10 @@ export async function forgetCached(env, key, { store = globalThis.caches?.defaul
 // activities, D1 waits up to 11.7 s). For these entries a copy that starts
 // computing leaves a mark in the data center's cache, and the others wait for
 // its answer there instead of reading the database again.
+// The wait ends after 6 s (it took at most ~4.5 s in prod, 2026-12-01..10): a copy
+// stuck on the database (12-21 s on 2026-12-10) held the other cards for 15 s.
 const SHARED = /^coach-(inputs|performance):/;
-const MARK_TTL_SECONDS = 30, MARK_SETTLE_MS = 40, SHARED_POLL_MS = 250, SHARED_WAIT_MS = 15000;
+const MARK_TTL_SECONDS = 30, MARK_SETTLE_MS = 40, SHARED_POLL_MS = 250, SHARED_WAIT_MS = 6000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const markUrl = url => url + "?computing";
 async function markText(store, url) {

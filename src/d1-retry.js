@@ -18,7 +18,25 @@ const NEVER_RAN = /D1 DB is overloaded|Requests queued for too long|generating t
 export const D1_RETRY_DELAYS_MS = [150, 500, 1500];
 export const spread = ms => Math.round(ms * (0.5 + Math.random()));
 
+// A read the database holds far longer than any query takes (prod 2026-12-07 and
+// 2026-12-10: one call to the account database took 12-21 s while its SQL ran in
+// milliseconds, and the coach's cards waited on it) is asked once more after this
+// long; the first answer is used. Only reads (a write sent twice could run twice),
+// and only on the account databases, where the stalls were.
+export const D1_HEDGE_MS = 4000;
+
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function hedged(first, run, ms) {
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, ms); });
+  try {
+    const early = await Promise.race([first.then(value => ({ value })), late.then(() => null)]);
+    if (early) return early.value;
+    console.warn(JSON.stringify({ d1_hedge: ms }));
+    return await Promise.any([first, run()]).catch(error => { throw error?.errors?.[0] ?? error; });
+  } finally { clearTimeout(timer); }
+}
 const messageOf = error => String(error?.message ?? error ?? "");
 
 export function transientD1Error(error, { read = true } = {}) {
@@ -33,7 +51,7 @@ export function readOnlySql(sql) {
 }
 
 // target: which database ("user", "core", "foods"), for the slow report's split.
-export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_MS, sleep = wait, target = null } = {}) {
+export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_MS, sleep = wait, target = null, hedgeMs = D1_HEDGE_MS } = {}) {
   for (let attempt = 0; ; attempt++) {
     try {
       const started = Date.now(), end = beginWait("d1"), endTarget = target ? beginWait("d1" + target) : () => {};
@@ -42,7 +60,7 @@ export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_M
         viaBatcher.seen = false;
         const pending = run();
         counted = viaBatcher.seen;
-        result = await pending;
+        result = await (read && hedgeMs && target === "user" ? hedged(pending, run, hedgeMs) : pending);
       } finally { end(); endTarget(); }
       noteD1(result, Date.now() - started, { counted });
       return result;
