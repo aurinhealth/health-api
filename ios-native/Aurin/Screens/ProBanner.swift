@@ -47,7 +47,7 @@ struct ProBanner: View {
                         HStack(spacing: 12) {
                             AurinMark(size: 30, gold: true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(trial ? "Vyzkoušej Aurin Pro 7 dní zdarma" : "Získej Aurin Pro")
+                                Text(trial ? "Začni 7denní zkoušku Aurin Pro zdarma" : "Získej Aurin Pro")
                                     .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                                 Text("Kouč, Aurin age, tréninkové plány a další")
                                     .font(Typo.caption).foregroundStyle(Palette.muted)

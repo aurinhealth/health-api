@@ -2433,7 +2433,7 @@ struct CoachSettingsSheet: View {
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
             guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
-            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + " · " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
+            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
         }()
         return usageCard(title: "Týdenní limit", trailing: trailing, fraction: isPro ? used : 0.04,
                          color: used >= 0.9 ? Palette.amber : Palette.blue, subtitle: subtitle)
@@ -2450,7 +2450,7 @@ struct CoachSettingsSheet: View {
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
             guard base > 0 else { return L10n.tr("Zatím žádné zprávy navíc") }
-            return L10n.f("Zbývá %lld %% zpráv navíc", 100 - percent) + " · " + L10n.tr("Nepropadají.")
+            return L10n.f("Zbývá %lld %% zpráv navíc", 100 - percent) + ". " + L10n.tr("Nepropadají.")
         }()
         return VStack(alignment: .leading, spacing: 0) {
             usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: fraction >= 0.9 ? Palette.amber : Palette.green, subtitle: subtitle)

@@ -369,6 +369,8 @@ struct PaywallView: View {
                 Link(destination: L10n.legalURL("terms")) { Text("Podmínky užití").underline().frame(minHeight: 44) }
                 Link(destination: L10n.legalURL("privacy")) { Text("Soukromí").underline().frame(minHeight: 44) }
                 Button(action: restore) { Text("Obnovit").underline().frame(minHeight: 44) }.buttonStyle(.plain)
+                Button { redeemCode = true } label: { Text("Promo kód").underline().frame(minHeight: 44) }.buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("Uplatnit promo kód"))
             }
             .font(.caption2).foregroundStyle(Palette.muted)
             .padding(.top, -8)
@@ -383,26 +385,19 @@ struct PaywallView: View {
 
     private var cta: String {
         // At the end of the setup the purchase also allows the AI features, so the button says so whatever the plan.
-        if allowAI != nil { return L10n.tr(withTrial ? "Povolit AI a začít týden zdarma" : "Povolit AI a předplatit") }
-        return L10n.tr(withTrial ? "Vyzkoušet 7 dní zdarma" : "Získej Aurin Pro")
+        // One name for the free week everywhere (UX review 2026-12-10, point 7).
+        if allowAI != nil { return L10n.tr(withTrial ? "Povolit AI a začít 7denní zkoušku zdarma" : "Povolit AI a předplatit") }
+        return L10n.tr(withTrial ? "Začít 7denní zkoušku zdarma" : "Získej Aurin Pro")
     }
 
     // MARK: - Parts
 
-    /// ✕ on the left takes you back where you came from; ⋯ has the promo code and restore (Petr, D-PRO-2).
+    /// ✕ on the left takes you back where you came from. The promo code and
+    /// restore are links at the foot, not a ⋯ menu (UX review 2026-12-10, point 10).
     private var topBar: some View {
         HStack {
             roundButton("xmark", label: L10n.tr("Zavřít"), action: close)
             Spacer()
-            Menu {
-                Button("Uplatnit promo kód") { redeemCode = true }
-                Button("Obnovit nákup", action: restore)
-            } label: {
-                Image(systemName: "ellipsis").scaledFont(14, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
-                    .frame(width: 36, height: 36).background(Palette.card, in: Circle())
-                    .frame(width: 44, height: 44).contentShape(Circle())
-            }
-            .accessibilityLabel(L10n.tr("Další možnosti"))
         }
         .padding(.horizontal, 12).padding(.top, 4)
     }
@@ -1000,7 +995,7 @@ struct ProFeatureList: View {
     }
 
     static let pro = [
-        Row(icon: "intelligence", title: "Aurin Intelligence", line: "Seznam se s koučem, který zná tvoje data."),
+        Row(icon: "intelligence", title: "Aurin Coach", line: "Seznam se s koučem, který zná tvoje data."),
         Row(icon: "plans", title: "Adaptivní plány tréninku", line: "Řiď se plánem postaveným kolem tvých cílů."),
         Row(icon: "nutrition", title: "Chytrý zápis jídla", line: "Zapiš jídlo z jedné fotky."),
         Row(icon: "age", title: "Aurin Age", line: "Zjisti svůj kondiční věk."),
