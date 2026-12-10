@@ -27,8 +27,19 @@ first, then its own skill.
   steps that need a sign-in first and in this order: new user, long-term user, second account, delete
   account (last, only an account you created). On a 429 wait the stated time (at most 2 minutes, once),
   then continue with the sessions you already hold; never retry in a loop, never switch to another
-  address to get around the limit. If a limit still blocks a step, list the step under "Co jsem nemohl
-  ověřit" with the reason and the time you tried.
+  address to get around the limit.
+- **Reuse accounts.** A brand-new account counts against a separate limit (3 an hour, 5 a day per
+  network), so do not invent new addresses. The test server keeps its accounts: use the fixed names
+  `sample01@test.aurin.health` to `sample04@…` (with data) and `gemini01@…` to `gemini03@…` (empty
+  until used) again and again; only the account you delete at the end of a whole-app run is new
+  (`del<YYYYMMDD>@test.aurin.health`). Test addresses get a roomier sign-in limit than real ones
+  (`TEST_START_LIMITS`), so a run of about 10 sign-ins fits.
+- **If a 429 still blocks a step after the one wait:** do not wait for the limit to pass. Run that step
+  locally instead: `npm run migrate:local`, `npm run dev` (http://localhost:8787, the same code, its own
+  empty database, no rate-limit history; test sign-in needs `STAGING_TEST_CODE=246810` and
+  `ENVIRONMENT=staging` as local variables in `.dev.vars`, never committed). Say in the report which
+  steps ran locally and which on staging (if the local sign-in does not work, write what failed). Only if even that cannot run, list the step under "Co jsem
+  nemohl ověřit" with the reason.
 - **AI cost:** at most 10 coach/AI calls per run on staging.
 - **Read only:** never edit repository files, commit, push, change secrets, Worker settings or GitHub
   settings. Fixing is a separate task after the owner reads the report.
