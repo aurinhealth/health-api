@@ -87,3 +87,16 @@ test("a gym plan saved after the day's lifting session ended stays a plan of its
   // A past day: a later edit must not turn a session done by the watch into a missed plan.
   assert.equal(daySessions("2026-10-28", "2026-10-29", { completed: [lift] }, plan).sessions.length, 1);
 });
+
+test("an activity paired with the app's copy of the gym plan is unpaired as the gym plan", () => {
+  // TF 671: Unpair from plan targeted the copy and the plan was in no list.
+  const lift = { id: "google:s3", name: "Gym", type: "WeightTraining", durationHours: 1, start: "2026-10-28T10:00:00" };
+  const copy = { id: "planned:local-abc", name: "Strength — Upper Body", type: "WeightTraining", start: "2026-10-28T00:00:00", durationHours: 1 };
+  const plan = { name: "Upper Body", exercises: ["Bench press"], sets: 12, logged: 0, setsBy: { "Bench press": 12 }, done: {} };
+  const paired = daySessions("2026-10-28", "2026-10-28", { planned: [copy], completed: [lift], matched: [{ planned: copy, actualId: "google:s3" }] }, plan).sessions;
+  assert.equal(paired.length, 1);
+  assert.equal(paired[0].plannedId, undefined);
+  assert.equal(paired[0].pairedGym, true);
+  const apart = daySessions("2026-10-28", "2026-10-28", { planned: [copy], completed: [lift], matched: [] }, { ...plan, unpaired: true }).sessions;
+  assert.deepEqual(apart.map(s => [s.id, s.status]), [["google:s3", "done"], ["gym:2026-10-28", "planned"]]);
+});

@@ -149,7 +149,9 @@ export function daySessions(d, date, training = {}, gymDay = null) {
   // event kept for Intervals.icu) is the same session as the gym plan.
   const appGymCopy = w => gymDay?.exercises?.length && sportOf(w) === "strength" && /^(planned:)?local-/.test(String(w.id ?? ""));
   const planned = (training.planned || []).filter(w => w && !appGymCopy(w));
-  const matchedPlans = (training.matched || []).filter(m => m?.planned);
+  // Paired with that copy, the activity fulfils the gym plan itself: it is
+  // unpaired as gym:<date>, or unpairing the copy left the plan in no list (TF 671).
+  const matchedPlans = (training.matched || []).filter(m => m?.planned && !appGymCopy(m.planned));
   // An activity paired with a plan counts even without a length (a Strava stub).
   const pairedIds = new Set(matchedPlans.map(m => String(m.actualId ?? "")).filter(Boolean));
   // So does every Intervals.icu activity: a Strava stub (no length, no sport,
