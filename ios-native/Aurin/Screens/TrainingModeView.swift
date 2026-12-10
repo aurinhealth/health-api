@@ -1126,12 +1126,6 @@ struct TrainingModeView: View {
         day.cableRatio(name) ?? history.last(name, before: date)?.sets.compactMap(\.ratio).first
     }
 
-    /// The heaviest set of the newest session on the ratio (it stays when a
-    /// conversion lands up to one step below it).
-    private func lastOn(_ ratio: Double, _ name: String) -> Double? {
-        history.exercise(name)?.sessions.first { $0.date < date && $0.sets.contains { $0.ratio == ratio } }?.sets.compactMap(\.kg).max()
-    }
-
     private func cableChip(_ exercise: GymExercise) -> LiveCableChip? {
         guard onCables(exercise.name), let place, let day else { return nil }
         let name = ExerciseCatalog.shownName(exercise.name)
@@ -1180,7 +1174,8 @@ struct TrainingModeView: View {
     /// any other is the exercise's own. Only Settings changes the gym's after.
     private func pickCable(_ name: String, _ ratio: Double?) async {
         guard var next = day, var g = gym, let i = g.places?.firstIndex(where: { $0.id == g.activePlace }) else { return }
-        next.pickCable(name, ratio, last: history.last(name, before: date), step: cableStep(name), lastOnSame: ratio.flatMap { lastOn($0, name) })
+        let before = history.exercise(name).map { GymHistory.Exercise(name: $0.name, sessions: $0.sessions.filter { $0.date < date }) }
+        next.pickCable(name, ratio, history: before, step: cableStep(name))
         var p = g.places![i]
         if (p.cableRatio == nil && cableDefaultBy == nil && ratio != nil) || cableDefaultBy == name {
             p.cableRatio = ratio.map { Int($0) }
@@ -1204,7 +1199,7 @@ struct TrainingModeView: View {
     private func relabelLast(_ exercise: GymExercise, _ when: String, _ ratio: Double?) async {
         guard var next = day, let today = next.cableRatio(exercise.name) else { return }
         // Not sure: asked no more for that session (it stays without a ratio).
-        guard let ratio else { GymCable.answeredNotSure(exercise.name, when); cableTick += 1; return }
+        guard let ratio else { GymCable.answeredNotSure(exercise.name, when); cableFrom[exercise.name] = nil; cableTick += 1; return }
         try? await model.api.setCableRatio(date: when, exercise: exercise.name, ratio: ratio)
         let assumed = cableFrom[exercise.name] ?? today
         if ratio != assumed {

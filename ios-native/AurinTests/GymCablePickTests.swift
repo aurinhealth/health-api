@@ -27,7 +27,7 @@ final class GymCablePickTests: XCTestCase {
     private func after(_ ratio: Double?, today: String = "", last session: GymHistory.Session, sides: Bool = false) -> (plan: [String?], lastTime: [Double?], label: Double?) {
         var d = day([row("1", ratio: today), row("2", ratio: today), row("3", ratio: today)])
         if sides { d.setSides(at: 0, true) }
-        d.pickCable(name, ratio, last: session, step: 2.5)
+        d.pickCable(name, ratio, history: .init(name: name, sessions: [session]), step: 2.5)
         let shown = d.cableRatio(name).map { GymCable.shown(session, today: $0, step: 2.5) } ?? session
         return (d.exercises[0].sets.map(\.plannedKg), shown.sets.map(\.kg), d.cableRatio(name))
     }
@@ -74,6 +74,23 @@ final class GymCablePickTests: XCTestCase {
         XCTAssertNil(out.label)
     }
 
+    func testNotSureAndBackConvertsOnce() {
+        // Last time on 2:1 at 30 kg: 1:1 is 15, Not sure is 30 again, 1:1 again 15 (not 7,5).
+        let history = GymHistory.Exercise(name: name, sessions: [last(2)])
+        var d = day([row("1"), row("2"), row("3")])
+        for (pick, kg) in [(1.0 as Double?, "15"), (nil, "30"), (1, "15"), (2, "30"), (nil, "30"), (2, "30")] {
+            d.pickCable(name, pick, history: history, step: 2.5)
+            XCTAssertEqual(d.exercises[0].sets.map(\.plannedKg), [kg, kg, kg], "\(String(describing: pick))")
+        }
+    }
+
+    func testTheFirstTimeOnACableHoldsLastTime() {
+        // The plan stepped up to 32,5 on 1:1; the first time on 2:1 it is last time's 30 doubled, not 65.
+        var d = day([row("1", kg: "32.5"), row("2", kg: "32.5")])
+        d.pickCable(name, 2, history: .init(name: name, sessions: [last(1)]), step: 2.5)
+        XCTAssertEqual(d.exercises[0].sets.map(\.plannedKg), ["60", "60"])
+    }
+
     func testBySidesBothSidesFollowThePick() {
         // Each side: six rows (L and P of three sets), all labelled and converted alike.
         let same = after(2, last: last(nil), sides: true)
@@ -85,7 +102,7 @@ final class GymCablePickTests: XCTestCase {
 
     func testADoneSetKeepsItsWeight() {
         var d = day([row("1", ratio: "1", done: true), row("2", ratio: "1"), row("3", ratio: "1")])
-        d.pickCable(name, 2, last: last(1), step: 2.5)
+        d.pickCable(name, 2, history: .init(name: name, sessions: [last(1)]), step: 2.5)
         XCTAssertEqual(d.exercises[0].sets[0].kg, "30")
         XCTAssertEqual(d.exercises[0].sets.filter { !$0.done }.map(\.plannedKg), ["60", "60"])
     }
