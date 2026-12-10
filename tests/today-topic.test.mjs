@@ -122,3 +122,12 @@ test("lowIntake text with health words is not kept", async () => {
   assert.throws(() => checkedText(facts, JSON.stringify({ text: "Your log is low, see a doctor.", advice: "Eat your plan." })), /health/);
   assert.equal(checkedText(facts, JSON.stringify({ text: "Your food log has been well below your eating plan for a few days.", advice: "Try to eat your full plan today." })).advice, "Try to eat your full plan today.");
 });
+
+test("lowIntake and recover: the AI gets no kcal or grams, Proč? keeps them; a number in a lowIntake text is not kept", async () => {
+  const { checkedText } = await import("../src/screen-texts.js");
+  const info = screenFacts("today", todayData({ clock: "10:00", coachFoodDays: [day(1500), day(1600), day(2500), day(1700)] }));
+  assert.equal(info.facts.topic, "lowIntake");
+  for (const k of ["kcalEaten", "kcalTarget", "protein", "carbs"]) assert.ok(!(k in info.facts), k);
+  assert.ok(info.basis.some(b => b.label === "Energy" || b.label === "Energie"));
+  assert.throws(() => checkedText({ topic: "lowIntake" }, JSON.stringify({ text: "You've logged 400 kcal so far.", advice: "Eat your plan." })), /health/);
+});
