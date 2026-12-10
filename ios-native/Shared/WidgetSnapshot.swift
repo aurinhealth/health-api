@@ -214,6 +214,27 @@ struct WidgetWeek: Codable, Equatable {
     var done: Int
     var planned: Int
     var next: [Session]
+    /// Training's next workout for the large Next workout widget (concept v3):
+    /// nil before Training has loaded once with this version.
+    var nextDetail: NextDetail? = nil
+
+    struct NextDetail: Codable, Equatable {
+        var title: String
+        var sport: String?
+        var date: String
+        var time: String?
+        var minutes: Int?
+        var strain: Double?
+        /// Gym only: how many exercises and sets, and the first three as rows ("Bench press", "4 × 8").
+        var exercises: Int = 0
+        var sets: Int = 0
+        var lines: [Line] = []
+
+        struct Line: Codable, Equatable {
+            var name: String
+            var text: String
+        }
+    }
 
     static func load() -> WidgetWeek? {
         guard let data = UserDefaults(suiteName: WidgetSnapshot.group)?.data(forKey: key) else { return nil }
