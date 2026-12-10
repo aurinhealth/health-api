@@ -3,7 +3,7 @@ import XCTest
 
 /// A2 weekly review + the Sunday summary in the coach chat (mockup v2, Petr 2026-12-10).
 final class WeeklyReviewTests: XCTestCase {
-    private let summaryJSON = #"{"start":"2026-11-16","end":"2026-11-22","headline":"Good week: 4 of 5 planned workouts done.","workouts":{"done":4,"planned":5},"minutes":{"total":220},"sports":[],"missed":[],"sleep":{"averageMinutes":460,"usualMinutes":440,"text":"Sleep averaged 7 h 40 min, about 20 min over your usual."},"stoodOut":{"wentWell":[{"kind":"pace_at_hr","sport":"run","title":"Long run","detail":"12.5 km, 6 s per km faster than 3 weeks ago at the same heart rate"}],"missed":[{"date":"2026-11-19","sport":"run","title":"Tempo run","weekday":4,"weekdayName":"Thursday","repeatCount":2,"pattern":"Thursday, the second Thursday in four weeks"}],"note":"I won't make up the missed workout. One missed session does not change the plan.","suggestion":{"kind":"swap_days","fromWeekday":3,"fromSport":"run","toWeekday":2,"toSport":null,"question":"Should I move Thursday's run to Wednesday next week?","actions":[{"id":"swap","label":"Move it"},{"id":"keep","label":"Keep Thursday"}]}},"from":"From your workouts and sleep this week"}"#
+    private let summaryJSON = #"{"start":"2026-11-16","end":"2026-11-22","headline":"Good week: 4 of 5 planned workouts done.","workouts":{"done":4,"planned":5},"minutes":{"total":220},"sports":[],"missed":[],"sleep":{"averageMinutes":460,"usualMinutes":440,"text":"Sleep averaged 7 h 40 min, about 20 min over your usual."},"stoodOut":{"wentWell":[{"kind":"pace_at_hr","sport":"run","title":"Long run","detail":"12.5 km, 6 s per km faster than 3 weeks ago at the same heart rate"}],"missed":[{"date":"2026-11-19","sport":"run","title":"Tempo run","weekday":4,"weekdayName":"Thursday","repeatCount":2,"pattern":"Thursday, the second Thursday in four weeks"}],"note":"I won't make up the missed workout. One missed session does not change the plan.","suggestion":{"kind":"swap_days","fromWeekday":3,"fromSport":"run","toWeekday":2,"toSport":null,"question":"Should I move Thursday's run to Wednesday next week?","actions":[{"id":"swap","label":"Move it"},{"id":"keep","label":"Keep Thursday"}]}},"focusOptions":[{"id":"keep_day","text":"Thursday's run as planned"},{"id":"easy_easy","text":"Easy sessions truly easy"}],"focusChosen":"easy_easy","from":"From your workouts and sleep this week"}"#
 
     func testSummaryDecodesWhatStoodOut() throws {
         let s = try JSONDecoder().decode(WeekSummary.self, from: Data(summaryJSON.utf8))
@@ -12,6 +12,8 @@ final class WeeklyReviewTests: XCTestCase {
         XCTAssertEqual(s.stoodOut?.suggestion?.toWeekday, 2)
         XCTAssertEqual(s.stoodOut?.missed?.first?.pattern, "Thursday, the second Thursday in four weeks")
         XCTAssertEqual(s.sleep?.averageMinutes, 460)
+        XCTAssertEqual(s.focusOptions?.map(\.id), ["keep_day", "easy_easy"])
+        XCTAssertEqual(s.focusChosen, "easy_easy")
     }
 
     func testYourWeekLines() throws {

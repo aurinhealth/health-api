@@ -637,6 +637,14 @@ struct WeekSummary: Decodable, Equatable {
     let from: String?
     /// What stood out, the coach's note and the next step (A2 mockup v2).
     var stoodOut: StoodOut? = nil
+    /// "One focus for next week": three habits from the rules, and the one picked.
+    var focusOptions: [FocusOption]? = nil
+    var focusChosen: String? = nil
+
+    struct FocusOption: Decodable, Equatable {
+        let id: String
+        let text: String
+    }
 
     struct StoodOut: Decodable, Equatable {
         var wentWell: [Item]? = nil

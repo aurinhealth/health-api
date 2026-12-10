@@ -348,6 +348,11 @@ extension APIClient {
         return try await send("/app/api/coach/week-summary/next-week", method: "POST", body: body)
     }
 
+    /// Your week's "One focus for next week" (nil clears it); the coach keeps it in mind that week.
+    func setWeekFocus(start: String, id: String?) async throws {
+        let _: JSONValue = try await send("/app/api/coach/week-summary/focus", method: "POST", body: ["start": JSONValue.string(start), "id": id.map(JSONValue.string) ?? .null])
+    }
+
     /// A quick change of the proposal: "lighter", "fewer_days" or "move_long".
     func weekDraftAdjust(draftId: Int, chip: String) async throws -> WeekDraftReply {
         try await send("/app/api/coach/week-summary/adjust", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "chip": .string(chip)])
