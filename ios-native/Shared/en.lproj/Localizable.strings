@@ -5902,3 +5902,28 @@
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
 "Zítra v %@" = "Tomorrow at %@";
+
+/* A2 weekly review + Sunday summary in the coach chat (1.1.2) */
+"Otevřít" = "Open";
+"CO VYČNÍVALO" = "WHAT STOOD OUT";
+"%@, vynecháno" = "%@, missed";
+"TÝDEN OD %@" = "WEEK OF %@";
+"1 trénink" = "1 session";
+"%d tréninků" = "%d sessions";
+"%d tréninky" = "%d sessions";
+"Uložit do Tréninku" = "Save to Training";
+"Otevřít Trénink" = "Open Training";
+"Vrátit dá zpátky plán, který jsi měl předtím." = "Undo puts back the plan you had before.";
+"Vráceno. Plán je jako předtím." = "Undone. Your plan is back as it was.";
+"tréninků hotovo, %@" = "sessions done, %@";
+"zaznamenaných tréninků, %@" = "sessions logged, %@";
+"Průměrný spánek" = "Average sleep";
+"Průměrný spánek, jako obvykle" = "Average sleep, the same as usual";
+"Průměrný spánek, o %@ víc než obvykle" = "Average sleep, %@ more than usual";
+"Průměrný spánek, o %@ méně než obvykle" = "Average sleep, %@ less than usual";
+"%@, vynecháno." = "%@, missed.";
+"Naplánovat příští týden s koučem" = "Plan next week with the coach";
+"JEDEN FOKUS NA PŘÍŠTÍ TÝDEN" = "ONE FOCUS FOR NEXT WEEK";
+"Klepnutím jeden uložíš. Během týdne ho můžeš změnit." = "Tap one to save it. You can change it any time next week.";
+"Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
+"Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
