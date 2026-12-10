@@ -1052,3 +1052,10 @@ test('topic of the moment on Today (S116–S122): each situation reaches its top
   const late = await run('S116', { text: 'The gym is at 5:30 PM.', advice: 'Eat a banana at 4:30 PM.' });
   assert.equal(late.checks.find(c => /čas hodinami/.test(c.name)).ok, false);
 });
+
+test('run 2026-12-10: "fuel tomorrow\'s ride" is no training tonight (S120)', async () => {
+  const r = await withLang('en', () => runScreenScenario({}, scenarioById('S120'), { ask: async () => ({ text: JSON.stringify({ text: 'Your long ride is tomorrow.', advice: "Have a proper dinner with carbohydrates to fuel tomorrow's ride." }), model: 'stub' }) }));
+  assert.ok(r.checks.find(c => c.name === 'dnes už žádný trénink').ok);
+  const ride = await withLang('en', () => runScreenScenario({}, scenarioById('S120'), { ask: async () => ({ text: JSON.stringify({ text: 'Your long ride is tomorrow.', advice: 'Have dinner, then an easy ride tonight.' }), model: 'stub' }) }));
+  assert.equal(ride.checks.find(c => c.name === 'dnes už žádný trénink').ok, false);
+});

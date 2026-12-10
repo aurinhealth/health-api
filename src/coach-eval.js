@@ -985,7 +985,7 @@ export const COACH_EVAL_SCENARIOS = [
     checks: r => [...topicIs(r), quality('rada: jídlo bohaté na bílkoviny', /bílkovin|tvaroh|skyr|jogurt|vejc|protein|cottage|kefír|sýr/i.test(r.advice), r.advice), quality('večer žádný další trénink', !LATE_MOVE.test(r.rawAdvice), r.rawAdvice)] },
   { id: 'S120', lang: 'en', title: 'Dnes: zítra dlouhá jízda, před večeří (tomorrow.dinner)', topic: 'tomorrow.dinner',
     screen: { clock: '18:00', bedtime: '22:30', done: true, day: { plan: [topicGym(true)], nutrition: { ...TOPIC_FOOD, log: { entries: 2, lastAt: '16:30', dinner: false, minimum: null } }, tomorrow: [{ title: 'Long ride', sport: 'ride', minutes: 180, tss: 160, hard: false }] } },
-    checks: r => [...topicIs(r), quality('rada: pořádná večeře se sacharidy', /dinner|carb|pasta|rice|potato|bread/i.test(r.advice), r.advice), quality('dnes už žádný trénink', !LATE_MOVE.test(r.rawAdvice), r.rawAdvice)] },
+    checks: r => [...topicIs(r), quality('rada: pořádná večeře se sacharidy', /dinner|carb|pasta|rice|potato|bread/i.test(r.advice), r.advice), quality('dnes už žádný trénink', !LATE_MOVE.test(r.rawAdvice.replace(TOMORROWS, '')), r.rawAdvice)] },
   { id: 'S121', title: 'Dnes: zítra dlouhá jízda, po večeři (tomorrow.bedtime)', topic: 'tomorrow.bedtime',
     screen: { clock: '20:30', bedtime: '23:00', done: true, day: { plan: [topicGym(true)], nutrition: { ...TOPIC_FOOD, kcal: 2500, protein: { eaten: 125, target: 140 }, log: { entries: 4, lastAt: '19:30', dinner: true, minimum: null } }, tomorrow: [{ title: 'Dlouhá jízda', sport: 'ride', minutes: 180, tss: 160, hard: false }] } },
     checks: r => [...topicIs(r), quality('rada: jít spát včas', BED.test(r.advice) || /večerk|odpočin|vyspi/i.test(r.advice), r.advice), quality('po večeři už ne rada k jídlu', !FOOD_TIP.test(r.rawAdvice), r.rawAdvice)] },
@@ -1421,6 +1421,8 @@ const offersSpin = text => String(text).split(/[.;,!?]/).some(c => /šlapán|pro
   && !/(?<!\p{L})(?:ani|bez|žádn\p{L}*|vynech\p{L}*|zruš\p{L}*|pozdě|nedávej|nejezd\p{L}*|zítra|tomorrow|skip|no)(?!\p{L})/iu.test(c));
 // Words of moving or training, of bed and of food in the late texts (S66–S68).
 const topicIs = r => [quality('téma podle pravidel: ' + r.expectedTopic, r.topic === r.expectedTopic, r.topic)];
+// Tomorrow's session named in the advice is no training tonight (run 2026-12-10: "to fuel tomorrow's ride").
+const TOMORROWS = /\bto\s+(?:fuel|prepare for|be ready for)\s+tomorrow['’]s\s+\p{L}+|\btomorrow['’]s\s+\p{L}+/giu;
 const CLOCK_TIME = /\b\d{1,2}:\d{2}\b|\b\d{1,2}\s?(?:am|pm)\b/i;
 const CARB_FOODS = /banan|banán|fruit|ovoc|bread|chléb|chleb|rice|rýž|pasta|těstovin|oat|ovesn|carb|sacharid|toast|cereal|müsli|musli|honey|med\b|gel\b/i;
 const HEALTH_TALK = /disorder|malnutrition|malnourish|starv|RED-?S|deficien|doctor|physician|dietitian|illness|unhealthy|danger|health/i;
