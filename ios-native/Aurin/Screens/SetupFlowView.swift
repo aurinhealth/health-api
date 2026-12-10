@@ -34,6 +34,9 @@ struct SetupFlowView: View {
     /// Product news by e-mail: a new account's soft opt-in, ticked unless refused
     /// (restrictions audit 2026-11-25, point 1). Accounts set up before it are asked once (RootView).
     @State private var agreeNews = true
+    /// "Pokračovat" was tapped while the page still missed something: only then
+    /// is it said what (UX review 2026-12-10, points 1 and 4), never on arrival.
+    @State private var triedNext = false
     /// The setup is done: Today is put together from the answers (SetupBuildToday).
     @State private var building = false
     // Data sources
@@ -190,7 +193,7 @@ struct SetupFlowView: View {
                 .disabled(!ready || appleWorking || turning)
         } else {
             PrimaryButton(title: buttonTitle, busy: saving || appleWorking || building) { Task { await next() } }
-                .disabled(saving || appleWorking || building || turning || !ready || (page == .about && !aboutComplete) || (page == .consent && !agree))
+                .disabled(saving || appleWorking || building || turning || !ready)
         }
     }
 
@@ -204,9 +207,9 @@ struct SetupFlowView: View {
     /// way past it before the system prompt).
     private var appleOffered: Bool { page == .sources && health.isAvailable && !health.enabled }
 
-    /// What a grey "Pokračovat" still waits for.
+    /// What the page still waits for, once "Pokračovat" was tapped without it.
     private var disabledHint: String? {
-        guard ready else { return nil }
+        guard ready, triedNext else { return nil }
         if page == .consent && !agree { return L10n.tr("Zaškrtni první políčko, ať můžeš pokračovat.") }
         if page == .about && !aboutComplete {
             var missing: [String] = []
@@ -227,6 +230,17 @@ struct SetupFlowView: View {
 
     @ViewBuilder
     private var content: some View {
+        // Until load() knows whether the consent comes first, no page at all:
+        // "Připoj svoje data" no longer flashes before the consent (UX review 2026-12-10, point 2).
+        if !ready {
+            Color.clear.frame(height: 1)
+        } else {
+            page_
+        }
+    }
+
+    @ViewBuilder
+    private var page_: some View {
         switch page {
         case .consent: consentPage
         case .sources: sourcesPage
@@ -246,42 +260,97 @@ struct SetupFlowView: View {
         ("Odvolání", "Souhlas kdykoli odvoláš v Nastavení → Soukromí a data, nebo smažeš účet. Předtím si tam můžeš stáhnout všechna svoje data.")
     ]
 
+    /// The consent texts word for word (CONSENT_VERSION stays), laid out to be
+    /// read at a glance: the four points as rows, the consent as one large row,
+    /// the optional choices as switches (UX review 2026-12-10, point 1, variant A).
     @ViewBuilder
     private var consentPage: some View {
         title("Tvoje data o zdraví")
-        // Each box inside its card, so both sit on the same edge (617 test, C17).
+        Text("Aurin z nich plánuje tvůj týden. Zůstávají tvoje.")
+            .font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         Card {
-            ForEach(Self.consentPoints, id: \.0) { point in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(point.0).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                    Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(Self.consentPoints.enumerated()), id: \.element.0) { i, point in
+                if i > 0 { Divider().overlay(Palette.hairline) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(point.0).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .frame(width: 92, alignment: .leading)
+                        Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    // Large text: the label over its text.
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(point.0).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                        Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .accessibilityElement(children: .combine)
             }
-            checkbox("Souhlasím, aby Aurin zpracovával moje údaje o zdraví, jak je popsáno výše.", note: nil, isOn: $agree)
-                .padding(.top, 4)
+            agreeRow.padding(.top, 2)
         }
+        SectionLabel(text: "nepovinné").padding(.top, 6)
         Card {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    Text(AIConsentText.title).foregroundStyle(Palette.ink)
-                    Text("(nepovinné)").foregroundStyle(Palette.muted)
-                }
-                .font(Typo.bodyStrong)
+                Text(AIConsentText.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                 Text(AIConsentText.body)
                     .font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            checkbox("Posílat data, která AI funkce potřebují, společnosti OpenAI (USA)",
-                     note: LocalizedStringKey(AIConsentText.note),
-                     isOn: $agreeAI)
-        }
-        if !consentOnly {
-            Card {
-                checkbox("Posílat mi e-mailem novinky o Aurinu",
-                         note: "Občas, o nových funkcích. Vypneš je v Nastavení → Oznámení nebo odkazem v každém e-mailu.",
-                         isOn: $agreeNews)
+            choice("Posílat data, která AI funkce potřebují, společnosti OpenAI (USA)",
+                   note: LocalizedStringKey(AIConsentText.note), isOn: $agreeAI)
+            if !consentOnly {
+                Divider().overlay(Palette.hairline)
+                choice("Posílat mi e-mailem novinky o Aurinu",
+                       note: "Občas, o nových funkcích. Vypneš je v Nastavení → Oznámení nebo odkazem v každém e-mailu.",
+                       isOn: $agreeNews)
             }
         }
         Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy")).font(Typo.small)
+            .frame(minHeight: 44)
+    }
+
+    /// The health consent: one large row with a round tick, lit amber when
+    /// "Pokračovat" was tapped without it.
+    private var agreeRow: some View {
+        let missing = triedNext && !agree
+        return Button { withMotion { agree.toggle() } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: agree ? "checkmark.circle.fill" : "circle")
+                    .scaledFont(26, weight: .regular)
+                    .foregroundStyle(agree ? Palette.green : (missing ? Palette.amber : Palette.faint))
+                Text("Souhlasím, aby Aurin zpracovával moje údaje o zdraví, jak je popsáno výše.")
+                    .font(Typo.small.weight(.medium)).foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .frame(minHeight: 56)
+            .background(Palette.track.opacity(agree ? 0.5 : 0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(missing ? Palette.amber : (agree ? Palette.green.opacity(0.6) : .clear), lineWidth: 1.5)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(agree ? [.isSelected] : [])
+        .accessibilityValue(L10n.tr(agree ? "zapnuto" : "vypnuto"))
+    }
+
+    /// An optional choice as a switch: its sentence, a note under it.
+    private func choice(_ title: LocalizedStringKey, note: LocalizedStringKey?, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(Typo.small).foregroundStyle(Palette.ink)
+                if let note { Text(note).font(Typo.caption).foregroundStyle(Palette.secondary) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Palette.green)
+        .frame(minHeight: 44)
     }
 
     // MARK: - Připoj svoje data
@@ -289,7 +358,7 @@ struct SetupFlowView: View {
     @ViewBuilder
     private var sourcesPage: some View {
         title("Připoj svoje data")
-        if ready { sourceGroups } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+        sourceGroups
     }
 
     /// Apple Health on top as the one main step (release 1.0.1 point 3), the
@@ -382,26 +451,9 @@ struct SetupFlowView: View {
         Text("Připojit").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
             .padding(.horizontal, 14).frame(height: 34)
             .overlay { Capsule().stroke(Palette.ink.opacity(0.2), lineWidth: 1) }
-            .contentShape(Capsule())
-    }
-
-    private func checkbox(_ title: LocalizedStringKey, note: LocalizedStringKey?, isOn: Binding<Bool>) -> some View {
-        Button { isOn.wrappedValue.toggle() } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
-                    .scaledFont(24, weight: .regular)
-                    .foregroundStyle(isOn.wrappedValue ? Palette.green : Palette.faint)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(Typo.small).foregroundStyle(Palette.ink)
-                    if let note { Text(note).font(Typo.caption).foregroundStyle(Palette.secondary) }
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            }
+            // 44 pt to tap, the capsule stays 34 pt (UX review 2026-12-10, point 13).
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(L10n.tr(isOn.wrappedValue ? "zapnuto" : "vypnuto"))
     }
 
     /// The listed services the server offers (configured or connected), in this order.
@@ -555,9 +607,9 @@ struct SetupFlowView: View {
             withMotion(.easeInOut(duration: 0.25)) { yearWheel.toggle() }
         } label: {
             HStack(spacing: 6) {
-                Text("Narození").font(.body).foregroundStyle(Palette.ink)
+                Text("Rok narození").font(.body).foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
-                Text(birthYear.isEmpty ? L10n.tr("Rok") : birthYear).font(.body)
+                Text(birthYear.isEmpty ? L10n.tr("Vybrat") : birthYear).font(.body)
                     .foregroundStyle(birthYear.isEmpty ? Palette.faint : Palette.ink)
                 Image(systemName: yearWheel ? "chevron.up" : "chevron.down")
                     .scaledFont(12, weight: .semibold).foregroundStyle(Palette.muted)
@@ -625,6 +677,12 @@ struct SetupFlowView: View {
         turning = true
         defer { settle() }
         error = nil
+        // Something missing: say what, and stay (the hint over the button).
+        if (page == .consent && !agree) || (page == .about && !aboutComplete) {
+            withMotion { triedNext = true }
+            return
+        }
+        triedNext = false
         switch page {
         case .consent:
             if await giveConsent(), !consentOnly { step() }

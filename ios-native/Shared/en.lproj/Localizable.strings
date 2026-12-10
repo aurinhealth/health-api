@@ -761,6 +761,7 @@
 "Tréninky týdne" = "This week's workouts";
 "Tuky" = "Fat";
 "Tvoje data o zdraví" = "Your health data";
+"Aurin z nich plánuje tvůj týden. Zůstávají tvoje." = "Aurin reads it to plan your week. It stays yours.";
 "Tvůj účet Intervals.icu, když ho připojíš. OpenAI, když použiješ AI funkce, a to jen data potřebná pro odpověď. Nikomu dalšímu je nedáváme, neprodáváme je a nepoužíváme k reklamě." = "Your Intervals.icu account, if you connect it. OpenAI, if you use AI features, and only the data needed for an answer. We don't share it with anyone else, sell it, or use it for ads.";
 "Typ" = "Type";
 "Týden" = "Week";
@@ -1738,6 +1739,7 @@
 "Narození" = "Born";
 "Aurin potřebuje věk, výšku a váhu, aby spočítal kalorie, námahu a zotavení." = "Aurin needs your age, height and weight to work out calories, strain and recovery.";
 "Rok" = "Year";
+"Rok narození" = "Year of birth";
 
 /* Training: the focus card and sheet (FocusSheet) */
 "Nastav si zaměření a cíle" = "Set your focus and goals";
@@ -3410,7 +3412,7 @@
 "Každé ráno víš, kolik tělo dnes zvládne." = "Know every morning how much your body can take today.";
 "Tréninky podle únavy, svalů a vybavení, které máš." = "Workouts built around your fatigue, muscles and equipment.";
 "Zeptej se na cokoli. Zná tvůj spánek, trénink i jídlo." = "Ask anything. It knows your sleep, training and food.";
-"Dobrá noc, třetí den. " = "Good night, third day in a row. ";
+"Třetí dobrá noc v řadě. " = "Third solid night in a row. ";
 "Dnes klidně naplno do síly." = "Go all in on strength today.";
 "Dřep" = "Squat";
 "Minulá noc" = "Last night";

@@ -44,6 +44,7 @@ struct LoginView: View {
                         Button { withMotion { page = Self.signIn - 1 } } label: {
                             Image(systemName: "chevron.left").scaledFont(17, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
                                 .frame(width: 40, height: 40).background(Palette.card.opacity(0.7), in: Circle())
+                                .tapTarget(width: 40, height: 40)
                         }
                         .accessibilityLabel(L10n.tr("Zpět"))
                     }
@@ -67,6 +68,7 @@ struct LoginView: View {
                         // Straight to the sign-in, for someone who has an account.
                         Button("Přeskočit") { withMotion { page = Self.signIn } }
                             .font(Typo.bodyStrong).foregroundStyle(Palette.muted)
+                            .frame(minHeight: 44)
                     }
                 }
                 .frame(height: 40)
@@ -139,6 +141,7 @@ struct LoginView: View {
                                 .font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                                 .padding(.horizontal, 14).frame(height: 34)
                                 .background(Palette.button, in: Capsule())
+                                .tapTarget(width: 120, height: 34)
                         }
                         .padding(.leading, 26)
                     }
