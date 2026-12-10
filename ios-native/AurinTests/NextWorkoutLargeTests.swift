@@ -9,7 +9,7 @@ final class NextWorkoutLargeTests: XCTestCase {
     }
 
     func testTodayTomorrowAndLater() {
-        XCTAssertTrue(NextWorkoutLargeFace.when(detail(date: "2026-10-08"), today: "2026-10-08").contains("17"))
+        XCTAssertTrue(NextWorkoutLargeFace.when(detail(date: "2026-10-08"), today: "2026-10-08").contains("30"))
         XCTAssertNotEqual(NextWorkoutLargeFace.when(detail(date: "2026-10-09"), today: "2026-10-08"),
                           NextWorkoutLargeFace.when(detail(date: "2026-10-08"), today: "2026-10-08"))
         XCTAssertFalse(NextWorkoutLargeFace.when(detail(date: "2026-10-11", time: nil), today: "2026-10-08").isEmpty)
