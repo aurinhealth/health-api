@@ -84,6 +84,7 @@ struct WeekDraftCard: View {
     let draft: WeekDraft
     /// Only the latest proposal of the chat takes taps.
     let live: Bool
+    var listAbove = true
     let busy: Bool
     var adjust: (WeekDraft.Chip) -> Void
     var save: () -> Void
@@ -93,7 +94,7 @@ struct WeekDraftCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // After saving, the latest reply holds only Open Training and Undo: the week is above it.
-            if !(live && draft.status == "confirmed") { list }
+            if !(live && listAbove && draft.status == "confirmed") { list }
             if live, draft.status == "draft" {
                 CoachChips(chips: (draft.chips ?? []).map(\.label)) { label in
                     if let chip = draft.chips?.first(where: { $0.label == label }) { adjust(chip) }
