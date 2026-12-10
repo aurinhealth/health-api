@@ -1,12 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createD1 } from './helpers/d1.mjs';
+import { scopedDb } from '../src/tenancy.js';
 import { withLang } from '../src/lang.js';
-import { weekSummary, summaryWeek } from '../src/coach-week-summary.js';
+import { weekSummary, summaryWeek, summaryDue, summaryText, postWeekSummary } from '../src/coach-week-summary.js';
+import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, formatWeekDraftResponse, buildNextWeekDays, adjustWeekByChip, adjustWeekByTextRules, isConfirmationText } from '../src/coach-sunday-week.js';
+import { appendChatTurnIds } from '../src/assistant-chats.js';
 
 const START = '2026-11-09', SUNDAY = '2026-11-15';
 const day = (date, planned = [], completed = []) => ({ date, daily: { training: { planned, completed } } });
 const plan = (n, type, name = type) => ({ id: 'planned:' + n, type, name, durationHours: 1 });
-const did = (type, hours, km) => ({ type, durationHours: hours, ...(km ? { payload: { distance: km * 1000 } } : {}) });
+const did = (type, hours, km, extra = {}) => ({
+  type,
+  durationHours: hours,
+  ...(km || Object.keys(extra).length ? { payload: { ...(km ? { distance: km * 1000 } : {}), ...extra } } : {})
+});
+
 const days = [
   // The week before: 2 of 2.
   day('2026-11-03', [plan(1, 'Ride')], [did('Ride', 2, 60)]), day('2026-11-05', [plan(2, 'Run')], [did('Run', 1, 10)]),
@@ -15,19 +24,27 @@ const days = [
   day('2026-11-11', [plan(5, 'WeightTraining', 'Upper body')], [did('WeightTraining', 0.75)]), day('2026-11-12', [plan(6, 'Run', 'Tempo run'), { id: 'planned:7', category: 'NOTE', type: 'Run', name: 'Note' }], [did('Walk', 1)]),
   day('2026-11-14', [plan(8, 'Ride', 'Long ride')], [did('Ride', 2.5, 56)]), day('2026-11-15', [], [did('Run', 1, 10)])
 ];
-const sleep = [...Array.from({ length: 28 }, (_, i) => ({ date: new Date(Date.parse('2026-10-12T12:00:00Z') + i * 864e5).toISOString().slice(0, 10), durationMin: 445 })),
-  ...Array.from({ length: 7 }, (_, i) => ({ date: new Date(Date.parse(START + 'T12:00:00Z') + i * 864e5).toISOString().slice(0, 10), durationMin: 425 })), { date: '2026-11-10', durationMin: 30, nap: true }];
+const sleep = [
+  ...Array.from({ length: 28 }, (_, i) => ({ date: new Date(Date.parse('2026-10-12T12:00:00Z') + i * 864e5).toISOString().slice(0, 10), durationMin: 445 })),
+  ...Array.from({ length: 7 }, (_, i) => ({ date: new Date(Date.parse(START + 'T12:00:00Z') + i * 864e5).toISOString().slice(0, 10), durationMin: 425 })),
+  { date: '2026-11-10', durationMin: 30, nap: true }
+];
 
 test('the week in numbers, against the week before, by sport in the app order', () => withLang('en', () => {
-  const s = weekSummary({ start: START, today: SUNDAY, days, sleep, load: { state: 'ready', level: 'above', text: 'This week was a little harder than your last four.', ratio: 1.12 } });
+  const s = weekSummary({ start: START, today: SUNDAY, days, sleep, gymSets: 14, load: { state: 'ready', level: 'above', text: 'This week was a little harder than your last four.', ratio: 1.12 } });
   assert.equal(s.end, SUNDAY);
   assert.deepEqual(s.workouts, { done: 5, planned: 5, was: { done: 2, planned: 2 } });
   assert.equal(s.headline, 'Good week: 4 of 5 planned workouts done.', 'Sunday\'s extra run does not make up the missed tempo run');
   assert.deepEqual(s.minutes, { total: 375, was: 180 });
-  assert.deepEqual(s.sports.map(x => [x.sport, x.done, x.planned, x.km ?? null]), [['ride', 2, 2, 96], ['run', 2, 2, 19.6], ['gym', 1, 1, null]]);
+  assert.deepEqual(s.sports.map(x => [x.sport, x.done, x.planned, x.km ?? null, x.sets ?? null]), [
+    ['ride', 2, 2, 96, null],
+    ['run', 2, 2, 19.6, null],
+    ['gym', 1, 1, null, 14]
+  ]);
   assert.deepEqual(s.missed, [{ date: '2026-11-12', sport: 'run', name: 'Tempo run' }]);
-  // Words only: the ratio never leaves the server.
-  assert.deepEqual(s.load, { state: 'ready', level: 'above', text: 'This week was a little harder than your last four.' });
+  // Words only: the ratio never leaves the server, never called optimal.
+  assert.deepEqual(s.load, { state: 'ready', level: 'above', label: 'Above', text: 'This week was a little harder than your last four.' });
+  assert.equal(s.load.ratio, undefined);
   assert.equal(s.sleep.text, 'Sleep averaged 7 h 5 min, about 20 min under your usual.');
   assert.equal(s.from, 'From your workouts and sleep this week');
 }));
@@ -47,4 +64,97 @@ test('headlines from the share done, Czech, and a week still going', () => {
 test('Sunday sums up its own week, other days the week before', () => {
   assert.equal(summaryWeek(SUNDAY, START), START);
   assert.equal(summaryWeek('2026-11-16', '2026-11-16'), START);
+});
+
+test('stoodOut finds pace-at-HR gain and recurring missed weekday swap vs continue suggestion', () => withLang('en', () => {
+  // Prior Thursday (2026-11-05) missed run + run 2 weeks earlier slower at same HR.
+  const historyDays = [
+    day('2026-11-01', [], [did('Run', 65 / 60, 12.0, { average_heartrate: 150 })]),
+    day('2026-10-29', [plan(20, 'Run', 'Intervals')], []),
+    day('2026-11-03', [plan(1, 'Ride')], [did('Ride', 2, 60)]),
+    day('2026-11-09', [plan(3, 'Ride')], [did('Ride', 1.25, 40)]),
+    day('2026-11-10', [plan(4, 'Run', 'Tempo run')], [did('Run', 0.75, 9.6)]),
+    day('2026-11-11', [plan(5, 'WeightTraining', 'Upper body')], [did('WeightTraining', 0.75)]),
+    day('2026-11-12', [plan(6, 'Run', 'Tempo run')], []),
+    day('2026-11-14', [plan(8, 'Ride', 'Long ride')], [did('Ride', 2.25, 56, { decoupling: 2.4 })]),
+    day('2026-11-15', [], [did('Run', 65 / 60, 12.5, { average_heartrate: 151 })])
+  ];
+  const prefs = { days: [['ride'], ['run'], ['gym'], ['run'], [], ['ride'], ['run']] };
+  const s = weekSummary({ start: START, today: SUNDAY, days: historyDays, historyDays, sleep, prefs });
+  assert.equal(s.subline, 'One thing to fix: Thursday.');
+  assert.match(s.stoodOut.wentWell[0].detail, /faster than .* at the same heart rate/);
+  assert.match(s.stoodOut.wentWell[1].detail, /last half as strong as the first/);
+  assert.equal(s.stoodOut.missed[0].repeatCount, 2);
+  assert.equal(s.stoodOut.suggestion.kind, 'swap_days');
+  assert.equal(s.stoodOut.suggestion.fromWeekday, 3);
+  assert.equal(s.stoodOut.suggestion.toWeekday, 2);
+  assert.deepEqual(s.stoodOut.suggestion.actions.map(a => a.id), ['swap', 'keep']);
+
+  // Without repeat missed days, suggestion falls back to continue -> next_week.
+  const noRepeat = weekSummary({ start: START, today: SUNDAY, days });
+  assert.equal(noRepeat.stoodOut.suggestion.kind, 'continue');
+  assert.equal(noRepeat.stoodOut.suggestion.actions[0].id, 'next_week');
+}));
+
+test('the Sunday message: from Sunday 18:00 to Monday, in words, without activity names', async () => {
+  assert.deepEqual([summaryDue(SUNDAY, 17), summaryDue(SUNDAY, 18), summaryDue('2026-11-16', 9), summaryDue('2026-11-17', 20)], [false, true, true, false]);
+  const s = withLang('en', () => weekSummary({ start: START, today: SUNDAY, days, sleep, load: { state: 'ready', level: 'above', text: 'This week was a little harder than your last four.' } }));
+  assert.equal(withLang('en', () => summaryText(s)), 'Good week: 4 of 5 planned workouts done.\n\nMissed: the run on Thursday. Sleep averaged 7 h 5 min, about 20 min under your usual. This week was a little harder than your last four.');
+  assert.equal(withLang('cs', () => summaryText(weekSummary({ start: START, today: SUNDAY, days }))), 'Dobrý týden, hotovo 4 z 5 plánovaných tréninků.\n\nVynechané: běh ve čtvrtek.');
+  assert.doesNotMatch(withLang('en', () => summaryText(s)), /Tempo run/, 'names from other services stay out of the text the model reads');
+  assert.equal(await postWeekSummary({}, s, { posted: { week: { key: START } } }), null, 'once a week');
+});
+
+test('next-week draft rules, chips, free-text move, movedLabel and DB isolation', async () => {
+  const NEXT = '2026-11-16';
+  const baseItems = [
+    { date: '2026-11-16', sport: 'ride', minutes: 75, role: 'endurance' },
+    { date: '2026-11-17', sport: 'run', minutes: 45, role: 'tempo' },
+    { date: '2026-11-18', sport: 'gym', minutes: 45, role: 'gym_upper' },
+    { date: '2026-11-19', sport: 'run', minutes: 40, role: 'quality' },
+    { date: '2026-11-21', sport: 'ride', minutes: 135, role: 'long' },
+    { date: '2026-11-22', sport: 'run', minutes: 80, role: 'long' }
+  ];
+
+  // Chip: lighter
+  const light = withLang('en', () => adjustWeekByChip(baseItems, 'lighter', { start: NEXT }));
+  assert.ok(light.items.every(x => x.minutes <= (baseItems.find(b => b.date === x.date).minutes)));
+  assert.ok(light.items.some(x => x.role === 'endurance'));
+
+  // Chip: fewer_days
+  const fewer = withLang('en', () => adjustWeekByChip(baseItems, 'fewer_days', { start: NEXT }));
+  assert.equal(fewer.items.length, 5);
+
+  // Free text EN & CS move long run to Saturday -> swaps with long ride on Saturday
+  const movedEn = withLang('en', () => adjustWeekByTextRules(baseItems, 'Move the long run to Saturday', { start: NEXT }));
+  assert.equal(movedEn.items.find(x => x.sport === 'run' && x.role === 'long').date, '2026-11-21');
+  assert.equal(movedEn.items.find(x => x.sport === 'ride' && x.role === 'long').date, '2026-11-22');
+
+  const board = withLang('en', () => buildNextWeekDays(NEXT, movedEn.items, baseItems));
+  assert.equal(board.length, 7);
+  assert.equal(board[4].rest, true);
+  assert.equal(board[5].movedFrom, '2026-11-22');
+  assert.equal(board[5].movedLabel, 'moved from Sunday');
+  assert.equal(board[6].movedFrom, '2026-11-21');
+  assert.equal(board[6].movedLabel, 'moved from Saturday');
+
+  const movedCs = withLang('cs', () => adjustWeekByTextRules(baseItems, 'Přesuň dlouhý běh na sobotu', { start: NEXT }));
+  const boardCs = withLang('cs', () => buildNextWeekDays(NEXT, movedCs.items, baseItems));
+  assert.equal(boardCs[5].movedLabel, 'přesunuto z neděle');
+  assert.equal(boardCs[6].movedLabel, 'přesunuto ze soboty');
+
+  // Confirmation detector
+  assert.equal(isConfirmationText('yes'), true);
+  assert.equal(isConfirmationText('Ano!'), true);
+  assert.equal(isConfirmationText('Move it to Friday'), false);
+
+  // DB draft persistence & user isolation
+  const raw = createD1();
+  const db1 = scopedDb(raw, 1), db2 = scopedDb(raw, 2);
+  const { chatId } = await appendChatTurnIds(db1, null, 'Shrnutí týdne', 'Dobrý týden.');
+  const saved = await saveWeekDraft(db1, { chatId, weekStart: NEXT, items: baseItems });
+  const updated = await saveWeekDraft(db1, { id: saved.id, chatId, weekStart: NEXT, items: movedCs.items, previousItems: baseItems });
+  assert.equal((await readLatestWeekDraft(db1, chatId)).id, saved.id);
+  assert.equal(await readWeekDraft(db2, saved.id), null, 'another user cannot read this draft');
+  assert.equal(withLang('cs', () => formatWeekDraftResponse(updated)).days[5].movedLabel, 'přesunuto z neděle');
 });
