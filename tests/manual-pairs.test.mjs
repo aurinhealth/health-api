@@ -84,4 +84,6 @@ test("a gym plan saved after the day's lifting session ended stays a plan of its
   assert.equal(daySessions("2026-10-28", "2026-10-28", { completed: [lift] }, { ...plan, savedAt: "2026-10-28T16:30" }).sessions.length, 1);
   assert.equal(daySessions("2026-10-28", "2026-10-28", { completed: [lift] }, { ...plan, begun: true }).sessions.length, 1);
   assert.equal(daySessions("2026-10-28", "2026-10-28", { completed: [lift] }, { ...plan, logged: 2 }).sessions.length, 1);
+  // A past day: a later edit must not turn a session done by the watch into a missed plan.
+  assert.equal(daySessions("2026-10-28", "2026-10-29", { completed: [lift] }, plan).sessions.length, 1);
 });

@@ -165,9 +165,11 @@ export function daySessions(d, date, training = {}, gymDay = null) {
   const gymUnpaired = gymDay?.unpaired === true;
   // A gym plan saved after the day's strength session had ended, and not
   // begun since, is a new session of its own: that session neither hides it
-  // nor does it (TF 671: Build workout's Save to plan opened as done).
+  // nor does it (TF 671: Build workout's Save to plan opened as done). Only
+  // today: any later edit moves updated_at, so on a past day a plan done by
+  // a watch session and edited afterwards would turn into a missed one.
   const minutesAfter = (start, hours) => { const t = Date.parse(localDateTime(start) + ":00Z"); return Number.isFinite(t) ? new Date(t + (num(hours) || 0) * 3600000).toISOString().slice(0, 16) : null; };
-  const before = a => { const end = !gymDay?.begun && !(gymDay?.logged > 0) && gymDay?.savedAt && sportOf(a) === "strength" ? minutesAfter(a.start, a.durationHours) : null; return Boolean(end && end <= String(gymDay.savedAt).slice(0, 16)); };
+  const before = a => { const end = d === date && !gymDay?.begun && !(gymDay?.logged > 0) && gymDay?.savedAt && sportOf(a) === "strength" ? minutesAfter(a.start, a.durationHours) : null; return Boolean(end && end <= String(gymDay.savedAt).slice(0, 16)); };
   const strengthDay = [...planned, ...matchedPlans.map(m => m.planned), ...(gymUnpaired ? [] : (training.completed || []).filter(a => !before(a)))].some(w => w && sportOf(w) === "strength");
   const gymPlan = !strengthDay && gymDay?.exercises?.length ? gymDay : null;
   const gymLogged = gymPlan?.logged > 0 ? 1 : 0;
