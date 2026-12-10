@@ -33,7 +33,7 @@ import {googleDashboard} from './google-dashboard.js';
 import {applyEnergyBudget} from './energy-budget.js';
 import {buildToday,todayUnavailable,todayWorkouts} from './app-today.js';
 import {withIdempotency} from './idempotency.js';
-import {buildTraining, weekStart} from './app-training.js';
+import {buildTraining, weekStart, eventPlan} from './app-training.js';
 import {buildCalendar,walkWindows} from './app-calendar.js';
 import {activityTelemetryEnergy} from './activity-energy-check.js';
 import { minuteRows } from './google-hourly.js';
@@ -46,11 +46,12 @@ import {seriesRows} from './health-series-store.js';
 import {historyFacts,asksHistory} from './coach-history.js';
 import {vo2maxView,aurinAgeView,estimateSeries,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
 import {buildDays,DAYS_MAX} from './app-days.js';
-import {buildFood} from './app-food.js';
+import {buildFood, entryTime, mealOf} from './app-food.js';
+import {topicHistory} from './today-topic.js';
 import {buildFoodWeek} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports} from './energy-profile.js';
 import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
-import {withoutProDiet, cleanAvoid, avoidedIn} from './diet.js';
+import {withoutProDiet, cleanAvoid, avoidedIn, dietSummary} from './diet.js';
 import {athleteFocus,racePhase,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
 import { splitFacts, triathlonSplit } from './triathlon-split.js';
 import { getTrainingProfile } from './training-profile.js';
@@ -1489,6 +1490,8 @@ async function coachTextExtras(env,ctx,internalAuth,screen){
   if(screen!=='today'&&screen!=='training')return {};
   const date=localToday(),from=shiftDate(date,-14);
   const internal=path=>handleDashboardApi(new Request('https://internal'+path),env,ctx,new URL('https://internal'+path));
+  // The coach's topic of the moment (today-topic.js): the last 4 days' food and topics, read beside the rest.
+  const historyRead=screen==='today'?topicHistory(env.DB,env.USER_ID,date,{entryTime,mealOf}).catch(()=>null):null;
   const [fitness,health,sleep,profile,checkin]=await Promise.all([
     cached(env,ctx,'fitness:90',()=>internal('/app/api/fitness?days=90').then(r=>r.json()).catch(()=>({}))).catch(()=>({})),
     googleHealthFor(env,ctx,date).catch(()=>({})),
@@ -1504,7 +1507,13 @@ async function coachTextExtras(env,ctx,internalAuth,screen){
   const state=await getAthleteState(env.DB).catch(()=>null);
   // The cycle only as the coach may know it: null unless "Kouč ví o cyklu" is on (cycle-model.js cycleForCoach).
   const coachCycle=profile?.cycle?cycleForCoach({...profile.cycle,date}):null;
-  if(screen==='today')return {...(coachTrends?{coachTrends}:{}),...(readiness?{readinessDetail:readiness}:{}),athleteState:state?.status||null,coachCycle};
+  if(screen==='today'){
+    // The topic's food and topic history (read above), the diet and the main race.
+    const history=await historyRead;
+    const race=eventPlan(athleteFocus(profile||{},date).event||null,date);
+    return {...(coachTrends?{coachTrends}:{}),...(readiness?{readinessDetail:readiness}:{}),athleteState:state?.status||null,coachCycle,
+      ...(history?{coachFoodDays:history.foodDays,coachTopicDays:history.topicDays}:{}),coachDiet:profile?dietSummary(profile):null,...(race?.date?{coachRace:{name:race.name||null,daysLeft:race.daysLeft??null,phase:race.phase||null}}:{})};
+  }
   return {...(coachTrends?{coachTrends}:{}),...(readiness?{readiness}:{}),athleteState:state?.status||null,coachCycle};
 }
 // performance: the runs' and rides' trends, curves and laps (Intervals.icu
