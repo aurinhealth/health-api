@@ -3,6 +3,7 @@ import XCTest
 
 /// "2 easy days" on the week check card (src/week-check.js overloadOf): the
 /// note, the way back and a rest day in place of a cancelled session.
+@MainActor
 final class WeekCheckEasyDaysTests: XCTestCase {
     func testEasyDaysDecodeWithNoteUndoAndRest() throws {
         let json = """
