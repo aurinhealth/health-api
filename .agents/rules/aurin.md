@@ -28,3 +28,16 @@ truth is `CLAUDE.md` (inlined below) and the files it links. Change the rules th
 - Merging `main` into `redesign` (or back): resolve every conflict by hand. Never take one side for a whole
   file; that silently dropped redesign code once.
 - App UI texts are in English. Sport order everywhere: Ride, Run, Swim, Gym. Design rules: `DESIGN.md`.
+
+## Test and review requests (the owner writes short Czech, run the skill without asking)
+When the owner asks for one of these, read the named `SKILL.md` and `docs/test-runs.md` and follow them.
+The slash commands are only shortcuts; plain words are enough:
+- "test celku", "otestuj celou aplikaci", "test-celek" → `.agents/skills/test-celek/SKILL.md`
+- "bezpečnost", "pentest", "test bezpečnosti" → `.agents/skills/test-bezpecnost/SKILL.md`
+- "rychlost", "plynulost", "výkon" → `.agents/skills/test-rychlost/SKILL.md`
+- "nové funkce", "otestuj PR 123", "test nového buildu" → `.agents/skills/test-nove-funkce/SKILL.md`
+- "revize vzhledu", "jak to vypadá" → `.agents/skills/revize-vzhledu/SKILL.md`
+- "revize kódu", "code review" → `.agents/skills/revize-kodu/SKILL.md`
+- "test na telefonu", "Tapwright" → `.agents/skills/test-telefon/SKILL.md` (only where Tapwright runs)
+"Celá kontrola" or "všechno" means test-celek, then the other five in this order: bezpečnost, rychlost,
+nové funkce, vzhled, kód (not the phone test), each as its own report.
