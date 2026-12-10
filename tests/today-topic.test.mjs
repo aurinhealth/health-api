@@ -131,3 +131,15 @@ test("lowIntake and recover: the AI gets no kcal or grams, Proč? keeps them; a 
   assert.ok(info.basis.some(b => b.label === "Energy" || b.label === "Energie"));
   assert.throws(() => checkedText({ topic: "lowIntake" }, JSON.stringify({ text: "You've logged 400 kcal so far.", advice: "Eat your plan." })), /health/);
 });
+
+test("fuel: the AI gets no clock time of the last meal; recover: protein is low without grams", () => {
+  const fuel = screenFacts("today", todayData({ clock: "15:00" }));
+  assert.equal(fuel.facts.topic, "fuel");
+  assert.equal(fuel.facts.foodLog.lastAt, null);
+  assert.equal(fuel.facts.foodLog.lastMealOver3h, true);
+  const rec = screenFacts("today", todayData({ clock: "19:30", plan: [{ kind: "workout", title: "Gym", sport: "strength", done: true, session: { title: "Gym", time: "16:00", minutes: 60 } }],
+    nutrition: { kcal: 2200, target: 2600, protein: { eaten: 50, target: 140 }, log: { entries: 4, lastAt: "19:00", dinner: true, minimum: null } } }));
+  assert.equal(rec.facts.topic, "recover");
+  assert.equal(rec.facts.proteinLow, true);
+  assert.ok(!("protein" in rec.facts));
+});
