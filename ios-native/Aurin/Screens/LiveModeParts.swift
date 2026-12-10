@@ -210,7 +210,7 @@ struct LiveRestCell: View {
                         .tapTarget(width: 60, height: 30)
                     }
                 }
-                let cue = info.cue.flatMap { cue in info.cueSeconds.map { left <= $0 } ?? true ? cue : nil }
+                let cue: String? = (info.cueSeconds.map { left <= $0 } ?? true) ? info.cue : nil
                 if cue != nil || !info.lines.isEmpty {
                     Rectangle().fill(Palette.hairline).frame(height: 1)
                     VStack(alignment: .leading, spacing: 2) {
