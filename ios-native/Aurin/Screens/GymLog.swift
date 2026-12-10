@@ -644,6 +644,14 @@ struct GymExerciseSearch: View {
                 seen.insert(entry.name)
             }
         }
+        // A name typed finds the exercises the place has no equipment for too,
+        // after those it has, so "cable" never says Nothing found (TF 671).
+        if !words.isEmpty {
+            for entry in catalog where !seen.contains(entry.name) && entry.fits == false && matches(entry.name) {
+                out.append(Item(name: entry.name, caption: L10n.tr("Mimo vybavení tohoto místa")))
+                seen.insert(entry.name)
+            }
+        }
         return Array(out.prefix(60))
     }
 
