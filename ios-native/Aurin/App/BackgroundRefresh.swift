@@ -55,7 +55,7 @@ enum BackgroundRefresh {
         await AppleHealthExport.shared.writeForwarded(api: api)
         await AppleHealthExport.shared.writeOthers(api: api)
         guard always || outcome.changed else { return synced }
-        guard !Task.isCancelled, await followToday(api: api) else { return false }
+        guard !Task.isCancelled, await followToday(api: api, tabs: always) else { return false }
         return synced || !AppleHealth.shared.enabled
     }
 
@@ -64,7 +64,7 @@ enum BackgroundRefresh {
     /// the widgets show the morning before the app is opened.
     static func morningPush(api: APIClient) async -> Bool {
         guard api.hasSession else { return false }
-        return await followToday(api: api)
+        return await followToday(api: api, tabs: true)
     }
 
     /// The server's Today for the widgets and the reminders (water after the
@@ -73,12 +73,25 @@ enum BackgroundRefresh {
     /// ready without loading. A HealthKit wake that brought only today's steps
     /// or heart rate skips Aktivita dne: it would not change, and computing it
     /// again is the heaviest call the app makes.
-    private static func followToday(api: APIClient, pick: Bool = true) async -> Bool {
+    ///
+    /// tabs: the refresh task and the morning push also bring Food, Training and
+    /// Health, each kept on the phone, so the app opens on today's screens with
+    /// no loading (Petr 2026-12-10: "nic nečekat, vše na pozadí"). Not on every
+    /// HealthKit wake: those come many times a day.
+    private static func followToday(api: APIClient, pick: Bool = true, tabs: Bool = false) async -> Bool {
         guard let today = try? await api.today() else { return false }
         WidgetBridge.update(today)
         await Reminders.reschedule(from: today)
         if !Task.isCancelled { await WidgetBridge.followWeek(today, api: api) }
         if pick, !Task.isCancelled { _ = try? await api.coachPick() }
+        if tabs, !Task.isCancelled {
+            // Only a tab with no copy of today yet: once a day each, the app
+            // refreshes the rest itself while it shows the saved copy.
+            let day = today.date
+            if SnapshotCache.load(TrainingSnapshot.self, key: "training")?.value.date != day { _ = try? await api.training() }
+            if SnapshotCache.load(FoodSnapshot.self, key: "food")?.value.date != day, !Task.isCancelled { _ = try? await api.food() }
+            if SnapshotCache.load(HealthSnapshot.self, key: "health")?.value.date != day, !Task.isCancelled { _ = try? await api.health() }
+        }
         return true
     }
 
