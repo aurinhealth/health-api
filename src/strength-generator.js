@@ -1636,15 +1636,25 @@ export function dumbbellFor(estimate, weights) {
 // One short tempo cue in the set note by the goal and the level, worded for
 // any direction of the lift (a pulldown's lifting phase pulls down; audit
 // pestrosti, bod 13c). Not for core work or an exercise whose note sets its own pace.
-export function tempoCue(def, goal, experience, afterBreak = false) {
-  if (!def || CORE_PATTERNS.has(def.pattern) || /pauz|pause|tempo|výdrž|hold/i.test(def.note || "")) return "";
+// An endurance athlete (ride, run, triathlon) lifts the loaded squats, leg
+// presses, lunges, step-ups and hip thrusts with intent: down under control, up
+// as fast as the load allows; a beginner or the first weeks after a break still
+// in a steady rhythm. The app shows these two cues in the live workout, before
+// the warm-up and at the end of each rest, so their wording stays as it is here.
+const EXPLOSIVE_SPORTS = new Set(["cycling", "running", "triathlon"]);
+const EXPLOSIVE_PATTERNS = new Set(["quad", "unilateral_quad", "lunge", "glute_press", "hip_extension"]);
+export function tempoCue(def, goal, experience, afterBreak = false, sport = "") {
+  if (!def || CORE_PATTERNS.has(def.pattern) || /pauz|pause|zastaven|tempo|výdrž|hold/i.test(def.note || "")) return "";
+  if (EXPLOSIVE_SPORTS.has(sport) && EXPLOSIVE_PATTERNS.has(def.pattern) && def.baseKg > 0 && def.muscle !== "adductors") {
+    return experience === "beginner" || afterBreak ? L("tempo: dolů 2 s, nahoru 1 s", "tempo: lower in 2 s, up in 1 s") : L("tempo: dolů 2–3 s, nahoru výbušně", "tempo: lower in 2–3 s, explode up");
+  }
   if (experience === "beginner" || afterBreak) return L("tempo: spouštěcí fáze 2 s, zvedací 1 s, bez odrazu", "tempo: lowering phase 2 s, lifting phase 1 s, no bounce");
   if (goal === "strength" || goal === "strength_muscle") return L("tempo: spouštěcí fáze 2–3 s, zvedací fáze s důrazem, bez švihu", "tempo: lowering phase 2–3 s, lifting phase with intent, no swinging");
   if (goal === "muscle") return L("tempo: spouštěcí fáze 3 s, v plném stahu krátce zmáčkni", "tempo: lowering phase 3 s, squeeze briefly at full contraction");
   if (goal === "muscle_fitness" || goal === "fitness") return L("tempo: plynule, spouštěcí fáze 2 s", "tempo: smooth, lowering phase 2 s");
   return "";
 }
-function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volumeModifier = 1, maxSets = 4, sex = "", today = null, firstSession = false, planReps = null, goal = 'auto', experience = '', dumbbells = null, afterBreak = false, phaseRpe = null) {
+function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volumeModifier = 1, maxSets = 4, sex = "", today = null, firstSession = false, planReps = null, goal = 'auto', experience = '', dumbbells = null, afterBreak = false, phaseRpe = null, sport = '') {
   // The catalogue's loads are an experienced athlete's: anyone else starts an
   // exercise new to them lighter, as on the first session.
   const def = EXERCISES[exercise], fallbackKg = def.baseKg == null ? null : def.baseKg * startingLoadScale(def.muscle, sex) * (firstSession ? FIRST_SESSION_LOAD : CATALOGUE_SCALE[experience] ?? CATALOGUE_SCALE.regular);
@@ -1661,7 +1671,7 @@ function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volum
   const extra = !spared && !planReps && (goal === 'strength' || goal === 'strength_muscle') && experience === 'experienced' && def.warmup ? 1 : 0;
   const sets = Math.min(adaptiveSetCount(exercise, muscleLoad, factor, volumeModifier, afterBreak) + extra, maxSets + extra);
   const progression = progressionNote(estimate);
-  const tempo = tempoCue(def, goal, experience, afterBreak);
+  const tempo = tempoCue(def, goal, experience, afterBreak, sport);
   const note = (estimate.source === "cross-exercise-estimate" ? def.note + L("; odhad z ", "; estimated from ") + estimate.referenceExercise + L(", ověř RPE", ", check the RPE") : def.note) + (tempo ? "; " + tempo : "") + (progression ? "; " + progression : "") + (firstSession ? "; " + FIRST_SESSION_NOTE() : estimate.source === "catalogue-default" && kg != null ? "; " + NEW_EXERCISE_NOTE() : "");
   const rows = [];
   for (let i = 0; i < sets; i++) rows.push(["WORK", exercise, String(i + 1), kg == null ? "" : kgText(kg), reps, "", "", "", "FALSE", note, i === 0 ? "🎥 Video" : "", "", execution]);
@@ -2044,7 +2054,7 @@ export function generateStrengthPlan(context, options = {}) {
     const cap=Math.min(reducedDose?Math.min(2,maxSets):moderated?Math.min(3,maxSets):maxSets,planPhase?.sets||4,coachSets.get(exercise)>=1?coachSets.get(exercise):4);
     // Legs next to hard endurance days keep their weight and its progression,
     // only with fewer sets (audit 2026-11-06, 6.2); other muscles go lighter.
-    const work = workRows(exercise, historyMap, (reducedDose||moderated)&&!leg?factor*.9:factor, chosen.protectedLegs&&!explicitLegs, muscleLoad, volumeModifier, cap, athleteSex(context, options), context.date, firstSession, planPhase?.reps||null, goal, experience, context?.trainingSetup?.dumbbellWeights, afterBreak, parseFloat(String(planPhase?.rpe ?? '').replace(',', '.')) || null);
+    const work = workRows(exercise, historyMap, (reducedDose||moderated)&&!leg?factor*.9:factor, chosen.protectedLegs&&!explicitLegs, muscleLoad, volumeModifier, cap, athleteSex(context, options), context.date, firstSession, planPhase?.reps||null, goal, experience, context?.trainingSetup?.dumbbellWeights, afterBreak, parseFloat(String(planPhase?.rpe ?? '').replace(',', '.')) || null, mainSport);
     // The third gym day in a row: about 30 % fewer sets, never under two.
     if (chosen.lighterDay && work.rows.length > 2) { work.rows.splice(Math.max(2, Math.round(work.rows.length * 0.7))); work.sets = work.rows.length; }
     const earlier = earlierLoad.get(exercise);

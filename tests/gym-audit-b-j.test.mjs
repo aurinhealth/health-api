@@ -45,6 +45,17 @@ test('G: a short tempo cue by goal and level, none for core', () => {
   assert.match(tempoCue(bench, 'muscle', 'regular'), /3 s/);
   assert.match(tempoCue(bench, 'muscle', 'beginner'), /bez odrazu/);
   assert.equal(tempoCue(EXERCISES['Cable crunch'], 'muscle', 'regular'), '');
+  // An endurance athlete lifts the loaded leg exercises with intent; a beginner or after a break in a steady rhythm.
+  const squat = EXERCISES['Barbell back squat'];
+  for (const name of ['Barbell back squat', 'Pivot leg press', 'DB reverse lunge', 'DB step-up', 'Hip thrust']) {
+    assert.equal(tempoCue(EXERCISES[name], 'strength_muscle', 'regular', false, 'cycling'), 'tempo: dolů 2–3 s, nahoru výbušně', name);
+  }
+  assert.equal(tempoCue(squat, 'muscle_fitness', 'beginner', false, 'running'), 'tempo: dolů 2 s, nahoru 1 s');
+  assert.equal(tempoCue(squat, 'muscle_fitness', 'regular', true, 'triathlon'), 'tempo: dolů 2 s, nahoru 1 s');
+  assert.match(tempoCue(squat, 'strength_muscle', 'regular', false, 'strength'), /zvedací fáze s důrazem/);
+  assert.match(tempoCue(bench, 'strength_muscle', 'regular', false, 'cycling'), /zvedací fáze s důrazem/);
+  assert.equal(tempoCue(EXERCISES['Bodyweight squat'], 'muscle_fitness', 'regular', false, 'running').includes('výbušně'), false);
+  assert.equal(tempoCue(EXERCISES['Pause Squat'], 'strength_muscle', 'regular', false, 'cycling'), '');
   assert.match(withLang('en', () => tempoCue(bench, 'strength', 'regular')), /lowering phase 2–3 s, lifting phase with intent/);
   const plan = generateStrengthPlan(context({ trainingSetup: { equipment: 'gym', goal: 'strength_muscle', experience: 'regular' } }), { durationMinutes: 60 });
   assert.ok(plan.rows.some(r => r[0] === 'WORK' && /tempo:/.test(r[9])));
