@@ -3,7 +3,7 @@
 // session of the week (Petr, 2026-10-21).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, forecastForm, sessionLoad, kindOfPlanned, formFloor, shownWeekCheck, CHECK_SHOWN_MS } from "../src/week-check.js";
+import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, forecastForm, sessionLoad, kindOfPlanned, formFloor, shownWeekCheck, CHECK_SHOWN_MS } from "../src/week-check.js";
 import { sanitizeWeekDays } from "../src/week-ai.js";
 import { weekTargets, planWeekRoles } from "../src/week-planner.js";
 
@@ -196,4 +196,28 @@ test("two easy days applied stay on Today for the day with the way back", () => 
   assert.ok(shownWeekCheck(applied, { today, now: Date.parse("2026-10-21T20:00:00Z") }));
   assert.equal(shownWeekCheck({ ...applied, undo: undefined }, { today, now: Date.parse("2026-10-21T20:00:00Z") }), null);
   assert.equal(shownWeekCheck({ ...applied, status: "kept" }, { today }), null, "undone");
+});
+
+// Adaptive plans point 2 (Petr 2026-12-09): a load spike and a monotonous week are signs of their own.
+test("the load's own signs: a chip each, the level stays, and an easing even on a green morning", () => {
+  const fresh = { level: 0, chips: [] };
+  assert.equal(withLoadSigns(fresh, {}), fresh);
+  const both = withLoadSigns(fresh, { spike: true, monotonous: true });
+  assert.deepEqual([both.level, both.chips], [0, ["Zátěž za 7 dní výrazně nad obvyklou", "Každý den podobná zátěž"]]);
+  assert.equal(withLoadSigns({ level: 2, chips: ["Forma −31"] }, { spike: true }).level, 2);
+  const sessions = [S("t", today, "run", 50, "Tempo run", "tempo"), S("a", "2026-10-22", "run", 90, "Threshold", "threshold"), S("b", "2026-10-23", "run", 40, "Easy run"), S("c", "2026-10-24", "run", 120, "Long run", "long"), S("d", "2026-10-26", "run", 60, "VO2max", "vo2max")];
+  const check = (strain, list = sessions) => checkWeek({ today, from: today, to: "2026-10-27", sessions: list, strain, morning: true, readiness: { zone: "green", score: 74 } });
+  const r = check(both);
+  assert.equal(r.reason, "load");
+  assert.deepEqual(r.changes.map(c => [c.id, c.to.kind, c.to.minutes]), [["a", "endurance", 60], ["c", "long", 90]], "today and the third key session stay");
+  assert.equal(checkSummary({ ...r, strain: both, today }), "Zátěž šla rychle nahoru a mezi dny bylo málo odpočinku. Ulehčení dvou tréninků dá tělu čas to dohnat.");
+  const spike = withLoadSigns(fresh, { spike: true });
+  assert.equal(checkSummary({ ...check(spike), strain: spike, today }), "Tento týden šla zátěž rychle nahoru. Ulehčení dvou tréninků dá tělu čas to dohnat.");
+  const same = withLoadSigns(fresh, { monotonous: true }), one = check(same);
+  assert.deepEqual(one.changes.map(c => c.id), ["a"]);
+  assert.equal(checkSummary({ ...one, strain: same, today }), "Zátěž je den po dni hodně podobná. Ulehčení jednoho tréninku přidá odpočinek.");
+  assert.equal(check(fresh).changes.length, 0, "without a sign a green morning keeps the week");
+  assert.notEqual(checkSignature(sessions, spike, null), checkSignature(sessions, fresh, null));
+  const openers = check(withLoadSigns(fresh, { monotonous: true }), [S("o", "2026-10-22", "ride", 160, "Openers", "openers")]);
+  assert.equal(openers.changes[0].to.kind, "endurance", "a long session of another kind becomes endurance");
 });

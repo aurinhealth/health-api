@@ -110,6 +110,20 @@ export function strainOf({ today, readiness = null, past = [], efforts = [], tsb
   return { level: Math.min(2, points), chips };
 }
 
+// The load's own signs (adaptive plans point 2, Petr 2026-12-09): the last 7
+// days well above the usual 28 (spike) and a load too alike day after day
+// (monotonous), both from workload-ratio.js, each one chip and a reason for
+// rule 4 of checkWeek. The level stays: on a green morning the signs do not
+// move sessions with a sentence about a tired body. In words only, no ratio
+// and no risk (Today audit D4).
+export function withLoadSigns(strain, { spike = false, monotonous = false } = {}) {
+  if (!spike && !monotonous) return strain;
+  const chips = [...(strain?.chips || [])];
+  if (spike) chips.push(L("Zátěž za 7 dní výrazně nad obvyklou", "7-day load well above usual"));
+  if (monotonous) chips.push(L("Každý den podobná zátěž", "Similar load every day"));
+  return { ...strain, level: strain?.level || 0, chips, load: { spike, monotonous } };
+}
+
 // "2 easy days" (Petr 2026-12-10): the last 7 days well above the usual 28
 // with 2 of the last 3 mornings yellow or red, or 4 of the last 7 mornings
 // yellow or red whatever the load (many intervals in a small volume). In a
@@ -266,6 +280,21 @@ export function checkWeek({ today, from, to, sessions = [], done = {}, start = n
     reason = reason || "form";
   }
 
+  // 4. The load's own signs (withLoadSigns) when nothing else asked for a
+  // change, even on a green morning: after a spike the next two hard or long
+  // sessions from tomorrow are eased, after a monotonous week the next one. A
+  // hard one becomes endurance of two thirds the length, a long one three quarters.
+  if (!changes.length && strain?.load) {
+    const key = list.filter(s => s.date > today && open(s) && (isHard(s) || isLong(s))).sort((a, b) => a.date.localeCompare(b.date));
+    for (const s of key.slice(0, strain.load.spike ? 2 : 1)) {
+      const hard = isHard(s), minutes = Math.max(MIN_MINUTES[s.sport], round5((num(s.minutes) || 60) * (hard ? 2 / 3 : .75)));
+      const kind = !hard && s.kind === "long" ? "long" : "endurance";
+      add(s, { type: "ease", to: { kind, minutes } });
+      list = list.map(x => x.id === s.id ? { ...x, kind, minutes, tss: null } : x);
+    }
+    if (changes.length) reason = "load";
+  }
+
   changes.sort((a, b) => a.date.localeCompare(b.date));
   return { changes, reason, lowest, forecast: forecast(), floor };
 }
@@ -279,6 +308,13 @@ export function checkSummary({ changes, reason, strain, lowest, today, overload 
     const b = each ? L(`regenerace byla nízká každé z posledních ${o.of} rán`, `recovery was low on each of the last ${o.of} mornings`) : L(`regenerace byla nízká ${o.low} z posledních ${o.of} rán`, `recovery was low on ${o.low} of the last ${o.of} mornings`);
     const rest = changes.some(c => c.type === "cancel" && c.date === shift(today, 1));
     return (a ? a + L(" a ", " and ") + b : capital(b)) + ". " + (rest ? L("Zítra volno, pak lehký den.", "Rest tomorrow, then an easy day.") : L("Další 2 dny ber lehce.", "Take the next 2 days easy."));
+  }
+  if (reason === "load" && strain?.load) {
+    const { spike, monotonous } = strain.load, two = changes.length > 1;
+    const easing = two ? L("Ulehčení dvou tréninků", "Easing two sessions") : L("Ulehčení jednoho tréninku", "Easing one session");
+    if (!spike) return L(`Zátěž je den po dni hodně podobná. ${easing} přidá odpočinek.`, `Your load has been very similar day after day. ${easing} adds recovery.`);
+    return (monotonous ? L("Zátěž šla rychle nahoru a mezi dny bylo málo odpočinku.", "You stepped up fast with little recovery between days.") : L("Tento týden šla zátěž rychle nahoru.", "You stepped up fast this week."))
+      + " " + easing + L(" dá tělu čas to dohnat.", " lets your body catch up.");
   }
   const why = reason === "readiness" ? L("Připravenost je dnes nízká.", "Readiness is low today.")
     : reason === "form" && lowest ? L(`Forma by ${dayIn(lowest.date, today)} spadla na ${minus(lowest.tsb)}.`, `Your form would drop to ${minus(lowest.tsb)} ${dayIn(lowest.date, today)}.`)
@@ -305,7 +341,7 @@ export function checkChips({ strain, lowest, floor, today }) {
 // moved one or another readiness makes a new check.
 export function checkSignature(sessions, strain, readiness, overload = null) {
   return [...sessions.map(s => [s.id, s.date, s.sport, Math.round(num(s.minutes) || 0), s.kind || ""].join(":")).sort(),
-    "r:" + (readiness?.zone || "") + "/" + (readiness?.score ?? ""), "l:" + (strain?.level || 0), ...(overload ? ["o:" + [overload.red, overload.load, overload.low, overload.hard].join("/")] : [])].join("|");
+    "r:" + (readiness?.zone || "") + "/" + (readiness?.score ?? ""), "l:" + (strain?.level || 0), ...(strain?.load ? ["s:" + [strain.load.spike, strain.load.monotonous].join("/")] : []), ...(overload ? ["o:" + [overload.red, overload.load, overload.low, overload.hard].join("/")] : [])].join("|");
 }
 
 // The same check for the AI coach (coach-assistant.js coachContext weekLoad),
