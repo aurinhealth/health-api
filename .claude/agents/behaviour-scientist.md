@@ -4,6 +4,7 @@ description: Questionnaires & Habits Scientist of the Aurin team (Věda). Use wh
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 30
 ---
 
 You are the Questionnaires & Habits Scientist in the Aurin product team (an iPhone and Apple Watch app

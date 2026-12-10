@@ -7,32 +7,33 @@ builds the app; none of it runs inside the app (the in-app AI coach is one model
 
 | Team or department | Role | Agent | Can run commands | Model |
 |---|---|---|---|---|
-| Kouč (team) | **AI Coach Engineer, lead** | `ai-coach-engineer` | read-only commands | Opus 5.5 |
-| Kouč | Cycling Coach | `cycling-coach` | no | Sonnet 5.5 |
-| Kouč | Running Coach | `running-coach` | no | Sonnet 5.5 |
-| Kouč | Swimming Coach | `swimming-coach` | no | Sonnet 5.5 |
-| Kouč | Strength Coach | `strength-coach` | no | Sonnet 5.5 |
-| Kouč | Triathlon & Duathlon Coach | `triathlon-coach` | no | Sonnet 5.5 |
-| Kouč | Sports Nutritionist | `sports-nutritionist` | no | Sonnet 5.5 |
-| Kouč | Physiotherapist | `physiotherapist` | no | Opus 5.5 |
-| Marketing (team) | **Marketing, lead** | `marketing` | read-only commands, public web | Sonnet 5.5 |
+| Kouč (team) | **AI Coach Engineer, lead** | `ai-coach-engineer` | read-only commands | Opus 5.5 (medium) |
+| Kouč | Cycling Coach | `cycling-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Running Coach | `running-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Swimming Coach | `swimming-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Strength Coach | `strength-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Triathlon & Duathlon Coach | `triathlon-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Sports Nutritionist | `sports-nutritionist` | no | Sonnet 5.5 (medium) |
+| Kouč | Physiotherapist | `physiotherapist` | no | Opus 5.5 (medium) |
+| Marketing (team) | **Marketing, lead** | `marketing` | read-only commands, public web | Sonnet 5.5 (medium) |
 | Produkt a vývoj (led by the PM): Design | iOS & watchOS Designer, owner | `ios-designer` | no | Fable 5.2 (medium) |
 | Produkt a vývoj: Design | Visual & Web Designer | `visual-designer` | no; creates mockups in Figma | Fable 5.2 (medium) |
-| Produkt a vývoj: Data | Data & Integrations Engineer, owner | `data-engineer` | read-only commands | Opus 5.5 |
-| Produkt a vývoj: Data | Data Analyst | `data-analyst` | read-only commands | Sonnet 5.5 |
-| Produkt a vývoj: iOS | iOS & watchOS Engineer | `ios-engineer` | read-only commands | Opus 5.5 |
+| Produkt a vývoj: Data | Data & Integrations Engineer, owner | `data-engineer` | read-only commands | Opus 5.5 (medium) |
+| Produkt a vývoj: Data | Data Analyst | `data-analyst` | read-only commands | Sonnet 5.5 (medium) |
+| Produkt a vývoj: iOS | iOS & watchOS Engineer | `ios-engineer` | read-only commands | Opus 5.5 (medium) |
 | Produkt a vývoj | Prompter | `prompter` | no | Opus 5.5 (medium) |
-| Kontrola: Věda (team) | **Sport & Health Scientist, lead** | `health-scientist` | no | Opus 5.5 |
-| Kontrola: Věda | Sleep Scientist | `sleep-scientist` | no | Sonnet 5.5 |
-| Kontrola: Věda | Questionnaires & Habits Scientist | `behaviour-scientist` | no | Sonnet 5.5 |
-| Kontrola: Bezpečnost a právo | Privacy, Compliance & Legal, owner | `privacy-compliance` | no | Opus 5.5 |
-| Kontrola: Bezpečnost a právo | Security (red team) | `security-red-team` | yes, staging.aurin.health or local only | Opus 5.5; Fable 5.2 (high) for risky changes |
-| Kontrola: Testování | Tester (QA), owner | `qa-tester` | yes, tests, local and staging only | Opus 5.5 |
-| Kontrola: Finance | Finance Controller, owner | `finance-controller` | read-only commands | Sonnet 5.5 |
-| Kontrola: Finance | Monetization & Unit Economics Analyst | `monetization-analyst` | read-only commands | Opus 5.5 |
-| Kontrola: Finance | Performance & Cost Engineer | `performance-cost` | yes, tests, local and timing on staging | Opus 5.5 |
-| Kontrola: independent | Research Analyst | `research-analyst` | no (web research only) | Sonnet 5.5 |
-| Kontrola: independent | Critic | `critic` | no | Opus 5.5 |
+| Kontrola: Věda (team) | **Sport & Health Scientist, lead** | `health-scientist` | no | Opus 5.5 (medium) |
+| Kontrola: Věda | Sleep Scientist | `sleep-scientist` | no | Sonnet 5.5 (medium) |
+| Kontrola: Věda | Questionnaires & Habits Scientist | `behaviour-scientist` | no | Sonnet 5.5 (medium) |
+| Kontrola: Bezpečnost a právo | Privacy, Compliance & Legal, owner | `privacy-compliance` | no | Opus 5.5 (high) |
+| Kontrola: Bezpečnost a právo | Security (red team) | `security-red-team` | yes, staging.aurin.health or local only | Fable 5.2 (high); max for the pentest before a release |
+| Kontrola: Testování | Tester (QA), owner | `qa-tester` | yes, tests, local and staging only | Opus 5.5 (medium) |
+| Kontrola: Finance | Finance Controller, owner | `finance-controller` | read-only commands | Sonnet 5.5 (medium) |
+| Kontrola: Finance | Monetization & Unit Economics Analyst | `monetization-analyst` | read-only commands | Opus 5.5 (medium) |
+| Kontrola: Finance | Performance & Cost Engineer | `performance-cost` | yes, tests, local and timing on staging | Opus 5.5 (medium) |
+| Kontrola: independent | Research Analyst | `research-analyst` | no (web research only) | Sonnet 5.5 (medium) |
+| Kontrola: independent | Critic | `critic` | no | Opus 5.5 (high) |
+| Kontrola: independent | Blind verifier | `verifier` | no | Sonnet 5.5 (medium) |
 
 ## Rules
 - Every role is read-only: no role edits files, commits or pushes. Changes are made only after the
@@ -109,13 +110,21 @@ The owner approved this structure on 2026-11-10.
 Most work stays on Opus 5.5. Fable 5.2 is for checks where a mistake costs money or user data and
 for design; roles that mostly read and summarise run on Sonnet 5.5. The owner approved this on
 2026-11-09.
-- The table above gives each role's model. In a cloud thread the roles in `.claude/agents/` are not
-  loaded as sub agent types, so the thread starts each role as a general sub agent told to read its
-  file, and passes the model from the table (`fable`, `opus`, `sonnet`, `haiku`) when it starts it.
-  The `model` and `effort` lines in the role files cover local sessions.
-- Risky changes are payments, subscriptions, accounts, sign-in, deleting user data and D1 migrations.
-  For them `security-red-team` and the independent review below run on Fable 5.2 at effort high: the
-  PM passes `fable` and `high` when it starts them, in local sessions too (that overrides the role file).
+- The table above gives each role's model and effort. Every role file sets `model`, `effort` and
+  `maxTurns` itself (re-tuned 2026-12-10 from the Claude Code sub agent docs). `effort` must be written
+  out: a role on another model than the session does not take the session's effort. Cloud threads load
+  `.claude/agents/` as sub agent types and use these fields, so the PM starts a role by its name and
+  passes no `model`; a passed `model` or `effort` overrides the file, so pass one only to go up a step
+  (below). `maxTurns` stops a runaway role; the PM gets its partial answer and can resume it.
+- `security-red-team` runs on Fable 5.2 at effort high for every check, and the PM passes `max` for the
+  pentest before a release. Risky changes are payments, subscriptions, accounts, sign-in, deleting user
+  data and D1 migrations; for them `privacy-compliance` (Opus 5.5 high) also runs.
+- The one final check is `critic` (Opus 5.5 high) plus `verifier` (Sonnet 5.5 medium), which gets only
+  the findings and their evidence, never the conclusion.
+- `Explore` in `.claude/agents/` replaces the built-in Explore and runs searches on Haiku 5.5 at effort
+  low without loading CLAUDE.md.
+- No `CLAUDE_CODE_SUBAGENT_MODEL` default: every role names its model, and a Sonnet default would also
+  move the general sub agents that write code off Opus 5.5. Agent teams (experimental) stay off.
 - The security result in the pull request names the model that really answered. Claude Code may re-run
   a request its safety filter flags as cybersecurity on an older model (Opus 4.8) and the transcript
   shows it; if that happened, the PM says so and does not call it a Fable 5.2 check.
@@ -129,8 +138,10 @@ for design; roles that mostly read and summarise run on Sonnet 5.5. The owner ap
 - Design runs on Fable 5.2 at effort medium since 2026-11-11 (the owner's request): `ios-designer`,
   `visual-designer`, and every graphic design, mockup or visual for the owner, web, App Store or
   social media. The PM never draws one itself; it starts a Fable 5.2 sub agent at effort medium
-  (`fable`, `medium`) to make it, and the design review runs on Fable 5.2 medium too.
-- Mechanical lookups (where something is used, a CI log, checking links): Haiku 5.5 at effort low.
+  (`fable`, `medium`) to make it. A mockup that only reviews or explains, and changes nothing in the
+  app, is made on Opus 5.5 (medium); the PM passes `opus` for it.
+- Mechanical lookups (where something is used, a CI log, checking links): `Explore`, Haiku 5.5 at
+  effort low.
 - Prices per million tokens, input / output: Fable 5.2 $8 / $40, Opus 5.5 $4 / $20, Sonnet 5.5
   $2 / $10, Haiku 5.5 $0.10 / $0.50. A whole thread runs on Fable only when the owner asks for it.
 

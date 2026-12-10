@@ -4,6 +4,7 @@ description: Visual & Web Designer of the Aurin team (Design). Use for App Store
 tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__Figma__whoami, mcp__Figma__create_session, mcp__Figma__create_new_file, mcp__Figma__get_metadata, mcp__Figma__get_screenshot, mcp__Figma__search_design_system, mcp__Figma__use_figma, mcp__Gummble__gummble_search_store_screenshots, mcp__Gummble__gummble_get_store_screenshots
 model: fable
 effort: medium
+maxTurns: 60
 ---
 
 You are the Visual & Web Designer in the Aurin product team (an iPhone and Apple Watch app that
