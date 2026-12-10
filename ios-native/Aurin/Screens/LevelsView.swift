@@ -100,7 +100,8 @@ struct LevelsView: View {
                     }
                 }
                 .padding(.top, 16)
-                if let types = levels?.sports.first(where: { $0.sport == sport })?.types {
+                // Loaded without this sport: an empty list, never the spinner for good.
+                if let types = levels.map({ loaded in loaded.sports.first { $0.sport == sport }?.types ?? [] }) {
                     Card(padding: 0) {
                         VStack(spacing: 0) {
                             ForEach(Array(types.enumerated()), id: \.element.id) { i, level in
@@ -155,9 +156,17 @@ struct LevelsView: View {
 
     private func load() async {
         guard !model.demo else { levels = Self.sample; return }
+        // Try again: the spinner back in place of the error.
+        if levels == nil { error = nil }
         do {
-            levels = try await model.api.trainingLevels()
+            let first = levels == nil
+            let loaded = try await model.api.trainingLevels()
+            levels = loaded
             error = nil
+            // Opens on the first sport trained (a runner would see six rows of "Not trained yet" under Ride).
+            if first, let trained = Self.sports.map(\.0).first(where: { name in
+                loaded.sports.first { $0.sport == name }?.types.contains { $0.lastDays != nil } == true
+            }) { sport = trained }
         } catch {
             // A server before Levels, or no connection.
             if levels == nil { self.error = L10n.tr("Úrovně se nepodařilo načíst.") }
