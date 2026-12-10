@@ -2327,7 +2327,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The coach's own offer for today and a revision after a workout keep their sessions.
       const [state,sessions,freeOn,revision]=await Promise.all([weekCheckState(env,inputs,today),weekCheckSessions(env,days),weekCheckFreeOn(env,Array.from({length:10},(_,i)=>shiftDate(today,i))),readRevision(env.DB,today).catch(()=>null)]);
       const taken=new Set([...(athlete?.nudge?.status==='pending'&&athlete.nudge.day===today?[athlete.nudge.eventId]:[]),...(revision?.status==='pending'?(revision.changes||[]).map(c=>c.eventId):[])]);
-      const o=weekCheckOverload(inputs,today,state);
+      // Two easy days: on with the app that shows their note and "Vrátit" (EASY_DAYS; version 1.1.2).
+      const o=env.EASY_DAYS==='true'?weekCheckOverload(inputs,today,state):null;
       const list=sessions.map(s=>taken.has(s.id)?{...s,fixed:true}:s);
       const signature=checkSignature(list,state.strain,state.readiness,o);
       if(stored&&stored.signature===signature)return Response.json({status:'ok',check:shownWeekCheck(stored,{today})},noStore);

@@ -239,6 +239,8 @@
         "CHAT_V1": "true",
         // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans).
         "PLAN_EASE": "true",
+        // "2 easy days" on the morning week check (src/week-check.js overloadOf): here only until the 1.1.2 app ships.
+        "EASY_DAYS": "true",
         // Coach writes today's ride or run first (src/ai-workout-compose.js coachFirstOn).
         "COACH_FIRST": "true",
         // The recipe library (src/recipes.js): here only until the food version ships.
