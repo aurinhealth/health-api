@@ -74,11 +74,29 @@ export function notesStep(notes = [], memories = []) {
   const parts = [];
   if (notes.length) parts.push(L(`Poznámky: ${notes.length}`, `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`));
   if (memories.length) parts.push(L(`co si o tobě pamatuji: ${memories.length}`, `${memories.length} ${memories.length === 1 ? 'thing' : 'things'} I remember about you`));
-  const newest = notes[0]?.text ? ' ' + L('Nejnovější: ', 'Newest: ') + '„' + short(notes[0].text) + '“' : '';
+  // The newest note whole, with its workout and day, so it doesn't read as a memory (TF 669, Petr 2026-12-10).
+  const n0 = notes[0], day = n0?.date ? L(Number(n0.date.slice(8, 10)) + '. ' + Number(n0.date.slice(5, 7)) + '.', new Date(n0.date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })) : null;
+  const from = n0?.name && day ? L(`, k tréninku ${n0.name} ${day}`, `, from ${n0.name} on ${day}`) : day ? L(`, z ${day}`, `, from ${day}`) : '';
+  const newest = n0?.text ? ' ' + L('Nejnovější', 'Newest') + from + ': „' + String(n0.text).replace(/\s+/g, ' ').trim() + '“' : '';
   // The memories get their own line (sourceLines), so only the workout notes are a source here.
   return coachStep('notes', 'doc.text', L('Čtu tvoje poznámky a co si pamatuji', 'Reading your notes and what I remember'), parts.join(', ') + '.' + newest,
     'done', null, notes.length ? L('tvých poznámek k tréninkům', 'your workout notes') : null);
 }
+
+// What the answer did: one step per card it prepared, with the exercises a
+// changed gym plan gained or lost (Petr 2026-12-10: the real steps of this
+// answer, not the same inputs every time).
+export function cardSteps(actions = [], summary = a => a.type) {
+  return actions.map((a, i) => {
+    const added = a.trim?.added || [], removed = a.trim?.removed || [];
+    const text = [summary(a), added.length ? L('Přidáno: ', 'Added: ') + added.join(', ') + '.' : '', removed.length ? L('Ubráno: ', 'Removed: ') + removed.join(', ') + '.' : ''].filter(Boolean).join(' ');
+    return coachStep('card' + (i + 1), 'rectangle.stack', L('Připravuji kartu', 'Preparing a card'), text);
+  });
+}
+
+// On a follow-up in the same chat these inputs are the ones the earlier answer
+// showed: they still feed the answer and its "From …" line, but are not listed again.
+export const REPEATED_STEPS = new Set(['sleep', 'hrv', 'history', 'today', 'notes']);
 
 export const writingStep = (status = 'running') => coachStep('writing', 'pencil', L('Píšu odpověď', 'Writing your answer'), null, status);
 // The live checker (coach-checker.js): shown by the app only when the check
