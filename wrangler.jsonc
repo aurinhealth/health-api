@@ -243,6 +243,7 @@
         "EASY_DAYS": "true",
         // The week check also reads a load spike and a monotonous week (src/week-check.js withLoadSigns): here only until the 1.1.2 app ships.
         "WEEK_LOAD_SIGNS": "true",
+        "LEVEL_STEP": "true",
         // Coach writes today's ride or run first (src/ai-workout-compose.js coachFirstOn).
         "COACH_FIRST": "true",
         // The recipe library (src/recipes.js): here only until the food version ships.

@@ -85,7 +85,7 @@ import { aiWorkoutPick } from "./ai-workout-pick.js";
 import { composeWorkout, editWorkout, dailyOwnWorkout, fewMatches, composeKey, libraryKind, COMPOSE_VARIANTS } from "./ai-workout-compose.js";
 import { rankOptions, lateOptions, pickEvening, markEvening, eveningPhase, saunaSigns, dayChoice, recentKinds, sportReturns, pickState, savePick, undoSkip, lessKinds, setLess, pickSignature, storedDetails, storeDetails, claimDetails, finishDetails, AI_RETRY_MS, AI_BUDGET_MS, workoutLines, gymLines } from "./coach-pick.js";
 import { activityKindOf } from "./activity-match.js";
-import { getWorkout, searchWorkoutLibrary, parseWorkoutSearchFilters, getCapabilities, capabilitiesWithLevel, trainingLevels, getScheduledWorkouts, recordWorkoutFeedback, scheduleWorkoutInIntervals, generateWorkout, scheduledLink, stepRows } from "./workout-library.js";
+import { getWorkout, searchWorkoutLibrary, parseWorkoutSearchFilters, getCapabilities, capabilitiesWithLevel, trainingLevels, levelRise, getScheduledWorkouts, recordWorkoutFeedback, scheduleWorkoutInIntervals, generateWorkout, scheduledLink, stepRows } from "./workout-library.js";
 import { buildCyclingCoachV2 } from "./cycling-coach-v2.js";
 import { athleteThresholds, rideFtpFor } from "./intervals-athlete.js";
 import { grantedExtras } from "./google-scopes.js";
@@ -105,7 +105,7 @@ import { capWeekTargets, estimatedTargets, weekProposal, withoutPlannedFrom, wit
 import { chatLibraryQuery, askedSession } from './chat-ask.js';
 import { proposeWeekAI, adjustByChip, adjustByText, guardSessionChange, coachEases, kindOfSystem, KINDS, FOCUS_OF, WEEK_SPORTS, MIN_MINUTES } from './week-ai.js';
 import { isHardSession, isHardKind } from './session-intensity.js';
-import { reviseWeek, rulesRevision, revisionSignature, readRevision, saveRevision, decideRevision, shownRevision, liveRevision } from './week-revision.js';
+import { reviseWeek, rulesRevision, sanitizeChanges, levelStep, levelStepSummary, revisionSignature, readRevision, saveRevision, decideRevision, shownRevision, liveRevision } from './week-revision.js';
 import { movePlannedEvent, deletePlannedEvent, isStrengthEvent } from "./planned-events.js";
 import { easierDayCard, trainedOut } from './night-check.js';
 import { readinessFor } from './readiness.js';
@@ -2208,7 +2208,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           }catch(error){console.error('Revision change failed',error.message);changes.push({...c,applied:false});}
         }
         const revision={...stored,changes,status:'applied'};
-        await decideRevision(env.DB,date,'applied',{summary:stored.summary,changes,source:stored.source});
+        await decideRevision(env.DB,date,'applied',{summary:stored.summary,changes,source:stored.source,...(stored.level?{level:stored.level}:{})});
         return Response.json({status:'ok',revision},{headers:{'Cache-Control':'no-store'}});
       }
       // Sick, injured or on a break: no review that would plan sessions the
@@ -2256,8 +2256,23 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(to)changes.push({...c,kind:to.kind,reason:to.kind===c.kind?c.reason:null,to});
       }
       // Changes that couldn't be built leave no promise behind in the summary.
-      const summary=(r.changes||[]).length&&!changes.length?rulesRevision({...facts,upcoming:[]}).summary:r.summary;
-      const revision=await saveRevision(env.DB,{date,signature,revision:{summary,changes,source:r.source,...(r.aiGenerated&&summary===r.summary?{aiGenerated:true}:{})}});
+      let summary=(r.changes||[]).length&&!changes.length?rulesRevision({...facts,upcoming:[]}).summary:r.summary,level=null;
+      // A step harder (week-revision.js levelStep) when the review itself changes nothing: on with the app that
+      // shows the level (LEVEL_STEP; version 1.1.2).
+      if(env.LEVEL_STEP==='true'&&!(r.changes||[]).length&&date===today&&upcoming.length){
+        const rise=await levelRise(env.DB,date).catch(()=>null);
+        if(rise){
+          const wellness=inputs.fitness?.wellness||[],form=[...wellness].reverse().find(w=>w.id<=today&&Number(w.ctl)>0),load=workloadMetrics(wellness,shiftDate(today,-1));
+          // Every planned session counts as "another session that day", gym for its own rule.
+          const others=days.filter(d=>d.date>today).flatMap(d=>(d.daily?.training?.planned||[]).filter(a=>!['ride','run'].includes(sportOf(a))).map(a=>({eventId:String(a.id||''),date:d.date,sport:sportOf(a),kind:sportOf(a)==='gym'?'gym':'other'})));
+          const gymToday=(days.find(d=>d.date===today)?.daily?.training?.completed||[]).filter(a=>sportOf(a)==='gym').map(()=>({date:today,sport:'gym',kind:'gym'}));
+          const step=levelStep({rise,upcoming:[...upcoming,...others],done:[...doneFacts,...gymToday],readiness:facts.readiness,loadSign:load.acwr.level==='wellAbove'||load.monotony.high&&!['wellBelow','below'].includes(load.acwr.level),tsb:form?Number(form.ctl)-Number(form.atl):null,phase:racePhase(inputs.focus?.event?.daysLeft,inputs.focus?.event)});
+          const [c]=step?sanitizeChanges([step.change],upcoming,{done:doneFacts,availabilityByDate,readiness:facts.readiness,paused:pausedSports(athlete),runCap,weekEnd}):[];
+          const to=c&&c.kind===step.change.kind&&c.minutes>(c.from?.minutes||0)?await generateReplacement(env,ctx,c):null;
+          if(to&&to.kind===c.kind){changes.push({...c,to});level=step.level;summary=levelStepSummary({sport:rise.sport,system:rise.system,date:c.date});}
+        }
+      }
+      const revision=await saveRevision(env.DB,{date,signature,revision:{summary,changes,source:level?'rules':r.source,...(level?{level}:{}),...(!level&&r.aiGenerated&&summary===r.summary?{aiGenerated:true}:{})}});
       return Response.json({status:'ok',revision},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
   }

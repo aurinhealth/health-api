@@ -549,6 +549,25 @@ export async function trainingLevels(db, today) {
   return sports.map((sport, i) => ({ sport, types: levelRows(sport, capabilities[i], changes, today) }));
 }
 
+// The latest workout of `date` that raised its type's level, for the workout
+// review's "a step harder" (week-revision.js levelStep): { sport, system,
+// before, after, streak } with how many of the type's latest workouts in a
+// row rose, or null.
+export async function levelRise(db, date) {
+  await ensureTrainingTables(db);
+  const rows = (await db.prepare("SELECT sport,workout_id,scheduled_date,capability_before,capability_after FROM workout_feedback WHERE user_id=? ORDER BY id DESC LIMIT 12").bind(db.userId).all()).results || [];
+  const workouts = await Promise.all(rows.map(r => getWorkout(db, r.workout_id).catch(() => null)));
+  const list = rows.map((r, i) => ({ date: r.scheduled_date, sport: sportOf(r.sport), system: workouts[i]?.primary_system || null, before: n(r.capability_before, 0), after: n(r.capability_after, 0) })).filter(r => r.system);
+  const rose = r => r.after > r.before, top = list.find(r => r.date === date && rose(r));
+  if (!top) return null;
+  const same = list.filter(r => r.sport === top.sport && r.system === top.system);
+  let streak = 0;
+  while (streak < same.length && rose(same[streak])) streak++;
+  // Several ratings of one day (the automatic one, then the athlete's): from the first to the last.
+  const day = same.filter(r => r.date === date);
+  return { sport: top.sport, system: top.system, before: day[day.length - 1].before, after: day[0].after, streak };
+}
+
 export function calculateCapabilityUpdate(current,workout,feedback={}){
   const level=n(current?.level,3),difficulty=n(workout?.difficulty,level),completed=clamp(n(feedback.completedPercent,100)/100,0,1),rpe=n(feedback.rpe),survey=String(feedback.survey||"").toLowerCase();
   let delta=0;let success=false;

@@ -96,3 +96,29 @@ test("Today shows a card with nothing to decide for an hour after the app opened
   assert.equal(shownRevision({ ...applied, decidedAt: "2026-10-14 11:00:00" }, { today, now }), null);
   assert.equal(shownRevision({ ...done, status: "kept" }, { today, now }), null);
 });
+
+// Adaptive plans point 4: a step harder after a workout that raised its type's level.
+test("a step harder: the next session of the type, only when nothing speaks against it", async () => {
+  const { levelStep, levelStepSummary } = await import("../src/week-revision.js");
+  const rise = { sport: "ride", system: "threshold", before: 4.2, after: 4.62, streak: 1 };
+  const U = (eventId, date, sport, kind, minutes, more = {}) => ({ eventId, date, sport, kind, minutes, ...more });
+  const upcoming = [U("e", "2026-12-10", "ride", "endurance", 90), U("t", "2026-12-12", "ride", "threshold", 60), U("t2", "2026-12-15", "ride", "threshold", 60)];
+  const step = levelStep({ rise, upcoming, readiness: { zone: "green" } });
+  assert.deepEqual(step, { level: { system: "threshold", from: 4.2, to: 4.6 }, change: { eventId: "t", kind: "threshold", minutes: 65, reason: null } });
+  assert.equal(levelStepSummary({ sport: "ride", system: "threshold", date: "2026-12-12" }), "Dnešní prahový trénink na kole šel líp, než byl plán. Chceš ten na sobotu o krok těžší?");
+  const no = more => assert.equal(levelStep({ rise, upcoming, readiness: { zone: "green" }, ...more }), null);
+  no({ readiness: { zone: "yellow" } });
+  no({ loadSign: true });
+  no({ tsb: -22 });
+  no({ phase: "taper" });
+  no({ rise: { ...rise, after: 4.2 } });
+  no({ rise: { ...rise, sport: "run" } });
+  // A hard day next to it, a gym the day before or a second session that day: the later session of the type instead.
+  for (const extra of [U("v", "2026-12-13", "ride", "vo2max", 60), U("g", "2026-12-11", "gym", "gym", 60), U("s", "2026-12-12", "swim", "other", 45)])
+    assert.equal(levelStep({ rise, upcoming: [...upcoming, extra], readiness: { zone: "green" } }).change.eventId, "t2");
+  assert.equal(levelStep({ rise, upcoming: [U("t", "2026-12-12", "ride", "threshold", 60, { fixed: true })], readiness: { zone: "green" } }), null);
+  // A run: after two risen runs in a row, a tenth at most; a short one stays.
+  const run = { sport: "run", system: "tempo", before: 3, after: 3.2, streak: 2 };
+  assert.equal(levelStep({ rise: run, upcoming: [U("r", "2026-12-12", "run", "tempo", 50)], readiness: { zone: "green" } }).change.minutes, 55);
+  assert.equal(levelStep({ rise: run, upcoming: [U("r", "2026-12-12", "run", "tempo", 40)], readiness: { zone: "green" } }), null);
+});
