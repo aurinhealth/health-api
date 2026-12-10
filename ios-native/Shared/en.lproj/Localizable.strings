@@ -5935,6 +5935,6 @@
 "bez tréninku" = "no workout";
 "%@, bez tréninku" = "%@, no workouts";
 "Týdny s tréninkem" = "Weeks with training";
-"Mřížku se nepodařilo načíst." = "The grid couldn't load.";
+"Mřížku se nepodařilo načíst. Zkusit znovu" = "The grid couldn't load. Try again";
 "Každý den má barvu sportu, kterému jsi dal nejvíc času. Šedá je den bez tréninku. Chůze se nepočítá." = "Each day shows the sport you spent the most time on. Grey is a day with no workout. Walks don't count.";
 "Dny s víc sporty (%@) se do součtu počítají jednou." = "Days with several sports (%@) count once in the total.";

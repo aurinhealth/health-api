@@ -40,15 +40,21 @@ enum YearGrid {
     }
 
     /// VoiceOver for a month: "October, 20 active days: run 9, ride 6, gym 5" or "March, no workouts".
-    static func spoken(month: String, days: [TrainingYear.Day]) -> String {
+    static func spoken(month: String, days: [TrainingYear.Day], filter: Set<String> = []) -> String {
         let title = monthName(month, format: "LLLL")
         guard !days.isEmpty else { return L10n.f("%@, bez tréninku", title) }
-        let counts = perSport(days).sorted { $0.value > $1.value || ($0.value == $1.value && sports.firstIndex(of: $0.key) ?? 9 < sports.firstIndex(of: $1.key) ?? 9) }
+        let counts = perSport(days).filter { filter.isEmpty || filter.contains($0.key) }.sorted(by: before)
         return title + ", " + L10n.plural("%lld aktivních dní", days.count) + ": "
             + counts.map { name(for: $0.key) + " " + String($0.value) }.joined(separator: ", ")
     }
 
     private static func name(for sport: String) -> String { name(sport).lowercased() }
+
+    /// More days first, then the sports' order.
+    private static func before(_ a: (key: String, value: Int), _ b: (key: String, value: Int)) -> Bool {
+        if a.value != b.value { return a.value > b.value }
+        return (sports.firstIndex(of: a.key) ?? 9) < (sports.firstIndex(of: b.key) ?? 9)
+    }
 
     static func monthName(_ month: String, format: String) -> String {
         guard let date = ISODay.date(month) else { return month }
@@ -111,7 +117,11 @@ struct TrainingGridView: View {
                 switcher
                 if data == nil {
                     if failed {
-                        Text(L10n.tr("Mřížku se nepodařilo načíst.")).font(Typo.small).foregroundStyle(Palette.muted)
+                        Button { Task { await load() } } label: {
+                            Text(L10n.tr("Mřížku se nepodařilo načíst. Zkusit znovu")).font(Typo.small).foregroundStyle(Palette.muted)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
                     } else {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                     }
@@ -136,13 +146,21 @@ struct TrainingGridView: View {
         guard years[year] == nil else { return }
         failed = false
         if model.demo { years[year] = TrainingYear(year: year, drawFrom: String(year) + "-01-01", days: []); return }
-        do { years[year] = try await model.api.trainingYear(year) } catch { failed = true }
+        do {
+            let result = try await model.api.trainingYear(year)
+            // The server answers for its own today's year at most (around New Year the clocks differ).
+            years[year] = result.year == year ? result : TrainingYear(year: year, drawFrom: String(year) + "-01-01", days: [])
+        } catch {
+            if !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled { failed = true }
+        }
     }
 
     private func canMove(_ by: Int) -> Bool {
         if yearMode { return by < 0 ? year > thisYear - 1 : year < thisYear }
         let next = ISODay.addMonths(month, by)
-        return next >= firstMonth && next <= ISODay.monthStart(today)
+        // A new user's months before the first workout are not drawn (the year's January stays reachable for an older year).
+        let first = next.prefix(4) == month.prefix(4) ? max(firstMonth, ISODay.monthStart(data?.drawFrom ?? firstMonth)) : firstMonth
+        return next >= first && next <= ISODay.monthStart(today)
     }
 
     private func move(_ by: Int) {
@@ -355,21 +373,39 @@ struct MonthBlock: View {
                 }
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                guard let pick, let day = day(at: value.location) else { return }
-                if day != picked { pick(day) }
-            }, including: pick == nil ? .subviews : .all)
+            // A tap picks a day; holding then moving the finger scrubs, so a plain swipe still scrolls the sheet.
+            .gesture(SpatialTapGesture().onEnded { value in choose(at: value.location) }
+                .simultaneously(with: LongPressGesture(minimumDuration: 0.2).sequenced(before: DragGesture(minimumDistance: 0)).onChanged { value in
+                    if case .second(true, let drag?) = value { choose(at: drag.location) }
+                }), including: pick == nil ? .subviews : .all)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(YearGrid.spoken(month: month, days: active))
-        .accessibilityAdjustableAction { direction in
-            guard let pick else { return }
-            let days = ISODay.range(max(month, drawFrom), min(ISODay.monthEnd(month), today))
-            guard !days.isEmpty else { return }
-            let i = picked.flatMap { days.firstIndex(of: $0) } ?? -1
-            pick(days[max(0, min(days.count - 1, direction == .increment ? i + 1 : i - 1))])
-        }
+        .accessibilityLabel(YearGrid.spoken(month: month, days: active, filter: filter))
+        .modifier(Adjustable(enabled: pick != nil, step: step))
         .accessibilityValue(picked.map { ISODay.day($0) } ?? "")
+    }
+
+    private func choose(at point: CGPoint) {
+        guard let pick, let day = day(at: point), day != picked else { return }
+        pick(day)
+    }
+
+    /// VoiceOver swipes up and down move the picked day.
+    private func step(_ direction: AccessibilityAdjustmentDirection) {
+        guard let pick else { return }
+        let days = ISODay.range(max(month, drawFrom), min(ISODay.monthEnd(month), today))
+        guard !days.isEmpty else { return }
+        let i = picked.flatMap { days.firstIndex(of: $0) } ?? -1
+        pick(days[max(0, min(days.count - 1, direction == .increment ? i + 1 : i - 1))])
+    }
+
+    /// The adjustable action only where it does something (not on the year's small months).
+    private struct Adjustable: ViewModifier {
+        let enabled: Bool
+        let step: (AccessibilityAdjustmentDirection) -> Void
+        func body(content: Content) -> some View {
+            if enabled { content.accessibilityAdjustableAction(step) } else { content }
+        }
     }
 
     @ViewBuilder

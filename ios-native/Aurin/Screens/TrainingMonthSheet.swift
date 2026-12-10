@@ -75,6 +75,8 @@ struct TrainingMonthSheet: View {
         case .strain:
             guard month <= today else { return }
             await model.loadDays(from: month, to: min(end, today), force: month == ISODay.monthStart(today))
+            // The grid row counts the month's workouts in Strain too.
+            await model.loadCalendar(from: month, to: end)
         case .workouts:
             await model.loadCalendar(from: month, to: end)
         }
@@ -82,8 +84,9 @@ struct TrainingMonthSheet: View {
 
     /// "Your training grid, 24 active days ›": the month in small squares, Year one tap further.
     private var gridRow: some View {
+        // As the grid counts (app-year.js): done, walks and hikes left out.
         let active = daysSoFar.filter { day in
-            (model.calendar[day]?.activities ?? []).contains { $0.status == "done" && !["walk", "hike"].contains($0.sport) }
+            (model.calendar[day]?.activities ?? []).contains { $0.status == "done" && !["walk", "walking", "hike", "hiking"].contains($0.sport.lowercased()) }
         }.count
         return Button { withMotion(.snappy(duration: 0.25)) { grid = true } } label: {
             HStack(spacing: 8) {
