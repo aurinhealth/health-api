@@ -5877,3 +5877,7 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
+
+/* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
+"Dnes volno" = "Rest day today";
+"Zítra v %@" = "Tomorrow at %@";
