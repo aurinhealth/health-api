@@ -338,3 +338,22 @@ test("levels: a rated workout shows as today's change, for its own athlete only"
   assert.equal((await trainingLevels(bob, "2026-10-03")).find(s => s.sport === "ride").types.find(t => t.system === "vo2max").today, null);
   assert.equal((await trainingLevels(alice, "2026-10-04")).find(s => s.sport === "ride").types.find(t => t.system === "vo2max").today, null);
 });
+
+test("levels: the day's rise with how many of the type's workouts rose in a row", async () => {
+  const { levelRise } = await import("../src/workout-library.js");
+  const { alice, bob } = users();
+  assert.equal(await levelRise(alice, "2026-10-03"), null);
+  const a = await recordWorkoutFeedback(alice, { workoutId: "pfd-thr-3x12-90", scheduledDate: "2026-10-01", rpe: 6 });
+  const b = await recordWorkoutFeedback(alice, { workoutId: "pfd-thr-3x12-90", scheduledDate: "2026-10-03", rpe: 6 });
+  assert.deepEqual(await levelRise(alice, "2026-10-03"), { sport: "ride", system: "threshold", before: a.after, after: b.after, streak: 2 });
+  assert.equal(await levelRise(alice, "2026-10-04"), null);
+  assert.equal(await levelRise(bob, "2026-10-03"), null);
+  // The automatic rating and the athlete's own are one workout, and an older workout rated late does not break the row.
+  const { bob: carl } = users();
+  const auto = await recordWorkoutFeedback(carl, { workoutId: "pfd-thr-3x12-90", scheduledDate: "2026-10-03", survey: "auto_completed", intensityRatio: 1.05 });
+  const own = await recordWorkoutFeedback(carl, { workoutId: "pfd-thr-3x12-90", scheduledDate: "2026-10-03", rpe: 6 });
+  await recordWorkoutFeedback(carl, { workoutId: "pfd-thr-3x12-90", scheduledDate: "2026-09-20", completedPercent: 50, survey: "failed" });
+  const rise = await levelRise(carl, "2026-10-03");
+  assert.deepEqual([rise.before, rise.streak], [auto.before, 1]);
+  assert.ok(rise.after > auto.after || rise.after === own.after);
+});

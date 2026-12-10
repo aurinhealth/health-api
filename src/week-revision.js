@@ -136,6 +136,48 @@ export function rulesRevision({ date, done = [], feedback = [], planFit = [], re
   };
 }
 
+// A step harder (adaptive plans point 4, Petr 2026-12-09): today's workout
+// raised its type's level, so the next planned session of the same sport and
+// type is offered a little longer; the generator builds it at the new level.
+// Only when nothing speaks against it: no yellow or red morning, no load sign
+// (week-check.js withLoadSigns) and the form above −20, no taper or race week,
+// no hard or long session the day before or after, no other session that day,
+// no gym that day or the day before, and never a race, a test or a joined
+// pair. A run grows by a tenth at most and only after two risen runs of the
+// type in a row. Anaerobic, sprint and recovery work gets no offer: their
+// planned sessions are not told apart from VO2max ones, and an easy day stays
+// easy. `until`: the last day whose day after is known.
+// rise: { sport, system, before, after, streak }; upcoming: as sanitizeChanges,
+// gym sessions included (kind "gym"); done: [{ date, sport, kind }].
+// → { level: { system, from, to }, change: { eventId, kind, minutes } } or null.
+export function levelStep({ rise, upcoming = [], done = [], readiness = null, loadSign = false, tsb = null, phase = null, until = null } = {}) {
+  const one = v => Math.round(num(v) * 10) / 10;
+  if (!rise || !(one(rise.after) > one(rise.before)) || ["anaerobic", "sprint", "recovery"].includes(rise.system)) return null;
+  if (readiness?.zone === "red" || readiness?.zone === "yellow" || loadSign || (num(tsb) != null && num(tsb) <= -20)) return null;
+  if (phase === "taper" || phase === "race") return null;
+  if (rise.sport === "run" && !(rise.streak >= 2)) return null;
+  const kind = rise.system;
+  const busy = x => HARD_KINDS.has(x.kind) || x.kind === "long";
+  const target = upcoming.find(u => u.sport === rise.sport && u.kind === kind && !u.fixed && !u.done && MIN_MINUTES[u.sport] && (!until || u.date <= until)
+    && !upcoming.some(x => x !== u && x.date === u.date)
+    && ![...upcoming, ...done].some(x => x !== u && busy(x) && gap(x.date, u.date) === 1)
+    && !upcoming.some(x => x.kind === "gym" && (x.date === u.date || x.date < u.date && gap(x.date, u.date) === 1))
+    && !done.some(x => x.sport === "gym" && x.date < u.date && gap(x.date, u.date) <= 1));
+  if (!target) return null;
+  const now = target.minutes || 60, minutes = rise.sport === "run" ? Math.floor(now * 1.1 / 5) * 5 : round5(now * 1.08) > now ? round5(now * 1.08) : now + 5;
+  if (minutes < now + 5) return null;
+  return { level: { system: rise.system, from: one(rise.before), to: one(rise.after) }, change: { eventId: target.eventId, kind, minutes, reason: null } };
+}
+
+// "Today's threshold ride went better than planned. Want to make Thursday's a step harder?"
+const TYPE_WORDS = { endurance: ["vytrvalostní", "endurance"], tempo: ["tempový", "tempo"], sweet_spot: ["sweet spot", "sweet spot"], threshold: ["prahový", "threshold"], vo2max: ["VO2max", "VO2max"], anaerobic: ["anaerobní", "anaerobic"] };
+const DAY_WORDS = [["neděli", "Sunday"], ["pondělí", "Monday"], ["úterý", "Tuesday"], ["středu", "Wednesday"], ["čtvrtek", "Thursday"], ["pátek", "Friday"], ["sobotu", "Saturday"]];
+export function levelStepSummary({ sport, system, date }) {
+  const type = TYPE_WORDS[system] || TYPE_WORDS.endurance, day = DAY_WORDS[new Date(date + "T12:00:00Z").getUTCDay()];
+  const what = sport === "run" ? L("běh", "run") : sport === "swim" ? L("plavání", "swim") : L("trénink na kole", "ride");
+  return L(`Dnešní ${type[0]} ${what} šel líp, než byl plán. Chceš ten na ${day[0]} o krok těžší?`, `Today's ${type[1]} ${what} went better than planned. Want to make ${day[1]}'s a step harder?`);
+}
+
 const REVISION_SCHEMA = {
   type: "json_schema",
   name: "week_revision",

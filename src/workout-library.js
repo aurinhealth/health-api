@@ -549,6 +549,31 @@ export async function trainingLevels(db, today) {
   return sports.map((sport, i) => ({ sport, types: levelRows(sport, capabilities[i], changes, today) }));
 }
 
+// The latest workout of `date` that raised its type's level, for the workout
+// review's "a step harder" (week-revision.js levelStep): { sport, system,
+// before, after, streak } with how many of the type's latest workouts in a
+// row rose, or null.
+export async function levelRise(db, date) {
+  await ensureTrainingTables(db);
+  const rows = (await db.prepare("SELECT sport,workout_id,COALESCE(scheduled_date,substr(created_at,1,10)) AS day,capability_before,capability_after FROM workout_feedback WHERE user_id=? ORDER BY day DESC,id DESC LIMIT 16").bind(db.userId).all()).results || [];
+  const workouts = await Promise.all(rows.map(r => getWorkout(db, r.workout_id).catch(() => null)));
+  // One entry per workout of a day and type, newest first, with its net change:
+  // the automatic rating and the athlete's own are one workout.
+  const sessions = [];
+  rows.forEach((r, i) => {
+    const system = workouts[i]?.primary_system; if (!system) return;
+    const sport = sportOf(r.sport), s = sessions.find(x => x.day === r.day && x.sport === sport && x.system === system);
+    if (s) s.before = n(r.capability_before, 0);
+    else sessions.push({ day: r.day, sport, system, before: n(r.capability_before, 0), after: n(r.capability_after, 0) });
+  });
+  const rose = x => x.after > x.before, top = sessions.find(x => x.day === date && rose(x));
+  if (!top) return null;
+  const same = sessions.filter(x => x.sport === top.sport && x.system === top.system && x.day <= date);
+  let streak = 0;
+  while (streak < same.length && rose(same[streak])) streak++;
+  return { sport: top.sport, system: top.system, before: top.before, after: top.after, streak };
+}
+
 export function calculateCapabilityUpdate(current,workout,feedback={}){
   const level=n(current?.level,3),difficulty=n(workout?.difficulty,level),completed=clamp(n(feedback.completedPercent,100)/100,0,1),rpe=n(feedback.rpe),survey=String(feedback.survey||"").toLowerCase();
   let delta=0;let success=false;
