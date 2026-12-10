@@ -313,7 +313,7 @@ struct FitnessInsights: Decodable {
 extension APIClient {
     /// The coach's own word when several signs say to slow down (nil otherwise).
     func coachCheckIn() async throws -> CoachCheckIn.Advice? {
-        let r: CoachCheckIn = try await get("/app/api/coach/check-in")
+        let r: CoachCheckIn = try await get("/app/api/coach/check-in", cacheKey: CoachThings.key("check-in"))
         return r.advice
     }
 
@@ -502,7 +502,7 @@ extension APIClient {
     /// "Revize po tréninku": the coach's changes to the next sessions after
     /// today's (or a waiting yesterday's) ride or run; nil when there is none.
     func weekRevision() async throws -> WeekRevision? {
-        let r: WeekRevisionResponse = try await get("/app/api/coach/revision")
+        let r: WeekRevisionResponse = try await get("/app/api/coach/revision", cacheKey: CoachThings.key("revision"))
         return r.revision
     }
 
