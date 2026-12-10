@@ -1585,6 +1585,7 @@
 "Naposledy" = "Recent";
 "v tréninku" = "in workout";
 "Nic se nenašlo." = "Nothing found.";
+"Mimo vybavení tohoto místa" = "Not in this place's equipment";
 "Tenhle cvik zatím nemá žádnou historii. Po prvním tréninku tu uvidíš váhy a vývoj." = "No history for this exercise yet. After the first workout you'll see the weights and progress here.";
 "Odhad 1RM" = "Est. 1RM";
 "Příště" = "Next time";
@@ -2871,6 +2872,7 @@
 "Přidat posilovnu" = "Add a gym";
 "Velké fitko" = "Big gym";
 "Malé fitko" = "Small gym";
+"Zkontroluješ a upravíš" = "Check and adjust it";
 "Doma" = "Home";
 "Přejmenovat" = "Rename";
 "Poznat automaticky" = "Recognise automatically";

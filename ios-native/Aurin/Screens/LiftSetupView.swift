@@ -15,7 +15,8 @@ struct LiftSetupView: View {
     @State private var homeOn = false
     @State private var gym: GymPlace?
     @State private var gymDeleted = false
-    @State private var home = GymPlace(id: "", kind: "home", name: L10n.tr("Doma"), stations: [], url: "", dumbbellWeights: [])
+    @State private var home = Self.emptyHome
+    private static var emptyHome: GymPlace { GymPlace(id: "", kind: "home", name: L10n.tr("Doma"), stations: [], url: "", dumbbellWeights: []) }
     @State private var catalog: [GymCatalogExercise] = []
     private enum FindMode: String, Identifiable {
         case search, photos
@@ -29,6 +30,8 @@ struct LiftSetupView: View {
     @State private var editingGym = false
     @State private var saving = false
     @State private var error: String?
+    /// A ready gym tapped before the equipment list was in: it opens when the list arrives.
+    @State private var pendingPreset: String?
 
     /// Velké fitko and Malé fitko, as Vybavení offers them; only once the
     /// equipment list is in (before it both would be the small gym).
@@ -65,26 +68,19 @@ struct LiftSetupView: View {
                                  systemImage: "figure.strengthtraining.traditional", value: count(gym)) { editingGym = true }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
                             link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
-                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
-                        } else if data == nil, error == nil, !model.demo {
-                            // Until the equipment list is in: the ready gyms would push the rows down as they arrive (Petr 2026-12-10).
-                            ProgressView().frame(maxWidth: .infinity, minHeight: 180)
+                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { pendingPreset = nil; findMode = .search }
                         } else {
                             // Without AI first, as the approved concept: a ready gym to check and adjust.
-                            ForEach(presetGyms, id: \.name) { preset in
-                                link(preset.name, L10n.f("%lld stanovišť, upravíš je", preset.stations.count),
-                                     systemImage: "figure.strengthtraining.traditional", value: nil) {
-                                    var place = preset
-                                    place.id = ""
-                                    gym = place
-                                    // Straight to its equipment, to check and save there (Petr 2026-12-10).
-                                    editingGym = true
-                                }
+                            // Shown at once, the list loads behind (Petr 2026-12-10: no waiting, not even the first time).
+                            ForEach(model.demo ? [] : Self.presetNames, id: \.self) { name in
+                                let preset = presetGyms.first { $0.name == L10n.tr(name) }
+                                link(L10n.tr(name), preset.map { L10n.f("%lld stanovišť, upravíš je", $0.stations.count) } ?? L10n.tr("Zkontroluješ a upravíš"),
+                                     systemImage: "figure.strengthtraining.traditional", value: nil) { open(name) }
                                 Divider().overlay(Palette.hairline).padding(.leading, 60)
                             }
                             // One row: the sheet it opens takes a website or photos (a second row "Take photos instead" said the same).
                             link(L10n.tr("Najdi svou posilovnu"), L10n.tr("Podle webu nebo fotek"),
-                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { findMode = .search }
+                                 systemImage: "magnifyingglass", value: nil, pro: aiLocked) { pendingPreset = nil; findMode = .search }
                         }
                     }
                     .cardSurface(cornerRadius: 18).padding(.top, 8)
@@ -207,22 +203,45 @@ struct LiftSetupView: View {
         .buttonStyle(.plain)
     }
 
-    /// What is saved already: its gym and home are ticked and filled.
+    /// What is saved already: its gym and home are ticked and filled. The
+    /// last answer on the phone shows at once, the fresh one replaces it
+    /// unless a choice was made meanwhile (Petr 2026-12-10: no waiting).
     private func load() async {
         guard data == nil, !model.demo else { return }
+        if let cached = SnapshotCache.load(GymEquipment.self, key: "gym-equipment")?.value { apply(cached) }
+        let shown = (gym, home, gymOn, homeOn)
         do {
             let d = try await model.api.gymEquipment()
-            data = d
-            saved = d.places ?? []
-            let active = saved.first { $0.id == d.activePlace }
-            if let g = (active?.kind == "gym" ? active : nil) ?? saved.first(where: { $0.kind == "gym" && !$0.url.isEmpty }) { gym = g }
-            if let h = saved.first(where: { $0.kind == "home" && !$0.bodyweightOnly }) { home = h }
-            homeOn = active?.kind == "home" && active?.bodyweightOnly == false
-            gymOn = !homeOn || gym != nil
+            if data == nil || (gym, home, gymOn, homeOn) == shown { apply(d) } else { data = d; saved = d.places ?? [] }
+            if let pendingPreset { if presetGyms.isEmpty { self.pendingPreset = nil } else { open(pendingPreset) } }
             catalog = (try? await model.api.gymExercises()) ?? []
         } catch {
-            self.error = error.localizedDescription
+            if data == nil || pendingPreset != nil { self.error = error.localizedDescription }
+            pendingPreset = nil
         }
+    }
+
+    private static let presetNames = ["Velké fitko", "Malé fitko"]
+
+    /// A ready gym straight to its equipment, to check and save there (Petr
+    /// 2026-12-10); tapped before the list is in, it opens when it arrives.
+    private func open(_ name: String) {
+        guard var place = presetGyms.first(where: { $0.name == L10n.tr(name) }) else { pendingPreset = name; return }
+        pendingPreset = nil
+        place.id = ""
+        gym = place
+        editingGym = true
+    }
+
+    private func apply(_ d: GymEquipment) {
+        data = d
+        saved = d.places ?? []
+        let active = saved.first { $0.id == d.activePlace }
+        // A place the fresh answer no longer has goes too (the copy on the phone may be older).
+        gym = (active?.kind == "gym" ? active : nil) ?? saved.first(where: { $0.kind == "gym" && !$0.url.isEmpty })
+        home = saved.first(where: { $0.kind == "home" && !$0.bodyweightOnly }) ?? Self.emptyHome
+        homeOn = active?.kind == "home" && active?.bodyweightOnly == false
+        gymOn = !homeOn || gym != nil
     }
 
     /// The ticked places into the saved list (new ones get the next id); the
