@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildHealth } from '../src/app-health.js';
 import { withLang } from '../src/lang.js';
 import { assistantStreamResponse } from '../src/assistant-stream.js';
-import { bodySteps, reviewStep, todayStep, notesStep, writingStep, checkStep, stepList, historyStep, sourceLines } from '../src/coach-steps.js';
+import { bodySteps, reviewStep, todayStep, notesStep, writingStep, checkStep, stepList, historyStep, sourceLines, cardSteps, REPEATED_STEPS } from '../src/coach-steps.js';
 
 const DATE = '2026-10-08';
 const day = offset => new Date(Date.parse(DATE + 'T12:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
@@ -79,4 +79,13 @@ test('From memory keeps only items the server sent, word for word, at most two (
   assert.equal(withLang('cs', () => sourceLines([todayStep([])], { used: ['No workouts on Friday'], memories })).memory, 'Z paměti: No workouts on Friday');
   assert.equal(withLang('cs', () => sourceLines([todayStep([]), notesStep([{ text: 'x' }])])).from, 'Z dnešního plánu a tvých poznámek k tréninkům');
   assert.equal(sourceLines([], { used: 'Long rides on Saturday.', memories }), null);
+});
+
+test('the cards an answer prepared are its own steps; a follow-up leaves out the repeated inputs', () => {
+  const [card] = withLang('en', () => cardSteps([{ type: 'workout', sport: 'gym', minutes: 75, trim: { added: ['Lateral raise', 'Face pull'], removed: [] } }], () => 'Upper Body, 75 min'));
+  assert.equal(card.id, 'card1');
+  assert.equal(card.title, 'Preparing a card');
+  assert.equal(card.text, 'Upper Body, 75 min Added: Lateral raise, Face pull.');
+  for (const id of ['sleep', 'hrv', 'today', 'notes']) assert.ok(REPEATED_STEPS.has(id), id);
+  assert.ok(!REPEATED_STEPS.has('card1') && !REPEATED_STEPS.has('writing'));
 });

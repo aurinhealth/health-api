@@ -83,6 +83,21 @@ export function notesStep(notes = [], memories = []) {
     'done', null, notes.length ? L('tvých poznámek k tréninkům', 'your workout notes') : null);
 }
 
+// What the answer did: one step per card it prepared, with the exercises a
+// changed gym plan gained or lost (Petr 2026-12-10: the real steps of this
+// answer, not the same inputs every time).
+export function cardSteps(actions = [], summary = a => a.type) {
+  return actions.map((a, i) => {
+    const added = a.trim?.added || [], removed = a.trim?.removed || [];
+    const text = [summary(a), added.length ? L('Přidáno: ', 'Added: ') + added.join(', ') + '.' : '', removed.length ? L('Ubráno: ', 'Removed: ') + removed.join(', ') + '.' : ''].filter(Boolean).join(' ');
+    return coachStep('card' + (i + 1), 'rectangle.stack', L('Připravuji kartu', 'Preparing a card'), text);
+  });
+}
+
+// On a follow-up in the same chat these inputs are the ones the earlier answer
+// showed: they still feed the answer and its "From …" line, but are not listed again.
+export const REPEATED_STEPS = new Set(['sleep', 'hrv', 'history', 'today', 'notes']);
+
 export const writingStep = (status = 'running') => coachStep('writing', 'pencil', L('Píšu odpověď', 'Writing your answer'), null, status);
 // The live checker (coach-checker.js): shown by the app only when the check
 // passed or rewrote the answer (check.status), never a check that did not run.

@@ -196,7 +196,7 @@ import { gapCheckin, postGapCheckin, welcomeBack, welcomeAnswer, easierWeek, inj
 import { weekSummary, summaryWeek, summaryDue, postWeekSummary, SUMMARY_FROM_HOUR } from "./coach-week-summary.js";
 import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates, claimWeekDraft } from "./coach-sunday-week.js";
 import { raceWeek, postRaceWeek, RACE_WEEK_DAYS, RACE_WEEK_SPORTS } from "./coach-race-week.js";
-import { stepList, bodySteps, historyStep, reviewStep, todayStep, notesStep, writingStep, checkStep, refineStep, sourceLines } from "./coach-steps.js";
+import { stepList, bodySteps, historyStep, reviewStep, todayStep, notesStep, writingStep, checkStep, refineStep, sourceLines, cardSteps, REPEATED_STEPS } from "./coach-steps.js";
 import { planComplianceRoute } from "./plan-compliance-route.js";
 import { activityCompareRoute } from "./activity-compare.js";
 import { heatAdvice } from "./heat-advice.js";
@@ -3446,7 +3446,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     const answerMessage=async (onAnswer,onProgress=()=>{},onStep=()=>{})=>{
       let inputs={},coachCtx={date,now:localNow()},selected=null,focus=null;
       // The thinking steps with the athlete's numbers (coach-steps.js); the app shows them as they come.
-      const steps=stepList(),step=s=>{if(steps.add(s))onStep(s);};
+      // A follow-up shows only what this answer adds; the same inputs stay out of the list (REPEATED_STEPS).
+      const followUp=conversation.some(t=>t.role==='assistant');
+      const steps=stepList(),step=s=>{if(steps.add(s)&&!(followUp&&REPEATED_STEPS.has(s.id)))onStep(s);};
       // The confirmed cards (yes and drafts above).
       if(drafts.length)onProgress(L('Provádím potvrzené změny…', 'Making the confirmed changes…'));
       const confirmedInChat=await confirmInChat(drafts,async draftId=>{
@@ -3608,6 +3610,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // A proposed plan carries what its card shows: the weeks with their time,
       // the days it trains on and the running plan it would end.
       for(const a of actions)if(a.type==='plan')a.trainingPlan=await coachPlanPreview(env,ctx,a).catch(error=>{console.error('Plan preview failed',error.message);return null;});
+      for(const s of cardSteps(actions,actionSummary))step(s);
       // A proposal the checks dropped leaves no "below is the workout" without a card.
       const dropped=(Array.isArray(answer.actions)?answer.actions.length:0)-checked.length;
       // Said as the coach, without the app's inner checks (TF 667: the old line read as an error log).
