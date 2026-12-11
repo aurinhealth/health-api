@@ -123,7 +123,6 @@ struct PaywallView: View {
     let allowAI: (() async throws -> Void)?
     /// Where it was opened from (Paywall.present): the way in of the Pro concept.
     var entry: ProEntry? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var demo = AppModel(demo: true)
     /// 0 the demo in the phone, 1 the offer.
@@ -303,11 +302,9 @@ struct PaywallView: View {
 
     // MARK: - The way in
 
-    /// Starts the way in (or, with Reduce Motion, shows the offer at once: Pro concept).
+    /// Starts the way in. It plays with Reduce Motion too (Petr 2026-12-07, decision B).
     private func arrive() {
         guard frozenTime == nil else { entryDone = true; return }
-        // Reduce Motion: straight to the offer (Pro concept).
-        if reduceMotion { entryDone = true; step = 1; return }
         guard let entry else {
             started = Date()
             return
@@ -461,7 +458,7 @@ struct PaywallView: View {
     /// demo's four screens leave it, each onto its Pro row and into its icon,
     /// the plans rise and Continue becomes the purchase (Pro concept v29).
     private func go(_ next: Int) {
-        guard step == 0, next == 1, frozenTime == nil, !reduceMotion, phoneFrame.width > 0 else {
+        guard step == 0, next == 1, frozenTime == nil, phoneFrame.width > 0 else {
             withAnimation(.easeInOut(duration: 0.3)) { step = next }
             return
         }
@@ -541,7 +538,7 @@ struct PaywallView: View {
     }
 
     /// Seconds since the step opened, frame by frame (a few times a second is enough
-    /// for the phone); still with Reduce Motion or in the tests.
+    /// for the phone); still in the tests.
     @ViewBuilder
     private func clock<V: View>(@ViewBuilder _ content: @escaping (Double) -> V) -> some View {
         if let frozenTime {
@@ -589,7 +586,7 @@ struct ProAgeSample: View {
 /// The offer's list (Petr's texts, 13 Nov 2026, and the approved icons): what
 /// Pro adds, then "also included" and what Aurin has for everyone, so it shows
 /// how much comes with it. It scrolls by itself in a loop (like Bevel's); a
-/// finger takes over and it stays where it is left. Reduce Motion: a plain list.
+/// finger takes over and it stays where it is left.
 struct ProFeatureList: View {
     /// The snapshot test: still, from the top.
     var frozen = false

@@ -294,7 +294,6 @@ enum Paywall {
         } else {
             entry = spots.take()
         }
-        if UIAccessibility.isReduceMotionEnabled { entry = nil }
         let host = UIHostingController(rootView: AnyView(EmptyView()))
         host.rootView = AnyView(PaywallView(close: { [weak host] in
             spots.leaving = false
@@ -302,7 +301,7 @@ enum Paywall {
         }, entry: entry).environment(model))
         host.view.tag = tag
         host.modalTransitionStyle = .crossDissolve
-        if entry != nil || UIAccessibility.isReduceMotionEnabled {
+        if entry != nil {
             host.modalPresentationStyle = .overFullScreen
             host.view.backgroundColor = .clear
             top.present(host, animated: false)

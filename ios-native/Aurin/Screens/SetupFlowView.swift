@@ -245,7 +245,7 @@ struct SetupFlowView: View {
                 VStack(alignment: .leading, spacing: 14) { page_ }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(page)
-                    .motionTransition(.asymmetric(
+                    .transition(.asymmetric(
                         insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
                         removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
             }
@@ -698,7 +698,7 @@ struct SetupFlowView: View {
     /// The next page, never past the last one.
     private func step() {
         forward = true
-        withMotion(.smooth(duration: 0.4)) { index = min(index + 1, pages.count - 1) }
+        withAnimation(.smooth(duration: 0.4)) { index = min(index + 1, pages.count - 1) }
     }
 
     /// "Zpět": one page back, with the same pause as forward.
@@ -707,7 +707,7 @@ struct SetupFlowView: View {
         turning = true
         triedNext = false
         forward = delta > 0
-        withMotion(.smooth(duration: 0.4)) { index = max(0, index + delta) }
+        withAnimation(.smooth(duration: 0.4)) { index = max(0, index + delta) }
         settle()
     }
 
@@ -976,7 +976,7 @@ struct SetupFlowView: View {
         SetupProOffer.pending = true
         // A field typed by hand still has the keyboard: it goes before the animation.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withMotion(.easeInOut(duration: 0.3)) { building = true }
+        withAnimation(.easeInOut(duration: 0.3)) { building = true }
     }
 
     /// What "O tobě" said, as it flies into Today: sex, year, height, weight.
