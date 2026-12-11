@@ -19,13 +19,12 @@ enum GymSessionMath {
     /// kept the weight (keep: the rows of the sets whose change was declined).
     /// A set with its own plan keeps it: a weight or reps typed in ahead
     /// (typed), or a plan that differs from the set before's.
-    /// On a first try (no history, the plan's weight is a guess) the sets
-    /// before the first work set follow a warm-up done well off its plan,
-    /// the warm-ups still to come included.
+    /// With followWarmup the sets before the first work set follow a warm-up
+    /// done well off its plan, the warm-ups still to come included.
     static func carried(_ set: GymSet, in exercise: GymExercise, keep: Set<Int> = [], typed: Typed = Typed(),
-                        firstTry: Bool = false, step: Double = GymCoach.step) -> (kg: String?, reps: String?)? {
+                        followWarmup: Bool = false, step: Double = GymCoach.step) -> (kg: String?, reps: String?)? {
         guard let before = previous(set, in: exercise) else {
-            return firstTry && !typed.kg.contains(set.row) ? fromWarmup(set, in: exercise, step: step).map { ($0, nil) } : nil
+            return followWarmup && !typed.kg.contains(set.row) ? fromWarmup(set, in: exercise, step: step).map { ($0, nil) } : nil
         }
         let sameKg = !typed.kg.contains(set.row) && set.plannedKg.flatMap(LiftWeight.number) == before.plannedKg.flatMap(LiftWeight.number)
         let sameReps = !typed.reps.contains(set.row)

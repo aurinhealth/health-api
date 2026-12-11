@@ -3248,10 +3248,11 @@ struct TrainingModeView: View {
         }
     }
 
-    /// GymSessionMath.carried with this workout's kept and typed sets; a
-    /// first try of the exercise also follows its warm-up.
+    /// GymSessionMath.carried with this workout's kept and typed sets; the
+    /// sets also follow a warm-up done well off its plan, with history too
+    /// (Petr 2026-12-11: a plan weight that is plainly wrong).
     private func carried(_ set: GymSet, in exercise: GymExercise) -> (kg: String?, reps: String?)? {
-        GymSessionMath.carried(asPlanned(set), in: exercise, keep: kept, typed: typed, firstTry: history.last(exercise.name, before: date) == nil,
+        GymSessionMath.carried(asPlanned(set), in: exercise, keep: kept, typed: typed, followWarmup: true,
                                step: weightStep(exercise))
     }
 

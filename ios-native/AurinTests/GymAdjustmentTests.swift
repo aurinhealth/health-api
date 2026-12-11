@@ -41,7 +41,7 @@ final class GymAdjustmentTests: XCTestCase {
         XCTAssertEqual(exercise.sets.first { $0.row == rows[3] }?.intensity, "M")
         XCTAssertNil(GymSessionMath.adjustment(set3, after: try XCTUnwrap(GymSessionMath.previous(set3, in: exercise))))
         XCTAssertEqual(GymSessionMath.carried(set3, in: exercise)?.kg, "32.5")
-        XCTAssertEqual(GymSessionMath.carried(set3, in: exercise, firstTry: true)?.kg, "32.5")
+        XCTAssertEqual(GymSessionMath.carried(set3, in: exercise, followWarmup: true)?.kg, "32.5")
         XCTAssertEqual(try XCTUnwrap(GymLiveActivity.state(day, focus: nil, restStart: nil, restEnd: nil)).weight,
                        LiftWeight.shown("32.5").map { $0 + " kg" })
     }
@@ -218,11 +218,11 @@ final class GymAdjustmentTests: XCTestCase {
 
     func testFirstTryFollowsTheWarmup() {
         let ex = warmupDay(done: "35")
-        XCTAssertEqual(GymSessionMath.carried(ex.sets[1], in: ex, firstTry: true)?.kg, "55")
-        XCTAssertEqual(GymSessionMath.carried(ex.sets[2], in: ex, firstTry: true)?.kg, "55")
-        XCTAssertNil(GymSessionMath.carried(ex.sets[2], in: ex, firstTry: true)?.reps)
+        XCTAssertEqual(GymSessionMath.carried(ex.sets[1], in: ex, followWarmup: true)?.kg, "55")
+        XCTAssertEqual(GymSessionMath.carried(ex.sets[2], in: ex, followWarmup: true)?.kg, "55")
+        XCTAssertNil(GymSessionMath.carried(ex.sets[2], in: ex, followWarmup: true)?.reps)
         // Lighter too.
-        XCTAssertEqual(GymSessionMath.carried(ex.sets[1], in: warmupDay(done: "15"), firstTry: true)?.kg, "22.5")
+        XCTAssertEqual(GymSessionMath.carried(ex.sets[1], in: warmupDay(done: "15"), followWarmup: true)?.kg, "22.5")
     }
 
     func testWarmupKeepsThePlanWithHistoryNearThePlanOrTypedAhead() {
@@ -230,18 +230,18 @@ final class GymAdjustmentTests: XCTestCase {
         // With history the plan rests on real sets.
         XCTAssertNil(GymSessionMath.carried(ex.sets[1], in: ex))
         // Within 15 % (25 for 22.5): the plan stays.
-        XCTAssertNil(GymSessionMath.carried(ex.sets[1], in: warmupDay(done: "25"), firstTry: true))
+        XCTAssertNil(GymSessionMath.carried(ex.sets[1], in: warmupDay(done: "25"), followWarmup: true))
         // A weight typed in ahead stays.
-        XCTAssertNil(GymSessionMath.carried(ex.sets[2], in: ex, typed: GymSessionMath.Typed(kg: [3]), firstTry: true))
+        XCTAssertNil(GymSessionMath.carried(ex.sets[2], in: ex, typed: GymSessionMath.Typed(kg: [3]), followWarmup: true))
         // At most twice the plan.
-        XCTAssertEqual(GymSessionMath.carried(ex.sets[1], in: warmupDay(done: "60"), firstTry: true)?.kg, "70")
+        XCTAssertEqual(GymSessionMath.carried(ex.sets[1], in: warmupDay(done: "60"), followWarmup: true)?.kg, "70")
     }
 
     func testAfterTheFirstWorkSetTheSetBeforeLeads() {
         var sets = warmupDay(done: "35").sets
         sets[1] = GymSet(row: 2, warmup: false, number: "1", plannedKg: "35.5", plannedReps: "5", kg: "50", reps: "5", rpe: nil, done: true, note: nil)
         let ex = exercise(sets)
-        XCTAssertEqual(GymSessionMath.carried(ex.sets[2], in: ex, firstTry: true)?.kg, "50")
+        XCTAssertEqual(GymSessionMath.carried(ex.sets[2], in: ex, followWarmup: true)?.kg, "50")
     }
 
     func testTechniqueSetGoesBackToThePlan() {
