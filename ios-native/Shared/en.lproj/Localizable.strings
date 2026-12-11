@@ -918,12 +918,6 @@
 "Zkus ho dohledat pomocí AI, nebo naskenuj jiný." = "Try looking it up with AI, or scan another one.";
 "Zkus třeba" = "Try asking";
 "Zkusit znovu" = "Try again";
-"Úrovně" = "Levels";
-"Tvoje úroveň pro každý typ tréninku" = "Your level for each workout type";
-"Tvoje současná úroveň pro každý typ tréninku. Mění se po každé jízdě, běhu nebo plavání toho typu." = "Your current level for each workout type. Updates after each ride, run or swim of that type.";
-"Odhad z tvých tréninků, ne test. 10 = nejtěžší tréninky toho typu." = "Estimated from your workouts, not a test. 10 = the hardest sessions of this type.";
-"Zatím netrénováno" = "Not trained yet";
-"Úrovně se nepodařilo načíst." = "Levels could not be loaded.";
 "Průběh noci se nepodařilo načíst." = "Couldn't load the night's timeline.";
 "Tréninky plánu se nepodařilo načíst." = "Couldn't load the plan's workouts.";
 "Porovnání s minulým tréninkem se nepodařilo načíst." = "Couldn't load the comparison with last time.";
@@ -1933,10 +1927,7 @@
 "Úpravu se nepodařilo udělat." = "The change couldn't be made.";
 
 /* Revize po tréninku (CoachPlanning.swift WeekRevisionCard) */
-"Revize po tréninku" = "Workout review";
-"Úroveň: %@" = "%@ level";
-"%@ na %@" = "%@ to %@";
-"Odhad z tvých tréninků. 10 = nejtěžší tréninky toho typu." = "Estimated from your workouts. 10 = the hardest sessions of this type.";
+"Revize po tréninku" = "Review after the workout";
 "Upraveno i v kalendáři" = "Changed in the calendar too";
 "Tento trénink se nepodařilo změnit." = "This workout couldn't be changed.";
 "Některé tréninky se nepodařilo změnit, zůstaly beze změny." = "Some workouts couldn't be changed and were left as they were.";
@@ -3364,8 +3355,6 @@
 "Tyč" = "Bar";
 "%@ na stranu + tyč %@ %@" = "%@ per side + %@ %@ bar";
 "%@ na stranu, stroj se nepočítá" = "%@ per side, machine not counted";
-"%@, stroj se nepočítá" = "%@, machine not counted";
-"Kotouče: %@" = "Plates: %@";
 "Olympijská osa" = "Barbell";
 "Dámská osa" = "Women's barbell";
 "EZ osa" = "EZ bar";
@@ -3471,9 +3460,8 @@
 "S historií z hodinek budou čísla hotová zítra. Bez ní potřebuje připravenost asi 14 nocí, než se ustálí." = "With your watch’s history the numbers are ready tomorrow. Without it, readiness needs about 14 nights to settle.";
 /* An iPhone without a watch or ring (audit 14.2–14.6). */
 "Bez hodinek nebo prstenu" = "No watch or ring";
-"Připravenost počítají hodinky nebo prsten z HRV, klidového tepu a spánku. Bez nich ti radím podle tréninku a zátěže. Připojíš je v Nastavení → Zdroje dat." = "A watch or ring works out readiness from HRV, resting heart rate and sleep. Without one, I base my advice on your training and load. Connect one in Settings → Data sources.";
+"Hodinky nebo prsten počítají připravenost z HRV, klidového tepu a spánku. Bez nich kouč plánuje podle tvého tréninku a zátěže." = "A watch or ring works out readiness from HRV, resting heart rate and sleep. Without one, the coach plans from your training and load.";
 "měří hodinky" = "needs a watch";
-"Připravenost počítají hodinky nebo prsten. Bez nich ti radím podle tréninku a zátěže." = "Readiness comes from a watch or ring. Without one, I base my advice on your training and load.";
 "Bez hodinek nebo prstenu spánek neměřím." = "Without a watch or ring, I can’t measure your sleep.";
 "Kouč, když je potřeba změnit plán, a kdy jít spát." = "The coach when your plan needs to change, and when to go to bed.";
 "Včera byl těžký trénink. Dnešní intervaly jsem posunul na čtvrtek." = "Yesterday was a hard session. I moved today’s intervals to Thursday.";
@@ -3832,7 +3820,6 @@
 "Podle plavání %@" = "Your swims say %@";
 "Měním…" = "Swapping…";
 "Nechat plán" = "Keep plan";
-"Použít změny" = "Apply";
 "Zapisovat do Wahoo" = "Write to Wahoo";
 "FTP a výkonové zóny se po uložení pošlou do Wahoo" = "FTP and power zones are sent to Wahoo after saving";
 "Zapsáno do Wahoo" = "Written to Wahoo";
@@ -5889,16 +5876,6 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
-"Tento stroj má" = "This machine uses";
-"Závaží s pinem" = "Weight stack";
-"Kotouče" = "Plates";
-"Klepni na plotnu nebo posuň pin" = "Tap a weight or drag the pin";
-"Krok mezi plotnami" = "Step size";
-"Malé přídavné závaží" = "Small add-on weight";
-"Stroj je v" = "Machine units";
-"Přídavné závaží" = "Add-on weight";
-"Bez přídavného" = "No add-on";
-"Horní plotna" = "Top plate";
 
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
@@ -5928,3 +5905,16 @@
 "Klepnutím jeden uložíš. Během týdne ho můžeš změnit." = "Tap one to save it. You can change it any time next week.";
 "Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
 "Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
+
+/* Today: the Sunday summary in the coach card (SundayWeekToday.swift) */
+"%@ z %@ tréninků tohoto týdne hotovo." = "%1$@ of %2$@ sessions done this week.";
+"1 trénink tento týden." = "1 workout this week.";
+"%@ tréninků tento týden." = "%@ workouts this week.";
+"Otevři svůj týden a vyber si jeden cíl." = "Open your week and pick one focus.";
+
+/* Today: the First days card as a calibration journey (A1 part b, FirstDaysCard.swift) */
+"1 noc hotová, %@ zbývá" = "1 night done, %@ to go";
+"%@ nocí hotovo, %@ zbývá" = "%1$@ nights done, %2$@ to go";
+"Připravenost, tvůj denní průvodce, jak tvrdě trénovat, přijde zítra ráno. První týdenní přehled přijde v neděli večer." = "Readiness, your daily guide to how hard to train, arrives tomorrow morning. Your first weekly review comes Sunday evening.";
+"Připravenost, tvůj denní průvodce, jak tvrdě trénovat, přijde kolem %@. První týdenní přehled přijde v neděli večer." = "Readiness, your daily guide to how hard to train, arrives around %@. Your first weekly review comes Sunday evening.";
+"Tvoje ranní odpověď jde i kouči. První týdenní přehled přijde v neděli večer." = "Your morning answer goes to the coach too. Your first weekly review comes Sunday evening.";

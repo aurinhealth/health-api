@@ -498,26 +498,6 @@
 			<string>%lld tréninků</string>
 		</dict>
 	</dict>
-	<key>Naposledy: před %lld týdny</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>few</key>
-			<string>Naposledy: před %lld týdny</string>
-			<key>many</key>
-			<string>Naposledy: před %lld týdny</string>
-			<key>one</key>
-			<string>Naposledy: před %lld týdnem</string>
-			<key>other</key>
-			<string>Naposledy: před %lld týdny</string>
-		</dict>
-	</dict>
 	<key>%lld týdnů</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
