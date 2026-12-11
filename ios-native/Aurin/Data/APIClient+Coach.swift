@@ -112,15 +112,6 @@ struct WeekRevision: Decodable, Equatable {
     let status: String?
     let summary: String?
     let changes: [Change]?
-    /// A step harder (src/week-revision.js levelStep): the level of the done
-    /// workout's type before and after, for the bar over the change.
-    var level: Level? = nil
-
-    struct Level: Decodable, Equatable {
-        let system: String
-        let from: Double
-        let to: Double
-    }
 
     struct Change: Decodable, Equatable, Identifiable {
         let eventId: String
