@@ -38,6 +38,11 @@ struct SetupFlowView: View {
     @State private var triedNext = false
     /// The setup is done: Today is put together from the answers (SetupBuildToday).
     @State private var building = false
+    /// The last page fades out before the animation fades in: the two crossing
+    /// read as one ("HeigMale", TF 676).
+    @State private var leaving = false
+    /// Apple Health's profile has been read on "O tobě" (or there is none to read).
+    @State private var appleProfileDone = false
     // Data sources
     @State private var appleWorking = false
     @State private var appleRead = false
@@ -143,6 +148,7 @@ struct SetupFlowView: View {
             .padding(.vertical, 16)
             // Under the animation the page is gone for VoiceOver too.
             .accessibilityHidden(building)
+            .opacity(leaving ? 0 : 1)
         }
         .task { await load() }
         .task(id: syncRun) { if syncRun > 0 { await followSync() } }
@@ -198,6 +204,8 @@ struct SetupFlowView: View {
             if page == .consent && ready { consentStatement }
             PrimaryButton(title: buttonTitle, busy: saving || appleWorking || building) { Task { await next() } }
                 .disabled(saving || appleWorking || building || turning || !ready)
+                // Its words change at once: two labels crossing stood over each other (TF 676).
+                .transaction(value: buttonTitle) { $0.animation = nil }
         }
     }
 
@@ -504,13 +512,17 @@ struct SetupFlowView: View {
     private var aboutPage: some View {
         title("O tobě")
         // Where the values came from: a quiet line over the card (screen 01-about6).
-        if let source = prefillSource {
+        // While Apple Health is still read its place is kept, so the form does not
+        // jump down when the line comes (TF 676).
+        if let source = prefillSource ?? (health.enabled && !appleProfileDone ? "apple" : nil) {
             HStack(spacing: 8) {
                 IntegrationIcon(id: source, size: 18)
                 Text(source == "apple" ? "Z Apple Health jsme vzali:" : "Z Google Health jsme vzali:")
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }
             .padding(.horizontal, 4)
+            .opacity(prefillSource == nil ? 0 : 1)
+            .animation(.easeOut(duration: 0.25), value: prefillSource)
         }
         SettingsGroup {
             HStack(spacing: 12) {
@@ -772,6 +784,13 @@ struct SetupFlowView: View {
     private func load() async {
         guard !loaded else { return }
         loaded = true
+        // Its own task: the setup opened again from Settings while the sheet still
+        // closed cancelled the view's task, every answer came back empty and the
+        // height and the AI choice were gone (TF 676).
+        await Task { await loadNow() }.value
+    }
+
+    private func loadNow() async {
         // Health data paused: only the consent again; the profile and the services stay as they were.
         if model.resumingHealth {
             consentFirst = true
@@ -792,6 +811,8 @@ struct SetupFlowView: View {
         consentFirst = consentNeeded
         // The server said the consent is given: Apple Health may send (AppleHealth.run).
         if await consent == false { AppModel.healthConsentGiven = true }
+        // The choice the server holds (an account asked again): never ticked when not given.
+        if model.aiConsentLoaded { agreeAI = !model.aiOff }
         if let s {
             consentOnly = consentNeeded && s.completed == true
             let p = s.savedProfile ?? [:]
@@ -881,6 +902,7 @@ struct SetupFlowView: View {
         guard health.enabled, !appleRead else { return }
         appleRead = true
         let p = await AppleHealthProfile.read()
+        defer { appleProfileDone = true }
         // No weight in Apple Health: the server's, if it has one.
         defer { if weightText.isEmpty, let s = lastStatus { applyWeight(s) } }
         guard !p.isEmpty else { return }
@@ -990,6 +1012,8 @@ struct SetupFlowView: View {
         SetupProOffer.pending = true
         // A field typed by hand still has the keyboard: it goes before the animation.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        withAnimation(.easeIn(duration: 0.2)) { leaving = true }
+        try? await Task.sleep(for: .milliseconds(200))
         withAnimation(.easeInOut(duration: 0.3)) { building = true }
     }
 

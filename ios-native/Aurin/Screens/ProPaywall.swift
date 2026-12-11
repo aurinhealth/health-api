@@ -672,10 +672,13 @@ struct ProFeatureList: View {
                 .onTapGesture { takeOver() }
             }
         }
+        // Fixed fades at both edges: 5 % of the list was a hard cut under the headline (TF 676).
         .mask {
-            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-                                   .init(color: .black, location: 0.9), .init(color: .clear, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 32)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 40)
+            }
         }
         .accessibilityElement(children: .contain)
     }

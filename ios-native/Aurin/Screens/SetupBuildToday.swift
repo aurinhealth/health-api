@@ -19,6 +19,9 @@ struct SetupBuildToday: View {
     @State private var shown: Bool
     @State private var poured = false
     @State private var landed = false
+    /// The title fades out, takes its next words, then fades in: two titles
+    /// crossing in one place stood over each other (TF 676).
+    @State private var titleShown = true
     /// Where each chip and the dials card are, to fly the chips into the dials.
     @State private var chipFrames: [Int: CGRect] = [:]
     @State private var dialsFrame: CGRect = .zero
@@ -54,9 +57,7 @@ struct SetupBuildToday: View {
                     .font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
                     .frame(minHeight: 72, alignment: .bottom)
-                    // One title that changes its words: two titles crossing
-                    // stood over each other (device test of build 602).
-                    .contentTransition(.opacity)
+                    .opacity(titleShown ? 1 : 0)
                 Capsule().fill(Palette.track).frame(width: 120, height: 3)
                     .overlay(alignment: .leading) {
                         Capsule().fill(Palette.ink).frame(width: progress, height: 3)
@@ -153,14 +154,18 @@ struct SetupBuildToday: View {
                     .stroke(Palette.track, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .animation(.easeInOut(duration: 0.9).delay(0.2 + Double(i) * 0.11), value: shown)
                 if let value {
+                    // The number fades in whole: rolling digits read 100 and 10. on the way (TF 676).
                     Text(verbatim: Fmt.decimal(value)).font(Typo.number(20)).foregroundStyle(Palette.ink)
-                        .contentTransition(.numericText(value: value))
-                        .animation(.easeOut(duration: 0.85).delay(0.9), value: value)
+                        .id(value)
+                        // The old number goes first, the new one comes after: never both at once.
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(1.02)),
+                                                removal: .opacity.animation(.easeIn(duration: 0.12).delay(0.9))))
                 } else {
                     Text(verbatim: "–").font(Typo.number(20)).foregroundStyle(Palette.muted)
                 }
             }
             .frame(width: 58, height: 58)
+            .animation(.easeOut(duration: 0.3).delay(0.9), value: value)
             // The chips land: the dial gives a little.
             .keyframeAnimator(initialValue: 1.0, trigger: poured) { content, scale in
                 content.scaleEffect(scale)
@@ -185,17 +190,26 @@ struct SetupBuildToday: View {
         Task { await SetupProOffer.prefetch(model) }
         shown = true
         await wait(1200)
-        withAnimation(.easeInOut(duration: 0.35)) { step = .targets }
-        await wait(450)
+        await retitle(.targets)
+        await wait(250)
         poured = true
         await wait(1300)
-        withAnimation(.easeInOut(duration: 0.35)) { step = .building }
+        await retitle(.building)
         for _ in 0..<8 where model.today == nil { try? await Task.sleep(for: .milliseconds(500)) }
         await wait(500)
         // The card sinks towards Today as all of it fades, then Today.
         landed = true
-        await wait(650)
+        // Today fades in while the last of it goes: no empty background between (TF 676).
+        await wait(400)
         await finish()
+    }
+
+    /// The next step: the title goes, the step changes (the dials move with it), the new title comes.
+    private func retitle(_ next: Step) async {
+        withAnimation(.easeIn(duration: 0.15)) { titleShown = false }
+        try? await Task.sleep(for: .milliseconds(160))
+        withAnimation(.easeInOut(duration: 0.35)) { step = next }
+        withAnimation(.easeOut(duration: 0.2)) { titleShown = true }
     }
 }
 

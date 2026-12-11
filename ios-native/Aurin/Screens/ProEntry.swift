@@ -182,8 +182,10 @@ struct ProEntryOverlay: View {
         let rect = Self.lerp(outline, phone, p)
         let radius = CGFloat(ProDemo.mix(Double(entry.radius), Double(phoneRadius), p))
         let width = CGFloat(ProDemo.mix(Double(entry.outlineWidth), 7, p))
-        let dark = max(0, min(1, (raw - 0.4) / 0.6))
-        let appear: Double = entry.kind == .manage ? (e >= 0.1 ? 1.0 : 0.0) : ProDemo.at(e, 0.1, 0.16)
+        // The frame darkens from the start: a hairline alone all but vanished
+        // before the phone came, from the resting HR card (TF 676).
+        let dark = entry.kind == .manage ? max(0, min(1, (raw - 0.4) / 0.6)) : max(0, min(1, (raw - 0.1) / 0.5))
+        let appear: Double = entry.kind == .manage || entry.kind == .page ? (e >= 0.1 ? 1.0 : 0.0) : ProDemo.at(e, 0.1, 0.16)
         let shown = appear * (1 - ProDemo.at(e, 0.82, 0.2))
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return ZStack {
