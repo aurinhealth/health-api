@@ -125,7 +125,10 @@ extension GymDay {
     mutating func setPartsTook(warmup: Int, stretching: Int) {
         let took = ["warmup": warmup, "stretching": stretching].filter { $0.value > 0 }
         guard !took.isEmpty, var object = routinesObject else { return }
-        object["took"] = .object(took.mapValues { .number(Double($0)) })
+        // A resumed workout keeps the time a part took before when it did not run again.
+        var kept: [String: JSONValue] = [:]
+        if case let .object(old)? = object["took"] { kept = old }
+        object["took"] = .object(kept.merging(took.mapValues { .number(Double($0)) }) { $1 })
         guard let json = try? JSONEncoder().encode(JSONValue.object(object)), let text = String(data: json, encoding: .utf8) else { return }
         set(row: GymStretching.row, column: 1, text)
     }
