@@ -428,3 +428,16 @@ test('two athletes of one sport share the cached instructions; the goal and race
     assert.match(body.input[2].content[0].text,/"thresholds"/);assert.ok(body.input[2].content[0].prompt_cache_breakpoint);
   }finally{globalThis.fetch=original;}
 });
+
+test('today\'s health row and gym sets go after the cached stable data, the past days stay in it',async()=>{
+  const original=globalThis.fetch;let body;
+  globalThis.fetch=async(_,init)=>{body=JSON.parse(init.body);return Response.json({model:'gpt-6.2-sol',output:[{content:[{type:'output_text',text:'ok'}]}]});};
+  try{
+    const ctx={date:'2026-10-05',week:[],health:[{date:'2026-10-04',hrv:60},{date:'2026-10-05',hrv:58,steps:4000}],gym:[{date:'2026-10-05',exercise:'Squat'},{date:'2026-10-03',exercise:'Bench'}],otherSports:{sports:[]}};
+    await askCoach({OPENAI_API_KEY:'test'},'Naplánuj mi týden',ctx,{task:'planning'});
+    const stable=JSON.parse(body.input[1].content[0].text.replace(/^[^{]*/,'')),rest=JSON.parse(body.input[2].content[0].text.replace(/^[^{]*/,''));
+    assert.deepEqual(stable.health,[{date:'2026-10-04',hrv:60}]);assert.deepEqual(rest.healthToday,{date:'2026-10-05',hrv:58,steps:4000});
+    assert.deepEqual(stable.gym,[{date:'2026-10-03',exercise:'Bench'}]);assert.deepEqual(rest.gymToday,[{date:'2026-10-05',exercise:'Squat'}]);
+    assert.ok('otherSports' in rest,'the other sports follow the open week');
+  }finally{globalThis.fetch=original;}
+});
