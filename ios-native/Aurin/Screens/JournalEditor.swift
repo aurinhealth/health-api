@@ -182,6 +182,12 @@ struct JournalEditorView: View {
             }
             return
         }
+        // The copy from last time at once, the server's answer over it (no waiting, 2026-12-10).
+        if catalog == nil, let kept = SnapshotCache.load(JournalCatalog.self, key: "journal-catalog")?.value {
+            catalog = kept
+            if !keepPinned { pinned = kept.pinned }
+            if tab.isEmpty { tab = kept.categories.first?.key ?? "" }
+        }
         do {
             let fresh = try await model.api.journalCatalog()
             catalog = fresh

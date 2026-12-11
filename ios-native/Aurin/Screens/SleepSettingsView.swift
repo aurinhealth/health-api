@@ -26,6 +26,9 @@ struct SleepSettingsView: View {
         .task {
             guard given == nil, store == nil else { return }
             let s = SettingsStore(api: model.api, demo: model.demo)
+            // The profile from last time at once (no waiting, 2026-12-10).
+            s.showKept()
+            if s.profileShown { store = s }
             await s.loadProfile()
             store = s
         }

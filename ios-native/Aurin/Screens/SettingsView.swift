@@ -34,6 +34,7 @@ struct SettingsView: View {
         .task {
             if store == nil {
                 let s = SettingsStore(api: model.api, demo: model.demo)
+                s.showKept()
                 store = s
                 if model.settingsOpenSources { model.settingsOpenSources = false; showSources = true }
                 await s.load()

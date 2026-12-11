@@ -222,6 +222,8 @@ struct SetupTimePage: View {
     @State private var error: String?
     /// The week or the profile did not load: nothing to save over them.
     @State private var failed = false
+    /// The server's week and profile came (not only the copy on the phone): until then the copy is read-only.
+    @State private var serverLoaded = false
 
     private var total: Int { minutes.reduce(0) { $0 + max(0, $1) } }
 
@@ -235,9 +237,12 @@ struct SetupTimePage: View {
                         if !loaded && !model.demo {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
-                            days
-                            NumberStepper(title: L10n.tr("Teď trénuješ"), value: Binding(get: { hoursNow }, set: { hoursNow = $0; hoursTouched = true }),
-                                          range: 0...20, step: 1, unit: "h")
+                            Group {
+                                days
+                                NumberStepper(title: L10n.tr("Teď trénuješ"), value: Binding(get: { hoursNow }, set: { hoursNow = $0; hoursTouched = true }),
+                                              range: 0...20, step: 1, unit: "h")
+                            }
+                            .disabled(!serverLoaded && !model.demo)
                             Text(verbatim: L10n.tr("Kolik hodin týdně trénuješ teď, aby ti první týden seděl."))
                                 .font(Typo.caption).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
@@ -259,7 +264,7 @@ struct SetupTimePage: View {
                     .background(Palette.button, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(saving || model.offline || failed || (!loaded && !model.demo))
+                .disabled(saving || model.offline || failed || (!serverLoaded && !model.demo))
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .background(Palette.background.opacity(0.94).ignoresSafeArea(edges: .bottom))
             }
@@ -302,13 +307,23 @@ struct SetupTimePage: View {
 
     private func load() async {
         guard !loaded, !model.demo else { return }
-        do {
-            let plan = try await model.api.weekPlan(start: nil)
-            // The server keeps the whole profile: without it loaded, the hours would replace it.
-            profile = try await model.api.profile()
+        // The week and hours from last time at once (no waiting, 2026-12-10); Build waits for the server's.
+        if let plan = model.api.keptWeekPlan(start: nil), let kept = SnapshotCache.load(ProfileResponse.self, key: "profile")?.value.profile {
             usualPrefs = plan.prefs
             minutes = WeekPlanPrefs.minutes(plan.prefs)
-            if let hours = profile["weeklyHours"]?.number { hoursNow = hours }
+            if let hours = kept["weeklyHours"]?.number { hoursNow = hours }
+            loaded = true
+        }
+        do {
+            async let planAsk = model.api.weekPlan(start: nil)
+            // The server keeps the whole profile: without it loaded, the hours would replace it.
+            async let profileAsk = model.api.profile()
+            let (plan, fresh) = try await (planAsk, profileAsk)
+            profile = fresh
+            usualPrefs = plan.prefs
+            minutes = WeekPlanPrefs.minutes(plan.prefs)
+            if let hours = fresh["weeklyHours"]?.number { hoursNow = hours }
+            serverLoaded = true
         } catch {
             self.error = error.localizedDescription
             failed = true
@@ -320,7 +335,7 @@ struct SetupTimePage: View {
     private func build() async {
         // The sample data saves nothing; the step is done.
         guard !model.demo else { onBuilt(); dismiss(); return }
-        guard !failed else { return }
+        guard !failed, serverLoaded else { return }
         saving = true
         defer { saving = false }
         do {

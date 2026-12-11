@@ -577,8 +577,11 @@ final class APIClient: @unchecked Sendable {
 
     /// Živiny: the day (days 1) or the last 7 days up to date.
     func nutrients(date: String, days: Int) async throws -> NutrientsPage {
-        try await get("/app/api/food/nutrients?date=\(date)&days=\(days)")
+        try await get("/app/api/food/nutrients?date=\(date)&days=\(days)", cacheKey: Self.nutrientsKey(date: date, days: days))
     }
+
+    /// The day at the end, so SnapshotCache.prune drops old days.
+    static func nutrientsKey(date: String, days: Int) -> String { "nutrients\(days)-" + date }
 
     func nutrientDetail(key: String, date: String) async throws -> NutrientDetail {
         try await get("/app/api/food/nutrients?date=\(date)&key=\(key)")
@@ -704,20 +707,24 @@ final class APIClient: @unchecked Sendable {
     }
 
     func profileWithSuggestions() async throws -> ProfileResponse {
-        try await get("/app/api/profile")
+        try await get("/app/api/profile", cacheKey: "profile")
     }
 
     /// The server stores the whole profile, so this sends all of it.
     func saveProfile(_ profile: JSONObject) async throws {
         let _: JSONValue = try await send("/app/api/profile", method: "POST", body: profile)
+        // The kept copy is from before the save.
+        SnapshotCache.remove(key: "profile")
     }
 
     func trainingProfile() async throws -> TrainingProfileResponse {
-        try await get("/app/api/training-profile")
+        try await get("/app/api/training-profile", cacheKey: "training-profile")
     }
 
     func saveTrainingProfile(_ profile: JSONObject) async throws -> TrainingProfileResponse {
-        try await send("/app/api/training-profile", method: "POST", body: profile)
+        let saved: TrainingProfileResponse = try await send("/app/api/training-profile", method: "POST", body: profile)
+        SnapshotCache.remove(key: "training-profile")
+        return saved
     }
 
     func connections() async throws -> ConnectionsResponse {

@@ -65,7 +65,9 @@ struct InsightsView: View {
         .task {
             guard insights == nil else { return }
             guard !model.demo else { error = "V ukázce se rekordy nenačítají."; return }
-            do { insights = try await model.api.fitnessInsights() } catch { self.error = error.localizedDescription }
+            // The copy from last time at once, the server's answer over it (no waiting, 2026-12-10).
+            insights = SnapshotCache.load(FitnessInsights.self, key: "fitness-insights")?.value
+            do { insights = try await model.api.fitnessInsights() } catch { if insights == nil { self.error = error.localizedDescription } }
             let api = model.api
             async let sideList = try? await api.gymSides()
             async let pins = try? await api.pinnedExercises()
