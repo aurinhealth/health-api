@@ -1943,6 +1943,49 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// Promo story slides for X (build in public, not for merge): the real screens in
+    /// English with the story's made-up numbers (promo-*): Tuesday's easy ride after a
+    /// short night, Thursday's gym in training mode and its summary.
+    func testPromoStory() throws {
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let model = AppModel(demo: true)
+        let hrPoints = (0..<120).map { i in #"{"t":\#(i * 30),"v":\#(118 + (i % 12) + min(i, 60) / 10)}"# }.joined(separator: ",")
+        let rideJSON = #"{"activity":{"name":"Easy ride","type":"Ride","distance":28400,"moving_time":3600,"total_elevation_gain":180,"average_watts":168,"icu_normalized_watts":172,"average_heartrate":126,"max_heartrate":141,"average_cadence":88,"icu_training_load":41,"icu_intensity":0.62,"average_speed":7.89,"calories":610},"analysis":null,"intervals":null,"hrr":null,"#
+            + #""streams":[{"type":"heartrate","points":["# + hrPoints + "]}],"
+            + #""hrZones":[{"zone":1,"seconds":720,"percent":20,"max":135},{"zone":2,"seconds":2640,"percent":73,"min":136,"max":148},{"zone":3,"seconds":240,"percent":7,"min":149,"max":157},{"zone":4,"seconds":0,"percent":0,"min":158,"max":167},{"zone":5,"seconds":0,"percent":0,"min":168,"max":181}]}"#
+        let ride = try JSONDecoder().decode(ActivityDetail.self, from: Data(rideJSON.utf8))
+        try render("promo-ride-easy", glow: Palette.Glow.training, height: 1900) {
+            ActivityDetailContent(detail: ride).padding(24).environment(model).environment(\.locale, L10n.locale)
+        }
+        try render("promo-live-workout", glow: Palette.Glow.gym, height: 844, window: true) {
+            TrainingModeView(date: "2026-10-08").environment(model).environment(\.locale, L10n.locale)
+        }
+        try render("promo-workout-done", glow: Palette.Glow.gym, height: 900) {
+            VStack {
+                WorkoutDoneSummary(title: "Full body", when: "Today, 5:30 PM to 6:16 PM", sources: ["Aurin", "Apple Watch"],
+                                   doneSets: 18, plannedSets: 18,
+                                   strain: .init(workout: 8.6, dayFrom: 8.4, dayTo: 12.9, target: (low: 11, high: 14)),
+                                   records: [.init(name: "Bench press", value: "62.5", unit: "kg × 6", was: "60 kg")],
+                                   minutes: 46, volume: (value: "6,840", unit: "kg"), volumeChange: "+240 kg",
+                                   exercises: 5, avgHr: 118, kcal: 290)
+                    .padding(.horizontal, 20)
+            }
+            .environment(\.locale, L10n.locale)
+        }
+        var done = DemoData.gym
+        for set in done.exercises.flatMap(\.sets) where !set.done {
+            done.complete(row: set.row, kg: set.plannedKg ?? "20", reps: GymCoach.firstNumber(set.plannedReps).map { String($0) } ?? "8", rpe: "")
+        }
+        try render("promo-gym-done", glow: Palette.Glow.gym, height: 2000, window: true) {
+            NavigationStack { GymSessionView(date: ISODay.shift(AppModel.localDate(Date()), -1), preview: done, muscles: [:]) }
+                .environment(model).environment(\.locale, L10n.locale)
+        }
+    }
+
     /// `window`: draw from a window, as for a NavigationStack; ImageRenderer leaves a
     /// ScrollView empty (the Aurin Pro pages showed only their background).
     private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
