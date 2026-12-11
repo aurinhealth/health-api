@@ -1106,7 +1106,12 @@ struct TrainingModeView: View {
             let k = LiftWeight.kgText(kg, machineLb: was)
             kg = LiftWeight.shown(k.nilIfBlank, machineLb: on) ?? ""
         }
-        LiftUnits.set(exercise.name, pounds: on)
+        // The machine is in pounds, not one exercise: the others on the same
+        // machine follow (Petr 2026-12-11: Abduction machine forward lean came back in kg).
+        let stations = catalog.first { $0.name == exercise.name }?.stations ?? []
+        let machine = stations.count == 1 && !LiftUnits.notMachines.contains(stations[0])
+        let names = machine ? catalog.filter { $0.stations == stations }.map(\.name) : []
+        for name in Set(names + [exercise.name]) { LiftUnits.set(name, pounds: on) }
         pounds = LiftUnits.all
         if let day, !model.demo { WatchBridge.shared.gymSaved(day, date: date) }
     }
@@ -3248,10 +3253,9 @@ struct TrainingModeView: View {
         }
     }
 
-    /// GymSessionMath.carried with this workout's kept and typed sets; a
-    /// first try of the exercise also follows its warm-up.
+    /// GymSessionMath.carried with this workout's kept and typed sets.
     private func carried(_ set: GymSet, in exercise: GymExercise) -> (kg: String?, reps: String?)? {
-        GymSessionMath.carried(asPlanned(set), in: exercise, keep: kept, typed: typed, firstTry: history.last(exercise.name, before: date) == nil,
+        GymSessionMath.carried(asPlanned(set), in: exercise, keep: kept, typed: typed,
                                step: weightStep(exercise))
     }
 

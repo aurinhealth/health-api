@@ -19,13 +19,13 @@ enum GymSessionMath {
     /// kept the weight (keep: the rows of the sets whose change was declined).
     /// A set with its own plan keeps it: a weight or reps typed in ahead
     /// (typed), or a plan that differs from the set before's.
-    /// On a first try (no history, the plan's weight is a guess) the sets
-    /// before the first work set follow a warm-up done well off its plan,
-    /// the warm-ups still to come included.
+    /// The sets before the first work set follow a warm-up done well off its
+    /// plan, the warm-ups still to come included, also with history (Petr
+    /// 2026-12-11: a plan weight that is plainly wrong).
     static func carried(_ set: GymSet, in exercise: GymExercise, keep: Set<Int> = [], typed: Typed = Typed(),
-                        firstTry: Bool = false, step: Double = GymCoach.step) -> (kg: String?, reps: String?)? {
+                        step: Double = GymCoach.step) -> (kg: String?, reps: String?)? {
         guard let before = previous(set, in: exercise) else {
-            return firstTry && !typed.kg.contains(set.row) ? fromWarmup(set, in: exercise, step: step).map { ($0, nil) } : nil
+            return !typed.kg.contains(set.row) ? fromWarmup(set, in: exercise, step: step).map { ($0, nil) } : nil
         }
         let sameKg = !typed.kg.contains(set.row) && set.plannedKg.flatMap(LiftWeight.number) == before.plannedKg.flatMap(LiftWeight.number)
         let sameReps = !typed.reps.contains(set.row)
@@ -44,7 +44,8 @@ enum GymSessionMath {
               let done = warmup.kg.flatMap(LiftWeight.number), done > 0,
               let planned = warmup.plannedKg.flatMap(LiftWeight.number), planned > 0 else { return nil }
         let ratio = min(2, max(0.5, done / planned))
-        guard abs(ratio - 1) >= 0.15 else { return nil }
+        // Off by 15 % and by two steps: one plate less on a light warm-up is no sign.
+        guard abs(ratio - 1) >= 0.15, abs(done - planned) >= 2 * step else { return nil }
         let kg = round(plan * ratio, to: step)
         return kg > 0 ? GymCoach.kgText(kg) : nil
     }

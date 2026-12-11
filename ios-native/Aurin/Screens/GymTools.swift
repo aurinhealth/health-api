@@ -1037,7 +1037,7 @@ struct EquipmentView: View {
     static let homeDefault: Set<String> = ["dumbbells", "adjustable_bench", "floor_mats"]
     static let maxPlaces = 10
     /// The usual dumbbells, kg per hand.
-    static let weightOptions: [Double] = [1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 22.5, 24, 25, 26, 27.5, 28, 30, 32, 32.5, 34, 35, 36, 38, 40, 42, 44, 45, 46, 48, 50]
+    static let weightOptions: [Double] = [1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 22.5, 24, 25, 26, 27.5, 28, 30, 32, 32.5, 34, 35, 36, 37.5, 38, 40, 42, 42.5, 44, 45, 46, 47.5, 48, 50]
     static let smallGym: [String] = ["dumbbells", "adjustable_bench", "barbells", "squat_rack", "cables", "lat_pulldown_low_row",
                                      "pivot_leg_press", "pullup_bar", "weight_plates", "kettlebells", "resistance_bands", "floor_mats", "treadmill"]
     static let homeGym: [String] = ["dumbbells", "adjustable_bench", "resistance_bands", "floor_mats"]
@@ -1470,6 +1470,10 @@ extension Binding where Value == String {
 /// (the watch gets it with the day's plan). The sheet keeps kilos.
 enum LiftUnits {
     static let key = "liftUnitsPounds"
+    /// Stations shared by free weights, plates and cables: switching one
+    /// exercise there to pounds leaves the others as they are.
+    static let notMachines: Set<String> = ["dumbbells", "adjustable_bench", "bench_press", "barbells", "squat_rack", "smith_machine",
+                                           "floor_mats", "weight_plates", "cables", "abs_bench", "roman_chair", "treadmill", "stairmaster"]
 
     /// The exercises in pounds.
     static var all: Set<String> {
