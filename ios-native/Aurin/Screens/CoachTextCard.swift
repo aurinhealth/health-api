@@ -109,7 +109,7 @@ struct CoachTextCard: View {
     /// Apple ID has Pro, before the server heard of the purchase.
     private var proLine: String? {
         guard screen == "today", shown, live, !model.demo else { return nil }
-        if loaded?.reason == "pro", !ProStore.shared.entitled { return L10n.tr("Osobní rada kouče je v Aurin Pro") }
+        if loaded?.reason == "pro", !ProStore.shared.entitled, !model.proBannerShown { return L10n.tr("Osobní rada kouče je v Aurin Pro") }
         if loaded?.paywall == true, ai != nil, let end = ProStore.shared.freeWeekEnding() {
             return L10n.f("Zkušební týden končí %@. Pak je osobní rada kouče v Aurin Pro.", Fmt.dayMonth(AppModel.localDate(end)))
         }
@@ -299,8 +299,14 @@ struct CoachTextCard: View {
 
     private func load() async {
         guard live, shown, !model.demo else { return }
-        if screen == "today" { await model.afterTodayLoads() }
         let key = memoryKey
+        // After a restart: today's text from the phone at once, the fresh one
+        // replaces it quietly (Petr 2026-12-10: nothing waits). Revision -1 asks again.
+        if CoachTextMemory.values[key] == nil, let saved = SnapshotCache.load(CoachText.self, key: CoachText.cacheKey(screen))?.value {
+            loaded = saved
+            CoachTextMemory.values[key] = (saved, Date(), -1)
+        }
+        if screen == "today" { await model.afterTodayLoads() }
         if let kept = CoachTextMemory.values[key] {
             loaded = kept.text
             // Asked again whenever any data changed; the server writes a new

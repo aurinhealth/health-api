@@ -413,7 +413,13 @@ enum DayTimelineRows {
             default: return a.offset < b.offset
             }
         }.map(\.element)
-        let open = today.plan.filter { !$0.done && !missed($0) }
+        // A bedtime already past this evening (21:05 at 22:35) goes above the
+        // steps synced since, not below them (TF 671 T04: steps 22:34, then
+        // Bedtime 21:05). One after midnight (00:30) is still ahead.
+        let bedPast = { (item: TodaySnapshot.PlanItem) in
+            item.kind == "bedtime" && !item.done && now.map { now in time(item).map { $0 >= 12 * 60 && $0 <= now } ?? false } ?? false
+        }
+        let open = today.plan.filter { !$0.done && !missed($0) && !bedPast($0) }
         for item in done { rows.append(item.kind == "workout" ? .workout(item) : .item(item)) }
 
         // The strain right after the last done workout, with what they added.
@@ -441,6 +447,7 @@ enum DayTimelineRows {
             rows.insert(.nap(nap), at: after ?? rows.count)
         }
 
+        for item in today.plan where bedPast(item) { rows.append(.item(item)) }
         if let steps = today.steps.today, steps > 0 { rows.append(.steps(steps, stepsTime)) }
         // Planned with a time in the order of the clock; bedtime stays last.
         let timed = open.filter { $0.kind != "bedtime" }

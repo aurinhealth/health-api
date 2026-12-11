@@ -164,6 +164,9 @@ final class AppModel {
     /// Aurin Pro (subscription status, read with the Pro banner on Today).
     /// Subpages then show "Unlock with Pro" instead of the coach (Pro concept).
     var coachLocked = false
+    /// The Pro banner shows on Today: the coach card then leaves out its own
+    /// "Personal coach advice is in Aurin Pro" (UX review 2026-12-10, point 11).
+    var proBannerShown = false
     /// After the first sign-in: the profile setup has not been done yet.
     var needsSetup = false
     /// checkSetup has answered since this sign-in: until then the tabs wait
