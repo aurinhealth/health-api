@@ -1555,7 +1555,7 @@ final class SnapshotTests: XCTestCase {
             ("photo", one + ProDemo.key(1) + 2.5), ("food", one + ProDemo.key(1) + 5.5), ("age", two + ProDemo.key(2) + 2.5)
         ]
         for (name, time) in moments {
-            try render("paywall-\(name)", height: 844) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
+            try render("paywall-\(name)", height: 844, window: true) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
         }
         try render("paywall-plans", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
         try render("paywall-plans-trial", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true)) }
