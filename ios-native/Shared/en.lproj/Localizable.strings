@@ -5876,6 +5876,30 @@
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
 
+/* Hard sets (MuscleViews.swift, HardSetsView.swift, C1) */
+"Těžké série" = "Hard sets";
+"Na sval, odhad" = "Per muscle, an estimate";
+"Tvůj obvyklý rozsah, poslední 4 týdny" = "Your usual range, last 4 weeks";
+"Tlaky a přítahy se částečně počítají ramenům a pažím." = "Presses and rows count partly for shoulders and arms.";
+"Odhad ze sérií a úsilí, které jsi zapsal, zaokrouhlený na celé série. Šedé pásmo jsou tvoje vlastní poslední 4 týdny." = "Estimated from the sets and effort you logged, rounded to whole sets. The shaded range is your own last 4 weeks.";
+"Každá pracovní série se počítá jednou pro hlavní sval cviku při úsilí 8 z 10, méně když byla lehčí, až jedna a půl když byla těžší, a jednou bez zapsaného úsilí. Svaly, které pomáhají, třeba ramena a paže při tlacích a přítazích, dostanou část série." = "Each work set counts once for the exercise's main muscle at effort 8 of 10, less when it was easier, up to one and a half when harder, and once with no effort logged. Muscles that help, like shoulders and arms in presses and rows, get part of a set.";
+"Obvyklé" = "Usual";
+"Pod obvyklým" = "Below";
+"Nad obvyklým" = "Above";
+"Žádné série za 4 týdny" = "No sets in 4 weeks";
+"%d těžkých sérií" = "%d hard sets";
+"obvykle %d až %d" = "usually %d to %d";
+"Tento stroj má" = "This machine uses";
+"Závaží s pinem" = "Weight stack";
+"Kotouče" = "Plates";
+"Klepni na plotnu nebo posuň pin" = "Tap a weight or drag the pin";
+"Krok mezi plotnami" = "Step size";
+"Malé přídavné závaží" = "Small add-on weight";
+"Stroj je v" = "Machine units";
+"Přídavné závaží" = "Add-on weight";
+"Bez přídavného" = "No add-on";
+"Horní plotna" = "Top plate";
+
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
 "Zítra v %@" = "Tomorrow at %@";
