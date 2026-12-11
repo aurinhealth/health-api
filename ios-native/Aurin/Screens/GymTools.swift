@@ -1103,7 +1103,7 @@ struct EquipmentView: View {
                         .background(Palette.track, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(place.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
-                        Text(Self.countLine(place)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text(Self.countLine(place, stations: data?.stations ?? [], sections: data?.pickerSections ?? [])).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     if on { Image(systemName: "checkmark").scaledFont(15, weight: .semibold).foregroundStyle(Palette.green) }
@@ -1138,10 +1138,20 @@ struct EquipmentView: View {
     }
 
     /// "45 věcí", or "Bez vybavení" for the floor only.
-    static func countLine(_ place: GymPlace) -> String {
+    static func countLine(_ place: GymPlace, stations: [GymEquipment.Station], sections: [GymEquipment.Section]) -> String {
         if place.bodyweightOnly { return L10n.tr("Bez vybavení") }
-        let n = place.stations.count
-        return L10n.plural("%lld věcí", n)
+        return L10n.plural("%lld věcí", itemCount(place.stations, stations: stations, sections: sections))
+    }
+
+    /// What a place has, counted as its equipment screen ticks it: only the
+    /// stations listed under a kind (the mats and the like ride along unlisted),
+    /// so the row, the screen's header and its "Ticked" chip say one number
+    /// (TF 675: 69, 67 and 68 for the same gym). Without the list, all but the mats.
+    static func itemCount(_ ids: [String], stations: [GymEquipment.Station], sections: [GymEquipment.Section]) -> Int {
+        guard !stations.isEmpty else { return Set(ids).subtracting(["floor_mats"]).count }
+        let kinds = Set(sections.map(\.id))
+        let listed = Set(stations.filter { !kinds.isDisjoint(with: $0.sectionIds) }.map(\.id))
+        return Set(ids).intersection(listed).count
     }
 
     private func binding(_ id: String) -> Binding<GymPlace> {

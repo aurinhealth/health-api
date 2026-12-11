@@ -80,7 +80,7 @@ struct GymPlaceView: View {
     private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                SectionLabel(text: place.name + ", " + EquipmentView.countLine(place))
+                SectionLabel(text: place.name + ", " + EquipmentView.countLine(place, stations: stations, sections: sections))
                 Spacer(minLength: 8)
                 menu
             }

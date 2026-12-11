@@ -15,6 +15,10 @@ struct LiftSetupView: View {
     @State private var homeOn = false
     @State private var gym: GymPlace?
     @State private var gymDeleted = false
+    /// The gym and home before their equipment opened: Back without Save puts
+    /// them back (TF 675: Back from Big gym kept it and Small gym was gone).
+    @State private var gymBefore: GymPlace??
+    @State private var homeBefore: GymPlace?
     @State private var home = Self.emptyHome
     private static var emptyHome: GymPlace { GymPlace(id: "", kind: "home", name: L10n.tr("Doma"), stations: [], url: "", dumbbellWeights: []) }
     @State private var catalog: [GymCatalogExercise] = []
@@ -65,7 +69,7 @@ struct LiftSetupView: View {
                     VStack(spacing: 0) {
                         if let gym {
                             link(gym.name, L10n.tr("Zkontrolovat vybavení"),
-                                 systemImage: "figure.strengthtraining.traditional", value: count(gym)) { editingGym = true }
+                                 systemImage: "figure.strengthtraining.traditional", value: count(gym)) { gymBefore = .some(gym); editingGym = true }
                             Divider().overlay(Palette.hairline).padding(.leading, 60)
                             link(L10n.tr("Najít jinou posilovnu"), L10n.tr("Podle webu nebo fotek"),
                                  systemImage: "magnifyingglass", value: nil, pro: aiLocked) { pendingPreset = nil; findMode = .search }
@@ -74,7 +78,7 @@ struct LiftSetupView: View {
                             // Shown at once, the list loads behind (Petr 2026-12-10: no waiting, not even the first time).
                             ForEach(model.demo ? [] : Self.presetNames, id: \.self) { name in
                                 let preset = presetGyms.first { $0.name == L10n.tr(name) }
-                                link(L10n.tr(name), preset.map { L10n.f("%lld stanovišť, upravíš je", $0.stations.count) } ?? L10n.tr("Zkontroluješ a upravíš"),
+                                link(L10n.tr(name), preset.map { L10n.f("%lld stanovišť, upravíš je", itemCount($0)) } ?? L10n.tr("Zkontroluješ a upravíš"),
                                      systemImage: "figure.strengthtraining.traditional", value: nil) { open(name) }
                                 Divider().overlay(Palette.hairline).padding(.leading, 60)
                             }
@@ -112,6 +116,7 @@ struct LiftSetupView: View {
                 // "Vybrat sám": nothing found, so the gym keeps what it has and its
                 // equipment opens to tick (never saved with the plates alone).
                 if stations.isEmpty {
+                    gymBefore = .some(gym)
                     if gym == nil {
                         place.name = L10n.tr("Posilovna")
                         place.stations = EquipmentView.withPlates([])
@@ -135,18 +140,24 @@ struct LiftSetupView: View {
                                  editingGym = false
                              }, onSave: {
                                  // Saved from the equipment itself: the step is done without a second Save on the page before.
+                                 gymBefore = nil
                                  editingGym = false
                                  if ready { Task { await save() } }
                              })
             }
         }
         .onChange(of: editingGym) { _, open in
-            if !open, gymDeleted { gym = nil; gymDeleted = false }
+            guard !open else { return }
+            if gymDeleted { gym = nil; gymDeleted = false } else if let before = gymBefore { gym = before }
+            gymBefore = nil
         }
         .navigationDestination(isPresented: $editingHome) {
             GymPlaceView(place: $home, stations: data?.stations ?? [], sections: data?.pickerSections ?? [],
-                         catalog: $catalog, onDelete: { home.stations = []; editingHome = false },
-                         onSave: { editingHome = false; if ready { Task { await save() } } })
+                         catalog: $catalog, onDelete: { homeBefore = nil; home.stations = []; editingHome = false },
+                         onSave: { homeBefore = nil; editingHome = false; if ready { Task { await save() } } })
+        }
+        .onChange(of: editingHome) { _, open in
+            if open { homeBefore = home } else if let before = homeBefore { home = before; homeBefore = nil }
         }
     }
 
@@ -156,7 +167,12 @@ struct LiftSetupView: View {
     }
 
     private func count(_ place: GymPlace) -> String {
-        L10n.plural("%lld věcí", Set(place.stations).subtracting(["floor_mats"]).count)
+        L10n.plural("%lld věcí", itemCount(place))
+    }
+
+    /// The number the equipment screen shows for it (EquipmentView.itemCount).
+    private func itemCount(_ place: GymPlace) -> Int {
+        EquipmentView.itemCount(place.stations, stations: data?.stations ?? [], sections: data?.pickerSections ?? [])
     }
 
     private func check(_ title: String, _ subtitle: String, systemImage: String, tint: Color, on: Bool, action: @escaping () -> Void) -> some View {
@@ -229,6 +245,7 @@ struct LiftSetupView: View {
         guard var place = presetGyms.first(where: { $0.name == L10n.tr(name) }) else { pendingPreset = name; return }
         pendingPreset = nil
         place.id = ""
+        gymBefore = .some(gym)
         gym = place
         editingGym = true
     }
