@@ -216,6 +216,17 @@ final class GymSetEditTests: XCTestCase {
         XCTAssertEqual(again.places.count, 2, "deleted ones stay away")
     }
 
+    func testAPlaceCountsWhatItsEquipmentScreenLists() {
+        typealias S = GymEquipment.Station
+        let stations = [S(id: "dumbbells", group: "Volné váhy", label: "Jednoručky", sections: ["free"]),
+                        S(id: "cables", group: "Kladky", label: "Kladky", sections: ["cable"]),
+                        S(id: "floor_mats", group: "Volné váhy", label: "Podložky", sections: ["hidden"])]
+        let sections = [GymEquipment.Section(id: "free", label: "Volné váhy"), GymEquipment.Section(id: "cable", label: "Kladky")]
+        let ids = ["dumbbells", "cables", "floor_mats", "weight_plates"]
+        XCTAssertEqual(EquipmentView.itemCount(ids, stations: stations, sections: sections), 2, "only what the screen ticks")
+        XCTAssertEqual(EquipmentView.itemCount(ids, stations: [], sections: []), 3, "without the list: all but the mats")
+    }
+
     func testRecognisingAgainShowsWhatComesAndGoes() {
         let change = AddGymSheet.changes(old: ["dumbbells", "cables", "floor_mats"], found: ["cables", "pullup_bar", "kettlebells"])
         XCTAssertEqual(change.added, ["kettlebells", "pullup_bar"])
