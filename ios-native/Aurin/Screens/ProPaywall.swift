@@ -121,6 +121,10 @@ struct PaywallView: View {
     /// Opened once at the end of the setup (SetupProOffer) with the AI features
     /// still off: the note says the coach needs them and the button allows them too.
     let allowAI: (() async throws -> Void)?
+    /// Where it was opened from (Paywall.present): the way in of the Pro concept.
+    var entry: ProEntry? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var demo = AppModel(demo: true)
     /// 0 the demo in the phone, 1 the offer.
     @State private var step: Int
@@ -129,33 +133,36 @@ struct PaywallView: View {
     @State private var redeemCode = false
     @State private var notice: String?
     @State private var thanks: String?
+    /// When the demo started (it waits for the way in).
     @State private var started = Date()
-    /// Opened from an "Unlock with Pro" (Paywall.present with `from`): where it
-    /// stood on screen. The pill goes to Continue, the rest comes in around it.
-    var source: CGRect? = nil
-    /// The Aurin age orb: the phone grows out of it (Pro concept, entry 3).
-    var orb: CGRect? = nil
-    @State private var arrived = true
+    /// When the way in started; nil plays none.
+    @State private var entryStart: Date?
+    @State private var entryDone = false
+    @State private var grains: ProGrains?
     @State private var continueFrame: CGRect = .zero
     @State private var phoneFrame: CGRect = .zero
-    /// The end of the demo (Pro concept): the phone where Continue was tapped,
-    /// and its four screens flying each onto its Pro row.
-    @State private var flight: CGRect?
-    @State private var landed = false
-    @State private var demoFrame: CGRect = .zero
+    @State private var headlineFrame: CGRect = .zero
+    /// The end of the demo (Pro concept): the phone shrinks into a small screen and
+    /// four small screens fly each onto its Pro row and into its icon.
+    @State private var closingStart: Date?
+    @State private var closingPhone: CGRect = .zero
+    @State private var closingTime: Double = 0
+    /// Continue's drop as the offer comes (it then rises to its place).
+    @State private var continueDrop: CGFloat = 0
+    /// The list starts scrolling once the end of the demo is over (3.35 s).
+    @State private var listDelay: Double = 0
+    @State private var closingContinue: CGRect = .zero
     /// The first four Pro rows' icons, where the screens land.
     @State private var icons: [Int: CGPoint] = [:]
 
     init(close: @escaping () -> Void, frozenTime: Double? = nil, step: Int = 0, store: ProStore = .shared,
-         allowAI: (() async throws -> Void)? = nil, source: CGRect? = nil, orb: CGRect? = nil) {
+         allowAI: (() async throws -> Void)? = nil, entry: ProEntry? = nil) {
         self.close = close
         self.frozenTime = frozenTime
         self.store = store
         self.allowAI = allowAI
-        self.source = source
-        self.orb = orb
+        self.entry = entry
         _step = State(initialValue: step)
-        _arrived = State(initialValue: source == nil)
     }
 
     private var offers: [ProOffer] { ProOffer.all(store) }
@@ -169,51 +176,22 @@ struct PaywallView: View {
     }
     private var withTrial: Bool { chosen.trial }
 
+    /// Seconds since the way in started (long past when there was none).
+    private func entered(_ now: Date) -> Double {
+        if let entryStart { return now.timeIntervalSince(entryStart) }
+        // Before the way in starts (the first frame) nothing of the offer shows yet.
+        return entry != nil && !entryDone ? 0 : 99
+    }
+    private func closed(_ now: Date) -> Double { closingStart.map { now.timeIntervalSince($0) } ?? 99 }
+    /// Something is moving that the whole page follows (the way in, the end of the demo).
+    private var moving: Bool { entryStart != nil || closingStart != nil }
+
     var body: some View {
-        ZStack {
-            // From an "Unlock with Pro" the page under it fades out as this comes in.
-            ScreenBackground(glow: Palette.Glow.today).opacity(arrived ? 1 : 0)
-            VStack(spacing: 0) {
-                topBar.opacity(arrived ? 1 : 0)
-                // The heading gathers out of a blur, as the concept's grains.
-                Text("Trénuj s koučem, který tě zná")
-                    .font(Typo.heading(34, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
-                    .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 14)
-                    .accessibilityAddTraits(.isHeader)
-                    .blur(radius: arrived ? 0 : 14).opacity(arrived ? 1 : 0).scaleEffect(arrived ? 1 : 1.08)
-                let demoShown = step == 0
-                if demoShown {
-                    // The end of the demo: the phone gets smaller and goes (Pro concept).
-                    demoPhone
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if source != nil, !arrivedSettled { phoneFrame = $0 } }
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("paywall")) } action: { demoFrame = $0 }
-                        .scaleEffect(arrived ? 1 : 0.35, anchor: phoneAnchor)
-                        .opacity(arrived ? 1 : 0)
-                        .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.3).combined(with: .opacity)))
-                } else {
-                    ProFeatureList(frozen: frozenTime != nil, icons: $icons)
-                        .frame(minHeight: 120, maxHeight: .infinity)
-                        .transition(.opacity.animation(.easeOut(duration: 0.4).delay(0.2)))
-                    // The plans come in as the list settles.
-                    offer.transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity).animation(.easeOut(duration: 0.45).delay(0.35)),
-                                                 removal: .opacity))
-                }
-                // One button: Continue becomes the purchase where it stands (Pro concept).
-                button(demoShown ? L10n.tr("Pokračovat") : cta, busy: !demoShown && store.purchasing) { if demoShown { go(1) } else { buy() } }
-                    .disabled(!demoShown && (store.purchasing || !chosen.priced))
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { continueFrame = $0 }
-                    .opacity(arrived ? 1 : 0)
-                    .padding(.horizontal, 16).padding(.bottom, demoShown ? 10 : 0)
-                if !demoShown {
-                    finePrint.padding(.horizontal, 16).padding(.bottom, 6)
-                        .transition(.opacity.animation(.easeOut(duration: 0.3).delay(0.4)))
-                }
-            }
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !moving || frozenTime != nil)) { context in
+            page(e: frozenTime != nil ? 99 : entered(context.date), c: frozenTime != nil ? 99 : closed(context.date))
         }
-        .overlay { if let flight { flyingScreens(from: flight) } }
         .coordinateSpace(.named("paywall"))
-        .overlay { if source != nil && !arrivedSettled { travellingPill } }
-        .task(id: "arrive") { await arrive() }
+        .onAppear(perform: arrive)
         .environment(demo)
         // Opened from UIKit too (Paywall.present), so the app's cap is set here: the button always fits.
         .dynamicTypeSize(...DynamicTypeSize.screenCap)
@@ -240,75 +218,116 @@ struct PaywallView: View {
         }
     }
 
+    /// The page `e` seconds into the way in and `c` seconds into the end of the demo.
+    private func page(e: Double, c: Double) -> some View {
+        let demoShown = step == 0
+        let manage = entry?.kind == .manage
+        // The mockup's way in: the offer's page from 300 ms, the bar from 600 ms,
+        // the headline wiped in from 890 ms, the phone from 720 ms, Continue at
+        // 760 ms (from a page, where the pill hands over) or rising at 1.2 s (Manage).
+        let background = ProDemo.at(e, 0.3, 0.34, .easeOut)
+        let bar = ProDemo.at(e, 0.6, 0.28, .ease)
+        let wipe = ProDemo.at(e, 0.89, 0.33)
+        let phone = ProDemo.at(e, 0.72, 0.2)
+        let rise = manage ? ProDemo.at(e, 1.2, 0.3, .easeOut) : (e >= 0.76 ? 1 : 0)
+        return ZStack {
+            ScreenBackground(glow: Palette.Glow.today).opacity(background)
+            VStack(spacing: 0) {
+                topBar.opacity(bar)
+                Text("Trénuj s koučem, který tě zná")
+                    .font(Typo.heading(34, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { headlineFrame = $0 }
+                    .mask(alignment: .leading) {
+                        GeometryReader { g in Rectangle().frame(width: g.size.width * wipe) }
+                    }
+                if demoShown {
+                    demoPhone.opacity(phone)
+                } else {
+                    ProFeatureList(frozen: frozenTime != nil, icons: $icons, arrival: closingStart == nil ? nil : c, delay: listDelay)
+                        .frame(minHeight: 120, maxHeight: .infinity)
+                    // The plans rise at 1.3 s.
+                    let plans = closingStart == nil ? 1 : ProDemo.at(c, 1.3, 0.42, .slide)
+                    offer.opacity(plans).offset(y: 18 * (1 - plans))
+                }
+                continueButton(demoShown: demoShown, c: c)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        // At the end of the demo Continue stays where it was until it rises
+                        // (the plans and the finer print come around it).
+                        if closingStart != nil, continueDrop == 0, closingContinue.width > 0 {
+                            continueDrop = max(0, closingContinue.minY - frame.minY)
+                        }
+                        continueFrame = frame
+                    }
+                    .opacity(rise).offset(y: manage ? 12 * (1 - rise) : 0)
+                    .padding(.horizontal, 16).padding(.bottom, demoShown ? 10 : 0)
+                if !demoShown {
+                    finePrint.padding(.horizontal, 16).padding(.bottom, 6)
+                        .opacity(closingStart == nil ? 1 : ProDemo.at(c, 1.75, 0.3))
+                }
+            }
+        }
+        .overlay {
+            if let entry, entryStart != nil, e < 1.7 {
+                ProEntryOverlay(entry: entry, e: e, phone: phoneFrame, phoneRadius: phoneRadius, phoneScale: phoneScale,
+                                continueFrame: continueFrame, headline: headlineFrame, grains: grains)
+            }
+        }
+        .overlay { if closingStart != nil, c < 2.3 { closing(c) } }
+    }
+
     // MARK: - The demo
 
-    /// One conversation with the coach in a loop (Pro concept, Petr 2026-11-14:
-    /// the demo always starts at the coach): a marathon and its plan, the
-    /// plan in Training, food after the run by photo, then how to tell it works,
-    /// with Aurin age. Continue skips it any time (D-PRO-6).
+    /// One conversation with the coach in a loop (Pro concept v29): a half
+    /// marathon and its plan, food after the run by photo, then how to tell it
+    /// works, with Aurin age. Continue skips it any time (D-PRO-6).
     private var demoPhone: some View {
         clock { time in
-            let now = ProScreen.at(time)
             GeometryReader { geo in
                 PhoneMockup(height: max(200, geo.size.height - 24)) {
-                    ProScreenPage(screen: now.screen, progress: frozenTime == nil ? now.progress : 0.45)
-                        .id(now.screen.page)
-                        .transition(now.screen.transition)
-                        .zIndex(Double(now.screen.page))
+                    ProDemoScreen(time: time, lightsFrom: entry?.lights)
                 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { phoneFrame = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            // The concept's curve: leaves fast, lands softly.
-            .animation(.timingCurve(0.3, 0.8, 0.3, 1, duration: 0.46), value: now.screen.page)
-            .animation(.snappy(duration: 0.35), value: now.screen)
         }
         .padding(.top, 18).padding(.bottom, 14)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.tr("Ukázka aplikace"))
     }
 
+    /// PhoneMockup's scale of the 390 × 844 screen and its outer corner.
+    private var phoneScale: CGFloat { max(0.1, (phoneFrame.height - 14) / 844) }
+    private var phoneRadius: CGFloat { 56 * phoneScale + 7 }
+
     // MARK: - The way in
 
-    @State private var arrivedSettled = false
-
-    /// The phone grows from the orb (Aurin age) or from the pill (a subpage).
-    private var phoneAnchor: UnitPoint {
-        guard let from = orb ?? source, phoneFrame.width > 0, phoneFrame.height > 0 else { return .bottom }
-        // In the phone's own bounds; outside 0...1 when the orb is above it.
-        return UnitPoint(x: (from.midX - phoneFrame.minX) / phoneFrame.width, y: (from.midY - phoneFrame.minY) / phoneFrame.height)
-    }
-
-    /// "Unlock with Pro" travelling down from where it was tapped, widening into
-    /// Continue and taking its ink (Pro concept, entries 2 and 3).
-    private var travellingPill: some View {
-        let from = source ?? .zero
-        let to = continueFrame == .zero ? from : continueFrame
-        let box = arrived ? to : from
-        return ZStack {
-            Capsule().fill(arrived ? Palette.ink : Palette.card)
-                .shadow(color: .black.opacity(arrived ? 0 : 0.12), radius: 10, y: 4)
-            Label { Text("Odemknout s Pro") } icon: { Image(systemName: "lock.fill").scaledFont(12, weight: .semibold) }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-                .opacity(arrived ? 0 : 1)
-            Text("Pokračovat").font(Typo.bodyStrong).foregroundStyle(Palette.background)
-                .opacity(arrived ? 1 : 0)
+    /// Starts the way in (or, with Reduce Motion, shows the offer at once: Pro concept).
+    private func arrive() {
+        guard frozenTime == nil else { entryDone = true; return }
+        // Reduce Motion: straight to the offer (Pro concept).
+        if reduceMotion { entryDone = true; step = 1; return }
+        guard let entry else {
+            started = Date()
+            return
         }
-        .frame(width: box.width, height: box.height)
-        .position(x: box.midX, y: box.midY)
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    /// Plays the way in once the button has its place, then hands over to it.
-    private func arrive() async {
-        guard source != nil, !arrived else { return }
-        // Until Continue has its place (at most about half a second).
-        for _ in 0..<30 where continueFrame == .zero { try? await Task.sleep(for: .milliseconds(16)) }
-        withAnimation(.smooth(duration: 0.7)) { arrived = true }
-        try? await Task.sleep(for: .milliseconds(720))
-        arrivedSettled = true
-        started = Date()
+        let now = Date()
+        entryStart = now
+        started = now.addingTimeInterval(entry.demoStart)
+        ProEntrySpots.shared.leaving = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.7))
+            entryDone = true
+            entryStart = nil
+        }
+        // The grains need where the headline stands: the next frame has it.
+        Task { @MainActor in
+            for _ in 0..<6 where headlineFrame == .zero { try? await Task.sleep(for: .milliseconds(16)) }
+            guard let caption = entry.caption, headlineFrame.width > 0 else { return }
+            grains = ProGrains.make(caption: caption, text: L10n.tr("Trénuj s koučem, který tě zná"), font: Typo.heading(34, relativeTo: .largeTitle),
+                                    headline: headlineFrame, ink: Palette.ink, dark: scheme == .dark)
+        }
     }
 
     // MARK: - The offer
@@ -412,58 +431,82 @@ struct PaywallView: View {
         .accessibilityLabel(label)
     }
 
-    /// The ink button across the width, as Continue and the purchase.
-    private func button(_ title: String, busy: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    /// Continue: on the demo "Continue"; at the end of the demo it rises to its
+    /// place (1.34 s, 118 pt in the mockup) as its words change into the purchase.
+    private func continueButton(demoShown: Bool, c: Double) -> some View {
+        let ending = closingStart != nil && c < 2.3
+        let up = ending ? ProDemo.at(c, 1.34, 0.48, .rise) : 1
+        let leave = ending ? ProDemo.at(c, 1.43, 0.17, .easeIn) : 1
+        let come = ending ? ProDemo.at(c, 1.53, 0.2, .easeOut) : 1
+        return Button { if demoShown { go(1) } else { buy() } } label: {
             ZStack {
-                Text(verbatim: title).font(Typo.bodyStrong).foregroundStyle(Palette.background).opacity(busy ? 0 : 1)
-                    .contentTransition(.opacity)
-                if busy { ProgressView().tint(Palette.background) }
+                if demoShown || ending {
+                    Text("Pokračovat").font(Typo.bodyStrong).foregroundStyle(Palette.background)
+                        .opacity(demoShown ? 1 : 1 - leave).offset(y: demoShown ? 0 : -16 * leave)
+                }
+                if !demoShown {
+                    Text(verbatim: cta).font(Typo.bodyStrong).foregroundStyle(Palette.background)
+                        .opacity(store.purchasing ? 0 : come).offset(y: 16 * (1 - come))
+                    if store.purchasing { ProgressView().tint(Palette.background) }
+                }
             }
             .frame(maxWidth: .infinity).frame(minHeight: 54).background(Palette.ink, in: Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(!demoShown && (store.purchasing || !chosen.priced))
+        .offset(y: continueDrop * (1 - up))
     }
 
+    /// Continue on the demo: the phone shrinks into a small screen and the
+    /// demo's four screens leave it, each onto its Pro row and into its icon,
+    /// the plans rise and Continue becomes the purchase (Pro concept v29).
     private func go(_ next: Int) {
-        if step == 0, next == 1, frozenTime == nil, demoFrame.width > 0 {
-            flight = demoFrame
-            landed = false
-            Task {
-                // Until the offer's rows have their places (they come in with the step).
-                for _ in 0..<10 where icons.count < 4 { try? await Task.sleep(for: .milliseconds(30)) }
-                withAnimation(.easeInOut(duration: 0.75)) { landed = true }
-                try? await Task.sleep(for: .milliseconds(850))
-                flight = nil
-            }
+        guard step == 0, next == 1, frozenTime == nil, !reduceMotion, phoneFrame.width > 0 else {
+            withAnimation(.easeInOut(duration: 0.3)) { step = next }
+            return
         }
-        withAnimation(.easeInOut(duration: 0.45)) { step = next }
-        started = Date()
+        let before = continueFrame
+        continueDrop = 0
+        closingPhone = phoneFrame
+        closingTime = Date().timeIntervalSince(started)
+        listDelay = 3.35
+        closingStart = Date()
+        step = next
+        closingContinue = before
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.3))
+            closingStart = nil
+            continueDrop = 0
+        }
     }
 
-    /// The chat, the plan, the meal and Aurin age leave the phone, each onto
-    /// its row (Aurin Intelligence, plans, food, Aurin Age) and into its icon.
-    private func flyingScreens(from phone: CGRect) -> some View {
-        let screens: [ProScreen] = [.planAnswer, .planStart, .foodPhoto, .age]
-        // The phone inside the demo's frame: 18 pt above, 14 below, 24 less tall (demoPhone).
-        let screenHeight = max(200, phone.height - 32 - 24) - 14
-        let startScale = screenHeight / 844
-        let center = CGPoint(x: phone.midX, y: phone.minY + 18 + (phone.height - 32) / 2)
-        return ZStack {
-            ForEach(screens.indices, id: \.self) { i in
-                let start = CGPoint(x: center.x + CGFloat(i - 1) * 18 - 9, y: center.y)
-                // The list keeps scrolling while they fly (22 pt a second): aim where the icon will be.
-                let icon = icons[i] ?? center
-                let end = CGPoint(x: icon.x, y: icon.y - 22 * (0.75 + Double(i) * 0.06))
-                ProScreenPage(screen: screens[i])
-                    .clipShape(RoundedRectangle(cornerRadius: 56, style: .continuous))
-                    .scaleEffect(landed ? 50.0 / 844 : startScale)
-                    .position(landed ? end : start)
-                    .animation(.easeInOut(duration: 0.75).delay(Double(i) * 0.06), value: landed)
-                    // Melts into the icon as it lands.
-                    .opacity(landed ? 0 : 1)
-                    .animation(.easeIn(duration: 0.25).delay(0.5 + Double(i) * 0.06), value: landed)
+    /// The end of the demo, `c` seconds in.
+    private func closing(_ c: Double) -> some View {
+        GeometryReader { geo in
+            let origin = geo.frame(in: .global).origin
+            let screenHeight = UIScreen.main.bounds.height
+            let mini = CGSize(width: 78, height: 166)
+            // In this view's space (the offer's, where the icons were measured).
+            let center = CGPoint(x: geo.size.width / 2, y: screenHeight * 404 / 852 - origin.y)
+            // The phone shrinks into the small screen (400 ms) and goes (220 ms).
+            let p = ProDemo.at(c, 0, 0.4, .move)
+            let from = closingPhone
+            let w = ProDemo.mix(Double(from.width), Double(mini.width), p)
+            let h = ProDemo.mix(Double(from.height), Double(mini.height), p)
+            let x = ProDemo.mix(Double(from.midX - origin.x), Double(center.x), p)
+            let y = ProDemo.mix(Double(from.midY - origin.y), Double(center.y), p)
+            ZStack(alignment: .topLeading) {
+                PhoneMockup(height: from.height) { ProDemoScreen(time: closingTime) }
+                    .scaleEffect(CGSize(width: w / max(1, Double(from.width)), height: h / max(1, Double(from.height))))
+                    .position(x: x, y: y)
+                    .opacity(1 - ProDemo.at(c, 0.4, 0.22))
+                ForEach(ProDemo.Mini.allCases, id: \.rawValue) { m in
+                    if let icon = icons[m.rawValue] {
+                        ProClosingMini(mini: m, c: c, from: center, to: icon)
+                    }
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -504,7 +547,7 @@ struct PaywallView: View {
         if let frozenTime {
             content(frozenTime)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in content(context.date.timeIntervalSince(started)) }
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in content(max(0, context.date.timeIntervalSince(started))) }
         }
     }
 
@@ -528,415 +571,6 @@ struct PaywallView: View {
 
 // MARK: - The app's screens
 
-/// One of the app's screens in a phone, across three separate coach chats
-/// (half-marathon plan, meal recognition from photo, and Aurin Age) that slide
-/// horizontally between screens, with a bottom-up camera modal for the photo.
-enum ProScreen: Equatable, Sendable {
-    case planPrompt, planAnswer, planStart, training
-    case foodAnswer, foodCamera, foodPhoto, food
-    case ageAnswer, age
-
-    /// The 3-scene script (~27.5 s loop).
-    static let script: [(screen: ProScreen, seconds: Double)] = [
-        (.planPrompt, 1.3),
-        (.planAnswer, 3.2),
-        (.planStart, 3.0),
-        (.training, 2.8),
-        (.foodAnswer, 3.2),
-        (.foodCamera, 2.0),
-        (.foodPhoto, 2.8),
-        (.food, 2.6),
-        (.ageAnswer, 3.2),
-        (.age, 3.4)
-    ]
-
-    /// The screen `time` seconds in, looping, and how far through it (0 to 1).
-    static func at(_ time: Double) -> (screen: ProScreen, progress: Double) {
-        let total = script.reduce(0) { $0 + $1.seconds }
-        var left = max(0, time).truncatingRemainder(dividingBy: total)
-        for step in script {
-            if left < step.seconds { return (step.screen, left / step.seconds) }
-            left -= step.seconds
-        }
-        return (script[0].screen, 0)
-    }
-
-    /// The page identity: intra-chat growth stays on the same page.
-    var page: Int {
-        switch self {
-        case .planPrompt, .planAnswer: return 0
-        case .planStart: return 1
-        case .training: return 2
-        case .foodAnswer: return 3
-        case .foodCamera: return 4
-        case .foodPhoto: return 5
-        case .food: return 6
-        case .ageAnswer: return 7
-        case .age: return 8
-        }
-    }
-
-    var scrolls: Bool {
-        switch self {
-        case .training, .food, .age: return true
-        default: return false
-        }
-    }
-
-    /// As in the approved Pro concept (v29): the next screen comes over the one
-    /// before, which stays still under it until covered (Petr 2026-12-10: both
-    /// sliding away together looked cheap). A plan and Aurin age slide in, the
-    /// camera rises, the rest fades in.
-    @MainActor
-    var transition: AnyTransition {
-        let stay = AnyTransition.opacity.animation(.linear(duration: 0.01).delay(0.5))
-        switch self {
-        case .foodCamera:
-            return .asymmetric(insertion: .move(edge: .bottom), removal: stay)
-        case .planStart, .age:
-            return .asymmetric(insertion: .move(edge: .trailing), removal: stay)
-        default:
-            return .asymmetric(insertion: .opacity, removal: stay)
-        }
-    }
-
-    /// The screen's page without its background.
-    @ViewBuilder @MainActor
-    fileprivate func view(progress: Double) -> some View {
-        switch self {
-        case .planPrompt: ProCoachSceneView(scene: .plan, showAnswer: false, progress: progress)
-        case .planAnswer: ProCoachSceneView(scene: .plan, showAnswer: true, progress: progress)
-        case .planStart: ProPlanStartSample(progress: progress).padding(.horizontal, 24).padding(.top, 70)
-        case .training: TrainingContent(training: DemoData.training).padding(.top, 54)
-        case .foodAnswer: ProCoachSceneView(scene: .food, showAnswer: true, progress: progress)
-        case .foodCamera: ProCameraSample(progress: progress)
-        case .foodPhoto: ProPhotoRecognizedSample(progress: progress).padding(.horizontal, 24).padding(.top, 70)
-        case .food: FoodContent(food: DemoData.food).padding(.top, 54)
-        case .ageAnswer: ProCoachSceneView(scene: .age, showAnswer: true, progress: progress)
-        case .age: ProAgeSample().padding(.horizontal, 20).padding(.top, 70)
-        }
-    }
-
-    fileprivate var glow: Color {
-        switch self {
-        case .planPrompt, .planAnswer, .foodAnswer, .ageAnswer: return Palette.Glow.today
-        case .planStart, .training: return Palette.Glow.training
-        case .foodCamera, .foodPhoto, .food: return Palette.Glow.food
-        case .age: return Palette.Glow.health
-        }
-    }
-}
-
-/// A phone's screen: scrolls long destinations while fixed scenes use `progress`
-/// for tap rings, shutter flash, and button confirmations.
-struct ProScreenPage: View {
-    let screen: ProScreen
-    var progress: Double = 0
-    @State private var height: CGFloat = 844
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            if screen == .foodCamera {
-                Color.black
-            } else {
-                ScreenBackground(glow: screen.glow)
-            }
-            // A long screen only scrolls: built once and moved, not built again
-            // on each of the clock's frames, which made the demo stutter
-            // (Petr's recording 2026-12-10).
-            Group {
-                if screen.scrolls { StillProScreen(screen: screen).equatable() } else { screen.view(progress: progress) }
-            }
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                .offset(y: screen.scrolls ? -max(0, height - 844) * progress : 0)
-        }
-        .frame(width: 390, height: 844, alignment: .top)
-        .clipped()
-    }
-}
-
-/// A demo screen whose content does not change while it shows (it only scrolls).
-private struct StillProScreen: View, Equatable {
-    let screen: ProScreen
-    var body: some View { screen.view(progress: 0) }
-}
-
-/// Expanding translucent ring showing where the simulated finger taps a button.
-private struct DemoTapRing: View {
-    let active: Bool
-
-    var body: some View {
-        Circle()
-            .stroke(Palette.amber.opacity(active ? 0.15 : 0.9), lineWidth: 2.5)
-            .background(Circle().fill(Color.white.opacity(active ? 0.08 : 0.28)))
-            .frame(width: 44, height: 44)
-            .scaleEffect(active ? 1.28 : 0.65)
-            .opacity(active ? 1 : 0)
-            .animation(.easeOut(duration: 0.45), value: active)
-            .allowsHitTesting(false)
-    }
-}
-
-/// Fresh coach conversation view for each of the 3 Pro demo scenes.
-private struct ProCoachSceneView: View {
-    enum Chapter { case plan, food, age }
-
-    let scene: Chapter
-    let showAnswer: Bool
-    let progress: Double
-
-    private var question: String {
-        switch scene {
-        case .plan: return L10n.tr("Zvládnu půlmaraton za 1:45?")
-        case .food: return L10n.tr("Co sníst po běhu?")
-        case .age: return L10n.tr("Jak poznám, že plán funguje?")
-        }
-    }
-
-    private var answer: String {
-        switch scene {
-        case .plan:
-            return L10n.tr("Je to na dosah. Dnes bys ho běžel kolem 1:49:30. Třináctitýdenní plán Půlmaraton ten rozdíl zvládne.")
-        case .food:
-            return L10n.tr("Kuře s rýží a zeleninou. Sacharidy doplní energii z běhu a bílkoviny pomohou svalům zregenerovat.")
-        case .age:
-            let ageValue = Fmt.decimal(DemoData.health.aurinAge?.value ?? 29.6, digits: 1)
-            return L10n.f("Sleduj svůj Aurin Age. Dnes je %@, odhad z kondice, spánku a regenerace. Pravidelný trénink ho postupně snižuje.", ageValue)
-        }
-    }
-
-    private var cardMeta: (symbol: String, title: String, detail: String, action: String) {
-        switch scene {
-        case .plan:
-            return ("flag.fill", L10n.tr("Půlmaraton, 13 týdnů"), L10n.tr("68 tréninků, začíná dnes"), L10n.tr("Prohlédnout"))
-        case .food:
-            return ("camera.fill", L10n.tr("Zapsat toto jídlo"), L10n.tr("Vyfoť talíř"), L10n.tr("Fotka"))
-        case .age:
-            let ageValue = Fmt.decimal(DemoData.health.aurinAge?.value ?? 29.6, digits: 1)
-            return ("figure.run", "Aurin Age", L10n.f("%@, odhad", ageValue), L10n.tr("Prohlédnout"))
-        }
-    }
-
-    var body: some View {
-        let tapped = showAnswer && progress > 0.65
-        VStack(spacing: 0) {
-            Text(verbatim: L10n.tr("Kouč").uppercased(with: Fmt.locale))
-                .font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Palette.ink)
-                .padding(.top, 66)
-
-            if scene == .plan {
-                VStack(spacing: 10) {
-                    TwoLights(size: 64)
-                    Text("Dobré ráno.").font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
-                    Text("Na co se chceš zeptat?").font(Typo.body).foregroundStyle(Palette.muted)
-                }
-                .padding(.top, 46)
-            }
-
-            Spacer(minLength: 0)
-
-            VStack(spacing: 12) {
-                BubbleView(bubble: CoachView.Bubble(mine: true, text: question), decide: { _, _ in })
-                if showAnswer {
-                    let meta = cardMeta
-                    VStack(spacing: 10) {
-                        BubbleView(bubble: CoachView.Bubble(mine: false, text: answer), decide: { _, _ in })
-                        HStack(spacing: 12) {
-                            Image(systemName: meta.symbol).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
-                                .frame(width: 36, height: 36).background(Palette.track, in: Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: meta.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                                    .lineLimit(1)
-                                Text(verbatim: meta.detail).font(Typo.caption).foregroundStyle(Palette.muted)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 4)
-                            Text(verbatim: meta.action)
-                                .font(Typo.small.weight(.semibold))
-                                .foregroundStyle(Palette.onButton)
-                                .padding(.horizontal, 12).frame(height: 30)
-                                .background(Palette.button, in: Capsule())
-                                .scaleEffect(tapped ? 0.94 : 1)
-                                .overlay { DemoTapRing(active: tapped) }
-                        }
-                        .padding(12)
-                        .cardSurface(cornerRadius: 18)
-                    }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .padding(.horizontal, 16)
-            field.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 40)
-        }
-        .frame(width: 390, height: 844)
-        .clipped()
-        .environment(\.fullTypeSize, nil)
-    }
-
-    private var field: some View {
-        HStack {
-            Text("Napiš kouči").font(Typo.body).foregroundStyle(Palette.faint)
-            Spacer()
-            Image(systemName: "arrow.up").scaledFont(13, weight: .bold).foregroundStyle(Palette.onButton)
-                .frame(width: 30, height: 30).background(Palette.faint, in: Circle())
-        }
-        .padding(.leading, 18).padding(.trailing, 8).frame(height: 48)
-        .background(Palette.card, in: Capsule())
-    }
-}
-
-/// Half-marathon plan screen with animated "Start plan" -> "Started" tap state.
-private struct ProPlanStartSample: View {
-    let progress: Double
-
-    var body: some View {
-        let tapped = progress > 0.55
-        VStack(alignment: .leading, spacing: 18) {
-            ProPlanSample()
-            HStack(spacing: 8) {
-                if tapped { Image(systemName: "checkmark").scaledFont(13, weight: .bold) }
-                Text(verbatim: L10n.tr(tapped ? "Spuštěno" : "Začít plán"))
-            }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(tapped ? Palette.ink : Palette.onButton)
-            .frame(maxWidth: .infinity).frame(height: 50)
-            .background(tapped ? Palette.track : Palette.button, in: Capsule())
-            .scaleEffect(progress > 0.42 && !tapped ? 0.96 : 1)
-            .overlay { DemoTapRing(active: progress > 0.42 && progress < 0.8) }
-            .animation(.snappy, value: tapped)
-        }
-    }
-}
-
-/// Simulated camera viewfinder with plate preview, reticle corners, shutter button, and shutter flash.
-private struct ProCameraSample: View {
-    let progress: Double
-
-    private var flashOpacity: Double {
-        if progress > 0.62 && progress < 0.85 {
-            let mid = 0.72
-            let dist = abs(progress - mid) / 0.13
-            return max(0, (1 - dist) * 0.9)
-        }
-        return 0
-    }
-
-    var body: some View {
-        let shutterActive = progress > 0.48
-        ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.10, green: 0.11, blue: 0.12), Color(red: 0.05, green: 0.05, blue: 0.06)],
-                startPoint: .top, endPoint: .bottom
-            )
-            VStack(spacing: 0) {
-                HStack {
-                    Image(systemName: "xmark")
-                    Spacer()
-                    Text("Vyfoť talíř").font(Typo.small.weight(.medium))
-                    Spacer()
-                    Image(systemName: "bolt.slash")
-                }
-                .font(.body.weight(.medium))
-                .foregroundStyle(.white.opacity(0.85))
-                .padding(.horizontal, 24).padding(.top, 64)
-
-                Spacer()
-
-                ZStack {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(.white.opacity(0.32), style: StrokeStyle(lineWidth: 2, dash: [14, 10]))
-                        .frame(width: 264, height: 264)
-
-                    Circle()
-                        .fill(Color(white: 0.95))
-                        .frame(width: 204, height: 204)
-                        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
-                    Circle()
-                        .strokeBorder(Color(white: 0.82), lineWidth: 2)
-                        .frame(width: 174, height: 174)
-
-                    // Stylized meal on plate: chicken, rice, greens.
-                    HStack(spacing: 10) {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(Palette.protein.opacity(0.85))
-                            .frame(width: 66, height: 54)
-                        VStack(spacing: 8) {
-                            Circle().fill(Palette.carbs.opacity(0.9)).frame(width: 56, height: 56)
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Palette.green.opacity(0.85))
-                                .frame(width: 54, height: 34)
-                        }
-                    }
-                }
-
-                Spacer()
-
-                ZStack {
-                    Circle()
-                        .strokeBorder(.white, lineWidth: 4)
-                        .frame(width: 72, height: 72)
-                    Circle()
-                        .fill(.white)
-                        .frame(width: 58, height: 58)
-                        .scaleEffect(shutterActive ? 0.88 : 1)
-                    DemoTapRing(active: shutterActive)
-                }
-                .padding(.bottom, 56)
-            }
-            Color.white.opacity(flashOpacity).ignoresSafeArea().allowsHitTesting(false)
-        }
-        .frame(width: 390, height: 844)
-    }
-}
-
-/// Recognized photo card after capture: shows calories, macros, and "Add" -> "Added".
-private struct ProPhotoRecognizedSample: View {
-    let progress: Double
-
-    var body: some View {
-        let added = progress > 0.55
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Z fotky").font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
-                Spacer()
-                Label(L10n.tr("Fotka"), systemImage: "camera.fill")
-                    .font(Typo.caption.weight(.semibold))
-                    .foregroundStyle(Palette.muted)
-            }
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        Circle().fill(Palette.cardLift).frame(width: 64, height: 64)
-                        Image(systemName: "fork.knife").scaledFont(22, weight: .semibold).foregroundStyle(Palette.ink)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Kuře s rýží a zeleninou").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                        Text("540 kcal").font(Typo.heading(22, relativeTo: .title3)).foregroundStyle(Palette.ink)
-                    }
-                }
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-                Text(verbatim: L10n.f("%@ g bílkovin, %@ g sacharidů, %@ g tuků", "42", "58", "14"))
-                    .font(Typo.small).foregroundStyle(Palette.secondary)
-
-                HStack(spacing: 6) {
-                    if added { Image(systemName: "checkmark").scaledFont(13, weight: .bold) }
-                    Text(verbatim: L10n.tr(added ? "Přidáno" : "Přidat"))
-                }
-                .font(.body.weight(.semibold))
-                .foregroundStyle(added ? Palette.ink : Palette.onButton)
-                .frame(maxWidth: .infinity).frame(height: 50)
-                .background(added ? Palette.greenSoft : Palette.button, in: Capsule())
-                .scaleEffect(progress > 0.42 && !added ? 0.96 : 1)
-                .overlay { DemoTapRing(active: progress > 0.42 && progress < 0.8) }
-                .animation(.snappy, value: added)
-            }
-            .padding(18)
-            .cardSurface(cornerRadius: 24)
-        }
-    }
-}
-
 /// Aurin age on the sample day: the hero orb, its 12 weeks and what shapes it.
 struct ProAgeSample: View {
     var body: some View {
@@ -945,23 +579,6 @@ struct ProAgeSample: View {
                 AurinAgeOrbFace(age: age)
                 AurinAgeTrendCard(age: age)
                 AurinAgeShapes(age: age)
-            }
-        }
-    }
-}
-
-/// The sample day's race, the weeks' load and upcoming sessions: what a plan for a race looks like.
-struct ProPlanSample: View {
-    var body: some View {
-        let training = DemoData.training
-        let upcoming = training.todaySessions ?? (training.next.map { [$0] } ?? [])
-        VStack(alignment: .leading, spacing: 0) {
-            if let event = training.event { EventCard(event: event) }
-            WeekStrainBars(days: training.days).padding(.top, 20)
-            if !upcoming.isEmpty {
-                SectionLabel(text: L10n.tr("Plán týdne")).padding(.top, 22)
-                TodaySessions(sessions: Array(upcoming.prefix(2)), today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
-                    .padding(.top, 8)
             }
         }
     }
@@ -978,6 +595,11 @@ struct ProFeatureList: View {
     var frozen = false
     /// The first four Pro rows' icon centres in the offer's space (the demo's screens land there).
     var icons: Binding<[Int: CGPoint]>? = nil
+    /// Seconds into the end of the demo: the first four rows wait for their
+    /// screens, the rest fade in (Pro concept v29); nil shows the list as it is.
+    var arrival: Double? = nil
+    /// Seconds before the list starts moving.
+    var delay: Double = 0
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var manual = false
     @State private var started = Date()
@@ -1036,7 +658,7 @@ struct ProFeatureList: View {
             } else {
                 GeometryReader { _ in
                     TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-                        let shift = height > 0 ? CGFloat(context.date.timeIntervalSince(started) * Self.speed).truncatingRemainder(dividingBy: height) : 0
+                        let shift = height > 0 ? CGFloat(max(0, context.date.timeIntervalSince(started) - delay) * Self.speed).truncatingRemainder(dividingBy: height) : 0
                         VStack(spacing: 0) {
                             list(reports: true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                             list(reports: false).accessibilityHidden(true)
@@ -1105,17 +727,33 @@ struct ProFeatureList: View {
 
     private func list(reports: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Self.pro.indices, id: \.self) { i in row(Self.pro[i], report: reports && i < 4 ? i : nil) }
+            ForEach(Self.pro.indices, id: \.self) { i in row(Self.pro[i], report: reports && i < 4 ? i : nil, index: reports ? i : nil) }
             // The free rows just go on, no heading or line between (Petr 2026-12-07, as Bevel).
-            ForEach(Self.free, id: \.self) { row($0, report: nil) }
+            ForEach(Self.free.indices, id: \.self) { i in row(Self.free[i], report: nil, index: reports ? Self.pro.count + i : nil) }
         }
         .padding(.horizontal, 24)
         // No seam: the Pro rows come round again at the same spacing (Petr 2026-12-07).
     }
 
-    private func row(_ row: Row, report: Int?) -> some View {
-        HStack(spacing: 20) {
+    /// A row's icon and words at the end of the demo: the first four rows' icons
+    /// come with their screens (from 0.34 s, 110 ms apart, 1 s each) and their
+    /// words slide in as they land; the rest fade in from 1.48 s.
+    private func arrived(_ index: Int?) -> (icon: Double, words: Double, slide: Double) {
+        guard let arrival, let index else { return (1, 1, 0) }
+        if index < 4 {
+            let start = 0.34 + Double(index) * 0.11
+            let words = ProDemo.at(arrival, start + 0.8, 0.3, .slide)
+            return (arrival >= start + 1 ? 1 : 0, words, -12 * (1 - words))
+        }
+        let fade = ProDemo.at(arrival, 1.48 + Double(index) * 0.03, 0.32)
+        return (fade, fade, 0)
+    }
+
+    private func row(_ row: Row, report: Int?, index: Int? = nil) -> some View {
+        let shown = arrived(index)
+        return HStack(spacing: 20) {
             ProIcon(name: row.icon, size: 50)
+                .opacity(shown.icon)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("paywall")) } action: { frame in
                     // Once, where it first stands: written every frame of the scroll it would redraw the offer.
                     if let report, let icons, icons.wrappedValue[report] == nil { icons.wrappedValue[report] = CGPoint(x: frame.midX, y: frame.midY) }
@@ -1125,11 +763,50 @@ struct ProFeatureList: View {
                 Text(verbatim: L10n.tr(row.line)).font(.subheadline).foregroundStyle(Palette.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
+            .opacity(shown.words).offset(x: shown.slide)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
         .id(row.title)
+    }
+}
+
+/// One of the demo's screens at the end: it leaves the shrunk phone as a small
+/// screen and lands on its row in one stroke (fast away, soft landing; down
+/// or up first, then across), turning into the row's icon on the way.
+private struct ProClosingMini: View {
+    let mini: ProDemo.Mini
+    let c: Double
+    /// The shrunk phone's centre and the row's icon centre, in the offer's space.
+    let from: CGPoint
+    let to: CGPoint
+
+    var body: some View {
+        let start = 0.34 + Double(mini.rawValue) * 0.11
+        let u = max(0, min(1, c - start))
+        let e = 0.35 * ProEntryOverlay.smooth(u) + 0.65 * (1 - pow(1 - u, 3))
+        let fx = Double(from.x), fy = Double(from.y), tx = Double(to.x), ty = Double(to.y)
+        let x = tx + (fx - tx) * (1 - pow(e, 1.35))
+        let y = ty + (fy - ty) * pow(1 - e, 1.6)
+        let melt = ProEntryOverlay.smooth((e - 0.4) / 0.38)
+        let logo = ProEntryOverlay.smooth((e - 0.36) / 0.34)
+        // From the small screen's 78 pt to the row icon's 50 pt.
+        let scale = 1 + (50.0 / 78 - 1) * e
+        return ZStack {
+            ProDemoMiniScreen(mini: mini)
+                .scaleEffect(78.0 / 390)
+                .frame(width: 78, height: 166)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1) }
+                .shadow(color: .black.opacity(0.26), radius: 13, y: 12)
+                .scaleEffect(x: 1, y: 1 - 0.4 * melt)
+                .opacity(1 - melt)
+            ProIcon(name: ProFeatureList.pro[mini.rawValue].icon, size: 78).opacity(logo)
+        }
+        .scaleEffect(scale)
+        .position(x: x, y: y)
+        .opacity(c < start || c > start + 1.05 ? 0 : ProDemo.at(c, start, 0.06))
     }
 }
 
