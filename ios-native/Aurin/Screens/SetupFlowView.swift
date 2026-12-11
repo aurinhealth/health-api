@@ -697,8 +697,23 @@ struct SetupFlowView: View {
 
     /// The next page, never past the last one.
     private func step() {
-        forward = true
-        withAnimation(.smooth(duration: 0.4)) { index = min(index + 1, pages.count - 1) }
+        slide(to: min(index + 1, pages.count - 1))
+    }
+
+    /// The page slides from the side it comes from. A page leaving keeps the way out it had
+    /// when last drawn, so a change of direction is drawn first and the page turns a frame
+    /// later (the Gemini review: after Back the two pages went out the same side).
+    private func slide(to next: Int) {
+        let ahead = next >= index
+        guard forward != ahead else {
+            withAnimation(.smooth(duration: 0.4)) { index = next }
+            return
+        }
+        forward = ahead
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(20))
+            withAnimation(.smooth(duration: 0.4)) { index = next }
+        }
     }
 
     /// "Zpět": one page back, with the same pause as forward.
@@ -706,8 +721,7 @@ struct SetupFlowView: View {
         guard !turning else { return }
         turning = true
         triedNext = false
-        forward = delta > 0
-        withAnimation(.smooth(duration: 0.4)) { index = max(0, index + delta) }
+        slide(to: max(0, index + delta))
         settle()
     }
 

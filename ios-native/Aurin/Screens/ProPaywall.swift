@@ -235,9 +235,12 @@ struct PaywallView: View {
                 topBar.opacity(bar)
                 Text("Trénuj s koučem, který tě zná")
                     .font(Typo.heading(34, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
-                    .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 14)
-                    .accessibilityAddTraits(.isHeader)
+                    .multilineTextAlignment(.center)
+                    // The text's own frame, not its padding: the grains form the words where they stand
+                    // (TF 675 showed them 14 pt higher, the headline doubled for a moment).
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { headlineFrame = $0 }
+                    .padding(.horizontal, 24).padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
                     .mask(alignment: .leading) {
                         GeometryReader { g in Rectangle().frame(width: g.size.width * wipe) }
                     }
@@ -251,14 +254,7 @@ struct PaywallView: View {
                     offer.opacity(plans).offset(y: 18 * (1 - plans))
                 }
                 continueButton(demoShown: demoShown, c: c)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                        // At the end of the demo Continue stays where it was until it rises
-                        // (the plans and the finer print come around it).
-                        if closingStart != nil, continueDrop == 0, closingContinue.width > 0 {
-                            continueDrop = max(0, closingContinue.minY - frame.minY)
-                        }
-                        continueFrame = frame
-                    }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { continueFrame = $0 }
                     .opacity(rise).offset(y: manage ? 12 * (1 - rise) : 0)
                     .padding(.horizontal, 16).padding(.bottom, demoShown ? 10 : 0)
                 if !demoShown {
@@ -451,6 +447,12 @@ struct PaywallView: View {
         }
         .buttonStyle(.plain)
         .disabled(!demoShown && (store.purchasing || !chosen.priced))
+        // At the end of the demo Continue stays where it was until it rises, wherever the
+        // offer's layout puts it meanwhile (its list settles over the first frames: TF 675
+        // showed Continue dropping off the screen and coming back).
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
+            if closingStart != nil, closingContinue.width > 0 { continueDrop = closingContinue.minY - y }
+        }
         .offset(y: continueDrop * (1 - up))
     }
 
@@ -705,14 +707,15 @@ struct ProFeatureList: View {
         resume = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            started = Date().addingTimeInterval(-Double(handOffset) / Self.speed)
+            // `delay` is taken off where the list stands, so it is added back here.
+            started = Date().addingTimeInterval(-Double(handOffset) / Self.speed - delay)
             manual = false
         }
     }
 
     private func takeOver() {
         guard !manual else { return }
-        if height > 0 { pausedAt = CGFloat(Date().timeIntervalSince(started) * Self.speed).truncatingRemainder(dividingBy: height) / height }
+        if height > 0 { pausedAt = CGFloat(max(0, Date().timeIntervalSince(started) - delay) * Self.speed).truncatingRemainder(dividingBy: height) / height }
         manual = true
     }
 

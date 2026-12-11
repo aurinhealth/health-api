@@ -174,7 +174,13 @@ private struct ProDemoScene: View {
                 if t >= food {
                     // The page comes, then its numbers rise into place (k + 4.1).
                     let rise = ProDemo.at(t, k + 4.1, 0.44, .ease)
-                    fade(ProDemoStill(page: .food).equatable().offset(y: 10 * (1 - rise)), from: food)
+                    // The lunch just added: the day's kcal and macros go up (Pro concept v29).
+                    let added = ProDemo.at(t, k + 4.3, 0.5, .ease)
+                    fade(ZStack {
+                        ProDemoStill(page: .food).equatable().opacity(1 - added)
+                        if added > 0 { ProDemoStill(page: .foodLunch).equatable().opacity(added) }
+                    }
+                    .offset(y: 10 * (1 - rise)), from: food)
                 }
             default:
                 let age = k + 0.35
@@ -276,8 +282,9 @@ private struct ProDemoChat: View {
             .opacity(t < 1.56 ? 1 : 1 - chat)
             if t >= 1.5 {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Spacer(minLength: 40)
+                    HStack(spacing: 0) {
+                        // The chip's full width at first, so the margin grows with the flight (no overflow).
+                        Spacer(minLength: 40 * fly)
                         question(ProDemo.questions[0], wide: 350 * (1 - fly))
                     }
                     .offset(y: 366 * (1 - fly))
@@ -517,8 +524,12 @@ enum ProDemoPlan {
 
     /// The plan running, on track (checked on Monday).
     static var active: TrainingPlans.Active? {
-        let half = #"{"id":"run-half","sport":"run","name":"Půlmaraton","goal":"","description":"","level":"intermediate","weeksCount":13,"days":[4,5],"race":{"km":21.1,"options":null},"weeks":[]}"#
-        let json = #"{"id":9,"templateId":"run-half","name":"\#(L10n.tr("Půlmaraton"))","startDate":"\#(start)","raceDate":"\#(end)","raceKm":21.1,"week":8,"weeksCount":13,"phaseLabel":"Budování","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"target":6300,"race":{"km":21.1,"estimate":6400,"estimateStart":6570,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6570},{"week":3,"seconds":6520},{"week":5,"seconds":6460},{"week":7,"seconds":6400}],"projected":6290,"status":"on_track","badge":"\#(L10n.tr("Podle plánu"))","weeksLeft":5,"checked":"2026-11-09","paces":{"race":299,"threshold":287,"thresholdBefore":292,"easy":[340,370]}},"template":\#(half)}"#
+        // Its 13 weeks, so the plan's chart and phases are drawn (the Gemini review: they were empty).
+        let weekList = weeks.map { w in
+            #"{"week":\#(w.week),"phase":"\#(w.phase)","phaseLabel":"\#(w.phaseLabel)","load":\#(w.load),"keys":[],"longMinutes":null,"race":\#(w.race)}"#
+        }.joined(separator: ",")
+        let half = #"{"id":"run-half","sport":"run","name":"Půlmaraton","goal":"","description":"","level":"intermediate","weeksCount":13,"days":[4,5],"race":{"km":21.1,"options":null},"weeks":[\#(weekList)]}"#
+        let json = #"{"id":9,"templateId":"run-half","name":"\#(L10n.tr("Půlmaraton"))","startDate":"\#(start)","raceDate":"\#(end)","raceKm":21.1,"week":8,"weeksCount":13,"phaseLabel":"\#(L10n.tr("Budování"))","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"target":6300,"race":{"km":21.1,"estimate":6400,"estimateStart":6570,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6570},{"week":3,"seconds":6520},{"week":5,"seconds":6460},{"week":7,"seconds":6400}],"projected":6290,"status":"on_track","badge":"\#(L10n.tr("Podle plánu"))","weeksLeft":5,"checked":"2026-11-09","paces":{"race":299,"threshold":287,"thresholdBefore":292,"easy":[340,370]}},"template":\#(half)}"#
         return try? JSONDecoder().decode(TrainingPlans.Active.self, from: Data(json.utf8))
     }
 }
@@ -607,7 +618,7 @@ private struct ProDemoStartContent: View, Equatable {
 /// Screens that only come and stay as they are: built once, not on each frame
 /// of the clock (Petr's recording 2026-12-10: rebuilding them made it stutter).
 private struct ProDemoStill: View, Equatable {
-    enum Page { case prun, training, food }
+    enum Page { case prun, training, food, foodLunch }
     let page: Page
 
     var body: some View {
@@ -629,10 +640,10 @@ private struct ProDemoStill: View, Equatable {
                 }
             case .training:
                 ScreenBackground(glow: Palette.Glow.training)
-                TrainingContent(training: DemoData.training).padding(.top, 54)
-            case .food:
+                TrainingContent(training: DemoData.trainingWithHalf).padding(.top, 54)
+            case .food, .foodLunch:
                 ScreenBackground(glow: Palette.Glow.food)
-                FoodContent(food: DemoData.food).padding(.top, 54)
+                FoodContent(food: page == .food ? DemoData.food : DemoData.foodAfterLunch).padding(.top, 54)
             }
         }
         .frame(width: 390, height: 844, alignment: .top)

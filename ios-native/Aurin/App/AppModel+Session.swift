@@ -9,13 +9,16 @@ extension AppModel {
     /// Whether the profile setup (GET /app/api/onboarding) still waits; asked
     /// once per sign-in, remembered after it is done.
     func checkSetup() async {
-        defer { setupChecked = true }
-        guard !demo, phase == .signedIn else { return }
+        guard !demo, phase == .signedIn else { setupChecked = true; return }
+        // An answer for an account signed out meanwhile changes nothing (the Gemini review).
+        let account = scope
+        defer { if stillSignedIn(account) { setupChecked = true } }
         // An account set up before the health-data consent still has to give it.
         // A new account asks both at once (one wait instead of two).
         let fresh = !UserDefaults.standard.bool(forKey: Self.setupDoneKey)
         async let completed: Bool? = fresh ? (try? await api.onboardingCompleted()) : nil
         let state = try? await api.healthConsentState()
+        guard stillSignedIn(account) else { return }
         // Paused on the server (here or on another device): the paused screen instead.
         if let state { notePaused(state.paused) }
         if let state { Self.healthConsentGiven = !state.needed && !state.paused }
@@ -25,7 +28,7 @@ extension AppModel {
             if consent { needsSetup = true }
             return
         }
-        if let done = await completed {
+        if let done = await completed, stillSignedIn(account) {
             needsSetup = !done || consent
             if done { UserDefaults.standard.set(true, forKey: Self.setupDoneKey) }
         }

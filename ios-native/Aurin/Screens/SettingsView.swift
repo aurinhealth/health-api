@@ -77,8 +77,19 @@ struct SettingsMenu: View {
             SettingsProfileCard(store: store, signOut: signOut)
                 .task {
                     guard !checked else { return }
+                    if model.demo {
+                        checked = true
+                        if pro != ProSettingsStatus() { pro = ProSettingsStatus() }
+                        return
+                    }
+                    // A failed or cancelled check keeps what is known and tries again next time
+                    // (offline, a Pro account would otherwise meet the offer).
+                    guard let status = try? await model.api.subscription() else {
+                        if pro == nil { pro = ProSettingsStatus.from(nil) }
+                        return
+                    }
                     checked = true
-                    let fresh = model.demo ? ProSettingsStatus() : await ProSettingsStatus.load(model)
+                    let fresh = ProSettingsStatus.from(status)
                     if fresh != pro { pro = fresh }
                 }
             if pro?.unlocked == true || ProStore.shared.entitled { ProSettingsRow(given: pro.map { ProSettingsStatus(hasPro: $0.hasPro || ProStore.shared.entitled, extra: $0.extra, unlocked: true) }) }

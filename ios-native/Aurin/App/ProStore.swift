@@ -115,6 +115,9 @@ final class ProStore {
         pendingIntent = nil
         // The next account's Pro is its own (refresh at its sign-in).
         entitled = false
+        freeWeek = nil
+        freeWeekRenews = true
+        payments = nil
         UserDefaults.standard.removeObject(forKey: Self.installSentKey)
     }
 
