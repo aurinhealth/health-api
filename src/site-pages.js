@@ -439,7 +439,7 @@ export function overviewPage(request) {
       'The coach sees your sleep, your week and your plan. It shows what it is checking as it answers, and it remembers what matters to you, like your long ride on Saturday.',
       'Part of Aurin Pro. The coach is an AI and reads your data only once you allow it. <a href="/privacy">What it sees</a>', ['coach-chat']],
     ['training', 'Training', 'amber', 'glow-training', 'A plan that moves when your week does.',
-      'Ride, run, swim and gym in one week plan. A rough week of sleep and HRV brings a lighter week sooner, and every change says why. Gym workouts are built from your rested muscles and your gym’s equipment.',
+      'Ride, run, swim and gym in one week plan. A rough week of sleep and HRV brings a lighter week sooner, and every change says why. Gym workouts are built from your rested muscles and your gym’s equipment. Your training grid shows the year one square a day, in the colour of the sport you did.',
       'Rides and runs go to Wahoo, Intervals.icu or your Apple Watch. Adaptive plans are part of Aurin Pro.', ['training']],
     ['svaly'],
     ['food', 'Food', 'pink', 'glow-food', 'Eat for the training you actually did.',
@@ -1019,7 +1019,7 @@ export function supportPage(request, {apple = false, email = false, open = false
 <li>Before sending you to Google, Aurin shows what it reads from Google Health, what it writes there and who receives the data, and asks for your consent.</li>
 <li>Disconnecting stops Aurin from reading and writing data in that service. For Google, Aurin also gives up its access at Google. Disconnecting the Ultrahuman Ring, WHOOP or Wahoo also deletes the data Aurin got from it.</li>
 <li>You can also remove Aurin’s access in your Google Account: open <a href="${GOOGLE_CONNECTIONS}">Third-party apps and services</a>, choose Aurin and remove its access.</li>
-<li>When two of your devices measure the same thing, <strong>Where to take data from</strong> in Data sources decides which one Aurin uses for your nights and your days. <strong>Automatic</strong> picks it for you.</li>
+<li>When two of your devices measure the same thing, <strong>Today's data comes from</strong> at the top of Data sources decides which one Aurin uses for your nights and your days. <strong>Automatic</strong> picks it for you.</li>
 <li><strong>Health data</strong> in Data sources lists each type of data with where Aurin reads it from (for Apple Health, each app and device too) and where it sends it, each with a switch. Turning one off stops reading or sending from then on; what Aurin already has stays.</li>
 </ul>
 <h2>Managing your data</h2>

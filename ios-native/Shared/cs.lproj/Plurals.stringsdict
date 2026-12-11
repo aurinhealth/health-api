@@ -993,6 +993,26 @@
 			<string>dní v řadě</string>
 		</dict>
 	</dict>
+	<key>týdnů v řadě</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>týdny v řadě</string>
+			<key>many</key>
+			<string>týdnů v řadě</string>
+			<key>one</key>
+			<string>týden v řadě</string>
+			<key>other</key>
+			<string>týdnů v řadě</string>
+		</dict>
+	</dict>
 	<key>kroků</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -1691,6 +1711,26 @@
 			<string>Připravenost za %lld nocí</string>
 			<key>other</key>
 			<string>Připravenost za %lld nocí</string>
+		</dict>
+	</dict>
+	<key>%lld aktivních dní</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld aktivní dny</string>
+			<key>many</key>
+			<string>%lld aktivních dní</string>
+			<key>one</key>
+			<string>%lld aktivní den</string>
+			<key>other</key>
+			<string>%lld aktivních dní</string>
 		</dict>
 	</dict>
 </dict>
