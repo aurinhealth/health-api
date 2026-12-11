@@ -838,6 +838,9 @@ struct HeaderCapsule<Extra: View>: View {
         .frame(height: TabChrome.height)
         .chromeGlass(in: Capsule())
         .chromeShadow(0.08, radius: 6, y: 2)
+        // Sized first in the pinned bar: the day beside it takes what is left (DayCapsule).
+        .fixedSize()
+        .layoutPriority(1)
     }
 }
 
@@ -936,6 +939,21 @@ struct DayCapsule: View {
     let showToday: () -> Void
 
     var body: some View {
+        // The bar must fit beside the header capsule on every day, date length
+        // and text size (Petr 2026-12-11: "Yesterday, Thu, Dec 10" and Today
+        // pushed the profile off the screen): the longest version that fits.
+        ViewThatFits(in: .horizontal) {
+            bar(Fmt.dayShort(date, today: today), todayText: true)
+            bar(Fmt.dayShort(date, today: today, word: false), todayText: true)
+            bar(date == today ? L10n.tr("Dnes") : Fmt.dayMonthShort(date), todayText: true)
+            // The largest text sizes: the date shrinks rather than push the profile out.
+            bar(date == today ? L10n.tr("Dnes") : Fmt.dayMonthShort(date), todayText: false, fixed: false)
+        }
+        // While the sync pill shows (RootView), it takes the day's place.
+        .opacity(model.syncStatus == nil ? 1 : 0)
+    }
+
+    private func bar(_ label: String, todayText: Bool, fixed: Bool = true) -> some View {
         ChromeGlassGroup(spacing: 4) {
             HStack(spacing: 8) {
                 HStack(spacing: 0) {
@@ -943,12 +961,14 @@ struct DayCapsule: View {
                         Image(systemName: "chevron.left").frame(width: 30, height: TabChrome.height).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Předchozí den")
-                    // Never "Thu, O…" beside the Today button (review 2026-11-25).
-                    Text(verbatim: Fmt.dayShort(date, today: today))
+                    // Never "Thu, O…" beside the Today button (review 2026-11-25):
+                    // a shorter version is picked instead.
+                    Text(verbatim: label)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
-                        .fixedSize()
+                        .minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: fixed, vertical: false)
                     Button { move(1) } label: {
                         Image(systemName: "chevron.right").frame(width: 30, height: TabChrome.height).contentShape(Rectangle())
                     }
@@ -964,12 +984,10 @@ struct DayCapsule: View {
                 .chromeGlass(in: Capsule())
                 .chromeShadow(0.08, radius: 6, y: 2)
                 if date != today {
-                    ChromeButton(systemImage: "calendar", label: "Dnes", text: "Dnes", height: TabChrome.height, action: showToday)
+                    ChromeButton(systemImage: "calendar", label: "Dnes", text: todayText ? "Dnes" : nil, height: TabChrome.height, action: showToday)
                 }
             }
         }
-        // While the sync pill shows (RootView), it takes the day's place.
-        .opacity(model.syncStatus == nil ? 1 : 0)
     }
 }
 
