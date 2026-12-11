@@ -217,16 +217,16 @@ test('earlier turns go to the model as messages with the data first and the ques
   globalThis.fetch=async(_,options)=>{body=JSON.parse(options.body);return Response.json({output_text:'Ok'});};
   try{
     await askCoach({OPENAI_API_KEY:'test'},'A co zítra?',{date:today,week:[],conversation:[{role:'user',content:'Mám dnes jet?'},{role:'assistant',content:'Ano, 60 min.\n\n[Návrhy: Připravit kolo 60 min na po 5. 10.]'}]},{task:'planning'});
-    assert.deepEqual(body.input.map(m=>m.role),['developer','user','user','assistant','user']);
-    assert.match(body.input[1].content[0].text,/^Kontext aplikace/);assert.doesNotMatch(body.input[1].content[0].text,/conversation/);assert.equal(body.input.at(-1).content,'Požadavek: A co zítra?');
+    assert.deepEqual(body.input.map(m=>m.role),['developer','user','user','user','assistant','user']);
+    assert.match(body.input[1].content[0].text,/^Kontext aplikace.*"date"/);assert.match(body.input[2].content[0].text,/^Kontext aplikace.*"week"/);assert.doesNotMatch(JSON.stringify(body.input.slice(1,3)),/conversation/);assert.equal(body.input.at(-1).content,'Požadavek: A co zítra?');
   }finally{globalThis.fetch=original;}
   // The time and the open screen go after the earlier turns, so the long context stays cacheable.
   try{
     globalThis.fetch=async(url,init)=>{body=JSON.parse(init.body);return Response.json({model:'gpt-6-sol',output:[{content:[{type:'output_text',text:'ok'}]}]});};
     await askCoach({OPENAI_API_KEY:'test'},'A co zítra?',{date:today,now:today+'T10:57',week:[],appContext:{screen:'today'},conversation:[{role:'user',content:'Mám dnes jet?'},{role:'assistant',content:'Ano.'}]},{task:'planning'});
-    assert.deepEqual(body.input.map(m=>m.role),['developer','user','user','assistant','user','user']);
-    assert.doesNotMatch(body.input[1].content[0].text,/"now"|appContext/);assert.match(body.input[1].content[0].text,/"week"/);
-    assert.match(body.input[4].content,/^Kontext aplikace.*"now":".*T10:57".*"appContext"/);assert.equal(body.input.at(-1).content,'Požadavek: A co zítra?');
+    assert.deepEqual(body.input.map(m=>m.role),['developer','user','user','user','assistant','user','user']);
+    assert.doesNotMatch(JSON.stringify(body.input.slice(1,3)),/\\"now\\"|appContext/);assert.match(body.input[2].content[0].text,/"week"/);
+    assert.match(body.input[5].content,/^Kontext aplikace.*"now":".*T10:57".*"appContext"/);assert.equal(body.input.at(-1).content,'Požadavek: A co zítra?');
   }finally{globalThis.fetch=original;}
   // Cached up to the end of the instructions and the data (explicit breakpoints), and nothing after:
   // the chat memory, the earlier turns, the moment and the brief note change between messages.
@@ -238,11 +238,11 @@ test('earlier turns go to the model as messages with the data first and the ques
     for(const b of bodies){
       assert.deepEqual(b.prompt_cache_options,{mode:'explicit'});assert.equal(b.instructions,undefined);
       const marked=b.input.filter(m=>Array.isArray(m.content)&&m.content.some(c=>c.prompt_cache_breakpoint));
-      assert.deepEqual(marked.map(m=>m.role),['developer','user'],'two breakpoints: instructions, data');
-      assert.doesNotMatch(b.input[1].content[0].text,/preferenceMemory|coachProposals|earlierToday/);
-      for(const key of ["preferenceMemory","coachProposals","earlierToday"])assert.match(b.input[2].content,new RegExp(key));
+      assert.deepEqual(marked.map(m=>m.role),['developer','user','user'],'three breakpoints: instructions, the stable data, the rest of the data');
+      assert.doesNotMatch(JSON.stringify(b.input.slice(1,3)),/preferenceMemory|coachProposals|earlierToday/);
+      for(const key of ["preferenceMemory","coachProposals","earlierToday"])assert.match(b.input[3].content,new RegExp(key));
     }
-    assert.deepEqual(bodies[0].input.slice(0,2),bodies[1].input.slice(0,2),'the cached part is the same for both messages');
+    assert.deepEqual(bodies[0].input.slice(0,3),bodies[1].input.slice(0,3),'the cached part is the same for both messages');
     assert.match(bodies[0].input.at(-2).content,/stručně/);assert.doesNotMatch(JSON.stringify(bodies[1].input.slice(2)),/vyřiď stručně/);
   }finally{globalThis.fetch=original;}
   const move={type:'move',eventId:'planned:7',date:'2026-10-08',reason:'x',eventSnapshot:{name:'Long ride',date:'2026-10-06'}};
@@ -407,4 +407,24 @@ test('memory the coach would forget or rewrite waits for the athlete to confirm 
   const entry=readFileSync(new URL('../src/entrypoint.js',import.meta.url),'utf8'),start=entry.indexOf("url.pathname==='/app/api/assistant'&&request.method==='POST'"),block=entry.slice(start,entry.indexOf("if(body.stream)return assistantStreamResponse(reply",start));
   assert.doesNotMatch(block,/updateAthleteState\(env\.DB,\{forget:/);assert.doesNotMatch(block,/updateAthleteState\(env\.DB,\{edit:/);
   assert.match(block,/memoryChanges:\{saved:memory\|\|saves\[0\]\?\.text\|\|null,saves:memory\?\[\{text:memory,group:null\}\]:saves,forgotten:\[\],updated:\[\]\},memoryProposals:changes/);
+});
+
+test('two athletes of one sport share the cached instructions; the goal and race follow them',async()=>{
+  const {coachChatInstructionParts,coachChatInstructions}=await import('../src/coach-assistant.js');
+  const race={sport:'running',sportLabel:'Run',goal:'Sub 3 marathon',event:{name:'Prague',date:'2027-05-02',daysLeft:140}},weight={sport:'running',goal:'Lose weight'};
+  const a=coachChatInstructionParts(race,true),b=coachChatInstructionParts(weight,true);
+  assert.equal(a.shared,b.shared);assert.doesNotMatch(a.shared,/Sub 3|Prague|Lose weight/);
+  assert.match(a.athlete,/Sub 3 marathon/);assert.match(a.athlete,/Prague/);assert.match(b.athlete,/Lose weight/);
+  // Nothing lost: the same words as the one-piece instructions the rule judge reads.
+  assert.ok(coachChatInstructions(weight,true).includes(b.athlete));
+  assert.equal(coachChatInstructionParts(null,true).shared,coachChatInstructions(null,true));
+  // In the request: the shared part first (cached), the athlete's focus right after it.
+  const original=globalThis.fetch;let body;
+  globalThis.fetch=async(_,init)=>{body=JSON.parse(init.body);return Response.json({model:'gpt-6.2-sol',output:[{content:[{type:'output_text',text:'ok'}]}]});};
+  try{
+    await askCoach({OPENAI_API_KEY:'test'},'Naplánuj mi týden',{date:'2026-10-05',week:[],thresholds:{ftp:250}},{task:'planning',focus:weight,actions:true});
+    assert.equal(body.input[0].content[0].text.startsWith(b.shared),true);assert.doesNotMatch(body.input[0].content[0].text,/Lose weight/);
+    assert.equal(body.input[1].role,'developer');assert.match(body.input[1].content,/Lose weight/);
+    assert.match(body.input[2].content[0].text,/"thresholds"/);assert.ok(body.input[2].content[0].prompt_cache_breakpoint);
+  }finally{globalThis.fetch=original;}
 });
