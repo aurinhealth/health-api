@@ -258,6 +258,9 @@
         "SMOKE_USER_EMAIL": "deploy-check@aurin.health",
         "AI_MONTHLY_LIMIT_USD": "5",
         "AI_UNPAID_LIMIT_USD": "1.25",
+        // The paywall as on the live server, kept here so it never silently goes back to the
+        // pilot (everything free): a new test account is Free and meets the offer (Petr, TF 675).
+        "AI_PAYWALL_ENABLED": "true",
         // The live server's account ids mean other people here: none.
         "AI_PAID_LIMIT_USER_IDS": "",
         "AI_UNPAID_LIMIT_SHARE": "0.5",
