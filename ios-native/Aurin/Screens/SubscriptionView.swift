@@ -294,15 +294,17 @@ enum Paywall {
         } else {
             entry = spots.take()
         }
-        if UIAccessibility.isReduceMotionEnabled { entry = nil }
         let host = UIHostingController(rootView: AnyView(EmptyView()))
         host.rootView = AnyView(PaywallView(close: { [weak host] in
             spots.leaving = false
             host?.dismiss(animated: true) { closed?() }
-        }, entry: entry).environment(model))
+        }, entry: entry).environment(model)
+            // Outside the app's window root, so it takes the app's language here (the Gemini review:
+            // with the app's language unlike the phone's, its words came in the phone's).
+            .environment(\.locale, L10n.locale).tint(Palette.ink))
         host.view.tag = tag
         host.modalTransitionStyle = .crossDissolve
-        if entry != nil || UIAccessibility.isReduceMotionEnabled {
+        if entry != nil {
             host.modalPresentationStyle = .overFullScreen
             host.view.backgroundColor = .clear
             top.present(host, animated: false)

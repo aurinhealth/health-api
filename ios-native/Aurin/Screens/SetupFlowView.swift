@@ -64,6 +64,8 @@ struct SetupFlowView: View {
     /// A page is turning: a second tap on "Pokračovat" meanwhile goes nowhere
     /// (a double tap skipped "Připoj svoje data", Tapwright 2026-11-19).
     @State private var turning = false
+    /// Which way the last page turned: the next page comes in from that side.
+    @State private var forward = true
     /// The keyboard is up (height and weight): "Pokračovat" waits under it, so
     /// the keyboard's Done never lies over it (617 test, C5).
     @State private var keyboardUp = false
@@ -237,7 +239,16 @@ struct SetupFlowView: View {
         if !ready {
             Color.clear.frame(height: 1)
         } else {
-            page_
+            // One page slides out as the next slides in (Petr, TF 675: no transition at all);
+            // the ZStack lays the two over each other while they cross, not one under the other.
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 14) { page_ }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(page)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                        removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
+            }
         }
     }
 
@@ -686,7 +697,23 @@ struct SetupFlowView: View {
 
     /// The next page, never past the last one.
     private func step() {
-        withMotion { index = min(index + 1, pages.count - 1) }
+        slide(to: min(index + 1, pages.count - 1))
+    }
+
+    /// The page slides from the side it comes from. A page leaving keeps the way out it had
+    /// when last drawn, so a change of direction is drawn first and the page turns a frame
+    /// later (the Gemini review: after Back the two pages went out the same side).
+    private func slide(to next: Int) {
+        let ahead = next >= index
+        guard forward != ahead else {
+            withAnimation(.smooth(duration: 0.4)) { index = next }
+            return
+        }
+        forward = ahead
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(20))
+            withAnimation(.smooth(duration: 0.4)) { index = next }
+        }
     }
 
     /// "Zpět": one page back, with the same pause as forward.
@@ -694,7 +721,7 @@ struct SetupFlowView: View {
         guard !turning else { return }
         turning = true
         triedNext = false
-        withMotion { index = max(0, index + delta) }
+        slide(to: max(0, index + delta))
         settle()
     }
 
@@ -773,6 +800,8 @@ struct SetupFlowView: View {
             if let v = p["height"]?.number { heightText = Self.lengthText(v) }
             apply(s)
         }
+        // The consent page needs no services: it shows at once, they load behind it (Petr, TF 675).
+        if consentFirst { ready = true }
         if let list = await connections { providers = list.providers }
         ready = true
         guard !consentOnly else { return }
@@ -961,7 +990,7 @@ struct SetupFlowView: View {
         SetupProOffer.pending = true
         // A field typed by hand still has the keyboard: it goes before the animation.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withMotion(.easeInOut(duration: 0.3)) { building = true }
+        withAnimation(.easeInOut(duration: 0.3)) { building = true }
     }
 
     /// What "O tobě" said, as it flies into Today: sex, year, height, weight.

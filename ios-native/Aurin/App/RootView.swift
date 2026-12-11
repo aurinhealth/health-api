@@ -276,6 +276,7 @@ struct RootView: View {
                     }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+                    .transition(.opacity)
                 }
                 if !model.immersive {
                     VStack(spacing: 8) {
@@ -326,6 +327,8 @@ struct RootView: View {
                     .accessibilityAddTraits(showAdd ? .isModal : [])
                 }
             }
+            // The bar and its shade come with Today after the setup, not before it (Petr, TF 675).
+            .animation(.easeOut(duration: 0.5), value: tabsShown)
             .sheet(isPresented: $showSettings) { SettingsView().fullTextSize() }
             .onChange(of: openSheet) { _, sheet in
                 if let sheet { ScreenTrail.visit(sheet) } else { ScreenTrail.visit(model.tab, model.paths[model.tab]?.last) }

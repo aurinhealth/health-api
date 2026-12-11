@@ -123,7 +123,6 @@ struct PaywallView: View {
     let allowAI: (() async throws -> Void)?
     /// Where it was opened from (Paywall.present): the way in of the Pro concept.
     var entry: ProEntry? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var demo = AppModel(demo: true)
     /// 0 the demo in the phone, 1 the offer.
@@ -236,9 +235,12 @@ struct PaywallView: View {
                 topBar.opacity(bar)
                 Text("Trénuj s koučem, který tě zná")
                     .font(Typo.heading(34, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
-                    .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 14)
-                    .accessibilityAddTraits(.isHeader)
+                    .multilineTextAlignment(.center)
+                    // The text's own frame, not its padding: the grains form the words where they stand
+                    // (TF 675 showed them 14 pt higher, the headline doubled for a moment).
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { headlineFrame = $0 }
+                    .padding(.horizontal, 24).padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
                     .mask(alignment: .leading) {
                         GeometryReader { g in Rectangle().frame(width: g.size.width * wipe) }
                     }
@@ -252,14 +254,7 @@ struct PaywallView: View {
                     offer.opacity(plans).offset(y: 18 * (1 - plans))
                 }
                 continueButton(demoShown: demoShown, c: c)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                        // At the end of the demo Continue stays where it was until it rises
-                        // (the plans and the finer print come around it).
-                        if closingStart != nil, continueDrop == 0, closingContinue.width > 0 {
-                            continueDrop = max(0, closingContinue.minY - frame.minY)
-                        }
-                        continueFrame = frame
-                    }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { continueFrame = $0 }
                     .opacity(rise).offset(y: manage ? 12 * (1 - rise) : 0)
                     .padding(.horizontal, 16).padding(.bottom, demoShown ? 10 : 0)
                 if !demoShown {
@@ -303,11 +298,9 @@ struct PaywallView: View {
 
     // MARK: - The way in
 
-    /// Starts the way in (or, with Reduce Motion, shows the offer at once: Pro concept).
+    /// Starts the way in. It plays with Reduce Motion too (Petr 2026-12-07, decision B).
     private func arrive() {
         guard frozenTime == nil else { entryDone = true; return }
-        // Reduce Motion: straight to the offer (Pro concept).
-        if reduceMotion { entryDone = true; step = 1; return }
         guard let entry else {
             started = Date()
             return
@@ -454,6 +447,12 @@ struct PaywallView: View {
         }
         .buttonStyle(.plain)
         .disabled(!demoShown && (store.purchasing || !chosen.priced))
+        // At the end of the demo Continue stays where it was until it rises, wherever the
+        // offer's layout puts it meanwhile (its list settles over the first frames: TF 675
+        // showed Continue dropping off the screen and coming back).
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
+            if closingStart != nil, closingContinue.width > 0 { continueDrop = closingContinue.minY - y }
+        }
         .offset(y: continueDrop * (1 - up))
     }
 
@@ -461,7 +460,7 @@ struct PaywallView: View {
     /// demo's four screens leave it, each onto its Pro row and into its icon,
     /// the plans rise and Continue becomes the purchase (Pro concept v29).
     private func go(_ next: Int) {
-        guard step == 0, next == 1, frozenTime == nil, !reduceMotion, phoneFrame.width > 0 else {
+        guard step == 0, next == 1, frozenTime == nil, phoneFrame.width > 0 else {
             withAnimation(.easeInOut(duration: 0.3)) { step = next }
             return
         }
@@ -541,7 +540,7 @@ struct PaywallView: View {
     }
 
     /// Seconds since the step opened, frame by frame (a few times a second is enough
-    /// for the phone); still with Reduce Motion or in the tests.
+    /// for the phone); still in the tests.
     @ViewBuilder
     private func clock<V: View>(@ViewBuilder _ content: @escaping (Double) -> V) -> some View {
         if let frozenTime {
@@ -589,7 +588,7 @@ struct ProAgeSample: View {
 /// The offer's list (Petr's texts, 13 Nov 2026, and the approved icons): what
 /// Pro adds, then "also included" and what Aurin has for everyone, so it shows
 /// how much comes with it. It scrolls by itself in a loop (like Bevel's); a
-/// finger takes over and it stays where it is left. Reduce Motion: a plain list.
+/// finger takes over and it stays where it is left.
 struct ProFeatureList: View {
     /// The snapshot test: still, from the top.
     var frozen = false
@@ -708,14 +707,15 @@ struct ProFeatureList: View {
         resume = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            started = Date().addingTimeInterval(-Double(handOffset) / Self.speed)
+            // `delay` is taken off where the list stands, so it is added back here.
+            started = Date().addingTimeInterval(-Double(handOffset) / Self.speed - delay)
             manual = false
         }
     }
 
     private func takeOver() {
         guard !manual else { return }
-        if height > 0 { pausedAt = CGFloat(Date().timeIntervalSince(started) * Self.speed).truncatingRemainder(dividingBy: height) / height }
+        if height > 0 { pausedAt = CGFloat(max(0, Date().timeIntervalSince(started) - delay) * Self.speed).truncatingRemainder(dividingBy: height) / height }
         manual = true
     }
 

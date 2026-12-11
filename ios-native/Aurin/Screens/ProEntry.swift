@@ -76,8 +76,9 @@ final class ProEntrySpots {
     func page(pill: CGRect) -> ProEntry {
         let screen = UIScreen.main.bounds
         var entry = ProEntry(kind: .page, pill: pill)
-        // The chart's card around it (Card's 16 pt), when it is on screen.
-        if let rect = outline?.rect.insetBy(dx: -16, dy: -16), rect.width > 0, screen.intersects(rect), rect.maxY < pill.minY {
+        // The chart's card around it (Card's 16 pt), when it is on screen. The floating pill may
+        // stand over the card's lower edge (TF 675: then the card gave no outline at all).
+        if let rect = outline?.rect.insetBy(dx: -16, dy: -16), rect.width > 0, screen.intersects(rect) {
             entry.outline = rect
         }
         if let caption, caption.box.rect.width > 0, screen.contains(CGPoint(x: caption.box.rect.midX, y: caption.box.rect.midY)) {
@@ -115,6 +116,8 @@ private struct ProCaptionSpot: ViewModifier {
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
             .onAppear { spots.caption = (box, text) }
+            // A detail that switches its metric in place keeps this view: the words follow.
+            .onChange(of: text) { if spots.caption?.box === box { spots.caption = (box, text) } }
             .onDisappear { if spots.caption?.box === box { spots.caption = nil } }
             // Gone as its grains leave (mockup: from 140 ms, 120 ms).
             .opacity(spots.leaving && spots.caption?.box === box ? 0 : 1)
@@ -239,17 +242,25 @@ struct ProEntryOverlay: View {
         }
     }
 
-    /// Aurin Age: the orb's ring travels to the coach's place in the phone, turning 150°, and goes.
+    /// Aurin Age: the orb loses its dots and core while its glowing rim shrinks into a
+    /// ring that travels to the coach's place in the phone, turning 150°, and goes
+    /// (Pro concept v27; TF 675 showed the orb vanishing at once into a grey circle).
     private func orbGhost(_ orb: CGRect) -> some View {
         let target = lightsCenter
         let raw = max(0, min(1, (e - 0.1) / 0.9))
         let p = raw < 0.5 ? 4 * raw * raw * raw : 1 - pow(-2 * raw + 2, 3) / 2
-        let end = 0.8 * 96 * Double(phoneScale) / max(1, Double(orb.width) * 0.74)
+        let rim = orb.width * 0.86
+        let end = 0.8 * 96 * Double(phoneScale) / max(1, Double(rim))
         let ox = Double(orb.midX), oy = Double(orb.midY)
+        let pale = Color(red: 1, green: 0.89, blue: 0.68), mint = Color(red: 0.56, green: 0.9, blue: 0.77)
+        let ring = AngularGradient(colors: [pale, Palette.amber, mint, Palette.amber, pale], center: .center)
         return ZStack {
             AurinOrb(mood: .locked, size: orb.width)
-                .opacity(1 - ProDemo.at(e, 0.1, 0.2))
-            Circle().strokeBorder(Palette.ink.opacity(0.22), lineWidth: 1.5).frame(width: orb.width * 0.74, height: orb.width * 0.74)
+                .opacity(1 - ProDemo.at(e, 0.1, 0.4))
+            Circle().strokeBorder(ring, lineWidth: 7)
+                .frame(width: rim, height: rim)
+                .shadow(color: Palette.amber.opacity(0.55), radius: 12)
+                .opacity(ProDemo.at(e, 0.05, 0.2))
         }
         .frame(width: orb.width, height: orb.height)
         .scaleEffect(1 + (end - 1) * p)

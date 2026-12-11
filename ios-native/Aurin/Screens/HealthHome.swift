@@ -267,6 +267,14 @@ struct AurinAgeHero: View {
         return L10n.tr("Další krok k odhadu Aurin age: týden spánku s hodinkami nebo pravidelná posilovna.")
     }
 
+    private func unlock() {
+        guard let model, !tapped else { return }
+        Paywall.present(model, from: pillFrame.rect, orb: orbFrame.rect)
+        // Its copy travels into the offer, so this one steps aside a moment.
+        tapped = true
+        Task { try? await Task.sleep(for: .seconds(1)); tapped = false }
+    }
+
     /// Without Pro (Pro concept, Petr 2026-11-13): the lit orb with dots in
     /// place of the number, no label in it, and "Unlock with Pro" under it,
     /// which opens the offer. No price on the screen.
@@ -276,15 +284,12 @@ struct AurinAgeHero: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { orbFrame.rect = $0 }
                 // Its copy turns into the coach's lights in the offer (Pro concept v29).
                 .opacity(tapped && ProEntrySpots.shared.leaving ? 0 : 1)
+                // The orb opens the offer too, as its pill does (TF 675: a tap on it did nothing).
+                .contentShape(Circle())
+                .onTapGesture { unlock() }
                 .accessibilityElement()
                 .accessibilityLabel(Text(verbatim: L10n.tr("Aurin Age") + ", " + L10n.tr("v Aurin Pro")))
-            Button {
-                guard let model else { return }
-                Paywall.present(model, from: pillFrame.rect, orb: orbFrame.rect)
-                // Its copy travels into the offer, so this one steps aside a moment.
-                tapped = true
-                Task { try? await Task.sleep(for: .seconds(1)); tapped = false }
-            } label: {
+            Button { unlock() } label: {
                 Label { Text("Odemknout s Pro") } icon: { Image(systemName: "lock.fill").scaledFont(12, weight: .semibold) }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                     .padding(.horizontal, 16).frame(height: 36)
