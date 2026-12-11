@@ -202,6 +202,8 @@ async function accountToken(env) {
 export function proTester(env) {
   if (isReviewAccount(env)) return false;
   if (env?.USER_IS_OWNER === true && !isStaging(env)) return true;
+  // The coach evaluation (coach-eval.js) runs on the test server, whose paywall is on (#1632): it measures the Pro coach.
+  if (env?.COACH_EVAL === true && isStaging(env)) return true;
   if (Number(env?.USER_ID) > 0 && String(env?.AI_PAID_LIMIT_USER_IDS || '').split(/[,\s]+/).some(id => id !== '' && Number(id) === Number(env.USER_ID))) return true;
   const email = String(env?.USER_EMAIL || '').trim().toLowerCase();
   return Boolean(email) && String(env?.PRO_TESTER_EMAILS || '').split(/[,\s]+/).some(listed => listed.toLowerCase() === email);
