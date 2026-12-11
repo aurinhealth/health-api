@@ -147,7 +147,11 @@ enum DemoData {
 
     /// The sample week once the Pro demo's half marathon plan has started (Pro concept v29).
     static var trainingWithHalf: TrainingSnapshot {
-        let json = trainingJSON.replacingOccurrences(of: #""name": "Maraton New York""#, with: "\"name\": \"\(L10n.tr("Půlmaraton"))\"")
+        // The demo's half marathon (ProDemoPlan): its race day, week 3 of 13 on this demo
+        // Thursday, so the plan and Training tell the same dates (Gemini, TF 676).
+        let event = #""event": {"name": "Maraton New York", "date": "2026-11-01", "daysLeft": 24, "phase": "build", "phases": [{"key": "base", "label": "Základ", "from": null, "to": "2026-08-08", "state": "done"}, {"key": "build", "label": "Rozvoj", "from": "2026-08-09", "to": "2026-10-17", "state": "now", "week": 9, "weeks": 10}, {"key": "taper", "label": "Ladění", "from": "2026-10-18", "to": "2026-10-31", "state": "next"}]}"#
+        let half = #""event": {"name": "\#(L10n.tr("Půlmaraton"))", "date": "2026-12-20", "daysLeft": 73, "phase": "base", "phases": [{"key": "base", "label": "Základ", "from": "2026-09-21", "to": "2026-10-18", "state": "now", "week": 3, "weeks": 4}, {"key": "build", "label": "Rozvoj", "from": "2026-10-19", "to": "2026-12-06", "state": "next"}, {"key": "taper", "label": "Ladění", "from": "2026-12-07", "to": "2026-12-19", "state": "next"}]}"#
+        let json = trainingJSON.replacingOccurrences(of: event, with: half)
         return decode(L10n.isEnglish ? inEnglish(json) : json)
     }
 

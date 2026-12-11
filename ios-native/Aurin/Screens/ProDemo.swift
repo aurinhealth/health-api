@@ -494,7 +494,8 @@ private struct ProDemoOffer: View {
 
 // MARK: - The screens the chat leads to
 
-/// The half marathon of the demo: 13 weeks to Sunday 20 December, 68 workouts, goal 1:45:00.
+/// The half marathon of the demo: 13 weeks to Sunday 20 December, 68 workouts, goal 1:45:00;
+/// on the demo Thursday (8 October) it is in week 3, as Training shows it.
 enum ProDemoPlan {
     static let start = "2026-09-21"
     static let end = "2026-12-20"
@@ -529,7 +530,7 @@ enum ProDemoPlan {
             #"{"week":\#(w.week),"phase":"\#(w.phase)","phaseLabel":"\#(w.phaseLabel)","load":\#(w.load),"keys":[],"longMinutes":null,"race":\#(w.race)}"#
         }.joined(separator: ",")
         let half = #"{"id":"run-half","sport":"run","name":"Půlmaraton","goal":"","description":"","level":"intermediate","weeksCount":13,"days":[4,5],"race":{"km":21.1,"options":null},"weeks":[\#(weekList)]}"#
-        let json = #"{"id":9,"templateId":"run-half","name":"\#(L10n.tr("Půlmaraton"))","startDate":"\#(start)","raceDate":"\#(end)","raceKm":21.1,"week":8,"weeksCount":13,"phaseLabel":"\#(L10n.tr("Budování"))","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"target":6300,"race":{"km":21.1,"estimate":6400,"estimateStart":6570,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6570},{"week":3,"seconds":6520},{"week":5,"seconds":6460},{"week":7,"seconds":6400}],"projected":6290,"status":"on_track","badge":"\#(L10n.tr("Podle plánu"))","weeksLeft":5,"checked":"2026-11-09","paces":{"race":299,"threshold":287,"thresholdBefore":292,"easy":[340,370]}},"template":\#(half)}"#
+        let json = #"{"id":9,"templateId":"run-half","name":"\#(L10n.tr("Půlmaraton"))","startDate":"\#(start)","raceDate":"\#(end)","raceKm":21.1,"week":3,"weeksCount":13,"phaseLabel":"\#(L10n.tr("Základ"))","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"target":6300,"race":{"km":21.1,"estimate":6400,"estimateStart":6570,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6570},{"week":3,"seconds":6400}],"projected":6290,"status":"on_track","badge":"\#(L10n.tr("Podle plánu"))","weeksLeft":10,"checked":"2026-10-05","paces":{"race":299,"threshold":287,"thresholdBefore":292,"easy":[340,370]}},"template":\#(half)}"#
         return try? JSONDecoder().decode(TrainingPlans.Active.self, from: Data(json.utf8))
     }
 }

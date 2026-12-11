@@ -137,6 +137,8 @@ struct PaywallView: View {
     /// When the way in started; nil plays none.
     @State private var entryStart: Date?
     @State private var entryDone = false
+    /// ✕ during the demo: the way in plays backwards to where it came from (mockup v29, mirrored return).
+    @State private var returnStart: Date?
     @State private var grains: ProGrains?
     @State private var continueFrame: CGRect = .zero
     @State private var phoneFrame: CGRect = .zero
@@ -178,18 +180,21 @@ struct PaywallView: View {
     /// Seconds since the way in started (long past when there was none).
     private func entered(_ now: Date) -> Double {
         if let entryStart { return now.timeIntervalSince(entryStart) }
+        // Backwards, a little faster than the way in (1.2 s).
+        if let returnStart { return max(0, 1.7 - now.timeIntervalSince(returnStart) * 1.4) }
         // Before the way in starts (the first frame) nothing of the offer shows yet.
         return entry != nil && !entryDone ? 0 : 99
     }
     private func closed(_ now: Date) -> Double { closingStart.map { now.timeIntervalSince($0) } ?? 99 }
     /// Something is moving that the whole page follows (the way in, the end of the demo).
-    private var moving: Bool { entryStart != nil || closingStart != nil }
+    private var moving: Bool { entryStart != nil || closingStart != nil || returnStart != nil }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !moving || frozenTime != nil)) { context in
             page(e: frozenTime != nil ? 99 : entered(context.date), c: frozenTime != nil ? 99 : closed(context.date))
         }
         .coordinateSpace(.named("paywall"))
+        .allowsHitTesting(returnStart == nil)
         .onAppear(perform: arrive)
         .environment(demo)
         // Opened from UIKit too (Paywall.present), so the app's cap is set here: the button always fits.
@@ -264,7 +269,7 @@ struct PaywallView: View {
             }
         }
         .overlay {
-            if let entry, entryStart != nil, e < 1.7 {
+            if let entry, entryStart != nil || returnStart != nil, e < 1.7 {
                 ProEntryOverlay(entry: entry, e: e, phone: phoneFrame, phoneRadius: phoneRadius, phoneScale: phoneScale,
                                 continueFrame: continueFrame, headline: headlineFrame, grains: grains)
             }
@@ -408,10 +413,27 @@ struct PaywallView: View {
     /// restore are links at the foot, not a ⋯ menu (UX review 2026-12-10, point 10).
     private var topBar: some View {
         HStack {
-            roundButton("xmark", label: L10n.tr("Zavřít"), action: close)
+            roundButton("xmark", label: L10n.tr("Zavřít"), action: leave)
             Spacer()
         }
         .padding(.horizontal, 12).padding(.top, 4)
+    }
+
+    /// ✕: from the demo the way in plays backwards into the card, pill or orb it
+    /// came from (a crossfade over Settings before, TF 676), then the page goes.
+    private func leave() {
+        guard entry != nil, step == 0, entryStart == nil, closingStart == nil, returnStart == nil, frozenTime == nil else {
+            if returnStart == nil { close() }
+            return
+        }
+        returnStart = Date()
+        Task { @MainActor in
+            // What left the screen under it comes back as the way in reaches its start.
+            try? await Task.sleep(for: .seconds(0.9))
+            ProEntrySpots.shared.leaving = false
+            try? await Task.sleep(for: .seconds(0.35))
+            close()
+        }
     }
 
     private func roundButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
