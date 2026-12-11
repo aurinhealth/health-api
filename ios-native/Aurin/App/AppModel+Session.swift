@@ -12,6 +12,9 @@ extension AppModel {
         defer { setupChecked = true }
         guard !demo, phase == .signedIn else { return }
         // An account set up before the health-data consent still has to give it.
+        // A new account asks both at once (one wait instead of two).
+        let fresh = !UserDefaults.standard.bool(forKey: Self.setupDoneKey)
+        async let completed: Bool? = fresh ? (try? await api.onboardingCompleted()) : nil
         let state = try? await api.healthConsentState()
         // Paused on the server (here or on another device): the paused screen instead.
         if let state { notePaused(state.paused) }
@@ -22,7 +25,7 @@ extension AppModel {
             if consent { needsSetup = true }
             return
         }
-        if let done = try? await api.onboardingCompleted() {
+        if let done = await completed {
             needsSetup = !done || consent
             if done { UserDefaults.standard.set(true, forKey: Self.setupDoneKey) }
         }
@@ -172,6 +175,9 @@ extension AppModel {
         let account = try? await api.account()
         if let account { checkAccount(account) }
         phase = .signedIn
+        // Whether the setup and its consent are owed, asked at once: the setup's first
+        // page waited for the photo and the kept settings before (Petr, TF 675).
+        async let setup: Void = checkSetup()
         await loadAccountInitial(account)
         // The settings this account kept (a new install, another account before).
         await SettingsBackup.restore(api: api)
@@ -179,7 +185,7 @@ extension AppModel {
         if !Self.accountUnconfirmed {
             await AppleHealth.shared.resume(account: defaults.string(forKey: AvatarStore.emailKey), api: api)
         }
-        await checkSetup()
+        await setup
         // The morning readiness push for this account (PushRegistration.swift).
         await PushRegistration.refresh(api: api)
         // A TestFlight build or the App Store one, for this account's AI limits (ProStore.swift).
