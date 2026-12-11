@@ -334,6 +334,7 @@ extension AppModel {
 
         // The next account's purchases carry its own appAccountToken.
         ProStore.shared.forgetAccount()
+        ProSettingsStatus.last = nil
         if expired {
             // The writes wait for the next sign-in, which shows whether it is the same account.
             writes.forgetSent()

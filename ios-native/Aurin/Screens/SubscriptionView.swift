@@ -109,12 +109,24 @@ struct ProSettingsStatus: Equatable {
     /// Pro or the pilot: everything open, so the Pro row instead of the offer.
     var unlocked = false
 
+    /// The last known status of this account (Today loads it at launch, ProBanner), so
+    /// Settings opens with its Pro card in place and nothing below it jumps (674 test).
+    /// Cleared with the account (AppModel.clearLocal).
+    @MainActor static var last: ProSettingsStatus?
+
     @MainActor
     static func load(_ model: AppModel) async -> ProSettingsStatus {
-        let status = try? await model.api.subscription()
+        from(try? await model.api.subscription())
+    }
+
+    @MainActor
+    @discardableResult
+    static func from(_ status: SubscriptionStatus?) -> ProSettingsStatus {
         let entitled = ProStore.shared.entitled
         let hasPro = status?.purchased == true || entitled
-        return ProSettingsStatus(hasPro: hasPro, extra: status?.coachAllowance?.extra ?? 0, unlocked: hasPro || status?.aiAccess == true)
+        let result = ProSettingsStatus(hasPro: hasPro, extra: status?.coachAllowance?.extra ?? 0, unlocked: hasPro || status?.aiAccess == true)
+        if status != nil { last = result }
+        return result
     }
 }
 

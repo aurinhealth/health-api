@@ -84,6 +84,7 @@ struct ProBanner: View {
     private func load() async {
         guard !model.demo, let status = try? await model.api.subscription() else { return }
         await store.load()
+        ProSettingsStatus.from(status)
         model.coachLocked = !status.pilot && !status.hasAI && !store.entitled
         withMotion(.easeInOut(duration: 0.25)) { banner = status.proBanner }
     }
