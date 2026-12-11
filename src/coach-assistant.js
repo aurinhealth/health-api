@@ -23,8 +23,12 @@ import { AI_FEATURES, COACH_CHAT_FEATURE, isFoodFeature } from './ai-features.js
 import { trendFacts } from './trend-facts.js';
 import { localDateTime, halfDay } from './user-time.js';
 import { sleepNeedFor, weekSleepDebt } from './recovery-model.js';
-import { SPORT_RULES, coachInstructionsFor, safetyNote } from './private/coach-assistant.js';
-export { coachInstructionsFor, safetyNote };
+import { SPORT_RULES, coachInstructionsFor as markedInstructionsFor, safetyNote } from './private/coach-assistant.js';
+// A prompt line that starts with ⟦name⟧ is needed only sometimes (COACH_EXTRA_LINES);
+// read in one piece (the eval's judge, other callers) it is a plain line.
+const EXTRA_MARK=/^⟦(\w+)⟧/gm;
+export const coachInstructionsFor=focus=>markedInstructionsFor(focus).replace(EXTRA_MARK,'');
+export { safetyNote };
 
 // The prompt's rules for the athlete's sport; a sport the prompts have no
 // rules for gets the general ones, so it never throws (run 38: a swimmer's coach did).
@@ -33,13 +37,30 @@ export const focusSportKey=focus=>{const key=({cycling:'ride',triathlon:'ride',r
 export const coachInstructions = coachInstructionsFor();
 // The chat's instructions as askCoach sends them (the eval's rule judge reads the same words).
 export const coachChatInstructions = (focus, actions) => withFocus(coachInstructionsFor(focus), focus) + (actions ? '\n\n' + actionInstructions() : '');
-// The same words split in two: the part every athlete of the sport and the
-// language shares (role, rules, actions), cached once for all of them, and
-// the athlete's own focus (main sport, goal, race), sent right after it.
-export function coachChatInstructionParts(focus, actions) {
-  const base = coachInstructionsFor(focus), shared = withFocus(base, focus?.sport ? { sport: focus.sport } : null), own = withFocus(base, focus);
-  const athlete = own.startsWith(shared) ? own.slice(shared.length).trim() : '';
-  return { shared: (own.startsWith(shared) ? shared : own) + (actions ? '\n\n' + actionInstructions() : ''), athlete };
+// "Jak se počítá připravenost?", "Why is my strain 14?": the lines on how the app computes its numbers.
+const EXPLAIN_ASK=/\b(?:jak|proč|proc|co\s+(?:znamená|je|to)|znamen|počít|pocit|spočít|vypočít|vzor|vysvětl|vysvetl|how|why|what(?:'s|\s+(?:is|does|do))|mean|calculat|comput|formula|explain)/i;
+// When each marked line goes along: the data has it (before the data, cached
+// with it) or the message needs it (after the data, never cached).
+export const COACH_EXTRA_LINES={
+  openWater:{when:({context})=>context?.thresholds?.openWater!=null},
+  triathlonSplit:{when:({context})=>Boolean(context?.triathlonSplit)},
+  recoveryTime:{when:({context})=>Boolean(context?.recoveryTime)},
+  cycle:{when:({context})=>Boolean(context?.cycle)},
+  journal:{when:({context})=>Boolean(context?.journal)},
+  library:{late:true,when:({context})=>Boolean(context?.workoutLibraryRecommendations?.length)},
+  photo:{late:true,when:({image})=>Boolean(image)},
+  explain:{late:true,when:({context,message})=>context?.appContext?.subject?.kind==='metric'||EXPLAIN_ASK.test(String(message||''))}
+};
+// The same words split for the cache: the part every athlete of the sport and
+// the language shares (role, rules, actions), cached once for all of them; the
+// athlete's own focus (main sport, goal, race) and the marked lines their data
+// needs, right after it; the marked lines this message needs, after the data.
+export function coachChatInstructionParts(focus, actions, need = {}) {
+  const lines=markedInstructionsFor(focus).split('\n'),kept={early:[],late:[]};
+  const base=lines.filter(line=>{const m=/^⟦(\w+)⟧/.exec(line);if(!m)return true;const extra=COACH_EXTRA_LINES[m[1]];if(!extra||extra.when(need))(extra?.late?kept.late:kept.early).push(line.slice(m[0].length));return false;}).join('\n').replace(/\n{3,}/g,'\n\n');
+  const shared = withFocus(base, focus?.sport ? { sport: focus.sport } : null), own = withFocus(base, focus);
+  const athlete = [own.startsWith(shared) ? own.slice(shared.length).trim() : '',kept.early.join('\n')].filter(Boolean).join('\n\n');
+  return { shared: (own.startsWith(shared) ? shared : own) + (actions ? '\n\n' + actionInstructions() : ''), athlete, late:kept.late.join('\n') };
 }
 
 // "2026-10-05 19:09" in the user's zone: the coach knows what is left of the day.
@@ -645,8 +666,8 @@ export async function askCoach(env, message, context, {model = null, focus = nul
   console.log('Coach input sizes',JSON.stringify({task,stable:sized(stable),data:sized(data),memory:sized(remembered),moment:JSON.stringify(moment).length,top:Object.entries({...stable,...data}).map(([k,v])=>[k,...sized(v??null)]).sort((a,b)=>b[1]-a[1]).slice(0,14)}));
   // Only Sol gets the breakpoints: a light answer on Luna is cheap and keeps the default cache.
   // Sol: the shared instructions, the athlete's focus, the day's stable data and the rest of the data, each prefix cached.
-  const cache=!light,parts=cache?coachChatInstructionParts(focus,actions):null,dataText=dataNote+JSON.stringify(cache?data:{...stable,...data});
-  const input=[...(parts?.athlete?[{role:'developer',content:parts.athlete}]:[]),...(cache&&Object.keys(stable).length?[{role:'user',content:[cachedText(dataNote+JSON.stringify(stable))]}]:[]),{role:'user',content:cache?[cachedText(dataText)]:dataText},...(Object.keys(remembered).length?[{role:'user',content:dataNote+JSON.stringify(remembered)}]:[]),...turns,...(Object.keys(moment).length?[{role:'user',content:dataNote+JSON.stringify(moment)}]:[]),...(brief?[{role:'developer',content:L('Tento požadavek vyřiď stručně: answer nejvýše 90 slov, důvod každé akce jedna věta. Neopisuj celý kalendář.','Handle this request briefly: answer at most 90 words, one sentence of reason per action. Do not recite the whole calendar.')}]:[]),{role:'user',content:image?[{type:'input_text',text:L('Požadavek (s fotkou): ','Request (with a photo): ')+message},{type:'input_image',image_url:image,detail:'high'}]:L('Požadavek: ','Request: ')+message}];
+  const cache=!light,parts=cache?coachChatInstructionParts(focus,actions,{context,message,image}):null,dataText=dataNote+JSON.stringify(cache?data:{...stable,...data});
+  const input=[...(parts?.athlete?[{role:'developer',content:parts.athlete}]:[]),...(cache&&Object.keys(stable).length?[{role:'user',content:[cachedText(dataNote+JSON.stringify(stable))]}]:[]),{role:'user',content:cache?[cachedText(dataText)]:dataText},...(parts?.late?[{role:'developer',content:[cachedText(parts.late)]}]:[]),...(Object.keys(remembered).length?[{role:'user',content:dataNote+JSON.stringify(remembered)}]:[]),...turns,...(Object.keys(moment).length?[{role:'user',content:dataNote+JSON.stringify(moment)}]:[]),...(brief?[{role:'developer',content:L('Tento požadavek vyřiď stručně: answer nejvýše 90 slov, důvod každé akce jedna věta. Neopisuj celý kalendář.','Handle this request briefly: answer at most 90 words, one sentence of reason per action. Do not recite the whole calendar.')}]:[]),{role:'user',content:image?[{type:'input_text',text:L('Požadavek (s fotkou): ','Request (with a photo): ')+message},{type:'input_image',image_url:image,detail:'high'}]:L('Požadavek: ','Request: ')+message}];
   let streamed='',lastAnswer='';
   const onText=onAnswer?delta=>{streamed+=delta;const answer=actions?partialCoachAnswer(streamed):streamed;if(answer!==lastAnswer){lastAnswer=answer;onAnswer(answer);}}:null;
   const r = await callOpenAI(env, {feature:COACH_CHAT_FEATURE,instructions:parts?parts.shared:coachChatInstructions(focus, actions), input,cacheBreakpoints:cache, model:chosen, reasoningEffort:light ? 'low' : complexEffort(env), maxOutputTokens:TASK_LIMITS[task]||TASK_LIMITS.planning,timeoutMs:TASK_TIMEOUTS[task]||TASK_TIMEOUTS.planning,format:actions?COACH_ACTION_FORMAT:null,onText});

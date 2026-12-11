@@ -417,7 +417,12 @@ test('two athletes of one sport share the cached instructions; the goal and race
   assert.match(a.athlete,/Sub 3 marathon/);assert.match(a.athlete,/Prague/);assert.match(b.athlete,/Lose weight/);
   // Nothing lost: the same words as the one-piece instructions the rule judge reads.
   assert.ok(coachChatInstructions(weight,true).includes(b.athlete));
-  assert.equal(coachChatInstructionParts(null,true).shared,coachChatInstructions(null,true));
+  // The lines only some athletes or messages need leave the shared part; read in one piece nothing is lost.
+  const full=coachChatInstructions(null,true),plain=coachChatInstructionParts(null,true,{context:{},message:'Naplánuj mi týden'}),explain=coachChatInstructionParts(null,true,{context:{cycle:{phase:'luteal'}},message:'Jak se počítá připravenost?'});
+  assert.ok(plain.shared.length<full.length*0.9);assert.equal(plain.late,'');assert.doesNotMatch(full,/⟦/);
+  assert.equal(explain.shared,plain.shared,'the shared part does not depend on the data or the message');
+  assert.match(explain.late,/JAK APLIKACE POČÍTÁ/);assert.match(explain.athlete,/^cycle je jen tehdy/m);assert.doesNotMatch(plain.athlete,/cycle je jen tehdy/);
+  for(const line of [...explain.late.split('\n'),...explain.athlete.split('\n')].filter(Boolean))assert.ok(full.includes(line),'the same words as in one piece');
   // In the request: the shared part first (cached), the athlete's focus right after it.
   const original=globalThis.fetch;let body;
   globalThis.fetch=async(_,init)=>{body=JSON.parse(init.body);return Response.json({model:'gpt-6.2-sol',output:[{content:[{type:'output_text',text:'ok'}]}]});};
@@ -439,5 +444,19 @@ test('today\'s health row and gym sets go after the cached stable data, the past
     assert.deepEqual(stable.health,[{date:'2026-10-04',hrv:60}]);assert.deepEqual(rest.healthToday,{date:'2026-10-05',hrv:58,steps:4000});
     assert.deepEqual(stable.gym,[{date:'2026-10-03',exercise:'Bench'}]);assert.deepEqual(rest.gymToday,[{date:'2026-10-05',exercise:'Squat'}]);
     assert.ok('otherSports' in rest,'the other sports follow the open week');
+  }finally{globalThis.fetch=original;}
+});
+
+test('a question on how a number is computed brings those lines after the data, cached as the fourth part',async()=>{
+  const original=globalThis.fetch;let body;
+  globalThis.fetch=async(_,init)=>{body=JSON.parse(init.body);return Response.json({model:'gpt-6.2-sol',output:[{content:[{type:'output_text',text:'ok'}]}]});};
+  try{
+    await askCoach({OPENAI_API_KEY:'test'},'Jak se počítá připravenost?',{date:'2026-10-05',week:[],thresholds:{ftp:250}},{task:'planning',actions:true});
+    const marked=body.input.filter(m=>Array.isArray(m.content)&&m.content.some(c=>c.prompt_cache_breakpoint));
+    assert.equal(marked.length,4,'OpenAI takes at most four');assert.doesNotMatch(body.input[0].content[0].text,/JAK APLIKACE POČÍTÁ/);
+    const late=body.input.findIndex(m=>m.role==='developer'&&JSON.stringify(m.content).includes('JAK APLIKACE POČÍTÁ'));
+    assert.ok(late>body.input.findIndex(m=>JSON.stringify(m.content).includes('"week"')),'after the data');
+    await askCoach({OPENAI_API_KEY:'test'},'Naplánuj mi týden',{date:'2026-10-05',week:[]},{task:'planning',actions:true});
+    assert.doesNotMatch(JSON.stringify(body.input),/JAK APLIKACE POČÍTÁ/);
   }finally{globalThis.fetch=original;}
 });
