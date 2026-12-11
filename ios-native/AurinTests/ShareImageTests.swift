@@ -101,6 +101,20 @@ final class ShareImageTests: XCTestCase {
         XCTAssertEqual(raceDistance(160.934), Units.distanceText(160.934, digits: 0))
     }
 
+    /// Rok: Upravit starts with the grid's sports; every sport or none on means all.
+    func testYearSports() {
+        let year = ShareYear.sample
+        XCTAssertEqual(year.sports, ["ride", "run", "swim", "gym"])
+        var options = ShareOptions()
+        options.hidden = ShareYear.hidden(showing: ["ride", "gym"])
+        XCTAssertEqual(options.hidden, ["Běh", "Plavání", "Ostatní"])
+        XCTAssertEqual(year.filter(options), ["ride", "gym"])
+        options.hidden = ShareYear.rows
+        XCTAssertEqual(year.filter(options), [])
+        XCTAssertEqual(year.filter(ShareOptions()), [])
+        XCTAssertEqual(ShareYear.hidden(showing: []), [])
+    }
+
     func testOptionsAreKept() throws {
         var options = ShareOptions()
         options.variant = 2
@@ -124,7 +138,7 @@ final class ShareImageTests: XCTestCase {
                     options.dark = dark
                     options.clear = clear
                     options.sleep = ["HRV", "Tep", "Hluboký"]
-                    let card = ShareCard(kind: kind, options: options, day: day, workout: ride, food: food, week: .sample, milestones: .sample)
+                    let card = ShareCard(kind: kind, options: options, day: day, workout: ride, food: food, week: .sample, milestones: .sample, year: .sample)
                     let image = try XCTUnwrap(ShareExport.image(card, clear: clear), "\(kind) \(i) did not render")
                     XCTAssertEqual(image.size.width * image.scale, 1080)
                     let data = try XCTUnwrap(image.pngData())
