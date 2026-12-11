@@ -222,10 +222,8 @@ struct SetupTimePage: View {
     @State private var error: String?
     /// The week or the profile did not load: nothing to save over them.
     @State private var failed = false
-    /// The server's week and profile came (not only the copy on the phone): Build saves over them.
+    /// The server's week and profile came (not only the copy on the phone): until then the copy is read-only.
     @State private var serverLoaded = false
-    /// A slider moved before the server's week came.
-    private var touched: Bool { loaded && minutes != WeekPlanPrefs.minutes(usualPrefs) }
 
     private var total: Int { minutes.reduce(0) { $0 + max(0, $1) } }
 
@@ -239,9 +237,12 @@ struct SetupTimePage: View {
                         if !loaded && !model.demo {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
-                            days
-                            NumberStepper(title: L10n.tr("Teď trénuješ"), value: Binding(get: { hoursNow }, set: { hoursNow = $0; hoursTouched = true }),
-                                          range: 0...20, step: 1, unit: "h")
+                            Group {
+                                days
+                                NumberStepper(title: L10n.tr("Teď trénuješ"), value: Binding(get: { hoursNow }, set: { hoursNow = $0; hoursTouched = true }),
+                                              range: 0...20, step: 1, unit: "h")
+                            }
+                            .disabled(!serverLoaded && !model.demo)
                             Text(verbatim: L10n.tr("Kolik hodin týdně trénuješ teď, aby ti první týden seděl."))
                                 .font(Typo.caption).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
@@ -263,7 +264,7 @@ struct SetupTimePage: View {
                     .background(Palette.button, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(saving || model.offline || failed || (!loaded && !model.demo))
+                .disabled(saving || model.offline || failed || (!serverLoaded && !model.demo))
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .background(Palette.background.opacity(0.94).ignoresSafeArea(edges: .bottom))
             }
@@ -319,14 +320,9 @@ struct SetupTimePage: View {
             async let profileAsk = model.api.profile()
             let (plan, fresh) = try await (planAsk, profileAsk)
             profile = fresh
-            // Sliders moved on the copy meanwhile stay.
-            if !touched {
-                usualPrefs = plan.prefs
-                minutes = WeekPlanPrefs.minutes(plan.prefs)
-                if !hoursTouched, let hours = fresh["weeklyHours"]?.number { hoursNow = hours }
-            } else if usualPrefs == nil {
-                usualPrefs = plan.prefs
-            }
+            usualPrefs = plan.prefs
+            minutes = WeekPlanPrefs.minutes(plan.prefs)
+            if let hours = fresh["weeklyHours"]?.number { hoursNow = hours }
             serverLoaded = true
         } catch {
             self.error = error.localizedDescription
@@ -339,13 +335,7 @@ struct SetupTimePage: View {
     private func build() async {
         // The sample data saves nothing; the step is done.
         guard !model.demo else { onBuilt(); dismiss(); return }
-        guard !failed else { return }
-        // Tapped on the copy before the server answered: the real profile first.
-        if !serverLoaded {
-            guard let fresh = try? await model.api.profile() else { error = L10n.tr("Profil se nepodařilo načíst, takže ho teď nejde uložit. Zkus to znovu za chvíli."); return }
-            profile = fresh
-            serverLoaded = true
-        }
+        guard !failed, serverLoaded else { return }
         saving = true
         defer { saving = false }
         do {

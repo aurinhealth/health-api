@@ -52,7 +52,7 @@ struct NutrientsView: View {
         // The copy from last time at once, the server's answer over it (no waiting, 2026-12-10).
         if page == nil || page?.days != days, let kept = SnapshotCache.load(NutrientsPage.self, key: APIClient.nutrientsKey(date: date, days: days))?.value { page = kept }
         do { page = try await model.api.nutrients(date: date, days: days); error = nil }
-        catch { if page == nil { self.error = error.localizedDescription } }
+        catch { if page == nil || page?.days != days { self.error = error.localizedDescription } }
     }
 
     /// The gear of a row: the nutrient's Target sheet, with what it needs

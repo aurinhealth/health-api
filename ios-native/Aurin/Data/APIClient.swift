@@ -713,6 +713,8 @@ final class APIClient: @unchecked Sendable {
     /// The server stores the whole profile, so this sends all of it.
     func saveProfile(_ profile: JSONObject) async throws {
         let _: JSONValue = try await send("/app/api/profile", method: "POST", body: profile)
+        // The kept copy is from before the save.
+        SnapshotCache.remove(key: "profile")
     }
 
     func trainingProfile() async throws -> TrainingProfileResponse {
@@ -720,7 +722,9 @@ final class APIClient: @unchecked Sendable {
     }
 
     func saveTrainingProfile(_ profile: JSONObject) async throws -> TrainingProfileResponse {
-        try await send("/app/api/training-profile", method: "POST", body: profile)
+        let saved: TrainingProfileResponse = try await send("/app/api/training-profile", method: "POST", body: profile)
+        SnapshotCache.remove(key: "training-profile")
+        return saved
     }
 
     func connections() async throws -> ConnectionsResponse {

@@ -100,6 +100,8 @@ struct WeekPlanSettingsView: View {
     let onClose: ([String]?) -> Void
 
     @State private var loaded = false
+    /// The server's plans are in: until then the kept copy is shown read-only, so a save can't overwrite a newer plan.
+    @State private var fresh = false
     @State private var usualPrefs: JSONValue?
     @State private var weekPrefs: [String: JSONValue?] = [:]
     @State private var choices: [String: WeekPlanChoice] = [:]
@@ -157,8 +159,11 @@ struct WeekPlanSettingsView: View {
                         }
                         .frame(maxWidth: .infinity).padding(.top, 40)
                     } else {
-                        sportsCard.padding(.top, 22)
-                        timeCard.padding(.top, 14)
+                        Group {
+                            sportsCard.padding(.top, 22)
+                            timeCard.padding(.top, 14)
+                        }
+                        .disabled(!fresh && !model.demo)
                         if conflicting {
                             Text(verbatim: L10n.tr("Naplánované tréninky zůstanou, dokud je nevygeneruješ."))
                                 .font(Typo.caption).foregroundStyle(Palette.muted).padding(.top, 12).padding(.horizontal, 4)
@@ -544,7 +549,7 @@ struct WeekPlanSettingsView: View {
                     .background(Palette.button, in: Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(saving || model.demo || model.offline || failed || !loaded)
+            .disabled(saving || model.demo || model.offline || failed || !fresh)
             .confirmationDialog(changedDays.isEmpty ? L10n.tr("Nahradit naplánované tréninky?") : WeekPlanSettingsText.again(changedDays),
                                 isPresented: $confirmGenerate, titleVisibility: .visible) {
                 Button(L10n.tr("Vygenerovat tréninky"), role: changedDays.isEmpty ? .destructive : nil) { Task { await close(generate: true) } }
@@ -594,9 +599,8 @@ struct WeekPlanSettingsView: View {
             async let nextAsk = api.weekPlan(start: nextMonday)
             async let profileAsk = try? api.profile()
             let (usualPlan, thisPlan, nextPlan) = try await (usualAsk, thisAsk, nextAsk)
-            let shownBefore = loaded
-            // A change made on the copy meanwhile stays.
-            if !shownBefore || !dirty { show(usualPlan, thisPlan, nextPlan, profile: await profileAsk ?? [:]) }
+            show(usualPlan, thisPlan, nextPlan, profile: await profileAsk ?? [:])
+            fresh = true
             if !otherSports.isEmpty { await OtherSports.loadNames(api) }
             loaded = true
         } catch {
