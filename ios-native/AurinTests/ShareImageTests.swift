@@ -152,14 +152,14 @@ final class ShareImageTests: XCTestCase {
         let card = ShareCard(kind: .day, options: morning, day: day)
         let data = try XCTUnwrap(ShareExport.image(card, clear: false)?.pngData())
         try data.write(to: outputDirectory.appending(path: "share-day-1-morning.png"))
-        // Milník: the days in a row on the poster and the way there.
+        // Milník: the weeks in a row on the poster and the way there.
         for variant in [0, 1] {
             var options = ShareOptions()
             options.variant = variant
-            options.milestone = "streak"
+            options.milestone = "weeks"
             let streak = ShareCard(kind: .milestone, options: options, milestones: .sample)
             let png = try XCTUnwrap(ShareExport.image(streak, clear: false)?.pngData())
-            try png.write(to: outputDirectory.appending(path: "share-milestone-\(variant + 1)-streak.png"))
+            try png.write(to: outputDirectory.appending(path: "share-milestone-\(variant + 1)-weeks.png"))
         }
     }
 
@@ -239,7 +239,7 @@ final class ShareImageTests: XCTestCase {
         XCTAssertEqual(run.stat("Tréninky")?.label, "Běhy")
         XCTAssertNil(run.stat("Převýšení"))
         XCTAssertNil(decoded.record)
-        XCTAssertEqual(ShareMilestones.sample.item("streak")?.noun, "dní v řadě")
+        XCTAssertEqual(ShareMilestones.sample.item("weeks")?.noun, "týdnů v řadě")
         XCTAssertEqual(ShareMilestones.Record.duration(1200), "20 minut")
         XCTAssertEqual(ShareMilestones.Record.duration(60), "1 minuta")
         XCTAssertTrue(ShareMilestones(items: [], record: nil).isEmpty)
