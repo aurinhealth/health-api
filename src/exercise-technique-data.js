@@ -2664,7 +2664,7 @@ export const TECHNIQUE = {
  "Trap bar shrug": {
   "setup": [
    "Postav se doprostřed trap baru, chodidla na šířku boků.",
-   "Zvedni ho do stoje jako mrtvý tah, ruce visí podél těla."
+   "Zvedni ho do stoje jako mrtvý tah s rovnými zády, ruce visí podél těla."
   ],
   "steps": [
    "Stůj rovně, lopatky volně.",

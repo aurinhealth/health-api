@@ -2226,7 +2226,7 @@ export const TECHNIQUE_EN = {
  "Trap bar shrug": {
   setup: [
    "Stand in the middle of the trap bar, feet hip-width apart.",
-   "Lift it to standing like a deadlift, arms hanging at your sides."
+   "Lift it to standing like a deadlift with a flat back, arms hanging at your sides."
   ],
   steps: [
    "Stand tall, shoulder blades relaxed.",
