@@ -43,6 +43,15 @@ final class AppIconTests: XCTestCase {
         XCTAssertEqual(unlock.progress(multi)?.done, 11)
     }
 
+    /// The reward icon counts weeks in a row (1.1.2), not days.
+    func testStreakIconCountsWeeks() throws {
+        let m = try JSONDecoder().decode(Milestones.self, from: Data(#"{"streakDays":40,"streakWeeks":5}"#.utf8))
+        let unlock = AppIconUnlock(milestones: m, hasPro: false, season: 0, earned: [])
+        let reward = try XCTUnwrap(icons.first { $0.rule == .streak(12) })
+        XCTAssertEqual(unlock.progress(reward)?.done, 5)
+        XCTAssertFalse(unlock.isOpen(reward))
+    }
+
     func testProIcons() {
         let pro = icons.filter { $0.rule == .pro }
         XCTAssertEqual(pro.map(\.name), ["Polární záře", "Půlnoc", "Zatmění", "Porcelán", "Nebe"])

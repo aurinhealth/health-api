@@ -285,23 +285,34 @@ struct MusclesView: View {
         }
         .padding(.top, 20)
 
-        if let load = model.training?.muscleLoad {
-            Button { model.push(.load(LoadKind.muscle.rawValue)) } label: {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Zátěž svalů za posledních 7 dní").font(.body.weight(.medium)).foregroundStyle(Palette.ink)
-                        Text(verbatim: load.text ?? LoadWords.level(load.level) ?? LoadKind.muscle.missing)
-                            .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+        // "Last 7 days": Muscle load and, from C1, Hard sets per muscle group.
+        let load = model.training?.muscleLoad, hard = model.training?.hardSets
+        if load != nil || hard != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Posledních 7 dní").font(Typo.caption).foregroundStyle(Palette.muted)
+                    .padding(.horizontal, 18).padding(.top, 14)
+                if let load {
+                    Button { model.push(.load(LoadKind.muscle.rawValue)) } label: {
+                        lastWeekRow(title: "Zátěž svalů", note: nil, text: load.text ?? LoadWords.level(load.level) ?? LoadKind.muscle.missing, chevron: true)
                     }
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").scaledFont(13, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 18).padding(.vertical, 16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .cardSurface()
-                .contentShape(Rectangle())
+                if let hard {
+                    if load != nil { Rectangle().fill(Palette.hairline).frame(height: 1).padding(.horizontal, 18) }
+                    // Nothing to show on the subpage without a set in the last 7 days.
+                    if hard.state == "empty" {
+                        lastWeekRow(title: "Těžké série", note: "Na sval, odhad", text: hard.text, chevron: false)
+                    } else {
+                        Button { model.push(.hardSets) } label: {
+                            lastWeekRow(title: "Těžké série", note: "Na sval, odhad", text: hard.text, chevron: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
-            .buttonStyle(.plain)
+            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
             .padding(.top, 12)
         }
 
@@ -331,6 +342,26 @@ struct MusclesView: View {
         .padding(.top, 10)
         Text("Odhad z tvých zapsaných sérií, běhů a jízd a z toho, jak dávno byly. Slouží k plánování, není to měření svalu.")
             .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+    }
+
+    /// One row of the "Last 7 days" card: the title, a small note beside it, the server's sentence.
+    private func lastWeekRow(title: String, note: String?, text: String, chevron: Bool) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
+                    if let note { Text(note).font(Typo.caption).foregroundStyle(Palette.muted) }
+                }
+                Text(verbatim: text).font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if chevron {
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     /// "Fresh 6": shows only that state's groups; a second tap shows all.
