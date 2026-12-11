@@ -6,7 +6,7 @@ import { parseStrengthPlan, importStrengthHistory, getStrengthHistory } from "./
 import { strengthSetOptions } from './gym-set-options.js';
 import { intensityOf } from './gym-intensity.js';
 import { splitSides, sideBalance, lastSideChoice } from './gym-sides.js';
-import { routinesRow } from './stretching.js';
+import { routinesRow, freeTimeTook, FREE_ROUTINE } from './stretching.js';
 import { estimateStrengthTiming } from './strength-timing.js';
 import { EXERCISES } from './strength-generator.js';
 
@@ -192,4 +192,16 @@ export async function appGymPlanWorkout(db, userId, date) {
   const minutes = estimateStrengthTiming(rows, EXERCISES, 90).estimatedMinutes;
   if (!(minutes > 0)) return null;
   return { id: "gym:" + date, type: "WeightTraining", name: String(values[2]?.[3] || "").slice(0, 120) || "Gym", start: date, durationHours: minutes / 60, tss: null, cycling: false };
+}
+
+// The setup with `freeTook` (minutes per part) when a part is set to Free time,
+// read from the last 15 plans before `date` (15 rows read, only for Free time).
+export async function withFreeTook(db, setup, date) {
+  if (!setup || (setup.warmupRoutine !== FREE_ROUTINE && setup.stretchingRoutine !== FREE_ROUTINE)) return setup;
+  try {
+    const rows = (await db.prepare(`SELECT values_json FROM gym_plans WHERE user_id=? AND workout_date<? ORDER BY workout_date DESC LIMIT 15`).bind(db.userId, String(date || '9999-12-31')).all()).results || [];
+    const took = freeTimeTook(rows.map(r => { try { return JSON.parse(r.values_json); } catch { return null; } }));
+    const kinds = Object.entries(took || {}).filter(([kind]) => setup[kind + 'Routine'] === FREE_ROUTINE);
+    return kinds.length ? { ...setup, freeTook: Object.fromEntries(kinds) } : setup;
+  } catch { return setup; }
 }

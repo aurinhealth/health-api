@@ -495,6 +495,10 @@ export function routinesFor(rows, muscleOf, setup = {}, minutes = 60, { date, sp
     const own = choice.routine && choice.routine !== 'auto' ? mine[kind].find(r => r.id === choice.routine) : null;
     if (own) return ownRoutine(kind, own);
     const length = routineLength(choice.length);
+    // Free time: the chosen length, else as long as it usually took this athlete
+    // (freeTook, the median of the last ones), else the ready-made routine's.
+    const took = choice.routine === FREE_ROUTINE && !length ? Number(setup?.freeTook?.[kind]) || 0 : 0;
+    if (took) return freeRoutine(took);
     const ready = make(rows, muscleOf, { ...sized, stations, date, sport, pain, ...(length ? { minutes: length } : {}) });
     return choice.routine === FREE_ROUTINE ? freeRoutine(length || Number(ready?.minutes) || 0) : ready;
   };
@@ -594,6 +598,35 @@ export function readRoutines(values) {
     const c = storedCardio(parsed?.cardio);
     return c ? { ...out, cardio: c } : out;
   } catch { return { warmup: null, stretching: null }; }
+}
+
+// How long each part of a finished workout really ran, in seconds, as the app
+// keeps it in row 5 (`took`, 1.1.4), with whether that part was Free time.
+export function partsTook(values) {
+  const row = Array.isArray(values) ? values[ROUTINES_ROW] : null;
+  if (!Array.isArray(row) || row[0] !== ROUTINES_LABEL) return null;
+  try {
+    const parsed = JSON.parse(row[1]), took = parsed?.took;
+    if (!took || typeof took !== 'object') return null;
+    const free = kind => parsed?.[kind]?.items?.[0]?.id === FREE_ROUTINE || parsed?.day?.routines?.[kind]?.routine === FREE_ROUTINE;
+    return Object.fromEntries(['warmup', 'stretching'].filter(k => Number(took[k]) > 0).map(k => [k, { seconds: Number(took[k]), free: free(k) }]));
+  } catch { return null; }
+}
+
+// Free time's usual length per part: the median minutes of its last five runs
+// of 1 to 60 min (none without any), from stored plans newest first.
+export function freeTimeTook(plans) {
+  const out = {};
+  for (const kind of ['warmup', 'stretching']) {
+    const runs = [];
+    for (const values of plans || []) {
+      const t = partsTook(values)?.[kind];
+      if (t?.free && t.seconds >= 60 && t.seconds <= 3600) runs.push(Math.round(t.seconds / 60));
+      if (runs.length === 5) break;
+    }
+    if (runs.length) out[kind] = runs.sort((a, b) => a - b)[Math.floor(runs.length / 2)];
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // The minutes the day's warm-up, stretching and cardio take on top of the
