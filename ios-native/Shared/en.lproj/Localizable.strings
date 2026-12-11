@@ -918,12 +918,6 @@
 "Zkus ho dohledat pomocí AI, nebo naskenuj jiný." = "Try looking it up with AI, or scan another one.";
 "Zkus třeba" = "Try asking";
 "Zkusit znovu" = "Try again";
-"Úrovně" = "Levels";
-"Tvoje úroveň pro každý typ tréninku" = "Your level for each workout type";
-"Tvoje současná úroveň pro každý typ tréninku. Mění se po každé jízdě, běhu nebo plavání toho typu." = "Your current level for each workout type. Updates after each ride, run or swim of that type.";
-"Odhad z tvých tréninků, ne test. 10 = nejtěžší tréninky toho typu." = "Estimated from your workouts, not a test. 10 = the hardest sessions of this type.";
-"Zatím netrénováno" = "Not trained yet";
-"Úrovně se nepodařilo načíst." = "Levels could not be loaded.";
 "Průběh noci se nepodařilo načíst." = "Couldn't load the night's timeline.";
 "Tréninky plánu se nepodařilo načíst." = "Couldn't load the plan's workouts.";
 "Porovnání s minulým tréninkem se nepodařilo načíst." = "Couldn't load the comparison with last time.";
