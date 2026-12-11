@@ -17,7 +17,9 @@ const OTHER_GYM_EXERCISES = ["Pull-up", "Chin-up", "Assisted pull-up", "Hanging 
   // Library part 2 (2026-10-18): kettlebells, bands, plates, landmine, TRX, gym ball, sliders, a decline bench, a pull-up bar.
   "Dumbbell Preacher Curl", "Barbell Banded Back Squat", "Kettlebell Gorilla Row", "Kettlebell Renegade Rows", "Kettlebell Single Arm Row", "Kettlebell Clean & Press (Double)", "Kettlebell Push Press", "One-Arm Kettlebell Military Press To Side", "Two-Arm Kettlebell Military Press", "Kettlebell Goblet Curl", "Kettlebell Romanian Deadlift", "Kettlebell Sumo Deadlift", "Kettlebell Thruster", "Kettlebell Windmill", "Turkish Get-Up", "Band Kneeling Pulldown", "Band Pullover", "Band Row", "Band Seated Pulldown", "Band Straight Arm Pulldown", "Band External Rotation", "Band High Face Pull", "Band Lateral Raise", "Band Overhead Press", "Band Single Arm Lateral Raise", "Band Curl", "Band Tricep Kickbacks", "Band Glute Bridge", "Band Good Morning", "Band Leg Curl", "Band Pull-Through", "Band Romanian Deadlift", "Band Squat", "Banded Eccentric Tibialis Raise", "Band Hip Abduction", "Banded Clamshell", "EZ Bar Reverse Preacher Curl", "Barbell Landmine Row", "Meadows Row", "TRX Squat", "Stability Ball Leg Curl", "Slider Leg Curl", "Barbell High Incline Bench Press", "Decline Barbell Bench Press", "Dumbbell Decline Bench Press", "Band Assisted Pull-Up", "Neutral-Grip Pull-Up", "Weighted Pull Ups", "Wide-Grip Pull-Up",
   // Runners' jumps (2026-10-28).
-  "Box Jump"];
+  "Box Jump",
+  // Missing variants for landmine, trap bar and kettlebells (2026-12-11).
+  "Landmine squat", "Landmine reverse lunge", "Landmine rotation", "Trap bar shrug", "Trap bar Romanian deadlift", "Kettlebell Goblet Squat"];
 
 test("every catalog exercise needs only known stations; the original ones are all at METAGYM Kutná Hora", () => {
   assert.equal(METAGYM_KUTNA_HORA.url, "https://metagym.cz/kutnahora");
