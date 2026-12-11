@@ -600,11 +600,10 @@ struct WeekPlanSettingsView: View {
             if !otherSports.isEmpty { await OtherSports.loadNames(api) }
             loaded = true
         } catch {
-            if !loaded {
-                self.error = error.localizedDescription
-                failed = true
-                loaded = true
-            }
+            // Not even over a copy: saving it could overwrite a newer plan.
+            self.error = error.localizedDescription
+            failed = true
+            loaded = true
         }
     }
 

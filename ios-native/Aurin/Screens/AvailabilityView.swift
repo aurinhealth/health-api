@@ -254,6 +254,8 @@ struct AvailabilityView: View {
             apply(r.prefs)
             await loadCalendar()
         } catch {
+            // Not over the copy from the phone: saving it could overwrite a newer plan.
+            if initial { prefs = nil }
             self.error = error.localizedDescription
         }
     }
