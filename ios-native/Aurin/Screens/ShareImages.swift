@@ -7,7 +7,7 @@ import UIKit
 /// What a share image shows: the day, one workout, the day's nutrition, the
 /// week or a milestone.
 enum ShareKind: String, CaseIterable, Identifiable {
-    case day, activity, food, week, milestone
+    case day, activity, food, week, milestone, year
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum ShareKind: String, CaseIterable, Identifiable {
         case .food: return "Jídlo"
         case .week: return "Týden"
         case .milestone: return "Milník"
+        case .year: return "Rok"
         }
     }
 
@@ -29,6 +30,7 @@ enum ShareKind: String, CaseIterable, Identifiable {
         case .food: return ["Makra", "Rozdělení", "Oblouk"]
         case .week: return ["Po dnech", "Kolečka", "Čísla", "Proti minulému"]
         case .milestone: return ["Plakát", "Cesta", "Rekord"]
+        case .year: return ["Měsíce", "Sporty"]
         }
     }
 
@@ -47,6 +49,7 @@ enum ShareKind: String, CaseIterable, Identifiable {
         case .food: return ShareFood.rows
         case .week: return ShareWeek.rows
         case .milestone: return ShareMilestones.rows
+        case .year: return ShareYear.rows
         }
     }
 }

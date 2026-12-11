@@ -81,6 +81,7 @@ struct TrainingGridView: View {
     @State private var years: [Int: TrainingYear] = [:]
     @State private var picked: String?
     @State private var failed = false
+    @State private var sharing = false
 
     init(today: String, from: String, back: @escaping () -> Void, open: @escaping (String) -> Void) {
         self.today = today
@@ -106,6 +107,10 @@ struct TrainingGridView: View {
         SheetFrame(title: yearMode ? String(year) : ISODay.monthTitle(month), fitted: false) {
             ChromeButton(systemImage: "chevron.left", label: yearMode ? "Předchozí rok" : "Předchozí měsíc", enabled: canMove(-1)) { move(-1) }
             ChromeButton(systemImage: "chevron.right", label: yearMode ? "Další rok" : "Další měsíc", enabled: canMove(1)) { move(1) }
+            // The year as an image (an empty year has nothing to share).
+            if yearMode, data?.days.isEmpty == false {
+                ChromeButton(systemImage: "square.and.arrow.up", label: "Sdílet rok") { sharing = true }
+            }
         } content: {
             VStack(alignment: .leading, spacing: 16) {
                 Button(action: back) {
@@ -140,6 +145,11 @@ struct TrainingGridView: View {
         }
         .background { Palette.background.ignoresSafeArea() }
         .task(id: year) { await load() }
+        .sheet(isPresented: $sharing) {
+            if let data {
+                ShareSheet(source: .year(ShareYear(year: data.year, today: today, drawFrom: data.drawFrom, days: data.days), showing: filter))
+            }
+        }
     }
 
     private func load() async {

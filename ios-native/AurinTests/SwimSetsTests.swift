@@ -62,3 +62,23 @@ final class SwimSetsTests: XCTestCase {
         XCTAssertNil(now.compared(with: other, on: t0).previousDate)
     }
 }
+
+/// A planned pool swim's sets (b24): rows from the blocks, the drill and its how-to.
+final class SwimPlanSetsTests: XCTestCase {
+    func testRowsAndDrill() throws {
+        let json = """
+        [{"repeats":1,"steps":[{"durationSeconds":280,"meters":200,"paceSlow":142,"paceFast":138,"note":"warm-up, easy"}]},
+         {"repeats":6,"steps":[{"durationSeconds":80,"meters":50,"drill":true,"how":{"name":"6-1-6","focus":"Body rotation","line":"One drill for rotation, then the main set to use it.","steps":["a","b","c"],"feel":"x","tip":"y"}},{"durationSeconds":20,"rest":true}]},
+         {"repeats":4,"steps":[{"durationSeconds":132,"meters":100,"paceSlow":134,"paceFast":130},{"durationSeconds":20,"rest":true}]}]
+        """
+        let blocks = try JSONDecoder().decode([PlannedWorkout.Block].self, from: Data(json.utf8))
+        let rows = SwimPlanSets.rows(blocks)
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertTrue(rows[1].isDrill)
+        XCTAssertNil(rows[1].pace)
+        XCTAssertEqual(rows[1].repeats, 6)
+        XCTAssertEqual(rows[1].rest, 20)
+        XCTAssertEqual(rows[2].pace, 132)
+        XCTAssertEqual(SwimPlanSets.drill(blocks)?.focus, "Body rotation")
+    }
+}
