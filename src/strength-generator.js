@@ -1644,7 +1644,9 @@ export function dumbbellFor(estimate, weights) {
   if (!have.length || !(kg > 0)) return estimate;
   const up = estimate.progression === "increase", down = estimate.progression === "decrease" || estimate.progression === "return";
   const last = Number(estimate.referenceKg) > 0 ? Number(estimate.referenceKg) : null;
-  const best = up ? have.find(w => last != null ? w > last + 1e-9 : w >= kg - 1e-9) ?? have.at(-1)
+  // A gap in the gym's list (32.5 → 45 kg) is no step up: hold the last weight (Petr 2026-12-11).
+  const next = up ? have.find(w => last != null ? w > last + 1e-9 : w >= kg - 1e-9) : null;
+  const best = up ? (last != null && next != null && next - last > Math.max(5, last * 0.25) ? last : next ?? have.at(-1))
     : down ? [...have].reverse().find(w => last != null ? w < last - 1e-9 : w <= kg + 1e-9) ?? have[0]
     : have.reduce((a, b) => Math.abs(b - kg) < Math.abs(a - kg) ? b : a);
   const out = { ...estimate, kg: best };
