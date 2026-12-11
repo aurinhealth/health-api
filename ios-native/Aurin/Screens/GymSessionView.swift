@@ -68,7 +68,14 @@ struct GymSessionView: View {
     private var planned: Bool { !showsDone && day?.exercises.isEmpty == false }
 
     /// The lifting session from the watch or Intervals.icu that day.
-    private var doneSession: WeekSession? { session.map(model.liveSession) ?? model.doneStrengthSession(on: date) }
+    /// One done outside the plan (before it was saved, or unpaired) is not the
+    /// plan's: the plan opens to start (TF 671: it opened as that done session).
+    private var doneSession: WeekSession? {
+        if let session { return model.liveSession(session) }
+        guard let found = model.doneStrengthSession(on: date) else { return nil }
+        let begun = day?.exercises.contains { $0.sets.contains(where: \.done) } == true
+        return found.adherence == "offplan" && day?.exercises.isEmpty == false && !begun ? nil : found
+    }
 
     /// What Smazat aktivitu and Upravit kalorie change: the done activity, so
     /// deleting one of the day's sessions leaves the exercises with the others;

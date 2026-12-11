@@ -2413,6 +2413,7 @@ struct TrainingModeView: View {
 
     /// The lock screen and Dynamic Island follow the exercise on screen (GymLiveActivity).
     private func syncActivity(quiet: Bool = false) {
+        keepSpot()
         // Paused: the lock screen's clock would run on; it comes back with Resume.
         GymLiveActivity.sync(day: finishedSession || !started || paused ? nil : day, focus: index, restStart: restStart, restEnd: restEnd,
                              part: activityPart, title: day.map(title), shown: activityShown, quiet: quiet)
@@ -2530,7 +2531,7 @@ struct TrainingModeView: View {
                 finishedSession = true
                 if let minutes = day.loggedMinutes { totals = (minutes, nil, nil, nil, false) }
             }
-            restoreMinimized()
+            if !restoreMinimized() { restoreSpot() }
             // A workout under way (sets done, sets left), left or closed by iOS
             // (an update): it goes on at once, without Začít trénink again, its
             // clock and calories from where they were, one workout in Apple Health.
@@ -2801,12 +2802,33 @@ struct TrainingModeView: View {
                                           draft: atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) })
     }
 
+    /// The exercise and rest on screen, kept on the phone: after iOS closed the
+    /// app (or it was swiped away) the workout opens where it was, with the rest
+    /// still running (TF 671: it opened on the first exercise, the rest lost).
+    static let spotKey = "gym.live.spot"
+    private struct Spot: Codable { let date: String; let exercise: String; let restStart: Date?; let restEnd: Date?; let restTotal: Int }
+
+    private func keepSpot() {
+        guard !model.demo, started, !finishedSession, let name = day?.exercises[safe: index]?.name else { return }
+        let spot = Spot(date: date, exercise: name, restStart: restStart, restEnd: restEnd, restTotal: restTotal)
+        UserDefaults.standard.set(try? JSONEncoder().encode(spot), forKey: Self.spotKey)
+    }
+
+    private func restoreSpot() {
+        guard !finishedSession, let data = UserDefaults.standard.data(forKey: Self.spotKey),
+              let spot = try? JSONDecoder().decode(Spot.self, from: data), spot.date == date,
+              let at = day?.exercises.firstIndex(where: { $0.name == spot.exercise && $0.sets.contains { !$0.done } }) else { return }
+        index = at
+        if let end = spot.restEnd, end > Date() { restStart = spot.restStart; restEnd = end; restTotal = spot.restTotal }
+    }
+
     /// Back from the bar: the same exercise and rest, then the lock-screen
     /// taps made meanwhile.
-    private func restoreMinimized() {
-        guard let gym = model.minimizedGym, gym.date == date else { return }
+    @discardableResult
+    private func restoreMinimized() -> Bool {
+        guard let gym = model.minimizedGym, gym.date == date else { return false }
         model.minimizedGym = nil
-        guard !finishedSession, let count = day?.exercises.count, count > 0 else { return }
+        guard !finishedSession, let count = day?.exercises.count, count > 0 else { return true }
         index = min(gym.index, count - 1)
         // The watch went on while the workout was hidden.
         followOpen()
@@ -2829,6 +2851,7 @@ struct TrainingModeView: View {
                 if case .complete(let row) = action { await completeRow(row) } else { activityAction(action) }
             }
         }
+        return true
     }
 
     /// +30 s and Přeskočit pauzu from the lock screen (or Přeskočit in the bar)

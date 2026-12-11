@@ -1341,7 +1341,7 @@ struct ProPlanOffer: View {
             }
             .buttonStyle(.plain)
             if ProStore.shared.trialEligible {
-                Text("7 dní zdarma na 12měsíčním tarifu").font(.footnote).foregroundStyle(Palette.muted)
+                Text("7denní zkouška zdarma na 12měsíčním tarifu").font(.footnote).foregroundStyle(Palette.muted)
             }
         }
     }

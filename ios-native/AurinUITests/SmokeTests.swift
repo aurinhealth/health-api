@@ -70,6 +70,19 @@ final class SmokeTests: XCTestCase {
         // Zdraví → Připravenost.
         open("readiness", "pripravenost")
 
+        // Zdraví → a Health monitor dial opens its detail, as Today's dials do (TF 671).
+        launch("-demo")
+        _ = tab("Zdraví").waitForExistence(timeout: 20)
+        tab("Zdraví").tap()
+        pause()
+        let dials = app.descendants(matching: .any).matching(identifier: "monitor.restingHR")
+        XCTAssertTrue(dials.firstMatch.waitForExistence(timeout: 8), "the Health monitor is missing")
+        var dial = hittable(dials)
+        for _ in 0..<3 where !dial.isHittable { app.swipeUp(); dial = hittable(dials) }
+        dial.tap()
+        pause(2)
+        XCTAssertFalse(dial.isHittable, "the Health monitor dial did not open")
+
         // Dnes → Spánek and Námaha.
         launch("-demo")
         _ = tab("Dnes").waitForExistence(timeout: 20)

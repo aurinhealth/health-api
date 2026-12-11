@@ -180,8 +180,9 @@ final class SnapshotTests: XCTestCase {
             XCTFail("the strain follows the workout")
         }
         XCTAssertFalse(DayTimelineRows.make(today, now: nil).contains { $0.id == "now" })
-        // Past bedtime (22:10) "teď" comes after it, not above it (build 611).
-        XCTAssertEqual(DayTimelineRows.make(today, now: 23 * 60 + 36).suffix(2).map(\.id), [today.plan[2].id, "now"])
+        // Past bedtime (22:10) "teď" comes after it, not above it (build 611),
+        // and so do the steps synced since (TF 671 T04).
+        XCTAssertEqual(DayTimelineRows.make(today, now: 23 * 60 + 36).suffix(3).map(\.id), [today.plan[2].id, "steps", "now"])
         // A session whose time has passed stays in the order of the day, above "teď" (636 check).
         XCTAssertEqual(DayTimelineRows.make(today, now: 18 * 60).map(\.id), ["sleep", "readiness", today.plan[0].id, "strain", today.plan[1].id, "steps", "now", today.plan[2].id])
         // A bedtime after midnight is still ahead at 23:00.
