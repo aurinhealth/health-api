@@ -271,6 +271,8 @@ export async function buildStrengthContext(env, requestedDate = null) {
   context.nutrition = buildNutritionPlan(context, { weightTrend: context.weightTrend });
   const { buildAdaptiveDecision } = await import("./adaptive-engine.js");
   context.adaptive = buildAdaptiveDecision(context, null);
-  context.trainingSetup=await trainingSetup(env.DB);
+  // Free time counts as long as it usually took (withFreeTook, 1.1.4).
+  const { withFreeTook } = await import("./gym-plan-store.js");
+  context.trainingSetup=await withFreeTook(env.DB,await trainingSetup(env.DB),date);
   return context;
 }

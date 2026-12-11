@@ -22,7 +22,7 @@ import { exerciseMuscles } from "./fitness-insights.js";
 import { EXERCISE_INTELLIGENCE, historyFamily } from "./strength-intelligence.js";
 import { normalizeExerciseName } from "./strength-normalization.js";
 import { cleanGymRows, catalogNames, adjustGymPlan } from "./gym-adjust.js";
-import { readGymPlan, moveGymPlan, cancelGymPlan, restoreGymPlan, discardGymPlan, replaceStrengthPlanInDb } from "./gym-plan-store.js";
+import { readGymPlan, moveGymPlan, cancelGymPlan, restoreGymPlan, discardGymPlan, replaceStrengthPlanInDb, withFreeTook } from "./gym-plan-store.js";
 import { writeStrengthPlanToIntervals } from "./intervals-strength.js";
 import { saveOwnExerciseVideo, techniqueFor, ownExerciseVideo, storedTechnique, exerciseInUse, generateTechnique } from "./exercise-technique.js";
 import { L } from "./lang.js";
@@ -72,7 +72,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
   if(url.pathname==='/app/api/gym/routine'&&request.method==='GET'){
     const date=String(url.searchParams.get('date')||''),kind=url.searchParams.get('kind');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!['warmup','stretching'].includes(kind))return Response.json({message:L('Neplatný požadavek.', 'Invalid request.')},{status:400});
-    const [plan,setup]=await Promise.all([readGymPlan(env.DB,date),trainingSetup(env.DB).catch(()=>({}))]);
+    const [plan,setup]=await Promise.all([readGymPlan(env.DB,date),trainingSetup(env.DB).then(t=>withFreeTook(env.DB,t,date)).catch(()=>({}))]);
     if(!plan.stored)return Response.json({message:L('Na tento den není gym plán.', 'There is no gym plan for this day.')},{status:404});
     const values=withRoutines(plan.values,setup,name=>EXERCISES[name]?.muscle),minutes=Number(values[4]?.[1])>0?Number(values[4][1]):60;
     const choice={length:url.searchParams.get('length')||'auto',routine:url.searchParams.get('routine')||'auto'};
@@ -84,8 +84,8 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
   if(url.pathname==='/app/api/gym/preferences'){
     // The goal "auto" follows the main sport (profile, else the training history).
     const sport=training=>mainSportOf(env,training);
-    const reply=async training=>Response.json({status:'ok',goal:training.goal||'auto',recommendedGoal:recommendedGoal(await sport(training),training.experience),experience:training.experienceMode==='manual'?training.experience:'auto',autoExperience:training.experienceBySport?.strength?.autoLevel||'beginner',experienceBySport:training.experienceBySport,warmup:training.warmup!==false,warmupCardio:['start','both'].includes(cardioMode(training)),cardio:cardioMode(training),cardioType:cardioType(training),cardioOptions:cardioOptions(training.stations),cardioLength:cardioLength(training.cardioLength),cardioFavourites:cardioFavourites(training.cardioFavourites),stretching:training.stretching!==false,warmupLength:lengthOf(training.warmupLength),stretchingLength:lengthOf(training.stretchingLength),warmupRoutine:training.warmupRoutine||'auto',stretchingRoutine:training.stretchingRoutine||'auto',myRoutines:myRoutinesView(training),extraMinutes:typicalExtraMinutes({warmup:training.warmup!==false,cardio:cardioMode(training),cardioLength:cardioLength(training.cardioLength),stretching:training.stretching!==false,warmupMinutes:ownMinutes(training,'warmup')||(lengthOf(training.warmupLength)!=='auto'?training.warmupLength:null),stretchingMinutes:ownMinutes(training,'stretching')||(lengthOf(training.stretchingLength)!=='auto'?training.stretchingLength:null)})},{headers:{'Cache-Control':'no-store'}});
-    if(request.method==='GET')return reply(await trainingSetup(env.DB));
+    const reply=async training=>Response.json({status:'ok',goal:training.goal||'auto',recommendedGoal:recommendedGoal(await sport(training),training.experience),experience:training.experienceMode==='manual'?training.experience:'auto',autoExperience:training.experienceBySport?.strength?.autoLevel||'beginner',experienceBySport:training.experienceBySport,warmup:training.warmup!==false,warmupCardio:['start','both'].includes(cardioMode(training)),cardio:cardioMode(training),cardioType:cardioType(training),cardioOptions:cardioOptions(training.stations),cardioLength:cardioLength(training.cardioLength),cardioFavourites:cardioFavourites(training.cardioFavourites),stretching:training.stretching!==false,warmupLength:lengthOf(training.warmupLength),stretchingLength:lengthOf(training.stretchingLength),warmupRoutine:training.warmupRoutine||'auto',stretchingRoutine:training.stretchingRoutine||'auto',myRoutines:myRoutinesView(training),extraMinutes:typicalExtraMinutes({warmup:training.warmup!==false,cardio:cardioMode(training),cardioLength:cardioLength(training.cardioLength),stretching:training.stretching!==false,warmupMinutes:ownMinutes(training,'warmup')||(lengthOf(training.warmupLength)!=='auto'?training.warmupLength:null)||training.freeTook?.warmup||null,stretchingMinutes:ownMinutes(training,'stretching')||(lengthOf(training.stretchingLength)!=='auto'?training.stretchingLength:null)||training.freeTook?.stretching||null})},{headers:{'Cache-Control':'no-store'}});
+    if(request.method==='GET')return reply(await withFreeTook(env.DB,await trainingSetup(env.DB),localToday()));
     if(request.method==='POST'){
       if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
       const body=await request.json().catch(()=>({})),input={};
