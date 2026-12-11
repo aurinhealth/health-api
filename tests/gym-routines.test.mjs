@@ -106,4 +106,9 @@ test('Free time as the default: a clock with no moves, kept by the settings, ove
   assert.equal(normalizeTraining({ warmupRoutine: 'free', stretchingRoutine: 'nope' }).stretchingRoutine, 'auto');
   const row = readRoutines([0, 0, 0, 0, 0, routinesRow(free)]);
   assert.deepEqual(ids(row.warmup), ['free']);
+  // Its time counts like the ready-made warm-up's, not 0 (Petr 2026-12-11).
+  assert.ok(free.warmup.minutes > 0);
+  assert.equal(free.warmup.minutes, day.warmup.minutes);
+  assert.equal(routinesFor(legs, muscleOf, { warmupRoutine: 'free', warmupLength: '10' }, 60).warmup.minutes, 10);
+  assert.equal(row.warmup.minutes, free.warmup.minutes);
 });

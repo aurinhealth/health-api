@@ -481,20 +481,22 @@ export function routineLength(value) {
  */
 /** Free time: a clock with no moves, stopped by the athlete (the app's LivePartDraft.freeId). */
 export const FREE_ROUTINE = 'free';
-export function freeRoutine() {
+// Free time shows no moves, but its minutes count toward the session as the
+// chosen length, else as the ready-made routine would (Petr 2026-12-11: free time is not 0 min).
+export function freeRoutine(minutes = 0) {
   const name = L('Volný čas', 'Free time');
-  return { minutes: 0, seconds: 0, name, items: [{ id: FREE_ROUTINE, name, seconds: 0, sides: false, rounds: 1, steps: [], photos: [] }] };
+  return { minutes, seconds: 0, name, items: [{ id: FREE_ROUTINE, name, seconds: 0, sides: false, rounds: 1, steps: [], photos: [] }] };
 }
 
 export function routinesFor(rows, muscleOf, setup = {}, minutes = 60, { date, sport, pain = [], override = {} } = {}) {
   const size = routineSize(minutes), stations = setup?.stations, mine = normalizeMyRoutines(setup?.myRoutines);
   const build = (kind, make, sized) => {
     const choice = { routine: setup?.[kind + 'Routine'], length: setup?.[kind + 'Length'], ...override[kind] };
-    if (choice.routine === FREE_ROUTINE) return freeRoutine();
     const own = choice.routine && choice.routine !== 'auto' ? mine[kind].find(r => r.id === choice.routine) : null;
     if (own) return ownRoutine(kind, own);
     const length = routineLength(choice.length);
-    return make(rows, muscleOf, { ...sized, stations, date, sport, pain, ...(length ? { minutes: length } : {}) });
+    const ready = make(rows, muscleOf, { ...sized, stations, date, sport, pain, ...(length ? { minutes: length } : {}) });
+    return choice.routine === FREE_ROUTINE ? freeRoutine(length || Number(ready?.minutes) || 0) : ready;
   };
   return { warmup: build('warmup', warmupFor, size.warmup), stretching: build('stretching', stretchingFor, size.stretching) };
 }
