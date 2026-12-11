@@ -3363,8 +3363,6 @@
 "Tyč" = "Bar";
 "%@ na stranu + tyč %@ %@" = "%@ per side + %@ %@ bar";
 "%@ na stranu, stroj se nepočítá" = "%@ per side, machine not counted";
-"%@, stroj se nepočítá" = "%@, machine not counted";
-"Kotouče: %@" = "Plates: %@";
 "Olympijská osa" = "Barbell";
 "Dámská osa" = "Women's barbell";
 "EZ osa" = "EZ bar";
@@ -5887,16 +5885,6 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
-"Tento stroj má" = "This machine uses";
-"Závaží s pinem" = "Weight stack";
-"Kotouče" = "Plates";
-"Klepni na plotnu nebo posuň pin" = "Tap a weight or drag the pin";
-"Krok mezi plotnami" = "Step size";
-"Malé přídavné závaží" = "Small add-on weight";
-"Stroj je v" = "Machine units";
-"Přídavné závaží" = "Add-on weight";
-"Bez přídavného" = "No add-on";
-"Horní plotna" = "Top plate";
 
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
