@@ -447,8 +447,16 @@ struct GymBuilderView: View {
             HStack(spacing: 14) {
                 MuscleFigurePair(colors: data.figureColors, spacing: 2).frame(height: 96)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: L10n.tr(data.readyTitle == nil ? "Dnes" : "Dnes připravené")).font(Typo.caption).foregroundStyle(Palette.muted)
-                    Text(verbatim: data.headline).font(Typo.heading(22)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    // A part picked above: the card says how that part is today, not
+                    // what else is ready (TF 671: Upper picked, card "Ready today: Full body").
+                    if focus == "upper" || focus == "lower" {
+                        let ready = data.readyToday == "full" || data.readyToday == focus
+                        Text(verbatim: L10n.tr(ready ? "Dnes připravené" : "Zotavuje se")).font(Typo.caption).foregroundStyle(ready ? Palette.muted : Palette.rust)
+                        Text(verbatim: GymLength.focusTitle(focus)).font(Typo.heading(22)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    } else {
+                        Text(verbatim: L10n.tr(data.readyTitle == nil ? "Dnes" : "Dnes připravené")).font(Typo.caption).foregroundStyle(Palette.muted)
+                        Text(verbatim: data.headline).font(Typo.heading(22)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    }
                     if let most = data.tired.first {
                         // Under "ready", the tired muscle reads as tired: "Ještě unavené: hýždě, odpočaté za 2 dny".
                         Text(verbatim: L10n.f("Ještě unavené: %@, odpočaté %@", L10n.tr(most.label).lowercased(with: Fmt.locale), most.readyText(today: data.date)))
@@ -1082,9 +1090,11 @@ struct EquipmentView: View {
     private func placeRow(_ place: GymPlace) -> some View {
         let on = place.id == active
         return HStack(spacing: 12) {
+            // A tap picks the place for the workouts (it stays on this screen, the
+            // tick shows it); its equipment opens from the chevron (TF 671: a tap
+            // opened the equipment and the pick only showed after Back).
             Button {
-                active = place.id
-                open = place.id
+                withMotion(.snappy) { active = place.id }
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: Self.icon(place))
@@ -1096,6 +1106,7 @@ struct EquipmentView: View {
                         Text(Self.countLine(place)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     Spacer(minLength: 8)
+                    if on { Image(systemName: "checkmark").scaledFont(15, weight: .semibold).foregroundStyle(Palette.green) }
                 }
                 .contentShape(Rectangle())
             }
@@ -1108,6 +1119,12 @@ struct EquipmentView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr("Oblíbené"))
             .accessibilityAddTraits(place.favorite == true ? .isSelected : [])
+            Button { open = place.id } label: {
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+                    .frame(width: 40, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.f("Vybavení: %@", place.name))
         }
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 10)
         .cardSurface(cornerRadius: 18)
