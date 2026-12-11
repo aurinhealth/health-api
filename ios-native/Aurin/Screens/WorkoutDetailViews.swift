@@ -1097,6 +1097,10 @@ struct PlannedWorkoutView: View {
     @State private var pickingTime = false
 
     private var libraryId: String? { plan?.source == "library" ? plan?.workout.id?.string : nil }
+    /// A pool swim in metres (open water goes by time): drawn as sets (b24).
+    private var poolSwim: Bool {
+        session.sport == "swim" && !SwimPlanSets.rows(plan?.workout.steps ?? []).isEmpty && plan?.workout.environment != "outdoor"
+    }
 
     /// Today's or a past session can be rated: it may be done without being paired yet.
     /// Not one missed: nothing was done to ask about (611 retest, point 4).
@@ -1133,7 +1137,10 @@ struct PlannedWorkoutView: View {
                 if ratable {
                     FeedbackRow(session: session, workoutId: libraryId, reload: ratingClosed) { rating = true }.padding(.top, 16)
                 }
-                if !missed, let blocks = plan?.workout.steps, !WorkoutProfile.segments(blocks).isEmpty, Self.endurance(session.sport) {
+                if !missed, poolSwim, let blocks = plan?.workout.steps {
+                    // A pool swim: its swimming, rests and main set on top, as the swim's summary afterwards (b24).
+                    SwimPlanSets(blocks: blocks, part: .overview).padding(.top, 16)
+                } else if !missed, let blocks = plan?.workout.steps, !WorkoutProfile.segments(blocks).isEmpty, Self.endurance(session.sport) {
                     Card { WorkoutProfile(blocks: blocks, sport: session.sport) }.padding(.top, 16)
                 } else if !missed, plan == nil, session.eventId != nil, Self.endurance(session.sport), !model.demo {
                     // Loading: the chart's place kept, so nothing under it jumps.
@@ -1146,17 +1153,31 @@ struct PlannedWorkoutView: View {
                     (Text("Tenhle trénink nebyl splněn.").font(Typo.coach(20)).foregroundStyle(Palette.ink) + Text(verbatim: " ")
                      + Text("Přesuň ho na jiný den, nebo ho smaž z plánu.").font(Typo.sentenceItalic(20)).foregroundStyle(Palette.green))
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 16)
+                } else if poolSwim, let blocks = plan?.workout.steps, let drill = SwimPlanSets.drill(blocks) {
+                    // The swim's one drill says what it is for, instead of the general text (b24).
+                    SwimFocusCard(drill: drill).padding(.top, 16)
                 } else if let description = plan?.workout.description, !description.isEmpty {
                     Text(description).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 }
                 if !missed, let blocks = plan?.workout.steps, !blocks.isEmpty {
-                    SectionLabel(text: "Průběh").padding(.top, 26)
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                            StepBlockRow(block: block)
+                    if poolSwim {
+                        HStack(alignment: .firstTextBaseline) {
+                            SectionLabel(text: "Průběh")
+                            Spacer()
+                            let metres = SwimPlanSets.rows(blocks).reduce(0) { $0 + $1.metres * Double($1.repeats) }
+                            Text(verbatim: Fmt.int(metres) + " m").font(Typo.caption).foregroundStyle(Palette.muted)
                         }
+                        .padding(.top, 26)
+                        SwimPlanSets(blocks: blocks, part: .rows).padding(.top, 10)
+                    } else {
+                        SectionLabel(text: "Průběh").padding(.top, 26)
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                                StepBlockRow(block: block)
+                            }
+                        }
+                        .padding(.top, 10)
                     }
-                    .padding(.top, 10)
                     if let workout = plan?.workout, Self.endurance(session.sport), !model.demo {
                         SendToButton(workout: workout, session: session).padding(.top, 18)
                     }

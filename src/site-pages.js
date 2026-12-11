@@ -439,7 +439,7 @@ export function overviewPage(request) {
       'The coach sees your sleep, your week and your plan. It shows what it is checking as it answers, and it remembers what matters to you, like your long ride on Saturday.',
       'Part of Aurin Pro. The coach is an AI and reads your data only once you allow it. <a href="/privacy">What it sees</a>', ['coach-chat']],
     ['training', 'Training', 'amber', 'glow-training', 'A plan that moves when your week does.',
-      'Ride, run, swim and gym in one week plan. A rough week of sleep and HRV brings a lighter week sooner, and every change says why. Gym workouts are built from your rested muscles and your gym’s equipment. Your training grid shows the year one square a day, in the colour of the sport you did.',
+      'Ride, run, swim and gym in one week plan. A rough week of sleep and HRV brings a lighter week sooner, and every change says why. Gym workouts are built from your rested muscles and your gym’s equipment. Your training grid shows the year one square a day, in the colour of the sport you did, and shares it as an image.',
       'Rides and runs go to Wahoo, Intervals.icu or your Apple Watch. Adaptive plans are part of Aurin Pro.', ['training']],
     ['svaly'],
     ['food', 'Food', 'pink', 'glow-food', 'Eat for the training you actually did.',
