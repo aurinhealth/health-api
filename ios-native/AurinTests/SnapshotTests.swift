@@ -180,6 +180,8 @@ final class SnapshotTests: XCTestCase {
             XCTFail("the strain follows the workout")
         }
         XCTAssertFalse(DayTimelineRows.make(today, now: nil).contains { $0.id == "now" })
+        // A day gone by keeps no planned bedtime (TF 671: Thursday's "In bed by 9:15 PM" on Friday).
+        XCTAssertFalse(DayTimelineRows.make(today, now: nil, past: true).contains { $0.id == today.plan[2].id })
         // Past bedtime (22:10) "teď" comes after it, not above it (build 611),
         // and so do the steps synced since (TF 671 T04).
         XCTAssertEqual(DayTimelineRows.make(today, now: 23 * 60 + 36).suffix(3).map(\.id), [today.plan[2].id, "steps", "now"])

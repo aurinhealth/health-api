@@ -24,7 +24,8 @@ struct DayTimeline: View {
 
     private var timeline: some View {
             TimelineView(.periodic(from: .now, by: 60)) { context in
-                let rows = DayTimelineRows.make(today, now: nowMinutes(context.date), stepsTime: stepsTime(context.date))
+                let rows = DayTimelineRows.make(today, now: nowMinutes(context.date), stepsTime: stepsTime(context.date),
+                                                past: !model.demo && day < AppModel.localDate(context.date))
                 // Bedtime is ahead only below "now" (or on a day still to come):
                 // a 21:00 already past is drawn as done, not dashed (636 check).
                 let nowIndex = rows.firstIndex { $0.id == "now" }
@@ -393,7 +394,11 @@ enum DayTimelineRows {
     /// what is still planned, bedtime last, with "teď" on today in its place on
     /// the clock (src/app-today.js
     /// orders the plan the same way).
-    static func make(_ today: TodaySnapshot, now: Int?, stepsTime: String? = nil) -> [Entry] {
+    /// past: a day gone by shows what happened, not the bedtime it planned
+    /// (TF 671: "In bed by 9:15 PM, alarm at 6:00 AM" under Thursday on Friday).
+    static func make(_ today: TodaySnapshot, now: Int?, stepsTime: String? = nil, past: Bool = false) -> [Entry] {
+        var today = today
+        if past { today.plan.removeAll { $0.kind == "bedtime" } }
         var rows: [Entry] = []
         if let sleep = today.sleep, sleep.minutes != nil { rows.append(.sleep(sleep)) }
         if let score = today.readiness.score { rows.append(.readiness(score, today.readiness.zone)) }

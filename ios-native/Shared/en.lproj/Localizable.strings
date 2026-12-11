@@ -4693,6 +4693,7 @@
 "Začít sérii %@" = "Start set %@";
 "Úsilí" = "Effort";
 "Včetně %@ kcal za dnešní trénink" = "Includes %@ kcal for today's training";
+"Včetně %@ kcal za trénink toho dne" = "Includes %@ kcal for that day's training";
 "z %@ kroků" = "of %@ steps";
 "Týden se teď nepodařilo načíst." = "Couldn't load the week right now.";
 "Načítám týden…" = "Loading the week…";
