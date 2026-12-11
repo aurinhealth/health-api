@@ -2368,7 +2368,7 @@
 "Odemkneš ji, až uplaveš celkem %@." = "Unlocks once you've swum %@ in total.";
 "Odemkneš ji po %@ multisportovních trénincích (triatlon, duatlon nebo brick)." = "Unlocks after %@ multisport workouts (triathlon, duathlon or brick).";
 "Odemkneš ji po %@ trénincích v posilovně." = "Unlocks after %@ gym workouts.";
-"Odemkneš ji, když budeš trénovat %@ dní v řadě." = "Unlocks when you train %@ days in a row.";
+"Odemkneš ji, když budeš trénovat %@ týdnů v řadě (stačí jeden trénink týdně)." = "Unlocks when you train %@ weeks in a row (one workout a week is enough).";
 "Dá se vybrat jen v tomto ročním období." = "Can only be picked during its season.";
 
 /* Training plans: preview, start, the running plan, the result */
@@ -2584,6 +2584,7 @@
 "dny v řadě" = "days in a row";
 "dní v řadě" = "days in a row";
 "Dny v řadě" = "Days in a row";
+"Týdny v řadě" = "Weeks in a row";
 "na kole" = "on the bike";
 "naběháno" = "run";
 "uplaváno" = "swum";

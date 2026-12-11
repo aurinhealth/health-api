@@ -163,7 +163,7 @@ struct ShareMilestones: Decodable, Equatable {
     func item(_ key: String?) -> Item? { items.first { $0.key == key } ?? items.first }
 
     /// The chips of Upravit in the app's order of sports.
-    static let order = ["ride", "run", "swim", "multisport", "gym", "streak"]
+    static let order = ["ride", "run", "swim", "multisport", "gym", "weeks", "streak"]
 }
 
 extension APIClient {
@@ -172,7 +172,8 @@ extension APIClient {
     }
 
     func shareMilestones() async throws -> ShareMilestones {
-        try await get("/app/api/share/milestones?swim=1")
+        // weeks=1: weeks in a row instead of days in a row (1.1.2).
+        try await get("/app/api/share/milestones?swim=1&weeks=1")
     }
 }
 
@@ -181,7 +182,7 @@ extension ShareMilestones.Item {
 
     /// The chip in Upravit.
     var title: String {
-        ["ride": "Kolo", "run": "Běh", "swim": "Plavání", "multisport": "Multisport", "gym": "Posilovna", "streak": "Dny v řadě"][key] ?? key
+        ["ride": "Kolo", "run": "Běh", "swim": "Plavání", "multisport": "Multisport", "gym": "Posilovna", "weeks": "Týdny v řadě", "streak": "Dny v řadě"][key] ?? key
     }
 
     /// "1 000" (in miles with imperial units).
@@ -196,6 +197,7 @@ extension ShareMilestones.Item {
         case "swim": return L10n.tr(Units.imperial ? "uplavaných mil" : "uplavaných kilometrů")
         case "multisport": return L10n.plural("multisportovních tréninků", n)
         case "gym": return L10n.plural("tréninků v posilovně", n)
+        case "weeks": return L10n.plural("týdnů v řadě", n)
         default: return L10n.plural("dní v řadě", n)
         }
     }
@@ -858,12 +860,12 @@ extension ShareMilestones {
         let total = bars.compactMap(\.value).reduce(0, +)
         let ride = Item(key: "ride", value: 1000, total: total, since: "2026-06-12", reachedOn: "2026-10-14", sessions: 41,
                         minutes: 2280, elevation: 9840, bars: bars, start: 0)
-        let streak = Item(key: "streak", value: 14, total: 15, since: "2026-10-01", reachedOn: "2026-10-14", sessions: 17, minutes: 980,
-                          elevation: nil, bars: (1...15).map { Bar(date: String(format: "2026-10-%02d", $0), value: 40 + Double(($0 * 13) % 50)) }, start: 0)
+        let weeks = Item(key: "weeks", value: 12, total: 13, since: "2026-07-14", reachedOn: "2026-10-06", sessions: 52, minutes: 3120,
+                         elevation: nil, bars: (0..<13).map { Bar(date: ISODay.shift("2026-07-13", $0 * 7), value: 180 + Double(($0 * 37) % 120)) }, start: 0)
         let points: [(Double, Double, Double)] = [(5, 905, 880), (15, 760, 742), (30, 610, 598), (60, 452, 430), (120, 372, 360),
                                                   (300, 318, 309), (600, 297, 286), (1200, 286, 274), (1800, 270, 262), (3600, 251, 246)]
         let record = Record(isNew: true, seconds: 1200, watts: 286, previous: 274,
                             curve: points.map { Point(seconds: $0.0, watts: $0.1) }, previousCurve: points.map { Point(seconds: $0.0, watts: $0.2) })
-        return ShareMilestones(today: "2026-10-15", items: [ride, streak], record: record)
+        return ShareMilestones(today: "2026-10-15", items: [ride, weeks], record: record)
     }()
 }
