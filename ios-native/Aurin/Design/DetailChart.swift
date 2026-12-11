@@ -84,6 +84,8 @@ struct DetailChart: View {
             page = 0
             picked = nil
         }
+        // Its card gives its outline to the phone on the way into the offer (Pro concept v29).
+        .proEntryOutline()
     }
 
     /// "Oct 14 to Nov 12" between the arrows; the right one only after going back.

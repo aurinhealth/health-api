@@ -1537,17 +1537,27 @@ final class SnapshotTests: XCTestCase {
     /// The offer (part Pro): the demo with the coach first, then the offer with
     /// the plans, with and without the free week, and with the AI note of the setup.
     func testPaywallTour() throws {
-        // Three separate coach conversations in a loop with slide-in screens between.
-        XCTAssertEqual(ProScreen.at(0.5).screen, .planPrompt)
-        XCTAssertEqual(ProScreen.at(2.5).screen, .planAnswer)
-        XCTAssertEqual(ProScreen.at(5.5).screen, .planStart)
-        XCTAssertEqual(ProScreen.at(11.5).screen, .foodAnswer)
-        XCTAssertEqual(ProScreen.at(14.5).screen, .foodCamera)
-        XCTAssertEqual(ProScreen.at(16.5).screen, .foodPhoto)
-        XCTAssertEqual(ProScreen.at(25.5).screen, .age)
-        XCTAssertEqual(ProScreen.at(ProScreen.script.reduce(0) { $0 + $1.seconds } + 0.5).screen, .planPrompt)
-        for time in [0.5, 2.5, 5.5, 14.5, 16.5, 25.5] {
-            try render("paywall-\(Int(time * 10))", height: 844) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
+        // One conversation with the coach in three scenes (Pro concept v29), each sliding in over the one before.
+        XCTAssertEqual(ProDemo.moment(0.5).scene, 0)
+        XCTAssertNil(ProDemo.moment(0.2).before)
+        let second = ProDemo.moment(ProDemo.length(0) + 0.2)
+        XCTAssertEqual(second.scene, 1)
+        XCTAssertEqual(second.before?.scene, 0)
+        XCTAssertEqual(ProDemo.moment(ProDemo.length(0) + ProDemo.length(1) + 0.5).scene, 2)
+        let again = ProDemo.moment(ProDemo.loop + 0.2)
+        XCTAssertEqual(again.scene, 0)
+        XCTAssertEqual(again.before?.scene, 2)
+        XCTAssertEqual(DemoCurve.slide(0), 0)
+        XCTAssertEqual(DemoCurve.slide(1), 1)
+        XCTAssertEqual(DemoCurve.linear(0.5), 0.5, accuracy: 0.001)
+        let one = ProDemo.length(0), two = one + ProDemo.length(1)
+        let moments: [(String, Double)] = [
+            ("opening", 0.5), ("answer", ProDemo.key(0) + 0.5), ("start", ProDemo.key(0) + 2.0), ("plan", ProDemo.key(0) + 4.5),
+            ("training", ProDemo.key(0) + 6.5), ("food-question", one + ProDemo.key(1) - 0.3), ("camera", one + ProDemo.key(1) + 1.0),
+            ("photo", one + ProDemo.key(1) + 2.5), ("food", one + ProDemo.key(1) + 5.5), ("age", two + ProDemo.key(2) + 2.5)
+        ]
+        for (name, time) in moments {
+            try render("paywall-\(name)", height: 844, window: true) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
         }
         try render("paywall-plans", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
         try render("paywall-plans-trial", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true)) }

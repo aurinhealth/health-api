@@ -56,8 +56,10 @@ struct SettingsMenu: View {
     var signOut: () -> Void = {}
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var close
-    /// Pro or not, loaded once for the two places its card can sit; nil until known.
-    @State private var pro: ProSettingsStatus?
+    /// Pro or not, for the two places its card can sit: the last known status at
+    /// once (no jump under a finger), then checked once; nil until known.
+    @State private var pro: ProSettingsStatus? = ProSettingsStatus.last
+    @State private var checked = false
 
     var body: some View {
         SettingsPage(title: "Nastavení") {
@@ -73,7 +75,12 @@ struct SettingsMenu: View {
             // Bought from the offer, ProStore knows at once (Settings stays open under it).
             if let pro, !pro.unlocked, !ProStore.shared.entitled { ProUpgradeCard() }
             SettingsProfileCard(store: store, signOut: signOut)
-                .task { if pro == nil { pro = model.demo ? ProSettingsStatus() : await ProSettingsStatus.load(model) } }
+                .task {
+                    guard !checked else { return }
+                    checked = true
+                    let fresh = model.demo ? ProSettingsStatus() : await ProSettingsStatus.load(model)
+                    if fresh != pro { pro = fresh }
+                }
             if pro?.unlocked == true || ProStore.shared.entitled { ProSettingsRow(given: pro.map { ProSettingsStatus(hasPro: $0.hasPro || ProStore.shared.entitled, extra: $0.extra, unlocked: true) }) }
             SettingsGoalsCard(store: store)
 

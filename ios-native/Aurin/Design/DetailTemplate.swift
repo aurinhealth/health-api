@@ -180,6 +180,8 @@ struct DetailHeadline: View {
         VStack(spacing: 6) {
             if let label {
                 Text(verbatim: L10n.tr(label)).font(Typo.body).foregroundStyle(Palette.muted)
+                    // These words break into grains that form the offer's headline (Pro concept v29).
+                    .proEntryCaption(L10n.tr(label))
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(verbatim: value).font(Typo.number(64)).foregroundStyle(Palette.ink)

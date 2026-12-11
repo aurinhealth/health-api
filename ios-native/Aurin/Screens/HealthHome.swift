@@ -274,6 +274,8 @@ struct AurinAgeHero: View {
         VStack(spacing: 14) {
             AurinOrb(mood: .locked)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { orbFrame.rect = $0 }
+                // Its copy turns into the coach's lights in the offer (Pro concept v29).
+                .opacity(tapped && ProEntrySpots.shared.leaving ? 0 : 1)
                 .accessibilityElement()
                 .accessibilityLabel(Text(verbatim: L10n.tr("Aurin Age") + ", " + L10n.tr("v Aurin Pro")))
             Button {

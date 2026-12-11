@@ -109,12 +109,24 @@ struct ProSettingsStatus: Equatable {
     /// Pro or the pilot: everything open, so the Pro row instead of the offer.
     var unlocked = false
 
+    /// The last known status of this account (Today loads it at launch, ProBanner), so
+    /// Settings opens with its Pro card in place and nothing below it jumps (674 test).
+    /// Cleared with the account (AppModel.clearLocal).
+    @MainActor static var last: ProSettingsStatus?
+
     @MainActor
     static func load(_ model: AppModel) async -> ProSettingsStatus {
-        let status = try? await model.api.subscription()
+        from(try? await model.api.subscription())
+    }
+
+    @MainActor
+    @discardableResult
+    static func from(_ status: SubscriptionStatus?) -> ProSettingsStatus {
         let entitled = ProStore.shared.entitled
         let hasPro = status?.purchased == true || entitled
-        return ProSettingsStatus(hasPro: hasPro, extra: status?.coachAllowance?.extra ?? 0, unlocked: hasPro || status?.aiAccess == true)
+        let result = ProSettingsStatus(hasPro: hasPro, extra: status?.coachAllowance?.extra ?? 0, unlocked: hasPro || status?.aiAccess == true)
+        if status != nil { last = result }
+        return result
     }
 }
 
@@ -122,14 +134,27 @@ struct ProSettingsStatus: Equatable {
 /// concept v19, audit 27); it opens the offer. With Pro, ProSettingsRow sits under the profile.
 struct ProUpgradeCard: View {
     @Environment(AppModel.self) private var model
+    /// Where the card, its words and the mark stand, for the way into the offer
+    /// (the Pro concept's way from Manage: outline, grains, the lights flying).
+    @State private var cardFrame = FrameBox()
+    @State private var labelFrame = FrameBox()
+    @State private var markFrame = FrameBox()
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        Button { Paywall.present(model) } label: {
+        Button {
+            ProEntrySpots.shared.ask(ProEntry(kind: .manage, outline: cardFrame.rect, radius: 18, outlineColor: Palette.proGold.opacity(0.55),
+                                              caption: ProCaption(text: L10n.tr("Přejít na Aurin Pro"), frame: labelFrame.rect, font: Typo.bodyStrong,
+                                                                  color: Palette.ink, alignment: .leading),
+                                              icon: markFrame.rect))
+            Paywall.present(model)
+        } label: {
             HStack(spacing: 12) {
                 AurinMark(size: 24, gold: false, glow: true)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { markFrame.rect = $0 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Přejít na Aurin Pro").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { labelFrame.rect = $0 }
                     if ProStore.shared.trialEligible {
                         Text("7denní zkouška zdarma na 12měsíčním tarifu").font(Typo.caption).foregroundStyle(Palette.muted)
                     }
@@ -143,6 +168,7 @@ struct ProUpgradeCard: View {
             .cardSurface(cornerRadius: 18)
             .overlay(shape.strokeBorder(Palette.proGold.opacity(0.55), lineWidth: 1))
             .contentShape(shape)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame.rect = $0 }
         }
         .buttonStyle(PressableCardStyle())
         .accessibilityElement(children: .combine)
@@ -250,18 +276,33 @@ enum Paywall {
     private static let tag = 0x10AD
 
     /// `from`: the "Unlock with Pro" tapped, in screen points; the offer then
-    /// comes in around it over the page instead of sliding up (Pro concept).
-    /// `orb`: the Aurin age orb it stood under.
+    /// comes in around it over the page instead of sliding up (Pro concept v29),
+    /// with the page's chart and caption where it marked them. `orb`: the
+    /// Aurin age orb it stood under. Without either, the way in Manage asked for
+    /// just before (ProEntrySpots.ask), or the plain offer sliding up.
     static func present(_ model: AppModel, from source: CGRect? = nil, orb: CGRect? = nil, closed: (() -> Void)? = nil) {
         guard let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
         var top = root
         while let next = top.presentedViewController { top = next }
         guard top.view.tag != tag else { return }
+        let spots = ProEntrySpots.shared
+        var entry: ProEntry?
+        if let orb, let source {
+            entry = ProEntry(kind: .age, outline: orb, radius: orb.width / 2, pill: source, orb: orb)
+        } else if let source {
+            entry = spots.page(pill: source)
+        } else {
+            entry = spots.take()
+        }
+        if UIAccessibility.isReduceMotionEnabled { entry = nil }
         let host = UIHostingController(rootView: AnyView(EmptyView()))
-        host.rootView = AnyView(PaywallView(close: { [weak host] in host?.dismiss(animated: true) { closed?() } }, source: source, orb: orb).environment(model))
+        host.rootView = AnyView(PaywallView(close: { [weak host] in
+            spots.leaving = false
+            host?.dismiss(animated: true) { closed?() }
+        }, entry: entry).environment(model))
         host.view.tag = tag
         host.modalTransitionStyle = .crossDissolve
-        if source != nil {
+        if entry != nil || UIAccessibility.isReduceMotionEnabled {
             host.modalPresentationStyle = .overFullScreen
             host.view.backgroundColor = .clear
             top.present(host, animated: false)

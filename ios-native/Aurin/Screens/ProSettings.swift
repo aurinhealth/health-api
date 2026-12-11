@@ -546,16 +546,23 @@ struct ManageFreePage: View {
         ("insights", "Kouč u tvých čísel"), ("age", "Aurin Age"), ("gym", "Tréninky pro tvoji posilovnu")
     ]
 
+    /// Where the gold card, its words and the coach's icon stand, for the way into the offer.
+    @State private var cardFrame = FrameBox()
+    @State private var labelFrame = FrameBox()
+    @State private var iconFrame = FrameBox()
+    @State private var spots = ProEntrySpots.shared
+
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                ProFreeGrid(title: "Aurin Free", subtitle: "Používáš verzi zdarma.")
+                ProFreeGrid(title: "Aurin Free", subtitle: "Používáš verzi zdarma.").modifier(LeavesUp(index: 0, leaving: spots.leaving))
                 proCard
                 Link(destination: L10n.legalURL("terms")) {
                     Text("Podmínky a ceny").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         .frame(minHeight: 44)
                 }
-                StoreLinks(redeem: redeem, restore: restore)
+                .modifier(LeavesUp(index: 1, leaving: spots.leaving))
+                StoreLinks(redeem: redeem, restore: restore).modifier(LeavesUp(index: 2, leaving: spots.leaving))
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
@@ -563,25 +570,45 @@ struct ManageFreePage: View {
         .background { Palette.settingsBackground.ignoresSafeArea() }
     }
 
+    /// The way into the offer (Pro concept v29, from Manage Subscription): the
+    /// gold card's outline becomes the phone's frame, its words break into grains
+    /// and the coach's icon flies up into the phone.
+    private func upgrade() {
+        ProEntrySpots.shared.ask(ProEntry(kind: .manage, outline: cardFrame.rect, radius: 20, outlineColor: Palette.proGold, outlineWidth: 1.5,
+                                          caption: ProCaption(text: L10n.tr("Přejít na Aurin Pro"), frame: labelFrame.rect, font: .headline,
+                                                              color: Palette.proGold, alignment: .leading),
+                                          icon: iconFrame.rect))
+        goPro()
+    }
+
     private var proCard: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let leaving = spots.leaving
         return VStack(alignment: .leading, spacing: 0) {
-            Button(action: goPro) {
+            Button(action: upgrade) {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill").scaledFont(13, weight: .semibold).accessibilityHidden(true)
                     Text("Přejít na Aurin Pro").font(.headline)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { labelFrame.rect = $0 }
                     Spacer()
                     Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).accessibilityHidden(true)
                 }
                 .foregroundStyle(Palette.proGold)
                 .frame(minHeight: 52)
                 .contentShape(Rectangle())
+                // Its words leave as grains (from 120 ms).
+                .opacity(leaving ? 0 : 1)
+                .animation(leaving ? .linear(duration: 0.14).delay(0.12) : nil, value: leaving)
             }
             .buttonStyle(.plain)
-            ForEach(Self.pro, id: \.0) { icon, name in
+            ForEach(Array(Self.pro.enumerated()), id: \.element.0) { index, item in
+                let icon = item.0, name = item.1
                 Divider().overlay(Palette.hairline)
                 HStack(spacing: 12) {
                     ProIcon(name: icon, size: 38).padding(.leading, -4)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if index == 0 { iconFrame.rect = $0 } }
+                        // The coach's icon flies (its copy): this one goes at once.
+                        .opacity(leaving && index == 0 ? 0 : 1)
                     Text(verbatim: L10n.tr(name)).font(.callout.weight(.semibold)).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -589,11 +616,31 @@ struct ManageFreePage: View {
                 .frame(minHeight: 46)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(L10n.tr(name) + ", " + L10n.tr("v Aurin Pro"))
+                // The rows go down, the last first (180 ms, 30 ms apart).
+                .opacity(leaving ? 0 : 1).offset(y: leaving ? 10 : 0)
+                .animation(leaving ? .easeIn(duration: 0.18).delay(0.06 + Double(Self.pro.count - 1 - index) * 0.03) : nil, value: leaving)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 4)
-        .background(Palette.card, in: shape)
-        .overlay(shape.strokeBorder(Palette.proGold, lineWidth: 1.5))
+        .background(Palette.card.opacity(leaving ? 0 : 1), in: shape)
+        .overlay(shape.strokeBorder(Palette.proGold, lineWidth: 1.5).opacity(leaving ? 0 : 1))
+        .animation(leaving ? .linear(duration: 0.12).delay(0.1) : nil, value: leaving)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame.rect = $0 }
+    }
+}
+
+/// The page's other parts leave upwards one after another as the offer comes
+/// in (Pro concept v29: 280 ms, 40 ms apart).
+struct LeavesUp: ViewModifier {
+    let index: Int
+    let leaving: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(leaving ? 0 : 1)
+            .offset(y: leaving ? -12 : 0)
+            .scaleEffect(leaving ? 0.97 : 1)
+            .animation(leaving ? .easeIn(duration: 0.28).delay(Double(index) * 0.04) : nil, value: leaving)
     }
 }
 
