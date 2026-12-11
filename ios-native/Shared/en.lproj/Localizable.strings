@@ -5941,6 +5941,18 @@
 "O %@ záběry na délku více než %@" = "%@ more strokes per length than %@";
 "Vyšší = rychlejší" = "Taller = faster";
 "Čas plavání" = "Swimming";
+
+/* Planned swim as sets (SwimPlanSets.swift, b24) */
+"Hlavní série" = "Main set";
+"Dril" = "Drill";
+"%@ m drilu v každém, volně" = "%@ m of drill each, easy";
+"Jak na to" = "How to swim it";
+"Zavře návod" = "Closes the steps";
+"Ukáže návod" = "Shows the steps";
+"Pocit:" = "Feel:";
+"Dril, bez cílového tempa" = "Drill, no pace target";
+"Zaměření tohoto plavání" = "Focus of this swim";
+"Cílové tempo série" = "Target pace";
 "Tento stroj má" = "This machine uses";
 "Závaží s pinem" = "Weight stack";
 "Kotouče" = "Plates";
