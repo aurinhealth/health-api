@@ -608,7 +608,11 @@ export function partsTook(values) {
   try {
     const parsed = JSON.parse(row[1]), took = parsed?.took;
     if (!took || typeof took !== 'object') return null;
-    const free = kind => parsed?.[kind]?.items?.[0]?.id === FREE_ROUTINE || parsed?.day?.routines?.[kind]?.routine === FREE_ROUTINE;
+    // The day's own choice wins over the plan's routine when there is one.
+    const free = kind => {
+      const day = parsed?.day?.routines?.[kind];
+      return day ? day.routine === FREE_ROUTINE || day.moves?.items?.[0]?.id === FREE_ROUTINE : parsed?.[kind]?.items?.[0]?.id === FREE_ROUTINE;
+    };
     return Object.fromEntries(['warmup', 'stretching'].filter(k => Number(took[k]) > 0).map(k => [k, { seconds: Number(took[k]), free: free(k) }]));
   } catch { return null; }
 }
@@ -624,7 +628,8 @@ export function freeTimeTook(plans) {
       if (t?.free && t.seconds >= 60 && t.seconds <= 3600) runs.push(Math.round(t.seconds / 60));
       if (runs.length === 5) break;
     }
-    if (runs.length) out[kind] = runs.sort((a, b) => a - b)[Math.floor(runs.length / 2)];
+    const n = runs.sort((a, b) => a - b).length;
+    if (n) out[kind] = Math.round((runs[Math.floor((n - 1) / 2)] + runs[Math.floor(n / 2)]) / 2);
   }
   return Object.keys(out).length ? out : null;
 }

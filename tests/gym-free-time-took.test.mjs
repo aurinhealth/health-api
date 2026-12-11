@@ -22,6 +22,10 @@ test('partsTook reads the seconds per part and whether the part was Free time', 
   const values = Array.from({ length: 8 }, () => []);
   values[ROUTINES_ROW] = [ROUTINES_LABEL, JSON.stringify({ day: { routines: { warmup: { routine: 'free' } } }, took: { warmup: 600 } })];
   assert.deepEqual(partsTook(values), { warmup: { seconds: 600, free: true } });
+  // A ready-made routine chosen for the day is not Free time, even with Free time in the setup.
+  const swapped = plan({ warmup: 300 });
+  swapped[ROUTINES_ROW][1] = JSON.stringify({ ...JSON.parse(swapped[ROUTINES_ROW][1]), day: { routines: { warmup: { moves: { items: [{ id: 'hip-circles' }] } } } } });
+  assert.equal(partsTook(swapped).warmup.free, false);
 });
 
 test('freeTimeTook is the median of the last five free runs between 1 and 60 min', () => {
@@ -31,6 +35,8 @@ test('freeTimeTook is the median of the last five free runs between 1 and 60 min
   // Ready-made routines don't count.
   assert.equal(freeTimeTook([plan({ warmup: 600 }, { warmup: false })]), null);
   assert.equal(freeTimeTook([]), null);
+  // An even count takes the middle of the two middle runs.
+  assert.deepEqual(freeTimeTook([300, 360, 480, 540].map(s => plan({ warmup: s }, { warmup: true, stretching: false }))), { warmup: 7 });
 });
 
 test('Free time counts as long as it usually took, else as before', () => {
