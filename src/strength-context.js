@@ -204,6 +204,10 @@ export async function buildStrengthContext(env, requestedDate = null) {
   try { recovery = await d1Recovery(env, localDate(-7), localDate(1)); } catch (e) { throw new Error(`strength_context.recovery_d1: ${e.message}`); }
   let strengthHistory;
   try { const { getStrengthHistory } = await import("./strength-history.js"); strengthHistory = await getStrengthHistory(env.DB, 500); } catch (e) { throw new Error(`strength_context.strength_d1: ${e.message}`); }
+  // The newest 500 sets end weeks back for a busy athlete: the exercises not in
+  // them keep their last sessions for the load estimate only (lastSessionsBefore).
+  let olderSets = [];
+  if (strengthHistory.length >= 500) { const { lastSessionsBefore } = await import("./strength-history.js"); olderSets = await lastSessionsBefore(env.DB, String(strengthHistory[strengthHistory.length - 1].workout_date)); }
   const activities = (Array.isArray(activitiesRaw) ? activitiesRaw : []).map(activityInfo), events = (Array.isArray(eventsRaw) ? eventsRaw : []).map(eventInfo);
   const rides = activities.filter(x => x.cycling), plannedRides = events.filter(x => x.cycling && n(x.durationHours) > 0 && n(x.durationHours) <= 8);
   const recent = rides.filter(x => x.date <= date).sort((a,b) => String(b.start).localeCompare(String(a.start))), planned = plannedRides.filter(x => x.date >= date).sort((a,b) => String(a.start).localeCompare(String(b.start)));
@@ -214,7 +218,7 @@ export async function buildStrengthContext(env, requestedDate = null) {
   const plannedStrengthWorkout = plannedStrengthRows.length
     ? { date, rows: plannedStrengthRows.map(row => [row.type, row.exercise, row.setNo, row.plannedKg, row.plannedReps]) }
     : null;
-  const context = { status: "ok", source: "stored", date, cycling: { recentActivities: recent, plannedWorkouts: planned, recentRideHours: Math.round(recent.reduce((s,x)=>s+n(x.durationHours),0)*100)/100, recentRideTss: Math.round(recent.reduce((s,x)=>s+n(x.tss),0)), plannedRideHours: Math.round(planned.reduce((s,x)=>s+n(x.durationHours),0)*100)/100, plannedRideTss: Math.round(planned.reduce((s,x)=>s+n(x.tss),0)), nextRide: planned[0] || null, lastRide: recent[0] || null }, recovery, strength: { source: "d1", historyReady: true, completedSetCount: strengthHistory.length, recentCompletedSets: strengthHistory, plannedWorkout: plannedStrengthWorkout, planRead } , weightTrend: await d1WeightTrend(env,date) };
+  const context = { status: "ok", source: "stored", date, cycling: { recentActivities: recent, plannedWorkouts: planned, recentRideHours: Math.round(recent.reduce((s,x)=>s+n(x.durationHours),0)*100)/100, recentRideTss: Math.round(recent.reduce((s,x)=>s+n(x.tss),0)), plannedRideHours: Math.round(planned.reduce((s,x)=>s+n(x.durationHours),0)*100)/100, plannedRideTss: Math.round(planned.reduce((s,x)=>s+n(x.tss),0)), nextRide: planned[0] || null, lastRide: recent[0] || null }, recovery, strength: { source: "d1", historyReady: true, completedSetCount: strengthHistory.length, recentCompletedSets: strengthHistory, olderSets, plannedWorkout: plannedStrengthWorkout, planRead } , weightTrend: await d1WeightTrend(env,date) };
   // Runs load the legs too: the gym spares them before a hard or long run.
   const runs = activities.filter(x => x.running && x.date <= date).sort((a,b) => String(b.start).localeCompare(String(a.start))), plannedRuns = events.filter(x => x.running && x.date >= date && n(x.durationHours) > 0 && n(x.durationHours) <= 6).sort((a,b) => String(a.start).localeCompare(String(b.start)));
   context.running = { recentActivities: runs, plannedWorkouts: plannedRuns, nextRun: plannedRuns[0] || null, lastRun: runs[0] || null };
