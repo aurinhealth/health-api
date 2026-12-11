@@ -15,6 +15,9 @@ import { EXERCISE_STATIONS, stationSections, stationExercises } from "./gym-equi
 import { equipmentCatalog, detectGymEquipment } from "./gym-equipment-ai.js";
 import { reviewFormSet } from "./form-review.js";
 import { internalTester } from "./staging.js";
+import { proTester } from "./app-store.js";
+import { saveFormShare, deleteFormShares, MAX_BYTES as FORM_SHARE_BYTES } from "./form-share.js";
+import { consentStatus } from "./consent.js";
 import { getStrengthHistory, withHistoryOf, strengthSessions, importStrengthHistory, removeManualSets } from "./strength-history.js";
 import { assertTrainingAllowed, getAthleteState, usedMemories, brokenStations } from "./athlete-state.js";
 import { isStrengthEvent, deletePlannedEvent, movePlannedEvent } from "./planned-events.js";
@@ -122,6 +125,25 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     if(!env.OPENAI_API_KEY)return Response.json({message:L('AI teď není dostupná. Zkus to později.', 'AI isn\'t available right now. Try again later.')},{status:503});
     try{const body=await request.json().catch(()=>({}));const r=await reviewFormSet(env,body);return Response.json({status:'ok',...r},{headers:{'Cache-Control':'no-store'}});}
     catch(error){return Response.json({status:'error',message:error.limit?error.message:String(error.message).slice(0,200)},{status:error.limit?(error.status||429):400});}
+  }
+  // My form: the measurements of one filmed set, shared by a tester who said yes (form-share.js).
+  if(url.pathname==='/app/api/gym/form/share'&&request.method==='POST'){
+    if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    if(!(internalTester(env,session.user)||proTester(env)))return Response.json({message:L('Tahle funkce je zatím jen pro testery.', 'This feature is currently for testers only.')},{status:403});
+    if((await consentStatus(env)).formShare!==true)return Response.json({message:L('Sdílení měření není zapnuté.', 'Sharing measurements is off.')},{status:403});
+    if(Number(request.headers.get('Content-Length'))>FORM_SHARE_BYTES)return Response.json({message:L('Měření je moc velké.', 'The measurements are too large.')},{status:413});
+    const text=await request.text();
+    if(text.length>FORM_SHARE_BYTES)return Response.json({message:L('Měření je moc velké.', 'The measurements are too large.')},{status:413});
+    try{
+      let body;try{body=JSON.parse(text);}catch{body={};}
+      const saved=await saveFormShare(env.DB,body);
+      // Sharing turned off while this set was on its way: it goes too.
+      if((await consentStatus(env)).formShare!==true){await deleteFormShares(env.DB);return Response.json({message:L('Sdílení měření není zapnuté.', 'Sharing measurements is off.')},{status:403});}
+      return Response.json(saved,{headers:{'Cache-Control':'no-store'}});
+    }catch(error){
+      if(!error.shown)console.error('Form share failed',error.message);
+      return Response.json({status:'error',message:error.shown?error.message:L('Měření se nepodařilo uložit.', 'The measurements couldn\'t be saved.')},{status:error.limit?429:error.shown?400:500});
+    }
   }
   if(url.pathname==='/app/api/gym/exercises'&&request.method==='GET'){
     // fits: possible with the athlete's equipment (the active place), so the app can offer those first.

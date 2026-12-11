@@ -107,6 +107,8 @@ export async function pauseHealthData(env, user, { budgetMs = REQUEST_BUDGET_MS,
   await db.batch([
     withdraw('health'),
     withdraw('ai'),
+    // Sharing My form measurements rests on the health consent too; only a choice already made is taken back.
+    db.prepare("UPDATE user_consents SET withdrawn_at = ? WHERE user_id = ? AND kind = 'form_share' AND withdrawn_at IS NULL").bind(at, env.USER_ID),
     db.prepare('INSERT INTO health_pauses (user_id, requested_at, retry_after, busy_until) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET requested_at = excluded.requested_at, retry_after = excluded.retry_after, busy_until = excluded.busy_until, attempts = 0, last_error = NULL').bind(env.USER_ID, sqlTime(now), sqlTime(now), later(now, LEASE_SECONDS))
   ]);
   let purge = { done: false, deleted: {} };

@@ -335,6 +335,27 @@ final class APIClient: @unchecked Sendable {
         let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(allowed)])
     }
 
+    /// My form: whether this account has it (GET /app/api/me → myForm; a server
+    /// from before it says internalTester) and the choice on sharing measurements
+    /// (consent.formShare: nil when never asked).
+    func formAccess() async throws -> (on: Bool, share: Bool?) {
+        struct User: Decodable { let isOwner: Bool? }
+        struct Consent: Decodable { let formShare: Bool? }
+        struct Me: Decodable { let internalTester: Bool?; let myForm: Bool?; let user: User?; let consent: Consent? }
+        let me: Me = try await get("/app/api/me")
+        return ((me.myForm ?? me.internalTester ?? false) || (me.user?.isOwner ?? false), me.consent?.formShare)
+    }
+
+    /// false also deletes what was shared (src/consent.js).
+    func setFormShare(_ on: Bool) async throws {
+        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["formShare": JSONValue.bool(on)])
+    }
+
+    /// One filmed set's measurements (FormShareBody), only after the tester said yes.
+    func shareFormSet(_ body: JSONValue) async throws {
+        let _: JSONValue = try await send("/app/api/gym/form/share", method: "POST", body: body)
+    }
+
     /// All the account's data as an NDJSON file in the temporary folder, to
     /// share (one JSON object per line: a header, then a line per record).
     /// A long-used account runs to hundreds of megabytes, so the server
