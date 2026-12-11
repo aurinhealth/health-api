@@ -2985,6 +2985,8 @@ struct TrainingModeView: View {
             if let start = live.start, next.startedAt.map({ start.timeIntervalSince($0) > 30 * 60 }) ?? true { next.markStarted(start) }
             // The time without the pauses, one number for the summary, Training's row and the sending (617 C3).
             next.markFinished(end, activeMinutes: active)
+            // How long the warm-up and the stretching took: Free time is then counted as usual for this athlete.
+            if live.running { next.setPartsTook(warmup: live.seconds(of: GymDayPart.warmup.rawValue, at: end), stretching: live.seconds(of: GymDayPart.stretching.rawValue, at: end)) }
             day = next
         }
         if live.running {
