@@ -5929,6 +5929,16 @@
 "Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
 "Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
 
+/* Your training grid (TrainingGridView.swift, year grid 1.1.2) */
+"Tvoje tréninková mřížka" = "Your training grid";
+"Předchozí rok" = "Previous year";
+"Další rok" = "Next year";
+"bez tréninku" = "no workout";
+"%@, bez tréninku" = "%@, no workouts";
+"Týdny s tréninkem" = "Weeks with training";
+"Mřížku se nepodařilo načíst. Zkusit znovu" = "The grid couldn't load. Try again";
+"Každý den má barvu sportu, kterému jsi dal nejvíc času. Šedá je den bez tréninku. Chůze se nepočítá." = "Each day shows the sport you spent the most time on. Grey is a day with no workout. Walks don't count.";
+"Dny s víc sporty (%@) se do součtu počítají jednou." = "Days with several sports (%@) count once in the total.";
 /* Today: the Sunday summary in the coach card (SundayWeekToday.swift) */
 "%@ z %@ tréninků tohoto týdne hotovo." = "%1$@ of %2$@ sessions done this week.";
 "1 trénink tento týden." = "1 workout this week.";
