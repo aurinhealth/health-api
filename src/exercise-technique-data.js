@@ -2547,6 +2547,177 @@ export const TECHNIQUE = {
   },
   "query": "smith machine calf raise"
  },
+ "Smith machine reverse lunge": {
+  "setup": [
+   "Osu Smithu nastav těsně pod výšku ramen a zarážky pod spodní polohu.",
+   "Postav se pod osu, polož ji na horní část zad a chodidla dej na šířku boků přímo pod osu."
+  ],
+  "steps": [
+   "Odjisti osu a stůj rovně.",
+   "Ukroč jednou nohou dozadu a klesni, až se zadní koleno skoro dotkne země.",
+   "Odraz se přední patou a vrať nohu zpět vedle druhé.",
+   "Dokonči série na jedné noze, pak vyměň nohy."
+  ],
+  "mistakes": [
+   "Přední koleno padá dovnitř.",
+   "Krok dozadu je moc krátký a přední koleno jde daleko před špičku.",
+   "Odraz zadní nohou místo přední paty."
+  ],
+  "breathing": "Nádech dolů, výdech při návratu nahoru.",
+  "query": "smith machine reverse lunge"
+ },
+ "Smith machine Romanian deadlift": {
+  "setup": [
+   "Osu Smithu nastav do výšky stehen a zarážky pod úroveň kolen.",
+   "Stoupni si těsně k ose, chodidla na šířku boků, úchop nadhmatem na šířku ramen."
+  ],
+  "steps": [
+   "Odjisti osu a stůj rovně s osou u stehen.",
+   "S lehce pokrčenými koleny posílej boky dozadu a osu veď po stehnech dolů, záda rovná.",
+   "Až ucítíš tah v zadních stehnech, zastav.",
+   "Hýžděmi zatlač boky dopředu zpět do stoje."
+  ],
+  "mistakes": [
+   "Kulatá záda.",
+   "Dřep místo předklonu: kolena se ohýbají víc než trochu.",
+   "Osa se vzdaluje od těla."
+  ],
+  "breathing": "Nádech před spuštěním, výdech při návratu nahoru.",
+  "query": "smith machine romanian deadlift"
+ },
+ "Barbell reverse lunge": {
+  "setup": [
+   "Osu nastav v kleci těsně pod výšku ramen a bezpečnostní zarážky pod spodní polohu.",
+   "Polož osu na horní část zad, sundej ji a odstup jeden dva kroky."
+  ],
+  "steps": [
+   "Stůj rovně, chodidla na šířku boků.",
+   "Ukroč jednou nohou dozadu a klesni, až se zadní koleno skoro dotkne země.",
+   "Odraz se přední patou a vrať nohu zpět vedle druhé.",
+   "Střídej nohy, nebo dokonči jednu a pak druhou."
+  ],
+  "mistakes": [
+   "Přední koleno padá dovnitř.",
+   "Trup se při dopadu kroku kývá dopředu.",
+   "Krok dozadu do jedné linie, takže ztrácíš rovnováhu."
+  ],
+  "breathing": "Nádech dolů, výdech při návratu nahoru.",
+  "query": "barbell reverse lunge"
+ },
+ "Landmine squat": {
+  "setup": [
+   "Osu zasuň do landmine a na volný konec dej kotouče.",
+   "Konec osy drž oběma rukama u hrudi, chodidla trochu šíř než boky."
+  ],
+  "steps": [
+   "Stůj rovně, osa se opírá o hrudník.",
+   "Klesni do dřepu, kolena jdou ve směru špiček.",
+   "Jdi tak hluboko, jak udržíš rovná záda.",
+   "Zatlač patami a vstaň."
+  ],
+  "mistakes": [
+   "Paty se zvedají od země.",
+   "Kolena padají dovnitř.",
+   "Osa odjede od hrudi a trup se předkloní."
+  ],
+  "breathing": "Nádech dolů, výdech nahoru.",
+  "query": "landmine squat"
+ },
+ "Landmine reverse lunge": {
+  "setup": [
+   "Osu zasuň do landmine a na volný konec dej kotouče.",
+   "Konec osy drž oběma rukama u hrudi a postav se čelem k landmine."
+  ],
+  "steps": [
+   "Stůj rovně, chodidla na šířku boků.",
+   "Ukroč jednou nohou dozadu a klesni, až se zadní koleno skoro dotkne země.",
+   "Odraz se přední patou a vrať nohu zpět.",
+   "Dokonči série na jedné noze, pak vyměň nohy."
+  ],
+  "mistakes": [
+   "Přední koleno padá dovnitř.",
+   "Osa odjede od hrudi.",
+   "Odraz zadní nohou místo přední paty."
+  ],
+  "breathing": "Nádech dolů, výdech při návratu nahoru.",
+  "query": "landmine reverse lunge"
+ },
+ "Landmine rotation": {
+  "setup": [
+   "Osu zasuň do landmine, na volný konec dej malý kotouč nebo nic.",
+   "Konec osy drž oběma rukama nataženýma před hrudníkem, chodidla na šířku ramen."
+  ],
+  "steps": [
+   "Zpevni břicho a hýždě.",
+   "Veď konec osy obloukem k jednomu boku, boky a chodidla se natáčejí s ním.",
+   "Zastav u boku a stejnou cestou jdi přes střed k druhému boku.",
+   "Jedna strana tam a zpět je jedno opakování."
+  ],
+  "mistakes": [
+   "Rotace jen z beder.",
+   "Pokrčené lokty, takže pracují ruce místo trupu.",
+   "Příliš velká váha a trhavý pohyb."
+  ],
+  "breathing": "Výdech při pohybu do strany, nádech ve středu.",
+  "query": "landmine rotation"
+ },
+ "Trap bar shrug": {
+  "setup": [
+   "Postav se doprostřed trap baru, chodidla na šířku boků.",
+   "Zvedni ho do stoje jako mrtvý tah, ruce visí podél těla."
+  ],
+  "steps": [
+   "Stůj rovně, lopatky volně.",
+   "Vytáhni ramena co nejvýš k uším.",
+   "Nahoře chvilku vydrž.",
+   "Pomalu je spusť dolů."
+  ],
+  "mistakes": [
+   "Krouživý pohyb ramen.",
+   "Pokrčené lokty, takže táhnou bicepsy.",
+   "Předsunutá hlava."
+  ],
+  "breathing": "Výdech nahoru, nádech dolů.",
+  "query": "trap bar shrug"
+ },
+ "Trap bar Romanian deadlift": {
+  "setup": [
+   "Postav se doprostřed trap baru, chodidla na šířku boků.",
+   "Zvedni ho do stoje jako mrtvý tah."
+  ],
+  "steps": [
+   "Stůj rovně, kolena lehce pokrčená.",
+   "Posílej boky dozadu a nech osu klesat podél nohou, záda rovná.",
+   "Až ucítíš tah v zadních stehnech, zastav; kotouče se země nedotýkají.",
+   "Hýžděmi zatlač boky dopředu zpět do stoje."
+  ],
+  "mistakes": [
+   "Kulatá záda.",
+   "Dřep místo předklonu: kolena se ohýbají víc než trochu.",
+   "Pokládání osy na zem mezi opakováními."
+  ],
+  "breathing": "Nádech před spuštěním, výdech při návratu nahoru.",
+  "query": "trap bar romanian deadlift"
+ },
+ "Kettlebell Goblet Squat": {
+  "setup": [
+   "Kettlebell drž za rohy madla u hrudi, lokty dolů.",
+   "Chodidla trochu šíř než boky, špičky mírně ven."
+  ],
+  "steps": [
+   "Stůj rovně, kettlebell u hrudi.",
+   "Klesni do dřepu, lokty jdou mezi kolena.",
+   "Jdi tak hluboko, jak udržíš rovná záda.",
+   "Zatlač patami a vstaň."
+  ],
+  "mistakes": [
+   "Paty se zvedají od země.",
+   "Kolena padají dovnitř.",
+   "Kettlebell odjede od těla a trup se předkloní."
+  ],
+  "breathing": "Nádech dolů, výdech nahoru.",
+  "query": "kettlebell goblet squat"
+ },
  "Cable Bench Chest Fly": {
   "setup": [
    "Lavici postav mezi dvě spodní kladky, připni madla.",
