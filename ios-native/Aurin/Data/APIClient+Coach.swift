@@ -313,7 +313,7 @@ struct FitnessInsights: Decodable {
 extension APIClient {
     /// The coach's own word when several signs say to slow down (nil otherwise).
     func coachCheckIn() async throws -> CoachCheckIn.Advice? {
-        let r: CoachCheckIn = try await get("/app/api/coach/check-in")
+        let r: CoachCheckIn = try await get("/app/api/coach/check-in", cacheKey: CoachThings.key("check-in"))
         return r.advice
     }
 
@@ -322,8 +322,8 @@ extension APIClient {
         let _: JSONValue = try await send("/app/api/athlete-state", method: "POST", body: ["dismiss": JSONValue.string(id)])
     }
 
-    /// The coach's own message the chat posts when it opens: "race-week"
-    /// or "gap-checkin" (src/entrypoint.js). The new chat's id,
+    /// The coach's own message the chat posts when it opens: "race-week",
+    /// "week-summary" or "gap-checkin" (src/entrypoint.js). The new chat's id,
     /// nil when there was nothing to post (or it was posted before).
     func postedCoachChat(_ kind: String) async throws -> Int? {
         struct Posted: Decodable { let chatId: Int }
@@ -337,6 +337,35 @@ extension APIClient {
         struct Response: Decodable { let summary: WeekSummary }
         let r: Response = try await get("/app/api/coach/week-summary?start=" + start)
         return r.summary
+    }
+
+    /// The Sunday message's next step (src/entrypoint.js, week-summary/next-week):
+    /// "swap" moves a missed day in next week's proposal only, "keep" or "next_week"
+    /// shows the proposal as it is. Free, no AI.
+    func weekDraftStart(chatId: Int, decision: String, label: String, from: Int?, to: Int?) async throws -> WeekDraftReply {
+        var body: [String: JSONValue] = ["chatId": .number(Double(chatId)), "decision": .string(decision), "userText": .string(label)]
+        if let from, let to { body["swap"] = .object(["fromWeekday": .number(Double(from)), "toWeekday": .number(Double(to))]) }
+        return try await send("/app/api/coach/week-summary/next-week", method: "POST", body: body)
+    }
+
+    /// Your week's "One focus for next week" (nil clears it); the coach keeps it in mind that week.
+    func setWeekFocus(start: String, id: String?) async throws {
+        let _: JSONValue = try await send("/app/api/coach/week-summary/focus", method: "POST", body: ["start": JSONValue.string(start), "id": id.map(JSONValue.string) ?? .null])
+    }
+
+    /// A quick change of the proposal: "lighter", "fewer_days" or "move_long".
+    func weekDraftAdjust(draftId: Int, chip: String) async throws -> WeekDraftReply {
+        try await send("/app/api/coach/week-summary/adjust", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "chip": .string(chip)])
+    }
+
+    /// Writes the proposal to Training ("Save to Training").
+    func weekDraftConfirm(draftId: Int, label: String) async throws -> WeekDraftReply {
+        try await send("/app/api/coach/week-summary/confirm", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "userText": .string(label)])
+    }
+
+    /// Puts back the plan from before "Save to Training".
+    func weekDraftUndo(draftId: Int) async throws -> WeekDraftReply {
+        try await send("/app/api/coach/week-summary/undo", method: "POST", body: ["draftId": JSONValue.number(Double(draftId))])
     }
 
     /// The race week's cards (fuel, pacing); nil outside the race week.
@@ -473,7 +502,7 @@ extension APIClient {
     /// "Revize po tréninku": the coach's changes to the next sessions after
     /// today's (or a waiting yesterday's) ride or run; nil when there is none.
     func weekRevision() async throws -> WeekRevision? {
-        let r: WeekRevisionResponse = try await get("/app/api/coach/revision")
+        let r: WeekRevisionResponse = try await get("/app/api/coach/revision", cacheKey: CoachThings.key("revision"))
         return r.revision
     }
 
