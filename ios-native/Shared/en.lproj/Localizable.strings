@@ -1408,7 +1408,6 @@
 "přes Intervals" = "via Intervals";
 "propojeno" = "connected";
 "propojeno, data starší než 12 h" = "connected, data over 12 hours old";
-"poslední noc dorazila" = "last night arrived";
 "spánek, tréninky, srdce, pohyb" = "sleep, workouts, heart, movement";
 "tréninky, plán, zóny" = "workouts, plan, zones";
 "spánek, tep, kroky" = "sleep, heart rate, steps";
@@ -1724,7 +1723,6 @@
 "Přístupový klíč se nepodařilo ověřit. Zkus to znovu." = "The passkey couldn't be verified. Try again.";
 "Přístupový klíč se nepodařilo vytvořit." = "The passkey couldn't be created.";
 "Tenhle přístupový klíč patří k účtu, který už neexistuje. Přihlas se jinak, iPhone ho přestane nabízet." = "This passkey belongs to an account that no longer exists. Sign in another way; your iPhone will stop offering it.";
-"Odkud brát data" = "Where to take data from";
 "Připoj svoje data" = "Connect your data";
 "Hodinky už posílají spánek, tep a tréninky do Apple Health. Aurin je čte, aby ti naplánoval den. Bez zeptání nic nezapisuje." = "Your watch already sends sleep, heart rate and workouts to Apple Health. Aurin reads them to plan your day. It writes nothing without asking.";
 "Tep a HRV" = "Heart rate & HRV";
@@ -2147,11 +2145,30 @@
 "Opravit návrh" = "Fix the proposal";
 "Třeba: v sobotu chci posilovnu, ne běh" = "E.g. gym on Saturday, not a run";
 "Opravuji…" = "Fixing…";
-/* Zdroje dat: Odkud brát data */
+/* Zdroje dat: Dnešní data jsou z */
 "Spánek a noc" = "Sleep and night";
 "Pohyb přes den" = "Movement during the day";
 "Automaticky" = "Automatic";
 "Automaticky bere zdroj s nejúplnějšími a nejstabilnějšími daty." = "Automatic takes the source with the most complete and steady data.";
+"Dnešní data jsou z" = "Today's data comes from";
+"Noc" = "Night";
+"Spánek, HRV" = "Sleep, HRV";
+"Kroky, aktivní energie" = "Steps, active energy";
+"%@, automaticky" = "%@, automatic";
+"Zdroj si vybereš klepnutím na Noc nebo Den." = "Tap Night or Day to choose one yourself.";
+"Zdroj si vybereš klepnutím na Noc." = "Tap Night to choose one yourself.";
+"Zdroj si vybereš klepnutím na Den." = "Tap Day to choose one yourself.";
+"%@ minulou noc nic neposlal, noc je proto z %@." = "%@ sent nothing last night, so the night comes from %@.";
+"Teď nefunguje žádný zdroj" = "No source is working right now";
+"Funguje jeden zdroj" = "One source is working";
+"Fungují %d zdroje" = "%d sources are working";
+"Funguje %d zdrojů" = "%d sources are working";
+"Aurin ztratil přístup k %@" = "Aurin lost access to %@";
+"%@ nedává Aurinu všechna oprávnění" = "%@ doesn't give Aurin all its permissions";
+"Od %@ nic nedorazilo." = "Nothing has arrived since %@.";
+"Po novém připojení ti historie zůstane." = "Reconnecting keeps your history.";
+"včera %@" = "yesterday, %@";
+"Dnešní noc (spánek, HRV) je z %@." = "Today's night (sleep, HRV) comes from %@.";
 
 /* A done activity: Upravit kalorie, Smazat aktivitu (ActivityEditing.swift) */
 "Upravit kalorie" = "Edit calories";
@@ -5875,6 +5892,8 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
+"Poslední synchronizace %@" = "Last sync %@";
+"Bez nich Aurin některá data nedostane. Co už má, zůstane." = "Without them Aurin misses some data. What it already has stays.";
 
 /* Hard sets (MuscleViews.swift, HardSetsView.swift, C1) */
 "Těžké série" = "Hard sets";
