@@ -1470,6 +1470,10 @@ extension Binding where Value == String {
 /// (the watch gets it with the day's plan). The sheet keeps kilos.
 enum LiftUnits {
     static let key = "liftUnitsPounds"
+    /// Stations shared by free weights, plates and cables: switching one
+    /// exercise there to pounds leaves the others as they are.
+    static let notMachines: Set<String> = ["dumbbells", "adjustable_bench", "bench_press", "barbells", "squat_rack", "smith_machine",
+                                           "floor_mats", "weight_plates", "cables", "abs_bench", "roman_chair", "treadmill", "stairmaster"]
 
     /// The exercises in pounds.
     static var all: Set<String> {
