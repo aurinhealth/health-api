@@ -402,22 +402,6 @@
 			<string>%lld workouts</string>
 		</dict>
 	</dict>
-	<key>Naposledy: před %lld týdny</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>Last: %lld week ago</string>
-			<key>other</key>
-			<string>Last: %lld weeks ago</string>
-		</dict>
-	</dict>
 	<key>%lld týdnů</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

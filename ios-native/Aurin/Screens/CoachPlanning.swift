@@ -200,7 +200,6 @@ struct WeekRevisionCard: View {
                     Text("Revize po tréninku").font(Typo.bodyStrong).foregroundStyle(Palette.secondary)
                 }
                 Text(summary).font(Typo.coach(19)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                if let level = revision.level { levelBlock(level) }
                 ForEach(changes) { change in row(change, applied: applied) }
                 if let error {
                     Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
@@ -211,8 +210,8 @@ struct WeekRevisionCard: View {
                     }
                 } else if !changes.isEmpty {
                     HStack(spacing: 10) {
-                        SecondaryButton(title: "Nechat plán") { Task { await decide(revision, apply: false) } }
-                        PrimaryButton(title: busy ? "Upravuji…" : "Použít změny", busy: busy) { Task { await decide(revision, apply: true) } }
+                        SecondaryButton(title: "Nechat") { Task { await decide(revision, apply: false) } }
+                        PrimaryButton(title: busy ? "Upravuji…" : "Upravit", busy: busy) { Task { await decide(revision, apply: true) } }
                     }
                     .disabled(busy || model.demo)
                 }
@@ -220,34 +219,6 @@ struct WeekRevisionCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    /// "Threshold level, 4.2 to 4.6 / 10" with its bar: an estimate, said so.
-    private func levelBlock(_ level: WeekRevision.Level) -> some View {
-        let name = L10n.tr(Self.levelNames[level.system] ?? level.system)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: L10n.f("Úroveň: %@", name)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
-                Text(verbatim: L10n.f("%@ na %@", Fmt.decimal(level.from, digits: 1), Fmt.decimal(level.to, digits: 1)) + " / 10")
-                    .font(Typo.body).foregroundStyle(Palette.muted)
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.track)
-                    Capsule().fill(Palette.green).frame(width: geo.size.width * min(1, max(0, level.to / 10)))
-                }
-            }
-            .frame(height: 4)
-            .accessibilityHidden(true)
-            Text("Odhad z tvých tréninků. 10 = nejtěžší tréninky toho typu.").font(Typo.caption).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .background(Palette.track.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-
-    static let levelNames = ["endurance": "Vytrvalost", "tempo": "Tempo", "sweet_spot": "Sweet spot", "threshold": "Práh", "vo2max": "VO2max"]
 
     private func row(_ c: WeekRevision.Change, applied: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {

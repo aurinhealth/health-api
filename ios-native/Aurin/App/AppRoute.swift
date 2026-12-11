@@ -45,8 +45,6 @@ enum AppRoute: Hashable {
     case workoutLibrary(String)
     case equipment
     case trainingMode(String)
-    /// Training › Levels (LevelsView.swift).
-    case levels
     /// Posilovna naživo (GymLive.swift): the day, and whether it starts with the last workout's exercises.
     case liveGym(String, Bool)
     /// The coach's sessions for the rest of the week, the review of today, the records.
@@ -59,6 +57,8 @@ enum AppRoute: Hashable {
     case muscle(String)
     /// Svaly → a group with more muscles (Shoulders, Arms…): its FreshnessGroup id.
     case muscleGroup(String)
+    /// Svaly → Hard sets: every muscle group's hard sets of the last 7 days (C1).
+    case hardSets
     /// The exercise catalogue on one muscle chip (BodyFigure id).
     case exercises(String)
     /// Cycle tracking's calendar (Health → Cyklus).
@@ -219,7 +219,6 @@ struct RouteScreen: View {
         case .workoutLibrary(let sport): TrainingLibraryView(sport: sport)
         case .equipment: EquipmentView()
         case .trainingMode(let date): TrainingModeView(date: date)
-        case .levels: LevelsView()
         case .liveGym(let date, let repeatLast): LiveGymView(date: date, repeatLast: repeatLast)
         case .weekPlan: WeekPlanView()
         case .dayReview: DayReviewView()
@@ -227,6 +226,7 @@ struct RouteScreen: View {
         case .muscles: MusclesView()
         case .muscle(let id): MuscleDetailView(id: id)
         case .muscleGroup(let id): MuscleGroupView(id: id)
+        case .hardSets: HardSetsView()
         case .exercises(let muscle): ExerciseLibraryView(muscle: muscle)
         case .cycle: CycleCalendarView()
         case .coachPick(let all): CoachPickView(all: all)
