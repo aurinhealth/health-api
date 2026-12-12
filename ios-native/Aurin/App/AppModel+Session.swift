@@ -244,6 +244,9 @@ extension AppModel {
         cycleConsentAsked = false
         Reminders.forgetPill()
         AppleHealthExport.shared.reset()
+        // "Nahlásit problém" sends only this account's errors and requests (Astra check of 677).
+        ErrorLog.clear()
+        RequestTrail.clear()
     }
 
     /// Someone else than the account this phone kept things for: neither the
@@ -260,6 +263,9 @@ extension AppModel {
     /// Settings → "Odhlásit se": ends the session on the server as well.
     func logout() async {
         if !demo {
+            // Writes still waiting (a meal saved offline) go out while the
+            // session works; signOut() drops what is left (Astra check of 677).
+            await writes.send()
             // While the session still works: no more pushes to this phone.
             if !(await PushRegistration.unregister(api: api)) { PushRegistration.leavePushService() }
             await api.logout()
@@ -359,8 +365,6 @@ extension AppModel {
             AppleHealth.shared.pause()
             forgetAccountData()
             forgetGymDay()
-            ErrorLog.clear()
-            RequestTrail.clear()
             // The next account looks for its own kept settings.
             SettingsBackup.forget()
             for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey,

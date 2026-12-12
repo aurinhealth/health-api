@@ -384,6 +384,7 @@
 "Odhlásit se" = "Sign out";
 "Odhlásit se?" = "Sign out?";
 "Data zůstanou v účtu. Přihlásíš se znovu stejně jako dosud." = "Your data stays in your account. Sign in again the same way as before.";
+"Některé změny se ještě neodeslaly. Bez připojení je odhlášení z telefonu smaže." = "Some changes haven't been sent yet. Signing out without a connection deletes them from this phone.";
 "Odkaz na připojení je neplatný." = "The connection link is invalid.";
 "Odkaz vypršel. Zkus to znovu." = "The link has expired. Try again.";
 "Odkud" = "From";
@@ -5897,3 +5898,4 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
+"Nákup proběhl. Aurin Pro se odemkne, jakmile ho potvrdí náš server." = "Purchase complete. Aurin Pro unlocks as soon as our server confirms it.";

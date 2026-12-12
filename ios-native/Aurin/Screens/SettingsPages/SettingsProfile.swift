@@ -97,7 +97,12 @@ struct ProfileSettingsView: View {
             Button("Odhlásit se", role: .destructive) { signOut() }
             Button("Zrušit", role: .cancel) {}
         } message: {
-            Text("Data zůstanou v účtu. Přihlásíš se znovu stejně jako dosud.")
+            // Writes still waiting for signal leave this phone with the sign-out.
+            if model.writes.items.isEmpty {
+                Text("Data zůstanou v účtu. Přihlásíš se znovu stejně jako dosud.")
+            } else {
+                Text("Některé změny se ještě neodeslaly. Bez připojení je odhlášení z telefonu smaže.")
+            }
         }
         // Once: back from Zkušenost, Přihlášení a zabezpečení or Smazat účet, what was typed stays.
         .onAppear { if !filled { fill(); filled = true } }
