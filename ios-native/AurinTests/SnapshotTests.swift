@@ -1943,6 +1943,117 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// App Store pages per sport (Ride, Run, Swim, Gym): whole screens in English at the
+    /// 6.9-inch width (440 pt), from the same views and sample data as the tests above.
+    /// Pictures only, files appstore-<sport>-<screen>.
+    func testAppStoreSportScreens() throws {
+        executionTimeAllowance = 600
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let model = AppModel(demo: true)
+        let decoder = JSONDecoder()
+        let width: CGFloat = 440, height: CGFloat = 956
+        func page<V: View>(_ name: String, _ glow: Color, @ViewBuilder _ content: () -> V) throws {
+            try render("appstore-\(name)", glow: glow, height: height, width: width, window: true) {
+                ScrollView { content().padding(.top, 64).padding(.bottom, 40) }.scrollIndicators(.hidden)
+                    .environment(model).environment(\.locale, L10n.locale)
+            }
+        }
+        // Coach workout cards: ride power, run pace, swim CSS (as testCoachSwimCards).
+        func steps(_ list: [(repeats: Int, parts: [String])]) -> String {
+            "[" + list.map { #"{"repeats":\#($0.repeats),"steps":[\#($0.parts.joined(separator: ","))]}"# }.joined(separator: ",") + "]"
+        }
+        func bike(_ minutes: Double, _ pct: Double) -> String { #"{"durationSeconds":\#(minutes * 60),"percentLow":\#(pct - 3),"percentHigh":\#(pct + 3)}"# }
+        func run(_ minutes: Double, _ pct: Double, pace: Double) -> String {
+            #"{"durationSeconds":\#(minutes * 60),"percentLow":\#(pct - 2),"percentHigh":\#(pct + 2),"paceSlow":\#(pace + 5),"paceFast":\#(pace - 5)}"#
+        }
+        func swim(_ meters: Int, _ pct: Double, rest: Bool = false) -> String {
+            let pace = 108 * 100 / max(pct, 1)
+            return rest ? #"{"durationSeconds":15,"percentLow":0,"percentHigh":0,"rest":true}"# : #"{"durationSeconds":\#(Double(meters) / 100 * pace),"percentLow":\#(pct - 2),"percentHigh":\#(pct + 2),"paceSlow":\#(pace + 2),"paceFast":\#(pace - 2),"meters":\#(meters)}"#
+        }
+        func card(_ date: String, _ sport: String, _ minutes: Int, _ kind: String, _ id: String, _ name: String, _ steps: String, km: Int? = nil, outdoor: Bool = false, draft: Int) -> String {
+            let distance = km.map { #","distance_meters":\#($0)"# } ?? ""
+            return #"{"type":"workout","date":"\#(date)","sport":"\#(sport)","minutes":\#(minutes),"kind":"\#(kind)","draftId":\#(draft),"reason":"","preview":{"workout":{"id":"\#(id)","name":"\#(name)","primary_system":"\#(kind)","duration_minutes":\#(minutes)\#(distance),"environment":"\#(outdoor ? "outdoor" : "indoor")","steps":\#(steps)}}}"#
+        }
+        let rideCards = [
+            card("2026-11-03", "ride", 75, "threshold", "ride-ss-3x12", "Sweet spot 3×12",
+                 steps([(1, [bike(15, 55)]), (3, [bike(12, 90), bike(5, 55)]), (1, [bike(9, 50)])]), draft: 501),
+            card("2026-11-06", "ride", 90, "endurance", "ride-z2-90", "Endurance ride Z2",
+                 steps([(1, [bike(10, 55)]), (1, [bike(70, 68)]), (1, [bike(10, 50)])]), outdoor: true, draft: 502)
+        ]
+        let runCards = [
+            card("2026-11-04", "run", 55, "threshold", "run-tempo-3x10", "Tempo 3×10 min",
+                 steps([(1, [run(12, 75, pace: 345)]), (3, [run(10, 97, pace: 292), run(2, 70, pace: 360)]), (1, [run(7, 72, pace: 350)])]), draft: 503),
+            card("2026-11-07", "run", 105, "endurance", "run-long-18", "Long run 18 km",
+                 steps([(1, [run(95, 78, pace: 335)]), (1, [run(10, 90, pace: 305)])]), outdoor: true, draft: 504)
+        ]
+        let swimCards = [
+            card("2026-11-05", "swim", 45, "threshold", "swim-css-8x100", "Threshold 8×100 m",
+                 steps([(1, [swim(300, 86)]), (8, [swim(100, 100), swim(0, 0, rest: true)]), (1, [swim(200, 86), swim(100, 84)])]), km: 1900, draft: 505),
+            card("2026-11-08", "swim", 45, "endurance", "swim-open-water-2000", "Open water 2000 m",
+                 steps([(1, [swim(200, 86)]), (6, [swim(50, 96), swim(50, 88)]), (1, [swim(1100, 95), swim(100, 84)])]), km: 2000, outdoor: true, draft: 506)
+        ]
+        func actions(_ list: [String]) throws -> [CoachAction] {
+            try decoder.decode(AssistantResult.self, from: Data(#"{"status":"ok","answer":"","chatId":1,"actions":[\#(list.joined(separator: ","))]}"#.utf8)).actions ?? []
+        }
+        for (sport, list) in [("ride", rideCards), ("run", runCards), ("swim", swimCards)] {
+            let cards = try actions(list)
+            try page("\(sport)-coach", Palette.Glow.training) {
+                VStack(spacing: 14) { ForEach(cards) { ActionCard(action: $0, result: nil, decide: { _ in }) } }.padding(.horizontal, 24)
+            }
+        }
+        // Plans with a race: a 160 km gran fondo, a half marathon on track, open water 3.8 km.
+        let phases = ["base", "base", "build", "recovery", "build", "build", "build", "recovery", "peak", "peak", "taper", "race"]
+        let labels = ["base": "Base", "build": "Build", "recovery": "Recovery", "peak": "Peak", "taper": "Taper", "race": "Race"]
+        func weeks(_ key: String) -> String {
+            phases.enumerated().map { i, p in #"{"week":\#(i + 1),"phase":"\#(p)","phaseLabel":"\#(labels[p] ?? p)","load":1,"keys":["\#(key)"],"longMinutes":null,"race":\#(p == "race")}"# }.joined(separator: ",")
+        }
+        let completion = #"{"1":100,"2":92,"3":88,"4":100,"5":76,"6":95,"7":90,"8":100,"9":84,"10":97}"#
+        let gf = #"{"id":"ride-granfondo","sport":"ride","name":"Gran fondo","goal":"Long race 100–200 km","description":"","level":"intermediate","weeksCount":12,"days":[3,6],"race":{"km":160,"options":[100,160,200],"kind":"granfondo"},"weeks":[\#(weeks("Sweet spot 3×15"))]}"#
+        let ridePlan = #"{"templates":[\#(gf)],"active":{"id":8,"templateId":"ride-granfondo","name":"Gran fondo","startDate":"2026-10-19","raceDate":"\#(ISODay.shift(APIClient.localToday(), 23))","raceKm":160,"week":9,"weeksCount":12,"phaseLabel":"Peak","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":160,"kind":"granfondo","minutes":298,"low":163,"high":188,"share":70,"estimated":false},"template":\#(gf)},"activeGym":null,"started":null}"#
+        let half = #"{"id":"run-half","sport":"run","name":"Half marathon","goal":"Half marathon at your goal time","description":"","level":"intermediate","weeksCount":12,"days":[4,5],"race":{"km":21.1,"options":null},"weeks":[\#(weeks("Tempo 3×10 min"))]}"#
+        let runRace = #"{"km":21.1,"estimate":6400,"estimateStart":6550,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6550},{"week":3,"seconds":6500},{"week":5,"seconds":6430}],"projected":6250,"status":"on_track","badge":"On track","note":"1:40 left to find in 6 weeks, at the rate you are improving. From your threshold pace, checked every Monday.","weeksLeft":6,"checked":"2026-11-23","paces":{"race":299,"threshold":289,"thresholdBefore":292,"easy":[355,375]}}"#
+        let runPlan = #"{"templates":[\#(half)],"active":{"id":9,"templateId":"run-half","name":"Half marathon","startDate":"2026-10-19","raceDate":"2027-01-17","raceKm":21.1,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"target":6300,"race":\#(runRace),"template":\#(half)},"activeGym":null,"started":null}"#
+        let ow = #"{"id":"swim-open-water","sport":"swim","name":"Open water race","goal":"A 1.5 to 5 km open water race","description":"","level":"intermediate","weeksCount":12,"days":[3,4],"race":{"km":3.8,"options":[1.5,3.8,5],"swim":true},"weeks":[\#(weeks("CSS 8×100 m"))]}"#
+        let swimPlan = #"{"templates":[\#(ow)],"active":{"id":12,"templateId":"swim-open-water","name":"Open water race","startDate":"2026-10-19","raceDate":"2027-01-10","raceKm":3.8,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":3.8,"kind":"swim","minutes":76,"estimated":false,"legList":[{"sport":"swim","meters":3800,"minutes":76}]},"template":\#(ow)},"activeGym":null,"started":null}"#
+        for (sport, json) in [("ride", ridePlan), ("run", runPlan), ("swim", swimPlan)] {
+            let active = try XCTUnwrap(try decoder.decode(TrainingPlans.self, from: Data(json.utf8)).active)
+            try render("appstore-\(sport)-plan", glow: Palette.Glow.training, height: height, width: width, window: true) {
+                NavigationStack { ScrollView { ActivePlanContent(active: active, preview: nil, week: nil, editGoal: sport == "run" ? ({ } as (() -> Void)) : nil).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
+                    .environment(model).environment(\.locale, L10n.locale)
+            }
+        }
+        // Faster swimming done: CSS before and after.
+        let swimResultJSON = #"{"id":13,"templateId":"swim-css","name":"Faster swimming","sport":"swim","startDate":"2026-10-19","endDate":"2026-12-27","ftpStart":null,"ftpEnd":null,"cssStart":112,"cssEnd":105,"ctlStart":31,"ctlEnd":38,"sessionsDone":28,"sessionsPlanned":30,"minutesDone":1290,"minutesPlanned":1350,"completion":{"1":100,"2":100,"3":67,"4":100,"5":100,"6":100,"7":100,"8":100},"weeks":[\#(weeks("CSS 8×100 m"))],"next":[]}"#
+        let swimResult = try decoder.decode(PlanResult.self, from: Data(swimResultJSON.utf8))
+        try render("appstore-swim-result", glow: Palette.Glow.today, height: height, width: width, window: true) {
+            NavigationStack { ScrollView { PlanResultContent(result: swimResult).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
+                .environment(model).environment(\.locale, L10n.locale)
+        }
+        // A done ride and a done run with power, heart rate and zones (as activity-done).
+        func done(_ name: String, _ type: String, distance: Int, seconds: Int, watts: Int?, hr: Int, speed: Double, kcal: Int, load: Int) throws -> ActivityDetail {
+            let hrPoints = (0..<120).map { i in #"{"t":\#(i * seconds / 120),"v":\#(hr - 18 + (i % 30) + i / 6)}"# }.joined(separator: ",")
+            let wattStream = watts.map { w in #"{"type":"watts","points":["# + (0..<120).map { i in #"{"t":\#(i * seconds / 120),"v":\#(w - 40 + (i % 12) * 7)}"# }.joined(separator: ",") + "]}," } ?? ""
+            let power = watts.map { #""average_watts":\#($0),"icu_normalized_watts":\#($0 + 16),"average_cadence":86,"# } ?? #""average_cadence":172,"#
+            let json = #"{"activity":{"name":"\#(name)","type":"\#(type)","distance":\#(distance),"moving_time":\#(seconds),"total_elevation_gain":410,\#(power)"average_heartrate":\#(hr),"max_heartrate":\#(hr + 32),"icu_training_load":\#(load),"icu_intensity":0.78,"average_speed":\#(speed),"calories":\#(kcal)},"analysis":null,"intervals":null,"hrr":null,"#
+                + #""streams":[\#(wattStream){"type":"heartrate","points":[\#(hrPoints)]}],"#
+                + #""hrZones":[{"zone":1,"seconds":2040,"percent":37,"max":135},{"zone":2,"seconds":2460,"percent":45,"min":136,"max":148},{"zone":3,"seconds":720,"percent":13,"min":149,"max":157},{"zone":4,"seconds":240,"percent":5,"min":158,"max":167},{"zone":5,"seconds":20,"percent":0.4,"min":168,"max":181}]}"#
+            return try decoder.decode(ActivityDetail.self, from: Data(json.utf8))
+        }
+        let ride = try done("Sweet spot 3×12", "Ride", distance: 42600, seconds: 5520, watts: 196, hr: 138, speed: 7.72, kcal: 980, load: 84)
+        let runDone = try done("Tempo 3×10 min", "Run", distance: 11200, seconds: 3300, watts: nil, hr: 152, speed: 3.39, kcal: 720, load: 71)
+        for (sport, detail) in [("ride", ride), ("run", runDone)] {
+            try page("\(sport)-done", Palette.Glow.training) { ActivityDetailContent(detail: detail).padding(.horizontal, 24) }
+        }
+        // The gym: the live workout on the sample day.
+        try render("appstore-gym-live", glow: Palette.Glow.gym, height: height, width: width, window: true) {
+            TrainingModeView(date: "2026-10-08").environment(model).environment(\.locale, L10n.locale)
+        }
+    }
+
     /// `window`: draw from a window, as for a NavigationStack; ImageRenderer leaves a
     /// ScrollView empty (the Aurin Pro pages showed only their background).
     private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
