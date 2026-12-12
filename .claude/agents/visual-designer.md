@@ -30,6 +30,9 @@ talk to the owner directly.
   claim the app cannot back (no "detects illness"; no HIPAA or SOC 2 badges). The first screenshots
   carry the message; there is no solid public proof of how much, so test with Product Page
   Optimization rather than trust vendor case studies.
+- Layout by the Gestalt principles (proximity, similarity, alignment and continuity, common region,
+  figure and ground), each checked by name as `ios-designer` describes; a finding only when a viewer
+  could read the picture or page wrong.
 - Accessibility: contrast and text size to WCAG 2.2 AA (take the criteria from w3.org).
 - Web speed: images sized and compressed; check Core Web Vitals on web.dev before citing thresholds.
 - Brand: the same icon, colours, type and wording across App Store, web and social posts. Other
