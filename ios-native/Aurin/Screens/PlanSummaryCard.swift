@@ -140,10 +140,8 @@ struct PlanCardBody: View {
                 if let days = card.daysLeft {
                     VStack(alignment: .trailing, spacing: 3) {
                         if days > 0 { Text(verbatim: String(days)).font(Typo.number(30)).foregroundStyle(Palette.ink) }
-                        // Two lines rather than "days to go, Decemb…" (TF 677).
                         Text(verbatim: countdown(days)).font(Typo.small).foregroundStyle(Palette.muted)
                             .multilineTextAlignment(.trailing)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
@@ -176,7 +174,8 @@ struct PlanCardBody: View {
         // "dní do závodu": the unit as on the Training race card (review 2026-11-25).
         let word = days == 0 ? L10n.tr("závod dnes") : L10n.f("%@ do závodu", L10n.plural("dní", days))
         guard days > 0, let date = card.raceDate else { return word }
-        return word + ", " + Fmt.dayMonth(date)
+        // The short month: "days to go, December 20" was cut on a 390 pt phone (TF 677).
+        return word + ", " + Fmt.dayMonthShort(date)
     }
 
     private func color(_ state: String) -> Color {
