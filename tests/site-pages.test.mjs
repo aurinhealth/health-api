@@ -103,7 +103,7 @@ test('the overview speaks English and leads to the App Store, with no waitlist l
   for(const c of ['black','white'])assert.ok(existsSync(new URL(`../public/site/badges/app-store-${c}.svg`,import.meta.url)),c);
   assert.ok(en.split('href="'+APP_STORE_URL+'"').length-1>=3,'the badge, the nav and the end');
   assert.match(en,/<h1>One week for ride, run, swim and gym\. <em class="g">Planned around how you slept\.<\/em><\/h1>/);
-  assert.match(en,/<ul class="sports" aria-label="Sports"><li class="ride">Ride<\/li><li class="run">Run<\/li><li class="swim">Swim<\/li><li class="gym">Gym<\/li><\/ul>/,'the sports in the app order');
+  assert.match(en,/<ul class="sports" aria-label="Sports"><li class="ride"><span>Ride<\/span><\/li><li class="run"><span>Run<\/span><\/li><li class="swim"><span>Swim<\/span><\/li><li class="gym"><span>Gym<\/span><\/li><\/ul>/,'the sports in the app order');
   assert.ok(!/photo[^.]*part of Aurin Pro|Pro adds[^.]*food from a photo/.test(en),'5 food photos a month are free, the page must not say photos are Pro only');
   assert.doesNotMatch(en,/waitlist|early access|TestFlight|turnstile/i);
   assert.doesNotMatch(en,/href="\/app"/);
