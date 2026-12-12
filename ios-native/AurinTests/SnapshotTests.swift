@@ -1979,31 +1979,31 @@ final class SnapshotTests: XCTestCase {
             return #"{"type":"workout","date":"\#(date)","sport":"\#(sport)","minutes":\#(minutes),"kind":"\#(kind)","draftId":\#(draft),"reason":"","preview":{"workout":{"id":"\#(id)","name":"\#(name)","primary_system":"\#(kind)","duration_minutes":\#(minutes)\#(distance),"environment":"\#(outdoor ? "outdoor" : "indoor")","steps":\#(steps)}}}"#
         }
         let rideCards = [
-            card("2026-11-03", "ride", 75, "threshold", "ride-ss-3x12", "Sweet spot 3×12",
+            card("2026-10-13", "ride", 75, "threshold", "ride-ss-3x12", "Sweet spot 3×12",
                  steps([(1, [bike(15, 55)]), (3, [bike(12, 90), bike(5, 55)]), (1, [bike(9, 50)])]), draft: 501),
-            card("2026-11-06", "ride", 90, "endurance", "ride-z2-90", "Endurance ride Z2",
+            card("2026-10-16", "ride", 90, "endurance", "ride-z2-90", "Endurance ride Z2",
                  steps([(1, [bike(10, 55)]), (1, [bike(70, 68)]), (1, [bike(10, 50)])]), outdoor: true, draft: 502),
-            card("2026-11-08", "ride", 60, "threshold", "ride-vo2-5x4", "VO2max 5×4 min",
+            card("2026-10-18", "ride", 60, "threshold", "ride-vo2-5x4", "VO2max 5×4 min",
                  steps([(1, [bike(15, 55)]), (5, [bike(4, 115), bike(4, 50)]), (1, [bike(5, 50)])]), draft: 507),
-            card("2026-11-09", "ride", 45, "endurance", "ride-spin-45", "Recovery spin",
+            card("2026-10-19", "ride", 45, "endurance", "ride-spin-45", "Recovery spin",
                  steps([(1, [bike(45, 50)])]), draft: 508)
         ]
         let runCards = [
-            card("2026-11-04", "run", 55, "threshold", "run-tempo-3x10", "Tempo 3×10 min",
+            card("2026-10-14", "run", 55, "threshold", "run-tempo-3x10", "Tempo 3×10 min",
                  steps([(1, [run(12, 75, pace: 345)]), (3, [run(10, 97, pace: 292), run(2, 70, pace: 360)]), (1, [run(7, 72, pace: 350)])]), draft: 503),
-            card("2026-11-07", "run", 105, "endurance", "run-long-18", "Long run 18 km",
+            card("2026-10-17", "run", 105, "endurance", "run-long-18", "Long run 18 km",
                  steps([(1, [run(95, 78, pace: 335)]), (1, [run(10, 90, pace: 305)])]), outdoor: true, draft: 504),
-            card("2026-11-08", "run", 50, "threshold", "run-6x800", "Intervals 6×800 m",
+            card("2026-10-18", "run", 50, "threshold", "run-6x800", "Intervals 6×800 m",
                  steps([(1, [run(15, 72, pace: 350)]), (6, [run(3.5, 108, pace: 265), run(2, 65, pace: 380)]), (1, [run(5, 70, pace: 360)])]), draft: 509),
-            card("2026-11-09", "run", 40, "endurance", "run-easy-40", "Easy run",
+            card("2026-10-19", "run", 40, "endurance", "run-easy-40", "Easy run",
                  steps([(1, [run(40, 74, pace: 345)])]), outdoor: true, draft: 510)
         ]
         let swimCards = [
-            card("2026-11-05", "swim", 45, "threshold", "swim-css-8x100", "Threshold 8×100 m",
+            card("2026-10-15", "swim", 45, "threshold", "swim-css-8x100", "Threshold 8×100 m",
                  steps([(1, [swim(300, 86)]), (8, [swim(100, 100), swim(0, 0, rest: true)]), (1, [swim(200, 86), swim(100, 84)])]), km: 1900, draft: 505),
-            card("2026-11-08", "swim", 45, "endurance", "swim-open-water-2000", "Open water 2000 m",
+            card("2026-10-18", "swim", 45, "endurance", "swim-open-water-2000", "Open water 2000 m",
                  steps([(1, [swim(200, 86)]), (6, [swim(50, 96), swim(50, 88)]), (1, [swim(1100, 95), swim(100, 84)])]), km: 2000, outdoor: true, draft: 506),
-            card("2026-11-09", "swim", 40, "endurance", "swim-pull-1800", "Pull buoy 4×300 m",
+            card("2026-10-19", "swim", 40, "endurance", "swim-pull-1800", "Pull buoy 4×300 m",
                  steps([(1, [swim(300, 86)]), (4, [swim(300, 92), swim(0, 0, rest: true)]), (1, [swim(300, 84)])]), km: 1800, draft: 511)
         ]
         func actions(_ list: [String]) throws -> [CoachAction] {
@@ -2037,24 +2037,26 @@ final class SnapshotTests: XCTestCase {
             }
         }
         // Faster swimming done: CSS before and after.
-        let swimResultJSON = #"{"id":13,"templateId":"swim-css","name":"Faster swimming","sport":"swim","startDate":"2026-10-19","endDate":"2026-12-27","ftpStart":null,"ftpEnd":null,"cssStart":112,"cssEnd":105,"ctlStart":31,"ctlEnd":38,"sessionsDone":28,"sessionsPlanned":30,"minutesDone":1290,"minutesPlanned":1350,"completion":{"1":100,"2":100,"3":67,"4":100,"5":100,"6":100,"7":100,"8":100},"weeks":[\#(weeks("CSS 8×100 m"))],"next":[]}"#
+        let swimResultJSON = #"{"id":13,"templateId":"swim-css","name":"Faster swimming","sport":"swim","startDate":"2026-06-08","endDate":"2026-08-30","ftpStart":null,"ftpEnd":null,"cssStart":112,"cssEnd":105,"ctlStart":31,"ctlEnd":38,"sessionsDone":28,"sessionsPlanned":30,"minutesDone":1290,"minutesPlanned":1350,"completion":{"1":100,"2":100,"3":67,"4":100,"5":100,"6":100,"7":100,"8":100},"weeks":[\#(weeks("CSS 8×100 m"))],"next":[]}"#
         let swimResult = try decoder.decode(PlanResult.self, from: Data(swimResultJSON.utf8))
         try render("appstore-swim-result", glow: Palette.Glow.today, height: height, width: width, window: true, scale: 3) {
             NavigationStack { ScrollView { PlanResultContent(result: swimResult).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
                 .environment(model).environment(\.locale, L10n.locale)
         }
         // A done ride and a done run with power, heart rate and zones (as activity-done).
-        func done(_ name: String, _ type: String, distance: Int, seconds: Int, watts: Int?, hr: Int, speed: Double, kcal: Int, load: Int) throws -> ActivityDetail {
+        func done(_ name: String, _ type: String, distance: Int, seconds: Int, watts: Int?, hr: Int, speed: Double, kcal: Int, load: Int, shares: [Double] = [0.37, 0.45, 0.13, 0.05, 0.004]) throws -> ActivityDetail {
+            let bounds = [#""max":135"#, #""min":136,"max":148"#, #""min":149,"max":157"#, #""min":158,"max":167"#, #""min":168,"max":181"#]
+            let zones = shares.enumerated().map { #"{"zone":\#($0.offset + 1),"seconds":\#(Int(Double(seconds) * $0.element)),"percent":\#($0.element * 100),\#(bounds[$0.offset])}"# }.joined(separator: ",")
             let hrPoints = (0..<120).map { i in #"{"t":\#(i * seconds / 120),"v":\#(hr - 18 + (i % 30) + i / 6)}"# }.joined(separator: ",")
             let wattStream = watts.map { w in #"{"type":"watts","points":["# + (0..<120).map { i in #"{"t":\#(i * seconds / 120),"v":\#(w - 40 + (i % 12) * 7)}"# }.joined(separator: ",") + "]}," } ?? ""
             let power = watts.map { #""average_watts":\#($0),"icu_normalized_watts":\#($0 + 16),"average_cadence":86,"# } ?? #""average_cadence":172,"#
-            let json = #"{"activity":{"name":"\#(name)","type":"\#(type)","distance":\#(distance),"moving_time":\#(seconds),"total_elevation_gain":410,\#(power)"average_heartrate":\#(hr),"max_heartrate":\#(hr + 32),"icu_training_load":\#(load),"icu_intensity":0.78,"average_speed":\#(speed),"calories":\#(kcal)},"analysis":null,"intervals":null,"hrr":null,"#
+            let json = #"{"activity":{"name":"\#(name)","type":"\#(type)","distance":\#(distance),"moving_time":\#(seconds),"total_elevation_gain":410,\#(power)"average_heartrate":\#(hr),"max_heartrate":\#(hr + (watts == nil ? 24 : 32)),"icu_training_load":\#(load),"icu_intensity":0.78,"average_speed":\#(speed),"calories":\#(kcal)},"analysis":null,"intervals":null,"hrr":null,"#
                 + #""streams":[\#(wattStream){"type":"heartrate","points":[\#(hrPoints)]}],"#
-                + #""hrZones":[{"zone":1,"seconds":2040,"percent":37,"max":135},{"zone":2,"seconds":2460,"percent":45,"min":136,"max":148},{"zone":3,"seconds":720,"percent":13,"min":149,"max":157},{"zone":4,"seconds":240,"percent":5,"min":158,"max":167},{"zone":5,"seconds":20,"percent":0.4,"min":168,"max":181}]}"#
+                + #""hrZones":[\#(zones)]}"#
             return try decoder.decode(ActivityDetail.self, from: Data(json.utf8))
         }
         let ride = try done("Sweet spot 3×12", "Ride", distance: 42600, seconds: 5520, watts: 196, hr: 138, speed: 7.72, kcal: 980, load: 84)
-        let runDone = try done("Tempo 3×10 min", "Run", distance: 11200, seconds: 3300, watts: nil, hr: 152, speed: 3.39, kcal: 720, load: 71)
+        let runDone = try done("Tempo 3×10 min", "Run", distance: 11200, seconds: 3300, watts: nil, hr: 152, speed: 3.39, kcal: 720, load: 71, shares: [0.12, 0.33, 0.38, 0.15, 0.02])
         for (sport, detail) in [("ride", ride), ("run", runDone)] {
             try page("\(sport)-done", Palette.Glow.training) { ActivityDetailContent(detail: detail).padding(.horizontal, 24) }
         }
