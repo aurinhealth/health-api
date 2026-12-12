@@ -2076,12 +2076,15 @@ final class SnapshotTests: XCTestCase {
         try render("appstore-muscles", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
             NavigationStack { MusclesView() }.environment(model).environment(\.locale, L10n.locale)
         }
-        var answer = CoachView.Bubble(mine: false, text: "Your legs already did 8.2 km this morning and Saturday is the long ride.\n\n**Upper body tonight lets the legs come back by Saturday.**")
+        var answer = CoachView.Bubble(mine: false, text: "Your legs already did 8.2 km this morning and Saturday is the long run.\n\n**Upper body tonight lets the legs come back by Saturday.**")
         answer.answeredIn = 6
         answer.steps = [CoachStep(id: "a", icon: "figure.run", title: "Looked at this morning's run and your week", text: nil, status: "done", view: nil),
                         CoachStep(id: "b", icon: "checkmark", title: "Checked it against your plan", text: nil, status: "done", view: nil)]
+        var plan = CoachView.Bubble(mine: false, text: "Friday works. **An easy 90 minutes keeps Saturday's long run fresh.**")
+        plan.actions = [try actions(rideCards)[1]]
         try render("appstore-coach", height: height, width: width, window: true, scale: 3) {
-            CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer])
+            CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer,
+                                CoachView.Bubble(mine: true, text: "Can you put an easy ride on Friday?"), plan])
                 .environment(model).environment(\.locale, L10n.locale)
         }
     }
