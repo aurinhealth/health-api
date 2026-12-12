@@ -482,6 +482,7 @@ private struct ProDemoOffer: View {
             Spacer(minLength: 4)
             Text(verbatim: m.action)
                 .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1).fixedSize()
                 .foregroundStyle(m.done ? Palette.ink.opacity(0.6) : Palette.background)
                 .padding(.horizontal, m.done ? 4 : 14).frame(height: 35)
                 .background(m.done ? Color.clear : Palette.ink, in: Capsule())
