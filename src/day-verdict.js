@@ -100,16 +100,27 @@ export function numbersLineText(key) {
 // short night): "Short sleep and a
 // high resting heart rate." instead of "Some of your numbers are below your
 // usual range". From the body's components (recovery-model.js): the night under
-// 85 % of its need (or a short_night flag), HRV under its usual range, the
+// 90 % of its need (or a short_night flag), HRV under its usual range, the
 // resting heart rate over it. Empty for the other lines; the app then keeps
 // the general line.
 export const NUMBERS_OFF_KEYS = ["sleep", "hrv", "restingHR"];
+
+// The night under its usual range as Readiness shows it (app-health.js
+// readinessParts: from 90 % of the need, where it starts to cost points). At
+// 85 % a night of 87 % sat below the range in the row while the line said
+// "in your usual range or better" (Astra review 2026-12-12).
+function sleepBelowUsual(sleep) {
+  if (!sleep) return false;
+  const minutes = Number(sleep.minutes), need = Number(sleep.need);
+  if (minutes > 0 && need > 0) return minutes < Math.round(need * 0.9);
+  return Number(sleep.performance) < 90;
+}
 
 export function numbersOff(line, components = {}, flags = []) {
   if (line !== "hard" && line !== "steady" && line !== "easy") return [];
   const c = components || {};
   const off = [];
-  if ((flags || []).includes("short_night") || (c.sleep && Number(c.sleep.performance) < 85)) off.push("sleep");
+  if ((flags || []).includes("short_night") || sleepBelowUsual(c.sleep)) off.push("sleep");
   if (c.hrv && Number(c.hrv.value) < Number(c.hrv.low)) off.push("hrv");
   if (c.restingHR && Number(c.restingHR.value) > Number(c.restingHR.high)) off.push("restingHR");
   return off;
