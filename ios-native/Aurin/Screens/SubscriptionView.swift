@@ -324,6 +324,8 @@ struct PhoneMockup<Content: View>: View {
         let bezel: CGFloat = 7
         let scale = (height - bezel * 2) / 844
         content
+            // The phone's own screen at the usual text size: a larger one on this phone cut its texts (TF 676).
+            .dynamicTypeSize(.large)
             .frame(width: 390, height: 844, alignment: .top)
             .clipShape(RoundedRectangle(cornerRadius: 56, style: .continuous))
             .scaleEffect(scale, anchor: .topLeading)

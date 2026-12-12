@@ -41,6 +41,8 @@ extension AppModel {
         // the cover goes without sliding (a transaction alone still slid it,
         // Petr's recording 2026-12-10) and Today fades in (RootView).
         if loaded { UIView.setAnimationsEnabled(false) }
+        // The setup always ends on Today, also when gone through again from Settings (TF 676).
+        if loaded { tab = .today }
         needsSetup = false
         if loaded {
             Task { @MainActor in
