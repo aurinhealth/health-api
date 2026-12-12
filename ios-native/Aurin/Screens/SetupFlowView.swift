@@ -700,10 +700,12 @@ struct SetupFlowView: View {
             if appleOffered { await connectApple() }
             step()
         case .about:
-            guard await saveProfile() else { return }
-            // The sports go into the profile "O tobě" just saved.
+            // The sports first, then the profile that marks the setup done: an app closed
+            // between the two left a finished setup with no sports (review 2026-12-12, F).
+            // The profile keeps them (completeOnboarding merges into the saved one).
             focusProfile = nil
             guard await saveFocus() else { return }
+            guard await saveProfile() else { return }
             await done()
         }
     }
