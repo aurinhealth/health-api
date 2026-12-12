@@ -796,6 +796,7 @@ struct GymGoalSheet: View {
                                 Spacer(minLength: 8)
                                 if let numbers = Self.numbers[item.0] {
                                     Text(L10n.f("%@ opakování, %@", numbers.reps, numbers.rest)).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(1)
+                                        .minimumScaleFactor(0.75).layoutPriority(1)
                                 }
                                 check(item.0)
                             }

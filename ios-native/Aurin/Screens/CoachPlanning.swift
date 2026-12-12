@@ -93,6 +93,9 @@ struct CoachCheckInCard: View {
                         PrimaryButton(title: L10n.tr("Už neplatí")) { Task { await settle(memory, keep: false) } }
                         SecondaryButton(title: "Pořád platí") { Task { await settle(memory, keep: true) } }
                     }
+                    if let swapError {
+                        Text(swapError).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     HStack(spacing: 10) {
                         PrimaryButton(title: L10n.tr("Probrat"), systemImage: "bubble.left.and.text.bubble.right", action: openCoach)
@@ -129,9 +132,15 @@ struct CoachCheckInCard: View {
         }
     }
 
+    /// The card goes only once the server has the answer; without signal it stays (Astra check of 677).
     private func settle(_ memory: String, keep: Bool) async {
-        withMotion { things.advice = nil }
-        if keep { _ = try? await model.api.keepMemory(memory) } else { _ = try? await model.api.forgetMemory(memory, toPast: true) }
+        swapError = nil
+        do {
+            if keep { _ = try await model.api.keepMemory(memory) } else { _ = try await model.api.forgetMemory(memory, toPast: true) }
+            withMotion { things.advice = nil }
+        } catch {
+            swapError = error.localizedDescription
+        }
     }
 
     /// "Už jsem v pořádku": Active again; the coach offers the cancelled sessions back.

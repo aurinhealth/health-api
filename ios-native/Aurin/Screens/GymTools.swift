@@ -1441,7 +1441,8 @@ enum LiftWeight {
         let exact = Units.kg(pounds)
         let quarter = (exact * 4).rounded() / 4
         let kg = abs(exact - quarter) < 0.03 ? quarter : (exact * 100).rounded() / 100
-        return kg.rounded() == kg ? String(Int(kg)) : String(kg)
+        // Int(exactly:): a pasted 1e20 never traps (Astra check of 677).
+        return kg.rounded() == kg ? Int(exactly: kg).map(String.init) ?? String(kg) : String(kg)
     }
 
     static func number(_ text: String) -> Double? {

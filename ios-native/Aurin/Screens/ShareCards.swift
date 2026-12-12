@@ -801,7 +801,7 @@ struct ShareActivityCard: View {
     /// B: the power (or heart rate) through the workout and its zones.
     private var graph: some View {
         let u = s.u
-        let sub = [workout.value("Vzdálenost").map { $0.value + " " + $0.unit }, workout.value("Čas").map { $0.value + " h" }]
+        let sub = [workout.value("Vzdálenost").map { $0.value + " " + $0.unit }, workout.value("Čas").map { $0.value + " " + $0.unit }]
             .compactMap { $0 }.joined(separator: ", ")
         let zoneColors = Palette.Zone.all.indices.map(s.t.zone)
         let list = Array(stats.prefix(3))
