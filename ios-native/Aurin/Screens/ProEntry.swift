@@ -191,7 +191,11 @@ struct ProEntryOverlay: View {
         return ZStack {
             shape.strokeBorder(entry.outlineColor, lineWidth: width).opacity(1 - dark)
             shape.strokeBorder(Color(red: 0.09, green: 0.09, blue: 0.10), lineWidth: width).opacity(dark)
+            // The phone's own rim and glow (PhoneMockup) from the start: a black frame alone
+            // all but vanished on the dark background (TF 677, resting HR and Aurin age).
+            shape.stroke(Palette.ink.opacity(0.22), lineWidth: 1.5).opacity(dark)
         }
+        .shadow(color: Palette.indigo.opacity(0.35 * dark), radius: 30)
         .frame(width: rect.width, height: rect.height)
         .position(x: rect.midX, y: rect.midY)
         .opacity(e < 0.1 || e > 1.02 ? 0 : shown)

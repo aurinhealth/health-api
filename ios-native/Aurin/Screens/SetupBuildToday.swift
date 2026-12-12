@@ -22,6 +22,9 @@ struct SetupBuildToday: View {
     /// The title fades out, takes its next words, then fades in: two titles
     /// crossing in one place stood over each other (TF 676).
     @State private var titleShown = true
+    /// The step the title tells: it changes only while the title is hidden, with
+    /// no animation, so the old words never fade over the new ones (TF 677).
+    @State private var titleStep: Step
     /// Where each chip and the dials card are, to fly the chips into the dials.
     @State private var chipFrames: [Int: CGRect] = [:]
     @State private var dialsFrame: CGRect = .zero
@@ -32,11 +35,12 @@ struct SetupBuildToday: View {
         self.sports = sports
         self.finish = finish
         _step = State(initialValue: still ? .targets : .reading)
+        _titleStep = State(initialValue: still ? .targets : .reading)
         _shown = State(initialValue: still)
     }
 
     private var title: String {
-        switch step {
+        switch titleStep {
         case .reading: return L10n.tr("Čtu tvůj profil")
         case .targets: return L10n.tr("Nastavuji denní cíle")
         case .building: return L10n.tr("Skládám tvůj den")
@@ -54,6 +58,7 @@ struct SetupBuildToday: View {
             VStack(spacing: 18) {
                 Spacer()
                 Text(verbatim: title)
+                    .id(titleStep)
                     .font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
                     .frame(minHeight: 72, alignment: .bottom)
@@ -80,7 +85,9 @@ struct SetupBuildToday: View {
                 .animation(.easeOut(duration: 0.4), value: shown)
                 dials
                     .opacity(step == .reading ? 0 : 1)
-                    .offset(y: step == .reading ? 24 : landed ? 150 : 0)
+                    // At the end it only settles a little as all of it fades: a long drop
+                    // read as the card falling off the screen (TF 677).
+                    .offset(y: step == .reading ? 24 : landed ? 24 : 0)
                     .animation(.spring(response: 0.55, dampingFraction: 0.8), value: step)
                     .animation(.easeInOut(duration: 0.7), value: landed)
                 Spacer()
@@ -200,16 +207,19 @@ struct SetupBuildToday: View {
         // The card sinks towards Today as all of it fades, then Today.
         landed = true
         // Today fades in while the last of it goes: no empty background between (TF 676).
-        await wait(400)
+        await wait(300)
         await finish()
     }
 
     /// The next step: the title goes, the step changes (the dials move with it), the new title comes.
     private func retitle(_ next: Step) async {
         withAnimation(.easeIn(duration: 0.15)) { titleShown = false }
-        try? await Task.sleep(for: .milliseconds(160))
+        try? await Task.sleep(for: .milliseconds(170))
+        var still = Transaction(animation: nil)
+        still.disablesAnimations = true
+        withTransaction(still) { titleStep = next }
         withAnimation(.easeInOut(duration: 0.35)) { step = next }
-        withAnimation(.easeOut(duration: 0.2)) { titleShown = true }
+        withAnimation(.easeOut(duration: 0.2).delay(0.03)) { titleShown = true }
     }
 }
 

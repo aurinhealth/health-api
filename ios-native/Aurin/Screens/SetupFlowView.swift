@@ -202,7 +202,7 @@ struct SetupFlowView: View {
                 .disabled(!ready || appleWorking || turning)
         } else {
             if page == .consent && ready { consentStatement }
-            PrimaryButton(title: buttonTitle, busy: saving || appleWorking || building) { Task { await next() } }
+            PrimaryButton(title: buttonTitle, busy: saving || appleWorking || building || leaving) { Task { await next() } }
                 .disabled(saving || appleWorking || building || turning || !ready)
                 // Its words change at once: two labels crossing stood over each other (TF 676).
                 .transaction(value: buttonTitle) { $0.animation = nil }
@@ -234,7 +234,8 @@ struct SetupFlowView: View {
     }
 
     private var buttonTitle: String {
-        if saving { return "Ukládám…" }
+        // "Saving…" stays until the page has gone: no grey "Continue" in between (TF 677).
+        if saving || leaving { return "Ukládám…" }
         if appleWorking { return "Moment…" }
         if page == .consent { return "Souhlasím a pokračovat" }
         return "Pokračovat"

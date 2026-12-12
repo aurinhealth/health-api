@@ -174,7 +174,8 @@ struct PlanCardBody: View {
         // "dní do závodu": the unit as on the Training race card (review 2026-11-25).
         let word = days == 0 ? L10n.tr("závod dnes") : L10n.f("%@ do závodu", L10n.plural("dní", days))
         guard days > 0, let date = card.raceDate else { return word }
-        return word + ", " + Fmt.dayMonth(date)
+        // The short month: "days to go, December 20" was cut on a 390 pt phone (TF 677).
+        return word + ", " + Fmt.dayMonthShort(date)
     }
 
     private func color(_ state: String) -> Color {
