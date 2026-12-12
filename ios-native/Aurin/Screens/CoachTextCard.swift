@@ -254,10 +254,18 @@ struct CoachTextCard: View {
         .cardSurface(cornerRadius: 22)
         .shadow(color: .black.opacity(0.05), radius: 15, y: 10)
         .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
-        // Another day: its text at once, not faded over the one before (inside
-        // the animation below, so it wins over it).
-        .transaction(value: live) { $0.animation = nil }
-        .animation(.easeInOut(duration: 0.25), value: ai?.text)
+    }
+
+    /// A fresh text over one already shown fades in (show); anything else at
+    /// once. Not an implicit animation on the card: that also slid the card
+    /// itself when Today was laid out in the same moment, the Coach card
+    /// gliding down over the dials right after the setup (TF 678 check).
+    private func show(_ value: CoachText) {
+        if loaded?.isAI == true, loaded?.text != value.text {
+            withMotion(.easeInOut(duration: 0.25)) { loaded = value }
+        } else {
+            loaded = value
+        }
     }
 
     /// The coach's symbol (Two lights) and "Kouč" in ink, no purple (redesign
@@ -318,14 +326,14 @@ struct CoachTextCard: View {
         }
         do {
             var value = try await model.api.coachText(screen: screen)
-            loaded = value
+            show(value)
             // The AI is still writing (up to ~18 s on the server): asked again every 6 s, at most three times.
             var asked = 0
             while value.writing == true && asked < 3 {
                 asked += 1
                 try await Task.sleep(for: .seconds(6))
                 value = try await model.api.coachText(screen: screen)
-                loaded = value
+                show(value)
             }
             // A text still being written is not kept, and an older one is
             // dropped (it may no longer fit), so the next opening asks again.
