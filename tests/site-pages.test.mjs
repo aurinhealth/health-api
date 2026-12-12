@@ -65,7 +65,7 @@ test('every public page carries a link preview with the share image and icons',a
   assert.ok(description.length<=160,'Google cuts a longer description: '+description.length);
 });
 
-test('the coach’s card beside the hero phone is the sample morning its screenshot shows',async()=>{
+test('the coach’s card in the hero is the sample morning the app shows',async()=>{
   const demo=readFileSync(new URL('../ios-native/Aurin/Data/DemoData.swift',import.meta.url),'utf8');
   const today=JSON.parse(demo.match(/json = """\n([\s\S]*?)\n    """/)[1]);
   const html=await overviewPage().text();
@@ -73,7 +73,7 @@ test('the coach’s card beside the hero phone is the sample morning its screens
   assert.equal(HERO_COACH[0],`Sleep ${Math.floor(min/60)} h ${min%60} min, a little under your need.`);
   assert.ok(readFileSync(new URL('../ios-native/Aurin/Data/DemoEnglish.swift',import.meta.url),'utf8').includes(HERO_COACH[0]));
   assert.ok(html.includes(`<p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p>`),'the reason, then the advice in green italic');
-  assert.match(html,new RegExp('readiness '+today.readiness.score+','));
+  assert.match(html,new RegExp('readiness '+today.readiness.score+'\\b'));
 });
 
 const visit=(path,headers={})=>new Request('https://aurin.health'+path,{headers});

@@ -51,7 +51,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 /* A screen of the app: CI's screenshot of the sample day inside Apple's own iPhone 18 Pro bezel (Apple Design
    Resources; Apple's marketing guidelines ask for its bezels and forbid drawn, cropped, tilted or covered ones). The
    shot has no status bar, so a 9:41 bar over the screen's own top colour takes its place. */
-.phone{position:relative;width:340px;max-width:100%;aspect-ratio:675/1380;filter:drop-shadow(0 28px 36px rgba(40,30,15,.16))}
+.phone{position:relative;width:340px;max-width:100%;aspect-ratio:675/1380}
 .phone::after{content:"";position:absolute;inset:0;background:url(/site/iphone.webp) 0 0/100% 100% no-repeat;pointer-events:none}
 .phone .scr{position:absolute;left:5.33%;top:2.5%;width:89.33%;height:95.07%;overflow:hidden;border-radius:13%/6%;background:var(--s) 0 0/100% 4000%}
 @media (prefers-color-scheme:dark){.phone .scr{background-image:var(--sd,var(--s))}}
@@ -128,7 +128,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
    muscle each pixel is, so dragging turns it and a tap names the muscle as the app's bubble does. */
 .muscles .key{display:flex;flex-wrap:wrap;gap:18px;margin-top:24px;font-size:var(--fs-14);color:var(--muted)}
 .muscles .key span{display:inline-flex;align-items:center;gap:7px}
-.muscles .key i{width:9px;height:9px;border-radius:50%;background:currentColor}
+.muscles .key i{width:9px;height:9px;border-radius:50%;background:var(--c)}
 .muscles .hint{position:absolute;left:0;right:0;bottom:-30px;margin:0;text-align:center;font-size:var(--fs-14);color:var(--muted);pointer-events:none;transition:opacity .4s}
 .fig{position:relative;margin:0 auto 36px;width:min(420px,100%,calc((100svh - 120px) * .64));aspect-ratio:640/1000;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
 .fig canvas{display:block;width:100%;height:100%}
@@ -219,6 +219,8 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:left}
   .sports{justify-content:flex-start}
   .get{justify-content:flex-start}.hero .coach{margin-left:0}
+  /* The screen right after the badge, the coach's card under it. */
+  .hgrid{display:flex;flex-direction:column;align-items:stretch;gap:0}.hgrid>div:first-child{display:contents}.get{margin-top:0}.stage{order:1;margin-top:28px}.hero .coach{order:2;margin-top:24px}
   .lead,.ch .t{font-size:var(--fs-17)}
   .steps,.priv,.site-foot .top{grid-template-columns:1fr}
   .site-foot .top{grid-template-columns:1fr 1fr}
@@ -226,7 +228,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .works ul{grid-template-columns:1fr 1fr}.works .wm img{height:16px}.works .wm.ultrahuman img{height:13px}
   .get{flex-wrap:wrap}.qr{display:none}
   .phone,.phone.s{width:300px}
-  .hero{padding:32px 0 56px}.hgrid{gap:28px}.lead{margin:20px 0 24px}
+  .hero{padding:32px 0 56px}.hgrid{gap:0}.lead{margin:20px 0 24px}
   /* Health shows tonight's sleep need on a phone, Aurin age stays on bigger screens. */
   .pair .phone:last-child{display:none}
   .data,.questions{padding-top:72px}
@@ -260,13 +262,17 @@ const BADGE = `<a class="badge" href="${APP_STORE_URL}">${DARK_SITE ? `<picture>
 // then the advice in green italic, as the screenshot under it shows it.
 // The sports, in the app's order, with their colours (.sports).
 export const SPORTS = [['ride', 'Ride'], ['run', 'Run'], ['swim', 'Swim'], ['gym', 'Gym']];
-// The coach's card over Training's screen: the sample week's easier day (DemoData.easierDay: resting heart rate
-// +6 bpm and HRV −18% against the usual range on Tuesday, Tempo, 60 min became Easy ride, 60 min).
-export const TRAINING_COACH = ['Tuesday: resting heart rate up, HRV 18% below your usual range.', 'The tempo became an easy ride.'];
+// The coach's card beside Training's screen: the sample Thursday's gym workout as the app words it (gym-day.webp).
+// Not the easier-day swap: that is its own App Store scene (DemoData.easierDay), the sample week's Tuesday has
+// HRV above the usual range.
+export const TRAINING_COACH = ['Run this morning, long run on Saturday.', 'Squats kept short, 4 × 3.'];
 export const HERO_COACH = ['Sleep 7 h 12 min, a little under your need.', 'Go all in on the upper body, keep the squat short.'];
 
-// The muscles' 3D figure is the page's only script.
+// The muscles' 3D figure and closing the QR panel are the page's only script.
 const siteScript = `<script>(function(){
+var qr=document.querySelector('.qr');if(qr){document.addEventListener('click',function(e){if(qr.open&&!qr.contains(e.target))qr.open=false;});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&qr.open){qr.open=false;qr.querySelector('summary').focus();}});
+qr.addEventListener('focusout',function(e){if(qr.open&&!qr.contains(e.relatedTarget))qr.open=false;});}
 // Muscles: frame k of 72 is the figure turned k × 5°; ids.png holds, per frame, which muscle each pixel is
 // (a quarter of the size, the index in NAMES). The frames load when the figure comes near.
 var fig=document.querySelector('.fig');if(!fig)return;
@@ -332,8 +338,8 @@ const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], 
 
 // The share image (link previews on X, Facebook, LinkedIn, Slack, iMessage). The networks keep an image
 // for days by its URL, so ?v= goes up whenever og-en.jpg is rendered again (a JPEG: a tenth of the PNG's size).
-const SHARE_IMAGE = '/site/og-en.jpg?v=16';
-const SHARE_IMAGE_ALT = 'Aurin: One week for ride, run, swim and gym, planned around how you slept. The Today screen with readiness 78, good and in your usual range.';
+const SHARE_IMAGE = '/site/og-en.jpg?v=17';
+const SHARE_IMAGE_ALT = 'Aurin: Four sports. One plan. Built around your sleep. The Training screen with this morning’s 8.2 km run and tonight’s strength workout.';
 
 function sitePage({title, description, lang, origin, path, body, czech=false, index=true, jsonLd=null, status=200}) {
   const self = `${origin}${lang === 'cs' ? '/cs' : ''}${path}`;
