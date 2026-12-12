@@ -48,15 +48,20 @@ main:focus{outline:none}
 /* Shared pieces of the overview. */
 .kick{font-size:var(--fs-12);font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:16px}
 h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spacing:-.02em}
-/* A screen of the app: CI's screenshot of the sample day, with no drawn iPhone around it (Apple's marketing rules). */
-.phone{width:330px;max-width:100%;aspect-ratio:600/1230;border-radius:44px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
-.phone img{display:block;width:100%;height:auto;-webkit-mask-image:linear-gradient(#000 96%,transparent);mask-image:linear-gradient(#000 96%,transparent)}
-/* Screens whose content scrolls on under the tab bar: cut right below the bar. */
-.phone.cut img{-webkit-mask-image:linear-gradient(#000 94.6%,transparent 95.3%);mask-image:linear-gradient(#000 94.6%,transparent 95.3%)}
-.phone.s{width:290px}
+/* A screen of the app: CI's screenshot of the sample day inside Apple's own iPhone 18 Pro bezel (Apple Design
+   Resources; Apple's marketing guidelines ask for its bezels and forbid drawn, cropped, tilted or covered ones). The
+   shot has no status bar, so a 9:41 bar over the screen's own top colour takes its place. */
+.phone{position:relative;width:340px;max-width:100%;aspect-ratio:675/1380;filter:drop-shadow(0 28px 36px rgba(40,30,15,.16))}
+.phone::after{content:"";position:absolute;inset:0;background:url(/site/iphone.webp) 0 0/100% 100% no-repeat;pointer-events:none}
+.phone .scr{position:absolute;left:5.33%;top:2.5%;width:89.33%;height:95.07%;overflow:hidden;border-radius:13%/6%;background:var(--s) 0 0/100% 4000%}
+@media (prefers-color-scheme:dark){.phone .scr{background-image:var(--sd,var(--s))}}
+.phone .sb{display:flex;align-items:center;justify-content:space-between;height:6.5%;padding:0 9% 0 13%;color:var(--text);font:600 var(--fs-14)/1 -apple-system,system-ui,sans-serif}
+.phone .sb svg{height:12px;width:auto;fill:currentColor}
+.phone img{display:block;width:100%;height:auto}
+.phone.s{width:300px}
 
 /* Hero: the line and the badge on the left, Today on the right with the coach's card over its foot. */
-.hero{position:relative;padding:72px 0 120px;overflow:clip}
+.hero{position:relative;padding:64px 0 88px;overflow:clip}
 .hero::before{content:"";position:absolute;right:-160px;top:-80px;width:900px;height:900px;border-radius:50%;background:radial-gradient(circle,var(--glow-today) 0,transparent 65%);pointer-events:none}
 .hgrid{position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
 .hero h1{font-size:clamp(var(--fs-44),4.4vw,var(--fs-64));line-height:1.02;letter-spacing:-.025em}
@@ -64,15 +69,14 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 /* The four sports in their colours from the app (Ride, Run, Swim, Gym), light and dark. */
 .sports{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 0;padding:0;list-style:none}
 .sports li{display:flex;align-items:center;gap:7px;padding:5px 12px;border-radius:var(--r-pill);background:color-mix(in srgb,currentColor 13%,transparent);color:var(--c);font-size:var(--fs-14);font-weight:600}
-.sports li::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.sports li span{color:var(--text)}
+.sports li::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 .sports .ride{--c:#7657D6}.sports .run{--c:#C8600A}.sports .swim{--c:#0B7FAB}.sports .gym{--c:#1F6B52}
 @media (prefers-color-scheme:dark){.sports .ride{--c:#B7A0F5}.sports .run{--c:#FF9238}.sports .swim{--c:#5CC8E8}.sports .gym{--c:#8FE6C4}}
 .lead{max-width:520px;margin:24px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
 .fine{max-width:460px;margin-top:16px;font-size:var(--fs-14);color:var(--muted)}
 .stage{position:relative;display:flex;flex-direction:column;align-items:center}
-/* The hero phone ends under the three rings, so the coach card sits below it and hides nothing. */
-.stage .phone{aspect-ratio:600/895}
-.stage .phone img{-webkit-mask-image:linear-gradient(#000 70.8%,transparent 71.6%);mask-image:linear-gradient(#000 70.8%,transparent 71.6%)}
+/* The hero phone whole (Apple forbids cropping its bezel), the coach card below it, never over it. */
 .stage .coach{position:static;transform:none;margin-top:20px}
 .coach{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:370px;max-width:calc(100% - 16px);padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
 .coach .h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-14);color:var(--muted)}
@@ -93,10 +97,9 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .steps .n{font:400 var(--fs-44)/1 var(--serif);color:var(--green)}
 .steps h3{font:400 var(--fs-28)/1.15 var(--serif);margin:14px 0 8px}
 .steps p{color:var(--sec)}
-.pro{display:table;max-width:880px;margin:24px auto 0;padding:12px 22px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line);font-size:var(--fs-14);color:var(--sec);text-align:center}
 
 /* Chapters, one per tab of the app in its order: the words on one side, the screen on the other over the tab's glow. */
-.ch{position:relative;padding:112px 0;overflow:clip}
+.ch{position:relative;padding:80px 0;overflow:clip}
 .ch::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 55% 45% at 70% 50%,var(--glow) 0,transparent 70%);pointer-events:none}
 .ch.rev::before{background:radial-gradient(ellipse 55% 45% at 30% 50%,var(--glow) 0,transparent 70%)}
 .cgrid{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center}
@@ -111,7 +114,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
    muscle each pixel is, so dragging turns it and a tap names the muscle as the app's bubble does. */
 .muscles .key{display:flex;flex-wrap:wrap;gap:18px;margin-top:24px;font-size:var(--fs-14);color:var(--muted)}
 .muscles .key span{display:inline-flex;align-items:center;gap:7px}
-.muscles .key i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.muscles .key i{width:9px;height:9px;border-radius:50%;background:currentColor}
 .muscles .hint{position:absolute;left:0;right:0;bottom:-30px;margin:0;text-align:center;font-size:var(--fs-14);color:var(--muted);pointer-events:none;transition:opacity .4s}
 .fig{position:relative;margin:0 auto 36px;width:min(420px,100%,calc((100svh - 120px) * .64));aspect-ratio:640/1000;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
 .fig canvas{display:block;width:100%;height:100%}
@@ -290,7 +293,7 @@ addEventListener('pointerup',function(e){if(!drag)return;var moved=drag.moved;dr
  var r=cv.getBoundingClientRect(),g=idAt(at(),Math.floor((e.clientX-r.left)/r.width*IW),Math.floor((e.clientY-r.top)/r.height*IH)),name=NAMES[g];
  if(!LABEL[name])return close();
  sel=g;vel=0;draw();var st=STATE[name]||RESTED,f=fig.getBoundingClientRect();
- bub.querySelector('b').textContent=LABEL[name];var t=bub.querySelector('.txt span');t.textContent=st[0];t.style.color=st[1];
+ bub.querySelector('b').textContent=LABEL[name];var t=bub.querySelector('.txt>span:last-child');t.textContent=st[0];t.style.color=st[1];
  bub.style.left=Math.min(Math.max(e.clientX-f.left,115),f.width-115)+'px';bub.style.top=Math.max(60,e.clientY-f.top-16)+'px';
  bub.dataset.id=name;bub.classList.add('on');});
 // The bubble opens the muscle as its detail does in the app: the figure close on it, its name and how rested.
@@ -455,7 +458,9 @@ export function overviewPage(request) {
     const img = `<img src="/site/app/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
     return DARK_SITE ? `<picture><source srcset="/site/app/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
   };
-  const phone = (name, cls = '') => `<div class="phone${cls}${['training', 'health'].includes(name) ? ' cut' : ''}">${shot(name)}</div>`;
+  const SB = '<div class="sb" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 64 14"><rect x="0" y="9" width="3.5" height="5" rx="1"/><rect x="5.5" y="6" width="3.5" height="8" rx="1"/><rect x="11" y="3" width="3.5" height="11" rx="1"/><rect x="16.5" y="0" width="3.5" height="14" rx="1"/><path d="M33 3.2a11 11 0 0 1 8 3.3l-1.5 1.5a9 9 0 0 0-13 0L25 6.5a11 11 0 0 1 8-3.3Zm0 4a7 7 0 0 1 5 2.1L36.6 11a5 5 0 0 0-7.2 0L28 9.3a7 7 0 0 1 5-2.1Zm0 4 1.8 1.8L33 14.8l-1.8-1.8Z"/><rect x="45" y="1.5" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="46.8" y="3.3" width="12.4" height="7.4" rx="1.6"/><rect x="62" y="5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div>';
+  const screen = (name, lazy = true) => `<div class="scr" style="--s:url(/site/app/${name}.webp)${DARK_SITE ? `;--sd:url(/site/app/${name}-dark.webp)` : ''}">${SB}${shot(name, lazy)}</div>`;
+  const phone = (name, cls = '') => `<div class="phone${cls}">${screen(name)}</div>`;
   // A chapter per tab of the app, in its order, Today's coach right after Today: [id, tag, tint, glow,
   // headline, text, small print, screens]. Sides alternate.
   const chapters = [
@@ -508,7 +513,6 @@ export function overviewPage(request) {
   const jsonLd = {'@context': 'https://schema.org', '@graph': [
     {'@type': 'SoftwareApplication', name: 'Aurin', url: origin, description, applicationCategory: 'HealthApplication',
      operatingSystem: 'iOS', image: `${origin}${SHARE_IMAGE}`, screenshot: `${origin}/site/app/today.webp`, downloadUrl: APP_STORE_URL,
-     offers: {'@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock', description: 'Free on the App Store'},
      publisher: {'@id': `${origin}/#org`}},
     {'@type': 'Organization', '@id': `${origin}/#org`, name: 'Aurin', url: origin, logo: `${origin}/logo.svg`,
      email: CONTACT_EMAIL, sameAs: ['https://x.com/aurin_health']},
@@ -521,13 +525,13 @@ export function overviewPage(request) {
 <section class="hero"><div class="wrap hgrid">
 <div>
 <h1>One week for ride, run, swim and gym. <em class="g">Planned around how you slept.</em></h1>
-<ul class="sports" aria-label="Sports">${SPORTS.map(([c, n]) => `<li class="${c}">${n}</li>`).join('')}</ul>
+<ul class="sports" aria-label="Sports">${SPORTS.map(([c, n]) => `<li class="${c}"><span>${n}</span></li>`).join('')}</ul>
 <p class="lead">Aurin reads sleep, heart rate variability (HRV) and workouts from the watch or ring you already wear, and moves your week when recovery dips. An AI coach explains every change.</p>
 ${BADGE}
 <p class="fine">Free on iPhone. Aurin Pro adds the AI coach and adaptive plans.</p>
 </div>
-<div class="stage"><div class="phone">${shot('today', false)}</div>
-<div class="coach" aria-hidden="true"><div class="h">${mark(16)}Coach</div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p></div></div>
+<div class="stage"><div class="phone">${screen('today', false)}</div>
+<div class="coach"><div class="h">${mark(16)}Coach</div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p></div></div>
 </div></section>
 
 <section class="works"><div class="wrap">
@@ -539,7 +543,6 @@ ${BADGE}
 <section class="how"><div class="wrap">
 <h2 class="kick">How it works</h2>
 <ol class="steps">${steps.map(([h, p], i) => `<li><div class="n" aria-hidden="true">${i + 1}</div><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol>
-<p class="pro">Free: readiness, sleep, food logging, a starter plan and 5 food photos a month. Aurin Pro: the AI coach, adaptive plans, more food photos and food from words or the web.</p>
 </div></section>
 
 ${chapters.map(chapter).join('\n')}
