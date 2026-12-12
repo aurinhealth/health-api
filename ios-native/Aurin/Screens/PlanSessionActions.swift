@@ -728,7 +728,14 @@ struct MovePlannedSheet: View {
         defer { working = false }
         do {
             _ = try await PlanSessionActions.move(model, session: other, to: freeDay, time: other.time)
-            let note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            let note: String?
+            do {
+                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            } catch {
+                // This one didn't move: the other goes back to its day, never half done.
+                try? await PlanSessionActions.moveBack(model, session: other, from: freeDay)
+                throw error
+            }
             error = nil
             dismiss()
             if let onShifted { onShifted(target, note, other, freeDay) } else { onMoved(target, note) }
