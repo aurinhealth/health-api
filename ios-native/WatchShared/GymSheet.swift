@@ -410,7 +410,7 @@ struct GymDay: Decodable, Equatable {
     /// A warm-up weight: at least 2 kg, to whole kilos under 20 kg, else to 2.5 kg.
     static func warmupKg(_ kg: Double) -> String {
         let value = max(2, kg < 20 ? kg.rounded() : (kg / 2.5).rounded() * 2.5)
-        return value.rounded() == value ? String(Int(value)) : String(value).replacingOccurrences(of: ".", with: ",")
+        return value.rounded() == value ? Int(exactly: value).map(String.init) ?? String(value) : String(value).replacingOccurrences(of: ".", with: ",")
     }
 
     /// "Každá strana zvlášť": the sets not done yet (warm-ups too) become an
@@ -600,7 +600,7 @@ extension GymDay {
     /// The sheet's kg text: "85", "82.5".
     static func kgText(_ kg: Double) -> String {
         let r = (kg * 100).rounded() / 100
-        return r.rounded() == r ? String(Int(r)) : String(r)
+        return r.rounded() == r ? Int(exactly: r).map(String.init) ?? String(r) : String(r)
     }
 
     /// The leading whole number: "8" of "8-12".
@@ -650,7 +650,7 @@ enum GymIntensity {
     static func dropKg(_ kg: String?) -> String {
         guard let value = GymDay.number(kg ?? ""), value > 0 else { return "" }
         let drop = (value * 0.8 * 2).rounded() / 2
-        return drop.rounded() == drop ? String(Int(drop)) : String(drop)
+        return drop.rounded() == drop ? Int(exactly: drop).map(String.init) ?? String(drop) : String(drop)
     }
 }
 

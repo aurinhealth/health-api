@@ -651,7 +651,8 @@ struct SetupFlowView: View {
     private static var birthYears: ClosedRange<Int> { (currentYear - 100)...(currentYear - 16) }
     /// Plausible heights and weights, in centimetres and kilograms.
     private static let heights: ClosedRange<Double> = 120...230
-    private static let weights: ClosedRange<Double> = 30...250
+    /// From 35 kg as the server takes it (src/onboarding.js), else the last step fails (Astra check of 677).
+    private static let weights: ClosedRange<Double> = 35...250
 
     /// Said under the field when what was typed is not a plausible height.
     private var heightHint: String? {
@@ -1059,7 +1060,7 @@ enum SetupProOffer {
         guard !model.demo, shownAt == nil else { return .some(nil) }
         let api = model.api
         return await withTaskGroup(of: Bool??.self) { group in
-            group.addTask { .some(await check(api)) }
+            group.addTask { await check(api) }
             group.addTask { try? await Task.sleep(for: .seconds(6)); return nil }
             defer { group.cancelAll() }
             if let first = await group.next() { return first }
@@ -1074,11 +1075,14 @@ enum SetupProOffer {
         answer = nil
     }
 
-    private static func check(_ api: APIClient) async -> Bool? {
-        guard let status = try? await api.subscription(), !status.pilot, !status.purchased else { return nil }
+    /// nil: no answer (a network error is asked again on the next Today, like a
+    /// timeout; Astra check of 677), .some(nil) not offered, .some(x) offered.
+    private static func check(_ api: APIClient) async -> Bool?? {
+        guard let status = try? await api.subscription() else { return nil }
+        guard !status.pilot, !status.purchased else { return .some(nil) }
         let store = ProStore.shared
         await store.load()
-        return store.trialEligible && !store.entitled ? status.aiConsent != true : nil
+        return .some(store.trialEligible && !store.entitled ? status.aiConsent != true : nil)
     }
 }
 
