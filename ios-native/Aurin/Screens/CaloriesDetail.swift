@@ -396,7 +396,8 @@ struct TargetSourceCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text(verbatim: L10n.f("Tréninky se počítají ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku.", Fmt.int((parts.coverage ?? 0.7) * 100)))
+            // "Up to": a day held at the safe minimum counts less (app-food.js dayCalories).
+            Text(verbatim: L10n.f("Tréninky se počítají nejvýš ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku.", Fmt.int((parts.coverage ?? 0.7) * 100)))
                 .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -858,6 +858,7 @@ struct CoachView: View {
                 await model.shareActivity(activity, sends: logged.sends ?? [])
             }
             if confirm, action.changesSleep { await syncSleep() }
+            if confirm, action.changesNotification || action.type == "app_setting" { rememberSetting(action) }
             if confirm, action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: false) }
             if confirm, action.type == "app_setting" { await applySetting(action, undo: false) }
             if confirm { await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
@@ -892,14 +893,59 @@ struct CoachView: View {
             if let key = try await model.api.undoActivityChange(token: token) { await AppleHealthExport.shared.removeWorkout(key: key) }
             edit(bubble) { $0.undo[draftId] = nil; $0.decided[draftId] = L10n.tr("Vráceno") }
             if action.changesSleep { await syncSleep() }
-            if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
-            if action.type == "app_setting" { await applySetting(action, undo: true) }
+            if restoreSetting(action) {
+                if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
+                if action.notifyKind != nil, let today = model.today { await Reminders.reschedule(from: today) }
+                if action.setting?.hasPrefix("units_") == true { WidgetBridge.reload() }
+                if action.setting?.hasPrefix("language_") == true { WidgetBridge.reload(); await model.refreshAll() }
+            } else {
+                if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
+                if action.type == "app_setting" { await applySetting(action, undo: true) }
+            }
             await model.refreshTraining(); await model.refresh()
             if action.changesFood { await model.refreshFood() }
             if action.changesCycle { await model.loadCycle() }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// The phone setting a card changes, with the key it is kept under.
+    private func settingKey(_ action: CoachAction) -> String? {
+        if action.changesNotification || action.setting == "notify_on" {
+            return action.notifyKind.map { $0 == "morning" ? PushRegistration.morningKey : "remind." + $0 }
+        }
+        if action.setting?.hasPrefix("units_") == true { return Units.key }
+        if action.setting?.hasPrefix("language_") == true { return L10n.key }
+        return nil
+    }
+
+    private static func beforeKey(_ draftId: Int) -> String { "coach.settingBefore.\(draftId)" }
+
+    /// Before the coach changes a setting: what it was, by the card, so Vrátit
+    /// puts that back instead of switching to the other value (imperial set on
+    /// a phone already imperial came back as metric, Astra review 2026-12-12).
+    private func rememberSetting(_ action: CoachAction) {
+        guard let draftId = action.draftId, let key = settingKey(action) else { return }
+        let now: Any? = key == Units.key ? (Units.imperial ? "imperial" : "metric")
+            : key == L10n.key ? L10n.language
+            : UserDefaults.standard.object(forKey: key)
+        // A notification never switched keeps its default: "" restores that.
+        UserDefaults.standard.set(now ?? "", forKey: Self.beforeKey(draftId))
+    }
+
+    /// Vrátit with the value from before: true when it was put back.
+    private func restoreSetting(_ action: CoachAction) -> Bool {
+        guard let draftId = action.draftId, let key = settingKey(action),
+              let before = UserDefaults.standard.object(forKey: Self.beforeKey(draftId)) else { return false }
+        UserDefaults.standard.removeObject(forKey: Self.beforeKey(draftId))
+        switch before {
+        case let value as String where key == Units.key: Units.setSystem(value)
+        case let value as String where key == L10n.key: L10n.setLanguage(value)
+        case let value as Bool: UserDefaults.standard.set(value, forKey: key)
+        default: UserDefaults.standard.removeObject(forKey: key)
+        }
+        return true
     }
 
     /// Vypnout oznámení and its Vrátit: the same switch as Nastavení → Oznámení
