@@ -104,4 +104,16 @@ final class ChartBucketTests: XCTestCase {
         XCTAssertEqual(MetricState(state: "far", side: "below"), .far(above: false))
         XCTAssertNil(MetricState(state: nil, side: nil))
     }
+
+    /// Resting HR with a young baseline (TF 678): the usual band runs under the
+    /// whole line, not only under the last days that have one.
+    func testUsualBandRunsUnderTheWholeLine() {
+        let points = [ChartPoint(date: "2026-12-01", value: 52),
+                      ChartPoint(date: "2026-12-02", value: 53),
+                      ChartPoint(date: "2026-12-03", value: 51, low: 50, high: 55),
+                      ChartPoint(date: "2026-12-04", value: 54),
+                      ChartPoint(date: "2026-12-05", value: 52, low: 51, high: 56)]
+        XCTAssertEqual(DetailChart.bands(points), [50...55, 50...55, 50...55, 50...55, 51...56])
+        XCTAssertEqual(DetailChart.bands([ChartPoint(date: "2026-12-01", value: 52)]), [nil])
+    }
 }
