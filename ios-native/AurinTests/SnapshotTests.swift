@@ -1957,7 +1957,7 @@ final class SnapshotTests: XCTestCase {
         let decoder = JSONDecoder()
         let width: CGFloat = 440, height: CGFloat = 956
         func page<V: View>(_ name: String, _ glow: Color, @ViewBuilder _ content: () -> V) throws {
-            try render("appstore-\(name)", glow: glow, height: height, width: width, window: true) {
+            try render("appstore-\(name)", glow: glow, height: height, width: width, window: true, scale: 3) {
                 ScrollView { content().padding(.top, 64).padding(.bottom, 40) }.scrollIndicators(.hidden)
                     .environment(model).environment(\.locale, L10n.locale)
             }
@@ -2015,13 +2015,13 @@ final class SnapshotTests: XCTestCase {
         let gf = #"{"id":"ride-granfondo","sport":"ride","name":"Gran fondo","goal":"Long race 100–200 km","description":"","level":"intermediate","weeksCount":12,"days":[3,6],"race":{"km":160,"options":[100,160,200],"kind":"granfondo"},"weeks":[\#(weeks("Sweet spot 3×15"))]}"#
         let ridePlan = #"{"templates":[\#(gf)],"active":{"id":8,"templateId":"ride-granfondo","name":"Gran fondo","startDate":"2026-10-19","raceDate":"\#(ISODay.shift(APIClient.localToday(), 23))","raceKm":160,"week":9,"weeksCount":12,"phaseLabel":"Peak","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":160,"kind":"granfondo","minutes":298,"low":163,"high":188,"share":70,"estimated":false},"template":\#(gf)},"activeGym":null,"started":null}"#
         let half = #"{"id":"run-half","sport":"run","name":"Half marathon","goal":"Half marathon at your goal time","description":"","level":"intermediate","weeksCount":12,"days":[4,5],"race":{"km":21.1,"options":null},"weeks":[\#(weeks("Tempo 3×10 min"))]}"#
-        let runRace = #"{"km":21.1,"estimate":6400,"estimateStart":6550,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6550},{"week":3,"seconds":6500},{"week":5,"seconds":6430}],"projected":6250,"status":"on_track","badge":"On track","note":"1:40 left to find in 6 weeks, at the rate you are improving. From your threshold pace, checked every Monday.","weeksLeft":6,"checked":"2026-11-23","paces":{"race":299,"threshold":289,"thresholdBefore":292,"easy":[355,375]}}"#
+        let runRace = #"{"km":21.1,"estimate":6280,"estimateStart":6550,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6550},{"week":3,"seconds":6500},{"week":5,"seconds":6330}],"projected":6250,"status":"on_track","badge":"On track","note":"20 s under your goal already, and still improving. From your threshold pace, checked every Monday.","weeksLeft":6,"checked":"2026-11-23","paces":{"race":299,"threshold":289,"thresholdBefore":292,"easy":[355,375]}}"#
         let runPlan = #"{"templates":[\#(half)],"active":{"id":9,"templateId":"run-half","name":"Half marathon","startDate":"2026-10-19","raceDate":"2027-01-17","raceKm":21.1,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"target":6300,"race":\#(runRace),"template":\#(half)},"activeGym":null,"started":null}"#
         let ow = #"{"id":"swim-open-water","sport":"swim","name":"Open water race","goal":"A 1.5 to 5 km open water race","description":"","level":"intermediate","weeksCount":12,"days":[3,4],"race":{"km":3.8,"options":[1.5,3.8,5],"swim":true},"weeks":[\#(weeks("CSS 8×100 m"))]}"#
         let swimPlan = #"{"templates":[\#(ow)],"active":{"id":12,"templateId":"swim-open-water","name":"Open water race","startDate":"2026-10-19","raceDate":"2027-01-10","raceKm":3.8,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":3.8,"kind":"swim","minutes":76,"estimated":false,"legList":[{"sport":"swim","meters":3800,"minutes":76}]},"template":\#(ow)},"activeGym":null,"started":null}"#
         for (sport, json) in [("ride", ridePlan), ("run", runPlan), ("swim", swimPlan)] {
             let active = try XCTUnwrap(try decoder.decode(TrainingPlans.self, from: Data(json.utf8)).active)
-            try render("appstore-\(sport)-plan", glow: Palette.Glow.training, height: height, width: width, window: true) {
+            try render("appstore-\(sport)-plan", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
                 NavigationStack { ScrollView { ActivePlanContent(active: active, preview: nil, week: nil, editGoal: sport == "run" ? ({ } as (() -> Void)) : nil).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
                     .environment(model).environment(\.locale, L10n.locale)
             }
@@ -2029,7 +2029,7 @@ final class SnapshotTests: XCTestCase {
         // Faster swimming done: CSS before and after.
         let swimResultJSON = #"{"id":13,"templateId":"swim-css","name":"Faster swimming","sport":"swim","startDate":"2026-10-19","endDate":"2026-12-27","ftpStart":null,"ftpEnd":null,"cssStart":112,"cssEnd":105,"ctlStart":31,"ctlEnd":38,"sessionsDone":28,"sessionsPlanned":30,"minutesDone":1290,"minutesPlanned":1350,"completion":{"1":100,"2":100,"3":67,"4":100,"5":100,"6":100,"7":100,"8":100},"weeks":[\#(weeks("CSS 8×100 m"))],"next":[]}"#
         let swimResult = try decoder.decode(PlanResult.self, from: Data(swimResultJSON.utf8))
-        try render("appstore-swim-result", glow: Palette.Glow.today, height: height, width: width, window: true) {
+        try render("appstore-swim-result", glow: Palette.Glow.today, height: height, width: width, window: true, scale: 3) {
             NavigationStack { ScrollView { PlanResultContent(result: swimResult).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
                 .environment(model).environment(\.locale, L10n.locale)
         }
@@ -2049,14 +2049,14 @@ final class SnapshotTests: XCTestCase {
             try page("\(sport)-done", Palette.Glow.training) { ActivityDetailContent(detail: detail).padding(.horizontal, 24) }
         }
         // The gym: the live workout on the sample day.
-        try render("appstore-gym-live", glow: Palette.Glow.gym, height: height, width: width, window: true) {
+        try render("appstore-gym-live", glow: Palette.Glow.gym, height: height, width: width, window: true, scale: 3) {
             TrainingModeView(date: "2026-10-08").environment(model).environment(\.locale, L10n.locale)
         }
     }
 
     /// `window`: draw from a window, as for a NavigationStack; ImageRenderer leaves a
     /// ScrollView empty (the Aurin Pro pages showed only their background).
-    private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
+    private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, scale: CGFloat = 2, @ViewBuilder _ content: () -> V) throws {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
             let view = content()
@@ -2071,7 +2071,7 @@ final class SnapshotTests: XCTestCase {
                 // to enqueue action to") when the view holds a NavigationStack, which it
                 // cannot flatten; such a screen, and every sheet (most open with their
                 // own NavigationStack), is drawn from a window instead.
-                image = hosted(view, width: width, height: height, scheme: scheme)
+                image = hosted(view, width: width, height: height, scheme: scheme, scale: scale)
             } else {
                 let renderer = ImageRenderer(content: view)
                 renderer.scale = 2
@@ -2092,7 +2092,7 @@ final class SnapshotTests: XCTestCase {
     }
 
     /// The view in a window of the test host, drawn as the screen shows it.
-    private func hosted<V: View>(_ view: V, width: CGFloat, height: CGFloat?, scheme: ColorScheme) -> UIImage? {
+    private func hosted<V: View>(_ view: V, width: CGFloat, height: CGFloat?, scheme: ColorScheme, scale: CGFloat = 2) -> UIImage? {
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []
         controller.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
@@ -2116,7 +2116,7 @@ final class SnapshotTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         controller.view.layoutIfNeeded()
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
+        format.scale = scale
         format.opaque = false
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             _ = controller.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
