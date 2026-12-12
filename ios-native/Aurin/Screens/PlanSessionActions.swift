@@ -360,6 +360,8 @@ struct MovePlannedSheet: View {
     /// After a swap went through: the session it traded days with and the
     /// server's note. Without it the sheet offers no swap.
     var onSwapped: ((WeekSession, String?) -> Void)? = nil
+    /// Moved here and the day's other session to a free day: Undo returns both (Astra check of 677).
+    var onShifted: ((String, String?, WeekSession, String) -> Void)? = nil
     /// After the move went through: the new day and the server's note.
     let onMoved: (String, String?) -> Void
 
@@ -729,7 +731,7 @@ struct MovePlannedSheet: View {
             let note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
             error = nil
             dismiss()
-            onMoved(target, note)
+            if let onShifted { onShifted(target, note, other, freeDay) } else { onMoved(target, note) }
         } catch {
             self.error = error.localizedDescription
         }
