@@ -225,10 +225,10 @@ struct AurinAgeHero: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if let age = health.aurinAge {
-                RouteLink(route: .aurinAge) { estimate(age) }
-            } else if !pro {
+            if !pro {
                 locked
+            } else if let age = health.aurinAge {
+                RouteLink(route: .aurinAge) { estimate(age) }
             } else {
                 collecting
             }

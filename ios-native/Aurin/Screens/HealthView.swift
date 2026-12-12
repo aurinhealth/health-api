@@ -139,9 +139,11 @@ struct HealthContent: View {
             if !editing {
                 // Redesign H: Aurin age on top, readiness is a row of Health
                 // monitor below (D-ZDRAVI-1, -3).
-                AurinAgeHero(health: health, pro: !model.coachLocked || ProStore.shared.entitled || model.demo, noWearable: model.noWearable)
+                let pro = !model.coachLocked || ProStore.shared.entitled || model.demo
+                AurinAgeHero(health: health, pro: pro, noWearable: model.noWearable)
                     .padding(.top, 20)
-                if let age = health.aurinAge {
+                // Aurin age is Pro (Terms, App Store text, Petr 2026-12-07): without it only the locked orb (TF 677).
+                if pro, let age = health.aurinAge {
                     AurinAgeTrendCard(age: age).padding(.top, 20)
                     AurinAgeShapes(age: age, health: health).padding(.top, 28)
                     AurinAgeCoachCard(age: age).padding(.top, 12)

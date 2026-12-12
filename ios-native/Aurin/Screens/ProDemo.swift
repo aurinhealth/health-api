@@ -455,7 +455,7 @@ private struct ProDemoOffer: View {
     private var meta: (symbol: String, title: String, detail: String, action: String, done: Bool) {
         switch row {
         case .plan, .planDone:
-            return ("flag.fill", L10n.tr("Půlmaraton, 13 týdnů"), L10n.f("68 tréninků, konec %@", Fmt.dayMonth(ProDemoPlan.end)),
+            return ("flag.fill", L10n.tr("Půlmaraton, 13 týdnů"), L10n.f("68 tréninků, konec %@", Fmt.dayMonthShort(ProDemoPlan.end)),
                     L10n.tr(row == .plan ? "Prohlédnout" : "Spuštěno"), row == .planDone)
         case .meal:
             return ("camera.fill", L10n.tr("Zapsat toto jídlo"), L10n.tr("Vyfoť talíř"), L10n.tr("Fotka"), false)
@@ -474,9 +474,11 @@ private struct ProDemoOffer: View {
             Image(systemName: m.symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
                 .frame(width: 40, height: 40).background(Palette.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: m.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
-                Text(verbatim: m.detail).font(.system(size: 14)).foregroundStyle(Palette.ink.opacity(0.6)).lineLimit(1)
+                // Whole, never "Half marathon, 13 we…" (TF 677): a little smaller when it must.
+                Text(verbatim: m.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
+                Text(verbatim: m.detail).font(.system(size: 14)).foregroundStyle(Palette.ink.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.8)
             }
+            .layoutPriority(1)
             Spacer(minLength: 4)
             Text(verbatim: m.action)
                 .font(.system(size: 14, weight: .semibold))

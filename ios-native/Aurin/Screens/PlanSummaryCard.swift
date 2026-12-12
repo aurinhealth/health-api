@@ -140,8 +140,10 @@ struct PlanCardBody: View {
                 if let days = card.daysLeft {
                     VStack(alignment: .trailing, spacing: 3) {
                         if days > 0 { Text(verbatim: String(days)).font(Typo.number(30)).foregroundStyle(Palette.ink) }
+                        // Two lines rather than "days to go, Decemb…" (TF 677).
                         Text(verbatim: countdown(days)).font(Typo.small).foregroundStyle(Palette.muted)
                             .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)

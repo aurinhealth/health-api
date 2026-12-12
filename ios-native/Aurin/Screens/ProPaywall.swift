@@ -180,8 +180,9 @@ struct PaywallView: View {
     /// Seconds since the way in started (long past when there was none).
     private func entered(_ now: Date) -> Double {
         if let entryStart { return now.timeIntervalSince(entryStart) }
-        // Backwards, a little faster than the way in (1.2 s).
-        if let returnStart { return max(0, 1.7 - now.timeIntervalSince(returnStart) * 1.4) }
+        // Backwards from where the way in has settled (1.5 s), a little faster (1.1 s):
+        // from 1.7 nothing moved for the first half second (TF 677).
+        if let returnStart { return max(0, 1.5 - now.timeIntervalSince(returnStart) * 1.4) }
         // Before the way in starts (the first frame) nothing of the offer shows yet.
         return entry != nil && !entryDone ? 0 : 99
     }
@@ -429,7 +430,7 @@ struct PaywallView: View {
         returnStart = Date()
         Task { @MainActor in
             // What left the screen under it comes back as the way in reaches its start.
-            try? await Task.sleep(for: .seconds(0.9))
+            try? await Task.sleep(for: .seconds(0.75))
             ProEntrySpots.shared.leaving = false
             try? await Task.sleep(for: .seconds(0.35))
             close()
