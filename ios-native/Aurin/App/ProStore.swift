@@ -119,6 +119,8 @@ final class ProStore {
         freeWeekRenews = true
         payments = nil
         UserDefaults.standard.removeObject(forKey: Self.installSentKey)
+        // This account's free week ends nowhere for the next one (Reminders.cancelAll keeps its own prefix).
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.trialReminderID])
     }
 
     /// A promoted purchase tapped in the App Store before anyone signed in:
@@ -194,11 +196,13 @@ final class ProStore {
     private(set) var pricesFailed = false
 
     func load() async {
-        guard products.isEmpty else { return }
+        // Both plans, not just any product: a half answer loads again (Astra check of 677).
+        guard Self.ids.contains(where: { products[$0] == nil }) else { return }
         do {
             let found = try await Product.products(for: Self.ids + Self.packIDs)
-            products = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            pricesFailed = found.isEmpty
+            // Merged: a second, partial answer keeps what the first one brought.
+            products.merge(found.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+            pricesFailed = Self.ids.contains { products[$0] == nil }
             if let yearly = products[Self.yearlyID], yearly.subscription?.introductoryOffer?.paymentMode == .freeTrial {
                 trialEligible = await yearly.subscription?.isEligibleForIntroOffer ?? false
             } else {
@@ -233,8 +237,12 @@ final class ProStore {
                 if all || transaction.environment == .xcode { kept = await post(result, transaction) }
                 own = Self.owns(nil, account: mine, kept: kept)
             } else {
-                own = Self.owns(transaction.appAccountToken, account: mine, kept: nil)
-                if own || all { await send(result, transaction) }
+                let tokenMine = Self.owns(transaction.appAccountToken, account: mine, kept: nil)
+                var kept: Bool?
+                if tokenMine || all { kept = await post(result, transaction) }
+                // Restore: a deleted account's purchase the server kept for this one
+                // is this one's Pro too (it refuses another living account's, 409).
+                own = tokenMine || (all && kept == true)
             }
             if transaction.revocationDate == nil, own {
                 active = true
@@ -492,13 +500,6 @@ final class ProStore {
         if answer == true { await transaction.finish() }
         let own = Self.owns(transaction.appAccountToken, account: mine, kept: answer)
         if started == generation, transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(), own { entitled = true }
-    }
-
-    /// true once the server answered (or nothing is to be sent); without
-    /// signal or a session the transaction stays unfinished and comes again.
-    @discardableResult
-    private func send(_ result: VerificationResult<Transaction>, _ transaction: Transaction) async -> Bool {
-        await post(result, transaction) != nil
     }
 
     /// true: the server kept it for this account; false: refused (another

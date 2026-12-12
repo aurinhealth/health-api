@@ -540,8 +540,12 @@ struct PaywallView: View {
             do {
                 switch try await store.purchase(offer.product, monthly: offer.kind == .yearMonthly) {
                 case .purchased(let trial):
+                    // Paid, but our server has not kept it yet (no signal, an error):
+                    // the transaction comes again and unlocks Pro then (Astra check of 677).
+                    if !store.entitled {
+                        notice = L10n.tr("Nákup proběhl. Aurin Pro se odemkne, jakmile ho potvrdí náš server.")
                     // The button said so; should it fail, the thanks says where to turn AI on.
-                    if let allowAI, (try? await allowAI()) == nil {
+                    } else if let allowAI, (try? await allowAI()) == nil {
                         thanks = L10n.tr(trial ? "Týden zdarma začal. AI se nepodařilo zapnout, zapneš ji v Nastavení → Soukromí a data."
                                          : "Aurin Pro je aktivní. AI se nepodařilo zapnout, zapneš ji v Nastavení → Soukromí a data.")
                     } else {
