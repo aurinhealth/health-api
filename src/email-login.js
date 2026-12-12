@@ -43,6 +43,11 @@ const DEFAULT_STEP_UP_CODES_PER_DAY = 500;
 // Per caller: asking for a code, and checking one.
 export const START_LIMITS = { minute: 5, hour: 30, day: 50 };
 export const VERIFY_LIMITS = { minute: 10, hour: 30, day: 100 };
+// Asking for a code for a test address (testLoginCode: the test server, @test.aurin.health): a test run
+// opens many sessions from one cloud address, which the limit above refused on 2026-12-10. The day's
+// budget of test codes (TEST_CODES_PER_DAY, in sendCode) still caps them all, so guessing the one fixed
+// code by cycling addresses gets no more tries than before; nothing is e-mailed.
+export const TEST_START_LIMITS = { minute: 20, hour: 100, day: 200 };
 // Asking for a code to move the account to another address: per account, and per caller.
 export const CHANGE_USER_LIMITS = { minute: 2, hour: 5, day: 10 };
 export const CHANGE_CLIENT_LIMITS = { minute: 5, hour: 20, day: 30 };
@@ -76,7 +81,8 @@ export async function handleEmailLogin(request, env, pathname, ctx) {
   const email = normalizeEmail(body?.email);
   if (email.length > 254 || !EMAIL_PATTERN.test(email)) return json({ message: L("Zadej platný e-mail.", "Enter a valid email.") }, 400);
   if (pathname === "/auth/email/start") {
-    if (!(await allowClient(env.DB, request, sessionSecret(env), "email", Date.now(), START_LIMITS))) return json({ message: TOO_MANY() }, 429);
+    const testAddress = Boolean(testLoginCode(env, email));
+    if (!(await allowClient(env.DB, request, sessionSecret(env), testAddress ? "email-test" : "email", Date.now(), testAddress ? TEST_START_LIMITS : START_LIMITS))) return json({ message: TOO_MANY() }, 429);
     // A network that opened its new accounts for today (NEW_ACCOUNT_LIMITS, tenancy.js) is told
     // so only after the code, in verify: an answer here that differed for a new address would
     // tell anyone on such a network which addresses have an account.

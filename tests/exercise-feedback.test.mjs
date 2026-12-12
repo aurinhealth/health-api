@@ -7,7 +7,7 @@ import { gymAlternatives } from "../src/gym-catalog.js";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
 
-const context = () => ({ date: "2026-09-28", cycling: { recentRideTss: 100, recentRideHours: 2, recentActivities: [], nextRide: null }, recovery: {}, strength: { recentCompletedSets: [] } });
+const context = () => ({ date: "2026-09-28", cycling: { recentRideTss: 100, recentRideHours: 2, recentActivities: [], nextRide: null }, recovery: {}, strength: { recentCompletedSets: [] }, trainingSetup: { warmup: false, stretching: false, cardio: "none" } });
 const workNames = plan => [...new Set(plan.rows.filter(r => r[0] === "WORK").map(r => r[1]))];
 
 test("exercise feedback takes a thumb up, down or none, one or several", () => {

@@ -120,7 +120,9 @@ test('the warm-up moves fit the session and the cardio is its own part', () => {
   assert.equal(warmupFor([], () => null), null);
   assert.deepEqual(upper.cardio, { type: 'exercise_bike', start: 10, end: null, length: 0 });
   assert.equal(generateStrengthPlan(context({ warmupCardio: false }), { durationMinutes: 60, focus: 'upper' }).cardio, null);
-  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 60 }).cardio, { type: 'treadmill', start: 10, end: 10, length: 0 });
+  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 90 }).cardio, { type: 'treadmill', start: 10, end: 8, length: 0 });
+  // The lifting keeps two thirds of an hour: the cardio at the end gives way.
+  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 60 }).cardio, { type: 'treadmill', start: 10, end: null, length: 0 });
   assert.equal(normalizeTraining({ warmupCardio: false }).cardio, 'none');
   assert.equal(normalizeTraining({}).cardio, 'start');
   assert.equal(normalizeTraining({ cardio: 'end' }).warmupCardio, false);
@@ -173,12 +175,16 @@ test('cardio runs without a limit unless a length is chosen, favourites stay tid
 test('typical extra minutes follow the session length and the switches', async () => {
   const { typicalExtraMinutes } = await import('../src/stretching.js');
   const all = typicalExtraMinutes();
-  // Cardio has no limit by default: it adds no planned minutes.
-  assert.ok(all[60].warmup > 0 && all[60].stretching > 0 && all[60].cardio === 0);
+  // Cardio has no limit by default: it counts its suggested minutes inside the session (Petr 2026-12-10).
+  assert.ok(all[60].warmup > 0 && all[60].stretching > 0 && all[60].cardio === 10);
+  // The three parts never take more than a third of the session.
+  for (const minutes of [30, 45, 60, 75, 90]) for (const setup of [{}, { cardio: 'both' }, { cardio: 'both', cardioLength: 20 }]) { const e = typicalExtraMinutes(setup)[minutes]; assert.ok(e.warmup + e.cardio + e.stretching <= Math.floor(minutes / 3), minutes + ' ' + JSON.stringify(e)); }
   assert.ok(all[30].warmup <= all[90].warmup);
   assert.equal(typicalExtraMinutes({ warmupCardio: false, cardioLength: 12 })[60].cardio, 0);
   assert.equal(typicalExtraMinutes({ cardioLength: 12 })[60].cardio, 12);
-  assert.equal(typicalExtraMinutes({ cardio: 'both', cardioLength: 7 })[60].cardio, 14);
+  // Both ends of 7 min fit into 90 minutes; in an hour the end gives way to the lifting.
+  assert.equal(typicalExtraMinutes({ cardio: 'both', cardioLength: 7 })[90].cardio, 14);
+  assert.equal(typicalExtraMinutes({ cardio: 'both', cardioLength: 7 })[60].cardio, 12);
   const off = typicalExtraMinutes({ warmup: false, stretching: false, cardio: 'none' });
   assert.deepEqual(off[60], { warmup: 0, cardio: 0, stretching: 0 });
 });

@@ -7,31 +7,33 @@ builds the app; none of it runs inside the app (the in-app AI coach is one model
 
 | Team or department | Role | Agent | Can run commands | Model |
 |---|---|---|---|---|
-| Kouč (team) | **AI Coach Engineer, lead** | `ai-coach-engineer` | read-only commands | Opus 5.5 |
-| Kouč | Cycling Coach | `cycling-coach` | no | Sonnet 5.5 |
-| Kouč | Running Coach | `running-coach` | no | Sonnet 5.5 |
-| Kouč | Swimming Coach | `swimming-coach` | no | Sonnet 5.5 |
-| Kouč | Strength Coach | `strength-coach` | no | Sonnet 5.5 |
-| Kouč | Triathlon & Duathlon Coach | `triathlon-coach` | no | Sonnet 5.5 |
-| Kouč | Sports Nutritionist | `sports-nutritionist` | no | Sonnet 5.5 |
-| Kouč | Physiotherapist | `physiotherapist` | no | Opus 5.5 |
-| Marketing (team) | **Marketing, lead** | `marketing` | read-only commands, public web | Sonnet 5.5 |
+| Kouč (team) | **AI Coach Engineer, lead** | `ai-coach-engineer` | read-only commands | Opus 5.5 (medium) |
+| Kouč | Cycling Coach | `cycling-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Running Coach | `running-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Swimming Coach | `swimming-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Strength Coach | `strength-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Triathlon & Duathlon Coach | `triathlon-coach` | no | Sonnet 5.5 (medium) |
+| Kouč | Sports Nutritionist | `sports-nutritionist` | no | Sonnet 5.5 (medium) |
+| Kouč | Physiotherapist | `physiotherapist` | no | Opus 5.5 (medium) |
+| Marketing (team) | **Marketing, lead** | `marketing` | read-only commands, public web | Sonnet 5.5 (medium) |
 | Produkt a vývoj (led by the PM): Design | iOS & watchOS Designer, owner | `ios-designer` | no | Fable 5.2 (medium) |
 | Produkt a vývoj: Design | Visual & Web Designer | `visual-designer` | no; creates mockups in Figma | Fable 5.2 (medium) |
-| Produkt a vývoj: Data | Data & Integrations Engineer, owner | `data-engineer` | read-only commands | Opus 5.5 |
-| Produkt a vývoj: Data | Data Analyst | `data-analyst` | read-only commands | Sonnet 5.5 |
+| Produkt a vývoj: Data | Data & Integrations Engineer, owner | `data-engineer` | read-only commands | Opus 5.5 (medium) |
+| Produkt a vývoj: Data | Data Analyst | `data-analyst` | read-only commands | Sonnet 5.5 (medium) |
+| Produkt a vývoj: iOS | iOS & watchOS Engineer | `ios-engineer` | read-only commands | Opus 5.5 (medium) |
 | Produkt a vývoj | Prompter | `prompter` | no | Opus 5.5 (medium) |
-| Kontrola: Věda (team) | **Sport & Health Scientist, lead** | `health-scientist` | no | Opus 5.5 |
-| Kontrola: Věda | Sleep Scientist | `sleep-scientist` | no | Sonnet 5.5 |
-| Kontrola: Věda | Questionnaires & Habits Scientist | `behaviour-scientist` | no | Sonnet 5.5 |
-| Kontrola: Bezpečnost a právo | Privacy, Compliance & Legal, owner | `privacy-compliance` | no | Opus 5.5 |
-| Kontrola: Bezpečnost a právo | Security (red team) | `security-red-team` | yes, staging.aurin.health or local only | Opus 5.5; Fable 5.2 (high) for risky changes |
-| Kontrola: Testování | Tester (QA), owner | `qa-tester` | yes, tests, local and staging only | Opus 5.5 |
-| Kontrola: Finance | Finance Controller, owner | `finance-controller` | read-only commands | Sonnet 5.5 |
-| Kontrola: Finance | Monetization & Unit Economics Analyst | `monetization-analyst` | read-only commands | Opus 5.5 |
-| Kontrola: Finance | Performance & Cost Engineer | `performance-cost` | yes, tests, local and timing on staging | Opus 5.5 |
-| Kontrola: independent | Research Analyst | `research-analyst` | no (web research only) | Sonnet 5.5 |
-| Kontrola: independent | Critic | `critic` | no | Opus 5.5 |
+| Kontrola: Věda (team) | **Sport & Health Scientist, lead** | `health-scientist` | no | Opus 5.5 (medium) |
+| Kontrola: Věda | Sleep Scientist | `sleep-scientist` | no | Sonnet 5.5 (medium) |
+| Kontrola: Věda | Questionnaires & Habits Scientist | `behaviour-scientist` | no | Sonnet 5.5 (medium) |
+| Kontrola: Bezpečnost a právo | Privacy, Compliance & Legal, owner | `privacy-compliance` | no | Opus 5.5 (high) |
+| Kontrola: Bezpečnost a právo | Security (red team) | `security-red-team` | yes, staging.aurin.health or local only | Fable 5.2 (high); max for the pentest before a release |
+| Kontrola: Testování | Tester (QA), owner | `qa-tester` | yes, tests, local and staging only | Opus 5.5 (medium) |
+| Kontrola: Finance | Finance Controller, owner | `finance-controller` | read-only commands | Sonnet 5.5 (medium) |
+| Kontrola: Finance | Monetization & Unit Economics Analyst | `monetization-analyst` | read-only commands | Opus 5.5 (medium) |
+| Kontrola: Finance | Performance & Cost Engineer | `performance-cost` | yes, tests, local and timing on staging | Opus 5.5 (medium) |
+| Kontrola: independent | Research Analyst | `research-analyst` | no (web research only) | Sonnet 5.5 (medium) |
+| Kontrola: independent | Critic | `critic` | no | Opus 5.5 (high) |
+| Kontrola: independent | Blind verifier | `verifier` | no | Sonnet 5.5 (medium) |
 
 ## Rules
 - Every role is read-only: no role edits files, commits or pushes. Changes are made only after the
@@ -56,7 +58,8 @@ The owner approved this structure on 2026-11-10.
   and also gives its team's one answer. Almost every training change also changes a prompt, so the
   coaches sit in one team with the AI Coach Engineer instead of in two teams that would meet on
   every task.
-- **Produkt a vývoj** is led by the PM itself; its Design and Data departments have an owner each.
+- **Produkt a vývoj** is led by the PM itself; its Design and Data departments have an owner each,
+  and `ios-engineer` reviews the iPhone and watch code.
 - **Kontrola** checks the others and sits under no team, so a check is never overruled by the
   person whose work it checks. Its departments (Věda, Bezpečnost a právo, Testování, Finance) have
   an owner each. `research-analyst`, `critic` and the independent review of a pull request are in
@@ -107,13 +110,21 @@ The owner approved this structure on 2026-11-10.
 Most work stays on Opus 5.5. Fable 5.2 is for checks where a mistake costs money or user data and
 for design; roles that mostly read and summarise run on Sonnet 5.5. The owner approved this on
 2026-11-09.
-- The table above gives each role's model. In a cloud thread the roles in `.claude/agents/` are not
-  loaded as sub agent types, so the thread starts each role as a general sub agent told to read its
-  file, and passes the model from the table (`fable`, `opus`, `sonnet`, `haiku`) when it starts it.
-  The `model` and `effort` lines in the role files cover local sessions.
-- Risky changes are payments, subscriptions, accounts, sign-in, deleting user data and D1 migrations.
-  For them `security-red-team` and the independent review below run on Fable 5.2 at effort high: the
-  PM passes `fable` and `high` when it starts them, in local sessions too (that overrides the role file).
+- The table above gives each role's model and effort. Every role file sets `model`, `effort` and
+  `maxTurns` itself (re-tuned 2026-12-10 from the Claude Code sub agent docs). `effort` must be written
+  out: a role on another model than the session does not take the session's effort. Cloud threads load
+  `.claude/agents/` as sub agent types and use these fields, so the PM starts a role by its name and
+  passes no `model`; a passed `model` or `effort` overrides the file, so pass one only to go up a step
+  (below). `maxTurns` stops a runaway role; the PM gets its partial answer and can resume it.
+- `security-red-team` runs on Fable 5.2 at effort high for every check, and the PM passes `max` for the
+  pentest before a release. Risky changes are payments, subscriptions, accounts, sign-in, deleting user
+  data and D1 migrations; for them `privacy-compliance` (Opus 5.5 high) also runs.
+- The one final check is `critic` (Opus 5.5 high) plus `verifier` (Sonnet 5.5 medium), which gets only
+  the findings and their evidence, never the conclusion.
+- `Explore` in `.claude/agents/` replaces the built-in Explore and runs searches on Haiku 5.5 at effort
+  low without loading CLAUDE.md.
+- No `CLAUDE_CODE_SUBAGENT_MODEL` default: every role names its model, and a Sonnet default would also
+  move the general sub agents that write code off Opus 5.5. Agent teams (experimental) stay off.
 - The security result in the pull request names the model that really answered. Claude Code may re-run
   a request its safety filter flags as cybersecurity on an older model (Opus 4.8) and the transcript
   shows it; if that happened, the PM says so and does not call it a Fable 5.2 check.
@@ -127,8 +138,10 @@ for design; roles that mostly read and summarise run on Sonnet 5.5. The owner ap
 - Design runs on Fable 5.2 at effort medium since 2026-11-11 (the owner's request): `ios-designer`,
   `visual-designer`, and every graphic design, mockup or visual for the owner, web, App Store or
   social media. The PM never draws one itself; it starts a Fable 5.2 sub agent at effort medium
-  (`fable`, `medium`) to make it, and the design review runs on Fable 5.2 medium too.
-- Mechanical lookups (where something is used, a CI log, checking links): Haiku 5.5 at effort low.
+  (`fable`, `medium`) to make it. A mockup that only reviews or explains, and changes nothing in the
+  app, is made on Opus 5.5 (medium); the PM passes `opus` for it.
+- Mechanical lookups (where something is used, a CI log, checking links): `Explore`, Haiku 5.5 at
+  effort low.
 - Prices per million tokens, input / output: Fable 5.2 $8 / $40, Opus 5.5 $4 / $20, Sonnet 5.5
   $2 / $10, Haiku 5.5 $0.10 / $0.50. A whole thread runs on Fable only when the owner asks for it.
 
@@ -169,60 +182,144 @@ for "mergni". A hotfix the owner lets a thread merge on green CI gets it before 
 - The thread fixes each finding or answers why not, and writes the result under "Nezávislá
   kontrola" in the pull request.
 
+## Gemini in development and testing
+Google's Gemini is a second, independent pair of eyes next to the Claude team (owner 2026-12-10). Its
+findings are checked like any other: the `verifier` (Sonnet) confirms each one in the code before it is
+fixed or reported; a finding it refutes gets a reply with the reason. When they disagree the point is
+marked "Neshoda" with both views.
+- **Every pull request:** the workflow `gemini-review.yml` (Google's run-gemini-cli, free AI Studio key in
+  the secret `GEMINI_API_KEY`) reviews it when it opens or leaves draft and posts one comment (rules in
+  `.gemini/styleguide.md`; a comment `/gemini review` runs it again after fixes). Google's Gemini Code
+  Assist app for individuals was shut down in July 2026. No merge while a CRITICAL or HIGH comment is open: fix it, or answer under it why it is not a
+  bug (verified). The result goes under "Code review" in the pull request, next to Claude's review.
+  The workflow runs only while the repository variable `GEMINI_REVIEW` is `on`. Until the key's AI
+  Studio project has credit (owner 2026-12-10), the thread pastes the diff into the Gemini app in the
+  owner's Chrome instead, with the same rules, and puts the answer into the pull request.
+- **A new feature or a fix in the app:** before the code is done, the thread opens Gemini (app, model
+  4 Neon, the owner's Google AI Pro) in the owner's Chrome and gives it only the request and the mockup,
+  never the solution. Gemini writes edge-case scenarios and unit tests; the thread turns the useful ones
+  into XCTests or node tests in the pull request. Text goes in as text (Drive links can hang).
+- **Every TestFlight build:** Gemini gets the list of pull requests in it and writes 5 to 10 edge cases;
+  the thread runs them on the phone through Tapwright and puts only what it cannot check into "Co
+  testovat". Gemini can also read screenshots (CI artifact `Aurin-screens`) against DESIGN.md and a
+  Tapwright screen recording as a new user would see it.
+- **Test material:** Nano Banana makes meal photos with known grams to measure the food photo estimate
+  after each prompt or model change; Veo in Flow makes My form videos with a known number of reps,
+  camera angles and light. AI video is not exact biomechanics: depth and knee angle are calibrated on
+  real video only.
+- **Antigravity** (Gemini in the owner's IDE) is for code only: the `/test-…` skills, code review and
+  Tapwright when the owner works himself. It cannot run the iOS simulator or XCTest on Windows; the
+  app's tests run in CI on a Mac.
+- When the owner's PC or Chrome is off, only the GitHub review runs; the pull request says so.
+- **Data:** code only, the repository is public. Never users' health data (no consent names Google; the
+  free quota forbids personal data). The owner's own data only in the Gemini app on his account (his
+  choice) or once billing is on for the key; otherwise the sample day or synthetic data (owner
+  2026-12-10, privacy-compliance check).
+
 ## How the PM briefs a role
 A role does not see the thread's history, so every brief carries what it needs, in this order:
 1. **Goal:** the outcome and why it matters for the owner's request.
 2. **Scope:** what it reads (files, pages, the staging server) and what it must not touch.
 3. **Context:** the stack, the decisions already made and the research brief.
 4. **Done when:** the check that proves the answer (a test run, a source, a reproduced request).
-5. **Report:** the common findings format, short, with sources.
+5. **Report:** the common findings format, short, with sources. A role that makes the output (a
+   design, a text, a plan, a fix proposal; not a pure check such as `critic`, `research-analyst` or
+   `security-red-team`) ends with a line "Vlastní kontrola": what it checked and what it would still
+   change. It hands over only what it would ship itself.
 
 ## Who checks what
-- Every request from the owner (since 2026-11-11, his wish): `prompter` first turns it into
-  a task brief (the order of "How the PM briefs a role"), before `research-analyst`. Where an answer
-  would change the work, it first returns up to 3 questions with a recommended answer; the PM asks
-  the owner and gives the answers back to `prompter`, which then writes the final brief. It follows Anthropic's
-  guide "Prompting Claude Fable 5.2". This includes small fixes, quick questions and
-  follow-ups in a thread; for those the brief is a few lines.
+The PM (the thread) picks the roles from this table; the coordinator names them in the brief of a new
+thread. At most 3 roles in the column Roles; the column Always also does not count against that cap.
+A week plan across several sports may take more coaches, as before. A full team run (all roles, two
+rounds) only when the owner asks for it.
+
+| Task | Roles (at most 3) | Always also |
+|---|---|---|
+| Bug fix on the server | `qa-tester`, `data-engineer` | `performance-cost`, independent review |
+| Bug fix in the iPhone or watch app | `qa-tester`, `ios-engineer` | independent review |
+| New feature or change of look | `ios-designer`, `qa-tester`, the domain role | `research-analyst` (hloubková), `critic` |
+| Training in one sport | the sport's coach, `ai-coach-engineer`, `health-scientist` | coach eval when a prompt changes |
+| A week across several sports | `triathlon-coach`, the coaches of the sports in it, `ai-coach-engineer` | `health-scientist`, coach eval |
+| Pain, injury, return after a break | `physiotherapist`, the sport's coach | `health-scientist` (MDR) |
+| Food | `sports-nutritionist`, `ai-coach-engineer` | |
+| Sleep | `sleep-scientist`, `health-scientist` | |
+| Check-in, journal, habits, reminders, onboarding | `behaviour-scientist`, `ios-designer`, `qa-tester` | |
+| AI prompts, AI limits, paywall, prices | `ai-coach-engineer`, `monetization-analyst` | coach eval 3 rounds; `privacy-compliance` when subscription texts change |
+| Accounts, payments, user data | `security-red-team`, `privacy-compliance` | Fable 5.2 high (see Models) |
+| Server, sync, D1 | `data-engineer`, `performance-cost` | |
+| Outage | `data-engineer` (server) or `ios-engineer` (app), Fable 5.2 high | |
+| Legal texts, consents, subscriptions and their terms, AI disclosures, other companies' names | `privacy-compliance`, `marketing` (plain writing) | |
+| App Store page, screenshots, previews, website | `marketing` (ASO), `visual-designer`, `privacy-compliance` | `qa-tester` (customer) |
+| Posts and videos for social media | `marketing`, `visual-designer` | `qa-tester` (customer), `critic` |
+| Release, TestFlight, App Review | `.claude/skills/release`, `qa-tester`, `privacy-compliance` (Review Notes) | `marketing` (plain writing of What to Test) |
+| Support e-mail, App Store reviews, testers' feedback | support rules below | `privacy-compliance` when health data is in it |
+| Finance, invoices, papers for the accountant | `finance-controller` | |
+| Usage numbers after release | `data-analyst` | |
+| Change of the team or the process | `research-analyst`, `critic` | |
+
+Notes to the table:
+- `prompter` writes the brief at the start of a new larger task or an unclear message, not when the
+  thread already got a brief from the coordinator or for a small fix (the owner's decision of 2026-12-07).
+- `research-analyst` has two depths (its file): rychlá for fixes and small changes, hloubková for new
+  features, claims and anything about health, MDR or law.
 - Every pull request that changes the server or how data loads: `performance-cost` writes the
-  "Rychlost a náklady" paragraph (speed, D1 rows, Cloudflare limits) for its description.
-- Security, payments, user data and accounts: `security-red-team` and `privacy-compliance` review it.
-- Legal texts (privacy, terms, support, health data), App Store texts and Review Notes, subscriptions,
-  AI disclosures and other companies' names and logos: `privacy-compliance`.
-- AI features, AI limits, the paywall and prices: `monetization-analyst` checks they never block a
-  normal user and that every user earns more than they cost.
-- Every request or point to discuss: `research-analyst`, after the task brief of `prompter`, researches competitors, medical and
-  sport-science literature, guidelines, news and studies, each claim with a source. The other roles
-  build their proposals on that brief.
-- Training, plans, workouts and the coach's training advice: the coach of each sport the change touches
-  (`cycling-coach`, `running-coach`, `swimming-coach`, `strength-coach`) checks that a professional coach
-  would prescribe it this way, fitted to the user's real time and goal. A week plan across several sports
-  adds `triathlon-coach`. Fuelling goes to `sports-nutritionist`, pain, injury, warm-ups, mobility and
-  return to training to `physiotherapist`. The coaches judge the practice; `health-scientist` still owns
-  method, sources and MDR, and `ai-coach-engineer` the prompts and code.
-- Food features and food advice: `sports-nutritionist`.
-- Sleep (sleep index, need, debt, wake time, sleep advice of the coach): `sleep-scientist`.
-- The morning check-in, the evening journal, mood, any questionnaire, and features meant to keep
-  users coming back (streaks, reminders, nudges): `behaviour-scientist`.
-- App Store screenshots and previews, the website aurin.health, pictures and videos for social media,
-  Figma mockups: `visual-designer`. Screens of the app and the watch stay with `ios-designer`.
-- Usage numbers after the App Store release (retention, trial to Pro, which features are used, where
-  users drop off): `data-analyst`, from aggregate numbers only (the morning report, or an aggregate
-  query that `privacy-compliance` checked and the owner approved; the PM runs it, read-only).
-- The monthly overview of income and costs, invoice and payment checks, AI spend against the limits
-  and the papers for the accountant: `finance-controller`. Tax decisions stay with the accountant.
-- Every screen, flow or mockup users will see: `qa-tester` runs the customer check (a first-time
-  customer's questions, each answered by the app itself or reported as a bug). A mockup goes to the
-  owner only after the design review (`ios-designer` for app and watch mockups, which a Fable 5.2
-  sub agent makes as Models says; `visual-designer` for the rest) and the customer check passed. The PM gives
-  `qa-tester` the mockup as PNG images; after fixes `qa-tester` checks the new version again.
-- Every team run: `critic` reviews the proposals before the owner's document.
-- Social posts and replies on X: `marketing` drafts and reviews them. The Product Manager schedules
-  posts in Typefully; replies under other people's posts the owner posts himself.
-- Texts for people (release notes, App Store, web copy): `marketing` runs its plain-writing check
-  on them before they go out.
-- A full team run (all roles, two rounds) costs a lot of credits: only when the owner asks for it.
-  Usually 2–3 roles are enough.
+  "Rychlost a náklady" paragraph. AI limits, paywall and prices: `monetization-analyst` checks that
+  they never block a normal user and every user earns more than they cost.
+- The coaches judge the practice; `health-scientist` owns method, sources and MDR; `ai-coach-engineer`
+  the prompts and code. App and watch screens are `ios-designer`'s, the store, web and social pictures
+  `visual-designer`'s.
+- `data-analyst` works from aggregate numbers only (the morning report, or an aggregate query that
+  `privacy-compliance` checked and the owner approved; the PM runs it, read-only). Tax decisions stay
+  with the accountant.
+- Social posts: `marketing` drafts; the PM schedules in Typefully; replies under other people's posts
+  the owner posts himself.
+- A mockup goes to the owner only after the design review (`ios-designer` for app and watch mockups,
+  which a Fable 5.2 sub agent makes as Models says; `visual-designer` for the rest) and the customer
+  check. The PM gives `qa-tester` the mockup as PNG images; after fixes `qa-tester` checks the new
+  version again.
+- Texts for people (release notes, App Store, web copy, legal pages): `marketing` runs its
+  plain-writing check before they go out.
+
+## Quality gate before the owner
+The paying customer decides, not what designers or engineers like (the owner, 2026-12-07).
+- Applies to everything a customer will see (screens, texts in the app and the store, What's new,
+  posts, videos) and to proposals the owner decides on. Code without a visible change and internal
+  documents keep only the independent review.
+- Steps: the author checks its own work and fixes what it does not like ("Vlastní kontrola"); then the
+  customer check of `qa-tester` ends with "Zaplatil bych" or "Nezaplatil bych" and the reason; then the
+  domain role; `critic` for proposals.
+- "Nezaplatil bych" or a reproduced failure sends the work back for rework, and the roles that objected
+  check again. `critic` keeps no veto: on "Nedrží" the author fixes it or answers why not, and the owner
+  sees both. Stop rights (see How a lead decides) stay above everything.
+- At most 3 rounds. If the team still does not agree, the point goes to the owner marked "Neshoda" with
+  both views.
+
+## Independent check of a finding (sanity check)
+Every bug or unclear point the team finds is checked by a cheaper model before the owner sees it.
+- A Sonnet 5.5 sub agent gets only the evidence (code with file and line, a screenshot, a log, the
+  claim word for word), never the team's conclusion, and answers per point: Platí / Neplatí / Částečně
+  with the evidence.
+- Only points with agreement go to the owner as confirmed. On disagreement the point is checked again;
+  if it stays, it goes to the owner marked "Neshoda" with both views.
+
+## Support e-mail, App Store reviews and testers' feedback
+- support@aurin.health, App Store reviews and TestFlight feedback: the thread drafts the reply, the
+  owner sends it. Never a diagnosis or a health promise in a reply (MDR), never another user's data.
+- Health details from an e-mail are not copied into memory, repositories or documents; a bug goes to
+  its owner thread as a description without them.
+- A bug report goes to the thread that owns the screen; a question the app should answer becomes a
+  customer-check finding.
+- A dedicated support role is added when support grows past about 20 messages a week.
+
+## Coordinator
+The coordinator is the Claude in the project chat; it starts threads and each thread is a PM.
+- One topic, one thread: it uses the owner map of topics, so nothing is decided in two places.
+- Every brief of a new thread has a line "Role:" from the table in Who checks what, the model, and the
+  thread that owns the topic.
+- At most 3 working threads at once; the rest wait.
+- At its scheduled runs (07:00, 15:00, 20:00 Prague) it resolves finished threads, checks failed ones
+  (a failed thread is closed only after checking it has no unpushed branch; leftover work gets a new
+  thread) and keeps the memory index short (old notes move to the archive).
 
 ## The owner's requests are input, not a finished brief
 The owner's requests, notes and proposals are a starting point, not a task to carry out as written,
@@ -236,12 +333,12 @@ and they are not always right.
 
 ## How a task runs
 1. The owner gives a task (e.g. "audit the Today screen").
-2. `prompter` asks the owner (through the PM) the few questions that change the work, then turns the
-   request into a task brief (see Who checks what). The Product Manager restates it, asks what is unclear, proposes the roles and the scope, and starts
+2. For a new larger task or an unclear message, `prompter` asks the owner (through the PM) the few
+   questions that change the work, then turns the request into a task brief (see Who checks what). The Product Manager restates it, asks what is unclear, proposes the roles and the scope, and starts
    only after the owner says yes. Then it briefs only the roles the task needs. It first judges whether
    the request makes sense (see "The owner's requests are input" below) and says so before the team
    spends credits on a request that is wrong or not needed.
-3. Research: `research-analyst` writes an evidence brief for every point (competitors, studies,
+3. Research: `research-analyst` writes an evidence brief (rychlá or hloubková) for every point (competitors, studies,
    guidelines, rules, news), with sources and the strength of the evidence.
 4. Round 1: each team the task touches gets the brief. A lead names the specialists it needs (at most
    2, more for a week plan across sports; the PM starts them), then returns one decision record per
@@ -257,7 +354,8 @@ and they are not always right.
 6. Critic: `critic` looks for the "but" in every proposal (risks, costs, MDR, privacy, edge cases, a
    simpler alternative, weak evidence) and rates it Drží / Drží s úpravou / Nedrží with a sourced
    objection. It has no veto; the author of the proposal answers and the owner sees both.
-7. The PM merges, removes duplicates, settles conflicts and ranks by severity.
+7. The PM merges, removes duplicates, settles conflicts and ranks by severity. Findings pass the
+   independent check, and everything a customer will see passes the quality gate.
    Every mockup in the owner's document has passed the design review and the customer check first,
    in every task, also when Round 2 does not run.
 8. The owner gets one document with numbered points (severity, who found it, owner team

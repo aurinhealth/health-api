@@ -223,15 +223,24 @@ export function cycleShared(cycle) {
 
 // Readiness parts (app-health.js readinessParts) as the AI may get them: a
 // part weighed against the luteal normal says `cycle: true`, which tells the
-// phase; without sharing that mark is left out (the points stay).
+// phase; without sharing that mark is left out (the points stay). Sleep's
+// minutes go as "7 h 39 min", so the text never quotes "your usual 459–536"
+// (TF 671 check S04).
 export function partsForAI(parts, shared) {
   if (!Array.isArray(parts)) return [];
-  return shared ? parts : parts.map(p => {
-    if (!p || typeof p !== "object" || !("cycle" in p)) return p;
-    const { cycle, ...rest } = p;
-    return rest;
+  return parts.map(p => {
+    if (!p || typeof p !== "object") return p;
+    let out = p;
+    if (!shared && "cycle" in out) { const { cycle, ...rest } = out; out = rest; }
+    if (out.key === "sleep") out = { ...out, ...Object.fromEntries(["value", "low", "high"].filter(k => Number.isFinite(out[k])).map(k => [k, hoursAndMinutes(out[k])])) };
+    return out;
   });
 }
+
+const hoursAndMinutes = minutes => {
+  const m = Math.round(minutes);
+  return m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+};
 
 // What the AI coach may know about today's cycle, with shareWithCoach on:
 // today only, no dates or history. Null otherwise. Every AI text gets the

@@ -5,6 +5,8 @@ import { scopedDb } from "../src/tenancy.js";
 import { withLang } from "../src/lang.js";
 import {
   buildWeekRecalc,
+  recalcDecided,
+  fitRecalcGymDays,
   ensureWeekRecalcTable,
   readWeekRecalcState,
   saveWeekRecalcState,
@@ -162,4 +164,74 @@ test("week_recalc_state stores, scopes per user, and clears kept/applied state",
 
   await clearWeekRecalcState(db1, WEEK);
   assert.equal(await readWeekRecalcState(db1, WEEK), null);
+});
+
+test("an answered offer stays answered after Recalculate changes the upcoming workouts", () => {
+  const today = d(3);
+  const week = minutes => [
+    dayEntry(d(1), { planned: [{ id: "planned:r", type: "Ride", name: "Endurance ride", minutes: 90 }] }),
+    dayEntry(d(4), { planned: [{ id: "planned:g", type: "WeightTraining", name: "Upper Body", minutes }] })
+  ];
+  const before = buildWeekRecalc({ weekStart: WEEK, today, days: week(60) });
+  const after = buildWeekRecalc({ weekStart: WEEK, today, days: week(75) });
+  assert.notEqual(before.signature, after.signature);
+  assert.equal(recalcDecided({ status: "applied", signature: before.signature }, after), true);
+  assert.equal(recalcDecided({ status: "kept", signature: before.signature }, after), true);
+  assert.equal(recalcDecided({ status: "pending", signature: before.signature }, after), false);
+  assert.equal(recalcDecided(null, after), false);
+  // Another missed workout asks again.
+  const more = buildWeekRecalc({ weekStart: WEEK, today, days: [...week(75), dayEntry(d(2), { planned: [{ id: "planned:r2", type: "Run", name: "Easy run", minutes: 40 }] })] });
+  assert.equal(recalcDecided({ status: "applied", signature: before.signature }, more), false);
+});
+
+test("a missed ride with every gym day in place does not compare the gym count with itself", () => {
+  const today = d(3);
+  const days = [
+    dayEntry(d(0), { planned: [{ id: "planned:1", type: "WeightTraining", name: "Push", minutes: 60 }], completed: [{ id: "a1", type: "WeightTraining", name: "Push", minutes: 60 }], matched: [{ planned: { id: "planned:1" }, actualId: "a1" }] }),
+    dayEntry(d(1), { planned: [{ id: "planned:r", type: "Ride", name: "Endurance ride", minutes: 90 }] }),
+    dayEntry(d(4), { planned: [{ id: "planned:g", type: "WeightTraining", name: "Upper Body", minutes: 60 }] })
+  ];
+  const recalc = withLang("en", () => buildWeekRecalc({ weekStart: WEEK, today, days }));
+  assert.equal(recalc.summary, "You can recalculate the rest of the week around the missed sessions.");
+  assert.deepEqual(recalc.chips, ["1 missed", "−1 ride"]);
+});
+
+test("an offered gym day that recovery makes shorter shows its real length and says why", () => {
+  const today = d(3);
+  const days = [
+    dayEntry(d(1), { planned: [{ id: "planned:r", type: "Ride", name: "Endurance ride", minutes: 90 }] }),
+    dayEntry(d(3), { planned: [{ id: "planned:g", type: "WeightTraining", name: "Upper Body", minutes: 60 }] }),
+    dayEntry(d(5), { planned: [{ id: "planned:g2", type: "WeightTraining", name: "Lower Body", minutes: 60 }] })
+  ];
+  const recalc = withLang("en", () => fitRecalcGymDays(buildWeekRecalc({ weekStart: WEEK, today, days }), day => day.date === today ? 38 : 74));
+  const [short, full] = recalc.modes.volume.days;
+  assert.equal(short.to.minutes, 40);
+  assert.equal(short.to.asked, 75);
+  assert.equal(short.to.note, "Shorter because of your recovery: about 40 min.");
+  // Within 10 min of the offer, or no estimate: the offer stands.
+  assert.equal(full.to.minutes, 75);
+  assert.equal(full.to.asked, undefined);
+  const kept = fitRecalcGymDays(buildWeekRecalc({ weekStart: WEEK, today, days }), () => 0);
+  assert.equal(kept.modes.volume.days[0].to.minutes, 75);
+  // Shorter for another reason (a narrow focus, little equipment): no word about recovery.
+  const other = withLang("en", () => fitRecalcGymDays(buildWeekRecalc({ weekStart: WEEK, today, days }), () => 38, false));
+  assert.equal(other.modes.volume.days[0].to.note, "This session comes out shorter: about 40 min.");
+});
+
+test("a stored gym day shows its real length when the plan is much shorter than the chosen time", async () => {
+  const { gymLiftMinutes, planValues } = await import("../src/gym-plan-store.js");
+  const { gymPlanMinutes } = await import("../src/plan-context.js");
+  const { generateStrengthPlan } = await import("../src/strength-generator.js");
+  const context = extra => ({ date: d(3), strength: { recentCompletedSets: [] }, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 100, recentRideHours: 2, nextRide: null }, recovery: {}, trainingSetup: { warmup: false, stretching: false, cardio: "none" }, ...extra });
+  // A very poor recovery: four upper-body exercises, whatever time was asked.
+  const short = generateStrengthPlan(context({ adaptive: { recovery: { score: 40 } } }), { durationMinutes: 75 });
+  assert.ok(short.timing.estimatedMinutes < 45, String(short.timing.estimatedMinutes));
+  const shortValues = planValues(short);
+  assert.equal(shortValues[4][1], 75);
+  assert.equal(gymLiftMinutes(shortValues), Math.ceil(short.timing.estimatedMinutes / 5) * 5);
+  assert.equal(gymPlanMinutes(shortValues), gymLiftMinutes(shortValues));
+  // A plan that fills its time keeps the chosen time.
+  const full = planValues(generateStrengthPlan(context(), { durationMinutes: 75 }));
+  assert.equal(gymLiftMinutes(full), 75);
+  assert.equal(gymLiftMinutes([[], [], [], [], []]), 0);
 });

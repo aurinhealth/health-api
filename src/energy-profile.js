@@ -202,6 +202,8 @@ export function normalizeProfile(p = {}) {
     cookOften: ['daily', 'twice', 'weekly'].includes(p.cookOften) ? p.cookOften : "",
     // How many people the user cooks for, 1 to 8 (null = 1).
     household: inRange(p.household, 1, 8) == null ? null : Math.round(p.household),
+    // Settings → Nutrition → Food region (world-foods.js MARKETS): recipes follow it; "" = by language.
+    foodRegion: ["cz", "intl"].includes(p.foodRegion) ? p.foodRegion : "",
     // Own daily goals (Cíle): calories instead of the computed target; water as
     // Custom (waterGoal) or Build-up from waterStart since waterFrom (water-goal.js).
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),
@@ -336,6 +338,8 @@ export function effectiveProfile(saved, suggested) {
   // A sport set to "auto" comes from the main race or the goal, else from the
   // last year of training; empty weekly hours from the recent activities.
   const history = suggested?.trainingHistory;
+  // The athlete's own kcal per hour by sport and effort (workout-kcal.js).
+  if (suggested?.workoutRates) profile.workoutRates = suggested.workoutRates;
   // The sports done regularly in the last year (training-history.js), so a
   // week without recent sessions keeps to them (adaptive-week.js fallbackSports).
   if (Array.isArray(history?.regularSports) && history.regularSports.length) profile.regularSports = history.regularSports.slice(0, 4);

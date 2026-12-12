@@ -311,6 +311,23 @@ export async function withHistoryOf(db, history, names, limit = 200) {
   return older.length ? cableUnits([...history, ...older]) : history;
 }
 
+// The last `sessions` sessions of every exercise from before `before` (at most
+// 24 months back): an exercise not done within the newest 500 sets (back after
+// weeks away) starts its plan from its own weights, not the catalogue's
+// (Petr 2026-12-11: Pivot leg press 115 kg after 230 × 8).
+export async function lastSessionsBefore(db, before, sessions = 3) {
+  const result = await db.prepare(`
+    SELECT workout_date, plan_row, type, exercise, set_no, planned_kg, planned_reps,
+           actual_kg, actual_reps, rpe, completed, note, replacement, execution, source, updated_at, cable_ratio
+    FROM (SELECT *, DENSE_RANK() OVER (PARTITION BY exercise ORDER BY workout_date DESC) AS session
+          FROM strength_sets
+          WHERE user_id = ? AND completed = 1 AND type = 'WORK' AND workout_date < ? AND workout_date >= date(?, '-24 months'))
+    WHERE session <= ?
+    ORDER BY workout_date DESC, plan_row ASC
+  `).bind(db.userId, before, before, sessions).all().catch(() => ({ results: [] }));
+  return cableUnits((result.results || []).map(row => ({ ...row, ...strengthSetOptions(row), exercise: normalizeExerciseName(row.exercise) })));
+}
+
 // The work sets of the last `days` days grouped by exercise and day, newest
 // day first (GET /app/api/gym/history): what the app shows as "minule 82,5 kg
 // × 6", the exercise's history, and the base of the next suggestion.

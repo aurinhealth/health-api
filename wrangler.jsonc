@@ -239,6 +239,11 @@
         "CHAT_V1": "true",
         // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans).
         "PLAN_EASE": "true",
+        // "2 easy days" on the morning week check (src/week-check.js overloadOf): here only until the 1.1.2 app ships.
+        "EASY_DAYS": "true",
+        // The week check also reads a load spike and a monotonous week (src/week-check.js withLoadSigns): here only until the 1.1.2 app ships.
+        "WEEK_LOAD_SIGNS": "true",
+        "LEVEL_STEP": "true",
         // Coach writes today's ride or run first (src/ai-workout-compose.js coachFirstOn).
         "COACH_FIRST": "true",
         // The recipe library (src/recipes.js): here only until the food version ships.
@@ -253,6 +258,9 @@
         "SMOKE_USER_EMAIL": "deploy-check@aurin.health",
         "AI_MONTHLY_LIMIT_USD": "5",
         "AI_UNPAID_LIMIT_USD": "1.25",
+        // The paywall as on the live server, kept here so it never silently goes back to the
+        // pilot (everything free): a new test account is Free and meets the offer (Petr, TF 675).
+        "AI_PAYWALL_ENABLED": "true",
         // The live server's account ids mean other people here: none.
         "AI_PAID_LIMIT_USER_IDS": "",
         "AI_UNPAID_LIMIT_SHARE": "0.5",

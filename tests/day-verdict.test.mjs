@@ -8,7 +8,7 @@ import { withTimeZone } from "../src/user-time.js";
 import { dayVerdict, verdictText, VERDICT_KEYS } from "../src/day-verdict.js";
 import { readinessMessage } from "../src/push.js";
 import { buildToday, readinessSummary, strainTarget, todayWorkouts } from "../src/app-today.js";
-import { screenFacts, pushesForTest } from "../src/screen-texts.js";
+import { screenFacts, pushesForTest, skipsForTest } from "../src/screen-texts.js";
 
 const date = "2026-10-27";
 const gym = d => ({ date: d, kind: "strength", minutes: 55 });
@@ -123,6 +123,15 @@ test("an earlier yellow day keeps the coach's own card", () => {
 test("the AI may not say to keep the plan when the verdict is anything but a hard day", () => {
   assert.equal(pushesForTest({ readinessZone: "green", dayVerdict: verdictText("steady") }, "Stick to the plan today."), true);
   assert.equal(pushesForTest({ readinessZone: "green", dayVerdict: verdictText("hard") }, "Stick to the plan today."), false);
+  // A yellow day that keeps its workout: the sentence may ease it, not call it off.
+  const kept = { readinessZone: "yellow", dayVerdict: verdictText("easy"), sessionOpen: true };
+  for (const text of ["Skip the openers today and rest.", "Skip the planned activation and go to bed now.", "HRV is low. Cancel today's ride.", "Skip today's 45 min ride.", "Skip the 30-min ride.", "Consider skipping the ride.", "Skip running today.", "Dnešní trénink vynech.", "Aktivaci dnes zruš a odpočívej.", "Vynech dnes 45 min jízdu.", "Trénink si dnes odpusť."]) assert.equal(skipsForTest(kept, text), true, text);
+  for (const text of ["Don't skip the ride, keep it easy.", "You don't have to skip the ride.", "No reason to skip the ride.", "Dont skip the workout.", "Skip the intervals and ride easy.", "Skip the hard workout and ride easy.", "Shorten the openers to 30 min.", "Skip the late snack.", "Skip the late workout snack.", "Skip the stretching session.", "Skip the ride tomorrow.", "Skip the workout if you feel worse.",
+    "Skip the activity tracker today.", "Vynech svačinu před tréninkem.", "Vynech intervaly v tréninku.", "Vynech alkohol po tréninku.", "Vynech tvrdý trénink a jeď lehce.", "Nemusíš trénink vynechávat.", "Není třeba trénink vynechat.", "Nevynechávej trénink.", "Trénink nezruš."]) assert.equal(skipsForTest(kept, text), false, text);
+  // Nothing to call off, a red day or a rest verdict: skipping is fine.
+  assert.equal(skipsForTest({ ...kept, sessionOpen: false }, "Skip the ride today."), false);
+  assert.equal(skipsForTest({ ...kept, readinessZone: "red" }, "Skip the ride today."), false);
+  assert.equal(skipsForTest({ ...kept, dayVerdict: verdictText("rest") }, "Skip the ride today."), false);
 });
 
 // Wave 4, 28.2: on a yellow morning a hard ride still ahead says how to do it

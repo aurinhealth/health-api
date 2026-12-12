@@ -908,11 +908,15 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
     }
   }
   const shortened = Object.fromEntries(edits.filter(([, e]) => Number(e.minutes) > 0).map(([d, e]) => [d, Math.round(Number(e.minutes))]));
+  // A hard session the athlete eased for the day (planEase): an easy one of an hour at most.
+  const eased = new Set(edits.filter(([, e]) => e.easy).map(([d]) => d));
   const roleOf = s => s.kind === "quality" || s.kind === "test" ? "quality" : s.kind === "long" ? "long" : s.kind === "race" ? "race" : s.kind === "recovery" ? "recovery" : "endurance";
   const longCapMinutes = sport === "run" && spec.long?.minutes ? Math.max(30, Math.floor(spec.long.minutes * .85 / 5) * 5) : null;
   const out = items.map(x => {
     if (x.sport !== sport || (x.slot || 0) !== 0) return x;
-    const s = moved.get(x) || sessionFor(x), shiftBy = s.kind === "quality" ? levelShift(shifts[systemOf(sport, s.family)]) + (spec.stepUp || 0) : 0;
+    let s = moved.get(x) || sessionFor(x);
+    if (eased.has(x.date) && KEY_KINDS.includes(s.kind)) s = { kind: "easy", family: EASY_FAMILY[sport], level: null, minutes: Math.min(60, x.minutes) };
+    const shiftBy = s.kind === "quality" ? levelShift(shifts[systemOf(sport, s.family)]) + (spec.stepUp || 0) : 0;
     let minutes = (s.kind !== "race" && shortened[x.date]) || (s.minutes ?? (s.kind === "race" ? day.minutes : s.kind === "quality" ? Math.max(x.minutes, minutesFor(sport, s, shiftBy, swimCss) || 0) : s.kind === "test" ? Math.max(x.minutes, 60) : x.minutes));
     if (!shortened[x.date] && sport === "run") {
       if (s.kind === "recovery") minutes = Math.min(minutes, 45);
@@ -1045,12 +1049,12 @@ function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, sh
 const DAY_SHORT = () => [L("po", "Mon"), L("út", "Tue"), L("st", "Wed"), L("čt", "Thu"), L("pá", "Fri"), L("so", "Sat"), L("ne", "Sun")];
 const DAY_ON = () => [L("V pondělí", "on Monday"), L("V úterý", "on Tuesday"), L("Ve středu", "on Wednesday"), L("Ve čtvrtek", "on Thursday"), L("V pátek", "on Friday"), L("V sobotu", "on Saturday"), L("V neděli", "on Sunday")];
 const DAY_ACC = () => [L("na pondělí", "to Monday"), L("na úterý", "to Tuesday"), L("na středu", "to Wednesday"), L("na čtvrtek", "to Thursday"), L("na pátek", "to Friday"), L("na sobotu", "to Saturday"), L("na neděli", "to Sunday")];
-// A red morning (planRedMorning): the numbers that made it red and where the key session went.
+// A low morning (planEase): the numbers behind it and where the key session went.
 const redText = (r, to) => {
   const hrv = r.hrv ? L(`HRV ${r.hrv} ms proti tvému obvyklému rozmezí ${r.low}–${r.high} ms`, `HRV ${r.hrv} ms against your usual range ${r.low}–${r.high} ms`) : "";
   const sleep = r.sleep ? L(`spánek ${hours(r.sleep)}`, `sleep ${hours(r.sleep)}`) : "";
   const numbers = [hrv, sleep].filter(Boolean).join(", ");
-  return L("Regenerace je dnes ráno v červené", "Recovery is in the red this morning") + (numbers ? ": " + numbers : "") + L(`. Náročný trénink by dnes víc vzal, než dal, proto se přesunul ${to}.`, `. A hard session today would cost more than it gives, so it moved ${to}.`);
+  return (r.auto === "yellow" ? L("Připravenost je dnes ráno nižší než obvykle", "Readiness is lower than usual this morning") : L("Regenerace je dnes ráno v červené", "Recovery is in the red this morning")) + (numbers ? ": " + numbers : "") + L(`. Náročný trénink by dnes víc vzal, než dal, proto se přesunul ${to}.`, `. A hard session today would cost more than it gives, so it moved ${to}.`);
 };
 const DAY_FROM = () => [L("z pondělí", "from Monday"), L("z úterý", "from Tuesday"), L("ze středy", "from Wednesday"), L("ze čtvrtka", "from Thursday"), L("z pátku", "from Friday"), L("ze soboty", "from Saturday"), L("z neděle", "from Sunday")];
 export function planChanges(items = [], original = [], plan, weekStart) {
@@ -1062,10 +1066,10 @@ export function planChanges(items = [], original = [], plan, weekStart) {
     if (!x.plan || x.brick || x.plan.kind === "race") return x;
     const from = x.plan.movedFrom, o = at(original, from || x.date, x.sport, x.slot || 0), edit = plan.edits?.[x.date];
     let change = null;
-    const red = plan.edits?.[x.date]?.auto === "red" ? plan.edits[x.date] : null, redFrom = from && plan.edits?.[from]?.auto === "red" ? plan.edits[from] : null;
+    const red = plan.edits?.[x.date]?.auto ? plan.edits[x.date] : null, redFrom = from && plan.edits?.[from]?.auto ? plan.edits[from] : null;
     const key = red && at(original, x.date, x.sport, x.slot || 0);
     if (red && key && KEY_KINDS.includes(key.plan.kind)) {
-      change = { kind: "easier", alert: true, line: L("Lehčí: regenerace v červené", "Easier: red recovery"), text: redText(red, DAY_ACC()[weekdayOf(red.to)]), original: { ...was(key), now: red.to } };
+      change = { kind: "easier", alert: true, line: red.auto === "yellow" ? L("Lehčí: nižší připravenost", "Easier: lower readiness") : L("Lehčí: regenerace v červené", "Easier: red recovery"), text: redText(red, DAY_ACC()[weekdayOf(red.to)]), original: { ...was(key), now: red.to } };
     } else if (redFrom) {
       change = { kind: "moved", alert: true, line: L("Přesunuto z ", "Moved from ") + DAY_SHORT()[weekdayOf(from)], text: redText(redFrom, DAY_ACC()[weekdayOf(x.date)]), original: was(o) };
     } else if (from) {
@@ -1073,6 +1077,8 @@ export function planChanges(items = [], original = [], plan, weekStart) {
       const d = weekdayOf(from);
       change = { kind: "moved", line: L("Přesunuto z ", "Moved from ") + DAY_SHORT()[d],
         text: own ? L("Přesunuto ", "You moved it here ") + DAY_FROM()[d] + "." : L(DAY_ON()[d] + " zůstal nesplněný, proto je přesunutý sem.", "Missed " + DAY_ON()[d] + ", so it moved here."), original: was(o) };
+    } else if (edit?.easy && o && KEY_KINDS.includes(o.plan.kind) && !KEY_KINDS.includes(x.plan.kind)) {
+      change = { kind: "easier", line: L("Lehčí: tvoje volba", "Easier: your choice"), text: L("Připravenost byla ráno nižší, proto je dnes místo náročného tréninku lehká vytrvalost.", "Readiness was lower this morning, so today is an easy endurance session instead of the hard one."), original: was(o) };
     } else if (Number(edit?.minutes) > 0 && o && x.minutes < o.minutes) {
       change = { kind: "shorter", line: L("Kratší: tvoje úprava", "Shorter: your change"), text: L(`Zkráceno z ${o.minutes} na ${x.minutes} min podle tvé volby.`, `You shortened it from ${o.minutes} to ${x.minutes} min.`), original: was(o) };
     } else if (o && KEY_KINDS.includes(o.plan.kind) && !KEY_KINDS.includes(x.plan.kind) && (pw.spec.light || pw.spec.returning)) {
@@ -1317,7 +1323,7 @@ const fromRow = r => r ? { id: r.id, templateId: r.template_id, sport: r.sport, 
 // start: FTP, fitness and the estimate when the plan started (its result);
 // seen: the finished plan's result was closed; target: a running race's goal
 // time in seconds; perWeek: a gym plan's sessions a week the athlete chose.
-const STATE_KEYS = ["pauseFrom", "pauseUntil", "shiftedWeeks", "returnFrom", "returnWeeks", "reviewed", "moves", "lightWeeks", "proposal", "undo", "firstDay", "edits", "weekDays", "start", "seen", "target", "perWeek", "sports", "pulled", "stepUp", "trendChecked", "redChecked", "estimates", "threshold", "goalKept"];
+const STATE_KEYS = ["pauseFrom", "pauseUntil", "shiftedWeeks", "returnFrom", "returnWeeks", "reviewed", "moves", "lightWeeks", "proposal", "undo", "firstDay", "edits", "weekDays", "start", "seen", "target", "perWeek", "sports", "pulled", "stepUp", "trendChecked", "redChecked", "ease", "easeChecked", "estimates", "threshold", "goalKept"];
 async function savePlan(db, plan) {
   const state = Object.fromEntries(STATE_KEYS.filter(k => plan[k] != null).map(k => [k, plan[k]]));
   await db.prepare("UPDATE training_plans SET start_date=?,state_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?").bind(plan.startDate, JSON.stringify(state), db.userId, plan.id).run();
@@ -1411,24 +1417,29 @@ export function planTrend(plan, monday, data = {}) {
   return proposal ? { ...planChoice(checked, { ...proposal, applied: false }, "ok", { today: monday }), proposal } : checked;
 }
 
-// A red morning (readiness.js zone red): today's key session of the plan, not
-// done, swaps with the first easy day ahead this week that is not next to
-// another key day (as a missed one, missedSession), never close to a race. It
-// is no question: on red the hard session does not stay (feedback rule: red
-// blocks), and its day says why (planChanges). Nothing when no day fits: the
-// coach keeps today easy. `numbers`: { hrv, low, high, sleep } for the reason.
-export function planRedMorning(plan, targets, today, numbers = {}) {
+// A yellow or red morning (readiness.js zone) with a hard session of the plan
+// today, not done and not changed by the athlete: the plan offers to ease the
+// day and changes nothing until the athlete says so (planChoice; Petr
+// 2026-12-09: a change is proposed, never made alone). The offer: swap it
+// with the first easy day ahead this week that is not next to another key
+// day and not close to a race (as a missed one, missedSession); when no day
+// fits, an easy session instead on yellow, the day off on red. A triathlon
+// plan moves no sessions (applyTriathlon), so it gets the red day off only.
+// `numbers`: { hrv, low, high, sleep } for the reason.
+export function planEase(plan, targets, today, zone, numbers = {}) {
   const sport = getTemplate(plan?.templateId)?.sport;
-  if (!sport || sport === "gym" || plan.edits?.[today]) return null;
-  const allPlan = (targets?.items || []).filter(x => x.plan && (sport === "triathlon" ? TRI_SPORTS.includes(x.sport) : x.sport === sport && (x.slot || 0) === 0));
-  const redItem = allPlan.find(x => x.date === today && (["quality", "test"].includes(x.plan.kind) || (x.plan.kind === "long" && ["run-long-mp", "run-long-progressive"].includes(x.plan.family))) && !x.plan.movedFrom);
-  if (!redItem) return null;
-  const own = allPlan.filter(x => x.sport === redItem.sport);
+  if (!sport || sport === "gym" || plan.edits?.[today] || !["yellow", "red"].includes(zone)) return null;
+  const tri = sport === "triathlon";
+  const allPlan = (targets?.items || []).filter(x => x.plan && (tri ? TRI_SPORTS.includes(x.sport) : x.sport === sport && (x.slot || 0) === 0));
+  const hard = allPlan.find(x => x.date === today && (["quality", "test"].includes(x.plan.kind) || (x.plan.kind === "long" && ["run-long-mp", "run-long-progressive"].includes(x.plan.family))) && !x.plan.movedFrom);
+  if (!hard) return null;
+  const own = allPlan.filter(x => x.sport === hard.sport);
   const keyDays = own.filter(x => x.date > today && KEY_KINDS.includes(x.plan.kind)).map(x => x.date), race = allPlan.find(x => x.plan.kind === "race")?.date;
-  const to = own.find(x => x.date > today && !KEY_KINDS.includes(x.plan.kind) && x.plan.kind !== "race" && !x.brick && !(race && daysBetween(x.date, race) <= 2) && keyDays.every(d => Math.abs(daysBetween(d, x.date)) >= 2))?.date;
-  if (!to) return null;
+  const other = tri ? null : own.find(x => x.date > today && !KEY_KINDS.includes(x.plan.kind) && x.plan.kind !== "race" && !x.brick && !(race && daysBetween(x.date, race) <= 2) && keyDays.every(d => Math.abs(daysBetween(d, x.date)) >= 2));
+  const option = other ? "swap" : zone === "red" ? "skip" : tri ? null : "easy";
+  if (!option) return null;
   const n = v => Number(v) > 0 ? Math.round(Number(v)) : null;
-  return { ...plan, edits: { ...(plan.edits || {}), [today]: { to, auto: "red", hrv: n(numbers.hrv), low: n(numbers.low), high: n(numbers.high), sleep: n(numbers.sleep) } } };
+  return { type: "ease", date: today, zone, option, sport: hard.sport, label: hard.label || null, to: other?.date || null, toLabel: other?.label || null, hrv: n(numbers.hrv), low: n(numbers.low), high: n(numbers.high), sleep: n(numbers.sleep) };
 }
 
 // The athlete's answer to a proposal ("keep" leaves the plan as it is).
@@ -1439,10 +1450,19 @@ export function planRedMorning(plan, targets, today, numbers = {}) {
 export function planChoice(plan, proposal, choice, { today, date = null } = {}) {
   // A change the plan made already (trendProposal): OK keeps it, "keep" puts the plan back.
   if (proposal.applied) return choice === "keep" ? { ...planUndo(plan), proposal: null } : { ...plan, proposal: null };
+  // Easing the day (planEase): kept as it is, the offer is gone for the day.
+  if (proposal.type === "ease") {
+    if (proposal.date !== today || plan.edits?.[today]) throw new Error(L("Plán se mezitím změnil.", "The plan changed in the meantime."));
+    if (choice === "keep") return { ...plan, ease: null };
+  }
   const snapshot = Object.fromEntries(["startDate", ...STATE_KEYS.filter(k => k !== "undo")].map(k => [k, plan[k] ?? null]));
   const out = { ...plan, undo: snapshot, proposal: null };
   const monday = mondayOf(today);
-  if (proposal.type === "missed") {
+  if (proposal.type === "ease") {
+    const { to, zone, hrv, low, high, sleep } = proposal;
+    out.ease = null;
+    out.edits = { ...(plan.edits || {}), [today]: proposal.option === "swap" ? { to, auto: zone, hrv, low, high, sleep } : proposal.option === "skip" ? { skip: true } : { easy: true } };
+  } else if (proposal.type === "missed") {
     if (choice === "move" && !(date && date >= today && date < shift(monday, 7))) throw new Error(L("Vyber den do konce týdne.", "Pick a day before the week ends."));
     out.moves = [...(plan.moves || []).filter(m => m.from >= shift(monday, -7)), { from: proposal.date, to: choice === "move" ? date : null }];
   } else if (proposal.type === "week") {
@@ -1519,8 +1539,6 @@ export function planEdit(plan, { date, op, to = null, minutes = null }, today) {
   const valid = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
   if (!valid(date) || date < today) throw new Error(L("Tento trénink už nejde změnit.", "This session can no longer be changed."));
   const edits = Object.fromEntries(Object.entries(plan.edits || {}).filter(([d]) => d >= shift(mondayOf(today), -7)));
-  // A red morning's swap (planRedMorning) stays: the hard session does not come back that day.
-  if (edits[date]?.auto === "red" && (op === "reset" || op === "move")) throw new Error(L("Po červeném ránu zůstane náročný trénink na jiném dni.", "After a red morning the hard session stays on another day."));
   if (op === "move") {
     if (!valid(to) || to < today || mondayOf(to) !== mondayOf(date) || to === date) throw new Error(L("Vyber jiný den tohoto týdne.", "Pick another day of this week."));
     edits[date] = { to };
@@ -1672,6 +1690,8 @@ export function planSummary(plan, today) {
 // ---- a proposal in words (Today's plan card) -----------------------------------
 const ACC = () => [L("na pondělí", "to Monday"), L("na úterý", "to Tuesday"), L("na středu", "to Wednesday"), L("na čtvrtek", "to Thursday"), L("na pátek", "to Friday"), L("na sobotu", "to Saturday"), L("na neděli", "to Sunday")];
 const LOC = () => [L("V pondělí", "On Monday"), L("V úterý", "On Tuesday"), L("Ve středu", "On Wednesday"), L("Ve čtvrtek", "On Thursday"), L("V pátek", "On Friday"), L("V sobotu", "On Saturday"), L("V neděli", "On Sunday")];
+const DAY_WITH = () => [L("s pondělním", "Monday"), L("s úterním", "Tuesday"), L("se středečním", "Wednesday"), L("se čtvrtečním", "Thursday"), L("s pátečním", "Friday"), L("se sobotním", "Saturday"), L("s nedělním", "Sunday")];
+const DAY_OF = () => ["Monday's", "Tuesday's", "Wednesday's", "Thursday's", "Friday's", "Saturday's", "Sunday's"];
 const weekdayOf = date => (new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7;
 const dayMonth = date => { const d = new Date(date + "T12:00:00Z"); return d.getUTCDate() + ". " + (d.getUTCMonth() + 1) + "."; };
 // { type, title, text, options: [{ id, label, date?, recommended? }], button }
@@ -1686,6 +1706,17 @@ export function proposalView(proposal, plan, today) {
       { id: "skip", label: L("Vynechat", "Skip it"), recommended: !proposal.suggest }
     ];
     return { type: "missed", title: L("Vynechaný trénink", "Missed session"), text: when + L(" zůstal nesplněný trénink: ", " you missed ") + proposal.label + ".", options, days: proposal.days, button: L("Přesunout", "Move") };
+  }
+  if (proposal.type === "ease") {
+    const p = proposal, red = p.zone === "red", name = p.label || L("náročný trénink", "hard session");
+    const why = (red ? L("Regenerace je dnes ráno v červené.", "Recovery is in the red this morning.") : L("Připravenost je dnes ráno nižší než obvykle.", "Readiness is lower than usual this morning."))
+      + (p.hrv && p.low && p.hrv < p.low ? L(` HRV ${p.hrv} ms, obvykle ${p.low}–${p.high} ms.`, ` HRV ${p.hrv} ms, usually ${p.low}–${p.high} ms.`) : "");
+    const d = p.to ? weekdayOf(p.to) : 0;
+    const offer = p.option === "swap" ? L(`Prohoď dnešní ${name} ${DAY_WITH()[d]}${p.toLabel ? ` (${p.toLabel})` : ""}.`, `Swap today's ${name} with ${DAY_OF()[d]}${p.toLabel ? " " + p.toLabel : " session"}.`)
+      : p.option === "skip" ? L(`Dnešní ${name} vynech a odpočívej.`, `Skip today's ${name} and rest.`)
+      : L(`Dej si dnes místo ${name} lehkou vytrvalost.`, `Replace today's ${name} with an easy endurance session.`);
+    const done = p.option === "swap" ? L("Náročný trénink přesunut ", "Hard session moved ") + ACC()[d] : p.option === "skip" ? L("Dnešní trénink vynechán", "Today's session skipped") : L("Dnes lehká vytrvalost", "Today is easy endurance");
+    return { type: "ease", title: L("Dnes lehčeji", "Ease off today"), text: why + " " + offer, options: [{ id: p.option, label: done, recommended: true }], button: L("Použít", "Apply") };
   }
   if (proposal.type === "week") {
     return { type: "week", title: L("Revize plánu", "Plan review"), text: L("Minulý týden je hotovo ", "Last week you did ") + proposal.done + L(" ze ", " of ") + proposal.total + L(" klíčových tréninků.", " key sessions."), button: L("Použít", "Apply"), options: [

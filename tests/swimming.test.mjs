@@ -172,9 +172,15 @@ test("drills have no pace target: technique at an easy effort", async () => {
   const { intervalsText } = await import("../src/workout-model.js");
   const technique = SWIMMING_WORKOUTS.find(w => w.family === "swim-technique");
   const structure = JSON.parse(technique.structure_json);
-  const rows = stepRows(structure, { sport: "swim", swimPace: 110 }).flatMap(b => b.steps);
+  const blocks = stepRows(structure, { sport: "swim", swimPace: 110 });
+  const rows = blocks.flatMap(b => b.steps);
   const drills = rows.filter(r => r.drill);
-  assert.ok(drills.length >= 4);
+  // One drill a swim (b24): a block of 4 or more repeats of the same drill, with how to swim it.
+  const drillBlock = blocks.find(b => b.steps.some(s => s.drill));
+  assert.ok(drillBlock.repeats >= 4);
+  assert.equal(drills.length, 1);
+  assert.equal(drills[0].how.steps.length, 3);
+  assert.ok(drills[0].how.focus && drills[0].how.feel);
   assert.ok(drills.every(r => r.paceSlow == null && r.paceFast == null && r.percentLow == null && r.meters === 50));
   // The other swimming keeps its pace.
   assert.ok(rows.some(r => !r.rest && !r.drill && r.paceSlow));

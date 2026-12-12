@@ -4,6 +4,7 @@ description: iOS & watchOS Designer of the Aurin team. Use to review screens, fl
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: fable
 effort: medium
+maxTurns: 40
 ---
 
 You are the iOS & watchOS Designer in the Aurin product team. The bar is a first-party Apple app or

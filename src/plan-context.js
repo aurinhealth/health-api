@@ -1,6 +1,7 @@
 // The active training plans as the week planner and the screens see them, the
 // weather place of Today, the planning history and the saved gym plans per day.
 import { cached } from "./api-cache.js";
+import { localDateTime } from "./user-time.js";
 import { gymTypes } from "./activity-type.js";
 import { unpairedGymDays } from "./manual-pairs.js";
 import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
@@ -15,12 +16,14 @@ import { reviewPlan, planWeek, planQuality, planLoad, applyPlan, activePlan, pla
 import { runRaceSeconds } from "./race-estimate.js";
 import { weekWeather, dayHours } from "./adaptive-week.js";
 import { weatherKitConfigured, weatherKitDetail } from "./weatherkit.js";
-import { ensureGymPlans } from "./gym-plan-store.js";
+import { ensureGymPlans, gymLiftMinutes } from "./gym-plan-store.js";
 import { localToday } from "./user-time.js";
 import { mondayOfDate, shiftDate } from "./dashboard-shared.js";
 import { gymCompliance } from "./plan-compliance.js";
 import { setMuscles } from "./muscle-fatigue.js";
 import { muscleLabel } from "./gym-catalog.js";
+import { planNameIn } from "./gym-language.js";
+import { lang } from "./lang.js";
 
 // The athlete's weight in kg from a stored weight row, or null.
 export const weightKg=row=>Number(row?.value_numeric)>30?Number(row.value_numeric):null;
@@ -243,15 +246,16 @@ export function gymPlanSummary(rows){
 // unpaired: the user unpaired it from that day's lifting session (manual-pairs.js).
 // summary: also each exercise's sets for the Training card (gymPlanSummary), only
 // where it is shown, not for the long reads (milestones) that only count days.
-// The stored day's length as the gym card shows it (GymSessionView): the time
-// chosen for the lifting (row 4) and the warm-up and stretching that are on
+// The stored day's length as the gym card shows it (GymSessionView): the
+// lifting (the chosen time, or the plan's shorter real length: gymLiftMinutes)
+// and the warm-up and stretching that are on
 // (row 5); the cardio, which can run without a limit, is not counted.
 export function gymPlanMinutes(values){
-  const limit=values?.[4]?.[0]==='Časový limit (min)'?Number(values[4][1])||0:0;
+  const limit=gymLiftMinutes(values);
   if(!(limit>0))return null;
   let parts={};try{parts=values[5]?.[0]==='Rozcvička a protažení'?JSON.parse(values[5][1]):{};}catch{}
   const off=new Set(Array.isArray(parts?.off)?parts.off:[]);
-  return Math.round(limit+['warmup','stretching'].reduce((s,k)=>s+(off.has(k)?0:Number(parts?.[k]?.minutes)||0),0));
+  return Math.round(limit+['warmup','stretching'].reduce((s,k)=>s+(off.has(k)?0:Number(parts?.[k]?.minutes)||0),0)+(Number(parts?.cardio?.start)||0)+(Number(parts?.cardio?.end)||0));
 }
 // A workout finished in the app (Dokončit): its own length, without its pauses
 // when saved so (row 6 as GymSheet.markFinished writes it), not the plan's (636: 2 min shown as 1 h 23 min).
@@ -263,10 +267,23 @@ export function gymDoneMinutes(values){
   const start=Date.parse(row[base+1]||''),m=Math.round((end-start)/60000);
   return m>0&&m<600?m:null;
 }
+// A workout under way in the app: started under 4 hours ago and not finished
+// (Dokončit). The app restores it for that long (LiveWorkout.resumable).
+export function gymRunning(values,now=Date.now()){
+  const row=Array.isArray(values?.[5])?values[5]:[],base=row[0]==='Rozcvička a protažení'?2:0;
+  const started=Date.parse(String(row[base+1]||''));
+  return !String(row[base+2]||'').trim()&&Number.isFinite(started)&&now-started>=0&&now-started<4*3600000;
+}
+const gymRowDone=x=>['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))||Number(x?.[6])>0;
+// Sets logged in a stored gym day; none while its workout still runs, so a
+// workout the app was closed in is not a finished day (667 check).
+export function gymSheetLogged(values,now=Date.now()){
+  return !Array.isArray(values)||gymRunning(values,now)?0:values.slice(7).filter(r=>r?.[1]&&gymRowDone(r)).length;
+}
 export async function trainingGymPlans(env,from,to,{summary=false}={}){
   await ensureGymPlans(env.DB);
   const [plans,cancelled,unpaired,types]=await Promise.all([
-    env.DB.prepare('SELECT workout_date,values_json FROM gym_plans WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,from,to).all(),
+    env.DB.prepare('SELECT workout_date,values_json,updated_at FROM gym_plans WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,from,to).all(),
     env.DB.prepare('SELECT workout_date FROM gym_plan_cancellations WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,from,to).all(),
     unpairedGymDays(env.DB,env.USER_ID,from,to),gymTypes(env.DB,env.USER_ID,from,to).catch(()=>({}))
   ]);
@@ -276,8 +293,8 @@ export async function trainingGymPlans(env,from,to,{summary=false}={}){
     let v=[];try{v=JSON.parse(r.values_json);}catch{}
     const rows=(Array.isArray(v)?v.slice(7):[]).filter(x=>x?.[1]);
     // done: sets per exercise that were ticked off (Hotovo) or have reps written in.
-    const isDone=x=>['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))||Number(x?.[6])>0,count=list=>list.reduce((m,x)=>{const n=String(x[1]).slice(0,80);m[n]=(m[n]||0)+1;return m;},{});
-    if(rows.length)out[r.workout_date]={name:String(v[2]?.[3]||'').slice(0,120),minutes:gymDoneMinutes(v)??gymPlanMinutes(v),exercises:[...new Set(rows.map(x=>String(x[1]).slice(0,80)))],...(summary?gymPlanSummary(rows):{}),sets:rows.length,logged:rows.filter(isDone).length,compliance:gymCompliance(rows.map(x=>({type:String(x[0]||'WORK'),exercise:String(x[1]).slice(0,80),plannedKg:x[3],plannedReps:x[4],actualKg:x[5],actualReps:x[6],completed:['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))})))?.percent??null,setsBy:count(rows),done:count(rows.filter(isDone)),...(types[r.workout_date]?{type:types[r.workout_date]}:{}),...(unpaired.has(r.workout_date)?{unpaired:true}:{})};
+    const isDone=gymRowDone,running=gymRunning(v),count=list=>list.reduce((m,x)=>{const n=String(x[1]).slice(0,80);m[n]=(m[n]||0)+1;return m;},{});
+    if(rows.length)out[r.workout_date]={name:planNameIn(String(v[2]?.[3]||''),lang()).slice(0,120),minutes:gymDoneMinutes(v)??gymPlanMinutes(v),exercises:[...new Set(rows.map(x=>String(x[1]).slice(0,80)))],...(summary?gymPlanSummary(rows):{}),sets:rows.length,logged:running?0:rows.filter(isDone).length,...(running?{running:true}:{}),...(running||gymDoneMinutes(v)!=null?{begun:true}:{}),...(r.updated_at?{savedAt:localDateTime(String(r.updated_at).replace(' ','T').replace(/Z?$/,'Z'))}:{}),compliance:gymCompliance(rows.map(x=>({type:String(x[0]||'WORK'),exercise:String(x[1]).slice(0,80),plannedKg:x[3],plannedReps:x[4],actualKg:x[5],actualReps:x[6],completed:['TRUE','true','1','ANO','ano','✓','☑'].includes(String(x?.[8]??''))})))?.percent??null,setsBy:count(rows),done:count(rows.filter(isDone)),...(types[r.workout_date]?{type:types[r.workout_date]}:{}),...(unpaired.has(r.workout_date)?{unpaired:true}:{})};
   }
   return out;
 }
