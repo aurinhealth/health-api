@@ -5,6 +5,9 @@ import SwiftUI
 /// kept target, oldest first.
 struct FoodHistory: Decodable, Equatable {
     let today: String
+    /// The server's today, never past the phone's: a server a day ahead (its
+    /// time zone) drew "Nov 14 to Dec 13" on Dec 12 (TF 680 check).
+    var shownToday: String { min(today, AppModel.localDate(Date())) }
     let days: Int
     let daysLogged: Int
     var average: Totals? = nil
@@ -223,7 +226,7 @@ struct CaloriesDetailContent: View {
             // The same days as "against target": finished logged days with a kept
             // target. A target of a day without food said "Average target" beside
             // "No data yet" (device test of build 636).
-            let targets = history.list.suffix(30).filter { $0.logged && $0.date < history.today }.compactMap { value.target($0) }.filter { $0 > 0 }
+            let targets = history.list.suffix(30).filter { $0.logged && $0.date < history.shownToday }.compactMap { value.target($0) }.filter { $0 > 0 }
             if !targets.isEmpty {
                 rows.append(("Průměrný cíl", Fmt.int(targets.reduce(0, +) / Double(targets.count)) + " " + value.unit))
             }
@@ -300,7 +303,7 @@ struct CaloriesDetailContent: View {
     /// the chart, the days against the target and the trend (the dial shows it).
     private func points(_ history: FoodHistory) -> [ChartPoint] {
         history.list.compactMap { day in
-            guard day.logged, day.date < history.today, let eaten = value.eaten(day) else { return nil }
+            guard day.logged, day.date < history.shownToday, let eaten = value.eaten(day) else { return nil }
             return ChartPoint(date: day.date, value: eaten)
         }
     }
@@ -308,12 +311,12 @@ struct CaloriesDetailContent: View {
     @ViewBuilder private func historySections(_ history: FoodHistory) -> some View {
         let list = points(history)
         Card {
-            DetailChart(points: list, today: history.today, period: $period, unit: value.unit,
+            DetailChart(points: list, today: history.shownToday, period: $period, unit: value.unit,
                         color: value == .calories ? Palette.green : value.color,
                         note: "Každá tečka je jeden zapsaný den. Mezera je den bez zápisu. Dnešek přibude, až skončí.")
         }
 
-        let count = TargetDays.count(history.list.suffix(FoodHistory.days(for: period)).filter { $0.date < history.today }, value: value)
+        let count = TargetDays.count(history.list.suffix(FoodHistory.days(for: period)).filter { $0.date < history.shownToday }, value: value)
         if count.total > 0 {
             VStack(alignment: .leading, spacing: 10) {
                 SectionLabel(text: L10n.f("Proti cíli, %@", L10n.plural("%lld zapsaných dní", count.total)))
@@ -336,7 +339,7 @@ struct CaloriesDetailContent: View {
                 : "Tvoje zapsané dny jsou starší než uložené cíle. Počítat se začnou dny, které zapíšeš teď, až skončí.")) }
         }
 
-        let rows = TrendMath.rows(list, today: history.today, lags: period == .days30 ? TrendLags.month : TrendLags.year)
+        let rows = TrendMath.rows(list, today: history.shownToday, lags: period == .days30 ? TrendLags.month : TrendLags.year)
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionLabel(text: "Analýza trendu")
