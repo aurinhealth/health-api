@@ -247,9 +247,12 @@ struct PaywallView: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { headlineFrame = $0 }
                     .padding(.horizontal, 24).padding(.top, 14)
                     .accessibilityAddTraits(.isHeader)
+                    // From the Aurin age orb no caption breaks into grains: the headline fades
+                    // in whole instead of a wipe cutting its letters (TF 678).
                     .mask(alignment: .leading) {
-                        GeometryReader { g in Rectangle().frame(width: g.size.width * wipe) }
+                        GeometryReader { g in Rectangle().frame(width: g.size.width * (entry?.kind == .age ? 1 : wipe)) }
                     }
+                    .opacity(entry?.kind == .age ? wipe : 1)
                 if demoShown {
                     demoPhone.opacity(phone)
                 } else {
@@ -430,8 +433,11 @@ struct PaywallView: View {
         returnStart = Date()
         Task { @MainActor in
             // What left the screen under it comes back as the way in reaches its start.
+            // Settings' rows come back as the card lands; a pill or orb only once its
+            // flying copy is home (two pills stood over each other, TF 678).
+            let manage = entry?.kind == .manage
             try? await Task.sleep(for: .seconds(0.75))
-            ProEntrySpots.shared.leaving = false
+            if manage { ProEntrySpots.shared.leaving = false }
             try? await Task.sleep(for: .seconds(0.35))
             close()
         }
