@@ -578,7 +578,7 @@ private struct ProDemoStartContent: View, Equatable {
             HStack(alignment: .top) {
                 stat(L10n.tr("Tréninky"), "68")
                 Spacer()
-                stat(L10n.tr("Týdně"), "6 h 30")
+                stat(L10n.tr("Týdně"), Fmt.duration(390))
                 Spacer()
                 stat(L10n.tr("Konec"), Fmt.dayMonthShort(ProDemoPlan.end))
             }

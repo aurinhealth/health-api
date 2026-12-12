@@ -225,7 +225,9 @@ struct NutrientRow: View {
         HStack(spacing: 12) {
             Text(item.name).font(Typo.caption).foregroundStyle(Palette.muted).frame(width: 96, alignment: .leading)
             ProgressLine(fraction: (item.eaten ?? 0) / max(item.target ?? 1, 0.001), color: color, height: 3)
+            // The bar gives way, the value keeps its unit ("2 950 / 3 500 mg").
             Text(item.text).font(Typo.number(16)).foregroundStyle(warn ? Palette.rust : Palette.ink).lineLimit(1)
+                .fixedSize().layoutPriority(1)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

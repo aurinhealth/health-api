@@ -488,8 +488,10 @@ struct ShareWeekCard: View {
                 s.label(key, size: 3.8)
                 Spacer(minLength: u * 2)
                 s.value(now?.value ?? "–", now == nil ? "" : (now?.unit ?? ""), size: 6).lineLimit(1)
+                // At least the old width, wider for "+1 h 5 min": never "+19…" (Astra check of 677).
                 deltaText(key, now: now?.raw ?? 0, before: before?.raw ?? 0, size: 3.2)
-                    .frame(width: u * 11, alignment: .trailing)
+                    .fixedSize()
+                    .frame(minWidth: u * 11, alignment: .trailing)
             }
             VStack(alignment: .leading, spacing: u * 0.8) {
                 track((now?.raw ?? 0) / top, color, height: 1.3)
