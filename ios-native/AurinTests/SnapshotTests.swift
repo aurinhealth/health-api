@@ -2052,6 +2052,28 @@ final class SnapshotTests: XCTestCase {
         try render("appstore-gym-live", glow: Palette.Glow.gym, height: height, width: width, window: true, scale: 3) {
             TrainingModeView(date: "2026-10-08").environment(model).environment(\.locale, L10n.locale)
         }
+        // The product page's own slides, English, at the same 1320 x 2868.
+        try page("today", Palette.Glow.today) { TodayContent(today: DemoData.today) }
+        try page("week", Palette.Glow.training) { TrainingContent(training: DemoData.training) }
+        let health = DemoData.health
+        try page("sleep", Palette.Glow.health) { SleepDetailContent(health: health, detail: DemoData.night).padding(.horizontal, 24) }
+        try page("aurinage", Palette.Glow.health) { AurinAgeDetailContent(health: health, period: .constant(.months3)).padding(.horizontal, 16) }
+        try page("food", Palette.Glow.food) { FoodContent(food: DemoData.food) }
+        try page("gym-sets", Palette.Glow.training) {
+            VStack(spacing: 12) { ForEach(DemoData.gym.exercises) { ExerciseCard(exercise: $0, onSet: { _, _, _, _ in }, onUndo: { _ in }, onTechnique: {}, onAlternatives: {}, open: true) } }
+                .padding(.horizontal, 24)
+        }
+        try render("appstore-muscles", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
+            NavigationStack { MusclesView() }.environment(model).environment(\.locale, L10n.locale)
+        }
+        var answer = CoachView.Bubble(mine: false, text: "Your legs already did 8.2 km this morning and Saturday is the long ride.\n\n**Upper body tonight lets the legs come back by Saturday.**")
+        answer.answeredIn = 6
+        answer.steps = [CoachStep(id: "a", icon: "figure.run", title: "Looked at this morning's run and your week", text: nil, status: "done", view: nil),
+                        CoachStep(id: "b", icon: "checkmark", title: "Checked it against your plan", text: nil, status: "done", view: nil)]
+        try render("appstore-coach", height: height, width: width, window: true, scale: 3) {
+            CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer])
+                .environment(model).environment(\.locale, L10n.locale)
+        }
     }
 
     /// `window`: draw from a window, as for a NavigationStack; ImageRenderer leaves a
