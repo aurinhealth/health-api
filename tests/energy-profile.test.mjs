@@ -197,3 +197,14 @@ test("each alarm has its own sleep goal and alarms for other days keep their day
   assert.equal(sleepGoalOn(set, "2026-12-13"), 480); // Sunday: weekend alarm, Auto falls back to the profile's goal
   assert.equal(sleepGoalOn(sleepSettings({}), "2026-12-13"), null);
 });
+
+test("age counts from 16, and under 18 a losing goal plans no deficit", () => {
+  assert.equal(normalizeProfile({ age: 16 }).age, 16);
+  assert.equal(normalizeProfile({ age: 15 }).age ?? null, null);
+  const teen = energyBaseline({ ...woman, age: 16 }, 60);
+  assert.equal(teen.ready, true);
+  assert.equal(teen.young, true);
+  assert.equal(teen.deficit, 0);
+  assert.equal(energyBaseline({ ...woman, age: 16, goal: "gain_0.25" }, 60).deficit < 0, true);
+  assert.equal(energyBaseline(woman, 60).deficit > 0, true);
+});

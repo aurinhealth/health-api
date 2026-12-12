@@ -167,7 +167,7 @@ const hunt = (c, x) => c.a - c.age * x.age - c.bmi * x.bmi - c.rhr * x.restHr + 
 export function restingEstimate({ age, sex, height, weight, restHr, maxHr, index }) {
   if (!(restHr >= 30 && restHr <= 110)) return null;
   const bmi = height > 100 && weight > 30 ? weight / (height / 100) ** 2 : null;
-  if (age >= 15 && age <= 100 && bmi >= 14 && bmi <= 60) {
+  if (age >= 20 && age <= 100 && bmi >= 14 && bmi <= 60) {
     const x = { age, bmi, restHr, index: index || 0 };
     const value = sex === "male" || sex === "female" ? hunt(HUNT[sex], x) : (hunt(HUNT.male, x) + hunt(HUNT.female, x)) / 2;
     return { value: round1(clamp(value, 15, 90)), model: "hunt", bmi: round1(bmi) };
@@ -249,7 +249,8 @@ export function compositeAge(input) {
   return { ...result, gains: Object.fromEntries(gains) };
 }
 function compositeYears({ age, sex, vo2max, sleepHours, sleepSpreadMin, activityMinutes, gymPerWeek, steps, restHr, waist, norm }) {
-  if (!(age > 0) || !(vo2max > 0)) return null;
+  // The norms and the composite rest on adults from 20 years.
+  if (!(age >= 20) || !(vo2max > 0)) return null;
   const parts = {};
   parts.vo2max = clamp(toYears(0.87) * (vo2max - normVo2(age, sex, norm)) / 3.5, -4, 4);
   if (restHr != null) parts.restingHeartRate = clamp(toYears(1.09) * (restHr - (sex === "female" ? 63 : 60)) / 10, -1, 1);
@@ -350,7 +351,7 @@ export function estimateDay(inputs) {
   // Both norms every day (the user can switch, health-estimates.js picks one); the columns keep FRIEND, the default.
   const agesFor = norm => {
     const c = compositeAge({ age, sex, vo2max: value, sleepHours: sleep.hours, sleepSpreadMin: sleep.spreadMin, activityMinutes: habitsActivity.minutes, gymPerWeek: habitsActivity.gymPerWeek, steps: n(inputs.steps), restHr, waist: n(inputs.waist), norm });
-    return { fitnessAge: fitnessAge(value, sex, norm), compositeAge: c?.value ?? null, parts: c?.parts ?? null, gains: c?.gains ?? null };
+    return { fitnessAge: age != null && age < 20 ? null : fitnessAge(value, sex, norm), compositeAge: c?.value ?? null, parts: c?.parts ?? null, gains: c?.gains ?? null };
   };
   const ages = Object.fromEntries(FITNESS_NORMS.map(k => [k, agesFor(k)]));
   const fit = ages.friend.fitnessAge, composite = ages.friend.compositeAge == null ? null : { value: ages.friend.compositeAge, parts: ages.friend.parts, gains: ages.friend.gains };
