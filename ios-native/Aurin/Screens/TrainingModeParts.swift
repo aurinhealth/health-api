@@ -289,7 +289,8 @@ struct GymSetTableHeader: View {
             // One line: "SETS" and "SÉRIE" are a little wider than the set numbers below.
             // In the live table "SÉRIE" may be wider than the set numbers: it takes what it needs.
             Text("Série").lineLimit(1).fixedSize().frame(minWidth: labelWidth, alignment: .leading)
-            Text("Minule").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
+            // English "Last time" was cut to "LAST TI…" in the live table: "Last" fits.
+            Text(verbatim: L10n.isEnglish ? "Last" : L10n.tr("Minule")).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
             if !noWeight { unit.frame(width: kgWidth) }
             Text("Opak.").lineLimit(1).fixedSize().frame(width: repsWidth)
             if effort {
