@@ -1994,7 +1994,7 @@ final class SnapshotTests: XCTestCase {
             card("2026-11-07", "run", 105, "endurance", "run-long-18", "Long run 18 km",
                  steps([(1, [run(95, 78, pace: 335)]), (1, [run(10, 90, pace: 305)])]), outdoor: true, draft: 504),
             card("2026-11-08", "run", 50, "threshold", "run-6x800", "Intervals 6×800 m",
-                 steps([(1, [run(15, 72, pace: 350)]), (6, [run(3, 108, pace: 265), run(2, 65, pace: 380)]), (1, [run(5, 70, pace: 360)])]), draft: 509),
+                 steps([(1, [run(15, 72, pace: 350)]), (6, [run(3.5, 108, pace: 265), run(2, 65, pace: 380)]), (1, [run(5, 70, pace: 360)])]), draft: 509),
             card("2026-11-09", "run", 40, "endurance", "run-easy-40", "Easy run",
                  steps([(1, [run(40, 74, pace: 345)])]), outdoor: true, draft: 510)
         ]
