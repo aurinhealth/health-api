@@ -1098,10 +1098,12 @@ struct AurinAgeDetailContent: View {
                         // the sentence, not a weekly average with no line (device test
                         // of build 604, DES-2).
                         DetailChart(points: points, today: health.date,
-                                    period: .constant(.days30), digits: 1, note: AurinAgeText.shortText(age), periods: [.days30], minSpan: 2.0)
+                                    period: .constant(.days30), digits: 1, note: AurinAgeText.shortText(age), height: 150, periods: [.days30],
+                                    minSpan: 1.0, showsAverage: false)
                     } else {
+                        // No bubble or average: the number on top says both (Petr 2026-12-11).
                         DetailChart(points: points, today: health.date, period: $period, digits: 1,
-                                    note: "Každý bod je odhad Aurinu z toho dne.", latest: ChartPoint(date: age.date, value: age.value), minSpan: 2.0)
+                                    note: "Každý bod je odhad Aurinu z toho dne.", height: 150, minSpan: 1.0, showsAverage: false)
                     }
                 }
                 .padding(.top, 12)

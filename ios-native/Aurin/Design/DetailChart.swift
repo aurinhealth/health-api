@@ -6,8 +6,9 @@ import SwiftUI
 /// line with a hollow dot per day (per week from 3 months on), the usual
 /// band as a soft wavy area, dotted gridlines with their values on the
 /// right, the period's average as a dashed line with an "Avg" pill, a finger
-/// to read one day, the period control, a sentence on what the chart shows
-/// and the "From Apple Watch" line. VoiceOver plays it as an audio graph.
+/// to read one day (its date and value take the title's place, as in Apple
+/// Health, so no bubble needs room over the chart), the period control, a
+/// sentence on what the chart shows and the "From Apple Watch" line. VoiceOver plays it as an audio graph.
 struct DetailChart: View {
     let points: [ChartPoint]
     /// The last day the chart can show, usually today.
@@ -23,23 +24,19 @@ struct DetailChart: View {
     var height: CGFloat = 196
     /// Periods offered; one period hides the control.
     var periods: [ChartPeriod] = ChartPeriod.allCases
-    /// The headline's day and value: by week, the bubble over the newest week
-    /// shows it until a finger picks a point, so it reads the same as the
-    /// number on top (Aurin age, 604.1 critic 6).
-    var latest: ChartPoint? = nil
     /// Single measurements (weight, body fat, muscle): one line through all
     /// of them however far apart, and no average line, as they have no usual
     /// range (concepts 39 to 41).
     var measurements = false
-    /// Minimum Y-axis span (e.g. 2.0 years for Aurin Age) so tiny 0.1 oscillations don't fill the chart.
+    /// Minimum Y-axis span (e.g. 1.0 year for Aurin Age) so tiny 0.1 oscillations don't fill the chart.
     var minSpan: Double? = nil
+    /// The period's average line and pill; off where the number on top already
+    /// says it (Aurin age, Petr 2026-12-11).
+    var showsAverage = true
 
     /// How many periods back the arrows went, 0 = the one ending today.
     @State private var page = 0
     @State private var picked: Date?
-    /// The bubble's measured size: the room kept over the chart grows with the text size.
-    @State private var bubbleWidth: CGFloat = 120
-    @State private var bubbleHeight: CGFloat = 52
 
     private var end: String { ISODay.shift(today, -page * period.days) }
     private var start: String { ISODay.shift(end, 1 - period.days) }
@@ -55,7 +52,7 @@ struct DetailChart: View {
     var body: some View {
         let list = shown
         VStack(alignment: .leading, spacing: 14) {
-            header
+            header(list)
             if list.isEmpty {
                 Text(verbatim: L10n.tr("Za toto období nejsou data."))
                     .font(Typo.small).foregroundStyle(Palette.muted)
@@ -88,8 +85,9 @@ struct DetailChart: View {
         .proEntryOutline()
     }
 
-    /// "Oct 14 to Nov 12" between the arrows; the right one only after going back.
-    private var header: some View {
+    /// "Oct 14 to Nov 12" between the arrows; the right one only after going
+    /// back. While a finger reads a day, that day and its value instead.
+    private func header(_ list: [ChartPoint]) -> some View {
         HStack {
             Button { page += 1; picked = nil } label: {
                 Image(systemName: "chevron.left").frame(width: 44, height: 44)
@@ -98,9 +96,15 @@ struct DetailChart: View {
             .foregroundStyle(hasOlder ? Palette.ink : Palette.faint.opacity(0.5))
             .accessibilityLabel(L10n.tr("Předchozí období"))
             Spacer(minLength: 0)
-            Text(verbatim: Self.periodTitle(start: start, end: end, year: period == .year))
-                .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
+            if let point = pickedPoint(list) {
+                PickedDay(date: weekly ? L10n.f("%@, týdenní průměr", weekLabel(point.date)) : Fmt.weekdayShort(point.date) + " " + Fmt.dayMonthShort(point.date),
+                          value: Fmt.decimal(point.value, digits: digits), unit: unit,
+                          state: MetricState(state: point.state, side: point.side))
+            } else {
+                Text(verbatim: Self.periodTitle(start: start, end: end, year: period == .year))
+                    .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
             Spacer(minLength: 0)
             Button { page = max(page - 1, 0); picked = nil } label: {
                 Image(systemName: "chevron.right").frame(width: 44, height: 44)
@@ -113,11 +117,18 @@ struct DetailChart: View {
         .padding(.horizontal, -12)
     }
 
+    /// The shown point nearest the finger, nil when no finger is on the chart.
+    private func pickedPoint(_ list: [ChartPoint]) -> ChartPoint? {
+        guard let picked else { return nil }
+        return list.compactMap { p in ISODay.date(p.date).map { (p, $0) } }
+            .min { abs($0.1.timeIntervalSince(picked)) < abs($1.1.timeIntervalSince(picked)) }?.0
+    }
+
     private func plot(_ list: [ChartPoint]) -> some View {
         let segments = measurements ? list.map { _ in 0 } : ChartBuckets.segments(list, weekly: weekly)
         let dated = list.enumerated().compactMap { i, p in ISODay.date(p.date).map { Dated(point: p, date: $0, segment: segments[i]) } }
         // One point has no average: the Avg pill would hide the only dot (review 2026-11-25).
-        let average = measurements || list.count < 2 ? nil : ChartBuckets.mean(list.map(\.value))
+        let average = !showsAverage || measurements || list.count < 2 ? nil : ChartBuckets.mean(list.map(\.value))
         let values = list.map(\.value) + list.compactMap(\.low) + list.compactMap(\.high)
         let rawLo = values.min() ?? 0, rawHi = values.max() ?? 1
         let span = max(rawHi - rawLo, minSpan ?? 0)
@@ -126,7 +137,8 @@ struct DetailChart: View {
         let hi = (minSpan != nil && rawHi - rawLo < span) ? mid + span / 2 : rawHi
         let pad = max((hi - lo) * 0.18, hi == lo ? max(abs(hi) * 0.1, 1) : 0)
         let domainStart = ISODay.date(weekly ? ChartBuckets.monday(start) : start) ?? Date()
-        // A little room after the last day for the Avg pill, so it never covers today's dot.
+        // A little room after the last day for the Avg pill and the "Today" label
+        // (with less, Swift Charts drops the last date: Aurin age snapshot of #1643).
         let domainEnd = (ISODay.date(end) ?? Date()).addingTimeInterval(Double(period.days) * 86400 * 0.12)
         let selected = picked.flatMap { date in dated.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
         let shownPoint = selected ?? dated.last
@@ -188,30 +200,20 @@ struct DetailChart: View {
         .chartXSelection(value: $picked)
         .chartOverlay { proxy in
             GeometryReader { geo in
-                if let frame = proxy.plotFrame {
+                if let frame = proxy.plotFrame, let average, let y = proxy.position(forY: average) {
                     let rect = geo[frame]
-                    if let average, let y = proxy.position(forY: average) {
-                        // Its right edge on the plot's right edge, in the room after the last day.
-                        AveragePill(text: L10n.f("Prům. %@", Fmt.decimal(average, digits: digits)))
-                            .frame(width: rect.maxX, alignment: .trailing)
-                            .position(x: rect.maxX / 2, y: rect.minY + y)
-                    }
-                    if let shownPoint, let x = proxy.position(forX: shownPoint.date) {
-                        let half = bubbleWidth / 2
-                        let day = selected == nil && page == 0 && weekly ? latest.flatMap { ChartBuckets.monday($0.date) == shownPoint.point.date ? $0 : nil } : nil
-                        let bubble = day ?? shownPoint.point
-                        DayBubble(date: weekly && day == nil ? L10n.f("%@, týdenní průměr", weekLabel(bubble.date)) : Fmt.weekdayShort(bubble.date) + " " + Fmt.dayMonthShort(bubble.date),
-                                  value: Fmt.decimal(bubble.value, digits: digits), unit: unit,
-                                  state: MetricState(state: bubble.state, side: bubble.side))
-                            .fixedSize()
-                            .onGeometryChange(for: CGSize.self) { $0.size } action: { bubbleWidth = $0.width; bubbleHeight = $0.height }
-                            .position(x: min(max(rect.minX + x, half), max(geo.size.width - half, half)), y: rect.minY - bubbleHeight / 2 - 8)
-                    }
+                    // Its right edge on the plot's right edge, just above the dashed
+                    // line, or just below it when the newest point is above the
+                    // average: it never covers today's dot (Petr 2026-12-11).
+                    let above = (dated.last.map { $0.point.value <= average } ?? true)
+                    AveragePill(text: L10n.f("Prům. %@", Fmt.decimal(average, digits: digits)))
+                        .frame(width: rect.maxX, alignment: .trailing)
+                        .position(x: rect.maxX / 2, y: rect.minY + y + (above ? -14 : 14))
                 }
             }
         }
         .frame(height: height)
-        .padding(.top, bubbleHeight + 12)
+        .padding(.top, 8)
     }
 
     /// A shown point with its date and the run of the line it belongs to.
@@ -316,6 +318,28 @@ struct AveragePill: View {
             .overlay(Capsule().strokeBorder(Palette.faint, lineWidth: 1))
             .fixedSize()
             .accessibilityHidden(true)
+    }
+}
+
+/// The picked day in a detail chart's title row: the date, the value in
+/// serif and, off the usual range, that in words too.
+struct PickedDay: View {
+    let date: String
+    let value: String
+    var unit: String = ""
+    var state: MetricState? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: date).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            Text(verbatim: value).font(Typo.number(20)).foregroundStyle(Palette.ink)
+            if !unit.isEmpty { Text(verbatim: L10n.tr(unit)).font(.caption).foregroundStyle(Palette.faint) }
+            if let state, state != .within {
+                Text(verbatim: state.words).font(.caption).foregroundStyle(state.color)
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .accessibilityHidden(true)
     }
 }
 
