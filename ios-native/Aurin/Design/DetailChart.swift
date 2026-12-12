@@ -146,10 +146,12 @@ struct DetailChart: View {
         // only the points off the band, so the line does not blur.
         let dotsAll = list.count <= 45
 
+        let bands = Self.bands(dated.map(\.point))
+
         return Chart {
-            ForEach(dated) { d in
-                if let low = d.point.low, let high = d.point.high {
-                    AreaMark(x: .value("Den", d.date), yStart: .value("Spodek", low), yEnd: .value("Vršek", high))
+            ForEach(Array(dated.enumerated()), id: \.element.id) { i, d in
+                if let band = bands[i] {
+                    AreaMark(x: .value("Den", d.date), yStart: .value("Spodek", band.lowerBound), yEnd: .value("Vršek", band.upperBound))
                         .foregroundStyle(Palette.ink.opacity(0.09))
                         .interpolationMethod(.catmullRom)
                 }
@@ -217,6 +219,23 @@ struct DetailChart: View {
     }
 
     /// A shown point with its date and the run of the line it belongs to.
+    /// The usual band under each point. A day without one (the first two
+    /// weeks of a baseline, a day the server could not rate) takes the band
+    /// of the day before, and the days before the first band take that one,
+    /// so the band runs under the whole line and is never a block at the
+    /// right edge (resting HR, TF 678 check). The points' own state is kept.
+    static func bands(_ points: [ChartPoint]) -> [ClosedRange<Double>?] {
+        var last: ClosedRange<Double>?
+        var out = points.map { p -> ClosedRange<Double>? in
+            if let low = p.low, let high = p.high, high >= low { last = low...high }
+            return last
+        }
+        if let first = out.first(where: { $0 != nil }) ?? nil {
+            for i in out.indices where out[i] == nil { out[i] = first }
+        }
+        return out
+    }
+
     private struct Dated: Identifiable {
         let point: ChartPoint
         let date: Date
