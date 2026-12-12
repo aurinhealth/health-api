@@ -200,7 +200,8 @@ final class ProStore {
         guard Self.ids.contains(where: { products[$0] == nil }) else { return }
         do {
             let found = try await Product.products(for: Self.ids + Self.packIDs)
-            products = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            // Merged: a second, partial answer keeps what the first one brought.
+            products.merge(found.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
             pricesFailed = Self.ids.contains { products[$0] == nil }
             if let yearly = products[Self.yearlyID], yearly.subscription?.introductoryOffer?.paymentMode == .freeTrial {
                 trialEligible = await yearly.subscription?.isEligibleForIntroOffer ?? false
