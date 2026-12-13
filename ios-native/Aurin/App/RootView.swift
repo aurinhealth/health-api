@@ -759,10 +759,12 @@ struct TabBar: View {
                 .chromeGlass(in: Circle())
                 .chromeGlassID("bar", in: glass)
                 .chromeShadow(0.1, radius: 12, y: 6)
+                .background(Self.shade)
                 .accessibilityLabel(L10n.tr("Rozbalit menu"))
                 Spacer()
                 plus(size: 52)
                     .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+                    .background(Self.shade)
             }
             .transition(.opacity)
         } else {
@@ -779,6 +781,18 @@ struct TabBar: View {
             .chromeShadow(0.1, radius: 15, y: 10)
             .transition(.opacity)
         }
+    }
+
+    /// Collapsed, the page fades out under each of the two buttons only, as it
+    /// does under the whole bar, so a row's text or its Add never shows through
+    /// the glass (TF 681: Afternoon snack and the coach card's Add under the icons).
+    private static var shade: some View {
+        RadialGradient(gradient: Gradient(stops: [.init(color: Palette.background.opacity(0.85), location: 0.65),
+                                                  .init(color: Palette.background.opacity(0), location: 1)]),
+                       center: .center, startRadius: 0, endRadius: 40)
+            .frame(width: 80, height: 80)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     static func symbol(_ tab: AppTab) -> String {
