@@ -397,7 +397,10 @@ struct TargetSourceCard: View {
                 .accessibilityElement(children: .combine)
             }
             // "Up to": a day held at the safe minimum counts less (app-food.js dayCalories).
-            Text(verbatim: L10n.f("Tréninky se počítají nejvýš ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku.", Fmt.int((parts.coverage ?? 0.7) * 100)))
+            // Without a weight-loss goal (index.js ruleCoverage 1) workouts count in full.
+            Text(verbatim: (parts.coverage ?? 0.7) >= 1
+                 ? L10n.tr("Tréninky se počítají celé, tak jak je spálíš. Klidový výdej se odhaduje z tvé váhy, výšky a věku.")
+                 : L10n.f("Tréninky se počítají nejvýš ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku.", Fmt.int((parts.coverage ?? 0.7) * 100)))
                 .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
