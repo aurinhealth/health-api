@@ -13,6 +13,7 @@ enum PendingDrinks {
         let date: String
         let ml: Int
         var account: Int? = nil
+        var time: String? = nil // Local HH:mm at the tap, absent in older queues.
     }
 
     private static let key = "pendingDrinks"
@@ -29,12 +30,35 @@ enum PendingDrinks {
     /// nil in the widget extension, where the drink waits for the app.
     @MainActor static var sendNow: (@MainActor () async -> Void)?
 
-    /// A drink from an intent: queued, counted in the widget's snapshot and the
-    /// Voda control at once, and sent when the app's process runs it.
+    static let range = 10...3000
+
+    enum LogError: Error, CustomLocalizedStringResourceConvertible, Equatable {
+        case signedOut, invalidAmount
+
+        var localizedStringResource: LocalizedStringResource { "\(message)" }
+
+        private var message: String {
+            switch self {
+            case .signedOut: return L10n.tr("Nejdřív se přihlas v aplikaci Aurin.")
+            case .invalidAmount:
+                return L10n.f("Množství musí být mezi %@ a %@.", Units.volumeText(Double(PendingDrinks.range.lowerBound)), Units.volumeText(Double(PendingDrinks.range.upperBound)))
+            }
+        }
+    }
+
+    static func makeDrink(_ ml: Int, account: Int?, at: Date) throws -> Drink {
+        guard let owner = account else { throw LogError.signedOut }
+        guard range.contains(ml) else { throw LogError.invalidAmount }
+        let stamp = localTimestamp(at)
+        return Drink(date: String(stamp.prefix(10)), ml: ml, account: owner, time: String(stamp.suffix(5)))
+    }
+
+    /// Reject the intent before changing either the queue or the widget.
     @MainActor
-    static func record(_ ml: Int) async {
-        let today = localDate()
-        add(ml, on: today)
+    static func record(_ ml: Int) async throws {
+        let drink = try makeDrink(ml, account: account, at: Date())
+        let today = drink.date
+        add(ml, on: today, account: drink.account, time: drink.time)
         // After midnight the old day's snapshot starts the new day at zero water.
         if let saved = WidgetSnapshot.load() {
             var snapshot = saved.current(today: today)
@@ -57,10 +81,10 @@ enum PendingDrinks {
         return imperial ? Units.roundedMl(fluidOunces: 8) : 250
     }
 
-    static func add(_ ml: Int, on date: String, account: Int? = PendingDrinks.account) {
+    static func add(_ ml: Int, on date: String, account: Int? = PendingDrinks.account, time: String? = nil) {
         let defaults = UserDefaults(suiteName: WidgetSnapshot.group)
         var list = load(defaults)
-        list.append(Drink(date: date, ml: ml, account: account))
+        list.append(Drink(date: date, ml: ml, account: account, time: time))
         defaults?.set(try? JSONEncoder().encode(list), forKey: key)
     }
 
@@ -73,7 +97,7 @@ enum PendingDrinks {
     }
 
     static func putBack(_ drinks: [Drink]) {
-        for d in drinks { add(d.ml, on: d.date, account: d.account) }
+        for d in drinks { add(d.ml, on: d.date, account: d.account, time: d.time) }
     }
 
     private static func load(_ defaults: UserDefaults?) -> [Drink] {
@@ -82,10 +106,14 @@ enum PendingDrinks {
     }
 
     static func localDate(_ date: Date = Date()) -> String {
+        String(localTimestamp(date).prefix(10))
+    }
+
+    private static func localTimestamp(_ date: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = .current
-        f.dateFormat = "yyyy-MM-dd"
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm"
         return f.string(from: date)
     }
 }
@@ -108,9 +136,10 @@ struct AddWaterIntent: AppIntent {
         self.ml = ml
     }
 
+    @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let ml = min(max(self.ml ?? PendingDrinks.glassMl, 1), 3000)
-        await PendingDrinks.record(ml)
+        let ml = self.ml ?? PendingDrinks.glassMl
+        try await PendingDrinks.record(ml)
         return .result(dialog: IntentDialog("\(L10n.f("Zapsáno %@ vody.", Units.volumeText(Double(ml))))"))
     }
 }
@@ -127,7 +156,7 @@ struct WaterControlIntent: LiveActivityIntent {
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult {
-        await PendingDrinks.record(PendingDrinks.glassMl)
+        try await PendingDrinks.record(PendingDrinks.glassMl)
         return .result()
     }
 }
