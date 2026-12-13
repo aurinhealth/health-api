@@ -58,6 +58,10 @@ test("Food: eaten against the target, macros and meals in their slots", () => {
   assert.equal(dinner.suggestion.fat, Math.min(Math.round((80 - 29.4) * 0.25 / 0.35 / 5) * 5, dinner.target.fat));
   // Nothing logged all day, 5 PM: dinner's macros match its kcal, not the whole day.
   const late = buildFood({ ...input, hour: 17, food: { entries: [], totals: {} } }).meals.find(m => m.type === "dinner").suggestion;
+  // Nothing logged, 9:30 PM: only dinner is left and it can't hold the whole rest (phone test 667).
+  const night = buildFood({ ...input, hour: 21, food: { entries: [], totals: {} } });
+  const nightDinner = night.meals.find(m => m.type === "dinner").suggestion.kcal;
+  assert.match(night.sentence, new RegExp("kcal, večeře kolem " + String(nightDinner).replace(/\B(?=(\d{3})+$)/g, "\u00a0") + " kcal\\.$"), night.sentence);
   assert.ok(late.carbs * 4 + late.protein * 4 + late.fat * 9 <= late.kcal * 1.1, JSON.stringify(late));
   assert.deepEqual(f.macros.fiber, { eaten: 0, target: 37 }, "14 g fibre per 1000 kcal");
   assert.equal(f.water.ml, 1800);
