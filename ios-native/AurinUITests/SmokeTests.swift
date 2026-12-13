@@ -67,6 +67,16 @@ final class SmokeTests: XCTestCase {
             shot(file)
         }
 
+        // Food scrolled: the collapsed bar's two buttons over the meals (TF 681).
+        tab("Jídlo").tap()
+        pause()
+        app.swipeUp()
+        pause()
+        shot("jidlo-sbaleny-pruh")
+        if !tab("Zdraví").exists, app.buttons["Rozbalit menu"].exists { app.buttons["Rozbalit menu"].tap(); pause(0.5) }
+        tab("Zdraví").tap()
+        pause()
+
         // Zdraví → Připravenost.
         open("readiness", "pripravenost")
 

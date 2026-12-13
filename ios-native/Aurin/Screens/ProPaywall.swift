@@ -139,6 +139,8 @@ struct PaywallView: View {
     @State private var entryDone = false
     /// ✕ during the demo: the way in plays backwards to where it came from (mockup v29, mirrored return).
     @State private var returnStart: Date?
+    /// The demo's screen back at its start for the way back.
+    @State private var rewound = false
     @State private var grains: ProGrains?
     @State private var continueFrame: CGRect = .zero
     @State private var phoneFrame: CGRect = .zero
@@ -290,7 +292,13 @@ struct PaywallView: View {
         clock { time in
             GeometryReader { geo in
                 PhoneMockup(height: max(200, geo.size.height - 24)) {
-                    ProDemoScreen(time: time, lightsFrom: entry?.lights)
+                    // On ✕ the screen plays the way in's own moments backwards, so the lights
+                    // lift off the chat they settled in, not off a plan screen mid-demo (TF 680),
+                    // and are there from the first frame (at 0 they waited for the way in, TF 681).
+                    ProDemoScreen(time: rewound ? max(0, entered(Date()) - (entry?.demoStart ?? 0)) : time,
+                                  lightsFrom: entry?.lights)
+                        .id(rewound)
+                        .transition(.opacity)
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { phoneFrame = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -431,6 +439,7 @@ struct PaywallView: View {
             return
         }
         returnStart = Date()
+        withAnimation(.easeOut(duration: 0.2)) { rewound = true }
         Task { @MainActor in
             // What left the screen under it comes back as the way in reaches its start.
             // Settings' rows come back as the card lands; a pill or orb only once its

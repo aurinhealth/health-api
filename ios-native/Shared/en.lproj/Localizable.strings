@@ -4541,6 +4541,7 @@
 "co tělo spálí v klidu" = "what your body uses at rest";
 "kroky a běžný den" = "steps and a normal day";
 "Tréninky se počítají nejvýš ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku." = "Workouts count at up to %@%% of what they burn. Resting energy is estimated from your weight, height and age.";
+"Tréninky se počítají celé, tak jak je spálíš. Klidový výdej se odhaduje z tvé váhy, výšky a věku." = "Workouts count in full, as you burn them. Resting energy is estimated from your weight, height and age.";
 "Tento měsíc zatím bez zapsaného jídla." = "No food logged this month yet.";
 "bez zapsaného jídla" = "no food logged";
 "Snězeno: %@" = "Eaten on %@";
