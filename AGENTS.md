@@ -50,7 +50,7 @@ IDs `eu.petrfitnessdata.*` cannot change and are never shown as a name.
 ## Snapshots before changes
 
 Claude Code and Gemini CLI run `scripts/agent-checkpoint.sh` before they edit a file. It stores the
-uncommitted changes as `refs/checkpoints/<time>` without touching the working tree. List them with
+uncommitted changes to tracked files as `refs/checkpoints/<time>` (kept 7 days) without touching the working tree. List them with
 `git for-each-ref refs/checkpoints`, bring a file back with
 `git restore --source=refs/checkpoints/<time> -- <file>`.
 Every commit is a snapshot too, and `main` is protected against force-push and deletion.
