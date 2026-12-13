@@ -37,6 +37,9 @@ struct RootView: View {
     /// The tabs come in hidden and fade in once their first layout has settled: Today's
     /// first frame had the Coach card over the dials, laid out a pass later (TF 681).
     @State private var revealed = true
+    /// When the fade starts if no day pager says it is home (the latest; nil: after the pager).
+    @State private var revealAt: Date?
+    @State private var revealToken = 0
     @State private var scrolledTabs: Set<AppTab> = []
     /// The open tab's widgets are being edited: "Synced" steps aside for "+" and "Hotovo" (617 #22).
     @State private var editingWidgets = false
@@ -118,6 +121,24 @@ struct RootView: View {
         !model.needsSetup && (model.setupChecked || UserDefaults.standard.bool(forKey: AppModel.setupDoneKey))
     }
 
+    /// Fades the tabs in: after the pager last put its day home (two turns of the main
+    /// queue, the scroll it asked for drawn), or at revealAt if none does.
+    private func scheduleReveal() {
+        revealToken += 1
+        let token = revealToken
+        let wait = revealAt.map { max(0, $0.timeIntervalSinceNow) }
+        Task { @MainActor in
+            if let wait {
+                try? await Task.sleep(for: .seconds(wait))
+            } else {
+                await Task.yield()
+                try? await Task.sleep(for: .milliseconds(34))
+            }
+            guard token == revealToken, !revealed else { return }
+            withAnimation(.easeOut(duration: 0.5)) { revealed = true }
+        }
+    }
+
     private var tabActions: TabActions {
         TabActions(share: { showShare = true }, coach: { showCoach = true }, settings: { showSettings = true })
     }
@@ -177,12 +198,18 @@ struct RootView: View {
                 .animation(.easeOut(duration: 0.5), value: tabsShown)
                 .onChange(of: tabsShown) { _, shown in
                     guard shown else { return }
-                    // Built and laid out in the update that showed them, hidden; the late pass
-                    // (the dials) runs on the next turn of the main queue, the fade after it.
+                    // Built hidden. The day pager lays its pages out, learns its width and puts
+                    // the day back in the middle a turn later; until then the first frames mixed
+                    // the day before into Today (Coach card over the dials, TF 681 and 682). The
+                    // fade starts once the pager is home, at the latest after 0.6 s.
                     revealed = false
-                    DispatchQueue.main.async {
-                        DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.5)) { revealed = true } }
-                    }
+                    revealAt = Date().addingTimeInterval(0.6)
+                    scheduleReveal()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: DaySwipeHome.name)) { _ in
+                    guard !revealed else { return }
+                    revealAt = nil
+                    scheduleReveal()
                 }
                 .onDisappear { visited = []; scrolledTabs = [] }
                 .onChange(of: model.paths, initial: true) { _, paths in
