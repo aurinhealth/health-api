@@ -380,7 +380,8 @@ function routine(items) {
 
 /** Shorter routines for a shorter session, so most of the time stays for the lifting. */
 export function routineSize(minutes) {
-  if (minutes <= 30) return { warmup: { count: 2, cardioSeconds: 60 }, stretching: { count: 2, doubled: 0 }, cardio: { start: 5, end: 5 } };
+  // Half an hour: one stretch, so two exercises still fit (strength coach 2026-12-10).
+  if (minutes <= 30) return { warmup: { count: 2, cardioSeconds: 60 }, stretching: { count: 1, doubled: 0 }, cardio: { start: 5, end: 5 } };
   if (minutes <= 45) return { warmup: { count: 2, cardioSeconds: 120 }, stretching: { count: 2, doubled: 0 }, cardio: { start: 5, end: 10 } };
   if (minutes <= 75) return { warmup: { count: 3, cardioSeconds: 180 }, stretching: { count: 3, doubled: 1 }, cardio: { start: 10, end: 10 } };
   return { warmup: {}, stretching: {}, cardio: { start: 10, end: 15 } };
@@ -480,20 +481,26 @@ export function routineLength(value) {
  */
 /** Free time: a clock with no moves, stopped by the athlete (the app's LivePartDraft.freeId). */
 export const FREE_ROUTINE = 'free';
-export function freeRoutine() {
+// Free time shows no moves, but its minutes count toward the session as the
+// chosen length, else as the ready-made routine would (Petr 2026-12-11: free time is not 0 min).
+export function freeRoutine(minutes = 0) {
   const name = L('Volný čas', 'Free time');
-  return { minutes: 0, seconds: 0, name, items: [{ id: FREE_ROUTINE, name, seconds: 0, sides: false, rounds: 1, steps: [], photos: [] }] };
+  return { minutes, seconds: 0, name, items: [{ id: FREE_ROUTINE, name, seconds: 0, sides: false, rounds: 1, steps: [], photos: [] }] };
 }
 
 export function routinesFor(rows, muscleOf, setup = {}, minutes = 60, { date, sport, pain = [], override = {} } = {}) {
   const size = routineSize(minutes), stations = setup?.stations, mine = normalizeMyRoutines(setup?.myRoutines);
   const build = (kind, make, sized) => {
     const choice = { routine: setup?.[kind + 'Routine'], length: setup?.[kind + 'Length'], ...override[kind] };
-    if (choice.routine === FREE_ROUTINE) return freeRoutine();
     const own = choice.routine && choice.routine !== 'auto' ? mine[kind].find(r => r.id === choice.routine) : null;
     if (own) return ownRoutine(kind, own);
     const length = routineLength(choice.length);
-    return make(rows, muscleOf, { ...sized, stations, date, sport, pain, ...(length ? { minutes: length } : {}) });
+    // Free time: the chosen length, else as long as it usually took this athlete
+    // (freeTook, the median of the last ones), else the ready-made routine's.
+    const took = choice.routine === FREE_ROUTINE && !length ? Number(setup?.freeTook?.[kind]) || 0 : 0;
+    if (took) return freeRoutine(took);
+    const ready = make(rows, muscleOf, { ...sized, stations, date, sport, pain, ...(length ? { minutes: length } : {}) });
+    return choice.routine === FREE_ROUTINE ? freeRoutine(length || Number(ready?.minutes) || 0) : ready;
   };
   return { warmup: build('warmup', warmupFor, size.warmup), stretching: build('stretching', stretchingFor, size.stretching) };
 }
@@ -593,6 +600,48 @@ export function readRoutines(values) {
   } catch { return { warmup: null, stretching: null }; }
 }
 
+// How long each part of a finished workout really ran, in seconds, as the app
+// keeps it in row 5 (`took`, 1.1.4), with whether that part was Free time.
+export function partsTook(values) {
+  const row = Array.isArray(values) ? values[ROUTINES_ROW] : null;
+  if (!Array.isArray(row) || row[0] !== ROUTINES_LABEL) return null;
+  try {
+    const parsed = JSON.parse(row[1]), took = parsed?.took;
+    if (!took || typeof took !== 'object') return null;
+    // The day's own choice wins over the plan's routine when there is one.
+    const free = kind => {
+      const day = parsed?.day?.routines?.[kind];
+      return day ? day.routine === FREE_ROUTINE || day.moves?.items?.[0]?.id === FREE_ROUTINE : parsed?.[kind]?.items?.[0]?.id === FREE_ROUTINE;
+    };
+    return Object.fromEntries(['warmup', 'stretching'].filter(k => Number(took[k]) > 0).map(k => [k, { seconds: Number(took[k]), free: free(k) }]));
+  } catch { return null; }
+}
+
+// Free time's usual length per part: the median minutes of its last five runs
+// of 1 to 60 min (none without any), from stored plans newest first.
+export function freeTimeTook(plans) {
+  const out = {};
+  for (const kind of ['warmup', 'stretching']) {
+    const runs = [];
+    for (const values of plans || []) {
+      const t = partsTook(values)?.[kind];
+      if (t?.free && t.seconds >= 60 && t.seconds <= 3600) runs.push(Math.round(t.seconds / 60));
+      if (runs.length === 5) break;
+    }
+    const n = runs.sort((a, b) => a - b).length;
+    if (n) out[kind] = Math.round((runs[Math.floor((n - 1) / 2)] + runs[Math.floor(n / 2)]) / 2);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// The minutes the day's warm-up, stretching and cardio take on top of the
+// lifting (the parts that are on), 0 for a plan without them. A length asked in
+// the coach chat is the whole session, so the lifting gets the rest (Petr 2026-12-10).
+export function routineMinutes(values) {
+  const r = readRoutines(values), off = new Set(r.off || []);
+  return ['warmup', 'stretching'].reduce((sum, k) => sum + (r[k] && !off.has(k) ? Number(r[k].minutes) || 0 : 0), 0) + (Number(r.cardio?.start) || 0) + (Number(r.cardio?.end) || 0);
+}
+
 // A plan stored before saved workouts got their routines (or with a length
 // of 600 min, the old saved-workout limit) is read with the warm-up, the
 // cardio and the stretching from today's Posilovna and its real length.
@@ -607,9 +656,23 @@ export function withRoutines(values, setup, muscleOf) {
   return out;
 }
 
-// Typical minutes the warm-up, the cardio and the stretching add to each
+// The cardio inside a session of `sessionMinutes` (Petr 2026-12-10: the chosen
+// time is the whole session): the lifting keeps two thirds of it at least, so
+// next to the warm-up and the stretching (`otherMinutes`) the cardio gives way,
+// the end first, then the start; under 3 min a part is left out. A session of
+// half an hour or less has no cardio: its minutes go to the lifting
+// (strength coach 2026-12-10: one exercise is no session).
+export function fitCardio(cardio, sessionMinutes, otherMinutes = 0) {
+  if (!cardio || sessionMinutes <= 30) return null;
+  const room = Math.max(0, Math.floor(sessionMinutes / 3) - otherMinutes);
+  const fit = (asked, left) => { const m = Math.min(Number(asked) || 0, left); return m >= 3 ? m : 0; };
+  const start = fit(cardio.start, room), end = fit(cardio.end, room - start);
+  return { ...cardio, start: start || null, end: end || null };
+}
+
+// Typical minutes the warm-up, the cardio and the stretching take out of each
 // session length, for the length picker before a plan exists (a full-body
-// session; 0 when off). Cardio without a limit adds no planned minutes.
+// session; 0 when off). Cardio without a limit counts its suggested minutes.
 export function typicalExtraMinutes({ warmup = true, warmupCardio = true, cardio, cardioLength: length = 0, stretching = true, warmupMinutes = null, stretchingMinutes = null } = {}) {
   const rows = ['chest', 'back', 'quads', 'hamstrings', 'shoulders', 'glutes'].map(m => ['WORK', m]);
   const muscleOf = name => name;
@@ -617,11 +680,8 @@ export function typicalExtraMinutes({ warmup = true, warmupCardio = true, cardio
   return Object.fromEntries([30, 45, 60, 75, 90].map(minutes => {
     const size = routineSize(minutes);
     const parts = cardioFor({ cardio: mode, cardioLength: length }, size.cardio);
-    const cardioMinutes = parts?.length ? (parts.start ? parts.length : 0) + (parts.end ? parts.length : 0) : 0;
-    return [minutes, {
-      warmup: warmup ? warmupMinutes || warmupFor(rows, muscleOf, size.warmup).minutes : 0,
-      cardio: cardioMinutes,
-      stretching: stretching ? stretchingMinutes || stretchingFor(rows, muscleOf, size.stretching).minutes : 0
-    }];
+    const warm = warmup ? warmupMinutes || warmupFor(rows, muscleOf, size.warmup).minutes : 0, stretch = stretching ? stretchingMinutes || stretchingFor(rows, muscleOf, size.stretching).minutes : 0;
+    const fitted = fitCardio(parts, minutes, warm + stretch);
+    return [minutes, { warmup: warm, cardio: (fitted?.start || 0) + (fitted?.end || 0), stretching: stretch }];
   }));
 }

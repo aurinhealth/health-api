@@ -133,7 +133,7 @@ test("GYM-4 & GYM-5 & GYM-7: home back pulls, yellow readiness volume drop, and 
   const baseCtx = (score, volMod) => ({
     date: "2026-06-15",
     profile: { mainSport: "cycling" },
-    trainingSetup: { daysPerWeek: 3, experience: "intermediate", stations: ["barbell", "dumbbells", "cables", "machines", "adjustable_bench", "floor_mats"] },
+    trainingSetup: { daysPerWeek: 3, experience: "intermediate", stations: ["barbell", "dumbbells", "cables", "machines", "adjustable_bench", "floor_mats"], warmup: false, stretching: false, cardio: "none" },
     adaptive: { recovery: { score, zone: score >= 70 ? "green" : "yellow" }, strengthVolumeModifier: volMod },
     athleteState: { status: "active", memories: [] },
     running: { recentActivities: [], plannedWorkouts: [] },

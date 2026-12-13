@@ -9,7 +9,7 @@ import { readinessFor, primaryNights, sleepIndexFor } from "./readiness.js";
 import { localDate, localDateTime } from "./user-time.js";
 import { sleepSettings, tonightChoice } from "./energy-profile.js";
 import { L } from "./lang.js";
-import { dayCalories } from "./app-food.js";
+import { dayCalories, entryTime, mealOf } from "./app-food.js";
 import { readinessMessage } from "./push.js";
 import { verdictText, signsAdvice, numbersLine, numbersOff } from "./day-verdict.js";
 import { activityKindOf } from "./activity-match.js";
@@ -300,6 +300,12 @@ export function buildToday({ date, hour = null, morning = null, daily = {}, heal
   const macros = nutrition.macros || {};
   const breakdown = nutrition.calorieBreakdown || {};
   const { bonus } = dayCalories(nutrition);
+  // The day's food log in three facts for the coach's topic (today-topic.js):
+  // how many entries, the last one's time and whether dinner is logged.
+  const entries = (Array.isArray(nutrition.foodLog?.entries) ? nutrition.foodLog.entries : []).filter(e => e && (e.status == null || e.status === "eaten"));
+  const mealNote = e => { try { const n = JSON.parse(e.note || "{}"); return n && typeof n === "object" ? n : {}; } catch { return {}; } };
+  const times = entries.map(e => entryTime(e.consumed_at)).filter(Boolean).sort();
+  const log = { entries: entries.length, lastAt: times.at(-1) || null, dinner: entries.some(e => mealOf(mealNote(e), entryTime(e.consumed_at)) === "dinner"), minimum: num(breakdown.floorTarget ?? breakdown.minTarget) };
 
   // Trends for the widgets.
   const last = (n, key) => rows.filter(r => r.id <= date && r.id > shift(date, -n)).map(r => ({ date: r.id, value: num(r[key]) })).filter(p => p.value > 0);
@@ -327,11 +333,12 @@ export function buildToday({ date, hour = null, morning = null, daily = {}, heal
   const rec = recovery || {};
   const savedRecovery = (Array.isArray(rec.saved) ? rec.saved : []).filter(r => r && r.date === date);
   const gymByDate = { ...(rec.gym || {}), ...(gym ? { [date]: gym } : {}) };
+  const tomorrowSessions = rec.tomorrow ? daySessions(shift(date, 1), date, rec.tomorrow, gymByDate[shift(date, 1)] || null).sessions : null;
   const recoveryCard = hour != null && recovery ? recoveryToday({
     date,
     today: daySession,
     yesterday: daySessions(shift(date, -1), date, rec.yesterday || {}, gymByDate[shift(date, -1)] || null).sessions,
-    tomorrow: rec.tomorrow ? daySessions(shift(date, 1), date, rec.tomorrow, gymByDate[shift(date, 1)] || null).sessions : null,
+    tomorrow: tomorrowSessions,
     gym: gymByDate,
     saved: savedRecovery,
     less: Array.isArray(rec.less) ? rec.less : [],
@@ -485,6 +492,7 @@ export function buildToday({ date, hour = null, morning = null, daily = {}, heal
       protein: { eaten: round(num(totals.protein_g)), target: num(macros.protein_g) },
       carbs: { eaten: round(num(totals.carbs_g)), target: num(macros.carbs_g), ...(macros.carbs_max ? { limit: true } : {}), ...(macros.net_carbs ? { net: true } : {}) },
       fat: { eaten: round(num(totals.fat_g)), target: num(macros.fat_g) },
+      log,
       water: { ml: num(fluids.hydrationMl ?? fluids.totalMl), target: num(fluids.target?.ml), autoTarget: num(fluids.target?.autoMl ?? fluids.target?.ml),
         mode: fluids.target?.mode || "auto", ...(fluids.target?.build ? { build: fluids.target.build } : {}) }
     },
@@ -506,6 +514,8 @@ export function buildToday({ date, hour = null, morning = null, daily = {}, heal
       note: eased ? L("Dnes jen lehce, náročný trénink počká na lepší den.", "Easy today; the hard session can wait for a better day.") : null
     } : null,
     recovery: recoveryCard,
+    // Tomorrow's planned sessions in short, for the coach's evening topic (today-topic.js).
+    tomorrow: (tomorrowSessions || []).filter(s => s.status === "planned").map(s => ({ title: s.title, sport: s.sport, minutes: s.minutes, tss: s.tss, hard: isHardSession(s.title, s.sport) })),
     // Regenerace (recovery-time.js): /app/api/today fills it in for today.
     recoveryTime: null,
     // source: the device of the latest night up to today (source_family, e.g.

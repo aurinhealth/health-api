@@ -35,6 +35,7 @@ export const PERSONAL_TABLES = {
   week_checks: { pk: ["user_id", "date"] },
   dashboard_profile: { pk: ["user_id", "id"] },
   coach_inbox: { indexes: [["user_id", "created_at DESC"]] },
+  coach_week_drafts: { indexes: [["user_id", "chat_id", "id DESC"]] },
   sync_status: { pk: ["user_id", "sync_name"] },
   connection_credentials: { pk: ["user_id", "provider"] },
   // The account at a service its webhooks name (connection-secrets.js).
@@ -87,6 +88,8 @@ export const PERSONAL_TABLES = {
   // The dish of each meal per cooking period (recipes.js meal_plans).
   meal_plans: {},
   user_language: {}, user_time_zone: {}, recovery_sessions: {}, user_consents: {},
+  // The last counted day for usage statistics (usage-stats.js).
+  usage_users: {},
   // The coach's daily sentence per screen (screen-texts.js).
   ai_screen_texts: {},
   // Sign-in: linked Apple IDs (apple-login.js) and passkeys (passkeys.js),

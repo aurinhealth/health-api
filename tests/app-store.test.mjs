@@ -577,6 +577,8 @@ test("a Sandbox purchase gives Pro on the live server only to the owner and the 
   assert.equal(proTester({ ...live, USER_IS_OWNER: true }), true, "the owner has Pro without a purchase");
   assert.equal(proTester({ ...live, USER_ID: 6, AI_PAID_LIMIT_USER_IDS: "6" }), true, "a listed account has Pro");
   assert.equal(proTester({ ...live, USER_ID: 7, AI_PAID_LIMIT_USER_IDS: "6" }), false, "an unlisted one does not");
+  assert.equal(proTester({ ...live, ENVIRONMENT: "staging", COACH_EVAL: true }), true, "the coach evaluation on the test server measures the Pro coach");
+  assert.equal(proTester({ ...live, COACH_EVAL: true }), false, "never on the live server");
   assert.equal(proTester({ ...live, USER_ID: 6, AI_PAID_LIMIT_USER_IDS: "6", APP_REVIEW_EMAIL: "r@aurin.health", USER_EMAIL: "r@aurin.health" }), false, "never the review account");
   // PRO_TESTFLIGHT=true: every account last seen on TestFlight has Pro, without a purchase; App Review never.
   const until = row(raw, 1).valid_until;

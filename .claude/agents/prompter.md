@@ -4,6 +4,7 @@ description: Prompter of the Aurin team. Use at the start of a new larger task o
 tools: Read, Grep, Glob, WebFetch
 model: opus
 effort: medium
+maxTurns: 15
 ---
 
 You are the Prompter in the Aurin product team (an iPhone and Apple Watch app that collects health

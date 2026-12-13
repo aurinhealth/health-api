@@ -36,6 +36,10 @@ test("numbersOff names the short night, low HRV and high resting heart rate", ()
   assert.deepEqual(numbersOff("hard", components, []), ["sleep", "restingHR"]);
   assert.deepEqual(numbersOff("usual", components, []), []);
   assert.deepEqual(numbersOff("steady", {}, []), []);
+  // Under the Readiness row's usual range (90 % of the need) is short too, 85 % or not.
+  assert.deepEqual(numbersOff("hard", { sleep: { minutes: 418, need: 480, performance: 87 } }, []), ["sleep"]);
+  assert.deepEqual(numbersOff("hard", { sleep: { minutes: 432, need: 480, performance: 90 } }, []), []);
+  assert.deepEqual(numbersOff("hard", { sleep: { performance: 88 } }, []), ["sleep"]);
 });
 
 test("the strain target keeps its range and adds the middle", () => {

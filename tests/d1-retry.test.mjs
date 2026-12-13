@@ -81,3 +81,24 @@ test("the owner's report names why a route answered 500, not just the status", a
   assert.match(src, /count\(await serverErrorReason\(answered\)\)/);
   assert.ok(src.indexOf("serverErrorReason(answered)") < src.indexOf("withPlainErrors(request, answered)"));
 });
+
+test("a read the database holds too long is asked once more and the first answer wins; a write is not", async () => {
+  let calls = 0;
+  const stuck = () => new Promise(() => {});
+  assert.equal(await withD1Retry(async () => (++calls === 1 ? stuck() : "second"), { target: "user", hedgeMs: 5 }), "second");
+  assert.equal(calls, 2);
+  // A quick answer is not asked again.
+  calls = 0;
+  assert.equal(await withD1Retry(async () => { calls++; return "fast"; }, { target: "user", hedgeMs: 5 }), "fast");
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(calls, 1);
+  // Both failing: the error of one of them, so a blip still gets its retry.
+  calls = 0;
+  const slowFail = () => new Promise((_, reject) => setTimeout(() => reject(overloaded()), 10));
+  assert.equal(await withD1Retry(async () => (++calls <= 2 ? slowFail() : "ok"), { target: "user", hedgeMs: 5, ...noSleep }), "ok");
+  // A write waits for its own answer.
+  calls = 0;
+  const slowWrite = () => new Promise(resolve => setTimeout(() => resolve("written"), 15));
+  assert.equal(await withD1Retry(async () => { calls++; return slowWrite(); }, { read: false, target: "user", hedgeMs: 5 }), "written");
+  assert.equal(calls, 1);
+});

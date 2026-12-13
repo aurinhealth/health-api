@@ -92,6 +92,33 @@ export function recalcSignature({ weekStart, missed = [], upcoming = [] }) {
   return `${weekStart}|m:${m}|u:${u}`;
 }
 
+// The user already answered this week's offer (Keep or Recalculate) and no
+// other workout was missed since. The upcoming part of the signature is left
+// out: Recalculate itself changes the upcoming workouts, so it never matches again.
+const missedPart = signature => String(signature || "").split("|u:")[0];
+export function recalcDecided(stored, recalc) {
+  return Boolean(stored && recalc && ["kept", "applied"].includes(stored.status) && missedPart(stored.signature) === missedPart(recalc.signature));
+}
+
+// What the generator really builds for each offered gym day (estimate(day, to)
+// in minutes): when it comes out more than 10 min shorter than offered,
+// the offer says so and shows that length, instead of promising a time the
+// workout will not have. `asked` keeps the time the plan is generated for.
+export function fitRecalcGymDays(recalc, estimate, recovery = true) {
+  for (const mode of Object.values(recalc?.modes || {})) for (const day of mode.days || []) for (const to of [day.to, day.alt]) {
+    if (to?.sport !== "gym") continue;
+    const real = Number(estimate(day, to));
+    if (!(real > 0) || real >= to.minutes - 10) continue;
+    to.asked = to.minutes;
+    to.minutes = Math.ceil(real / 5) * 5;
+    to.tss = estimateTss("gym", to.minutes);
+    to.note = recovery
+      ? L(`Kvůli regeneraci vyjde kratší: asi ${to.minutes} min.`, `Shorter because of your recovery: about ${to.minutes} min.`)
+      : L(`Tento trénink vyjde kratší: asi ${to.minutes} min.`, `This session comes out shorter: about ${to.minutes} min.`);
+  }
+  return recalc;
+}
+
 function estimateTss(sport, minutes, fromMinutes, fromTss, kind) {
   if (sport === "gym") return Math.round(strengthLoad({ minutes }) || Math.round(minutes * 0.75));
   const base = Number(fromTss) > 0 && Number(fromMinutes) > 0 ? fromTss * (minutes / fromMinutes) : minutes * (kind === "tempo" ? 1.05 : 0.75);
@@ -234,7 +261,9 @@ export function buildWeekRecalc({ weekStart, today, days = [], gymPlans = {}, pr
   if (missedBySport.run) origParts.push(L(missedBySport.run === 1 ? "běhu" : "běhů", missedBySport.run === 1 ? "1 run" : `${missedBySport.run} runs`));
   if (missedBySport.swim) origParts.push(L("plavání", "swim"));
   const remEndurance = upcoming.filter(x => x.sport !== "gym").length + done.filter(x => x.sport !== "gym").length;
-  const summary = origParts.length
+  // Gym is named only when a gym day was missed: "Instead of 5 gym sessions and
+  // 1 ride, only 5 gym sessions remain" compared a number with itself.
+  const summary = origParts.length && missedGym > 0
     ? (effGym > 0 && remEndurance === 0 && missedEndurance.length > 0
       ? L(`Místo ${origParts.join(" a ")} zbývají v týdnu jen ${gymCountPhrase(effGym)}. Zbytek týdne můžeš přepočítat.`, `Instead of ${origParts.join(" and ")}, only ${gymCountPhrase(effGym)} remain this week. You can recalculate the rest.`)
       : L(`Místo ${origParts.join(" a ")} máš v týdnu ${gymCountPhrase(effGym)}${remEndurance ? L(" a vytrvalost", " and endurance") : ""}. Zbytek týdne můžeš přepočítat.`, `Instead of ${origParts.join(" and ")}, this week has ${gymCountPhrase(effGym)}${remEndurance ? " and endurance" : ""}. You can recalculate the rest.`))

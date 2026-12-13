@@ -137,7 +137,7 @@ export async function coachGymSession(env, { context, options, plan, body = {}, 
   catch { return out("rejected", { rejected: "build" }); }
   // The built session still fits the time and keeps three quarters of the rules' work.
   const after = [];
-  if (Number(own.timing?.estimatedMinutes) > (Number(options.durationMinutes) || 60) + 5) after.push("length");
+  if (Number(own.timing?.sessionMinutes ?? own.timing?.estimatedMinutes) > (Number(options.durationMinutes) || 60) + 5) after.push("length");
   if (workRows(own).length < 0.75 * workRows(plan).length) after.push("volume");
   const built = sessionOf(own), ruleSets = sessionOf(plan), per = (l, m) => l.filter(e => EXERCISES[e.name].muscle === m).reduce((t, e) => t + e.sets, 0);
   if (built.some(e => per(built, EXERCISES[e.name].muscle) > per(ruleSets, EXERCISES[e.name].muscle))) after.push("muscle");

@@ -155,8 +155,10 @@ test("the strength generator follows the plan's phase: its exercises, sets and r
   const context = { date: week(15), profile: { sex: "male" }, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 200 }, strength: { recentCompletedSets: [], plannedSessions: [] } };
   const plan = generateStrengthPlan(context, { planPhase: phase, durationMinutes: 75 });
   const work = plan.rows.filter(r => r[0] === "WORK");
-  // The first slot's first alternative the default gym has.
-  assert.ok(work.some(r => ["Trap bar deadlift", "Barbell Romanian deadlift", "DB Romanian deadlift"].includes(r[1])));
+  // The first slot's first alternative the default gym has, or a variant it takes turns with.
+  const { variantsOf } = await import("../src/strength-generator.js");
+  const first = ["Trap bar deadlift", "Barbell Romanian deadlift", "DB Romanian deadlift"];
+  assert.ok(work.some(r => [...first, ...first.flatMap(variantsOf)].includes(r[1])));
   for (const r of work) if (!["core", "anti_rotation", "trunk_flexion"].includes(EXERCISES[r[1]].pattern)) assert.equal(r[4], "3–5", r[1]);
   assert.ok(Math.max(...[...new Set(work.map(r => r[1]))].map(ex => work.filter(r => r[1] === ex).length)) <= 3);
   assert.match(plan.planName, /Síla 2/);

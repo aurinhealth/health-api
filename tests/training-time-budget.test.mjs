@@ -16,6 +16,7 @@ import { generateStrengthPlan, plannedSessionFromRows, weeklyGymDays } from '../
 import { coachGymSession } from '../src/gym-compose.js';
 import { markGymForMorning } from '../src/gym-morning.js';
 import { readGymPlan, writeStrengthPlanToDb } from '../src/gym-plan-store.js';
+import { routineMinutes } from '../src/stretching.js';
 import { writeStrengthPlanToIntervals } from '../src/intervals-strength.js';
 import { exerciseMuscles } from '../src/fitness-insights.js';
 import { internalHeaders } from '../src/internal-auth.js';
@@ -129,7 +130,8 @@ test('gym confirmation saves the displayed proposal after the daily availability
   assert.equal(result.status, 200, result.data.message);
   const saved = await readGymPlan(app.db, today);
   assert.equal(saved.stored, true);
-  assert.equal(saved.values[4][1], 60);
+  // The stored limit is the lifting's share; with the routines it is the hour that was asked.
+  assert.equal(saved.values[4][1] + routineMinutes(saved.values), 60);
   assert.deepEqual(saved.values.slice(7).map(row => row.slice(0, 5)), preview.plan.rows.map(row => row.slice(0, 5)));
 });
 
@@ -153,7 +155,8 @@ test('a user initiated gym request survives both HTTP generation layers without 
   const app = await api(0);
   const result = await app.post('/app/api/gym/generate', { date: today, durationMinutes: 90, userInitiated: true });
   assert.equal(result.status, 200, result.data.message);
-  assert.equal((await readGymPlan(app.db, today)).values[4][1], 90);
+  const kept = (await readGymPlan(app.db, today)).values;
+  assert.equal(kept[4][1] + routineMinutes(kept), 90);
 });
 
 test('a resize keeps its length; generation and the focused gym keep the week plan\'s day limit', async () => {

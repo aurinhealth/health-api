@@ -5,6 +5,7 @@ import { n, outdoorWidth, stepIntensities, swimMinutesAt } from "./workout-model
 import { zoneForPercent, formatPace } from "./training-zones.js";
 import { rideFtpFor } from "./intervals-athlete.js";
 import { L, paceText } from "./lang.js";
+import { SWIM_DRILLS } from "./swimming-workouts.js";
 
 const SYSTEM_LABELS = () => ({ recovery: "Recovery", endurance: "Endurance", tempo: "Tempo", sweet_spot: "Sweet Spot", threshold: "Threshold", vo2max: "VO₂max", anaerobic: L("Anaerobní kapacita", "Anaerobic capacity"), sprint: "Sprint" });
 
@@ -196,6 +197,13 @@ export function runEffort(percent) {
   return percent <= z.Z2[1] ? "easy" : percent <= z.Z3[1] ? "steady" : percent <= z.Z4[1] ? "threshold" : percent <= z.Z6[1] ? "intervals" : "repetition";
 }
 
+// How to swim a drill, in the reader's language (b24): its focus, three steps,
+// what to feel and a tip; nothing for an older stored workout without its id.
+function drillHow(id) {
+  const drill = SWIM_DRILLS.find(d => d.id === id);
+  return drill ? { how: L(drill.cs, drill.en) } : {};
+}
+
 // Swim steps: metres (or minutes in open water), pace per 100 m from the
 // athlete's CSS, rests at the wall without a target.
 function swimRows(structure, { swimPace }) {
@@ -205,7 +213,7 @@ function swimRows(structure, { swimPace }) {
     ? { durationSeconds: Math.round(n(s.durationMinutes, 0) * 60), rest: true, note: s.note || null, intensity }
     : s.drill
       // A drill: no pace target, only its length.
-      ? { durationSeconds: Math.round(n(s.durationMinutes, 0) * (swimPace ? swimPace / 120 : 1) * 60), meters: s.meters ? Math.round(s.meters) : null, percentLow: null, percentHigh: null, paceSlow: null, paceFast: null, drill: true, note: s.note || null, intensity }
+      ? { durationSeconds: Math.round(n(s.durationMinutes, 0) * (swimPace ? swimPace / 120 : 1) * 60), meters: s.meters ? Math.round(s.meters) : null, percentLow: null, percentHigh: null, paceSlow: null, paceFast: null, drill: true, note: s.note || null, intensity, ...drillHow(s.drillId) }
       : { durationSeconds: Math.round(n(s.durationMinutes, 0) * (swimPace ? swimPace / 120 : 1) * 60), meters: s.meters ? Math.round(s.meters) : null, percentLow: Math.round(n(s.power, 0)) - 2, percentHigh: Math.round(n(s.power, 0)) + 2,
       paceSlow: formatPace(pace(n(s.power, 0) - 2)), paceFast: formatPace(pace(n(s.power, 0) + 2)), note: s.note || null, intensity };
   return structure.map((block, i) => block.steps ? { repeats: n(block.repeats, 1), note: block.note || null, steps: block.steps.map((s, j) => row(s, kinds[i][j])) } : { repeats: 1, steps: [row(block, kinds[i])] });

@@ -68,3 +68,8 @@ test("the owner's address is not in the repository: the deploy passes the enviro
   // Checked before anything changes on the server.
   assert.ok(workflow.indexOf("Check the owner e-mail") < workflow.indexOf("d1 "));
 });
+
+test("the test server keeps the paywall on, so a new account is Free as on the live server", () => {
+  // TF 675: the setting went missing on the test server and every new account showed Aurin Pro (the pilot).
+  assert.equal(STAGING.AI_PAYWALL_ENABLED, "true");
+});
