@@ -74,6 +74,7 @@ enum DaySwipeHome {
 private struct DaySwipe: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.dayPage) private var drawnAsNeighbour
+    @Environment(\.tabShown) private var tabShown
     let date: String
     var ahead: Bool
     var enabled: Bool
@@ -267,7 +268,9 @@ private struct DaySwipe: ViewModifier {
                 position = 1
             }
             // The tabs fade in after the setup only once the day stands in the middle (RootView).
-            NotificationCenter.default.post(name: DaySwipeHome.name, object: nil)
+            if tabShown {
+                NotificationCenter.default.post(name: DaySwipeHome.name, object: nil)
+            }
         }
     }
 

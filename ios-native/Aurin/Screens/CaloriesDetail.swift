@@ -422,6 +422,18 @@ struct TargetSourceCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A workout without its own name comes as its raw type ("WeightTraining"
+    /// from Apple Health, TF 682): the sport's name as the rest of the app says it.
+    static func workoutName(_ item: FoodSnapshot.TargetParts.Item, planned: Bool) -> String {
+        let name = item.name?.trimmingCharacters(in: .whitespaces) ?? ""
+        let raw = name.isEmpty || name.caseInsensitiveCompare(item.type ?? "") == .orderedSame
+        guard raw else { return name }
+        let key = (item.type ?? name).lowercased()
+        let sport: String? = ["weighttraining": "Posilovna", "strength": "Posilovna", "gym": "Posilovna",
+                              "run": "Běh", "ride": "Kolo", "swim": "Plavání", "walk": "Chůze"][key]
+        return L10n.tr(sport ?? (planned ? "Plánovaný trénink" : "Odcvičený trénink"))
+    }
+
     private func workout(_ item: FoodSnapshot.TargetParts.Item) -> some View {
         let planned = item.kind == "planned"
         let kcal = planned ? L10n.f("asi %@ kcal", Fmt.int(item.kcal)) : Fmt.int(item.kcal) + " kcal"
@@ -429,7 +441,7 @@ struct TargetSourceCard: View {
         return HStack(alignment: .center, spacing: 10) {
             Circle().fill(Palette.Sport.color(item.type ?? "")).frame(width: 10, height: 10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name ?? L10n.tr(planned ? "Plánovaný trénink" : "Odcvičený trénink"))
+                Text(verbatim: Self.workoutName(item, planned: planned))
                     .font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
                 Text(verbatim: detail.joined(separator: ", ")).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
             }
