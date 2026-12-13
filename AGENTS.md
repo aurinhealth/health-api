@@ -34,7 +34,15 @@ IDs `eu.petrfitnessdata.*` cannot change and are never shown as a name.
   and written, Cloudflare limits); one that changes AI features, AI limits, the paywall or prices states that
   a normal user never hits a limit and every user earns more than they cost.
 
-## Working in this repository
+## Agents have the same working rights
+
+Claude, Codex ("Astra") and the other agents work here with the same rights (owner decision 2026-12-13):
+any of them takes a whole task from the roadmap (code, design, tests, docs) on its own branch, opens the
+pull request, reads the reviews and fixes them, and merges when this file allows it. Before you start, mark
+the task as in progress in the roadmap (`ODKAZY.md` in the shared home links it); if another agent already
+holds it, take another task, so two agents never do the same work. What differs is only what no agent may
+have, whoever it is: keys and secrets (the owner enters them himself, agents never read or type them),
+production changes without "vydej", users' health data, and the private prompts repository for Codex and Gemini.
 
 - Work on your own branch and open a pull request. Never commit straight to `main` or `redesign`, never
   force-push a branch someone else pushed.
