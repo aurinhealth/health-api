@@ -173,8 +173,8 @@ struct RootView: View {
                         tabScreen(tab)
                             .environment(\.tabShown, open)
                             .opacity(open && revealed ? 1 : 0)
-                            .allowsHitTesting(open)
-                            .accessibilityHidden(!open)
+                            .allowsHitTesting(open && revealed)
+                            .accessibilityHidden(!(open && revealed))
                             .zIndex(open ? 1 : 0)
                             .environment(\.scrollReport, { (offset: CGFloat) in
                                 let compact = offset > 60
