@@ -266,7 +266,9 @@ struct RootView: View {
                 }
                 // Under the floating bar only: content fades out so it never shows between the icons;
                 // ~85 % so a hint of the next row stays for the glass (Petr 2026-11-25).
-                if !model.immersive && !barHidden && tabsShown && !showAdd && (!compactBar || model.minimizedGym != nil) {
+                // The collapsed bar too: without it a meal row and its Add showed through
+                // and under the two buttons (TF 681).
+                if !model.immersive && !barHidden && tabsShown && !showAdd {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         LinearGradient(colors: [Palette.background.opacity(0), Palette.background.opacity(0.85)],
@@ -759,12 +761,10 @@ struct TabBar: View {
                 .chromeGlass(in: Circle())
                 .chromeGlassID("bar", in: glass)
                 .chromeShadow(0.1, radius: 12, y: 6)
-                .background(Self.shade)
                 .accessibilityLabel(L10n.tr("Rozbalit menu"))
                 Spacer()
                 plus(size: 52)
                     .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
-                    .background(Self.shade)
             }
             .transition(.opacity)
         } else {
@@ -781,18 +781,6 @@ struct TabBar: View {
             .chromeShadow(0.1, radius: 15, y: 10)
             .transition(.opacity)
         }
-    }
-
-    /// Collapsed, the page fades out under each of the two buttons only, as it
-    /// does under the whole bar, so a row's text or its Add never shows through
-    /// the glass (TF 681: Afternoon snack and the coach card's Add under the icons).
-    private static var shade: some View {
-        RadialGradient(gradient: Gradient(stops: [.init(color: Palette.background.opacity(0.85), location: 0.65),
-                                                  .init(color: Palette.background.opacity(0), location: 1)]),
-                       center: .center, startRadius: 0, endRadius: 40)
-            .frame(width: 80, height: 80)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 
     static func symbol(_ tab: AppTab) -> String {
