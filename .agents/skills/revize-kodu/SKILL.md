@@ -5,7 +5,7 @@ description: Thorough code review of Aurin (server in src/, iOS app in ios-nativ
 
 # Code review
 
-First read and follow `docs/test-runs.md` (read only: you report, you do not fix). Then read `CLAUDE.md`
+First read and follow `docs/test-runs.md` (read only: you report, you do not fix). Then read `AGENTS.md`
 ("Writing code") and the area rules in `.claude/rules/`.
 
 ## 1. Scope

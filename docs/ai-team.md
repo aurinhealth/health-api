@@ -275,7 +275,10 @@ Notes to the table:
   the owner posts himself.
 - A mockup goes to the owner only after the design review (`ios-designer` for app and watch mockups,
   which a Fable 5.2 sub agent makes as Models says; `visual-designer` for the rest) and the customer
-  check. The PM gives `qa-tester` the mockup as PNG images; after fixes `qa-tester` checks the new
+  check. Every look review (mockup, screen, store picture, web page, Gemini or Codex prompt) names the
+  Gestalt principles to check (proximity, similarity, alignment and continuity, common region, figure and
+  ground; see `ios-designer`), because a model checks them reliably only when asked by name. The PM gives
+  `qa-tester` the mockup as PNG images; after fixes `qa-tester` checks the new
   version again.
 - Texts for people (release notes, App Store, web copy, legal pages): `marketing` runs its
   plain-writing check before they go out.
