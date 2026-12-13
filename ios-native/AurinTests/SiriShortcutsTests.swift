@@ -46,6 +46,28 @@ final class SiriShortcutsTests: XCTestCase {
         XCTAssertEqual(SiriAnswer.weight(kg: 82, sent: false), "Zapsáno 82,0 kg. Odešle se, až bude signál.")
     }
 
+    @MainActor
+    func testWaterShortcutFailsWithoutChangingTheQueue() async {
+        let saved = PendingDrinks.account
+        let waiting = PendingDrinks.take()
+        defer {
+            PendingDrinks.account = saved
+            _ = PendingDrinks.take()
+            PendingDrinks.putBack(waiting)
+        }
+        let cases: [(Int?, Int, PendingDrinks.LogError)] = [(nil, 250, .signedOut), (7, 9, .invalidAmount), (7, 3001, .invalidAmount)]
+        for (account, amount, expected) in cases {
+            PendingDrinks.account = account
+            do {
+                _ = try await AddWaterIntent(ml: amount).perform()
+                XCTFail("Shortcuts must receive a failure")
+            } catch {
+                XCTAssertEqual(error as? PendingDrinks.LogError, expected)
+            }
+            XCTAssertTrue(PendingDrinks.take().isEmpty)
+        }
+    }
+
     func testWaterRejectsSignedOutAndOutOfRangeBeforeQueueing() throws {
         XCTAssertThrowsError(try PendingDrinks.makeDrink(250, account: nil, at: Date())) {
             XCTAssertEqual($0 as? PendingDrinks.LogError, .signedOut)
