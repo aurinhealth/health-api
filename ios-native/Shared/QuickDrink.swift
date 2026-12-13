@@ -32,10 +32,12 @@ enum PendingDrinks {
 
     static let range = 10...3000
 
-    enum LogError: LocalizedError, Equatable {
+    enum LogError: Error, CustomLocalizedStringResourceConvertible, Equatable {
         case signedOut, invalidAmount
 
-        var errorDescription: String? {
+        var localizedStringResource: LocalizedStringResource { "\(message)" }
+
+        private var message: String {
             switch self {
             case .signedOut: return L10n.tr("Nejdřív se přihlas v aplikaci Aurin.")
             case .invalidAmount:
@@ -134,13 +136,10 @@ struct AddWaterIntent: AppIntent {
         self.ml = ml
     }
 
+    @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let ml = self.ml ?? PendingDrinks.glassMl
-        do {
-            try await PendingDrinks.record(ml)
-        } catch {
-            return .result(dialog: IntentDialog("\(error.localizedDescription)"))
-        }
+        try await PendingDrinks.record(ml)
         return .result(dialog: IntentDialog("\(L10n.f("Zapsáno %@ vody.", Units.volumeText(Double(ml))))"))
     }
 }
