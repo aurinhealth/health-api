@@ -270,9 +270,10 @@ struct AurinAgeHero: View {
     private func unlock() {
         guard let model, !tapped else { return }
         Paywall.present(model, from: pillFrame.rect, orb: orbFrame.rect)
-        // Its copy travels into the offer, so this one steps aside a moment.
+        // Its copy travels into the offer and, on ✕, back: this one steps aside until the
+        // copy is home (back after a second, it stood under the copy flying home, TF 680).
         tapped = true
-        Task { try? await Task.sleep(for: .seconds(1)); tapped = false }
+        Task { try? await Task.sleep(for: .seconds(1)); if !ProEntrySpots.shared.leaving { tapped = false } }
     }
 
     /// Without Pro (Pro concept, Petr 2026-11-13): the lit orb with dots in
@@ -300,6 +301,7 @@ struct AurinAgeHero: View {
             .buttonStyle(.plain)
             .opacity(tapped ? 0 : 1)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pillFrame.rect = $0 }
+            .onChange(of: ProEntrySpots.shared.leaving) { _, leaving in if !leaving { tapped = false } }
             .accessibilityIdentifier("aurin-age.unlock")
         }
     }
@@ -993,8 +995,17 @@ struct BodyCard: View {
         // The axis spans the entries themselves, first to last day (TF 667 drew Nov 24 – Dec 1 under early-November data).
         .chartXScale(domain: xDomain(list))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+            // A few entries: their own days only. Automatic ticks inside a one-day
+            // domain were hours, each labelled "Nov 8" (TF 680 check).
+            let days = Set(list.compactMap { ISODay.date($0.date) }).sorted()
+            if days.count < 4 {
+                AxisMarks(values: days) { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+                }
+            } else {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+                }
             }
         }
         .chartYAxis {

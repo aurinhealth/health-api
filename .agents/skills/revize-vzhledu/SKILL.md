@@ -38,11 +38,19 @@ Hierarchy (what is seen first and is it the most important), Liquid Glass and sy
 that clip, text that truncates), VoiceOver labels on icons and charts (read the SwiftUI code), Reduce Motion,
 empty, loading, error and offline states, long Czech or English texts.
 
-## 4. Consistency
+## 4. Layout (Gestalt)
+On every screen check by name: proximity (a label sits nearer its own value than the next row; groups have
+more space between them than inside them), similarity (the same kind of element looks the same, different
+kinds don't look alike), alignment and continuity (shared left edges, numbers lined up), common region and
+closure (one card holds one topic, nothing floats between two groups), figure and ground (the main number
+or action stands out, light and dark). Name the principle in the finding. It is a finding only when a user
+could read the screen wrong (e.g. two unrelated items look grouped); not a reason to restyle the app.
+
+## 5. Consistency
 The same thing looks the same on every screen (cards, headers, buttons, charts, colours of one metric).
 The website shows the current app (`docs/website-follows-app.md`) and follows `DESIGN.md`.
 
-## 5. Proof
+## 6. Proof
 Every finding names the screenshot file (or page and mode) and the SwiftUI `file:line` behind it. Put the
 screenshots of the worst findings into the report. A taste preference without a broken rule, a clear
 inconsistency or a customer question the screen cannot answer is not a finding.

@@ -4,7 +4,7 @@ import SwiftUI
 /// The one detail chart of the new design (redesign Z2, the Strain chart of
 /// the Training concept): the period's dates with arrows to go back, a thin
 /// line with a hollow dot per day (per week from 3 months on), the usual
-/// band as a soft wavy area, dotted gridlines with their values on the
+/// band as one flat area, dotted gridlines with their values on the
 /// right, the period's average as a dashed line with an "Avg" pill, a finger
 /// to read one day (its date and value take the title's place, as in Apple
 /// Health, so no bubble needs room over the chart), the period control, a
@@ -146,15 +146,16 @@ struct DetailChart: View {
         // only the points off the band, so the line does not blur.
         let dotsAll = list.count <= 45
 
-        let bands = Self.bands(dated.map(\.point))
+        let band = Self.band(dated.map(\.point))
 
         return Chart {
-            ForEach(Array(dated.enumerated()), id: \.element.id) { i, d in
-                if let band = bands[i] {
-                    AreaMark(x: .value("Den", d.date), yStart: .value("Spodek", band.lowerBound), yEnd: .value("Vršek", band.upperBound))
-                        .foregroundStyle(Palette.ink.opacity(0.09))
-                        .interpolationMethod(.catmullRom)
-                }
+            // The usual range as one flat band under the whole line, the one the
+            // headline names: per-day bands drew a block at the right edge with
+            // a young baseline (TF 678) and a step where the range moved (TF 680).
+            if let band, let first = dated.first, let last = dated.last {
+                RectangleMark(xStart: .value("Od", first.date), xEnd: .value("Do", last.date),
+                              yStart: .value("Spodek", band.lowerBound), yEnd: .value("Vršek", band.upperBound))
+                    .foregroundStyle(Palette.ink.opacity(0.09))
             }
             if let average {
                 RuleMark(y: .value("Průměr", average))
@@ -219,21 +220,12 @@ struct DetailChart: View {
     }
 
     /// A shown point with its date and the run of the line it belongs to.
-    /// The usual band under each point. A day without one (the first two
-    /// weeks of a baseline, a day the server could not rate) takes the band
-    /// of the day before, and the days before the first band take that one,
-    /// so the band runs under the whole line and is never a block at the
-    /// right edge (resting HR, TF 678 check). The points' own state is kept.
-    static func bands(_ points: [ChartPoint]) -> [ClosedRange<Double>?] {
-        var last: ClosedRange<Double>?
-        var out = points.map { p -> ClosedRange<Double>? in
-            if let low = p.low, let high = p.high, high >= low { last = low...high }
-            return last
-        }
-        if let first = out.first(where: { $0 != nil }) ?? nil {
-            for i in out.indices where out[i] == nil { out[i] = first }
-        }
-        return out
+    /// The usual band the chart draws: the newest point's (the range the
+    /// headline names), nil when no point has one.
+    static func band(_ points: [ChartPoint]) -> ClosedRange<Double>? {
+        guard let p = points.last(where: { $0.low != nil && $0.high != nil }),
+              let low = p.low, let high = p.high, high >= low else { return nil }
+        return low...high
     }
 
     private struct Dated: Identifiable {

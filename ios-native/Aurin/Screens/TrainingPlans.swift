@@ -812,12 +812,14 @@ struct TrainingPlansSheet: View {
     private func row(_ template: TrainingPlans.Template, _ gated: Bool) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(template.name).font(.body).foregroundStyle(Palette.ink)
-                Text(template.goal).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                // "Cycling: VO₂max block" next to "8 weeks" broke over two lines and the
+                // goal was cut ("Aerobic base and endura…"): the name shrinks a little, the goal wraps.
+                Text(template.name).font(.body).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.85)
+                Text(template.goal).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             if gated { PlanBadge(pro: template.locked == true) }
-            Text(L10n.plural("%lld týdnů", template.weeksCount)).font(.body).foregroundStyle(Palette.muted)
+            Text(L10n.plural("%lld týdnů", template.weeksCount)).font(.body).foregroundStyle(Palette.muted).fixedSize()
             Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
