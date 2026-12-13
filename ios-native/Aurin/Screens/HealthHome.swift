@@ -270,9 +270,10 @@ struct AurinAgeHero: View {
     private func unlock() {
         guard let model, !tapped else { return }
         Paywall.present(model, from: pillFrame.rect, orb: orbFrame.rect)
-        // Its copy travels into the offer, so this one steps aside a moment.
+        // Its copy travels into the offer and, on ✕, back: this one steps aside until the
+        // copy is home (back after a second, it stood under the copy flying home, TF 680).
         tapped = true
-        Task { try? await Task.sleep(for: .seconds(1)); tapped = false }
+        Task { try? await Task.sleep(for: .seconds(1)); if !ProEntrySpots.shared.leaving { tapped = false } }
     }
 
     /// Without Pro (Pro concept, Petr 2026-11-13): the lit orb with dots in
@@ -300,6 +301,7 @@ struct AurinAgeHero: View {
             .buttonStyle(.plain)
             .opacity(tapped ? 0 : 1)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pillFrame.rect = $0 }
+            .onChange(of: ProEntrySpots.shared.leaving) { _, leaving in if !leaving { tapped = false } }
             .accessibilityIdentifier("aurin-age.unlock")
         }
     }
