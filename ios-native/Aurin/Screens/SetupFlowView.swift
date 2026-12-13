@@ -1017,7 +1017,9 @@ struct SetupFlowView: View {
         // A field typed by hand still has the keyboard: it goes before the animation.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         withAnimation(.easeIn(duration: 0.2)) { leaving = true }
-        try? await Task.sleep(for: .milliseconds(200))
+        // The next screen comes while the page still goes: one after the other left an
+        // empty frame between "Saving" and "Reading your profile" (TF 681).
+        try? await Task.sleep(for: .milliseconds(100))
         withAnimation(.easeInOut(duration: 0.3)) { building = true }
     }
 
