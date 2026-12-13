@@ -1956,10 +1956,17 @@ final class SnapshotTests: XCTestCase {
 
     private func renderAppStoreSportScreens(language: String) throws {
         executionTimeAllowance = 600
+        let previousLanguage = L10n.language
+        let defaults = UserDefaults.standard
+        let persisted = Bundle.main.bundleIdentifier.flatMap { defaults.persistentDomain(forName: $0) }
+        let widgets = UserDefaults(suiteName: WidgetSnapshot.group)
+        let widgetLanguage = widgets?.persistentDomain(forName: WidgetSnapshot.group)?[L10n.key]
         L10n.setLanguage(language)
         defer {
-            L10n.setLanguage("cs")
-            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+            L10n.setLanguage(previousLanguage)
+            defaults.set(persisted?[L10n.key], forKey: L10n.key)
+            defaults.set(persisted?["AppleLanguages"], forKey: "AppleLanguages")
+            widgets?.set(widgetLanguage, forKey: L10n.key)
         }
         let prefix = language == "cs" ? "appstore-cs" : "appstore"
         let czech: [String: String] = [
