@@ -34,6 +34,9 @@ struct RootView: View {
     @State private var tabTaps = 0
     /// Tabs opened since sign-in, kept built (screens) and whether each is scrolled down.
     @State private var visited: Set<AppTab> = []
+    /// The tabs come in hidden and fade in once their first layout has settled: Today's
+    /// first frame had the Coach card over the dials, laid out a pass later (TF 681).
+    @State private var revealed = true
     @State private var scrolledTabs: Set<AppTab> = []
     /// The open tab's widgets are being edited: "Synced" steps aside for "+" and "Hotovo" (617 #22).
     @State private var editingWidgets = false
@@ -148,7 +151,7 @@ struct RootView: View {
                         let open = tab == model.tab
                         tabScreen(tab)
                             .environment(\.tabShown, open)
-                            .opacity(open ? 1 : 0)
+                            .opacity(open && revealed ? 1 : 0)
                             .allowsHitTesting(open)
                             .accessibilityHidden(!open)
                             .zIndex(open ? 1 : 0)
@@ -172,6 +175,15 @@ struct RootView: View {
                 .dynamicTypeSize(Self.textSizes)
                 // Today fades in after the setup's animation, over the same background.
                 .animation(.easeOut(duration: 0.5), value: tabsShown)
+                .onChange(of: tabsShown) { _, shown in
+                    guard shown else { return }
+                    // Built and laid out in the update that showed them, hidden; the late pass
+                    // (the dials) runs on the next turn of the main queue, the fade after it.
+                    revealed = false
+                    DispatchQueue.main.async {
+                        DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.5)) { revealed = true } }
+                    }
+                }
                 .onDisappear { visited = []; scrolledTabs = [] }
                 .onChange(of: model.paths, initial: true) { _, paths in
                     ScreenTrail.visit(model.tab, paths[model.tab]?.last)
