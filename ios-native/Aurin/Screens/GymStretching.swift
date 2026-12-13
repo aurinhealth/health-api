@@ -9,7 +9,7 @@ extension GymStretching.Item {
         /// "2 × 30 s na stranu", "45 s", "3 min"; a cardio without a limit "Bez limitu".
         var duration: String {
             if seconds <= 0 { return L10n.tr("Bez limitu") }
-            let time = seconds >= 120 && seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds) s"
+            let time = seconds >= 60 && seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds) s"
             let each = sides ? L10n.f("%@ na stranu", time) : time
             return (rounds > 1 ? "\(rounds) × " : "") + each
         }
@@ -110,7 +110,7 @@ struct StretchingCard: View {
                     if let log = cardioLog {
                         ExtraMinutesPill(text: log.summary, color: kind.color)
                     } else {
-                        ExtraMinutesPill(text: stretching.minutes > 0 ? L10n.f("+%@ min navíc", String(stretching.minutes)) : L10n.tr("Bez limitu"), color: kind.color)
+                        ExtraMinutesPill(text: stretching.minutes > 0 ? L10n.f("%@ min z tréninku", String(stretching.minutes)) : L10n.tr("Bez limitu"), color: kind.color)
                     }
                 }
                 Spacer()
@@ -118,6 +118,7 @@ struct StretchingCard: View {
                     Label("Spustit", systemImage: "play.fill").font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.onButton)
                         .padding(.horizontal, 14).frame(height: 36)
+                        .tapTarget(width: 44, height: 36)
                         .background(Palette.button, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -207,12 +208,10 @@ struct StretchingCard: View {
 /// "i" of a stretch: its photos, how long and how to do it.
 struct StretchInfoSheet: View {
     let item: GymStretching.Item
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+        SheetFrame(title: item.name, fitted: false) {
+            VStack(alignment: .leading, spacing: 16) {
                     if !item.photoURLs.isEmpty { ExercisePhotos(urls: item.photoURLs, labeled: false) }
                     Text(verbatim: item.duration).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     VStack(alignment: .leading, spacing: 10) {
@@ -232,15 +231,9 @@ struct StretchInfoSheet: View {
                         Text("Pohyb dělej v klidu a bez bolesti, má táhnout, ne bolet.")
                             .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     }
-                }
-                .padding(20)
             }
-            .background(Palette.background)
-            .navigationTitle(item.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Hotovo") { dismiss() } } }
         }
-        .presentationDetents([.large])
+        .presentationBackground(Palette.sheet)
     }
 }
 
@@ -251,6 +244,12 @@ struct StretchTimerView: View {
     var onItemDone: (String) -> Void
     /// Inside Režim tréninku (not a screen of its own): after the last hold it goes on with this.
     var onClose: (() -> Void)? = nil
+    /// Moves ticked already (their ids): opened again, it starts at the first one left.
+    var skip: Set<String> = []
+    /// In the live workout: the move on screen, for the header's title.
+    var onHold: (String) -> Void = { _ in }
+    /// Next stretch, pinned under the live workout (a new value each tap).
+    var nextTap: UUID? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var index = 0
     @State private var left = Self.moveSeconds
@@ -264,6 +263,112 @@ struct StretchTimerView: View {
     private var hold: GymStretching.Hold? { holds.indices.contains(index) ? holds[index] : nil }
 
     var body: some View {
+        if onClose != nil, !finished, let hold {
+            inline(hold)
+                .task { await run() }
+                .onAppear {
+                    onHold(hold.item.name)
+                    ScreenAwake.hold("stretching", watchMaySleep: false)
+                    LiveWorkout.shared.partOpen("stretching", true)
+                }
+                .onChange(of: index) { _, _ in if let hold = self.hold { onHold(hold.item.name) } }
+                .onChange(of: nextTap) { _, _ in next() }
+                .onDisappear {
+                    ScreenAwake.release("stretching")
+                    LiveWorkout.shared.partOpen("stretching", false)
+                }
+        } else {
+            screen
+        }
+    }
+
+    /// The live workout's warm-up or stretching (concept 08): the photos, the
+    /// hold and its time, the sides, how to do it. Next stretch is under the screen.
+    private func inline(_ hold: GymStretching.Hold) -> some View {
+        VStack(spacing: 12) {
+            holdCard(hold)
+            if !hold.item.steps.isEmpty { steps(hold.item.steps) }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The photos, Hold with the side and its clock, the side bars.
+    private func holdCard(_ hold: GymStretching.Hold) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !hold.item.photoURLs.isEmpty {
+                ExercisePhotos(urls: hold.item.photoURLs, labeled: false)
+            }
+            HStack(alignment: .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    SectionLabel(text: moving ? "Připrav se" : kind == .stretching ? "Drž" : "Cvič")
+                    Text(verbatim: sideTitle(hold)).font(.title2.weight(.semibold)).foregroundStyle(Palette.ink)
+                }
+                Spacer()
+                Text(verbatim: hold.item.seconds == 0 && !moving ? "–" : Self.clock(left))
+                    .font(Typo.heading(64, relativeTo: .largeTitle)).monospacedDigit()
+                    .foregroundStyle(!moving && GymSignals.counts(left) ? Palette.amber : Palette.ink)
+            }
+            .padding(.horizontal, 18).padding(.top, 16)
+            sideBars(hold).padding(.horizontal, 18).padding(.top, 12)
+        }
+        .padding(.bottom, 16)
+        .cardSurface(cornerRadius: 22)
+    }
+
+    /// The numbered steps, a card under the hold.
+    private func steps(_ steps: [String]) -> some View {
+        VStack(spacing: 0) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(verbatim: "\(i + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
+                                .frame(width: 24, height: 24).background(Palette.ink.opacity(0.08), in: Circle())
+                            Text(verbatim: step).font(.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) } }
+                    }
+                }
+        .padding(.horizontal, 16).padding(.vertical, 4)
+        .cardSurface(cornerRadius: 22)
+    }
+
+    /// "Left side", or the move's own time without sides.
+    private func sideTitle(_ hold: GymStretching.Hold) -> String {
+        guard let side = hold.side else { return hold.item.rounds > 1 ? L10n.f("Série %@", "\(hold.round)/\(hold.item.rounds)") : hold.item.duration }
+        return side == L10n.tr("levá") ? L10n.tr("Levá strana") : L10n.tr("Pravá strana")
+    }
+
+    /// Left, then right: the side on hold fills as its time runs.
+    @ViewBuilder
+    private func sideBars(_ hold: GymStretching.Hold) -> some View {
+        if hold.side != nil {
+            let left = hold.side == L10n.tr("levá")
+            HStack(spacing: 8) {
+                bar(on: left, fill: left ? progress(hold) : 1, title: L10n.tr("Levá"), note: nil)
+                bar(on: !left, fill: left ? 0 : progress(hold), title: L10n.tr("Pravá"), note: left ? L10n.tr("na řadě") : nil)
+            }
+        }
+    }
+
+    private func bar(on: Bool, fill: CGFloat, title: String, note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.track)
+                    Capsule().fill(kind.color).frame(width: geo.size.width * max(0, min(1, fill)))
+                }
+            }
+            .frame(height: 5)
+            Text(verbatim: note.map { title + " " + $0 } ?? title).font(Typo.caption).foregroundStyle(on ? Palette.ink : Palette.muted)
+        }
+        .accessibilityHidden(true)
+    }
+
+    static func clock(_ seconds: Int) -> String { String(format: "%d:%02d", seconds / 60, seconds % 60) }
+
+    /// The screen of its own (Gym day → Spustit), as before.
+    private var screen: some View {
         VStack(spacing: 18) {
             HStack(spacing: 10) {
                 Text(verbatim: "\(min(index + 1, holds.count))/\(holds.count)").font(Typo.caption).foregroundStyle(Palette.muted)
@@ -280,11 +385,11 @@ struct StretchTimerView: View {
             if finished {
                 Spacer()
                 Image(systemName: "checkmark.circle.fill").scaledFont(64).foregroundStyle(Palette.green)
-                Text(kind.doneTitle).font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Text(kind.doneTitle).font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                 Spacer()
                 PrimaryButton(title: L10n.tr("Hotovo")) { if let onClose { onClose() } else { dismiss() } }
             } else if let hold {
-                Text(verbatim: hold.item.name).font(Typo.sentence(28, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Text(verbatim: hold.item.name).font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
                 Text(verbatim: subtitle(hold)).font(.subheadline).foregroundStyle(Palette.muted)
                 if !hold.item.photoURLs.isEmpty { ExercisePhotos(urls: hold.item.photoURLs, labeled: false) }
@@ -353,9 +458,12 @@ struct StretchTimerView: View {
     }
 
     private func run() async {
+        if index == 0, !skip.isEmpty, let first = holds.firstIndex(where: { !skip.contains($0.item.id) }) { index = first }
         while !finished, !Task.isCancelled {
             try? await Task.sleep(for: .seconds(1))
-            guard !paused, !finished else { continue }
+            guard !paused, !finished, LiveWorkout.shared.pausedAt == nil else { continue }
+            // A move without a time (Free time): no countdown, it waits for Další.
+            if !moving, hold?.item.seconds == 0 { continue }
             if left > 1 {
                 left -= 1
                 // The last seconds of a move tick; getting ready stays quiet.
@@ -439,7 +547,7 @@ struct GymPreferences: Decodable, Equatable {
 
         /// "30 s", "20 s na stranu", "5 min".
         var duration: String {
-            let time = seconds >= 120 && seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds) s"
+            let time = seconds >= 60 && seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds) s"
             return sides == true ? L10n.f("%@ na stranu", time) : time
         }
     }
@@ -517,34 +625,25 @@ struct GymRoutineMoves: Decodable, Equatable {
     func moves(_ kind: GymRoutineKind) -> [Move] { kind == .warmup ? warmup : stretching }
 }
 
-/// Cíl, Zkušenost, Kardio and Druh kardia: each saved as soon as it changes;
-/// Rozcvička and Protažení open their own page (GymRoutineSettingsView).
+/// Cíl and Zkušenost; Rozcvička, Kardio and Protažení each open the same kind
+/// of page (GymRoutineSettingsView, GymCardioSettingsView), the row showing
+/// what a workout gets by default.
 struct GymPreferencesGroup: View {
     @Environment(AppModel.self) private var model
     @State private var prefs: GymPreferences?
     @State private var goal = "auto"
-    @State private var cardio = "start"
-    @State private var cardioType = "exercise_bike"
-    /// Délka kardia: 0 = no limit; the favourite times offered in the workout.
-    @State private var cardioLength = 0
-    @State private var favourites = GymCardio.favourites
-    @State private var addingTime = false
     @State private var choosingGoal = false
     @State private var error: String?
 
     static let goals = [("strength", "Síla"), ("strength_muscle", "Síla a svaly"), ("muscle", "Svaly"), ("muscle_fitness", "Svaly a kondice"), ("fitness", "Kondice")]
-    static let cardioModes = [("none", "Ne"), ("start", "Začátek"), ("end", "Konec"), ("both", "Obojí")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             group
             if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
-            cardioGroups.padding(.top, 18)
         }
         .task { await load() }
         .onChange(of: goal) { _, value in goalChanged(value) }
-        .onChange(of: cardio) { _, value in cardioChanged(value) }
-        .onChange(of: cardioType) { _, value in cardioTypeChanged(value) }
     }
 
     private var group: some View {
@@ -558,81 +657,21 @@ struct GymPreferencesGroup: View {
             SettingsDivider()
             routineLink(.warmup)
             SettingsDivider()
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Kardio").font(.body).foregroundStyle(Palette.ink)
-                Picker("Kardio", selection: $cardio) {
-                    ForEach(Self.cardioModes, id: \.0) { mode in Text(LocalizedStringKey(mode.1)).tag(mode.0) }
-                }
-                .pickerStyle(.segmented)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            SettingsDivider()
-            // Open with Ne too: cardio added during a workout starts with it.
-            SettingsPicker(title: "Druh kardia", selection: $cardioType, options: cardioOptions)
+            NavigationLink { GymCardioSettingsView() } label: { SettingsRow(title: "Kardio", value: cardioValue) }
+                .buttonStyle(.plain)
             SettingsDivider()
             routineLink(.stretching)
+            SettingsDivider()
+            NavigationLink { GymExerciseTasteView() } label: {
+                SettingsRow(title: "Cviky", subtitle: "Které tě baví a které ne")
+            }
+            .buttonStyle(.plain)
         }
         .disabled(prefs == nil && !model.demo)
-    }
-
-    /// Délka kardia (no limit … 60 min) and Oblíbené časy (chips in the workout).
-    private var cardioGroups: some View {
-        VStack(alignment: .leading, spacing: 26) {
-            SettingsGroup(title: L10n.tr("Délka kardia"), footer: L10n.tr("Bez limitu čas jen běží a zastavíš ho, až budeš hotový.")) {
-                CardioLengthSlider(minutes: $cardioLength) { value in
-                    save(["cardioLength": .number(Double(value))], unchanged: (prefs?.cardioLength ?? 0) == value)
-                }
-                .padding(16)
-            }
-            SettingsGroup(title: L10n.tr("Oblíbené časy")) {
-                ForEach(favourites, id: \.self) { minutes in
-                    HStack {
-                        Text(verbatim: "\(minutes) min").font(.body).foregroundStyle(Palette.ink)
-                        Spacer()
-                        Button { saveFavourites(favourites.filter { $0 != minutes }) } label: {
-                            Image(systemName: "star.fill").scaledFont(15, weight: .medium).foregroundStyle(Palette.muted)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text("Odebrat z oblíbených"))
-                    }
-                    .padding(.leading, 16).padding(.trailing, 6)
-                    .frame(minHeight: 50)
-                    SettingsDivider()
-                }
-                Button { addingTime = true } label: {
-                    Text("Přidat čas").font(.body).foregroundStyle(Palette.amber)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16).frame(minHeight: 50)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(favourites.count >= 6)
-            }
-            .sheet(isPresented: $addingTime) {
-                CardioTimeSheet { value in saveFavourites(favourites + [value]) }
-            }
-        }
-        .disabled(prefs == nil && !model.demo)
-    }
-
-    /// At most six, each once, shortest first (src/stretching.js cardioFavourites).
-    private func saveFavourites(_ list: [Int]) {
-        let next = Array(Set(list.filter { (1...60).contains($0) })).sorted().prefix(6).map { $0 }
-        favourites = next
-        save(["cardioFavourites": .array(next.map { .number(Double($0)) })], unchanged: prefs?.cardioFavourites == next)
     }
 
     private func goalChanged(_ value: String) {
         save(["goal": .string(value)], unchanged: prefs?.goal == value)
-    }
-
-    /// The active place's cardio machines (the sample day: all of them).
-    private var cardioOptions: [(String, String)] {
-        let options = prefs?.cardioOptions ?? GymCardio.all.map { GymPreferences.CardioOption(id: $0, name: GymCardio.name($0)) }
-        return options.map { ($0.id, $0.name) }
     }
 
     private func routineLink(_ kind: GymRoutineKind) -> some View {
@@ -642,21 +681,21 @@ struct GymPreferencesGroup: View {
         .buttonStyle(.plain)
     }
 
-    /// "Automaticky", an own routine's name or "Vypnuto".
+    /// "Auto", "Auto, 10 min", "Volný čas", an own routine's name or "Vypnuto".
     private func routineValue(_ kind: GymRoutineKind) -> String {
-        guard let prefs else { return L10n.tr("Automaticky") }
+        guard let prefs else { return L10n.tr("Auto") }
         if !prefs.isOn(kind) { return L10n.tr("Vypnuto") }
-        return prefs.routine(kind).flatMap { id in prefs.routines(kind).first { $0.id == id }?.name } ?? L10n.tr("Automaticky")
+        if prefs.routine(kind) == LivePartDraft.freeId { return L10n.tr("Volný čas") }
+        if let id = prefs.routine(kind), let own = prefs.routines(kind).first(where: { $0.id == id }) { return own.name }
+        return prefs.length(kind).map { L10n.f("Auto, %@", "\($0) min") } ?? L10n.tr("Auto")
     }
 
-    private func cardioChanged(_ value: String) {
-        let saved: String? = prefs?.cardioMode
-        save(["cardio": .string(value)], unchanged: saved == value)
-    }
-
-    private func cardioTypeChanged(_ value: String) {
-        let saved: String? = prefs?.cardioType
-        save(["cardioType": .string(value)], unchanged: saved == value)
+    /// "Na konci, 20 min", "Na začátku" (no limit) or "Vypnuto".
+    private var cardioValue: String {
+        let mode = prefs?.cardioMode ?? "start"
+        let name = L10n.tr(GymCardioSettingsView.modes.first { $0.0 == mode }?.1 ?? "Na začátku")
+        guard mode != "none", let length = prefs?.cardioLength, length > 0 else { return name }
+        return L10n.f("%@, %@", name, "\(length) min")
     }
 
     /// "Cíl  Auto, Síla a svaly ⌃⌄": opens the sheet with the goals.
@@ -695,10 +734,6 @@ struct GymPreferencesGroup: View {
     private func apply(_ value: GymPreferences) {
         prefs = value
         goal = value.goal
-        cardio = value.cardioMode
-        cardioType = value.cardioType ?? value.cardioOptions?.first?.id ?? "exercise_bike"
-        cardioLength = value.cardioLength ?? 0
-        favourites = value.cardioFavourites ?? GymCardio.favourites
     }
 
     private func save(_ change: JSONObject, unchanged: Bool) {
@@ -726,7 +761,7 @@ struct GymGoalSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(L10n.tr("Cíl")).font(Typo.sentence(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    Text(L10n.tr("Cíl")).font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     Spacer()
                     ChromeButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
                 }
@@ -761,6 +796,7 @@ struct GymGoalSheet: View {
                                 Spacer(minLength: 8)
                                 if let numbers = Self.numbers[item.0] {
                                     Text(L10n.f("%@ opakování, %@", numbers.reps, numbers.rest)).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(1)
+                                        .minimumScaleFactor(0.75).layoutPriority(1)
                                 }
                                 check(item.0)
                             }
@@ -797,7 +833,7 @@ struct GymGoalSheet: View {
     }
 }
 
-/// "+6 min navíc": time that comes on top of the chosen length.
+/// "6 min z tréninku": time a routine takes out of the chosen length.
 struct ExtraMinutesPill: View {
     let text: String
     let color: Color

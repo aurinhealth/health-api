@@ -1,10 +1,12 @@
+import LocalAuthentication
 import SwiftUI
 import UIKit
 import UserNotifications
 
-// Settings → Oznámení: a day overview on top (the reminders on a 6:00–23:00
-// line), then one row per reminder like the Clock app's alarms. A row opens a
-// sheet with its time and days. Everything is stored in UserDefaults under the
+// Settings → Oznámení in the Settings concept's look (widgets and
+// notifications concept v3, 2026-11-19): a bell and one sentence on how it is
+// set, then From Coach, Reminders and Privacy. A reminder's row opens a sheet
+// with its time and days. Everything is stored in UserDefaults under the
 // Reminders keys, and the reminders are planned again after every change.
 
 /// One reminder of the list.
@@ -16,12 +18,12 @@ enum ReminderKind: String, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .bedtime: return "Do postele"
-        case .water: return "Pití"
-        case .meals: return "Jídlo"
-        case .workout: return "Trénink"
+        case .water: return "Voda"
+        case .meals: return "Jídla"
+        case .workout: return "Trénink v plánu"
         case .food: return "Zapsat den"
         case .weight: return "Vážení"
-        case .week: return "Plán na příští týden"
+        case .week: return "Plán týdne"
         }
     }
 
@@ -103,31 +105,6 @@ enum ReminderDays {
     }
 }
 
-/// A row of the list: the big time and "Name, detail".
-private struct ReminderLine: Identifiable {
-    let kind: ReminderKind
-    let time: String
-    let detail: String
-    /// For sorting by the time of day.
-    let order: Int
-
-    var id: String { kind.rawValue }
-}
-
-/// A circle on the day overview.
-private struct ReminderMark: Identifiable {
-    let id: String
-    let minute: Int
-    let kind: ReminderKind
-    let on: Bool
-}
-
-private struct MealState {
-    let id: String
-    let time: Int
-    let on: Bool
-}
-
 struct NotificationsSettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Reminders.bedtimeKey) private var bedtime = true
@@ -135,19 +112,11 @@ struct NotificationsSettingsView: View {
     @AppStorage(Reminders.bedtimeOffsetKey) private var bedtimeOffset = 30
     @AppStorage(Reminders.bedtimeTimeKey) private var bedtimeTime = 22 * 60
     @AppStorage(Reminders.workoutKey) private var workout = true
-    @AppStorage(Reminders.workoutTimeKey) private var workoutTime = 16 * 60
-    @AppStorage(Reminders.waterKey) private var water = true
-    @AppStorage(Reminders.waterFromKey) private var waterFrom = 10 * 60
-    @AppStorage(Reminders.waterToKey) private var waterTo = 16 * 60
-    @AppStorage(Reminders.waterEveryKey) private var waterEvery = 3 * 60
-    @AppStorage(Reminders.waterModeKey) private var waterMode = "every"
-    @AppStorage(Reminders.waterCountKey) private var waterCount = 4
-    @AppStorage(Reminders.mealsKey) private var meals = true
-    @AppStorage(Reminders.foodKey) private var food = true
-    @AppStorage(Reminders.foodTimeKey) private var foodTime = 20 * 60 + 30
+    @AppStorage(Reminders.waterKey) private var water = Reminders.isOn(Reminders.waterKey)
+    @AppStorage(Reminders.mealsKey) private var meals = Reminders.isOn(Reminders.mealsKey)
     @AppStorage(Reminders.weightKey) private var weight = false
     @AppStorage(Reminders.weightTimeKey) private var weightTime = 7 * 60
-    @AppStorage(Reminders.weekKey) private var week = false
+    @AppStorage(Reminders.weekKey) private var week = true
     @AppStorage(Reminders.weekTimeKey) private var weekTime = 19 * 60
     /// The morning readiness push from the server (PushRegistration.swift).
     @AppStorage(PushRegistration.morningKey) private var morning = true
@@ -156,43 +125,61 @@ struct NotificationsSettingsView: View {
     /// The two above say only what came, the app's reminders leave their numbers out; opened they show it all.
     @AppStorage(PushRegistration.hideValuesKey) private var hideValues = true
     @State private var allowed: Bool?
+    /// Product news by e-mail as the server holds it; the row shows once it is known.
+    @State private var newsEmails: Bool?
     /// Bumped by every change, so the reminders are planned again once (and
-    /// the meals and days, read straight from UserDefaults, are shown anew).
+    /// the days, read straight from UserDefaults, are shown anew).
     @State private var revision = 0
     @State private var editing: ReminderKind?
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// The concept's order (Settings → Notifications, 2026-11-19): the week
+    /// plan's evening reminder of the day ("Zapsat den") lives in the meals' sheet.
+    private static let rows: [ReminderKind] = [.workout, .meals, .water, .bedtime, .weight, .week]
 
     var body: some View {
-        SettingsPage(title: "Oznámení") {
-            if allowed == false {
-                SettingsGroup(footer: "Oznámení pro Aurin jsou v iPhonu vypnutá.") {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    } label: { SettingsRow(title: "Otevřít nastavení iPhonu", titleColor: Palette.blue) }
-                    .buttonStyle(.plain)
+        SettingsPage(title: "Oznámení", hero: allowed == true ? SettingsHero(systemImage: "bell", color: Palette.rust, text: heroText) : nil) {
+            if allowed == false { NotificationsOffCard() }
+            SettingsGroup(title: "Od kouče") {
+                SettingsToggle(title: "Ranní připravenost", subtitle: "Po probuzení, až se data synchronizují", isOn: $morning)
+                SettingsDivider()
+                if coachLocked {
+                    // Without Pro the coach's own messages are not for this account (the server stops them too).
+                    SettingsToggle(title: "Zprávy kouče", subtitle: "Součást Aurin Pro", isOn: .constant(false), disabled: true)
+                } else {
+                    SettingsToggle(title: "Zprávy kouče", subtitle: "Tipy od kouče, nejvýš jednou denně. Odpovědi přijdou vždy.", isOn: $coach)
                 }
             }
-            ReminderDayOverview(marks: marks)
-            SettingsGroup {
-                ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+            .opacity(allowed == false ? 0.5 : 1)
+            SettingsGroup(title: "Připomínky") {
+                ForEach(Array(Self.rows.enumerated()), id: \.element.id) { index, kind in
                     if index > 0 { SettingsDivider() }
-                    ReminderListRow(line: line, isOn: isOn(line.kind)) { editing = line.kind }
+                    ReminderListRow(title: kind.name, detail: detail(kind), isOn: isOn(kind)) { editing = kind }
                 }
-            }
-            SettingsGroup {
-                SettingsToggle(title: "Ranní připravenost", isOn: $morning)
-                SettingsDivider()
-                SettingsToggle(title: "Kouč", subtitle: "Ozve se sám, nejvýš 1× denně", isOn: $coach)
-                SettingsDivider()
-                SettingsToggle(title: "Skrýt zdravotní údaje", subtitle: "Celé oznámení uvidíš po otevření", isOn: $hideValues)
-            }
-            // The pill: only with cycle tracking on and the pill chosen.
-            if let cycle = model.cycle, cycle.enabled, let settings = cycle.settings, settings.contraception == "pill" {
-                SettingsGroup {
+                // The pill: only with cycle tracking on and the pill chosen.
+                if let cycle = model.cycle, cycle.enabled, let settings = cycle.settings, settings.contraception == "pill" {
+                    SettingsDivider()
                     NavigationLink { PillReminderView() } label: {
-                        SettingsRow(icon: SettingsIcon(systemImage: "pills.fill", color: Palette.indigo), title: "Antikoncepce",
+                        SettingsRow(title: L10n.tr("Připomínka prášku"), subtitle: L10n.tr("Na zamčené obrazovce jako Denní připomínka"),
                                     value: settings.pillReminder ? ClockText.format(settings.pillReminderTime) : (settings.pillMissed ?? true) ? L10n.tr("jen vynechaný") : L10n.tr("vypnuto"))
                     }
                     .buttonStyle(.plain)
+                }
+            }
+            .opacity(allowed == false ? 0.5 : 1)
+            SettingsGroup(title: "Soukromí") {
+                SettingsToggle(title: "Skrýt zdravotní údaje v oznámeních", subtitle: privacyCaption, isOn: $hideValues)
+            }
+            if !model.demo {
+                // Always there (the alert and the setup point here); off and disabled until the server answers.
+                SettingsGroup(title: "E-mail") {
+                    SettingsToggle(title: "Novinky e-mailem", subtitle: "O nových funkcích Aurinu. Odhlásit se dá i odkazem v každém e-mailu.",
+                                   isOn: Binding(get: { newsEmails ?? false }, set: { wanted in
+                                       self.newsEmails = wanted
+                                       Task {
+                                           do { try await model.api.setProductEmails(wanted) } catch { self.newsEmails = !wanted }
+                                       }
+                                   }), disabled: newsEmails == nil)
                 }
             }
         }
@@ -201,7 +188,11 @@ struct NotificationsSettingsView: View {
         }
         // Skrýt zdravotní údaje as another iPhone of the account set it.
         .task { await PushRegistration.adoptAccountChoice(api: model.api) }
+        // Never asked counts as off here; turning it on is the yes.
+        .task { if !model.demo, let chosen = try? await model.api.productEmailsChoice() { newsEmails = chosen ?? false } }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in revision += 1 }
+        // Back from iPhone Settings: the off card goes once notifications are on.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await check() } } }
         .task(id: revision) {
             if revision > 0 {
                 try? await Task.sleep(for: .milliseconds(400))
@@ -212,13 +203,29 @@ struct NotificationsSettingsView: View {
         }
     }
 
+    /// The lock screen widgets ask for the phone's own unlock (the concept names Face ID).
+    private var privacyCaption: String {
+        switch LAContext().biometryType {
+        case .faceID: return L10n.tr("Widgety na zamčené obrazovce ukážou čísla po odemknutí Face ID.")
+        case .touchID: return L10n.tr("Widgety na zamčené obrazovce ukážou čísla po odemknutí Touch ID.")
+        default: return L10n.tr("Widgety na zamčené obrazovce ukážou čísla po odemknutí.")
+        }
+    }
+
+    /// Without Pro (the paywall on), the coach's messages are not sent.
+    private var coachLocked: Bool { model.coachLocked && !ProStore.shared.entitled }
+
     // MARK: The values shown
 
-    private var mealStates: [MealState] {
-        _ = revision
-        return Reminders.meals.map { meal in
-            MealState(id: meal.id, time: Reminders.minute(Reminders.mealTimeKey(meal.id), meal.time), on: Reminders.isOn(Reminders.mealKey(meal.id)))
-        }
+    /// "Coach and reminders are on. Notifications show no health values.": how the page is set now (a workout reminder still says its length and start).
+    private var heroText: String {
+        let fromCoach = morning || (coach && !coachLocked)
+        let reminders = Self.rows.contains { isOn($0).wrappedValue }
+        let first = fromCoach && reminders ? L10n.tr("Kouč i připomínky jsou zapnuté.")
+            : fromCoach ? L10n.tr("Kouč je zapnutý, připomínky vypnuté.")
+            : reminders ? L10n.tr("Připomínky jsou zapnuté, kouč vypnutý.")
+            : L10n.tr("Kouč i připomínky jsou vypnuté.")
+        return first + "\n" + (hideValues ? L10n.tr("Oznámení neukazují zdravotní údaje.") : L10n.tr("Oznámení ukazují tvoje zdravotní údaje."))
     }
 
     private func days(_ kind: ReminderKind) -> Int {
@@ -226,82 +233,39 @@ struct NotificationsSettingsView: View {
         return Reminders.days(kind.key)
     }
 
-    private var waterTimes: [Int] {
-        Reminders.waterTimes(from: waterFrom, to: waterTo, mode: waterMode, every: waterEvery, count: waterCount)
-    }
-
-    /// The bedtime reminder's time: the chosen one, or tonight's bedtime minus
-    /// the chosen minutes (nil while the night is not known).
-    private var bedtimeMinute: Int? {
-        if bedtimeMode == "custom" { return bedtimeTime }
-        guard let bed = model.today?.tonight?.bedtime, let at = Reminders.minutes(bed) else { return nil }
-        return (at - bedtimeOffset + 1440) % 1440
-    }
-
-    private var lines: [ReminderLine] {
-        ReminderKind.allCases.map { line($0) }.sorted { $0.order < $1.order }
-    }
-
-    private func line(_ kind: ReminderKind) -> ReminderLine {
+    /// The line under a reminder's name: what it does, in the concept's words.
+    private func detail(_ kind: ReminderKind) -> String? {
         let chosen = days(kind)
+        let summary = Fmt.capitalized(ReminderDays.summary(chosen))
         let limited = chosen & Reminders.everyDay != Reminders.everyDay
-        let summary = ReminderDays.summary(chosen)
         switch kind {
-        case .bedtime:
-            let detail = limited ? summary : L10n.tr(bedtimeMode == "custom" ? "každý den" : "podle spánku")
-            if let at = bedtimeMinute {
-                return ReminderLine(kind: kind, time: Reminders.clock(at), detail: detail, order: at < 4 * 60 ? at + 1440 : at)
-            }
-            return ReminderLine(kind: kind, time: Fmt.duration(bedtimeOffset), detail: detail, order: 1440)
-        case .water:
-            let detail = limited ? summary : L10n.f("%@× denně", String(waterTimes.count))
-            return ReminderLine(kind: kind, time: hourText(waterFrom) + "–" + hourText(max(waterFrom, waterTo)), detail: detail, order: waterFrom)
-        case .meals:
-            let on = mealStates.filter { $0.on }.sorted { $0.time < $1.time }
-            guard let first = on.first else {
-                return ReminderLine(kind: kind, time: "–", detail: limited ? summary : "", order: 1441)
-            }
-            var parts: [String] = []
-            if on.count > 1 {
-                parts.append(L10n.f("a %@", on.dropFirst().map { Reminders.clock($0.time) }.joined(separator: ", ")))
-            }
-            if limited || on.count == 1 { parts.append(summary) }
-            return ReminderLine(kind: kind, time: Reminders.clock(first.time), detail: parts.joined(separator: ", "), order: first.time)
         case .workout:
-            // An hour before a session with a time of its own, the others at the chosen time.
-            return ReminderLine(kind: kind, time: L10n.tr("1 h předem"), detail: limited ? summary : L10n.f("bez času v %@", Reminders.clock(workoutTime)), order: workoutTime)
-        case .food:
-            return ReminderLine(kind: kind, time: Reminders.clock(foodTime), detail: limited ? summary : L10n.tr("jen když chybí"), order: foodTime)
+            return limited ? L10n.tr("1 h předem") + ", " + ReminderDays.summary(chosen) : L10n.tr("1 h předem")
+        case .meals:
+            return L10n.tr("Nejvýš 2 připomenutí, když jídlo chybí")
+        case .water:
+            return limited ? summary : nil
+        case .bedtime:
+            if bedtimeMode == "custom" { return (limited ? summary + ", " : "") + L10n.f("V %@", Reminders.clock(bedtimeTime)) }
+            return (limited ? summary + ", " : "") + L10n.f("%@ před spaním", Fmt.duration(bedtimeOffset))
         case .weight:
-            return ReminderLine(kind: kind, time: Reminders.clock(weightTime), detail: summary, order: weightTime)
+            return dayPart(chosen, at: weightTime) ?? summary + ", " + Reminders.clock(weightTime)
         case .week:
-            return ReminderLine(kind: kind, time: Reminders.clock(weekTime), detail: summary, order: weekTime)
+            return dayPart(chosen, at: weekTime) ?? summary + ", " + Reminders.clock(weekTime)
+        case .food:
+            return nil
         }
     }
 
-    /// 600 → "10", 630 → "10:30".
-    private func hourText(_ minute: Int) -> String {
-        minute % 60 == 0 && !ClockText.isTwelveHour ? String(minute / 60) : Reminders.clock(minute)
-    }
-
-    /// Drinking on the upper lane, the rest below; the ones off first, so the
-    /// coloured ones lie on top.
-    private var marks: [ReminderMark] {
-        var list: [ReminderMark] = []
-        for (index, at) in waterTimes.enumerated() {
-            list.append(ReminderMark(id: "water.\(index)", minute: at, kind: .water, on: water))
-        }
-        for meal in mealStates where meal.on {
-            list.append(ReminderMark(id: "meal." + meal.id, minute: meal.time, kind: .meals, on: meals))
-        }
-        list.append(ReminderMark(id: "workout", minute: workoutTime, kind: .workout, on: workout))
-        list.append(ReminderMark(id: "food", minute: foodTime, kind: .food, on: food))
-        list.append(ReminderMark(id: "weight", minute: weightTime, kind: .weight, on: weight))
-        list.append(ReminderMark(id: "week", minute: weekTime, kind: .week, on: week))
-        if let at = bedtimeMinute {
-            list.append(ReminderMark(id: "bedtime", minute: at, kind: .bedtime, on: bedtime))
-        }
-        return list.filter { !$0.on } + list.filter { $0.on }
+    /// One day: "Monday morning", "Sunday evening" (the concept's words); the time is in the sheet.
+    private func dayPart(_ days: Int, at minute: Int) -> String? {
+        let chosen = ReminderDays.order.filter { Reminders.has(days, $0) }
+        guard chosen.count == 1 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = L10n.locale
+        let name = Fmt.capitalized(calendar.standaloneWeekdaySymbols[chosen[0] - 1])
+        let part = minute < 12 * 60 ? L10n.tr("ráno") : minute < 17 * 60 ? L10n.tr("odpoledne") : L10n.tr("večer")
+        return name + " " + part
     }
 
     private func isOn(_ kind: ReminderKind) -> Binding<Bool> {
@@ -310,15 +274,15 @@ struct NotificationsSettingsView: View {
         case .water: return $water
         case .meals: return $meals
         case .workout: return $workout
-        case .food: return $food
         case .weight: return $weight
         case .week: return $week
+        case .food: return .constant(Reminders.isOn(Reminders.foodKey))
         }
     }
 
     private func check() async {
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-        if status == .notDetermined, bedtime || workout || water || meals || food || weight || week || morning || coach {
+        if status == .notDetermined, bedtime || workout || water || meals || weight || week || morning || coach {
             allowed = await Reminders.requestPermission()
         } else {
             allowed = status == .authorized || status == .provisional
@@ -329,97 +293,82 @@ struct NotificationsSettingsView: View {
     }
 }
 
-/// The 6:00–23:00 line with the day's reminders.
-private struct ReminderDayOverview: View {
-    let marks: [ReminderMark]
-    let start = 6 * 60
-    let end = 23 * 60
-    let size: CGFloat = 28
-
+/// Notifications turned off for Aurin in iPhone Settings: a plain card with a
+/// dark button that opens them (the concept's S2, no warning colour).
+private struct NotificationsOffCard: View {
     var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            ZStack(alignment: .topLeading) {
-                label("6:00", alignment: .leading).position(x: 30, y: 8)
-                label("12:00", alignment: .center).position(x: xPosition(12 * 60, width), y: 8)
-                label("18:00", alignment: .center).position(x: xPosition(18 * 60, width), y: 8)
-                label("23:00", alignment: .trailing).position(x: width - 30, y: 8)
-                Rectangle()
-                    .fill(Palette.hairline)
-                    .frame(width: width, height: 1)
-                    .position(x: width / 2, y: 70)
-                ForEach(marks) { mark in
-                    dot(mark).position(x: xPosition(mark.minute, width), y: mark.kind == .water ? 44 : 96)
-                }
+        // Side by side as drawn; text over the button at large text sizes.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 14) {
+                text
+                Spacer(minLength: 8)
+                button
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                text
+                button
             }
         }
-        .frame(height: 112)
         .padding(16)
-        .cardSurface(cornerRadius: 18)
-        .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
-        .accessibilityHidden(true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(cornerRadius: 22)
     }
 
-    private func label(_ text: String, alignment: Alignment) -> some View {
-        Text(verbatim: text)
-            .font(Typo.caption)
-            .foregroundStyle(Palette.muted)
-            .frame(width: 60, alignment: alignment)
+    private var text: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Oznámení jsou vypnutá").font(.headline).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("Zapni je v Nastavení iPhonu, ať ti chodí připomínky a zprávy kouče.").font(Typo.caption).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
-    /// A time after midnight (the bedtime reminder) sits at the end.
-    private func xPosition(_ minute: Int, _ width: CGFloat) -> CGFloat {
-        let clamped = minute < 3 * 60 ? end : min(max(minute, start), end)
-        let fraction = CGFloat(clamped - start) / CGFloat(end - start)
-        return size / 2 + fraction * max(0, width - size)
-    }
-
-    private func dot(_ mark: ReminderMark) -> some View {
-        Image(systemName: mark.kind.symbol)
-            .scaledFont(12, weight: .semibold, cap: .denseCap)
-            .foregroundStyle(mark.on ? Palette.onAccent : Palette.faint)
-            .frame(width: size, height: size)
-            .background { Circle().fill(mark.on ? mark.kind.color : Palette.track) }
+    private var button: some View {
+        Button {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        } label: {
+            Text("Otevřít Nastavení").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .background(Palette.button, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
-/// "22:10 / Do postele, podle spánku" and the switch; dimmed when off.
+/// A reminder: its name and what it does; a tap opens its time and days, the switch turns it on or off.
 private struct ReminderListRow: View {
-    let line: ReminderLine
+    let title: String
+    let detail: String?
     @Binding var isOn: Bool
     let open: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
             Button(action: open) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: line.time)
-                        .font(Typo.number(40))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(verbatim: subtitle)
-                        .font(Typo.small)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr(title)).font(.body).foregroundStyle(Palette.ink)
+                    if let detail {
+                        Text(verbatim: detail).font(Typo.caption).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(isOn ? 1 : 0.45)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(Text("Otevře čas a dny."))
             Toggle(isOn: $isOn) { EmptyView() }
                 .toggleStyle(AurinToggleStyle())
                 .fixedSize()
-                .accessibilityLabel(Text(line.kind.name))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .accessibilityLabel(Text(L10n.tr(title)))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-    }
-
-    private var subtitle: String {
-        let name = L10n.tr(line.kind.name)
-        return line.detail.isEmpty ? name : name + ", " + line.detail
+        .frame(minHeight: 50)
     }
 }
 
@@ -437,6 +386,7 @@ private struct ReminderEditSheet: View {
     @AppStorage(Reminders.waterModeKey) private var waterMode = "every"
     @AppStorage(Reminders.waterCountKey) private var waterCount = 4
     @AppStorage(Reminders.foodTimeKey) private var foodTime = 20 * 60 + 30
+    @AppStorage(Reminders.foodKey) private var food = true
     @AppStorage(Reminders.weightTimeKey) private var weightTime = 7 * 60
     @AppStorage(Reminders.weekTimeKey) private var weekTime = 19 * 60
     @AppStorage private var days: Int
@@ -538,6 +488,15 @@ private struct ReminderEditSheet: View {
                 }
             }
             .background(Palette.settingsBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            // The evening's "log what you ate", only while the day is still empty.
+            VStack(spacing: 0) {
+                SettingsToggle(title: "Večer zapsat den", subtitle: "Jen když ještě nic není zapsané", isOn: $food)
+                if food {
+                    SettingsDivider()
+                    ReminderTimeRow(title: "Připomenout v", minutes: $foodTime)
+                }
+            }
+            .background(Palette.settingsBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         case .workout:
             ReminderWheel(minutes: $workoutTime)
         case .food:
@@ -596,7 +555,7 @@ private struct MealReminderRow: View {
         SettingsToggle(title: meal.title, isOn: $on)
         if on {
             SettingsDivider()
-            ReminderTimeRow(title: "Připomenout v", minutes: $time)
+            ReminderTimeRow(title: "Obvykle v", minutes: $time)
         }
     }
 }
@@ -619,8 +578,8 @@ private struct ReminderTimeRow: View {
     }
 }
 
-/// The big time wheel of the sheet.
-private struct ReminderWheel: View {
+/// The big time wheel of the sheet (also Jídla dne).
+struct ReminderWheel: View {
     @Binding var minutes: Int
 
     var body: some View {
@@ -633,7 +592,7 @@ private struct ReminderWheel: View {
 }
 
 /// A clock time stored as minutes after midnight, as a Date for DatePicker.
-private func reminderDate(_ minutes: Binding<Int>) -> Binding<Date> {
+func reminderDate(_ minutes: Binding<Int>) -> Binding<Date> {
     Binding(
         get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: Date()) ?? Date() },
         set: { date in

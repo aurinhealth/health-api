@@ -1,5 +1,6 @@
 import AuthenticationServices
 import Foundation
+import SwiftUI
 import UserNotifications
 
 // Signing in and out: the profile setup, the account this phone keeps things
@@ -8,10 +9,16 @@ extension AppModel {
     /// Whether the profile setup (GET /app/api/onboarding) still waits; asked
     /// once per sign-in, remembered after it is done.
     func checkSetup() async {
-        defer { setupChecked = true }
-        guard !demo, phase == .signedIn else { return }
+        guard !demo, phase == .signedIn else { setupChecked = true; return }
+        // An answer for an account signed out meanwhile changes nothing (the Gemini review).
+        let account = scope
+        defer { if stillSignedIn(account) { setupChecked = true } }
         // An account set up before the health-data consent still has to give it.
+        // A new account asks both at once (one wait instead of two).
+        let fresh = !UserDefaults.standard.bool(forKey: Self.setupDoneKey)
+        async let completed: Bool? = fresh ? (try? await api.onboardingCompleted()) : nil
         let state = try? await api.healthConsentState()
+        guard stillSignedIn(account) else { return }
         // Paused on the server (here or on another device): the paused screen instead.
         if let state { notePaused(state.paused) }
         if let state { Self.healthConsentGiven = !state.needed && !state.paused }
@@ -21,17 +28,30 @@ extension AppModel {
             if consent { needsSetup = true }
             return
         }
-        if let done = try? await api.onboardingCompleted() {
+        if let done = await completed, stillSignedIn(account) {
             needsSetup = !done || consent
             if done { UserDefaults.standard.set(true, forKey: Self.setupDoneKey) }
         }
     }
 
-    func finishSetup() async {
+    /// loaded: Today was loaded under the setup's last animation (SetupBuildToday).
+    func finishSetup(loaded: Bool = false) async {
         UserDefaults.standard.set(true, forKey: Self.setupDoneKey)
+        // After the setup's animation everything but the background has gone:
+        // the cover goes without sliding (a transaction alone still slid it,
+        // Petr's recording 2026-12-10) and Today fades in (RootView).
+        if loaded { UIView.setAnimationsEnabled(false) }
+        // The setup always ends on Today, also when gone through again from Settings (TF 676).
+        if loaded { tab = .today }
         needsSetup = false
+        if loaded {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                UIView.setAnimationsEnabled(true)
+            }
+        }
         if resumingHealth { healthResumed() }
-        await refresh()
+        if !loaded || today == nil { await refresh() }
         await refreshFood()
         await refreshHealth()
     }
@@ -160,6 +180,9 @@ extension AppModel {
         let account = try? await api.account()
         if let account { checkAccount(account) }
         phase = .signedIn
+        // Whether the setup and its consent are owed, asked at once: the setup's first
+        // page waited for the photo and the kept settings before (Petr, TF 675).
+        async let setup: Void = checkSetup()
         await loadAccountInitial(account)
         // The settings this account kept (a new install, another account before).
         await SettingsBackup.restore(api: api)
@@ -167,11 +190,16 @@ extension AppModel {
         if !Self.accountUnconfirmed {
             await AppleHealth.shared.resume(account: defaults.string(forKey: AvatarStore.emailKey), api: api)
         }
-        await checkSetup()
+        await setup
         // The morning readiness push for this account (PushRegistration.swift).
         await PushRegistration.refresh(api: api)
         // A TestFlight build or the App Store one, for this account's AI limits (ProStore.swift).
         await ProStore.shared.reportInstall()
+        // A Pro bought from the App Store page before signing in (ProStore.swift).
+        // This account's Pro (forgetAccount cleared the last one's).
+        await ProStore.shared.refresh()
+        await ProStore.shared.sendUnfinished()
+        await ProStore.shared.resumePendingPurchase()
     }
 
     /// Signed in, but not yet known whether to the account this phone kept things
@@ -193,7 +221,7 @@ extension AppModel {
         defaults.removeObject(forKey: Self.displayNameKey)
         AccountCaches.forget()
         clearScreens()
-        AppleHealth.shared.pause(account: defaults.string(forKey: AvatarStore.emailKey))
+        AppleHealth.shared.pause()
         forgetAccountData()
     }
 
@@ -216,6 +244,9 @@ extension AppModel {
         cycleConsentAsked = false
         Reminders.forgetPill()
         AppleHealthExport.shared.reset()
+        // "Nahlásit problém" sends only this account's errors and requests (Astra check of 677).
+        ErrorLog.clear()
+        RequestTrail.clear()
     }
 
     /// Someone else than the account this phone kept things for: neither the
@@ -232,6 +263,9 @@ extension AppModel {
     /// Settings → "Odhlásit se": ends the session on the server as well.
     func logout() async {
         if !demo {
+            // Writes still waiting (a meal saved offline) go out while the
+            // session works; signOut() drops what is left (Astra check of 677).
+            await writes.send()
             // While the session still works: no more pushes to this phone.
             if !(await PushRegistration.unregister(api: api)) { PushRegistration.leavePushService() }
             await api.logout()
@@ -243,6 +277,7 @@ extension AppModel {
     /// for signal, the photo and the account's name stay until the next
     /// sign-in shows whether it is the same account (signedIn()).
     func signOut(expired: Bool = false) {
+        if !demo { UserDefaults.standard.set(true, forKey: LoginView.returningKey) }
         api.signOut()
         // The session ran out, so the server cannot be asked to drop this phone's
         // token: the phone leaves Apple's push service and the morning pushes stop
@@ -254,15 +289,15 @@ extension AppModel {
     /// Nastavení → Testování → Server: the other server, with its own account
     /// data and sign-in. What the screens and the outbox hold belongs to the
     /// old server; both sessions stay, so switching back needs no sign-in.
-    /// Apple Health stays as it is on this iPhone and reads into the chosen
-    /// server, each with its own last sync (AppleHealth.serverChanged). It
-    /// used to pause like a sign-out, and the way back switched it off for good.
+    /// Apple Health reads only for the account that connected it on that server
+    /// (AppleHealth.ownerKey): it stops here and the sign-in there resumes it.
     func switchServer(to choice: ServerChoice) async {
         guard !demo, choice != ServerChoice.current else { return }
         if phase == .signedIn { await PushRegistration.unregister(api: api) }
         ServerChoice.current = choice
         AppleHealth.shared.serverChanged()
         clearLocal(expired: true)
+        forgetGymDay()
         writes.clear()
         if api.hasSession {
             await signedIn()
@@ -298,24 +333,42 @@ extension AppModel {
         weekRecalc = nil
     }
 
+    /// The gym's day on this phone belongs to the account: the kept proposal,
+    /// the swaps, the day's parts and cardio showed the Live account's workout
+    /// on staging (636 check). Not on an expired session: the same account
+    /// signs in again mid-workout.
+    private func forgetGymDay() {
+        GymKeptProposal.clear()
+        for key in ["gym.swaps", TrainingModeView.spotKey, GymDayParts.storageKey, StretchingCard.doneKey, GymCardioLog.storageKey, GeoPlace.recentKey] { UserDefaults.standard.removeObject(forKey: key) }
+        // The workout bar and the running workout (its checkpoint) were this
+        // account's: the next one on this phone must not see or resume them.
+        minimizedGym = nil
+        LiveWorkout.shared.reset()
+    }
+
     private func clearLocal(expired: Bool) {
         forgetShownData()
+
         // The next account's purchases carry its own appAccountToken.
         ProStore.shared.forgetAccount()
+        ProSettingsStatus.last = nil
         if expired {
             // The writes wait for the next sign-in, which shows whether it is the same account.
             writes.forgetSent()
+            // So does Apple Health: until then its observers send nothing (signedIn, resume).
+            AppleHealth.shared.hold()
+            if UserDefaults.standard.string(forKey: AvatarStore.emailKey) != nil { UserDefaults.standard.set(true, forKey: Self.accountUncheckedKey) }
         } else {
             // Waiting writes belong to this account; the next one must not send them.
             writes.clear()
             // Apple Health was allowed for this account, not the next one.
-            AppleHealth.shared.pause(account: UserDefaults.standard.string(forKey: AvatarStore.emailKey))
+            AppleHealth.shared.pause()
             forgetAccountData()
-            ErrorLog.clear()
-            RequestTrail.clear()
+            forgetGymDay()
             // The next account looks for its own kept settings.
             SettingsBackup.forget()
-            for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey] { UserDefaults.standard.removeObject(forKey: key) }
+            for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey,
+                        "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen"] { UserDefaults.standard.removeObject(forKey: key) }
             PendingDrinks.account = nil
             // The photo stays for this account's next sign-in (AvatarStore.keep).
         }
@@ -328,15 +381,21 @@ extension AppModel {
         UserDefaults.standard.removeObject(forKey: Self.setupDoneKey)
         UserDefaults.standard.removeObject(forKey: Self.healthConsentKey)
         UserDefaults.standard.removeObject(forKey: Self.accountInitialKey)
+        coachLocked = false
         needsSetup = false
         setupChecked = false
         // The next sign-in asks the server whether its health data is paused.
         resumingHealth = false
         healthPaused = false
         UserDefaults.standard.removeObject(forKey: Self.healthPausedKey)
+        aiOff = false
+        aiConsentLoaded = false
+        UserDefaults.standard.removeObject(forKey: Self.aiOffKey)
         passkeyOffer = false
         PasskeyOfferLater.forget()
         FirstDays.forget()
+        FinishSetup.forget()
+        SetupProOffer.pending = false
         offline = false
         demo = false
         phase = .signedOut

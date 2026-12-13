@@ -101,7 +101,8 @@ struct WeekSessionsList: View {
             GymPlanActionsSheet(date: s.date, title: s.title, eventId: s.eventId)
         }
         .sheet(item: $moving) { s in
-            MovePlannedSheet(session: s, today: today) { date, note in moved(s, to: date, note: note) }
+            MovePlannedSheet(session: s, today: today, onSwapped: { other, note in swapped(s, with: other, note: note) },
+                             onShifted: { date, note, other, freeDay in moved(s, to: date, note: note, shifted: (other, freeDay)) }) { date, note in moved(s, to: date, note: note) }
         }
         .sheet(item: $joining) { s in
             if let p = PlanLinks.pair(of: s, in: sessions) {
@@ -153,7 +154,8 @@ struct WeekSessionsList: View {
     }
 
     /// Moved: the toast says where, "Zpět" moves it back.
-    private func moved(_ s: WeekSession, to date: String, note: String?) {
+    /// shifted: the day's other session that went to a free day; Undo brings it back after this one.
+    private func moved(_ s: WeekSession, to date: String, note: String?, shifted: (WeekSession, String)? = nil) {
         // The undo may run after this screen is gone: the model is taken now.
         let model: AppModel = self.model
         Task { await reload() }
@@ -164,6 +166,30 @@ struct WeekSessionsList: View {
             undo: {
                 do {
                     try await PlanSessionActions.moveBack(model, session: s, from: date)
+                    if let shifted {
+                        try await PlanSessionActions.moveBack(model, session: shifted.0, from: shifted.1)
+                    }
+                    error = nil
+                } catch {
+                    self.error = error.localizedDescription
+                }
+                async let training: Void = model.refreshTraining()
+                await model.refresh()
+                await training
+            })
+    }
+
+    /// Swapped: the toast names the other session, "Zpět" swaps them back.
+    private func swapped(_ s: WeekSession, with other: WeekSession, note: String?) {
+        let model: AppModel = self.model
+        Task { await reload() }
+        toast.wrappedValue = PlanToast(
+            title: L10n.f("Prohozeno s %@", other.title),
+            note: note,
+            cancelled: false,
+            undo: {
+                do {
+                    try await PlanSessionActions.swapBack(model, session: s, other: other)
                     error = nil
                 } catch {
                     self.error = error.localizedDescription
@@ -332,41 +358,17 @@ struct ActivityDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.training, title: detail?.activity.name ?? session.title) {
+        DetailScreen(glow: Palette.Glow.training, title: Self.kind(session.sport).uppercased(with: Fmt.locale), pinTitle: true,
+                     coach: session.status == "done" ? .activity(model.liveSession(session)) : nil,
+                     info: session.status == "done" && detail != nil ? ChromeAction(systemImage: "square.and.arrow.up", label: "Sdílet", action: { sharing = true }) : nil) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    SectionLabel(text: Fmt.weekdayShort(session.date) + " " + Fmt.dayMonth(session.date) + (session.time.map { ", " + ClockText.format($0) } ?? ""))
-                    Spacer()
-                    if session.status == "done" {
-                        CoachPill(subject: .activity(model.liveSession(session))).padding(.trailing, 4)
-                    }
-                    if session.status == "done", detail != nil {
-                        Button { sharing = true } label: {
-                            Image(systemName: "square.and.arrow.up").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
-                                .frame(width: 36, height: 32).contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Sdílet")
-                    }
-                    if !model.demo, session.status == "done" {
-                        Menu {
-                            if typeSource != nil {
-                                Button { changingType = true } label: { Label("Změnit typ aktivity", systemImage: "arrow.triangle.2.circlepath") }
-                            }
-                            Button { editingKcal = true } label: { Label("Upravit kalorie", systemImage: "flame") }
-                            if model.liveSession(session).unpairTarget != nil {
-                                Button { unpairing = true } label: { Label("Odpárovat od plánu", systemImage: "minus.circle") }
-                            }
-                            Button(role: .destructive) { deleting = true } label: { Label("Smazat aktivitu", systemImage: "trash") }
-                        } label: {
-                            Image(systemName: "ellipsis").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
-                                .frame(width: 36, height: 32).contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Další volby")
-                    }
+                // The concept's header (wdone): the sport's disc, its kind over the name, when and who recorded it.
+                // The pinned bar already names the kind ("RIDE"): not again over the name (617 #49).
+                WorkoutHero(sport: session.sport, type: detail?.activity.type,
+                            title: detail?.activity.name ?? session.title, line: whenLine) {
+                    if let origin = detail?.origin { ActivityOriginLine(origin: origin).padding(.top, 4) }
                 }
                 .padding(.top, 24)
-                Text(detail?.activity.name ?? session.title).font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
-                if let origin = detail?.origin { ActivityOriginLine(origin: origin).padding(.top, 8) }
                 if let detail {
                     ActivityRouteMap(detail: detail, localRoute: localRoute)
                     ActivityDetailContent(detail: detail, kcal: countedKcal, kcalNote: kcalNote,
@@ -386,6 +388,7 @@ struct ActivityDetailView: View {
                 if let planned = session.plannedId, session.sport == "ride" || session.sport == "run" {
                     PlannedTemplateButtons(eventId: planned).padding(.top, 28)
                 }
+                if !model.demo, session.status == "done" { doneActions.padding(.top, 18) }
             }
         }
         .activityEditing(id: session.id, title: detail?.activity.name ?? session.title, kcal: countedKcal ?? detail?.activity.calories,
@@ -397,6 +400,47 @@ struct ActivityDetailView: View {
             ActivityTypeSheet(activityId: session.id, current: detail?.activity.type, source: typeSource) { dismiss() }
         }
         .task { await load() }
+    }
+
+    /// "Ride", "Run", "Walk" over the name and in the pinned bar.
+    static func kind(_ sport: String) -> String {
+        switch sport {
+        case "ride": return L10n.tr("Jízda")
+        case "run": return L10n.tr("Běh")
+        case "swim": return L10n.tr("Plavání")
+        case "walk": return L10n.tr("Chůze")
+        default: return L10n.tr("Aktivita")
+        }
+    }
+
+    /// "Monday, November 9, 16:05 to 17:37": the day, the start and the end.
+    private var whenLine: String {
+        let day = Fmt.capitalized(Fmt.weekdayDayMonth(session.date))
+        guard let time = session.time else { return day }
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        let minutes = detail?.activity.moving_time.map { Int(($0 / 60).rounded()) } ?? session.minutes
+        guard parts.count >= 2, let minutes, minutes > 0 else { return day + ", " + ClockText.format(time) }
+        let end = (parts[0] * 60 + parts[1] + minutes) % 1440
+        return day + ", " + L10n.f("%@ až %@", ClockText.format(time), ClockText.format(minutes: end))
+    }
+
+    /// What the three-dot menu held, as quiet rows under the workout (no menu, 604 retest).
+    private var doneActions: some View {
+        VStack(spacing: 0) {
+            if typeSource != nil { quietAction("Změnit typ aktivity") { changingType = true } }
+            quietAction("Upravit kalorie") { editingKcal = true }
+            if model.liveSession(session).unpairTarget != nil { quietAction("Odpárovat od plánu") { unpairing = true } }
+            quietAction("Smazat aktivitu", color: Palette.red) { deleting = true }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func quietAction(_ title: LocalizedStringKey, color: Color = Palette.muted, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Typo.small.weight(.medium)).foregroundStyle(color)
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// "Minule vs dnes" of a ride or run from Intervals.icu (its work intervals).
@@ -535,6 +579,8 @@ struct ActivityDetailContent: View {
     /// The charts' points, made once: dragging the cursor redraws the body every frame.
     private let watts: [StreamChart.Sample]
     private let hr: [StreamChart.Sample]
+    /// The lowest and highest heart rate of every point, not of the averaged chart points.
+    private let hrRange: (min: Double, max: Double)?
 
     init(detail: ActivityDetail, kcal: Double? = nil, kcalNote: String? = nil, compliance: AnyView? = nil, rating: AnyView? = nil, comparison: AnyView? = nil) {
         self.detail = detail
@@ -545,61 +591,52 @@ struct ActivityDetailContent: View {
         self.comparison = comparison
         watts = Self.samples("watts", in: detail)
         hr = Self.samples("heartrate", in: detail)
+        let beats = (detail.streams?.first { $0.type == "heartrate" }?.points ?? []).compactMap(\.v).filter { $0 > 0 }
+        hrRange = beats.min().flatMap { low in beats.max().map { (min: low, max: $0) } }
     }
+
+    /// The workout's minutes, rounded as Training's row rounds them, one value
+    /// for the numbers and the zones (device test 604: 47 against 48).
+    private var minutes: Int? { detail.activity.moving_time.map { Int(($0 / 60).rounded()) } }
 
     var body: some View {
         let a = detail.activity
         VStack(alignment: .leading, spacing: 0) {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 16) {
-                if let t = a.moving_time { stat("Čas", Fmt.duration(Int(t / 60))) }
-                if let d = a.distance, d > 0 { stat("Vzdálenost", isSwim ? Units.swimDistanceText(d) : Units.distanceText(d / 1000)) }
-                if let load = a.icu_training_load { stat("Zátěž", Fmt.int(load) + " TSS") }
-                if let w = a.icu_normalized_watts ?? a.average_watts { stat(a.icu_normalized_watts != nil ? "NP" : "Výkon", Fmt.int(w) + " W") }
-                if let hr = a.average_heartrate { stat("Prům. tep", Fmt.int(hr) + " bpm") }
-                if let hr = a.max_heartrate { stat("Max. tep", Fmt.int(hr) + " bpm") }
-                if let i = a.icu_intensity { stat("IF", Fmt.decimal(i > 2 ? i / 100 : i, digits: 2)) }
-                if let pace = pace(a.average_speed) { stat(L10n.isEnglish ? "Pace" : "Tempo", pace) }
-                if let e = a.total_elevation_gain, e > 0 { stat("Převýšení", Units.imperial ? Fmt.int(e * 3.28084) + " ft" : Fmt.int(e) + " m") }
-                if let h = detail.recoveryHours {
-                    VStack(alignment: .leading, spacing: 2) {
-                        stat("Regenerace", Self.recoveryDays(h))
-                        Text("odhad").font(Typo.caption).foregroundStyle(Palette.muted)
-                    }
-                }
-                if let c = kcal ?? a.calories {
-                    VStack(alignment: .leading, spacing: 2) {
-                        stat("Energie", Fmt.int(c) + " kcal")
-                        if let kcalNote { Text(verbatim: kcalNote).font(Typo.caption).foregroundStyle(Palette.muted) }
-                    }
-                }
-            }
-            .padding(.top, 22)
-            if a.icu_training_load != nil || a.icu_normalized_watts != nil || a.icu_intensity != nil {
-                PowerTermsButton().padding(.top, 10)
-            }
+            // Workout details (concept wdone): the six numbers in two columns.
+            SectionLabel(text: "Podrobnosti tréninku").padding(.top, 28)
+            WorkoutStatsCard(cells: cells).padding(.top, 10)
             if let compliance { compliance.padding(.top, 18) }
             if let rating { rating.padding(.top, compliance == nil ? 18 : 12) }
             if let comparison { comparison }
 
             let span = max(watts.last?.minute ?? 0, hr.last?.minute ?? 0, 1)
-            if watts.count > 10 {
-                StreamChart(title: "Výkon", unit: "W", color: Palette.amberBar, samples: watts, span: span, floorZero: true, cursor: $cursor)
-                    .padding(.top, 22)
+            if a.average_heartrate != nil || hr.count > 10 {
+                SectionLabel(text: "Srdce").padding(.top, 28)
+                if hr.count > 10 {
+                    StreamChart(title: "Tep", unit: "bpm", color: Palette.rust, samples: hr, span: span, floorZero: false, cursor: $cursor,
+                                average: a.average_heartrate, bands: heartBands, top: AnyView(heartNumbers))
+                        .padding(.top, 10)
+                } else {
+                    Card { heartNumbers }.padding(.top, 10)
+                }
             }
-            if hr.count > 10 {
-                StreamChart(title: "Tep", unit: "bpm", color: Palette.rust, samples: hr, span: span, floorZero: false, cursor: $cursor)
-                    .padding(.top, watts.count > 10 ? 12 : 22)
-            }
-
             if let zones = detail.hrZones, !zones.isEmpty {
-                zoneHeader("Čas v tepových zónách", Fmt.duration(Int((zones.compactMap(\.seconds).reduce(0, +) / 60).rounded())))
-                Card { ZoneList(rows: zoneRows(zones, names: ZoneList.heartNames(zones.count), unit: "bpm"), bars: true) }
-                    .padding(.top, 12)
+                SectionLabel(text: "Tepové zóny").padding(.top, 28)
+                Card { ZoneGrid(rows: zoneRows(zones, unit: "bpm"), rangeTitle: "bpm") }.padding(.top, 10)
+            }
+            if watts.count > 10 {
+                SectionLabel(text: "Výkon").padding(.top, 28)
+                StreamChart(title: "Výkon", unit: "W", color: Palette.amberBar, samples: watts, span: span, floorZero: true, cursor: $cursor)
+                    .padding(.top, 10)
             }
             if let zones = detail.analysis?.zones, zones.contains(where: { ($0.seconds ?? 0) >= 30 }) {
-                zoneHeader("Čas ve výkonových zónách", detail.analysis?.ftp.map { "FTP " + Fmt.int($0) + " W" } ?? "")
-                Card { ZoneList(rows: zoneRows(zones, names: ZoneList.powerNames, unit: nil).filter { $0.seconds >= 30 }, bars: false) }
-                    .padding(.top, 12)
+                HStack(alignment: .firstTextBaseline) {
+                    SectionLabel(text: "Výkonové zóny")
+                    Spacer()
+                    if let ftp = detail.analysis?.ftp { Text(verbatim: "FTP " + Fmt.int(ftp) + " W").font(Typo.caption).foregroundStyle(Palette.faint) }
+                }
+                .padding(.top, 28)
+                Card { ZoneGrid(rows: zoneRows(zones, unit: nil).filter { $0.seconds >= 30 }, rangeTitle: nil) }.padding(.top, 10)
             }
 
             if let laps = detail.intervals, !laps.isEmpty {
@@ -610,7 +647,7 @@ struct ActivityDetailContent: View {
                     Text("Čas").frame(width: 56, alignment: .trailing)
                     if hasWatts { Text("Výkon").frame(width: 70, alignment: .trailing) }
                     if showPace { Text(L10n.isEnglish ? "Pace" : "Tempo").frame(width: paceWidth, alignment: .trailing) }
-                    if hasHr { Text("Tep").frame(width: 48, alignment: .trailing) }
+                    if hasHr { Text(verbatim: L10n.isEnglish ? "HR" : "Tep").frame(width: 48, alignment: .trailing) }
                 }
                 .font(.caption.weight(.medium)).tracking(1.2).textCase(.uppercase).foregroundStyle(Palette.muted)
                 .padding(.top, 28).padding(.bottom, 8)
@@ -635,7 +672,99 @@ struct ActivityDetailContent: View {
                 StatRow(title: "Pokles tepu po poslední zátěži", value: Fmt.int(drop), unit: L10n.f("tepů za %@ s", Fmt.int(hrr.seconds ?? 60)))
                     .padding(.top, 18)
             }
+
+            if !more.isEmpty {
+                SectionLabel(text: "Více z tréninku").padding(.top, 28)
+                Card {
+                    VStack(spacing: 0) {
+                        ForEach(Array(more.enumerated()), id: \.offset) { i, row in
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(LocalizedStringKey(row.label)).font(Typo.body).foregroundStyle(Palette.ink)
+                                Spacer()
+                                NumberText(value: row.value, unit: row.unit, size: 20)
+                            }
+                            .padding(.vertical, 11)
+                            .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) } }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+                .padding(.top, 10)
+                if a.icu_training_load != nil || a.icu_normalized_watts != nil || a.icu_intensity != nil {
+                    PowerTermsButton().padding(.top, 10)
+                }
+            }
         }
+    }
+
+    /// Duration, distance, speed or pace, heart rate, power and energy, as the concept's six.
+    private var cells: [WorkoutStatsCard.Cell] {
+        let a = detail.activity
+        var cells: [WorkoutStatsCard.Cell] = []
+        if let m = minutes {
+            cells.append(m >= 60 ? .init(label: "Trvání", value: Fmt.duration(m)) : .init(label: "Trvání", value: String(m), unit: "min"))
+        }
+        if let d = a.distance, d > 0 {
+            let (value, unit) = Self.split(isSwim ? Units.swimDistanceText(d) : Units.distanceText(d / 1000))
+            cells.append(.init(label: "Vzdálenost", value: value, unit: unit))
+        }
+        if let text = pace(a.average_speed) {
+            let (value, unit) = Self.split(text)
+            cells.append(.init(label: "Prům. tempo", value: value, unit: unit))
+        } else if let v = a.average_speed, v > 0 {
+            cells.append(.init(label: "Prům. rychlost", value: Fmt.decimal(Units.distance(v * 3.6), digits: 1), unit: Units.imperial ? "mph" : "km/h"))
+        }
+        if let hr = a.average_heartrate { cells.append(.init(label: "Prům. tep", value: Fmt.int(hr), unit: "bpm")) }
+        if let w = a.average_watts ?? a.icu_normalized_watts {
+            cells.append(.init(label: a.average_watts != nil ? "Prům. výkon" : "NP", value: Fmt.int(w), unit: "W"))
+        }
+        if let c = kcal ?? a.calories { cells.append(.init(label: "Aktivní energie", value: Fmt.int(c), unit: "kcal", note: kcalNote)) }
+        return cells
+    }
+
+    /// The concept's "More from this ride": what the six leave out.
+    private var more: [(label: String, value: String, unit: String?)] {
+        let a = detail.activity
+        var rows: [(label: String, value: String, unit: String?)] = []
+        if let e = a.total_elevation_gain, e > 0 { rows.append(("Převýšení", Fmt.int(Units.imperial ? e * 3.28084 : e), Units.imperial ? "ft" : "m")) }
+        if let c = a.average_cadence, c > 0 { rows.append(("Prům. kadence", Fmt.int(c), isRun ? "spm" : "rpm")) }
+        if a.average_watts != nil, let np = a.icu_normalized_watts { rows.append(("NP", Fmt.int(np), "W")) }
+        if let i = a.icu_intensity { rows.append(("IF", Fmt.decimal(i > 2 ? i / 100 : i, digits: 2), nil)) }
+        if let h = detail.recoveryHours { rows.append(("Regenerace, odhad", Self.recoveryDays(h), nil)) }
+        return rows
+    }
+
+    /// The concept's hr3: average, lowest and highest heart rate.
+    private var heartNumbers: some View {
+        let a = detail.activity
+        return HStack(spacing: 0) {
+            heartCell("Prům.", a.average_heartrate)
+            heartCell("Min.", hrRange?.min)
+            heartCell("Max", a.max_heartrate ?? hrRange?.max)
+        }
+    }
+
+    /// The zones' bpm ranges as bands behind the heart-rate line.
+    private var heartBands: [(lo: Double, hi: Double, color: Color)] {
+        (detail.hrZones ?? []).enumerated().compactMap { i, z in
+            guard z.min != nil || z.max != nil else { return nil }
+            return (lo: z.min ?? 0, hi: (z.max ?? 250) + 1, color: Palette.Zone.color(i))
+        }
+    }
+
+    private func heartCell(_ label: String, _ value: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(LocalizedStringKey(label)).font(Typo.caption).foregroundStyle(Palette.muted)
+            NumberText(value: value.map { Fmt.int($0) } ?? "–", unit: value == nil ? nil : "bpm", size: 24)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "42,6 km" as "42,6" and "km"; "5:12 /km" as "5:12" and "/km".
+    static func split(_ text: String) -> (String, String?) {
+        guard let space = text.firstIndex(of: " ") else { return (text, nil) }
+        return (String(text[..<space]), String(text[text.index(after: space)...]))
     }
 
     private var isRun: Bool { (detail.activity.type ?? "").lowercased().contains("run") }
@@ -656,34 +785,21 @@ struct ActivityDetailContent: View {
         return "≈ " + (halves % 2 == 0 ? L10n.plural("%lld dní", halves / 2) : L10n.f("%@ dne", Fmt.decimal(Double(halves) / 2)))
     }
 
-    private func stat(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Typo.caption).foregroundStyle(Palette.muted)
-            Text(verbatim: value).font(Typo.number(22)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
-        }
-    }
-
-    private func zoneHeader(_ title: String, _ trailing: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            SectionLabel(text: title)
-            Spacer()
-            Text(verbatim: trailing).font(Typo.caption).foregroundStyle(Palette.faint)
-        }
-        .padding(.top, 28)
-    }
-
-    private func zoneRows(_ zones: [ActivityDetail.Zone], names: [String], unit: String?) -> [ZoneList.Row] {
+    /// The zones from the highest down, as the concept's grid lists them.
+    private func zoneRows(_ zones: [ActivityDetail.Zone], unit: String?) -> [ZoneGrid.Row] {
         let total = max(zones.compactMap(\.seconds).reduce(0, +), 1)
         return zones.enumerated().map { i, z in
             var range: String? = nil
-            if let unit {
-                if let lo = z.min, let hi = z.max { range = Fmt.int(lo) + "–" + Fmt.int(hi) + " " + unit }
-                else if let hi = z.max { range = "< " + Fmt.int(hi + 1) + " " + unit }
-                else if let lo = z.min { range = Fmt.int(lo) + "+ " + unit }
+            if unit != nil {
+                if let lo = z.min, let hi = z.max { range = L10n.f("%@ až %@", Fmt.int(lo), Fmt.int(hi)) }
+                else if let hi = z.max { range = L10n.f("do %@", Fmt.int(hi)) }
+                else if let lo = z.min { range = L10n.f("%@ a víc", Fmt.int(lo)) }
             }
             let seconds = z.seconds ?? 0
-            return ZoneList.Row(id: i, name: i < names.count ? names[i] : "Z\(i + 1)", range: range, seconds: seconds, percent: z.percent ?? seconds / total * 100)
+            return ZoneGrid.Row(id: i, range: range, seconds: seconds, percent: z.percent ?? seconds / total * 100)
         }
+        .reversed()
+        .map { $0 }
     }
 
     /// About 240 averaged points with their minute, enough for a phone-wide line.
@@ -721,33 +837,52 @@ struct StreamChart: View {
     let span: Double
     let floorZero: Bool
     @Binding var cursor: Double?
+    /// The workout's own average (the number above it), drawn as a dashed line.
+    var average: Double? = nil
+    /// Heart rate zones as soft bands behind the line (concept wdone).
+    var bands: [(lo: Double, hi: Double, color: Color)] = []
+    /// Shown in place of the title row's name (the Heart card's Avg/Min/Max).
+    var top: AnyView? = nil
 
     var body: some View {
         let values = samples.map(\.value)
-        let average = values.reduce(0, +) / Double(max(values.count, 1))
-        let top = values.max() ?? 1, bottom = values.min() ?? 0
+        let average = self.average ?? values.reduce(0, +) / Double(max(values.count, 1))
+        let highest = values.max() ?? 1, bottom = values.min() ?? 0
         let lo = floorZero ? 0 : max(0, (bottom - 8).rounded(.down))
-        let hi = floorZero ? top * 1.05 : top + 5
+        let hi = floorZero ? highest * 1.05 : highest + 5
         let picked: Sample? = cursor.flatMap { c in samples.min { abs($0.minute - c) < abs($1.minute - c) } }
 
         Card {
+            if let top { top }
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(Typo.bodyStrong).foregroundStyle(color)
+                if top == nil { Text(title).font(Typo.bodyStrong).foregroundStyle(color) }
                 Spacer()
                 if let picked {
                     Text(verbatim: Self.clock(picked.minute) + "   " + Fmt.int(picked.value) + " " + unit)
                         .font(Typo.number(17)).foregroundStyle(Palette.ink)
-                } else {
+                } else if top == nil {
                     Text(verbatim: L10n.f("prům. %@ %@", Fmt.int(average), unit)).font(Typo.caption).foregroundStyle(Palette.muted)
                 }
             }
             Chart {
+                ForEach(Array(bands.enumerated()), id: \.offset) { _, band in
+                    if band.hi > lo, band.lo < hi {
+                        RectangleMark(xStart: .value("Minuta", 0), xEnd: .value("Minuta", span),
+                                      yStart: .value("Spodek", max(band.lo, lo)), yEnd: .value("Vršek", min(band.hi, hi)))
+                            .foregroundStyle(band.color.opacity(0.1))
+                    }
+                }
                 ForEach(samples) { s in
                     AreaMark(x: .value("Minuta", s.minute), yStart: .value("Spodek", lo), yEnd: .value(title, s.value))
                         .foregroundStyle(color.opacity(0.12))
                     LineMark(x: .value("Minuta", s.minute), y: .value(title, s.value))
                         .foregroundStyle(color)
                         .lineStyle(StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+                }
+                if self.average != nil {
+                    RuleMark(y: .value("Průměr", average))
+                        .foregroundStyle(Palette.muted.opacity(0.7))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
                 if let picked {
                     RuleMark(x: .value("Minuta", picked.minute)).foregroundStyle(Palette.faint.opacity(0.6))
@@ -758,9 +893,11 @@ struct StreamChart: View {
             .chartXScale(domain: 0...span)
             .chartYScale(domain: lo...max(hi, lo + 1))
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                AxisMarks(values: .automatic(desiredCount: 5)) { value in
                     AxisGridLine().foregroundStyle(Palette.hairline)
-                    AxisValueLabel().foregroundStyle(Palette.faint)
+                    AxisValueLabel {
+                        if let minute = value.as(Double.self) { Text(verbatim: Self.hours(minute)).foregroundStyle(Palette.faint) }
+                    }
                 }
             }
             .chartYAxis {
@@ -771,16 +908,79 @@ struct StreamChart: View {
             }
             .chartXSelection(value: $cursor)
             .frame(height: 150)
-            Text("min").font(Typo.tiny).foregroundStyle(Palette.faint).frame(maxWidth: .infinity, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: L10n.tr(title) + ", " + L10n.f("prům. %@ %@", Fmt.int(average), unit)))
+    }
+
+    /// The time axis as the concept writes it: 30 → "0:30", 92 → "1:32".
+    static func hours(_ minute: Double) -> String {
+        let m = Int(minute.rounded())
+        return String(format: "%d:%02d", m / 60, m % 60)
     }
 
     /// 31.5 → "31:30".
     static func clock(_ minute: Double) -> String {
         let s = Int((minute * 60).rounded())
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// Time in each zone as the concept's grid (wdone `zgrid`): the zone's dot and
+/// number, its range, a bar in the zone's colour, the share and the time.
+struct ZoneGrid: View {
+    struct Row: Identifiable {
+        /// From 0 (Z1).
+        let id: Int
+        let range: String?
+        let seconds: Double
+        let percent: Double
+    }
+
+    let rows: [Row]
+    /// "bpm" over the ranges; nil hides the column.
+    var rangeTitle: String?
+
+    var body: some View {
+        let top = max(rows.map(\.percent).max() ?? 1, 1)
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+            GridRow {
+                header("Zóna")
+                if let rangeTitle { header(rangeTitle) }
+                Color.clear.frame(height: 1).gridCellUnsizedAxes(.vertical)
+                header("Podíl").gridColumnAlignment(.trailing)
+                header("Čas").gridColumnAlignment(.trailing)
+            }
+            ForEach(rows) { r in
+                Rectangle().fill(Palette.hairline).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                GridRow {
+                    HStack(spacing: 6) {
+                        Circle().fill(Palette.Zone.color(r.id)).frame(width: 8, height: 8)
+                        Text(verbatim: "\(r.id + 1)").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    }
+                    if rangeTitle != nil { Text(verbatim: r.range ?? "").font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1) }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Palette.track)
+                            Capsule().fill(Palette.Zone.color(r.id)).frame(width: max(3, geo.size.width * r.percent / top))
+                        }
+                    }
+                    .frame(height: 6)
+                    Text(verbatim: (r.percent > 0 && r.percent < 1 ? "<1" : Fmt.int(r.percent)) + Fmt.percentSign)
+                        .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    Text(verbatim: Self.time(r.seconds)).font(Typo.small).foregroundStyle(Palette.muted)
+                }
+            }
+        }
+    }
+
+    private func header(_ text: String) -> some View {
+        Text(LocalizedStringKey(text)).font(Typo.caption).foregroundStyle(Palette.faint)
+    }
+
+    /// "20 s" under a minute, else "41 min" or "1 h 05".
+    static func time(_ seconds: Double) -> String {
+        seconds < 60 ? Fmt.int(seconds) + " s" : Fmt.duration(Int((seconds / 60).rounded()))
     }
 }
 
@@ -809,6 +1009,11 @@ struct ZoneList: View {
         return colors[min(i, colors.count - 1)]
     }
 
+    /// "Z4" on the light amber stays dark: white on it is only 3.5 : 1 (redesign review 18).
+    static func label(_ i: Int) -> Color {
+        i > 3 ? Palette.onAccent : i == 3 ? Color(light: 0x1B1A17, dark: 0x0A0B0C) : Palette.ink
+    }
+
     var body: some View {
         let top = max(rows.map(\.percent).max() ?? 1, 1)
         VStack(spacing: 0) {
@@ -816,7 +1021,7 @@ struct ZoneList: View {
                 VStack(spacing: 10) {
                     HStack(spacing: 12) {
                         Text(verbatim: "Z\(r.id + 1)").scaledFont(13, weight: .semibold, cap: .denseCap)
-                            .foregroundStyle(r.id >= 3 ? Palette.onAccent : Palette.ink)
+                            .foregroundStyle(Self.label(r.id))
                             .frame(width: 30, height: 30)
                             .background(Self.color(r.id), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {
@@ -854,6 +1059,7 @@ struct PlannedWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
     let session: WeekSession
     @State private var plan: PlannedWorkout?
+    @State private var loadedPlan = false
     @State private var moveDate = Date()
     @State private var moving = false
     /// The change under way, so only its own button turns into a spinner.
@@ -877,7 +1083,11 @@ struct PlannedWorkoutView: View {
     private var libraryId: String? { plan?.source == "library" ? plan?.workout.id?.string : nil }
 
     /// Today's or a past session can be rated: it may be done without being paired yet.
-    private var ratable: Bool { session.date <= AppModel.localDate(Date()) && !model.demo }
+    /// Not one missed: nothing was done to ask about (611 retest, point 4).
+    private var ratable: Bool { session.date <= AppModel.localDate(Date()) && !model.demo && !missed }
+
+    /// A past day's plan nothing was done for.
+    private var missed: Bool { session.status == "missed" }
 
     private var shownTime: String? { timeSet ?? session.time }
 
@@ -886,33 +1096,44 @@ struct PlannedWorkoutView: View {
     private var timeEditable: Bool { session.eventId != nil && PlanSessionActions.upcoming(session) && !model.demo }
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.training, title: session.title) {
+        DetailScreen(glow: Palette.Glow.training, title: session.title, coach: session.status != "done" ? .planned(session) : nil) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     SectionLabel(text: Fmt.capitalized(Fmt.relativeDay(session.date, today: AppModel.localDate(Date()))) + (shownTime.map { ", " + ClockText.format($0) } ?? ""))
                     Spacer()
-                    if session.status != "done" { CoachPill(subject: .planned(session)) }
                 }
                 .padding(.top, 24)
-                Text(session.title).font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
+                Text(session.title).font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
                 HStack(spacing: 18) {
                     if let m = session.minutes { meta("Délka", Fmt.duration(m)) }
-                    if let t = session.tss { meta("Zátěž", Fmt.int(t) + " TSS") }
-                    if let f = plan?.workout.intensity_factor { meta("IF", Fmt.decimal(f, digits: 2)) }
+                    // Missed: only its length; the load and IF of what was not done say nothing.
+                    if !missed, let t = session.tss { meta("Zátěž", Fmt.int(t) + " TSS") }
+                    if !missed, let f = plan?.workout.intensity_factor { meta("IF", Fmt.decimal(f, digits: 2)) }
                     if timeEditable { timeMeta }
                 }
                 .padding(.top, 16)
-                if let heat = plan?.heat { HeatLine(text: heat).padding(.top, 14) }
+                if !missed, let heat = plan?.heat { HeatLine(text: heat).padding(.top, 14) }
+                if !missed, let fuel = plan?.fuel { fuelLine(fuel).padding(.top, 14) }
                 if ratable {
                     FeedbackRow(session: session, workoutId: libraryId, reload: ratingClosed) { rating = true }.padding(.top, 16)
                 }
-                if let blocks = plan?.workout.steps, !WorkoutProfile.segments(blocks).isEmpty, Self.endurance(session.sport) {
+                if !missed, let blocks = plan?.workout.steps, !WorkoutProfile.segments(blocks).isEmpty, Self.endurance(session.sport) {
                     Card { WorkoutProfile(blocks: blocks, sport: session.sport) }.padding(.top, 16)
+                } else if !missed, plan == nil, session.eventId != nil, Self.endurance(session.sport), !model.demo {
+                    // Loading: the chart's place kept, so nothing under it jumps.
+                    Card { Color.clear.frame(height: 130) }.padding(.top, 16)
                 }
-                if let description = plan?.workout.description, !description.isEmpty {
+                if missed {
+                    // One coach sentence instead of the plan's text: that is the
+                    // event's description for Intervals.icu (src/intervals-strength.js).
+                    // Serif with the green italic key sentence, as every coach card.
+                    (Text("Tenhle trénink nebyl splněn.").font(Typo.coach(20)).foregroundStyle(Palette.ink) + Text(verbatim: " ")
+                     + Text("Přesuň ho na jiný den, nebo ho smaž z plánu.").font(Typo.sentenceItalic(20)).foregroundStyle(Palette.green))
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 16)
+                } else if let description = plan?.workout.description, !description.isEmpty {
                     Text(description).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 }
-                if let blocks = plan?.workout.steps, !blocks.isEmpty {
+                if !missed, let blocks = plan?.workout.steps, !blocks.isEmpty {
                     SectionLabel(text: "Průběh").padding(.top, 26)
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
@@ -942,13 +1163,15 @@ struct PlannedWorkoutView: View {
                 SectionLabel(text: "Změnit").padding(.top, 30)
                 VStack(spacing: 10) {
                     if moving {
+                        // The calendar itself, so the first tap already picks the day (611, point 4).
                         DatePicker("Nový den", selection: $moveDate, in: Date()..., displayedComponents: .date)
+                            .datePickerStyle(.graphical)
                             .environment(\.locale, Fmt.locale)
                         Button { Task { await move() } } label: { action("Přesunout na tento den", filled: true, busy: working == .move) }
                     } else {
                         Button { moving = true } label: { action("Přesunout na jiný den", filled: false) }
                     }
-                    if Self.endurance(session.sport), session.eventId != nil {
+                    if !missed, Self.endurance(session.sport), session.eventId != nil {
                         // The place it is now is filled with a tick; a tap on the other one moves it there.
                         HStack(spacing: 10) {
                             place(indoor: true, title: session.sport == "swim" ? "Bazén" : "Uvnitř")
@@ -978,8 +1201,11 @@ struct PlannedWorkoutView: View {
         }
         .sensoryFeedback(.success, trigger: changed)
         .sensoryFeedback(.error, trigger: failed)
+        // The plan the Training card loaded: the chart and Send to are there at once (638: they came 0.7 s later and pushed the page down).
+        .onAppear { if plan == nil, let id = session.eventId { plan = PlannedCache.byEvent[id] } }
         .task {
-            guard plan == nil else { return }
+            guard !loadedPlan else { return }
+            loadedPlan = true
             await loadPlan()
         }
     }
@@ -987,7 +1213,10 @@ struct PlannedWorkoutView: View {
     private func loadPlan() async {
         guard let id = session.eventId, !model.demo else { return }
         let today = session.date == AppModel.localDate(Date())
-        if let fresh = try? await model.api.plannedWorkout(eventId: id, date: today ? session.date : nil, time: today ? shownTime : nil) { plan = fresh }
+        if let fresh = try? await model.api.plannedWorkout(eventId: id, date: today ? session.date : nil, time: today ? shownTime : nil) {
+            plan = fresh
+            PlannedCache.byEvent[id] = fresh
+        }
     }
 
     /// "indoor" or "outdoor"; nil until the plan is loaded.
@@ -1002,6 +1231,24 @@ struct PlannedWorkoutView: View {
         // Until the plan says where it is, the Undo would not know where to go back.
         .disabled(environmentNow == nil)
         .accessibilityAddTraits(current ? .isSelected : [])
+    }
+
+    /// "Sacharidy 60 g/h, asi 90 g na celý trénink" and the server's guide line;
+    /// an experienced rider's long ride says it can go up to 120 g/h.
+    private func fuelLine(_ fuel: PlannedWorkout.Fuel) -> some View {
+        let total = session.minutes.map { Double($0) / 60 * fuel.perHour }.map { (($0 / 10).rounded() * 10) }
+        let first = total.map { L10n.f("Sacharidy %@ g/h, asi %@ g na celý trénink.", Fmt.int(fuel.perHour), Fmt.int($0)) }
+            ?? L10n.f("Sacharidy %@ g/h.", Fmt.int(fuel.perHour))
+        let top = fuel.upTo.map { L10n.f("Pokud jsi zvyklý, až %@ g/h.", Fmt.int($0)) + (fuel.practise.map { " " + $0 } ?? "") }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: first).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            ForEach([top, fuel.note].compactMap { $0 }, id: \.self) { line in
+                Text(verbatim: line).font(Typo.small).foregroundStyle(Palette.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func meta(_ title: String, _ value: String) -> some View {
@@ -1079,7 +1326,8 @@ struct PlannedWorkoutView: View {
                 do {
                     // Back to the day and the time it had here (Čas may have changed it).
                     if let eventId = session.eventId {
-                        let _: PlannedChange = try await model.api.reschedulePlanned(eventId: eventId, to: session.date, time: time ?? "")
+                        let _: PlannedChange = try await model.api.reschedulePlanned(eventId: eventId, to: session.date, time: time ?? "",
+                                                                                      back: session.status == "missed")
                     } else {
                         try await PlanSessionActions.moveBack(model, session: session, from: date)
                     }
@@ -1229,14 +1477,14 @@ struct StepBlockRow: View {
             .accessibilityHidden((block.repeats ?? 1) <= 1)
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array((block.steps ?? []).enumerated()), id: \.offset) { _, step in
-                    Text(describe(step)).font(Typo.small).foregroundStyle(Palette.secondary)
+                    Text(Self.describe(step)).font(Typo.small).foregroundStyle(Palette.secondary)
                 }
                 if let note = block.note { Text(note).font(Typo.caption).foregroundStyle(Palette.muted) }
             }
         }
     }
 
-    private func describe(_ s: PlannedWorkout.Step) -> String {
+    static func describe(_ s: PlannedWorkout.Step) -> String {
         var parts: [String] = []
         if s.rest == true {
             return [L10n.f("%@ pauza", Fmt.int(s.durationSeconds) + " s"), s.note].compactMap { $0 }.joined(separator: ", ")
@@ -1306,7 +1554,7 @@ struct FeedbackSheet: View {
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Jak to šlo?").font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Text("Jak to šlo?").font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                 Text(session.title).font(Typo.small).foregroundStyle(Palette.muted)
                 if loading {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
@@ -1320,7 +1568,7 @@ struct FeedbackSheet: View {
                         }
                     }
                     VStack(spacing: 4) {
-                        Slider(value: $rpe, in: 1...10, step: 1).tint(Palette.amberBar).disabled(saved)
+                        Slider(value: $rpe, in: 1...10, step: 1).tint(Palette.ink).disabled(saved)
                         HStack {
                             Text(verbatim: L10n.isEnglish ? "Easy" : "Lehké")
                             Spacer()
@@ -1356,7 +1604,7 @@ struct FeedbackSheet: View {
             .padding(24)
         }
         .presentationDetents([.large])
-        .presentationBackground(Palette.background)
+        .presentationBackground(Palette.sheet)
         .task { await load() }
     }
 
@@ -1467,135 +1715,201 @@ struct FeedbackSheet: View {
     }
 }
 
-/// A session typed in by hand: done today or before, or planned ahead.
-/// Zapsat trénink: a workout already done. The length from the sport's
-/// presets, the day and when it ended (now unless moved); the heart rate and
-/// calories of that window come from Apple or Google Health.
+/// "+" → Log workout (concept 14-plus): a workout already done. Ride, Run,
+/// Swim, Gym or any type under More; the day, the start (ending now unless
+/// moved) and the length on a slider; the heart rate and calories of that
+/// window from Apple or Google Health, else how hard it was from 1 to 10.
 struct ManualWorkoutSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// ride, run, swim, gym, or other with a type picked under More.
     @State private var sport = "gym"
+    @State private var other: ActivityTypeOption?
+    @State private var pickingType = false
     @State private var minutes = 60
     @State private var day = Date()
-    @State private var end = Date()
-    @State private var endMoved = false
-    @State private var pickingEnd = false
+    @State private var start = Date()
+    @State private var startMoved = false
+    @State private var pickingStart = false
     @State private var heart: WindowHeartRate?
     @State private var watch: WatchMatch?
     @State private var pair = true
-    @State private var rpe = 6.0
+    @State private var rpe = 6
     @State private var saving = false
     @State private var error: String?
+    @State private var minutesMoved = false
 
-    static let presets: [String: [Int]] = ["gym": [30, 45, 60, 75, 90], "ride": [60, 90, 120, 180, 240], "run": [20, 30, 45, 60, 90]]
-    private static let defaults: [String: Int] = ["gym": 60, "ride": 90, "run": 45]
+    /// Ride, Run, Swim, Gym: the sport order everywhere in the app.
+    static let sports: [(id: String, title: String, symbol: String, color: Color)] = [
+        ("ride", "Kolo", "bicycle", Palette.Sport.ride), ("run", "Běh", "figure.run", Palette.Sport.run),
+        ("swim", "Plavání", "figure.pool.swim", Palette.Sport.swim), ("gym", "Posilovna", "dumbbell.fill", Palette.Sport.gym)
+    ]
+    static let defaults: [String: Int] = ["ride": 90, "run": 45, "swim": 45, "gym": 60, "other": 45]
+    /// The slider's end: a long ride or an ultra fits, a swim or the gym in 4 h.
+    static let longest: [String: Int] = ["ride": 600, "run": 360, "swim": 240, "gym": 240, "other": 600]
+    private var longest: Int { Self.longest[sport] ?? 600 }
 
-    /// The day's date with the end's clock time; today and not moved means now.
-    private var endAt: Date {
+    /// The day with the start's clock time; not moved, it ends now (or the
+    /// day's same time), so the start is that minus the length.
+    private var startAt: Date {
         let calendar = Calendar.current
-        let clock = calendar.dateComponents([.hour, .minute], from: endMoved ? end : Date())
-        let at = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: day) ?? day
-        return min(at, Date())
+        let latest = Date().addingTimeInterval(-Double(minutes) * 60)
+        if startMoved {
+            let clock = calendar.dateComponents([.hour, .minute], from: start)
+            let at = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: day) ?? day
+            return min(at, latest)
+        }
+        let clock = calendar.dateComponents([.hour, .minute], from: Date())
+        let end = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: day) ?? day
+        return min(end.addingTimeInterval(-Double(minutes) * 60), latest)
     }
-    private var startAt: Date { endAt.addingTimeInterval(-Double(minutes) * 60) }
-    private var windowKey: String { "\(sport)|\(minutes)|\(Int(endAt.timeIntervalSince1970 / 60))" }
+    private var endAt: Date { startAt.addingTimeInterval(Double(minutes) * 60) }
+    private var windowKey: String { "\(sport)|\(minutes)|\(Int(startAt.timeIntervalSince1970 / 60))" }
+    private var clock: Date.FormatStyle { Date.FormatStyle(date: .omitted, time: .shortened).locale(Fmt.locale) }
 
     var body: some View {
-        NavigationStack {
-            SettingsPage(title: "Zapsat trénink") {
+        PageScroll {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .center) {
+                    Text("Zapsat trénink").font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    ChromeButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
+                }
                 sportTiles
-                lengthChips
                 SettingsGroup {
-                    DatePicker("Den", selection: $day, in: ...Date(), displayedComponents: .date)
+                    DatePicker("Datum", selection: $day, in: ...Date(), displayedComponents: .date)
                         .environment(\.locale, Fmt.locale)
                         .padding(.horizontal, 16).frame(minHeight: 50)
                     SettingsDivider()
-                    endRow
+                    startRow
+                    SettingsDivider()
+                    durationRow
                 }
                 watchCard
                 heartCard
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
+                    .disabled(saving)
+                    .accessibilityIdentifier("log.save")
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Zavřít") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { Task { await save() } } label: { Text(saving ? "Ukládám…" : "Uložit").bold() }.disabled(saving)
-                }
-            }
-            .task(id: windowKey) { await loadHeart() }
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 30)
         }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .glassSheetBackground()
         .tint(Palette.ink)
+        .task(id: windowKey) { await loadHeart() }
+        .sheet(isPresented: $pickingType) {
+            ActivityTypeSheet(pick: { option in
+                other = option
+                choose("other")
+            })
+        }
     }
+
+    // MARK: Sport
 
     private var sportTiles: some View {
         HStack(spacing: 8) {
-            sportTile("ride", "Kolo", "figure.outdoor.cycle")
-            sportTile("run", "Běh", "figure.run")
-            sportTile("gym", "Posilovna", "dumbbell.fill")
+            ForEach(Self.sports, id: \.id) { s in
+                sportTile(id: s.id, title: L10n.tr(s.title), symbol: s.symbol, color: s.color) { choose(s.id) }
+            }
+            sportTile(id: "other", title: other?.name ?? L10n.tr("Další"),
+                      symbol: other.map { SportIcon.symbol($0.group, type: $0.type) } ?? "ellipsis", color: other == nil ? Palette.muted : Palette.Sport.other) {
+                pickingType = true
+            }
         }
     }
 
-    private func sportTile(_ id: String, _ title: String, _ symbol: String) -> some View {
+    private func choose(_ id: String) {
+        sport = id
+        // A length already set on the slider stays (within the sport's range).
+        minutes = minutesMoved ? min(minutes, Self.longest[id] ?? 600) : Self.defaults[id] ?? 60
+    }
+
+    /// The sport's icon on its pale colour; the one picked has an ink frame and a tick.
+    private func sportTile(id: String, title: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
         let on = sport == id
-        return Button {
-            sport = id
-            minutes = Self.defaults[id] ?? 60
-        } label: {
+        return Button(action: action) {
             VStack(spacing: 6) {
-                Image(systemName: symbol).scaledFont(17, weight: .semibold)
-                Text(title).font(Typo.small).lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: symbol).scaledFont(16, weight: .semibold, cap: .denseCap)
+                    .foregroundStyle(color)
+                    .frame(width: 36, height: 36)
+                    .tapTarget(width: 36, height: 36)
+                    .background(color.opacity(0.16), in: Circle())
+                Text(verbatim: title).font(.caption.weight(.semibold)).foregroundStyle(Palette.ink)
+                    .lineLimit(2).minimumScaleFactor(0.92).multilineTextAlignment(.center)
             }
-            .foregroundStyle(on ? Palette.onButton : Palette.ink)
-            .frame(maxWidth: .infinity).frame(height: 64)
-            .background(on ? Palette.button : Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(maxWidth: .infinity).frame(minHeight: 76)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(on ? Palette.ink : Color.clear, lineWidth: 2) }
+            .overlay(alignment: .topTrailing) {
+                if on {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Palette.onButton, Palette.button)
+                        .offset(x: 5, y: -5)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: title))
         .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("log.sport." + id)
     }
 
-    private var lengthChips: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Délka").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
-            HStack(spacing: 6) {
-                ForEach(Self.presets[sport] ?? [], id: \.self) { value in lengthChip(value) }
-            }
-        }
-    }
+    // MARK: When and how long
 
-    private func lengthChip(_ value: Int) -> some View {
-        let on = minutes == value
-        return Button { minutes = value } label: {
-            Text("\(value)").font(Typo.bodyStrong).monospacedDigit()
-                .foregroundStyle(on ? Palette.onButton : Palette.ink)
-                .frame(maxWidth: .infinity).frame(height: 40)
-                .background(on ? Palette.button : Palette.card, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("\(value) min"))
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    @ViewBuilder private var endRow: some View {
+    @ViewBuilder private var startRow: some View {
         Button {
-            if !endMoved { end = endAt }
-            withAnimation(.snappy) { pickingEnd.toggle() }
+            if !startMoved { start = startAt }
+            withMotion(.snappy) { pickingStart.toggle() }
         } label: {
             HStack {
-                Text("Skončil").foregroundStyle(Palette.ink)
+                Text("Začátek").foregroundStyle(Palette.ink)
                 Spacer()
-                Text(endMoved ? endAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(Fmt.locale)) : L10n.tr("Právě teď"))
-                    .foregroundStyle(pickingEnd ? Palette.amber : Palette.muted)
+                Text(startAt.formatted(clock)).foregroundStyle(Palette.ink).monospacedDigit()
+                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                    .rotationEffect(.degrees(pickingStart ? 90 : 0))
             }
             .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        if pickingEnd {
-            DatePicker("Skončil", selection: Binding(get: { end }, set: { end = $0; endMoved = true }), displayedComponents: .hourAndMinute)
+        if pickingStart {
+            DatePicker("Začátek", selection: Binding(get: { start }, set: { start = $0; startMoved = true }), displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel).labelsHidden()
                 .environment(\.locale, Fmt.locale)
                 .frame(maxWidth: .infinity)
         }
     }
+
+    private var durationRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Doba trvání").foregroundStyle(Palette.ink)
+                Spacer()
+                Text(verbatim: Self.length(minutes)).font(Typo.number(26)).foregroundStyle(Palette.ink)
+            }
+            Slider(value: Binding(get: { Double(minutes) }, set: { minutes = Int($0); minutesMoved = true }), in: 5...Double(longest), step: 5)
+                .accessibilityValue(Text(verbatim: Self.length(minutes)))
+            HStack {
+                Text(verbatim: Self.length(5))
+                Spacer()
+                Text(verbatim: Self.length(longest))
+            }
+            .font(Typo.caption).foregroundStyle(Palette.muted)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    /// "55 min", "1 h 30 min", "4 h" (Fmt.duration).
+    nonisolated static func length(_ minutes: Int) -> String {
+        Fmt.duration(minutes)
+    }
+
+    // MARK: Heart rate or effort
 
     /// The watch already recorded this workout: pair with it, not twice.
     @ViewBuilder private var watchCard: some View {
@@ -1614,10 +1928,9 @@ struct ManualWorkoutSheet: View {
     }
 
     private func watchText(_ watch: WatchMatch) -> String {
-        let style = Date.FormatStyle(date: .omitted, time: .shortened).locale(Fmt.locale)
         let f = ISO8601DateFormatter()
         guard let a = watch.start.flatMap({ f.date(from: $0) }), let b = watch.end.flatMap({ f.date(from: $0) }) else { return watch.name ?? "" }
-        return [watch.name, a.formatted(style) + "–" + b.formatted(style)].compactMap { $0 }.joined(separator: ", ")
+        return [watch.name, a.formatted(clock) + "–" + b.formatted(clock)].compactMap { $0 }.joined(separator: ", ")
     }
 
     @ViewBuilder private var heartCard: some View {
@@ -1630,19 +1943,44 @@ struct ManualWorkoutSheet: View {
                     heartValue("Max.", heart.maxHr)
                     heartValue("Kalorie", heart.kcal)
                 }
-                Text(windowText).font(Typo.caption).foregroundStyle(Palette.muted)
+                Text(L10n.f("Tep z %@–%@", startAt.formatted(clock), endAt.formatted(clock))).font(Typo.caption).foregroundStyle(Palette.muted)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(cornerRadius: 18)
         } else {
             // No watch on: how hard it felt stands in for the heart rate.
-            SettingsGroup(title: "Náročnost") {
-                HStack {
-                    Slider(value: $rpe, in: 1...10, step: 1).tint(Palette.amberBar)
-                    Text("\(Int(rpe))").font(Typo.number(22)).frame(width: 30)
+            effortGrid
+        }
+    }
+
+    private var effortGrid: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: L10n.tr("Jak náročné to bylo").uppercased(with: Fmt.locale))
+                .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(Palette.muted)
+                .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+                ForEach(1...10, id: \.self) { value in
+                    let on = rpe == value
+                    Button { rpe = value } label: {
+                        Text("\(value)").font(Typo.bodyStrong).monospacedDigit()
+                            .foregroundStyle(on ? Palette.onButton : Palette.ink)
+                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .background(on ? Palette.button : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).lowercased(with: L10n.locale)))
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
-                .padding(.horizontal, 16).frame(minHeight: 50)
             }
+            // The ends of the scale, as WHOOP and Apple Fitness label them (D-PLUS-4).
+            HStack {
+                Text("1 Velmi lehké")
+                Spacer()
+                Text("10 Maximum")
+            }
+            .font(Typo.caption).foregroundStyle(Palette.muted)
+            .accessibilityHidden(true)
+            Text(verbatim: "\(rpe), " + FeedbackSheet.effortWord(rpe).lowercased(with: L10n.locale)).font(Typo.small).foregroundStyle(Palette.secondary)
         }
     }
 
@@ -1653,13 +1991,8 @@ struct ManualWorkoutSheet: View {
         }
     }
 
-    private var windowText: String {
-        let style = Date.FormatStyle(date: .omitted, time: .shortened).locale(Fmt.locale)
-        return L10n.f("Tep z %@–%@", startAt.formatted(style), endAt.formatted(style))
-    }
-
     private func loadHeart() async {
-        if model.demo { heart = WindowHeartRate(avgHr: 118, maxHr: 156, kcal: 410); return }
+        if model.demo { heart = nil; return }
         try? await Task.sleep(for: .milliseconds(250))
         if Task.isCancelled { return }
         let found = await WorkoutHeartRate.window(start: startAt, end: endAt, api: model.api, appleHealth: AppleHealth.shared.enabled)
@@ -1669,17 +2002,20 @@ struct ManualWorkoutSheet: View {
         watch = found.watch
     }
 
+    // MARK: Save
+
     private func save() async {
         if model.demo { dismiss(); return }
         saving = true
         defer { saving = false }
-        let title = L10n.tr(sport == "ride" ? "Jízda" : sport == "run" ? "Běh" : "Posilovna")
+        let type = sport == "other" ? other?.type : nil
+        let title = sport == "other" ? (other?.name ?? L10n.tr("Trénink")) : L10n.tr(["ride": "Jízda", "run": "Běh", "swim": "Plavání"][sport] ?? "Posilovna")
         let start = startAt, date = AppModel.localDate(start)
         let measured = heart?.avgHr != nil ? heart : nil
-        let effort = measured == nil ? Int(rpe) : nil
+        let effort = measured == nil ? rpe : nil
         let pairWith = pair ? watch?.key : nil
         do {
-            let result = try await model.api.manualWorkout(name: title, date: date, sport: sport, minutes: minutes, completed: true, rpe: effort, notes: "",
+            let result = try await model.api.manualWorkout(name: title, date: date, sport: sport, type: type, minutes: minutes, completed: true, rpe: effort, notes: "",
                                                            start: start, heart: measured, pairWith: pairWith)
             // Paired: the watch put it in Apple or Google Health already.
             if pairWith != nil {
@@ -1689,7 +2025,7 @@ struct ManualWorkoutSheet: View {
             }
             // Done: to the apps chosen in Zdroje dat (Aurin posílá) (the server sent its part already).
             let activity = ActivityToSync(key: result.activityKey ?? "manual:" + UUID().uuidString, sport: sport, name: title, date: date,
-                                          start: start, minutes: minutes, notes: "", rpe: effort)
+                                          start: start, minutes: minutes, notes: "", rpe: effort, type: type)
             await model.shareActivity(activity, sends: result.sends ?? [])
             await model.refreshTraining()
             dismiss()
@@ -1708,7 +2044,7 @@ struct PowerTermsButton: View {
         Button { open = true } label: {
             Label("Co znamenají TSS, NP, IF a FTP", systemImage: "info.circle")
                 .font(Typo.caption).foregroundStyle(Palette.muted)
-                .frame(minHeight: 32).contentShape(Rectangle())
+                .frame(minHeight: 32).tapTarget(width: 44, height: 32)
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $open) { PowerTermsSheet() }
@@ -1728,7 +2064,7 @@ struct PowerTermsSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Co znamenají zkratky")
-                    .font(Typo.sentence(28, relativeTo: .title))
+                    .font(Typo.heading(28, relativeTo: .title))
                     .foregroundStyle(Palette.ink)
                     .padding(.bottom, 12)
                 ForEach(Array(Self.terms.enumerated()), id: \.offset) { index, term in
@@ -1748,4 +2084,11 @@ struct PowerTermsSheet: View {
         .presentationDragIndicator(.visible)
         .glassSheetBackground()
     }
+}
+
+/// Planned workouts this run of the app loaded, by event: the ride detail and
+/// the Training card show the plan at once and refresh it behind (638).
+@MainActor
+enum PlannedCache {
+    static var byEvent: [String: PlannedWorkout] = [:]
 }

@@ -47,6 +47,7 @@ struct MergeProposalCard: View {
                 Button(action: merge) {
                     Text("Sloučit").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 36).background(Palette.button, in: Capsule())
+                        .tapTarget(width: 44, height: 36)
                 }
                 .buttonStyle(.plain)
                 Button(action: keepBoth) {
@@ -84,7 +85,7 @@ struct MergeWorkoutsSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Sloučit tréninky").font(Typo.sentence(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                Text("Sloučit tréninky").font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
                 Text(verbatim: proposal.note).font(Typo.small).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                 SectionLabel(text: "Čas").padding(.top, 20)

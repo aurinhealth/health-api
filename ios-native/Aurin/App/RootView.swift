@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 
 enum AppTab: Hashable {
     case today, training, food, health
@@ -14,6 +15,10 @@ struct RootView: View {
     @State private var showSyncStatus = false
     /// Přidat jídlo and Vyfotit jídlo from the icon's menu.
     @State private var quickFood: FoodStart?
+    /// The meal a meal reminder's "Log lunch" adds to (Reminders); nil: the one of now.
+    @State private var quickMeal: String?
+    /// A "+" action's sheet, opened here once the card closed (PlusCard.present).
+    @State private var plusSheet: PlusSheet?
     @State private var quickActions = QuickActions.shared
     /// A food the owner fixed, opened from its push (FoodPush).
     @State private var foodPush = FoodPush.shared
@@ -29,7 +34,15 @@ struct RootView: View {
     @State private var tabTaps = 0
     /// Tabs opened since sign-in, kept built (screens) and whether each is scrolled down.
     @State private var visited: Set<AppTab> = []
+    /// The tabs come in hidden and fade in once their first layout has settled: Today's
+    /// first frame had the Coach card over the dials, laid out a pass later (TF 681).
+    @State private var revealed = true
+    /// When the fade starts if no day pager says it is home (the latest; nil: after the pager).
+    @State private var revealAt: Date?
+    @State private var revealToken = 0
     @State private var scrolledTabs: Set<AppTab> = []
+    /// The open tab's widgets are being edited: "Synced" steps aside for "+" and "Hotovo" (617 #22).
+    @State private var editingWidgets = false
     /// iPhone Duo open, or a wide window beside another app: two columns (WideLayout).
     @State private var wide = false
     private static let tabs: [AppTab] = [.today, .training, .food, .health]
@@ -45,13 +58,27 @@ struct RootView: View {
                 .onGeometryChange(for: Bool.self) { $0.size.width >= WideLayout.minWidth } action: { wide = $0 }
                 .environment(\.wideLayout, wide)
                 .environment(\.fullTypeSize, typeSize)
+                // Signed out (deleting the account, a server switch): no sheet comes back
+                // over the next account's setup (Petr 2026-12-10, test server).
+                .onChange(of: model.phase) { _, phase in
+                    guard phase == .signedOut else { return }
+                    showAdd = false
+                    showSettings = false
+                    showCoach = false
+                    showShare = false
+                    showSyncStatus = false
+                    quickFood = nil
+                    plusSheet = nil
+                    fixedFood = nil
+                    coachChat = nil
+                }
         }
     }
 
     /// No tab bar in a full-screen flow nor on a detail: the detail has its
     /// back button and the edge swipe, and the bar would lie over its last rows.
     private var barHidden: Bool {
-        model.immersive || !(model.paths[model.tab] ?? []).isEmpty
+        model.immersive || !(model.paths[model.tab] ?? []).isEmpty || model.coveredRoots.contains(model.tab)
     }
 
     /// Toasts sit above the tab bar and the hidden-workout bar, whichever show.
@@ -75,11 +102,14 @@ struct RootView: View {
     }
 
     @ViewBuilder private func tabScreen(_ tab: AppTab) -> some View {
+        // Every page of a tab takes the tab's tint (concept rule D-TMAVY-1).
         switch tab {
-        case .today: TodayView(openSettings: { showSettings = true }, openCoach: { showCoach = true })
-        case .training: TrainingView().environment(\.tabActions, tabActions).environment(\.compactTabBar, compactBar)
-        case .food: FoodView().environment(\.tabActions, tabActions)
-        case .health: HealthView().environment(\.tabActions, tabActions)
+        case .today: TodayView(openSettings: { showSettings = true }, openCoach: { showCoach = true }).environment(\.tabActions, tabActions)
+            .environment(\.tabGlow, Palette.Glow.today)
+        case .training: TrainingView().environment(\.tabActions, tabActions)
+            .environment(\.tabGlow, Palette.Glow.training)
+        case .food: FoodView().environment(\.tabActions, tabActions).environment(\.tabGlow, Palette.Glow.food)
+        case .health: HealthView().environment(\.tabActions, tabActions).environment(\.tabGlow, Palette.Glow.health)
         }
     }
 
@@ -89,6 +119,24 @@ struct RootView: View {
     /// the setup's pages (Tapwright onboarding test 2026-11-19).
     private var tabsShown: Bool {
         !model.needsSetup && (model.setupChecked || UserDefaults.standard.bool(forKey: AppModel.setupDoneKey))
+    }
+
+    /// Fades the tabs in: after the pager last put its day home (two turns of the main
+    /// queue, the scroll it asked for drawn), or at revealAt if none does.
+    private func scheduleReveal() {
+        revealToken += 1
+        let token = revealToken
+        let wait = revealAt.map { max(0, $0.timeIntervalSinceNow) }
+        Task { @MainActor in
+            if let wait {
+                try? await Task.sleep(for: .seconds(wait))
+            } else {
+                await Task.yield()
+                try? await Task.sleep(for: .milliseconds(34))
+            }
+            guard token == revealToken, !revealed else { return }
+            withAnimation(.easeOut(duration: 0.5)) { revealed = true }
+        }
     }
 
     private var tabActions: TabActions {
@@ -123,9 +171,10 @@ struct RootView: View {
                     ForEach(Self.tabs.filter { tabsShown && ($0 == model.tab || visited.contains($0)) }, id: \.self) { tab in
                         let open = tab == model.tab
                         tabScreen(tab)
-                            .opacity(open ? 1 : 0)
-                            .allowsHitTesting(open)
-                            .accessibilityHidden(!open)
+                            .environment(\.tabShown, open)
+                            .opacity(open && revealed ? 1 : 0)
+                            .allowsHitTesting(open && revealed)
+                            .accessibilityHidden(!(open && revealed))
                             .zIndex(open ? 1 : 0)
                             .environment(\.scrollReport, { (offset: CGFloat) in
                                 let compact = offset > 60
@@ -134,19 +183,41 @@ struct RootView: View {
                                 }
                                 guard tab == model.tab else { return }
                                 if !compact { barHeld = false }
-                                if compact != compactBar, !barHeld { withAnimation(.snappy) { compactBar = compact } }
+                                if compact != compactBar, !barHeld { withMotion(.snappy) { compactBar = compact } }
                             })
                             .environment(\.scrollDragReport, {
                                 if tab == model.tab { barHeld = false }
                             })
+                            .environment(\.widgetEditingReport, { (editing: Bool) in
+                                if tab == model.tab, editing != editingWidgets { editingWidgets = editing }
+                            })
                     }
                 }
                 .dynamicTypeSize(Self.textSizes)
+                // Today fades in after the setup's animation, over the same background.
+                .animation(.easeOut(duration: 0.5), value: tabsShown)
+                .onChange(of: tabsShown) { _, shown in
+                    guard shown else { return }
+                    // Built hidden. The day pager lays its pages out, learns its width and puts
+                    // the day back in the middle a turn later; until then the first frames mixed
+                    // the day before into Today (Coach card over the dials, TF 681 and 682). The
+                    // fade starts once the pager is home, at the latest after 0.6 s.
+                    revealed = false
+                    revealAt = Date().addingTimeInterval(0.6)
+                    scheduleReveal()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: DaySwipeHome.name)) { _ in
+                    guard !revealed else { return }
+                    revealAt = nil
+                    scheduleReveal()
+                }
                 .onDisappear { visited = []; scrolledTabs = [] }
                 .onChange(of: model.paths, initial: true) { _, paths in
                     ScreenTrail.visit(model.tab, paths[model.tab]?.last)
                 }
                 .onChange(of: model.tab) { old, tab in
+                    // Tabs stay built when switched, so a tab left mid-edit does not hide "Synced" elsewhere.
+                    editingWidgets = false
                     ScreenTrail.visit(tab, model.paths[tab]?.last)
                     visited.insert(old)
                     // A tab built earlier: only its data is checked, like on its first visit.
@@ -158,12 +229,12 @@ struct RootView: View {
                 }
                 if model.offline || !model.outbox.isEmpty || model.outboxNote != nil || model.notice != nil || model.syncStatus != nil {
                     VStack(spacing: 6) {
-                        if let status = model.syncStatus, !model.offline {
+                        if let status = model.syncStatus, !model.offline, !editingWidgets {
                             SyncPill(status: status) {
                                 model.dismissSyncFailure()
                                 Task { await model.refresh(announce: true) }
                             }
-                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                            .motionTransition(.opacity.combined(with: .scale(scale: 0.9)))
                         }
                         if model.offline || !model.outbox.isEmpty {
                             OfflineBanner(offline: model.offline, waiting: model.outbox.count)
@@ -180,11 +251,13 @@ struct RootView: View {
                     .animation(.snappy, value: model.syncStatus)
                 }
                 // A done activity sent to the apps from Zdroje dat (Aurin posílá) (SyncViews.swift).
-                if let report = model.syncReport, !showSyncStatus {
+                // Over a workout only a failed one (its Zkusit znovu), above the pinned
+                // Zavřít, never on it (Petr 2026-11-24); "sent" is left out there.
+                if let report = model.syncReport, !showSyncStatus, !model.immersive || report.failed {
                     SyncToastView(report: report) { showSyncStatus = true }
                         .padding(.horizontal, 16)
-                        .padding(.bottom, toastInset)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .padding(.bottom, model.immersive ? 100 : toastInset)
+                        .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                         .zIndex(1)
                 }
                 // A food read from its label went to the owner for the common catalogue (AppModel.suggestNewFood).
@@ -192,7 +265,7 @@ struct RootView: View {
                     ThanksToast(text: thanks) { model.thanks = nil }
                         .padding(.horizontal, 16)
                         .padding(.bottom, toastInset)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                         .zIndex(1)
                 }
                 // An AI lookup that ended after "Co přidáme?" closed: a tap shows it in Jídlo (AppModel+PendingFood.swift).
@@ -204,7 +277,7 @@ struct RootView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, toastInset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(1)
                 }
                 // A deletion with its "Vrátit" (AppModel.deleteLater).
@@ -215,51 +288,99 @@ struct RootView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, toastInset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(2)
+                }
+                // "+" open: the page only dims under its card and stays readable,
+                // with no blur (Petr 2026-12-09: any material read as an empty
+                // background, the ultra-thin one too); a tap there closes it.
+                if showAdd && !model.immersive {
+                    Color.black.opacity(0.3)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture { closeAdd() }
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                        .zIndex(3)
+                }
+                // Under the floating bar only: content fades out so it never shows between the icons;
+                // ~85 % so a hint of the next row stays for the glass (Petr 2026-11-25).
+                // The collapsed bar too: without it a meal row and its Add showed through
+                // and under the two buttons (TF 681).
+                if !model.immersive && !barHidden && tabsShown && !showAdd {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        LinearGradient(colors: [Palette.background.opacity(0), Palette.background.opacity(0.85)],
+                                       startPoint: .top, endPoint: .bottom).frame(height: 20)
+                        Color.clear.frame(height: 54 + (model.minimizedGym == nil ? 0 : 68))
+                            .background(Palette.background.opacity(0.85).ignoresSafeArea(edges: .bottom))
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
                 }
                 if !model.immersive {
                     VStack(spacing: 8) {
+                        // The "+" card floats above the bar (PlusCard.swift).
+                        if showAdd {
+                            PlusCard(close: closeAdd, openCoach: {
+                                closeAdd()
+                                showCoach = true
+                            }, present: { sheet in
+                                closeAdd()
+                                plusSheet = sheet
+                            })
+                            .frame(maxWidth: wide ? WideLayout.tabBarWidth : .infinity)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 4)
+                            .dynamicTypeSize(Self.textSizes)
+                            .motionTransition(.scale(scale: 0.92, anchor: .bottom).combined(with: .opacity))
+                        }
                         // A workout hidden with its arrow (TrainingModeView): back to it.
                         if let gym = model.minimizedGym {
-                            MinimizedGymBar(gym: gym, live: LiveWorkout.shared) { model.open(.trainingMode(gym.date)) }
+                            MinimizedGymBar(gym: gym, live: LiveWorkout.shared, open: { model.open(.trainingMode(gym.date)) },
+                                            skip: { TrainingModeView.minimizedAction(.skip, model: model) })
                                 .frame(maxWidth: wide ? WideLayout.tabBarWidth : .infinity)
-                                .padding(.horizontal, 28)
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 4)
                                 .dynamicTypeSize(Self.textSizes)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                                .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                         }
                         // Details have no tab bar; a hidden workout stays reachable there.
                         if !barHidden && tabsShown {
                             TabBar(tab: Binding(get: { model.tab }, set: { select($0) }), compact: compactBar,
                                    onExpand: {
                                        barHeld = true
-                                       withAnimation(.snappy) { compactBar = false }
-                                   }, onAdd: { showAdd = true })
+                                       withMotion(.snappy) { compactBar = false }
+                                   }, addOpen: showAdd, onAdd: { showAdd ? closeAdd() : openAdd() })
                                 .frame(maxWidth: wide ? WideLayout.tabBarWidth : .infinity)
                                 .padding(.horizontal, 20)
                                 .padding(.bottom, 8)
                                 .dynamicTypeSize(Self.textSizes)
                                 .sensoryFeedback(.impact(weight: .light), trigger: tabTaps)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                                .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .motionTransition(.move(edge: .bottom).combined(with: .opacity))
                     .animation(.snappy, value: model.minimizedGym == nil)
+                    .zIndex(showAdd ? 4 : 0)
+                    // Open, the card and the bar are all VoiceOver reads; escape closes.
+                    .accessibilityAddTraits(showAdd ? .isModal : [])
                 }
             }
-            .sheet(isPresented: $showAdd) {
-                AddSheet(openCoach: {
-                    showAdd = false
-                    // One sheet at a time: the coach opens once "+" has closed.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showCoach = true }
-                })
-                .dynamicTypeSize(Self.textSizes)
-            }
-            .sheet(isPresented: $showSettings) { SettingsView().dynamicTypeSize(Self.textSizes) }
+            // The bar and its shade come with Today after the setup, not before it (Petr, TF 675).
+            .animation(.easeOut(duration: 0.5), value: tabsShown)
+            .sheet(isPresented: $showSettings) { SettingsView().fullTextSize() }
             .onChange(of: openSheet) { _, sheet in
                 if let sheet { ScreenTrail.visit(sheet) } else { ScreenTrail.visit(model.tab, model.paths[model.tab]?.last) }
             }
-            .sheet(isPresented: $showCoach) { CoachView(view: coachView, date: model.selectedDate).dynamicTypeSize(Self.textSizes) }
+            // AI off by its consent: the coach asks for it, never answers with an error (AppModel.aiOff).
+            .sheet(isPresented: $showCoach) {
+                Group {
+                    if model.aiOff && !model.demo { AIConsentAsk { showCoach = true } } else { CoachView(view: coachView, date: model.selectedDate) }
+                }
+                .dynamicTypeSize(Self.textSizes)
+            }
             .sheet(isPresented: $showShare) {
                 if let today = model.today {
                     ShareSheet(source: .today(today), start: model.tab == .food ? .food : model.tab == .training ? .activity : nil)
@@ -268,8 +389,24 @@ struct RootView: View {
             }
             .sheet(item: $coachChat) { ref in CoachView(openChat: ref.id).dynamicTypeSize(Self.textSizes) }
             .sheet(isPresented: $showSyncStatus, onDismiss: { model.syncReport = nil }) { SyncStatusSheet().dynamicTypeSize(Self.textSizes) }
+            .sheet(item: $plusSheet) { sheet in
+                Group {
+                    switch sheet {
+                    case .food(let start): AddFoodSheet(meal: MealSlot.now(slots: model.food?.mealSlots), start: start)
+                    case .weight: WeightEntrySheet()
+                    case .workout: ManualWorkoutSheet()
+                    case .drink: DrinkSheet(kind: "water") { ml, kind in _ = await model.addDrink(ml: ml, kind: kind) }
+                    case .period: PeriodLogSheet()
+                    case .status: AthleteStatusSheet(current: model.athleteStatus ?? .active)
+                    }
+                }
+                .dynamicTypeSize(Self.textSizes)
+            }
+            // What "+" adds goes to today, also while the screens show another day:
+            // set here once, as the card closes before its sheet opens.
+            .onChange(of: showAdd || plusSheet != nil) { _, open in model.writesToday = open }
             .sheet(item: $quickFood) { start in
-                AddFoodSheet(meal: MealSlot.now(slots: model.food?.mealSlots), start: start)
+                AddFoodSheet(meal: quickMeal ?? MealSlot.now(slots: model.food?.mealSlots), start: start)
                     .dynamicTypeSize(Self.textSizes)
                     // Food from the icon goes to today, like "+".
                     .onAppear { model.writesToday = true }
@@ -285,10 +422,10 @@ struct RootView: View {
                     FoodAmountView(product: product, meal: MealSlot.now(slots: model.food?.mealSlots), fixed: true, done: { fixedFood = nil })
                 }
                 .dynamicTypeSize(Self.textSizes)
-                .presentationBackground(Palette.background)
+                .presentationBackground(Palette.sheet)
                 // Added from the push goes to today, like "+".
                 .onAppear { model.writesToday = true }
-                .onDisappear { model.writesToday = false }
+                .onDisappear { model.writesToday = false; model.addDay = nil }
             }
             .onChange(of: coachPush.chat, initial: true) { _, chat in
                 guard let chat else { return }
@@ -319,7 +456,7 @@ struct RootView: View {
             // toast took its place.
             .task(id: model.undoToast?.id) {
                 guard let current = model.undoToast else { return }
-                try? await Task.sleep(for: .seconds(6))
+                try? await Task.sleep(for: PlanToast.shownFor)
                 if model.undoToast?.id == current.id { model.undoToast = nil }
                 // Its own task: hiding the toast ends this one, which cut the
                 // deletion short and left "zrušeno" on top.
@@ -358,6 +495,8 @@ struct RootView: View {
                 }
                 // A fresh install takes back the settings the account kept.
                 if !model.demo { await SettingsBackup.restore(api: model.api) }
+                // A gym workout the app was closed in gets its bar back.
+                await model.resumeGymBar()
             }
             // Back in the app: new data, and what waited for signal (and water
             // added from the widget) goes out.
@@ -371,6 +510,9 @@ struct RootView: View {
                 guard !model.paths.values.contains(where: { $0.last == .trainingMode(date) }) else { return }
                 model.open(.trainingMode(date))
             }
+            // A workout or a night synced while the app is open (TestFlight 606:
+            // the second walk on Training, not on Today and Food).
+            .onChange(of: AppleHealth.shared.newInApp) { Task { await model.followNewHealthData() } }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background, !model.demo {
                     BackgroundRefresh.schedule()
@@ -408,6 +550,9 @@ struct RootView: View {
         closeSheets { Task { await open(id) } }
     }
 
+    private func openAdd() { withMotion(.snappy) { showAdd = true } }
+    private func closeAdd() { withMotion(.snappy) { showAdd = false } }
+
     /// The sheet on top of the tabs, for ScreenTrail; nil on the tab itself.
     private var openSheet: String? {
         if model.needsSetup { return "setup" }
@@ -417,18 +562,21 @@ struct RootView: View {
         if showShare { return "share" }
         if showSyncStatus { return "syncStatus" }
         if quickFood != nil { return "addFood" }
+        if let plusSheet { return plusSheet.id.hasPrefix("food") ? "addFood" : plusSheet.id }
         if fixedFood != nil { return "foodAmount" }
         return nil
     }
 
     /// Closes whatever sheet was open, then opens the next thing.
     private func closeSheets(then next: @escaping () -> Void) {
-        let covered = showAdd || showSettings || showCoach || showSyncStatus || quickFood != nil || fixedFood != nil || coachChat != nil
+        let covered = showAdd || showSettings || showCoach || showSyncStatus || quickFood != nil || plusSheet != nil || fixedFood != nil || coachChat != nil
         showAdd = false
         showSettings = false
         showCoach = false
         showSyncStatus = false
         quickFood = nil
+        quickMeal = nil
+        plusSheet = nil
         fixedFood = nil
         coachChat = nil
         // One sheet at a time: the new one opens once the old has closed.
@@ -460,16 +608,20 @@ struct RootView: View {
         case "liveGym": model.open(.liveGym(today, false))
         case "weekPlan": model.open(.weekPlan)
         case "sleep": model.open(.sleep)
+        case let meal where meal.hasPrefix("meal."):
+            quickMeal = String(meal.dropFirst(5))
+            quickFood = .search
         default: break
         }
     }
 
     /// The tab again: back to its first screen.
     private func select(_ tab: AppTab) {
+        if showAdd { closeAdd() }
         // A tab kept from before shows where it was scrolled.
         let compact = model.tab != tab && scrolledTabs.contains(tab) && (model.paths[tab] ?? []).isEmpty
         if model.tab != tab { barHeld = false }
-        withAnimation(.snappy) { compactBar = compact }
+        withMotion(.snappy) { compactBar = compact }
         if model.tab == tab {
             model.paths[tab] = []
         } else {
@@ -485,20 +637,33 @@ struct RootView: View {
 /// The server no longer serves this build: data would not load or would come
 /// out wrong, so the app asks for the new version instead of the screens.
 struct UpdateRequiredView: View {
+    @Environment(\.openURL) private var openURL
+    /// The app's page in the App Store; TestFlight and Xcode builds have no App Store id, so TestFlight opens.
+    @State private var updateURL = URL(string: "itms-beta://")
+
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "arrow.down.app")
                 .scaledFont(44, weight: .light)
                 .foregroundStyle(Palette.ink)
-            Text(L10n.tr("Je potřeba nová verze")).font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
-            Text(L10n.tr("Server se změnil a tahle verze aplikace už jeho data nepřečte správně. Nainstaluj novou verzi přes Sideloadly. Data zůstávají uložená na serveru."))
+            Text(L10n.tr("Je potřeba nová verze")).font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+            Text(L10n.tr("Server se změnil a tahle verze aplikace už jeho data nepřečte správně. Aktualizuj Aurin na nejnovější verzi. Data zůstávají uložená na serveru."))
                 .font(.subheadline)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
+            if let updateURL {
+                PrimaryButton(title: L10n.tr("Aktualizovat")) { openURL(updateURL) }
+                    .padding(.top, 8)
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.background)
+        .task {
+            if case .verified(let app)? = try? await AppTransaction.shared, let id = app.appID {
+                updateURL = URL(string: "itms-apps://apps.apple.com/app/id\(id)")
+            }
+        }
     }
 }
 
@@ -529,7 +694,7 @@ struct OfflineBanner: View {
 
 /// The sync after opening the app: "Synchronizuji…" with a spinner,
 /// "Synchronizováno" for a moment, or a failure a tap tries again. It sits
-/// where a detail's pinned bar has its title (PinnedTopBar hides the title).
+/// where a detail's pinned bar has its title (PageHeader hides the title).
 struct SyncPill: View {
     let status: AppModel.SyncStatus
     let retry: () -> Void
@@ -610,7 +775,10 @@ struct TabBar: View {
     @Binding var tab: AppTab
     var compact: Bool = false
     var onExpand: () -> Void = {}
+    /// The "+" card is open: the button shows × and closes it.
+    var addOpen = false
     var onAdd: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var glass
 
     var body: some View {
@@ -665,22 +833,22 @@ struct TabBar: View {
 
     private func plus(size: CGFloat) -> some View {
         Button(action: onAdd) {
-            Image(systemName: "plus")
+            // Reduce Motion: × in place of the turn.
+            Image(systemName: reduceMotion && addOpen ? "xmark" : "plus")
                 .scaledFont(19, weight: .semibold, cap: .denseCap)
+                .rotationEffect(.degrees(addOpen && !reduceMotion ? 45 : 0))
                 .foregroundStyle(Palette.onButton)
                 .frame(width: size, height: size)
                 .background(Palette.button, in: Circle())
         }
-        .accessibilityLabel("Přidat záznam")
+        .accessibilityLabel(L10n.tr(addOpen ? "Zavřít" : "Přidat záznam"))
+        .accessibilityIdentifier("tab.plus")
     }
 
-    /// The icon with the section's name under it (Petr, 2026-10-24), all in
-    /// ink: grey on glass reads too faintly. The open one is bolder, on a soft
-    /// fill like the system tab bar's (it still shows with Bold Text on): 12 %
-    /// ink, as the 8 % of the tracks read too faintly on glass (design review
-    /// 2026-11-10, point 15). The fill sits 6 pt inside its slot on every side,
-    /// so at the ends of the bar it follows the capsule's curve and is the same
-    /// size for every section.
+    /// The icon with the section's name under it (Petr, 2026-10-24), in ink:
+    /// grey on glass reads too faintly. The open one is the outline icon with
+    /// its name in amber and bolder, no fill behind it (concept consistency
+    /// rule "active tab = outline icon + amber label", 606).
     private func item(_ value: AppTab, _ label: String) -> some View {
         let open = tab == value
         return Button { tab = value } label: {
@@ -690,12 +858,14 @@ struct TabBar: View {
                     .frame(height: 22)
                 Text(L10n.tr(label))
                     .scaledFont(10, weight: open ? .semibold : .regular)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(0.9)
             }
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(open ? Palette.amber : Palette.ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if open { Capsule().fill(Palette.ink.opacity(0.12)).padding(6) }
+            // Long press shows the tab large, as the system tab bar does.
+            .accessibilityShowsLargeContentViewer {
+                Image(systemName: Self.symbol(value))
+                Text(L10n.tr(label))
             }
             .contentShape(Rectangle())
         }
@@ -704,3 +874,20 @@ struct TabBar: View {
     }
 }
 
+/// A tab's first page reports when a page is pushed over it, so the tab bar
+/// hides on every detail, however it was opened (TestFlight 604: it stayed on
+/// Stretch, Breakfast and Drinks).
+private struct TabRootReport: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let tab: AppTab
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { model.coveredRoots.remove(tab) }
+            .onDisappear { model.coveredRoots.insert(tab) }
+    }
+}
+
+extension View {
+    func tabRoot(_ tab: AppTab) -> some View { modifier(TabRootReport(tab: tab)) }
+}

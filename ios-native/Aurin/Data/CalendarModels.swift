@@ -104,6 +104,8 @@ struct CalendarActivity: Decodable, Equatable, Identifiable {
     /// The day's gym plan: fulfilled by it, or unpaired from it (WeekSession).
     var pairedGym: Bool? = nil
     var unpaired: Bool? = nil
+    /// A planned ride or run: "indoor" or "outdoor" (src/app-calendar.js).
+    var environment: String? = nil
 
     struct Summary: Decodable, Equatable {
         let source: String?
@@ -221,7 +223,14 @@ struct ActivityTypeOption: Decodable, Hashable, Identifiable {
     let type: String
     let name: String
     let group: String
+    /// An other sport's group as the plan and the muscles count it ("Team sport"); nil for the rest.
+    var category: Category? = nil
     var id: String { type }
+
+    struct Category: Decodable, Hashable {
+        let kind: String
+        let name: String
+    }
 }
 
 /// GET /app/api/activity/delete?id= (src/activity-edits.js deleteOptions).

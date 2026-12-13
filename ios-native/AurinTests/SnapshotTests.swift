@@ -16,6 +16,65 @@ final class SnapshotTests: XCTestCase {
         try render("today", glow: Palette.Glow.today) { TodayContent(today: DemoData.today).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }
     }
 
+    /// Redesign D: the six readiness states on Today (QA-1) with the line
+    /// that only describes the numbers, then the status row with an injury's
+    /// note and the weather capsule, the morning question and the three dials.
+    func testTodayHeroStates() throws {
+        typealias R = TodaySnapshot.Readiness
+        let states: [(String, R, Bool, Bool, Bool)] = [
+            ("score", R(score: 78, zone: "green", numbersLine: "hard"), false, true, false),
+            ("lower", R(score: 58, zone: "yellow", numbersLine: "steady", numbersOff: ["hrv", "restingHR"]), false, true, false),
+            ("low", R(score: 41, zone: "red", numbersLine: "easy"), false, true, false),
+            ("signs", R(score: 52, zone: "yellow", numbersLine: "signs"), false, true, false),
+            ("paused", R(score: 70, zone: "green", numbersLine: "paused"), false, true, false),
+            ("learning", R(score: nil, zone: nil, learningDays: 3), false, true, false),
+            ("no-wearable", R(score: nil, zone: nil), false, true, true),
+            ("no-night", R(score: nil, zone: nil, flags: ["no_night"]), true, false, false),
+            ("waiting", R(score: nil, zone: nil), true, true, false)
+        ]
+        try render("today-hero-states", height: 2100) {
+            VStack(alignment: .leading, spacing: 28) {
+                ForEach(states.indices, id: \.self) { i in
+                    let state = states[i]
+                    ReadinessHero(readiness: state.1, date: "2026-11-12", nightMissing: state.2, isToday: state.3, noWearable: state.4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(24)
+        }
+        let model = AppModel(demo: true)
+        model.athleteStatus = AthleteStatus(status: "injured", note: "Left knee", statusUntil: nil)
+        try render("today-hero-parts", height: 620) {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack {
+                    Text("Připravenost").font(Typo.body).foregroundStyle(Palette.muted)
+                    Spacer()
+                    AthleteStatusRow { WeatherCapsule(weather: DemoData.today.weather) }
+                }
+                .padding(.bottom, 24)
+                TodayMorningQuestion(date: "2026-11-12", feeling: nil)
+                TodayDials(today: DemoData.today)
+            }
+            .padding(24)
+            .environment(model)
+        }
+    }
+
+    /// Redesign D2: Today's Food, Day and Activity cards with the label above
+    /// each card, in ink, and the steps through the day as one line.
+    func testTodayCards() throws {
+        let today = DemoData.today
+        try render("today-cards", height: 1300) {
+            VStack(alignment: .leading, spacing: 24) {
+                TodayFoodCard(nutrition: today.nutrition)
+                DayTimeline(today: today)
+                TodayStepsCard(steps: today.steps)
+            }
+            .padding(24)
+            .environment(AppModel(demo: true))
+        }
+    }
+
     /// The tabs at the iPhone Duo's widths (duo-*): closed (466), a third and half
     /// of the open display in landscape (317, 475) and the whole of it (951, two
     /// columns: WideLayout).
@@ -59,13 +118,16 @@ final class SnapshotTests: XCTestCase {
         let thursday = Calendar.current.date(from: parts) ?? Date()
         XCTAssertEqual(RecoveryTime.part(thursday, today: "2026-10-15"), "dnes večer")
         XCTAssertEqual(RecoveryTime.part(thursday, today: "2026-10-14"), "zítra večer")
-        XCTAssertEqual(RecoveryTime.part(thursday, today: "2026-10-13"), "za 2 dny")
-        parts.hour = 14
-        XCTAssertEqual(RecoveryTime.short(Calendar.current.date(from: parts) ?? Date()), "Čt odpoledne")
+        XCTAssertEqual(RecoveryTime.part(thursday, today: "2026-10-13"), "čtvrtek")
         XCTAssertEqual(RecoveryTime.dayName("2026-10-11", today: "2026-10-15"), "neděle")
         XCTAssertEqual(RecoveryTime.dayName("2026-10-14", today: "2026-10-15"), "včera")
-        let gym = RecoveryTime.Cause(kind: "gym", title: "Posilovna, celé tělo", detail: nil, date: "2026-10-11", hours: 96, readyAt: "2026-10-15T15:49:00Z")
-        XCTAssertEqual(RecoveryTimeContent.detail(gym, today: "2026-10-15"), "neděle, svaly")
+        // Regenerace's page (concept B): a past day can't read as one ahead.
+        XCTAssertEqual(RecoveryTime.pastDay("2026-10-11", today: "2026-10-15"), "minulou neděli")
+        XCTAssertEqual(RecoveryTime.pastDay("2026-10-14", today: "2026-10-15"), "včera")
+        XCTAssertEqual(RecoveryTime.when(thursday, today: "2026-10-13", partOfDay: true), "ve čtvrtek večer")
+        XCTAssertEqual(RecoveryTime.when(thursday, today: "2026-10-13"), "ve čtvrtek")
+        XCTAssertEqual(RecoveryTime.when(thursday, today: "2026-10-14", partOfDay: true), "zítra večer")
+        parts.hour = 14
         // A yellow or red morning: hard training waits for a greener one.
         let time = DemoData.today.recoveryTime
         XCTAssertEqual(time.flatMap { RecoveryTime.hardLine($0, today: "2026-10-08", zone: "red") }, "tvrdý trénink ne dřív než po zelenějším ránu")
@@ -118,7 +180,31 @@ final class SnapshotTests: XCTestCase {
             XCTFail("the strain follows the workout")
         }
         XCTAssertFalse(DayTimelineRows.make(today, now: nil).contains { $0.id == "now" })
-        XCTAssertEqual(DayTimelineRows.stats(today.plan[0].session).map(\.label), ["Vzdálenost", "Délka", "Energie"])
+        // A day gone by keeps no planned bedtime (TF 671: Thursday's "In bed by 9:15 PM" on Friday).
+        XCTAssertFalse(DayTimelineRows.make(today, now: nil, past: true).contains { $0.id == today.plan[2].id })
+        // Past bedtime (22:10) "teď" comes after it, not above it (build 611),
+        // and so do the steps synced since (TF 671 T04).
+        XCTAssertEqual(DayTimelineRows.make(today, now: 23 * 60 + 36).suffix(3).map(\.id), [today.plan[2].id, "steps", "now"])
+        // A session whose time has passed stays in the order of the day, above "teď" (636 check).
+        XCTAssertEqual(DayTimelineRows.make(today, now: 18 * 60).map(\.id), ["sleep", "readiness", today.plan[0].id, "strain", today.plan[1].id, "steps", "now", today.plan[2].id])
+        // A bedtime after midnight is still ahead at 23:00.
+        var late = today
+        late.plan[2] = TodaySnapshot.PlanItem(kind: "bedtime", time: "00:30", title: "Do postele", detail: nil, done: false, end: "07:15")
+        XCTAssertEqual(DayTimelineRows.make(late, now: 23 * 60).suffix(2).map(\.id), ["now", late.plan[2].id])
+        XCTAssertEqual(DayTimelineRows.stats(today.plan[0].session).map(\.label), ["Vzdálenost", "Čas", "Energie"])
+    }
+
+    /// A workout still to come reads as its card on Training: "1 h 18", Strain,
+    /// never "78 min, 47 TSS" (611 retest, point 3).
+    func testDayTimelinePlannedLine() {
+        let today = DemoData.today
+        XCTAssertEqual(DayTimelineRows.plannedLine(today.plan[1], strainNow: nil), "45\u{00A0}min")
+        let ride = TodaySnapshot.PlanItem(kind: "workout", time: nil, title: "Tempo", detail: "78 min, 47 TSS", done: false, status: "planned",
+                                          session: today.plan[0].session)
+        XCTAssertEqual(DayTimelineRows.plannedLine(ride, strainNow: nil), "42\u{00A0}min, " + L10n.f("Námaha %@ odh.", Fmt.decimal(8.7, digits: 1)))
+        // Today: where it takes the day's strain, as Training's card counts it.
+        XCTAssertEqual(DayTimelineRows.plannedLine(ride, strainNow: 5), "42\u{00A0}min, " + L10n.f("Námaha dne %@ odh.", Fmt.decimal(NextSession.dayStrain(5, adding: 8.7), digits: 1)))
+        XCTAssertEqual(Fmt.duration(78), "1\u{00A0}h\u{00A0}18\u{00A0}min")
     }
 
     /// A nap sits among what was done in the order of the day.
@@ -133,6 +219,72 @@ final class SnapshotTests: XCTestCase {
 
     func testDayTimelineCard() throws {
         try render("today-den", height: 760) { DayTimeline(today: DemoData.today).padding(24).environment(AppModel(demo: true)) }
+    }
+
+    /// Today's month calendar (concept b-podstranky-04): serif month, the
+    /// number inside its ring, a dashed ring on a day without data.
+    func testMonthCalendarSheet() throws {
+        let model = AppModel(demo: true)
+        let today = AppModel.localDate(Date())
+        for (i, day) in ISODay.range(ISODay.monthStart(today), today).enumerated() where i != 5 {
+            let score = 60 + (i * 7) % 35
+            model.dayValues[day] = DayValues(date: day, readiness: .init(score: score, zone: score < 70 ? "yellow" : "green"),
+                                             sleep: .init(minutes: 420, need: 480, percent: 88), strain: 9.5, hrv: .init(value: 60, band: "within"))
+        }
+        try render("today-month", height: 844) { MonthCalendarSheet(date: today).environment(model).environment(\.locale, L10n.locale) }
+    }
+
+    /// The widget gallery and the add sheet (concept c-widgety-sekce-04).
+    func testWidgetGallery() throws {
+        let data = WidgetData(panel: .today, today: DemoData.today, health: DemoData.health, training: DemoData.training, food: DemoData.food)
+        try render("today-widget-gallery", height: 844, window: true) {
+            WidgetGallery(panel: .today, data: data, placed: Set(WidgetPanel.today.defaults.map(\.kind))) { _, _ in }
+                .environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
+        }
+        try render("today-widget-add", height: 620) {
+            WidgetAddSheet(kind: .form, data: data) { _ in }.environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
+        }
+    }
+
+    /// The athlete status sheet (concept b-podstranky-03): four rows in one card.
+    func testAthleteStatusSheet() throws {
+        try render("today-status", height: 560) { AthleteStatusSheet(current: .active).environment(AppModel(demo: true)).environment(\.locale, L10n.locale) }
+    }
+
+    /// Regenerace (concept B, 2026-11-24): three gym days in one line with
+    /// the day the muscles are rested, the morning's signs in words, a
+    /// yellow morning as its own reason and in the headline's condition.
+    func testRecoveryTimeReasons() {
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let iso = ISO8601DateFormatter()
+        let cal = Calendar.current
+        let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 23, hour: 18)) ?? Date()
+        let friday = cal.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 19)) ?? Date()
+        let saturday = cal.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 9)) ?? Date()
+        let tomorrow = cal.date(from: DateComponents(year: 2026, month: 11, day: 24, hour: 9)) ?? Date()
+        let gym = { (date: String, ready: Date) in RecoveryTime.Cause(kind: "gym", title: "Gym, upper body", detail: nil, date: date, hours: 96, readyAt: iso.string(from: ready)) }
+        let time = RecoveryTime(readyAt: iso.string(from: saturday), from: iso.string(from: now), lightAt: iso.string(from: tomorrow), hours: 111, progress: 0, causes: [
+            gym("2026-11-23", friday), gym("2026-11-22", friday.addingTimeInterval(-86400)), gym("2026-11-20", tomorrow),
+            RecoveryTime.Cause(kind: "sleep", title: nil, detail: nil, date: nil, hours: 8, minutes: 263, need: 538),
+            RecoveryTime.Cause(kind: "restingHR", title: nil, detail: nil, date: nil, hours: 2, value: 59, high: 57)
+        ])
+        XCTAssertEqual(RecoveryTimeContent.headline(time, today: "2026-11-23", zone: "yellow", now: now), "Saturday morning")
+        XCTAssertEqual(RecoveryTimeContent.condition(time, zone: "yellow", now: now), "Estimate, if that morning's readiness is green.")
+        XCTAssertEqual(RecoveryTimeContent.hardRow(time, today: "2026-11-23", zone: "yellow", now: now), "Saturday morning, if green")
+        XCTAssertEqual(RecoveryTimeContent.hardRow(time, today: "2026-11-23", zone: "green", now: now), "Saturday morning")
+        let reasons = RecoveryTimeContent.reasons(time, today: "2026-11-23", zone: "yellow", now: now)
+        XCTAssertEqual(reasons.map(\.title), ["Gym, upper body, 3 workouts", "Short sleep", "Resting heart rate", "Lower readiness today"])
+        XCTAssertEqual(reasons.map(\.detail), ["Last Friday, yesterday and today. Muscles rested by Friday",
+                                               "4\u{00A0}h\u{00A0}23\u{00A0}min of 8\u{00A0}h\u{00A0}58\u{00A0}min needed",
+                                               "59 bpm, above your usual range", "Hard training needs a green morning"])
+        // Past the time on a yellow morning: no day, the green morning decides.
+        let later = saturday.addingTimeInterval(3600)
+        XCTAssertEqual(RecoveryTimeContent.headline(time, today: "2026-11-28", zone: "yellow", now: later), "Next green morning")
+        XCTAssertEqual(RecoveryTimeContent.reasons(time, today: "2026-11-28", zone: "green", now: later).count, 3)
     }
 
     func testRecoveryTimeScreen() throws {
@@ -150,27 +302,98 @@ final class SnapshotTests: XCTestCase {
         try render("training", glow: Palette.Glow.training) { TrainingContent(training: DemoData.training).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }
     }
 
+    /// Week plan (redesign W): the sheet with this week open, and Plan settings.
+    func testWeekPlanScreens() throws {
+        try render("week-plan", glow: Palette.Glow.training, height: 1400, window: true) {
+            NavigationStack { WeekPlanView() }.environment(AppModel(demo: true))
+        }
+        try render("week-plan-settings", glow: Palette.Glow.training, height: 1500, window: true) {
+            WeekPlanSettingsView(monday: "2026-10-05", today: "2026-10-08", calendar: DemoData.calendarByDate) { _ in }
+                .environment(AppModel(demo: true))
+        }
+    }
+
     func testFormDetailScreen() throws {
-        try render("training-form", glow: Palette.Glow.training) { FormDetailContent(training: DemoData.training).padding(.top, 50).padding(.bottom, 40) }
+        try render("training-form", glow: Palette.Glow.training, window: true) { FormDetailContent(training: DemoData.training, metric: .constant("form"), period: .constant(.days30)).padding(16).padding(.top, 30) }
+        try render("training-form-fitness", glow: Palette.Glow.training, window: true) { FormDetailContent(training: DemoData.training, metric: .constant("fitness"), period: .constant(.months3)).padding(16).padding(.top, 30) }
+        // Load balance and Muscle load (concepts K04/020, 021): the dial, the days against the band, the sections.
+        try render("training-load-balance", glow: Palette.Glow.training, window: true) { LoadDetailContent(kind: .constant(.balance), training: DemoData.training).padding(16).padding(.top, 30) }
+        try render("training-load-balance-week", glow: Palette.Glow.training, window: true) { LoadDetailContent(kind: .constant(.balance), training: DemoData.training, cell: "load").padding(16).padding(.top, 30) }
+        try render("training-muscle-load", glow: Palette.Glow.training, window: true) { LoadDetailContent(kind: .constant(.muscle), training: DemoData.training).padding(16).padding(.top, 30) }
     }
 
     func testHealthScreens() throws {
         let health = DemoData.health
         try render("health", glow: Palette.Glow.health) { NavigationStack { HealthContent(health: health) }.padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }
-        try render("health-readiness", glow: Palette.Glow.health) { ReadinessDetailContent(health: health).padding(24).padding(.top, 30) }
+        try render("health-readiness", glow: Palette.Glow.health) { ReadinessDetailContent(health: health, summary: DemoData.today.summary).padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("health-sleep", glow: Palette.Glow.health) { SleepDetailContent(health: health, detail: DemoData.night).padding(24).padding(.top, 30) }
         // The night's timeline didn't load: "Zkusit znovu" in the stages card.
         try render("health-sleep-failed", glow: Palette.Glow.health) { SleepDetailContent(health: health, detail: nil, failed: true).padding(24).padding(.top, 30) }
-        for metric in HealthMetric.allCases {
-            try render("health-" + metric.rawValue, glow: Palette.Glow.health) { MetricDetailContent(metric: metric, health: health).padding(24).padding(.top, 30) }
+        // Every value on the new detail template (redesign H), and VO2max (Petr's decision 4).
+        let model = AppModel(demo: true)
+        for value in HealthValue.allCases {
+            try render("health-" + value.rawValue, glow: Palette.Glow.health) {
+                HealthValueContent(value: .constant(value), period: .constant(.days30)).padding(16).padding(.top, 30).environment(model)
+            }
         }
-        try render("health-weight", glow: Palette.Glow.health) { WeightDetailContent(health: health).padding(24).padding(.top, 30) }
+        try render("health-vo2max", glow: Palette.Glow.health) { VO2maxDetailContent(health: health, period: .constant(.months6)).padding(16).padding(.top, 30) }
+        // A new user: no VO2max estimate yet, no values for the template.
+        let empty = AppModel(demo: true)
+        empty.health = try JSONDecoder().decode(HealthSnapshot.self, from: Data(#"{"date": "2026-10-08", "readiness": {"score": null, "zone": null, "flags": [], "parts": [], "hrv": null, "restingHR": null, "sleepMinutes": null, "strainYesterday": null, "history": []}, "sleep": {"night": null, "week": [], "need": 480, "tonight": {"need": 480, "base": 480, "strain": 0, "hrv": 0, "debt": 0, "naps": 0, "bedtime": null, "wake": null}, "debt": null, "regularity": null}}"#.utf8))
+        try render("health-restingHR-empty", glow: Palette.Glow.health) {
+            HealthValueContent(value: .constant(.restingHR), period: .constant(.days30)).padding(16).padding(.top, 30).environment(empty)
+        }
+        let emptyHealth = try XCTUnwrap(empty.health)
+        try render("health-vo2max-empty", glow: Palette.Glow.health) { VO2maxDetailContent(health: emptyHealth, period: .constant(.months6)).padding(16).padding(.top, 30) }
+        XCTAssertEqual(VO2maxPage.position(49.2, in: try XCTUnwrap(health.vo2max?.compared)), L10n.f("v horní čtvrtině mužů ve věku %@ až %@", "30", "39"))
+        XCTAssertEqual(StepsThroughDay.runningTotals([1, 2, 3]), [1, 3, 6])
+        // Without Pro once the paywall is on: "Unlock with Pro" instead of the coach (Pro concept).
+        let locked = AppModel(demo: true)
+        locked.health = model.health
+        locked.coachLocked = true
+        try render("health-restingHR-locked", height: 844, window: true) {
+            NavigationStack {
+                DetailScreen(title: "Klidový tep", info: ChromeAction(systemImage: "info", label: "Jak se to měří") {}) {
+                    HealthValueContent(value: .constant(.restingHR), period: .constant(.days30))
+                }
+            }
+            .environment(locked)
+        }
+        // The Health tab (redesign H2): a new account, no Pro, no watch, the Aurin age page.
+        try render("health-new", glow: Palette.Glow.health) { NavigationStack { HealthContent(health: emptyHealth) }.padding(.top, 50).padding(.bottom, 40).environment(empty) }
+        try render("health-aurinage-states", glow: Palette.Glow.health) {
+            NavigationStack {
+                VStack(spacing: 24) {
+                    AurinAgeHero(health: emptyHealth, pro: false)
+                    AurinAgeHero(health: emptyHealth, pro: true, noWearable: true)
+                    NoDeviceCard(connect: {})
+                }
+                .padding(16)
+            }
+            .environment(model)
+        }
+        try render("health-aurinage", glow: Palette.Glow.health) { AurinAgeDetailContent(health: health, period: .constant(.months3)).padding(16).padding(.top, 30) }
+        let age = try XCTUnwrap(health.aurinAge)
+        let groups = AurinAgeText.groups(["vo2max": -2, "restingHeartRate": -1, "activity": 0, "steps": -1, "strength": 0.5, "sleep": 1, "sleepRegularity": 1])
+        XCTAssertEqual(groups.map(\.key), ["fitness", "strength", "sleep"])
+        XCTAssertEqual(groups[0].years, -2.5, accuracy: 0.001)
+        XCTAssertEqual(groups[2].years, 1.5, accuracy: 0.001)
+        XCTAssertNotNil(AurinAgeText.versusAge(age))
+        // Health monitor's sentence uses the detail's words, with no threshold of its own.
+        XCTAssertFalse(HealthMonitorCard.title(HealthMonitorCard.dials(health)).isEmpty)
+        // A Zdraví layout saved before the redesign is converted, not lost.
+        let old: [PlacedWidget] = [.init(kind: .journal, size: .medium), .init(kind: .sleep, size: .medium), .init(kind: .hrv, size: .small),
+                                   .init(kind: .steps, size: .medium), .init(kind: .oxygen, size: .small), .init(kind: .weight, size: .medium), .init(kind: .bedtime, size: .medium)]
+        XCTAssertEqual(WidgetLayoutStore.redesigned(old).map(\.kind), [.night, .healthMonitor, .steps, .body, .journal])
+        // Cycle tracking joins the board under Body, so it can be moved (TestFlight 620.1).
+        XCTAssertEqual(WidgetLayoutStore.withCycle(WidgetPanel.health.defaults).map(\.kind), [.healthMonitor, .night, .body, .cycle, .journal])
+        XCTAssertEqual(WidgetLayoutStore.withCycle([.init(kind: .journal, size: .medium)]).map(\.kind), [.journal, .cycle])
     }
 
     func testWorkoutScreens() throws {
         let gymDay = DemoData.gym
         try render("gym", glow: Palette.Glow.training) {
-            VStack(spacing: 12) { ForEach(gymDay.exercises) { ExerciseCard(exercise: $0, onSet: { _, _, _, _ in }, onUndo: { _ in }, onTechnique: {}, onAlternatives: {}) } }
+            VStack(spacing: 12) { ForEach(gymDay.exercises) { ExerciseCard(exercise: $0, onSet: { _, _, _, _ in }, onUndo: { _ in }, onTechnique: {}, onAlternatives: {}, open: true) } }
                 .padding(24).padding(.top, 30)
         }
         let sessions = DemoData.training.sessions ?? []
@@ -182,9 +405,21 @@ final class SnapshotTests: XCTestCase {
         var pinned = DemoData.food
         pinned.nutrients = DemoData.pinnedNutrients
         try render("food-nutrients-pinned", glow: Palette.Glow.food) { FoodContent(food: pinned).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }
+        // Redesign J: past the target (red total, calm macros) and a new user without a target.
+        let macros = #"{"carbs":{"eaten":301,"target":287},"protein":{"eaten":137,"target":130},"fat":{"eaten":73,"target":70}}"#
+        let water = #"{"ml":0,"target":2600,"entries":0}"#
+        let over = try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"2026-10-05","kcal":2420,"target":2300,"trainingBonus":0,"sentence":null,"macros":\#(macros),"meals":[],"water":\#(water),"targetParts":{"base":2300,"workouts":0,"planned":0}}"#.utf8))
+        try render("food-over", glow: Palette.Glow.food) { FoodHero(food: over, linked: false).padding(24).padding(.top, 30) }
+        let empty = #"{"carbs":{"eaten":0,"target":null},"protein":{"eaten":0,"target":null},"fat":{"eaten":0,"target":null}}"#
+        let newUser = try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"2026-10-08","kcal":0,"target":null,"trainingBonus":null,"sentence":null,"macros":\#(empty),"meals":[],"water":\#(water)}"#.utf8))
+        try render("food-no-target", glow: Palette.Glow.food) { FoodContent(food: newUser).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }
+        try render("food-calories", glow: Palette.Glow.food) {
+            CaloriesDetailContent(food: DemoData.food, value: .constant(.calories), history: FoodHistory.demo(today: DemoData.food.date, target: DemoData.food.target ?? 2650))
+                .padding(24).padding(.top, 30).environment(AppModel(demo: true))
+        }
         try render("nutrients", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}) { Text("Upravit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.muted) }; NutrientsContent(page: DemoData.nutrients, week: .constant(false), date: "2026-10-08", editTarget: { _ in }).padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("nutrients-free", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}); NutrientsContent(page: DemoData.nutrientsFree, week: .constant(false), date: "2026-10-08", editTarget: { _ in }).padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
-        try render("nutrient-detail", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: DemoData.nutrientDetail.name, back: {}); NutrientDetailContent(detail: DemoData.nutrientDetail) }.padding(24).padding(.top, 30) }
+        try render("nutrient-detail", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: DemoData.nutrientDetail.name, back: {}); NutrientDetailContent(detail: DemoData.nutrientDetail) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("nutrient-favorites", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Na obrazovce Jídlo", back: {}); NutrientFavoritesList(items: DemoData.nutrients.items, chosen: .constant(DemoData.nutrients.favorites)).padding(.top, 24) }.padding(24).padding(.top, 30) }
         try render("food-amount", height: 700) { NavigationStack { FoodAmountView(product: DemoData.foods[0], meal: "snack_pm") }.environment(AppModel(demo: true)) }
     }
@@ -278,7 +513,7 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(result.chatId, 12)
         XCTAssertEqual(result.actions?.count, 2)
         XCTAssertEqual(result.actions?[0].title, "Přesunout „Dlouhý běh“ na So 10. října")
-        XCTAssertEqual(result.actions?[1].title, "Naplánovat: jízda, 1 h, Pá 9. října")
+        XCTAssertEqual(result.actions?[1].title, "Naplánovat: jízda, 1\u{00A0}h, Pá 9. října")
         try render("coach-action", height: 300) {
             VStack { ForEach(result.actions ?? []) { ActionCard(action: $0, result: nil, decide: { _ in }) } }.padding(24)
         }
@@ -318,6 +553,74 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// Redesign C (concept 09-kouc-chat): the opening with the day and the
+    /// prompts, a chat with the steps line, the coach's bare words and a
+    /// Now/New card, the decided card with Undo, "Plan around your knee?",
+    /// a status card with its health line, a message that got no answer and
+    /// the week's messages used up.
+    func testCoachChatRedesign() throws {
+        // English like the concept and the sample texts below.
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let model = AppModel(demo: true)
+        try render("coach-chat-opening", window: true) {
+            CoachView().environment(model).environment(\.locale, L10n.locale)
+        }
+        let json = #"{"status":"ok","answer":"x","chatId":12,"actions":[{"type":"move","eventId":"planned:9","date":"2026-10-11","reason":"Sunday is free in your plan and Saturday's gym stays where it is.","draftId":456,"sport":"ride","eventSnapshot":{"name":"Long endurance ride","date":"2026-10-10"}},{"type":"plan_around","memory":"knee hurts","part":"knee","label":"knee","sports":["run","ride"],"draftId":457,"reason":""},{"type":"status","status":"sick","reason":"Sore throat and a fever since yesterday.","draftId":458}]}"#
+        let result = try JSONDecoder().decode(AssistantResult.self, from: Data(json.utf8))
+        let actions = result.actions ?? []
+        XCTAssertEqual(actions[1].sports, ["run", "ride"])
+        let steps = [CoachStep(id: "a", icon: "figure.run", title: "Looked at this morning's run and your week", text: nil, status: "done", view: nil),
+                     CoachStep(id: "b", icon: "checkmark", title: "Checked it against your plan", text: nil, status: "done", view: nil)]
+        var answer = CoachView.Bubble(mine: false, text: "Your legs already did 8.2 km this morning and Saturday is the long ride.\n\n**Upper body tonight lets the legs come back by Saturday.**")
+        answer.answeredIn = 6
+        answer.steps = steps
+        var move = CoachView.Bubble(mine: false, text: "Sunday works.")
+        move.actions = [actions[0]]
+        var failed = CoachView.Bubble(mine: true, text: "Is Saturday still on if it rains?")
+        failed.failed = "Couldn't get an answer."
+        try render("coach-chat-thread", window: true) {
+            CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer,
+                                CoachView.Bubble(mine: true, text: "And move Saturday's ride to Sunday"), move, failed])
+                .environment(model).environment(\.locale, L10n.locale)
+        }
+        try render("coach-chat-cards", height: 1500) {
+            VStack(spacing: 18) {
+                ActionCard(action: actions[0], result: nil, decide: { _ in })
+                ActionCard(action: actions[0], result: "Moved to Sunday", canUndo: true, decide: { _ in })
+                ActionCard(action: actions[1], result: nil, decide: { _ in })
+                ActionCard(action: actions[2], result: nil, decide: { _ in })
+                CoachSystemLine(text: "You've used this week's messages. New ones arrive on Monday.")
+                CoachUsedUpCard(more: {})
+            }
+            .padding(20).environment(model).environment(\.locale, L10n.locale)
+        }
+    }
+
+    /// The Now/New rows come from the card's own fields; only a one-day
+    /// change today is confirmed by a typed yes (AI-4); the folded steps read as one line.
+    func testCoachChatRules() throws {
+        let json = #"[{"type":"move","date":"2026-10-11","draftId":1,"reason":"","eventSnapshot":{"name":"Ride","date":"2026-10-10"}},{"type":"activity_time","date":"2026-10-10","draftId":2,"reason":"","fromTime":"07:02","time":"07:30"},{"type":"rest","date":"2026-10-10","draftId":3,"reason":"","eventSnapshot":{"name":"Ride","date":"2026-10-10"}},{"type":"move","date":"2026-10-10","draftId":4,"reason":"","eventSnapshot":{"name":"Ride","date":"2026-10-10"}}]"#
+        let actions = try JSONDecoder().decode([CoachAction].self, from: Data(json.utf8))
+        XCTAssertEqual(CoachChangeRow.rows(actions[0]).count, 1)
+        XCTAssertEqual(CoachChangeRow.rows(actions[1]).map(\.new), [ClockText.format("07:30")])
+        XCTAssertTrue(CoachChangeRow.rows(actions[2]).isEmpty)
+        // A move to the same day changes nothing worth a row.
+        XCTAssertTrue(CoachChangeRow.rows(actions[3]).isEmpty)
+        XCTAssertTrue(ActionCard.yesConfirms(actions[1], today: "2026-10-10"))
+        XCTAssertFalse(ActionCard.yesConfirms(actions[0], today: "2026-10-10"))
+        XCTAssertFalse(ActionCard.yesConfirms(actions[2], today: "2026-10-10"), "a delete needs the tap")
+        let event = try JSONDecoder().decode(CoachAction.self, from: Data(#"{"type":"other_event","date":"2026-10-10","draftId":5,"reason":"","otherType":"tennis","otherName":"Tennis","eventKind":"match","minutes":90}"#.utf8))
+        XCTAssertFalse(ActionCard.yesConfirms(event, today: "2026-10-10"), "an own match needs the tap")
+        XCTAssertTrue(event.title.hasPrefix("Tennis"), event.title)
+        let steps = [CoachStep(id: "a", icon: nil, title: "Looked at Saturday's plan", text: nil, status: "done", view: nil),
+                     CoachStep(id: "b", icon: nil, title: "Looked at the forecast", text: nil, status: "done", view: nil)]
+        XCTAssertEqual(CoachSteps.summary(steps), "Looked at Saturday's plan, looked at the forecast")
+    }
+
     func testEnglishAndImperial() throws {
         L10n.setLanguage("en")
         Units.setSystem("imperial")
@@ -343,7 +646,30 @@ final class SnapshotTests: XCTestCase {
         }
         for (key, value) in table { XCTAssertEqual(specifiers(key), specifiers(value), key) }
         try render("today-en", glow: Palette.Glow.today) { TodayContent(today: DemoData.today).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)).environment(\.locale, L10n.locale) }
-        try render("health-weight-en", glow: Palette.Glow.health) { WeightDetailContent(health: DemoData.health).padding(24).padding(.top, 30) }
+        try render("health-weight-en", glow: Palette.Glow.health) {
+            HealthValueContent(value: .constant(.weight), period: .constant(.days30)).padding(16).padding(.top, 30).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
+        }
+        try render("health-vo2max-en", glow: Palette.Glow.health) { VO2maxDetailContent(health: DemoData.health, period: .constant(.months6)).padding(16).padding(.top, 30).environment(\.locale, L10n.locale) }
+        // Part O, animation A: the answers on their way into the dials.
+        try render("setup-build-en", height: 844) {
+            SetupBuildToday(chips: ["Male", "1991", "182 cm", "78.5 kg"], sports: ["ride", "run", "strength"], still: true)
+                .environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
+        }
+        // Part O: what the setup leaves for Today, with Gym ticked and the goal set.
+        FinishSetup.start()
+        defer { FinishSetup.forget() }
+        UserDefaults.standard.set(true, forKey: FinishSetup.goalKey)
+        try render("finish-setup-en", height: 520) {
+            FinishSetupCard(today: DemoData.today, lifts: true).padding(16).padding(.top, 30).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
+        }
+        // Part Pro: Manage Subscription without Pro, and the banner on Today.
+        try render("manage-free-en", height: 900, window: true) {
+            NavigationStack { ManageFreePage().navigationTitle(L10n.tr("Správa předplatného")).navigationBarTitleDisplayMode(.inline) }
+                .environment(\.locale, L10n.locale)
+        }
+        try render("pro-banner-en", height: 160) {
+            ProBanner(banner: .init(show: true, offer: "trial")).padding(16).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
+        }
         let store = SettingsStore(api: APIClient(), demo: true)
         try render("settings-en", height: 1100) { NavigationStack { SettingsMenu(store: store) }.environment(AppModel(demo: true)).environment(\.locale, L10n.locale) }
     }
@@ -359,10 +685,10 @@ final class SnapshotTests: XCTestCase {
         // Whole screens for the website's scenes, longer than the simulator's screenshots.
         let health = DemoData.health
         try render("site-sleep", glow: Palette.Glow.health) { SleepDetailContent(health: health, detail: DemoData.night).padding(24).padding(.top, 30).environment(\.locale, L10n.locale) }
-        try render("site-readiness", glow: Palette.Glow.health) { ReadinessDetailContent(health: health).padding(24).padding(.top, 30).environment(\.locale, L10n.locale) }
+        try render("site-readiness", glow: Palette.Glow.health) { ReadinessDetailContent(health: health).padding(24).padding(.top, 30).environment(\.locale, L10n.locale).environment(AppModel(demo: true)) }
         try render("site-food", glow: Palette.Glow.food) { FoodContent(food: DemoData.food).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)).environment(\.locale, L10n.locale) }
         try render("site-gym", glow: Palette.Glow.training) {
-            VStack(spacing: 12) { ForEach(DemoData.gym.exercises) { ExerciseCard(exercise: $0, onSet: { _, _, _, _ in }, onUndo: { _ in }, onTechnique: {}, onAlternatives: {}) } }
+            VStack(spacing: 12) { ForEach(DemoData.gym.exercises) { ExerciseCard(exercise: $0, onSet: { _, _, _, _ in }, onUndo: { _ in }, onTechnique: {}, onAlternatives: {}, open: true) } }
                 .padding(24).padding(.top, 30).environment(\.locale, L10n.locale)
         }
     }
@@ -370,12 +696,24 @@ final class SnapshotTests: XCTestCase {
     func testSettingsScreens() throws {
         let store = SettingsStore(api: APIClient(), demo: true)
         try render("settings", height: 1700) { NavigationStack { SettingsMenu(store: store) }.environment(AppModel(demo: true)) }
+        // Nastavení follows the text size up to AX5 (617 #35).
+        try render("settings-ax5", height: 2600, typeSize: .accessibility5) { NavigationStack { SettingsMenu(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-profile", height: 900) { NavigationStack { ProfileSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-sources", height: 900) { NavigationStack { SourcesSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-sports", height: 900) { NavigationStack { SportsSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-goals", height: 1300) { NavigationStack { GoalsSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-zones", height: 700) { NavigationStack { ZonesSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-gym", height: 700) { NavigationStack { GymSettingsView() }.environment(AppModel(demo: true)) }
+        // Redesign Na1: Customization, the coach cards page, goal texts without rings.
+        try render("settings-customization", height: 900) { NavigationStack { CustomizationSettingsView(store: store) }.environment(AppModel(demo: true)) }
+        try render("settings-coach-cards", height: 640) { NavigationStack { CoachPlacesSettingsView() }.environment(AppModel(demo: true)) }
+        try render("settings-units", height: 760) { NavigationStack { UnitsSettingsView() }.environment(AppModel(demo: true)) }
+        // Redesign Na2: every consent in Privacy & data, Withdraw instead of Pause.
+        try render("settings-privacy", height: 1400) { NavigationStack { PrivacySettingsView() }.environment(AppModel(demo: true)) }
+        try render("settings-health-withdraw", height: 900) { HealthPauseSheet(paused: {}).environment(AppModel(demo: true)) }
+        XCTAssertEqual(SettingsGoalsCard.sleepText(420), "7")
+        XCTAssertEqual(SettingsGoalsCard.sleepText(450), "7\u{00A0}h\u{00A0}30\u{00A0}min")
+        XCTAssertEqual(SettingsGoalsCard.drinkText(3200), "3,2")
         try render("settings-gym-goal", height: 760) { GymGoalSheet(goal: .constant("auto"), recommended: "strength_muscle") }
         try render("settings-rest-lengths", height: 180) { RestLengthGrid(value: .constant(GymRestSettingsView.byExercise)) {}.padding(20) }
         XCTAssertEqual(GymRestSettingsView.short(90), "1:30")
@@ -397,10 +735,49 @@ final class SnapshotTests: XCTestCase {
             GymHistory.Session(date: ISODay.shift(historyDay, -15), sets: Array(repeating: GymHistory.Lift(kg: 31.7, reps: 12, target: nil, rpe: nil), count: 3)),
             GymHistory.Session(date: ISODay.shift(historyDay, -21), sets: [GymHistory.Lift(kg: 25, reps: 12, target: nil, rpe: nil), GymHistory.Lift(kg: 25, reps: 8, target: nil, rpe: nil)])
         ])
-        try render("gym-history", height: 1250) { ExerciseHistorySheet(name: "Rear delt pec deck", exercise: pecDeck) }
-        try render("gym-time", height: 200) { GymTimeCard(minutes: 60, warmup: 6, stretching: 5).padding(20) }
+        try render("gym-history", height: 1250) { ExerciseHistorySheet(name: "Rear delt pec deck", exercise: pecDeck).environment(AppModel(demo: true)) }
+        // The planned gym detail as concept K04/017: hero, coach sentence, parts, folded cards, figure, pinned Start.
+        var plan = DemoData.gym
+        for set in plan.exercises.flatMap(\.sets) where set.done { plan.undo(row: set.row) }
+        let names = plan.exercises.map(\.name)
+        let worked: [String: [String: Double]] = [names[0]: ["quads": 1, "hips": 0.6, "hamstrings": 0.3], names[1]: ["chest": 1, "triceps": 0.5, "front_delts": 0.5],
+                                                   names[2]: ["upper_back": 1, "lats": 0.8, "biceps": 0.5], names[3]: ["side_delts": 1, "front_delts": 0.8, "triceps": 0.4]]
+        try render("gym-planned", glow: Palette.Glow.training, height: 2200, window: true) {
+            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
+        }
+        // The builder's proposal in the planned detail's look: hero "Not saved yet", chips,
+        // the coach's reasons, the same exercise cards, What you'll work, pinned Save to plan.
+        let proposal = GymProposal(draftId: 1, planName: plan.planName ?? "Upper body",
+                                   rationale: "Těžší hlavní cviky, doplňky ve středním rozsahu. Nohy dnes odpočívají, dva dny před dlouhou jízdou.",
+                                   rows: Array(plan.values.dropFirst(GymDay.firstSetRow)), muscles: worked)
+        try render("gym-builder-proposal", glow: Palette.Glow.gym, height: 2200, window: true) {
+            NavigationStack { GymBuilderView(date: AppModel.localDate(Date()), preview: proposal) }.environment(AppModel(demo: true))
+        }
+        // The done workout as concept wgym: header, Workout details, exercise rows, muscles, quiet actions.
+        var done = DemoData.gym
+        for set in done.exercises.flatMap(\.sets) where !set.done {
+            done.complete(row: set.row, kg: set.plannedKg ?? "20", reps: GymCoach.firstNumber(set.plannedReps).map { String($0) } ?? "8", rpe: "")
+        }
+        try render("gym-done", glow: Palette.Glow.gym, height: 2000, window: true) {
+            NavigationStack { GymSessionView(date: ISODay.shift(AppModel.localDate(Date()), -1), preview: done, muscles: worked) }.environment(AppModel(demo: true))
+        }
+        // A done ride as concept wdone: Workout details in two columns, Heart, zones as the grid, More from this workout.
+        let hrPoints = (0..<120).map { i in #"{"t":\#(i * 46),"v":\#(120 + (i % 30) + i / 6)}"# }.joined(separator: ",")
+        let rideJSON = #"{"activity":{"name":"Endurance ride","type":"Ride","distance":42600,"moving_time":5520,"total_elevation_gain":410,"average_watts":196,"icu_normalized_watts":212,"average_heartrate":138,"max_heartrate":170,"average_cadence":86,"icu_training_load":84,"icu_intensity":0.78,"average_speed":7.72,"calories":980},"analysis":null,"intervals":null,"hrr":null,"#
+            + #""streams":[{"type":"heartrate","points":["# + hrPoints + "]}],"
+            + #""hrZones":[{"zone":1,"seconds":2040,"percent":37,"max":135},{"zone":2,"seconds":2460,"percent":45,"min":136,"max":148},{"zone":3,"seconds":720,"percent":13,"min":149,"max":157},{"zone":4,"seconds":240,"percent":5,"min":158,"max":167},{"zone":5,"seconds":20,"percent":0.4,"min":168,"max":181}]}"#
+        let ride = try JSONDecoder().decode(ActivityDetail.self, from: Data(rideJSON.utf8))
+        try render("activity-done", glow: Palette.Glow.training, height: 1900) {
+            ActivityDetailContent(detail: ride).padding(24).environment(AppModel(demo: true))
+        }
+        XCTAssertEqual(ActivityDetailContent.split("42,6 km").1, "km")
+        XCTAssertEqual(ZoneGrid.time(20), "20 s")
+        XCTAssertEqual(GymDoneDetail.summary(done.exercises[0]).sets.hasPrefix("\(done.exercises[0].sets.filter { $0.work && $0.side != "P" }.count) × "), true)
+        try render("gym-planned-card-open", height: 420) {
+            ExerciseCard(exercise: plan.exercises[1], started: false, onSet: { _, _, _, _ in }, onUndo: { _ in }, onTechnique: {}, onAlternatives: {}, open: true).padding(20)
+        }
         let why = "Cíl podle tvého sportu – síla a svaly: těžší hlavní cviky. Na tvoje přání šetřím nohy a trénink soustředím na horní část těla; cviky vybírám podle čerstvosti a nedávné svalové zátěže. Cviky se liší od plánu na čt 29. 10. Časový plán: přibližně 74 z 75 minut včetně rozcvičení, pauz, nastavování strojů a rezervy."
-        try render("gym-why", height: 360) { GymWhyCard(reasons: GymWhy.reasons(why)).padding(20) }
+        try render("gym-why", height: 600) { GymWhySheet(reasons: GymWhy.reasons(why)) }
         try render("gym-stretch-info", height: 700) {
             StretchInfoSheet(item: .init(id: "child", name: "Dětská pozice", seconds: 45, sides: false,
                                          steps: ["Z pozice na všech čtyřech si sedni hýžděmi na paty.", "Paže nech natažené před sebou na zemi a čelo polož na podložku.", "Zhluboka dýchej a s každým výdechem povol záda."]))
@@ -431,11 +808,23 @@ final class SnapshotTests: XCTestCase {
         // VoiceOver reads the tab header's month with its year and week (Today audit 25).
         XCTAssertEqual(Fmt.monthTitleSpoken("2026-11-05"), "listopad 2026, týden 45")
         XCTAssertEqual(Fmt.relativeDay("2026-10-10", today: "2026-10-08"), "v sobotu")
-        XCTAssertEqual(Fmt.duration(75), "1 h 15 min")
-        XCTAssertEqual(L10n.plural("dní", 24), "dní")
+        XCTAssertEqual(Fmt.duration(75), "1\u{00A0}h\u{00A0}15\u{00A0}min")
+        XCTAssertEqual(Fmt.duration(125), "2\u{00A0}h\u{00A0}5\u{00A0}min")
+        XCTAssertEqual(Fmt.duration(120), "2\u{00A0}h")
+        XCTAssertEqual(Fmt.duration(42), "42\u{00A0}min")
+        XCTAssertEqual(Fmt.durationParts(263).number, "4\u{00A0}h\u{00A0}23")
+        XCTAssertEqual(Fmt.durationParts(263).unit, "min")
+        XCTAssertNil(Fmt.durationParts(240).unit)
+        // Water never as "1.0 l", read as "1.01" (617 #19).
+        XCTAssertEqual(Fmt.litres(1000).number, "1")
+        XCTAssertEqual(Fmt.litres(2500).number, Fmt.decimal(2.5, digits: 1))
+        XCTAssertEqual(Fmt.litres(1750).number, Fmt.decimal(1.75, digits: 2))
+                XCTAssertEqual(L10n.plural("dní", 24), "dní")
     }
 
     func testSignInScreen() throws {
+        // A sign-out in another test opens LoginView on the sign-in page: the welcome's first page here.
+        UserDefaults.standard.removeObject(forKey: LoginView.returningKey)
         try render("login", height: 844) { LoginView().environment(AppModel()) }
         // The welcome's pages as they end, in Czech and in English.
         for language in ["cs", "en"] {
@@ -500,12 +889,112 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(t.thisWeek.planned, 0)
     }
 
+    /// The shared parts of the new design (redesign Z2) in light, dark and
+    /// large text, in Czech and English.
+    func testRedesignComponents() throws {
+        try render("z2-components", glow: Palette.Glow.health, window: true) { ComponentGallery() }
+        try render("z2-components-large-1", glow: Palette.Glow.health, typeSize: .accessibility1, window: true) { ComponentGallery(part: .charts) }
+        try render("z2-components-large-2", glow: Palette.Glow.health, typeSize: .accessibility1, window: true) { ComponentGallery(part: .rest) }
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        try render("z2-components-en", glow: Palette.Glow.health, window: true) { ComponentGallery().environment(\.locale, L10n.locale) }
+    }
+
     func testNewScreens() throws {
-        try render("add-sheet", height: 1000) { AddSheet().environment(AppModel(demo: true)) }
+        // "+" (redesign N): the card over Today, its edit, and the sheets it opens.
+        UserDefaults.standard.removeObject(forKey: PlusItem.storageKey)
+        try render("plus-card", height: 560, window: true) { VStack { Spacer(); PlusCard(close: {}, openCoach: {}).padding(16) }.environment(AppModel(demo: true)) }
+        try render("plus-card-edit", height: 760, window: true) { VStack { Spacer(); PlusCard(close: {}, openCoach: {}, editing: true).padding(16) }.environment(AppModel(demo: true)) }
+        try render("plus-log-workout", height: 1000, window: true) { ManualWorkoutSheet().environment(AppModel(demo: true)) }
+        try render("plus-log-weight", height: 420, window: true) { WeightEntrySheet().environment(AppModel(demo: true)) }
+        try render("plus-log-period", height: 420, window: true) { PeriodLogSheet().environment(AppModel(demo: true)) }
         try render("body-map", height: 320) {
             BodyMap(load: ["chest": 1, "biceps": 0.6, "quads": 0.3], selected: ["chest"]).padding(20)
         }
         try render("sleep-settings", height: 800) { NavigationStack { SleepSettingsView(given: SettingsStore(api: APIClient(), demo: true)) }.environment(AppModel(demo: true)) }
+    }
+
+    /// The live gym screen (redesign L): the header with Finish and [Coach, …],
+    /// the set card on two layers, the done and upcoming rows, Set done pinned.
+    func testLiveWorkoutScreen() throws {
+        try render("live-workout", glow: Palette.Glow.gym, height: 844, window: true) {
+            TrainingModeView(date: "2026-10-08").environment(AppModel(demo: true))
+        }
+    }
+
+    /// Start workout's 3, 2, 1 over the first part (concept 08).
+    func testStartCountdown() throws {
+        try render("start-countdown", glow: Palette.Glow.gym, height: 844, window: true) {
+            StartCountdown(title: "Rozcvička", first: "Hip circles", live: LiveWorkout.shared, onStart: {}, onCancel: {})
+        }
+    }
+
+    /// The top of a finished gym workout (concept 08, Summary).
+    func testWorkoutDoneSummary() throws {
+        try render("workout-done", glow: Palette.Glow.gym, height: 900) {
+            VStack {
+                WorkoutDoneSummary(title: "Lower body strength", when: "Today, 17:30 to 18:25", sources: ["Aurin", "Apple Watch"],
+                                   doneSets: 28, plannedSets: 28,
+                                   strain: .init(workout: 8.8, dayFrom: 8.2, dayTo: 12.8, target: (low: 11, high: 14)),
+                                   records: [.init(name: "Back squat", value: "102.5", unit: "kg × 6", was: "100 kg")],
+                                   minutes: 55, volume: (value: "19,620", unit: "kg"), volumeChange: "+600 kg",
+                                   exercises: 9, avgHr: 122, kcal: 410)
+                    .padding(.horizontal, 20)
+            }
+        }
+    }
+
+    /// Edit stretching in the live workout: the done moves ticked, the rest to remove or drag (concept 08).
+    func testEditStretching() throws {
+        let items = [GymStretching.Item(id: "ham", name: "Hamstring stretch", seconds: 60, sides: false),
+                     GymStretching.Item(id: "quad", name: "Quad stretch", seconds: 60, sides: false),
+                     GymStretching.Item(id: "hip", name: "Hip flexor stretch", seconds: 60, sides: true),
+                     GymStretching.Item(id: "calf", name: "Calf stretch", seconds: 30, sides: true)]
+        let draft = LivePartDraft(part: .stretching, mode: .workout, routine: nil, name: nil, items: items,
+                                  cardio: GymDayParts.Choice(type: "exercise_bike", minutes: 10))
+        try render("edit-stretching", glow: Palette.Glow.gym, height: 760, window: true) {
+            LiveRoutineEditor(draft: .constant(draft), day: DemoData.gym, date: "2026-11-20", done: ["ham", "quad"])
+                .environment(AppModel(demo: true))
+        }
+    }
+
+    /// The cardio running: heart rate, its zone against the target, time left (concept 08).
+    func testCardioLiveCard() throws {
+        try render("cardio-live", glow: Palette.Glow.gym, height: 460) {
+            CardioLiveCard(seconds: 378, countsDown: true, since: Date(), zoneLows: [95, 114, 123, 140, 158], target: 3, now: Date(), shownRate: 132)
+                .cardSurface(cornerRadius: 22)
+                .padding(20)
+        }
+    }
+
+    /// A stretch in the live workout: the hold, its side and time, how to do it (concept 08).
+    func testStretchInline() throws {
+        let item = GymStretching.Item(id: "hip", name: "Hip flexor stretch", seconds: 30, sides: true,
+                                      steps: ["Kneel on your left knee with the right foot in front.", "Push your hips forward and keep your chest tall.",
+                                              "Stay there and breathe. No bouncing."])
+        try render("stretch-live", glow: Palette.Glow.gym, height: 520) {
+            StretchTimerView(stretching: GymStretching(minutes: 2, items: [item]), kind: .stretching, onItemDone: { _ in }, onClose: {})
+                .padding(20)
+        }
+    }
+
+    /// Edit cardio: the machine and the time (concept 08).
+    func testEditCardio() throws {
+        try render("edit-cardio", glow: Palette.Glow.gym, height: 560, window: true) {
+            LiveCardioEditor(choice: .constant(GymDayParts.Choice(type: "exercise_bike", minutes: 10)))
+                .padding(.horizontal, 20)
+                .environment(AppModel(demo: true))
+        }
+    }
+
+    /// The effort sheet of a set: how hard first, then the kind of set (concept 08).
+    func testEffortSheet() throws {
+        try render("effort-sheet", height: 700) {
+            IntensitySheet(title: "Série 2", selected: "M") { _ in }
+        }
     }
 
     /// The first-run setup's sport, goal and time pages, in English as the site and App Store show the app.
@@ -541,18 +1030,20 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(SportsChoice(profile: choice.applied(to: [:])), choice)
         focus.sports = choice
         focus.swims100 = true
-        try render("setup-sport-en", height: 844) { SetupSportPage(focus: .constant(focus)).padding(24).padding(.top, 40).environment(\.locale, L10n.locale) }
-        try render("setup-sport-swim-en", height: 844) {
-            SetupSportPage(focus: .constant(SetupFocus(profile: ["sports": .array([.string("ride"), .string("swim"), .string("strength")]), "mainSports": .array([.string("ride")]), "swims100": .bool(true)])))
-                .padding(24).padding(.top, 40).environment(\.locale, L10n.locale)
-        }
+        // A race in the setup: one card with name, sport, day and distance (audit 29), saved as Goals saves it.
+        focus.goal = "race"
+        focus.eventName = "Prague Half Marathon"
+        focus.eventSport = "run"
+        focus.eventKm = "21,1"
+        focus.eventDate = Calendar.current.date(byAdding: .day, value: 91, to: Date())
+        let race = focus.applied(to: [:])
+        XCTAssertEqual(race["eventSport"], .string("run"))
+        XCTAssertEqual(race["eventKm"], .number(21.1))
+        XCTAssertEqual(SetupGoalPage.mainSport(SportsChoice(kinds: ["ride", "run", "swim"], mains: ["ride", "run", "swim"])), "tri")
+        XCTAssertEqual(SetupGoalPage.mainSport(SportsChoice(kinds: ["strength"], mains: ["strength"])), "run", "no endurance sport: Run")
         try render("setup-goal-en", height: 844) { SetupGoalPage(focus: .constant(focus)).padding(24).padding(.top, 40).environment(\.locale, L10n.locale) }
-        // The steps over the pages (point 6): the goal is page 4 of 6.
-        try render("setup-steps-en", height: 80) { SetupSteps(done: 4, total: 6).padding(24) }
-        try render("setup-time-en", height: 844) {
-            SetupTimePage(minutes: .constant([60, 0, 75, 0, 45, 270, 120]), loading: false, lifts: true) {}
-                .padding(24).padding(.top, 40).environment(\.locale, L10n.locale)
-        }
+        // The setup's progress is the welcome's line (617 test, C17): page 2 of 3.
+        try render("setup-steps-en", height: 80) { WelcomeProgress(count: 3, index: 1).padding(24) }
         XCTAssertEqual(AvailabilityBarRow.maxMinutes, 480)
         XCTAssertEqual(WeekSessionDraft.lengths("ride", including: 60).last, 480)
         XCTAssertEqual(WeekSessionDraft.lengths("run", including: 60).last, 360)
@@ -649,9 +1140,9 @@ final class SnapshotTests: XCTestCase {
 
     func testPlanEditing() {
         var day = DemoData.gym
-        day.moveExercise(from: 2, to: 0)
-        XCTAssertEqual(day.exercises.map(\.name), ["Přítahy", "Dřep", "Tlak na lavici", "Tlaky s jednoručkami nad hlavu", "Pallof press"])
         day.moveExercise(from: 0, to: 3)
+        XCTAssertEqual(day.exercises.map(\.name), ["Tlak na lavici", "Přítahy", "Dřep", "Tlaky s jednoručkami nad hlavu", "Pallof press"])
+        day.moveExercise(from: 2, to: 0)
         XCTAssertEqual(day.exercises.map(\.name), ["Dřep", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof press"])
         XCTAssertEqual(day.planName, "Celé tělo", "the head of the sheet stays")
 
@@ -722,9 +1213,7 @@ final class SnapshotTests: XCTestCase {
     }
 
     func testRoundTwoScreens() throws {
-        let vo2 = try XCTUnwrap(DemoData.training.vo2max)
-        try render("training-vo2max", glow: Palette.Glow.training) { VO2maxContent(vo2: vo2).padding(.top, 50).padding(.bottom, 40) }
-        try render("plan-editor", height: 700) { PlanEditorSheet(day: DemoData.gym, catalog: [], save: { _ in }) }
+        try render("plan-editor", height: 700) { EditExercisesSheet(day: DemoData.gym, catalog: [], current: 0, save: { _, _ in }) }
         try render("body-map-legend", height: 360) {
             BodyMap(load: ["quads": 1, "hips": 0.6, "hamstrings": 0.35, "calves": 0.2], height: 280, legend: true).padding(20)
         }
@@ -752,11 +1241,10 @@ final class SnapshotTests: XCTestCase {
         let lift = CalendarActivity(id: "apple-health:w3", sport: "strength", status: "done", title: "Posilovna", date: "2026-10-05", time: "18:00",
                                     minutes: 40, km: nil, kcal: 210, activityId: nil, eventId: nil)
         XCTAssertEqual(CalendarDayList.route(lift), .gymSession(lift.session))
-        XCTAssertEqual(CalendarActivityRow.detail(ride), "Kolo, " + ClockText.format("07:00") + ", 1 h 30 min, 42,3 km")
-        XCTAssertEqual(MonthGrid.value(calendar.days.first, .count), "2")
-        XCTAssertEqual(MonthGrid.value(calendar.days.first, .time), "2:05")
-        XCTAssertEqual(MonthGrid.value(calendar.days.first, .kcal), Fmt.int(1250))
-        XCTAssertEqual(MonthGrid.value(calendar.days.last, .count), " ")
+        XCTAssertEqual(CalendarActivityRow.detail(ride), "Kolo, " + ClockText.format("07:00") + ", 1\u{00A0}h\u{00A0}30\u{00A0}min, 42,3 km")
+        // The concept's figures: gym is the lifting figure, not a dumbbell.
+        XCTAssertEqual(SportDisc.symbol("strength"), "figure.strengthtraining.traditional")
+        XCTAssertEqual(SportDisc.State(status: "planned"), .ahead)
         // A response without the plan's state still decodes: done counts as outside the plan.
         XCTAssertNil(calendar.days.first?.plan)
         XCTAssertEqual(PlanState(day: calendar.days.first), .offPlan)
@@ -774,7 +1262,7 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(off.session.plannedId, "planned:2")
         let missed = try XCTUnwrap(planDay.activities.last)
         XCTAssertEqual(PlanState(missed.session), .missed)
-        XCTAssertEqual(CalendarActivityRow.detail(missed), "Nesplněno, 45 min")
+        XCTAssertEqual(CalendarActivityRow.detail(missed), "Nesplněno, 45\u{00A0}min")
         // October 2026 starts on a Thursday: three empty cells first.
         let grid = ISODay.monthGrid("2026-10-15")
         XCTAssertEqual(grid.first?.prefix(4).map { $0 ?? "" }, ["", "", "", "2026-10-01"])
@@ -787,12 +1275,6 @@ final class SnapshotTests: XCTestCase {
     }
 
     func testRoundThreeLogic() {
-        let months = VO2maxContent.months([("2026-08-30", 47), ("2026-09-01", 47.5), ("2026-09-20", 48.5), ("2026-10-02", 48)])
-        XCTAssertEqual(months.map(\.month), ["2026-10-01", "2026-09-01", "2026-08-01"])
-        XCTAssertEqual(months[1].average, 48)
-        XCTAssertEqual(months[1].change, 1)
-        XCTAssertNil(months[2].change)
-        XCTAssertEqual(VO2maxMonths.change(0), "=")
         XCTAssertEqual(StageTotals.note(share: 0.19, wakeups: 3), "19 %")
         XCTAssertEqual(StageTotals.note(share: nil, wakeups: 3), "3×")
         let entry = FoodSnapshot.Entry(id: 1, name: "Jogurt", time: "08:00", meal: "breakfast", kcal: 133, protein: 14, carbs: 6, fat: 5,
@@ -807,14 +1289,15 @@ final class SnapshotTests: XCTestCase {
         try render("training-calendar", glow: Palette.Glow.training, height: 700) {
             NavigationStack {
                 VStack(spacing: 16) {
-                    MonthGrid(month: ISODay.monthStart(today), today: today, selected: today, mode: .time, days: DemoData.calendarByDate, pick: { _ in }, move: { _ in })
+                    TrainingCalendarCard(today: today, onPick: { _ in })
                     CalendarDayList(date: ISODay.shift(today, -2), today: today, day: DemoData.calendarByDate[ISODay.shift(today, -2)])
                 }
-                .padding(.vertical, 14)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 24))
                 .padding(24)
             }
             .environment(model)
+        }
+        try render("training-month", glow: Palette.Glow.training, height: 844) {
+            TrainingMonthSheet(today: today, selected: today) { _ in }.environment(model)
         }
         try render("calendar-days", glow: Palette.Glow.training, height: 140) {
             HStack(spacing: 0) {
@@ -844,12 +1327,12 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(presets.map(\.id), ["water.250", "water.500", "coffee.200", "tea.300", "tea.400"])
         XCTAssertEqual(DrinkPrefs.presets(favorites: DrinkKind.all.map(\.id), saved: { _ in nil }).count, 8, "at most eight choices")
         XCTAssertEqual(LibrarySport.find("run")?.label, "Běh")
-        XCTAssertEqual(LibrarySport.all.map(\.id), ["ride", "run", "swim", "tri", "gym"], "the app's order of sports")
+        XCTAssertEqual(LibrarySport.all.map(\.id), ["ride", "run", "swim", "gym", "tri"], "the app's order Ride, Run, Swim, Gym; bricks after them (604)")
         XCTAssertEqual(LibrarySport.single.map(\.id), ["ride", "run", "swim", "gym"], "one workout: no bricks")
         XCTAssertNil(LibrarySport.find("rowing"))
         XCTAssertEqual(DrinkFigureKind.from("octopus"), .octopus)
         XCTAssertEqual(DrinkFigureKind.from("dragon"), .whale, "an unknown figure falls back to the whale")
-        XCTAssertEqual(DrinksCard.remaining(ml: 1200, target: 2500), "ještě 1,3 l do cíle")
+        XCTAssertEqual(DrinksCard.remaining(ml: 1200, target: 2500), "ještě 1,3\u{00A0}l do cíle")
         XCTAssertEqual(DrinksCard.remaining(ml: 2600, target: 2500), "cíl splněn")
     }
 
@@ -902,6 +1385,14 @@ final class SnapshotTests: XCTestCase {
 
     func testMuscleScreens() throws {
         let model = AppModel(demo: true)
+        // Fresh once the ready day comes, recovering the day before, tired earlier.
+        XCTAssertEqual(Freshness.of(readyDate: "2026-11-21", rested: false, on: "2026-11-20"), .recovering)
+        XCTAssertEqual(Freshness.of(readyDate: "2026-11-22", rested: false, on: "2026-11-20"), .tired)
+        XCTAssertEqual(Freshness.of(readyDate: "2026-11-20", rested: false, on: "2026-11-20"), .fresh)
+        XCTAssertEqual(Freshness.of(readyDate: "2026-11-25", rested: true, on: "2026-11-20"), .fresh)
+        let muscles = DemoData.muscles
+        XCTAssertEqual(muscles.freshnessGroups.first.map { $0.state(on: muscles.date) }, .tired)
+        XCTAssertEqual(Freshness.allCases.map { muscles.freshnessCount($0) }.reduce(0, +), muscles.freshnessGroups.count)
         try render("muscles-widgets", glow: Palette.Glow.training, height: 1500) {
             VStack(spacing: 12) {
                 HStack(alignment: .top, spacing: 12) {
@@ -944,8 +1435,58 @@ final class SnapshotTests: XCTestCase {
             }
             .padding(20)
         }
-        try render("library-choice", glow: Palette.Glow.training, height: 520) {
+        try render("library-choice", glow: Palette.Glow.training, height: 1100) {
             NavigationStack { TrainingLibraryView() }.environment(model)
+        }
+        try render("library-sport-discs", glow: Palette.Glow.training, height: 120) {
+            HStack(spacing: 12) { ForEach(LibrarySport.all) { LibrarySportDisc(sport: $0.id, size: 52) } }.padding(20)
+        }
+        // The week's dots: done wins over planned, a missed one is nothing; tri has none of its own.
+        XCTAssertEqual(LibraryDayMark.of(nil, sport: "ride"), .none)
+        if let day = DemoData.calendarByDate.values.first(where: { $0.activities.contains { $0.sport == "strength" && $0.status == "done" } }) {
+            XCTAssertEqual(LibraryDayMark.of(day, sport: "gym"), .done)
+        }
+        XCTAssertTrue(LibrarySport.matches("gym", "strength"))
+        XCTAssertFalse(LibrarySport.matches("tri", "ride"))
+        let ride = try XCTUnwrap(LibrarySport.find("ride"))
+        XCTAssertEqual(LibrarySportRow.spoken(ride, [.done, .none, .planned, .none, .none, .none, .none]), L10n.f("%@, tento týden hotovo %@, naplánováno %@", L10n.tr("Kolo"), "1", "1"))
+        XCTAssertEqual(LibraryWeekDots.letters.count, 7)
+        // The sport page (602 points 135 to 145): one length format, the name without its length, zones by % FTP.
+        XCTAssertEqual(LengthControl.short(45), "45\u{00A0}min")
+        XCTAssertEqual(LengthControl.short(60), "1\u{00A0}h")
+        XCTAssertEqual(LengthControl.short(90), "1\u{00A0}h\u{00A0}30\u{00A0}min")
+        XCTAssertEqual(LengthControl.short(65), "1\u{00A0}h\u{00A0}5\u{00A0}min")
+        XCTAssertEqual(LibraryWorkoutCard.shownName("Endurance with cadence drills, 60 min"), "Endurance with cadence drills")
+        XCTAssertEqual(LibraryWorkoutCard.shownName("Over-unders 3 × 10"), "Over-unders 3 × 10")
+        XCTAssertEqual(LibraryStepsBar.zone(50), 0)
+        XCTAssertEqual(LibraryStepsBar.zone(100), 3)
+        XCTAssertEqual(LibraryStepsBar.zone(160), 6)
+        let card = Data(#"{"id":"w1","name":"Over-unders 3 × 10, 70 min","primary_system":"threshold","duration_minutes":70,"target_load":62,"intensity_factor":0.9,"difficulty":7,"description":"3 × 10 min switching 229 and 262 W","source_name":null,"environment":"indoor","steps":[{"repeats":1,"steps":[{"durationSeconds":600,"percentLow":50,"percentHigh":65}]},{"repeats":3,"steps":[{"durationSeconds":120,"percentLow":95,"percentHigh":105},{"durationSeconds":60,"percentLow":105,"percentHigh":110},{"durationSeconds":300,"percentLow":50,"percentHigh":55,"rest":true}]},{"repeats":1,"steps":[{"durationSeconds":600,"percentLow":45,"percentHigh":55}]}]}"#.utf8)
+        let workout = try JSONDecoder().decode(LibraryWorkout.self, from: card)
+        try render("library-workout-card", glow: Palette.Glow.training, height: 170) {
+            LibraryWorkoutCard(workout: workout).padding(20)
+        }
+        try render("library-ride", glow: Palette.Glow.training, height: 1000) {
+            NavigationStack { TrainingLibraryView(sport: "ride") }.environment(model)
+        }
+        // The gym page (602 points 153 to 158): focus tiles map to the builder's focus, rows don't repeat the name.
+        try render("library-gym", glow: Palette.Glow.training, height: 1200) {
+            NavigationStack { TrainingLibraryView(sport: "gym") }.environment(model)
+        }
+        XCTAssertEqual(GymFocus.allCases.count, 9)
+        XCTAssertEqual(GymFocus.legs.builderFocus, "lower")
+        XCTAssertEqual(GymFocus.push.builderFocus, "muscles")
+        XCTAssertLessThanOrEqual(BodyFigure.choiceCount(Set(GymFocus.push.ids)), 5, "the builder takes at most five muscles")
+        XCTAssertLessThanOrEqual(BodyFigure.choiceCount(Set(GymFocus.upper.ids)), 8)
+        for f in GymFocus.allCases where f.builderFocus == "muscles" { XCTAssertLessThanOrEqual(BodyFigure.choiceCount(Set(f.ids)), 5, f.rawValue) }
+        // Tri (602 points 151, 152): a brick's legs read in one line that never breaks a number from its unit.
+        let brick = try JSONDecoder().decode(LibraryBrick.self, from: Data(#"{"id":"b1","name":"Ride to run, race pace","note":"","minutes":80,"legs":[{"sport":"ride","workoutId":"r1","minutes":60,"steps":[{"repeats":1,"steps":[{"durationSeconds":3600,"percentLow":80,"percentHigh":90}]}]},{"sport":"run","workoutId":"u1","minutes":20,"steps":[{"repeats":1,"steps":[{"durationSeconds":1200,"percentLow":95,"percentHigh":100}]}]}]}"#.utf8))
+        XCTAssertEqual(LibraryBrickCard.legsLine(brick), L10n.tr("Kolo") + "\u{00A0}1\u{00A0}h, " + L10n.f("pak %@", L10n.tr("Běh").lowercased(with: Fmt.locale) + "\u{00A0}20\u{00A0}min"))
+        XCTAssertGreaterThan(LibraryBrickCard.strain(brick), 0)
+        XCTAssertEqual(BrickLibrarySection.pair(brick), "ride+run")
+        try render("library-brick-card", glow: Palette.Glow.training, height: 150) { LibraryBrickCard(brick: brick).padding(20) }
+        try render("my-workouts", glow: Palette.Glow.training, height: 600) {
+            NavigationStack { MyWorkoutsView(friends: false) }.environment(model)
         }
     }
 
@@ -954,8 +1495,8 @@ final class SnapshotTests: XCTestCase {
         let weeks = try XCTUnwrap(zones.weeks)
         XCTAssertEqual(weeks.count, 4)
         XCTAssertEqual(weeks[3].counted, 62 + 2 * (16 + 1), "vigorous and peak minutes count twice")
-        XCTAssertEqual(ZoneStyle.status(weeks[3]), "chybí 54 min")
-        XCTAssertEqual(ZoneStyle.status(weeks[0]), "doporučení splněno")
+        XCTAssertEqual(weeks[3].status, "chybí 54 min")
+        XCTAssertEqual(weeks[0].status, "doporučení splněno")
         XCTAssertEqual(DemoData.training.activeCalories?.days?.count, 27)
         XCTAssertEqual(AppRoute(url: URL(string: "aurin://open/zones")!), .zones)
         XCTAssertEqual(AppRoute(url: URL(string: "aurin://open/active-energy")!), .activeEnergy)
@@ -965,26 +1506,18 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(WeatherText.symbol(weather.code), "cloud.sun.fill")
         XCTAssertEqual(WeatherText.symbol(95), "cloud.bolt.rain.fill")
         XCTAssertEqual(WeatherText.description(63), "déšť")
-        XCTAssertEqual(SkyLook(code: 61, daylight: false), SkyLook(code: 63, daylight: false))
-        XCTAssertTrue(SkyLook(code: 61, daylight: false).rains)
-        XCTAssertEqual(SkyLook(code: 61, daylight: false).stars, 0, "a rainy night has no stars")
-        XCTAssertTrue(SkyLook(code: 2, daylight: false).showsBody, "a partly cloudy night shows the moon")
-        XCTAssertGreaterThan(SkyLook(code: 0, daylight: false).stars, 0)
-        XCTAssertEqual(SkyLook(code: 2, daylight: nil).night, false)
         XCTAssertEqual(WeatherText.windWord(18) != nil, true)
         XCTAssertNil(WeatherText.compass(nil))
 
         let model = AppModel(demo: true)
-        let active = try XCTUnwrap(DemoData.training.activeCalories)
         try render("training-zones", glow: Palette.Glow.training) {
             ZonesDetailContent(zones: zones).padding(.horizontal, 24).padding(.bottom, 40)
         }
-        try render("training-active-energy", glow: Palette.Glow.training) {
-            ActiveEnergyContent(active: active, today: DemoData.training.date, calendar: DemoData.calendarByDate)
-                .padding(.horizontal, 24).padding(.bottom, 40).environment(model)
+        try render("training-active-energy", glow: Palette.Glow.health) {
+            HealthValueContent(value: .constant(.activeEnergy), period: .constant(.days30)).padding(16).environment(model)
         }
         try render("weather-details", height: 900) {
-            NavigationStack { WeatherDetails(weather: weather) }.environment(model)
+            NavigationStack { WeatherDetails(weather: weather, clock: ("2026-10-08", 9)) }.environment(model)
         }
     }
 
@@ -1001,41 +1534,58 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(parts[0].drinks.map(\.id), [11, 12])
     }
 
-    /// The offer in night violet: the opening at moments of its animation,
-    /// the offer with its phones, all plans and the free week.
+    /// The offer (part Pro): the demo with the coach first, then the offer with
+    /// the plans, with and without the free week, and with the AI note of the setup.
     func testPaywallTour() throws {
-        for time in [0.5, 2.0, 3.6, 5.0, 8.0] {
-            try render("paywall-\(Int(time * 10))", height: 844) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
+        // One conversation with the coach in three scenes (Pro concept v29), each sliding in over the one before.
+        XCTAssertEqual(ProDemo.moment(0.5).scene, 0)
+        XCTAssertNil(ProDemo.moment(0.2).before)
+        let second = ProDemo.moment(ProDemo.length(0) + 0.2)
+        XCTAssertEqual(second.scene, 1)
+        XCTAssertEqual(second.before?.scene, 0)
+        XCTAssertEqual(ProDemo.moment(ProDemo.length(0) + ProDemo.length(1) + 0.5).scene, 2)
+        let again = ProDemo.moment(ProDemo.loop + 0.2)
+        XCTAssertEqual(again.scene, 0)
+        XCTAssertEqual(again.before?.scene, 2)
+        XCTAssertEqual(DemoCurve.slide(0), 0)
+        XCTAssertEqual(DemoCurve.slide(1), 1)
+        XCTAssertEqual(DemoCurve.linear(0.5), 0.5, accuracy: 0.001)
+        let one = ProDemo.length(0), two = one + ProDemo.length(1)
+        let moments: [(String, Double)] = [
+            ("opening", 0.5), ("answer", ProDemo.key(0) + 0.5), ("start", ProDemo.key(0) + 2.0), ("plan", ProDemo.key(0) + 4.5),
+            ("training", ProDemo.key(0) + 6.5), ("food-question", one + ProDemo.key(1) - 0.3), ("camera", one + ProDemo.key(1) + 1.0),
+            ("photo", one + ProDemo.key(1) + 2.5), ("food", one + ProDemo.key(1) + 5.5), ("age", two + ProDemo.key(2) + 2.5)
+        ]
+        for (name, time) in moments {
+            try render("paywall-\(name)", height: 844, window: true) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
         }
-        try render("paywall-plans", height: 844) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
-        try render("paywall-plans-trial", height: 844) { PaywallView(close: {}, frozenTime: 5.5, step: 1, store: ProStore(trialEligible: true)) }
-        try render("paywall-free-week", height: 844) { PaywallView(close: {}, frozenTime: 3, step: 2, store: ProStore(trialEligible: true)) }
-        // The end of the first setup (point 7): no way back, "Teď ne" under the button.
-        try render("paywall-setup-end", height: 844) { PaywallView(close: {}, frozenTime: 3, step: 2, store: ProStore(trialEligible: true), notNow: true) }
-        // The same with the AI features left off in the setup (1.0.1 point 2): the note and "Povolit AI a začít týden zdarma",
-        // at the safe-area height of a 6.1" iPhone (852 − 59 − 34), so the image shows the page fits.
-        try render("paywall-setup-end-ai", height: 759) { PaywallView(close: {}, frozenTime: 3, step: 2, store: ProStore(trialEligible: true), notNow: true, allowAI: {}) }
+        try render("paywall-plans", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
+        try render("paywall-plans-trial", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true)) }
+        // The end of the first setup with the AI features left off: the note and "Povolit AI a začít týden zdarma",
+        // at the safe-area height of a 6.1" iPhone (852 − 59 − 34).
+        try render("paywall-setup-end-ai", height: 759, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true), allowAI: {}) }
         // "View more plans" (variant 8c): where the year can be paid monthly (CZ) and where it can't (US).
-        let czech = ProOffer.plans(yearly: "1 490 Kč", monthly: "199 Kč", perMonth: "124 Kč",
-                                   commitment: ProStore.Commitment(monthly: "149 Kč", total: "1 788 Kč"), trial: true)
+        // The App Store prices (Aurin.storekit): 1 990 Kč a year, 179 Kč a month for 12 months, 249 Kč a month.
+        let czech = ProOffer.plans(yearly: "1 990 Kč", monthly: "249 Kč", perMonth: "166 Kč",
+                                   commitment: ProStore.Commitment(monthly: "179 Kč", total: "2 148 Kč"), trial: true)
         try render("paywall-all-plans", height: 900, window: true) {
             AllProPlans(offers: czech, selected: .constant(.yearMonthly), buying: false, start: {}, redeem: {}, restore: {})
-                .background(Night.bottom)
+                .background(Palette.background)
         }
         try render("paywall-all-plans-monthly", height: 900, window: true) {
             AllProPlans(offers: czech, selected: .constant(.monthly), buying: false, start: {}, redeem: {}, restore: {})
-                .background(Night.bottom)
+                .background(Palette.background)
         }
         try render("paywall-all-plans-large-text", height: 1400, typeSize: .accessibility3, window: true) {
             AllProPlans(offers: czech, selected: .constant(.yearMonthly), buying: false, start: {}, redeem: {}, restore: {})
-                .background(Night.bottom)
+                .background(Palette.background)
         }
         L10n.setLanguage("en")
         defer { L10n.setLanguage("cs"); UserDefaults.standard.removeObject(forKey: "AppleLanguages") }
         let american = ProOffer.plans(yearly: "$59.99", monthly: "$6.99", perMonth: "$5.00", commitment: nil, trial: true)
         try render("paywall-all-plans-us-en", height: 900, window: true) {
             AllProPlans(offers: american, selected: .constant(.yearOnce), buying: false, start: {}, redeem: {}, restore: {})
-                .background(Night.bottom).environment(\.locale, L10n.locale)
+                .background(Palette.background).environment(\.locale, L10n.locale)
         }
     }
 
@@ -1071,11 +1621,11 @@ final class SnapshotTests: XCTestCase {
         let day = { (m: Int, d: Int, y: Int) in calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 9))! }
         let extra = CoachAllowance(limit: 30, used: 12, left: 55, weekLeft: 18, extra: 37, resetsOn: "2026-11-09", near: false)
         let low = CoachAllowance(limit: 30, used: 27, left: 3, weekLeft: 3, extra: 0, resetsOn: "2026-11-09", near: true)
-        let active = ProPageState(hasPro: true, unlocked: true, renewal: "Obnoví se 5. listopadu", allowance: extra, packsOnSale: true)
+        let active = ProPageState(hasPro: true, unlocked: true, renewal: "Obnoví se 5. listopadu", allowance: extra, packsOnSale: true, loaded: true)
         try render("pro-settings-active", height: 1100, window: true) { ProPage(state: active, calendar: calendar) }
         var week = active
         week.freeWeek = DateInterval(start: day(10, 29, 2026), end: day(11, 5, 2026))
-        week.firstPayment = "Čt 5. 11., 149 Kč"
+        week.firstPayment = "Čt 5. 11., 179 Kč"
         week.allowance = nil
         try render("pro-settings-free-week", height: 1000, window: true) { ProPage(state: week, now: day(10, 31, 2026), calendar: calendar) }
         var monthly = active
@@ -1104,6 +1654,18 @@ final class SnapshotTests: XCTestCase {
         let ends = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 11, day: 5)))
         let first = try XCTUnwrap(calendar.date(byAdding: .month, value: -12, to: ends))
         XCTAssertEqual(calendar.dateComponents([.year, .month], from: first), DateComponents(year: 2026, month: 11), "12 payments from Nov 2026")
+    }
+
+    /// 602 point 71: the axis counts back from the next payment, so payment 1
+    /// with the next due Nov 21, 2026 starts in Oct 2026, not a year earlier.
+    func testPaymentDotsFirstMonthFromNextPayment() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Prague"))
+        let next = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 21)))
+        let ends = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 30)))
+        let payments = ProStore.Payments(number: 1, total: 12, next: next, ends: ends)
+        let first = PaymentDots.firstMonth(payments, calendar: calendar)
+        XCTAssertEqual(calendar.dateComponents([.year, .month], from: first), DateComponents(year: 2026, month: 10))
     }
 
     func testFreeWeekDates() throws {
@@ -1345,13 +1907,13 @@ final class SnapshotTests: XCTestCase {
         try render("plan-start-multisport", height: 1700) { StartPlanSheet(template: multi, initial: multiPreview).environment(model).environment(\.locale, L10n.locale) }
         try render("plan-sports", height: 420) { PlanSportsSheet(initial: ["ride", "swim"]).environment(model) }
         // A gym plan with its strength tests, and its result with the lifts before and after.
-        let testKeys = "\"Dřep, bench, mrtvý tah: odhad maxima\",\"3× týdně\"", workKeys = "\"3× týdně\",\"5 × 5\",\"RPE 8\""
+        let testKeys = "\"Dřep, bench, mrtvý tah: odhad maxima\"", workKeys = "\"5 × 5\",\"RPE 8\""
         let strengthWeeks = (1...12).map { (i: Int) -> String in
             let test = i == 1 || i == 12
             let phase = test ? "test" : i == 4 || i == 8 ? "recovery" : "build", label = test ? "Test síly" : "Síla", keys = test ? testKeys : workKeys
             return #"{"week":\#(i),"phase":"\#(phase)","phaseLabel":"\#(label)","load":1,"keys":[\#(keys)],"longMinutes":null,"race":false}"#
         }.joined(separator: ",")
-        let strength = try decoder.decode(TrainingPlans.Template.self, from: Data(#"{"id":"gym-strength","sport":"gym","name":"Síla","goal":"Těžší dřep, bench a mrtvý tah","description":"12 týdnů, tři tréninky týdně.","level":"intermediate","weeksCount":12,"days":[3,4],"race":null,"tests":true,"weeks":[\#(strengthWeeks)]}"#.utf8))
+        let strength = try decoder.decode(TrainingPlans.Template.self, from: Data(#"{"id":"gym-strength","sport":"gym","name":"Síla","goal":"Těžší dřep, bench a mrtvý tah","description":"12 týdnů, obvykle tři tréninky týdně.","level":"intermediate","weeksCount":12,"days":[3,4],"race":null,"tests":true,"weeks":[\#(strengthWeeks)]}"#.utf8))
         try render("plan-gym-strength", height: 1500) {
             NavigationStack { PlanDetailView(template: strength, active: nil, days: [0, 2, 4]) }.environment(model)
         }
@@ -1404,8 +1966,17 @@ final class SnapshotTests: XCTestCase {
                 renderer.scale = 2
                 image = renderer.uiImage
             }
-            let data = try XCTUnwrap(image?.pngData(), "\(name) did not render")
-            try data.write(to: outputDirectory.appending(path: "\(name)-\(suffix).png"))
+            // A long screen right after the heavy window renders can miss its image
+            // provider's deadline ("timed out while waiting for phase 6", seen on the
+            // base branch too) and come back empty: draw it once more before failing.
+            var data = image?.pngData()
+            if data == nil, !(window || type.contains("NavigationStack") || type.contains("Sheet")) {
+                let again = ImageRenderer(content: view)
+                again.scale = 2
+                data = again.uiImage?.pngData()
+            }
+            let png = try XCTUnwrap(data, "\(name) did not render")
+            try png.write(to: outputDirectory.appending(path: "\(name)-\(suffix).png"))
         }
     }
 

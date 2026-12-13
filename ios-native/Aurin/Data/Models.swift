@@ -32,9 +32,25 @@ struct TodaySnapshot: Decodable, Equatable {
     let trainingPlan: PlanLine?
     /// Cycle tracking, nil when off (Data/CycleModels.swift).
     var cycle: TodayCycle? = nil
+    /// A key workout of the calendar missed this week, with the day the coach
+    /// proposes for it (src/missed-workout.js); nil when none, on another day or from an older server.
+    var missedWorkout: MissedWorkout? = nil
+    /// "Tired" this morning: the coach asks again before the session (src/coach-push.js
+    /// tiredCheck); nil when not tired, nothing left today or from an older server.
+    var tiredCheck: TiredCheck? = nil
+    /// Back from Sick: "Easing back in" and, after today's session, how it felt
+    /// (src/illness-return.js); nil outside the easy days or from an older server.
+    var illnessReturn: IllnessReturn? = nil
+    /// "Did you play?": yesterday's practice or match of the week plan that
+    /// nothing recorded (src/week-planner.js playedCheck); nil when none or from an older server.
+    var played: Played? = nil
     /// Regenerace: when hard training is fine again (Data/RecoveryModels.swift);
     /// nil when nothing is left to recover from, on another day or from an older server.
     var recoveryTime: RecoveryTime? = nil
+    /// The one decision of the day (src/day-decision.js): the key every tab
+    /// says, whether the training is done, and tomorrow's sessions against the
+    /// muscles. Only for today; nil from an older server.
+    var day: DayDecision? = nil
     /// The week strip above Dnes: Monday to Sunday of the day's week, each
     /// day up to it with its readiness zone (src/app-today.js readinessWeek).
     var week: [WeekDay]? = nil
@@ -57,6 +73,65 @@ struct TodaySnapshot: Decodable, Equatable {
         let date: String
         /// "green", "yellow", "red"; nil without a readiness or after the day.
         let zone: String?
+    }
+
+    struct Played: Decodable, Equatable {
+        let date: String
+        /// The Log workout type ("Soccer") and its name ("Fotbal").
+        let type: String
+        let name: String
+        /// "training" or "match".
+        let kind: String
+        let minutes: Int
+    }
+
+    struct TiredCheck: Decodable, Equatable {
+        /// "wait", "ask" or "done".
+        let state: String
+        /// "better", "lighter" or "keep" once answered.
+        var answer: String? = nil
+        let text: String
+        var advice: String? = nil
+        /// Go lighter: the session it replaced, "Threshold ride, 60 min" (Undo).
+        var from: String? = nil
+    }
+    struct IllnessReturn: Decodable, Equatable {
+        let day: Int
+        let easyDays: Int
+        let text: String
+        let rows: [String]
+        var caution: String? = nil
+        var doctor: String? = nil
+        /// "How did it feel?" after today's session, with fine / hard / symptoms.
+        var ask: String? = nil
+        var answer: String? = nil
+        var answerText: String? = nil
+    }
+    struct MissedWorkout: Decodable, Equatable {
+        /// One per session: "gym:<date>" for a day's gym plan, else the event's id.
+        let key: String
+        /// The calendar event, or nil for a gym plan saved only in the app (gymDate).
+        let eventId: String?
+        let gymDate: String?
+        let title: String
+        let sport: String
+        let date: String
+        /// The day proposed, nil when none fits this week (let it go).
+        let suggest: String?
+        /// The easy sessions on that day it takes the place of.
+        let replaces: [Replaced]
+        /// Today to Sunday, for "Other day…".
+        let days: [String]
+        /// The card's sentence, the green key one, the row's line and the button.
+        let text: String
+        let advice: String
+        let detail: String?
+        let move: String?
+
+        struct Replaced: Decodable, Equatable {
+            let eventId: String
+            let title: String
+        }
     }
 
     struct PlanLine: Decodable, Equatable {
@@ -120,6 +195,12 @@ struct TodaySnapshot: Decodable, Equatable {
         /// What to do today, a key of src/day-verdict.js ("hard", "steady", "easy",
         /// "legs", "no_intensity", "rest"); nil on an earlier day or from an older server.
         var verdict: String? = nil
+        /// The redesign's line under the number (D-DNES-2): what the numbers say,
+        /// a key of src/day-verdict.js NUMBERS_LINE_KEYS, never advice; nil on an earlier day.
+        var numbersLine: String? = nil
+        /// What makes a yellow or red line, keys of src/day-verdict.js
+        /// NUMBERS_OFF_KEYS ("sleep", "hrv", "restingHR"); nil from an older server.
+        var numbersOff: [String]? = nil
         /// What shaped the number (src/readiness.js): "short_night" (under 3 h,
         /// capped at yellow), "no_night" (no number without the night), etc.
         var flags: [String]? = nil
@@ -162,6 +243,8 @@ struct TodaySnapshot: Decodable, Equatable {
     struct Point: Decodable, Equatable {
         let date: String
         let value: Double
+        /// Health's sleep week only: that night's own sleep need in minutes.
+        var need: Int? = nil
     }
 
     struct HRV: Decodable, Equatable {
@@ -277,6 +360,9 @@ struct TodaySnapshot: Decodable, Equatable {
         /// A hard ride, run or swim still ahead on a yellow morning: how to do
         /// it ("Steady day: ride it easy …", src/app-today.js steadyOf).
         var steady: String? = nil
+        /// A session on muscles not rested yet: "Hamstrings still recovering,
+        /// lighter version?" (src/day-decision.js lighterText).
+        var lighter: String? = nil
 
         struct Eased: Decodable, Equatable {
             let title: String
@@ -368,6 +454,20 @@ struct TodaySnapshot: Decodable, Equatable {
             var windDirection: Double? = nil
             /// False at night (the detail's sky turns to night).
             var daylight: Bool? = nil
+            /// The temperature it feels like, °C, and when Apple measured it (ISO 8601).
+            var feelsLike: Double? = nil
+            var asOf: String? = nil
+        }
+
+        /// The best hours outside, from the hour `start` to `end` (local, src/weatherkit.js outdoorWindow).
+        struct Span: Decodable, Equatable {
+            let start: Int
+            let end: Int
+        }
+
+        struct Outdoors: Decodable, Equatable {
+            var ride: Span? = nil
+            var run: Span? = nil
         }
 
         /// One day of the week: its range, its hours (the whole day) and where a ride and a run belong.
@@ -380,6 +480,8 @@ struct TodaySnapshot: Decodable, Equatable {
             let hours: [Hour]?
             let ride: Advice?
             let run: Advice?
+            /// The longest dry daylight stretch of 2+ hours per sport; nil = no time outside.
+            var outdoors: Outdoors? = nil
         }
     }
 

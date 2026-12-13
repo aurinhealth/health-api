@@ -280,6 +280,10 @@ final class WriteQueue {
             do {
                 try await deliver(Self.gymItem(current, date: date))
             } catch {
+                // Neither a wait nor a refusal (the session ended, an answer not
+                // understood): the sheet waits in the queue too, so a finished
+                // workout is never lost (1.1.1 check).
+                if WriteVerdict.of(error) == .fail { enqueue(Self.gymItem(current, date: date)) }
                 // Sets ticked while this save failed still go out, with the queue's retries.
                 if let newer = gymPending.removeValue(forKey: date) {
                     enqueue(Self.gymItem(newer, date: date))

@@ -9,7 +9,7 @@ final class SmokeTests: XCTestCase {
     private var app: XCUIApplication!
     private var step = 0
     /// The test's number: 1-… the first launch, 2-… the main screens, 3-… the status, 4-… the website.
-    private var prefix: String { name.contains("test1") ? "1" : name.contains("test2") ? "2" : name.contains("test3") ? "3" : name.contains("test5") ? "5" : "4" }
+    private var prefix: String { name.contains("test1") ? "1" : name.contains("test2") ? "2" : name.contains("test3") ? "3" : name.contains("test5") ? "5" : name.contains("test6") ? "6" : "4" }
 
     override func setUp() {
         continueAfterFailure = false
@@ -67,8 +67,31 @@ final class SmokeTests: XCTestCase {
             shot(file)
         }
 
+        // Food scrolled: the collapsed bar's two buttons over the meals (TF 681).
+        tab("Jídlo").tap()
+        pause()
+        app.swipeUp()
+        pause()
+        shot("jidlo-sbaleny-pruh")
+        if !tab("Zdraví").exists, app.buttons["Rozbalit menu"].exists { app.buttons["Rozbalit menu"].tap(); pause(0.5) }
+        tab("Zdraví").tap()
+        pause()
+
         // Zdraví → Připravenost.
         open("readiness", "pripravenost")
+
+        // Zdraví → a Health monitor dial opens its detail, as Today's dials do (TF 671).
+        launch("-demo")
+        _ = tab("Zdraví").waitForExistence(timeout: 20)
+        tab("Zdraví").tap()
+        pause()
+        let dials = app.descendants(matching: .any).matching(identifier: "monitor.restingHR")
+        XCTAssertTrue(dials.firstMatch.waitForExistence(timeout: 8), "the Health monitor is missing")
+        var dial = hittable(dials)
+        for _ in 0..<3 where !dial.isHittable { app.swipeUp(); dial = hittable(dials) }
+        dial.tap()
+        pause(2)
+        XCTAssertFalse(dial.isHittable, "the Health monitor dial did not open")
 
         // Dnes → Spánek and Námaha.
         launch("-demo")
@@ -80,17 +103,17 @@ final class SmokeTests: XCTestCase {
 
         // "+": what can be added.
         launch("-demo")
-        let add = app.buttons["Přidat záznam"]
+        let add = app.buttons["tab.plus"]
         XCTAssertTrue(add.waitForExistence(timeout: 20))
         add.tap()
-        XCTAssertTrue(app.buttons["Upravit +"].waitForExistence(timeout: 5), "+ did not open")
+        XCTAssertTrue(app.buttons["plus.photo"].waitForExistence(timeout: 5), "+ did not open")
         shot("pridat")
 
         // The coach.
         launch("-demo")
         XCTAssertTrue(tab("Dnes").waitForExistence(timeout: 20))
-        hittable(app.buttons.matching(identifier: "Kouč")).tap()
-        let coach = app.staticTexts["Na co se chceš zeptat?"]
+        hittable(app.buttons.matching(identifier: "coach.entry")).tap()
+        let coach = app.descendants(matching: .any)["coach.opening"]
         let consent = app.staticTexts["Kouč používá AI"]
         XCTAssertTrue(coach.waitForExistence(timeout: 8) || consent.exists, "the coach did not open")
         shot("kouc")
@@ -101,6 +124,16 @@ final class SmokeTests: XCTestCase {
         hittable(app.buttons.matching(identifier: "Profil a nastavení")).tap()
         XCTAssertTrue(app.staticTexts["Prohlížíš ukázková data. Změny se neukládají."].waitForExistence(timeout: 8), "the settings did not open")
         shot("nastaveni")
+        // Settings → Oznámení (Notifications concept v3), when the row is reached.
+        let notifications = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Oznámení")).firstMatch
+        if !notifications.isHittable { app.swipeUp() }
+        if notifications.waitForExistence(timeout: 4), notifications.isHittable {
+            notifications.tap()
+            if app.staticTexts["Ranní připravenost"].waitForExistence(timeout: 8) {
+                pause()
+                shot("oznameni")
+            }
+        }
 
         // Dnes → the athlete's status (Aktivní, Nemoc, Zranění, Pauza).
         launch("-demo")
@@ -146,7 +179,7 @@ final class SmokeTests: XCTestCase {
     /// food and the coach. It only takes pictures and never fails, so a changed
     /// label costs a picture, not a release.
     func test4WebsiteScenes() {
-        continueAfterFailure = true
+        picturesOnly()
         for (route, file, swipes) in [("sleep", "spanek", 3), ("sleep-settings", "planovac", 1), ("readiness", "pripravenost", 2),
                                       ("gym-builder", "sestavit", 1), ("muscles", "svaly", 2), ("muscle/glutes", "sval", 2),
                                       ("library/ride", "jizda", 1), ("strain", "namaha", 1)] {
@@ -159,6 +192,67 @@ final class SmokeTests: XCTestCase {
                 shot("\(file)-\(i + 2)")
             }
         }
+
+        // Today a little lower for the App Store: under the readiness the whole
+        // coach card down to its workout's Start, scrolled in short drags.
+        english("-tab", "today")
+        pause(6)
+        // The month and the week strip go; the Readiness row (Active, weather)
+        // sits right under the date pill, so the whole 78, the tiles and the coach
+        // card down to Start show (the approved App Store slide 1). A drag's length
+        // varies, so short slow drags until that row is at 122 to 138 pt,
+        // so the week rings sit wholly under the date pill (promo slide 1).
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        let row = app.descendants(matching: .any)["today-weather.capsule"].firstMatch
+        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        // Each drag by the distance still to go plus about 10 pt the scroll view
+        // keeps as touch slop (a 10 pt drag alone did not move it, light run of #1419).
+        for _ in 0..<10 where row.exists && !(122...138).contains(row.frame.minY) {
+            let left = 130 - row.frame.minY
+            let dy: CGFloat = max(-150, min(150, left + (left < 0 ? -10 : 10)))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        }
+        // Until the scroll indicator fades.
+        pause(2)
+        shot("dnes-78-kouc")
+        let start = app.buttons["Start"].firstMatch
+        for _ in 0..<6 where !(start.exists && start.isHittable && start.frame.maxY < app.frame.maxY * 0.8) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+            pause(1)
+        }
+        shot("dnes-kouc")
+
+        // The App Store's easier day: Today with the coach's offer (-scene easier-day),
+        // scrolled until the card's buttons show.
+        english("-tab", "today", "-scene", "easier-day")
+        pause(6)
+        shot("lehci-den")
+        // Short drags keep the tab bar out (a swipe hid it, and the two floating
+        // buttons then sat over the Food card's numbers).
+        let keep = app.buttons["Keep plan"]
+        for _ in 0..<10 where !(keep.exists && keep.isHittable && keep.frame.maxY < app.frame.maxY * 0.8) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+            pause(1)
+        }
+        shot("lehci-den-2")
+        // App Store slide 2 (promo thread 2026-11-30): the whole easier-day card from
+        // its top edge just under the date pill, Food below it. Its first row's
+        // "Tempo" is set to 150 pt by the drags of dnes-78-kouc.
+        settle(top: 150) {
+            app.staticTexts.matching(NSPredicate(format: "label == %@", "Tempo")).allElementsBoundByIndex
+                .filter(\.exists).map(\.frame.minY).min()
+        }
+        pause(2)
+        shot("lehci-den-3")
+        // The same 80 pt lower: Food's macro row clear of the floating buttons.
+        settle(top: 70) {
+            app.staticTexts.matching(NSPredicate(format: "label == %@", "Tempo")).allElementsBoundByIndex
+                .filter(\.exists).map(\.frame.minY).min()
+        }
+        pause(2)
+        shot("lehci-den-4")
 
         // What affects you: from the journal.
         english("-open", "journal")
@@ -222,19 +316,30 @@ final class SmokeTests: XCTestCase {
         app.swipeUp()
         pause(1)
         shot("jidlo-2")
+        // The website's Food (promo thread 2026-11-30): the whole Coach card ends
+        // 30 pt above the floating tab bar's plus.
+        let plus = app.buttons["tab.plus"].firstMatch
+        let coach = app.descendants(matching: .any)["food.coach"].firstMatch
+        if plus.exists, coach.exists {
+            let target = plus.frame.minY - 30
+            settle(top: nil) { coach.exists ? coach.frame.maxY - target + 130 : nil }
+            pause(2)
+            shot("jidlo-kouc")
+        }
         english()
         pause(4)
-        if tapIfThere(app.buttons.matching(identifier: "Add entry").firstMatch) {
+        if tapIfThere(app.buttons["tab.plus"]) {
             pause(2)
             shot("pridat")
         }
         english()
         pause(4)
-        if tapIfThere(app.buttons.matching(identifier: "Coach").allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons["Coach"]) {
+        if tapIfThere(app.buttons.matching(identifier: "coach.entry").allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons["coach.entry"]) {
             pause(3)
             shot("kouc")
             // The coach's ready answer from the sample day (App Store screenshots).
-            if tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "How should I train today")).firstMatch) {
+            if tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "How should I train today")).firstMatch)
+                || ask("How should I train today?", send: "Send") {
                 pause(8)
                 shot("kouc-odpoved")
                 // A follow-up conversation the sample day answers from its own numbers,
@@ -265,7 +370,7 @@ final class SmokeTests: XCTestCase {
     /// The App Store screenshots in Czech (the Czech App Store page): the same
     /// sample-day screens as test4's English ones, on a Czech phone. Pictures only.
     func test5AppStoreCzech() {
-        continueAfterFailure = true
+        picturesOnly()
         for (route, file) in [("readiness", "pripravenost"), ("muscles", "svaly"), ("sleep", "spanek")] {
             launch("-demo", "-open", route)
             pause(4)
@@ -295,9 +400,10 @@ final class SmokeTests: XCTestCase {
         }
         launch("-demo")
         pause(4)
-        if tapIfThere(app.buttons.matching(identifier: "Kouč").allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons["Kouč"]) {
+        if tapIfThere(app.buttons.matching(identifier: "coach.entry").allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons["coach.entry"]) {
             pause(3)
-            if tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Jak mám dnes trénovat")).firstMatch) {
+            if tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Jak mám dnes trénovat")).firstMatch)
+                || ask("Jak mám dnes trénovat?", send: "Odeslat") {
                 pause(8)
                 shot("kouc-odpoved")
                 for (i, question) in ["Proč mám 78 po pouhých 7 hodinách spánku?", "Jak to dnes v noci dohnat?", "A co si dát k večeři?"].enumerated() where ask(question, send: "Odeslat") {
@@ -308,15 +414,64 @@ final class SmokeTests: XCTestCase {
         }
     }
 
+    /// The coach top right on three subpages (PRAVIDLO-KOUC-VPRAVO-NAHORE),
+    /// found by its identifier, read by VoiceOver as "Kouč", and it opens.
+    func test6CoachOnSubpages() {
+        for (route, file) in [("strain", "namaha"), ("sleep", "spanek"), ("readiness", "pripravenost")] {
+            // The detail opens at launch; details have no tab bar.
+            launch("-demo", "-open", route)
+            XCTAssertTrue(app.buttons["coach.entry"].waitForExistence(timeout: 20), "no coach on \(route)")
+            pause(4)
+            shot(file)
+            let entry = hittable(app.buttons.matching(identifier: "coach.entry"))
+            XCTAssertTrue(entry.exists && entry.isHittable, "no coach top right on \(route)")
+            XCTAssertEqual(entry.label, "Kouč", "VoiceOver does not read Kouč on \(route)")
+            // Top right: in the upper part of the screen, right of the middle.
+            let frame = entry.frame, screen = app.frame
+            XCTAssertLessThan(frame.midY, screen.height * 0.2, "the coach is not at the top on \(route)")
+            XCTAssertGreaterThan(frame.midX, screen.width / 2, "the coach is not on the right on \(route)")
+            entry.tap()
+            // The redesigned opening: "Co potřebuješ?" with what the chat is about.
+            let coach = app.descendants(matching: .any)["coach.opening"]
+            XCTAssertTrue(coach.waitForExistence(timeout: 8) || app.staticTexts["Kouč používá AI"].exists, "the coach did not open on \(route)")
+            shot(file + "-kouc")
+        }
+    }
+
     // MARK: - Helpers
+
+    /// A test that only takes pictures: it goes on after a failure, and a slow
+    /// simulator that does not quit or start the app in time before the next
+    /// scene (XCTest's own two issues below) does not fail it. A crash still does.
+    private func picturesOnly() {
+        continueAfterFailure = true
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { issue in
+            ["Failed to terminate", "does not have a process ID", "Timed out while evaluating UI query"].contains { issue.compactDescription.contains($0) }
+        }
+        XCTExpectFailure("a slow simulator", options: options)
+    }
 
     /// Types a question to the coach and sends it.
     private func ask(_ text: String, send: String) -> Bool {
         let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
         guard field.waitForExistence(timeout: 4) else { return false }
         field.tap()
+        // A slow runner can still be busy with the last answer: one more tap,
+        // and without the focus the website's pictures go on without it.
+        if !focused(field) {
+            field.tap()
+            guard focused(field) else { return false }
+        }
         field.typeText(text)
         return tapIfThere(app.buttons[send])
+    }
+
+    /// The field has the keyboard focus within 10 s (a hardware keyboard shows none).
+    private func focused(_ field: XCUIElement) -> Bool {
+        let has = NSPredicate { object, _ in ((object as? XCUIElement)?.value(forKey: "hasKeyboardFocus") as? Bool) ?? false }
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: has, object: field)], timeout: 10) == .completed
     }
 
     /// The app in English and US English formats, as the website shows it: light,
@@ -338,7 +493,8 @@ final class SmokeTests: XCTestCase {
     }
 
     private func launch(_ arguments: String...) {
-        app.launchArguments = arguments + ["-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"]
+        let extra = ProcessInfo.processInfo.environment["SITE_APPEARANCE"].map { ["-appearance", $0] } ?? []
+        app.launchArguments = arguments + ["-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"] + extra
         app.launch()
     }
 
@@ -360,7 +516,8 @@ final class SmokeTests: XCTestCase {
         let cards = app.descendants(matching: .any).matching(identifier: "open.\(route)")
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 8), "the \(route) card is missing")
         var card = hittable(cards)
-        if !card.isHittable { app.swipeUp(); card = hittable(cards) }
+        // Zdraví's readiness is a row of Health monitor, under Aurin age.
+        for _ in 0..<3 where !card.isHittable { app.swipeUp(); card = hittable(cards) }
         card.tap()
         pause(2)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "the app quit on \(route)")
@@ -373,6 +530,19 @@ final class SmokeTests: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7 - share))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+    }
+
+    /// Slow drags until a measured y (`at`) sits at `top` (nil: at 130), each by the
+    /// distance still to go plus about 10 pt the scroll view keeps as touch slop.
+    private func settle(top: CGFloat? = nil, _ at: () -> CGFloat?) {
+        let goal = top ?? 130
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        for _ in 0..<10 {
+            guard let y = at(), !((goal - 8)...(goal + 8)).contains(y) else { return }
+            let left = goal - y
+            let dy: CGFloat = max(-150, min(150, left + (left < 0 ? -10 : 10)))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        }
     }
 
     private func pause(_ seconds: TimeInterval = 1.5) {

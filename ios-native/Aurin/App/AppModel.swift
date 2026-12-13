@@ -69,6 +69,8 @@ final class AppModel {
     /// of every tab for 6 s or until tapped away (the screens' own errors show
     /// only without data).
     var notice: String?
+    /// Settings open straight on Zdroje dat (Today's "Připojit zařízení").
+    var settingsOpenSources = false
     var loading = false
     /// Loading with no day on screen yet: the day arrows and swipes wait. With
     /// one (saved or loaded) they work while the refresh goes on behind.
@@ -95,7 +97,9 @@ final class AppModel {
     /// The chosen day lies after today (Food only).
     var showsFutureDay: Bool { selectedDate.map { $0 > Self.localDate(Date()) } ?? false }
     /// Stav sportovce on Today (active, sick, injured, on a break).
-    var athleteStatus: AthleteStatus?
+    var athleteStatus: AthleteStatus? {
+        didSet { if athleteStatus != oldValue { WatchBridge.shared.update(status: athleteStatus) } }
+    }
     /// Cycle tracking (AppModel+Cycle.swift): nil until loaded, `available`
     /// false unless the profile's sex is female.
     var cycle: CycleResponse?
@@ -120,6 +124,11 @@ final class AppModel {
     /// When each tab's data last came from the server, and for which day. The
     /// screens open with the copy saved on the phone; refreshIfStale loads it again.
     @ObservationIgnored var fetched: [AppTab: (at: Date, day: String)] = [:]
+    /// Food's load on its way, so Today's goals check waits for it instead of a second request (review 2026-11-24 point 15).
+    @ObservationIgnored var foodLoad: Task<Void, Never>?
+    /// Health detail charts (GET /app/api/health/series) kept for the session; see healthSeries(metric:period:).
+    @ObservationIgnored var seriesCache: [String: (at: Date, day: String, scope: AccountScope, series: HealthSeries)] = [:]
+    @ObservationIgnored var seriesRound = 0
     /// Counts every load of a tab's data: the coach's text asks again after
     /// any change (CoachTextCard), and the server writes it anew when it differs.
     var dataRevision = 0
@@ -140,12 +149,24 @@ final class AppModel {
     /// The "+" sheet is open: what it adds goes to today, whatever day the
     /// screens show (weight always did).
     var writesToday = false
+    /// The day chosen on the day pill of an add flow (DayPill), until that flow closes.
+    var addDay: String?
     /// The day food and drinks are written to.
-    var writeDay: String { writesToday ? Self.localDate(Date()) : shownDay }
+    var writeDay: String { addDay ?? (writesToday ? Self.localDate(Date()) : shownDay) }
     /// The open tab and each tab's navigation stack, so cards, widgets and
     /// links (aurin://open/sleep) can open any detail.
     var tab: AppTab = .today
     var paths: [AppTab: [AppRoute]] = [:]
+    /// Tabs whose first page has a page pushed over it outside `paths` (a
+    /// NavigationLink): the tab bar hides there as on every detail.
+    var coveredRoots: Set<AppTab> = []
+    /// The coach is locked for this account: the paywall is on and there is no
+    /// Aurin Pro (subscription status, read with the Pro banner on Today).
+    /// Subpages then show "Unlock with Pro" instead of the coach (Pro concept).
+    var coachLocked = false
+    /// The Pro banner shows on Today: the coach card then leaves out its own
+    /// "Personal coach advice is in Aurin Pro" (UX review 2026-12-10, point 11).
+    var proBannerShown = false
     /// After the first sign-in: the profile setup has not been done yet.
     var needsSetup = false
     /// checkSetup has answered since this sign-in: until then the tabs wait
@@ -155,6 +176,11 @@ final class AppModel {
     /// Health data paused in Settings → Soukromí a data (AppModel+HealthPause):
     /// the app shows only the paused screen, also before the server answers.
     var healthPaused = UserDefaults.standard.bool(forKey: AppModel.healthPausedKey)
+    /// AI turned off by its consent (Settings → Privacy & data, AppModel+AI):
+    /// the coach's rows and tiles hide, the coach entry asks for the consent.
+    /// Not the same as no Aurin Pro, which shows the paywall as before.
+    var aiOff = UserDefaults.standard.bool(forKey: AppModel.aiOffKey)
+    @ObservationIgnored var aiConsentLoaded = false
     /// "Zapnout znovu" on the paused screen: the setup shows only the consent.
     var resumingHealth = false
     /// The "Příště přes Face ID" sheet, the next time the app opens after the
@@ -343,6 +369,21 @@ final class AppModel {
     }
 
     func handle(_ url: URL) {
+        // The Coach and Aurin Age widgets without Pro: "Unlock with Pro" opens the offer.
+        if AppRoute.schemes.contains(url.scheme ?? ""), url.host() == "open", url.pathComponents.filter({ $0 != "/" }) == ["pro"] {
+            // Pro already: Today, never the offer.
+            guard !ProStore.shared.entitled else {
+                tab = .today
+                paths[.today] = []
+                return
+            }
+            // After launch the window may not be up yet.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                Paywall.present(self)
+            }
+            return
+        }
         if let route = AppRoute(url: url) {
             open(route)
         } else if let tab = TabLink.tab(url) {

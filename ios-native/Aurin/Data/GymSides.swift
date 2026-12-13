@@ -12,7 +12,22 @@ enum GymSides {
         oneSidedPattern.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     }
 
+    /// One-sided by its name and not switched to Both sides by hand: the
+    /// workout puts it by sides itself (Petr 2026-12-10, a single arm pushdown).
+    static func splitsItself(_ name: String) -> Bool {
+        oneSided(name) && !(UserDefaults.standard.stringArray(forKey: "sidesBoth") ?? []).contains(name)
+    }
+
+    /// Both sides picked by hand (true) or Each side again (false).
+    static func pickedBoth(_ name: String, _ both: Bool) {
+        let list = (UserDefaults.standard.stringArray(forKey: "sidesBoth") ?? []).filter { $0 != name }
+        UserDefaults.standard.set(Array((both ? list + [name] : list).suffix(200)), forKey: "sidesBoth")
+    }
+
     static func color(_ side: String) -> Color { side == "L" ? Palette.blue : Palette.amber }
+
+    /// "L" or "P" as stored, shown "L"/"R" in English.
+    static func letter(_ side: String) -> String { side == "P" ? L10n.tr("P") : side }
 
     /// The last pair of the exercise with both sides done, when they differ:
     /// "Pravá strana dala o 2 opakování míň. Levou dělej jen tolik co pravou…"
@@ -60,7 +75,7 @@ struct GymSidesView: View {
         DetailScreen(glow: Palette.Glow.training, title: "Levá a pravá strana") {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(text: "Historie posilovny").padding(.top, 24)
-                Text("Levá a pravá strana").font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
+                Text("Levá a pravá strana").font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
                 Card {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(items) { item in row(item) }
@@ -91,7 +106,7 @@ struct GymSidesView: View {
 
     private func bar(_ side: String, _ share: Double) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: side).font(Typo.caption.weight(.semibold)).foregroundStyle(GymSides.color(side)).frame(width: 12)
+            Text(verbatim: GymSides.letter(side)).font(Typo.caption.weight(.semibold)).foregroundStyle(GymSides.color(side)).frame(width: 12)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Palette.track)
@@ -109,7 +124,7 @@ struct CoachNote: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "sparkles").font(.footnote).foregroundStyle(Palette.amber)
-            Text(verbatim: text).font(Typo.sentence(16)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: text).font(Typo.coach(17)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.amberSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

@@ -13,6 +13,8 @@ struct GymPlaceView: View {
     let sections: [GymEquipment.Section]
     @Binding var catalog: [GymCatalogExercise]
     let onDelete: () -> Void
+    /// Where do you lift?: Save pinned at the bottom, so the gym picked is checked and saved in one place.
+    var onSave: (() -> Void)? = nil
     /// False only in tests: the page without its scroll view, which a snapshot leaves blank.
     var scrolls = true
 
@@ -34,9 +36,17 @@ struct GymPlaceView: View {
     var body: some View {
         Group {
             if scrolls {
-                DetailScreen(glow: Palette.Glow.training, title: place.name) { page }
+                DetailScreen(glow: Palette.Glow.training, title: place.name, showsCoach: false) { page }
             } else {
-                page.padding(.horizontal, 24).padding(.top, 30)
+                page.padding(.horizontal, PageGrid.margin).padding(.top, 30)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let onSave {
+                PrimaryButton(title: L10n.tr("Uložit"), action: onSave)
+                    .disabled(place.stations.isEmpty)
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .background { LivePinnedBackground().ignoresSafeArea(edges: .bottom) }
             }
         }
         .overlay(alignment: .bottom) { if let toast { toastView(toast) } }
@@ -70,12 +80,12 @@ struct GymPlaceView: View {
     private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                SectionLabel(text: place.name + ", " + EquipmentView.countLine(place))
+                SectionLabel(text: place.name + ", " + EquipmentView.countLine(place, stations: stations, sections: sections))
                 Spacer(minLength: 8)
                 menu
             }
             .padding(.top, 24)
-            Text("Co tam je").font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 6)
+            Text("Co tam je").font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 6)
 
             searchField.padding(.top, 16)
             ScrollViewReader { proxy in
@@ -99,7 +109,7 @@ struct GymPlaceView: View {
             Button(role: .destructive) { confirmDelete = true } label: { Label("Smazat", systemImage: "trash") }
         } label: {
             Image(systemName: "ellipsis.circle").scaledFont(20, cap: .denseCap).foregroundStyle(Palette.ink)
-                .frame(width: 40, height: 32).contentShape(Rectangle())
+                .frame(width: 40, height: 32).tapTarget(width: 40, height: 32)
         }
         .accessibilityLabel(L10n.tr("Upravit"))
     }
@@ -135,11 +145,11 @@ struct GymPlaceView: View {
                 chip(L10n.f("Zaškrtnuté %@", String(on)), chosen: onlyTicked) { onlyTicked = true }
                 ForEach(visibleSections) { s in
                     chip(s.label, chosen: false) {
-                        withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(Self.anchor(s.id), anchor: UnitPoint(x: 0.5, y: 0.12)) }
+                        withMotion(.easeOut(duration: 0.3)) { proxy.scrollTo(Self.anchor(s.id), anchor: UnitPoint(x: 0.5, y: 0.12)) }
                     }
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, PageGrid.margin)
         }
         .padding(.horizontal, -24)
     }
@@ -151,8 +161,8 @@ struct GymPlaceView: View {
             Text(title).font(.footnote.weight(.medium))
                 .foregroundStyle(chosen ? Palette.background : Palette.secondary)
                 .padding(.horizontal, 13).frame(height: 32)
+                .tapTarget(width: 44, height: 32)
                 .background(chosen ? Palette.ink : Palette.card, in: Capsule())
-                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -363,7 +373,7 @@ struct StationSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(text: sectionLabel).padding(.top, 28)
                 HStack(alignment: .center) {
-                    Text(station.label).font(Typo.sentence(28, relativeTo: .title)).foregroundStyle(Palette.ink)
+                    Text(station.label).font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button {
@@ -384,6 +394,20 @@ struct StationSheet: View {
 
                 if station.id == "dumbbells", on {
                     DumbbellWeightsEditor(weights: $place.dumbbellWeights).padding(.top, 22)
+                }
+                if station.id == "barbells" || station.id == "weight_plates", on {
+                    PlatesBarsEditor(place: $place).padding(.top, 22)
+                }
+                if station.id == "cables", on {
+                    // The gym's cable (GymCable); exercises switched in a workout keep their own.
+                    SectionLabel(text: L10n.tr("Poměr kladky")).padding(.top, 22)
+                    Picker(L10n.tr("Poměr kladky"), selection: Binding(get: { place.cableRatio ?? 0 }, set: { place.cableRatio = $0 == 0 ? nil : $0 })) {
+                        Text(verbatim: L10n.tr("Nevím")).tag(0)
+                        Text(verbatim: L10n.tr("Plná váha")).tag(1)
+                        Text(verbatim: L10n.tr("Poloviční váha")).tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.top, 10)
                 }
 
                 if !exercises.isEmpty {
@@ -413,6 +437,10 @@ struct StationSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ex.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
                 if let muscle = ex.muscle?.nilIfBlank { Text(muscle).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1) }
+                if station.id == "cables", let own = place.cableOwn?[ex.name] {
+                    Text(verbatim: L10n.f("Vlastní: %@", own == 0 ? L10n.tr("Nevím") : GymCable.text(Double(own))))
+                        .font(Typo.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             Button { technique = ex.name } label: {
@@ -512,9 +540,57 @@ struct DumbbellWeightsEditor: View {
         Button { weights = Array(Set(values())).sorted() } label: {
             Text(title).font(.footnote.weight(.medium)).foregroundStyle(Palette.ink)
                 .padding(.horizontal, 12).frame(height: 30)
+                .tapTarget(width: 44, height: 30)
                 .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Plates and bars at this gym (concept 08): tap what is there; only those
+/// show when the bar is loaded. All on is saved as no list.
+struct PlatesBarsEditor: View {
+    @Binding var place: GymPlace
+
+    var body: some View {
+        let kg = place.plates?.kg ?? PlateLoad.kgSizes, lb = place.plates?.lb ?? PlateLoad.lbSizes
+        let bars = place.bars ?? PlateBar.menu.filter { $0 != PlateBar.none }.map(\.id)
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Kotouče a osy")
+            Text("Klepni na to, co tu je. Při nakládání osy se ukáže jen to.")
+                .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            Text("Kotouče v kg").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
+            ChipFlow(items: PlateLoad.kgSizes, label: { PlateLoad.text($0) }, isOn: { kg.contains($0) },
+                     toggle: { w in setPlates(kg: toggled(kg, w, all: PlateLoad.kgSizes), lb: place.plates?.lb) })
+            Text("Kotouče v lb").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
+            ChipFlow(items: PlateLoad.lbSizes, label: { PlateLoad.text($0) }, isOn: { lb.contains($0) },
+                     toggle: { w in setPlates(kg: place.plates?.kg, lb: toggled(lb, w, all: PlateLoad.lbSizes)) })
+            Text("Osy").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
+            ChipFlow(items: PlateBar.menu.filter { $0 != PlateBar.none }.map(\.id),
+                     label: { id in PlateBar(id: id).map { $0.name + " " + Self.barKg($0) } ?? id },
+                     isOn: { bars.contains($0) },
+                     toggle: { id in
+                         let all = PlateBar.menu.filter { $0 != PlateBar.none }.map(\.id)
+                         let next = bars.contains(id) ? bars.filter { $0 != id } : all.filter { bars.contains($0) || $0 == id }
+                         // The last bar stays on, as the last plate does.
+                         guard !next.isEmpty else { return }
+                         place.bars = next.count == all.count ? nil : next
+                     })
+        }
+    }
+
+    /// "20 kg" in kg, "45 lb" for lb users.
+    static func barKg(_ bar: PlateBar) -> String { PlateLoad.text(bar.weight) + " " + Units.weightUnit }
+
+    /// One plate on or off; the last one stays on (no plates loads nothing).
+    private func toggled(_ list: [Double], _ w: Double, all: [Double]) -> [Double]? {
+        let next = list.contains(w) ? list.filter { $0 != w } : all.filter { list.contains($0) || $0 == w }
+        if next.isEmpty { return list }
+        return next.count == all.count ? nil : next
+    }
+
+    private func setPlates(kg: [Double]?, lb: [Double]?) {
+        place.plates = kg == nil && lb == nil ? nil : GymPlace.Plates(kg: kg, lb: lb)
     }
 }
 
@@ -529,6 +605,8 @@ struct AddGymSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Only recognising, for a place that exists.
     var detectOnly = false
+    /// Open photo picker right when the sheet appears ("Raději vyfoť").
+    var startWithPhotos = false
     @State var url = ""
     /// The place's stations now (recognising again), for what changes.
     var current: [String]? = nil
@@ -538,14 +616,17 @@ struct AddGymSheet: View {
     let onDone: (String?, [String], String) -> Void
 
     @State private var photos: [PhotosPickerItem] = []
+    @State private var pickingPhotos = false
+    @State private var autoOpenedPhotos = false
     @State private var busy = false
     @State private var error: String?
     /// What AI found, and the web page it read.
     @State private var result: (answer: GymDetectResult, link: String)?
 
-    init(detectOnly: Bool = false, url: String = "", current: [String]? = nil, catalog: [GymEquipment.Station] = [],
+    init(detectOnly: Bool = false, startWithPhotos: Bool = false, url: String = "", current: [String]? = nil, catalog: [GymEquipment.Station] = [],
          onDone: @escaping (String?, [String], String) -> Void) {
         self.detectOnly = detectOnly
+        self.startWithPhotos = startWithPhotos
         _url = State(initialValue: url)
         self.current = current
         self.catalog = catalog
@@ -566,6 +647,13 @@ struct AddGymSheet: View {
         .presentationDragIndicator(.visible)
         .glassSheetBackground()
         .interactiveDismissDisabled(busy)
+        .photosPicker(isPresented: $pickingPhotos, selection: $photos, maxSelectionCount: 8, matching: .images)
+        .onAppear {
+            if startWithPhotos && !autoOpenedPhotos {
+                autoOpenedPhotos = true
+                pickingPhotos = true
+            }
+        }
     }
 
     /// What AI found: the stations (or what comes and goes), what the app has

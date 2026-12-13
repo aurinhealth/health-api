@@ -62,12 +62,36 @@ struct GymPlace: Decodable, Equatable, Identifiable {
     var dumbbellWeights: [Double]
     /// Starred: listed first.
     var favorite: Bool? = nil
+    /// The cables here: 1 full weight (one pulley), 2 half weight (a double
+    /// pulley), nil not sure. Set by the first pick here or in the gym's
+    /// settings (GymCable).
+    var cableRatio: Int? = nil
+    /// Exercises the athlete switched himself: name → 1, 2 or 0 (not sure).
+    var cableOwn: [String: Int]? = nil
+    /// Plates and bars here (concept 08): only these show when the bar is
+    /// loaded; nil = all (PlatesBarsEditor).
+    var plates: Plates? = nil
+    var bars: [String]? = nil
+
+    struct Plates: Decodable, Equatable {
+        var kg: [Double]? = nil
+        var lb: [Double]? = nil
+    }
 
     var json: JSONValue {
         var o: JSONObject = ["id": .string(id), "kind": .string(kind), "name": .string(name),
                              "stations": .array(stations.map { .string($0) }), "url": .string(url),
                              "dumbbellWeights": .array(dumbbellWeights.map { .number($0) })]
         if favorite == true { o["favorite"] = .bool(true) }
+        if let cableRatio { o["cableRatio"] = .number(Double(cableRatio)) }
+        if let cableOwn, !cableOwn.isEmpty { o["cableOwn"] = .object(cableOwn.mapValues { .number(Double($0)) }) }
+        if let plates {
+            var p: JSONObject = [:]
+            if let kg = plates.kg { p["kg"] = .array(kg.map { .number($0) }) }
+            if let lb = plates.lb { p["lb"] = .array(lb.map { .number($0) }) }
+            if !p.isEmpty { o["plates"] = .object(p) }
+        }
+        if let bars { o["bars"] = .array(bars.map { .string($0) }) }
         return .object(o)
     }
 
@@ -108,7 +132,9 @@ struct GymCatalogExercise: Decodable, Equatable, Identifiable, Hashable {
     var liked: Bool? = nil
     var id: String { name }
 
-    static func == (a: Self, b: Self) -> Bool { a.name == b.name }
+    /// The same exercise in the same state: a thumb that changes is a change,
+    /// so a list in @State redraws (a name-only == hid it, the thumbs never moved).
+    static func == (a: Self, b: Self) -> Bool { a.name == b.name && a.liked == b.liked && a.fits == b.fits }
     func hash(into hasher: inout Hasher) { hasher.combine(name) }
 }
 
@@ -130,7 +156,9 @@ struct GymProposal: Codable, Equatable {
         var out: [(name: String, sets: Int, reps: String, kg: String)] = []
         for row in rows {
             guard row.count > 4, let name = row[1].string else { continue }
-            let work = (row[0].string ?? "WORK").uppercased() != "WARMUP"
+            // A work set once: not a warm-up or drop, by sides its L and P rows as one (638: 4 rows, header 10).
+            let type = (row[0].string ?? "WORK").uppercased()
+            let work = type != "WARMUP" && type != "DROP" && (row.count <= 13 || row[13].string != "P")
             if let i = out.firstIndex(where: { $0.name == name }) {
                 if work { out[i].sets += 1 }
             } else {
@@ -140,19 +168,26 @@ struct GymProposal: Codable, Equatable {
         return out
     }
 
+    /// The proposal as a day's sheet (the header rows empty): the planned
+    /// detail's exercise cards and Edit exercises work on it, `take` brings it back.
+    var day: GymDay { GymDay(date: nil, values: Array(repeating: [], count: GymDay.firstSetRow) + rows, cancelled: nil) }
+
+    /// The rows as edited on the sheet (`day`); an exercise added there gets its
+    /// muscles from the catalog, one taken out loses them.
+    mutating func take(_ edited: GymDay, catalog: [GymCatalogExercise]) {
+        rows = Array(edited.values.dropFirst(GymDay.firstSetRow))
+        let names = Set(exercises.map(\.name))
+        muscles = muscles.filter { names.contains($0.key) }
+        for name in names where muscles[name] == nil {
+            if let map = catalog.first(where: { $0.name == name })?.muscles { muscles[name] = map }
+        }
+    }
+
     /// Every muscle the plan works and how much (the strongest exercise wins).
     var load: [String: Double] {
         var out: [String: Double] = [:]
         for (_, map) in muscles { for (id, w) in map { out[id] = max(out[id] ?? 0, w) } }
         return out
-    }
-
-    /// The superset letter of each exercise, in the order of `exercises`.
-    var supersets: [String?] { blocks.list.map { Self.superset(of: $0) } }
-
-    /// The exercises with a set to failure.
-    var failing: Set<String> {
-        Set(rows.filter { $0.count > 11 && $0[11].isTrue }.compactMap { $0[1].string })
     }
 
     /// The rows of each exercise in the order of `exercises`, and the rows
@@ -315,17 +350,54 @@ extension GymDay {
 
     /// Adds an exercise where it belongs (ExerciseOrder), after the exercises
     /// already started.
-    mutating func insertExercise(_ name: String, sets: Int, reps: String, catalog: [GymCatalogExercise], sides: Bool = false) {
+    mutating func insertExercise(_ name: String, sets: Int, reps: String, kg: String = "", catalog: [GymCatalogExercise], sides: Bool = false) {
         let list = exercises
         let ranks: [Double] = list.map { ExerciseOrder.rank($0.name, catalog: catalog) }
         let earliest = (list.lastIndex { $0.sets.contains { $0.done } } ?? -1) + 1
         let at = ExerciseOrder.insertionIndex(rank: ExerciseOrder.rank(name, catalog: catalog), ranks: ranks,
                                               supersets: list.map { $0.superset }, earliest: earliest)
-        addExercise(name, sets: sets, reps: reps, sides: sides)
+        addExercise(name, sets: sets, reps: reps, kg: kg, sides: sides)
         // An exercise already last in the plan just gets the sets.
         guard exercises.count == list.count + 1 else { return }
         moveExercise(from: list.count, to: at)
     }
+
+    /// Edit exercises worked on a copy of the day: the sets ticked (or changed)
+    /// meanwhile, on the watch or by the lock screen, go into the edited day
+    /// instead of being saved over (review 2026-11-24 point 2). A set is found
+    /// by its exercise, side, number and whether it is a drop set, as the
+    /// order of the rows may have changed.
+    func carryingProgress(from current: GymDay, since original: GymDay) -> GymDay {
+        // The type too (a W letter makes a warm-up) and the set's note.
+        let result = [0, 5, 6, 7, 8, 9, 11, 14]
+        let before = Self.setRows(original), now = Self.setRows(current)
+        var out = self
+        let mine = Self.setRows(out)
+        for (key, row) in now {
+            guard let mineRow = mine[key] else { continue }
+            let was = before[key].map { original.values[$0] } ?? []
+            let cells = current.values[row]
+            guard result.contains(where: { Self.cell(cells, $0) != Self.cell(was, $0) }) else { continue }
+            for column in result { out.set(row: mineRow, column: column, Self.cell(cells, column)) }
+        }
+        return out
+    }
+
+    /// The set rows by "exercise|side|number|drop|n", n counting rows alike.
+    private static func setRows(_ day: GymDay) -> [String: Int] {
+        var out: [String: Int] = [:], seen: [String: Int] = [:]
+        for index in day.values.indices where index >= firstSetRow {
+            let row = day.values[index]
+            guard !cell(row, 1).isEmpty else { continue }
+            let base = [cell(row, 1), cell(row, 13), cell(row, 2), cell(row, 0).uppercased() == "DROP" ? "D" : ""].joined(separator: "|")
+            let n = seen[base, default: 0]
+            seen[base] = n + 1
+            out[base + "|" + String(n)] = index
+        }
+        return out
+    }
+
+    private static func cell(_ row: [JSONValue], _ column: Int) -> String { column < row.count ? row[column].string ?? "" : "" }
 }
 
 extension JSONValue {
@@ -379,6 +451,8 @@ struct BricksResponse: Decodable {
 struct WorkoutSearchResponse: Decodable {
     let workouts: [LibraryWorkout]
     let total: Int?
+    /// The sport's whole catalogue (src/workout-library.js), for "214 workouts".
+    var catalogSize: Int? = nil
     /// The coach's type and length for the day the list is ranked by.
     let coachPick: CoachLength?
     /// Few workouts of the chosen type: the AI writes its own (/compose).
@@ -388,6 +462,14 @@ struct WorkoutSearchResponse: Decodable {
         let system: String?
         let durationMinutes: Double?
     }
+}
+
+/// The coach's version of a library workout (POST /app/api/workouts/edit):
+/// its message, and the new workout unless the athlete only asked something.
+struct EditedWorkout: Decodable {
+    let status: String
+    var message: String? = nil
+    var workout: LibraryWorkout? = nil
 }
 
 /// The AI's own workout for the library's filters (POST /app/api/workouts/compose).

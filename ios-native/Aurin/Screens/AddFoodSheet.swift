@@ -38,6 +38,9 @@ struct AddFoodSheet: View {
     @State private var path: [FoodRoute] = []
     @State private var scanning = false
     @State private var photoMode: String?
+    /// The AI step waiting for the AI consent (photo, gallery, label, lookup):
+    /// asked before the first photo, never an error after it (redesign J).
+    @State private var consentFor: String?
     /// The month's free AI photos without Pro; nil with Pro and in the pilot.
     @State private var photoTrial: SubscriptionStatus.PhotoTrial?
     /// Choosing a food for a meal photo's list (PhotoItemsView "Přidat
@@ -63,12 +66,17 @@ struct AddFoodSheet: View {
         NavigationStack(path: $path) {
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Co přidáme?").font(Typo.sentence(31, relativeTo: .title)).foregroundStyle(Palette.ink)
+                    HStack(alignment: .center) {
+                        Text("Co přidáme?").font(Typo.heading(31, relativeTo: .title)).foregroundStyle(Palette.ink)
                         Spacer()
-                        Button("Zavřít") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
+                        // A cross top right, as every sheet closes (JK 1).
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark").scaledFont(14, weight: .semibold).foregroundStyle(Palette.muted)
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel(L10n.tr("Zavřít"))
                     }
-                    if pick == nil { MealMenu(selection: $meal).padding(.top, 6) }
+                    if pick == nil { MealDayRow(selection: $meal).padding(.top, 6) }
 
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
@@ -90,10 +98,10 @@ struct AddFoodSheet: View {
                     if query.isEmpty { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                         tile("Skenovat", "barcode.viewfinder") { scanning = true }
                         Menu {
-                            Button { photoMode = "portion" } label: { Label("Vyfotit", systemImage: "camera") }
-                            Button { galleryOpen = true } label: { Label("Z galerie", systemImage: "photo.on.rectangle") }
+                            Button { withAI("photo") } label: { Label("Vyfotit", systemImage: "camera") }
+                            Button { withAI("gallery") } label: { Label("Z galerie", systemImage: "photo.on.rectangle") }
                         } label: { tileFace("Vyfotit", "camera") }
-                        tile("Etiketa", "doc.text.viewfinder") { photoMode = "label" }
+                        tile("Etiketa", "doc.text.viewfinder") { withAI("label") }
                         tile("Ručně", "pencil") { path.append(.manual) }
                     }
                     .padding(.top, 16) }
@@ -129,7 +137,7 @@ struct AddFoodSheet: View {
                                     .buttonStyle(.plain)
                             }
                             if query.trimmingCharacters(in: .whitespaces).count >= 2 && !searching {
-                                Button { lookUp() } label: {
+                                Button { withAI("lookup") } label: {
                                     HStack {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text("Není tu, co hledáš?").font(Typo.sentence(15))
@@ -158,7 +166,7 @@ struct AddFoodSheet: View {
                         .padding(.top, 14)
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, PageGrid.margin)
                 .padding(.top, 20)
                 .padding(.bottom, 40)
             }
@@ -194,7 +202,7 @@ struct AddFoodSheet: View {
             }
         }
         .presentationDetents([.large])
-        .presentationBackground(Palette.background)
+        .presentationBackground(Palette.sheet)
         .task(id: query) { await search() }
         .task { await loadRecent() }
         // Again after each photo read, so the count follows.
@@ -203,6 +211,12 @@ struct AddFoodSheet: View {
             photoTrial = (try? await model.api.subscription())?.photoTrial
         }
         .onAppear(perform: begin)
+        // The day pill's choice lasts while this sheet is open; a waiting AI
+        // food keeps the day it was started for. Picking (a recipe, a photo's
+        // item) belongs to an outer flow and leaves its day alone.
+        // A full-screen scanner or camera over it hides it too: the choice stays then.
+        .onAppear { if pick == nil, let day = pending?.day { model.addDay = day } }
+        .onDisappear { if pick == nil && !scanning && photoMode == nil && !galleryOpen && consentFor == nil { model.addDay = nil } }
         .onChange(of: model.pendingFoods.first { $0.id == current }?.state) { _, state in
             guard let state, state != .looking, let item = model.pendingFoods.first(where: { $0.id == current }) else { return }
             current = nil
@@ -218,6 +232,9 @@ struct AddFoodSheet: View {
         // Jídlo; choosing for a meal photo's list keeps nothing.
         .onDisappear {
             if pick != nil { startedHere.forEach(model.removePendingFood) } else { model.unwatchPendingFoods(startedHere) }
+        }
+        .sheet(item: Binding(get: { consentFor.map(Named.init) }, set: { consentFor = $0?.name })) { step in
+            AIConsentAsk { withAI(step.name) }
         }
         .photosPicker(isPresented: $galleryOpen, selection: $galleryItem, matching: .images)
         .onChange(of: galleryItem) { _, item in
@@ -255,12 +272,24 @@ struct AddFoodSheet: View {
         guard !started, let start else { return }
         started = true
         switch start {
-        case .photo: photoMode = "portion"
-        case .label: photoMode = "label"
+        case .photo: withAI("photo")
+        case .label: withAI("label")
         case .scan: scanning = true
-        case .gallery: galleryOpen = true
+        case .gallery: withAI("gallery")
         case .manual: path.append(.manual)
         case .search: break
+        }
+    }
+
+    /// A step that sends the photo or the words to the AI: with the AI off by
+    /// its consent, the consent card first (the same as the coach's), then the step.
+    private func withAI(_ id: String) {
+        if model.aiOff && !model.demo { consentFor = id; return }
+        switch id {
+        case "photo": photoMode = "portion"
+        case "label": photoMode = "label"
+        case "gallery": galleryOpen = true
+        default: lookUp()
         }
     }
 
@@ -352,6 +381,7 @@ struct AddFoodSheet: View {
             Text(title).font(.footnote.weight(.medium))
                 .foregroundStyle(on ? Palette.onButton : Palette.ink)
                 .padding(.horizontal, 14).frame(height: 32)
+                .tapTarget(width: 44, height: 32)
                 .background(on ? Palette.button : Palette.card, in: Capsule())
         }
         .buttonStyle(.plain)
@@ -638,7 +668,7 @@ struct FoodAmountView: View {
             VStack(alignment: .leading, spacing: 16) {
                 BackSlot { dismiss() }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(current.name).font(Typo.sentence(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    Text(current.name).font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     if product.isEstimate { AIEstimateTag() }
                     HStack(spacing: 8) {
                         if let brand = current.brand { Text(brand).font(Typo.small).foregroundStyle(Palette.muted) }
@@ -665,7 +695,7 @@ struct FoodAmountView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Button { withAnimation(.easeOut(duration: 0.2)) { edit.toggle() } } label: {
+                Button { withMotion(.easeOut(duration: 0.2)) { edit.toggle() } } label: {
                     HStack {
                         Label("Upravit hodnoty a značku", systemImage: "slider.horizontal.3").font(Typo.bodyStrong)
                         Spacer()
@@ -707,7 +737,7 @@ struct FoodAmountView: View {
                 if product.canSuggestNew && !model.demo && pick == nil {
                     SettingsGroup { SettingsToggle(title: "Navrhnout pro všechny", isOn: $suggestNew) }
                 }
-                if pick == nil { MealMenu(selection: Binding(get: { target }, set: { chosenMeal = $0 })) }
+                if pick == nil { MealDayRow(selection: Binding(get: { target }, set: { chosenMeal = $0 })) }
                 Button { Task { await save() } } label: {
                     Text(saving ? L10n.tr("Ukládám…") : pick != nil ? L10n.tr("Hotovo") : MealSlot.addText(target)).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 50).background(Palette.button, in: Capsule())
@@ -731,7 +761,7 @@ struct FoodAmountView: View {
         .navBarVisibility(.hidden)
         .onAppear(perform: fill)
         .sheet(isPresented: $reporting) {
-            FoodReportSheet(product: product) { withAnimation { reportedNow = true } }
+            FoodReportSheet(product: product) { withMotion { reportedNow = true } }
                 .presentationDetents([.medium, .large])
                 .glassSheetBackground()
         }
@@ -797,7 +827,7 @@ struct FoodAmountView: View {
         // values as the user fixed them go as the new food (suggestNewFood).
         let changed = product.canSuggest && !product.canSuggestNew && corrected.values != product.values
         if changed { corrected.origin = "edited" }
-        if let message = await model.logFood(product: corrected, amount: value, meal: target) {
+        if let message = await model.logFood(product: corrected, amount: value, meal: target, confirm: true) {
             error = message
         } else {
             if changed { sendCorrection(corrected) } else if suggestNew { model.suggestNewFood(corrected) }
@@ -824,8 +854,9 @@ struct NutritionCells: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 0) {
                 cell(Fmt.int(product.kcal(for: amount)), "kcal", first: true)
-                cell(Fmt.int(product.grams(product.protein_100g, for: amount)) + " g", "bílkoviny")
+                // Carbs, protein, fat: the order of every macro row in the app (617 #33).
                 cell(Fmt.int(product.grams(product.carbs_100g, for: amount)) + " g", "sacharidy")
+                cell(Fmt.int(product.grams(product.protein_100g, for: amount)) + " g", "bílkoviny")
                 cell(Fmt.int(product.grams(product.fat_100g, for: amount)) + " g", "tuky")
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -893,7 +924,7 @@ struct ManualFoodView: View {
         PageScroll {
             VStack(alignment: .leading, spacing: 20) {
                 BackSlot { dismiss() }
-                Text("Zadat ručně").font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Text("Zadat ručně").font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                 SettingsGroup(title: "Jedna porce", footer: L10n.tr("Co necháš prázdné, počítá se jako 0 g.")) {
                     SettingsField(title: "Název", text: $name, keyboard: .default, placeholder: "Kuřecí rizoto")
                     SettingsDivider()
@@ -906,7 +937,7 @@ struct ManualFoodView: View {
                     SettingsField(title: "Tuky", text: $fat, unit: "g")
                 }
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
-                if pick == nil { MealMenu(selection: Binding(get: { target }, set: { chosenMeal = $0 })) }
+                if pick == nil { MealDayRow(selection: Binding(get: { target }, set: { chosenMeal = $0 })) }
                 Button { Task { await save() } } label: {
                     Text(saving ? L10n.tr("Ukládám…") : pick != nil ? L10n.tr("Hotovo") : MealSlot.addText(target)).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 50).background(Palette.button, in: Capsule())
@@ -928,7 +959,7 @@ struct ManualFoodView: View {
         if let pick { pick(product, 1); return }
         saving = true
         defer { saving = false }
-        if let message = await model.logFood(product: product, amount: 1, meal: target) { error = message } else { done() }
+        if let message = await model.logFood(product: product, amount: 1, meal: target, confirm: true) { error = message } else { done() }
     }
 }
 
@@ -1023,7 +1054,7 @@ struct FoodReportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Co nesedí?").font(Typo.sentence(26, relativeTo: .title2)).foregroundStyle(Palette.ink).padding(.top, 8)
+            Text("Co nesedí?").font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink).padding(.top, 8)
             SettingsGroup {
                 ForEach(Array(Self.reasons.filter { $0.code != "other_product" || product.barcode != nil }.enumerated()), id: \.element.code) { index, item in
                     if index > 0 { SettingsDivider() }

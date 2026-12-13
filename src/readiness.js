@@ -16,7 +16,7 @@
 //   each day, so the luteal rise is the athlete's normal (cycle-model.js).
 // Pure: the callers load the inputs.
 import { mergeWellnessRows, recoveryReadiness, applyCheckin, sleepNeedFor, sleepIndexScore, heartRateLoad, strainScore } from "./recovery-model.js";
-import { sleepSettings } from "./energy-profile.js";
+import { sleepSettings, sleepGoalOn } from "./energy-profile.js";
 import { markCyclePhases } from "./cycle-model.js";
 import { localDateTime } from "./user-time.js";
 
@@ -93,7 +93,7 @@ export function readinessFor({ date, rows = null, google = [], intervals = [], s
   const plain = withLock(own, date, lock);
   const merged = profile?.cycle ? markCyclePhases(plain, profile.cycle) : plain;
   const sleepSet = sleepSettings(profile || {});
-  const need = sleepNeedFor({ date, age: num(profile?.age), goal: sleepSet.goal, strain: strainOn(merged, shift(date, -1)), rows: merged, sessions: list });
+  const need = sleepNeedFor({ date, age: num(profile?.age), goal: sleepGoalOn(sleepSet, date), goalOn: d => sleepGoalOn(sleepSet, d), strain: strainOn(merged, shift(date, -1)), rows: merged, sessions: list });
   const night = lock?.night || live;
   const body = withoutNight(recoveryReadiness({ rows: merged, date, night, sleepNeed: need.need }), night, tracksSleep(nights, date), awake);
   return { ...applyCheckin(body, checkin), body, need, night, rows: merged };

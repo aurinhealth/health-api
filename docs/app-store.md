@@ -98,3 +98,28 @@ No private key is needed: verification uses Apple's public certificate chain onl
 6. Users and Access → Sandbox: sandbox testers for trying it outside TestFlight. TestFlight
    testers buy with sandbox purchases automatically and are never charged.
 7. Attach both subscriptions to the next app version when submitting it for review.
+
+## Custom Product Pages (organic search, 1.1)
+
+Custom Product Pages (CPP) reuse the 6 screenshots from `scripts/render-appstore.mjs` in a different order plus tailored Promotional Text. Each keyword below comes from the active App Store Connect keyword list and is assigned to **one** CPP only (no overlap).
+
+| CPP | EN keywords | CS keywords | Screenshot order |
+| --- | --- | --- | --- |
+| **1. Gym & Muscles** | `gym,strength,trainer` | `posilovna,cviceni,zatez` | `03-muscles`, `04-training`, `02-coach`, `01-today`, `06-food`, `05-sleep` |
+| **2. Running, Cycling & Triathlon** | `running,cycling,swim,triathlon,plan,training` | `cyklistika,plavani,triatlon,kondice` | `04-training`, `01-today`, `02-coach`, `03-muscles`, `05-sleep`, `06-food` |
+| **3. Sleep & Recovery** | `readiness,recovery,tracker` | `spanek,regenerace,unava` | `05-sleep`, `01-today`, `02-coach`, `03-muscles`, `04-training`, `06-food` |
+| **4. Nutrition & Macros** | `macro` | `kalorie,vyziva` | `06-food`, `01-today`, `02-coach`, `04-training`, `03-muscles`, `05-sleep` |
+
+**Promotional Text per CPP:**
+- **Gym & Muscles**
+  - EN: `See which muscles are ready before you lift. Aurin builds your gym plan around your sleep, HRV and recovery.`
+  - CS: `Hned vidíš, které svaly můžeš cvičit a které potřebují pauzu. Aurin upraví trénink podle spánku, HRV a regenerace.`
+- **Running, Cycling & Triathlon**
+  - EN: `A training plan that adapts every morning to your sleep, HRV and recent load across running, cycling and swim.`
+  - CS: `Tréninkový plán pro běh, kolo, plavání i triatlon, který se každé ráno přizpůsobí tvé regeneraci a zátěži.`
+- **Sleep & Recovery**
+  - EN: `Turn your sleep, HRV and strain into one clear morning readiness score and know when to push or recover.`
+  - CS: `Spánek, HRV a zátěž v jednom ranním skóre připravenosti. Ráno víš, kdy zabrat a kdy ubrat.`
+- **Nutrition & Macros**
+  - EN: `Log a meal from one photo and match your calories, protein and hydration to how hard you train today.`
+  - CS: `Vyfoť jídlo a máš hotovo. Kalorie, makra i pitný režim přizpůsobené tvému dnešnímu tréninku.`

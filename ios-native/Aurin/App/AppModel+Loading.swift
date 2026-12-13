@@ -122,13 +122,11 @@ extension AppModel {
             // The day is on screen: the arrows and swipes work again.
             loading = false
             if let sync, await sync.value.changed { changed = true; try? await loadToday(onlyIfChanged: true) }
-            // New nights or workouts reach the Health snapshot too: the sleep
-            // detail opened from Today shows it.
-            if changed {
-                fetched[.health] = nil
-                if self.health != nil { scope.task { await self.refreshHealth() } }
-            }
+            // New nights or workouts reach the other tabs too: the sleep
+            // detail opened from Today, Training's day, Food's calories.
+            if changed { followOtherTabs() }
             async let status = try? api.athleteStatus()
+            if !aiConsentLoaded { scope.task { await self.loadAIConsent() } }
             if selectedDate == nil, let today {
                 // Muscles and older days' strain follow new workouts too; with
                 // nothing new from Health or the outbox they stay as loaded.
@@ -142,6 +140,15 @@ extension AppModel {
                 // Yesterday's screens wait until the coach's cards have asked, so they do
                 // not queue in the account's database with them (report 2026-11-12).
                 prefetchAround(Self.localDate(Date()), after: .seconds(10))
+                // Training has no copy of today on the phone yet (the first open of
+                // the day): loaded shortly after Today, so its tab opens without
+                // a spinner (device test 604: 0.8 s on the first visit).
+                if training == nil { scope.task(priority: .utility) { try? await Task.sleep(for: .seconds(2)); await self.refreshIfStale(.training) } }
+                // Food and Health the same way: their copy from yesterday goes at
+                // midnight (dropPastDay), so the first visit of the day waited on
+                // a spinner (device test 611: 0.5 s from Training to Food and on to Health).
+                if food == nil { scope.task(priority: .utility) { try? await Task.sleep(for: .seconds(3)); await self.refreshIfStale(.food) } }
+                if health == nil { scope.task(priority: .utility) { try? await Task.sleep(for: .seconds(4)); await self.refreshIfStale(.health) } }
                 await cycle
             }
             if let status = await status, stillSignedIn(account) { athleteStatus = status }
@@ -195,7 +202,9 @@ extension AppModel {
     /// onlyIfChanged (opening the app): the coach's cards ask again only when
     /// the answer differs, or ten minutes on (the forecast, a choice made on
     /// another device). Pulling down, a write or a setting always asks them again.
-    func loadToday(onlyIfChanged: Bool = false) async throws {
+    /// followFood false: a load Food asked for (its goals were newer), which
+    /// does not send Food to load again.
+    func loadToday(onlyIfChanged: Bool = false, followFood: Bool = true) async throws {
         let settled = todayScreen.settlingIds
         let day = selectedDate
         let account = scope
@@ -208,6 +217,8 @@ extension AppModel {
         let same = todayScreen.base == data
         todayScreen.show(snapshot, data: data, settled: settled)
         fetched[.today] = (Date(), shownDay)
+        // One set of goals on every screen (617 #3): Food catches up when Today moved them.
+        if followFood, foodGoalsBehind(snapshot) { Task { await catchUpFood() } }
         if !(onlyIfChanged && same && Date().timeIntervalSince(coachAskedAt) < 600) {
             dataRevision += 1
             todayRevision += 1
@@ -281,6 +292,46 @@ extension AppModel {
         }
     }
 
+    /// Apple Health sent something new while the app is open: Today and the
+    /// tabs already opened load again.
+    func followNewHealthData() async {
+        guard !demo, phase == .signedIn, !loading else { return }
+        try? await loadToday(onlyIfChanged: true)
+        followOtherTabs()
+    }
+
+    /// Health, Training and Food after new data: all marked stale, only what is
+    /// on screen (the open tab and the details open on it) loads now; the rest
+    /// loads when its tab opens (refreshIfStale). Before, every new batch from
+    /// Apple Health loaded all three (review 2026-11-24 point 4).
+    private func followOtherTabs() {
+        for tab in [AppTab.health, .training, .food] { fetched[tab] = nil }
+        dropSeries()
+        let shown = Set([tab] + (paths[tab] ?? []).map(\.tab))
+        if shown.contains(.health), health != nil { scope.task { await self.refreshHealth() } }
+        if shown.contains(.training), training != nil { scope.task { await self.refreshTraining() } }
+        if shown.contains(.food), food != nil { scope.task { await self.refreshFood() } }
+    }
+
+    /// The kept detail charts go; a series on its way is not kept either.
+    func dropSeries() {
+        seriesCache = [:]
+        seriesRound += 1
+    }
+
+    /// A Health detail's chart series. Opening the same detail again (or another
+    /// period and back) within 10 minutes of the same day takes the copy from
+    /// memory instead of asking the server each time (review 2026-11-24 point 20);
+    /// new data (followOtherTabs) and every Health load drop the copies.
+    func healthSeries(metric: String, period: ChartPeriod) async -> HealthSeries? {
+        let key = metric + ":" + period.key, day = Self.localDate(Date()), account = scope, round = seriesRound
+        if let kept = seriesCache[key], kept.scope === account, kept.day == day, Date().timeIntervalSince(kept.at) < 600 { return kept.series }
+        guard let series = try? await api.healthSeries(metric: metric, period: period), stillSignedIn(account) else { return nil }
+        // Dropped meanwhile (new data): this answer is shown but not kept.
+        if round == seriesRound { seriesCache[key] = (Date(), day, account, series) }
+        return series
+    }
+
     /// The tab's data came from the server in the last 5 minutes, for this day.
     func fresh(_ tab: AppTab, day: String) -> Bool {
         guard let last = fetched[tab] else { return false }
@@ -315,7 +366,7 @@ extension AppModel {
     /// A new Stav sportovce. The coach and the plans follow it, so Today and
     /// Training load again.
     func setAthleteStatus(_ status: String, until: String?, note: String?, cancel: [String] = []) async throws {
-        guard !demo else { athleteStatus = AthleteStatus(status: status, note: note, statusUntil: until); return }
+        guard !demo else { athleteStatus = AthleteStatus(status: status, note: note, statusUntil: until); today = DemoData.today(status: status); return }
         athleteStatus = try await api.setAthleteStatus(status, until: until, note: note, cancel: cancel)
         await refresh()
         if training != nil { await refreshTraining() }
@@ -344,6 +395,8 @@ extension AppModel {
         if food != nil { await refreshFood() }
     }
 
+    static var gymListsFetched = false
+
     func refreshTraining() async {
         guard !demo, phase == .signedIn else { return }
         let account = scope
@@ -351,6 +404,13 @@ extension AppModel {
             let value = try await api.training()
             guard stillSignedIn(account) else { return }
             training = value
+            // The gym's exercise and equipment lists, once a launch in the
+            // background: Settings > Exercises and the gym screens open at once.
+            if !Self.gymListsFetched {
+                Self.gymListsFetched = true
+                let api = api
+                Task { _ = try? await api.gymExercises(); _ = try? await api.gymEquipment() }
+            }
             WatchBridge.shared.update(value)
             WidgetBridge.update(training: value)
             fetched[.training] = (Date(), Self.localDate(Date()))
@@ -392,6 +452,8 @@ extension AppModel {
             guard stillSignedIn(account), selectedDate == day else { return }
             health = value
             fetched[.health] = (Date(), shownDay)
+            // The detail charts follow the screen's data (pull to refresh, a new sync).
+            dropSeries()
             // The 90 days of resting HR and HRV for the Apple Watch app.
             if day == nil { WatchBridge.shared.update(value) }
             dataRevision += 1
@@ -408,20 +470,43 @@ extension AppModel {
         }
     }
 
+    /// Food again when Today brought other goals. A Food load already on its
+    /// way (tab opened, new Apple Health data) is awaited first and Food loads
+    /// again only if it still differs: before, both went out at once (review
+    /// 2026-11-24 point 15).
+    func catchUpFood() async {
+        if let running = foodLoad { await running.value }
+        guard let today, foodGoalsBehind(today) else { return }
+        await refreshFood()
+    }
+
     func refreshFood() async {
         guard !demo, phase == .signedIn else { return }
+        let task = Task { await loadFood() }
+        foodLoad = task
+        // A closed screen still cuts its own load short, as before.
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        if foodLoad == task { foodLoad = nil }
+    }
+
+    private func loadFood() async {
         let settled = foodScreen.settlingIds
         do {
             let day = selectedDate, account = scope
             let (snapshot, data) = try await api.foodData(date: day)
             guard stillSignedIn(account), selectedDate == day else { return }
             foodScreen.show(snapshot, data: data, settled: settled)
+            // The meal nudges ask only about meals not logged yet (Reminders).
+            Reminders.noteLoggedMeals(snapshot)
             // The day's food and water to Apple Health when switched on in Zdroje dat (Aurin posílá).
             Task { await AppleHealthExport.shared.saveFoodDay(snapshot) }
             fetched[.food] = (Date(), shownDay)
             dataRevision += 1
             applyOutbox()
             foodError = nil
+            // The other way round too (retest 618 R1): Food's answer is newer and
+            // its goals differ, so Today and Settings catch up with it once.
+            if let today, foodGoalsBehind(today) { Task { try? await loadToday(onlyIfChanged: true, followFood: false) } }
             _ = noteConnection(nil)
         } catch APIError.unauthorized {
             signOut(expired: true)
@@ -536,6 +621,7 @@ extension AppModel {
         }
         if case .success(let (snapshot, data))? = f {
             foodScreen.show(snapshot, data: data, settled: settledFood)
+            Reminders.noteLoggedMeals(snapshot)
             fetched[.food] = (Date(), date)
             Task { await AppleHealthExport.shared.saveFoodDay(snapshot) }
         }

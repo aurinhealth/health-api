@@ -69,10 +69,10 @@ struct GymPlanActionsSheet: View {
         let chosenShift = free.contains(shiftOtherTo) ? shiftOtherTo : (free.first ?? "")
         let activeChoice: ConflictAction = (conflict != nil && free.isEmpty) ? .deleteOther : conflictAction
 
-        NavigationStack {
-            SettingsPage(title: "Změnit trénink") {
+        SheetFrame(title: "Změnit trénink") {
+            VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title ?? L10n.tr("Posilovna")).font(Typo.sentence(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    Text(title ?? L10n.tr("Posilovna")).font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     Text(Fmt.capitalized(Fmt.relativeDay(date, today: today))).font(Typo.small).foregroundStyle(Palette.muted)
                 }
                 if cancelled {
@@ -181,13 +181,11 @@ struct GymPlanActionsSheet: View {
                     Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Zavřít") { dismiss() } }
-            }
-            .confirmationDialog("Zrušit trénink?", isPresented: $confirmCancel, titleVisibility: .visible) {
-                Button("Zrušit trénink", role: .destructive) {
-                    Task { await run { try await GymPlanActions.cancel(model, date: date, eventId: event) } }
-                }
+        }
+        .glassSheetBackground()
+        .confirmationDialog("Zrušit trénink?", isPresented: $confirmCancel, titleVisibility: .visible) {
+            Button("Zrušit trénink", role: .destructive) {
+                Task { await run { try await GymPlanActions.cancel(model, date: date, eventId: event) } }
             }
         }
         .tint(Palette.ink)
@@ -222,10 +220,18 @@ struct GymPlanActionsSheet: View {
                 }
             } else {
                 await run {
-                    if !(event == nil && other.kind == "gym") {
+                    // A gym on that day goes with the move itself (overwrite), so only another sport is deleted after.
+                    if other.eventId != nil, other.kind != "gym", other.sport != "strength" {
+                        // Moved first, the other deleted after: a failed move never
+                        // leaves the day without both (launch check 1.1.1).
+                        try await performMove(to: to, overwrite: true)
                         try await PlanSessionActions.cancel(model, session: other)
+                    } else {
+                        if !(event == nil && other.kind == "gym") {
+                            try await PlanSessionActions.cancel(model, session: other)
+                        }
+                        try await performMove(to: to, overwrite: true)
                     }
-                    try await performMove(to: to, overwrite: true)
                 }
             }
             return

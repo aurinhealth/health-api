@@ -79,21 +79,6 @@ extension APIClient {
         return r.check
     }
 
-    /// The check of a week built in Plán týdne before it is saved.
-    func weekCheckDraft(start: String, sessions: [WeekSessionDraft]) async throws -> WeekCheck? {
-        let list: [JSONValue] = sessions.filter { $0.built && ["ride", "run", "gym"].contains($0.sport) }.map { s in
-            var x: JSONObject = ["key": .string(s.id.uuidString), "date": .string(s.date), "sport": .string(s.sport),
-                                 "minutes": .number(Double(s.minutes)), "name": .string(s.title)]
-            if let kind = s.kind { x["kind"] = .string(kind) }
-            if let system = s.workout?.primary_system { x["system"] = .string(system) }
-            if let role = s.role { x["role"] = .string(role) }
-            return .object(x)
-        }
-        let body: JSONObject = ["start": .string(start), "sessions": .array(list)]
-        let r: WeekCheckResponse = try await send("/app/api/coach/week-check/draft", method: "POST", body: body)
-        return r.check
-    }
-
     /// Stretching into a day's plan (not done yet).
     func addStretching(date: String) async throws {
         let body: JSONObject = ["date": .string(date), "kind": .string("stretch")]
@@ -123,7 +108,7 @@ struct WeekCheckContent: View {
                 Text("Kontrola týdne").font(Typo.bodyStrong).foregroundStyle(Palette.secondary)
             }
             if let summary = applied ? (appliedText ?? check.summary) : check.summary {
-                Text(summary).font(Typo.sentence(19)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                Text(summary).font(Typo.coach(19)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             }
             if !applied, let chips = check.chips, !chips.isEmpty {
                 FlowChips(chips: chips)
@@ -271,14 +256,14 @@ struct WeekCheckCard: View {
         error = nil
         do {
             let next = try await model.api.decideWeekCheck(date: date, apply: apply)
-            withAnimation { things.check = apply ? next : nil }
+            withMotion { things.check = apply ? next : nil }
             if apply {
                 await model.refreshTraining()
                 // "Upraveno i v kalendáři." for a moment, then the next thing moves up;
                 // a session that did not change keeps its warning in view.
                 guard next?.changes?.contains(where: { $0.applied == false }) != true else { return }
                 try? await Task.sleep(for: CoachThings.settleDelay)
-                if things.check?.date == date { withAnimation(.snappy) { things.check = nil } }
+                if things.check?.date == date { withMotion(.snappy) { things.check = nil } }
             }
         } catch {
             self.error = error.localizedDescription

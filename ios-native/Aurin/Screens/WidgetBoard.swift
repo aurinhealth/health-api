@@ -15,6 +15,10 @@ struct WidgetBoard: View {
     /// The button under the widgets that starts editing; nil when the panel
     /// puts its own somewhere else.
     var editTitle: String?
+    /// Health draws its edit pill under the swiped day (it was cut in half inside it).
+    var editButtonBelow = false
+    /// Draws the panel's own cards (Food: WidgetKind.foodPage) among the widgets.
+    var page: ((WidgetKind) -> AnyView)?
     @AppStorage private var stored: String
     @State private var dragging: WidgetKind?
     @State private var gallery = false
@@ -26,8 +30,11 @@ struct WidgetBoard: View {
     /// Set on a day drawn beside during a swipe (DayPager): it loads nothing.
     @Environment(\.dayPage) private var dayPage
 
-    init(panel: WidgetPanel, data: WidgetData, editing: Binding<Bool>, editTitle: String? = "Upravit widgety") {
+    init(panel: WidgetPanel, data: WidgetData, editing: Binding<Bool>, editTitle: String? = "Upravit widgety", editButtonBelow: Bool = false,
+         page: ((WidgetKind) -> AnyView)? = nil) {
         self.panel = panel
+        self.page = page
+        self.editButtonBelow = editButtonBelow
         self.data = data
         self._editing = editing
         self.editTitle = editTitle
@@ -67,7 +74,7 @@ struct WidgetBoard: View {
                     }
                 }
             }
-            if !editing, let title = editTitle {
+            if !editing, !editButtonBelow, let title = editTitle {
                 WidgetEditButton(title: title, action: startEditing)
                 .padding(.top, shown.isEmpty ? 0 : 28)
             }
@@ -87,15 +94,19 @@ struct WidgetBoard: View {
 
     /// While editing every widget, outside it only those with data.
     private var shown: [PlacedWidget] {
-        editing ? items : items.filter { data.hasData($0.kind) }
+        editing ? items : items.filter { data.hasData($0.kind) || data.waitsForData($0.kind) }
     }
 
     /// The panel's name, and "+" and "Hotovo", which stay at the top of the
     /// screen wherever the page is scrolled, as on the home screen.
     private var editHeader: some View {
-        ZStack {
+        // Concept (Today widgets): the panel's name on the left, "+" and
+        // "Hotovo" together on the right; the "+" on the left stood over the
+        // Day card's times once pinned (device comparison of build 602).
+        HStack(spacing: 10) {
             SectionLabel(text: panel.title)
-            HStack {
+            Spacer()
+            HStack(spacing: 10) {
                 Button { gallery = true } label: {
                     Image(systemName: "plus")
                         .scaledFont(16, weight: .semibold, cap: .denseCap)
@@ -103,12 +114,12 @@ struct WidgetBoard: View {
                         .frame(width: 36, height: 36)
                         .background(Palette.card, in: Circle())
                         .overlay { Circle().stroke(Palette.hairline, lineWidth: 1) }
+                        .tapTarget(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Přidat widget")
-                Spacer()
                 Button {
-                    withAnimation(.easeInOut(duration: 0.25)) { editing = false }
+                    withMotion(.easeInOut(duration: 0.25)) { editing = false }
                 } label: {
                     Text("Hotovo")
                         .font(.subheadline.weight(.semibold))
@@ -116,9 +127,18 @@ struct WidgetBoard: View {
                         .padding(.horizontal, 16)
                         .frame(height: 34)
                         .background(Palette.button, in: Capsule())
+                        .tapTarget(width: 60, height: 34)
                 }
                 .buttonStyle(.plain)
             }
+            // Pinned over the cards they get a glass behind, so they never float
+            // bare over a card's text (617 #22).
+            .padding(4)
+            .background {
+                Capsule().fill(.clear).chromeGlass(in: Capsule(), interactive: false)
+                    .opacity(pinned > 0 ? 1 : 0)
+            }
+            .padding(-4)
             .offset(y: pinned)
         }
         .frame(height: 36)
@@ -141,7 +161,7 @@ struct WidgetBoard: View {
 
     @ViewBuilder private func cell(_ item: PlacedWidget) -> some View {
         if editing {
-            EditableWidget(item: item, data: data,
+            EditableWidget(item: item, data: data, page: item.kind.fixed ? page?(item.kind) : nil,
                            remove: { remove(item.kind) },
                            move: { offset in move(item.kind, by: offset) })
                 .onDrag {
@@ -149,6 +169,8 @@ struct WidgetBoard: View {
                     return NSItemProvider(object: item.kind.rawValue as NSString)
                 }
                 .onDrop(of: [UTType.text], delegate: WidgetDropDelegate(target: item.kind, items: itemsBinding, dragging: $dragging))
+        } else if item.kind.fixed, let page {
+            page(item.kind)
         } else {
             // Held like a home screen widget: its menu.
             PanelWidget(item: item, data: data)
@@ -165,23 +187,25 @@ struct WidgetBoard: View {
     }
 
     private func startEditing() {
-        withAnimation(.easeInOut(duration: 0.25)) { editing = true }
+        withMotion(.easeInOut(duration: 0.25)) { editing = true }
     }
 
     private func save(_ list: [PlacedWidget]) {
         stored = WidgetLayoutStore.encode(list)
+        if panel == .health { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.healthRedesignKey) }
     }
 
     private func add(_ kind: WidgetKind, _ size: WidgetSize) {
         var list = items.filter { $0.kind != kind }
         list.append(PlacedWidget(kind: kind, size: size))
         gallery = false
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { save(list) }
+        withMotion(.spring(response: 0.35, dampingFraction: 0.8)) { save(list) }
     }
 
     private func remove(_ kind: WidgetKind) {
+        guard !kind.fixed else { return }
         if kind == .journal { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.journalRemovedKey) }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+        withMotion(.spring(response: 0.3, dampingFraction: 0.85)) {
             save(items.filter { $0.kind != kind })
         }
     }
@@ -193,7 +217,7 @@ struct WidgetBoard: View {
         let to = from + offset
         guard to >= 0, to < list.count else { return }
         list.swapAt(from, to)
-        withAnimation { save(list) }
+        withMotion { save(list) }
     }
 
     /// The tabs whose data the widgets need and nobody has loaded yet.
@@ -220,7 +244,7 @@ extension View {
                 Color.clear
                     .contentShape(Rectangle())
                     .onLongPressGesture(minimumDuration: 0.5) {
-                        withAnimation(.easeInOut(duration: 0.25)) { editing.wrappedValue = true }
+                        withMotion(.easeInOut(duration: 0.25)) { editing.wrappedValue = true }
                     }
                     .accessibilityHidden(true)
             }
@@ -228,21 +252,29 @@ extension View {
     }
 }
 
-/// "Upravit přehled" under the widgets.
+/// "Upravit přehled" under the widgets: a plain grey pill with words only,
+/// as the Today concept draws it (redesign D, rule "Edit = Today pattern").
 struct WidgetEditButton: View {
     var title: String = "Upravit widgety"
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label(L10n.tr(title), systemImage: "slider.horizontal.3")
-                .font(Typo.bodyStrong)
+            Text(L10n.tr(title))
+                .font(Typo.caption.weight(.medium))
                 .foregroundStyle(Palette.ink)
                 .padding(.horizontal, 18)
-                .frame(height: 40)
-                .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
+                .frame(minHeight: 40)
+                .background(Palette.track, in: Capsule())
+                // An outline too: in light mode the 12 % grey alone faded into
+                // the light band above the tab bar (636 check).
+                .overlay(Capsule().strokeBorder(Palette.faint.opacity(0.35), lineWidth: 1))
+                .tapTarget(width: 44, height: 40)
         }
+        .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
+        // Clear of the fade above the tab bar at the end of the page.
+        .padding(.bottom, 16)
     }
 }
 
@@ -265,24 +297,38 @@ struct WidgetPreview: View {
 struct EditableWidget: View {
     let item: PlacedWidget
     let data: WidgetData
+    /// A page's own card (Food): drawn by the page, with no minus.
+    var page: AnyView? = nil
     let remove: () -> Void
     let move: (Int) -> Void
 
     var body: some View {
-        WidgetPreview(item: item, data: data)
+        Group {
+            if let page {
+                page.allowsHitTesting(false)
+            } else {
+                WidgetPreview(item: item, data: data)
+            }
+        }
+            // The minus sits on the card's top left corner, not over its title
+            // (device test of build 602: "OOD", "AY", "CTIVITY"; 617 #22), 44 pt
+            // to tap (617 #35).
+            .padding(.top, 12)
             .overlay(alignment: .topLeading) {
-                Button(action: remove) {
-                    Image(systemName: "minus")
-                        .scaledFont(12, weight: .bold, cap: .denseCap)
-                        .foregroundStyle(Palette.onButton)
-                        .frame(width: 24, height: 24)
-                        .background(Palette.muted, in: Circle())
-                        .frame(width: 40, height: 40)
-                        .contentShape(Circle())
+                if page == nil {
+                    Button(action: remove) {
+                        Image(systemName: "minus")
+                            .scaledFont(12, weight: .bold, cap: .denseCap)
+                            .foregroundStyle(Palette.onButton)
+                            .frame(width: 24, height: 24)
+                            .background(Palette.muted, in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: -12, y: -10)
+                    .accessibilityLabel(L10n.f("Odebrat %@", L10n.tr(item.kind.title)))
                 }
-                .buttonStyle(.plain)
-                .offset(x: -16, y: -16)
-                .accessibilityLabel(L10n.f("Odebrat %@", L10n.tr(item.kind.title)))
             }
             .modifier(Wiggle(amplitude: item.size == .small ? 1.4 : 0.6, seed: item.kind.rawValue.count))
             .transition(.scale(scale: 0.85).combined(with: .opacity))
@@ -324,7 +370,7 @@ struct WidgetDropDelegate: DropDelegate {
               let to = items.firstIndex(where: { $0.kind == target }) else { return }
         var list = items
         list.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { items = list }
+        withMotion(.spring(response: 0.3, dampingFraction: 0.8)) { items = list }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
@@ -347,11 +393,13 @@ struct WidgetGallery: View {
     let add: (WidgetKind, WidgetSize) -> Void
     @State private var query = ""
     @State private var choosing: WidgetKind?
+    @Environment(\.dismiss) private var dismiss
 
-    private var available: [WidgetKind] { WidgetKind.allCases.filter { !placed.contains($0) } }
+    private var available: [WidgetKind] { WidgetKind.allCases.filter { !placed.contains($0) && !$0.fixed } }
 
     private var recommended: [WidgetKind] {
-        Array(panel.recommended.filter { !placed.contains($0) && data.hasData($0) }.prefix(6))
+        // Small dials two to a row: only widgets that come small, two rows at most.
+        Array(panel.recommended.filter { !placed.contains($0) && data.hasData($0) && $0.sizes.contains(.small) }.prefix(4))
     }
 
     private var matches: [WidgetKind] {
@@ -365,6 +413,14 @@ struct WidgetGallery: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    // Concept c-widgety-sekce-04: the serif title with the close button, then search.
+                    HStack {
+                        Text("Přidej widget").font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        ChromeButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
+                    }
+                    .padding(.bottom, 14)
                     searchField
                     if query.trimmingCharacters(in: .whitespaces).isEmpty {
                         if !recommended.isEmpty { recommendedRow }
@@ -378,7 +434,6 @@ struct WidgetGallery: View {
                 .padding(.top, 20)
                 .padding(.bottom, 40)
             }
-            .scrollDismissesKeyboard(.interactively)
             .background { Palette.background.ignoresSafeArea() }
             .navigationTitle("Widgety")
             .navBarVisibility(.hidden)
@@ -415,29 +470,22 @@ struct WidgetGallery: View {
     }
 
     private var recommendedRow: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Doporučené").font(.headline).foregroundStyle(Palette.ink)
-                .padding(.top, 26)
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(recommended) { kind in
-                        WidgetPreview(item: PlacedWidget(kind: kind, size: kind.defaultSize), data: data)
-                            .frame(width: kind.defaultSize == .small ? 170 : 300)
-                            .onTapGesture { choosing = kind }
-                            .accessibilityAddTraits(.isButton)
-                    }
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel(text: "Doporučené")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(recommended) { kind in
+                    WidgetPreview(item: PlacedWidget(kind: kind, size: .small), data: data)
+                        .onTapGesture { choosing = kind }
+                        .accessibilityAddTraits(.isButton)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
             }
-            .scrollIndicators(.hidden)
-            .padding(.horizontal, -20)
         }
+        .padding(.top, 22)
     }
 
     private var sections: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Sekce").font(.headline).foregroundStyle(Palette.ink)
+            SectionLabel(text: "Sekce")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(WidgetSection.allCases) { section in
                     NavigationLink(value: section) {
@@ -447,7 +495,7 @@ struct WidgetGallery: View {
                 }
             }
         }
-        .padding(.top, 22)
+        .padding(.top, 24)
     }
 }
 
@@ -456,28 +504,24 @@ struct WidgetSectionTile: View {
     let section: WidgetSection
     let count: Int
 
+    /// A neutral row: the black-and-white icon, the name and the count (concept c-widgety-sekce-04).
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                Image(systemName: section.icon)
-                    .scaledFont(18, weight: .semibold)
-                    .foregroundStyle(section.color)
-                Spacer()
-                Text(String(count)).font(Typo.caption).foregroundStyle(Palette.faint)
-            }
+        HStack(spacing: 10) {
+            Image(systemName: section.icon)
+                .scaledFont(14, weight: .medium, cap: .denseCap)
+                .foregroundStyle(Palette.ink)
+                .frame(width: 20)
             Text(section.title)
-                .font(Typo.bodyStrong)
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .padding(.top, 26)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            Text(String(count)).font(Typo.caption).foregroundStyle(Palette.faint)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [section.color.opacity(0.24), section.color.opacity(0.06)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .cardSurface(cornerRadius: 18)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -526,7 +570,7 @@ struct WidgetSectionPage: View {
                         .scaledFont(22, weight: .semibold)
                         .foregroundStyle(section.color)
                     Text(section.title)
-                        .font(Typo.sentence(30, relativeTo: .title))
+                        .font(Typo.heading(30, relativeTo: .title))
                         .foregroundStyle(Palette.ink)
                 }
                 .accessibilityElement(children: .combine)
@@ -557,91 +601,67 @@ struct WidgetAddSheet: View {
         self.kind = kind
         self.data = data
         self.add = add
-        self._current = State(initialValue: kind.sizes.first)
+        self._current = State(initialValue: kind.defaultSize)
     }
 
     private var shown: WidgetSize { current ?? kind.sizes.first ?? .medium }
 
+    /// Concept c-widgety-sekce-04: the section above the serif name, the
+    /// widget in the chosen size, the sizes as a switch and one ink button.
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Text(kind.title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-                .padding(.top, 30)
-            Text(shown.title)
-                .font(Typo.body)
-                .foregroundStyle(Palette.muted)
-                .padding(.top, 4)
-
-            ScrollView(.horizontal) {
-                HStack(spacing: 14) {
-                    ForEach(kind.sizes) { size in
-                        WidgetPreview(item: PlacedWidget(kind: kind, size: size), data: data)
-                            .frame(width: size == .small ? 170 : nil)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .containerRelativeFrame(.horizontal)
-                            .id(size)
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    SectionLabel(text: kind.section.title)
+                    Text(kind.title).font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
+                        .accessibilityAddTraits(.isHeader)
                 }
-                .scrollTargetLayout()
+                Spacer()
+                ChromeButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
             }
-            .scrollIndicators(.hidden)
-            .contentMargins(.horizontal, 34, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $current)
-            .frame(maxHeight: .infinity)
+
+            WidgetPreview(item: PlacedWidget(kind: kind, size: shown), data: data)
+                .frame(width: shown == .small ? 170 : nil)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.snappy(duration: 0.25), value: shown)
 
             if kind.sizes.count > 1 {
-                HStack(spacing: 7) {
+                HStack(spacing: 2) {
                     ForEach(kind.sizes) { size in
-                        Circle()
-                            .fill(size == shown ? Palette.ink : Palette.faint.opacity(0.35))
-                            .frame(width: 7, height: 7)
-                            .onTapGesture { withAnimation { current = size } }
+                        let on = size == shown
+                        Button { current = size } label: {
+                            Text(size.title)
+                                .scaledFont(14, weight: on ? .semibold : .regular, cap: .denseCap)
+                                .foregroundStyle(on ? Palette.ink : Palette.muted)
+                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .background(on ? Palette.card : .clear, in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                .accessibilityHidden(true)
-                .padding(.top, 12)
+                .padding(3)
+                .background(Palette.track, in: Capsule())
+                .padding(.top, 16)
             }
 
             Button { add(shown) } label: {
-                Label("Přidat widget", systemImage: "plus")
+                Text("Přidat widget")
                     .font(Typo.bodyStrong)
-                    .foregroundStyle(Palette.onAccent)
+                    .foregroundStyle(Palette.background)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
-                    .background(Palette.blue, in: Capsule())
+                    .background(Palette.ink, in: Capsule())
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 20)
-            .padding(.top, 24)
-            .padding(.bottom, 16)
+            .padding(.top, 12)
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .padding(.bottom, 16)
         .background { Palette.background.ignoresSafeArea() }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: kind.section.icon)
-                .scaledFont(14, weight: .semibold, cap: .denseCap)
-                .foregroundStyle(kind.section.color)
-                .frame(width: 30, height: 30)
-                .background(kind.section.color.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            Text(kind.section.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-            Spacer()
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .scaledFont(15, weight: .semibold, cap: .denseCap)
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 32, height: 32)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Zavřít")
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 20)
     }
 }

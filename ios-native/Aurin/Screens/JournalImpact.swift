@@ -12,7 +12,7 @@ struct JournalImpactView: View {
 
     var body: some View {
         DetailScreen(glow: Palette.Glow.today, title: "Co na tebe působí") {
-            Text("Co na tebe působí").font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+            Text("Co na tebe působí").font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                 .padding(.top, 8)
             Picker(L10n.tr("Ukazatel"), selection: $metric) {
                 ForEach(JournalText.metrics, id: \.key) { m in Text(L10n.tr(m.title)).tag(m.key) }
@@ -29,7 +29,7 @@ struct JournalImpactView: View {
                 } else {
                     chart(impact).padding(.top, 16)
                 }
-                Text("Srovnávám rána po dnech s ✓ a s ✕ za posledních 90 dní, bez dnů nemoci.")
+                Text(verbatim: L10n.tr("Srovnávám rána po dnech s ✓ a s ✕ za posledních 90 dní, bez dnů nemoci.") + " " + L10n.tr("Návyk porovnám, až má 5 dní s ano a 5 s ne.") + " " + L10n.tr("Spojené neznamená způsobené."))
                     .font(Typo.caption).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 18)
@@ -103,10 +103,22 @@ struct JournalImpactView: View {
         .cardSurface(cornerRadius: 22)
     }
 
+    /// One row an item: its name, and how many yes or no days it still needs.
     private func fewDays(_ list: [JournalImpact.Waiting]) -> some View {
-        Text(verbatim: L10n.f("Málo dní: %@", list.map(\.name).joined(separator: ", ")))
-            .font(.footnote).foregroundStyle(Palette.faint)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, w in
+                if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(verbatim: w.name).font(.subheadline).foregroundStyle(Palette.ink)
+                    Spacer(minLength: 8)
+                    Text(verbatim: w.text).font(.subheadline).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.trailing)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 10)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 
@@ -136,15 +148,20 @@ struct ImpactBarRow: View {
                 } else {
                     value.fixedSize().offset(x: half + length + 8, y: 8)
                 }
-                HStack(spacing: 6) {
-                    Image(systemName: item.icon).scaledFont(13, cap: .denseCap).foregroundStyle(Palette.muted)
-                    Text(verbatim: item.name).font(.footnote.weight(.medium)).foregroundStyle(Palette.secondary).lineLimit(1)
+                VStack(alignment: hurts ? .leading : .trailing, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Image(systemName: item.icon).scaledFont(13, cap: .denseCap).foregroundStyle(Palette.muted)
+                        Text(verbatim: item.name).font(.footnote.weight(.medium)).foregroundStyle(Palette.secondary).lineLimit(1)
+                    }
+                    // How many mornings the number stands on (D-ZDRAVI-15).
+                    Text(verbatim: L10n.f("%@ dní s ✓, %@ s ✕", String(item.yes), String(item.no)))
+                        .font(.caption2).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .frame(width: half - 10, alignment: hurts ? .leading : .trailing)
-                .offset(x: hurts ? half + 10 : 0, y: 11)
+                .offset(x: hurts ? half + 10 : 0, y: 9)
             }
         }
-        .frame(height: 40)
+        .frame(height: 48)
         .contentShape(Rectangle())
     }
 }
@@ -186,7 +203,7 @@ struct JournalItemView: View {
             if let detail {
                 HStack(spacing: 12) {
                     JournalIcon(symbol: detail.icon, color: tone(detail), size: 44)
-                    Text(verbatim: detail.name).font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                    Text(verbatim: detail.name).font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                 }
                 .padding(.top, 8)
                 nextMorning(detail).padding(.top, 18)

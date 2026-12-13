@@ -5,9 +5,9 @@ import SwiftUI
 /// planned for today, the gym one with Start, and under them the activity of
 /// the day when it suggests something else (CoachPickCard, Swap / Keep plan);
 /// without a plan for today the activity of the day in full. The code picks
-/// it from the day's plan and verdict, never the AI. Under it today's weather
-/// as a chip (D5), the plan's line with its sessions left this week
-/// (competitor point 9) and Regenerace when hard training must still wait.
+/// it from the day's plan and verdict, never the AI. Under it the plan's line
+/// with its sessions left this week (competitor point 9) and Regenerace when
+/// hard training must still wait. The weather is in the readiness row (part D).
 struct TodayCoachAction: View {
     let today: TodaySnapshot
 
@@ -31,8 +31,6 @@ struct TodayCoachAction: View {
                 }
                 CoachPickCard(planned: planned, red: today.readiness.zone == "red")
             }
-
-            TodayWeatherChip(weather: today.weather).padding(.top, 10)
 
             if let plan = today.trainingPlan {
                 Label(Self.planLine(plan), systemImage: "flag")
@@ -74,8 +72,38 @@ struct TodayTrainingRow: View {
                 .padding(.leading, 48)
                 .accessibilityElement(children: .combine)
             }
+            // Muscles not rested yet (src/day-decision.js): with Aurin Pro a tap
+            // asks the coach for a lighter version; without it the session's
+            // detail opens, where it can be changed (the path outside the coach).
+            if let lighter = item.lighter {
+                Group {
+                    if !ProStore.shared.entitled, let route = item.session.flatMap(WeekSessionsList.destination) {
+                        NavigationLink(value: route) { lighterLine(lighter) }.buttonStyle(.plain)
+                    } else {
+                        Button { askLighter = true } label: { lighterLine(lighter) }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.leading, 48)
+                .accessibilityIdentifier("today-training.lighter")
+                .sheet(isPresented: $askLighter) {
+                    CoachEntry.chat(subject: item.session.map(CoachSubject.planned), view: "today", date: nil)
+                }
+            }
         }
     }
+
+    private func lighterLine(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "figure.cooldown").scaledFont(11, weight: .semibold).foregroundStyle(Palette.amber)
+            Text(verbatim: text).font(Typo.small).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "chevron.right").scaledFont(10, weight: .semibold).foregroundStyle(Palette.faint)
+        }
+        .frame(minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    @State private var askLighter = false
 
     private var row: some View {
         HStack(spacing: 12) {
@@ -86,13 +114,15 @@ struct TodayTrainingRow: View {
             }
             if item.sport == "strength" {
                 NavigationLink(value: AppRoute.trainingMode(AppModel.localDate(Date()))) {
-                    Label(L10n.tr("Začít"), systemImage: "play.fill")
-                        .font(Typo.bodyStrong).foregroundStyle(Palette.onAccent)
-                        .padding(.horizontal, 14).frame(height: 36)
-                        .background(Palette.green, in: Capsule())
-                        .tapTarget(width: 44, height: 36)
+                    // One Start on Today: ink, no icon, as in the Day card (TestFlight 604.1).
+                    Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
+                        .padding(.horizontal, 14).frame(height: 30)
+                        .background(Palette.button, in: Capsule())
+                        .tapTarget(width: 44, height: 30)
                 }
                 .buttonStyle(.plain)
+                // Start workout: it opens with 3, 2, 1 and starts (concept 08).
+                .simultaneousGesture(TapGesture().onEnded { TrainingModeView.startOnOpen = AppModel.localDate(Date()) })
                 .accessibilityIdentifier("today-training.start")
             } else if item.session.flatMap(WeekSessionsList.destination) != nil {
                 Image(systemName: "chevron.right").scaledFont(11, weight: .semibold).foregroundStyle(Palette.faint)
@@ -102,7 +132,8 @@ struct TodayTrainingRow: View {
 
     private var info: some View {
         HStack(spacing: 12) {
-            PlanStateIcon(symbol: SportIcon.symbol(item.sport ?? "other"), state: .upcoming, size: 36)
+            // The concept's sport disc, pale while ahead, as Week plan (never a dashed ring).
+            SportDisc(sport: item.sport ?? "other", type: item.session?.type, state: .ahead, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: meta).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
                 // An eased session's title is already the easy one (the original is eased.title).

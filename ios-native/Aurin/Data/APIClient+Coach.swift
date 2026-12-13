@@ -50,6 +50,16 @@ private struct CoachMemoriesResponse: Decodable {
 struct WeekProposalResponse: Decodable {
     let start: String?
     let proposal: Proposal?
+    /// The server took `replan` (an older one leaves it out).
+    var replan: Bool? = nil
+    /// With `replan` as a list of days: whether those days touch the workouts kept around them.
+    var affects: ReplanAffects? = nil
+
+    /// "hard_in_a_row" (dates: the two days), "key_lost", "volume_down" or "volume_up" (dates: the days changed).
+    struct ReplanAffects: Decodable, Equatable {
+        let kind: String
+        let dates: [String]
+    }
 
     struct Proposal: Decodable {
         let prefs: JSONValue?
@@ -91,47 +101,6 @@ struct WeekProposalResponse: Decodable {
     }
 }
 
-/// POST /app/api/coach/week-ai (src/week-ai.js): the AI's week with its
-/// summary; `ai` is false when the rules made it.
-struct WeekAIResponse: Decodable {
-    let start: String?
-    let ai: Bool?
-    let summary: String?
-    let items: [WeekAIItem]?
-    let warnings: [WeekProposalResponse.Warning]?
-    let message: String?
-}
-
-struct WeekAIItem: Decodable {
-    let date: String
-    let sport: String
-    let minutes: Int?
-    let environment: String?
-    let kind: String?
-    let focus: String?
-    let label: String?
-    let reason: String?
-    let role: String?
-    /// The week's brick: this run straight after the ride before it (src/week-ai.js markBrick).
-    var brick = false
-
-    enum CodingKeys: String, CodingKey { case date, sport, minutes, environment, kind, focus, label, reason, role, brick }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        date = try c.decode(String.self, forKey: .date)
-        sport = try c.decode(String.self, forKey: .sport)
-        minutes = (try? c.decodeIfPresent(Double.self, forKey: .minutes)).flatMap { $0 }.map { Int($0.rounded()) }
-        environment = try? c.decodeIfPresent(String.self, forKey: .environment)
-        kind = try? c.decodeIfPresent(String.self, forKey: .kind)
-        focus = try? c.decodeIfPresent(String.self, forKey: .focus)
-        label = try? c.decodeIfPresent(String.self, forKey: .label)
-        reason = try? c.decodeIfPresent(String.self, forKey: .reason)
-        role = try? c.decodeIfPresent(String.self, forKey: .role)
-        brick = (try? c.decodeIfPresent(Bool.self, forKey: .brick)).flatMap { $0 } ?? false
-    }
-}
-
 /// GET/POST /app/api/coach/revision (src/week-revision.js).
 struct WeekRevisionResponse: Decodable {
     let revision: WeekRevision?
@@ -166,36 +135,6 @@ struct WeekRevision: Decodable, Equatable {
             name = try? c.decodeIfPresent(String.self, forKey: .name)
             minutes = (try? c.decodeIfPresent(Double.self, forKey: .minutes)).flatMap { $0 }.map { Int($0.rounded()) }
         }
-    }
-}
-
-/// POST /app/api/workouts/adjust: the session's new day, length, place and kind.
-struct AdjustResponse: Decodable {
-    let session: AdjustedSession?
-    let message: String?
-}
-
-struct AdjustedSession: Decodable {
-    let date: String
-    /// nil from an older server: the sport stays.
-    let sport: String?
-    let minutes: Int
-    let environment: String?
-    let kind: String?
-    let focus: String?
-    let note: String?
-
-    enum CodingKeys: String, CodingKey { case date, sport, minutes, environment, kind, focus, note }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        date = try c.decode(String.self, forKey: .date)
-        sport = try? c.decodeIfPresent(String.self, forKey: .sport)
-        minutes = Int(((try? c.decode(Double.self, forKey: .minutes)) ?? 60).rounded())
-        environment = try? c.decodeIfPresent(String.self, forKey: .environment)
-        kind = try? c.decodeIfPresent(String.self, forKey: .kind)
-        focus = try? c.decodeIfPresent(String.self, forKey: .focus)
-        note = try? c.decodeIfPresent(String.self, forKey: .note)
     }
 }
 
@@ -374,6 +313,30 @@ extension APIClient {
         let _: JSONValue = try await send("/app/api/athlete-state", method: "POST", body: ["dismiss": JSONValue.string(id)])
     }
 
+    /// The coach's own message the chat posts when it opens: "race-week"
+    /// or "gap-checkin" (src/entrypoint.js). The new chat's id,
+    /// nil when there was nothing to post (or it was posted before).
+    func postedCoachChat(_ kind: String) async throws -> Int? {
+        struct Posted: Decodable { let chatId: Int }
+        struct Response: Decodable { let posted: Posted?; let question: Posted? }
+        let r: Response = try await send("/app/api/coach/" + kind, method: "POST", body: JSONObject())
+        return (r.posted ?? r.question)?.chatId
+    }
+
+    /// The card under the coach's Sunday message: the week from its Monday.
+    func weekSummary(start: String) async throws -> WeekSummary {
+        struct Response: Decodable { let summary: WeekSummary }
+        let r: Response = try await get("/app/api/coach/week-summary?start=" + start)
+        return r.summary
+    }
+
+    /// The race week's cards (fuel, pacing); nil outside the race week.
+    func raceWeek() async throws -> RaceWeek? {
+        struct Response: Decodable { let raceWeek: RaceWeek? }
+        let r: Response = try await get("/app/api/coach/race-week")
+        return r.raceWeek
+    }
+
     /// What the coach remembers about the athlete.
     func coachMemories() async throws -> [CoachMemory] {
         let r: CoachMemoriesResponse = try await get("/app/api/athlete-state")
@@ -423,32 +386,77 @@ extension APIClient {
         return r.nudge
     }
 
+    /// "Vrátit původní" of the plans the coach eased this morning, in Wahoo
+    /// and Intervals.icu too (POST /app/api/coach/eased).
+    func restoreEasedPlans() async throws {
+        struct Response: Decodable { let status: String? }
+        let _: Response = try await send("/app/api/coach/eased", method: "POST", body: ["action": JSONValue.string("restore")])
+    }
+
+    /// The answer to "Still tired?" before the session: "better", "lighter" or
+    /// "keep" (POST /app/api/coach/tired). Go lighter eases today's rides, runs and swims.
+    func answerTired(_ answer: String) async throws {
+        struct Response: Decodable { let status: String? }
+        let _: Response = try await send("/app/api/coach/tired", method: "POST", body: ["answer": JSONValue.string(answer)])
+    }
+
+    /// How a session back from Sick felt: "fine", "hard" or "symptoms"
+    /// (POST /app/api/coach/return). The message when the plan paused again.
+    func answerReturn(_ answer: String) async throws -> String? {
+        struct Response: Decodable { let status: String?; let message: String? }
+        let r: Response = try await send("/app/api/coach/return", method: "POST", body: ["answer": JSONValue.string(answer)])
+        return r.message
+    }
+
     private func changeMemories(_ body: [String: JSONValue]) async throws -> [CoachMemory] {
         let r: CoachMemoriesResponse = try await send("/app/api/athlete-state", method: "POST", body: body)
         return r.memories ?? []
     }
 
     /// The sessions the coach would put into the rest of the week.
-    func weekProposal(start: String) async throws -> WeekProposalResponse {
-        try await send("/app/api/coach/week", method: "POST", body: ["start": JSONValue.string(start)])
+    /// With `replanFrom` the proposal counts the planned workouts from that day on
+    /// as gone (Vygenerovat plán deletes them only once it has the new ones); with
+    /// `replanDays` only those days' ones, and the answer says what that touches.
+    func weekProposal(start: String, replanFrom: String? = nil, replanDays: [String]? = nil) async throws -> WeekProposalResponse {
+        var body: JSONObject = ["start": .string(start)]
+        if let replanDays { body["replan"] = .array(replanDays.map { .string($0) }) } else if let replanFrom { body["replan"] = .string(replanFrom) }
+        return try await send("/app/api/coach/week", method: "POST", body: body)
     }
 
     /// The usual week's plan, or with `start` the plan of that one week.
     func weekPlan(start: String?) async throws -> WeekPlanResponse {
-        try await get("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""))
+        try await get("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""), cacheKey: Self.weekPlanKey(start))
+    }
+
+    /// The week at the end, so SnapshotCache.prune drops old weeks.
+    static func weekPlanKey(_ start: String?) -> String { "week-plan-" + (start ?? "usual") }
+
+    /// The plan as last loaded, from the phone (SnapshotCache).
+    func keptWeekPlan(start: String?) -> WeekPlanResponse? {
+        SnapshotCache.load(WeekPlanResponse.self, key: Self.weekPlanKey(start))?.value
     }
 
     /// Saves the plan (days, roles and time per weekday): for one week with
     /// `start`, else as the usual week.
     @discardableResult
     func saveWeekPlan(start: String?, prefs: JSONValue) async throws -> WeekPlanResponse {
-        try await send("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""), method: "POST", body: prefs)
+        let saved: WeekPlanResponse = try await send("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""), method: "POST", body: prefs)
+        forgetKeptWeekPlans(start)
+        return saved
+    }
+
+    /// After a save the kept copies are old: the next open shows the server's plan, not the one before the save.
+    private func forgetKeptWeekPlans(_ start: String?) {
+        SnapshotCache.remove(key: Self.weekPlanKey(nil))
+        if start != nil { SnapshotCache.remove(key: Self.weekPlanKey(start)) }
     }
 
     /// Drops one week's own plan, so the usual week applies again.
     @discardableResult
     func resetWeekPlan(start: String) async throws -> WeekPlanResponse {
-        try await send("/app/api/week-plan?start=" + start, method: "DELETE", body: JSONObject())
+        let reset: WeekPlanResponse = try await send("/app/api/week-plan?start=" + start, method: "DELETE", body: JSONObject())
+        forgetKeptWeekPlans(start)
+        return reset
     }
 
     /// One planned ride or run of the week: the coach's pick for its day and length.
@@ -485,43 +493,6 @@ extension APIClient {
         return r.revision
     }
 
-    /// "Navrhne AI": the whole week from the AI, or the rules' proposal without it.
-    /// `correction` with `previous` fixes the AI's last proposal ("Opravit návrh").
-    func weekAI(start: String, note: String, correction: String? = nil, previous: [WeekSessionDraft] = []) async throws -> WeekAIResponse {
-        var body: JSONObject = ["start": .string(start), "note": .string(note)]
-        if let correction {
-            body["correction"] = .string(correction)
-            body["previous"] = .array(previous.map { s in
-                var x: JSONObject = ["date": .string(s.date), "sport": .string(s.sport), "minutes": .number(Double(s.minutes))]
-                if let environment = s.environment { x["environment"] = .string(environment) }
-                if let kind = s.kind { x["kind"] = .string(kind) }
-                return .object(x)
-            })
-        }
-        return try await send("/app/api/coach/week-ai", method: "POST", body: body)
-    }
-
-    /// "Upravit s AI": a quick chip ("shorter", "easier", "harder", "indoor") or
-    /// the athlete's own words change one session of the week.
-    func adjustSession(_ session: WeekSessionDraft, chip: String?, text: String?, others: [WeekSessionDraft]) async throws -> AdjustedSession {
-        var body: JSONObject = ["date": .string(session.date), "sport": .string(session.sport), "minutes": .number(Double(session.minutes)),
-                                "environment": .string(session.environment ?? "outdoor")]
-        if let kind = session.kind { body["kind"] = .string(kind) }
-        if let system = session.workout?.primary_system { body["system"] = .string(system) }
-        if let tss = session.workout?.target_load { body["tss"] = .number(tss) }
-        if let chip { body["chip"] = .string(chip) }
-        if let text { body["text"] = .string(text) }
-        body["others"] = .array(others.map { o in
-            var x: JSONObject = ["date": .string(o.date), "sport": .string(o.sport), "minutes": .number(Double(o.minutes))]
-            if let kind = o.kind { x["kind"] = .string(kind) }
-            if let system = o.workout?.primary_system { x["system"] = .string(system) }
-            return .object(x)
-        })
-        let r: AdjustResponse = try await send("/app/api/workouts/adjust", method: "POST", body: body)
-        guard let changed = r.session else { throw APIError.message(r.message ?? L10n.tr("Úpravu se nepodařilo udělat.")) }
-        return changed
-    }
-
     /// The AI's review of a day: what to keep, what to change and why.
     func reviewDay(date: String) async throws -> DayReviewResponse.Review {
         let r: DayReviewResponse = try await send("/app/api/coach/review", method: "POST", body: ["date": JSONValue.string(date)])
@@ -530,7 +501,7 @@ extension APIClient {
     }
 
     func fitnessInsights() async throws -> FitnessInsights {
-        try await get("/app/api/fitness-insights")
+        try await get("/app/api/fitness-insights", cacheKey: "fitness-insights")
     }
 
     /// Rekordy: the exercises pinned to the top, at most five.
@@ -541,5 +512,54 @@ extension APIClient {
 
     func savePinnedExercises(_ names: [String]) async throws {
         let _: PinnedExercises = try await send("/app/api/gym/pinned", method: "PUT", body: ["pinned": names])
+    }
+}
+
+/// Welcome back after a training gap (src/coach-gap-checkin.js welcomeBack,
+/// Petr 2026-11-26): one question per gap with our statuses in a fixed order,
+/// none preselected, and the easier week after "Took a break" of 14 days or more.
+struct WelcomeBack: Decodable, Identifiable {
+    struct Answer: Decodable, Hashable { let id: String; let label: String }
+    let key: String
+    let days: Int
+    var ended: Bool? = nil
+    let title: String
+    let text: String
+    let answers: [Answer]
+    var outcomes: String? = nil
+    var later: String? = nil
+    var note: String? = nil
+    var id: String { key }
+}
+
+/// The plan's sessions from today with the R2 changes; `was` is the plan's own.
+struct EasierWeek: Decodable, Equatable {
+    struct Row: Decodable, Equatable, Hashable {
+        struct Was: Decodable, Equatable, Hashable { let name: String?; let minutes: Int? }
+        let date: String
+        let sport: String?
+        let name: String?
+        let minutes: Int?
+        var was: Was? = nil
+    }
+    let rows: [Row]
+    let minutes: Int
+    let planMinutes: Int
+}
+
+extension APIClient {
+    /// The question after a gap, or nil (GET /app/api/coach/welcome-back); the
+    /// week comes along when a Rest with an end date ended (no question then).
+    func welcomeBack() async throws -> (WelcomeBack?, EasierWeek?) {
+        struct Response: Decodable { let question: WelcomeBack?; let week: EasierWeek? }
+        let r: Response = try await get("/app/api/coach/welcome-back")
+        return (r.question, r.week)
+    }
+
+    /// Saves the answer once per gap: elsewhere, break, sick, injured, later or keep.
+    func answerWelcomeBack(_ answer: String) async throws -> (String?, EasierWeek?) {
+        struct Response: Decodable { let coach: String?; let week: EasierWeek? }
+        let r: Response = try await send("/app/api/coach/welcome-back", method: "POST", body: ["answer": JSONValue.string(answer)])
+        return (r.coach, r.week)
     }
 }

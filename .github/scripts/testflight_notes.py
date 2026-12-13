@@ -311,9 +311,6 @@ def release_watch(app, notes):
         print(f"::warning::Build {number} s hodinkami v TestFlightu není připravený; testeři dostanou build {env['BUILD_NUMBER']} bez hodinek.")
         return
     set_notes(app, builds[0]["id"], notes)
-    if env.get("CLOSE_TESTERS") != "true":
-        print(f"Build {number}: not added to the owner's group (Vydat's \"close_testers\" not ticked)")
-        return
     add_to_group(app, builds[0], number, env.get("WATCH_GROUP") or "Close testers")
 
 

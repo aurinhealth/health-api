@@ -204,7 +204,9 @@ final class AppleHealthExport {
         let end = (activity.start ?? Self.noon(activity.date)).addingTimeInterval(TimeInterval(activity.minutes * 60))
         let start = end.addingTimeInterval(-TimeInterval(activity.minutes * 60))
         let configuration = HKWorkoutConfiguration()
-        configuration.activityType = Self.activityType(activity.sport)
+        configuration.activityType = activity.type.map(Self.workoutType) ?? Self.activityType(activity.sport)
+        // A swim typed in by hand has no pool length: Health takes it as unknown.
+        if configuration.activityType == .swimming { configuration.swimmingLocationType = activity.type == "OpenWaterSwim" ? .openWater : .unknown }
         let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: HKDevice.local())
         var meta = metadata("workout:" + activity.key)
         meta[HKMetadataKeyWorkoutBrandName] = "Aurin"
@@ -265,6 +267,17 @@ final class AppleHealthExport {
         }
     }
 
+    /// A workout Aurin wrote (saveWorkout) taken away again: the coach's Zapsat
+    /// trénink undone with Vrátit or "vrať to".
+    func removeWorkout(key: String) async {
+        guard writes, allowed(HKObjectType.workoutType()) else { return }
+        let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: [Self.syncPrefix + "workout:" + key])
+        _ = try? await store.deleteObjects(of: HKObjectType.workoutType(), predicate: predicate)
+    }
+
+    /// A time the server sent (toISOString).
+    static func serverDate(_ value: String?) -> Date? { value.flatMap { serverTime.date(from: $0) } }
+
     // MARK: Workouts from other apps
 
     @ObservationIgnored private var forwarding = false
@@ -279,7 +292,8 @@ final class AppleHealthExport {
     /// Wahoo's and Google Health's workouts the server lists (src/watch-forward.js
     /// appleForwardList), each written once: one Apple Health has at about that
     /// time already (the Wahoo app writes there itself, or the watch recorded it)
-    /// stays as it is. At most every ten minutes unless `force`.
+    /// stays as it is; one that comes later replaces Aurin's copy
+    /// (removeForwardedTwins). At most every ten minutes unless `force`.
     func writeForwarded(api: APIClient, force: Bool = false) async {
         guard forwards(prefs), writes, api.hasSession, !forwarding, allowed(HKObjectType.workoutType()) else { return }
         let defaults = UserDefaults.standard
@@ -300,6 +314,30 @@ final class AppleHealthExport {
                 continue
             }
             try? await api.forwardedWorkoutDone(key: item.key, status: status)
+        }
+        await removeForwardedTwins()
+    }
+
+    /// A forwarded copy whose app wrote the same workout later (the Wahoo app
+    /// opened hours after a ride uploaded over Wi-Fi) goes, with its calories and
+    /// distance, so the ride and its energy are in Apple Health once.
+    private func removeForwardedTwins() async {
+        let recent = HKQuery.predicateForSamples(withStart: Date().addingTimeInterval(-14 * 86400), end: nil)
+        let own = await samples(HKObjectType.workoutType(), NSCompoundPredicate(andPredicateWithSubpredicates: [recent, HKQuery.predicateForObjects(from: HKSource.default())]))
+            .compactMap { $0 as? HKWorkout }
+            .filter { ($0.metadata?[HKMetadataKeySyncIdentifier] as? String)?.hasPrefix(Self.syncPrefix + "forward:") == true }
+        guard !own.isEmpty else { return }
+        let ownSource = HKSource.default().bundleIdentifier
+        for copy in own {
+            let others = await samples(HKObjectType.workoutType(), HKQuery.predicateForSamples(withStart: copy.startDate, end: copy.endDate))
+            let half = copy.endDate.timeIntervalSince(copy.startDate) / 2
+            guard others.contains(where: { $0.sourceRevision.source.bundleIdentifier != ownSource
+                && min($0.endDate, copy.endDate).timeIntervalSince(max($0.startDate, copy.startDate)) >= half }) else { continue }
+            let linked = HKQuery.predicateForObjects(from: copy)
+            for type in [HKQuantityType(.activeEnergyBurned), HKQuantityType(.distanceCycling), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceSwimming)] {
+                _ = try? await store.deleteObjects(of: type, predicate: linked)
+            }
+            try? await store.delete(copy)
         }
     }
 
@@ -498,7 +536,10 @@ final class AppleHealthExport {
     /// day's only workout of its type.
     private func workout(of session: WeekSession) async -> HKWorkout? {
         let day = Self.dayStart(session.date)
-        let predicate = HKQuery.predicateForSamples(withStart: day, end: day.addingTimeInterval(86400), options: .strictStartDate)
+        // By the calendar, not 24 h: the days the clocks change are 23 or 25 h long (Astra check of 677).
+        let calendar = Calendar.current
+        let end = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+        let predicate = HKQuery.predicateForSamples(withStart: day, end: end, options: .strictStartDate)
         let list: [HKWorkout] = await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: .workoutType(), predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
                 continuation.resume(returning: (samples ?? []).compactMap { $0 as? HKWorkout })
@@ -507,7 +548,7 @@ final class AppleHealthExport {
         }
         let parts = (session.time ?? "").split(separator: ":").compactMap { Int($0) }
         if parts.count == 2 {
-            let start = day.addingTimeInterval(TimeInterval(parts[0] * 3600 + parts[1] * 60))
+            let start = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) ?? day.addingTimeInterval(TimeInterval(parts[0] * 3600 + parts[1] * 60))
             return list.filter { abs($0.startDate.timeIntervalSince(start)) <= 30 * 60 }
                 .min { abs($0.startDate.timeIntervalSince(start)) < abs($1.startDate.timeIntervalSince(start)) }
         }

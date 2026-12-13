@@ -37,25 +37,66 @@ struct FoodWeekWidget: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dayPage) private var page
     @State private var week: FoodWeek?
+    /// The week couldn't be loaded: said so with a retry, never a bare dash.
+    @State private var failed = false
+    /// The day whose week `week` is: another week loading shows no stale numbers.
+    @State private var loadedFor: String?
+    /// "Try again" bumps it, so the retry runs in the card's own task.
+    @State private var attempt = 0
 
     /// The week of the day on screen (Jídlo can show another day).
     private var date: String? { page.map(\.selectedDate) ?? model.selectedDate }
 
     var body: some View {
+        let week = loadedFor == date ? self.week : nil
+        // Under its own section label, as every section on Food (604 DES-9).
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionLabel(text: WidgetKind.weekCalories.title)
+                Spacer(minLength: 8)
+                if let range = week.flatMap(Self.range) {
+                    Text(verbatim: range).font(Typo.caption).foregroundStyle(Palette.faint).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 4)
+            // The card opens the Calories detail, its days against their targets
+            // (611 point 6: every card on Food has its detail).
+            if let food = model.food, week?.target != nil {
+                NavigationLink { CaloriesDetailView(food: food) } label: { card(week) }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.tr("Týdenní kalorie") + ", " + L10n.f("Snězeno %@ z %@ kcal", Fmt.int(week?.eaten), Fmt.int(week?.target)))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(L10n.tr("Otevře kalorie po dnech"))
+            } else {
+                card(week)
+            }
+        }
+        // Again when the day's food changes (a meal added on Jídlo), and once
+        // more when that write has left the phone: the meal shows at once, but
+        // the server counts it only after the send, so a load at the tap said
+        // "Eaten 0" beside "Eaten today 105" (617 C9).
+        // Not for a day drawn beside during a swipe (DayPager): no request for it.
+        .task(id: page != nil ? "" : (date ?? "") + "|" + Fmt.int(model.food?.kcal) + "|" + String(model.writes.items.count) + "|" + String(attempt)) {
+            if page == nil { await load() }
+        }
+    }
+
+    private func card(_ week: FoodWeek?) -> some View {
         Card {
-            WidgetHeader(title: WidgetKind.weekCalories.title, color: Palette.gold, trailing: week.flatMap(Self.range))
             if let week, let target = week.target {
                 content(week, target: target)
             } else if week != nil {
                 Text("Týden spočítám, až budu znát tvůj denní cíl.").font(Typo.small).foregroundStyle(Palette.muted)
+            } else if failed {
+                Text("Týden se teď nepodařilo načíst.").font(Typo.small).foregroundStyle(Palette.muted)
+                Button { attempt += 1 } label: {
+                    Text("Zkusit znovu").font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
             } else {
-                Text("–").font(Typo.number(34)).foregroundStyle(Palette.faint)
+                Text("Načítám týden…").font(Typo.small).foregroundStyle(Palette.muted)
             }
-        }
-        // Again when the day's food changes (a meal added on Jídlo).
-        // Not for a day drawn beside during a swipe (DayPager): no request for it.
-        .task(id: page != nil ? "" : (date ?? "") + "|" + Fmt.int(model.food?.kcal)) {
-            if page == nil { await load() }
         }
     }
 
@@ -64,16 +105,26 @@ struct FoodWeekWidget: View {
         HStack(alignment: .lastTextBaseline, spacing: 6) {
             Text(Fmt.int(week.eaten)).font(Typo.number(38)).foregroundStyle(over ? Palette.red : Palette.ink)
             Text(L10n.f("z %@ kcal snědeno", Fmt.int(target))).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                .minimumScaleFactor(0.8).layoutPriority(1)
+            Spacer(minLength: 0)
+            if model.food != nil {
+                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
+                    .accessibilityHidden(true)
+            }
         }
         WeekCaloriesBar(base: week.base ?? target, exercise: week.exercise ?? 0, eaten: week.eaten, byToday: week.byToday)
         LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 10) {
             legend(Circle().strokeBorder(Palette.ink, lineWidth: 1.5), "Celkem na týden", Fmt.int(target))
-            legend(Circle().fill(Palette.gold), "Denní příjem", Fmt.int(week.base ?? target))
+            // Base as the day's row under the bar on Food, here the week's sum
+            // (611 point 6: "Daily intake" showed the week's). Exercise holds the
+            // plans ahead too, so not the day's "Workouts".
+            legend(Circle().fill(Palette.gold), "Základ", Fmt.int(week.base ?? target))
             legend(Circle().fill(Palette.rust), "Cvičení", "+" + Fmt.int(week.exercise ?? 0))
             legend(Circle().fill(over ? Palette.red : Palette.ink), "Snězeno", Fmt.int(week.eaten))
         }
         Rectangle().fill(Palette.hairline).frame(height: 1)
-        footer(week).font(Typo.caption).foregroundStyle(Palette.muted)
+        // Whole sentences, never cut with "…" (604 DES-9).
+        footer(week).font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
     }
 
     private func legend(_ dot: some View, _ title: String, _ value: String) -> some View {
@@ -91,11 +142,12 @@ struct FoodWeekWidget: View {
         if let over = week.over, over > 0 {
             return Text(L10n.f("O %@ kcal víc", Fmt.int(over))).foregroundColor(Palette.red) + Text(verbatim: " " + L10n.tr("než cíl týdne"))
         }
-        var left = Text(L10n.f("Zbývá %@ kcal", Fmt.int(week.left ?? 0))).foregroundColor(Palette.ink)
+        var left = Text(L10n.f("Na zbytek týdne zbývá %@ kcal", Fmt.int(week.left ?? 0))).foregroundColor(Palette.ink)
         if let perDay = week.perDay {
             left = left + Text(verbatim: ", " + L10n.f("zhruba %@ na den", Fmt.int(perDay)))
             // Today's part of it: "1 150 kcal more today", or past it the rest is the days ahead's.
-            if let today = week.todayLeft {
+            // Not when today's part is the same as every day's: it would say it twice (611 point 6).
+            if let today = week.todayLeft, today <= 0 || abs(today - perDay) >= 50 {
                 left = left + Text(verbatim: "\n") + (today > 0
                     ? Text(L10n.f("Dnes ještě %@ kcal", Fmt.int(today))).foregroundColor(Palette.ink) + Text(verbatim: L10n.f(", pak zhruba %@ na den", Fmt.int(perDay)))
                     : Text(L10n.tr("Dnešek má svůj díl, zbytek patří dalším dnům")))
@@ -121,11 +173,25 @@ struct FoodWeekWidget: View {
     }
 
     private func load() async {
+        let asked = date
         if model.demo {
             week = DemoData.foodWeek
+            loadedFor = asked
             return
         }
-        if let fresh = try? await model.api.foodWeek(date: date) { week = fresh }
+        failed = false
+        // A request still out after 8 s shows "Try again" too (vylepšení 2026-11-20);
+        // a late answer still fills the card. A tap on it starts this task again,
+        // which cancels the request still out.
+        let slow = Task { try? await Task.sleep(for: .seconds(8)); if loadedFor != asked && !Task.isCancelled { failed = true } }
+        defer { slow.cancel() }
+        do {
+            let answer = try await model.api.foodWeek(date: asked)
+            guard !Task.isCancelled else { return }
+            week = answer
+            loadedFor = asked
+            failed = false
+        } catch { if loadedFor != asked && !Task.isCancelled { failed = true } }
     }
 }
 

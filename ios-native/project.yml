@@ -17,7 +17,7 @@ settings:
     # Swift concurrency checks, as warnings in Swift 5 mode: every place two
     # threads could touch the same data. ios-native.yml counts them per file.
     SWIFT_STRICT_CONCURRENCY: complete
-    MARKETING_VERSION: "1.0.1"
+    MARKETING_VERSION: "1.1.1"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
 targets:
@@ -107,7 +107,7 @@ targets:
         NSLocationWhenInUseUsageDescription: Aurin vezme polohu jen když o to požádáš, aby ukázal počasí a kouč poradil trénink venku nebo uvnitř.
         NSHealthShareUsageDescription: "Aurin čte spánek, tréninky a jejich trasy (ukáže je jen v telefonu), tep, HRV, okysličení krve, dech, teplotu, kroky, váhu, tělesný tuk, výšku, věk a pohlaví, jídlo a pití, aby spočítal regeneraci, zátěž a kalorický cíl. Když je zapneš: náladu, příznaky, všímavost a sexuální aktivitu pro deník a cyklus. Data jdou na server Aurinu v EU, do AI jen s tvým svolením."
         # Settings → Zdroje dat → Apple Health writes workouts, weight, food and water (App/AppleHealthExport.swift).
-        NSHealthUpdateUsageDescription: "Aurin do Apple Health zapíše jen to, co v aplikaci sám zaznamenáš a v Synchronizaci zapneš, například tréninky, váhu, jídlo a pití, a náladu zapsanou v deníku."
+        NSHealthUpdateUsageDescription: "Aurin do Apple Health zapíše jen to, co v aplikaci sám zaznamenáš a v Synchronizaci zapneš, například tréninky, váhu, jídlo a pití, a náladu zapsanou v deníku. Když to zapneš, zapíše i data z dalších připojených služeb, třeba spánek a tep z Google Health nebo tréninky z Wahoo."
         # Nastavení → Snímač tepu: a Bluetooth chest strap or band for Režim tréninku (App/HeartRateSensor.swift).
         NSBluetoothAlwaysUsageDescription: Aurin se připojí ke snímači tepu, který si spáruješ, aby v režimu tréninku ukázal tep.
         # Kdy mám čas → Kalendář v iPhonu (App/CalendarTime.swift): only the free minutes per day reach the server.
@@ -149,8 +149,6 @@ targets:
         UIAppFonts:
           - InstrumentSerif-Regular.ttf
           - InstrumentSerif-Italic.ttf
-          - Newsreader-Regular.ttf
-          - Newsreader-Italic.ttf
   # Home-screen and lock-screen widgets (WidgetKit), embedded in the app.
   AurinWidgets:
     type: app-extension
@@ -162,6 +160,11 @@ targets:
         excludes:
           - "en.lproj/AppShortcuts.strings"
       - path: Privacy/Widgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      # The redesign's numbers and coach sentence (WidgetStyle.serif / italic).
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
+        buildPhase: resources
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
         buildPhase: resources
     entitlements:
       path: AurinWidgets/AurinWidgets.entitlements
@@ -180,6 +183,9 @@ targets:
         CFBundleDisplayName: Aurin
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts:
+          - InstrumentSerif-Regular.ttf
+          - InstrumentSerif-Italic.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   # The morning readiness push gets its coloured ring before iOS shows it
@@ -189,6 +195,7 @@ targets:
     platform: iOS
     sources:
       - path: AurinNotifications
+      - path: Shared/StatusHex.swift
       - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
         buildPhase: resources
     settings:
@@ -214,7 +221,10 @@ targets:
     sources:
       - path: AurinMorning
       - path: Shared/NotificationText.swift
+      - path: Shared/StatusHex.swift
       - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
+        buildPhase: resources
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
         buildPhase: resources
     settings:
       base:
@@ -246,6 +256,7 @@ targets:
     sources:
       - path: AurinWatch
       - path: WatchShared
+      - path: Shared/StatusHex.swift
       # The watch app's privacy manifest: UserDefaults, and the gym, heart rate
       # and coach messages it sends to the server.
       - path: Privacy/Watch/PrivacyInfo.xcprivacy
@@ -253,6 +264,8 @@ targets:
       - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
         buildPhase: resources
       - path: Aurin/Resources/Fonts/Newsreader-Regular.ttf
+        buildPhase: resources
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
         buildPhase: resources
       - path: AurinWatchWidgets/ComplicationShelf.swift
       # The complications' views, for the sample day's watch face in the
@@ -305,6 +318,7 @@ targets:
               - aurinwatch
         UIAppFonts:
           - InstrumentSerif-Regular.ttf
+          - InstrumentSerif-Italic.ttf
           - Newsreader-Regular.ttf
   # The watch face's complications (AurinWatchWidgets/): the last Today the
   # watch app got, read from the Keychain group they share.
@@ -316,6 +330,12 @@ targets:
       - path: AurinWatchWidgets
       - path: WatchShared/WatchSnapshot.swift
       - path: WatchShared/WatchPlan.swift
+      - path: Shared/StatusHex.swift
+      # The app's serif for the numbers and the coach's sentence (watch concept 01).
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
+        buildPhase: resources
+      - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
+        buildPhase: resources
     entitlements:
       path: AurinWatchWidgets/AurinWatchWidgets.entitlements
       properties:
@@ -333,6 +353,9 @@ targets:
         CFBundleDisplayName: Aurin
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts:
+          - InstrumentSerif-Regular.ttf
+          - InstrumentSerif-Italic.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   AurinTests:

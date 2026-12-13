@@ -1,16 +1,15 @@
 import SwiftUI
-import UserNotifications
 
 /// After the first sign-in: the consent to health data with the separate one to
 /// the AI features ("Tvoje data o zdraví"), where the data comes from ("Připoj
 /// svoje data": Apple Health first, then WHOOP, the Ultrahuman Ring, Google
 /// Health and Intervals.icu; Wahoo in Settings), who you are ("O tobě": sex,
 /// year of birth, height and weight, filled in from Apple Health or the
-/// server's suggestions), the main sport, the goal and the time for training on
-/// each day (SetupFocusPages, each can be skipped) and what the notifications
-/// bring, before iOS asks once. Everything else (the day, sleep, food) lives in
-/// Settings. An account set up earlier that still owes the consent sees only
-/// the consent page.
+/// server's suggestions) and the sports. The goal, the training days, where
+/// one lifts and the notifications wait on Today in "Dokonči nastavení"
+/// (FinishSetupCard, onboarding concept v38, part O). Everything else (the day,
+/// sleep, food) lives in Settings. An account set up earlier that still owes
+/// the consent sees only the consent page.
 struct SetupFlowView: View {
     @Environment(AppModel.self) private var model
     @State private var index = 0
@@ -28,20 +27,28 @@ struct SetupFlowView: View {
     // Consent
     @State private var consentFirst = false
     @State private var consentOnly = false
-    @State private var agree = false
     // Sending what an AI feature needs to OpenAI: its own choice, never ticked
     // in advance (GDPR, App Review 5.1.2(i), WHOOP API terms 4.2.1).
     @State private var agreeAI = false
-    /// iOS has not asked about notifications yet: the page about them comes last.
-    @State private var askNotifications = false
-    /// The free week shown at the end (SetupProOffer).
-    @State private var proOffer = false
-    /// The account left the AI features off: the free week allows them with its button.
-    @State private var proNeedsAI = false
+    /// Product news by e-mail: a new account's soft opt-in, ticked unless refused
+    /// (restrictions audit 2026-11-25, point 1). Accounts set up before it are asked once (RootView).
+    @State private var agreeNews = true
+    /// "Pokračovat" was tapped while the page still missed something: only then
+    /// is it said what (UX review 2026-12-10, points 1 and 4), never on arrival.
+    @State private var triedNext = false
+    /// The setup is done: Today is put together from the answers (SetupBuildToday).
+    @State private var building = false
+    /// The last page fades out before the animation fades in: the two crossing
+    /// read as one ("HeigMale", TF 676).
+    @State private var leaving = false
+    /// Apple Health's profile has been read on "O tobě" (or there is none to read).
+    @State private var appleProfileDone = false
     // Data sources
     @State private var appleWorking = false
     @State private var appleRead = false
     @State private var appleFilled = false
+    /// The server's last setup answer: its weight waits while Apple Health's own is read.
+    @State private var lastStatus: SetupStatus?
     @State private var providers: [ConnectionsResponse.Provider] = []
     @State private var connecting: ConnectTarget?
     @State private var syncRun = 0
@@ -51,29 +58,30 @@ struct SetupFlowView: View {
     @State private var suggested: [String: String] = [:]
     /// The weight as prefilled; unchanged it is not saved again as today's.
     @State private var prefilledWeight: String?
-    // Sport, goal and time (SetupFocusPages): what was chosen against what the
-    // server had, the saved profile they go into and the usual week.
+    /// Where the server's weight came from (GET /app/api/onboarding weightSource).
+    @State private var weightSource: String?
+    // The sports on "O tobě" (SportsPicker): what was chosen against what the
+    // server had, and the saved profile they go into.
     @State private var focus = SetupFocus()
     @State private var focusSaved = SetupFocus()
     @State private var focusProfile: JSONObject?
     @State private var focusLoaded = false
-    @State private var weekPrefs: JSONValue?
-    @State private var minutes = Array(repeating: -1, count: 7)
-    @State private var minutesSaved = Array(repeating: -1, count: 7)
-    @State private var equipment = false
     /// A page is turning: a second tap on "Pokračovat" meanwhile goes nowhere
     /// (a double tap skipped "Připoj svoje data", Tapwright 2026-11-19).
     @State private var turning = false
+    /// Which way the last page turned: the next page comes in from that side.
+    @State private var forward = true
+    /// The keyboard is up (height and weight): "Pokračovat" waits under it, so
+    /// the keyboard's Done never lies over it (617 test, C5).
+    @State private var keyboardUp = false
 
-    private enum Page: Equatable { case consent, sources, about, sport, goal, time, notifications }
+    private enum Page: Equatable { case consent, sources, about }
 
     private var pages: [Page] {
         if consentOnly { return [.consent] }
-        return (consentFirst ? [.consent] : []) + [.sources, .about, .sport, .goal, .time] + (askNotifications ? [.notifications] : [])
+        return (consentFirst ? [.consent] : []) + [.sources, .about]
     }
 
-    /// The pages that can be skipped: the sport, the goal and the time.
-    private var skippable: Bool { [Page.sport, .goal, .time].contains(page) }
     private var page: Page { pages[min(index, pages.count - 1)] }
     private var health: AppleHealth { AppleHealth.shared }
 
@@ -86,31 +94,29 @@ struct SetupFlowView: View {
                     // steps between them stay put from page to page.
                     ZStack {
                         CircleButton(systemImage: "chevron.left", label: "Zpět").hidden()
-                        // No way back to a consent already given, or from the notifications
-                        // to a profile already saved.
-                        if index > 0 && pages[index - 1] != .consent && page != .notifications {
+                        // No way back to a consent already given.
+                        if index > 0 && pages[index - 1] != .consent {
                             CircleButton(systemImage: "chevron.left", label: "Zpět") { turn(by: -1) }
-                                .disabled(turning || saving)
+                                .disabled(turning || saving || building)
                         }
                     }
-                    // How far along: shown once the page count is known (whether iOS asked
-                    // about notifications already), so it never jumps; not for the consent alone.
+                    // How far along: shown once the page count is known (whether the
+                    // consent is owed), so it never jumps; not for the consent alone.
+                    // The welcome's own progress line, so the app has one (617 test, C17).
                     if ready && pages.count > 1 {
-                        SetupSteps(done: index + 1, total: pages.count)
+                        WelcomeProgress(count: pages.count, index: min(index, pages.count - 1))
+                            .padding(.horizontal, 18)
                     } else {
                         Spacer()
                     }
                     ZStack(alignment: .trailing) {
-                        ForEach(["Přeskočit", "Odhlásit", "Zrušit"], id: \.self) { Text(L10n.tr($0)).font(Typo.bodyStrong).hidden() }
+                        ForEach(["Odhlásit", "Zrušit"], id: \.self) { Text(L10n.tr($0)).font(Typo.bodyStrong).hidden() }
                         // Without the consent the app cannot be used: the way out is signing out,
                         // or back to the paused screen when health data was paused (HealthPausedView).
                         if page == .consent && model.resumingHealth {
                             Button("Zrušit") { model.resumingHealth = false; model.needsSetup = false }.font(Typo.bodyStrong).foregroundStyle(Palette.muted)
                         } else if page == .consent {
                             Button("Odhlásit") { Task { await model.logout() } }.font(Typo.bodyStrong).foregroundStyle(Palette.muted)
-                        } else if skippable {
-                            Button("Přeskočit") { Task { await skip() } }.font(Typo.bodyStrong).foregroundStyle(Palette.muted)
-                                .disabled(saving)
                         }
                     }
                 }
@@ -122,60 +128,145 @@ struct SetupFlowView: View {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 14) { content }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 8)
+                        .padding(.top, 12)
                         .padding(.bottom, 20)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .sheet(isPresented: $equipment) { NavigationStack { EquipmentView() } }
-
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.bottom, 8) }
-                if page == .consent && ready && !agree {
-                    // Why "Pokračovat" is grey, right above it.
-                    Label("Zaškrtni první políčko, ať můžeš pokračovat.", systemImage: "info.circle")
-                        .font(Typo.small.weight(.medium)).foregroundStyle(Palette.amber)
-                        .padding(.bottom, 10)
+                // The page fades out at both edges instead of a hard cut under the
+                // progress line and over the button (617 test, C17).
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                    }
                 }
-                PrimaryButton(title: buttonTitle, busy: saving || appleWorking || proOffer) { Task { await next() } }
-                    .disabled(saving || appleWorking || proOffer || turning || !ready || (page == .about && !aboutComplete) || (page == .consent && !agree)
-                              || (page == .sport && focus.sports.kinds.isEmpty) || (page == .goal && focus.goal.isEmpty))
+
+                if !keyboardUp { bottomBar }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, PageGrid.margin)
             .padding(.vertical, 16)
+            // Under the animation the page is gone for VoiceOver too.
+            .accessibilityHidden(building)
+            .opacity(leaving ? 0 : 1)
         }
         .task { await load() }
         .task(id: syncRun) { if syncRun > 0 { await followSync() } }
         .task(id: index) {
-            if page == .about { await readAppleProfile() }
-            if skippable { await loadFocus() }
+            if page == .about {
+                // The saved sports first (one quick request), so a tick is never made over them unseen.
+                await loadFocus()
+                await readAppleProfile()
+            }
         }
         .sheet(item: $connecting) { target in ServiceConnectSheet(target: target) { await loadProviders(); syncRun += 1 } }
-        // The free week, once, after the last page (SetupProOffer); Today when it closes.
-        .fullScreenCover(isPresented: $proOffer, onDismiss: { Task { await model.finishSetup() } }) {
-            PaywallView(close: { proOffer = false }, step: 2, notNow: true,
-                        allowAI: proNeedsAI ? { [api = model.api] in try await api.allowAI() } : nil)
+        // Animation A (concept v38): the answers go into Today, then Today.
+        .overlay {
+            if building {
+                SetupBuildToday(chips: buildChips, sports: focus.sports.kinds) {
+                    // Its own task: closing the setup ends this view and would cancel the loads.
+                    Task { [model] in await model.finishSetup(loaded: true) }
+                }
+                .ignoresSafeArea(.keyboard)
+                .transition(.opacity)
+            }
         }
         .interactiveDismissDisabled()
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+    }
+
+    /// Under the page: an error, why "Pokračovat" is grey, and the button.
+    @ViewBuilder
+    private var bottomBar: some View {
+        if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.bottom, 8) }
+        if let hint = disabledHint {
+            // Why "Pokračovat" is grey, right above it, on its own ground so it
+            // never reads as part of the card over it (617 test, C17 and C18).
+            Label(hint, systemImage: "info.circle")
+                .font(Typo.small.weight(.medium)).foregroundStyle(Palette.amber)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Palette.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.bottom, 10)
+        }
+        if page == .sources && !sourceConnected && !appleOffered {
+            // Nothing connected yet: an outlined "Později" says the step is
+            // skipped (p2); "O tobě" still follows, as without age, height and
+            // weight nothing (calories, strain, recovery) can be worked out.
+            // Never while Apple Health waits: then "Pokračovat" goes on to iOS's
+            // own question (App Review 5.1.1(iv), 21 Nov 2026).
+            SecondaryButton(title: "Později") { Task { await next() } }
+                .frame(minHeight: 50)
+                .disabled(!ready || appleWorking || turning)
+        } else {
+            if page == .consent && ready { consentStatement }
+            PrimaryButton(title: buttonTitle, busy: saving || appleWorking || building || leaving) { Task { await next() } }
+                .disabled(saving || appleWorking || building || turning || !ready)
+                // Its words change at once: two labels crossing stood over each other (TF 676).
+                .transaction(value: buttonTitle) { $0.animation = nil }
+        }
+    }
+
+    /// Apple Health or any other source is connected: "Pokračovat" instead of "Později".
+    private var sourceConnected: Bool {
+        health.enabled || providers.contains { $0.connected == true }
+    }
+
+    /// Apple Health not allowed yet: "Pokračovat" under the page always goes
+    /// on to iOS's own question (App Review 5.1.1(iv): no "Connect" and no
+    /// way past it before the system prompt).
+    private var appleOffered: Bool { page == .sources && health.isAvailable && !health.enabled }
+
+    /// What the page still waits for, once "Pokračovat" was tapped without it.
+    private var disabledHint: String? {
+        guard ready, triedNext else { return nil }
+        if page == .about && !aboutComplete {
+            var missing: [String] = []
+            if sex.isEmpty { missing.append(L10n.tr("pohlaví")) }
+            if !(Int(birthYear).map { Self.birthYears.contains($0) } ?? false) { missing.append(L10n.tr("rok narození")) }
+            if heightText.isEmpty || heightHint != nil { missing.append(L10n.tr("výška")) }
+            if weightText.isEmpty || weightHint != nil { missing.append(L10n.tr("váha")) }
+            return missing.isEmpty ? nil : L10n.f("Ještě chybí: %@.", missing.joined(separator: ", "))
+        }
+        return nil
     }
 
     private var buttonTitle: String {
-        if saving { return "Ukládám…" }
+        // "Saving…" stays until the page has gone: no grey "Continue" in between (TF 677).
+        if saving || leaving { return "Ukládám…" }
         if appleWorking { return "Moment…" }
-        switch page {
-        case .time: return askNotifications ? "Pokračovat" : "Hotovo"
-        default: return "Pokračovat"
-        }
+        if page == .consent { return "Souhlasím a pokračovat" }
+        return "Pokračovat"
     }
 
     @ViewBuilder
     private var content: some View {
+        // Until load() knows whether the consent comes first, no page at all:
+        // "Připoj svoje data" no longer flashes before the consent (UX review 2026-12-10, point 2).
+        if !ready {
+            Color.clear.frame(height: 1)
+        } else {
+            // One page slides out as the next slides in (Petr, TF 675: no transition at all);
+            // the ZStack lays the two over each other while they cross, not one under the other.
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 14) { page_ }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(page)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                        removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var page_: some View {
         switch page {
         case .consent: consentPage
         case .sources: sourcesPage
         case .about: aboutPage
-        case .sport: SetupSportPage(focus: $focus)
-        case .goal: SetupGoalPage(focus: $focus)
-        case .time: SetupTimePage(minutes: $minutes, loading: !focusLoaded, lifts: focus.sports.kinds.contains("strength")) { equipment = true }
-        case .notifications: notificationsPage
         }
     }
 
@@ -188,37 +279,83 @@ struct SetupFlowView: View {
         ("Co", "Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití, tréninky a jak ti šly a co si zapíšeš do deníku."),
         ("Odkud", "Ze služeb, které připojíš (třeba Apple Health, Google Health, WHOOP, prsten Ultrahuman, Intervals.icu nebo Wahoo), a z toho, co zadáš sám."),
         ("K čemu", "Jen k přehledům, výpočtům a plánům v Aurinu. Data neprodáváme a nepoužíváme k reklamě."),
-        ("Odvolání", "Pozastavením zdravotních dat, nebo smazáním účtu v Nastavení → Soukromí a data, kde si předtím můžeš stáhnout všechna svoje data.")
+        ("Odvolání", "Souhlas kdykoli odvoláš v Nastavení → Soukromí a data, nebo smažeš účet. Předtím si tam můžeš stáhnout všechna svoje data.")
     ]
 
+    /// The consent texts word for word (CONSENT_VERSION stays), laid out to be
+    /// read at a glance: the four points as rows,
+    /// the optional choices as switches (UX review 2026-12-10, point 1, variant A);
+    /// the consent itself is the button under the page (consentStatement).
     @ViewBuilder
     private var consentPage: some View {
         title("Tvoje data o zdraví")
+        Text("Aurin z nich plánuje tvůj týden. Zůstávají tvoje.")
+            .font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         Card {
-            ForEach(Self.consentPoints, id: \.0) { point in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(point.0).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                    Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(Self.consentPoints.enumerated()), id: \.element.0) { i, point in
+                if i > 0 { Divider().overlay(Palette.hairline) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(point.0).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .frame(width: 92, alignment: .leading)
+                        Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    // Large text: the label over its text.
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(point.0).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                        Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .accessibilityElement(children: .combine)
             }
         }
-        checkbox("Souhlasím, aby Aurin zpracovával moje údaje o zdraví, jak je popsáno výše.", note: nil, isOn: $agree)
-            .padding(.top, 4)
+        SectionLabel(text: "nepovinné").padding(.top, 6)
         Card {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    Text("Tvůj AI kouč").foregroundStyle(Palette.ink)
-                    Text("(nepovinné)").foregroundStyle(Palette.muted)
-                }
-                .font(Typo.bodyStrong)
-                Text("Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí.")
+                Text(AIConsentText.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                Text(AIConsentText.body)
                     .font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            checkbox("Posílat data, která AI funkce potřebují, společnosti OpenAI (USA)",
-                     note: "Jde to kdykoli vypnout v Nastavení.",
-                     isOn: $agreeAI)
+            choice("Posílat data, která AI funkce potřebují, společnosti OpenAI (USA)",
+                   note: LocalizedStringKey(AIConsentText.note), isOn: $agreeAI)
+            if !consentOnly {
+                Divider().overlay(Palette.hairline)
+                choice("Posílat mi e-mailem novinky o Aurinu",
+                       note: "Občas, o nových funkcích. Vypneš je v Nastavení → Oznámení nebo odkazem v každém e-mailu.",
+                       isOn: $agreeNews)
+            }
         }
-        Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy")).font(Typo.small)
+    }
+
+    /// The health consent is given by the button under it (Petr 2026-12-10: one
+    /// button is enough). The sentence sits in the fixed bar right over the
+    /// button, so it is on screen whenever the button is (EDPB 05/2020, 93-94),
+    /// and names health data only: AI and e-mails are the switches above.
+    private var consentStatement: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Klepnutím na Souhlasím a pokračovat souhlasíš, aby Aurin zpracovával tvoje údaje o zdraví, jak je popsáno výše.")
+                .font(Typo.caption).foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy")).font(Typo.caption.weight(.semibold))
+                .frame(minHeight: 44)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func choice(_ title: LocalizedStringKey, note: LocalizedStringKey?, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(Typo.small).foregroundStyle(Palette.ink)
+                if let note { Text(note).font(Typo.caption).foregroundStyle(Palette.secondary) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Palette.green)
+        .frame(minHeight: 44)
     }
 
     // MARK: - Připoj svoje data
@@ -226,7 +363,7 @@ struct SetupFlowView: View {
     @ViewBuilder
     private var sourcesPage: some View {
         title("Připoj svoje data")
-        if ready { sourceGroups } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+        sourceGroups
     }
 
     /// Apple Health on top as the one main step (release 1.0.1 point 3), the
@@ -266,7 +403,7 @@ struct SetupFlowView: View {
         ["whoop", "ultrahuman", "google", "intervals"].compactMap(provider)
     }
 
-    /// Apple Health with what it reads and its own button; the tap asks iOS
+    /// Apple Health with what it reads; "Pokračovat" under the page asks iOS
     /// for the permissions (the health categories plus the profile,
     /// AppleHealthProfile).
     private var appleCard: some View {
@@ -290,15 +427,18 @@ struct SetupFlowView: View {
         }
     }
 
-    /// Apple Health not allowed yet: "Pokračovat" under the page always goes
-    /// on to iOS's own question (App Review 5.1.1(iv), 21 Nov 2026: no
-    /// "Connect" and no way past it before the system prompt).
-    private var appleOffered: Bool { page == .sources && health.isAvailable && !health.enabled }
-
     private func sourceRow(_ provider: ConnectionsResponse.Provider) -> some View {
         HStack(spacing: 12) {
             IntegrationIcon(id: provider.id, size: 30)
-            Text(provider.name ?? provider.id).font(.body).foregroundStyle(Palette.ink)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(provider.name ?? provider.id).font(.body).foregroundStyle(Palette.ink)
+                // Garmin and COROS come through Intervals.icu (p2): through Apple
+                // Health Garmin sends no HRV.
+                if provider.id == "intervals" {
+                    Text("I tréninky z Garminu a COROSu").font(Typo.caption).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Spacer()
             if provider.connected == true {
                 Label("připojeno", systemImage: "checkmark").font(Typo.small).foregroundStyle(Palette.green)
@@ -316,26 +456,9 @@ struct SetupFlowView: View {
         Text("Připojit").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
             .padding(.horizontal, 14).frame(height: 34)
             .overlay { Capsule().stroke(Palette.ink.opacity(0.2), lineWidth: 1) }
-            .contentShape(Capsule())
-    }
-
-    private func checkbox(_ title: LocalizedStringKey, note: LocalizedStringKey?, isOn: Binding<Bool>) -> some View {
-        Button { isOn.wrappedValue.toggle() } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
-                    .scaledFont(24, weight: .regular)
-                    .foregroundStyle(isOn.wrappedValue ? Palette.green : Palette.faint)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(Typo.small).foregroundStyle(Palette.ink)
-                    if let note { Text(note).font(Typo.caption).foregroundStyle(Palette.secondary) }
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            }
+            // 44 pt to tap, the capsule stays 34 pt (UX review 2026-12-10, point 13).
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(L10n.tr(isOn.wrappedValue ? "zapnuto" : "vypnuto"))
     }
 
     /// The listed services the server offers (configured or connected), in this order.
@@ -344,12 +467,6 @@ struct SetupFlowView: View {
     }
 
     /// Google and Intervals.icu, also before /app/api/connections answers.
-    /// A watch or ring that measures readiness: an Apple Watch paired with
-    /// this iPhone, or a connected service that reads one (audit 14.6).
-    private var wearable: Bool {
-        WatchBridge.shared.watchState.paired || ["google", "ultrahuman", "whoop"].contains { provider($0)?.connected == true }
-    }
-
     private func provider(_ id: String) -> ConnectionsResponse.Provider? {
         if let known = providers.first(where: { $0.id == id }) { return known }
         let names = ["google": "Google Health", "intervals": "Intervals.icu"]
@@ -374,23 +491,41 @@ struct SetupFlowView: View {
     /// Where the prefilled values came from, for the line above the fields.
     private var prefillSource: String? {
         if appleFilled { return "apple" }
-        if !suggested.isEmpty || prefilledWeight != nil { return "google" }
+        // Height and birth date come from Google Health (src/profile-suggestions.js);
+        // the weight says its own source. A service is named only when everything
+        // shown came from it (617 review: "Google Health" over Apple's weight).
+        var sources = Set<String>()
+        if !suggested.isEmpty { sources.insert("google") }
+        if prefilledWeight != nil { sources.insert(Self.service(weightSource) ?? "own") }
+        guard sources.count == 1, let only = sources.first, only != "own" else { return nil }
+        return only
+    }
+
+    /// The service a stored weight came from, by its source_family.
+    private static func service(_ family: String?) -> String? {
+        guard let family else { return nil }
+        if family == "apple-health" { return "apple" }
+        if family.hasPrefix("google") { return "google" }
         return nil
     }
 
     @ViewBuilder
     private var aboutPage: some View {
         title("O tobě")
-        SettingsGroup {
-            if let source = prefillSource {
-                HStack(spacing: 10) {
-                    IntegrationIcon(id: source, size: 24)
-                    Text(source == "apple" ? "Z Apple Health jsme vzali:" : "Z Google Health jsme vzali:")
-                        .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                SettingsDivider()
+        // Where the values came from: a quiet line over the card (screen 01-about6).
+        // While Apple Health is still read its place is kept, so the form does not
+        // jump down when the line comes (TF 676).
+        if let source = prefillSource ?? (health.enabled && !appleProfileDone ? "apple" : nil) {
+            HStack(spacing: 8) {
+                IntegrationIcon(id: source, size: 18)
+                Text(source == "apple" ? "Z Apple Health jsme vzali:" : "Z Google Health jsme vzali:")
+                    .font(Typo.small).foregroundStyle(Palette.muted)
             }
+            .padding(.horizontal, 4)
+            .opacity(prefillSource == nil ? 0 : 1)
+            .animation(.easeOut(duration: 0.25), value: prefillSource)
+        }
+        SettingsGroup {
             HStack(spacing: 12) {
                 Text("Pohlaví").font(.body).foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
@@ -416,6 +551,60 @@ struct SetupFlowView: View {
             .font(Typo.small).foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
+        nightsRow
+        // The sports, on the same page (concept v38): ticked or not, Hlavní
+        // on the ones trained for most. None ticked is general fitness.
+        Text("Tvoje sporty").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 10).padding(.horizontal, 4)
+        Text("Kouč skládá týden kolem tvých hlavních sportů.")
+            .font(Typo.small).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+        SportsPicker(choice: $focus.sports)
+        if focus.sports.swims {
+            SwimLevelGroup(swims100: $focus.swims100)
+        }
+    }
+
+    /// What Apple Health's history brought (part O): the nights found and,
+    /// with last night and 14 before it, that Readiness is there on Today.
+    @ViewBuilder
+    private var nightsRow: some View {
+        if health.enabled, health.nightsFound != nil || health.importingHistory {
+            SettingsGroup {
+                HStack(spacing: 12) {
+                    Image(systemName: "moon.zzz.fill").scaledFont(18, weight: .semibold).foregroundStyle(Palette.indigo)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let nights = health.nightsFound {
+                            Text(L10n.f("Nalezeno %@", L10n.plural("%lld nocí", nights))).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        } else {
+                            Text("Hledám tvoje noci…").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        }
+                        if health.nightsFound == 0 {
+                            // None found (access to sleep turned off, or nothing worn at night):
+                            // where to turn it on, not a bare 0 (launch check 650, point 5).
+                            Text("Povol Spánek a Tep v Nastavení iPhonu → Zdraví → Přístup k datům → Aurin, nebo si na noc nech hodinky.")
+                                .font(Typo.caption).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("Spánek a tep").font(Typo.caption).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if health.nightsFound != nil, health.readyToScore {
+                        Pill(text: L10n.tr("Spočítám hned"), foreground: Palette.green, background: Palette.greenSoft)
+                    } else if health.nightsFound == nil {
+                        ProgressView()
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .frame(minHeight: 50)
+                .accessibilityElement(children: .combine)
+            }
+            .padding(.top, 6)
+        }
     }
 
     /// "Narození": the year on a wheel (no keyboard, so no year that cannot be),
@@ -424,12 +613,12 @@ struct SetupFlowView: View {
     private var yearRow: some View {
         Button {
             if birthYear.isEmpty { birthYear = String(Self.currentYear - 30) }
-            withAnimation(.easeInOut(duration: 0.25)) { yearWheel.toggle() }
+            withMotion(.easeInOut(duration: 0.25)) { yearWheel.toggle() }
         } label: {
             HStack(spacing: 6) {
-                Text("Narození").font(.body).foregroundStyle(Palette.ink)
+                Text("Rok narození").font(.body).foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
-                Text(birthYear.isEmpty ? L10n.tr("Rok") : birthYear).font(.body)
+                Text(birthYear.isEmpty ? L10n.tr("Vybrat") : birthYear).font(.body)
                     .foregroundStyle(birthYear.isEmpty ? Palette.faint : Palette.ink)
                 Image(systemName: yearWheel ? "chevron.up" : "chevron.down")
                     .scaledFont(12, weight: .semibold).foregroundStyle(Palette.muted)
@@ -462,7 +651,8 @@ struct SetupFlowView: View {
     private static var birthYears: ClosedRange<Int> { (currentYear - 100)...(currentYear - 16) }
     /// Plausible heights and weights, in centimetres and kilograms.
     private static let heights: ClosedRange<Double> = 120...230
-    private static let weights: ClosedRange<Double> = 30...250
+    /// From 35 kg as the server takes it (src/onboarding.js), else the last step fails (Astra check of 677).
+    private static let weights: ClosedRange<Double> = 35...250
 
     /// Said under the field when what was typed is not a plausible height.
     private var heightHint: String? {
@@ -485,7 +675,7 @@ struct SetupFlowView: View {
     }
 
     private func title(_ text: String) -> some View {
-        Text(text).font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Flow
@@ -497,6 +687,12 @@ struct SetupFlowView: View {
         turning = true
         defer { settle() }
         error = nil
+        // Something missing: say what, and stay (the hint over the button).
+        if page == .about && !aboutComplete {
+            withMotion { triedNext = true }
+            return
+        }
+        triedNext = false
         switch page {
         case .consent:
             if await giveConsent(), !consentOnly { step() }
@@ -505,64 +701,43 @@ struct SetupFlowView: View {
             if appleOffered { await connectApple() }
             step()
         case .about:
-            guard await saveProfile() else { return }
-            // Back from the sport and "O tobě" saved again: the focus goes into the new profile.
+            // The sports first, then the profile that marks the setup done: an app closed
+            // between the two left a finished setup with no sports (review 2026-12-12, F).
+            // The profile keeps them (completeOnboarding merges into the saved one).
             focusProfile = nil
-            step()
-        case .sport:
-            step()
-        case .goal:
             guard await saveFocus() else { return }
-            step()
-        case .time:
-            guard await saveTime() else { return }
-            await afterTime()
-        case .notifications:
-            await done(notifications: true)
+            guard await saveProfile() else { return }
+            await done()
         }
     }
 
-    /// "Přeskočit": the page's answer goes back to what the server has and
-    /// nothing of it is saved (the sport chosen before a skipped goal still is).
-    private func skip() async {
-        guard !turning else { return }
-        turning = true
-        defer { settle() }
-        error = nil
-        switch page {
-        case .sport:
-            focus.sports = focusSaved.sports
-            focus.swims100 = focusSaved.swims100
-            step()
-        case .goal:
-            focus.goal = focusSaved.goal
-            focus.eventName = focusSaved.eventName
-            focus.eventDate = focusSaved.eventDate
-            guard await saveFocus() else { return }
-            step()
-        case .time:
-            minutes = minutesSaved
-            await afterTime()
-        default: break
-        }
-    }
-
-    /// After the time: the notifications page, or the end when iOS asked already.
-    private func afterTime() async {
-        if askNotifications { step() } else { await done(notifications: false) }
-    }
-
-    /// "Později" on the notifications page, one tap like "Zapnout".
     /// The next page, never past the last one.
     private func step() {
-        withAnimation { index = min(index + 1, pages.count - 1) }
+        slide(to: min(index + 1, pages.count - 1))
+    }
+
+    /// The page slides from the side it comes from. A page leaving keeps the way out it had
+    /// when last drawn, so a change of direction is drawn first and the page turns a frame
+    /// later (the Gemini review: after Back the two pages went out the same side).
+    private func slide(to next: Int) {
+        let ahead = next >= index
+        guard forward != ahead else {
+            withAnimation(.smooth(duration: 0.4)) { index = next }
+            return
+        }
+        forward = ahead
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(20))
+            withAnimation(.smooth(duration: 0.4)) { index = next }
+        }
     }
 
     /// "Zpět": one page back, with the same pause as forward.
     private func turn(by delta: Int) {
         guard !turning else { return }
         turning = true
-        withAnimation { index = max(0, index + delta) }
+        triedNext = false
+        slide(to: max(0, index + delta))
         settle()
     }
 
@@ -574,30 +749,18 @@ struct SetupFlowView: View {
         }
     }
 
-    /// The saved profile and the usual week, once, when the sport page opens
-    /// (after "O tobě" saved the profile, so the week has its automatic time).
+    /// The sports saved earlier (a start on the web), once, when "O tobě" opens.
     private func loadFocus() async {
         guard !focusLoaded else { return }
         defer { focusLoaded = true }
-        guard !model.demo else { return }
-        let api = model.api
-        async let profile = try? api.profile()
-        async let week = try? api.weekPlan(start: nil)
-        if let p = await profile {
-            focusProfile = p
-            // Only what was not chosen already (back from the goal) is filled in.
-            let saved = SetupFocus(profile: p)
-            if focus == SetupFocus() { focus = saved }
-            focusSaved = saved
-        }
-        if let r = await week {
-            weekPrefs = r.prefs
-            minutes = WeekPlanPrefs.minutes(r.prefs)
-            minutesSaved = minutes
-        }
+        guard !model.demo, let p = try? await model.api.profile() else { return }
+        // Only what was not chosen already is filled in.
+        let saved = SetupFocus(profile: p)
+        if focus == SetupFocus() { focus = saved }
+        focusSaved = saved
     }
 
-    /// The main sport and the goal into the profile, as Zaměření saves them;
+    /// The sports into the profile, as Zaměření saves them;
     /// nothing when they are as the server has them.
     private func saveFocus() async -> Bool {
         guard !model.demo, focus != focusSaved else { return true }
@@ -606,32 +769,13 @@ struct SetupFlowView: View {
         do {
             let base: JSONObject
             if let focusProfile { base = focusProfile } else { base = try await model.api.profile() }
-            let next = focus.applied(to: base)
+            var next = focus.applied(to: base)
+            // None ticked is general fitness: the sports saved before go too.
+            if focus.sports.kinds.isEmpty { next = focus.sports.applied(to: next) }
             try await model.api.saveProfile(next)
             try await FocusSheet.saveSwimLevel(model.api, sports: focus.sports, swims100: focus.swims100)
             focusProfile = next
             focusSaved = focus
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
-        }
-    }
-
-    /// The time on each day into the usual week, as Zaměření and Kdy mám čas
-    /// save it; left as it came, the week keeps its automatic time.
-    private func saveTime() async -> Bool {
-        guard !model.demo, minutes != minutesSaved else { return true }
-        saving = true
-        defer { saving = false }
-        do {
-            let prefs: JSONValue?
-            if let weekPrefs { prefs = weekPrefs } else { prefs = try await model.api.weekPlan(start: nil).prefs }
-            let days = WeekPlanPrefs.days(prefs).map { Array($0.prefix(WeekPlanPrefs.maxPerDay)) }
-            let body = WeekPlanPrefs.edited(prefs, minutes: minutes, days: days, weeklyActivities: WeekPlanPrefs.weeklyActivities(prefs))
-            let r = try await model.api.saveWeekPlan(start: nil, prefs: body)
-            weekPrefs = r.prefs
-            minutesSaved = minutes
             return true
         } catch {
             self.error = error.localizedDescription
@@ -644,6 +788,13 @@ struct SetupFlowView: View {
     private func load() async {
         guard !loaded else { return }
         loaded = true
+        // Its own task: the setup opened again from Settings while the sheet still
+        // closed cancelled the view's task, every answer came back empty and the
+        // height and the AI choice were gone (TF 676).
+        await Task { await loadNow() }.value
+    }
+
+    private func loadNow() async {
         // Health data paused: only the consent again; the profile and the services stay as they were.
         if model.resumingHealth {
             consentFirst = true
@@ -664,6 +815,8 @@ struct SetupFlowView: View {
         consentFirst = consentNeeded
         // The server said the consent is given: Apple Health may send (AppleHealth.run).
         if await consent == false { AppModel.healthConsentGiven = true }
+        // The choice the server holds (an account asked again): never ticked when not given.
+        if model.aiConsentLoaded { agreeAI = !model.aiOff }
         if let s {
             consentOnly = consentNeeded && s.completed == true
             let p = s.savedProfile ?? [:]
@@ -672,7 +825,8 @@ struct SetupFlowView: View {
             if let v = p["height"]?.number { heightText = Self.lengthText(v) }
             apply(s)
         }
-        askNotifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
+        // The consent page needs no services: it shows at once, they load behind it (Petr, TF 675).
+        if consentFirst { ready = true }
         if let list = await connections { providers = list.providers }
         ready = true
         guard !consentOnly else { return }
@@ -701,6 +855,7 @@ struct SetupFlowView: View {
     /// date, the latest weight) where the field is empty or still shows the
     /// earlier suggestion; what the user typed, or Apple Health gave, stays.
     private func apply(_ s: SetupStatus) {
+        lastStatus = s
         guard !appleFilled else { return }
         let saved = s.savedProfile ?? [:], profile = s.profile ?? [:], suggestions = s.suggestions ?? [:]
         if saved["height"]?.number == nil, heightText.isEmpty || heightText == suggested["height"], let v = profile["height"]?.number {
@@ -711,13 +866,23 @@ struct SetupFlowView: View {
             birthYear = String(Self.currentYear - Int(v))
             suggested["age"] = birthYear
         }
-        if weightText.isEmpty || weightText == prefilledWeight, let v = s.weightKg {
+        // With Apple Health allowed, its newest weight is read on the phone (readAppleProfile):
+        // the server's, still importing, showed an older one first, then it jumped (TF 671).
+        if health.enabled, !appleRead { return }
+        applyWeight(s)
+    }
+
+    /// The server's latest weight, where the field is empty or shows the earlier suggestion.
+    private func applyWeight(_ s: SetupStatus) {
+        // A weight with no known source is not filled in (an older server does not say).
+        if weightText.isEmpty || weightText == prefilledWeight, let v = s.weightKg, let source = s.weightSource {
             weightText = Self.weightTextOf((v * 2).rounded() / 2)
             prefilledWeight = weightText
+            weightSource = source
         }
     }
 
-    /// "Připojit" at Apple Health: one iOS sheet for the health categories and
+    /// "Pokračovat" with Apple Health not allowed yet: one iOS sheet for the health categories and
     /// the profile, then the history loads in the background (AppleHealth).
     private func connectApple() async {
         guard health.isAvailable, !health.enabled, !appleWorking else { return }
@@ -741,6 +906,9 @@ struct SetupFlowView: View {
         guard health.enabled, !appleRead else { return }
         appleRead = true
         let p = await AppleHealthProfile.read()
+        defer { appleProfileDone = true }
+        // No weight in Apple Health: the server's, if it has one.
+        defer { if weightText.isEmpty, let s = lastStatus { applyWeight(s) } }
         guard !p.isEmpty else { return }
         if let v = p.sex, sex.isEmpty { sex = v; appleFilled = true }
         if let v = p.birthYear, birthYear.isEmpty || birthYear == suggested["age"] {
@@ -765,9 +933,13 @@ struct SetupFlowView: View {
         saving = true
         defer { saving = false }
         do {
-            try await model.api.giveHealthConsent(ai: agreeAI)
+            try await model.api.giveHealthConsent(ai: agreeAI, productEmails: consentOnly ? nil : agreeNews)
             // Apple Health may send from now on (AppleHealth.run).
             AppModel.healthConsentGiven = true
+            // The coach and the AI parts of the screens follow the choice the server
+            // now holds (617 review C1: the coach asked again after onboarding).
+            model.setAIOff(!agreeAI)
+            model.aiConsentLoaded = true
             if consentOnly { await model.finishSetup() }
             return true
         } catch {
@@ -832,140 +1004,89 @@ struct SetupFlowView: View {
         }
     }
 
-    /// The end of the setup. The morning readiness, the coach's messages and the
-    /// reminders are on by default, but iOS delivers none of them until it is
-    /// allowed, and it asks only once: so only after "Zapnout" on the page that
-    /// shows what they bring ("Později" leaves the question for Nastavení →
-    /// Oznámení). The push token follows the answer. Today then starts with
-    /// the "První dny" card (FirstDaysCard), after the free week once when
-    /// the account can still have it (SetupProOffer).
-    private func done(notifications: Bool) async {
-        saving = true
-        defer { saving = false }
-        if notifications { _ = await Reminders.requestPermission() }
+    /// The end of the setup. iOS asks about notifications only from their row
+    /// on Today's "Dokonči nastavení" (FinishSetupCard), which then follows
+    /// with "První dny" (FirstDaysCard). The free week comes once on Today,
+    /// when it has loaded (SetupProOffer, part O decision B).
+    private func done() async {
+        // A phone where notifications were allowed before sends its token now.
         await PushRegistration.refresh(api: model.api)
+        FinishSetup.start()
         FirstDays.start()
-        if let needsAI = await SetupProOffer.due(model) {
-            proNeedsAI = needsAI
-            proOffer = true
-        } else {
-            await model.finishSetup()
-        }
+        SetupProOffer.pending = true
+        // A field typed by hand still has the keyboard: it goes before the animation.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        withAnimation(.easeIn(duration: 0.2)) { leaving = true }
+        // The next screen comes while the page still goes: one after the other left an
+        // empty frame between "Saving" and "Reading your profile" (TF 681).
+        try? await Task.sleep(for: .milliseconds(100))
+        withAnimation(.easeInOut(duration: 0.3)) { building = true }
     }
 
-    // MARK: - Oznámení
-
-    @ViewBuilder
-    private var notificationsPage: some View {
-        Text("Ozveme se, když na tom záleží")
-            .font(Typo.sentence(34, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 24)
-        // Without a watch or ring the morning readiness never comes (audit 14.6): the coach and bedtime lead.
-        Text(wearable ? "Každé ráno tvoje připravenost a kouč, když je potřeba změnit plán." : "Kouč, když je potřeba změnit plán, a kdy jít spát.")
-            .font(Typo.sentence(18)).foregroundStyle(Palette.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        VStack(spacing: 10) {
-            if wearable {
-                NotificationPreview(title: L10n.tr("Připravenost 78, dobrý den na tvrdý trénink"), text: L10n.tr("Dobrá noc, třetí den v řadě. Dnes naplno do posilovny."), time: "7:02")
-                NotificationPreview(title: L10n.tr("Kouč"), text: L10n.tr("HRV je dva dny dole. Dnešní intervaly jsem posunul na čtvrtek."), time: "12:40")
-            } else {
-                NotificationPreview(title: L10n.tr("Kouč"), text: L10n.tr("Včera byl těžký trénink. Dnešní intervaly jsem posunul na čtvrtek."), time: "12:40")
-            }
-            NotificationPreview(title: L10n.tr("Za 30 minut do postele"),
-                                text: L10n.f("Na budík v %@ potřebuješ jít spát do %@.", ClockText.format("7:15"), ClockText.format("22:40")), time: "22:10")
-        }
-        .padding(.top, 14)
-        .accessibilityElement(children: .combine)
+    /// What "O tobě" said, as it flies into Today: sex, year, height, weight.
+    private var buildChips: [String] {
+        [sex == "female" ? L10n.tr("Žena") : L10n.tr("Muž"), birthYear,
+         heightText + " " + Units.lengthUnit, weightText + " " + Units.weightUnit]
     }
 }
 
-/// How far the setup is: a thin bar of one piece a page, the ones done and
-/// the one open in ink (point 6 of the competitor comparison, 4 Nov 2026).
-struct SetupSteps: View {
-    let done: Int
-    let total: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<total, id: \.self) { i in
-                Capsule().fill(i < done ? Palette.ink : Palette.track).frame(height: 4)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: done)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 12)
-        .accessibilityElement()
-        .accessibilityLabel(L10n.f("Krok %lld z %lld", done, total))
-    }
-}
-
-/// Point 7 of the competitor comparison (Petr, 4 Nov 2026): at the end of the
-/// first setup the free week of Aurin Pro (PaywallView's own page) shows once,
-/// only when Pro is on sale (not in the pilot, where everyone has it), the
-/// account has no Pro and this Apple ID can still have the free week. With the
-/// AI features left off it shows too, and its button allows them (release
-/// 1.0.1 point 2, Petr 10 Nov 2026). "Teď ne" or the cross go to Today.
+/// At the end of the first setup the Aurin Pro offer (PaywallView) shows once,
+/// when Today is ready after the animation (part O, decision B), only when Pro
+/// is on sale (not in the pilot, where everyone has it), the account has no Pro
+/// and this Apple ID can still have the free week. With the AI features left
+/// off it shows too, and its button allows them (release 1.0.1 point 2, Petr
+/// 10 Nov 2026). The cross goes to Today.
 @MainActor
 enum SetupProOffer {
     static let shownKey = "aurin.setupProOfferShown"
+    private static let pendingKey = "aurin.setupProOfferPending"
+
+    /// The setup ended: Today offers the free week once it has loaded (TodayView).
+    static var pending: Bool {
+        get { UserDefaults.standard.bool(forKey: pendingKey) }
+        set { UserDefaults.standard.set(newValue, forKey: pendingKey) }
+    }
 
     /// When it was shown on this phone, for the Today coach card's Pro line
     /// (point 40, still to come) to keep away that day: never two offers at once.
     static var shownAt: Date? { UserDefaults.standard.object(forKey: shownKey) as? Date }
 
-    /// One GET /app/api/subscription after the last page, waited for at most
-    /// 3 s so a weak signal never holds the way to Today. Nil when it is not
-    /// shown, else whether the AI features are still off; a value marks it shown.
-    static func due(_ model: AppModel) async -> Bool? {
-        guard !model.demo, shownAt == nil else { return nil }
+    /// The answer, fetched under the setup's animation (SetupBuildToday):
+    /// nil not known yet, .some(nil) not offered, .some(x) offered and whether
+    /// the AI features are still off.
+    static var answer: Bool?? = nil
+
+    static func prefetch(_ model: AppModel) async { answer = await ask(model) }
+
+    /// One GET /app/api/subscription, waited for at most 6 s: nil when no
+    /// answer came in time (asked again on the next Today, never lost).
+    static func ask(_ model: AppModel) async -> Bool?? {
+        guard !model.demo, shownAt == nil else { return .some(nil) }
         let api = model.api
-        let due = await withTaskGroup(of: Bool?.self) { group in
+        return await withTaskGroup(of: Bool??.self) { group in
             group.addTask { await check(api) }
-            group.addTask { try? await Task.sleep(for: .seconds(3)); return nil }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+            group.addTask { try? await Task.sleep(for: .seconds(6)); return nil }
+            defer { group.cancelAll() }
+            if let first = await group.next() { return first }
+            return nil
         }
-        if due != nil { UserDefaults.standard.set(Date(), forKey: shownKey) }
-        return due
     }
 
-    private static func check(_ api: APIClient) async -> Bool? {
-        guard let status = try? await api.subscription(), !status.pilot, !status.purchased else { return nil }
+    /// It is on screen: once per phone.
+    static func markShown() {
+        UserDefaults.standard.set(Date(), forKey: shownKey)
+        pending = false
+        answer = nil
+    }
+
+    /// nil: no answer (a network error is asked again on the next Today, like a
+    /// timeout; Astra check of 677), .some(nil) not offered, .some(x) offered.
+    private static func check(_ api: APIClient) async -> Bool?? {
+        guard let status = try? await api.subscription() else { return nil }
+        guard !status.pilot, !status.purchased else { return .some(nil) }
         let store = ProStore.shared
         await store.load()
-        return store.trialEligible && !store.entitled ? status.aiConsent != true : nil
-    }
-}
-
-/// One of the sample notifications on the setup's last page, drawn like the
-/// banner iOS shows: the app's mark, the title, the time and the text.
-private struct NotificationPreview: View {
-    let title: String
-    let text: String
-    /// "7:02", shown in the phone's 12/24-hour format.
-    let time: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 11) {
-            AurinMark(size: 26)
-                .frame(width: 38, height: 38)
-                .background(Palette.cardLift, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                    Spacer(minLength: 8)
-                    Text(verbatim: ClockText.format(time)).font(Typo.caption).foregroundStyle(Palette.muted)
-                }
-                Text(verbatim: text).font(Typo.small).foregroundStyle(Palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Palette.card.opacity(0.92), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
+        return .some(store.trialEligible && !store.entitled ? status.aiConsent != true : nil)
     }
 }
 

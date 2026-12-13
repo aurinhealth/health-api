@@ -19,13 +19,13 @@ enum GymSessionMath {
     /// kept the weight (keep: the rows of the sets whose change was declined).
     /// A set with its own plan keeps it: a weight or reps typed in ahead
     /// (typed), or a plan that differs from the set before's.
-    /// On a first try (no history, the plan's weight is a guess) the sets
-    /// before the first work set follow a warm-up done well off its plan,
-    /// the warm-ups still to come included.
+    /// The sets before the first work set follow a warm-up done well off its
+    /// plan, the warm-ups still to come included, also with history (Petr
+    /// 2026-12-11: a plan weight that is plainly wrong).
     static func carried(_ set: GymSet, in exercise: GymExercise, keep: Set<Int> = [], typed: Typed = Typed(),
-                        firstTry: Bool = false, step: Double = GymCoach.step) -> (kg: String?, reps: String?)? {
+                        step: Double = GymCoach.step) -> (kg: String?, reps: String?)? {
         guard let before = previous(set, in: exercise) else {
-            return firstTry && !typed.kg.contains(set.row) ? fromWarmup(set, in: exercise, step: step).map { ($0, nil) } : nil
+            return !typed.kg.contains(set.row) ? fromWarmup(set, in: exercise, step: step).map { ($0, nil) } : nil
         }
         let sameKg = !typed.kg.contains(set.row) && set.plannedKg.flatMap(LiftWeight.number) == before.plannedKg.flatMap(LiftWeight.number)
         let sameReps = !typed.reps.contains(set.row)
@@ -44,7 +44,8 @@ enum GymSessionMath {
               let done = warmup.kg.flatMap(LiftWeight.number), done > 0,
               let planned = warmup.plannedKg.flatMap(LiftWeight.number), planned > 0 else { return nil }
         let ratio = min(2, max(0.5, done / planned))
-        guard abs(ratio - 1) >= 0.15 else { return nil }
+        // Off by 15 % and by two steps: one plate less on a light warm-up is no sign.
+        guard abs(ratio - 1) >= 0.15, abs(done - planned) >= 2 * step else { return nil }
         let kg = round(plan * ratio, to: step)
         return kg > 0 ? GymCoach.kgText(kg) : nil
     }
@@ -54,9 +55,15 @@ enum GymSessionMath {
     /// as the server's coach learns it (#944): today's work weights and the
     /// last three sessions all in whole 5 kg. Else 2.5 kg.
     static func step(_ exercise: GymExercise, history: GymHistory.Exercise?) -> Double {
+        let today = exercise.sets.filter(\.work).compactMap { ($0.done ? $0.kg : $0.plannedKg).flatMap(LiftWeight.number) }
+        return step(history, today: today)
+    }
+
+    /// The same from the history alone; a machine in pounds goes in 5 lb.
+    static func step(_ history: GymHistory.Exercise?, today: [Double] = [], machineLb: Bool = false) -> Double {
+        if machineLb { return Units.kgFromPounds(5) }
         let five: (Double) -> Bool = { $0 > 0 && $0.truncatingRemainder(dividingBy: 5) == 0 }
         let past = (history?.sessions.prefix(3) ?? []).flatMap { $0.sets.compactMap(\.kg) }
-        let today = exercise.sets.filter(\.work).compactMap { ($0.done ? $0.kg : $0.plannedKg).flatMap(LiftWeight.number) }
         return !past.isEmpty && (past + today).allSatisfy(five) ? 5 : GymCoach.step
     }
 
@@ -135,7 +142,10 @@ enum GymSessionMath {
         // was too light, also on a first try of an exercise, where the plan's
         // weight is only a guess or there is none.
         let easy = reserve >= 4 && planned <= 2.5
-        if reserve >= planned, done >= Double(range.hi + 2) || (done >= Double(range.hi) && (reserve >= planned + 2 || easy)) {
+        // At the top of the range only a set rated E (4 or more left) is light:
+        // M before the plan's last H or F set is on plan, that set takes the
+        // reserve (Petr 2026-11-28: 35 × 12 at M before F went to 40).
+        if reserve >= planned, done >= Double(range.hi + 2) || (done >= Double(range.hi) && ((reserve >= planned + 2 && reserve >= 4) || easy)) {
             // At least one step; far too light, the weight the estimated max
             // allows for the top of the range, by at most a quarter more.
             let best = kg * (1 + (done + reserve) / 30)
@@ -153,6 +163,17 @@ enum GymSessionMath {
     }
 
     /// "8,4" (tonnes) or "18,5" (thousands of pounds), with its unit.
+    /// An exercise without any weight, planned or done (a push-up, a plank):
+    /// no kg column and no volume, its reps count instead (617 C15).
+    static func noWeight(_ exercise: GymExercise) -> Bool {
+        exercise.sets.allSatisfy { s in (LiftWeight.number(s.kg ?? s.plannedKg ?? "") ?? 0) == 0 }
+    }
+
+    /// The reps of the done work sets.
+    static func doneReps(_ exercises: [GymExercise]) -> Int {
+        exercises.flatMap(\.sets).filter { $0.done && !$0.warmup }.reduce(0) { $0 + (GymDay.firstNumber($1.reps) ?? 0) }
+    }
+
     static func volumeText(_ kg: Double) -> (value: String, unit: String) {
         Units.imperial ? (Fmt.decimal(Units.weight(kg) / 1000), "k lb") : (Fmt.decimal(kg / 1000), "t")
     }
@@ -200,22 +221,6 @@ enum GymSessionMath {
         }
     }
 
-    /// The plan's main muscles and how much of their sets is done (0…1).
-    static func muscleProgress(_ exercises: [GymExercise], muscles: [String: [String: Double]]) -> [(id: String, done: Int, planned: Int)] {
-        var planned: [String: Double] = [:], done: [String: Double] = [:]
-        for exercise in exercises {
-            guard let map = muscles[exercise.name] else { continue }
-            for (muscle, weight) in map where weight >= 0.5 {
-                planned[muscle, default: 0] += Double(exercise.workCount)
-                done[muscle, default: 0] += Double(exercise.doneCount)
-            }
-        }
-        // Ties by name: the dictionaries' order differs on every call, and the
-        // rest's timer redraws the card each second.
-        let top = planned.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(4)
-        return top.map { (id: $0.key, done: Int(min(done[$0.key] ?? 0, $0.value)), planned: Int($0.value)) }
-    }
-
     /// Today against last time: "+2,5 kg", "+1 op." or "=".
     static func change(_ exercise: GymExercise, last: GymHistory.Session?) -> (text: String, better: Bool?)? {
         let now = lifts(exercise)
@@ -244,17 +249,20 @@ struct AdjustmentNote: View {
     let onKeep: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(Palette.green)
-            Text(text).font(Typo.caption).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            TwoLights(size: 14).accessibilityHidden(true)
+            Text(text).font(Typo.caption).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onKeep) {
-                Text(keep).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.green).lineLimit(1)
+                Text(keep).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                    .padding(.horizontal, 12).frame(height: 30)
+                    .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
+                    .tapTarget(width: 44, height: 30)
             }
             .buttonStyle(.plain)
+            .tapTarget(width: 60, height: 30)
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(Palette.greenSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.vertical, 4)
     }
 }
 
@@ -268,20 +276,34 @@ struct GymSetTableHeader: View {
     /// then opens a menu to switch it. Nil: the app's unit, no menu.
     var exercise: String? = nil
     var pounds = false
+    /// The live workout's table: "Effort" over the letters, the 44 pt columns of GymSetRow(large:).
+    var effort = false
+    /// The planned detail before the start: the plan to look at, no effort and tick columns.
+    var planOnly = false
+    /// No weight in any set (GymSessionMath.noWeight): no kg column.
+    var noWeight = false
     var onPounds: (Bool) -> Void = { _ in }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: effort ? 6 : 8) {
             // One line: "SETS" and "SÉRIE" are a little wider than the set numbers below.
-            Text("Série").lineLimit(1).fixedSize().frame(width: labelWidth, alignment: .leading)
-            Text("Minule").frame(maxWidth: .infinity, alignment: .leading)
-            unit.frame(width: kgWidth)
+            // In the live table "SÉRIE" may be wider than the set numbers: it takes what it needs.
+            Text("Série").lineLimit(1).fixedSize().frame(minWidth: labelWidth, alignment: .leading)
+            // English "Last time" was cut to "LAST TI…" in the live table: "Last" fits.
+            Text(verbatim: L10n.isEnglish ? "Last" : L10n.tr("Minule")).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
+            if !noWeight { unit.frame(width: kgWidth) }
             Text("Opak.").lineLimit(1).fixedSize().frame(width: repsWidth)
-            Color.clear.frame(width: 40, height: 1)
-            Color.clear.frame(width: 34, height: 1)
+            if effort {
+                Text("Úsilí").lineLimit(1).fixedSize().frame(width: 52)
+                Color.clear.frame(width: 44, height: 1)
+            } else if !planOnly {
+                Color.clear.frame(width: 40, height: 1)
+                Color.clear.frame(width: 34, height: 1)
+            }
         }
-        .font(.caption2.weight(.medium)).textCase(.uppercase).foregroundStyle(Palette.faint)
-        .padding(.horizontal, 10).padding(.bottom, 4)
+        // Live (effort): brighter, as the 608 test asked for more contrast.
+        .font(.caption2.weight(.medium)).textCase(.uppercase).foregroundStyle(effort ? Palette.muted : Palette.faint)
+        .padding(.horizontal, effort ? 8 : 10).padding(.bottom, 4)
     }
 
     @ViewBuilder
@@ -341,6 +363,12 @@ struct GymSetRow: View {
     var onEdit: ((String, String) -> Void)? = nil
     /// A barbell's weight: tapping it loads plates (PlateLoaderSheet) instead of typing.
     var onKgTap: (() -> Void)? = nil
+    /// The live workout: the letter and the tick each 44 × 44 pt (D-ZIVY-4), rows stay 44 pt.
+    var large = false
+    /// The planned detail before the start: no tick to tap (GymSetTableHeader(planOnly:)).
+    var planOnly = false
+    /// No weight in the exercise: no kg cell (its header has none either).
+    var noWeight = false
     var toggle: () -> Void = {}
 
     private enum Field { case kg, reps }
@@ -352,56 +380,100 @@ struct GymSetRow: View {
     @ScaledMetric(relativeTo: .largeTitle) private var fieldHeight: CGFloat = 34
     @State private var editKg = ""
     @State private var editReps = ""
+    /// Live (large): SF Pro with tabular digits, read from afar; the gym day keeps the serif.
+    // The numbers' full size, growing with the text size as body (live) and the serif's largeTitle do.
+    // Live 17 pt, as calm as Bevel's set rows (Petr 2026-11-27, was 22).
+    @ScaledMetric(relativeTo: .body) private var liveNumberSize: CGFloat = 17
+    @ScaledMetric(relativeTo: .largeTitle) private var serifNumberSize: CGFloat = 22
+    /// One rule for the kg and reps fields: a number keeps its full size while
+    /// it fits the field and gets smaller only as far as its length needs, so
+    /// "10–12", "222,5" or "1000" lb show whole at any text size (a text field
+    /// does not shrink by itself: "10–…", tester 2026-11-27).
+    private func numberFont(_ text: String) -> Font {
+        // A digit is about 0.62 of the size in SF Pro semibold, 0.5 in the serif.
+        let fit = (kgWidth - 4) / (CGFloat(max(text.count, 1)) * (large ? 0.62 : 0.5))
+        if large { return .system(size: min(liveNumberSize, fit), weight: .semibold).monospacedDigit() }
+        return .custom("InstrumentSerif-Regular", fixedSize: min(serifNumberSize, fit))
+    }
+
+    /// What VoiceOver calls the set: "Set 2", "Warm-up set", "Drop set".
+    private var spokenSet: String {
+        if drop { return L10n.tr("Drop série") }
+        if label == "W" { return L10n.tr("Zahřívací série") }
+        if label.isEmpty { return L10n.tr(side == "L" ? "Levá strana série" : "Pravá strana série") }
+        let set = L10n.f("Série %@", label)
+        guard let side else { return set }
+        return set + ", " + L10n.tr(side == "P" ? "pravá strana" : "levá strana")
+    }
+
+    private func spokenField(_ field: Field) -> String {
+        L10n.f(field == .kg ? "Váha, %@" : "Opakování, %@", spokenSet)
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: large ? 6 : 8) {
             HStack(spacing: 6) {
                 Text(label).font(.subheadline.weight(.semibold))
                     .foregroundStyle(drop ? GymIntensity.color("D") : state == .current ? Palette.amber : state == .next ? Palette.faint : Palette.secondary)
                     .frame(width: side == nil ? labelWidth : labelWidth - 10, alignment: .leading)
                 if let side {
-                    Text(verbatim: side).font(.caption.weight(.bold)).foregroundStyle(GymSides.color(side)).frame(width: 12)
+                    // Stored as "L"/"P"; shown as the language's letter, neutral (no colour without a meaning).
+                    Text(verbatim: GymSides.letter(side)).font(.caption.weight(.bold)).foregroundStyle(Palette.muted).frame(width: 12)
                 }
             }
-            Text(lastTime ?? "—").font(.footnote).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.8)
+            // One line (Petr 2026-11-27): a long one ("222,5 × 12") smaller before it would be cut.
+            Text(lastTime ?? "—").font(large ? Font.footnote.monospacedDigit() : .footnote).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            field(kg, kgText, keyboard: .decimalPad, edit: $editKg, field: .kg, hint: kgHint)
+            if !noWeight { field(kg, kgText, keyboard: .decimalPad, edit: $editKg, field: .kg, hint: kgHint) }
             field(reps, repsText, keyboard: .numberPad, edit: $editReps, field: .reps, hint: repsHint).frame(width: repsWidth)
             if let onIntensity {
                 Button(action: onIntensity) {
-                    IntensityPill(letter: intensity, planned: planned)
-                        .opacity(state == .next ? 0.6 : 1)
-                        .frame(width: 40, height: 40)
+                    IntensityPill(letter: intensity, planned: planned, large: large)
+                        .opacity(state == .next ? 0.75 : 1)
+                        .frame(width: large ? 52 : 40, height: large ? 44 : 40)
                         .tapTarget(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(intensity.map { GymIntensity.name($0) } ?? L10n.tr("Bez hodnocení"))
                 .accessibilityHint(L10n.tr("Jak těžká série byla"))
             }
+            if !planOnly {
             Button(action: toggle) {
                 Group {
                     if state == .done {
                         Image(systemName: "checkmark").scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(Palette.onAccent)
-                            .frame(width: 30, height: 30).background(Palette.green, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .frame(width: large ? 38 : 30, height: large ? 38 : 30).background(Palette.green, in: RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous))
                     } else {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(state == .current ? Palette.amber : Palette.hairline, lineWidth: 1.5)
-                            .frame(width: 30, height: 30)
+                        RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous)
+                            .stroke(state == .current ? Palette.amber : large ? Palette.faint : Palette.hairline, lineWidth: large ? 2 : 1.5)
+                            .frame(width: large ? 38 : 30, height: large ? 38 : 30)
                     }
                 }
-                .frame(width: 34, height: 40)
+                .frame(width: large ? 44 : 34, height: large ? 44 : 40)
                 .tapTarget(width: 34, height: 40)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr(state == .done ? "Vrátit sérii" : "Série hotová"))
+            .accessibilityValue(spokenSet)
+            }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.horizontal, large ? 8 : 10)
+        .padding(.vertical, large ? 0 : 5)
+        .frame(minHeight: large ? 46 : 44)
         .background(state == .current ? Palette.track : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(state == .current ? Palette.amber.opacity(0.55) : .clear, lineWidth: 1.5) }
         .onAppear { editKg = kg; editReps = reps }
         .onChange(of: kg) { _, value in if focus == nil { editKg = value } }
         .onChange(of: reps) { _, value in if focus == nil { editReps = value } }
+        // A done set fixed: saved a moment after typing, not only on leaving the
+        // field (the number pad has no Done): the sets after it take the new weight
+        // at once, also when the next set is ticked with the keyboard still up (Petr 2026-11-24).
+        .task(id: state == .done && focus != nil ? editKg + "|" + editReps : nil) {
+            guard state == .done, focus != nil, let onEdit, editKg != kg || editReps != reps else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            onEdit(editKg, editReps)
+        }
         // Leaving the field keeps what was typed.
         .onChange(of: focus) { old, now in
             guard old != nil, now == nil, let onEdit, editKg != kg || editReps != reps else { return }
@@ -414,41 +486,48 @@ struct GymSetRow: View {
         if state != .current, onEdit != nil {
             // A ticked set stays editable: tap the number to fix it. A set to
             // come too, in a faint frame: its weight or reps typed in ahead.
-            TextField("–", text: edit)
+            TextField("–", text: keyboard == .decimalPad ? edit.weightTyped : edit)
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
-                .font(Typo.number(22))
+                .font(numberFont(edit.wrappedValue))
                 .foregroundStyle(state == .next && focus != field ? Palette.faint : Palette.ink)
                 .focused($focus, equals: field)
                 .frame(width: kgWidth, height: fieldHeight)
                 .background(focus == field ? Palette.card : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay {
-                    if state == .next, focus != field {
+                    if state == .next, focus != field, !large {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     }
                 }
+                .accessibilityLabel(spokenField(field))
         } else if field == .kg, state == .current, let onKgTap {
             Button(action: onKgTap) {
                 Text(binding?.wrappedValue.nilIfBlank ?? (value.isEmpty ? "–" : value))
-                    .font(Typo.number(22))
+                    .font(numberFont(binding?.wrappedValue.nilIfBlank ?? value))
                     .foregroundStyle(Palette.ink)
                     .frame(width: kgWidth, height: fieldHeight)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.tr("Naložit kotouče"))
+            .accessibilityLabel(spokenField(field))
+            .accessibilityValue(binding?.wrappedValue.nilIfBlank ?? value)
+            .accessibilityHint(L10n.tr("Naložit kotouče"))
         } else if let binding, state == .current {
-            TextField("–", text: binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(Palette.faint))
+            TextField("–", text: keyboard == .decimalPad ? binding.weightTyped : binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(Palette.faint))
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
-                .font(Typo.number(22))
+                .font(numberFont(binding.wrappedValue.nilIfBlank ?? hint ?? ""))
                 .foregroundStyle(Palette.ink)
                 .frame(width: kgWidth, height: fieldHeight)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityLabel(spokenField(field))
         } else {
-            Text(value.isEmpty ? "–" : value).font(Typo.number(22))
+            Text(value.isEmpty ? "–" : value).font(numberFont(value))
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(state == .next ? Palette.faint : Palette.ink)
                 .frame(width: kgWidth)
+                .accessibilityLabel(spokenField(field))
+                .accessibilityValue(value.isEmpty ? L10n.tr("Nevyplněno") : value)
         }
     }
 }
@@ -484,19 +563,6 @@ struct RestRing: View {
     }
 }
 
-/// The heart rate since the rest began (and 5 s before it), read here so a
-/// beat redraws only this card.
-struct LiveHeartRecovery: View {
-    let live: LiveWorkout
-    let since: Date
-
-    var body: some View {
-        let from = since.addingTimeInterval(-5)
-        let points = live.trail.filter { $0.date >= from }.map(\.bpm)
-        if points.count >= 2 { HeartRecoveryCard(points: points) }
-    }
-}
-
 /// Nothing to see: calls `onChange` on each new heart rate, so the screen
 /// around it doesn't read (and redraw with) every beat.
 struct HeartRateWatch: View {
@@ -507,182 +573,6 @@ struct HeartRateWatch: View {
         Color.clear.frame(width: 0, height: 0)
             .accessibilityHidden(true)
             .onChange(of: live.heartRate) { _, _ in onChange() }
-    }
-}
-
-/// "Tep se vrací 148 → 112 bpm" with the line since the rest began.
-struct HeartRecoveryCard: View {
-    let points: [Double]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "heart").foregroundStyle(Palette.rust)
-                Text("Tep se vrací").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
-                if let first = points.first, let last = points.last {
-                    HStack(alignment: .lastTextBaseline, spacing: 4) {
-                        Text(Fmt.int(first)).font(Typo.number(20)).foregroundStyle(Palette.ink)
-                        Text(verbatim: "→").font(Typo.small).foregroundStyle(Palette.muted)
-                        Text(Fmt.int(last)).font(Typo.number(20)).foregroundStyle(Palette.ink)
-                        Text(verbatim: "bpm").font(Typo.small).foregroundStyle(Palette.muted)
-                    }
-                }
-            }
-            if points.count >= 2, let lo = points.min(), let hi = points.max() {
-                GeometryReader { geo in
-                    Path { path in
-                        for (i, value) in points.enumerated() {
-                            let x = geo.size.width * CGFloat(i) / CGFloat(points.count - 1)
-                            let y = geo.size.height * (hi > lo ? CGFloat((hi - value) / (hi - lo)) : 0.5)
-                            if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
-                        }
-                    }
-                    .stroke(Palette.rust, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
-                }
-                .frame(height: 40)
-            }
-        }
-        .padding(16)
-        .cardSurface(cornerRadius: 22)
-    }
-}
-
-/// "Celkem dnes": the plan's main muscles lit on the figure (begun amber,
-/// done green, still to come light grey) and their sets done of planned.
-struct MuscleProgressCard: View {
-    let items: [(id: String, done: Int, planned: Int)]
-    /// "1 z 23 sérií" of the whole workout.
-    let total: (done: Int, planned: Int)
-    private var store: MuscleModelStore { MuscleModelStore.shared }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Celkem dnes").font(Typo.small).foregroundStyle(Palette.muted)
-                Spacer()
-                Text(verbatim: L10n.plural("%lld z %lld sérií", total.done, total.planned))
-                    .font(Typo.small).foregroundStyle(Palette.muted).monospacedDigit()
-            }
-            HStack(spacing: 10) {
-                if let figure = store.figure {
-                    MuscleFigureFixedPair(figure: figure, colors: MuscleFigureFixedPair.colors(colors), labels: false)
-                        .frame(width: 150, height: 180)
-                        .allowsHitTesting(false)
-                }
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(items, id: \.id) { item in
-                        HStack {
-                            Text(BodyFigure.label(item.id)).font(Typo.small.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
-                            Spacer(minLength: 6)
-                            Text(verbatim: "\(item.done)/\(item.planned)").font(Typo.small.weight(.medium))
-                                .foregroundStyle(item.done >= item.planned ? Palette.green : item.done > 0 ? Palette.amber : Palette.muted).monospacedDigit()
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            if store.figure != nil {
-                HStack(spacing: 14) {
-                    key("rozjeté", Palette.amber)
-                    key("v plánu", Self.planned)
-                    key("hotové", Palette.green)
-                }
-            }
-        }
-        .padding(16)
-        .cardSurface(cornerRadius: 22)
-    }
-
-    /// The light grey of a muscle still to come today.
-    static let planned = Color(light: 0x8E8880, dark: 0x9AA3A8)
-
-    private var colors: [String: Color] {
-        Dictionary(uniqueKeysWithValues: items.map { item in
-            (item.id, item.done >= item.planned ? Palette.green : item.done > 0 ? Palette.amber : Self.planned)
-        })
-    }
-
-    private func key(_ title: String, _ color: Color) -> some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(L10n.tr(title)).font(Typo.caption).foregroundStyle(Palette.muted)
-        }
-    }
-}
-
-/// Minutes in each heart rate zone, as bars.
-struct ZoneMinutesCard: View {
-    let minutes: [Double]
-    static let colors: [Color] = [Palette.blue, Palette.green, Palette.amber, Palette.rust, Color(light: 0xC0392B, dark: 0xFF6B6B)]
-
-    var body: some View {
-        let top = max(1, minutes.max() ?? 1)
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Tepové zóny").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-            ForEach(Array(minutes.enumerated()), id: \.offset) { i, value in
-                HStack(spacing: 10) {
-                    Text("Z\(i + 1)").font(Typo.caption).foregroundStyle(Palette.muted).frame(width: 24, alignment: .leading)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Palette.track)
-                            Capsule().fill(Self.colors[min(i, Self.colors.count - 1)]).frame(width: max(value > 0 ? 6 : 0, geo.size.width * value / top))
-                        }
-                    }
-                    .frame(height: 8)
-                    Text(L10n.f("%@ min", Fmt.int(value))).font(Typo.caption).foregroundStyle(Palette.muted).frame(width: 50, alignment: .trailing)
-                }
-            }
-        }
-        .padding(16)
-        .cardSurface(cornerRadius: 22)
-    }
-}
-
-/// The heart in the workout's header: crossed out while nothing measures the
-/// heart rate, red with a green dot when a beat comes in. A tap opens the
-/// sensors (Nastavení → Snímač tepu) over the workout.
-struct HeartSourceButton: View {
-    let live: LiveWorkout
-    /// Without "Bez tepu", when the row is too narrow (the crossed heart stays).
-    var compact = false
-    var action: () -> Void
-    private var sensor: HeartRateSensor { HeartRateSensor.shared }
-
-    var body: some View {
-        let measuring = live.heartRate != nil || sensor.liveBpm != nil
-        // A paired sensor connected before Začít trénink counts too.
-        let on = measuring || sensor.connected
-        let bpm = live.heartRate ?? sensor.liveBpm
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: on ? "heart.fill" : "heart.slash")
-                    .scaledFont(13, weight: .medium)
-                    .foregroundStyle(on ? Palette.rust : Palette.faint)
-                if let bpm {
-                    Text(verbatim: "\(Int(bpm.rounded()))").font(Typo.number(18)).monospacedDigit().foregroundStyle(Palette.ink)
-                } else if !on && !compact {
-                    // The crossed heart alone didn't say what it was.
-                    Text("Bez tepu").font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
-                }
-            }
-            .padding(.horizontal, 12)
-            .frame(minWidth: 44)
-            .frame(height: 34)
-            // The whole capsule takes the tap, not only the heart's outline.
-            .contentShape(Capsule())
-            .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
-            .overlay(alignment: .topTrailing) {
-                if measuring || sensor.connected {
-                    Circle().fill(Palette.green).frame(width: 9, height: 9)
-                        .overlay { Circle().stroke(Palette.background, lineWidth: 2) }
-                        .offset(x: -1, y: 1)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.tr(measuring ? "Tep se měří" : "Tep se neměří"))
     }
 }
 
@@ -722,149 +612,196 @@ struct MinimizedGym {
     var part: GymDayPart? = nil
     /// It waited for its Start ("Na řadě").
     var waiting = false
+    /// The part as the lock screen showed it, so it stays there while hidden.
+    var activity: GymLiveActivity.Part? = nil
+    /// The weight and reps typed for the set at hand, as its fields held them.
+    var draft: Draft? = nil
+
+    struct Draft: Equatable {
+        let row: Int
+        let kg: String
+        let reps: String
+        let machineLb: Bool
+    }
 }
 
-/// The bar over the tab bar while the workout is hidden: its time, the rest
-/// and the exercise; a tap opens it again.
+extension MinimizedGym {
+    /// A day the app was closed in while its workout ran: started, not
+    /// finished, sets still to do.
+    static func runs(_ day: GymDay) -> Bool {
+        day.startedAt != nil && day.finishedAt == nil && day.exercises.contains { $0.sets.contains { !$0.done } }
+    }
+
+    /// The bar for such a day after a launch: at the first exercise with a set left.
+    init(resumed day: GymDay, date: String) {
+        let index = day.exercises.firstIndex { $0.sets.contains { !$0.done } } ?? 0
+        self.init(date: date, title: day.planName?.nilIfBlank ?? L10n.tr("Posilovna"), day: day, index: index, restStart: nil,
+                  restEnd: nil, restTotal: 0, next: day.exercises.indices.contains(index) ? day.exercises[index].name : nil, startTapped: true)
+    }
+}
+
+extension AppModel {
+    /// After a launch: a gym workout the app was closed in (its checkpoint is
+    /// under 4 hours old) goes on with its clock and gets its bar over the tab
+    /// bar back, so it is not found only behind "+" (667 check). A tap opens it.
+    func resumeGymBar() async {
+        guard !demo, !immersive, minimizedGym == nil, LiveWorkout.resumable else { return }
+        let date = AppModel.localDate(Date())
+        guard let day = try? await gymDay(date: date), MinimizedGym.runs(day) else { return }
+        // Opened meanwhile (the watch, a tap): Training mode restores it itself.
+        guard !immersive, minimizedGym == nil, !paths.values.contains(where: { $0.last == .trainingMode(date) }) else { return }
+        await LiveWorkout.shared.continueWorkout(since: day.startedAt, weightKg: today?.weight?.latest)
+        minimizedGym = MinimizedGym(resumed: day, date: date)
+    }
+}
+
+/// The bar over the tab bar while the workout is hidden, as a music app's
+/// mini player (concept 2026-11-22): the gym's disc, what is on, and on the
+/// right the rest in serif amber with Skip, a part's clock, or the workout's
+/// total time; during the rest a thin line runs out under it. A tap opens
+/// the workout; Série hotová stays in the workout (no accidental set from
+/// another tab).
 struct MinimizedGymBar: View {
     let gym: MinimizedGym
     let live: LiveWorkout
     var open: () -> Void
+    var skip: () -> Void = {}
 
     var body: some View {
-        Button(action: open) {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let now = context.date
+            let resting = (gym.restEnd ?? .distantPast) > now
             HStack(spacing: 12) {
-                Image(systemName: "dumbbell.fill").scaledFont(14, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.rust)
-                    .frame(width: 38, height: 38).background(Palette.track, in: Circle())
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 8) {
-                            Text(verbatim: gym.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
-                            Text(verbatim: elapsed(at: context.date)).font(Typo.bodyStrong).foregroundStyle(Palette.ink).monospacedDigit()
+                Button(action: open) {
+                    HStack(spacing: 12) {
+                        SportDisc(sport: "gym", size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: lines(resting: resting).title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
+                            if let sub = lines(resting: resting).sub {
+                                Text(verbatim: sub).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                            }
                         }
-                        if let line = line(at: context.date) {
-                            Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
-                        }
+                        Spacer(minLength: 8)
+                        clock(resting: resting, at: now)
                     }
+                    .contentShape(Rectangle())
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.up").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.tr("Zpět do tréninku"))
+                if resting {
+                    Button(action: skip) {
+                        Text("Přeskočit").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .padding(.horizontal, 14).frame(height: 36)
+                            .background(Palette.ink.opacity(0.10), in: Capsule())
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("Přeskočit pauzu"))
+                }
             }
-            .padding(.leading, 10).padding(.trailing, 16).padding(.vertical, 9)
-            .cardSurface(cornerRadius: 22)
-            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+            .padding(.leading, 10).padding(.trailing, resting ? 8 : 16).padding(.vertical, 8)
+            .overlay(alignment: .bottom) {
+                if resting, let end = gym.restEnd, gym.restTotal > 0 {
+                    let left = end.timeIntervalSince(now) / Double(gym.restTotal)
+                    GeometryReader { geo in
+                        Capsule().fill(Palette.amber).frame(width: geo.size.width * min(1, max(0, left)))
+                    }
+                    .frame(height: 3).padding(.horizontal, PageGrid.margin)
+                    .accessibilityHidden(true)
+                }
+            }
+            .chromeGlass(in: Capsule())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.tr("Zpět do tréninku"))
     }
 
-    private func elapsed(at now: Date) -> String {
-        guard let start = live.clockStart else { return "" }
-        let s = max(0, Int(now.timeIntervalSince(start)))
-        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    /// During the rest the set that comes ("Squat", "Next, 80 kg × 8"), during
+    /// a part the part, else the set at hand ("Squat, set 3 of 4", "80 kg × 8").
+    private func lines(resting: Bool) -> (title: String, sub: String?) {
+        if let part = gym.activity {
+            return (part.title, part.detail)
+        }
+        guard let state = GymLiveActivity.state(gym.day, focus: gym.index, restStart: nil, restEnd: nil), !state.exercise.isEmpty else {
+            return (gym.title, nil)
+        }
+        if resting { return (state.exercise, L10n.f("Další: %@", state.load)) }
+        return (state.exercise + ", " + state.setLabel, state.load)
     }
 
-    /// "Pauza 0:40, další Dřep", or the exercise.
-    private func line(at now: Date) -> String? {
-        if let end = gym.restEnd, end > now {
-            let s = Int(end.timeIntervalSince(now).rounded(.up))
-            let rest = L10n.f("Pauza %@", String(format: "%d:%02d", s / 60, s % 60))
-            return gym.next.map { rest + ", " + L10n.f("další %@", $0) } ?? rest
+    @ViewBuilder
+    private func clock(resting: Bool, at now: Date) -> some View {
+        if resting, let end = gym.restEnd {
+            Text(verbatim: Self.clock(Int(end.timeIntervalSince(now).rounded(.up))))
+                .font(Typo.tabular(.title)).foregroundStyle(Palette.amber)
+        } else if let part = gym.activity, let start = part.start {
+            let seconds = part.end.map { Int($0.timeIntervalSince(now).rounded(.up)) } ?? Int(now.timeIntervalSince(start))
+            Text(verbatim: Self.clock(max(0, seconds))).font(Typo.number(24)).foregroundStyle(Palette.ink).monospacedDigit()
+        } else if live.clockStart != nil {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: Self.clock(Int(live.elapsed(at: now)))).font(Typo.number(24)).foregroundStyle(Palette.ink).monospacedDigit()
+                Text(verbatim: L10n.isEnglish ? "total" : "celkem").font(Typo.caption).foregroundStyle(Palette.muted)
+            }
         }
-        return gym.next
+    }
+
+    static func clock(_ s: Int) -> String {
+        s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
 }
 
-/// The sets of Teď or Další in the rest, unfolded with the arrow: the done
-/// ones ticked, the rest with the weight and reps to come. In Další the first
-/// set's weight can be changed and goes to all its sets still to do.
-struct RestSetsList: View {
-    let exercise: GymExercise
-    let last: GymHistory.Session?
-    /// Done sets whose change to the next weight was declined.
-    var keep: Set<Int> = []
-    /// Sets to come typed in ahead (GymSessionMath.carried).
-    var ahead = GymSessionMath.Typed()
-    /// A machine in pounds while the app is in kilos (LiftUnits).
-    var pounds = false
-    var onWeight: ((String) -> Void)? = nil
-    @State private var typed = ""
-    @FocusState private var focused: Bool
+/// Tells the buttons of a row under SwipeToDelete that the touch was a swipe:
+/// the row moves with the finger, so the finger lifts over the same button and
+/// a plain Button would fire (an exercise opened instead of Odebrat, Petr 2026-11-28).
+@MainActor final class SwipeTapGate {
+    /// A swipe is under way, or ended a moment ago (its lift).
+    var swiping = false
+    /// Counts swipes, so the clearing after one leaves a newer one alone.
+    var count = 0
 
-    var body: some View {
-        let editable: Int? = onWeight == nil ? nil : exercise.sets.first { !$0.done && $0.work }?.row
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text("Série").frame(width: 40, alignment: .leading)
-                Text("Minule").frame(maxWidth: .infinity, alignment: .leading)
-                Text(verbatim: LiftWeight.unit(machineLb: pounds)).frame(width: 64)
-                Text("Opak.").frame(width: 52)
-            }
-            .font(.caption2.weight(.medium)).textCase(.uppercase).foregroundStyle(Palette.faint)
-            .padding(.top, 12).padding(.bottom, 4)
-            ForEach(exercise.sets) { s in
-                let carry = s.done ? nil : GymSessionMath.carried(s, in: exercise, keep: keep, typed: ahead, firstTry: last == nil)
-                let kg: String = LiftWeight.shown(s.done ? s.kg : carry?.kg ?? s.plannedKg, machineLb: pounds) ?? "–"
-                let reps: String = (s.done ? s.reps : carry?.reps ?? s.plannedReps)?.nilIfBlank ?? "–"
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-                HStack(spacing: 8) {
-                    HStack(spacing: 4) {
-                        Text(s.warmup ? (s.side == "P" ? "" : "W") : s.drop ? "↳" : s.side == "P" ? "" : s.number)
-                        if let side = s.side { Text(verbatim: side).font(.caption.weight(.bold)).foregroundStyle(GymSides.color(side)) }
-                        if s.done { Image(systemName: "checkmark").scaledFont(10, weight: .bold, cap: .denseCap).foregroundStyle(Palette.green) }
-                    }
-                    .font(Typo.number(18)).foregroundStyle(s.done ? Palette.secondary : Palette.faint)
-                    .frame(width: 40, alignment: .leading)
-                    Text(GymSessionMath.lastTime(s, in: exercise, last: last) ?? "—").font(.footnote).foregroundStyle(Palette.faint)
-                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    if s.row == editable {
-                        TextField(kg, text: $typed)
-                            .keyboardType(.decimalPad).multilineTextAlignment(.center)
-                            .font(Typo.number(20)).foregroundStyle(Palette.ink)
-                            .focused($focused)
-                            .frame(width: 64, height: 32)
-                            .background(Palette.track, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(focused ? Palette.amber : .clear, lineWidth: 1.5) }
-                            .onAppear { typed = kg == "–" ? "" : kg }
-                    } else {
-                        Text(kg).font(Typo.number(20)).foregroundStyle(s.done ? Palette.ink : Palette.faint).frame(width: 64)
-                    }
-                    Text(reps).font(Typo.number(20)).foregroundStyle(s.done ? Palette.ink : Palette.faint)
-                        .lineLimit(1).minimumScaleFactor(0.7).frame(width: 52)
-                }
-                .padding(.vertical, 7)
-            }
-        }
-        // Leaving the field: the weight goes to all the sets still to do.
-        .onChange(of: focused) { was, now in
-            guard was, !now, let onWeight, !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-            onWeight(typed)
-        }
-    }
+    /// A tap that should act: not the end of a swipe.
+    var lets: Bool { !swiping }
+}
+
+extension EnvironmentValues {
+    @Entry var swipeTapGate: SwipeTapGate? = nil
 }
 
 /// A set row swiped left: Smazat shows behind it, a long swipe deletes at once.
+/// An exercise (`exercise`): Odebrat with a minus, only on a tap, never by a long swipe.
+/// An exercise row while open: a tap on it closes it instead of opening the exercise.
+@MainActor
 struct SwipeToDelete: ViewModifier {
     let enabled: Bool
+    var exercise = false
     let onDelete: () -> Void
     @State private var offset: CGFloat = 0
     /// Where the row was when the drag began: closed or open on Smazat.
     @State private var base: CGFloat?
+    @State private var gate = SwipeTapGate()
+    /// The drag is on: false again when it ends or the scroll takes it over.
+    @GestureState private var dragging = false
     private let width: CGFloat = 84
 
     func body(content: Content) -> some View {
         content
+            .environment(\.swipeTapGate, gate)
+            .overlay {
+                if exercise, offset < 0 {
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { withMotion(.snappy) { offset = 0 } }
+                        .accessibilityHidden(true)
+                }
+            }
             .offset(x: offset)
             .background(alignment: .trailing) {
                 if offset < 0 {
                     Button { delete() } label: {
                         VStack(spacing: 2) {
-                            Image(systemName: "trash").scaledFont(15, weight: .semibold)
-                            Text("Smazat").font(Typo.caption.weight(.semibold))
+                            Image(systemName: exercise ? "minus.circle" : "trash").scaledFont(15, weight: .semibold)
+                            Text(exercise ? "Odebrat" : "Smazat").font(Typo.caption.weight(.semibold))
                         }
                         .foregroundStyle(Palette.onAccent)
                         .frame(width: -offset).frame(maxHeight: .infinity)
-                        .background(Palette.red, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(exercise ? Palette.rust : Palette.red, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -876,22 +813,42 @@ struct SwipeToDelete: ViewModifier {
                 if base == nil {
                     guard abs(dx) > abs(drag.translation.height) else { return }
                     base = offset
+                    gate.swiping = true
+                    gate.count += 1
                 }
-                offset = min(0, (base ?? 0) + dx)
-            }.onEnded { drag in
+                offset = max(exercise ? -width * 1.4 : -.infinity, min(0, (base ?? 0) + dx))
+            }.updating($dragging) { _, state, _ in state = true }.onEnded { drag in
                 let dx = drag.translation.width
                 guard base != nil else { return }
                 base = nil
-                withAnimation(.snappy) {
-                    if offset < -width * 2.4 { offset = 0; onDelete() }
+                withMotion(.snappy) {
+                    if !exercise, offset < -width * 2.4 { offset = 0; onDelete() }
                     else { offset = offset < -width / 2 && dx < 0 ? -width : 0 }
                 }
             } : nil)
-            .onChange(of: enabled) { _, on in if !on { offset = 0 } }
+            .onChange(of: enabled) { _, on in if !on { offset = 0; gate.swiping = false } }
+            // The lift that ends a swipe is not a tap on the row: taps act again a
+            // moment after the drag is over (also when the scroll took it over, without onEnded).
+            .onChange(of: dragging) { _, on in
+                guard !on, gate.swiping else { return }
+                if base != nil { base = nil; withMotion(.snappy) { offset = offset < -width / 2 ? -width : 0 } }
+                let gate = gate, count = gate.count
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if gate.count == count { gate.swiping = false }
+                }
+            }
+            // Without a swipe (VoiceOver, Switch Control): the same delete as an action.
+            // An exercise names its own action where it is used.
+            .accessibilityActions {
+                if enabled, !exercise {
+                    Button(L10n.tr("Smazat sérii")) { delete() }
+                }
+            }
     }
 
     private func delete() {
-        withAnimation(.snappy) { offset = 0 }
+        withMotion(.snappy) { offset = 0 }
         onDelete()
     }
 }

@@ -40,7 +40,8 @@ enum WidgetPanel: String {
         switch self {
         case .today: return "Dnes"
         case .health: return "Zdraví"
-        case .training: return "Trénink"
+        // Training's widgets are its OVERVIEW (redesign T): Form, VO2max, Muscle freshness.
+        case .training: return "Přehled"
         case .food: return "Jídlo"
         }
     }
@@ -54,15 +55,16 @@ enum WidgetPanel: String {
             // weight) are on Health.
             return [.init(kind: .food, size: .medium), .init(kind: .plan, size: .medium), .init(kind: .steps, size: .medium)]
         case .health:
-            return [.init(kind: .journal, size: .medium), .init(kind: .sleep, size: .medium), .init(kind: .sleepDebt, size: .small), .init(kind: .oxygen, size: .small),
-                    .init(kind: .respiration, size: .small), .init(kind: .skinTemp, size: .small), .init(kind: .bedtime, size: .medium),
-                    .init(kind: .hrv, size: .medium), .init(kind: .restingHR, size: .small),
-                    .init(kind: .weight, size: .medium), .init(kind: .bodyFat, size: .medium), .init(kind: .muscle, size: .medium)]
+            // Redesign H: the five values as one monitor, the night and the body
+            // as one card each, the journal last (concept 1 and 20).
+            return [.init(kind: .healthMonitor, size: .medium), .init(kind: .night, size: .medium),
+                    .init(kind: .body, size: .medium), .init(kind: .journal, size: .medium)]
         case .training:
-            return [.init(kind: .form, size: .small), .init(kind: .vo2max, size: .small), .init(kind: .thisWeek, size: .medium),
-                    .init(kind: .sessions, size: .medium), .init(kind: .activeCalories, size: .medium), .init(kind: .zones, size: .medium)]
+            // Redesign T: the Overview of the concept; the week, its workouts and the
+            // zones stay in the gallery to add back.
+            return [.init(kind: .form, size: .small), .init(kind: .vo2max, size: .small), .init(kind: .musclesFigure, size: .medium)]
         case .food:
-            return [.init(kind: .drinks, size: .medium)]
+            return WidgetKind.foodPage.map { .init(kind: $0, size: .medium) } + [.init(kind: .drinks, size: .medium)]
         }
     }
 
@@ -70,8 +72,8 @@ enum WidgetPanel: String {
     var recommended: [WidgetKind] {
         switch self {
         case .today: return [.cycle, .sleep, .vo2max, .drinks, .form, .activeCalories, .thisWeek, .sleepDebt, .oxygen]
-        case .health: return [.steps, .vo2max, .form, .drinks, .food, .activeCalories]
-        case .training: return [.musclesFigure, .musclesGlance, .sleep, .hrv, .restingHR, .steps, .food, .weight]
+        case .health: return [.cycle, .steps, .vo2max, .hrv, .restingHR, .sleepDebt, .form, .drinks, .food, .activeCalories]
+        case .training: return [.musclesFigure, .thisWeek, .zones, .activeCalories, .sessions, .musclesGlance, .sleep, .hrv, .restingHR, .steps]
         case .food: return [.weekCalories, .food, .macros, .weight, .steps, .activeCalories, .sleep]
         }
     }
@@ -79,7 +81,8 @@ enum WidgetPanel: String {
 
 /// The gallery's sections, each a coloured tile.
 enum WidgetSection: String, CaseIterable, Identifiable, Hashable {
-    case health, training, food, sleep, movement, body
+    // The order of the gallery (concept c-widgety-sekce-04).
+    case training, sleep, food, movement, health, body
 
     var id: String { rawValue }
 
@@ -87,7 +90,7 @@ enum WidgetSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .health: return "Zdraví"
         case .training: return "Trénink"
-        case .food: return "Jídlo a pití"
+        case .food: return "Jídlo"
         case .sleep: return "Spánek"
         case .movement: return "Pohyb"
         case .body: return "Tělo"
@@ -133,6 +136,14 @@ enum WidgetKind: String, CaseIterable, Identifiable {
     case journal
     /// Cyklus (CycleViews.swift): off until added; offered to those who track a cycle.
     case cycle
+    /// Redesign H (HealthHome.swift): Health monitor, last night with tonight, weight with body fat and muscle.
+    case healthMonitor, night, body
+    /// The Food page's own cards (concept 028, Edit overview): they move with
+    /// the widgets but are never removed or offered in the gallery.
+    case foodDay, foodMacros, foodCoach, foodMeals
+
+    static let foodPage: [WidgetKind] = [.foodDay, .foodMacros, .foodCoach, .foodMeals]
+    var fixed: Bool { Self.foodPage.contains(self) }
 
     var id: String { rawValue }
 
@@ -151,7 +162,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .zones: return "Aktivní minuty v zónách"
         case .musclesFigure: return MuscleFatigue.title
         case .musclesGlance: return L10n.isEnglish ? "Muscles at a glance" : "Svaly v kostce"
-        case .food: return "Jídlo a pití"
+        case .food: return "Jídlo"
         case .drinks: return "Pití a hydratace"
         case .macros: return "Makroživiny"
         case .weekCalories: return "Týdenní kalorie"
@@ -162,20 +173,27 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .activeCalories: return "Aktivní výdej"
         case .weight: return "Váha"
         case .bodyFat: return "Tělesný tuk"
-        case .muscle: return "Svalová hmota"
+        case .muscle: return "Beztuková hmota"
         case .journal: return "Deník"
         case .cycle: return "Cyklus"
+        case .healthMonitor: return "Health monitor"
+        case .night: return "Spánek a dnešní noc"
+        case .body: return "Tělo"
+        case .foodDay: return "Snězeno dnes"
+        case .foodMacros: return "Makroživiny"
+        case .foodCoach: return "Kouč"
+        case .foodMeals: return "Jídla"
         }
     }
 
     var section: WidgetSection {
         switch self {
-        case .restingHR, .hrv, .vo2max, .respiration, .skinTemp, .oxygen, .journal, .cycle: return .health
+        case .restingHR, .hrv, .vo2max, .respiration, .skinTemp, .oxygen, .journal, .cycle, .healthMonitor: return .health
         case .form, .thisWeek, .sessions, .plan, .zones, .musclesFigure, .musclesGlance: return .training
-        case .food, .drinks, .macros, .weekCalories: return .food
-        case .sleep, .sleepDebt, .bedtime: return .sleep
+        case .food, .drinks, .macros, .weekCalories, .foodDay, .foodMacros, .foodCoach, .foodMeals: return .food
+        case .sleep, .sleepDebt, .bedtime, .night: return .sleep
         case .steps, .activeCalories: return .movement
-        case .weight, .bodyFat, .muscle: return .body
+        case .weight, .bodyFat, .muscle, .body: return .body
         }
     }
 
@@ -186,7 +204,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
             return [.small, .medium, .large]
         case .respiration, .skinTemp, .oxygen, .zones, .food, .drinks, .sleepDebt, .muscle, .musclesGlance, .cycle:
             return [.small, .medium]
-        case .sessions, .plan, .macros, .bedtime, .journal, .weekCalories:
+        case .sessions, .plan, .macros, .bedtime, .journal, .weekCalories, .healthMonitor, .night, .body, .foodDay, .foodMacros, .foodCoach, .foodMeals:
             return [.medium]
         }
     }
@@ -202,9 +220,9 @@ enum WidgetKind: String, CaseIterable, Identifiable {
     var source: AppTab? {
         switch self {
         case .restingHR, .hrv, .weight, .plan, .food, .steps, .cycle: return .today
-        case .respiration, .skinTemp, .oxygen, .sleep, .sleepDebt, .bedtime, .bodyFat: return .health
+        case .respiration, .skinTemp, .oxygen, .sleep, .sleepDebt, .bedtime, .bodyFat, .healthMonitor, .night, .body: return .health
         case .vo2max, .form, .thisWeek, .sessions, .zones, .activeCalories: return .training
-        case .drinks, .macros: return .food
+        case .drinks, .macros, .foodDay, .foodMacros, .foodCoach, .foodMeals: return .food
         case .muscle, .musclesFigure, .musclesGlance, .journal, .weekCalories: return nil
         }
     }
@@ -233,7 +251,9 @@ enum WidgetLayoutStore {
         let size: String
     }
 
-    static func key(_ panel: WidgetPanel) -> String { "widgets." + panel.rawValue }
+    /// Training's key changed with the redesign (T): its Overview starts from the
+    /// new defaults once, the old layout held the tools and the week's widgets.
+    static func key(_ panel: WidgetPanel) -> String { panel == .training ? "widgets.training.overview" : "widgets." + panel.rawValue }
 
     /// The saved layout; before the first change the panel's defaults (on
     /// Today without the cards hidden in the old "Upravit přehled").
@@ -244,16 +264,70 @@ enum WidgetLayoutStore {
         var seen = Set<WidgetKind>()
         var out: [PlacedWidget] = []
         for item in stored {
-            guard let kind = WidgetKind(rawValue: item.kind), !seen.contains(kind) else { continue }
+            guard let kind = WidgetKind(rawValue: item.kind), !seen.contains(kind), !kind.fixed || panel == .food else { continue }
             var size = kind.defaultSize
             if let saved = WidgetSize(rawValue: item.size), kind.sizes.contains(saved) { size = saved }
             seen.insert(kind)
             out.append(PlacedWidget(kind: kind, size: size))
         }
-        // Deník came to Zdraví after the layouts were saved: on top, until removed.
+        // Deník came to Zdraví after the layouts were saved: last, as in the
+        // concept, until removed.
         if panel == .health, !seen.contains(.journal), !UserDefaults.standard.bool(forKey: journalRemovedKey) {
-            out.insert(PlacedWidget(kind: .journal, size: .medium), at: 0)
+            out.append(PlacedWidget(kind: .journal, size: .medium))
         }
+        if panel == .health, !UserDefaults.standard.bool(forKey: healthRedesignKey) { out = redesigned(out) }
+        // A Food layout from before the page's own cards moved: they come first, as before.
+        if panel == .food { out = WidgetKind.foodPage.filter { !seen.contains($0) }.map { PlacedWidget(kind: $0, size: .medium) } + out }
+        return out
+    }
+
+    /// Set once the athlete saves Zdraví after the redesign, so the layout is
+    /// converted only until then.
+    static let healthRedesignKey = "widgets.healthRedesign"
+
+    /// A Zdraví layout saved before redesign H, in the new cards: the five
+    /// values become Health monitor, the sleep cards the night, the weight
+    /// cards Tělo, each where the first of them was; the rest stays (plan:
+    /// layouts are converted, not lost).
+    static func redesigned(_ items: [PlacedWidget]) -> [PlacedWidget] {
+        let into: [WidgetKind: WidgetKind] = [.hrv: .healthMonitor, .restingHR: .healthMonitor, .respiration: .healthMonitor, .skinTemp: .healthMonitor, .oxygen: .healthMonitor,
+                                              .sleep: .night, .sleepDebt: .night, .bedtime: .night,
+                                              .weight: .body, .bodyFat: .body, .muscle: .body]
+        var seen = Set<WidgetKind>()
+        var out: [PlacedWidget] = []
+        for item in items {
+            let kind = into[item.kind] ?? item.kind
+            guard !seen.contains(kind) else { continue }
+            seen.insert(kind)
+            out.append(kind == item.kind ? item : PlacedWidget(kind: kind, size: .medium))
+        }
+        // The journal goes last until the athlete arranges Zdraví (concept 1 and 20).
+        if let i = out.firstIndex(where: { $0.kind == .journal }) { out.append(out.remove(at: i)) }
+        return out
+    }
+
+    /// Set once cycle tracking was put on Zdraví, so a removed one doesn't come back.
+    static let cycleAddedKey = "widgets.health.cycleAdded"
+
+    /// Cycle tracking on: Cyklus with the pill on Zdraví once, under Body
+    /// (D-ZDRAVI-20), where it was drawn outside the board before (TestFlight 620.1).
+    static func addCycleToHealth() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: cycleAddedKey) else { return }
+        defaults.set(true, forKey: cycleAddedKey)
+        let items = decode(defaults.string(forKey: key(.health)) ?? "", panel: .health)
+        guard !items.contains(where: { $0.kind == .cycle }) else { return }
+        defaults.set(encode(withCycle(items)), forKey: key(.health))
+        // The layout is stored converted now, as when the athlete saves it.
+        defaults.set(true, forKey: healthRedesignKey)
+    }
+
+    /// The layout with Cyklus right under Body, else last.
+    static func withCycle(_ items: [PlacedWidget]) -> [PlacedWidget] {
+        guard !items.contains(where: { $0.kind == .cycle }) else { return items }
+        var out = items
+        let at = out.firstIndex(where: { $0.kind == .body }).map { $0 + 1 } ?? out.count
+        out.insert(PlacedWidget(kind: .cycle, size: .medium), at: at)
         return out
     }
 
@@ -351,7 +425,7 @@ struct WidgetData {
     }
 
     /// The panel leaves out a widget without data (but shows it while editing).
-    func hasData(_ kind: WidgetKind) -> Bool {
+    @MainActor func hasData(_ kind: WidgetKind) -> Bool {
         switch kind {
         case .restingHR: return restingHR != nil
         case .hrv: return hrv != nil
@@ -376,7 +450,10 @@ struct WidgetData {
             return today != nil
         case .zones: return training?.zones != nil
         case .food: return today != nil
-        case .drinks, .macros: return food != nil
+        case .drinks, .macros, .foodDay, .foodMeals: return food != nil
+        // Without a target or food the macros card has nothing to show; a day gone by has no coach.
+        case .foodMacros: return food.map { $0.target != nil || ($0.kcal ?? 0) > 0 } ?? false
+        case .foodCoach: return food.map { $0.date >= AppModel.localDate(Date()) } ?? false
         case .sleep, .bedtime: return health != nil
         case .sleepDebt: return health?.sleep.debt != nil
         case .steps: return today != nil
@@ -384,7 +461,21 @@ struct WidgetData {
         // Zdraví always had the weight card, with an offer to weigh in.
         case .weight: return weight != nil || panel == .health
         case .bodyFat: return health?.weight?.bodyFat != nil
+        // No watch or ring: one card says what is missing instead (D-ZDRAVI-1).
+        case .healthMonitor: return today?.readiness.withoutWearable != true && (health.map { !HealthMonitorCard.dials($0).isEmpty } ?? false)
+        case .night: return health != nil && today?.readiness.withoutWearable != true
+        // Always, with Add entry (Zdraví always had the weight card).
+        case .body: return health != nil
         }
+    }
+}
+
+extension WidgetData {
+    /// Shown empty ("Zatím bez dat") until its first numbers: Health monitor
+    /// with a watch or ring that has not measured yet. A new account saw no
+    /// monitor and no card saying what is missing (device test of build 602).
+    @MainActor func waitsForData(_ kind: WidgetKind) -> Bool {
+        panel == .health && kind == .healthMonitor && health != nil && today?.readiness.withoutWearable != true
     }
 }
 
@@ -509,7 +600,10 @@ struct PanelWidget: View {
                 HRVWidget(hrv: value, restingHR: data.restingHR?.value, size: item.size)
             }
         case .vo2max:
-            if let training = data.training, let value = training.vo2max { VO2maxWidget(vo2: value, today: training.date, size: item.size) }
+            // Aurin's own estimate when Health has it, the number the detail shows.
+            if let training = data.training, let value = (model.health?.vo2max).map(TrainingSnapshot.VO2max.init(aurin:)) ?? training.vo2max {
+                VO2maxWidget(vo2: value, today: training.date, size: item.size, bands: model.health?.vo2max?.compared)
+            }
         case .respiration:
             if let value = data.health?.respiration { RespirationWidget(respiration: value, size: item.size) }
         case .skinTemp:
@@ -551,7 +645,17 @@ struct PanelWidget: View {
         case .zones:
             if let value = data.training?.zones { ZonesWidget(zones: value, size: item.size) }
         case .food:
-            if let t = data.today { FoodWidget(nutrition: t.nutrition, size: item.size, waterFailed: t.unavailable?.contains("fluids") == true, foodFailed: t.unavailable?.contains("food") == true) }
+            if let t = data.today {
+                // The day's one set of goals (617 #3), the same numbers as Food and Settings.
+                let nutrition = t.nutrition.with(model.goals(on: t.date))
+                // Redesign D: the concept's FOOD card on Today; the gallery sizes elsewhere.
+                if data.panel == .today && item.size == .medium {
+                    TodayFoodCard(nutrition: nutrition, waterFailed: t.unavailable?.contains("fluids") == true, foodFailed: t.unavailable?.contains("food") == true,
+                                  past: !model.demo && t.date < AppModel.localDate(Date()))
+                } else {
+                    FoodWidget(nutrition: nutrition, size: item.size, waterFailed: t.unavailable?.contains("fluids") == true, foodFailed: t.unavailable?.contains("food") == true)
+                }
+            }
         case .drinks:
             if let f = data.food { DrinksCard(water: f.water, size: item.size, panel: data.panel, live: linked) }
         case .macros:
@@ -568,7 +672,9 @@ struct PanelWidget: View {
         case .bedtime:
             if let h = data.health { SleepSettingsCard(tonight: h.sleep.tonight) }
         case .steps:
-            if let t = data.today { StepsWidget(steps: t.steps, size: item.size) }
+            if let t = data.today {
+                if data.panel == .today && item.size == .medium { TodayStepsCard(steps: t.steps) } else { StepsWidget(steps: t.steps, size: item.size) }
+            }
         case .activeCalories:
             if let value = data.training?.activeCalories { ActiveCaloriesWidget(active: value, size: item.size) }
         case .weight:
@@ -586,10 +692,25 @@ struct PanelWidget: View {
             JournalHealthCard().allowsHitTesting(linked)
         case .weekCalories:
             FoodWeekWidget()
+        case .healthMonitor:
+            if let h = data.health { HealthMonitorCard(health: h).allowsHitTesting(linked) }
+        case .night:
+            if let h = data.health { SleepNightCard(sleep: h.sleep, date: h.date).allowsHitTesting(linked) }
+        case .body:
+            if let h = data.health { BodyCard(health: h).allowsHitTesting(linked) }
         case .cycle:
             if let t = data.today, let cycle = t.cycle {
-                CycleWidget(cycle: cycle, date: t.date, past: t.steps.hour == nil, size: item.size).allowsHitTesting(linked)
+                // On Zdraví today's state with the pill card (the morning
+                // question too), each opening the calendar.
+                if data.panel == .health, item.size == .medium, t.steps.hour != nil, let state = model.cycle?.state {
+                    CycleHealthSection(state: state, today: cycle).allowsHitTesting(linked)
+                } else {
+                    CycleWidget(cycle: cycle, date: t.date, past: t.steps.hour == nil, size: item.size).allowsHitTesting(linked)
+                }
             }
+        // Drawn by the Food page itself (WidgetBoard's page).
+        case .foodDay, .foodMacros, .foodCoach, .foodMeals:
+            EmptyView()
         }
     }
 

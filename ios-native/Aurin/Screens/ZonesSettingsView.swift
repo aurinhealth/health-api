@@ -51,7 +51,7 @@ struct ZonesSettingsView: View {
     enum ZoneGroup: String { case power, heart, pace, runHeart, swim }
 
     var body: some View {
-        SettingsPage(title: "Zóny") {
+        SettingsPage(title: "Zóny", hero: SettingsHero(systemImage: "chart.bar.fill", color: Palette.rust, text: "Tvoje zóny pro každý sport.")) {
             if let error = store.errorMessage { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
             SettingsGroup(title: "Tep") {
                 SettingsField(title: "Maximální tep", text: $hrmax, unit: "bpm", keyboard: .numberPad, placeholder: suggested("hrmax"), note: heartNote)
@@ -89,7 +89,7 @@ struct ZonesSettingsView: View {
         }
         // Also without a change while Intervals.icu has not taken the zones yet
         // (after connecting it again, one tap sends them).
-        .toolbar { SaveButton(enabled: canSave, saving: store.saving) { Task { await save() } } }
+        .settingsSaveBar(enabled: canSave, dirty: changes != original || heart != heartOriginal, saving: store.saving) { Task { await save() } }
         .onAppear { fill(); fillHeart() }
         .onChange(of: store.training) { fill() }
         // A new threshold moves the zones: the typed starts follow.
@@ -188,10 +188,10 @@ struct ZonesSettingsView: View {
     static let pools = [("25", "25 m"), ("50", "50 m"), ("22.86", "25 yd"), ("33.33", "33⅓ m")]
     static let openWaterOptions = [("off", "Vypnuto"), ("races", "Před závody"), ("season", "V sezóně")]
 
-    /// "automaticky, 25 m": the pool of the last pool swim until one is picked.
+    /// "Auto, 25 m": the pool of the last pool swim until one is picked.
     private func poolOptions(_ t: TrainingProfileResponse) -> [(String, String)] {
         let last = t.resolved.poolLengthSource == "auto" ? t.resolved.poolLength.flatMap { n in Self.pools.first { Double($0.0) == n }?.1 } : nil
-        return [("", last.map { L10n.tr("automaticky") + ", " + $0 } ?? L10n.tr("automaticky"))] + Self.pools
+        return [("", last.map { L10n.tr("Auto") + ", " + $0 } ?? L10n.tr("Auto"))] + Self.pools
     }
 
     @ViewBuilder
@@ -902,6 +902,7 @@ struct MaxHeartSuggestion: View {
             Button(action: use) {
                 Text("Použít").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
                     .padding(.horizontal, 14).frame(height: 34)
+                    .tapTarget(width: 44, height: 34)
                     .background(Palette.button, in: Capsule())
             }
             .buttonStyle(.plain)
@@ -916,8 +917,8 @@ struct MaxHeartSuggestion: View {
 struct HeartZoneStrip: View {
     let zones: [TrainingProfileResponse.HRZone]
 
-    static let colors: [Color] = [Palette.faint, Palette.blue, Palette.green, Palette.amberBar, Palette.rust, Palette.indigo, Palette.indigo]
-    static func color(_ index: Int) -> Color { colors[min(index, colors.count - 1)] }
+    /// The one zone palette (Palette.Zone).
+    static func color(_ index: Int) -> Color { Palette.Zone.color(index) }
 
     /// Each zone's width in beats; an open end gets a tenth of the whole span.
     private var widths: [Double] {

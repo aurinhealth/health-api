@@ -15,6 +15,7 @@ export const AI_FEATURES = {
   [COACH_CHECK_FEATURE]: { name: "kontrola odpovědi kouče" },
   reflection: { name: "poznámka po tréninku" },
   "coach-notes": { name: "poznámky kouče" },
+  "memory-translate": { name: "překlad toho, co si kouč pamatuje" },
   "week-revision": { name: "revize týdne" },
   "week-plan": { name: "plán týdne" },
   "day-review": { name: "revize dne" },

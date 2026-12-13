@@ -34,6 +34,23 @@ struct AppleWeatherMark: View {
 
 /// Texts and symbols for the forecast (WMO weather codes; the server turns Apple's conditions into them).
 enum WeatherText {
+    /// Now is between 8 PM and 6 AM on this phone.
+    static var isNight: Bool {
+        let h = Calendar.current.component(.hour, from: Date())
+        return h < 6 || h >= 20
+    }
+
+    /// An hour of the night (8 PM to 6 AM) gets the moon instead of the sun.
+    static func symbol(_ code: Double?, night: Bool) -> String {
+        let day = symbol(code)
+        guard night else { return day }
+        switch day {
+        case "sun.max.fill": return "moon.stars.fill"
+        case "cloud.sun.fill": return "cloud.moon.fill"
+        default: return day
+        }
+    }
+
     static func symbol(_ code: Double?) -> String {
         guard let code else { return "cloud.sun.fill" }
         switch Int(code) {
@@ -140,44 +157,6 @@ enum WeatherText {
     }
 }
 
-/// Today's weather as a chip under today's workout in the coach's card (Today
-/// audit D5): the place, the day's temperatures and what falls. A tap opens
-/// the forecast; without a place "Přidat počasí" opens the choice of it, which
-/// asks for the location only when the user picks it.
-struct TodayWeatherChip: View {
-    let weather: TodaySnapshot.Weather?
-    @State private var open = false
-
-    var body: some View {
-        Button { open = true } label: {
-            HStack(spacing: 6) {
-                Image(systemName: weather == nil ? "location.fill" : WeatherText.symbol(weather?.code))
-                    .scaledFont(weather == nil ? 10 : 13, weight: .semibold, cap: .denseCap)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Palette.blue)
-                Text(verbatim: text).font(Typo.caption.weight(.medium)).foregroundStyle(Palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.right").scaledFont(10, weight: .semibold).foregroundStyle(Palette.faint)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 11).padding(.vertical, 6)
-            .frame(minHeight: 30)
-            .background(Palette.track, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .tapTarget(width: 44, height: 30)
-        .accessibilityIdentifier("today-weather.chip")
-        .sheet(isPresented: $open) { WeatherSheet(weather: weather) }
-    }
-
-    /// "Prague, 14° / 6°, rain", or "Přidat počasí" without a place.
-    private var text: String {
-        guard let weather else { return L10n.tr("Přidat počasí") }
-        return [weather.place ?? L10n.tr("Počasí"), WeatherText.range(weather), WeatherText.description(weather.code)].compactMap { $0 }.joined(separator: ", ")
-    }
-}
-
 /// The weather's sheet: today's forecast and where to train, or the choice
 /// of the place when none is set.
 struct WeatherSheet: View {
@@ -194,13 +173,15 @@ struct WeatherSheet: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                // Only the grabber and the close button on the right (concept a-pocasi-02, Jednotnost 14).
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Image(systemName: "xmark").scaledFont(14, weight: .semibold) }
                         .accessibilityLabel("Zavřít")
                 }
             }
         }
         .tint(Palette.ink)
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -211,10 +192,16 @@ struct WeatherSheet: View {
 struct WeatherDetails: View {
     let weather: TodaySnapshot.Weather
     var close: () -> Void = {}
+    /// The day and hour to judge today's windows by (snapshots pass the sample day's).
+    var clock: (day: String, hour: Int)? = nil
     @State private var open: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        SettingsPage(title: "Počasí dnes") {
+        // The Settings page's look without its title: only the grabber and the
+        // close button above (concept a-pocasi-02, 602 point 87).
+        PageScroll {
+            VStack(alignment: .leading, spacing: 26) {
             hero
 
             if weather.max == nil {
@@ -222,10 +209,14 @@ struct WeatherDetails: View {
                     .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
 
+            let outdoors = Self.remaining(weather.week?.first, today: clock?.day ?? APIClient.localToday(),
+                                          hour: clock?.hour ?? Calendar.current.component(.hour, from: Date()))
             if !hours.isEmpty {
                 Card(padding: 14) {
-                    Text("Po hodinách").font(Typo.caption.weight(.medium)).foregroundStyle(Palette.muted)
-                    WeatherHourStrip(hours: hours, nowFirst: weather.next != nil)
+                    SectionLabel(text: "Po hodinách")
+                    WeatherHourStrip(hours: hours, nowFirst: weather.next != nil, nowTemp: weather.now?.temp,
+                                     best: Self.window(outdoors))
+                    if let outdoors, outdoors.ride != nil || outdoors.run != nil { bestOutdoors(outdoors) }
                 }
             }
 
@@ -233,20 +224,34 @@ struct WeatherDetails: View {
                 weekCard(week)
             } else {
                 SettingsGroup(title: "Kde dnes trénovat") {
-                    advice("bicycle", "Kolo", weather.outdoor)
+                    advice(.ride, weather.outdoor)
                     SettingsDivider()
-                    advice("figure.run", "Běh", weather.outdoorRun)
+                    advice(.run, weather.outdoorRun)
                 }
             }
 
-            SettingsGroup {
-                NavigationLink { WeatherPlaceView(onSave: close) } label: {
-                    SettingsRow(icon: SettingsIcon(systemImage: "location.fill", color: Palette.green), title: "Poloha pro počasí", value: weather.place)
+            NavigationLink { WeatherPlaceView(onSave: close) } label: {
+                HStack(spacing: 10) {
+                    PlacePin().fill(Palette.blue, style: FillStyle(eoFill: true)).frame(width: 11, height: 14)
+                    Text("Poloha pro počasí").font(Typo.body).foregroundStyle(Palette.ink)
+                    Spacer()
+                    if let place = weather.place { Text(verbatim: place).font(Typo.body).foregroundStyle(Palette.muted).lineLimit(1) }
+                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
                 }
+                .padding(.horizontal, 16).frame(minHeight: 50)
+                .background(Palette.card, in: Capsule())
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
 
+            // "Updated 9:41" only when the forecast is old (Petr 2026-11-20:
+            // no time on fresh weather; DATA-4: stale data says so). Apple's
+            // mark and its legal link are what WeatherKit asks for.
             if AppleWeather.credited(weather) {
+                if let updated = Self.staleSince(weather.now?.asOf) {
+                    Text(verbatim: L10n.f("Aktualizováno %@.", updated)).font(Typo.caption).foregroundStyle(Palette.muted)
+                        .padding(.horizontal, 4)
+                }
                 HStack {
                     AppleWeatherMark(size: 13)
                     Spacer()
@@ -255,13 +260,18 @@ struct WeatherDetails: View {
                 }
                 .padding(.horizontal, 4)
             }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 48)
         }
+        .background { Palette.settingsBackground.ignoresSafeArea() }
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { ScreenTrail.visit("page/Počasí dnes") }
     }
 
     /// The next 24 hours from the one running now (the server's); without the detail, the card's few hours.
     private var hours: [TodaySnapshot.Weather.Hour] { weather.next ?? weather.hours ?? [] }
-
-    private var look: SkyLook { SkyLook(code: weather.now?.code ?? weather.code, daylight: weather.now?.daylight) }
 
     /// The place, the temperature now with the sun, moon or symbol, and three
     /// numbers like Today's (Petr, 2026-10-27, B): high / low, wind and rain.
@@ -277,19 +287,17 @@ struct WeatherDetails: View {
                         }
                     }
                     Text(verbatim: WeatherText.degrees(weather.now?.temp ?? weather.max)).font(Typo.number(72)).foregroundStyle(Palette.ink)
+                    // "Rain, feels like 6°" on one line (concept point 4).
                     if let text = WeatherText.description(weather.now?.code ?? weather.code) {
-                        Text(verbatim: Fmt.capitalized(text)).font(.headline).foregroundStyle(Palette.ink)
+                        (Text(verbatim: Fmt.capitalized(text)).font(.headline).foregroundColor(Palette.ink)
+                         + Text(verbatim: feelsLike.map { ", " + L10n.f("pocitově %@", WeatherText.degrees($0)) } ?? "").font(.subheadline).foregroundColor(Palette.muted))
                     }
                 }
                 Spacer(minLength: 0)
-                if look.showsBody {
-                    WeatherSkyBody(night: look.night)
-                } else {
-                    Image(systemName: WeatherText.symbol(weather.now?.code ?? weather.code))
-                        .symbolRenderingMode(.multicolor)
-                        .scaledFont(54)
-                        .accessibilityHidden(true)
-                }
+                Image(systemName: WeatherText.symbol(weather.now?.code ?? weather.code, night: WeatherText.isNight))
+                    .symbolRenderingMode(.multicolor)
+                    .scaledFont(54)
+                    .accessibilityHidden(true)
             }
             .accessibilityElement(children: .combine)
 
@@ -298,19 +306,18 @@ struct WeatherDetails: View {
                 Divider().overlay(Palette.hairline).padding(.horizontal, 12)
                 stat("Vítr", WeatherText.windNumber(wind), " " + WeatherText.windUnit, windBeside)
                 Divider().overlay(Palette.hairline).padding(.horizontal, 12)
-                stat("Déšť", weather.rainProb.map { Fmt.int($0) } ?? "–", weather.rainProb == nil ? nil : Fmt.percentSign)
+                stat("Šance na déšť", weather.rainProb.map { Fmt.int($0) } ?? "–", weather.rainProb == nil ? nil : Fmt.percentSign)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 12)
             .overlay(alignment: .top) { Divider().overlay(Palette.hairline) }
         }
-        .background(alignment: .top) {
-            // The sky reaches under the bar above and fades into the page.
-            WeatherSky(look: look)
-                .frame(height: 460)
-                .padding(.horizontal, -20)
-                .offset(y: -170)
-        }
+    }
+
+    /// The feeling temperature when it differs from the temperature by a degree or more.
+    private var feelsLike: Double? {
+        guard let feels = weather.now?.feelsLike, Int(feels.rounded()) != Int((weather.now?.temp ?? feels).rounded()) else { return nil }
+        return feels
     }
 
     /// The wind now, else the day's strongest.
@@ -348,13 +355,13 @@ struct WeatherDetails: View {
     private func weekCard(_ week: [TodaySnapshot.Weather.Day]) -> some View {
         let low = week.compactMap(\.min).min() ?? 0, high = week.compactMap(\.max).max() ?? 1
         return Card(padding: 14) {
-            Text("Tento týden").font(Typo.caption.weight(.medium)).foregroundStyle(Palette.muted)
+            SectionLabel(text: "Tento týden")
             VStack(spacing: 0) {
                 ForEach(Array(week.enumerated()), id: \.element.date) { index, day in
                     if index > 0 { Divider().overlay(Palette.hairline) }
                     WeatherDayRow(day: day, title: index == 0 ? L10n.tr("Dnes") : WeatherText.weekday(day.date),
                                   low: low, high: high, open: open == day.date) {
-                        withAnimation(.snappy) { open = open == day.date ? nil : day.date }
+                        withMotion(reduceMotion ? nil : .snappy) { open = open == day.date ? nil : day.date }
                     }
                 }
             }
@@ -365,6 +372,64 @@ struct WeatherDetails: View {
         }
     }
 
+    /// "Best outdoors 13:00 to 16:00." under the hours, with a green dot as
+    /// the window's green in the strip (concept a-pocasi-02); one line a sport
+    /// when a ride and a run differ, the indoor figure when one has none.
+    @ViewBuilder private func bestOutdoors(_ outdoors: TodaySnapshot.Weather.Outdoors) -> some View {
+        if let both = outdoors.ride, both == outdoors.run {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Circle().fill(Palette.green).frame(width: 7, height: 7).accessibilityHidden(true)
+                Text(verbatim: L10n.f("Nejlépe venku %@.", Self.spanText(both))).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                span(.ride, outdoors.ride)
+                span(.run, outdoors.run)
+            }
+        }
+    }
+
+    private static func spanText(_ span: TodaySnapshot.Weather.Span) -> String {
+        L10n.f("%@ až %@", ClockText.format(minutes: span.start * 60), ClockText.format(minutes: span.end * 60))
+    }
+
+    /// The hours of today's window: both sports' when they share one, else the ride's or the run's.
+    static func window(_ outdoors: TodaySnapshot.Weather.Outdoors?) -> Range<Int>? {
+        guard let span = outdoors?.ride ?? outdoors?.run, span.end > span.start else { return nil }
+        return span.start..<span.end
+    }
+
+    private func span(_ sport: WeatherPlace, _ span: TodaySnapshot.Weather.Span?) -> some View {
+        let text = span.map(Self.spanText) ?? L10n.tr("uvnitř")
+        return HStack(spacing: 8) {
+            Image(systemName: sport.symbol(indoor: span == nil)).scaledFont(14, weight: .semibold)
+                .frame(minWidth: 22)
+                .foregroundStyle(span == nil ? Palette.amberBar : Palette.green)
+                .accessibilityHidden(true)
+            Text(verbatim: text).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(verbatim: L10n.tr(sport == .ride ? "Kolo" : "Běh") + ", " + text))
+    }
+
+    /// Today's windows still ahead: one that has ended by this hour is gone
+    /// (the server sends the whole day); nil when the first day isn't today.
+    static func remaining(_ day: TodaySnapshot.Weather.Day?, today: String, hour: Int) -> TodaySnapshot.Weather.Outdoors? {
+        guard let day, day.date == today, let outdoors = day.outdoors else { return nil }
+        let keep = { (span: TodaySnapshot.Weather.Span?) in span.flatMap { $0.end > hour ? $0 : nil } }
+        return .init(ride: keep(outdoors.ride), run: keep(outdoors.run))
+    }
+
+    /// Apple's "asOf" as the phone's time of day, only when it is more than
+    /// three hours old.
+    static func staleSince(_ iso: String?, now: Date = Date()) -> String? {
+        guard let iso else { return nil }
+        let plain = ISO8601DateFormatter(), fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = plain.date(from: iso) ?? fractional.date(from: iso), now.timeIntervalSince(date) > 3 * 3600 else { return nil }
+        return ClockText.format(date)
+    }
+
     private func legend(_ color: Color, _ text: String) -> some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
@@ -372,10 +437,24 @@ struct WeatherDetails: View {
         }
     }
 
-    private func advice(_ symbol: String, _ sport: String, _ advice: TodaySnapshot.Advice?) -> some View {
+    private func advice(_ sport: WeatherPlace, _ advice: TodaySnapshot.Advice?) -> some View {
         let indoor = WeatherText.indoor(advice)
-        return SettingsRow(icon: SettingsIcon(systemImage: symbol, color: indoor ? Palette.amberBar : Palette.green),
-                           title: sport, subtitle: advice?.reason, value: L10n.tr(indoor ? "uvnitř" : "venku"), chevron: false)
+        return SettingsRow(icon: SettingsIcon(systemImage: sport.symbol(indoor: indoor), color: indoor ? Palette.amberBar : Palette.green),
+                           title: sport == .ride ? "Kolo" : "Běh", subtitle: advice?.reason, value: L10n.tr(indoor ? "uvnitř" : "venku"), chevron: false)
+    }
+}
+
+/// A ride or a run outside or inside, as SF figures (Petr, 2026-11-13): outside
+/// the road bike and the runner in green, inside the indoor bike and the
+/// treadmill in amber, with the legend's two dots.
+enum WeatherPlace {
+    case ride, run
+
+    func symbol(indoor: Bool) -> String {
+        switch self {
+        case .ride: return indoor ? "figure.indoor.cycle" : "figure.outdoor.cycle"
+        case .run: return indoor ? "figure.run.treadmill" : "figure.run"
+        }
     }
 }
 
@@ -401,6 +480,11 @@ struct WeatherHourStrip: View {
     let hours: [TodaySnapshot.Weather.Hour]
     /// The first hour is the one running now ("Teď").
     var nowFirst = false
+    /// "Teď" with the temperature at the top of the sheet, not the hour's
+    /// forecast (8° above and 9° here, device comparison of build 602).
+    var nowTemp: Double? = nil
+    /// Today's best hours outdoors, tinted green.
+    var best: Range<Int>? = nil
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -409,17 +493,20 @@ struct WeatherHourStrip: View {
                 ForEach(Array(hours.enumerated()), id: \.offset) { index, h in
                     let now = nowFirst && index == 0
                     let newDay = index > 0 && h.date != nil && h.date != hours[index - 1].date
+                    // Only today's hours: the strip runs past midnight.
+                    let inWindow = !now && best?.contains(h.hour) == true && (h.date == nil || h.date == hours[0].date)
                     VStack(spacing: 4) {
-                        Text(verbatim: now ? L10n.tr("Teď") : newDay ? WeatherText.weekday(h.date ?? "") : String(h.hour))
-                            .font(newDay ? Typo.tiny.weight(.semibold) : Typo.tiny).foregroundStyle(now ? Palette.blue : newDay ? Palette.ink : Palette.faint)
-                        Image(systemName: WeatherText.symbol(h.code)).scaledFont(15, cap: .denseCap)
+                        Text(verbatim: now ? L10n.tr("Teď") : newDay ? WeatherText.weekday(h.date ?? "") : ClockText.hour(h.hour))
+                            .font(newDay ? Typo.tiny.weight(.semibold) : Typo.tiny).foregroundStyle(now || newDay ? Palette.ink : Palette.faint)
+                        Image(systemName: WeatherText.symbol(h.code, night: h.hour < 6 || h.hour >= 20)).scaledFont(15, cap: .denseCap)
                             .symbolRenderingMode(.multicolor).frame(height: 18)
-                        Text(verbatim: WeatherText.degrees(h.temp)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                        Text(verbatim: WeatherText.degrees(now ? (nowTemp ?? h.temp) : h.temp)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                         Text(verbatim: (h.rainProb ?? 0) >= 10 ? WeatherText.percent(h.rainProb) : " ")
                             .font(Typo.tiny.weight(.medium)).foregroundStyle(Palette.blue)
                     }
                     .frame(width: 46).padding(.vertical, 7)
-                    .background(now ? Palette.blue.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    // "Now" neutral, not blue (concept notes a-pocasi-03); the dry window green.
+                    .background(now ? Palette.track : inWindow ? Palette.greenSoft : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -441,23 +528,33 @@ struct WeatherDayRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: toggle) {
-                HStack(spacing: 8) {
-                    Text(verbatim: title).font(open ? Typo.bodyStrong : Typo.body).foregroundStyle(Palette.ink).frame(width: 48, alignment: .leading)
+                HStack(spacing: 6) {
+                    Text(verbatim: title).font(open ? Typo.bodyStrong : Typo.body).foregroundStyle(Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7).frame(width: 48, alignment: .leading)
                     Image(systemName: WeatherText.symbol(day.code)).symbolRenderingMode(.multicolor).scaledFont(15, cap: .denseCap).frame(width: 24)
-                    Text(verbatim: WeatherText.degrees(day.min)).font(Typo.body).foregroundStyle(Palette.muted).frame(width: 30, alignment: .trailing)
-                    range.frame(height: 5)
-                    Text(verbatim: WeatherText.degrees(day.max)).font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(width: 32, alignment: .leading)
-                    place("bicycle", day.ride)
-                    place("figure.run", day.run)
+                        .accessibilityHidden(true)
+                    Text(verbatim: WeatherText.degrees(day.min)).font(Typo.body).foregroundStyle(Palette.muted)
+                        .lineLimit(1).minimumScaleFactor(0.7).frame(width: 30, alignment: .trailing)
+                    range.frame(minWidth: 24).frame(height: 5)
+                    Text(verbatim: WeatherText.degrees(day.max)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7).frame(width: 32, alignment: .leading)
+                    place(.ride, day.ride)
+                    place(.run, day.run)
+                    Image(systemName: "chevron.down").scaledFont(11, weight: .semibold, cap: .denseCap)
+                        .foregroundStyle(Palette.faint)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                        .accessibilityHidden(true)
                 }
-                .padding(.vertical, 8)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(Text(open ? "Rozbaleno" : "Sbaleno"))
             .accessibilityHint(Text("Ukáže hodiny dne"))
 
             if open {
-                if let hours = day.hours, !hours.isEmpty { WeatherHourStrip(hours: hours) }
+                // The day's waking hours, not the night before (602 point 99).
+                if let hours = day.hours?.filter({ $0.hour >= 6 }), !hours.isEmpty { WeatherHourStrip(hours: hours) }
                 // Each on its own line, the verdict in its colour (Petr, 2026-10-27).
                 VStack(alignment: .leading, spacing: 4) {
                     reason("Kolo", day.ride)
@@ -474,20 +571,19 @@ struct WeatherDayRow: View {
             let from = ((day.min ?? low) - low) / span, to = ((day.max ?? high) - low) / span
             ZStack(alignment: .leading) {
                 Capsule().fill(Palette.track)
-                Capsule().fill(Palette.amberBar)
+                Capsule().fill(Palette.ink)
                     .frame(width: max(geo.size.width * (to - from), 5))
                     .offset(x: geo.size.width * from)
             }
         }
     }
 
-    private func place(_ symbol: String, _ advice: TodaySnapshot.Advice?) -> some View {
+    private func place(_ sport: WeatherPlace, _ advice: TodaySnapshot.Advice?) -> some View {
         let indoor = WeatherText.indoor(advice)
-        return Image(systemName: symbol).scaledFont(12, weight: .semibold, cap: .denseCap)
-            .foregroundStyle(indoor ? Palette.amber : Palette.green)
-            .frame(width: 28, height: 24)
-            .background(indoor ? Palette.amberSoft : Palette.greenSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .accessibilityLabel(Text(verbatim: L10n.tr(symbol == "bicycle" ? (indoor ? "Kolo uvnitř" : "Kolo venku") : (indoor ? "Běh uvnitř" : "Běh venku"))))
+        return Image(systemName: sport.symbol(indoor: indoor)).scaledFont(12, weight: .semibold, cap: .denseCap)
+            .foregroundStyle(indoor ? Palette.amberBar : Palette.green)
+            .frame(width: 26, height: 24)
+            .accessibilityLabel(Text(verbatim: L10n.tr(sport == .ride ? (indoor ? "Kolo uvnitř" : "Kolo venku") : (indoor ? "Běh uvnitř" : "Běh venku"))))
     }
 
     /// "Kolo uvnitř: Nejvýš 6°, venku je zima." with "Kolo uvnitř" in amber (or green outdoors).
@@ -496,21 +592,39 @@ struct WeatherDayRow: View {
             let indoor = WeatherText.indoor(advice)
             let head = L10n.tr(sport == "Kolo" ? (indoor ? "Kolo uvnitř" : "Kolo venku") : (indoor ? "Běh uvnitř" : "Běh venku"))
             let why = advice.reason.flatMap { $0.isEmpty ? nil : $0 }
-            (Text(verbatim: head + (why == nil ? "." : ": ")).fontWeight(.semibold).foregroundColor(indoor ? Palette.amber : Palette.green)
-             + Text(verbatim: why ?? "").foregroundColor(Palette.muted))
-                .font(Typo.caption).fixedSize(horizontal: false, vertical: true)
+            // The same figure as in the row, the head in its colour (concept "Otevřený den").
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: (sport == "Kolo" ? WeatherPlace.ride : .run).symbol(indoor: indoor))
+                    .scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(indoor ? Palette.amberBar : Palette.green)
+                    .frame(width: 18).accessibilityHidden(true)
+                (Text(verbatim: head + ". ").fontWeight(.semibold).foregroundColor(indoor ? Palette.amberBar : Palette.green)
+                 + Text(verbatim: why ?? "").foregroundColor(Palette.muted))
+                    .font(Typo.caption).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
 
 /// A place from the search (Apple Maps) or the iPhone's location.
-struct GeoPlace: Identifiable, Hashable {
+struct GeoPlace: Identifiable, Hashable, Codable {
     let name: String
     let latitude: Double
     let longitude: Double
     let admin1: String?
     let country: String?
     var id: String { name + "|" + String(latitude) + "|" + String(longitude) }
+
+    /// The last places searched and picked, newest first (concept Weather: the
+    /// cottage or the mountains, not searched again). Only on this iPhone.
+    static let recentKey = "weather.recentPlaces"
+    static var recent: [GeoPlace] {
+        guard let data = UserDefaults.standard.data(forKey: recentKey) else { return [] }
+        return (try? JSONDecoder().decode([GeoPlace].self, from: data)) ?? []
+    }
+    static func rememberRecent(_ place: GeoPlace) {
+        let list = [place] + recent.filter { $0.name != place.name || abs($0.latitude - place.latitude) > 0.01 || abs($0.longitude - place.longitude) > 0.01 }
+        if let data = try? JSONEncoder().encode(Array(list.prefix(5))) { UserDefaults.standard.set(data, forKey: recentKey) }
+    }
 
     /// "Jihomoravský kraj, Česko".
     var detail: String? {
@@ -649,9 +763,10 @@ struct WeatherPlaceView: View {
     @State private var error: String?
     @State private var locating = false
     @State private var following = DeviceLocation.following
+    @State private var recentPlaces = GeoPlace.recent
 
     var body: some View {
-        SettingsPage(title: "Poloha pro počasí") {
+        SettingsPage(title: "Poloha pro počasí", hero: SettingsHero(systemImage: "mappin.and.ellipse", color: Palette.blue, text: "Odkud Aurin bere počasí pro tvůj trénink.")) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
                 TextField("Město nebo obec", text: $query)
@@ -673,6 +788,7 @@ struct WeatherPlaceView: View {
                         Image(systemName: "location.fill")
                             .scaledFont(14, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.onAccent)
                             .frame(width: 32, height: 32).background(Palette.blue, in: Circle())
+                            .tapTarget(width: 32, height: 32)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Aktuální poloha").font(.body.weight(.semibold)).foregroundStyle(Palette.blue)
                             Text(verbatim: following ? (current.map { $0 + ", " } ?? "") + L10n.tr("aktualizuje se samo") : L10n.tr("poloha iPhonu, aktualizuje se sama"))
@@ -690,6 +806,21 @@ struct WeatherPlaceView: View {
 
             if let error {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+            }
+
+            // Recent places while nothing is searched (concept Weather), the current one left out.
+            let recent = query.isEmpty ? recentPlaces.filter { $0.name != current } : []
+            if !recent.isEmpty {
+                SettingsGroup(title: "Poslední místa") {
+                    ForEach(Array(recent.enumerated()), id: \.element.id) { index, place in
+                        if index > 0 { SettingsDivider() }
+                        Button { Task { await save(place) } } label: {
+                            SettingsRow(icon: SettingsIcon(systemImage: "clock.arrow.circlepath", color: Palette.muted), title: place.name, subtitle: place.detail, chevron: false)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(saving)
+                    }
+                }
             }
 
             if !results.isEmpty {
@@ -790,6 +921,8 @@ struct WeatherPlaceView: View {
         defer { saving = false }
         do {
             try await WeatherPlaceStore.save(place, source: source, model: model)
+            // A searched place is kept for next time; the iPhone's own location is not a place to go back to.
+            if let place, source == "search" { GeoPlace.rememberRecent(place); recentPlaces = GeoPlace.recent }
             current = place?.name
             following = source == "device" && place != nil
             error = nil

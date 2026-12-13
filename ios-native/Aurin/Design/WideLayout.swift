@@ -19,28 +19,3 @@ extension EnvironmentValues {
     /// The window is at least WideLayout.minWidth wide (RootView).
     @Entry var wideLayout = false
 }
-
-/// Two columns side by side, each its own stack, tops aligned; one column
-/// (left over right) when the window is not wide.
-struct WideColumns<Left: View, Right: View>: View {
-    @Environment(\.wideLayout) private var wide
-    var spacing: CGFloat = 0
-    @ViewBuilder var left: Left
-    @ViewBuilder var right: Right
-
-    var body: some View {
-        if wide {
-            HStack(alignment: .top, spacing: WideLayout.gap) {
-                VStack(alignment: .leading, spacing: spacing) { left }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: spacing) { right }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-        } else {
-            VStack(alignment: .leading, spacing: spacing) {
-                left
-                right
-            }
-        }
-    }
-}

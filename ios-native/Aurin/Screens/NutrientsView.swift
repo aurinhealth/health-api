@@ -40,7 +40,7 @@ struct NutrientsView: View {
         }
         .floatingBack(title: "Živiny",
                       trailing: page?.pro == true ? ChromeAction(systemImage: "slider.horizontal.3", label: "Upravit živiny na Jídle", text: "Upravit") { editing = true } : nil,
-                      pinTitle: true) { dismiss() }
+                      pinTitle: true, coach: page?.pro == true ? CoachEntry(view: "food") : nil) { dismiss() }
         .navBarVisibility(.hidden)
         .navigationDestination(isPresented: $editing) { NutrientFavoritesView(items: page?.items ?? [], chosen: page?.favorites ?? []) }
         .task(id: week) { await load() }
@@ -48,8 +48,11 @@ struct NutrientsView: View {
     }
 
     private func load() async {
-        do { page = try await model.api.nutrients(date: date, days: week ? 7 : 1); error = nil }
-        catch { self.error = error.localizedDescription }
+        let days = week ? 7 : 1
+        // The copy from last time at once, the server's answer over it (no waiting, 2026-12-10).
+        if page == nil || page?.days != days, let kept = SnapshotCache.load(NutrientsPage.self, key: APIClient.nutrientsKey(date: date, days: days))?.value { page = kept }
+        do { page = try await model.api.nutrients(date: date, days: days); error = nil }
+        catch { if page == nil || page?.days != days { self.error = error.localizedDescription } }
     }
 
     /// The gear of a row: the nutrient's Target sheet, with what it needs
@@ -138,7 +141,7 @@ struct NutrientsContent: View {
                     Image(systemName: "gearshape").scaledFont(15).foregroundStyle(Palette.muted)
                 }
             }
-            .frame(width: 32, height: 44)
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -180,7 +183,7 @@ struct NutrientsContent: View {
     }
 
     private func tab(_ title: String, on: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.2), action) } label: {
+        Button { withMotion(.easeOut(duration: 0.2), action) } label: {
             HStack(spacing: 5) {
                 Text(L10n.tr(title))
                 if !enabled { Image(systemName: "lock").font(.caption2) }
@@ -222,7 +225,9 @@ struct NutrientRow: View {
         HStack(spacing: 12) {
             Text(item.name).font(Typo.caption).foregroundStyle(Palette.muted).frame(width: 96, alignment: .leading)
             ProgressLine(fraction: (item.eaten ?? 0) / max(item.target ?? 1, 0.001), color: color, height: 3)
+            // The bar gives way, the value keeps its unit ("2 950 / 3 500 mg").
             Text(item.text).font(Typo.number(16)).foregroundStyle(warn ? Palette.rust : Palette.ink).lineLimit(1)
+                .fixedSize().layoutPriority(1)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -260,7 +265,7 @@ struct NutrientDetailView: View {
                 .padding(.bottom, 100)
             }
         }
-        .floatingBack(title: detail?.name, pinTitle: true) { dismiss() }
+        .floatingBack(title: detail?.name, pinTitle: true, coach: CoachEntry(view: "food")) { dismiss() }
         .navBarVisibility(.hidden)
         .task {
             do { detail = try await model.api.nutrientDetail(key: key, date: date) }
@@ -350,7 +355,8 @@ struct NutrientDetailContent: View {
             }
             if let editTarget, detail.target != nil {
                 Button(action: editTarget) {
-                    SettingsRow(title: "Denní cíl", value: NutrientTargetSheet.value(detail))
+                    // A limit (sugars, salt) is never called a target: the opposite of the aim (D-JIDLO-4).
+                    SettingsRow(title: detail.limit ? "Denní limit" : "Denní cíl", value: NutrientTargetSheet.value(detail))
                         .cardSurface(cornerRadius: 22)
                 }
                 .buttonStyle(.plain)
@@ -360,6 +366,7 @@ struct NutrientDetailContent: View {
                 SectionLabel(text: "Dnes z").padding(.top, 26).padding(.bottom, 2)
                 list(detail.sources.map { ($0.name, NutrientItem.amount($0.amount) + " " + detail.unit) }, number: true)
             }
+            NutrientHistorySection(detail: detail).padding(.top, 26)
             if !detail.rich.isEmpty, let title = detail.richTitle {
                 SectionLabel(text: title).padding(.top, 26).padding(.bottom, 2)
                 list(detail.rich.map { ($0.name, NutrientItem.amount($0.per100) + " " + detail.unit + " / 100 g") }, number: false)
@@ -501,7 +508,7 @@ struct NutrientTargetSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(L10n.f("Cíl: %@", detail.name)).font(Typo.sentence(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    Text(L10n.f(detail.limit ? "Denní limit: %@" : "Cíl: %@", detail.name)).font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     Spacer()
                     ChromeButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
                 }
@@ -560,5 +567,79 @@ struct NutrientTargetSheet: View {
         let amount = NutrientItem.amount(auto) + " " + detail.unit
         guard detail.autoBasis != nil else { return amount }
         return amount + ", " + L10n.tr(detail.key == "zn" ? "z rostlin se zinek vstřebá hůř" : "z rostlin se železo vstřebá hůř")
+    }
+}
+
+/// GET /app/api/food/nutrients/history (micronutrients.js buildNutrientHistory):
+/// one nutrient's amount each day of the period, nil when nothing was logged.
+struct NutrientHistory: Decodable, Equatable {
+    struct Day: Decodable, Equatable { let date: String; var value: Double? = nil }
+    let today: String
+    let days: Int
+    var daysLogged = 0
+    var average: Double? = nil
+    let list: [Day]
+}
+
+extension APIClient {
+    func nutrientHistory(key: String, days: Int) async throws -> NutrientHistory {
+        try await get("/app/api/food/nutrients/history?key=\(key)&days=\(days)")
+    }
+}
+
+/// The detail's History (concept: Fiber): the finished logged days as on the
+/// Calories page, 30 days to a year. Today stays out until it is over.
+struct NutrientHistorySection: View {
+    @Environment(AppModel.self) private var model
+    let detail: NutrientDetail
+    @State private var period: ChartPeriod = .days30
+    @State private var loaded: [Int: NutrientHistory] = [:]
+    @State private var failed = false
+
+    private var shown: NutrientHistory? { loaded[FoodHistory.days(for: period)] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Historie")
+            if let history = shown {
+                Card {
+                    DetailChart(points: points(history), today: history.today, period: $period, unit: detail.unit,
+                                digits: (detail.target ?? 0) >= 20 ? 0 : 1,
+                                color: detail.limit ? Palette.amberBar : Palette.green,
+                                note: "Každá tečka je jeden zapsaný den. Mezera je den bez zápisu. Dnešek přibude, až skončí.")
+                }
+            } else if failed {
+                Card { LearningState(kind: .missing, text: L10n.tr("Historii teď nejde načíst. Zkus to za chvíli.")) }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+            }
+        }
+        .task(id: FoodHistory.days(for: period)) { await load() }
+    }
+
+    private func points(_ history: NutrientHistory) -> [ChartPoint] {
+        history.list.compactMap { day in
+            guard let value = day.value, day.date < history.today else { return nil }
+            return ChartPoint(date: day.date, value: value)
+        }
+    }
+
+    private func load() async {
+        let days = FoodHistory.days(for: period)
+        guard loaded[days] == nil else { return }
+        failed = false
+        if model.demo {
+            let today = AppModel.localDate(Date()), base = detail.target ?? detail.eaten ?? 10
+            let pattern: [Double] = [0.82, 1.05, 0.71, 0.96, 0.88, 1.12, 0.64, 0.93, 1.01, 0.77]
+            loaded[days] = NutrientHistory(today: today, days: days, list: (0..<days).map { i in
+                NutrientHistory.Day(date: ISODay.shift(today, i - days + 1), value: i % 11 == 4 ? nil : (base * pattern[i % pattern.count] * 10).rounded() / 10)
+            })
+            return
+        }
+        do {
+            loaded[days] = try await model.api.nutrientHistory(key: detail.key, days: days)
+        } catch {
+            failed = true
+        }
     }
 }

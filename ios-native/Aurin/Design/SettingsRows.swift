@@ -22,7 +22,7 @@ struct SettingsGroup<Content: View>: View {
                     if let action {
                         Button(action: action.run) {
                             Text(action.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.amber)
-                                .frame(minHeight: 32).contentShape(Rectangle())
+                                .frame(minHeight: 32).tapTarget(width: 44, height: 32)
                         }
                         .buttonStyle(.plain)
                     }
@@ -54,17 +54,79 @@ struct SettingsDivider: View {
     }
 }
 
-/// A thin symbol in its colour, without a tile under it.
+/// A thin symbol in its colour, without a tile under it; on the hub lists of
+/// Settings (the main page, Customization) a filled symbol on a tinted disc.
 struct SettingsIcon: View {
     let systemImage: String
     let color: Color
+    var disc = false
+    /// Something to look at (a source to connect again): a rust dot on the disc's corner.
+    var alert = false
+
+    var body: some View {
+        if disc {
+            SettingsDisc(systemImage: systemImage, color: color, size: 34)
+                .overlay(alignment: .topTrailing) {
+                    if alert {
+                        Circle().fill(Palette.amber).frame(width: 9, height: 9)
+                            .overlay { Circle().stroke(Palette.card, lineWidth: 2) }
+                            .offset(x: 2, y: -2)
+                    }
+                }
+        } else {
+            Image(systemName: systemImage)
+                .scaledFont(18, weight: .regular, cap: .denseCap)
+                .foregroundStyle(color)
+                .frame(width: 26, height: 26)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A symbol in its colour on a soft disc of the same colour, with a thin rim
+/// (the Settings concept, 2026-11-13): the hub rows, the tiles of the parts
+/// of the app, the goals and the top of every inner page.
+struct SettingsDisc: View {
+    let systemImage: String
+    let color: Color
+    var size: CGFloat = 40
 
     var body: some View {
         Image(systemName: systemImage)
-            .scaledFont(18, weight: .regular, cap: .denseCap)
+            .font(.system(size: size * 0.44, weight: .medium))
             .foregroundStyle(color)
-            .frame(width: 26, height: 26)
+            .frame(width: size, height: size)
+            .background(color.opacity(0.14), in: Circle())
+            .overlay { Circle().strokeBorder(color.opacity(0.22), lineWidth: 1) }
             .accessibilityHidden(true)
+    }
+}
+
+/// The top of an inner Settings page: its own icon on a disc (the one of the
+/// row that leads there) and one serif sentence on what the page holds or how
+/// it is set now.
+struct SettingsHero: View {
+    var systemImage: String? = nil
+    var color: Color = Palette.ink
+    let text: String
+    /// Drawn instead of the disc (the coach's two lights, the goals' icons).
+    var art: AnyView? = nil
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if let art {
+                art
+            } else if let systemImage {
+                SettingsDisc(systemImage: systemImage, color: color, size: 58)
+            }
+            Text(L10n.tr(text)).font(Typo.heading(24, relativeTo: .title3)).foregroundStyle(Palette.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
     }
 }
 
@@ -215,25 +277,50 @@ struct SettingsPage<Content: View>: View {
     let title: String
     /// Kept in ScreenTrail as "page/<title>" (Settings and other pages in its look); off for the report pages themselves.
     var trail = true
+    /// The icon and the sentence on top (Settings pages only).
+    var hero: SettingsHero? = nil
+    /// The title in small spaced capitals (the Settings concept): on for
+    /// every page pushed inside Settings (settingsTitles), or when asked.
+    var spacedTitle: Bool? = nil
+    @Environment(\.settingsTitles) private var settingsTitles
+    @Environment(\.tabGlow) private var tabGlow
     @ViewBuilder var content: Content
 
     var body: some View {
         PageScroll {
-            VStack(alignment: .leading, spacing: 26) { content }
-                .padding(.horizontal, 20)
+            VStack(alignment: .leading, spacing: 26) {
+                if let hero { hero }
+                content
+            }
+                .padding(.horizontal, PageGrid.margin)
                 .padding(.top, 12)
                 .padding(.bottom, 48)
         }
-        .background { Palette.settingsBackground.ignoresSafeArea() }
+        .background {
+            // A page pushed from a tab (Food > Meal times) keeps the tab's tint.
+            if let tabGlow, !settingsTitles { ScreenBackground(glow: tabGlow) }
+            else { Palette.settingsBackground.ignoresSafeArea() }
+        }
         .navigationTitle(L10n.tr(title))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if spacedTitle ?? settingsTitles {
+                ToolbarItem(placement: .principal) {
+                    Text(L10n.tr(title).uppercased(with: L10n.locale))
+                        .font(.footnote.weight(.semibold)).tracking(2.4).foregroundStyle(Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+        }
         .onAppear { if trail { ScreenTrail.visit("page/" + title) } }
     }
 }
 
 /// The switch of the design, in the shape of the iOS 26 switch (64 × 28 with a
-/// long knob): green with a white knob when on, only a thin outline with a small
-/// knob when off, so an off switch is never a grey block on the card.
+/// long knob): green with a white knob when on, a thin outline with the same long
+/// knob in grey when off (617 #40: one knob shape in both states), so an off switch
+/// is never a grey block on the card. Disabled at 60 %, still readable.
 struct AurinToggleStyle: ToggleStyle {
     @Environment(\.isEnabled) private var isEnabled
     private static let outline = Color(light: 0x1B1A17, dark: 0xECEAE6, alpha: 0.28)
@@ -241,7 +328,7 @@ struct AurinToggleStyle: ToggleStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { configuration.isOn.toggle() }
+            withMotion(.spring(response: 0.28, dampingFraction: 0.78)) { configuration.isOn.toggle() }
         } label: {
             HStack(spacing: 12) {
                 configuration.label
@@ -254,20 +341,13 @@ struct AurinToggleStyle: ToggleStyle {
                                 .opacity(configuration.isOn ? 0 : 1)
                         }
                         .frame(width: 64, height: 28)
-                    if configuration.isOn {
-                        Capsule()
-                            .fill(Color.white)
-                            .frame(width: 38, height: 24)
-                            .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1.5)
-                            .padding(2)
-                    } else {
-                        Circle()
-                            .fill(Self.offKnob)
-                            .frame(width: 14, height: 14)
-                            .padding(7)
-                    }
+                    Capsule()
+                        .fill(configuration.isOn ? Color.white : Self.offKnob)
+                        .frame(width: 38, height: 24)
+                        .shadow(color: .black.opacity(configuration.isOn ? 0.14 : 0), radius: 2.5, y: 1.5)
+                        .padding(2)
                 }
-                .opacity(isEnabled ? 1 : 0.45)
+                .opacity(isEnabled ? 1 : 0.6)
             }
             .contentShape(Rectangle())
         }
@@ -373,4 +453,9 @@ struct OptionListPage: View {
             }
         }
     }
+}
+
+/// Settings' navigation sets it, so its pages carry the spaced capital title.
+extension EnvironmentValues {
+    @Entry var settingsTitles = false
 }

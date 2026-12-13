@@ -145,6 +145,7 @@ final class WatchStore: NSObject, ObservableObject {
             // The iPhone signed out.
             snapshot = nil
             GymStore.shared.clear()
+            CoachStore.shared.clear()
             UserDefaults.standard.removeObject(forKey: Self.savedKey)
             ComplicationShelf.clear()
             WidgetCenter.shared.reloadAllTimelines()
@@ -209,6 +210,7 @@ final class WatchStore: NSObject, ObservableObject {
         let kind: String
         let name: String?
         let counted: Double
+        var at = Date()
     }
 
     @Published private(set) var drink: Drink?
@@ -229,7 +231,8 @@ final class WatchStore: NSObject, ObservableObject {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated else { return }
-        let message = WatchAPI.owned([WatchSnapshot.waterKey: drink.ml, WatchSnapshot.drinkKindKey: drink.kind])
+        let message = WatchAPI.owned([WatchSnapshot.waterKey: drink.ml, WatchSnapshot.drinkKindKey: drink.kind,
+                                        WatchSnapshot.drinkAtKey: drink.at.timeIntervalSince1970])
         if session.isReachable {
             session.sendMessage(message, replyHandler: { _ in }, errorHandler: { _ in
                 WCSession.default.transferUserInfo(message)
@@ -302,13 +305,17 @@ extension WatchStore: WCSessionDelegate {
         let data = context[WatchSnapshot.contextKey] as? Data
         let gym = context[WatchGym.replyKey] as? Data
         let settings = context[WatchSettings.contextKey] as? Data
+        let signIn = context[WatchSession.contextKey] as? Data
         let empty = context.isEmpty
         let near = session.isReachable
         Task { @MainActor in
             WatchStore.shared.phoneNear = near
+            // As didReceiveApplicationContext: the iPhone's sign-out (an empty
+            // context) that came while the watch app was closed clears it too.
+            WatchAPI.store(signIn)
             if let settings { WatchStore.shared.receive(settings: settings) }
             if let gym { GymStore.shared.received(gym) }
-            if let data { WatchStore.shared.receive(data) } else if !empty { WatchStore.shared.receive(nil) }
+            if data != nil || empty { WatchStore.shared.receive(data) }
             WatchStore.shared.ask()
             GymStore.shared.loadIfWaiting()
             // A gym workout started before the connection was up: the iPhone hears of it now.

@@ -74,14 +74,12 @@ struct SportsChoice: Equatable {
     static func symbol(_ kind: String) -> String {
         ["ride": "bicycle", "run": "figure.run", "swim": "figure.pool.swim", "strength": "dumbbell.fill"][kind] ?? "figure.mixed.cardio"
     }
-    /// The sport colours of the plans and the week (TrainingPlansSheet.sports).
-    static func color(_ kind: String) -> Color {
-        ["ride": Palette.amberBar, "run": Palette.rust, "swim": Palette.blue, "strength": Palette.indigo][kind] ?? Palette.green
-    }
+    /// The sport colours (Palette.Sport).
+    static func color(_ kind: String) -> Color { Palette.Sport.color(kind) }
 }
 
-/// "Which sports do you do?": one row per sport with its icon, a tick and a
-/// "Main" pill (several may be main). The first-run setup, Zaměření and
+/// "Which sports do you do?": one row per sport with its icon, a tick and,
+/// once ticked, a "Main" pill (several may be main). The first-run setup, Zaměření and
 /// Settings → Goals show the same rows.
 struct SportsPicker: View {
     @Binding var choice: SportsChoice
@@ -91,7 +89,7 @@ struct SportsPicker: View {
             ForEach(SportsChoice.all, id: \.0) { item in
                 row(item.0)
             }
-            Text("Bez hlavního sportu je to obecná kondice. Hlavní kolo, běh i plavání je příprava na triatlon. Závod (duatlon, triatlon, maraton) nastavíš v cíli.")
+            Text("Bez hlavního sportu plánuje Aurin obecnou kondici, s hlavním kolem, během i plaváním přípravu na triatlon.")
                 .font(Typo.caption).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
@@ -102,7 +100,7 @@ struct SportsPicker: View {
     private func row(_ kind: String) -> some View {
         let on = choice.kinds.contains(kind), main = choice.mains.contains(kind)
         return HStack(spacing: 12) {
-            Button { withAnimation(.snappy) { choice.toggle(kind) } } label: {
+            Button { withMotion(.snappy) { choice.toggle(kind) } } label: {
                 HStack(spacing: 12) {
                     Image(systemName: SportsChoice.symbol(kind))
                         .scaledFont(16, weight: .semibold, cap: .denseCap)
@@ -118,7 +116,7 @@ struct SportsPicker: View {
             .accessibilityLabel(SportsChoice.name(kind))
             .accessibilityAddTraits(on ? .isSelected : [])
 
-            Button { withAnimation(.snappy) { choice.toggleMain(kind) } } label: {
+            Button { withMotion(.snappy) { choice.toggleMain(kind) } } label: {
                 HStack(spacing: 4) {
                     if main { Image(systemName: "star.fill").scaledFont(11, weight: .bold) }
                     Text("Hlavní").font(Typo.small.weight(.semibold))
@@ -127,17 +125,23 @@ struct SportsPicker: View {
                 .padding(.horizontal, 12).frame(height: 32)
                 .background { Capsule().fill(main ? Palette.green : .clear) }
                 .overlay { Capsule().stroke(main ? .clear : Palette.hairline, lineWidth: 1.5) }
-                .contentShape(Capsule())
+                // 44 pt to tap (HIG), the pill itself stays 32.
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Only on a ticked sport (617 test, C18); kept in place unseen, so the row does not jump.
+            .opacity(on ? 1 : 0)
+            .allowsHitTesting(on)
+            .accessibilityHidden(!on)
             .accessibilityLabel(L10n.f("Hlavní sport: %@", SportsChoice.name(kind)))
             .accessibilityAddTraits(main ? .isSelected : [])
 
-            Button { withAnimation(.snappy) { choice.toggle(kind) } } label: {
+            Button { withMotion(.snappy) { choice.toggle(kind) } } label: {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .scaledFont(24).foregroundStyle(on ? Palette.green : Palette.faint)
                     .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+                    .tapTarget(width: 32, height: 32)
             }
             .buttonStyle(.plain)
             .accessibilityHidden(true)

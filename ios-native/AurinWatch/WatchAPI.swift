@@ -195,6 +195,11 @@ enum WatchAPI {
         return (200..<300).contains(status)
     }
 
+    /// The cable a past session was done on (1 full weight, 2 half), as the iPhone sends it.
+    static func setCableRatio(date: String, exercise: String, ratio: Double) async -> Bool {
+        await post("/app/api/gym/cable-ratio", ["date": .string(date), "exercise": .string(exercise), "ratio": .number(ratio)])
+    }
+
     /// A JSON POST with the watch's sign-in; false offline or on an error.
     private static func post(_ path: String, _ body: [String: JSONValue]) async -> Bool {
         guard let session, var request = request(path, method: "POST", session: session),

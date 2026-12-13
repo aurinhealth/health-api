@@ -2,13 +2,15 @@ import CoreText
 import UIKit
 import UserNotifications
 
-/// The morning readiness push (src/push.js readinessMessage) comes with
+/// A server from before the concept's layout: the morning readiness push (src/push.js readinessMessage) comes with
 /// mutable-content and `readiness: {score, zone}`: before iOS shows it, this
 /// extension draws the readiness ring with its score, coloured by the zone
 /// like Today's dial, on the welcome screen's sunrise, and attaches it, so the notification shows it on the
 /// right (and large when opened). Any other push, or a failed drawing, passes
 /// through unchanged. With the values hidden (Settings → Oznámení → Skrýt
 /// zdravotní údaje) the score comes only in `private`, so no ring is drawn.
+/// A current server adds `layout` (Notifications concept v3, N1): the banner
+/// takes its title, subtitle and body and no ring is drawn beside it.
 final class NotificationService: UNNotificationServiceExtension {
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var content: UNMutableNotificationContent?
@@ -20,6 +22,16 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         self.content = content
+        // The morning in the concept's banner (Notifications concept v3, N1):
+        // "Readiness 78", the verdict, the night in words and the advice; no
+        // ring beside it. Hidden values send no layout outside `private`.
+        if let layout = request.content.userInfo["layout"] as? [String: Any], let title = layout["title"] as? String {
+            content.title = title
+            content.subtitle = layout["subtitle"] as? String ?? ""
+            content.body = layout["body"] as? String ?? content.body
+            contentHandler(content)
+            return
+        }
         if let readiness = request.content.userInfo["readiness"] as? [String: Any],
            let score = (readiness["score"] as? NSNumber)?.intValue,
            let url = ReadinessRing.file(score: score, zone: readiness["zone"] as? String),
@@ -38,15 +50,12 @@ final class NotificationService: UNNotificationServiceExtension {
 /// The ring as a PNG in the extension's temporary folder (iOS moves the
 /// attachment into its own store).
 enum ReadinessRing {
-    /// The zone colours of the dark palette (Shared/Palette.swift green, amber, red):
+    /// The state colours of the dark palette (Shared/StatusHex.swift, Palette.Status):
     /// the ring sits on a dark tile in light and dark mode alike.
     static func color(_ zone: String?) -> UIColor {
-        switch zone {
-        case "green": return UIColor(red: 0x8F / 255, green: 0xE6 / 255, blue: 0xC4 / 255, alpha: 1)
-        case "yellow": return UIColor(red: 0xF2 / 255, green: 0xB4 / 255, blue: 0x6B / 255, alpha: 1)
-        case "red": return UIColor(red: 0xFF / 255, green: 0x6B / 255, blue: 0x5B / 255, alpha: 1)
-        default: return UIColor(white: 0.85, alpha: 1)
-        }
+        guard let hex = StatusHex.zone(zone)?.dark else { return UIColor(white: 0.85, alpha: 1) }
+        let c = StatusHex.rgb(hex)
+        return UIColor(red: c.red, green: c.green, blue: c.blue, alpha: 1)
     }
 
     static func image(score: Int, zone: String?) -> UIImage {
@@ -56,9 +65,9 @@ enum ReadinessRing {
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
             // The welcome screen's sunrise: a warm glow rising from the bottom
             // of the night (AurinMorning/MorningViewController.swift Sunrise).
-            UIColor(red: 0x0A / 255, green: 0x0B / 255, blue: 0x0C / 255, alpha: 1).setFill()
+            UIColor(red: 0x1B / 255, green: 0x1D / 255, blue: 0x20 / 255, alpha: 1).setFill()
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            let glow = [(0xE0, 0x9A, 0x55), (0x8A, 0x4A, 0x20), (0x24, 0x17, 0x0E), (0x0A, 0x0B, 0x0C)]
+            let glow = [(0xE0, 0x9A, 0x55), (0x8A, 0x4A, 0x20), (0x24, 0x17, 0x0E), (0x1B, 0x1D, 0x20)]
                 .map { UIColor(red: CGFloat($0.0) / 255, green: CGFloat($0.1) / 255, blue: CGFloat($0.2) / 255, alpha: 1).cgColor }
             if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: glow as CFArray, locations: [0, 0.3, 0.62, 1]) {
                 context.cgContext.drawRadialGradient(gradient, startCenter: CGPoint(x: side / 2, y: side * 1.15), startRadius: 0,

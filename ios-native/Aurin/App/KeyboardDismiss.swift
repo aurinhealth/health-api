@@ -1,13 +1,20 @@
+import SwiftUI
 import UIKit
 
-// The keyboard can always be hidden, on every screen and sheet:
-// - a tap anywhere outside a text field: each window of the app gets one tap
-//   recogniser that ends editing. It never cancels the tap, so the button or
-//   row under the finger still works; a tap into another text field keeps the
-//   keyboard up.
-// - the button above the keyboard, on the right: every text field and text
-//   view (SwiftUI's TextField and TextEditor) that starts editing gets it as
-//   its input accessory, so the screen moves up above it like above the keys.
+// One keyboard rule for the whole app (Petr 2026-11-16), set here once and not
+// per screen:
+// - dragging scrolled content hides it (keyboardRule at the root, and every
+//   scroll view in the window once a field starts editing, for the sheets);
+// - a tap anywhere outside a text field hides it: each window of the app gets
+//   one tap recogniser that ends editing. It never cancels the tap, so the
+//   button or row under the finger still works, and a pick from a list hides
+//   it too; a tap into another text field keeps the keyboard up;
+// - a text field's return key is Done (a screen may make it Search or Send)
+//   and acts and hides;
+// - a number pad has no return key, so it gets a bar with Done above it; the
+//   weight keeps its decimal pad;
+// - a text view (several lines, return is a new line) gets the keyboard-down
+//   button above it, except the coach chat's message field (noHideBar).
 
 @MainActor
 enum KeyboardDismiss {
@@ -29,33 +36,110 @@ enum KeyboardDismiss {
                 MainActor.assumeIsolated { addHideButton(to: field) }
             })
         }
+        // Detach HideBar when editing ends: on iOS 26/27 an inputAccessoryView left on a
+        // field whose sheet/screen closes can stay orphaned at the bottom-right corner
+        // with no keyboard on screen (Petr, 2026-12-02).
+        for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { note in
+                guard let field = note.object as? UIResponder else { return }
+                MainActor.assumeIsolated { removeHideButton(from: field) }
+            })
+        }
+        observers.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { activeBar?.isHidden = true }
+        })
+        observers.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { activeBar?.isHidden = false }
+        })
     }
 
+    /// Weak reference to the latest HideBar so keyboardDidHide hides it even if UIKit
+    /// orphans the accessory view without firing textDidEndEditing.
+    private static weak var activeBar: HideBar?
+
+    /// On while the coach chat is open (CoachView): its text field gets no bar.
+    static var noHideBar = false
+
+    static let numberPads: Set<UIKeyboardType> = [.numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad]
+
     private static func addHideButton(to field: UIResponder) {
-        if let text = field as? UITextField, text.inputAccessoryView == nil {
-            text.inputAccessoryView = HideBar()
+        // SwiftUI can bring its own, empty strip (its keyboard toolbar's
+        // host): Done went missing on the setup's height and weight (device
+        // test of build 602). The app has no keyboard toolbar of its own, so
+        // the strip is replaced.
+        if let text = field as? UITextField {
+            if !(text.inputAccessoryView is HideBar), numberPads.contains(text.keyboardType) {
+                let bar = HideBar(done: true)
+                activeBar = bar
+                text.inputAccessoryView = bar
+                text.reloadInputViews()
+            } else if let bar = text.inputAccessoryView as? HideBar {
+                bar.isHidden = false
+                activeBar = bar
+            }
+        } else if let text = field as? UITextView, text.isEditable {
+            // Several lines: return is a new line, whatever the root's Done label says.
+            text.returnKeyType = .default
+            // The coach's message field sits right on the keyboard: the bar lifted
+            // it and "Aurin Coach is an AI" 44 pt above the keys (Petr 2026-12-02,
+            // IMG_0622). A drag or a tap outside still hides the keyboard there.
+            if noHideBar {
+                text.inputAccessoryView = nil
+            } else if !(text.inputAccessoryView is HideBar) {
+                let bar = HideBar(done: false)
+                activeBar = bar
+                text.inputAccessoryView = bar
+            } else if let bar = text.inputAccessoryView as? HideBar {
+                bar.isHidden = false
+                activeBar = bar
+            }
             text.reloadInputViews()
-        } else if let text = field as? UITextView, text.isEditable, text.inputAccessoryView == nil {
-            text.inputAccessoryView = HideBar()
+        }
+        if let view = field as? UIView, let window = view.window { dragHides(in: window) }
+    }
+
+    private static func removeHideButton(from field: UIResponder) {
+        if let text = field as? UITextField, text.inputAccessoryView is HideBar {
+            text.inputAccessoryView = nil
+            text.reloadInputViews()
+        } else if let text = field as? UITextView, text.inputAccessoryView is HideBar {
+            text.inputAccessoryView = nil
             text.reloadInputViews()
         }
     }
 
-    /// The strip above the keys with the keyboard-down button on the right.
+    /// Every scroll view on screen hides the keyboard when dragged, also in
+    /// sheets and lists the root's keyboardRule does not reach.
+    private static func dragHides(in view: UIView) {
+        if let scroll = view as? UIScrollView, !(scroll is UITextView), scroll.keyboardDismissMode == .none { scroll.keyboardDismissMode = .interactive }
+        for child in view.subviews { dragHides(in: child) }
+    }
+
+    /// The strip above the keys: Done for a number pad, the keyboard-down
+    /// button for a text view, on the right.
     private final class HideBar: UIInputView {
-        init() {
+        init(done: Bool) {
             super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 44), inputViewStyle: .keyboard)
             autoresizingMask = .flexibleWidth
             var config = UIButton.Configuration.gray()
-            config.image = UIImage(systemName: "keyboard.chevron.compact.down",
-                                   withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium))
+            if done {
+                var title = AttributedString(L10n.tr("Hotovo"))
+                title.uiKit.font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize, weight: .semibold)
+                config.attributedTitle = title
+            } else {
+                config.image = UIImage(systemName: "keyboard.chevron.compact.down",
+                                       withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium))
+            }
             config.cornerStyle = .capsule
-            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
+            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
             config.baseForegroundColor = .label
-            let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
-                self?.window?.endEditing(true)
+            // To whatever field is editing: this bar lives in the keyboard's
+            // own window, so ending editing in its window ended nothing (IMG_0533).
+            let button = UIButton(configuration: config, primaryAction: UIAction { _ in
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             })
-            button.accessibilityLabel = L10n.tr("Skrýt klávesnici")
+            button.accessibilityLabel = L10n.tr(done ? "Hotovo" : "Skrýt klávesnici")
+            button.accessibilityIdentifier = done ? "keyboard.done" : "keyboard.hide"
             button.translatesAutoresizingMaskIntoConstraints = false
             addSubview(button)
             NSLayoutConstraint.activate([
@@ -98,5 +182,13 @@ enum KeyboardDismiss {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             true
         }
+    }
+}
+
+extension View {
+    /// The keyboard rule's SwiftUI half, once at the root (AurinApp): dragging a
+    /// scroll view hides the keyboard and a text field's return key reads Done.
+    func keyboardRule() -> some View {
+        scrollDismissesKeyboard(.interactively).submitLabel(.done)
     }
 }

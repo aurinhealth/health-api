@@ -14,6 +14,8 @@ struct GymSessionView: View {
     var session: WeekSession? = nil
     @State private var day: GymDay?
     @State private var loading = true
+    /// Gone into the live workout: back here, the day is read again (638: Close showed the plan from before, 0/2 sets).
+    @State private var leftForWorkout = false
     @State private var saving = false
     @State private var error: String?
     @State private var technique: String?
@@ -37,9 +39,43 @@ struct GymSessionView: View {
     /// The set whose letter is being chosen (IntensitySheet), as in Režim tréninku.
     @State private var intensityFor: SetRef?
     @State private var history: GymHistory = .empty
+    /// The planned detail's sheets: Why this workout, Reorder (Edit exercises), Add exercise.
+    @State private var whyOpen = false
+    @State private var reordering = false
+    @State private var adding = false
+    @State private var catalog: [GymCatalogExercise] = []
+    /// The exercise just swapped, for Undo (Petr 15 Nov: Undo after swap outside the live workout too).
+    @State private var swapUndo: GymSwapUndo?
+
+    init(date: String, session: WeekSession? = nil) {
+        self.date = date
+        self.session = session
+    }
+
+    /// Tests: the screen with this day and its muscles, nothing loaded.
+    init(date: String, preview: GymDay, muscles: [String: [String: Double]] = [:]) {
+        self.date = date
+        _day = State(initialValue: preview)
+        _muscles = State(initialValue: muscles)
+        _loading = State(initialValue: false)
+        _doneMode = State(initialValue: Self.isDone(preview, date: date))
+        previewing = true
+    }
+
+    private var previewing = false
+
+    /// A plan to do (not done, not cancelled away): the concept's planned detail.
+    private var planned: Bool { !showsDone && day?.exercises.isEmpty == false }
 
     /// The lifting session from the watch or Intervals.icu that day.
-    private var doneSession: WeekSession? { session.map(model.liveSession) ?? model.doneStrengthSession(on: date) }
+    /// One done outside the plan (before it was saved, or unpaired) is not the
+    /// plan's: the plan opens to start (TF 671: it opened as that done session).
+    private var doneSession: WeekSession? {
+        if let session { return model.liveSession(session) }
+        guard let found = model.doneStrengthSession(on: date) else { return nil }
+        let begun = day?.exercises.contains { $0.sets.contains(where: \.done) } == true
+        return found.adherence == "offplan" && day?.exercises.isEmpty == false && !begun ? nil : found
+    }
 
     /// What Smazat aktivitu and Upravit kalorie change: the done activity, so
     /// deleting one of the day's sessions leaves the exercises with the others;
@@ -87,10 +123,44 @@ struct GymSessionView: View {
     }
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.training, title: day?.planName ?? "Posilovna") {
+        DetailScreen(glow: planned || showsDone ? Palette.Glow.gym : Palette.Glow.training,
+                     title: planned || showsDone ? L10n.tr("Posilovna").uppercased(with: Fmt.locale) : day?.planName ?? "Posilovna",
+                     pinTitle: planned || showsDone) {
             content
         }
-        .task { await load() }
+        // Start workout pinned at the bottom as an ink pill (concept K04/017).
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                if planned, let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo) }
+                if planned, let day, !model.demo || previewing { startPill(day) }
+            }
+        }
+        // Without the pill the Undo strip takes its own room at the bottom, so it
+        // never covers Finish workout or the last rows (promo recording 2026-12-08).
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !planned, let swapUndo, swapUndo.after == day { undoSwapStrip(swapUndo).padding(.bottom, 8) }
+        }
+        .task { if !previewing { await load() } }
+        .onAppear {
+            guard leftForWorkout else { return }
+            leftForWorkout = false
+            Task { await load(quiet: true) }
+        }
+        .sheet(isPresented: $whyOpen) { GymWhySheet(reasons: GymWhy.reasons(day?.note)) }
+        .sheet(isPresented: $reordering) {
+            if let day {
+                EditExercisesSheet(day: day, catalog: catalog, current: nil,
+                                   kgFor: { name in GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { c in c.name == name }).work.first?.kg }) { edited, original in
+                    self.day = self.day.map { edited.carryingProgress(from: $0, since: original) } ?? edited
+                    Task { await save() }
+                }
+            }
+        }
+        .sheet(isPresented: $adding) {
+            GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? [])) { name in
+                Task { await add(name) }
+            }
+        }
         .sheet(item: $intensityFor) { ref in
             let set: GymSet? = day?.exercises.flatMap(\.sets).first(where: { $0.row == ref.id })
             IntensitySheet(title: set.map { $0.drop ? L10n.tr("Dropset") : $0.warmup ? L10n.tr("Rozcvička") : L10n.f("Série %@", $0.number) } ?? "",
@@ -99,11 +169,16 @@ struct GymSessionView: View {
             }
         }
         .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { item in
-            TechniqueSheet(exercise: item.name, replace: { Task { try? await Task.sleep(for: .milliseconds(450)); alternativesFor = item.name } })
+            techniqueSheet(item.name)
         }
+        // Replace exercise (concept 07, 16 Nov): one sheet with search, filters and Coach recommends.
         .sheet(item: Binding(get: { alternativesFor.map { Named(name: $0) } }, set: { alternativesFor = $0?.name })) { item in
-            AlternativesSheet(date: date, exercise: item.name, choose: { _ in },
-                              chooseAlternative: { alt in Task { await replace(item.name, with: alt) } })
+            let sets = day?.exercises.filter { $0.name == item.name }.flatMap(\.sets).filter { !$0.warmup } ?? []
+            ReplaceExerciseSheet(date: date, exercise: item.name, catalog: catalog, history: history,
+                                 inPlan: day?.exercises.map(\.name) ?? [], done: sets.filter(\.done).count, total: sets.count) { alt, _ in
+                Task { await replace(item.name, with: alt) }
+            }
+            .task { await loadCatalog() }
         }
         .sheet(isPresented: $changing) {
             GymPlanActionsSheet(date: date, title: day?.planName, cancelled: day?.cancelled == true) { Task { await load() } }
@@ -120,43 +195,22 @@ struct GymSessionView: View {
     @ViewBuilder
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionLabel(text: L10n.tr("Posilovna") + ", " + Fmt.relativeDay(date, today: AppModel.localDate(Date())))
-                Spacer()
-                // Move or cancel the day's session (GymPlanActions.swift).
-                if !model.demo && !showsDone && (day?.cancelled == true || !(day?.exercises.isEmpty ?? true)) {
-                    Button { changing = true } label: {
-                        Text("Změnit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.muted)
-                    }
-                    .accessibilityLabel("Změnit trénink")
-                }
-                // Done: the gym session was another sport (Crossfit, HIIT…).
-                if !model.demo && showsDone, let typeTarget, let editTarget {
-                    Menu {
-                        Button { changingType = true } label: { Label("Změnit typ aktivity", systemImage: "arrow.triangle.2.circlepath") }
-                        if !editTarget.app {
-                            Button { editingKcal = true } label: { Label("Upravit kalorie", systemImage: "flame") }
+            // The planned workout has its own hero (concept K04/017); the label and
+            // ⋯ stay for a done one and for a day without a plan.
+            if !planned && !showsDone {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionLabel(text: L10n.tr("Posilovna") + ", " + Fmt.relativeDay(date, today: AppModel.localDate(Date())))
+                    Spacer()
+                    // Move or cancel the day's session (GymPlanActions.swift).
+                    if !model.demo && !showsDone && (day?.cancelled == true || !(day?.exercises.isEmpty ?? true)) {
+                        Button { changing = true } label: {
+                            Text("Změnit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.muted)
                         }
-                        // Paired with the day's gym plan or a plan: apart again, the activity stays.
-                        if doneSession?.unpairTarget != nil {
-                            Button { unpairing = true } label: { Label("Odpárovat od plánu", systemImage: "minus.circle") }
-                        }
-                        Button(role: .destructive) { deleting = true } label: { Label("Smazat aktivitu", systemImage: "trash") }
-                    } label: {
-                        Image(systemName: "ellipsis").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
-                            .frame(width: 36, height: 32).contentShape(Rectangle())
+                        .accessibilityLabel("Změnit trénink")
                     }
-                    .accessibilityLabel("Další volby")
-                    .sheet(isPresented: $changingType) {
-                        ActivityTypeSheet(activityId: typeTarget.id, current: typeTarget.type, source: typeTarget.source) { dismiss() }
-                    }
-                    .activityEditing(id: editTarget.id, title: day?.planName ?? doneSession?.title ?? L10n.tr("Posilovna"),
-                                     kcal: doneSession?.kcal, edited: doneSession?.kcalEdited == true,
-                                     deleting: $deleting, editingKcal: $editingKcal) { dismiss() }
-                    .activityUnpairing(session: doneSession, asking: $unpairing) { dismiss() }
                 }
+                .padding(.top, 24)
             }
-            .padding(.top, 24)
             if loading && day == nil {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             } else if showsDone {
@@ -164,11 +218,13 @@ struct GymSessionView: View {
                               day: Binding(get: { day ?? GymDay(date: date, values: [], cancelled: nil) }, set: { day = $0 }),
                               session: doneSession,
                               save: { await save() })
-                // Dokončit by mistake today: back to the workout where it stopped.
-                if !model.demo, date == AppModel.localDate(Date()), let day, day.finishedAt != nil,
-                   day.exercises.contains(where: { $0.sets.contains(where: \.done) }) {
+                // Muscles (concept wgym): the share of the session by muscle group.
+                if let day, !Self.shares(day, muscles: muscles).isEmpty { doneMuscles(day).padding(.top, 28) }
+                // Only a paused workout goes on; a finished one never offers Resume (device test 602).
+                if !model.demo, date == AppModel.localDate(Date()), LiveWorkout.shared.running, LiveWorkout.shared.pausedAt != nil {
                     Button {
                         TrainingModeView.resumeOnOpen = date
+                        leftForWorkout = true
                         model.push(.trainingMode(date))
                     } label: {
                         Label("Pokračovat v tréninku", systemImage: "play.fill")
@@ -194,64 +250,16 @@ struct GymSessionView: View {
                 if let day, !day.exercises.isEmpty {
                     let kept = WorkoutTemplate.from(day, minutes: nil)
                     if !kept.isEmpty {
-                        SaveWorkoutButton(template: kept).padding(.top, 10)
+                        SaveWorkoutButton(template: kept).padding(.top, 24)
                         ShareWorkoutButton(template: kept, date: nil, groups: WorkoutSharing.groups(muscles, template: kept)).padding(.top, 10)
                     }
                 }
+                if !model.demo { doneActions.padding(.top, 18) }
             } else if let day, !day.exercises.isEmpty {
-                Text(day.planName ?? "Silový trénink").font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 12)
-                progress(day)
-                let parts = GymDayParts.resolved(day, stored: dayParts, date: date)
-                let before = parts.before(day).reduce(0) { $0 + parts.minutes($1, day: day) }
-                let after = parts.after(day).reduce(0) { $0 + parts.minutes($1, day: day) }
-                if let planned = day.plannedMinutes, before + after > 0 {
-                    GymTimeCard(minutes: planned, warmup: before, stretching: after)
-                        .padding(.top, 14)
-                }
-                if !muscles.isEmpty {
-                    Card {
-                        WidgetHeader(title: "Co procvičíš", color: Palette.amberBar)
-                        BodyMap(load: load, height: 220)
-                    }
-                    .padding(.top, 16)
-                }
-                // The note as short reasons (GymWhyCard.swift), not a paragraph.
-                let reasons = GymWhy.reasons(day.note)
-                if !reasons.isEmpty {
-                    GymWhyCard(reasons: reasons).padding(.top, 16)
-                }
-                GymPartsCard(day: day, date: date).padding(.top, 18)
-                NavigationLink(value: AppRoute.trainingMode(date)) {
-                    // Green as in Režim tréninku: the one button that starts recording.
-                    Label("Začít trénink", systemImage: "play.fill").font(Typo.bodyStrong).foregroundStyle(Palette.onAccent)
-                        .frame(maxWidth: .infinity).frame(height: 54).background(Palette.green, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 16)
-                ForEach(parts.before(day)) { part in
-                    if let routine = parts.routine(part, day: day) {
-                        StretchingCard(stretching: routine, date: date, kind: part.kind).padding(.top, 16)
-                    }
-                }
-                exerciseCards(day)
-                    .padding(.top, 20)
-                ForEach(parts.after(day)) { part in
-                    if let routine = parts.routine(part, day: day) {
-                        StretchingCard(stretching: routine, date: date, kind: part.kind).padding(.top, 16)
-                    }
-                }
-                PrimaryButton(title: L10n.tr("Dokončit trénink"), systemImage: "flag.checkered", busy: finishing) {
-                    Task { await finish() }
-                }
-                .disabled(finishing)
-                .padding(.top, 24)
-                // The day's workout without weights: kept in Moje tréninky or sent to a friend.
-                let kept = WorkoutTemplate.from(day, minutes: nil)
-                SaveWorkoutButton(template: kept).padding(.top, 10)
-                ShareWorkoutButton(template: kept, date: date, groups: WorkoutSharing.groups(muscles, template: kept)).padding(.top, 10)
+                plannedDetail(day)
             } else {
                 Text(day?.cancelled == true ? "Dnešní posilovna je zrušená." : "Na tento den není posilovna v plánu.")
-                    .font(Typo.sentence(24, relativeTo: .title2)).foregroundStyle(Palette.ink).padding(.top, 16)
+                    .font(Typo.heading(24, relativeTo: .title2)).foregroundStyle(Palette.ink).padding(.top, 16)
                 Picker("Délka", selection: $minutes) {
                     ForEach([30, 45, 60, 75, 90], id: \.self) { Text("\($0) min").tag($0) }
                 }
@@ -259,12 +267,14 @@ struct GymSessionView: View {
                 .padding(.top, 18)
                 .task { if !model.demo, extra == nil { extra = (try? await model.api.gymPreferences())?.extraMinutes } }
                 if let added = extra?[String(minutes)], added.warmup + (added.cardio ?? 0) + added.stretching > 0 {
+                    // The chosen time is the whole session: the routines are inside it (Petr 2026-12-10).
+                    Text("Z toho").font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
                     HStack(spacing: 8) {
-                        if added.warmup > 0 { ExtraMinutesPill(text: L10n.f("+ %@ min rozcvička", String(added.warmup)), color: Palette.amber) }
-                        if let cardio = added.cardio, cardio > 0 { ExtraMinutesPill(text: L10n.f("+ %@ min kardio", String(cardio)), color: Palette.rust) }
-                        if added.stretching > 0 { ExtraMinutesPill(text: L10n.f("+ %@ min protažení", String(added.stretching)), color: Palette.indigo) }
+                        if added.warmup > 0 { ExtraMinutesPill(text: L10n.f("%@ min rozcvička", String(added.warmup)), color: Palette.amber) }
+                        if let cardio = added.cardio, cardio > 0 { ExtraMinutesPill(text: L10n.f("%@ min kardio", String(cardio)), color: Palette.rust) }
+                        if added.stretching > 0 { ExtraMinutesPill(text: L10n.f("%@ min protažení", String(added.stretching)), color: Palette.indigo) }
                     }
-                    .padding(.top, 10)
+                    .padding(.top, 4)
                 }
                 Button { Task { await generate() } } label: {
                     Text(saving ? "Sestavuji…" : "Sestavit trénink").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
@@ -284,37 +294,321 @@ struct GymSessionView: View {
         }
     }
 
-    /// The exercises in order, a superset's together under its mark.
-    private func exerciseCards(_ day: GymDay) -> some View {
-        let all = day.exercises
-        let list: [KeyedExercise] = ExerciseOrder.grouped(all.map { $0.superset }).map { KeyedExercise(all, at: $0) }
-        let groups: [String?] = list.map { $0.exercise.superset }
-        return VStack(spacing: 12) {
-            ForEach(ExerciseOrder.runs(groups), id: \.lowerBound) { (run: Range<Int>) in
-                if let letter = ExerciseOrder.letter(groups[run.lowerBound]) {
-                    SupersetGroup(letter: letter, spacing: 12) {
-                        ForEach(list[run], id: \.key) { (item: KeyedExercise) in card(day, item.exercise) }
+    // MARK: The planned workout (concept K04/017)
+
+    @ViewBuilder
+    private func plannedDetail(_ day: GymDay) -> some View {
+        let parts = GymDayParts.resolved(day, stored: dayParts, date: date)
+        // Sets tick once the workout is under way, and on a past day (logged afterwards,
+        // no live workout for it); today's plan before the start is only to look at.
+        let started = Self.started(day) || date < AppModel.localDate(Date())
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: 0) {
+                hero(day, parts)
+                    .padding(.top, 8)
+                if let line = GymWhy.coachLine(GymWhy.reasons(day.note)) {
+                    Button { whyOpen = true } label: {
+                        HStack(alignment: .center, spacing: 10) {
+                            Text(verbatim: line).font(Typo.body).foregroundStyle(Palette.ink)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
                     }
-                } else {
-                    ForEach(list[run], id: \.key) { (item: KeyedExercise) in card(day, item.exercise) }
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 44)
+                    .accessibilityHint(L10n.tr("Proč tenhle trénink"))
+                    .padding(.top, 14)
                 }
+                GymPartsCard(day: day, date: date, total: planEntry.minutes,
+                             onExercises: { withMotion(.snappy) { proxy.scrollTo(Self.exercisesID, anchor: .top) } },
+                             onEditExercises: !model.demo || previewing ? { Task { await loadCatalog(); reordering = true } } : nil)
+                    .padding(.top, 22)
+                // One Edit for the workout (D-TRENINK-12): the exercises' order is in its Edit.
+                SectionLabel(text: "Cviky")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 26)
+                .id(Self.exercisesID)
+                GymExerciseCards(day: day) { card(day, $0, started: started) }
+                    .padding(.top, 8)
+                if !model.demo || previewing {
+                    Button { Task { await loadCatalog(); adding = true } } label: {
+                        Text(verbatim: "+ " + L10n.tr("Přidat cvik")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                            .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                }
+                if !muscles.isEmpty { GymWorkedCard(load: load).padding(.top, 22) }
+                // Sets ticked here: finished here. While the live workout runs it finishes there
+                // (finishing here would leave its Apple Health workout running).
+                if started && !LiveWorkout.shared.running {
+                    PrimaryButton(title: L10n.tr("Dokončit trénink"), busy: finishing) {
+                        Task { await finish() }
+                    }
+                    .disabled(finishing)
+                    .padding(.top, 24)
+                }
+                // The day's workout without weights: kept in Moje tréninky or sent to a friend.
+                let kept = WorkoutTemplate.from(day, minutes: nil)
+                SaveWorkoutButton(template: kept).padding(.top, 24)
+                ShareWorkoutButton(template: kept, date: date, groups: WorkoutSharing.groups(muscles, template: kept)).padding(.top, 10)
+                // Move or cancel the day's session (GymPlanActions.swift).
+                if !model.demo {
+                    Button { changing = true } label: {
+                        Text("Změnit trénink").font(Typo.bodyStrong).foregroundStyle(Palette.muted)
+                            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                }
+                // Room for the pinned Start workout (52 pt and its fade).
+                Color.clear.frame(height: 84)
             }
         }
     }
 
-    /// An exercise named by its name and which time it comes in the plan, not by
-    /// its first row (GymExercise.id): a set added or removed in an exercise above
-    /// moves the rows, and the weights typed here must stay.
-    private struct KeyedExercise {
-        let key: String
-        let exercise: GymExercise
-        init(_ all: [GymExercise], at index: Int) {
-            exercise = all[index]
-            key = exercise.name + "#" + String(all[..<index].filter { $0.name == all[index].name }.count)
+    private static let exercisesID = "gym-exercises"
+
+    /// A set ticked: the workout is under way.
+    static func started(_ day: GymDay) -> Bool { day.exercises.contains { $0.sets.contains(where: \.done) } }
+
+    /// The sport's disc, the name in serif, "Today at 17:30, 45 min, about 4.2 strain".
+    private func hero(_ day: GymDay, _ parts: GymDayParts) -> some View {
+        WorkoutHero(sport: "strength", title: day.planName ?? L10n.tr("Silový trénink"), line: heroLine(day, parts))
+    }
+
+    /// A done workout's changes, quiet under it (no "…" menu): another kind of
+    /// activity (Crossfit, HIIT…), its calories, apart from the plan, delete.
+    @ViewBuilder private var doneActions: some View {
+        if let typeTarget, let editTarget {
+            VStack(spacing: 0) {
+                quietAction("Změnit typ aktivity") { changingType = true }
+                if !editTarget.app { quietAction("Upravit kalorie") { editingKcal = true } }
+                // Paired with the day's gym plan or a plan: apart again, the activity stays.
+                if doneSession?.unpairTarget != nil { quietAction("Odpárovat od plánu") { unpairing = true } }
+                quietAction("Smazat aktivitu", color: Palette.red) { deleting = true }
+            }
+            .frame(maxWidth: .infinity)
+            .sheet(isPresented: $changingType) {
+                ActivityTypeSheet(activityId: typeTarget.id, current: typeTarget.type, source: typeTarget.source) { dismiss() }
+            }
+            .activityEditing(id: editTarget.id, title: day?.planName ?? doneSession?.title ?? L10n.tr("Posilovna"),
+                             kcal: doneSession?.kcal, edited: doneSession?.kcalEdited == true,
+                             deleting: $deleting, editingKcal: $editingKcal) { dismiss() }
+            .activityUnpairing(session: doneSession, asking: $unpairing) { dismiss() }
         }
     }
 
-    private func card(_ day: GymDay, _ exercise: GymExercise) -> some View {
+    private func quietAction(_ title: LocalizedStringKey, color: Color = Palette.muted, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Typo.small.weight(.medium)).foregroundStyle(color)
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func heroLine(_ day: GymDay, _ parts: GymDayParts) -> String {
+        let today = AppModel.localDate(Date())
+        var words: [String] = []
+        let when = Fmt.capitalized(Fmt.relativeDay(date, today: today))
+        let plan = planEntry
+        // A plan without its own hour comes at midnight ("00:00"): only the day then.
+        if let time = plan.time, time != "00:00", let clock = ClockText.format(optional: time) {
+            words.append(L10n.f("%@ v %@", when, clock))
+        } else {
+            words.append(when)
+        }
+        // The length the Training card shows; the parts' sum without one.
+        let extra = (parts.before(day) + parts.after(day)).reduce(0) { $0 + parts.minutes($1, day: day) }
+        if let minutes = plan.minutes ?? day.plannedMinutes.map({ $0 + extra }) { words.append(Fmt.duration(minutes)) }
+        if let strain = plan.strain { words.append(L10n.f("asi %@ námahy", Fmt.decimal(strain, digits: 1))) }
+        return words.joined(separator: ", ")
+    }
+
+    /// The day's gym session in Training: its hour and its strain estimate.
+    private var planEntry: (time: String?, strain: Double?, minutes: Int?) {
+        let training = model.training
+        let cards = (training?.todaySessions ?? []) + [training?.next].compactMap { $0 }
+        let card = cards.first { $0.date == date && $0.sport == "strength" }
+        let week = training?.sessions?.first { $0.date == date && $0.sport == "strength" && $0.status != "done" }
+        return (card?.time ?? week?.time, card?.strain, card?.minutes ?? week?.minutes)
+    }
+
+    /// The muscle groups by how hard they work, each once ("Chest", "Back", "Triceps"),
+    /// as the concept names them: not every head of the shoulder.
+    /// Each muscle group's share of a done session, in percent, biggest first:
+    /// the done work sets of each exercise times how much it works the muscle.
+    static func shares(_ day: GymDay, muscles: [String: [String: Double]]) -> [(name: String, percent: Double)] {
+        var groups: [String: Double] = [:]
+        for exercise in day.exercises {
+            let sets = Double(exercise.sets.filter { $0.work && $0.done && $0.side != "P" }.count)
+            guard sets > 0 else { continue }
+            for (muscle, weight) in muscles[exercise.name] ?? [:] {
+                let g = group[muscle].map { L10n.tr($0) } ?? BodyFigure.label(muscle)
+                groups[g, default: 0] += sets * weight
+            }
+        }
+        let total = groups.values.reduce(0, +)
+        guard total > 0 else { return [] }
+        return groups.map { (name: $0.key, percent: $0.value / total * 100) }
+            .sorted { $0.percent == $1.percent ? $0.name < $1.name : $0.percent > $1.percent }
+    }
+
+    /// Muscles of a done session (concept wgym): the figure shaded by share,
+    /// then the biggest groups with their share of the whole session.
+    private func doneMuscles(_ day: GymDay) -> some View {
+        let all = Self.shares(day, muscles: muscles)
+        let shares = Array(all.prefix(6))
+        let top = max(shares.first?.percent ?? 1, 1)
+        // The figure shows the listed groups, shaded as their rows (the same share, one hue).
+        let shaded = Dictionary(uniqueKeysWithValues: Self.group.compactMap { muscle, name in
+            shares.first { $0.name == name }.map { (muscle, $0.percent / top) }
+        })
+        let region = Self.region(all)
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Zapojené svaly")
+            VStack(alignment: .leading, spacing: 0) {
+                if let region {
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Circle().stroke(Palette.track, lineWidth: 6)
+                            Circle().trim(from: 0, to: region.percent / 100)
+                                .stroke(Palette.rust, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                            Text(verbatim: Fmt.int(region.percent)).font(Typo.number(20)).foregroundStyle(Palette.ink)
+                        }
+                        .frame(width: 60, height: 60)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: region.name).font(Typo.heading(26)).foregroundStyle(Palette.ink)
+                            Text(verbatim: L10n.f("%@ zátěže tohoto tréninku: %@", Fmt.int(region.percent) + Fmt.percentSign, region.groups))
+                                .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .padding(.bottom, 16)
+                }
+                BodyMap(load: shaded, height: 200, share: true).padding(.bottom, 12)
+                SectionLabel(text: "Podle svalu, podíl z celého tréninku").padding(.bottom, 4)
+                ForEach(Array(shares.enumerated()), id: \.element.name) { index, share in
+                    let shade = Palette.rust.opacity(0.3 + 0.7 * share.percent / top)
+                    HStack(spacing: 10) {
+                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(shade).frame(width: 10, height: 10)
+                        Text(verbatim: share.name).font(Typo.body).foregroundStyle(Palette.ink)
+                            .frame(width: 118, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Palette.track)
+                                Capsule().fill(shade).frame(width: max(4, geo.size.width * share.percent / top))
+                            }
+                        }
+                        .frame(height: 6)
+                        NumberText(value: share.percent < 1 ? "<1" : Fmt.int(share.percent), unit: "%", size: 18)
+                            .frame(width: 52, alignment: .trailing)
+                    }
+                    .frame(minHeight: 42)
+                    .overlay(alignment: .top) { if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) } }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(18)
+            .cardSurface(cornerRadius: 20)
+            Text("Podíl zátěže tréninku podle svalu, odhadnutý ze zapsaných sérií. Čím sytější barva, tím větší podíl.")
+                .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    /// The body part with most of a done session's load (concept wgym's "70 Legs"):
+    /// legs, core or upper body, its share and its biggest groups in words.
+    static func region(_ shares: [(name: String, percent: Double)]) -> (name: String, percent: Double, groups: String)? {
+        let legs = Set(["Stehna", "Zadní stehna", "Hýždě", "Lýtka"].map { L10n.tr($0) })
+        let core = L10n.tr("Střed těla")
+        func part(_ name: String) -> String { legs.contains(name) ? "Nohy" : name == core ? "Střed těla" : "Horní část těla" }
+        var parts: [String: Double] = [:]
+        for share in shares { parts[part(share.name), default: 0] += share.percent }
+        guard let best = parts.max(by: { $0.value < $1.value }), best.value > 0 else { return nil }
+        let list = ListFormatter()
+        list.locale = Fmt.locale
+        let names = shares.filter { part($0.name) == best.key }.prefix(3).map { $0.name.lowercased(with: Fmt.locale) }
+        return (L10n.tr(best.key), best.value, list.string(from: names) ?? names.joined(separator: ", "))
+    }
+
+    static func names(_ load: [String: Double]) -> [String] {
+        var groups: [String: Double] = [:]
+        for (muscle, value) in load { let g = group[muscle].map { L10n.tr($0) } ?? BodyFigure.label(muscle); groups[g] = max(groups[g] ?? 0, value) }
+        return groups.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.map(\.key)
+    }
+
+    /// Translated when read, not once: the names stayed in the language the app had at their first use (667 check).
+    private static let group: [String: String] = [
+        "chest": "Hrudník", "upper_back": "Záda", "lats": "Záda", "lower_back": "Záda", "traps": "Záda",
+        "front_delts": "Ramena", "side_delts": "Ramena", "rear_delts": "Ramena", "biceps": "Biceps", "triceps": "Triceps",
+        "forearms": "Předloktí", "abs": "Střed těla", "obliques": "Střed těla", "hips": "Hýždě", "quads": "Stehna",
+        "hamstrings": "Zadní stehna", "calves": "Lýtka"
+    ]
+
+    /// Start workout (today) or Resume workout (the live workout still running), pinned.
+    @ViewBuilder
+    private func startPill(_ day: GymDay) -> some View {
+        if date < AppModel.localDate(Date()) && day.cancelled != true {
+            // A plan of a past day nothing was done for (missed): its pill moves it (Petr 2026-11-22).
+            Button { changing = true } label: {
+                Text(verbatim: L10n.tr("Přesunout trénink")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                    .frame(maxWidth: .infinity).frame(height: 52)
+                    .background(Palette.button, in: Capsule())
+                    .shadow(color: .black.opacity(0.22), radius: 10, y: 6)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("gym.move-missed")
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
+            .padding(.bottom, 12)
+            .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
+        } else if date == AppModel.localDate(Date()) {
+            // Resume only while the live workout runs (paused or not), never after it is finished.
+            let resume = LiveWorkout.shared.running
+            NavigationLink(value: AppRoute.trainingMode(date)) {
+                Text(verbatim: L10n.tr(resume ? "Pokračovat v tréninku" : "Začít trénink")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                    .frame(maxWidth: .infinity).frame(height: 52)
+                    .background(Palette.button, in: Capsule())
+                    .shadow(color: .black.opacity(0.22), radius: 10, y: 6)
+            }
+            .buttonStyle(.plain)
+            // Start workout opens with 3, 2, 1 and starts (concept 08); a started one goes on.
+            .simultaneousGesture(TapGesture().onEnded {
+                if resume { TrainingModeView.resumeOnOpen = date } else { TrainingModeView.startOnOpen = date }
+                leftForWorkout = true
+            })
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
+            .padding(.bottom, 12)
+            // The page fades out under the pill, so the last row never sits behind it unreadable.
+            .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
+        }
+    }
+
+    private func loadCatalog() async {
+        guard catalog.isEmpty, !model.demo else { return }
+        catalog = (try? await model.api.gymExercises()) ?? []
+    }
+
+    /// An exercise added from the library: its sets as the coach suggests.
+    private func add(_ name: String) async {
+        guard var next = day else { return }
+        let suggestion = GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name })
+        next.appendExercise(name, suggestion: suggestion, sides: GymSides.oneSided(name))
+        day = next
+        await save()
+        if !model.demo, let names = day?.exercises.map(\.name) {
+            muscles = (try? await model.api.gymMuscles(names: names)) ?? muscles
+        }
+    }
+
+    private func card(_ day: GymDay, _ exercise: GymExercise, started: Bool) -> some View {
         // The exercise's place in the plan (the cards may be regrouped by superset).
         let offset: Int? = day.exercises.firstIndex { $0.id == exercise.id }
         let add: (() -> Void)? = offset.map { (at: Int) -> () -> Void in { Task { await addSet(at: at) } } }
@@ -322,29 +616,20 @@ struct GymSessionView: View {
         return ExerciseCard(exercise: exercise,
                             failure: Set(exercise.sets.map { $0.row }.filter { day.isToFailure(row: $0) }),
                             last: history.last(exercise.name, before: date),
+                            started: started,
                             onSet: { set, kg, reps, rpe in Task { await record(set, kg: kg, reps: reps, rpe: rpe) } },
                             onUndo: { set in Task { await undo(set) } },
                             onIntensity: { set in intensityFor = SetRef(id: set.row) },
                             onTechnique: { technique = exercise.name },
                             onAlternatives: { alternativesFor = exercise.name },
                             onAddSet: add,
-                            onRemoveSet: remove,
-                            onRemoveExercise: offset.map { (at: Int) -> () -> Void in { Task { await removeExercise(at: at) } } })
+                            onRemoveSet: remove)
     }
 
-    private func progress(_ day: GymDay) -> some View {
-        let done = day.exercises.reduce(0) { $0 + $1.doneCount }, total = day.exercises.reduce(0) { $0 + $1.workCount }
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.plural("%lld/%lld sérií, %lld cviků", done, total, day.exercises.count))
-                .font(Typo.small).foregroundStyle(Palette.muted)
-            ProgressLine(fraction: total > 0 ? Double(done) / Double(total) : 0, color: Palette.amberBar, height: 4)
-        }
-        .padding(.top, 10)
-    }
-
-    private func load() async {
+    /// quiet: read again behind what shows, no spinner (back from the workout).
+    private func load(quiet: Bool = false) async {
         if model.demo { day = DemoData.gym; history = DemoGymHistory.history; loading = false; return }
-        loading = true
+        if !quiet { loading = true }
         defer { loading = false }
         do {
             day = try await model.gymDay(date: date)
@@ -401,12 +686,6 @@ struct GymSessionView: View {
         await save()
     }
 
-    /// The exercise out of the plan; its sets done stay recorded.
-    private func removeExercise(at offset: Int) async {
-        day?.removeExercise(at: offset)
-        await save()
-    }
-
     /// Everything ticked is saved already; the last save goes out, the week
     /// shows the session done, then the rating.
     private func finish() async {
@@ -419,9 +698,41 @@ struct GymSessionView: View {
     }
 
     private func replace(_ exercise: String, with alt: GymAlternative) async {
-        day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil })
+        let before = day
+        day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
         await save()
         await load()
+        if let before, error == nil { withMotion(.snappy) { swapUndo = GymSwapUndo(from: exercise, to: alt.name, before: before, after: day) } }
+    }
+
+    /// "Front squat instead of Back squat" with Undo over Start workout; gone after a few seconds.
+    private func undoSwapStrip(_ undo: GymSwapUndo) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: L10n.f("Nahrazeno: %@ místo %@", ExerciseCatalog.shownName(undo.to), ExerciseCatalog.shownName(undo.from)))
+                .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
+            Spacer(minLength: 8)
+            Button {
+                withMotion(.snappy) { swapUndo = nil }
+                day = undo.before
+                Task { await save(); await load() }
+            } label: {
+                Text(verbatim: L10n.tr("Vrátit")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 14).frame(minHeight: 36)
+                    .tapTarget(width: 44, height: 36)
+                    .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+            .tapTarget(width: 44, height: 44)
+            .accessibilityLabel(L10n.f("Vrátit výměnu, zpět na %@", ExerciseCatalog.shownName(undo.from)))
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 4)
+        .cardSurface(cornerRadius: 22)
+        .padding(.horizontal, 16)
+        .transition(.opacity)
+        .task(id: undo.id) {
+            try? await Task.sleep(for: .seconds(TrainingModeView.undoRemoveSeconds))
+            if swapUndo?.id == undo.id { withMotion(.snappy) { swapUndo = nil } }
+        }
     }
 
     private func generate() async {
@@ -437,9 +748,106 @@ struct GymSessionView: View {
     }
 }
 
+/// A day's exercises as cards in order, a superset's together: a pair clasped as
+/// in the live workout (violet edges, "Superset A" on the seam), more under their
+/// mark. The planned detail and the builder's proposal (GymBuilderView) share it.
+struct GymExerciseCards<Card: View>: View {
+    let day: GymDay
+    @ViewBuilder let card: (GymExercise) -> Card
+
+    var body: some View {
+        let all = day.exercises
+        let list: [KeyedExercise] = ExerciseOrder.grouped(all.map { $0.superset }).map { KeyedExercise(all, at: $0) }
+        let groups: [String?] = list.map { $0.exercise.superset }
+        VStack(spacing: 12) {
+            ForEach(ExerciseOrder.runs(groups), id: \.lowerBound) { (run: Range<Int>) in
+                let items = Array(list[run])
+                if let letter = ExerciseOrder.letter(groups[run.lowerBound]), items.count == 2 {
+                    LiveSupersetClasp(letter: letter) {
+                        card(items[0].exercise)
+                    } second: {
+                        card(items[1].exercise)
+                    }
+                } else if let letter = ExerciseOrder.letter(groups[run.lowerBound]) {
+                    SupersetGroup(letter: letter, spacing: 12) {
+                        ForEach(items, id: \.key) { (item: KeyedExercise) in card(item.exercise) }
+                    }
+                } else {
+                    ForEach(items, id: \.key) { (item: KeyedExercise) in card(item.exercise) }
+                }
+            }
+        }
+    }
+
+    /// An exercise named by its name and which time it comes in the plan, not by
+    /// its first row (GymExercise.id): a set added or removed in an exercise above
+    /// moves the rows, and the weights typed here must stay.
+    private struct KeyedExercise {
+        let key: String
+        let exercise: GymExercise
+        init(_ all: [GymExercise], at index: Int) {
+            exercise = all[index]
+            key = exercise.name + "#" + String(all[..<index].filter { $0.name == all[index].name }.count)
+        }
+    }
+}
+
+/// What you'll work: the figure, the Primary muscles filled, the Secondary
+/// outlined. The planned detail and the builder's proposal share it.
+struct GymWorkedCard: View {
+    let load: [String: Double]
+
+    var body: some View {
+        let primary = GymSessionView.names(load.filter { $0.value >= BodyMap.primary })
+        // A group already primary (one of its muscles) is not secondary again.
+        let secondary = GymSessionView.names(load.filter { $0.value >= BodyMap.secondary && $0.value < BodyMap.primary }).filter { !primary.contains($0) }
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Co procvičíš")
+            VStack(alignment: .leading, spacing: 12) {
+                BodyMap(load: load, height: 200)
+                if !primary.isEmpty { muscleTags("Hlavně", primary, filled: true) }
+                if !secondary.isEmpty { muscleTags("Pomocně", secondary, filled: false) }
+            }
+            .padding(18)
+            .cardSurface(cornerRadius: 20)
+        }
+    }
+
+    private func muscleTags(_ title: String, _ names: [String], filled: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                // The figure's colours: rust for primary, amber for secondary.
+                Circle().fill(filled ? Palette.rust : Palette.amberBar).frame(width: 7, height: 7)
+                Text(L10n.tr(title)).font(Typo.caption).foregroundStyle(Palette.muted)
+            }
+            FlowLayout(spacing: 6) {
+                ForEach(names, id: \.self) { name in
+                    Text(verbatim: name).font(Typo.caption.weight(filled ? .semibold : .medium)).foregroundStyle(filled ? Palette.ink : Palette.muted)
+                        .padding(.horizontal, 13).frame(minHeight: 32)
+                        .background(filled ? Palette.rust.opacity(0.16) : .clear, in: Capsule())
+                        .overlay { if !filled { Capsule().stroke(Palette.amberBar.opacity(0.7), lineWidth: 1.5) } }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct Named: Identifiable {
     let name: String
     var id: String { name }
+}
+
+extension GymSessionView {
+    /// The exercise sheet with this workout's plan: "4 × 5–8, 52.5 kg", and its
+    /// sets and reps for History's Next time (611.1: 2 sets against the plan's 4).
+    fileprivate func techniqueSheet(_ name: String) -> some View {
+        let planned = day?.exercises.first { $0.name == name }
+        let work = planned?.sets.filter(\.work) ?? []
+        return TechniqueSheet(exercise: name, replace: { Task { try? await Task.sleep(for: .milliseconds(450)); alternativesFor = name } },
+                              plan: planned.map(ExerciseCard.summary), planSets: work.isEmpty ? nil : work.count,
+                              planReps: work.first?.plannedReps)
+    }
 }
 
 struct ExerciseCard: View {
@@ -448,6 +856,9 @@ struct ExerciseCard: View {
     var failure: Set<Int> = []
     /// The exercise last time (GymHistory), for Minule.
     var last: GymHistory.Session? = nil
+    /// The workout is under way (a set ticked): the set at hand is marked and
+    /// ticks; before that the sets are the plan to look at (concept K04/017).
+    var started = true
     var onSet: (GymSet, String, String, String) -> Void
     var onUndo: (GymSet) -> Void
     /// The letter tapped: how hard the set was (IntensitySheet).
@@ -456,7 +867,10 @@ struct ExerciseCard: View {
     var onAlternatives: () -> Void
     var onAddSet: (() -> Void)? = nil
     var onRemoveSet: ((GymSet) -> Void)? = nil
-    var onRemoveExercise: (() -> Void)? = nil
+    /// Cards start folded (Petr 2026-11-16); the sets unfold under the name.
+    @State var open = false
+    /// Under SwipeToDelete (the builder): the lift that ends a swipe opens nothing.
+    @Environment(\.swipeTapGate) private var gate
     @State private var kg = ""
     @State private var reps = ""
 
@@ -464,67 +878,106 @@ struct ExerciseCard: View {
     /// (strength-generator.js TEST_SET_NOTE).
     static func isTestSet(_ note: String) -> Bool { note.hasPrefix("zkušební série") || note.hasPrefix("test set") }
 
+    /// "4 × 6–8, 62.5 kg" or "3 × 45 s, body weight": the work sets, their
+    /// reps and the first one's weight.
+    static func summary(_ exercise: GymExercise) -> String {
+        let work = exercise.sets.filter(\.work)
+        guard let first = work.first else { return L10n.plural("%lld sérií", exercise.sets.count) }
+        let reps = Fmt.range(first.plannedReps ?? first.reps ?? "")
+        let count = reps.isEmpty ? L10n.plural("%lld sérií", work.count) : "\(work.count) × " + reps
+        let pounds = LiftUnits.pounds(exercise.name)
+        // 0 kg is body weight ("Decline Sit-Up 3 × 10–15, 0 kg", 611.1).
+        let kg = (first.plannedKg ?? first.kg).flatMap { (LiftWeight.number($0) ?? 0) > 0 ? $0 : nil }
+        let weight = LiftWeight.shown(kg, machineLb: pounds).map { $0 + " " + LiftWeight.unit(machineLb: pounds) }
+        return count + ", " + (weight ?? L10n.tr("vlastní váha"))
+    }
+
     var body: some View {
-        Card {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise.name).font(.headline).foregroundStyle(Palette.ink)
-                    Text(L10n.plural("%lld/%lld sérií", exercise.doneCount, exercise.workCount))
-                        .font(Typo.caption).foregroundStyle(Palette.muted)
-                    if !failure.isEmpty { GymTag.failure.padding(.top, 4) }
-                    // No weight to start from (an exercise the app doesn't know): the test set's advice.
-                    if let first = exercise.sets.first(where: { !$0.warmup }), !first.done, let note = first.note, Self.isTestSet(note) {
-                        Text(Fmt.capitalized(note)).font(Typo.caption).foregroundStyle(Palette.amber)
-                            .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Button { tapped { withMotion(.snappy) { open.toggle() } } } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(exercise.name).font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                        Text(verbatim: started ? L10n.plural("%lld/%lld sérií", exercise.doneCount, exercise.workCount) : Self.summary(exercise))
+                            .font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
                     }
-                }
-                Spacer()
-                ExerciseInfoButton(name: exercise.name, action: onTechnique)
-                Menu {
-                    Button { onTechnique() } label: { Label("Technika", systemImage: "figure.strengthtraining.traditional") }
-                    Button { onAlternatives() } label: { Label("Nahradit cvik", systemImage: "arrow.triangle.swap") }
-                    if let onRemoveExercise, exercise.sets.contains(where: { !$0.done }) {
-                        Button(role: .destructive, action: onRemoveExercise) { Label("Odebrat cvik", systemImage: "trash") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").scaledFont(16, weight: .semibold, cap: .denseCap).frame(width: 36, height: 36)
-                }
-                .foregroundStyle(Palette.ink)
-                .accessibilityLabel("Možnosti cviku")
-            }
-            // The same rows as Režim tréninku (GymSetRow): one way to log a set.
-            VStack(spacing: 2) {
-                GymSetTableHeader()
-                // By place in the exercise: rows renumbered elsewhere keep what is typed.
-                ForEach(Array(exercise.sets.enumerated()), id: \.offset) { _, set in
-                    // Swiped left: just this set goes away.
-                    row(set, current: exercise.sets.first { !$0.done })
-                        .modifier(SwipeToDelete(enabled: onRemoveSet != nil) { onRemoveSet?(set) })
-                }
-            }
-            .padding(.horizontal, -10)
-            if let onAddSet {
-                Button(action: onAddSet) {
-                    Label("Přidat sérii", systemImage: "plus").font(Typo.caption.weight(.medium)).foregroundStyle(Palette.secondary)
-                        .padding(.horizontal, 12).frame(height: 30).overlay { Capsule().stroke(Palette.hairline, lineWidth: 1) }
-                        .tapTarget(width: 44, height: 30)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 4)
+                .accessibilityHint(L10n.tr(open ? "Sbalí cvik" : "Otevře cvik"))
+                round("arrow.up.arrow.down", label: "Nahradit cvik", action: onAlternatives)
+                round("info", label: "Technika", action: onTechnique)
+                Button { tapped { withMotion(.snappy) { open.toggle() } } } label: {
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
+                        .frame(width: 28, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+            }
+            .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 4)
+            if open {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !failure.isEmpty { GymTag.failure }
+                    // No weight to start from (an exercise the app doesn't know): the test set's advice.
+                    if let first = exercise.sets.first(where: { !$0.warmup }), !first.done, let note = first.note, Self.isTestSet(note) {
+                        Text(Fmt.capitalized(note)).font(Typo.caption).foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // The same rows as Režim tréninku (GymSetRow): one way to log a set.
+                    VStack(spacing: 2) {
+                        // The unit of this exercise (LiftUnits): "lb" over a machine in pounds.
+                        GymSetTableHeader(pounds: LiftUnits.pounds(exercise.name), planOnly: !started)
+                        // By place in the exercise: rows renumbered elsewhere keep what is typed.
+                        ForEach(Array(exercise.sets.enumerated()), id: \.offset) { _, set in
+                            // Swiped left: just this set goes away.
+                            row(set, current: started ? exercise.sets.first { !$0.done } : nil)
+                                .modifier(SwipeToDelete(enabled: onRemoveSet != nil) { onRemoveSet?(set) })
+                        }
+                    }
+                    // Fixed columns: past xLarge the "Last time" column is left too narrow on a 402 pt iPhone.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .padding(.horizontal, -4)
+                    if let onAddSet {
+                        Button(action: onAddSet) {
+                            Text(verbatim: "+ " + L10n.tr("Přidat sérii")).font(Typo.caption.weight(.medium)).foregroundStyle(Palette.muted)
+                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.bottom, 6)
+                .transition(.opacity)
             }
         }
+        .cardSurface(cornerRadius: 16)
+    }
+
+    private func tapped(_ action: () -> Void) {
+        if gate?.lets ?? true { action() }
+    }
+
+    private func round(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+        Button { tapped(action) } label: {
+            Image(systemName: systemImage).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
+                .frame(width: 32, height: 32).background(Palette.track, in: Circle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.tr(label))
     }
 
     private func row(_ s: GymSet, current: GymSet?) -> GymSetRow {
         let phase: GymSetRow.Phase = s.done ? .done : (s.row == current?.row ? .current : .next)
-        let pick = onIntensity
+        // Before the start the plan is only to look at: no effort letter, no tick.
+        let pick = started ? onIntensity : nil
         return GymSetRow(label: s.warmup ? (s.side == "P" ? "" : "W") : s.drop ? "↳" : s.side == "P" ? "" : s.number, side: s.side,
                          lastTime: GymSessionMath.lastTime(s, in: exercise, last: last),
-                         kg: LiftWeight.shown(s.done ? s.kg : s.plannedKg) ?? "",
+                         kg: LiftWeight.shown(s.done ? s.kg : s.plannedKg, machineLb: LiftUnits.pounds(exercise.name)) ?? "",
                          reps: Fmt.range((s.done ? s.reps : s.plannedReps) ?? ""),
                          state: phase, kgText: $kg, repsText: $reps, repsHint: s.plannedReps.map(Fmt.range),
                          drop: s.drop, intensity: s.done ? s.intensity ?? GymIntensity.from(rpe: s.rpe) : s.intensity, planned: !s.done,
-                         onIntensity: pick == nil ? nil : { pick?(s) }) {
+                         onIntensity: pick == nil ? nil : { pick?(s) }, planOnly: !started) {
             switch phase {
             case .done: onUndo(s)
             case .current:
@@ -536,10 +989,13 @@ struct ExerciseCard: View {
         }
     }
 
-    /// Typed in the chosen unit (kg or lb), recorded in kg.
+    /// Typed in the chosen unit (kg or lb, also this machine's lb), recorded in kg:
+    /// 85 typed on a machine in pounds was saved as 85 kg (audit pestrosti 2026-11-30, chyba 4).
     private func kgValue(_ typed: String, _ planned: String?) -> String {
-        let t = typed.trimmingCharacters(in: .whitespaces)
-        return t.isEmpty ? (planned ?? "") : LiftWeight.kgText(t)
+        let t = typed.trimmingCharacters(in: .whitespaces), pounds = LiftUnits.pounds(exercise.name)
+        // The planned weight taken as shown: on a machine in pounds the shown 85 lb, not the plan's 37.5 kg.
+        if t.isEmpty { return pounds ? LiftWeight.shown(planned, machineLb: true).map { LiftWeight.kgText($0, machineLb: true) } ?? "" : planned ?? "" }
+        return LiftWeight.kgText(t, machineLb: pounds)
     }
 
     private func value(_ typed: String, _ planned: String?) -> String {
@@ -555,45 +1011,110 @@ struct ExerciseCard: View {
     }
 }
 
+/// The one exercise sheet (concept a-knihovna 039) wherever an exercise opens:
+/// Like, Dislike and Swap, then How to (photos, video, muscles, steps) and
+/// History (records and sessions), and Remove from workout in a workout.
 struct TechniqueSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let exercise: String
     /// "Nahradit": only where the exercise can be swapped (a generated workout,
     /// a plan, Režim tréninku). The sheet closes first, then this runs.
-    var replace: (() -> Void)? = nil
+    var replace: (() -> Void)?
+    /// Under the name: "4 × 6–8, 62.5 kg" of the workout or the library.
+    var plan: String?
+    /// The same plan's work sets and reps ("6-8") for History's Next time.
+    var planSets: Int?
+    var planReps: String?
+    /// The history when the caller has it; loaded here otherwise.
+    var history: GymHistory?
+    /// In a running workout: History without "Next time".
+    var inWorkout: Bool
+    /// "Odebrat z tréninku": only in a workout, for an exercise with sets left.
+    var remove: (() -> Void)?
     @State private var technique: GymTechnique?
+    @State private var fetched: GymHistory?
     @State private var error: String?
-    /// 0: the photo and how it's done, 1: the video.
-    @State private var page = 0
+    /// 0: how it's done, 1: the history.
+    @State private var page: Int
+    /// The technique video playing over the card (617 review p9).
+    @State private var playing = false
+    @State private var confirmRemove = false
     @State private var writingNote = false
     /// The thumb: true, false or nil, saved at once (src/exercise-feedback.js).
     @State private var liked: Bool?
 
+    init(exercise: String, replace: (() -> Void)? = nil, showHistory: Bool = false, plan: String? = nil,
+         planSets: Int? = nil, planReps: String? = nil,
+         history: GymHistory? = nil, inWorkout: Bool = false, remove: (() -> Void)? = nil) {
+        self.exercise = exercise
+        self.replace = replace
+        self.plan = plan
+        self.planSets = planSets
+        self.planReps = planReps
+        self.history = history
+        self.inWorkout = inWorkout
+        self.remove = remove
+        _page = State(initialValue: showHistory ? 1 : 0)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(exercise).font(Typo.sentence(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
-                Spacer()
-                Button("Zavřít") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(exercise).font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    Spacer()
+                    Button("Zavřít") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
+                }
+                if let plan = plan?.nilIfBlank {
+                    Text(verbatim: plan).font(Typo.small).foregroundStyle(Palette.muted)
+                }
             }
-            .padding(.horizontal, 24).padding(.top, 24)
-            taste.padding(.horizontal, 24)
+            .padding(.horizontal, PageGrid.margin).padding(.top, 24)
+            taste.padding(.horizontal, PageGrid.margin)
             Picker("Zobrazit", selection: $page) {
-                Text("Jak na to").tag(0)
-                Text("Video").tag(1)
+                Text("Technika").tag(0)
+                Text("Historie").tag(1)
             }
             .pickerStyle(.segmented)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, PageGrid.margin)
             TabView(selection: $page) {
-                PageScroll { howTo.padding(.horizontal, 24).padding(.bottom, 24) }.tag(0)
-                PageScroll { videoPage.padding(.horizontal, 24).padding(.bottom, 24) }.tag(1)
+                PageScroll { howTo.padding(.horizontal, PageGrid.margin).padding(.bottom, 24) }.tag(0)
+                PageScroll { historyPage.padding(.horizontal, PageGrid.margin).padding(.bottom, 24) }.tag(1)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if remove != nil {
+                Button { confirmRemove = true } label: {
+                    Text("Odebrat z tréninku").font(Typo.bodyStrong).foregroundStyle(Palette.rust)
+                        .frame(maxWidth: .infinity).frame(minHeight: 48)
+                        .background(Palette.card, in: Capsule())
+                        .overlay { Capsule().stroke(Palette.cardEdge, lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, PageGrid.margin).padding(.top, 8).padding(.bottom, 8)
+                .background(Palette.background)
+            }
+        }
+        .confirmationDialog(L10n.f("Odebrat %@ z tréninku?", exercise), isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Odebrat", role: .destructive) {
+                dismiss()
+                remove?()
+            }
+        } message: {
+            Text("Hotové série zůstanou uložené.")
+        }
         .presentationDetents([.large])
-        .presentationBackground(Palette.background)
+        .presentationBackground(Palette.sheet)
         .sheet(isPresented: $writingNote) { ExerciseNoteSheet(exercise: exercise) }
+        .fullScreenCover(isPresented: $playing) {
+            if let id = videoId { ExerciseVideoPlayer(id: id) }
+        }
+        .task {
+            if history == nil { fetched = await model.gymHistory() }
+        }
+        .task { await MuscleModelStore.shared.load(api: model.demo ? nil : model.api) }
         .task {
             await ExerciseNotes.shared.load(api: model.api, demo: model.demo)
             guard !model.demo else { error = "V ukázce se technika nenačítá."; return }
@@ -601,6 +1122,16 @@ struct TechniqueSheet: View {
                 technique = try await model.api.gymTechnique(exercise: exercise)
                 liked = technique?.liked
             } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    /// Historie: the same records and sessions as the history sheet.
+    @ViewBuilder private var historyPage: some View {
+        if let all = history ?? fetched {
+            ExerciseHistorySheet(name: exercise, exercise: all.exercise(exercise), inWorkout: inWorkout, embedded: true,
+                                 planSets: planSets, planReps: planReps)
+        } else {
+            ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
         }
     }
 
@@ -665,8 +1196,8 @@ struct TechniqueSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             if let t = technique {
                 photo
-                muscleChips("Hlavní svaly", t.primaryMuscles, primary: true)
-                muscleChips("Pomocné svaly", t.secondaryMuscles, primary: false)
+                video
+                muscles(t)
                 ownNote
                 list("Příprava", t.setup)
                 list("Provedení", t.steps)
@@ -682,7 +1213,85 @@ struct TechniqueSheet: View {
         .padding(.top, 6)
     }
 
-    /// Hlavní svaly as solid green chips, Pomocné svaly outlined; nothing when the exercise has none.
+    /// Svaly: the body map (as in the library) over the chips; nothing when the exercise has none.
+    @ViewBuilder
+    private func muscles(_ t: GymTechnique) -> some View {
+        let primary = t.primaryMuscles ?? [], secondary = t.secondaryMuscles ?? []
+        if !primary.isEmpty || !secondary.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel(text: "Svaly")
+                if let figure = MuscleModelStore.shared.figure {
+                    // Our 3D figure from the front and from behind (Petr 2026-11-28); the flat map until it loads.
+                    MuscleFigureFixedPair(figure: figure, colors: Self.figureColors(primary: primary, secondary: secondary))
+                        .frame(height: 260)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(BodyMap.accessibilityText(load: Self.load(primary: primary, secondary: secondary)))
+                } else {
+                    BodyMap(load: Self.load(primary: primary, secondary: secondary), height: 220)
+                }
+                muscleChips("Hlavní svaly", primary, primary: true)
+                muscleChips("Pomocné svaly", secondary, primary: false)
+            }
+            .padding(.top, 6)
+        }
+    }
+
+    /// The 3D figure's colours: main muscles rust, helping ones amber, as on the flat map.
+    static func figureColors(primary: [String], secondary: [String]) -> [String: Color] {
+        var out = MuscleFigureFixedPair.colors(Dictionary(secondary.map { ($0, Palette.amberBar) }, uniquingKeysWith: { a, _ in a }))
+        out.merge(MuscleFigureFixedPair.colors(Dictionary(primary.map { ($0, Palette.rust) }, uniquingKeysWith: { a, _ in a }))) { _, main in main }
+        return out
+    }
+
+    static func load(primary: [String], secondary: [String]) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for id in secondary { out[id] = BodyMap.secondary }
+        for id in primary { out[id] = BodyMap.primary }
+        return out
+    }
+
+    /// The video under the photos (617 review p9, Petr 2026-11-23): one block
+    /// with the video's frame and a play mark, "Technique video" and its source;
+    /// a tap plays it over the card. An exercise without a video has no block.
+    @ViewBuilder private var video: some View {
+        if let id = videoId {
+            Button { playing = true } label: {
+                HStack(spacing: 14) {
+                    AsyncImage(url: URL(string: "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg")) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Rectangle().fill(Palette.track)
+                    }
+                    .frame(width: 96, height: 54)
+                    .overlay(Color.black.opacity(0.25))
+                    .overlay {
+                        Image(systemName: "play.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Color.black.opacity(0.55), in: Circle())
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Video techniky").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Text(verbatim: technique?.video?.similar == true ? L10n.tr("YouTube, podobný cvik") : "YouTube")
+                            .font(Typo.caption).foregroundStyle(Palette.muted)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.tr("Video techniky"))
+            .accessibilityValue(technique?.video?.similar == true ? L10n.tr("YouTube, podobný cvik") : "YouTube")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(L10n.tr("Přehraje video"))
+        }
+    }
+
+    /// Hlavní svaly as solid rust chips (the body map's colour), Pomocné svaly outlined; nothing when the exercise has none.
     @ViewBuilder
     private func muscleChips(_ title: String, _ ids: [String]?, primary: Bool) -> some View {
         if let ids, !ids.isEmpty {
@@ -691,14 +1300,14 @@ struct TechniqueSheet: View {
                 FlowLayout(spacing: 7) {
                     ForEach(ids, id: \.self) { id in
                         HStack(spacing: 7) {
-                            if primary { Circle().fill(Palette.green).frame(width: 7, height: 7) }
+                            if primary { Circle().fill(Palette.rust).frame(width: 7, height: 7) }
                             Text(BodyFigure.label(id))
                         }
                         .font(Typo.small.weight(primary ? .semibold : .medium))
-                        .foregroundStyle(primary ? Palette.green : Palette.secondary)
+                        .foregroundStyle(primary ? Palette.rust : Palette.secondary)
                         .padding(.horizontal, 13).frame(minHeight: 32)
-                        .background(primary ? Palette.greenSoft : .clear, in: Capsule())
-                        .overlay { if !primary { Capsule().stroke(Palette.green.opacity(0.3), lineWidth: 1.5) } }
+                        .background(primary ? Palette.rust.opacity(0.16) : .clear, in: Capsule())
+                        .overlay { if !primary { Capsule().stroke(Palette.rust.opacity(0.3), lineWidth: 1.5) } }
                     }
                 }
             }
@@ -749,33 +1358,6 @@ struct TechniqueSheet: View {
         }
     }
 
-    @ViewBuilder private var videoPage: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let id = videoId {
-                YouTubePlayer(id: id)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                if technique?.video?.similar == true {
-                    Text("Podobný cvik").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.muted)
-                }
-                if let title = technique?.video?.title, !title.isEmpty {
-                    Text(verbatim: title).font(Typo.small).foregroundStyle(Palette.muted)
-                }
-                if let url = URL(string: "https://www.youtube.com/watch?v=" + id) {
-                    Link(destination: url) { Label("Otevřít v YouTube", systemImage: "arrow.up.right.square").font(Typo.bodyStrong) }
-                }
-            } else if technique != nil {
-                Text("K tomuhle cviku zatím video nemáme.").font(Typo.body).foregroundStyle(Palette.muted)
-                if let s = technique?.searchUrl, let url = URL(string: s) {
-                    Link(destination: url) { Label("Najít video", systemImage: "play.rectangle").font(Typo.bodyStrong) }
-                }
-            } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-            }
-        }
-        .padding(.top, 6)
-    }
-
     @ViewBuilder
     private func list(_ title: String, _ items: [String]?) -> some View {
         if let items, !items.isEmpty {
@@ -793,145 +1375,6 @@ struct TechniqueSheet: View {
     }
 }
 
-/// "Nahradit cvik": the replacements as cards (the dumbbell, a short line on
-/// how it differs, the estimated load, "i"), and in Režim tréninku "Vybrat jiný
-/// cvik" for any exercise from the catalog.
-struct AlternativesSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let date: String
-    let exercise: String
-    /// The proposal's other exercises (not saved yet), so they are not offered.
-    var inPlan: [String] = []
-    /// Under the exercise's name: "Zadní ramena, Zbývají 2 série".
-    var subtitle: String? = nil
-    var footnote: String? = "Nahradí jen série, které ještě nejsou hotové."
-    var choose: (String) -> Void
-    /// The whole alternative (its estimated load), for a proposal not saved yet.
-    var chooseAlternative: ((GymAlternative) -> Void)? = nil
-    /// Only the first few (Režim tréninku: three), each with its estimated load.
-    var limit: Int? = nil
-    /// "Vybrat jiný cvik": the whole catalog instead (the sheet closes first).
-    var chooseOther: (() -> Void)? = nil
-    @State private var items: [GymAlternative] = []
-    @State private var loading = true
-    @State private var technique: String?
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                header.padding(.bottom, 4)
-                if loading {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
-                } else if items.isEmpty {
-                    Text("Žádná náhrada se nenašla.").font(Typo.small).foregroundStyle(Palette.muted).padding(.vertical, 8)
-                }
-                ForEach(limit.map { Array(items.prefix($0)) } ?? items) { alt in
-                    card(alt)
-                }
-                if let chooseOther {
-                    SecondaryButton(title: "Vybrat jiný cvik", systemImage: "magnifyingglass") {
-                        dismiss()
-                        chooseOther()
-                    }
-                    .padding(.top, 2)
-                }
-                if let footnote {
-                    Label(L10n.tr(footnote), systemImage: "checkmark")
-                        .font(Typo.caption).foregroundStyle(Palette.faint)
-                        .frame(maxWidth: .infinity)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 6)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 24)
-            .padding(.bottom, 20)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(alignment: .top) {
-            RadialGradient(colors: [Palette.amberSoft, Palette.background.opacity(0)], center: .top, startRadius: 0, endRadius: 320)
-                .frame(height: 260).ignoresSafeArea().allowsHitTesting(false)
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .glassSheetBackground()
-        .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { item in
-            TechniqueSheet(exercise: item.name)
-        }
-        .task {
-            defer { loading = false }
-            guard !model.demo else { return }
-            items = (try? await model.api.gymAlternatives(date: date, exercise: exercise, inPlan: inPlan)) ?? []
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                SectionLabel(text: "Nahradit cvik")
-                Text(verbatim: ExerciseCatalog.shownName(exercise))
-                    .font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subtitle {
-                    Text(verbatim: subtitle).font(Typo.body).foregroundStyle(Palette.muted)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            CircleButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func card(_ alt: GymAlternative) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                choose(alt.name)
-                chooseAlternative?(alt)
-                dismiss()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "dumbbell.fill").scaledFont(16, cap: .denseCap).foregroundStyle(Palette.amber)
-                        .frame(width: 44, height: 44).background(Palette.amberSoft, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: ExerciseCatalog.shownName(alt.name))
-                            .font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let line = Self.shortLine(alt) {
-                            Text(verbatim: line).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    if limit != nil, let kg = alt.kg, kg > 0 {
-                        NumberText(value: GymCoach.shown(kg), unit: Units.weightUnit, size: 24).fixedSize()
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            SmallInfoButton(label: L10n.f("Jak na %@", alt.name)) { technique = alt.name }
-        }
-        .padding(.leading, 13).padding(.trailing, 12).padding(.vertical, 12)
-        .cardSurface(cornerRadius: 22)
-    }
-
-    /// One short line on the alternative: the catalog's note without the
-    /// muscle it starts with and the "kg = …" hint ("one-arm row with the elbow
-    /// high and out"), else its station without the count ("Kladky").
-    static func shortLine(_ alt: GymAlternative) -> String? {
-        let note = alt.note ?? ""
-        let afterMuscle = note.split(separator: ";", maxSplits: 1).count > 1 ? String(note.split(separator: ";", maxSplits: 1)[1]) : note
-        let parts = afterMuscle.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.lowercased().hasPrefix("kg =") && !$0.lowercased().hasPrefix("kg=") }
-        let text = parts.joined(separator: ", ")
-        if !text.isEmpty, text.lowercased() != alt.muscle?.lowercased() { return Fmt.capitalized(text) }
-        let station = (alt.station ?? "").replacingOccurrences(of: #"\s*\(\d+×\)"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-        return station.isEmpty ? alt.muscle?.nilIfBlank : station
-    }
-}
-
 /// "i" by an exercise: what it is and how to do it (TechniqueSheet).
 struct ExerciseInfoButton: View {
     let name: String
@@ -940,7 +1383,7 @@ struct ExerciseInfoButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "info.circle").scaledFont(18, cap: .denseCap).foregroundStyle(Palette.muted)
-                .frame(width: 32, height: 32).contentShape(Rectangle())
+                .frame(width: 32, height: 32).tapTarget(width: 32, height: 32)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(L10n.f("Jak na %@", name))
@@ -986,6 +1429,25 @@ struct SupersetGroup<Content: View>: View {
         .overlay(alignment: .leading) {
             RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Palette.indigo).frame(width: 4)
         }
+    }
+}
+
+/// The technique video over the whole screen on black, so a tall video and a
+/// wide one both fit (617: a tall one played in a 16:9 frame with bars), with
+/// the X in a circle top right as the other sheets close (617 review p9).
+struct ExerciseVideoPlayer: View {
+    let id: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            YouTubePlayer(id: id).padding(.top, 56)
+            ChromeButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
+                .frame(width: 44, height: 44)
+                .padding(.trailing, 16).padding(.top, 6)
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -1055,12 +1517,16 @@ struct ExercisePhotos: View {
         VStack(spacing: 10) {
             TabView(selection: $page) {
                 ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
-                    AsyncImage(url: url) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        Rectangle().fill(Palette.track)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // The photo fills a fixed frame: on its own, scaledToFill grows past the
+                    // page and the label slid off its left edge ("art" for Start, 611.1).
+                    Color.clear
+                        .overlay {
+                            AsyncImage(url: url) { image in
+                                image.resizable().scaledToFill()
+                            } placeholder: {
+                                Rectangle().fill(Palette.track)
+                            }
+                        }
                     .clipped()
                     .overlay(alignment: .bottomLeading) {
                         if labeled {
@@ -1087,4 +1553,14 @@ struct ExercisePhotos: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.tr("Fotky začátku a konce cviku"))
     }
+}
+
+/// A swap on the planned gym detail and the day before it, for Undo: offered
+/// while the day is still as the swap left it (`after`).
+struct GymSwapUndo {
+    let id = UUID()
+    let from: String
+    let to: String
+    let before: GymDay
+    let after: GymDay?
 }

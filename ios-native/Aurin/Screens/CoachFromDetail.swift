@@ -9,7 +9,7 @@ struct CoachSubject: Equatable {
     enum Kind: String { case activity, planned, exercise, metric, workout }
     let kind: Kind
     /// The line above the title on the card.
-    var label = "Ptáš se na"
+    var label = "Téma otázky"
     var id: String? = nil
     /// The title on the card ("Kolo, tempo").
     let title: String
@@ -61,14 +61,7 @@ struct CoachSubject: Equatable {
         }
     }
 
-    private static func color(_ sport: String) -> Color {
-        switch sport {
-        case "ride": return Palette.amber
-        case "run": return Palette.rust
-        case "strength": return Palette.indigo
-        default: return Palette.green
-        }
-    }
+    private static func color(_ sport: String) -> Color { Palette.Sport.color(sport) }
 
     private static func line(_ parts: [String?]) -> String {
         parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
@@ -152,7 +145,7 @@ struct CoachSubject: Equatable {
         case .temperature: questions = ["Co znamená teplota zápěstí?", "Co ji ovlivňuje?", "Mám dnes trénovat?"]
         case .oxygen: questions = ["Je můj kyslík v krvi v pořádku?", "Co ho ovlivňuje?", "Mám dnes trénovat?"]
         case .bodyFat: questions = ["Jak se mi vyvíjí tělesný tuk?", "Jak upravit jídlo?", "Jak upravit trénink?"]
-        case .muscle: questions = ["Jak se mi vyvíjí svalová hmota?", "Mám jíst víc bílkovin?", "Jak upravit posilovnu?"]
+        case .muscle: questions = ["Jak se mi vyvíjí beztuková hmota?", "Mám jíst víc bílkovin?", "Jak upravit posilovnu?"]
         }
         return CoachSubject(kind: .metric, title: L10n.tr(metric.title), line: line, metric: metric.rawValue, date: date, view: "health",
                             symbol: "waveform.path.ecg", color: Palette.green, questions: questions)
@@ -179,33 +172,6 @@ struct CoachSubject: Equatable {
     }
 }
 
-/// "✦ Kouč" in a detail's header: opens the coach about what the screen shows.
-struct CoachPill: View {
-    let subject: CoachSubject
-    /// 34 beside the chips of Režim tréninku.
-    var height: CGFloat = 32
-    @State private var open = false
-
-    // Also in the demo, which answers from the sample day (CoachView.demoAnswer),
-    // so the sample day and the App Store screenshots show the coach where a real phone does.
-    var body: some View {
-        Button { open = true } label: {
-            Label("Kouč", systemImage: "sparkles")
-                .font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.green)
-                // Never wraps to two lines or shortens with "…" beside other chips.
-                .lineLimit(1).fixedSize()
-                .padding(.horizontal, 12).frame(height: height)
-                .background(Palette.greenSoft, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.tr("Zeptat se kouče"))
-        .sheet(isPresented: $open) {
-            CoachView(view: subject.view, date: subject.date, subject: subject, openChat: WorkoutCoachChat.id(for: subject),
-                      keepChat: { WorkoutCoachChat.keep($0, for: subject) })
-        }
-    }
-}
-
 /// Režim tréninku: the chat with the coach goes on where it was when the
 /// athlete closes it to log a set and opens it again, for the whole day's
 /// workout (also after the app was closed).
@@ -224,7 +190,7 @@ enum WorkoutCoachChat {
     }
 }
 
-/// "Ptáš se na" on top of a chat opened from a detail.
+/// "Téma otázky" on top of a chat opened from a detail.
 struct CoachSubjectCard: View {
     let subject: CoachSubject
 
@@ -276,7 +242,9 @@ enum CoachSuggestions {
             out.append(L10n.f("Jak na zítřejší %@?", in: language, key.title))
             out.append(tr("Co sníst dnes večer?"))
         }
-        for q in fallback.map(tr) where !out.contains(q) { out.append(q) }
+        // Only asks why readiness is low when it is (TestFlight 604.1: it was offered in the usual range).
+        let low = today.map { $0.readiness.zone == "red" || $0.readiness.zone == "yellow" } ?? true
+        for q in fallback.filter({ low || $0 != "Proč mám nízkou připravenost?" }).map(tr) where !out.contains(q) { out.append(q) }
         var seen = Set<String>()
         return Array(out.filter { seen.insert($0).inserted }.prefix(limit))
     }

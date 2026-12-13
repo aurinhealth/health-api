@@ -19,7 +19,7 @@ struct CoachCheckInCard: View {
         VStack(alignment: .leading, spacing: 12) {
             if let advice = things.advice {
                 if let headline = advice.headline {
-                    Text(headline).font(Typo.sentence(20)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(headline).font(Typo.coach(20)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 }
                 if advice.kind == "easier_day", let message = advice.message {
                     Text(message).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
@@ -43,16 +43,33 @@ struct CoachCheckInCard: View {
                 if advice.kind != "easier_day", let message = advice.message {
                     Text(message).font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
-                if advice.kind == "swap" || advice.kind == "easier_day", let from = advice.from, let to = advice.to {
-                    let easier = advice.kind == "easier_day"
-                    // "VO2max 5×4, 75 min → Lehká jízda, 45 min", as the push offered it.
-                    HStack(spacing: 8) {
-                        if easier { Text("Dnes:").foregroundStyle(Palette.muted) }
-                        Text(verbatim: from).strikethrough(!easier).foregroundStyle(Palette.muted)
+                if advice.kind == "eased", let from = advice.from, let to = advice.to {
+                    // The coach already eased today's plan everywhere (src/entrypoint.js easeTodayPlans):
+                    // the plan and today's session side by side, and the way back.
+                    HStack(alignment: .top, spacing: 8) {
+                        SwapTile(label: L10n.tr("Původní plán"), session: from, chosen: false)
                         Image(systemName: "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
-                        Text(verbatim: to).fontWeight(.semibold).foregroundStyle(Palette.ink)
+                            .frame(maxHeight: .infinity).accessibilityHidden(true)
+                        SwapTile(label: L10n.tr("Dnes"), session: to, chosen: true)
                     }
-                    .font(Typo.small)
+                    .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        PrimaryButton(title: L10n.tr("Nechat")) { Task { await dismiss(advice) } }
+                        SecondaryButton(title: "Vrátit původní") { Task { await restoreEased() } }
+                    }
+                    if let swapError {
+                        Text(swapError).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else if advice.kind == "swap" || advice.kind == "easier_day", let from = advice.from, let to = advice.to {
+                    let easier = advice.kind == "easier_day"
+                    // The planned session and the easier one side by side (Petr 2026-11-24,
+                    // morning v2), as the server offers them ("VO2max 5×4, 75 min").
+                    HStack(alignment: .top, spacing: 8) {
+                        SwapTile(label: L10n.tr("Naplánováno"), session: from, chosen: false)
+                        Image(systemName: "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.faint)
+                            .frame(maxHeight: .infinity).accessibilityHidden(true)
+                        SwapTile(label: L10n.tr(easier ? "Lehčí varianta" : "Místo toho"), session: to, chosen: true)
+                    }
                     .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
                         PrimaryButton(title: L10n.tr(easier ? "Ulehčit dnešek" : "Vyměnit")) { Task { await answerSwap(advice, swap: true) } }
@@ -76,6 +93,9 @@ struct CoachCheckInCard: View {
                         PrimaryButton(title: L10n.tr("Už neplatí")) { Task { await settle(memory, keep: false) } }
                         SecondaryButton(title: "Pořád platí") { Task { await settle(memory, keep: true) } }
                     }
+                    if let swapError {
+                        Text(swapError).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     HStack(spacing: 10) {
                         PrimaryButton(title: L10n.tr("Probrat"), systemImage: "bubble.left.and.text.bubble.right", action: openCoach)
@@ -93,16 +113,34 @@ struct CoachCheckInCard: View {
         swapError = nil
         do {
             _ = try await model.api.answerCoachNudge(date: date, decision: swap ? "swap" : "keep")
-            withAnimation { things.advice = nil }
+            withMotion { things.advice = nil }
             if swap { await model.refresh() }
         } catch {
             swapError = error.localizedDescription
         }
     }
 
+    /// "Vrátit původní": the plans come back, in Wahoo and Intervals.icu too.
+    private func restoreEased() async {
+        swapError = nil
+        do {
+            try await model.api.restoreEasedPlans()
+            withMotion { things.advice = nil }
+            await model.refresh()
+        } catch {
+            swapError = error.localizedDescription
+        }
+    }
+
+    /// The card goes only once the server has the answer; without signal it stays (Astra check of 677).
     private func settle(_ memory: String, keep: Bool) async {
-        withAnimation { things.advice = nil }
-        if keep { _ = try? await model.api.keepMemory(memory) } else { _ = try? await model.api.forgetMemory(memory, toPast: true) }
+        swapError = nil
+        do {
+            if keep { _ = try await model.api.keepMemory(memory) } else { _ = try await model.api.forgetMemory(memory, toPast: true) }
+            withMotion { things.advice = nil }
+        } catch {
+            swapError = error.localizedDescription
+        }
     }
 
     /// "Už jsem v pořádku": Active again; the coach offers the cancelled sessions back.
@@ -110,15 +148,41 @@ struct CoachCheckInCard: View {
         swapError = nil
         do {
             try await model.setAthleteStatus("active", until: nil, note: nil)
-            withAnimation { things.advice = nil }
+            withMotion { things.advice = nil }
         } catch {
             swapError = error.localizedDescription
         }
     }
 
     private func dismiss(_ advice: CoachCheckIn.Advice) async {
-        withAnimation { things.advice = nil }
+        withMotion { things.advice = nil }
         if let id = advice.id { try? await model.api.dismissAdvice(id: id) }
+    }
+}
+
+/// One session of the swap: its label, name and the rest ("75 min").
+private struct SwapTile: View {
+    let label: String
+    let session: String
+    let chosen: Bool
+
+    var body: some View {
+        // The server ends it with ", 75 min"; a name may hold a comma itself.
+        let cut = session.range(of: ", ", options: .backwards)
+        let parts = cut.map { [String(session[..<$0.lowerBound]), String(session[$0.upperBound...])] } ?? [session]
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: label).font(Typo.caption).foregroundStyle(Palette.muted)
+            Text(verbatim: parts.first ?? session).font(Typo.bodyStrong).foregroundStyle(chosen ? Palette.ink : Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if parts.count > 1 {
+                Text(verbatim: parts[1]).font(Typo.small).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Palette.track.opacity(chosen ? 1 : 0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -144,7 +208,7 @@ struct WeekRevisionCard: View {
                         .foregroundStyle(changes.isEmpty || applied ? Palette.green : Palette.amber)
                     Text("Revize po tréninku").font(Typo.bodyStrong).foregroundStyle(Palette.secondary)
                 }
-                Text(summary).font(Typo.sentence(19)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                Text(summary).font(Typo.coach(19)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 ForEach(changes) { change in row(change, applied: applied) }
                 if let error {
                     Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
@@ -196,7 +260,7 @@ struct WeekRevisionCard: View {
         error = nil
         do {
             let next = try await model.api.decideRevision(date: r.date, apply: apply)
-            withAnimation { things.revision = apply ? next : nil }
+            withMotion { things.revision = apply ? next : nil }
             if apply {
                 await model.refreshTraining()
                 if next?.changes?.contains(where: { $0.applied == false }) == true {
@@ -204,7 +268,7 @@ struct WeekRevisionCard: View {
                 } else {
                     // "Upraveno i v kalendáři" for a moment, then the next thing moves up.
                     try? await Task.sleep(for: CoachThings.settleDelay)
-                    if things.revision?.date == r.date { withAnimation(.snappy) { things.revision = nil } }
+                    if things.revision?.date == r.date { withMotion(.snappy) { things.revision = nil } }
                 }
             }
         } catch {
@@ -225,7 +289,7 @@ struct DayReviewView: View {
     @State private var error: String?
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.today, title: "Kouč") {
+        DetailScreen(glow: Palette.Glow.today, title: "Kouč", showsCoach: false) {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(text: L10n.tr("Kouč") + ", " + Fmt.dayHeading(date)).padding(.top, 24)
                 if loading {
@@ -248,7 +312,7 @@ struct DayReviewView: View {
                 .padding(.top, 12)
         }
         if let headline = review.headline {
-            Text(headline).font(Typo.sentence(28, relativeTo: .title)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+            Text(headline).font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
         }
         if let reasons = review.reasons, !reasons.isEmpty {
             SectionLabel(text: "Proč").padding(.top, 22)

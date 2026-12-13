@@ -57,7 +57,7 @@ struct GymRestGroup: View {
         let shown = open == title
         return VStack(spacing: 0) {
             Button {
-                withAnimation(.snappy(duration: 0.25)) { open = shown ? nil : title }
+                withMotion(.snappy(duration: 0.25)) { open = shown ? nil : title }
             } label: {
                 HStack(spacing: 4) {
                     Text(title).font(.body).foregroundStyle(Palette.ink)
@@ -72,7 +72,7 @@ struct GymRestGroup: View {
             }
             .buttonStyle(.plain)
             if shown {
-                RestLengthGrid(value: value) { withAnimation(.snappy(duration: 0.25)) { open = nil } }
+                RestLengthGrid(value: value) { withMotion(.snappy(duration: 0.25)) { open = nil } }
                     .padding(.horizontal, 16).padding(.bottom, 14)
                     .transition(.opacity)
             }
@@ -108,8 +108,8 @@ struct RestLengthGrid: View {
                 .foregroundStyle(on ? Palette.onButton : Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity).frame(height: 36)
+                .tapTarget(width: 44, height: 36)
                 .background(on ? Palette.ink : Palette.ink.opacity(0.08), in: Capsule())
-                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(GymRestSettingsView.label(seconds))
@@ -125,20 +125,35 @@ struct MealSlotsSettingsView: View {
     @State private var chosen: Set<String> = Set(MealSlot.usual)
     @State private var original: Set<String> = Set(MealSlot.usual)
     @State private var saved = false
+    /// The meal whose time wheels are open.
+    @State private var editing: String?
+    /// Food's "Časy jídel" link opens it under that name.
+    var title = "Jídla dne"
 
     var body: some View {
-        SettingsPage(title: "Jídla dne") {
+        // Spaced capitals also from Food, like Food's other detail pages (606 point 9).
+        SettingsPage(title: title, spacedTitle: true) {
             SettingsGroup(title: "Jím obvykle") {
                 ForEach(Array(MealSlot.all.enumerated()), id: \.element.id) { index, slot in
                     if index > 0 { SettingsDivider() }
-                    SettingsToggle(title: slot.label, subtitle: Self.hint(slot.id), isOn: Binding(
+                    SettingsToggle(title: slot.label, isOn: Binding(
                         get: { chosen.contains(slot.id) },
                         set: { on in
                             if on { chosen.insert(slot.id) } else if chosen.count > 1 { chosen.remove(slot.id) }
                             saved = false
                         }))
+                    // Concept Jídlo, Meal times: the time is the meal's reminder; tap it and turn the wheels.
+                    if chosen.contains(slot.id) {
+                        SettingsDivider()
+                        MealTimeRow(id: slot.id, editing: $editing)
+                    }
                 }
             }
+            // Taps before the profile is in would be overwritten by it.
+            .disabled(store == nil)
+            Text("Čas je připomínka toho jídla. Klepni na něj a otoč kolečky. Když ho změníš, jídlo se posune i v Jídle. Jídlo, které vypneš, z Jídla zmizí.")
+                .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
             if saved {
                 Label("Uloženo. Cíle jídel se přepočítaly.", systemImage: "checkmark.circle.fill")
                     .font(Typo.small).foregroundStyle(Palette.green)
@@ -147,9 +162,12 @@ struct MealSlotsSettingsView: View {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
             }
         }
-        .toolbar { SaveButton(enabled: store != nil && chosen != original, saving: store?.saving == true) { Task { await save() } } }
+        .settingsSaveBar(enabled: store != nil && chosen != original, saving: store?.saving == true) { Task { await save() } }
         .task {
             guard store == nil else { return }
+            // The meals Food shows straight away, not the usual five while the
+            // profile loads (611 point 5: Morning snack on here, not on Food).
+            if let slots = model.food?.mealSlots, !slots.isEmpty { chosen = Set(slots); original = chosen }
             let s = SettingsStore(api: model.api, demo: model.demo)
             await s.load()
             store = s
@@ -161,17 +179,6 @@ struct MealSlotsSettingsView: View {
         }
     }
 
-    static func hint(_ id: String) -> String {
-        switch id {
-        case "breakfast": return "kolem 7:00"
-        case "snack_am": return "kolem 10:00"
-        case "lunch": return "kolem 12:00"
-        case "snack_pm": return "kolem 16:00"
-        case "dinner": return "kolem 19:00"
-        default: return "pozdě večer, kolem 21:00"
-        }
-    }
-
     private func save() async {
         guard let store else { return }
         let ordered = MealSlot.all.map(\.id).filter { chosen.contains($0) }
@@ -179,6 +186,49 @@ struct MealSlotsSettingsView: View {
         original = chosen
         saved = true
         await model.refreshFood()
+    }
+}
+
+/// One meal's time (its reminder's time, Reminders.mealTimeKey): tap opens the wheels.
+struct MealTimeRow: View {
+    let id: String
+    @Binding var editing: String?
+    @AppStorage private var time: Int
+
+    init(id: String, editing: Binding<String?>) {
+        self.id = id
+        _editing = editing
+        _time = AppStorage(wrappedValue: MealTimes.usual(id), Reminders.mealTimeKey(id))
+    }
+
+    var body: some View {
+        Button { withMotion(.snappy) { editing = editing == id ? nil : id } } label: {
+            HStack {
+                Text("Čas").font(.body).foregroundStyle(Palette.ink)
+                Spacer()
+                Text(verbatim: Reminders.clock(time)).font(.body.monospacedDigit())
+                    .foregroundStyle(editing == id ? Palette.green : Palette.muted)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onChange(of: time) { _, _ in UserDefaults.standard.set(true, forKey: MealTimes.setKey(id)) }
+        if editing == id {
+            ReminderWheel(minutes: $time)
+        }
+    }
+}
+
+/// The time each meal happens: the one set in Jídla dne, else the meal's reminder default.
+enum MealTimes {
+    static func setKey(_ id: String) -> String { Reminders.mealTimeKey(id) + ".set" }
+    static func usual(_ id: String) -> Int { Reminders.meals.first { $0.id == id }?.time ?? 12 * 60 }
+    /// The time the user set for this meal, "HH:mm", or nil while it was never changed.
+    static func chosen(_ id: String) -> String? {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: setKey(id)), d.object(forKey: Reminders.mealTimeKey(id)) != nil else { return nil }
+        let m = d.integer(forKey: Reminders.mealTimeKey(id))
+        return String(format: "%02d:%02d", m / 60, m % 60)
     }
 }
 

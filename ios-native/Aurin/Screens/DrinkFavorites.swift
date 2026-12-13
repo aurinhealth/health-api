@@ -39,11 +39,16 @@ enum DrinkPrefs {
     /// they are usually drunk in (the amounts saved for a drink win), at most 8.
     static func presets(favorites: [String], saved: (String) -> [Int]? = DrinkPrefs.savedAmounts) -> [DrinkPreset] {
         let all = favorites.flatMap { kind -> [DrinkPreset] in
-            let own = saved(kind) ?? []
-            let amounts = own.isEmpty ? quick[kind] ?? [250] : Array(own.prefix(2))
-            return amounts.map { DrinkPreset(kind: kind, ml: $0) }
+            glasses(kind, saved: saved).map { DrinkPreset(kind: kind, ml: $0) }
         }
         return Array(all.prefix(8))
+    }
+
+    /// A drink's one-tap amounts, the same in Jídlo → Pití and over its "+"
+    /// tile (617 C8: 250/330/500 there, 250/500 here).
+    static func glasses(_ kind: String, saved: (String) -> [Int]? = DrinkPrefs.savedAmounts) -> [Int] {
+        let own = saved(kind) ?? []
+        return own.isEmpty ? quick[kind] ?? [250] : Array(own.prefix(2))
     }
 
     static func savedAmounts(_ kind: String) -> [Int]? {
@@ -84,26 +89,21 @@ struct DrinkPresetRow: View {
                 busy = nil
                 // The tick only when it was saved; the error shows on top.
                 guard saved else { return }
-                withAnimation(.easeOut(duration: 0.2)) { done = p.id }
+                withMotion(.easeOut(duration: 0.2)) { done = p.id }
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
-                withAnimation(.easeOut(duration: 0.2)) { if done == p.id { done = nil } }
+                withMotion(.easeOut(duration: 0.2)) { if done == p.id { done = nil } }
             }
         } label: {
-            HStack(spacing: 8) {
-                Group {
-                    if busy == p.id { ProgressView().controlSize(.small) }
-                    else { Image(systemName: done == p.id ? "checkmark" : kind?.symbol ?? "drop.fill").scaledFont(14, weight: .semibold, cap: .denseCap) }
-                }
-                .foregroundStyle(Palette.blue)
-                .frame(width: 18)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(kind?.label ?? p.kind).font(.caption2.weight(.medium)).foregroundStyle(Palette.muted)
-                    Text(Units.volumeText(Double(p.ml))).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.ink)
-                }
+            // Text only, "Water 250 ml", 44 pt tall (redesign J, Plus thread 2026-11-14).
+            HStack(spacing: 6) {
+                if busy == p.id { ProgressView().controlSize(.small) }
+                else if done == p.id { Image(systemName: "checkmark").scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(Palette.blue) }
+                Text(verbatim: L10n.tr(kind?.label ?? p.kind) + " " + Units.volumeText(Double(p.ml)))
+                    .font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(Palette.ink).lineLimit(1)
             }
-            .padding(.leading, 12).padding(.trailing, 14)
-            .frame(height: 48)
-            .background(Palette.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Palette.track, in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(busy != nil)

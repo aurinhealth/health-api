@@ -38,7 +38,7 @@ struct JournalMoodSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: L10n.isEnglish ? "How do you feel?" : "Jak se cítíš?")
-                        .font(Typo.sentence(28, relativeTo: .title)).foregroundStyle(Palette.ink)
+                        .font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
                     Text(verbatim: Fmt.capitalized(JournalStyle.weekday(date))).font(Typo.small).foregroundStyle(Palette.muted)
                 }
                 VStack(spacing: 10) {
@@ -66,12 +66,12 @@ struct JournalMoodSheet: View {
                     SecondaryButton(title: "Smazat odpověď") { submit(nil) }.disabled(busy)
                 }
             }
-            .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 8)
+            .padding(.horizontal, PageGrid.margin).padding(.top, 12).padding(.bottom, 8)
             .background(Palette.background)
             .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
         }
         .presentationDetents([.large])
-        .presentationBackground(Palette.background)
+        .presentationBackground(Palette.sheet)
         .sensoryFeedback(.selection, trigger: level)
     }
 
@@ -85,6 +85,7 @@ struct JournalMoodSheet: View {
             Text(verbatim: Self.text(Self.labelWords[i])).font(.subheadline.weight(.medium))
                 .foregroundStyle(on ? Palette.onButton : Palette.ink)
                 .padding(.horizontal, 13).frame(minHeight: 36)
+                .tapTarget(width: 44, height: 36)
                 .background(on ? Palette.button : Palette.card, in: Capsule())
                 .opacity(!on && full ? 0.45 : 1)
         }

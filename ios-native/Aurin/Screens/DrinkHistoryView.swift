@@ -15,6 +15,11 @@ struct DrinkHistoryView: View {
     @State private var selected: Set<Int> = []
     @State private var moving: String?
     @State private var confirmDelete = false
+    /// Nastavení at the bottom (concept: Figure, Daily target, Quick drinks).
+    @State private var store: SettingsStore?
+    @State private var goalSheet = false
+    @AppStorage(DrinkFigureKind.storageKey) private var figureRaw = DrinkFigureKind.fallback.rawValue
+    @AppStorage(DrinkPrefs.favoritesKey) private var favorites = DrinkPrefs.defaultFavorites
 
     private var water: FoodSnapshot.Water? { model.food?.water }
     private var drinks: [FoodSnapshot.Drink] { water?.drinks ?? [] }
@@ -29,7 +34,8 @@ struct DrinkHistoryView: View {
                         Spacer()
                         SectionLabel(text: "Pití dnes")
                         Spacer()
-                        BackSlot {}.hidden()
+                        // The pinned bar carries the coach (SelectionBar).
+                        Color.clear.frame(width: 36, height: 36)
                     }
                     summary.padding(.top, 28)
                     HStack(spacing: 6) {
@@ -44,6 +50,7 @@ struct DrinkHistoryView: View {
                     } else {
                         kindList.padding(.top, 14)
                     }
+                    if !selecting { settings.padding(.top, 32) }
                 }
                 .padding(24)
                 .padding(.bottom, selecting ? 190 : 100)
@@ -53,7 +60,7 @@ struct DrinkHistoryView: View {
         .overlay(alignment: .bottom) {
             if selecting {
                 BulkActionBar(count: selected.count, copy: { moving = "Kopírovat" }, move: { moving = "Přesunout" }, delete: { confirmDelete = true })
-                    .padding(.horizontal, 24).padding(.bottom, 92)
+                    .padding(.horizontal, PageGrid.margin).padding(.bottom, 92)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -66,9 +73,49 @@ struct DrinkHistoryView: View {
             Button("Smazat", role: .destructive) { Task { _ = await run("delete") } }
         }
         .navBarVisibility(.hidden)
+        .sheet(isPresented: $goalSheet) {
+            if let store {
+                WaterGoalSheet(store: store, water: model.settingsToday?.nutrition.water, goalMl: model.todayGoals?.waterMl, today: AppModel.localDate(Date()))
+            }
+        }
+        .onChange(of: goalSheet) { _, open in if !open { Task { await model.refreshFood() } } }
+        .task {
+            guard store == nil else { return }
+            let s = SettingsStore(api: model.api, demo: model.demo)
+            await s.load()
+            store = s
+        }
         .sheet(item: $editing) { d in
             DrinkSheet(kind: d.kind, ml: Int(d.ml ?? 250), editing: true) { ml, kind in _ = await model.updateDrink(id: d.id, ml: ml, kind: kind) }
         }
+    }
+
+    // MARK: - Settings
+
+    private var settings: some View {
+        SettingsGroup(title: "Nastavení") {
+            NavigationLink { DrinkFigureSettingsView() } label: {
+                SettingsRow(title: "Postavička", value: DrinkFigureKind.from(figureRaw).label)
+            }
+            .buttonStyle(.plain)
+            SettingsDivider()
+            Button { goalSheet = true } label: { SettingsRow(title: "Denní cíl pití", value: goalValue) }
+                .buttonStyle(.plain)
+                .disabled(store == nil)
+            SettingsDivider()
+            NavigationLink { DrinkSettingsView() } label: {
+                SettingsRow(title: "Rychlé nápoje", value: String(DrinkPrefs.list(favorites).count))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// "Auto, 2,6 l", as on Settings → Goals.
+    private var goalValue: String {
+        let mode = store?.profile["waterMode"]?.string ?? ""
+        let word = mode == "custom" ? "Vlastní" : mode == "build" ? "Postupně" : "Auto"
+        let ml = store.flatMap { SettingsGoalsCard.waterGoal($0, model.todayGoals?.waterMl) } ?? water?.target
+        return L10n.tr(word) + (ml.map { ", " + waterText($0) } ?? "")
     }
 
     // MARK: - Summary
@@ -109,10 +156,11 @@ struct DrinkHistoryView: View {
     }
 
     private func tab(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.2), action) } label: {
+        Button { withMotion(.easeOut(duration: 0.2), action) } label: {
             Text(L10n.tr(title)).font(Typo.bodyStrong)
                 .foregroundStyle(on ? Palette.onButton : Palette.ink)
                 .padding(.horizontal, 14).frame(height: 34)
+                .tapTarget(width: 44, height: 34)
                 .background(on ? Palette.button : .clear, in: Capsule())
                 .overlay { Capsule().stroke(Palette.ink.opacity(on ? 0 : 0.18), lineWidth: 1) }
         }
@@ -146,7 +194,7 @@ struct DrinkHistoryView: View {
                     .padding(.vertical, 10)
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(.easeOut(duration: 0.2)) {
+                        withMotion(.easeOut(duration: 0.2)) {
                             if open.contains(g.kind) { open.remove(g.kind) } else { open.insert(g.kind) }
                         }
                     }
@@ -187,7 +235,7 @@ struct DrinkHistoryView: View {
             await model.refreshFood()
             await model.refresh()
         }
-        withAnimation(.easeOut(duration: 0.2)) { selecting = false }
+        withMotion(.easeOut(duration: 0.2)) { selecting = false }
         selected = []
         return nil
     }
@@ -209,7 +257,7 @@ struct DrinkHistoryView: View {
     @ViewBuilder
     private func editableRow(_ d: FoodSnapshot.Drink) -> some View {
         let delete = { Task { _ = await model.deleteDrink(id: d.id) } }
-        let select = { selected = [d.id]; withAnimation(.easeOut(duration: 0.2)) { selecting = true } }
+        let select = { selected = [d.id]; withMotion(.easeOut(duration: 0.2)) { selecting = true } }
         Group {
             if d.app != nil {
                 SwipeRow(select: select, delete: { _ = delete() }) { DrinkLine(drink: d) }

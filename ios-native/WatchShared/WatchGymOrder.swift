@@ -149,6 +149,7 @@ extension WatchGym {
             guard let before = old.exercises.first(where: { $0.name == exercises[e].name }) else { continue }
             if exercises[e].note == nil { exercises[e].note = before.note }
             if exercises[e].record == nil { exercises[e].record = before.record }
+            if exercises[e].cableAsk == nil { exercises[e].cableAsk = before.cableAsk }
             for l in exercises[e].lifts.indices where exercises[e].lifts[l].last == nil {
                 let lift = exercises[e].lifts[l]
                 exercises[e].lifts[l].last = before.lifts.first {

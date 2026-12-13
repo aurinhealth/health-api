@@ -263,9 +263,7 @@ enum JournalText {
         guard let value else { return "–" }
         switch metric {
         case "hrv": return "\(Int(value.rounded())) ms"
-        case "sleep":
-            let m = Int(value.rounded())
-            return "\(m / 60) h " + String(format: "%02d", m % 60)
+        case "sleep": return Fmt.duration(Int(value.rounded()))
         case "deep": return "\(Int(value.rounded())) min"
         default: return "\(Int(value.rounded()))"
         }
@@ -293,8 +291,14 @@ extension APIClient {
         try await send("/app/api/journal/entry", method: "POST", body: body)
     }
 
+    /// "Same answers as yesterday": the day before's own ✓ and ✕ onto the day's open rows.
+    func copyJournalYesterday(date: String) async throws -> JournalDay {
+        let body: JSONObject = ["date": .string(date)]
+        return try await send("/app/api/journal/copy", method: "POST", body: body)
+    }
+
     func journalCatalog() async throws -> JournalCatalog {
-        let catalog: JournalCatalog = try await get("/app/api/journal/catalog")
+        let catalog: JournalCatalog = try await get("/app/api/journal/catalog", cacheKey: "journal-catalog")
         JournalSwitch.remember(appleSex: catalog.appleSex ?? false)
         return catalog
     }

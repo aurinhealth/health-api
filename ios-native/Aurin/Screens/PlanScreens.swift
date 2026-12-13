@@ -54,7 +54,7 @@ struct PlanPreviewContent: View {
 
     var body: some View {
             VStack(alignment: .leading, spacing: 0) {
-                Text(template.name).font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 18)
+                Text(template.name).font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 18)
                 Text(template.goal).font(Typo.sentence(19)).foregroundStyle(Palette.secondary).padding(.top, 4)
                 Card {
                     PlanWeeksChart(bars: PlanWeeksChart.bars(weeks: template.weeks, preview: preview))
@@ -87,7 +87,7 @@ struct PlanPreviewContent: View {
                         }
                         if !allWeeks && template.weeks.count > 4 {
                             Rectangle().fill(Palette.hairline).frame(height: 1)
-                            Button { withAnimation(.snappy) { allWeeks = true } } label: {
+                            Button { withMotion(.snappy) { allWeeks = true } } label: {
                                 Text(L10n.plural("+ další %lld týdnů", template.weeks.count - 4))
                                     .font(Typo.caption).foregroundStyle(Palette.muted)
                                     .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -101,7 +101,7 @@ struct PlanPreviewContent: View {
                     ProPlanOffer().padding(.top, 18)
                 } else {
                     PrimaryButton(title: L10n.tr(replacing == nil ? "Začít plán" : "Začít tento plán"), systemImage: "flag", action: start)
-                        .disabled(!canStart).opacity(canStart ? 1 : 0.4)
+                        .disabled(!canStart)
                         .padding(.top, 18)
                 }
             }
@@ -161,8 +161,8 @@ struct StartPlanSheet: View {
     private var range: ClosedRange<Int> { (template.days.first ?? 3)...(template.days.last ?? 3) }
 
     var body: some View {
-        NavigationStack {
-            SettingsPage(title: L10n.f("Začít %@", template.name)) {
+        SheetFrame(title: L10n.f("Začít %@", template.name), fitted: false) {
+            VStack(alignment: .leading, spacing: 26) {
                 if let race = template.race {
                     SettingsGroup(title: L10n.tr("Závod"), footer: raceNote) {
                         DatePicker("Datum závodu", selection: $raceDate, in: Date()..., displayedComponents: .date)
@@ -241,15 +241,11 @@ struct StartPlanSheet: View {
                 PrimaryButton(title: buttonTitle, systemImage: "flag", busy: busy) { Task { await begin() } }
                     .disabled(busy || model.demo || days.isEmpty)
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Zrušit") { dismiss() } }
-            }
             .sheet(isPresented: $editingTime) {
                 FreeTimeSheet(time: preview?.time, planDays: days) { timeSaved += 1 }
             }
             .sheet(isPresented: $pickingGoal) {
                 GoalTimeSheet(km: raceKm > 0 ? raceKm : template.race?.km ?? 10, estimate: preview?.race?.estimate, weeks: preview?.weeks.count ?? template.weeksCount, initial: target) { target = $0 }
-                    .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $pickingDate) {
                 VStack(spacing: 16) {
@@ -262,6 +258,7 @@ struct StartPlanSheet: View {
                 .presentationDetents([.medium, .large])
             }
         }
+        .glassSheetBackground()
         .onAppear {
             if start.isEmpty { start = initial?.firstDay ?? initial?.startDate ?? today }
             if start < today { start = today }
@@ -458,7 +455,7 @@ struct GoalTimeSheet: View {
     private var goal: Int { hours * 3600 + minutes * 60 + seconds }
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "Cílový čas") {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 0) {
                     wheel($hours, 0..<10, "h")
@@ -481,16 +478,8 @@ struct GoalTimeSheet: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Spacer(minLength: 0)
-            }
-            .padding(20)
-            .navigationTitle(L10n.tr("Cílový čas"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Zrušit") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Hotovo") { save(goal >= 600 ? goal : nil); dismiss() }.disabled(goal < 600)
-                }
+                PrimaryButton(title: L10n.tr("Hotovo")) { save(goal >= 600 ? goal : nil); dismiss() }
+                    .disabled(goal < 600)
             }
         }
         .onAppear {
@@ -568,13 +557,13 @@ struct ActivePlanView: View {
                                           choose: { choosing = true }, stop: { confirmStop = true }) { await reload() }
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, PageGrid.margin)
                 .padding(.top, 24)
                 .padding(.bottom, 100)
             }
             .refreshable { await reload() }
         }
-        .floatingBack(title: active?.name) { dismiss() }
+        .floatingBack(title: active?.name, coach: CoachEntry(view: "training")) { dismiss() }
         .navBarVisibility(.hidden)
         .task {
             guard !model.demo else { return }
@@ -594,14 +583,13 @@ struct ActivePlanView: View {
             }
         }
         .sheet(isPresented: $editingSports, onDismiss: { Task { await reload() } }) {
-            if let active { PlanSportsSheet(initial: active.sports ?? []).presentationDetents([.medium]) }
+            if let active { PlanSportsSheet(initial: active.sports ?? []) }
         }
         .sheet(isPresented: $editingGoal) {
             if let active, let race = active.race {
                 GoalTimeSheet(km: race.km, estimate: race.estimate, weeks: max(1, active.weeksCount - max(0, active.week - 1)), initial: race.target) { value in
                     Task { await saveGoal(value) }
                 }
-                .presentationDetents([.medium, .large])
             }
         }
     }
@@ -672,7 +660,64 @@ struct ActivePlanContent: View {
     var choose: () -> Void = {}
     var stop: () -> Void = {}
     var reload: () async -> Void = {}
-    @State private var allWeeks = false
+    /// Phases opened or closed by a tap (first week); the phase now starts open.
+    @State private var toggledPhases: Set<Int> = []
+
+    /// Weeks in a row of one phase; a recovery, test or race week stays with the phase before it.
+    static func phases(_ weeks: [TrainingPlans.Week]) -> [[TrainingPlans.Week]] {
+        var out: [[TrainingPlans.Week]] = []
+        for w in weeks {
+            let joins = ["recovery", "test", "race"].contains(w.phase)
+            if let last = out.last, joins || Self.main(last)?.phase == w.phase || Self.main(last) == nil {
+                out[out.count - 1].append(w)
+            } else {
+                out.append([w])
+            }
+        }
+        return out
+    }
+
+    /// The week that names a phase: its first that is not recovery, test or race.
+    static func main(_ weeks: [TrainingPlans.Week]) -> TrainingPlans.Week? {
+        weeks.first { !["recovery", "test", "race"].contains($0.phase) }
+    }
+
+    private func phaseBlock(_ weeks: [TrainingPlans.Week]) -> some View {
+        let first = weeks.first?.week ?? 0, last = weeks.last?.week ?? 0
+        let now = active.started && (first...last).contains(active.week)
+        // Before the start the first phase is the one open.
+        let open = (now || (!active.started && first == active.template.weeks.first?.week)) != toggledPhases.contains(first)
+        let finished = active.started && last < active.week
+        return VStack(spacing: 0) {
+            Button { withMotion(.snappy) { if toggledPhases.contains(first) { toggledPhases.remove(first) } else { toggledPhases.insert(first) } } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: (Self.main(weeks) ?? weeks.first)?.phaseLabel ?? "").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Text(verbatim: [first == last ? L10n.f("Týden %@", String(first)) : L10n.f("Týdny %@–%@", String(first), String(last)),
+                                        now ? L10n.tr("teď") : finished ? L10n.tr("hotovo") : nil].compactMap { $0 }.joined(separator: ", "))
+                            .font(Typo.caption).foregroundStyle(now ? Palette.amber : Palette.muted)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.muted)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .frame(minHeight: 44).padding(.vertical, 8).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(open ? .isSelected : [])
+            if open {
+                ForEach(weeks) { w in
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                    let p = preview?.weeks.first { $0.week == w.week }
+                    NavigationLink { PlanWeekView(week: w, sport: active.template.sport) } label: {
+                        PlanWeekRow(week: w.week, phase: w.phase, phaseLabel: w.phaseLabel, keys: w.keys, sessions: p?.sessions, minutes: p?.minutes,
+                                    done: active.done(w.week), current: active.started && w.week == active.week, chevron: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
 
     var body: some View {
         // This week's phase as the plan has it now (a recovery week moved sooner says so).
@@ -682,7 +727,7 @@ struct ActivePlanContent: View {
                      : active.started ? L10n.f("Týden %@ z %@", String(active.week), String(active.weeksCount)) + ", " + phase
                      : L10n.f("Začíná %@", Fmt.dayMonth(active.firstDay ?? active.startDate)))
             .padding(.top, 24)
-        Text(active.name).font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
+        Text(active.name).font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
         if let proposal = active.proposal { PlanProposalCard(proposal: proposal, changed: reload).padding(.top, 16) }
         Card {
             PlanWeeksChart(bars: PlanWeeksChart.bars(weeks: active.template.weeks, preview: preview, active: active), current: active.started ? active.week : 0)
@@ -697,33 +742,19 @@ struct ActivePlanContent: View {
         adjustTiles.padding(.top, 10)
 
         if active.started, active.paused != true, let week {
-            SectionLabel(text: L10n.f("Tento týden (%@–%@)", Fmt.dayMonth(week.monday), Fmt.dayMonth(ISODay.shift(week.monday, 6)))).padding(.top, 26)
+            SectionLabel(text: L10n.f("Tento týden (%@–%@)", Fmt.dayMonthShort(week.monday), Fmt.dayMonthShort(ISODay.shift(week.monday, 6)))).padding(.top, 26)
             PlanSessionList(detail: week, sport: active.template.sport, changed: reload)
                 .padding(.top, 10)
         }
 
-        SectionLabel(text: "Týdny").padding(.top, 26)
+        // The plan by its phases (audit 8): Base, Build, Peak, Taper with their weeks; the phase now open.
+        SectionLabel(text: "Fáze plánu").padding(.top, 26)
         Card {
-            let weeks = allWeeks ? active.template.weeks : Array(active.template.weeks.prefix(max(4, active.week + 1)))
+            let phases = Self.phases(active.template.weeks)
             VStack(spacing: 0) {
-                ForEach(Array(weeks.enumerated()), id: \.element.id) { index, w in
+                ForEach(Array(phases.enumerated()), id: \.element.first?.week) { index, weeks in
                     if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                    let p = preview?.weeks.first { $0.week == w.week }
-                    NavigationLink { PlanWeekView(week: w, sport: active.template.sport) } label: {
-                        PlanWeekRow(week: w.week, phase: w.phase, phaseLabel: w.phaseLabel, keys: w.keys, sessions: p?.sessions, minutes: p?.minutes,
-                                    done: active.done(w.week), current: active.started && w.week == active.week, chevron: true)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if weeks.count < active.template.weeks.count {
-                    Rectangle().fill(Palette.hairline).frame(height: 1)
-                    let rest = active.template.weeks.count - weeks.count
-                    Button { withAnimation(.snappy) { allWeeks = true } } label: {
-                        Text(L10n.plural("+ další %lld týdnů", rest))
-                            .font(Typo.caption).foregroundStyle(Palette.muted)
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    }
-                    .buttonStyle(.plain)
+                    phaseBlock(weeks)
                 }
             }
         }
@@ -889,7 +920,7 @@ struct ActivePlanContent: View {
         if !legs.isEmpty {
             Card {
                 WidgetHeader(title: L10n.tr("Závod"), color: Palette.green, trailing: active.raceDate.map { Fmt.dayMonth($0) })
-                Text(verbatim: active.template.name).font(Typo.sentence(22)).foregroundStyle(Palette.ink)
+                Text(verbatim: active.template.name).font(Typo.heading(22)).foregroundStyle(Palette.ink)
                 HStack(alignment: .top, spacing: 20) {
                     ForEach(legs.indices, id: \.self) { i in leg(legs[i].distance, legs[i].minutes) }
                     Spacer(minLength: 0)
@@ -910,7 +941,7 @@ struct ActivePlanContent: View {
         if let low = race.low, let high = race.high, let minutes = race.minutes {
             Card {
                 WidgetHeader(title: L10n.tr("Závod"), color: Palette.green, trailing: active.raceDate.map { Fmt.dayMonth($0) })
-                Text(verbatim: active.template.name + " " + raceDistance(race.km)).font(Typo.sentence(22)).foregroundStyle(Palette.ink)
+                Text(verbatim: active.template.name + " " + raceDistance(race.km)).font(Typo.heading(22)).foregroundStyle(Palette.ink)
                 HStack(alignment: .top, spacing: 24) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: "\(low)–\(high) W").font(Typo.number(24)).foregroundStyle(Palette.ink)
@@ -1015,8 +1046,8 @@ struct ReschedulePlanSheet: View {
     @State private var error: String?
 
     var body: some View {
+        SheetFrame(title: "Změnit začátek") {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Změnit začátek").font(.headline).foregroundStyle(Palette.ink)
             DatePicker("Začátek", selection: $day, in: Date()...(Calendar.current.date(byAdding: .day, value: 120, to: Date()) ?? Date()), displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .environment(\.locale, Fmt.locale)
@@ -1034,8 +1065,7 @@ struct ReschedulePlanSheet: View {
             }
             .disabled(busy || model.demo)
         }
-        .padding(20)
-        .presentationDetents([.large])
+        }
     }
 }
 
@@ -1157,7 +1187,7 @@ struct PlanWeekContent: View {
     var body: some View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(text: L10n.f("Týden %@", String(week.week)) + (detail.map { ", " + Fmt.dayMonth($0.monday) + "–" + Fmt.dayMonth(ISODay.shift($0.monday, 6)) } ?? "")).padding(.top, 24)
-                Text(week.phaseLabel).font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
+                Text(week.phaseLabel).font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
                 if let detail {
                     HStack(spacing: 26) {
                         stat(String(detail.sessions.count), L10n.plural("tréninků", detail.sessions.count))
@@ -1223,11 +1253,9 @@ struct PlanSessionList: View {
         }
         .sheet(item: $moving) { s in
             MoveSessionSheet(session: s, detail: detail) { to in await edit(["date": .string(s.date), "op": .string("move"), "to": .string(to)]) }
-                .presentationDetents([.height(330)])
         }
         .sheet(item: $shortening) { s in
             ShortenSessionSheet(session: s) { minutes in await edit(["date": .string(s.date), "op": .string("minutes"), "minutes": .number(Double(minutes))]) }
-                .presentationDetents([.height(300)])
         }
         .confirmationDialog(L10n.f("Vynechat %@?", skipping?.name ?? ""), isPresented: Binding(get: { skipping != nil }, set: { if !$0 { skipping = nil } }), titleVisibility: .visible) {
             Button("Vynechat", role: .destructive) {
@@ -1290,7 +1318,7 @@ struct PlanSessionList: View {
         if s.editable == true {
             Menu { actions(s) } label: {
                 Image(systemName: "ellipsis").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
-                    .frame(width: 32, height: 32).contentShape(Rectangle())
+                    .frame(width: 32, height: 32).tapTarget(width: 32, height: 32)
             }
             .accessibilityLabel(L10n.tr("Upravit trénink"))
         } else {
@@ -1333,8 +1361,8 @@ struct MoveSessionSheet: View {
     }
 
     var body: some View {
+        SheetFrame(title: L10n.f("Přesunout %@", session.name)) {
         VStack(alignment: .leading, spacing: 16) {
-            Text(L10n.f("Přesunout %@", session.name)).font(.headline).foregroundStyle(Palette.ink)
             HStack(spacing: 6) {
                 ForEach(days, id: \.self) { d in
                     Button { day = d } label: {
@@ -1362,7 +1390,7 @@ struct MoveSessionSheet: View {
             }
             .disabled(day == nil || busy)
         }
-        .padding(20)
+        }
     }
 }
 
@@ -1380,8 +1408,8 @@ struct ShortenSessionSheet: View {
     }
 
     var body: some View {
+        SheetFrame(title: L10n.f("Zkrátit %@", session.name)) {
         VStack(alignment: .leading, spacing: 16) {
-            Text(L10n.f("Zkrátit %@", session.name)).font(.headline).foregroundStyle(Palette.ink)
             HStack(spacing: 8) {
                 ForEach(options, id: \.self) { m in
                     Button { minutes = m } label: {
@@ -1402,7 +1430,7 @@ struct ShortenSessionSheet: View {
             }
             .disabled(minutes == nil || busy)
         }
-        .padding(20)
+        }
         .onAppear { minutes = options.last }
     }
 }
@@ -1428,8 +1456,8 @@ struct WeekDaysSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            SettingsPage(title: "Čas tento týden") {
+        SheetFrame(title: "Čas tento týden") {
+            VStack(alignment: .leading, spacing: 26) {
                 Picker("Dny", selection: $days) {
                     ForEach(max(1, keyCount)...max(usual, week.sessions.count, keyCount, 1), id: \.self) { n in
                         Text(L10n.plural("%lld dní", n)).tag(n)
@@ -1460,10 +1488,8 @@ struct WeekDaysSheet: View {
                 PrimaryButton(title: L10n.tr("Upravit týden"), busy: busy) { Task { await save(days >= usual ? nil : days) } }
                     .disabled(busy || model.demo)
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Zrušit") { dismiss() } }
-            }
         }
+        .glassSheetBackground()
         .onAppear { days = week.weekDays ?? week.sessions.count }
     }
 
@@ -1500,12 +1526,12 @@ struct PlanResultView: View {
                     BackSlot { dismiss() }
                     PlanResultContent(result: result, plans: plans) { await close() }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, PageGrid.margin)
                 .padding(.top, 24)
                 .padding(.bottom, 100)
             }
         }
-        .floatingBack(title: result.name) { dismiss() }
+        .floatingBack(title: result.name, coach: CoachEntry(view: "training")) { dismiss() }
         .navBarVisibility(.hidden)
     }
 
@@ -1527,7 +1553,7 @@ struct PlanResultContent: View {
     var body: some View {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionLabel(text: result.name + ", " + Fmt.dayMonth(result.startDate) + "–" + Fmt.dayMonth(result.endDate)).padding(.top, 24)
-                    Text("Plán splněn").font(Typo.sentence(34, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
+                    Text("Plán splněn").font(Typo.heading(34, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
                     if let start = result.ftpStart, let end = result.ftpEnd {
                         Card {
                             VStack(spacing: 4) {
@@ -1601,7 +1627,8 @@ struct PlanResultContent: View {
                         PlanWeeksChart(bars: PlanWeeksChart.bars(weeks: result.weeks, completion: result.completion), current: result.weeks.count + 1)
                     }
                     .padding(.top, 12)
-                    if let plans, !result.next.isEmpty {
+                    // Only when a next plan is known here: never "What next" over nothing (Astra check of 677).
+                    if let plans, result.next.contains(where: { next in plans.templates.contains { $0.id == next.id } }) {
                         SectionLabel(text: "Co dál").padding(.top, 26)
                         SettingsGroup {
                             ForEach(Array(result.next.enumerated()), id: \.element.id) { index, next in

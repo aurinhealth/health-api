@@ -10,6 +10,8 @@ import Foundation
 
 enum FormJoint: Hashable, CaseIterable, Sendable {
     case nose, leftShoulder, rightShoulder, leftHip, rightHip, leftKnee, rightKnee, leftAnkle, rightAnkle
+    // For the other gym moves (FormMovement.swift).
+    case leftElbow, rightElbow, leftWrist, rightWrist, leftEar, rightEar
 }
 
 /// One video frame: time in seconds and the points Vision is sure of, in image
@@ -157,7 +159,7 @@ enum FormAnalysis {
         return t[b] - t[a]
     }
 
-    private static func scaled(_ frames: [FormFrame], _ aspect: Double) -> [FormFrame] {
+    static func scaled(_ frames: [FormFrame], _ aspect: Double) -> [FormFrame] {
         guard aspect != 1 else { return frames }
         return frames.map { f in
             FormFrame(time: f.time, points: f.points.mapValues { CGPoint(x: $0.x * aspect, y: $0.y) })

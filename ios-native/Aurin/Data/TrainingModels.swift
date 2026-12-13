@@ -18,6 +18,28 @@ struct TrainingSnapshot: Decodable, Equatable {
     let acwr: ACWR?
     /// Foster's training monotony and the week's strain (older saved answers lack it).
     let monotony: Monotony?
+    /// Training → Load (redesign): the last 7 days against the usual 28 in
+    /// words, every workout's load; nil without any load on record.
+    var loadBalance: LoadView? = nil
+    /// The same from the gym's work sets only; nil without a gym session (a
+    /// swimmer's empty dial) and from an older server.
+    var muscleLoad: LoadView? = nil
+    /// The coach's conclusion above the load cards and, below the usual load,
+    /// one easy session to add (src/load-advice.js); nil without enough history.
+    var loadAdvice: LoadAdvice? = nil
+
+    struct LoadAdvice: Decodable, Equatable {
+        let level: String
+        let text: String
+        var action: Action? = nil
+
+        struct Action: Decodable, Equatable {
+            let kind: String
+            let sport: String
+            let date: String
+            let minutes: Int?
+        }
+    }
     let zones: Zones?
     let vo2max: VO2max?
     let activeCalories: ActiveCalories?
@@ -27,6 +49,60 @@ struct TrainingSnapshot: Decodable, Equatable {
     /// No main sport and goal saved yet: Training shows "Nastav si zaměření a
     /// cíle" (older saved answers lack it).
     let profileIncomplete: Bool?
+
+    /// One Load dial (src/workload-ratio.js loadView): words only, never the
+    /// ratio. `plot` places the dial's dot and the chart's line against `band`.
+    struct LoadView: Decodable, Equatable {
+        /// "learning", "quiet" or "ready".
+        let state: String
+        /// "wellBelow", "below", "usual", "above" or "wellAbove"; nil until ready.
+        let level: String?
+        /// The server's sentence ("The last 7 days were harder than your usual 4 weeks.").
+        let text: String?
+        let band: Band
+        let historyDays: Int?
+        let needsDays: Int?
+        let series: [Point]
+        /// The last 7 days' load and the usual week (the 4 weeks' average),
+        /// plain loads, never the ratio (older servers: nil).
+        var load: Double? = nil
+        var usual: Double? = nil
+        /// The 7-day load of every day since the first load, up to 98 days, for the trend rows.
+        var history: [Day]? = nil
+        /// Load balance: the last 7 days by how hard the heart worked, each with its usual range.
+        var intensity: [Part]? = nil
+
+        struct Band: Decodable, Equatable {
+            let low: Double
+            let high: Double
+        }
+
+        struct Point: Decodable, Equatable, Identifiable {
+            let date: String
+            let level: String?
+            let plot: Double?
+            /// The 7 days' load ending that day (older servers: nil).
+            var load: Double? = nil
+            var id: String { date }
+        }
+
+        struct Day: Decodable, Equatable {
+            let date: String
+            let load: Double
+        }
+
+        /// "low", "high" or "anaerobic".
+        struct Part: Decodable, Equatable, Identifiable {
+            let key: String
+            let load: Double
+            let low: Double
+            let high: Double
+            var id: String { key }
+        }
+
+        /// Today's place for the dot; nil while learning.
+        var plot: Double? { state == "ready" ? series.last?.plot : nil }
+    }
 
     struct Strain: Decodable, Equatable {
         let score: Double?
@@ -199,7 +275,7 @@ struct TrainingSnapshot: Decodable, Equatable {
         let series: [TodaySnapshot.Point]
 
         /// The value is an estimate and says whose (MDR, audit 16.5).
-        var caption: String { L10n.tr(source == "intervals" ? "odhad z Intervals.icu" : "odhad zařízení") }
+        var caption: String { L10n.tr(source == "aurin" ? "odhad Aurinu" : source == "intervals" ? "odhad z Intervals.icu" : "odhad zařízení") }
     }
 
     struct ActiveCalories: Decodable, Equatable {
@@ -217,5 +293,17 @@ struct TrainingSnapshot: Decodable, Equatable {
         let planned: Int
         let doneLoad: Double
         let plannedLoad: Double
+    }
+}
+
+extension TrainingSnapshot.VO2max {
+    /// Aurin's own estimate from Health, the one the VO2max detail shows, so
+    /// the tile and the page say one number (redesign 602 point 105).
+    init(aurin h: HealthVO2max) {
+        let series = h.series.sorted { $0.date < $1.date }
+        // "In 4 weeks" only from an estimate 4 to 5 weeks old, never one from months ago.
+        let before = series.last(where: { $0.date <= ISODay.shift(h.date, -28) && $0.date >= ISODay.shift(h.date, -35) })
+        self.init(value: h.value, source: "aurin", change: before.map { ((h.value - $0.value) * 10).rounded() / 10 },
+                  series: series.filter { $0.date > ISODay.shift(h.date, -182) })
     }
 }

@@ -79,9 +79,11 @@ export function sourceBaseline(rows, date, key, source, options) {
 export function sleepNeedMinutes(options) {
   const age = options && options.age != null ? Number(options.age) : null, strain = options && options.strain != null ? Number(options.strain) : null;
   const goal = options && Number(options.goal) >= 360 && Number(options.goal) <= 600 ? Math.round(Number(options.goal)) : null;
-  let need = goal != null ? goal : age != null && age >= 65 ? 450 : 480;
+  // Under 18: 9 h, 8–10 h (Paruthi 2016, AASM consensus for 13–18 years).
+  const teen = age != null && age < 18;
+  let need = goal != null ? goal : teen ? 540 : age != null && age >= 65 ? 450 : 480;
   if (strain > 10) need += Math.round(Math.min(30, (strain - 10) * 30 / 8));
-  return goal != null ? Math.max(360, Math.min(600, need)) : Math.max(420, Math.min(540, need));
+  return goal != null ? Math.max(360, Math.min(600, need)) : teen ? Math.max(480, Math.min(600, need)) : Math.max(420, Math.min(540, need));
 }
 
 // Sleep debt over the last 7 days. Deficits add up night after night (Van
@@ -107,8 +109,10 @@ function dedupeDaySleep(sessions) {
   }
   return byDay;
 }
+// `need` may be a function of the night's morning ("2026-12-10"): each
+// alarm's own sleep goal (energy-profile.js sleepGoalOn).
 export function sleepDebtMinutes(nights, date, need) {
-  const want = need || 480, end = Date.parse(date + "T12:00:00Z");
+  const wantOn = d => (typeof need === "function" ? need(d) : need) || 480, want = wantOn(date), end = Date.parse(date + "T12:00:00Z");
   const deduped = dedupeDaySleep(nights);
   const byDay = new Map();
   for (const [d, entry] of deduped) {
@@ -118,14 +122,16 @@ export function sleepDebtMinutes(nights, date, need) {
   }
   if (!byDay.size) return null;
   const days = [...byDay.values()];
-  const net = days.reduce((s, m) => s + Math.max(-60, want - m), 0);
+  const net = [...byDay].reduce((s, [d, m]) => s + Math.max(-60, wantOn(d) - m), 0);
   return { minutes: Math.max(0, Math.round(net)), nights: days.length, average: days.reduce((s, m) => s + m, 0) / days.length, need: want };
 }
 // The week's sleep debt up to `date` from all sleep sessions (naps too)
 // against the usual need ({ age, goal }, without the day's strain): Today,
 // Health, the coach and tonight's need count it the same.
+// options.goalOn(morning) gives each night its own goal (the alarm's).
 export function weekSleepDebt(sessions, date, options) {
-  return sleepDebtMinutes((sessions || []).filter(s => s && (s.date || String(s.endTime || "").slice(0, 10)) <= date), date, sleepNeedMinutes(options));
+  const goalOn = options?.goalOn, need = goalOn ? d => sleepNeedMinutes({ ...options, goal: goalOn(d) ?? options.goal }) : sleepNeedMinutes(options);
+  return sleepDebtMinutes((sessions || []).filter(s => s && (s.date || String(s.endTime || "").slice(0, 10)) <= date), date, need);
 }
 
 // HRV status low: the 7-day lnRMSSD average up to `date` below the 60-day
@@ -165,11 +171,12 @@ export function sleepNeedFor(input) {
   const goal = Number(input.goal) >= 360 && Number(input.goal) <= 600 ? Math.round(Number(input.goal)) : null;
   const base = sleepNeedMinutes({ age: input.age, strain, goal });
   const hrv = hrvStatusLow(rows, prev) ? 15 : 0;
-  const debtState = weekSleepDebt(sessions, prev, { age: input.age, goal });
+  const debtState = weekSleepDebt(sessions, prev, { age: input.age, goal, goalOn: input.goalOn });
   const debt = debtState ? Math.min(30, debtState.minutes) : 0;
   const prevEntry = dedupeDaySleep(sessions).get(prev);
   const naps = prevEntry ? prevEntry.naps.reduce((t, n) => t + n.dur, 0) : 0;
-  const need = goal != null ? Math.max(360, Math.min(600, base + hrv + debt) - Math.round(naps)) : Math.max(420, Math.min(540, base + hrv + debt) - Math.round(naps));
+  const [low, high] = goal != null ? [360, 600] : input.age != null && Number(input.age) < 18 ? [480, 600] : [420, 540];
+  const need = Math.max(low, Math.min(high, base + hrv + debt) - Math.round(naps));
   return { need, base, hrv, debt, naps: Math.round(naps) };
 }
 // When to go to bed for the night after `date`, as WHOOP's Sleep Planner
@@ -196,7 +203,8 @@ export function bedtimePlan(input) {
   });
   const set = input.wake || {}, validWake = v => v != null && v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 1440;
   const onWeekend = (set.weekendDays || [0, 6]).includes(morning), onWork = (set.workdayDays || [1, 2, 3, 4, 5]).includes(morning);
-  const chosen = onWeekend && validWake(set.weekend) ? Number(set.weekend) : (onWork || onWeekend) && validWake(set.workday) ? Number(set.workday) : null;
+  const extra = (set.extra || []).find(a => (a.days || []).includes(morning) && validWake(a.wake));
+  const chosen = extra ? Number(extra.wake) : onWeekend && validWake(set.weekend) ? Number(set.weekend) : (onWork || onWeekend) && validWake(set.workday) ? Number(set.workday) : null;
   const calendarKind = [0, 6].includes(morning) ? "weekend" : "workday", kind = onWork && !onWeekend ? "workday" : "weekend", kept = chosen == null && validWake(input.usual?.[kind]) ? Number(input.usual[kind]) : null;
   if (!recent.length && chosen == null && kept == null) return null;
   const median = xs => { const v = [...xs].sort((a, b) => a - b), m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };

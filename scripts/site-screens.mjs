@@ -40,6 +40,7 @@ const SCREENS = {
   'food-day': 'jidlo',
   'food-add': 'pridat',
   'coach-ask': 'kouc',
+  'coach-reply': 'kouc-odpoved',
   // The homepage's chapters: the tabs as the workflow shoots them, and the coach answering (the chat thread the
   // UI tests render, cut to its first screen: the question, the answer and the card that moves a ride).
   health: 'site/health',

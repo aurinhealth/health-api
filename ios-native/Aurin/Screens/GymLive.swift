@@ -10,6 +10,7 @@ import UIKit
 struct LiveGymView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     let date: String
     /// Start with the exercises of the last workout ("Zopakovat minulou").
     var repeatLast = false
@@ -39,16 +40,15 @@ struct LiveGymView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            ScreenBackground(glow: Palette.Glow.training)
-                .onTapGesture { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+            ScreenBackground(glow: Palette.Glow.gym)
             if let day {
                 if summary {
                     PageScroll {
-                        summaryView(day).padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 40)
+                        summaryView(day).padding(.horizontal, PageGrid.margin).padding(.top, 12).padding(.bottom, 40)
                     }
                 } else {
                     PageScroll {
-                        live(day).padding(.horizontal, 24).padding(.top, 12).padding(.bottom, restEnd == nil ? 40 : 120)
+                        live(day).padding(.horizontal, PageGrid.margin).padding(.top, 12).padding(.bottom, restEnd == nil ? 40 : 120)
                     }
                     if let restEnd {
                         restBar(until: restEnd).padding(.horizontal, 16).padding(.bottom, 12)
@@ -64,7 +64,7 @@ struct LiveGymView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, PageGrid.margin)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,22 +79,26 @@ struct LiveGymView: View {
         .onDisappear {
             ScreenAwake.release("gymLive"); model.immersive = false; Task { await Reminders.restEnds(at: nil) }
             GymActivityInbox.handler = nil
-            GymLiveActivity.end()
+            GymLiveActivity.end(all: true)
         }
         .onChange(of: restEnd) { _, end in Task { await Reminders.restEnds(at: end) }; syncActivity() }
         .onChange(of: day) { _, _ in syncActivity() }
         .onChange(of: summary) { _, _ in syncActivity() }
+        // Back in the app: a Live Activity iOS refused in the background starts now.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { syncActivity() } }
         .confirmationDialog("Ukončit trénink?", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Pokračovat později") { dismiss() }
             Button("Zahodit trénink", role: .destructive) { Task { await discard() } }
         }
         .sheet(isPresented: $picking) {
-            GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? [])) { name in add(name) }
+            GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? [])) { name in Task { await add(name) } }
         }
         .sheet(item: Binding(get: { historyFor.map { Named(name: $0) } }, set: { historyFor = $0?.name })) { item in
-            ExerciseHistorySheet(name: item.name, exercise: history.exercise(item.name), inWorkout: true)
+            TechniqueSheet(exercise: item.name, showHistory: true, history: history, inWorkout: true)
         }
-        .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { TechniqueSheet(exercise: $0.name) }
+        .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) {
+            TechniqueSheet(exercise: $0.name, history: history, inWorkout: true)
+        }
         // After Dokončit, as after a planned session: thumbs for each exercise.
         .sheet(isPresented: $rating, onDismiss: { dismiss() }) {
             GymRatingSheet(date: date, exercises: day?.exerciseNames ?? [])
@@ -118,6 +122,7 @@ struct LiveGymView: View {
                     Text("Dokončit").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
                         .padding(.horizontal, 16).frame(height: 34)
                         .background(Palette.button, in: Capsule())
+                        .tapTarget(width: 44, height: 34)
                 }
                 .buttonStyle(.plain)
             }
@@ -126,7 +131,7 @@ struct LiveGymView: View {
 
             if list.isEmpty {
                 VStack(spacing: 18) {
-                    Text("Zatím žádný cvik").font(Typo.sentence(22)).foregroundStyle(Palette.secondary)
+                    Text("Zatím žádný cvik").font(Typo.heading(22)).foregroundStyle(Palette.secondary)
                     PrimaryButton(title: L10n.tr("Přidat cvik"), systemImage: "plus") { picking = true }
                 }
                 .frame(maxWidth: .infinity)
@@ -220,7 +225,7 @@ struct LiveGymView: View {
             if let line = suggestion.line { GymCoachLine(text: line) }
             VStack(spacing: 0) {
                 ForEach(suggestion.picks) { (pick: GymNextPick) in
-                    Button { add(pick.name, suggestion: pick.suggestion) } label: {
+                    Button { Task { await add(pick.name, suggestion: pick.suggestion) } } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "dumbbell.fill").scaledFont(13, cap: .denseCap).foregroundStyle(Palette.muted)
                                 .frame(width: 34, height: 34).background(Palette.track, in: Circle())
@@ -258,11 +263,13 @@ struct LiveGymView: View {
             Button { restEnd = end.addingTimeInterval(30) } label: {
                 Text("+30 s").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
                     .padding(.horizontal, 12).frame(height: 34).background(Palette.track, in: Capsule())
+                    .tapTarget(width: 44, height: 34)
             }
             .buttonStyle(.plain)
             Button { restEnd = nil } label: {
                 Text("Přeskočit").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
                     .padding(.horizontal, 12).frame(height: 34).background(Palette.track, in: Capsule())
+                    .tapTarget(width: 44, height: 34)
             }
             .buttonStyle(.plain)
         }
@@ -288,7 +295,7 @@ struct LiveGymView: View {
         let title = day.planName ?? (done.isEmpty ? L10n.tr("Silový trénink") : GymCoach.title(done.map(\.name), catalog: catalog, known: muscles))
         return VStack(alignment: .leading, spacing: 0) {
             SectionLabel(text: "Posilovna dokončena").padding(.top, 24)
-            Text(title).font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 8)
+            Text(title).font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 8)
             HStack(alignment: .top, spacing: 8) {
                 GymStat(label: "Čas", value: time.value, unit: time.unit)
                 GymStat(label: "Objem", value: Fmt.int(LiftWeight.shownValue(day.volume)), unit: Units.weightUnit)
@@ -348,7 +355,12 @@ struct LiveGymView: View {
         history = await model.gymHistory()
         if !model.demo { catalog = (try? await model.api.gymExercises()) ?? [] }
         if repeatLast && sheet.exercises.isEmpty {
-            for name in history.lastWorkout(before: date) { add(name, save: false) }
+            // Today's loads from the server, which knows the day (load ramp-back review C2);
+            // an exercise a remembered pain leaves out stays out, unless that is all of them.
+            let names = history.lastWorkout(before: date)
+            let server = model.demo ? nil : await model.api.gymNext(date: date, exercises: names)
+            let kept = names.filter { server?.pain($0) != true }
+            for name in kept.isEmpty ? names : kept { await add(name, server: server, save: false) }
         }
         if fresh || repeatLast { persist() }
         await loadMuscles(day?.exercises.map(\.name) ?? [])
@@ -361,9 +373,13 @@ struct LiveGymView: View {
         if let more = try? await model.api.gymMuscles(names: missing) { muscles.merge(more) { $1 } }
     }
 
-    private func add(_ name: String, suggestion: GymSuggestion? = nil, save: Bool = true) {
+    /// server: today's loads already asked for (Repeat last); else asked for this one.
+    private func add(_ name: String, suggestion: GymSuggestion? = nil, server: GymNext? = nil, save: Bool = true) async {
+        let local = suggestion ?? GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name })
+        var today = server
+        if today == nil, !model.demo { today = await model.api.gymNext(date: date, exercises: [name]) }
+        let planned = today?.adjust(name, local) ?? local
         guard var next = day else { return }
-        let planned = suggestion ?? GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name })
         next.appendExercise(name, suggestion: planned)
         coach[name] = planned.line
         day = next
@@ -430,6 +446,8 @@ struct LiveGymView: View {
             if let set = day?.exercises.flatMap(\.sets).first(where: { $0.row == row && !$0.done }) {
                 toggle(set, kg: "", reps: "")
             }
+        case .partDone:
+            break
         }
         syncActivity()
     }

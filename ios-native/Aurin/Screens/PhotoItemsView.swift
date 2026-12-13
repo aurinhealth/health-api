@@ -50,7 +50,7 @@ struct PhotoItemsView: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Z fotky").font(Typo.caption.weight(.medium)).foregroundStyle(Palette.muted).textCase(.uppercase)
-                        Text(verbatim: L10n.plural("%lld položek na fotce", items.count)).font(Typo.sentence(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                        Text(verbatim: L10n.plural("%lld položek na fotce", items.count)).font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     }
                 }
                 VStack(spacing: 0) {
@@ -84,7 +84,7 @@ struct PhotoItemsView: View {
                 MissingMacrosLine(missing: missingMacros)
                 Label("Množství jsou odhad z fotky. Omáčky a olej jsou nejméně přesné.", systemImage: "sparkles")
                     .font(Typo.caption).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
-                MealMenu(selection: Binding(get: { target }, set: { chosenMeal = $0 }))
+                MealDayRow(selection: Binding(get: { target }, set: { chosenMeal = $0 }))
                 Button { Task { await save() } } label: {
                     Text(saving ? L10n.tr("Ukládám…") : MealSlot.addText(target)).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 50).background(Palette.button, in: Capsule())
@@ -106,7 +106,7 @@ struct PhotoItemsView: View {
                     editing = nil
                 })
             }
-            .presentationBackground(Palette.background)
+            .presentationBackground(Palette.sheet)
         }
         .sheet(isPresented: $adding) {
             AddFoodSheet(meal: target, pick: { product, amount in
@@ -151,13 +151,14 @@ struct PhotoItemsView: View {
         Button(action: action) {
             Image(systemName: symbol).scaledFont(11, weight: .bold, cap: .denseCap).foregroundStyle(Palette.ink)
                 .frame(width: 26, height: 26).background(Palette.track, in: Circle())
+                .tapTarget(width: 26, height: 26)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 
     private func remove(_ id: UUID) {
-        withAnimation(.snappy) { items.removeAll { $0.id == id } }
+        withMotion(.snappy) { items.removeAll { $0.id == id } }
     }
 
     /// The macros some food on the plate has no value for, each named once.
@@ -174,8 +175,10 @@ struct PhotoItemsView: View {
     private func save() async {
         saving = true
         defer { saving = false }
-        for item in items {
-            _ = await model.logFood(product: item.product, amount: item.amount, meal: target, refreshAfter: false)
+        if !model.demo {
+            let day = model.writeDay
+            let ids = items.map { model.loggedFood(product: $0.product, amount: $0.amount, meal: target, day: day, send: false) }
+            model.confirmFood(items.map(\.product.name), meal: target, day: day, ids: ids)
         }
         Task { await model.sendOutbox(reloadToday: true) }
         done()

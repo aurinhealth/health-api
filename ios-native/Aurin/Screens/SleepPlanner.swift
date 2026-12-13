@@ -15,13 +15,12 @@ struct SleepPlanner: View {
     let weekendMorning: Bool
     /// Tonight's own length (nil = the whole need) and wake time (nil = the alarm).
     let onChoose: (Int?, Int?) -> Void
-    /// A new alarm for every work day (false) or weekend day (true).
-    let onEveryDay: (Int, Bool) -> Void
+    /// Vstávání: the alarms sheet (AlarmsSheet).
+    let onEditWake: () -> Void
 
     @State private var wake = 0
     @State private var sleep = 0
     @State private var dragging = false
-    @State private var editingWake = false
     @State private var editingBed = false
 
     private var need: Int { tonight.need }
@@ -47,19 +46,26 @@ struct SleepPlanner: View {
                     .frame(maxWidth: .infinity)
                     .opacity(saving ? 0.6 : 1)
 
+                Text(usual == nil ? "Táhni měsícem nebo sluncem a změníš noc."
+                     : "Táhni měsícem nebo sluncem a změníš noc. Malá tečka je tvoje obvyklá večerka.")
+                    .font(Typo.small).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+
                 HStack(spacing: 10) {
                     Button { editingBed = true } label: {
-                        tile(title: "Do postele", symbol: "moon.fill", color: Palette.indigo, time: bed, note: nil, chevron: true)
+                        tile(title: "Do postele", time: bed, note: usual.map { L10n.f("obvykle %@", ClockText.format($0)) })
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Změní čas, kdy jdeš spát")
-                    Button { editingWake = true } label: {
-                        tile(title: "Vstávání", symbol: "sun.max.fill", color: Palette.amber, time: wake,
-                             note: tonight.wakeOnce == true ? L10n.tr("jen zítra") : nil, chevron: true)
+                    Button { onEditWake() } label: {
+                        tile(title: "Vstávání", time: wake, note: wakeNote, chevron: true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Změní čas vstávání")
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             if !levels.isEmpty {
@@ -82,10 +88,9 @@ struct SleepPlanner: View {
                             HStack {
                                 Text(r.title).font(.body).foregroundStyle(Palette.ink)
                                 Spacer(minLength: 8)
-                                Text(r.value).font(.body.weight(.medium)).monospacedDigit()
-                                    .foregroundStyle(r.tone)
+                                Text(r.value).font(Typo.number(24)).foregroundStyle(Palette.ink)
                             }
-                            .padding(.horizontal, 16).frame(minHeight: 46)
+                            .padding(.horizontal, 16).frame(minHeight: 52)
                             .accessibilityElement(children: .combine)
                         }
                     }
@@ -95,18 +100,19 @@ struct SleepPlanner: View {
         }
         .onAppear(perform: load)
         .onChange(of: tonight) { _, _ in if !dragging { load() } }
-        .sheet(isPresented: $editingWake) {
-            WakeSheet(wake: wake, sleep: sleep, efficiency: efficiency, weekend: weekendMorning) { minutes, every in
-                wake = minutes
-                if every { onEveryDay(minutes, weekendMorning) } else { onChoose(tonight.chosen, minutes) }
-            }
-        }
         .sheet(isPresented: $editingBed) {
             BedSheet(bed: bed, wake: wake, efficiency: efficiency) { newBed in
                 sleep = SleepPlanner.asleep(from: newBed, to: wake, efficiency: efficiency)
                 commit()
             }
         }
+    }
+
+    /// "tomorrow only", or the alarm it comes from.
+    private var wakeNote: String? {
+        if tonight.wakeOnce == true { return L10n.tr("jen zítra") }
+        guard tonight.wakeSet == true else { return nil }
+        return L10n.tr(weekendMorning ? "budík, o víkendu" : "budík, každý pracovní den")
     }
 
     private func load() {
@@ -127,12 +133,10 @@ struct SleepPlanner: View {
 
     struct Level { let title: String; let minutes: Int }
 
-    /// The whole need, the need without the debt (when there is debt) and at
-    /// least 7 hours (when the need is longer).
+    /// The whole need (the default) and at least 7 hours (when the need is longer).
     private var levels: [Level] {
         var list = [Level(title: tonight.debt > 0 ? L10n.tr("Dospat") : L10n.tr("Celou potřebu"), minutes: need)]
-        if tonight.debt > 0, need - tonight.debt > 420 { list.append(Level(title: L10n.tr("Normálně"), minutes: need - tonight.debt)) }
-        if need > 420 { list.append(Level(title: L10n.tr("Aspoň"), minutes: 420)) }
+        if need > 420 { list.append(Level(title: L10n.f("Aspoň %@", SleepPlanner.short(420)), minutes: 420)) }
         return list.count > 1 ? list : []
     }
 
@@ -142,13 +146,13 @@ struct SleepPlanner: View {
             sleep = level.minutes
             commit()
         } label: {
-            VStack(spacing: 3) {
-                Text(level.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(level.title).font(.body).foregroundStyle(Palette.ink)
                 Text(SleepPlanner.short(level.minutes)).font(Typo.caption).monospacedDigit().foregroundStyle(Palette.muted)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
-            .background(on ? Palette.lilac : Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? Palette.indigo : .clear, lineWidth: 1.5) }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 12)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(on ? Palette.green : Palette.hairline, lineWidth: on ? 1.5 : 1) }
         }
         .buttonStyle(.plain)
         .disabled(saving)
@@ -157,42 +161,44 @@ struct SleepPlanner: View {
 
     // MARK: Proč
 
-    struct Reason { let title: String; let value: String; let tone: Color }
+    struct Reason { let title: String; let value: String }
 
-    /// The goal and what tonight adds or takes; the last row closes the sum when
-    /// the need stops at its limits (7–9 h by age, 6–10 h with an own goal).
+    /// The goal and what tonight adds or takes, in words and without a sign; the
+    /// last row closes the sum when the need stops at its limits (7–9 h by age,
+    /// 6–10 h with an own goal).
     private var reasons: [Reason] {
-        var list = [Reason(title: tonight.goalSet == true ? L10n.tr("Tvůj cíl") : L10n.tr("Cíl podle věku"), value: SleepPlanner.short(tonight.base), tone: Palette.ink)]
-        func add(_ title: String, _ minutes: Int) {
+        var list = [Reason(title: tonight.goalSet == true ? L10n.tr("Tvůj cíl") : L10n.tr("Cíl podle věku"), value: SleepPlanner.short(tonight.base))]
+        func add(_ adds: String, _ takes: String, _ minutes: Int) {
             guard minutes != 0 else { return }
-            list.append(Reason(title: L10n.tr(title), value: (minutes > 0 ? "+" : "−") + L10n.f("%@ min", String(abs(minutes))),
-                               tone: minutes > 0 ? Palette.indigo : Palette.green))
+            list.append(Reason(title: L10n.tr(minutes > 0 ? adds : takes), value: SleepPlanner.short(abs(minutes))))
         }
-        add("Dnešní zátěž", tonight.strain)
-        add("Nízká HRV", tonight.hrv)
-        add("Spánkový dluh", tonight.debt)
-        add("Odpolední šlofík", -tonight.naps)
+        add("Dnešní trénink přidává", "Dnešní trénink ubírá", tonight.strain)
+        // The 7-day HRV, not last night's: the dial can be in range (636 check).
+        add("Nízká HRV za týden přidává", "Nízká HRV za týden ubírá", tonight.hrv)
+        add("Dospání přidává", "Dospání ubírá", tonight.debt)
+        add("Dnešní šlofík přidává", "Dnešní šlofík ubírá", -tonight.naps)
         let rest = need - (tonight.base + tonight.strain + tonight.hrv + tonight.debt - tonight.naps)
-        add(rest < 0 ? "Horní hranice" : "Dolní hranice", rest)
+        add("Dolní hranice přidává", "Horní hranice ubírá", rest)
         return list.count > 1 ? list : []
     }
 
     // MARK: Parts
 
-    private func tile(title: String, symbol: String, color: Color, time: Int, note: String?, chevron: Bool = false) -> some View {
+    /// Equal height side by side: a caps label, the time and its "usually …" line.
+    private func tile(title: String, time: Int, note: String?, chevron: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Image(systemName: symbol).scaledFont(12, weight: .semibold).foregroundStyle(color)
-                Text(L10n.tr(title)).font(Typo.small).foregroundStyle(Palette.muted)
+                Text(L10n.tr(title)).font(.caption2.weight(.medium)).tracking(1.4).textCase(.uppercase).foregroundStyle(Palette.muted)
                 Spacer(minLength: 0)
                 if chevron { Image(systemName: "chevron.right").scaledFont(11, weight: .semibold).foregroundStyle(Palette.faint) }
             }
             Text(ClockText.format(minutes: time)).font(Typo.number(36)).foregroundStyle(Palette.ink)
                 .contentTransition(.numericText())
             if let note { Text(note).font(Typo.caption).foregroundStyle(Palette.muted) }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .cardSurface(cornerRadius: 22)
         .accessibilityElement(children: .combine)
     }
@@ -203,7 +209,7 @@ struct SleepPlanner: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// 510 → "8 h 30 min", 480 → "8 h": a length in a line of text, as everywhere
+    /// 510 → "8 h 30", 480 → "8 h": a length in a line of text, as everywhere
     /// else in the app (Fmt.duration). The dial's big number is "8:30", as the night
     /// on Spánek is "7:12".
     static func short(_ minutes: Int) -> String {
@@ -239,34 +245,49 @@ struct SleepDial: View {
             let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
             ZStack {
                 Circle().stroke(Palette.track, lineWidth: ring).frame(width: r * 2, height: r * 2).position(c)
-                Circle()
-                    .trim(from: 0, to: CGFloat(SleepPlanner.wrap(wake - bed)) / 1440)
-                    .stroke(LinearGradient(colors: [Palette.indigo.opacity(0.75), Palette.indigo], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            style: StrokeStyle(lineWidth: ring, lineCap: .round))
-                    .rotationEffect(.degrees(Double(bed) / 1440 * 360 - 90))
-                    .frame(width: r * 2, height: r * 2).position(c)
+                // The night from amber at the bedtime to green at the wake time, with a soft glow under it.
+                nightArc.blur(radius: 7).opacity(0.5).frame(width: r * 2, height: r * 2).position(c)
+                    .accessibilityHidden(true)
+                nightArc.frame(width: r * 2, height: r * 2).position(c)
                 ForEach(Array(stride(from: 0, to: 24, by: 3)), id: \.self) { h in
-                    Text("\(h)").font(.caption2).foregroundStyle(Palette.faint)
-                        .position(point(h * 60, r - ring / 2 - 14, c))
+                    Text(verbatim: ClockText.hour(h)).font(.caption2).foregroundStyle(Palette.faint)
+                        // "6 AM" is wider than tall: kept off the ring at the sides.
+                        .position(point(h * 60, r - ring / 2 - 14 - (ClockText.isTwelveHour ? 10 * abs(sin(CGFloat(h) * .pi / 12)) : 0), c))
                 }
                 if let usual {
                     Circle().fill(Palette.faint).frame(width: 6, height: 6).position(point(usual, r + ring / 2 + 5, c))
                         .accessibilityHidden(true)
                 }
                 VStack(spacing: 2) {
-                    Text(Fmt.hoursMinutes(Double(sleep))).font(Typo.number(42)).foregroundStyle(Palette.ink)
+                    Text(SleepPlanner.short(sleep)).font(Typo.number(34)).foregroundStyle(Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                         .contentTransition(.numericText())
                         .accessibilityLabel(Fmt.hoursMinutesSpoken(Double(sleep)))
-                    Text("spánek").font(Typo.small).foregroundStyle(Palette.muted)
+                    Text("spánku").font(Typo.small).foregroundStyle(Palette.muted)
+                    // The night on the dial is longer than the sleep in its middle: time
+                    // to fall asleep and wake-ups (Gemini check of the App Store shots).
+                    Text(verbatim: L10n.f("%@ v posteli", SleepPlanner.short(SleepPlanner.wrap(wake - bed))))
+                        .font(Typo.tiny).foregroundStyle(Palette.faint)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .position(c)
                 .accessibilityElement(children: .combine)
-                handle(symbol: "moon.fill", color: Palette.indigo, at: bed, r: r, c: c, label: "Do postele", change: onBed)
+                handle(symbol: "moon.fill", color: Palette.ink, at: bed, r: r, c: c, label: "Do postele", change: onBed)
                 handle(symbol: "sun.max.fill", color: Palette.amber, at: wake, r: r, c: c, label: "Vstávání", change: onWake)
             }
             .coordinateSpace(name: "dial")
         }
         .aspectRatio(1, contentMode: .fit)
+    }
+
+    private var nightArc: some View {
+        let part = CGFloat(SleepPlanner.wrap(wake - bed)) / 1440
+        return Circle()
+            .trim(from: 0, to: part)
+            .stroke(AngularGradient(colors: [Palette.amberBar, Palette.green], center: .center,
+                                    startAngle: .zero, endAngle: .degrees(Double(part) * 360)),
+                    style: StrokeStyle(lineWidth: ring, lineCap: .round))
+            .rotationEffect(.degrees(Double(bed) / 1440 * 360 - 90))
     }
 
     private func handle(symbol: String, color: Color, at minutes: Int, r: CGFloat, c: CGPoint, label: String, change: @escaping (Int) -> Void) -> some View {
@@ -306,58 +327,6 @@ struct SleepDial: View {
     }
 }
 
-/// Tomorrow's wake time: for tomorrow only, or for every work day (weekend
-/// day) as the alarm. The bedtime under it follows the wheel.
-struct WakeSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let wake: Int
-    let sleep: Int
-    let efficiency: Double
-    let weekend: Bool
-    let done: (Int, Bool) -> Void
-
-    @State private var time = Date()
-    @State private var every = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Button("Zrušit") { dismiss() }.foregroundStyle(Palette.muted)
-                Spacer()
-                Text("Zítra vstávám").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                Spacer()
-                Button("Hotovo") { done(minutes, every); dismiss() }.fontWeight(.semibold).foregroundStyle(Palette.indigo)
-            }
-            DatePicker("Zítra vstávám", selection: $time, displayedComponents: .hourAndMinute)
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-                .environment(\.locale, Fmt.locale)
-                .frame(maxWidth: .infinity)
-            Picker("", selection: $every) {
-                Text("Jen zítra").tag(false)
-                Text(weekend ? "Každý víkend" : "Každý pracovní den").tag(true)
-            }
-            .pickerStyle(.segmented)
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Do postele").font(Typo.small).foregroundStyle(Palette.muted)
-                Text(ClockText.format(minutes: SleepPlanner.wrap(minutes - Int((Double(sleep) / efficiency / 5).rounded()) * 5)))
-                    .font(Typo.number(36)).foregroundStyle(Palette.indigo)
-                    .contentTransition(.numericText())
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(24)
-        .presentationDetents([.height(440)])
-        .glassSheetBackground()
-        .onAppear { time = SleepSettingsForm.clock(SleepSettingsForm.text(minutes: wake)) }
-    }
-
-    private var minutes: Int {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: time)
-        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
-    }
-}
-
 /// Tonight's bedtime on a wheel; the wake time stays, so the sleep under it
 /// follows the wheel (5 to 12 hours, as on the dial).
 struct BedSheet: View {
@@ -370,29 +339,22 @@ struct BedSheet: View {
     @State private var time = Date()
 
     var body: some View {
+        SheetFrame(title: "Dnes jdu spát") {
         VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Button("Zrušit") { dismiss() }.foregroundStyle(Palette.muted)
-                Spacer()
-                Text("Dnes jdu spát").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                Spacer()
-                Button("Hotovo") { done(minutes); dismiss() }.fontWeight(.semibold).foregroundStyle(Palette.indigo)
-            }
             DatePicker("Dnes jdu spát", selection: $time, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel)
                 .labelsHidden()
-                .environment(\.locale, Fmt.locale)
+                .environment(\.locale, SleepSettingsForm.pickerLocale)
                 .frame(maxWidth: .infinity)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Spánek").font(Typo.small).foregroundStyle(Palette.muted)
                 Text(SleepPlanner.short(SleepPlanner.asleep(from: minutes, to: wake, efficiency: efficiency)))
-                    .font(Typo.number(36)).foregroundStyle(Palette.indigo)
+                    .font(Typo.number(36)).foregroundStyle(Palette.green)
                     .contentTransition(.numericText())
             }
-            Spacer(minLength: 0)
+            PrimaryButton(title: L10n.tr("Hotovo")) { done(minutes); dismiss() }
         }
-        .padding(24)
-        .presentationDetents([.height(400)])
+        }
         .glassSheetBackground()
         .onAppear { time = SleepSettingsForm.clock(SleepSettingsForm.text(minutes: bed)) }
     }

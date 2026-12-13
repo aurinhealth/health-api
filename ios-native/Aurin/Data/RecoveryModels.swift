@@ -129,21 +129,40 @@ struct RecoveryTime: Decodable, Equatable {
         return Int((b.timeIntervalSince(a) / 86400).rounded())
     }
 
-    /// "dnes odpoledne", "zítra dopoledne", "za 2 dny" / "this afternoon",
-    /// "tomorrow morning", "in 2 days"; "už teď" once it has passed (an
-    /// older Today kept on the phone).
+    /// "dnes odpoledne", "zítra dopoledne", "čtvrtek" / "this afternoon",
+    /// "tomorrow morning", "Thu": the day, not "in 4 days" (improvement pass
+    /// 2026-11-20); "už teď" once it has passed (an older Today kept on the phone).
     static func part(_ date: Date, today: String, now: Date? = nil) -> String {
         let d = day(date), ahead = days(from: today, to: d)
         if ahead < 0 || now.map({ date <= $0 }) == true { return L10n.tr("už teď") }
-        if ahead >= 2 { return L10n.f("za %@", L10n.plural("%lld dní", ahead)) }
+        if ahead >= 2 { return format(d, L10n.isEnglish ? "EEE" : "EEEE") }
         let parts = ahead == 1 ? ["zítra dopoledne", "zítra odpoledne", "zítra večer"] : ["dnes dopoledne", "dnes odpoledne", "dnes večer"]
         return L10n.tr(parts[slot(d)])
     }
 
-    /// "Po odpoledne" / "Mon afternoon" for the bar's ends.
-    static func short(_ date: Date, ready: Bool = true) -> String {
-        let d = ready ? day(date) : date
-        return format(d, L10n.isEnglish ? "EEE" : "EEEEEE").capitalized(with: L10n.locale) + " " + L10n.tr(["dopoledne", "odpoledne", "večer"][slot(d)])
+    /// A day ahead for Regenerace's page: "zítra dopoledne" within a day, then
+    /// "v sobotu" / "Saturday", with the half day when partOfDay: "v sobotu
+    /// dopoledne" / "Saturday morning". "už teď" once passed.
+    static func when(_ date: Date, today: String, now: Date? = nil, partOfDay: Bool = false) -> String {
+        let d = day(date), ahead = days(from: today, to: d)
+        if ahead < 2 || now.map({ date <= $0 }) == true { return part(date, today: today, now: now) }
+        let weekday = Calendar.current.component(.weekday, from: d) - 1
+        let name = L10n.isEnglish ? format(d, "EEEE") : ["v neděli", "v pondělí", "v úterý", "ve středu", "ve čtvrtek", "v pátek", "v sobotu"][weekday]
+        return partOfDay ? name + " " + L10n.tr(["dopoledne", "odpoledne", "večer"][slot(d)]) : name
+    }
+
+    /// A past session's day that can't be read as one ahead: "dnes", "včera",
+    /// "minulý pátek" / "last Friday".
+    static func pastDay(_ iso: String, today: String) -> String {
+        if iso == today { return L10n.tr("dnes") }
+        if Fmt.relativeDay(iso, today: today) == L10n.tr("včera") { return L10n.tr("včera") }
+        let utc = TimeZone(identifier: "UTC")!
+        guard let date = DateFormatters.iso(timeZone: utc).date(from: iso) else { return iso }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        let weekday = calendar.component(.weekday, from: date) - 1
+        if L10n.isEnglish { return "last " + DateFormatters.make("EEEE", locale: L10n.locale, timeZone: utc).string(from: date) }
+        return ["minulou neděli", "minulé pondělí", "minulé úterý", "minulou středu", "minulý čtvrtek", "minulý pátek", "minulou sobotu"][weekday]
     }
 
     /// A session's day: "dnes", "včera", "neděle" / "Sunday".
@@ -160,6 +179,9 @@ struct RecoveryTime: Decodable, Equatable {
 /// on Today, Training and Food. source "ai" with the text, else "rules": the
 /// screen keeps its own rule-based text.
 struct CoachText: Decodable, Equatable {
+    /// Today's text of a screen on the phone: "coach-today-2026-12-10".
+    static func cacheKey(_ screen: String) -> String { SnapshotCache.dayKey("coach-" + screen, AppModel.localDate(Date())) }
+
     let source: String?
     let text: String?
     let advice: String?
@@ -200,6 +222,7 @@ extension APIClient {
     }
 
     func coachText(screen: String) async throws -> CoachText {
-        try await get("/app/api/coach-text?screen=" + screen)
+        // Kept on the phone for the day, so the card shows it at once after a restart.
+        try await get("/app/api/coach-text?screen=" + screen, cacheKey: CoachText.cacheKey(screen))
     }
 }

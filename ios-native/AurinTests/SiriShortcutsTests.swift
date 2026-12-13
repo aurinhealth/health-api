@@ -38,7 +38,7 @@ final class SiriShortcutsTests: XCTestCase {
 
     func testReadinessInEnglish() {
         L10n.setLanguage("en")
-        XCTAssertEqual(SiriAnswer.readiness(score: 78, zone: "yellow", advice: nil), "Your readiness today is 78, below your usual range.")
+        XCTAssertEqual(SiriAnswer.readiness(score: 78, zone: "yellow", advice: nil), "Your readiness today is 78, partly below your usual range.")
     }
 
     func testWeightSaysWhetherItWentOut() {

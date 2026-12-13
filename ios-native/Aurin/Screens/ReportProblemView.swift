@@ -30,10 +30,10 @@ struct ReportProblemView: View {
     private static let maxScreenshotBytes = 1_000_000
 
     var body: some View {
-        SettingsPage(title: title, trail: false) {
+        SettingsPage(title: title, trail: false, hero: SettingsHero(systemImage: "ladybug.fill", color: Palette.rust, text: "Napiš nám, co se pokazilo, a podíváme se na to.")) {
             if sent {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Díky, hlášení odešlo.").font(Typo.sentence(24)).foregroundStyle(Palette.ink)
+                    Text("Díky, hlášení odešlo.").font(Typo.heading(24)).foregroundStyle(Palette.ink)
                     PrimaryButton(title: "Hotovo", systemImage: "checkmark") { dismiss() }
                 }
                 .padding(.top, 8)
@@ -52,9 +52,9 @@ struct ReportProblemView: View {
     @ViewBuilder private var form: some View {
         if Self.watchHasAurin {
             SettingsGroup(title: "Kde se to stalo") {
-                placeRow("iphone", title: "iPhone", systemImage: "iphone")
+                placeRow("iphone", title: "iPhone")
                 SettingsDivider()
-                placeRow("watch", title: "Apple Watch", systemImage: "applewatch")
+                placeRow("watch", title: "Apple Watch")
             }
         }
 
@@ -76,10 +76,11 @@ struct ReportProblemView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     Spacer(minLength: 8)
                     Button {
-                        withAnimation { self.preview = nil; screenshot = nil; photo = nil }
+                        withMotion { self.preview = nil; screenshot = nil; photo = nil }
                     } label: {
                         Image(systemName: "trash").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.rust)
                             .frame(width: 36, height: 36)
+                            .tapTarget(width: 36, height: 36)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Odebrat")
@@ -89,7 +90,7 @@ struct ReportProblemView: View {
             }
             let hasPreview = preview != nil
             PhotosPicker(selection: $photo, matching: .images) {
-                SettingsRow(icon: SettingsIcon(systemImage: "photo", color: Palette.blue), title: !hasPreview ? "Vybrat z fotek" : "Vybrat jiný")
+                SettingsRow(title: !hasPreview ? "Vybrat z fotek" : "Vybrat jiný")
             }
             .buttonStyle(.plain)
         }
@@ -107,9 +108,8 @@ struct ReportProblemView: View {
             Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
         }
 
-        PrimaryButton(title: sending ? "Odesílám…" : "Odeslat", systemImage: "paperplane", busy: sending) { Task { await send() } }
+        PrimaryButton(title: sending ? "Odesílám…" : "Odeslat", busy: sending) { Task { await send() } }
             .disabled(sending || !canSend)
-            .opacity(canSend ? 1 : 0.5)
     }
 
     private var canSend: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 }
@@ -119,12 +119,11 @@ struct ReportProblemView: View {
         return state.paired && state.installed
     }
 
-    private func placeRow(_ value: String, title: String, systemImage: String) -> some View {
+    private func placeRow(_ value: String, title: String) -> some View {
         Button {
             place = value
         } label: {
             HStack(spacing: 14) {
-                SettingsIcon(systemImage: systemImage, color: Palette.ink)
                 Text(title).font(.body).foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
                 if place == value {
@@ -299,13 +298,13 @@ struct ReportProblemView: View {
     private func send() async {
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard message.count >= 3 else { return }
-        guard !model.demo else { withAnimation { sent = true }; return }
+        guard !model.demo else { withMotion { sent = true }; return }
         sending = true
         defer { sending = false }
         do {
             _ = try await model.api.reportProblem(message: message, screenshot: screenshot, diagnostics: includeDiagnostics ? diagnostics : placeOnly)
             error = nil
-            withAnimation { sent = true }
+            withMotion { sent = true }
         } catch {
             self.error = error.localizedDescription
         }

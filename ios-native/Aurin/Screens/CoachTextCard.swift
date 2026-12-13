@@ -17,7 +17,45 @@ enum CoachTextPlaces {
         "coach-text-shown-" + (screen == "nutrients" ? "food" : screen)
     }
 
-    static func foldedKey(_ screen: String) -> String { "coach-text-folded-" + screen }
+    /// A new key (TestFlight 604.1): the card starts open as in the concept,
+    /// also for those who folded it on the old card.
+    static func foldedKey(_ screen: String) -> String { "coach-text-folded2-" + screen }
+}
+
+/// Today's rule-based card (617 #17, p6, as src/screen-texts.js todayFallback):
+/// one reason and one piece of advice, the day's numbers only under "Proč?"
+/// and in the dials. The coach's recommendation reads "Reason. Advice." or
+/// "Reason: advice": the last sentence is the advice in green, what is before
+/// it (or before its colon) the reason. A one-sentence recommendation without
+/// a colon gets the first fact as its reason; the fact list is not shown.
+enum TodayCoachWords {
+    static func split(_ summary: TodaySnapshot.Summary?) -> (text: String?, advice: String?) {
+        let rec = sentences(summary?.recommendation)
+        let first = sentences(summary?.text).first
+        guard let last = rec.last else { return (first, nil) }
+        if rec.count > 1 { return (rec.dropLast().joined(separator: " "), last) }
+        guard let colon = last.range(of: ": ") else { return (first, last) }
+        let advice = String(last[colon.upperBound...])
+        return (String(last[..<colon.lowerBound]) + ".", advice.prefix(1).uppercased() + advice.dropFirst())
+    }
+
+    /// Sentences split after ".", "!" or "?" and a space, so "4.5 km" stays whole.
+    static func sentences(_ text: String?) -> [String] {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return [] }
+        var out: [String] = [], current = ""
+        var previous: Character?
+        for ch in text {
+            if ch.isWhitespace, let p = previous, ".!?".contains(p) {
+                if !current.isEmpty { out.append(current) }
+                current = ""
+            } else if !(ch.isWhitespace && current.isEmpty) {
+                current.append(ch)
+            }
+            previous = ch
+        }
+        if !current.isEmpty { out.append(current) }
+        return out
+    }
 }
 
 /// The answers of this launch, so switching tabs does not ask again.
@@ -37,7 +75,11 @@ struct CoachTextCard: View {
     /// Today's recovery tip under the sentence (RecoveryTipRows); it shows the card on its own too,
     /// also when the coach is off on Dnes.
     var tip: AnyView? = nil
+    /// Words the day needs said instead of the coach's text (a missed key workout,
+    /// MissedWorkoutBlock): the sentence and the green one.
+    var pinned: (String, String)? = nil
 
+    @Environment(\.tabActions) private var actions
     @State private var loaded: CoachText?
     @State private var showWhy = false
     /// The free week's line: the App Store's page of the subscription.
@@ -45,7 +87,8 @@ struct CoachTextCard: View {
     @AppStorage private var shown: Bool
     @AppStorage private var folded: Bool
 
-    init(screen: String, fallbackText: String? = nil, fallbackAdvice: String? = nil, live: Bool = true, tip: AnyView? = nil) {
+    init(screen: String, fallbackText: String? = nil, fallbackAdvice: String? = nil, live: Bool = true, tip: AnyView? = nil, pinned: (String, String)? = nil) {
+        self.pinned = pinned
         self.screen = screen
         self.fallbackText = fallbackText
         self.fallbackAdvice = fallbackAdvice
@@ -56,8 +99,8 @@ struct CoachTextCard: View {
     }
 
     private var ai: CoachText? { shown && live && (loaded?.isAI ?? false) ? loaded : nil }
-    private var text: String? { shown ? ai?.text ?? fallbackText?.nilIfBlank : nil }
-    private var advice: String? { !shown ? nil : ai != nil ? ai?.advice?.nilIfBlank : fallbackAdvice?.nilIfBlank }
+    private var text: String? { shown ? pinned?.0 ?? ai?.text ?? fallbackText?.nilIfBlank : nil }
+    private var advice: String? { !shown ? nil : pinned != nil ? pinned?.1.nilIfBlank : ai != nil ? ai?.advice?.nilIfBlank : fallbackAdvice?.nilIfBlank }
     /// Today audit 40, on Today only: without Aurin Pro (the paywall on) the
     /// rule-based text says where the coach's personal word is; in the last two
     /// days of a free week that nothing follows, when it ends. Nothing blurred
@@ -66,14 +109,14 @@ struct CoachTextCard: View {
     /// Apple ID has Pro, before the server heard of the purchase.
     private var proLine: String? {
         guard screen == "today", shown, live, !model.demo else { return nil }
-        if loaded?.reason == "pro", !ProStore.shared.entitled { return L10n.tr("Osobní rada kouče je v Aurin Pro") }
+        if loaded?.reason == "pro", !ProStore.shared.entitled, !model.proBannerShown { return L10n.tr("Osobní rada kouče je v Aurin Pro") }
         if loaded?.paywall == true, ai != nil, let end = ProStore.shared.freeWeekEnding() {
             return L10n.f("Zkušební týden končí %@. Pak je osobní rada kouče v Aurin Pro.", Fmt.dayMonth(AppModel.localDate(end)))
         }
         return nil
     }
-    private var chips: [String] { shown && live && !folded ? (loaded?.chips ?? []) : [] }
-    private var basis: [CoachText.Basis] { shown && live && !folded ? (loaded?.basis ?? []) : [] }
+    private var chips: [String] { shown && live && !folded && pinned == nil ? (loaded?.chips ?? []) : [] }
+    private var basis: [CoachText.Basis] { shown && live && !folded && pinned == nil ? (loaded?.basis ?? []) : [] }
 
     var body: some View {
         // A stack, not a Group: on an empty Group the task never runs.
@@ -83,13 +126,18 @@ struct CoachTextCard: View {
             }
         }
         .task(id: live && shown ? memoryKey + "|" + String(model.dataRevision) : "") { await load() }
+        // What Today's card says goes to the Coach widget too (widgets concept v3).
+        .onChange(of: widgetCoach, initial: true) { _, coach in
+            if let coach { WidgetBridge.update(coach: coach) }
+        }
     }
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 12) {
             if text != nil || advice != nil {
-                Button { withAnimation(.snappy) { folded.toggle() } } label: {
-                    header(chevron: true).contentShape(Rectangle())
+                Button { withMotion(.snappy) { folded.toggle() } } label: {
+                    // 44 pt to tap, laid out as the header's own height.
+                    header(chevron: true).frame(minHeight: 44).contentShape(Rectangle()).padding(.vertical, -11)
                 }
                 .buttonStyle(.plain)
                 // Not "Kouč": that is the button that opens the chat.
@@ -98,9 +146,9 @@ struct CoachTextCard: View {
                 .accessibilityHint(Text(verbatim: L10n.tr(folded ? "Rozbalit" : "Sbalit")))
 
                 if folded {
-                    Button { withAnimation(.snappy) { folded = false } } label: {
+                    Button { withMotion(.snappy) { folded = false } } label: {
                         sentence
-                            .font(Typo.sentence(17))
+                            .font(Typo.coach(17))
                             .foregroundStyle(Palette.ink)
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,9 +157,11 @@ struct CoachTextCard: View {
                     .buttonStyle(.plain)
                 } else {
                     sentence
-                        .font(Typo.sentence(21))
+                        .font(Typo.coach(21))
                         .foregroundStyle(Palette.ink)
                         .lineSpacing(3)
+                        // A safety net only: the server writes two sentences (617 #17, p6).
+                        .lineLimit(screen == "today" ? 5 : nil)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
@@ -143,7 +193,7 @@ struct CoachTextCard: View {
                 Divider().overlay(Palette.hairline)
                 Button { if loaded?.reason == "pro" { Paywall.present(model) } else { manageSubscription = true } } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "sparkles").scaledFont(12, weight: .semibold).foregroundStyle(Palette.indigo)
+                        Image(systemName: "lock.fill").scaledFont(12, weight: .semibold).foregroundStyle(Palette.muted)
                         Text(verbatim: line).font(Typo.body).foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
@@ -157,13 +207,15 @@ struct CoachTextCard: View {
                 .manageSubscriptionsSheet(isPresented: $manageSubscription)
             }
 
-            if !basis.isEmpty {
+            // "Proč?" only on Today for now: on Training and Food it read as raw data
+            // (606: TSS, ISO dates, monotony, a strain target unlike Today's).
+            if !basis.isEmpty, screen == "today" {
                 Divider().overlay(Palette.hairline)
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { showWhy.toggle() }
+                    withMotion(.easeInOut(duration: 0.2)) { showWhy.toggle() }
                 } label: {
+                    // No magnifier: a decoration (617 #42).
                     HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass").scaledFont(13, weight: .semibold)
                         Text("Proč?").font(Typo.body)
                         Spacer()
                         Image(systemName: showWhy ? "chevron.up" : "chevron.down").scaledFont(12, weight: .semibold)
@@ -191,25 +243,39 @@ struct CoachTextCard: View {
                     .transition(.opacity)
                 }
             }
+
+            // "Ask Coach" under the coach's word (consistency point 4), the same on every tab.
+            if text != nil || advice != nil {
+                CoachActionRow(action: actions.coach).padding(.bottom, -10)
+            }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(cornerRadius: 22)
         .shadow(color: .black.opacity(0.05), radius: 15, y: 10)
         .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
-        // Another day: its text at once, not faded over the one before (inside
-        // the animation below, so it wins over it).
-        .transaction(value: live) { $0.animation = nil }
-        .animation(.easeInOut(duration: 0.25), value: ai?.text)
     }
 
-    /// "Kouč", the time the AI wrote it and the chevron that folds the text.
+    /// A fresh text over one already shown fades in (show); anything else at
+    /// once. Not an implicit animation on the card: that also slid the card
+    /// itself when Today was laid out in the same moment, the Coach card
+    /// gliding down over the dials right after the setup (TF 678 check).
+    private func show(_ value: CoachText) {
+        if loaded?.isAI == true, loaded?.text != value.text {
+            withMotion(.easeInOut(duration: 0.25)) { loaded = value }
+        } else {
+            loaded = value
+        }
+    }
+
+    /// The coach's symbol (Two lights) and "Kouč" in ink, no purple (redesign
+    /// D, concept a-hlavni point 5), the time the AI wrote it and the chevron.
     private func header(chevron: Bool) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "sparkles").scaledFont(13, weight: .semibold)
+        HStack(spacing: 8) {
+            TwoLights(size: 18, live: false).accessibilityHidden(true)
             Text("Kouč").font(Typo.bodyStrong)
             Spacer(minLength: 8)
-            if let time = ai?.time {
+            if pinned == nil, let time = ai?.time {
                 Text(verbatim: L10n.f("dnes %@", ClockText.format(time))).font(Typo.caption).foregroundStyle(Palette.faint)
             }
             if chevron {
@@ -217,7 +283,7 @@ struct CoachTextCard: View {
                     .rotationEffect(.degrees(folded ? 180 : 0))
             }
         }
-        .foregroundStyle(Palette.indigo)
+        .foregroundStyle(Palette.ink)
     }
 
     /// The text, then the advice in green italics.
@@ -229,12 +295,26 @@ struct CoachTextCard: View {
         return out
     }
 
+    /// Today's card for the Coach widget: the same sentence and advice; without
+    /// Aurin Pro (the paywall on) the widget shows the free Today card.
+    private var widgetCoach: WidgetCoach? {
+        guard screen == "today", live, !model.demo, text != nil || advice != nil || loaded?.reason == "pro" else { return nil }
+        return WidgetCoach(date: AppModel.localDate(Date()), text: text, advice: advice,
+                           free: loaded?.reason == "pro" && !ProStore.shared.entitled)
+    }
+
     private var memoryKey: String { screen + "|" + AppModel.localDate(Date()) }
 
     private func load() async {
         guard live, shown, !model.demo else { return }
-        if screen == "today" { await model.afterTodayLoads() }
         let key = memoryKey
+        // After a restart: today's text from the phone at once, the fresh one
+        // replaces it quietly (Petr 2026-12-10: nothing waits). Revision -1 asks again.
+        if CoachTextMemory.values[key] == nil, let saved = SnapshotCache.load(CoachText.self, key: CoachText.cacheKey(screen))?.value {
+            loaded = saved
+            CoachTextMemory.values[key] = (saved, Date(), -1)
+        }
+        if screen == "today" { await model.afterTodayLoads() }
         if let kept = CoachTextMemory.values[key] {
             loaded = kept.text
             // Asked again whenever any data changed; the server writes a new
@@ -246,14 +326,14 @@ struct CoachTextCard: View {
         }
         do {
             var value = try await model.api.coachText(screen: screen)
-            loaded = value
+            show(value)
             // The AI is still writing (up to ~18 s on the server): asked again every 6 s, at most three times.
             var asked = 0
             while value.writing == true && asked < 3 {
                 asked += 1
                 try await Task.sleep(for: .seconds(6))
                 value = try await model.api.coachText(screen: screen)
-                loaded = value
+                show(value)
             }
             // A text still being written is not kept, and an older one is
             // dropped (it may no longer fit), so the next opening asks again.

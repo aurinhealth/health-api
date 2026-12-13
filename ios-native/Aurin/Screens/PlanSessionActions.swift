@@ -136,7 +136,7 @@ struct WeekSessionsHeader: View {
                     .scaledFont(17, weight: .regular, cap: .denseCap)
                     .foregroundStyle(Palette.muted)
                     .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+                    .tapTarget(width: 32, height: 32)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr("Co znamenají barvy"))
@@ -151,7 +151,7 @@ struct PlanColorsLegend: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Co znamenají barvy")
-                    .font(Typo.sentence(28, relativeTo: .title))
+                    .font(Typo.heading(28, relativeTo: .title))
                     .foregroundStyle(Palette.ink)
                     .padding(.bottom, 12)
                 ForEach(Array(PlanState.allCases.enumerated()), id: \.offset) { index, state in
@@ -216,9 +216,43 @@ enum PlanSessionActions {
             let change: PlannedChange = try await model.api.reschedulePlanned(eventId: eventId, to: date, time: time, overwrite: overwrite)
             return change.note
         }
-        try await model.api.moveGym(from: session.date, to: date, overwrite: overwrite)
-        return nil
+        return try await model.api.moveGym(from: session.date, to: date, overwrite: overwrite)
     }
+
+    /// A session moved onto a day with another one: the two trade days. Two
+    /// gym sessions trade on the server in one step (their plans can't share a
+    /// day); otherwise the other one goes to this one's day first.
+    @MainActor
+    static func swap(_ model: AppModel, session: WeekSession, with other: WeekSession, time: String?) async throws -> String? {
+        if strength(session) && strength(other) {
+            return try await model.api.swapGym(from: session.date, to: other.date)
+        }
+        _ = try await move(model, session: other, to: session.date, time: other.time)
+        do {
+            return try await move(model, session: session, to: other.date, time: time)
+        } catch {
+            // The second half failed: the other one goes back, so the two never share a day.
+            try? await moveBack(model, session: other, from: session.date)
+            throw error
+        }
+    }
+
+    /// The undo of a swap: each back to the day it had.
+    @MainActor
+    static func swapBack(_ model: AppModel, session: WeekSession, other: WeekSession) async throws {
+        if strength(session) && strength(other) {
+            try await model.api.swapGym(from: session.date, to: other.date)
+            return
+        }
+        try await moveBack(model, session: session, from: other.date)
+        try await moveBack(model, session: other, from: session.date)
+    }
+
+    /// A gym session, planned in the app or as a strength event in Intervals.icu.
+    private static func strength(_ s: WeekSession) -> Bool { s.kind == "gym" || s.sport == "strength" }
+
+    /// Only days from today on can take a session, so a missed one can't trade.
+    static func canSwap(_ session: WeekSession, today: String) -> Bool { session.date >= today }
 
     @MainActor
     static func cancel(_ model: AppModel, session: WeekSession) async throws {
@@ -241,6 +275,10 @@ enum PlanSessionActions {
 /// A cancel reaches the server only when the toast goes away without the
 /// undo (commit); a move is done at once and its undo moves it back.
 final class PlanToast: Identifiable {
+    /// How long Undo stays: 6 s, longer with VoiceOver, which has to reach the
+    /// button first (redesign review 13).
+    static var shownFor: Duration { .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 6) }
+
     let id = UUID()
     let title: String
     let note: String?
@@ -289,7 +327,7 @@ struct PlanToastView: View {
                         .font(Typo.bodyStrong)
                         .foregroundStyle(Palette.amber)
                         .frame(minHeight: 32)
-                        .contentShape(Rectangle())
+                        .tapTarget(width: 44, height: 32)
                 }
                 .buttonStyle(.plain)
             }
@@ -305,6 +343,8 @@ struct PlanToastView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(cornerRadius: 18)
         .shadow(color: .black.opacity(0.14), radius: 16, y: 8)
+        // VoiceOver hears it and that Undo is there (redesign review 13).
+        .onChange(of: toast.id, initial: true) { AccessibilityNotification.Announcement(toast.title + ". " + L10n.tr("Můžeš to vrátit.")).post() }
     }
 }
 
@@ -315,6 +355,11 @@ struct MovePlannedSheet: View {
     @Environment(\.dismiss) private var dismiss
     let session: WeekSession
     let today: String
+    /// After a swap went through: the session it traded days with and the
+    /// server's note. Without it the sheet offers no swap.
+    var onSwapped: ((WeekSession, String?) -> Void)? = nil
+    /// Moved here and the day's other session to a free day: Undo returns both (Astra check of 677).
+    var onShifted: ((String, String?, WeekSession, String) -> Void)? = nil
     /// After the move went through: the new day and the server's note.
     let onMoved: (String, String?) -> Void
 
@@ -342,7 +387,7 @@ struct MovePlannedSheet: View {
         }
     }
 
-    enum ConflictAction { case deleteOther, moveOther }
+    enum ConflictAction { case swap, deleteOther, moveOther }
 
     @State private var day = ""
     @State private var slot: Slot = .any
@@ -405,12 +450,13 @@ struct MovePlannedSheet: View {
         let conflict = conflictingSession(on: day)
         let free = freeDays(excluding: day)
         let chosenShift = free.contains(shiftOtherTo) ? shiftOtherTo : (free.first ?? "")
-        let activeConflictChoice: ConflictAction = (conflict != nil && free.isEmpty) ? .deleteOther : conflictAction
+        let activeConflictChoice: ConflictAction = (conflictAction == .swap && !canSwap) || (conflictAction == .moveOther && free.isEmpty)
+            ? (canSwap ? .swap : .deleteOther) : conflictAction
 
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Přesunout trénink").font(Typo.sentence(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    Text("Přesunout trénink").font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     Text(verbatim: subtitle).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1).padding(.top, 2)
                     HStack(spacing: 6) {
                         ForEach(days, id: \.self) { d in
@@ -480,16 +526,21 @@ struct MovePlannedSheet: View {
         }
     }
 
+    private var canSwap: Bool { onSwapped != nil && PlanSessionActions.canSwap(session, today: today) }
+
     private func syncConflictDefaults() {
         let free = freeDays(excluding: day)
         shiftOtherTo = free.first ?? ""
-        conflictAction = free.isEmpty ? .deleteOther : .moveOther
+        conflictAction = canSwap ? .swap : (free.isEmpty ? .deleteOther : .moveOther)
     }
 
     private func buttonTitle(conflict: WeekSession?, action: ConflictAction) -> String {
         if working { return L10n.tr("Přesouvám…") }
         if conflict != nil && action == .deleteOther {
             return L10n.f("Smazat a přesunout na %@", Fmt.weekdayName(day))
+        }
+        if conflict != nil && action == .swap {
+            return L10n.f("Prohodit s %@", Fmt.weekdayName(day))
         }
         return L10n.f("Přesunout na %@", Fmt.weekdayName(day))
     }
@@ -505,6 +556,26 @@ struct MovePlannedSheet: View {
                     .font(Typo.bodyStrong)
                     .foregroundStyle(Palette.amber)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if canSwap {
+                Button { conflictAction = .swap } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: activeChoice == .swap ? "checkmark.circle.fill" : "circle")
+                            .scaledFont(19, cap: .denseCap)
+                            .foregroundStyle(activeChoice == .swap ? Palette.amberBar : Palette.faint)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Prohodit tréninky")
+                                .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                            Text(verbatim: L10n.f("%@ se přesune na %@.", other.title, Fmt.weekdayName(session.date)))
+                                .font(Typo.caption).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(activeChoice == .swap ? Palette.amberSoft : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
             Button { conflictAction = .deleteOther } label: {
                 HStack(alignment: .top, spacing: 10) {
@@ -595,7 +666,9 @@ struct MovePlannedSheet: View {
 
     private func move(conflict: WeekSession?, action: ConflictAction, shiftTo: String) async {
         if let other = conflict {
-            if action == .deleteOther {
+            if action == .swap {
+                await swapWith(other)
+            } else if action == .deleteOther {
                 await moveOverwriting(other)
             } else if !shiftTo.isEmpty {
                 await moveAndShiftOther(other, to: shiftTo)
@@ -607,6 +680,20 @@ struct MovePlannedSheet: View {
         await performMove(overwrite: false)
     }
 
+    private func swapWith(_ other: WeekSession) async {
+        let newTime: String? = timed ? time : nil
+        working = true
+        defer { working = false }
+        do {
+            let note = try await PlanSessionActions.swap(model, session: session, with: other, time: newTime)
+            error = nil
+            dismiss()
+            onSwapped?(other, note)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func moveOverwriting(_ other: WeekSession) async {
         let target = day
         let newTime: String? = timed ? time : nil
@@ -616,9 +703,19 @@ struct MovePlannedSheet: View {
             let note: String?
             if session.eventId == nil && other.kind == "gym" {
                 note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            } else if other.eventId != nil, other.kind != "gym", other.sport != "strength" {
+                // Moved first, the other deleted after: a failed move never loses both.
+                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+                try await PlanSessionActions.cancel(model, session: other)
             } else {
                 try await PlanSessionActions.cancel(model, session: other)
-                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+                do {
+                    note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+                } catch {
+                    // The move failed: a cancelled gym day comes back (Astra check of 677).
+                    if other.eventId == nil { try? await model.api.uncancelGym(date: other.date) }
+                    throw error
+                }
             }
             error = nil
             dismiss()
@@ -635,10 +732,17 @@ struct MovePlannedSheet: View {
         defer { working = false }
         do {
             _ = try await PlanSessionActions.move(model, session: other, to: freeDay, time: other.time)
-            let note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            let note: String?
+            do {
+                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            } catch {
+                // This one didn't move: the other goes back to its day, never half done.
+                try? await PlanSessionActions.moveBack(model, session: other, from: freeDay)
+                throw error
+            }
             error = nil
             dismiss()
-            onMoved(target, note)
+            if let onShifted { onShifted(target, note, other, freeDay) } else { onMoved(target, note) }
         } catch {
             self.error = error.localizedDescription
         }

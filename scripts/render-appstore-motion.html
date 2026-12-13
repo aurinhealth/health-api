@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Aurin App Store Cinema Motion v3</title>
+<!--
+  v3 Cinema-grade motion renderer for Apple App Store Connect (iOS 27+):
+    - Product Page Header: 3840x1646 (21:9, CSS 1920x823 @ 2x)
+    - Search Results Card: 1920x1280 (3:2,  CSS 960x640  @ 2x)
+  9-second seamless loop: Night (Dark Sleep) -> Sunrise (Warm Paper Today + typing AI Coach) -> Action (Muscles).
+-->
+<style>
+@font-face{font-family:Newsreader;src:url(/site/fonts/newsreader.woff2) format("woff2")}
+@font-face{font-family:"Instrument Serif";src:url(/site/fonts/instrument-serif.woff2) format("woff2")}
+:root{
+  --paper:#F3EFE8;--night:#141619;--panel:#FBFAF7;--panel-dark:#22252A;
+  --ink:#1B1A17;--ink-light:#ECEAE6;--sec:#3B3832;--muted:#69665F;
+  --line:rgba(27,26,23,.09);--line-dark:rgba(236,234,230,.12);
+  --green:#1F6B52;--green-soft:#D3EADF;--amber:#C4782A;--indigo:#A5A1FF;--indigo-deep:#4F46C8;--rust:#B4532F;
+  --logo-load:#F2B46B;--logo-recovery:#3FA383;--sun:#E09A55;
+  --device-hi:#F4F1EC;--device-mid:#C9C2B8;--device-lo:#A2998E;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;overflow:hidden;background:var(--night);
+  font-family:-apple-system,BlinkMacSystemFont,Inter,"Segoe UI",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-variant-numeric:tabular-nums}
+.scene{position:relative;overflow:hidden;background:var(--night);perspective:1800px}
+
+/* Dual background layers: Night (base) + Warm Paper Sunrise (radial clip-path reveal!) */
+.bg-night{position:absolute;inset:0;background:radial-gradient(65% 70% at 68% 45%,#232542 0%,#141619 72%);z-index:1}
+.stars{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.55;
+  background-image:radial-gradient(1.5px 1.5px at 14% 22%,#fff,transparent),radial-gradient(1.2px 1.2px at 28% 72%,#fff,transparent),
+  radial-gradient(1.8px 1.8px at 42% 18%,#A5A1FF,transparent),radial-gradient(1px 1px at 60% 14%,#fff,transparent),
+  radial-gradient(1.5px 1.5px at 84% 28%,#fff,transparent),radial-gradient(1.2px 1.2px at 90% 76%,#A5A1FF,transparent),
+  radial-gradient(1px 1px at 74% 82%,#fff,transparent),radial-gradient(1.4px 1.4px at 18% 84%,#fff,transparent)}
+.bg-paper{position:absolute;inset:0;z-index:3;background:var(--paper);will-change:clip-path,opacity}
+.bg-paper .glow-sun{position:absolute;inset:0;background:radial-gradient(65% 75% at 18% 30%,#F7DFC2 0,transparent 72%)}
+.bg-paper .glow-act{position:absolute;border-radius:50%;filter:blur(100px);pointer-events:none;will-change:opacity,transform}
+.bg-paper .glow-act.emerald{background:#CBE6D8}
+.bg-paper .glow-act.terra{background:#F2D2BC}
+.scene::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:50;opacity:.026;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.333 -.333 -.333 0 .622'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* Pulsing Sun Mark */
+.sun{position:relative;display:grid;place-items:center}
+.sun .halo{position:absolute;inset:-10%;border-radius:50%;background:radial-gradient(circle,rgba(224,154,85,.36) 0,transparent 68%)}
+.sun .rg{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(224,154,85,.58);will-change:transform,opacity}
+.sun .mark{position:relative;z-index:2;filter:drop-shadow(0 8px 18px rgba(224,154,85,.45));will-change:transform}
+
+/* Editorial Headlines */
+.hslot{position:relative}
+.hline{position:absolute;left:0;right:0;top:0;will-change:opacity,transform}
+h1{font-family:Newsreader,"New York",Georgia,serif;font-weight:400;letter-spacing:-.03em;line-height:.98;margin:0;text-wrap:balance}
+h1 em{font-style:italic}
+.hline.night h1{color:var(--ink-light)}
+.hline.night h1 em{color:var(--indigo)}
+.hline.morning h1{color:var(--ink)}
+.hline.morning h1 em{color:var(--green)}
+.hline.action h1{color:var(--ink)}
+.hline.action h1 em{color:var(--rust)}
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;margin:0 0 18px}
+.hline.night .eyebrow{color:var(--indigo)}
+.hline.morning .eyebrow{color:var(--green)}
+.hline.action .eyebrow{color:var(--rust)}
+
+/* 3D Titanium iPhone */
+.phone-rig{position:absolute;z-index:12;transform-style:preserve-3d;will-change:transform}
+.device{position:relative;width:322px;padding:10px;border-radius:58px;
+  background:linear-gradient(140deg,var(--device-hi) 0%,var(--device-lo) 18%,var(--device-hi) 34%,var(--device-lo) 58%,var(--device-mid) 80%,var(--device-lo) 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.72),inset 0 0 3px 1px rgba(0,0,0,.28),0 48px 100px -20px rgba(0,0,0,.46),0 18px 40px -16px rgba(60,40,15,.32)}
+.device::before,.device::after{content:"";position:absolute;width:4px;border-radius:2px;background:linear-gradient(var(--device-mid),var(--device-lo))}
+.device::before{left:-3px;top:150px;height:58px}.device::after{right:-3px;top:190px;height:86px}
+.bezel{padding:5px;border-radius:49px;background:#000}
+.screen{position:relative;aspect-ratio:1206/2622;border-radius:44px;overflow:hidden;background:#1B1D20}
+.screen .shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;will-change:opacity,transform}
+.glint{position:absolute;inset:-40%;z-index:6;pointer-events:none;
+  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.30) 49%,rgba(255,255,255,.06) 55%,transparent 62%);
+  will-change:transform}
+
+/* Floating Glass Callout overlapping the phone edge (Apple depth signature!) */
+.float-card{position:absolute;z-index:20;border-radius:26px;will-change:opacity,transform}
+.float-card.dark{background:rgba(30,33,40,.88);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  border:1px solid var(--line-dark);color:var(--ink-light);box-shadow:0 32px 70px -16px rgba(0,0,0,.65)}
+.float-card.light{background:rgba(251,250,247,.94);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  border:1px solid var(--line);color:var(--ink);box-shadow:0 30px 70px -18px rgba(60,40,15,.26),0 8px 24px -8px rgba(27,26,23,.09)}
+.fc-tag{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.17em;text-transform:uppercase;margin-bottom:12px}
+.fc-num{font-family:"Instrument Serif",serif;font-size:62px;line-height:.95;letter-spacing:-.02em;margin:0 0 12px}
+.fc-sub{font-size:16px;font-weight:500;opacity:.76;margin:0 0 16px}
+.fc-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
+.fc-bar b{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#6E68F0,#A5A1FF)}
+.fc-quote{font-family:Newsreader,serif;font-size:32px;line-height:1.18;letter-spacing:-.015em;margin:0}
+.fc-quote em{font-style:italic;color:var(--green)}
+.caret{display:inline-block;width:2.5px;height:.9em;background:var(--green);vertical-align:-.08em;margin-left:3px}
+.mini-bars{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.mbar{display:grid;grid-template-columns:108px 1fr 112px;align-items:center;gap:12px;font-size:15px;font-weight:600;color:var(--sec)}
+.mbar .tr{height:9px;border-radius:999px;background:#EAE5DC;overflow:hidden}
+.mbar .tr b{display:block;height:100%;border-radius:999px;background:var(--c)}
+.mbar .v{text-align:right;font-family:"Instrument Serif",serif;font-size:23px;font-weight:400;color:var(--ink);white-space:nowrap}
+
+/* === 1. Product Page Header (1920x823 CSS @ 2x = 3840x1646, 21:9) === */
+.scene.header{width:1920px;height:823px}
+.header .glow-act{width:860px;height:860px;left:860px;top:-20px}
+.header .words{position:absolute;left:108px;top:0;bottom:0;width:820px;display:flex;flex-direction:column;justify-content:center;z-index:15}
+.header .brand-row{display:flex;align-items:center;gap:16px;margin-bottom:34px}
+.header .sun{width:80px;height:80px;margin-left:-10px}
+.header .wordmark{font-family:Newsreader,serif;font-size:44px;letter-spacing:-.02em;transition:none}
+.header .hslot{height:290px}
+.header h1{font-size:108px}
+/* Full unclipped iPhone centered on right half */
+.header .phone-rig{left:1050px;top:40px}
+.header .phone-rig .device{zoom:1.06}
+/* Floating glass callout overlapping right edge of phone for true 3D depth */
+.header .float-card{left:1345px;top:240px;width:490px;padding:30px 34px}
+
+/* === 2. Search Results Card (960x640 CSS @ 2x = 1920x1280, 3:2) === */
+.scene.search{width:960px;height:640px}
+.search .glow-act{width:540px;height:540px;right:-20px;top:40px}
+.search .words{position:absolute;left:50px;top:52px;width:430px;z-index:15}
+.search .brand-row{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+.search .sun{width:54px;height:54px;margin-left:-8px}
+.search .wordmark{font-family:Newsreader,serif;font-size:30px;letter-spacing:-.02em}
+.search .hslot{height:190px}
+.search .eyebrow{font-size:11px;margin-bottom:10px}
+.search h1{font-size:74px}
+/* Macro-zoomed phone showing top ~75% cleanly (full Today arcs & full Muscles card pills, zero awkward slice) */
+.search .phone-rig{left:516px;top:24px}
+.search .phone-rig .device{zoom:1.16}
+/* Bold glass callout overlapping left edge of the macro phone -> ultra-readable at 6cm! */
+.search .float-card{left:48px;top:396px;width:492px;padding:24px 28px;border-radius:24px}
+.search .fc-tag{font-size:11px;margin-bottom:8px}
+.search .fc-num{font-size:46px;margin-bottom:6px}
+.search .fc-sub{font-size:14px;margin-bottom:10px}
+.search .fc-quote{font-size:25px;line-height:1.2}
+.search .mini-bars{gap:8px;margin-top:2px}
+.search .mbar{grid-template-columns:92px 1fr 68px;font-size:13px}
+.search .mbar .v{font-size:19px}
+</style>
+<body>
+<div id="stage"></div>
+<script>
+const MARK = size => `<svg class="mark" viewBox="6 10 88 80" width="${size}" height="${Math.round(size * 80 / 88)}" aria-hidden="true">
+  <path d="M6 46A36 36 0 0 1 78 46Z" fill="var(--logo-load)"/>
+  <path d="M22 54A36 36 0 0 0 94 54Z" fill="var(--logo-recovery)"/>
+</svg>`;
+
+let S = null;
+
+window.setupScene = ({mode, acts, screens, sunCenter}) => {
+  const isHeader = mode === 'header';
+  const markSize = isHeader ? 40 : 28;
+  document.getElementById('stage').innerHTML = `
+    <section class="scene ${mode}">
+      <div class="bg-night"></div>
+      <div class="stars" id="stars"></div>
+      <div class="bg-paper" id="paper">
+        <div class="glow-sun"></div>
+        <div class="glow-act emerald" id="gEm"></div>
+        <div class="glow-act terra" id="gTe"></div>
+      </div>
+
+      <div class="words">
+        <div class="brand-row">
+          <div class="sun"><i class="halo"></i><i class="rg" id="r0"></i><i class="rg" id="r1"></i><i class="rg" id="r2"></i>${MARK(markSize)}</div>
+          <span class="wordmark" id="wm">Aurin</span>
+        </div>
+        <div class="hslot">
+          <div class="hline night" id="h0"><p class="eyebrow">${acts[0].eyebrow}</p><h1>${acts[0].title}</h1></div>
+          <div class="hline morning" id="h1"><p class="eyebrow">${acts[1].eyebrow}</p><h1>${acts[1].title}</h1></div>
+          <div class="hline action" id="h2"><p class="eyebrow">${acts[2].eyebrow}</p><h1>${acts[2].title}</h1></div>
+        </div>
+      </div>
+
+      <div class="phone-rig" id="phone">
+        <div class="device"><div class="bezel"><div class="screen">
+          <img class="shot" id="sc0" src="${screens[0]}" alt="">
+          <img class="shot" id="sc1" src="${screens[1]}" alt="">
+          <img class="shot" id="sc2" src="${screens[2]}" alt="">
+          <div class="glint" id="glint"></div>
+        </div></div></div>
+      </div>
+
+      <!-- Act 0 Floating Card: Night Sleep -->
+      <div class="float-card dark" id="fc0">
+        <div class="fc-tag" style="color:var(--indigo)">${acts[0].cardTag}</div>
+        <p class="fc-num" id="sleepNum">${acts[0].num}</p>
+        <p class="fc-sub">${acts[0].sub}</p>
+        <div class="fc-bar"><b id="sleepBar" style="width:0%"></b></div>
+      </div>
+
+      <!-- Act 1 Floating Card: Typing AI Coach -->
+      <div class="float-card light" id="fc1">
+        <div class="fc-tag" style="color:var(--green)">${MARK(16)}<span>${acts[1].cardTag}</span></div>
+        <p class="fc-quote"><span id="typed"></span><span class="caret" id="caret"></span></p>
+      </div>
+
+      <!-- Act 2 Floating Card: Animated Muscle Recovery Bars -->
+      <div class="float-card light" id="fc2">
+        <div class="fc-tag" style="color:var(--rust)">${acts[2].cardTag}</div>
+        <div class="mini-bars">
+          ${acts[2].bars.map((b, i) => `<div class="mbar"><span>${b.label}</span><span class="tr"><b id="mb${i}" style="width:0%;--c:var(--${b.c})"></b></span><span class="v">${b.val}</span></div>`).join('')}
+        </div>
+      </div>
+    </section>`;
+
+  S = {
+    mode, sunCenter, acts,
+    paper: document.getElementById('paper'),
+    stars: document.getElementById('stars'),
+    gEm: document.getElementById('gEm'),
+    gTe: document.getElementById('gTe'),
+    wm: document.getElementById('wm'),
+    mark: document.querySelector('.sun .mark'),
+    rings: [0, 1, 2].map(i => document.getElementById(`r${i}`)),
+    hl: [0, 1, 2].map(i => document.getElementById(`h${i}`)),
+    sc: [0, 1, 2].map(i => document.getElementById(`sc${i}`)),
+    fc: [0, 1, 2].map(i => document.getElementById(`fc${i}`)),
+    phone: document.getElementById('phone'),
+    glint: document.getElementById('glint'),
+    sleepBar: document.getElementById('sleepBar'),
+    typed: document.getElementById('typed'),
+    caret: document.getElementById('caret'),
+    mb: [0, 1, 2].map(i => document.getElementById(`mb${i}`)),
+  };
+};
+
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
+
+function actWeights(p) {
+  const pos = (p * 3) % 3;
+  const cur = Math.floor(pos);
+  const frac = pos - cur;
+  const hold = 0.78;
+  const w = [0, 0, 0];
+  if (frac <= hold) w[cur] = 1;
+  else {
+    const t = ease((frac - hold) / (1 - hold));
+    w[cur] = 1 - t;
+    w[(cur + 1) % 3] = t;
+  }
+  return {w, cur, frac};
+}
+
+// Smooth sunrise reveal: 0 in Act 0 (Night), expands radially to 1 for Acts 1 & 2, smoothly retracts at end of Act 2
+function sunriseAmount(p) {
+  const act0End = 1 / 3;
+  const riseStart = act0End * 0.76;
+  const riseEnd = act0End;
+  const setStart = 1 - (1 / 3) * 0.22;
+  if (p < riseStart) return 0;
+  if (p < riseEnd) return ease((p - riseStart) / (riseEnd - riseStart));
+  if (p < setStart) return 1;
+  return 1 - ease((p - setStart) / (1 - setStart));
+}
+
+window.setPhase = p => {
+  if (!S) return;
+  const tau = Math.PI * 2;
+  const s1 = Math.sin(tau * p);
+  const {w} = actWeights(p);
+  const sun = sunriseAmount(p);
+
+  // 1. Cinematic radial Sunrise wipe (Dark Night -> Warm Paper) originating from the Aurin sun mark!
+  const [cx, cy] = S.sunCenter;
+  const radius = sun * 155; // % of viewport
+  S.paper.style.clipPath = `circle(${radius.toFixed(2)}% at ${cx}% ${cy}%)`;
+  S.stars.style.opacity = ((1 - sun) * 0.6).toFixed(3);
+  S.wm.style.color = sun > 0.45 ? 'var(--ink)' : 'var(--ink-light)';
+  S.gEm.style.opacity = (w[1] * 0.9).toFixed(3);
+  S.gTe.style.opacity = (w[2] * 0.9).toFixed(3);
+
+  // 2. Pulsing Sun Mark
+  S.mark.style.transform = `translateY(${(-3 * s1).toFixed(2)}px)`;
+  S.rings.forEach((rg, i) => {
+    const q = (p * 2 + i / 3) % 1;
+    rg.style.transform = `scale(${(0.55 + q * 0.9).toFixed(4)})`;
+    rg.style.opacity = (Math.sin(Math.PI * q) * 0.65).toFixed(4);
+  });
+
+  // 3. Subtle 3D perspective tilt of the phone across the 3 acts (Night -5deg -> Morning 0deg -> Action +4.5deg)
+  const rotY = -5 * w[0] + 0 * w[1] + 4.5 * w[2];
+  const rotX = 1.8 * w[0] + 0 * w[1] + 1.2 * w[2];
+  const ty = -4 * s1;
+  S.phone.style.transform = `translateY(${ty.toFixed(2)}px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg)`;
+
+  // Glint sweep once per act
+  const actFrac = (p * 3) % 1;
+  S.glint.style.transform = `translateX(${(-130 + 260 * actFrac).toFixed(1)}%)`;
+
+  // 4. Synchronised headlines, phone screens, and floating glass callouts
+  for (let i = 0; i < 3; i++) {
+    const op = w[i];
+    S.hl[i].style.opacity = op.toFixed(4);
+    S.hl[i].style.transform = `translateY(${((1 - op) * 18).toFixed(2)}px)`;
+
+    S.sc[i].style.opacity = op.toFixed(4);
+    S.sc[i].style.transform = `scale(${(1 + (1 - op) * 0.02).toFixed(4)})`;
+
+    S.fc[i].style.opacity = op.toFixed(4);
+    S.fc[i].style.transform = `translateY(${((1 - op) * 16 + 3 * Math.cos(tau * p)).toFixed(2)}px) scale(${(0.97 + 0.03 * op).toFixed(4)})`;
+  }
+
+  // 5. Live data micro-animations inside each floating card:
+  // Act 0: Sleep bar fills smoothly 0 -> 89%
+  const p0 = clamp(p / (1 / 3) / 0.55);
+  S.sleepBar.style.width = `${(89 * easeOut(p0)).toFixed(1)}%`;
+
+  // Act 1: AI Coach sentence types out smoothly character-by-character!
+  const p1 = clamp((p - 1 / 3) / (1 / 3) / 0.45);
+  const full = S.acts[1].plainQuote;
+  const emStart = S.acts[1].emStart;
+  const shown = Math.max(1, Math.round(full.length * easeOut(p1)));
+  if (shown <= emStart) {
+    S.typed.innerHTML = full.slice(0, shown);
+  } else {
+    S.typed.innerHTML = `${full.slice(0, emStart)}<em>${full.slice(emStart, shown)}</em>`;
+  }
+  S.caret.style.opacity = (p1 < 0.98 || Math.floor(p * 18) % 2 === 0) ? '1' : '0';
+
+  // Act 2: Muscle recovery bars fill smoothly!
+  const p2 = clamp((p - 2 / 3) / (1 / 3) / 0.5);
+  S.acts[2].bars.forEach((b, i) => {
+    const prog = easeOut(clamp(p2 * 1.25 - i * 0.14));
+    S.mb[i].style.width = `${(b.pct * prog).toFixed(1)}%`;
+  });
+};
+</script>
+</body>
+</html>

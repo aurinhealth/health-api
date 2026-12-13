@@ -20,6 +20,8 @@ enum APIError: LocalizedError, Equatable {
     /// The coach's answer stream ended without "done" or "error" (the server
     /// always sends one): the connection was cut, the server goes on.
     case interrupted
+    /// The account has not connected Apple Health (409 apple_health_not_connected, src/apple-health.js).
+    case appleHealthNotConnected(String)
 
     var errorDescription: String? {
         switch self {
@@ -32,6 +34,7 @@ enum APIError: LocalizedError, Equatable {
         case .unknownPasskey(let text): return text
         case .notInvited(let text): return text
         case .stepUpRequired(let text, _): return text
+        case .appleHealthNotConnected(let text): return text
         case .interrupted: return L10n.tr("Spojení se přerušilo a odpověď se nedokončila.")
         }
     }
@@ -46,7 +49,17 @@ final class APIClient: @unchecked Sendable {
     /// Raise it together with MIN_APP_API in src/app-version.js when a server
     /// change breaks what installed apps expect; older apps then ask for an update.
     /// 2: the coach's gym_add and gym_remove cards (src/coach-actions.js).
-    static let apiLevel = 2
+    /// 3: the redesign's coach cards, "Plan around your knee?" (plan_around).
+    /// 4: the coach's card adding an own practice or match to a day (other_event).
+    /// 5: the coach's food and drink cards (food_delete, food_move, food_portion, fluid_add).
+    /// 6: the coach's Zapsat trénink card (activity_log); the app writes it to Apple Health and takes it back on Vrátit.
+    /// 7: the coach's Ranní odpověď and Pocit z tréninku cards (feeling, effort).
+    /// 8: the coach's Odebrat z týdenního plánu and Zase navrhovat cards (week_sport_remove, sport_on).
+    /// 9: the coach's Zapsat váhu and Zapsat do deníku cards (weight, journal).
+    /// 10: the coach's Zítra vstávání and Změnit typ aktivity cards (sleep_wake, activity_type).
+    /// 11: the coach's Ukončit plán, Posunout závod, Přidat do vybavení, Vypnout oznámení and Venku/Uvnitř cards.
+    /// 13: the coach's Zapsat prášek and Zrušit záznam prášku cards (pill_log, pill_clear).
+    static let apiLevel = 13
 
     /// An AI feature answered 402: AppModel shows the Aurin Pro offer.
     var onSubscriptionRequired: (@Sendable () -> Void)?
@@ -129,8 +142,9 @@ final class APIClient: @unchecked Sendable {
     /// Asks the coach; yields the answer as it grows and the final result.
     /// `appContext` replaces the screen and day when the coach is asked about a
     /// detail (CoachSubject.appContext). `ghost`: a temporary chat the coach
-    /// doesn't remember (src/assistant-chats.js).
-    func askCoach(_ message: String, chatId: Int?, view: String, date: String? = nil, image: String? = nil, appContext: JSONObject? = nil, ghost: Bool = false) -> AsyncThrowingStream<AssistantEvent, Error> {
+    /// doesn't remember (src/assistant-chats.js). `reply`: the coach message whose
+    /// question chip `message` is (src/coach-questions.js), a free answer.
+    func askCoach(_ message: String, chatId: Int?, view: String, date: String? = nil, image: String? = nil, appContext: JSONObject? = nil, ghost: Bool = false, reply: Int? = nil) -> AsyncThrowingStream<AssistantEvent, Error> {
         FirstDays.mark(FirstDays.coachKey)
         return AsyncThrowingStream { continuation in
             let task = Task {
@@ -144,6 +158,7 @@ final class APIClient: @unchecked Sendable {
                     if let chatId { body["chatId"] = .number(Double(chatId)) }
                     if let image { body["image"] = .string(image) }
                     if ghost { body["ghost"] = .bool(true) }
+                    if let reply { body["reply"] = .object(["messageId": .number(Double(reply)), "chip": .string(message)]) }
                     request.httpBody = try JSONEncoder().encode(body)
                     let (bytes, response) = try await session.bytes(for: request)
                     let http = response as? HTTPURLResponse
@@ -189,11 +204,13 @@ final class APIClient: @unchecked Sendable {
 
     /// The server's line ("Návrh potvrzen.", "Smazáno") and, for a change of a
     /// done activity, the token "Vrátit" sends back.
-    func decideCoachAction(draftId: Int, confirm: Bool) async throws -> (message: String?, undo: String?) {
-        struct Response: Decodable { let message: String?; let undo: String? }
-        let r: Response = try await send("/app/api/assistant/action", method: "POST",
-                                         body: ["draftId": JSONValue.number(Double(draftId)), "decision": .string(confirm ? "confirm" : "reject")])
-        return (r.message, r.undo)
+    /// `sports`: on "Plan around your knee?", the sports that rest (the card's ticked chips).
+    func decideCoachAction(draftId: Int, confirm: Bool, sports: [String]? = nil) async throws -> (message: String?, undo: String?, logged: CoachLoggedWorkout?) {
+        struct Response: Decodable { let message: String?; let undo: String?; let result: CoachLoggedWorkout? }
+        var body: JSONObject = ["draftId": .number(Double(draftId)), "decision": .string(confirm ? "confirm" : "reject")]
+        if let sports { body["sports"] = .array(sports.map { .string($0) }) }
+        let r: Response = try await send("/app/api/assistant/action", method: "POST", body: body)
+        return (r.message, r.undo, r.result?.activityKey == nil ? nil : r.result)
     }
 
     /// Kratší, Delší, Lehčí, Těžší, Jiný den ("day" with `date`) or "undo" on a
@@ -207,14 +224,21 @@ final class APIClient: @unchecked Sendable {
     }
 
     /// "Vrátit" under a confirmed delete, merge or time change of a done activity.
-    func undoActivityChange(token: String) async throws {
-        let _: JSONValue = try await send("/app/api/activity/undo", method: "POST", body: ["token": JSONValue.string(token)])
+    /// Returns the Apple Health key of a workout the coach logged, whose copy goes too.
+    @discardableResult
+    func undoActivityChange(token: String) async throws -> String? {
+        struct Response: Decodable { let activityKey: String? }
+        let r: Response = try await send("/app/api/activity/undo", method: "POST", body: ["token": JSONValue.string(token)])
+        return r.activityKey
     }
 
     func chats() async throws -> [ChatSummary] {
         struct Response: Decodable { let chats: [ChatSummary]? }
-        let r: Response = try await get("/app/api/assistant/chats")
-        return r.chats ?? []
+        let gen = CoachChatCache.generation
+        let (r, data): (Response, Data) = try await getWithData("/app/api/assistant/chats")
+        let list = r.chats ?? []
+        CoachChatCache.saveList(data, chats: list, generation: gen)
+        return list
     }
 
     /// A word in the athlete's own chats; POST keeps it out of the request logs.
@@ -227,7 +251,9 @@ final class APIClient: @unchecked Sendable {
 
     func chat(id: Int) async throws -> ChatDetail {
         struct Response: Decodable { let chat: ChatDetail }
-        let r: Response = try await get("/app/api/assistant/chats/\(id)")
+        let gen = CoachChatCache.generation
+        let (r, data): (Response, Data) = try await getWithData("/app/api/assistant/chats/\(id)")
+        if r.chat.ghost != true { CoachChatCache.saveChat(data, id: id, chat: r.chat, generation: gen) }
         return r.chat
     }
 
@@ -239,8 +265,24 @@ final class APIClient: @unchecked Sendable {
         let _: JSONValue = try await send("/app/api/assistant/feedback", method: "POST", body: body)
     }
 
+    /// A topic question answered from the athlete's own data, no AI, not counted
+    /// (src/coach-data-answers.js); only its intent goes, never text.
+    func dataAnswer(intent: String, range: String?, chatId: Int?, ghost: Bool) async throws -> DataAnswer {
+        var body: JSONObject = ["intent": .string(intent), "ghost": .bool(ghost)]
+        if let range { body["range"] = .string(range) }
+        if let chatId { body["chatId"] = .number(Double(chatId)) }
+        return try await send("/app/api/assistant/data-answer", method: "POST", body: body)
+    }
+
     func deleteChat(id: Int) async throws {
+        CoachChatCache.removeChat(id: id)
         let _: JSONValue = try await send("/app/api/assistant/chats/\(id)", method: "DELETE", body: JSONObject())
+    }
+
+    /// Every chat of the account (DELETE /app/api/assistant/chats); the phone's copy goes after.
+    func deleteAllChats() async throws {
+        let _: JSONValue = try await send("/app/api/assistant/chats", method: "DELETE", body: JSONObject())
+        CoachChatCache.clear()
     }
 
     func coaches(date: String) async throws -> CoachesSnapshot {
@@ -271,6 +313,22 @@ final class APIClient: @unchecked Sendable {
         struct Me: Decodable { let internalTester: Bool?; let user: User? }
         let me: Me = try await get("/app/api/me")
         return (me.internalTester ?? false, me.user?.isOwner ?? false)
+    }
+
+    /// E-mails about new Aurin features (src/consent.js productEmails): true or
+    /// false as chosen, nil when the account was never asked.
+    func productEmails() async throws -> Bool? {
+        struct Consent: Decodable { let productEmails: Bool? }
+        struct Me: Decodable { let consent: Consent? }
+        let me: Me = try await get("/app/api/me")
+        return me.consent?.productEmails
+    }
+
+    /// The same wrapped, so a failed read (nil from try?) differs from never asked (.some(nil)).
+    func productEmailsChoice() async throws -> Bool?? { .some(try await productEmails()) }
+
+    func setProductEmails(_ wanted: Bool) async throws {
+        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["productEmails": JSONValue.bool(wanted)])
     }
 
     func setAI(_ allowed: Bool) async throws {
@@ -344,6 +402,8 @@ final class APIClient: @unchecked Sendable {
         // The answer is not read: without lite the server reads 500 rows of
         // history after every set and sends them back for nothing.
         body["lite"] = .bool(true)
+        // The place the sets were done at: their cable ratio is that gym's.
+        if let place = GymCable.place { body["placeId"] = .string(place) }
         return body
     }
 
@@ -378,6 +438,17 @@ final class APIClient: @unchecked Sendable {
         struct Response: Decodable { let kg: Double? }
         let r: Response? = try? await get("/app/api/gym/estimate?exercise=" + Self.query(exercise))
         return r?.kg.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// Today's loads of exercises the athlete starts themselves (the watch's
+    /// Repeat last, an exercise added in the live gym), worked out on the
+    /// server, which knows the day: a red or ill morning, a paused status and
+    /// a remembered pain (GET /app/api/gym/next; load ramp-back review C2).
+    /// Nil offline or on an older server: the local suggestion stays.
+    func gymNext(date: String, exercises: [String]) async -> GymNext? {
+        guard !exercises.isEmpty else { return nil }
+        let names = exercises.prefix(15).map { "&exercise=" + Self.query($0) }.joined()
+        return try? await get("/app/api/gym/next?date=" + Self.query(date) + names)
     }
 
     func activityDetail(id: String) async throws -> ActivityDetail {
@@ -421,6 +492,11 @@ final class APIClient: @unchecked Sendable {
         return change
     }
 
+    /// Today's missed workout: "Skip it" (skip true) and its undo (src/missed-workout.js).
+    func decideMissed(key: String, skip: Bool) async throws {
+        let _: JSONValue = try await send("/app/api/planned/missed", method: "POST", body: ["key": JSONValue.string(key), "skip": .bool(skip)], repeatable: true)
+    }
+
     func deletePlanned(eventId: String) async throws {
         let _: JSONValue = try await send("/app/api/planned/delete", method: "POST", body: ["eventId": JSONValue.string(eventId)])
     }
@@ -439,10 +515,12 @@ final class APIClient: @unchecked Sendable {
     /// A session typed in: sport ride, run or gym; done (past) or planned (future).
     /// A done one comes back with where it was sent (Aurin posílá).
     @discardableResult
-    func manualWorkout(name: String, date: String, sport: String, minutes: Int, completed: Bool, rpe: Int?, notes: String,
+    /// `type`: an Intervals.icu type picked under More (sport "other") or a kind of the sport itself.
+    func manualWorkout(name: String, date: String, sport: String, type: String? = nil, minutes: Int, completed: Bool, rpe: Int?, notes: String,
                        start: Date? = nil, heart: WindowHeartRate? = nil, pairWith: String? = nil) async throws -> ManualWorkoutResult {
         var body: JSONObject = ["name": .string(name), "date": .string(date), "sport": .string(sport), "minutes": .number(Double(minutes)),
                                 "completed": .bool(completed), "notes": .string(notes), "requestId": .string(UUID().uuidString)]
+        if let type { body["type"] = .string(type) }
         if let rpe { body["rpe"] = .number(Double(rpe)) }
         if let start {
             // The window the heart rate was read for; the start's clock time in the phone's zone.
@@ -499,8 +577,11 @@ final class APIClient: @unchecked Sendable {
 
     /// Živiny: the day (days 1) or the last 7 days up to date.
     func nutrients(date: String, days: Int) async throws -> NutrientsPage {
-        try await get("/app/api/food/nutrients?date=\(date)&days=\(days)")
+        try await get("/app/api/food/nutrients?date=\(date)&days=\(days)", cacheKey: Self.nutrientsKey(date: date, days: days))
     }
+
+    /// The day at the end, so SnapshotCache.prune drops old days.
+    static func nutrientsKey(date: String, days: Int) -> String { "nutrients\(days)-" + date }
 
     func nutrientDetail(key: String, date: String) async throws -> NutrientDetail {
         try await get("/app/api/food/nutrients?date=\(date)&key=\(key)")
@@ -626,20 +707,24 @@ final class APIClient: @unchecked Sendable {
     }
 
     func profileWithSuggestions() async throws -> ProfileResponse {
-        try await get("/app/api/profile")
+        try await get("/app/api/profile", cacheKey: "profile")
     }
 
     /// The server stores the whole profile, so this sends all of it.
     func saveProfile(_ profile: JSONObject) async throws {
         let _: JSONValue = try await send("/app/api/profile", method: "POST", body: profile)
+        // The kept copy is from before the save.
+        SnapshotCache.remove(key: "profile")
     }
 
     func trainingProfile() async throws -> TrainingProfileResponse {
-        try await get("/app/api/training-profile")
+        try await get("/app/api/training-profile", cacheKey: "training-profile")
     }
 
     func saveTrainingProfile(_ profile: JSONObject) async throws -> TrainingProfileResponse {
-        try await send("/app/api/training-profile", method: "POST", body: profile)
+        let saved: TrainingProfileResponse = try await send("/app/api/training-profile", method: "POST", body: profile)
+        SnapshotCache.remove(key: "training-profile")
+        return saved
     }
 
     func connections() async throws -> ConnectionsResponse {
@@ -937,6 +1022,9 @@ final class APIClient: @unchecked Sendable {
             }
             if json?["status"] as? String == "health_paused" { onHealthPaused?() }
             if json?["status"] as? String == "health_consent_required" { onHealthConsentRequired?() }
+            if json?["status"] as? String == "apple_health_not_connected" {
+                throw APIError.appleHealthNotConnected(message ?? "")
+            }
             if json?["status"] as? String == "ai_consent_required" {
                 throw APIError.aiConsentRequired(message ?? L10n.tr("AI funkce potřebují tvůj souhlas."))
             }
@@ -958,3 +1046,34 @@ final class APIClient: @unchecked Sendable {
     }
 }
 
+
+/// GET /app/api/gym/next: the day's warning (red or ill morning, a paused
+/// status) and each exercise's load for today, pain:true where a remembered
+/// pain leaves it out.
+struct GymNext: Decodable, Equatable {
+    struct Item: Decodable, Equatable {
+        let name: String
+        let kg: Double?
+        let pain: Bool?
+    }
+    let warning: String?
+    let exercises: [Item]
+
+    func item(_ name: String) -> Item? { exercises.first { $0.name == name } }
+    func pain(_ name: String) -> Bool { item(name)?.pain == true }
+
+    /// The local suggestion with the server's load and the reason in its
+    /// line: a pain first, then the day's warning, then the changed load.
+    func adjust(_ name: String, _ local: GymSuggestion) -> GymSuggestion {
+        var out = local
+        let localKg = local.work.first?.kg
+        if let kg = item(name)?.kg, kg > 0, localKg != nil, kg != localKg {
+            out.work = local.work.map { GymSuggestion.Planned(kg: kg, reps: $0.reps) }
+            out.warmups = GymCoach.warmups(for: kg)
+            out.line = L10n.f("Dnes %@ %@ podle tvých posledních tréninků.", GymCoach.shown(kg), Units.weightUnit)
+        }
+        if let warning, !warning.isEmpty { out.line = warning }
+        if pain(name) { out.line = L10n.tr("Tenhle cvik zatěžuje místo, které tě bolí. Když to bolí, vynech ho.") }
+        return out
+    }
+}

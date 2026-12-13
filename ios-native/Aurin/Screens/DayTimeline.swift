@@ -14,18 +14,28 @@ struct DayTimeline: View {
     @State private var busy = false
 
     var body: some View {
-        Card {
-            Text("Den").font(Typo.tiny.weight(.semibold)).tracking(1.6).textCase(.uppercase).foregroundStyle(Palette.muted)
-                .accessibilityAddTraits(.isHeader)
+        // Redesign D: "DAY" above the card as Food and Activity have it, the
+        // day drawn in ink; colour for the readiness and the workouts' sports.
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Den").padding(.leading, 4)
+            Card { timeline }
+        }
+    }
+
+    private var timeline: some View {
             TimelineView(.periodic(from: .now, by: 60)) { context in
-                let rows = DayTimelineRows.make(today, now: nowMinutes(context.date), stepsTime: stepsTime(context.date))
+                let rows = DayTimelineRows.make(today, now: nowMinutes(context.date), stepsTime: stepsTime(context.date),
+                                                past: !model.demo && day < AppModel.localDate(context.date))
+                // Bedtime is ahead only below "now" (or on a day still to come):
+                // a 21:00 already past is drawn as done, not dashed (636 check).
+                let nowIndex = rows.firstIndex { $0.id == "now" }
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
-                        row(entry, first: index == 0, last: index == rows.count - 1)
+                        row(entry, first: index == 0, last: index == rows.count - 1,
+                            ahead: nowIndex.map { $0 < index } ?? (day > AppModel.localDate(context.date)))
                     }
                 }
             }
-        }
     }
 
     /// Minutes after midnight now, only while the shown day is today (the
@@ -50,7 +60,7 @@ struct DayTimeline: View {
     // MARK: Rows
 
     @ViewBuilder
-    private func row(_ entry: DayTimelineRows.Entry, first: Bool, last: Bool) -> some View {
+    private func row(_ entry: DayTimelineRows.Entry, first: Bool, last: Bool, ahead: Bool) -> some View {
         switch entry {
         case .sleep(let sleep):
             RouteLink(route: .sleep) {
@@ -59,23 +69,25 @@ struct DayTimeline: View {
                 }
             }
         case .nap(let nap):
-            RouteLink(route: .sleep) {
+            // Not a link: the Sleep page is last night's and says nothing of
+            // a nap (device comparison of build 602, point 50).
+            Group {
                 DaySpanRow(color: Palette.indigo, start: nap.start.map { ClockText.format($0) }, end: nap.end.map { ClockText.format($0) }, first: first, last: last) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Šlofík").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                        Text(Fmt.hoursMinutes(Double(nap.minutes))).font(Typo.number(26)).foregroundStyle(Palette.ink)
+                        Text(Fmt.hoursMinutesLong(Double(nap.minutes))).font(Typo.number(26)).foregroundStyle(Palette.ink)
                             .accessibilityLabel(Fmt.hoursMinutesSpoken(Double(nap.minutes)))
                     }
                 }
             }
         case .readiness(let score, let zone):
             RouteLink(route: .readiness) {
-                DayPointRow(color: ReadinessText.pill(zone)?.1 ?? Palette.green, time: nil, first: first, last: last) {
+                DayPointRow(color: ReadinessText.pill(zone)?.1 ?? Palette.ink, time: nil, first: first, last: last) {
                     // No "v obvyklém rozmezí" label here: Readiness at the top of Today
                     // already says it, and next to the name it didn't fit (Petr, 2026-11-07).
                     HStack(alignment: .firstTextBaseline, spacing: 9) {
                         Text("Připravenost").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                        Text(String(score)).font(Typo.number(22)).foregroundStyle(ReadinessText.pill(zone)?.1 ?? Palette.green)
+                        Text(String(score)).font(Typo.number(22)).foregroundStyle(ReadinessText.pill(zone)?.1 ?? Palette.ink)
                     }
                 }
             }
@@ -83,19 +95,21 @@ struct DayTimeline: View {
             workoutRow(item, first: first, last: last).modifier(PlanRowMenu(item: item))
         case .strain(let time, let score, let added):
             RouteLink(route: .strain) {
-                DayPointRow(color: Palette.rust, time: time.map { ClockText.format(minutes: $0) }, first: first, last: last) {
+                // The dot in the strain bars' colour (Training); the number stays ink,
+                // so it never reads as a warning (Petr 2026-11-22, build 611).
+                DayPointRow(color: Palette.amberBar, time: time.map { ClockText.format(minutes: $0) }, first: first, last: last) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("Námaha").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         Text(Fmt.decimal(score)).font(Typo.number(22)).foregroundStyle(Palette.ink)
                         if let added {
-                            Text(L10n.f("+%@ tréninkem", Fmt.decimal(added))).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.amber)
+                            Text(L10n.f("+%@ tréninkem", Fmt.decimal(added))).font(Typo.caption).foregroundStyle(Palette.muted)
                         }
                     }
                 }
             }
         case .steps(let steps, let time):
             RouteLink(route: .steps) {
-                DayPointRow(color: Palette.blue, time: time, first: first, last: last) {
+                DayPointRow(color: Palette.ink, time: time, first: first, last: last) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(Fmt.int(steps)).font(Typo.number(22)).foregroundStyle(Palette.ink)
                         Text("kroků").font(Typo.small.weight(.medium)).foregroundStyle(Palette.secondary)
@@ -105,20 +119,24 @@ struct DayTimeline: View {
         case .now(let minutes):
             DayNowRow(time: ClockText.format(minutes: minutes), first: first, last: last)
         case .item(let item):
-            itemRow(item, first: first, last: last).modifier(PlanRowMenu(item: item))
+            itemRow(item, first: first, last: last, ahead: ahead).modifier(PlanRowMenu(item: item))
         }
     }
 
     private func sleepContent(_ sleep: TodaySnapshot.Sleep) -> some View {
+        HStack(alignment: .center, spacing: 8) {
         VStack(alignment: .leading, spacing: 3) {
             Text("Spánek").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-            Text(Fmt.hoursMinutes(sleep.minutes)).font(Typo.number(26)).foregroundStyle(Palette.ink)
+            Text(sleep.minutes.map { Fmt.hoursMinutesLong($0) } ?? "–").font(Typo.number(26)).foregroundStyle(Palette.ink)
                 .accessibilityLabel(Fmt.hoursMinutesSpoken(sleep.minutes))
             HStack(spacing: 6) {
                 if let hrv = today.hrv?.value { DayChip(label: "HRV", value: Fmt.int(hrv), unit: "ms") }
                 if let rhr = today.restingHR?.value { DayChip(label: L10n.tr("Tep"), value: Fmt.int(rhr), unit: "bpm") }
             }
             .padding(.top, 4)
+        }
+            Spacer(minLength: 8)
+            RowChevron()
         }
     }
 
@@ -128,8 +146,11 @@ struct DayTimeline: View {
     private func workoutRow(_ item: TodaySnapshot.PlanItem, first: Bool, last: Bool) -> some View {
         let start = DayTimelineRows.minutes(item.time ?? item.session?.time)
         let length = item.session?.minutes
-        let future = !item.done
-        let color = item.status == "missed" ? Palette.rust : Palette.amberBar
+        // The workout's dot and line in its sport's colour (Petr 2026-11-20:
+        // the Day had no colours), as on Training. A missed one is solid grey,
+        // not dashed as one still to come; "Nesplněno" beside it says why.
+        let future = !item.done && item.status != "missed"
+        let color = item.status == "missed" ? Palette.muted : Palette.Sport.color(item.sport ?? "other")
         let content = workoutContent(item)
         Group {
             if let start, let length, length > 0 {
@@ -145,6 +166,7 @@ struct DayTimeline: View {
     @ViewBuilder
     private func workoutContent(_ item: TodaySnapshot.PlanItem) -> some View {
         if item.done {
+            HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(2)
                 let stats = DayTimelineRows.stats(item.session)
@@ -168,6 +190,11 @@ struct DayTimeline: View {
                         .font(Typo.tiny.weight(.medium)).foregroundStyle(Palette.amber)
                 }
             }
+                Spacer(minLength: 8)
+                // Concept: a done workout shows it opens, as Bedtime does
+                // (device comparison of build 602, point 24).
+                RowChevron()
+            }
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
@@ -175,7 +202,7 @@ struct DayTimeline: View {
                         Text(item.title).font(Typo.bodyStrong).foregroundStyle(item.status == "missed" ? Palette.muted : Palette.ink).lineLimit(2)
                         if let eased = item.eased {
                             Text(eased.title).font(Typo.caption).foregroundStyle(Palette.muted).strikethrough()
-                        } else if let detail = item.detail {
+                        } else if let detail = DayTimelineRows.plannedLine(item, strainNow: day == today.date ? today.strain.score : nil) ?? item.detail {
                             Text(detail).font(Typo.caption).foregroundStyle(Palette.muted)
                         }
                     }
@@ -211,21 +238,22 @@ struct DayTimeline: View {
 
     /// Stretching, sauna, a swim or walk (Aktivita dne), the pill and bedtime.
     @ViewBuilder
-    private func itemRow(_ item: TodaySnapshot.PlanItem, first: Bool, last: Bool) -> some View {
+    private func itemRow(_ item: TodaySnapshot.PlanItem, first: Bool, last: Bool, ahead: Bool) -> some View {
         let color: Color = switch item.kind {
-        case "recovery": item.recovery == "sauna" ? Palette.amber : item.recovery == "swim" ? Palette.blue : Palette.green
         case "pill": Palette.pink
-        default: Palette.indigo
+        // The night ahead in sleep's colour, as the night above (Petr 2026-11-22).
+        case "bedtime": Palette.indigo
+        default: Palette.ink
         }
         if item.kind == "bedtime" {
             // The night ahead, dashed from bedtime to the planned wake time.
             NavigationLink(value: AppRoute.sleepSettings) {
                 if let end = item.end {
-                    DaySpanRow(color: color, start: item.time.map { ClockText.format($0) }, end: ClockText.format(end), future: true, first: first, last: last) {
+                    DaySpanRow(color: color, start: item.time.map { ClockText.format($0) }, end: ClockText.format(end), future: ahead, first: first, last: last) {
                         itemContent(item)
                     }
                 } else {
-                    DayPointRow(color: color, time: item.time.map { ClockText.format($0) }, future: true, first: first, last: last) {
+                    DayPointRow(color: color, time: item.time.map { ClockText.format($0) }, future: ahead, first: first, last: last) {
                         itemContent(item)
                     }
                 }
@@ -242,7 +270,12 @@ struct DayTimeline: View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(Typo.bodyStrong).foregroundStyle(item.done ? Palette.ink : Palette.secondary).lineLimit(2)
-                if let detail = item.detail {
+                if item.kind == "bedtime", let time = item.time, let end = item.end {
+                    // Concept: when to go to bed and when the alarm rings, not
+                    // the sleep need (device comparison of build 602, point 31).
+                    Text(L10n.f("V posteli do %@, budík v %@", ClockText.format(time), ClockText.format(end)))
+                        .font(Typo.caption).foregroundStyle(Palette.faint)
+                } else if let detail = item.detail {
                     Text(detail).font(Typo.caption).foregroundStyle(Palette.faint)
                 }
             }
@@ -250,8 +283,7 @@ struct DayTimeline: View {
             if item.kind == "pill" {
                 PillButton(taken: item.done ? (item.time ?? "taken") : nil, saving: busy) { act { try await model.takePill(on: day) } }
             } else if item.kind == "bedtime" {
-                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
-                    .accessibilityHidden(true)
+                RowChevron()
             } else if item.done {
                 Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Palette.green)
                     .accessibilityLabel("Hotovo")
@@ -358,23 +390,51 @@ enum DayTimelineRows {
     }
 
     /// The night and the readiness first, then what was done in the order of
-    /// the day, the strain after the last workout and the steps so far; "teď"
-    /// on today; then what is still planned, bedtime last (src/app-today.js
+    /// the day, the strain after the last workout and the steps so far; then
+    /// what is still planned, bedtime last, with "teď" on today in its place on
+    /// the clock (src/app-today.js
     /// orders the plan the same way).
-    static func make(_ today: TodaySnapshot, now: Int?, stepsTime: String? = nil) -> [Entry] {
+    /// past: a day gone by shows what happened, not the bedtime it planned
+    /// (TF 671: "In bed by 9:15 PM, alarm at 6:00 AM" under Thursday on Friday).
+    static func make(_ today: TodaySnapshot, now: Int?, stepsTime: String? = nil, past: Bool = false) -> [Entry] {
+        var today = today
+        if past { today.plan.removeAll { $0.kind == "bedtime" } }
         var rows: [Entry] = []
         if let sleep = today.sleep, sleep.minutes != nil { rows.append(.sleep(sleep)) }
         if let score = today.readiness.score { rows.append(.readiness(score, today.readiness.zone)) }
 
-        let done = today.plan.filter(\.done)
-        let open = today.plan.filter { !$0.done }
+        // What was done in the order of the clock too, and a session still
+        // open whose time has passed among it, not below the evening's
+        // workout (636 check: the day out of order).
+        let time = { (item: TodaySnapshot.PlanItem) in minutes(item.time ?? item.session?.time) }
+        let missed = { (item: TodaySnapshot.PlanItem) in
+            !item.done && item.kind != "bedtime" && now.map { now in time(item).map { $0 <= now } ?? false } ?? false
+        }
+        let done = today.plan.enumerated().filter { $0.element.done || missed($0.element) }.sorted { a, b in
+            switch (time(a.element), time(b.element)) {
+            case let (ta?, tb?) where ta != tb: return ta < tb
+            case (nil, _?): return true
+            case (_?, nil): return false
+            default: return a.offset < b.offset
+            }
+        }.map(\.element)
+        // A bedtime already past this evening (21:05 at 22:35) goes above the
+        // steps synced since, not below them (TF 671 T04: steps 22:34, then
+        // Bedtime 21:05). One after midnight (00:30) is still ahead.
+        let bedPast = { (item: TodaySnapshot.PlanItem) in
+            item.kind == "bedtime" && !item.done && now.map { now in time(item).map { $0 >= 12 * 60 && $0 <= now } ?? false } ?? false
+        }
+        let open = today.plan.filter { !$0.done && !missed($0) && !bedPast($0) }
         for item in done { rows.append(item.kind == "workout" ? .workout(item) : .item(item)) }
 
         // The strain right after the last done workout, with what they added.
-        let workouts = done.filter { $0.kind == "workout" }
+        let workouts = done.filter { $0.kind == "workout" && $0.done }
         if let lastWorkout = workouts.last, let score = today.strain.score, score > 0,
            let index = rows.lastIndex(where: { $0.id == lastWorkout.id }) {
-            let added = workouts.compactMap(\.strain).reduce(0, +)
+            // The training part of the day's score, as the Strain detail splits it;
+            // the workouts' own strains do not add up (11.7 here against 10.3
+            // there, device comparison of build 602).
+            let added = today.strain.training ?? workouts.compactMap(\.strain).reduce(0, +)
             let end = minutes(lastWorkout.time).map { $0 + (lastWorkout.session?.minutes ?? 0) }
             rows.insert(.strain(end, score, added > 0 ? min(added, score) : nil), at: index + 1)
         }
@@ -392,19 +452,35 @@ enum DayTimelineRows {
             rows.insert(.nap(nap), at: after ?? rows.count)
         }
 
+        for item in today.plan where bedPast(item) { rows.append(.item(item)) }
         if let steps = today.steps.today, steps > 0 { rows.append(.steps(steps, stepsTime)) }
-        if let now { rows.append(.now(now)) }
-
         // Planned with a time in the order of the clock; bedtime stays last.
         let timed = open.filter { $0.kind != "bedtime" }
         let ordered = timed.enumerated().sorted { a, b in
             let ta = minutes(a.element.time ?? a.element.session?.time), tb = minutes(b.element.time ?? b.element.session?.time)
-            if let ta, let tb, ta != tb { return ta < tb }
-            return a.offset < b.offset
+            // Without a time after those with one, so the order is stable.
+            switch (ta, tb) {
+            case let (ta?, tb?) where ta != tb: return ta < tb
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return a.offset < b.offset
+            }
         }.map(\.element)
-        for item in ordered + open.filter({ $0.kind == "bedtime" }) {
+        let planned = ordered + open.filter { $0.kind == "bedtime" }
+        // "Teď" before the first planned item that starts later, so a bedtime
+        // already past (in bed by 20:45, now 23:36) stays above it; a bedtime
+        // after midnight (00:30) is still ahead.
+        let nowAt = now.map { now in
+            planned.firstIndex { item in
+                guard let start = minutes(item.time ?? item.session?.time) else { return true }
+                return (item.kind == "bedtime" && start < 12 * 60 ? start + 24 * 60 : start) > now
+            } ?? planned.count
+        }
+        for (index, item) in planned.enumerated() {
+            if let now, index == nowAt { rows.append(.now(now)) }
             rows.append(item.kind == "workout" ? .workout(item) : .item(item))
         }
+        if let now, nowAt == planned.count { rows.append(.now(now)) }
         return rows
     }
 
@@ -422,8 +498,24 @@ enum DayTimelineRows {
         let unit: String
     }
 
-    /// Vzdálenost, Výkon and Délka of a done workout, as many as it has; the
+    /// Vzdálenost, Výkon and Čas of a done workout, as many as it has; the
     /// calories make up the third when one is missing.
+    /// A workout still to come: "1 h 18, Strain 8.5 est.", as its card on
+    /// Training says it (the server's line still says "78 min, 47 TSS").
+    /// Today: where it takes the day's strain, as the card counts it.
+    static func plannedLine(_ item: TodaySnapshot.PlanItem, strainNow: Double?) -> String? {
+        guard let session = item.session, let minutes = session.minutes, minutes > 0 else { return nil }
+        var parts = [Fmt.duration(minutes)]
+        if let tss = session.tss, tss > 0 {
+            let own = (21 * (1 - exp(-tss / 90)) * 10).rounded() / 10
+            // With the day's strain so far added it is the day's, not the workout's (as its Training card).
+            let day = item.status == "planned" && (strainNow ?? 0) > 0
+            let strain = day ? NextSession.dayStrain(strainNow ?? 0, adding: own) : own
+            parts.append(L10n.f(day ? "Námaha dne %@ odh." : "Námaha %@ odh.", Fmt.decimal(strain, digits: 1)))
+        }
+        return parts.joined(separator: ", ")
+    }
+
     static func stats(_ session: WeekSession?) -> [Stat] {
         guard let session else { return [] }
         var out: [Stat] = []
@@ -431,7 +523,8 @@ enum DayTimelineRows {
             out.append(Stat(label: "Vzdálenost", value: Fmt.decimal(Units.distance(km)), unit: Units.distanceUnit))
         }
         if let watts = session.watts, watts > 0 { out.append(Stat(label: "Výkon", value: Fmt.int(watts), unit: "W")) }
-        if let minutes = session.minutes, minutes > 0 { out.append(Stat(label: "Délka", value: Fmt.hoursMinutes(Double(minutes)), unit: "h")) }
+        // "1 h 16" under "Čas", the length rule (D-ZDRAVI-12) as the dials write it.
+        if let minutes = session.minutes, minutes > 0 { out.append(Stat(label: "Čas", value: TodayDials.length(Double(minutes)), unit: "")) }
         if out.count < 3, let kcal = session.countedKcal, kcal > 0 { out.append(Stat(label: "Energie", value: Fmt.int(kcal), unit: "kcal")) }
         return out
     }
@@ -455,10 +548,10 @@ private struct DayDot: View {
 
     var body: some View {
         Circle()
-            .strokeBorder(color, style: future ? StrokeStyle(lineWidth: 2, dash: [2.6, 2.4]) : StrokeStyle(lineWidth: 3))
+            // Still to come: dashed, a workout pale in its sport's colour.
+            .strokeBorder(future ? (color == Palette.ink ? Palette.muted : color.opacity(0.7)) : color, style: future ? StrokeStyle(lineWidth: 2, dash: [2.6, 2.4]) : StrokeStyle(lineWidth: 2.5))
             .background { Circle().fill(Palette.card) }
             .frame(width: Rail.dot, height: Rail.dot)
-            .shadow(color: future ? .clear : color.opacity(0.45), radius: 4)
     }
 }
 
@@ -511,6 +604,14 @@ private struct DayPointRow<Content: View>: View {
         .frame(minHeight: 44)
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
+    }
+}
+
+/// The ">" of a Day row that opens a page.
+private struct RowChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
+            .accessibilityHidden(true)
     }
 }
 
@@ -568,17 +669,15 @@ private struct DaySpanRow<Content: View>: View {
                     p.move(to: CGPoint(x: geo.size.width / 2, y: 0))
                     p.addLine(to: CGPoint(x: geo.size.width / 2, y: geo.size.height))
                 }
-                .stroke(color.opacity(0.7), style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [5, 4]))
+                .stroke(color == Palette.ink ? Palette.muted : color.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 4]))
             }
         } else {
-            Capsule().fill(LinearGradient(colors: [color, color.opacity(0.67)], startPoint: .top, endPoint: .bottom))
-                .frame(width: 4)
-                .shadow(color: color.opacity(0.4), radius: 5)
+            Capsule().fill(color).frame(width: 2.5)
         }
     }
 }
 
-/// "teď": the time in amber, a glowing dot and a line fading to the right.
+/// "teď": the time, an ink dot and a line fading to the right (redesign D).
 private struct DayNowRow: View {
     let time: String
     let first: Bool
@@ -586,17 +685,16 @@ private struct DayNowRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Text(time).font(Typo.tiny.weight(.bold)).foregroundStyle(Palette.amber)
+            Text(time).font(Typo.tiny.weight(.bold)).foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: Rail.timeWidth, alignment: .trailing)
             ZStack {
                 TrackLine(first: first, last: last)
-                Circle().fill(Palette.amber).frame(width: 9, height: 9)
-                    .background { Circle().fill(Palette.amber.opacity(0.2)).frame(width: 17, height: 17) }
+                Circle().fill(Palette.ink).frame(width: 8, height: 8)
             }
             .frame(width: Rail.width)
             .frame(maxHeight: .infinity)
-            LinearGradient(colors: [Palette.amber, Palette.amber.opacity(0)], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: [Palette.ink.opacity(0.5), Palette.ink.opacity(0)], startPoint: .leading, endPoint: .trailing)
                 .frame(height: 1.5)
         }
         .frame(minHeight: 30)

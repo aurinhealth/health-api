@@ -335,7 +335,7 @@ struct GoogleWriteSheet: View {
                 IntegrationIcon(id: "google", size: 52)
             }
             .padding(.top, 8)
-            Text("Posílat do Google Health").font(Typo.sentence(26, relativeTo: .title)).foregroundStyle(Palette.ink)
+            Text("Posílat do Google Health").font(Typo.heading(26, relativeTo: .title)).foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
             Text(verbatim: L10n.f("Google se na své stránce zeptá, jestli může Aurin do Google Health zapisovat %@.", SyncSendGroup.scopeList(missing)))
                 .font(Typo.body).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
@@ -498,7 +498,7 @@ struct ForwardConsentSheet: View {
             }
             .padding(.top, 8)
             Text(verbatim: L10n.f("Posílat tréninky z %@ do %@?", SyncForwardGroup.name(source), target))
-                .font(Typo.sentence(24, relativeTo: .title)).foregroundStyle(Palette.ink)
+                .font(Typo.heading(24, relativeTo: .title)).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: L10n.tr(what))
                 .font(Typo.body).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
@@ -549,7 +549,7 @@ struct OthersConsentSheet: View {
             }
             .padding(.top, 8)
             Text("Posílat data z dalších aplikací do Apple Health?")
-                .font(Typo.sentence(24, relativeTo: .title)).foregroundStyle(Palette.ink)
+                .font(Typo.heading(24, relativeTo: .title)).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             // Exactly what goes (the privacy policy says the same).
             Text("Aurin zapíše do Apple Health na tomhle iPhonu, co mu posílá Google Health z tvých hodinek.")
@@ -749,28 +749,21 @@ struct SyncToastView: View {
 /// Each app's state for the activity: ✓, "odešle se", or the error with "Zkusit znovu".
 struct SyncStatusSheet: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Odeslání").font(Typo.sentence(26, relativeTo: .title)).foregroundStyle(Palette.ink)
-                Spacer()
-                Button("Zavřít") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
-            }
-            if let report = model.syncReport {
-                Text(verbatim: report.activity.name).font(Typo.small).foregroundStyle(Palette.muted)
-                SettingsGroup {
-                    ForEach(Array(report.rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { SettingsDivider() }
-                        line(row)
+        SheetFrame(title: "Odeslání") {
+            VStack(alignment: .leading, spacing: 16) {
+                if let report = model.syncReport {
+                    Text(verbatim: report.activity.name).font(Typo.small).foregroundStyle(Palette.muted)
+                    SettingsGroup {
+                        ForEach(Array(report.rows.enumerated()), id: \.element.id) { index, row in
+                            if index > 0 { SettingsDivider() }
+                            line(row)
+                        }
                     }
                 }
             }
-            Spacer(minLength: 0)
         }
-        .padding(24)
-        .presentationDetents([.medium, .large])
         .glassSheetBackground(Palette.settingsBackground)
     }
 

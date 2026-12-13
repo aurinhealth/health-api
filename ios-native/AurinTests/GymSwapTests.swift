@@ -40,6 +40,17 @@ final class GymSwapTests: XCTestCase {
         XCTAssertEqual(e.exercises[0].sets.filter(\.warmup).map(\.plannedKg), ["32,5"])
     }
 
+    func testTheNewExerciseBringsItsNoteAndReps() {
+        // Audit pestrosti 2026-11-30, chyba 3: a machine curl kept "kg = 1 jednoručka" of the DB curl.
+        var r = row("WORK", "DB curl", "1", "10")
+        r[9] = .string("Biceps; kg = 1 jednoručka; = minule 12 op. @ 10 kg; odlehčený týden: stejná váha, 3 opakování v rezervě")
+        var d = day([r, row("WARMUP", "DB curl", "1", "5")])
+        d.replace(exercise: "DB curl", with: "Cable curl", kg: "15", note: "Biceps; kg = váha na kladce", reps: "10–15")
+        let work = d.values.first { $0.count > 9 && $0[0].string == "WORK" }!
+        XCTAssertEqual(work[9].string, "Biceps; kg = váha na kladce; odlehčený týden: stejná váha, 3 opakování v rezervě")
+        XCTAssertEqual(work[4].string, "10–15")
+    }
+
     func testWithoutAnEstimateTheWeightsAreEmpty() {
         var d = day([row("WORK", "Cable fly", "1", "20"), row("DROP", "Cable fly", "1", "16")])
         d.replace(exercise: "Cable fly", with: "Machine chest press")

@@ -30,8 +30,10 @@ struct FocusPromptCard: View {
 /// outside the views so both read them from anywhere.
 enum FocusChoice {
     /// The goal rows, kept as the profile's sportGoal in the athlete's words.
-    static let goals = [("fitness", "Zlepšit kondici"), ("race", "Závod"), ("lose", "Zhubnout")]
-    static let goalTexts = ["fitness": "zlepšit kondici", "race": "závod", "lose": "zhubnout"]
+    static let goals = [("fitness", "Zlepšit kondici"), ("race", "Závod"), ("lose", "Zhubnout"), ("muscle", "Síla a svaly")]
+    static let goalTexts = ["fitness": "zlepšit kondici", "race": "závod", "lose": "zhubnout", "muscle": "síla a svaly"]
+    /// Under Síla a svaly when it is chosen (617 p3; the server, src/diet.js, sets the protein).
+    static let muscleNote = "Aurin zvedne bílkoviny asi na 2 g na kg a přidá malý přebytek kalorií."
 
     /// The profile with the sports and the goal; no sport ticked or no goal leaves it as it was.
     static func applying(_ profile: JSONObject, sports: SportsChoice, goal: String, swims100: Bool?) -> JSONObject {
@@ -39,6 +41,8 @@ enum FocusChoice {
         if let text = goalTexts[goal] { next["sportGoal"] = .string(text) }
         // Losing weight is also the weight goal of the calorie target, unless one is set already.
         if goal == "lose", !(next["goal"]?.string ?? "").hasPrefix("lose") { next["goal"] = .string("lose_0.5") }
+        // Strength and muscle is a small surplus, unless gaining is set already.
+        if goal == "muscle", !(next["goal"]?.string ?? "").hasPrefix("gain") { next["goal"] = .string("gain_0.25") }
         // Can't swim 100 m yet: the coach suggests lessons, swims stay in the pool (src/athlete-focus.js).
         if let swims100, sports.swims { next["swims100"] = .bool(swims100) }
         return next
@@ -71,59 +75,54 @@ struct FocusSheet: View {
     static let goalTexts = FocusChoice.goalTexts
 
     var body: some View {
-        NavigationStack {
-            PageScroll {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Zaměření").font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
-                    SectionLabel(text: "Sporty").padding(.top, 4)
-                    SportsPicker(choice: $sports).disabled(loading || saving)
-                    if sports.swims { SwimLevelGroup(swims100: $swims100) }
+        SheetFrame(title: "Zaměření", fitted: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionLabel(text: "Sporty").padding(.top, 4)
+                SportsPicker(choice: $sports).disabled(loading || saving)
+                if sports.swims { SwimLevelGroup(swims100: $swims100) }
 
-                    SectionLabel(text: "Kdy máš čas").padding(.top, 10)
-                    VStack(spacing: 0) {
-                        ForEach(0..<7, id: \.self) { i in
-                            if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                            AvailabilityBarRow(day: Fmt.weekdayShort(ISODay.shift(monday, i)), minutes: $minutes[i])
-                        }
+                SectionLabel(text: "Kdy máš čas").padding(.top, 10)
+                VStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { i in
+                        if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                        AvailabilityBarRow(day: Fmt.weekdayShort(ISODay.shift(monday, i)), minutes: $minutes[i])
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 4)
-                    .cardSurface(cornerRadius: 22)
-                    .disabled(loading || saving)
-                    .sensoryFeedback(.selection, trigger: minutes)
-
-                    SectionLabel(text: "Cíl").padding(.top, 10)
-                    SettingsGroup {
-                        ForEach(Self.goals.indices, id: \.self) { i in
-                            if i > 0 { SettingsDivider() }
-                            Button { goal = Self.goals[i].0 } label: {
-                                HStack(spacing: 12) {
-                                    Text(Self.goals[i].1).font(.body).foregroundStyle(Palette.ink)
-                                    Spacer(minLength: 8)
-                                    if goal == Self.goals[i].0 {
-                                        Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Palette.green)
-                                    }
-                                }
-                                .padding(.horizontal, 16).padding(.vertical, 13)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(goal == Self.goals[i].0 ? .isSelected : [])
-                        }
-                    }
-
-                    if let error {
-                        Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
-                    }
-                    PrimaryButton(title: saving ? "Ukládám…" : "Uložit", systemImage: "checkmark", busy: saving) { Task { await save() } }
-                        .disabled(saving || loading || model.demo || sports.kinds.isEmpty || goal.isEmpty)
-                        .padding(.top, 10)
                 }
-                .padding(24)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 4)
+                .cardSurface(cornerRadius: 22)
+                .disabled(loading || saving)
+                .sensoryFeedback(.selection, trigger: minutes)
+
+                SectionLabel(text: "Cíl").padding(.top, 10)
+                SettingsGroup {
+                    ForEach(Self.goals.indices, id: \.self) { i in
+                        if i > 0 { SettingsDivider() }
+                        Button { goal = Self.goals[i].0 } label: {
+                            HStack(spacing: 12) {
+                                Text(Self.goals[i].1).font(.body).foregroundStyle(Palette.ink)
+                                Spacer(minLength: 8)
+                                if goal == Self.goals[i].0 {
+                                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Palette.green)
+                                }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 13)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(goal == Self.goals[i].0 ? .isSelected : [])
+                    }
+                }
+
+                if let error {
+                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                }
+                PrimaryButton(title: saving ? "Ukládám…" : "Uložit", systemImage: "checkmark", busy: saving) { Task { await save() } }
+                    .disabled(saving || loading || model.demo || sports.kinds.isEmpty || goal.isEmpty)
+                    .padding(.top, 10)
             }
-            .background { ScreenBackground(glow: Palette.Glow.training) }
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Zrušit") { dismiss() } } }
         }
+        .glassSheetBackground()
         .tint(Palette.ink)
         .task { await load() }
     }

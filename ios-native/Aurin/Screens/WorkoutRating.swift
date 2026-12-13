@@ -55,7 +55,7 @@ struct GymRatingSheet: View {
         PageScroll {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Jak se ti trénink líbil?").font(Typo.sentence(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    Text("Jak se ti trénink líbil?").font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     Spacer()
                     Button("Přeskočit") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
                 }
@@ -82,7 +82,7 @@ struct GymRatingSheet: View {
             .padding(24)
         }
         .presentationDetents([.large])
-        .presentationBackground(Palette.background)
+        .presentationBackground(Palette.sheet)
         .interactiveDismissDisabled(saving)
     }
 
@@ -160,7 +160,7 @@ struct WorkoutRatingCard: View {
                     .background(Palette.background.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             if !exercises.isEmpty {
-                Button { withAnimation(.snappy) { open.toggle() } } label: {
+                Button { withMotion(.snappy) { open.toggle() } } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "hand.thumbsup").scaledFont(15, cap: .denseCap)
                         Text("Ohodnotit cviky").font(.subheadline.weight(.medium))

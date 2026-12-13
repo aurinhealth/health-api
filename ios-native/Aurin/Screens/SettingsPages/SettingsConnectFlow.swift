@@ -215,7 +215,7 @@ struct ServiceConnectSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     pair().padding(.top, 8).padding(.bottom, 20)
                     Text(L10n.f("Propojit %@ s Aurinem", service.name))
-                        .font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                        .font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                         .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.bottom, 22)
                     row("arrow.down", L10n.tr("Aurin čte"), service.reads, first: true)
                     row("arrow.up", L10n.tr("Aurin zapisuje"), service.writes)
@@ -248,16 +248,15 @@ struct ServiceConnectSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, PageGrid.margin)
             }
             VStack(spacing: 14) {
                 PrimaryButton(title: L10n.f("Pokračovat na %@", service.name), busy: busy) { Task { await connect() } }
                     .disabled(busy || (service.google && !agree))
-                    .opacity(service.google && !agree ? 0.5 : 1)
                 Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy"))
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }
-            .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 16)
+            .padding(.horizontal, PageGrid.margin).padding(.top, 12).padding(.bottom, 16)
         }
     }
 
@@ -283,7 +282,7 @@ struct ServiceConnectSheet: View {
             Spacer()
             pair(connected: true)
             Text(L10n.f("%@ je propojený", service.name))
-                .font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                .font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center).padding(.top, 22)
             Text("Data se začínají stahovat. Můžeš zatím pokračovat.")
                 .font(Typo.small).foregroundStyle(Palette.muted).multilineTextAlignment(.center).padding(.top, 8)
@@ -294,9 +293,9 @@ struct ServiceConnectSheet: View {
             DownloadBar().padding(.horizontal, 40).padding(.top, 22)
             Spacer()
             PrimaryButton(title: L10n.tr("Hotovo")) { dismiss() }
-                .padding(.horizontal, 24).padding(.bottom, 16)
+                .padding(.horizontal, PageGrid.margin).padding(.bottom, 16)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, PageGrid.margin)
     }
 
     private func connect() async {
@@ -323,7 +322,7 @@ struct ServiceConnectSheet: View {
                 healthError = L10n.f("Zdravotní data se nepodařilo zapnout. Zapneš je v Nastavení → Zdroje dat → %@ → Zdravotní data.", service.name)
             }
         }
-        withAnimation { phase = .done }
+        withMotion { phase = .done }
         await connected()
     }
 }
@@ -344,7 +343,7 @@ private struct DownloadBar: View {
         }
         .frame(height: 6)
         // Reduce Motion: the bar stands still.
-        .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { moving = true } } }
+        .onAppear { if !reduceMotion { withMotion(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { moving = true } } }
         .accessibilityHidden(true)
     }
 }

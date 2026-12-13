@@ -42,6 +42,8 @@ struct WatchGym: Codable, Equatable, Sendable {
         /// The bar its plates go on, in the chosen unit (20 kg, 45 lb; 0 a
         /// plate-loaded machine), for the rest's "20 + 2,5 / side"; nil when none go on.
         var bar: Double? = nil
+        /// Which cable the last session was on, asked once (GymCable).
+        var cableAsk: CableAsk? = nil
         var title: String { shown ?? name }
     }
 
@@ -182,7 +184,7 @@ struct WatchGym: Codable, Equatable, Sendable {
     /// A change of the plan from the watch (the menu under ≡); the iPhone
     /// writes it into the sheet and answers with the new plan.
     struct Change: Codable, Equatable, Sendable {
-        enum Kind: String, Codable, Sendable { case addSet, removeSet, removeExercise, swap, addExercise, move, parts }
+        enum Kind: String, Codable, Sendable { case addSet, removeSet, removeExercise, swap, addExercise, move, parts, cable }
         var date: String
         var kind: Kind
         /// The exercise's place in `exercises`.
@@ -193,6 +195,26 @@ struct WatchGym: Codable, Equatable, Sendable {
         var to: Int?
         /// parts: the day's parts as changed on the watch (on or off, the order).
         var parts: GymDayParts? = nil
+        /// cable: the answer to "Which cable was that on?" for the exercise's last session.
+        var cable: CableAnswer? = nil
+    }
+
+    /// Asked at a cable exercise whose last session has no ratio while today's
+    /// is known (CableLastTimeCard on the iPhone).
+    struct CableAsk: Codable, Equatable, Sendable {
+        /// The day of that session and its heaviest set.
+        var date: String
+        var kg: Double
+        /// The ratio today's plan took that session for.
+        var assumed: Double
+    }
+
+    struct CableAnswer: Codable, Equatable, Sendable {
+        var date: String
+        /// 1 full weight, 2 half.
+        var ratio: Double
+        var assumed: Double
+        var step: Double
     }
 
     /// An exercise offered for a swap or to add, with what it would start from.
@@ -263,6 +285,10 @@ struct WatchGym: Codable, Equatable, Sendable {
         var start: Date
         var heartRate: Double?
         var calories: Double
+        /// When the watch measured that heart rate. The watch keeps the last
+        /// one when it stops measuring (taken off), so the iPhone needs its
+        /// time to tell a live beat from an old one. Nil from an older watch app.
+        var heartAt: Date? = nil
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
         static func decode(_ data: Data) -> Live? { try? JSONDecoder().decode(Live.self, from: data) }

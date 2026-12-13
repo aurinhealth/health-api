@@ -125,6 +125,11 @@ struct CycleStateSummary: View {
                     if let next = state.nextText {
                         Text(next).font(Typo.small).foregroundStyle(Palette.muted)
                     }
+                    // Under 3 logged periods the length is the default (src/cycle-model.js, D-ZDRAVI-16).
+                    if state.learned == false {
+                        Text("Odhady se zpřesní po 3 zapsaných menstruacích.").font(Typo.small).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         } else {
@@ -134,10 +139,11 @@ struct CycleStateSummary: View {
 }
 
 extension CycleState {
-    /// "menstruace asi za 5 dní", "menstruace asi dnes" or "menstruace se čeká".
+    /// "menstruace asi za 5 dní", "menstruace asi dnes" or, past the expected day, "Zapiš menstruaci, až začne.".
     var nextText: String? {
         guard let next else { return nil }
-        if next.late { return L10n.tr("menstruace se čeká") }
+        // Past the expected day: no date, no "late", no comment (D-ZDRAVI-16, MDR).
+        if next.late { return L10n.tr("Zapiš menstruaci, až začne.") }
         let days = daysToNext ?? 0
         if days == 0 { return L10n.tr("menstruace asi dnes") }
         return L10n.plural("menstruace asi za %lld dní", days)
@@ -180,38 +186,68 @@ struct CyclePeriodButtons: View {
     }
 }
 
-/// "7. prášek z 21" with Vzato, the pack as a row of bars.
+/// "7. prášek z 21" with Vzato, the pack as a row of bars. On Health the card
+/// opens the cycle calendar (the month with the periods and the pills); a
+/// pill logged by mistake is taken back from its green "Vzato 21:04".
 struct PillCard: View {
     @Environment(AppModel.self) private var model
     let pill: PillDay
     let date: String
+    /// False on the calendar itself.
+    var opensCalendar = true
     @State private var saving = false
 
-    init(pill: PillDay, date: String) {
+    init(pill: PillDay, date: String, opensCalendar: Bool = true) {
         self.pill = pill
         self.date = date
+        self.opensCalendar = opensCalendar
     }
 
     var body: some View {
+        // Vzato can't sit inside the link (as the morning question's buttons):
+        // the header with the number and the bars open the calendar, the
+        // button beside them keeps its own tap.
         Card {
-            WidgetHeader(title: "Antikoncepce", color: Palette.indigo)
-            HStack(alignment: .center, spacing: 10) {
-                Text(verbatim: "\(pill.number ?? 0).").font(Typo.number(36)).foregroundStyle(Palette.ink)
-                Text(L10n.f("prášek z %@", String(pill.of))).font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
-                Spacer(minLength: 8)
-                PillButton(taken: pill.taken, saving: saving) { take() }
-            }
-            HStack(spacing: 3) {
-                ForEach(1...max(pill.of, 1), id: \.self) { i in
-                    let number = pill.number ?? 0
-                    let done = pill.isTaken(i)
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(done ? Palette.indigo : i == number ? Color.clear : Palette.track)
-                        .overlay { RoundedRectangle(cornerRadius: 3).stroke(i == number && !done ? Palette.indigo : Color.clear, lineWidth: 1.5) }
-                        .frame(height: 7)
+            HStack(alignment: .pillRow, spacing: 8) {
+                linked {
+                    VStack(alignment: .leading, spacing: 12) {
+                        WidgetHeader(title: "Antikoncepce", color: Palette.indigo)
+                        HStack(alignment: .center, spacing: 10) {
+                            Text(verbatim: "\(pill.number ?? 0).").font(Typo.number(36)).foregroundStyle(Palette.ink)
+                            Text(L10n.f("prášek z %@", String(pill.of))).font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
+                        }
+                        .alignmentGuide(.pillRow) { $0[VerticalAlignment.center] }
+                    }
                 }
+                PillButton(taken: pill.taken, saving: saving, action: take, undo: undo)
+                    .alignmentGuide(.pillRow) { $0[VerticalAlignment.center] }
+            }
+            linked {
+                HStack(spacing: 3) {
+                    ForEach(1...max(pill.of, 1), id: \.self) { i in
+                        let number = pill.number ?? 0
+                        let done = pill.isTaken(i)
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(done ? Palette.indigo : i == number ? Color.clear : Palette.track)
+                            .overlay { RoundedRectangle(cornerRadius: 3).stroke(i == number && !done ? Palette.indigo : Color.clear, lineWidth: 1.5) }
+                            .frame(height: 7)
+                    }
+                }
+                .padding(.vertical, 4)
             }
             .accessibilityHidden(true)
+        }
+    }
+
+    /// The calendar behind `content` on Health; on the calendar only the content.
+    @ViewBuilder private func linked(@ViewBuilder _ content: () -> some View) -> some View {
+        if opensCalendar {
+            NavigationLink(value: AppRoute.cycle) {
+                content().frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            content().frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -226,6 +262,27 @@ struct PillCard: View {
             saving = false
         }
     }
+
+    /// "Zrušit záznam": the day's pill back to not taken (the server clears it with null).
+    private func undo() {
+        saving = true
+        Task {
+            do {
+                try await model.logCycleDay(date, ["pill": .null])
+            } catch {
+                model.notice = error.localizedDescription
+            }
+            saving = false
+        }
+    }
+}
+
+extension VerticalAlignment {
+    /// The pill's number and Vzato on one line, though only the number is in the link.
+    private enum PillRow: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+    static let pillRow = VerticalAlignment(PillRow.self)
 }
 
 /// Today, an hour after the usual time with today's pill not logged (the same
@@ -282,30 +339,48 @@ struct MissedPillCard: View {
 
     private func snooze() {
         snoozedUntil = Date().addingTimeInterval(30 * 60).timeIntervalSince1970
-        guard let pill, let number = pill.number else { return }
+        guard pill?.number != nil else { return }
         Task {
-            await Reminders.snoozePill(date: date, title: L10n.tr("Už máš dnešní prášek?"),
-                                       body: PushRegistration.hideValuesOn ? L10n.tr("Ještě není zapsaný.") : L10n.f("%@. prášek z %@", String(number), String(pill.of)))
+            // Neutral on the lock screen, like the reminder itself (Notifications concept v3, N6).
+            await Reminders.snoozePill(date: date, title: L10n.tr("Denní připomínka"), body: L10n.tr("Označ, až to bude hotové."))
         }
     }
 }
 
-/// "Vzato" until the pill is taken, then "Vzato 21:04" in green.
+/// "Vzato" until the pill is taken, then "Vzato 21:04" in green; with `undo`
+/// a tap on the green one asks whether to take the record back.
 struct PillButton: View {
     let taken: String?
     var saving = false
     let action: () -> Void
+    var undo: (() -> Void)? = nil
+    @State private var confirmUndo = false
 
     var body: some View {
         if let taken {
-            Label(taken == "taken" ? L10n.tr("Vzato") : L10n.f("Vzato %@", ClockText.format(taken)), systemImage: "checkmark")
+            let label = Label(taken == "taken" ? L10n.tr("Vzato") : L10n.f("Vzato %@", ClockText.format(taken)), systemImage: "checkmark")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Palette.green)
                 .padding(.horizontal, 12).frame(height: 32)
                 .background(Palette.greenSoft, in: Capsule())
+            if let undo {
+                Button { confirmUndo = true } label: { label.tapTarget(width: 44, height: 32) }
+                    .buttonStyle(.plain)
+                    .disabled(saving)
+                    .accessibilityHint(Text(verbatim: L10n.tr("Zruší dnešní záznam prášku")))
+                    .confirmationDialog(L10n.tr("Zrušit záznam prášku?"), isPresented: $confirmUndo, titleVisibility: .visible) {
+                        Button(L10n.tr("Zrušit záznam"), role: .destructive, action: undo)
+                        Button(L10n.tr("Ponechat"), role: .cancel) {}
+                    } message: {
+                        Text(verbatim: L10n.tr("Prášek bude zase jako nevzatý."))
+                    }
+            } else {
+                label
+            }
         } else {
             Button(action: action) {
                 Text("Vzato").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
                     .padding(.horizontal, 16).frame(height: 32)
+                    .tapTarget(width: 44, height: 32)
                     .background(Palette.button, in: Capsule())
             }
             .buttonStyle(.plain)
@@ -447,7 +522,7 @@ struct CycleLogSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: Fmt.capitalized(Fmt.dayHeading(date).lowercased(with: Fmt.locale)))
-                    .font(Typo.sentence(26, relativeTo: .title)).foregroundStyle(Palette.ink)
+                    .font(Typo.heading(26, relativeTo: .title)).foregroundStyle(Palette.ink)
                 if pill != nil {
                     SettingsToggle(title: "Prášek vzat", isOn: $pillTaken)
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -480,7 +555,7 @@ struct CycleLogSheet: View {
             .padding(24)
         }
         .presentationDetents([.large])
-        .presentationBackground(Palette.background)
+        .presentationBackground(Palette.sheet)
     }
 
     private func tile(on: Bool, symbols: [String], title: String, action: @escaping () -> Void) -> some View {
@@ -543,7 +618,7 @@ struct CycleCalendarView: View {
                 Button { shift(-1) } label: { Image(systemName: "chevron.left").font(.body.weight(.semibold)) }
                     .accessibilityLabel("Předchozí měsíc")
                 Spacer()
-                Text(verbatim: monthTitle).font(Typo.sentence(28, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Text(verbatim: monthTitle).font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
                 Spacer()
                 Button { shift(1) } label: { Image(systemName: "chevron.right").font(.body.weight(.semibold)) }
                     .disabled(month >= String(today.prefix(7)))
@@ -577,7 +652,7 @@ struct CycleCalendarView: View {
             }
 
             if let pill = model.cycle?.state?.pill, !pill.pause, pill.number != nil, let date = model.cycle?.state?.date {
-                PillCard(pill: pill, date: date).padding(.top, 12)
+                PillCard(pill: pill, date: date, opensCalendar: false).padding(.top, 12)
             }
 
             Button { editing = days.first { $0.date == today } ?? CycleDay(date: today, flow: 0, symptoms: []) } label: {
@@ -667,7 +742,6 @@ struct CycleSettingsView: View {
     @State private var choosingDate = false
     @State private var choosingLength = false
     @State private var choosingPack = false
-    @State private var askingConsent = false
     @State private var askingTrackingConsent = false
     @State private var trackingAccepted = false
 
@@ -675,7 +749,7 @@ struct CycleSettingsView: View {
     private var enabled: Bool { settings?.enabled == true }
 
     var body: some View {
-        SettingsPage(title: "Cyklus") {
+        SettingsPage(title: "Cyklus", hero: SettingsHero(systemImage: "calendar", color: Palette.pink, text: "Trénink podle tvého cyklu.")) {
             SettingsGroup {
                 // On: Health's permission sheet first (no screen of ours before the
                 // system prompt, App Review 5.1.1(iv)), then its own consent (GDPR art. 9); off needs none.
@@ -728,11 +802,9 @@ struct CycleSettingsView: View {
                     SettingsToggle(title: "Upravit trénink podle cyklu",
                                    subtitle: "Na dny menstruace s křečemi nebo únavou zlehčí náročný trénink",
                                    isOn: Binding(get: { settings.adaptTraining }, set: { save(["adaptTraining": .bool($0)]) }), disabled: saving)
-                    SettingsDivider()
-                    CoachCycleRow(isOn: settings.shareWithCoach == true, disabled: saving,
-                                  info: { askingConsent = true },
-                                  turn: { on in if on { askingConsent = true } else { save(["shareWithCoach": .bool(false)]) } })
                 }
+                // Whether the coach knows the cycle is a consent: in Soukromí a data.
+                PrivacyLinkRow(subtitle: "Jestli kouč ví o cyklu")
             }
         }
         .sheet(isPresented: $choosingDate) {
@@ -746,9 +818,6 @@ struct CycleSettingsView: View {
             if trackingAccepted { trackingAccepted = false; turn(true) }
         }) {
             CycleTrackingConsentSheet { trackingAccepted = true }
-        }
-        .sheet(isPresented: $askingConsent) {
-            CoachCycleConsentSheet(isOn: settings?.shareWithCoach == true) { save(["shareWithCoach": .bool(true)]) }
         }
         .sheet(isPresented: $choosingLength) {
             LengthChoiceSheet(initial: settings?.cycleLength ?? model.cycle?.state?.length ?? 28) { save(["cycleLength": .number(Double($0))]) }
@@ -935,7 +1004,7 @@ struct DateChoiceSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(L10n.tr(title)).font(Typo.sentence(26, relativeTo: .title)).foregroundStyle(Palette.ink)
+            Text(L10n.tr(title)).font(Typo.heading(26, relativeTo: .title)).foregroundStyle(Palette.ink)
             DatePicker("", selection: $date, in: ...Date(), displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .labelsHidden()
@@ -951,7 +1020,7 @@ struct DateChoiceSheet: View {
         }
         .padding(24)
         .presentationDetents([.large])
-        .presentationBackground(Palette.background)
+        .presentationBackground(Palette.sheet)
         .onAppear {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
@@ -961,7 +1030,7 @@ struct DateChoiceSheet: View {
     }
 }
 
-/// The cycle's length, 21–40 days.
+/// The cycle's length, 18–50 days (the gaps src/cycle-model.js learns from).
 struct LengthChoiceSheet: View {
     @Environment(\.dismiss) private var dismiss
     let initial: Int
@@ -970,9 +1039,9 @@ struct LengthChoiceSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Délka cyklu").font(Typo.sentence(26, relativeTo: .title)).foregroundStyle(Palette.ink)
+            Text("Délka cyklu").font(Typo.heading(26, relativeTo: .title)).foregroundStyle(Palette.ink)
             Picker("", selection: $length) {
-                ForEach(21...40, id: \.self) { n in
+                ForEach(18...50, id: \.self) { n in
                     Text(verbatim: L10n.plural("%lld dní", n)).tag(n)
                 }
             }
@@ -990,7 +1059,7 @@ struct LengthChoiceSheet: View {
         .padding(24)
         .presentationDetents([.medium])
         .glassSheetBackground()
-        .onAppear { length = min(40, max(21, initial)) }
+        .onAppear { length = min(50, max(18, initial)) }
     }
 }
 
@@ -1081,34 +1150,6 @@ struct PillReminderView: View {
             try? await model.saveCycleSettings(changes)
             if let today = model.today { await Reminders.reschedule(from: today) }
         }
-    }
-}
-
-/// Settings → Cyklus → "Kouč ví o cyklu": the switch with an "i". Turning it
-/// on (or the "i") opens the consent sheet; turning it off needs no sheet.
-struct CoachCycleRow: View {
-    let isOn: Bool
-    let disabled: Bool
-    let info: () -> Void
-    let turn: (Bool) -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("Kouč ví o cyklu").font(.body).foregroundStyle(Palette.ink)
-            Button(action: info) {
-                Image(systemName: "info.circle").font(.body).foregroundStyle(Palette.muted)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Co to znamená"))
-            Spacer(minLength: 8)
-            Toggle("", isOn: Binding(get: { isOn }, set: { turn($0) }))
-                .labelsHidden()
-                .toggleStyle(AurinToggleStyle())
-                .disabled(disabled)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(minHeight: 50)
     }
 }
 

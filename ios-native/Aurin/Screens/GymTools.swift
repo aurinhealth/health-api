@@ -1,7 +1,6 @@
 import PhotosUI
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 // MARK: - Training → tools
 
@@ -81,7 +80,7 @@ struct LibraryWidget: View {
     var body: some View {
         RouteLink(route: .library) {
             HStack(spacing: 14) {
-                Image(systemName: "books.vertical.fill")
+                Image(systemName: "figure.run.square.stack.fill")
                     .scaledFont(16, weight: .semibold, cap: .denseCap)
                     .foregroundStyle(Palette.onAccent)
                     .frame(width: 34, height: 34)
@@ -165,6 +164,7 @@ struct PrimaryButton: View {
     var systemImage: String? = nil
     var busy = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
@@ -172,11 +172,20 @@ struct PrimaryButton: View {
                 if busy { ProgressView().tint(Palette.onButton) } else if let systemImage { Image(systemName: systemImage) }
                 Text(title)
             }
-            .font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+            // Disabled (busy keeps the dark button): a light capsule with readable
+            // text instead of the system's faded black one (Gemini 13, "Send code").
+            .font(Typo.bodyStrong).foregroundStyle(enabled || busy ? Palette.onButton : Palette.muted)
             .frame(maxWidth: .infinity).frame(height: 50)
-            .background(Palette.button, in: Capsule())
+            .background(enabled || busy ? Palette.button : Palette.ink.opacity(0.08), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrimaryPress())
+    }
+}
+
+/// No fade when disabled (PrimaryButton draws that itself); a light dim while pressed.
+private struct PrimaryPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -227,6 +236,11 @@ struct GymBuilderView: View {
     /// "Sestavit krátký trénink" (Cviky, no big muscle rested): 30 minutes of
     /// the smaller muscles rested today (MuscleFatigue.shortFocus).
     var short = false
+    /// From the Library's gym page: its focus tile ("auto", "upper", "lower",
+    /// "rested" or "muscles" with these muscles) and its length (nil = usual).
+    var presetFocus: String? = nil
+    var presetMuscles: [String] = []
+    var presetMinutes: Int? = nil
     @State private var day: Date = Date()
     @State private var minutes = 60
     @State private var focus = "auto"
@@ -246,20 +260,30 @@ struct GymBuilderView: View {
     @State private var replacing: String?
     @State private var adding = false
     @State private var technique: String?
-    /// The exercise held and dragged to another place.
-    @State private var dragging: String?
+    /// Edit exercises (the live workout's sheet): order, remove, add, supersets.
+    @State private var reordering = false
+    /// The coach's reasons shown whole (two lines folded).
+    @State private var reasonsOpen = false
+    /// The exercise just swiped away, for Undo.
+    @State private var lastRemoved: RemovedExercise?
+    /// Just saved: "Saved to your plan and Intervals.icu" over the detail for a moment.
+    @State private var savedNote = false
+    /// Typing the own words: the pinned Save to plan steps aside for the keyboard.
+    @FocusState private var wishFocused: Bool
     /// "Kde budeš cvičit?" before the first workout of an account without places.
     @State private var askPlace = false
     /// The length was picked on the proposal, so the server no longer chooses it.
     @State private var lengthPicked = false
+    /// The length recommended before a pick: a pick never changes it (638: 45 min made it 1 h 15 min).
+    @State private var recommendedLength: Int?
+    /// The own gym lengths of the length control ("+ Save").
+    @AppStorage("libraryPresetsGym") private var gymPresets = "30,45,60,90"
     /// "Změnit zadání" on the quick path: the full form from then on.
     @State private var showForm = false
     /// The kept proposal was looked for once (GymKeptProposal).
     @State private var keptChecked = false
     /// When the proposal shown again was made: "Zatím neuloženo, z 9:42".
     @State private var keptAt: Date?
-    /// "Vybrat jiný cvik" from Nahradit: any exercise of the catalog in its place.
-    @State private var replacingAny: String?
 
     private var isoDay: String { AppModel.localDate(day) }
 
@@ -280,23 +304,35 @@ struct GymBuilderView: View {
     }
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.training, title: "Sestavit trénink") {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionLabel(text: template == nil ? "Sestavit trénink do posilovny" : "Naplánovat trénink do posilovny").padding(.top, 24)
-                Text(proposal?.planName ?? template?.template.name ?? L10n.tr("Jaký trénink chceš?"))
-                    .font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-                if let proposal { result(proposal) } else if let template { templateForm(template) }
-                else if quick && !showForm && error == nil { CoachThinking(text: L10n.tr("Kouč sestavuje trénink…")).padding(.top, 18) }
-                else { form }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+        // A ZStack, not a Group: a Group would hand the tasks below to each page again.
+        ZStack {
+            // Saved: the page is the day's gym detail (Start workout, Reorder, parts).
+            if saved { GymSessionView(date: isoDay) } else { builder }
+        }
+        .overlay(alignment: .top) {
+            if savedNote {
+                Label("Uloženo do plánu i do Intervals.icu.", systemImage: "checkmark.circle.fill")
+                    .font(Typo.bodyStrong).foregroundStyle(Palette.green)
+                    .padding(.horizontal, 16).frame(minHeight: 44)
+                    .cardSurface(cornerRadius: 22)
+                    .padding(.top, 64)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task {
+                        try? await Task.sleep(for: .seconds(3))
+                        withMotion(.snappy) { savedNote = false }
+                    }
             }
         }
         .task {
             // The sample day keeps its own date; the real one opens on the day picked.
             if model.demo { day = earliest } else if let d = Self.isoFormatter.date(from: date), d >= earliest { day = d }
             if let minutes = template?.template.minutes { self.minutes = minutes }
+            if let presetFocus, !focusPreset, proposal == nil {
+                focusPreset = true
+                focus = presetFocus
+                muscles = Set(presetMuscles)
+                if let presetMinutes { minutes = presetMinutes; lengthPicked = true }
+            }
             // Read again on every return, so a list changed in Vybavení shows here (after its save).
             if !model.demo {
                 await EquipmentView.pendingSave?.value
@@ -328,22 +364,13 @@ struct GymBuilderView: View {
         }
         .task { await MuscleModelStore.shared.load(api: model.demo ? nil : model.api) }
         .onChange(of: proposal) { _, p in keep(p) }
+        // Replace exercise (concept 07, 16 Nov): one sheet with search, filters and Coach recommends.
         .sheet(item: Binding(get: { replacing.map { Named(name: $0) } }, set: { replacing = $0?.name })) { item in
-            AlternativesSheet(date: isoDay, exercise: item.name, inPlan: proposal?.exercises.map(\.name) ?? [], footnote: nil,
-                              choose: { _ in }, chooseAlternative: { alt in replace(item.name, with: alt) },
-                              chooseOther: {
-                                  // After this sheet is gone: one sheet at a time.
-                                  Task { try? await Task.sleep(for: .milliseconds(450)); replacingAny = item.name }
-                              })
-        }
-        // "Vybrat jiný cvik": any exercise of the catalog takes the sets of the one replaced.
-        .sheet(item: Binding(get: { replacingAny.map { Named(name: $0) } }, set: { replacingAny = $0?.name })) { item in
-            ExercisePicker(catalog: catalog.filter { $0.fits ?? EquipmentView.fits($0, equipment) },
-                           used: Set(proposal?.exercises.map(\.name) ?? []), title: "Vybrat jiný cvik") { ex in
-                Task {
-                    let kg = model.demo ? nil : await model.api.gymEstimate(exercise: ex.name)
-                    replace(item.name, with: GymAlternative(name: ex.name, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, kg: kg))
-                }
+            let planned = proposal?.exercises.first { $0.name == item.name }
+            ReplaceExerciseSheet(date: isoDay, exercise: item.name, catalog: catalog.map { e in
+                                     var e = e; e.fits = e.fits ?? EquipmentView.fits(e, equipment); return e },
+                                 history: .empty, inPlan: proposal?.exercises.map(\.name) ?? [], total: planned?.sets ?? 0) { alt, _ in
+                replace(item.name, with: alt)
             }
         }
         .sheet(isPresented: $adding) {
@@ -364,7 +391,55 @@ struct GymBuilderView: View {
         }
     }
 
+    /// The setup form, then the proposal in the planned gym detail's look
+    /// (concept 017): the same hero, exercise cards and What you'll work.
+    private var builder: some View {
+        DetailScreen(glow: proposal == nil ? Palette.Glow.training : Palette.Glow.gym,
+                     title: proposal == nil ? L10n.tr("Sestavit trénink") : L10n.tr("Sestavit trénink").uppercased(with: Fmt.locale),
+                     pinTitle: proposal != nil, showsCoach: proposal != nil) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let proposal {
+                    result(proposal)
+                } else {
+                    SectionLabel(text: template == nil ? "Sestavit trénink do posilovny" : "Naplánovat trénink do posilovny").padding(.top, 24)
+                    Text(template?.template.name ?? L10n.tr("Jaký trénink chceš?"))
+                        .font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                    if let template { templateForm(template) }
+                    else if quick && !showForm && error == nil { CoachThinking(text: L10n.tr("Kouč sestavuje trénink…")).padding(.top, 18) }
+                    else { form }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+                }
+            }
+        }
+        // Save to plan pinned at the bottom, as Start workout on the detail.
+        .overlay(alignment: .bottom) {
+            if let proposal, !wishFocused { pinned(proposal) }
+        }
+        .sheet(isPresented: $reordering) {
+            if let proposal {
+                EditExercisesSheet(day: proposal.day, catalog: catalog) { edited, _ in
+                    var next = proposal
+                    next.take(edited, catalog: catalog)
+                    self.proposal = next
+                }
+            }
+        }
+    }
+
     // MARK: Form
+
+    /// The length control's choice: nil is "Recommended", the usual length.
+    private var pickedLength: Binding<Int?> {
+        Binding(get: { lengthPicked ? minutes : nil },
+                set: { value in
+                    if let value {
+                        if !lengthPicked { recommendedLength = minutes }
+                        minutes = value; lengthPicked = true
+                    } else { minutes = recommendedLength ?? GymLength.usual ?? 60; lengthPicked = false }
+                })
+    }
 
     /// Svaly on top: what is ready today and what is still tired; a tap opens Svaly.
     private func musclesCard(_ data: MuscleFatigue) -> some View {
@@ -372,8 +447,16 @@ struct GymBuilderView: View {
             HStack(spacing: 14) {
                 MuscleFigurePair(colors: data.figureColors, spacing: 2).frame(height: 96)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: L10n.tr(data.readyTitle == nil ? "Dnes" : "Dnes připravené")).font(Typo.caption).foregroundStyle(Palette.muted)
-                    Text(verbatim: data.headline).font(Typo.sentence(21)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    // A part picked above: the card says how that part is today, not
+                    // what else is ready (TF 671: Upper picked, card "Ready today: Full body").
+                    if focus == "upper" || focus == "lower" {
+                        let ready = data.readyToday == "full" || data.readyToday == focus
+                        Text(verbatim: L10n.tr(ready ? "Dnes připravené" : "Zotavuje se")).font(Typo.caption).foregroundStyle(ready ? Palette.muted : Palette.rust)
+                        Text(verbatim: GymLength.focusTitle(focus)).font(Typo.heading(22)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    } else {
+                        Text(verbatim: L10n.tr(data.readyTitle == nil ? "Dnes" : "Dnes připravené")).font(Typo.caption).foregroundStyle(Palette.muted)
+                        Text(verbatim: data.headline).font(Typo.heading(22)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    }
                     if let most = data.tired.first {
                         // Under "ready", the tired muscle reads as tired: "Ještě unavené: hýždě, odpočaté za 2 dny".
                         Text(verbatim: L10n.f("Ještě unavené: %@, odpočaté %@", L10n.tr(most.label).lowercased(with: Fmt.locale), most.readyText(today: data.date)))
@@ -399,11 +482,10 @@ struct GymBuilderView: View {
             Card {
                 DatePicker("Den", selection: $day, in: earliest..., displayedComponents: .date)
                     .environment(\.locale, Fmt.locale)
-                Picker("Délka", selection: $minutes) {
-                    ForEach([30, 45, 60, 75, 90, 120], id: \.self) { Text("\($0)").tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Text("minut").font(Typo.caption).foregroundStyle(Palette.muted)
+                // The one length control of every sport, without the tolerance (Petr decision 6).
+                // Until a length is picked, "Recommended" shows the length the form sends.
+                LengthControl(minutes: pickedLength, recommended: lengthPicked ? (recommendedLength ?? GymLength.usual ?? 60) : minutes, range: 20...120, step: 5,
+                              presets: $gymPresets, fallback: 60)
             }
             .padding(.top, 10)
 
@@ -455,7 +537,7 @@ struct GymBuilderView: View {
 
             RouteLink(route: .equipment) {
                 HStack(spacing: 12) {
-                    Image(systemName: "dumbbell").foregroundStyle(Palette.indigo)
+                    Image(systemName: "dumbbell").foregroundStyle(Palette.Sport.gym)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Vybavení").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         Text(needsPlace ? L10n.tr("vyber, kde cvičíš") : Fmt.capitalized(EquipmentView.summary(equipment))).font(Typo.caption).foregroundStyle(Palette.muted)
@@ -558,220 +640,234 @@ struct GymBuilderView: View {
     }
 
     private func result(_ p: GymProposal) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if template == nil && !saved {
-                setupChips.padding(.top, 14)
-                if let keptAt {
-                    Label(L10n.f("Zatím neuloženo, z %@", keptAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Fmt.locale))),
-                          systemImage: "clock")
-                        .font(Typo.caption).foregroundStyle(Palette.muted).padding(.top, 10)
-                }
-            } else {
-                Text(Fmt.capitalized(Fmt.relativeDay(isoDay, today: AppModel.localDate(Date()))) + ", \(minutes) min")
-                    .font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 6)
-            }
-            Card {
-                WidgetHeader(title: "Co procvičíš", color: Palette.amberBar)
-                BodyMap(load: p.load, height: 240)
-            }
-            .padding(.top, 18)
-
-            SectionLabel(text: "Cviky").padding(.top, 26)
-            if !saved && p.exercises.count > 1 {
-                Label("Podrž cvik a přetáhni ho jinam", systemImage: "line.3.horizontal")
-                    .font(Typo.caption).foregroundStyle(Palette.muted).padding(.top, 4)
-            }
-            exerciseList(p)
-            if !saved {
-                Button { adding = true } label: {
-                    Label("Přidat cvik", systemImage: "plus.circle.fill").font(Typo.bodyStrong).foregroundStyle(Palette.green)
-                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
-                }
-                .disabled(catalog.isEmpty || busy != nil)
-                .padding(.top, 4)
-            }
-            if let rationale = p.rationale {
-                Text(rationale).font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
-            }
-
-            if saved {
-                Label("Uloženo do plánu i do Intervals.icu.", systemImage: "checkmark.circle.fill")
-                    .font(Typo.bodyStrong).foregroundStyle(Palette.green).padding(.top, 22)
-                NavigationLink(value: AppRoute.trainingMode(isoDay)) {
-                    Label("Začít trénink", systemImage: "play.fill").font(Typo.bodyStrong).foregroundStyle(Palette.onAccent)
-                        .frame(maxWidth: .infinity).frame(height: 54).background(Palette.green, in: Capsule())
+        let day = p.day
+        return VStack(alignment: .leading, spacing: 0) {
+            WorkoutHero(sport: "strength", title: p.planName, line: heroLine(p))
+                .padding(.top, 8)
+            if template == nil { setupChips.padding(.top, 14) }
+            if let rationale = p.rationale { reasons(rationale).padding(.top, 10) }
+            if template == nil {
+                Button { Task { await preview(another: true) } } label: {
+                    Text("Jiný návrh").font(Typo.small.weight(.medium)).foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 14).frame(height: 34)
+                        .background(Palette.track, in: Capsule())
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 12)
-            } else {
-                SectionLabel(text: "Upravit vlastními slovy").padding(.top, 26)
-                HStack(spacing: 10) {
-                    TextField("Třeba „bez dřepů, víc ramen“", text: $wish, axis: .vertical)
-                        .lineLimit(1...3)
-                        .font(.body)
-                        .padding(.horizontal, 14).padding(.vertical, 11)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .opacity(busy == "adjust" ? 0.45 : 1)
-                    Button { Task { await adjust() } } label: {
-                        Image(systemName: "arrow.up")
-                            .scaledFont(16, weight: .semibold, cap: .denseCap)
-                            .foregroundStyle(Palette.onButton)
-                            .frame(width: 44, height: 44)
-                            .background(Palette.button, in: Circle())
-                    }
-                    .disabled(wish.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil)
-                    .opacity(busy == "adjust" ? 0.35 : 1)
-                    .accessibilityLabel("Upravit trénink")
-                }
-                .padding(.top, 10)
-                // What the coach is doing until his answer comes; the buttons below wait dimmed.
-                if busy == "adjust" { CoachThinking(text: L10n.tr("Kouč upravuje trénink…")).padding(.top, 12) }
-                if let answer, busy != "adjust" { Text(answer).font(Typo.small).foregroundStyle(Palette.green).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
-
-                PrimaryButton(title: busy == "confirm" ? "Ukládám…" : "Uložit do plánu", systemImage: "checkmark", busy: busy == "confirm") {
-                    Task { await confirm() }
-                }
-                .disabled(busy != nil || p.draftId == nil)
-                .padding(.top, 22)
-                if template == nil {
-                    HStack(spacing: 10) {
-                        SecondaryButton(title: "Jiný návrh", systemImage: "arrow.clockwise") { Task { await preview(another: true) } }
-                        SecondaryButton(title: "Změnit zadání", systemImage: "slider.horizontal.3") { showForm = true; proposal = nil; answer = nil }
-                    }
-                    .disabled(busy != nil)
-                    .padding(.top, 10)
-                    // "Jiný návrh": the coach builds another one.
-                    if busy == "preview" { CoachThinking(text: L10n.tr("Kouč sestavuje trénink…")).padding(.top, 12) }
-                } else {
-                    SecondaryButton(title: "Změnit den", systemImage: "calendar") { proposal = nil; answer = nil }
-                        .disabled(busy != nil)
-                        .padding(.top, 10)
-                }
+                .disabled(busy != nil)
+                .padding(.top, 4)
             }
+            if busy == "preview" { CoachThinking(text: L10n.tr("Kouč sestavuje trénink…")).padding(.top, 12) }
+
+            HStack(alignment: .firstTextBaseline) {
+                SectionLabel(text: "Cviky")
+                Spacer()
+                Button(LocalizedStringKey("Upravit pořadí")) { reordering = true }
+                    .font(.footnote.weight(.medium)).foregroundStyle(Palette.muted)
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 44)
+                    .disabled(busy != nil)
+            }
+            .padding(.top, 18)
+            GymExerciseCards(day: day) { card(p, day, $0) }
+                .padding(.top, 4)
+            Button { adding = true } label: {
+                Text(verbatim: "+ " + L10n.tr("Přidat cvik")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(catalog.isEmpty || busy != nil)
+            .padding(.top, 6)
+
+            SectionLabel(text: "Upravit vlastními slovy").padding(.top, 22)
+            HStack(spacing: 10) {
+                TextField("Třeba „bez dřepů, víc ramen“", text: $wish, axis: .vertical)
+                    .lineLimit(1...3)
+                    .font(.body)
+                    .focused($wishFocused)
+                    .padding(.horizontal, 14).padding(.vertical, 11)
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .opacity(busy == "adjust" ? 0.45 : 1)
+                Button { wishFocused = false; Task { await adjust() } } label: {
+                    Image(systemName: "arrow.up")
+                        .scaledFont(16, weight: .semibold, cap: .denseCap)
+                        .foregroundStyle(Palette.onButton)
+                        .frame(width: 44, height: 44)
+                        .background(Palette.button, in: Circle())
+                }
+                .disabled(wish.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil)
+                .opacity(busy == "adjust" ? 0.35 : 1)
+                .accessibilityLabel("Upravit trénink")
+            }
+            .padding(.top, 10)
+            // What the coach is doing until his answer comes; the buttons wait dimmed.
+            if busy == "adjust" { CoachThinking(text: L10n.tr("Kouč upravuje trénink…")).padding(.top, 12) }
+            if let answer, busy != "adjust" { Text(answer).font(Typo.small).foregroundStyle(Palette.green).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
+
+            if !p.muscles.isEmpty { GymWorkedCard(load: p.load).padding(.top, 22) }
+
             // The workout without weights: kept to plan again, or sent to a friend.
             let kept = WorkoutTemplate.from(p, minutes: minutes)
             if template == nil || template?.fromName != nil {
-                SaveWorkoutButton(template: kept).padding(.top, 10)
+                SaveWorkoutButton(template: kept).padding(.top, 24)
             }
             ShareWorkoutButton(template: kept, date: isoDay, groups: WorkoutSharing.groups(p.muscles, template: kept))
                 .padding(.top, 10)
-        }
-    }
-
-    /// The exercises in order; a superset together under its mark. Keyed by
-    /// name, so a dragged exercise slides and the others make room.
-    private func exerciseList(_ p: GymProposal) -> some View {
-        let names: [String] = p.exercises.map { $0.name }
-        let runs: [Range<Int>] = ExerciseOrder.runs(p.supersets)
-        return VStack(spacing: 0) {
-            ForEach(runs.map { names[$0.lowerBound] }, id: \.self) { (first: String) in
-                let run: Range<Int> = runs.first { names[$0.lowerBound] == first } ?? 0..<0
-                if let letter = ExerciseOrder.letter(p.supersets[run.lowerBound]) {
-                    SupersetGroup(letter: letter) {
-                        ForEach(run.map { names[$0] }, id: \.self) { (name: String) in movableRow(p, names.firstIndex(of: name) ?? 0) }
-                    }
-                } else {
-                    ForEach(run.map { names[$0] }, id: \.self) { (name: String) in movableRow(p, names.firstIndex(of: name) ?? 0) }
+            if template != nil {
+                Button { proposal = nil; answer = nil } label: {
+                    Text("Změnit den").font(Typo.bodyStrong).foregroundStyle(Palette.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(busy != nil)
+                .padding(.top, 6)
             }
+            // Room for the pinned Save to plan (52 pt and its fade).
+            Color.clear.frame(height: 84)
         }
     }
 
-    /// Held and dragged onto another exercise, it takes that place; VoiceOver
-    /// moves it one place with its actions.
-    @ViewBuilder private func movableRow(_ p: GymProposal, _ index: Int) -> some View {
-        let ex = p.exercises[index]
-        if saved {
-            exerciseRow(p, index, ex)
-        } else {
-            exerciseRow(p, index, ex)
-                .contentShape(Rectangle())
-                .onDrag {
-                    dragging = ex.name
-                    return NSItemProvider(object: ex.name as NSString)
-                }
-                .onDrop(of: [UTType.text], delegate: ExerciseDropDelegate(target: ex.name, dragging: $dragging) { name, target in
-                    move(name, to: target)
-                })
-                .accessibilityElement(children: .contain)
-                .accessibilityAction(named: Text("Posunout výš")) { move(index, by: -1) }
-                .accessibilityAction(named: Text("Posunout níž")) { move(index, by: 1) }
+    /// "Not saved yet, 7 exercises, 21 sets"; a friend's workout: its day and length.
+    private func heroLine(_ p: GymProposal) -> String {
+        if template != nil {
+            return Fmt.capitalized(Fmt.relativeDay(isoDay, today: AppModel.localDate(Date()))) + ", " + Fmt.duration(minutes)
         }
+        let state = keptAt.map { L10n.f("Zatím neuloženo, z %@", $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Fmt.locale))) }
+            ?? L10n.tr("Zatím neuloženo")
+        let list = p.exercises
+        return [state, L10n.plural("%lld cviků", list.count), L10n.plural("%lld sérií", list.reduce(0) { $0 + $1.sets })].joined(separator: ", ")
     }
 
-    private func exerciseRow(_ p: GymProposal, _ index: Int, _ ex: (name: String, sets: Int, reps: String, kg: String)) -> some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("\(index + 1)").font(Typo.number(20)).foregroundStyle(Palette.faint).frame(width: 22, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ex.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
-                    Text(muscleLine(p.muscles[ex.name])).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
-                    if p.failing.contains(ex.name) { GymTag.failure.padding(.top, 4) }
-                }
-                Spacer(minLength: 8)
-                Text(setsLine(ex.sets, ex.reps, ex.kg))
-                    .font(Typo.small).foregroundStyle(Palette.secondary).lineLimit(1)
-                ExerciseInfoButton(name: ex.name) { technique = ex.name }
-                if !saved {
-                    Menu {
-                        Button { replacing = ex.name } label: { Label("Nahradit jiným", systemImage: "arrow.triangle.swap") }
-                        Button(role: .destructive) { remove(ex.name) } label: { Label("Odebrat", systemImage: "trash") }
-                            .disabled(p.exercises.count < 2)
-                    } label: {
-                        Image(systemName: "ellipsis").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
-                            .frame(width: 32, height: 32).background(Palette.track, in: Circle())
-                    }
-                    .accessibilityLabel(L10n.f("Upravit %@", ex.name))
-                }
+    /// The coach's reasons for this proposal: two lines, a tap shows them whole.
+    private func reasons(_ text: String) -> some View {
+        Button { withMotion(.snappy) { reasonsOpen.toggle() } } label: {
+            HStack(alignment: .center, spacing: 10) {
+                Text(verbatim: text).font(Typo.body).foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(reasonsOpen ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Image(systemName: reasonsOpen ? "chevron.up" : "chevron.down").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
+                    .accessibilityHidden(true)
             }
-            .padding(.vertical, 12)
-            Rectangle().fill(Palette.hairline).frame(height: 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: 44)
+    }
+
+    /// The detail's exercise card, the plan only (nothing to tick before it is saved):
+    /// Swap and Technique on it, a swipe left takes it out (Undo under the list).
+    private func card(_ p: GymProposal, _ day: GymDay, _ exercise: GymExercise) -> some View {
+        let removable = p.exercises.count > 1 && busy == nil
+        return ExerciseCard(exercise: exercise,
+                            failure: Set(exercise.sets.map(\.row).filter { day.isToFailure(row: $0) }),
+                            started: false,
+                            onSet: { _, _, _, _ in }, onUndo: { _ in },
+                            onTechnique: { technique = exercise.name },
+                            onAlternatives: { replacing = exercise.name })
+            .modifier(SwipeToDelete(enabled: removable, exercise: true) { remove(exercise.name) })
+            .accessibilityAction(named: L10n.tr("Odebrat tento cvik")) { if removable { remove(exercise.name) } }
+    }
+
+    /// "Removed: Pendulum squat" with Undo, as in the live workout; gone after a few seconds.
+    private func undoRow(_ removed: RemovedExercise) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: removed.swappedTo.map { L10n.f("Nahrazeno: %@ místo %@", ExerciseCatalog.shownName($0), ExerciseCatalog.shownName(removed.name)) }
+                 ?? L10n.f("Odebráno: %@", ExerciseCatalog.shownName(removed.name)))
+                .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
+            Spacer(minLength: 8)
+            Button {
+                withMotion(.snappy) { proposal = removed.before; lastRemoved = nil }
+            } label: {
+                Text(verbatim: L10n.tr("Vrátit")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 14).frame(minHeight: 36)
+                    .tapTarget(width: 44, height: 36)
+                    .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+            .tapTarget(width: 44, height: 44)
+            .accessibilityLabel(L10n.f("Vrátit %@ do tréninku", ExerciseCatalog.shownName(removed.name)))
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 4)
+        .cardSurface(cornerRadius: 22)
+        .transition(.opacity)
+        .task(id: removed.id) {
+            try? await Task.sleep(for: .seconds(TrainingModeView.undoRemoveSeconds))
+            if lastRemoved?.id == removed.id { withMotion(.snappy) { lastRemoved = nil } }
         }
     }
 
-    /// "3 × 8–10, 60 kg" in steps: Xcode 26.6 times out on it as one expression.
-    private func setsLine(_ sets: Int, _ reps: String, _ kg: String) -> String {
-        let line: String = "\(sets) × " + Fmt.range(reps)
-        if kg.isEmpty { return line }
-        let weight: String = LiftWeight.shown(kg) ?? kg
-        return line + ", " + weight + " " + Units.weightUnit
+    /// Save to plan, pinned as an ink pill over a fade, as Start workout on the detail;
+    /// Undo of a removed exercise and an error right above it, where they are seen.
+    private func pinned(_ p: GymProposal) -> some View {
+        VStack(spacing: 10) {
+            if let lastRemoved, lastRemoved.after == p { undoRow(lastRemoved) }
+            if let error {
+                Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                    .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            }
+            Button { Task { await confirm() } } label: {
+                Text(verbatim: L10n.tr(busy == "confirm" ? "Ukládám…" : "Uložit do plánu")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                    .frame(maxWidth: .infinity).frame(height: 52)
+                    .background(Palette.button, in: Capsule())
+                    .shadow(color: .black.opacity(0.22), radius: 10, y: 6)
+            }
+            .buttonStyle(.plain)
+            .disabled(busy != nil || p.draftId == nil)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 28)
+        .padding(.bottom, 12)
+        .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
     }
 
     // MARK: Editing the proposal by hand
 
-    private func move(_ index: Int, by step: Int) {
-        guard var p = proposal else { return }
-        p.moveExercise(index, by: step)
-        proposal = p
-    }
-
-    private func move(_ name: String, to target: String) {
-        guard var p = proposal, let from = p.exercises.firstIndex(where: { $0.name == name }),
-              let to = p.exercises.firstIndex(where: { $0.name == target }) else { return }
-        p.moveExercise(from, to: to)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { proposal = p }
-    }
-
     private func remove(_ name: String) {
-        guard var p = proposal else { return }
-        p.rows.removeAll { $0.count > 1 && $0[1].string == name }
-        p.muscles[name] = nil
-        proposal = p
+        guard var p = proposal, p.exercises.count > 1 else { return }
+        let before = p
+        // As the live workout does: its superset partner is no longer one (deleteExercise).
+        var sheet = p.day
+        guard let at = sheet.exercises.firstIndex(where: { $0.name == name }) else { return }
+        sheet.deleteExercise(at: at)
+        p.take(sheet, catalog: catalog)
+        withMotion(.snappy) {
+            proposal = p
+            lastRemoved = RemovedExercise(name: name, before: before, after: p)
+        }
     }
 
     /// The same sets with the other exercise and its estimated load.
     private func replace(_ name: String, with alt: GymAlternative) {
         guard var p = proposal else { return }
-        let kg = alt.kg.map { Fmt.decimal($0, digits: $0.rounded() == $0 ? 0 : 1).replacingOccurrences(of: ",", with: ".") } ?? ""
+        // To 0.01 kg as the sheet keeps it: one decimal made 27.5 lb show as 30 (audit pestrosti 2026-11-30, chyba 19).
+        let kg = alt.kg.map { GymDay.kgText($0) } ?? ""
         let isWarmup = { (row: [JSONValue]) in (row.first?.string ?? "").uppercased() == "WARMUP" }
         let warmups = Set(p.rows.filter { $0.count > 3 && $0[1].string == name && isWarmup($0) }.map { $0[2].string ?? "" }).count
+        // Left and right become one set again; saving splits a one-sided replacement anew (gym-sides.js).
+        p.rows.removeAll { $0.count > 13 && $0[1].string == name && $0[13].string == "P" }
+        // Only a deload's or a break's instruction belongs to the day, not to the old exercise.
+        let dayNote = { (note: String) in note.range(of: "; (odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$", options: .regularExpression).map { String(note[$0]) } ?? "" }
         for i in p.rows.indices where p.rows[i].count > 3 && p.rows[i][1].string == name {
             p.rows[i][1] = .string(alt.name)
-            p.rows[i][3] = .string(isWarmup(p.rows[i]) ? GymDay.warmupKg(work: kg, number: p.rows[i][2].string, of: warmups) : kg)
+            // A drop set a fifth lighter than its set, as in the training (GymDay.replace).
+            let drop = (p.rows[i].first?.string ?? "").uppercased() == "DROP"
+            p.rows[i][3] = .string(isWarmup(p.rows[i]) ? GymDay.warmupKg(work: kg, number: p.rows[i][2].string, of: warmups) : drop ? GymIntensity.dropKg(kg) : kg)
+            if p.rows[i].count > 13 { p.rows[i][13] = .string("") }
+            // The new exercise's reps and note: a machine curl kept "kg = 1 dumbbell" of the DB curl (audit pestrosti 2026-11-30, chyba 3).
+            guard !isWarmup(p.rows[i]), !drop else { continue }
+            if let reps = alt.reps?.string, !reps.isEmpty, p.rows[i].count > 4 { p.rows[i][4] = .string(reps) }
+            if p.rows[i].count > 9 { p.rows[i][9] = .string((alt.note ?? "") + dayNote(p.rows[i][9].string ?? "")) }
         }
         p.muscles[name] = nil
         if let map = catalog.first(where: { $0.name == alt.name })?.muscles { p.muscles[alt.name] = map }
-        proposal = p
+        let before = proposal
+        withMotion(.snappy) {
+            proposal = p
+            // Undo after a swap too, as after a remove (Petr 15 Nov, library concept).
+            if let before { lastRemoved = RemovedExercise(name: name, before: before, after: p, swappedTo: alt.name) }
+        }
     }
 
     /// Its usual sets where it belongs among the others (the big lifts first,
@@ -779,17 +875,13 @@ struct GymBuilderView: View {
     /// training.
     private func add(_ ex: GymCatalogExercise) {
         guard var p = proposal, !p.exercises.contains(where: { $0.name == ex.name }) else { return }
-        let sets = max(1, min(PlanEditorSheet.count(ex.sets) ?? 3, 6))
+        let sets = max(1, min(EditExercisesSheet.count(ex.sets) ?? 3, 6))
         let rows: [[JSONValue]] = (1...sets).map { n in
             ["WORK", ex.name, String(n), "", ex.reps?.string ?? "10", "", "", "", "FALSE", "", "", "FALSE", ""].map { JSONValue.string($0) }
         }
         if let map = ex.muscles { p.muscles[ex.name] = map }
         p.insert(rows, name: ex.name, catalog: catalog)
         proposal = p
-    }
-
-    private func muscleLine(_ map: [String: Double]?) -> String {
-        (map ?? [:]).filter { $0.value >= 0.5 }.sorted { $0.value > $1.value }.map { BodyFigure.label($0.key) }.joined(separator: ", ")
     }
 
     // MARK: Server
@@ -902,6 +994,7 @@ struct GymBuilderView: View {
         await run("confirm") {
             try await model.api.confirmGym(draftId: id, rows: p.rows)
             saved = true
+            withMotion(.snappy) { savedNote = true }
             if template == nil { GymLength.remember(minutes); GymKeptProposal.clear() }
             async let training: Void = model.refreshTraining()
             await model.refresh()
@@ -944,7 +1037,7 @@ struct EquipmentView: View {
     static let homeDefault: Set<String> = ["dumbbells", "adjustable_bench", "floor_mats"]
     static let maxPlaces = 10
     /// The usual dumbbells, kg per hand.
-    static let weightOptions: [Double] = [1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 22.5, 24, 25, 26, 27.5, 28, 30, 32, 32.5, 34, 35, 36, 38, 40, 42, 44, 45, 46, 48, 50]
+    static let weightOptions: [Double] = [1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 22.5, 24, 25, 26, 27.5, 28, 30, 32, 32.5, 34, 35, 36, 37.5, 38, 40, 42, 42.5, 44, 45, 46, 47.5, 48, 50]
     static let smallGym: [String] = ["dumbbells", "adjustable_bench", "barbells", "squat_rack", "cables", "lat_pulldown_low_row",
                                      "pivot_leg_press", "pullup_bar", "weight_plates", "kettlebells", "resistance_bands", "floor_mats", "treadmill"]
     static let homeGym: [String] = ["dumbbells", "adjustable_bench", "resistance_bands", "floor_mats"]
@@ -958,10 +1051,10 @@ struct EquipmentView: View {
     @MainActor static var pendingSave: Task<Void, Never>?
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.training, title: "Kde cvičíš?") {
+        DetailScreen(glow: Palette.Glow.training, title: "Kde cvičíš?", showsCoach: false) {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(text: "Vybavení posilovny").padding(.top, 24)
-                Text("Kde cvičíš?").font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
+                Text("Kde cvičíš?").font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
 
                 VStack(spacing: 10) {
                     ForEach(sorted) { place in placeRow(place) }
@@ -997,9 +1090,11 @@ struct EquipmentView: View {
     private func placeRow(_ place: GymPlace) -> some View {
         let on = place.id == active
         return HStack(spacing: 12) {
+            // A tap picks the place for the workouts (it stays on this screen, the
+            // tick shows it); its equipment opens from the chevron (TF 671: a tap
+            // opened the equipment and the pick only showed after Back).
             Button {
-                active = place.id
-                open = place.id
+                withMotion(.snappy) { active = place.id }
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: Self.icon(place))
@@ -1008,9 +1103,10 @@ struct EquipmentView: View {
                         .background(Palette.track, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(place.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
-                        Text(Self.countLine(place)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text(Self.countLine(place, stations: data?.stations ?? [], sections: data?.pickerSections ?? [])).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     Spacer(minLength: 8)
+                    if on { Image(systemName: "checkmark").scaledFont(15, weight: .semibold).foregroundStyle(Palette.green) }
                 }
                 .contentShape(Rectangle())
             }
@@ -1023,6 +1119,12 @@ struct EquipmentView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr("Oblíbené"))
             .accessibilityAddTraits(place.favorite == true ? .isSelected : [])
+            Button { open = place.id } label: {
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+                    .frame(width: 40, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.f("Vybavení: %@", place.name))
         }
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 10)
         .cardSurface(cornerRadius: 18)
@@ -1036,10 +1138,20 @@ struct EquipmentView: View {
     }
 
     /// "45 věcí", or "Bez vybavení" for the floor only.
-    static func countLine(_ place: GymPlace) -> String {
+    static func countLine(_ place: GymPlace, stations: [GymEquipment.Station], sections: [GymEquipment.Section]) -> String {
         if place.bodyweightOnly { return L10n.tr("Bez vybavení") }
-        let n = place.stations.count
-        return L10n.plural("%lld věcí", n)
+        return L10n.plural("%lld věcí", itemCount(place.stations, stations: stations, sections: sections))
+    }
+
+    /// What a place has, counted as its equipment screen ticks it: only the
+    /// stations listed under a kind (the mats and the like ride along unlisted),
+    /// so the row, the screen's header and its "Ticked" chip say one number
+    /// (TF 675: 69, 67 and 68 for the same gym). Without the list, all but the mats.
+    static func itemCount(_ ids: [String], stations: [GymEquipment.Station], sections: [GymEquipment.Section]) -> Int {
+        guard !stations.isEmpty else { return Set(ids).subtracting(["floor_mats"]).count }
+        let kinds = Set(sections.map(\.id))
+        let listed = Set(stations.filter { !kinds.isDisjoint(with: $0.sectionIds) }.map(\.id))
+        return Set(ids).intersection(listed).count
     }
 
     private func binding(_ id: String) -> Binding<GymPlace> {
@@ -1298,11 +1410,13 @@ enum LiftWeight {
     }
 
     /// kg in the pounds of a machine: 31.75 typed as 70 lb is 70 again, the
-    /// plan's 35 kg (77.2 lb) is 75.
+    /// plan's 35 kg (77.2 lb) is 75. Typed pounds are kept to 0.01 kg (at most
+    /// 0.011 lb off), so a plan's 10 kg (22.05 lb) is 20, not 22 (audit
+    /// pestrosti 2026-11-30, chyba 20).
     static func machinePounds(_ kg: Double) -> Double {
         let pounds = Units.pounds(kg)
         let half = (pounds * 2).rounded() / 2
-        return abs(pounds - half) < 0.05 ? half : (pounds / 5).rounded() * 5
+        return abs(pounds - half) < 0.015 ? half : (pounds / 5).rounded() * 5
     }
 
     /// "kg", or "lb" for the whole app or this machine.
@@ -1327,7 +1441,8 @@ enum LiftWeight {
         let exact = Units.kg(pounds)
         let quarter = (exact * 4).rounded() / 4
         let kg = abs(exact - quarter) < 0.03 ? quarter : (exact * 100).rounded() / 100
-        return kg.rounded() == kg ? String(Int(kg)) : String(kg)
+        // Int(exactly:): a pasted 1e20 never traps (Astra check of 677).
+        return kg.rounded() == kg ? Int(exactly: kg).map(String.init) ?? String(kg) : String(kg)
     }
 
     static func number(_ text: String) -> Double? {
@@ -1340,11 +1455,26 @@ enum LiftWeight {
     }
 }
 
+extension Binding where Value == String {
+    /// A weight being typed: the keypad's period (or comma) becomes the decimal
+    /// mark the weights around it are shown with ("27,5" on a Czech phone).
+    var weightTyped: Binding<String> {
+        Binding(get: { wrappedValue }, set: { typed in
+            let mark = Fmt.locale.decimalSeparator ?? "."
+            wrappedValue = typed.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: ".", with: mark)
+        })
+    }
+}
+
 /// Pounds for one exercise while the app is in kilos: a machine in pounds in
 /// a gym in kilos, chosen in Training mode's set table and kept on the phone
 /// (the watch gets it with the day's plan). The sheet keeps kilos.
 enum LiftUnits {
     static let key = "liftUnitsPounds"
+    /// Stations shared by free weights, plates and cables: switching one
+    /// exercise there to pounds leaves the others as they are.
+    static let notMachines: Set<String> = ["dumbbells", "adjustable_bench", "bench_press", "barbells", "squat_rack", "smith_machine",
+                                           "floor_mats", "weight_plates", "cables", "abs_bench", "roman_chair", "treadmill", "stairmaster"]
 
     /// The exercises in pounds.
     static var all: Set<String> {
@@ -1372,7 +1502,8 @@ private struct SetupChip: View {
         .font(Typo.small.weight(.medium)).foregroundStyle(Palette.ink)
         .padding(.horizontal, 14).frame(height: 34)
         .background(Palette.track, in: Capsule())
-        .contentShape(Capsule())
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 
@@ -1437,23 +1568,21 @@ enum GymLength {
     }
 }
 
-/// Moves the held exercise to the one it is over, so the others make room.
-private struct ExerciseDropDelegate: DropDelegate {
-    let target: String
-    @Binding var dragging: String?
-    let move: (String, String) -> Void
-
-    func dropEntered(info: DropInfo) {
-        guard let moving = dragging, moving != target else { return }
-        move(moving, target)
+extension GymBuilderView {
+    /// Tests: the screen with this proposal, nothing built.
+    init(date: String, preview: GymProposal) {
+        self.init(date: date)
+        _proposal = State(initialValue: preview)
     }
+}
 
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        return true
-    }
+/// An exercise taken out of the proposal (or swapped for another) and the
+/// proposal before, for Undo: offered while nothing else changed since (`after`).
+private struct RemovedExercise {
+    let id = UUID()
+    let name: String
+    let before: GymProposal
+    let after: GymProposal
+    /// The exercise it was swapped for; nil: removed.
+    var swappedTo: String? = nil
 }

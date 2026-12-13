@@ -8,7 +8,7 @@ import { appGymPlanWorkout } from './gym-plan-store.js';
 import {walkingEnergyCheck,activityTelemetryEnergy,strengthEnergyCheck,settleEnergyCheck} from './activity-energy-check.js';
 import {energyChoices,applyEnergyChoice} from './activity-energy-choices.js';
 import { sleepSessionFromRow, joinSplitNights } from "./sleep-sessions.js";
-import { energyBaseline, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg, ageFrom, trendAdjustment, TREND_REASONS } from "./energy-profile.js";
+import { energyBaseline, weeklyGoalKg, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg, ageFrom, trendAdjustment, TREND_REASONS } from "./energy-profile.js";
 import { dayMacros, dietSummary } from "./diet.js";
 import { recipesOn } from "./recipes.js";
 import { fuelDay, dayBefore, eveningsKept, profileRaceSession, carbLoadPlan } from "./fuel-day.js";
@@ -2297,7 +2297,7 @@ async function energyForDate(env, date) {
   // losing goal stops for a reason it names (young, pregnant, skipped week,
   // race, fast loss, little logged).
   const restFloor = fuel && baseline.ready ? planFloor(baseline.floor, weight ? Number(weight.value_numeric) : null, profile?.sex, profile?.height, ageFrom(profile?.birthDate) ?? profile?.age) : baseline.floor;
-  const deficitStopped = fuel && baseline.ready && baseline.deficit > 0 ? deficitStop({
+  const deficitStopped = baseline.ready && baseline.young && weeklyGoalKg(profile?.goal) < 0 ? 'young' : fuel && baseline.ready && baseline.deficit > 0 ? deficitStop({
     date, age: profile?.age, memories: await coachMemories(env), skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
     weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric,
     loggedKcal: await loggedKcalBefore(env, date, 7), floor: restFloor

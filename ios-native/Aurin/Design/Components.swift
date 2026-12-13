@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The rounded paper card every widget sits on.
 struct Card<Content: View>: View {
@@ -22,14 +23,17 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return background(LinearGradient(colors: [Palette.cardLift, Palette.card], startPoint: .top, endPoint: .center), in: shape)
             .overlay(
-                shape.strokeBorder(LinearGradient(colors: [Palette.cardEdge, Palette.cardEdge.opacity(0)], startPoint: .top, endPoint: .center), lineWidth: 1)
+                // A thin outline all round (palette A: the white light cards
+                // and the charcoal dark ones stand off the screen), under the lit top edge.
+                shape.strokeBorder(Palette.hairline, lineWidth: 1)
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [Palette.cardEdge, Palette.cardEdge.opacity(0)], startPoint: .top, endPoint: .center), lineWidth: 1))
                     .allowsHitTesting(false)
             )
     }
 
-    /// A sheet over the app: the system's glass on iOS 26, the paper colour
+    /// A sheet over the app: the system's glass on iOS 26, the sheet colour
     /// (or the sheet's own colour) before it.
-    @ViewBuilder func glassSheetBackground(_ fallback: Color = Palette.background) -> some View {
+    @ViewBuilder func glassSheetBackground(_ fallback: Color = Palette.sheet) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26, *) {
             self
@@ -52,7 +56,9 @@ struct WidgetHeader: View {
     var body: some View {
         HStack(spacing: 7) {
             Circle().fill(color).frame(width: 8, height: 8)
-            Text(title).font(Typo.bodyStrong).foregroundStyle(Palette.secondary).lineLimit(1)
+            // The title gives way last: "Resting heart rate" and "Wrist temperature" were cut beside a note.
+            Text(title).font(Typo.bodyStrong).foregroundStyle(Palette.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                .layoutPriority(1)
             if appleHealth { HealthKitTag() }
             Spacer(minLength: 4)
             if let trailing {
@@ -65,7 +71,7 @@ struct WidgetHeader: View {
 struct HealthKitTag: View {
     var body: some View {
         Text("HK")
-            .scaledFont(9, weight: .bold)
+            .scaledFont(11, weight: .bold)
             .tracking(0.7)
             .foregroundStyle(Color(light: 0xC2410C, dark: 0xF6A06B))
             .padding(.horizontal, 5)
@@ -282,6 +288,21 @@ extension View {
     }
 }
 
+extension View {
+    /// A text link in a section's title row ("Plán týdne", "Časy jídel",
+    /// "Upravit") as a glass pill, 32 pt high and 44 pt to tap, so it reads as
+    /// a button (617 #35, designer 31).
+    func linkPill() -> some View {
+        font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 12).frame(height: 32)
+            .chromeGlass(in: Capsule())
+            // The row keeps 44 pt, so the tap area never reaches the card under it.
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
 /// The glass of the app's own bars and their buttons: Liquid Glass on iOS 26
 /// (it follows Nastavení → Displej a jas → Liquid Glass and Omezit
 /// průhlednost), a blurred light material before it.
@@ -338,11 +359,16 @@ extension View {
 extension View {
     /// The navigation bar shown or hidden: `toolbarVisibility` from iOS 18,
     /// before it the older `toolbar(_:for:)`, which the iOS 27 SDK deprecates.
+    /// Hidden, the page keeps the swipe from the left edge back (SwipeBack);
+    /// not in the unit tests' renders, where ImageRenderer draws a UIKit view
+    /// as a placeholder box.
     @ViewBuilder func navBarVisibility(_ visibility: Visibility) -> some View {
         if #available(iOS 18, *) {
             toolbarVisibility(visibility, for: .navigationBar)
+                .background { if visibility == .hidden && !ProStore.hostsUnitTests { SwipeBackEnabler() } }
         } else {
             toolbar(visibility, for: .navigationBar)
+                .background { if visibility == .hidden && !ProStore.hostsUnitTests { SwipeBackEnabler() } }
         }
     }
 }
@@ -377,13 +403,14 @@ struct ChromeButton: View {
     var enabled = true
     var tint: Color? = nil
     /// The tabs' pinned bar uses the header capsule's height (HeaderCapsule).
-    var height: CGFloat = 40
+    var height: CGFloat = 44
     var action: () -> Void
 
     var body: some View {
         button
             .disabled(!enabled)
-            .opacity(enabled ? 1 : 0.45)
+            // Greyed but readable (617 #40: a disabled "Save" was hard to read).
+            .opacity(enabled ? 1 : 0.6)
     }
 
     @ViewBuilder private var button: some View {
@@ -392,6 +419,7 @@ struct ChromeButton: View {
                 Text(L10n.tr(text))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
+                    .lineLimit(1).fixedSize()
                     .padding(.horizontal, 14)
                     .frame(height: height)
                     .contentShape(Capsule())
@@ -404,7 +432,9 @@ struct ChromeButton: View {
                 Image(systemName: systemImage)
                     .scaledFont(15, weight: .semibold, cap: .denseCap)
                     .foregroundStyle(tint ?? Palette.ink)
-                    .frame(width: 40, height: 40)
+                    // 44 pt, Apple's size for a bar button (Petr 2026-11-28; was 40);
+                    // the tabs' pinned bar asks for its own height (DayCapsule).
+                    .frame(width: height, height: height)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -428,8 +458,16 @@ private struct FloatingBackKey: EnvironmentKey { static let defaultValue = false
 private struct ScrollReportKey: EnvironmentKey { nonisolated(unsafe) static let defaultValue: ((CGFloat) -> Void)? = nil }
 private struct ScrollDragReportKey: EnvironmentKey { nonisolated(unsafe) static let defaultValue: (() -> Void)? = nil }
 private struct WidgetEditingReportKey: EnvironmentKey { nonisolated(unsafe) static let defaultValue: ((Bool) -> Void)? = nil }
+private struct TabGlowKey: EnvironmentKey { static let defaultValue: Color? = nil }
 
 extension EnvironmentValues {
+    /// The tint of the tab a detail was opened from (concept rule D-TMAVY-1):
+    /// HRV from Today is green, from Health indigo. Set on each tab's stack.
+    var tabGlow: Color? {
+        get { self[TabGlowKey.self] }
+        set { self[TabGlowKey.self] = newValue }
+    }
+
     /// The page pins its back button (FloatingBackButton); the inline one keeps only its place.
     var floatingBack: Bool {
         get { self[FloatingBackKey.self] }
@@ -478,10 +516,12 @@ private struct PinnedBarBackground: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            Palette.background.opacity(0.7)
+            // Nearly the paper itself: at 0.7 a card's text still read under the
+            // title and the back button (Build workout, Gemini 3, 622.2 check).
+            Palette.background.opacity(0.92)
         }
         .padding(.bottom, -18)
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .black.opacity(0), location: 1)],
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8), .init(color: .black.opacity(0), location: 1)],
                              startPoint: .top, endPoint: .bottom))
         .ignoresSafeArea(edges: .top)
     }
@@ -505,40 +545,86 @@ private struct PinnedBarBackground: View {
     return window.safeAreaInsets.top < 20
 }
 
-/// The pinned bar of a drill-down page: back on the left, the page's action
-/// on the right, both glass. Scrolled down, the title shows in the middle;
-/// on iOS 26 the page fades out under the bar (the system's soft edge),
-/// before it a light blur goes behind it.
-private struct PinnedTopBar: ViewModifier {
+/// The page header of every subpage (617 #14): back on the left, the page's
+/// action or the coach's capsule [coach, i] on the right, both glass, in one
+/// pinned 44 pt row. The title stands in the middle of the screen, not between
+/// the buttons; scrolled down it shows (always with pinTitle). On iOS 26 the
+/// page fades out under the bar (the system's soft edge) with the paper behind
+/// it, before it a light blur goes behind it.
+/// Room under a locked page's scrolling content for "Unlock with Pro".
+private struct PillMargin: ViewModifier {
+    var on: Bool
+    func body(content: Content) -> some View {
+        if on { content.contentMargins(.bottom, 88, for: .scrollContent) } else { content }
+    }
+}
+
+private struct PageHeader: ViewModifier {
     var title: String?
+    /// The title in small spaced capitals ("RESTING HR"), as the detail pages draw it.
+    var spacedTitle = false
     var trailing: ChromeAction?
     /// Selecting (Vybrat): "Zrušit" instead of back, the title always shown.
     var leading: ChromeAction?
     var extra: ChromeAction?
     var pinTitle = false
+    /// The coach top right (CoachEntry); the page's icon action shares its capsule.
+    var coach: CoachEntry? = nil
     var back: () -> Void
     @Environment(\.scrollReport) private var parent
     /// While the sync pill shows (RootView), it takes the title's place.
     @Environment(AppModel.self) private var model: AppModel?
     @State private var scrolled = false
 
+    /// Without Aurin Pro once the paywall is on: no coach, its "i" stays on its
+    /// own and "Unlock with Pro" floats at the bottom (Pro concept, subpage).
+    private var locked: Bool { coach != nil && model?.coachLocked == true && !ProStore.shared.entitled }
+
     func body(content: Content) -> some View {
+        // The page's last rows (Send to and the rest) scroll up above the pill
+        // instead of staying under it (655 check); unlocked pages stay as they were.
         let page = content
+            .modifier(PillMargin(on: locked))
+            .overlay(alignment: .bottom) {
+                if locked, let model {
+                    ZStack(alignment: .bottom) {
+                        LinearGradient(
+                            stops: [
+                                .init(color: Palette.background.opacity(0), location: 0),
+                                .init(color: Palette.background.opacity(0.84), location: 0.58),
+                                .init(color: Palette.background.opacity(0.98), location: 1)
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 112)
+                        .ignoresSafeArea(edges: .bottom)
+                        .allowsHitTesting(false)
+                        UnlockProPill { Paywall.present(model, from: $0) }.padding(.bottom, 12)
+                    }
+                }
+            }
             .environment(\.floatingBack, true)
             .environment(\.scrollReport, { (offset: CGFloat) in
                 parent?(offset)
                 let now = offset > 24
-                if now != scrolled { withAnimation(.easeOut(duration: 0.2)) { scrolled = now } }
+                if now != scrolled { withMotion(.easeOut(duration: 0.2)) { scrolled = now } }
             })
         #if compiler(>=6.2)
         if #available(iOS 26, *) {
             if pinnedBarAbovePage {
                 // The bar takes its place above the page, and the system's soft
                 // edge fades the page out under it.
+                // The hard edge: an opaque band under the bar as soon as the page
+                // runs under it. The soft one plus the paper only while "scrolled"
+                // left the page readable under the title where the offset never
+                // reached it (Build workout's suggestion, 636 check, worse in light).
                 page
-                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .scrollEdgeEffectStyle(.hard, for: .top)
                     .safeAreaBar(edge: .top) {
+                        // The soft edge alone left the page's text readable under the
+                        // title (device test 602 point 82): the paper goes behind it too.
                         bar.padding(.top, 6).padding(.bottom, 10)
+                            .background { PinnedBarBackground().opacity(scrolled ? 1 : 0) }
                     }
             } else {
                 pinned(page)
@@ -555,8 +641,8 @@ private struct PinnedTopBar: ViewModifier {
     private func pinned(_ page: some View) -> some View {
         page.overlay(alignment: .top) {
             bar
-                // On the line of the page's own title row (24 pt down, 36 pt high).
-                .padding(.top, 22)
+                // On the line of the page's own title row (24 pt down, 36 pt high); the row is 44 pt.
+                .padding(.top, 20)
                 .padding(.bottom, 10)
                 .background {
                     PinnedBarBackground()
@@ -574,35 +660,100 @@ private struct PinnedTopBar: ViewModifier {
                     FloatingBackButton(action: back)
                 }
                 Spacer(minLength: 0)
-                if let title {
-                    Text(L10n.tr(title))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                        .opacity(pinTitle || (scrolled && model?.syncStatus == nil) ? 1 : 0)
-                }
-                Spacer(minLength: 0)
                 if let extra {
                     ChromeButton(systemImage: extra.systemImage, label: extra.label, text: extra.text, action: extra.action)
                 }
-                if let trailing {
+                if let coach, !locked {
+                    // A word ("Uložit") keeps its own button; an icon ("+", "i") joins the coach's capsule.
+                    if let trailing, trailing.text != nil {
+                        ChromeButton(systemImage: trailing.systemImage, label: trailing.label, text: trailing.text, enabled: trailing.enabled,
+                                     tint: trailing.tint, action: trailing.action)
+                    }
+                    withCompanion(coach)
+                } else if let trailing = trailing ?? (locked ? coach?.companion : nil) {
                     ChromeButton(systemImage: trailing.systemImage, label: trailing.label, text: trailing.text, enabled: trailing.enabled,
                                  tint: trailing.tint, action: trailing.action)
                 } else if extra == nil {
                     // Balances the back button; "Vybrat" alone sits at the edge itself.
-                    Color.clear.frame(width: 40, height: 40)
+                    Color.clear.frame(width: 44, height: 44)
+                }
+            }
+            .frame(minHeight: 44)
+            .background {
+                // Centred on the screen whatever stands on either side; kept clear
+                // of the buttons (the capsule [coach, i] is the widest).
+                if let title {
+                    titleText(title)
+                        .padding(.horizontal, 96)
+                        .opacity(pinTitle || (scrolled && model?.syncStatus == nil) ? 1 : 0)
                 }
             }
         }
-        .padding(.horizontal, 22)
+        .padding(.horizontal, PageGrid.margin)
     }
+
+    @ViewBuilder private func titleText(_ title: String) -> some View {
+        if spacedTitle {
+            Text(verbatim: L10n.tr(title).uppercased(with: Fmt.locale))
+                .scaledFont(13, weight: .medium, cap: .denseCap)
+                .tracking(3)
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(L10n.tr(title))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1).minimumScaleFactor(0.85)
+        }
+    }
+
+    private func withCompanion(_ coach: CoachEntry) -> CoachEntry {
+        var coach = coach
+        if coach.companion == nil, let trailing, trailing.text == nil { coach.companion = trailing }
+        return coach
+    }
+}
+
+/// "Unlock with Pro" floating in glass at the bottom of a subpage without Pro
+/// (Pro concept): it opens the offer.
+struct UnlockProPill: View {
+    /// Gets where the pill stands on screen, for the way into the offer.
+    let action: (CGRect) -> Void
+    /// A box, not state: written on every scroll frame without drawing again.
+    @State private var frame = FrameBox()
+    /// Tapped: its copy travels into the offer, so this one steps aside a moment.
+    @State private var tapped = false
+
+    var body: some View {
+        Button {
+            action(frame.rect)
+            tapped = true
+            Task { try? await Task.sleep(for: .seconds(1)); tapped = false }
+        } label: {
+            Label { Text("Odemknout s Pro") } icon: { Image(systemName: "lock.fill").scaledFont(12, weight: .semibold) }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                .padding(.horizontal, 18).frame(height: 44)
+                .chromeGlass(in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .opacity(tapped ? 0 : 1)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.rect = $0 }
+        .accessibilityIdentifier("unlock-pro")
+    }
+}
+
+/// A place on screen kept without redrawing the view that measures it.
+final class FrameBox {
+    var rect: CGRect = .zero
 }
 
 extension View {
     /// Pins the back button (and the page's action) in a bar over the page.
     func floatingBack(title: String? = nil, trailing: ChromeAction? = nil, extra: ChromeAction? = nil,
-                      leading: ChromeAction? = nil, pinTitle: Bool = false, _ action: @escaping () -> Void) -> some View {
-        modifier(PinnedTopBar(title: title, trailing: trailing, leading: leading, extra: extra, pinTitle: pinTitle, back: action))
+                      leading: ChromeAction? = nil, pinTitle: Bool = false, spacedTitle: Bool = false, coach: CoachEntry? = nil,
+                      _ action: @escaping () -> Void) -> some View {
+        modifier(PageHeader(title: title, spacedTitle: spacedTitle, trailing: trailing, leading: leading, extra: extra, pinTitle: pinTitle, coach: coach, back: action))
     }
 }
 
@@ -613,6 +764,7 @@ extension View {
 private struct TabTopBar<Bar: View>: ViewModifier {
     let bar: Bar
     @Environment(\.scrollReport) private var parent
+    @Environment(\.widgetEditingReport) private var parentEditing
     @State private var scrolled = false
     @State private var editingWidgets = false
 
@@ -621,15 +773,16 @@ private struct TabTopBar<Bar: View>: ViewModifier {
             .environment(\.scrollReport, { (offset: CGFloat) in
                 parent?(offset)
                 let now = offset > 56
-                if now != scrolled { withAnimation(.easeOut(duration: 0.2)) { scrolled = now } }
+                if now != scrolled { withMotion(.easeOut(duration: 0.2)) { scrolled = now } }
             })
             .environment(\.widgetEditingReport, { (editing: Bool) in
-                if editing != editingWidgets { withAnimation(.easeOut(duration: 0.2)) { editingWidgets = editing } }
+                parentEditing?(editing)
+                if editing != editingWidgets { withMotion(.easeOut(duration: 0.2)) { editingWidgets = editing } }
             })
             .overlay(alignment: .top) {
                 if scrolled && !editingWidgets {
                     HStack(spacing: 10) { bar }
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, PageGrid.margin)
                         .padding(.top, 6)
                         .padding(.bottom, 10)
                         .background { PinnedBarBackground() }
@@ -677,31 +830,24 @@ struct WidgetRow<Left: View, Right: View>: View {
 
 /// A vertical page. Its content is exactly as wide as the screen: one child
 /// wider than that (a long word, a fixed-size label) would otherwise let the
-/// whole page be dragged sideways.
+/// whole page be dragged sideways. Never the scroll view's own measured width:
+/// on the iPhone Duo (status bar at the side) that width followed the content,
+/// and Today, Training and Food shrank to 0 pt, an empty screen (Duo
+/// simulator, 2026-12-02).
 struct PageScroll<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.scrollReport) private var report
     @Environment(\.scrollDragReport) private var dragReport
-    /// The scroll view's own width, used only on the closed iPhone Duo (status
-    /// bar at the side): there containerRelativeFrame gave a pushed page 42 pt
-    /// more than the screen, and the page sat cut off on the left. On every
-    /// other iPhone the page keeps containerRelativeFrame: with the scroll
-    /// view's own width the tabs (build 452) came out only as wide as their
-    /// content, a narrow column in the middle of the screen.
-    @State private var width: CGFloat?
 
     var body: some View {
-        let ownWidth = statusBarAtSide ? width : nil
         ScrollView(.vertical) {
             content
-                .containerRelativeFrame(.horizontal) { length, _ in ownWidth ?? length }
+                .containerRelativeFrame(.horizontal)
                 .reportingOffset(report)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .coordinateSpace(.named("pageScroll"))
         .reportingInsetOffset(report)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .scrollDismissesKeyboard(.interactively)
         .reportingDrags(dragReport)
     }
 }
@@ -736,5 +882,32 @@ private extension View {
         } else {
             self
         }
+    }
+}
+
+/// `withAnimation` that keeps to Omezit pohyb (Reduce Motion, 617 #35): a
+/// spring, a bounce or a long move becomes a short ease, so nothing swings or
+/// overshoots; without it the animation stays as asked. Every animated state
+/// change in the app goes through it (with motionTransition for what appears).
+@MainActor @discardableResult
+func withMotion<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
+    let calm = UIAccessibility.isReduceMotionEnabled && animation != nil
+    return try withAnimation(calm ? .easeInOut(duration: 0.2) : animation, body)
+}
+
+extension View {
+    /// A transition that moves, or with Omezit pohyb (Reduce Motion) only
+    /// fades: the one way for toasts, bars and strips (redesign review 14).
+    func motionTransition(_ transition: AnyTransition) -> some View {
+        modifier(MotionTransition(transition: transition))
+    }
+}
+
+private struct MotionTransition: ViewModifier {
+    let transition: AnyTransition
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.transition(reduceMotion ? .opacity : transition)
     }
 }

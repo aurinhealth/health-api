@@ -123,6 +123,15 @@ extension GymDayParts {
 
     func minutes(_ part: GymDayPart, day: GymDay) -> Int { routine(part, day: day)?.minutes ?? 0 }
 
+    /// The exercises' minutes: the planned session's length (as the Training
+    /// card shows it) less the other parts that are on; the sets' own estimate
+    /// without a length.
+    func exerciseMinutes(_ day: GymDay, total: Int?) -> Int? {
+        guard let total else { return day.plannedMinutes }
+        let others = visible(day).filter { $0 != .exercises && isOn($0) }.reduce(0) { $0 + minutes($1, day: day) }
+        return max(0, total - others)
+    }
+
     /// "Automaticky, 6 min", "Legs, 7 min", "Rotoped, 10 min", "Rotoped, Bez limitu".
     func subtitle(_ part: GymDayPart, day: GymDay) -> String {
         if part.isCardio {
@@ -134,17 +143,29 @@ extension GymDayParts {
     }
 }
 
-/// Dnešní trénink: the parts in order, each with its switch; a tap on a part
-/// changes it for the day (the cardio's machine and minutes, the warm-up's or
-/// stretching's kind and length). Upravit pořadí shows arrows that move a part up or down.
+/// WORKOUT on the planned gym detail (concept K04/017): the parts in order as
+/// rows without icons, what is inside and how long. A tap on the warm-up or the
+/// stretching unfolds its moves, on Exercises goes to the list below. Edit
+/// shows each part's switch for today, the arrows that move it and opens its
+/// change (the cardio's machine and minutes, the warm-up's or stretching's kind).
 struct GymPartsCard: View {
     let day: GymDay
     let date: String
+    /// The session's length from Training, so this card and the Training card agree.
+    var total: Int? = nil
+    /// Exercises: the cards under this one.
+    var onExercises: () -> Void = {}
+    /// The one Edit (D-TRENINK-12): while editing, "Edit exercises" opens the
+    /// exercises' order and removal; nil hides it.
+    var onEditExercises: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @AppStorage(GymDayParts.storageKey) private var stored = ""
     @State private var editing: GymDayPart?
     @State private var choosing: GymDayPart?
-    @State private var reordering = false
+    @State private var changing = false
+    @State private var unfolded: Set<GymDayPart> = []
+    /// A move tapped: how it is done (photos, steps).
+    @State private var info: GymStretching.Item?
     @State private var options: [GymPreferences.CardioOption] = []
 
     private var parts: GymDayParts { GymDayParts.resolved(day, stored: stored, date: date) }
@@ -152,20 +173,36 @@ struct GymPartsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                SectionLabel(text: "Dnešní trénink")
+                SectionLabel(text: "Části tréninku")
                 Spacer()
-                Button(reordering ? LocalizedStringKey("Hotovo") : LocalizedStringKey("Upravit pořadí")) { withAnimation(.snappy) { reordering.toggle() } }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.amber)
+                Button(changing ? LocalizedStringKey("Hotovo") : LocalizedStringKey("Upravit")) { withMotion(.snappy) { changing.toggle() } }
+                    .font(.footnote.weight(.medium)).foregroundStyle(Palette.muted)
                     .buttonStyle(.plain)
             }
-            Card(padding: 8) {
-                VStack(spacing: 0) {
-                    let shown = parts.visible(day)
-                    ForEach(Array(shown.enumerated()), id: \.element) { index, part in
-                        if index > 0 { Divider().overlay(Palette.hairline).padding(.leading, 48) }
-                        row(part, first: index == 0, last: index == shown.count - 1)
+            VStack(spacing: 0) {
+                // Off parts only while editing: two identical "Cardio, off" rows say nothing.
+                let shown = parts.visible(day).filter { changing || parts.isOn($0) }
+                ForEach(Array(shown.enumerated()), id: \.element) { index, part in
+                    if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                    row(part, first: index == 0, last: index == shown.count - 1)
+                    if !changing, unfolded.contains(part), let routine = parts.routine(part, day: day), !LivePartDraft.isFree(routine) {
+                        moves(routine)
                     }
                 }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 2)
+            .cardSurface(cornerRadius: 20)
+            if changing, let onEditExercises {
+                Button(action: onEditExercises) {
+                    HStack {
+                        Text("Upravit cviky").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .cardSurface(cornerRadius: 20)
             }
         }
         .sheet(item: $editing) { part in
@@ -174,6 +211,7 @@ struct GymPartsCard: View {
         .sheet(item: $choosing) { part in
             GymRoutineSheet(part: part, day: day, date: date)
         }
+        .sheet(item: $info) { item in StretchInfoSheet(item: item) }
         .task {
             guard !model.demo, options.isEmpty else { return }
             if let loaded = try? await model.api.gymPreferences().cardioOptions { options = loaded }
@@ -188,62 +226,88 @@ struct GymPartsCard: View {
 
     private func row(_ part: GymDayPart, first: Bool, last: Bool) -> some View {
         let on = parts.isOn(part)
+        let open = unfolded.contains(part)
         return HStack(spacing: 10) {
-            Button { open(part) } label: {
+            Button { tap(part) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: symbol(part)).scaledFont(15, weight: .medium, cap: .denseCap).foregroundStyle(color(part))
-                        .frame(width: 34, height: 34)
-                        .background(color(part).opacity(0.14), in: Circle())
-                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title(part)).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
-                        HStack(spacing: 3) {
-                            Text(verbatim: subtitle(part)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
-                            if part != .exercises && !reordering {
-                                Image(systemName: "chevron.right").scaledFont(9, weight: .semibold).foregroundStyle(Palette.faint)
-                                    .accessibilityHidden(true)
-                            }
-                        }
+                        Text(verbatim: subtitle(part)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     Spacer(minLength: 6)
+                    if !changing || (part != .exercises && on) {
+                        Image(systemName: !changing && open ? "chevron.up" : "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
+                            .accessibilityHidden(true)
+                    }
                 }
-                // Off stays readable: only the name and icon fade, the switch keeps its colours.
-                .opacity(on || reordering ? 1 : 0.7)
+                .opacity(on ? 1 : 0.55)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(part == .exercises || reordering || !on)
-            if reordering {
-                HStack(spacing: 8) {
+            .disabled(changing && (part == .exercises || !on))
+            if changing {
+                HStack(spacing: 6) {
                     arrow(part, up: true).disabled(first).opacity(first ? 0.3 : 1)
                     arrow(part, up: false).disabled(last).opacity(last ? 0.3 : 1)
                 }
-            } else if part != .exercises {
-                Toggle(isOn: Binding(get: { on }, set: { value in
-                    update { p in p.off.removeAll { $0 == part }; if !value { p.off.append(part) } }
-                })) { EmptyView() }
-                    .toggleStyle(AurinToggleStyle())
-                    .fixedSize()
-                    .accessibilityLabel(Text(title(part)))
+                if part != .exercises {
+                    // "Today only": Settings → Gym keeps the defaults.
+                    Toggle(isOn: Binding(get: { on }, set: { value in
+                        update { p in p.off.removeAll { $0 == part }; if !value { p.off.append(part) } }
+                    })) { EmptyView() }
+                        .toggleStyle(AurinToggleStyle())
+                        .fixedSize()
+                        .accessibilityLabel(Text(title(part)))
+                        .accessibilityHint(L10n.tr("Jen pro dnešek"))
+                }
             }
         }
-        .padding(.horizontal, 8)
-        .frame(minHeight: 56)
+        .frame(minHeight: 60)
         .accessibilityElement(children: .contain)
     }
 
-    /// A tap on a part: the cardio's machine and minutes, the warm-up's or stretching's kind and length.
-    private func open(_ part: GymDayPart) {
-        if part.isCardio { editing = part } else if part != .exercises { choosing = part }
+    /// The part's moves, unfolded under its row.
+    private func moves(_ routine: GymStretching) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(routine.items.enumerated()), id: \.offset) { _, item in
+                Button { info = item } label: {
+                    HStack {
+                        Text(verbatim: item.name).font(Typo.small).foregroundStyle(Palette.secondary).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        Text(verbatim: item.duration).font(Typo.caption).monospacedDigit().foregroundStyle(Palette.muted)
+                    }
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(L10n.tr("Jak se cvik dělá"))
+            }
+        }
+        .padding(.bottom, 12)
+        .transition(.opacity)
+    }
+
+    /// Not editing: the warm-up's or stretching's moves unfold, Exercises scrolls
+    /// to the list. Editing: the part's change (machine and minutes, its kind).
+    private func tap(_ part: GymDayPart) {
+        if changing {
+            if part.isCardio { editing = part } else if part != .exercises { choosing = part }
+            return
+        }
+        if part == .exercises { onExercises(); return }
+        if part.isCardio { editing = part; return }
+        withMotion(.snappy) { if unfolded.contains(part) { unfolded.remove(part) } else { unfolded.insert(part) } }
     }
 
     private func arrow(_ part: GymDayPart, up: Bool) -> some View {
         Button {
-            withAnimation(.snappy) { update { $0.step(part, by: up ? -1 : 1, day: day) } }
+            withMotion(.snappy) { update { $0.step(part, by: up ? -1 : 1, day: day) } }
         } label: {
-            Image(systemName: up ? "chevron.up" : "chevron.down").scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(Palette.ink)
-                .frame(width: 34, height: 34)
+            Image(systemName: up ? "chevron.up" : "chevron.down").scaledFont(12, weight: .bold, cap: .denseCap).foregroundStyle(Palette.ink)
+                .frame(width: 30, height: 30)
                 .background(Palette.track, in: Circle())
+                .frame(width: 36, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(up ? LocalizedStringKey("Posunout výš") : LocalizedStringKey("Posunout níž")))
@@ -258,22 +322,22 @@ struct GymPartsCard: View {
         }
     }
 
+    /// "6 moves, 5 min", "7 exercises, 23 sets, 34 min", "Exercise bike, 10 min".
     private func subtitle(_ part: GymDayPart) -> String {
         switch part {
         case .exercises:
-            let count = day.exercises.count
-            let word = L10n.plural("%lld cviků", count)
-            return day.plannedMinutes.map { word + ", \($0) min" } ?? word
+            let words = [L10n.plural("%lld cviků", day.exercises.count), L10n.plural("%lld sérií", day.exercises.reduce(0) { $0 + $1.workCount })]
+            return (words + (parts.exerciseMinutes(day, total: total).map { ["\($0) min"] } ?? [])).joined(separator: ", ")
+        case .warmup, .stretching:
+            guard let routine = parts.routine(part, day: day) else { return parts.subtitle(part, day: day) }
+            // Free time: a clock with no moves and no planned length.
+            if LivePartDraft.isFree(routine) { return L10n.tr("Volný čas") }
+            let count = L10n.plural(part == .warmup ? "%lld pohybů" : "%lld protažení", routine.items.count)
+            return count + ", \(routine.minutes) min"
         default:
             return parts.subtitle(part, day: day)
         }
     }
-
-    private func symbol(_ part: GymDayPart) -> String {
-        part == .exercises ? "dumbbell.fill" : part.isCardio ? GymCardio.symbol(parts.choice(part).type) : part.kind.symbol
-    }
-
-    private func color(_ part: GymDayPart) -> Color { part == .exercises ? Palette.amberBar : part.kind.color }
 }
 
 /// Kardio: the machine (the active place's, and the jump rope) and the time:
@@ -289,48 +353,37 @@ struct GymCardioSheet: View {
     @State private var favourites = GymCardio.favourites
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, option in
-                            if index > 0 { SettingsDivider() }
-                            Button { type = option.id } label: {
-                                HStack {
-                                    Text(verbatim: GymCardio.name(option.id)).font(.body).foregroundStyle(Palette.ink)
-                                    Spacer()
-                                    if option.id == type {
-                                        Image(systemName: "checkmark").scaledFont(14, weight: .semibold).foregroundStyle(Palette.amber)
-                                    }
+        SheetFrame(title: "Kardio") {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, option in
+                        if index > 0 { SettingsDivider() }
+                        Button { type = option.id } label: {
+                            HStack {
+                                Text(verbatim: GymCardio.name(option.id)).font(.body).foregroundStyle(Palette.ink)
+                                Spacer()
+                                if option.id == type {
+                                    Image(systemName: "checkmark").scaledFont(14, weight: .semibold).foregroundStyle(Palette.amber)
                                 }
-                                .padding(.horizontal, 16).frame(minHeight: 48)
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(option.id == type ? .isSelected : [])
+                            .padding(.horizontal, 16).frame(minHeight: 48)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(option.id == type ? .isSelected : [])
                     }
-                    .cardSurface(cornerRadius: 22)
-                    VStack(alignment: .leading, spacing: 12) {
-                        CardioLengthSlider(minutes: $minutes, title: "Délka")
-                        CardioTimeChips(favourites: favourites, minutes: $minutes)
-                    }
-                    .padding(16)
-                    .cardSurface(cornerRadius: 22)
                 }
-                .padding(20)
-            }
-            .background(Palette.background)
-            .navigationTitle("Kardio")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Zrušit") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Hotovo") { onDone(GymDayParts.Choice(type: type, minutes: minutes)); dismiss() }
+                .cardSurface(cornerRadius: 22)
+                VStack(alignment: .leading, spacing: 12) {
+                    CardioLengthSlider(minutes: $minutes, title: "Délka")
+                    CardioTimeChips(favourites: favourites, minutes: $minutes)
                 }
+                .padding(16)
+                .cardSurface(cornerRadius: 22)
+                PrimaryButton(title: L10n.tr("Hotovo")) { onDone(GymDayParts.Choice(type: type, minutes: minutes, target: choice.target)); dismiss() }
             }
         }
-        .presentationDetents([.medium, .large])
+        .glassSheetBackground()
         .onAppear { type = choice.type; minutes = max(0, min(60, choice.minutes)) }
         .task {
             guard !model.demo, let saved = try? await model.api.gymPreferences().cardioFavourites else { return }
@@ -346,144 +399,57 @@ struct GymCardioSheet: View {
     }
 }
 
-/// Rozcvička or Protažení for the day: automatic with a length (Auto is sized to
-/// the workout) or one of the athlete's own; the moves it makes below. Hotovo
-/// keeps the choice for the day, Nastavení → Posilovna stays as it was.
+/// Edit warm-up or Edit stretching in the workout detail, before the start:
+/// the same editor as in the live workout (concept 08, section 4): This workout,
+/// My warm-ups or Free time, the moves with minus, plus and drag, an own move
+/// and Save as my warm-up. Hotovo keeps it for the day only.
 struct GymRoutineSheet: View {
     let part: GymDayPart
     let day: GymDay
     let date: String
-    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @AppStorage(GymDayParts.storageKey) private var stored = ""
-    @State private var mine: [GymPreferences.MyRoutine] = []
-    /// The own routine's id; nil for the automatic one.
-    @State private var routine: String?
-    /// The automatic one's minutes; nil for Auto.
-    @State private var length: Int?
-    @State private var moves: GymStretching?
-    @State private var loading = false
-    @State private var changed = false
-    @State private var error: String?
+    @State private var draft: LivePartDraft?
 
-    static let lengths = [0, 5, 10, 15]
-
-    private var kind: GymRoutineKind { part.kind }
     private var parts: GymDayParts { GymDayParts.resolved(day, stored: stored, date: date) }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(spacing: 0) {
-                        option(nil, title: L10n.tr("Automaticky"), minutes: nil)
-                        ForEach(mine) { own in
-                            SettingsDivider()
-                            option(own.id, title: own.name, minutes: own.minutes)
-                        }
-                    }
-                    .cardSurface(cornerRadius: 22)
-                    if routine == nil {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Délka").font(.body).foregroundStyle(Palette.ink)
-                            Picker("Délka", selection: Binding(get: { length ?? 0 }, set: { value in choose(nil, length: value == 0 ? nil : value) })) {
-                                ForEach(Self.lengths, id: \.self) { m in
-                                    Text(verbatim: m == 0 ? L10n.tr("Auto") : "\(m) min").tag(m)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                        }
-                        .padding(16)
-                        .cardSurface(cornerRadius: 22)
-                    }
-                    if let moves, !moves.items.isEmpty {
-                        SectionLabel(text: "Dnes").padding(.top, 4)
-                        VStack(spacing: 0) {
-                            ForEach(Array(moves.items.enumerated()), id: \.offset) { index, item in
-                                if index > 0 { SettingsDivider() }
-                                HStack(spacing: 8) {
-                                    Text(verbatim: item.name).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
-                                    Spacer(minLength: 6)
-                                    Text(verbatim: item.duration).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(1)
-                                }
-                                .padding(.horizontal, 16).frame(minHeight: 46)
-                            }
-                        }
-                        .cardSurface(cornerRadius: 22)
-                        .opacity(loading ? 0.5 : 1)
-                    }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            Group {
+                if draft != nil {
+                    LiveRoutineEditor(draft: Binding(get: { draft ?? .start(part, parts: parts, day: day) }, set: { draft = $0 }),
+                                      day: day, date: date, done: [], live: false)
                 }
-                .padding(20)
             }
             .background(Palette.background)
-            .navigationTitle(Text(kind.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // "Edit warm-up" over "Today only", as the concept's header.
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 1) {
+                        Text(part == .warmup ? "Upravit rozcvičku" : "Upravit protažení").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Text("Jen pro dnešek").font(Typo.caption).foregroundStyle(Palette.muted)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
                 ToolbarItem(placement: .cancellationAction) { Button("Zrušit") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Hotovo") { save(); dismiss() }.disabled(loading)
+                    Button("Hotovo") { save(); dismiss() }.disabled(draft?.canSave == false)
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .task { await load() }
+        .presentationDetents([.large])
+        // A change is not thrown away by a swipe down; Zrušit does that.
+        .interactiveDismissDisabled(changed)
+        .onAppear { if draft == nil { draft = .start(part, parts: parts, day: day) } }
     }
 
-    private func option(_ id: String?, title: String, minutes: Int?) -> some View {
-        Button { choose(id, length: id == nil ? length : nil) } label: {
-            HStack(spacing: 8) {
-                Text(verbatim: title).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
-                Spacer(minLength: 6)
-                if let minutes { Text(verbatim: "\(minutes) min").font(.subheadline).foregroundStyle(Palette.muted) }
-                if routine == id {
-                    Image(systemName: "checkmark").scaledFont(14, weight: .semibold).foregroundStyle(Palette.amber)
-                }
-            }
-            .padding(.horizontal, 16).frame(minHeight: 48)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(routine == id ? .isSelected : [])
-    }
+    private var changed: Bool { draft.map { $0 != LivePartDraft.start(part, parts: parts, day: day) } ?? false }
 
-    /// The day's choice so far, and the athlete's own routines to pick from.
-    private func load() async {
-        let current = parts.routines?[part.rawValue]
-        routine = current?.routine
-        length = current?.length
-        moves = parts.routine(part, day: day)
-        guard !model.demo, let prefs = try? await model.api.gymPreferences() else { return }
-        mine = prefs.routines(kind)
-        // A plan made with an own routine: that one is ticked.
-        if current == nil, let name = moves?.name, let own = mine.first(where: { $0.name == name }) { routine = own.id }
-    }
-
-    /// Another kind or length: the server builds it for the day's exercises.
-    private func choose(_ id: String?, length minutes: Int?) {
-        guard id != routine || minutes != length else { return }
-        routine = id
-        length = minutes
-        changed = true
-        guard !model.demo else { return }
-        loading = true
-        Task {
-            do {
-                moves = try await model.api.gymRoutine(date: date, kind: kind, length: minutes, routine: id)
-                error = nil
-            } catch {
-                self.error = error.localizedDescription
-            }
-            loading = false
-        }
-    }
-
+    /// Hotovo without a change keeps the plan's own (its length, later plan updates).
     private func save() {
-        guard changed, let moves else { return }
-        var next = parts
-        var routines = next.routines ?? [:]
-        routines[part.rawValue] = GymDayParts.Routine(routine: routine, length: length, moves: moves)
-        next.routines = routines
-        stored = GymDayParts.saving(next, date: date, into: stored)
+        guard let draft, draft.canSave, changed else { return }
+        stored = GymDayParts.saving(draft.applied(to: parts), date: date, into: stored)
     }
 }

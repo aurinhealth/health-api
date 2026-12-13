@@ -10,7 +10,18 @@ struct GymHistory: Codable, Equatable {
     struct Exercise: Codable, Equatable, Identifiable {
         let name: String
         let sessions: [Session]
+        /// The server's weight for the next session (progressionDecision: the
+        /// top of the range at the planned effort steps up, sets harder than
+        /// planned hold), made from the newest session.
+        var next: Next? = nil
         var id: String { name }
+    }
+
+    struct Next: Codable, Equatable {
+        let kg: Double?
+        let decision: String?
+        /// The cable ratio kg is in (the exercise's newest known one), nil off cables.
+        var ratio: Double? = nil
     }
 
     struct Session: Codable, Equatable, Identifiable {
@@ -20,12 +31,15 @@ struct GymHistory: Codable, Equatable {
     }
 
     /// One work set: kg (nil with body weight), reps, and the planned reps'
-    /// lower end when there was a plan.
+    /// lower end (and top) when there was a plan.
     struct Lift: Codable, Equatable {
         let kg: Double?
         let reps: Double?
         let target: Double?
         let rpe: Double?
+        var top: Double? = nil
+        /// The cable it was done on (1 full weight, 2 half), nil when not known.
+        var ratio: Double? = nil
     }
 
     static let empty = GymHistory(exercises: [])
@@ -61,6 +75,13 @@ struct GymHistory: Codable, Equatable {
 extension APIClient {
     func gymHistory(days: Int = 180) async throws -> GymHistory {
         try await get("/app/api/gym/history?days=\(days)")
+    }
+
+    /// The cable a past session was done on (1 full weight, 2 half): its sets
+    /// and its stored sheet get it (src/routes-gym.js /gym/cable-ratio).
+    func setCableRatio(date: String, exercise: String, ratio: Double) async throws {
+        let _: JSONValue = try await send("/app/api/gym/cable-ratio", method: "POST",
+                                          body: ["date": JSONValue.string(date), "exercise": .string(exercise), "ratio": .number(ratio)])
     }
 
     /// Calories of a flagged session: "estimate" (count the estimate), "device"
@@ -136,9 +157,13 @@ extension AppModel {
 
     /// The calories a calendar row counts with: the estimate once the user
     /// chose it for a flagged session (the calendar itself has the device's).
+    /// The calories the row shows: the same number as the workout's detail
+    /// (the week's session, after a merge or an edit), the calendar's own only
+    /// without one (device test 604: 411 on the row, 285 in the detail).
     func countedKcal(_ activity: CalendarActivity) -> Double? {
-        guard let session = doneSession(for: activity), let estimate = session.kcalEstimate?.value, session.kcal != nil else { return activity.kcal }
-        return KcalChoiceStore.shared.choice(for: session) == "estimate" ? estimate : activity.kcal
+        guard let session = doneSession(for: activity) else { return activity.kcal }
+        if let estimate = session.kcalEstimate?.value, KcalChoiceStore.shared.choice(for: session) == "estimate" { return estimate }
+        return session.kcal ?? activity.kcal
     }
 
     func doneStrengthSession(on date: String) -> WeekSession? {
@@ -258,6 +283,35 @@ enum GymCoach {
         return !session.sets.isEmpty && session.sets.allSatisfy { Int($0.reps ?? 0) >= t }
     }
 
+    /// The server's rule (strength-intelligence.js progressionDecision): every
+    /// set at the TOP of the planned range and at most one set at H or harder
+    /// (the plan asks M of all but the last). Before, the bottom of the range
+    /// was enough and the effort didn't count (Petr 2026-11-28).
+    static func progressed(_ session: GymHistory.Session) -> Bool {
+        let goal = session.sets.compactMap(\.top).max().map { Int($0) } ?? target(session)
+        let hard = session.sets.filter { ($0.rpe ?? 0) >= 9 }.count
+        return !session.sets.isEmpty && hard < 2 && session.sets.allSatisfy { Int($0.reps ?? 0) >= goal }
+    }
+
+    /// The server's next weight when it was made from this session.
+    static func serverNext(_ name: String, history: GymHistory, last: GymHistory.Session) -> Double? {
+        guard let exercise = history.exercise(name), exercise.sessions.first?.date == last.date else { return nil }
+        return exercise.next?.kg
+    }
+
+    /// "60 × 8, 8" when every set had the weight, else each set "12,5×10, 15×8,
+    /// 15×6": the heaviest weight with all the reps read as 15 × 10 for a first
+    /// set of 12,5 (636 check).
+    static func lastSets(_ session: GymHistory.Session, machineLb: Bool = false) -> String {
+        let weights = Set(session.sets.map { $0.kg ?? 0 })
+        if weights.count <= 1, let top = topKg(session) { return shown(top, machineLb: machineLb) + " × " + repsList(session) }
+        return session.sets.map { (lift: GymHistory.Lift) -> String in
+            let reps = String(Int(lift.reps ?? 0))
+            if let kg = lift.kg, kg > 0 { return shown(kg, machineLb: machineLb) + "×" + reps }
+            return reps
+        }.joined(separator: ", ")
+    }
+
     static func repsList(_ session: GymHistory.Session) -> String {
         session.sets.map { String(Int($0.reps ?? 0)) }.joined(separator: ", ")
     }
@@ -287,7 +341,8 @@ enum GymCoach {
 
     static func lift(_ set: GymSet) -> GymHistory.Lift {
         GymHistory.Lift(kg: set.kg.flatMap(LiftWeight.number), reps: set.reps.flatMap(LiftWeight.number),
-                        target: firstNumber(set.plannedReps).map { Double($0) }, rpe: set.rpe.flatMap(LiftWeight.number))
+                        target: firstNumber(set.plannedReps).map { Double($0) }, rpe: set.rpe.flatMap(LiftWeight.number),
+                        top: GymSessionMath.repRange(set.plannedReps).map { Double($0.hi) })
     }
 
     /// Warm-ups before a work weight: half for 10, then 70 % for 5.
@@ -307,15 +362,46 @@ enum GymCoach {
             return GymSuggestion(warmups: [], work: work,
                                  line: L10n.f("Tenhle cvik tu ještě nemáš. Začni lehčí váhou a najdi, co dáš na %@ opakování.", String(reps)))
         }
-        let goal = Self.target(last), hit = Self.allHit(last)
+        let goal = Self.target(last), hit = Self.progressed(last)
         let count = min(max(last.sets.count, 2), 5)
+        // After a break the server's rule (strength-intelligence.js progressionDecision,
+        // load ramp-back review 2026-11-25, C2): from 14 days the weight holds, after
+        // more than 21 days it goes down by 10 %.
+        let gap = MuscleFatigue.days(from: last.date, to: date)
+        if let top = Self.topKg(last), let kg = serverNext(name, history: history, last: last) {
+            let work = Array(repeating: GymSuggestion.Planned(kg: kg, reps: goal), count: count)
+            let line = kg > top + 0.01
+                ? L10n.f("Minule %@ a šlo to. Dnes zkus %@ %@.", lastSets(last), shown(kg), Units.weightUnit)
+                : gap > 21 && kg < top - 0.01
+                ? L10n.f("Naposledy před %@ dny. Dnes začni lehčeji, na %@ %@.", String(gap), shown(kg), Units.weightUnit)
+                : kg < top - 0.01
+                // Every rep done and still down: the effort was at the limit (the
+                // server steps down only then); without a word it read as a mistake (636).
+                ? L10n.f(allHit(last) ? "Minule %@ na hraně. Dnes uber na %@ %@." : "Minule %@. Dnes uber na %@ %@.", lastSets(last), shown(kg), Units.weightUnit)
+                : gap >= 14
+                ? L10n.f("Naposledy před %@ dny. Dnes zůstaň na %@ %@.", String(gap), shown(kg), Units.weightUnit)
+                : L10n.f("Minule %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", lastSets(last), shown(kg), Units.weightUnit)
+            return GymSuggestion(warmups: warmups(for: kg), work: work, line: line)
+        }
         if let top = Self.topKg(last) {
-            let next = hit ? top + step : top
+            if gap > 21 {
+                let next = min(top, max(step, (top * 0.9 / step).rounded(.down) * step))
+                let work = Array(repeating: GymSuggestion.Planned(kg: next, reps: goal), count: count)
+                return GymSuggestion(warmups: warmups(for: next), work: work,
+                                     line: L10n.f("Naposledy před %@ dny. Dnes začni lehčeji, na %@ %@.", String(gap), shown(next), Units.weightUnit))
+            }
+            let next = hit && gap < 14 ? top + step : top
             let work = Array(repeating: GymSuggestion.Planned(kg: next, reps: goal), count: count)
-            let line = hit
-                ? L10n.f("Minule %@ × %@ a šlo to. Dnes zkus %@ %@.", shown(top), repsList(last), shown(next), Units.weightUnit)
-                : L10n.f("Minule %@ × %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", shown(top), repsList(last), shown(next), Units.weightUnit)
+            let line = gap >= 14
+                ? L10n.f("Naposledy před %@ dny. Dnes zůstaň na %@ %@.", String(gap), shown(next), Units.weightUnit)
+                : hit
+                ? L10n.f("Minule %@ a šlo to. Dnes zkus %@ %@.", lastSets(last), shown(next), Units.weightUnit)
+                : L10n.f("Minule %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", lastSets(last), shown(next), Units.weightUnit)
             return GymSuggestion(warmups: warmups(for: next), work: work, line: line)
+        }
+        if gap >= 14 {
+            let work = Array(repeating: GymSuggestion.Planned(kg: nil, reps: goal), count: count)
+            return GymSuggestion(warmups: [], work: work, line: L10n.f("Naposledy před %@ dny. Dnes stejně jako minule.", String(gap)))
         }
         let reps = hit ? goal + 1 : goal
         let work = Array(repeating: GymSuggestion.Planned(kg: nil, reps: reps), count: count)
@@ -323,6 +409,31 @@ enum GymCoach {
             ? L10n.f("Minule %@ opakování a šlo to. Dnes zkus o jedno víc.", repsList(last))
             : L10n.f("Minule %@ opakování. Dnes je zkus dotáhnout.", repsList(last))
         return GymSuggestion(warmups: [], work: work, line: line)
+    }
+
+    /// Next time from the history sheet (ExerciseHistorySheet): the last
+    /// session's top weight one machine step up once every set reached the
+    /// plan's top reps (else the same weight), as many sets as the plan.
+    /// Without a plan, the last session's target and its number of sets.
+    /// `server`: the server's next weight (serverNext), which wins.
+    static func nextTime(_ last: GymHistory.Session, step: Double, sets: Int? = nil,
+                         reps: (lo: Int, hi: Int)? = nil, server: Double? = nil) -> (kg: Double?, reps: Int, sets: Int, hit: Bool) {
+        let goal = reps?.hi ?? target(last)
+        let hard = last.sets.filter { ($0.rpe ?? 0) >= 9 }.count
+        let top = topKg(last)
+        let hit = server.flatMap { kg in top.map { kg > $0 + 0.01 } } ?? (!last.sets.isEmpty && hard < 2 && last.sets.allSatisfy { Int($0.reps ?? 0) >= goal })
+        let count = sets.map { min(max($0, 1), 10) } ?? min(max(last.sets.count, 2), 5)
+        let kg = top.map { server ?? (hit ? $0 + step : $0) }
+        return (kg, kg == nil && hit ? goal + 1 : reps?.lo ?? goal, count, hit)
+    }
+
+    /// The exercise as its screen shows it (GymSessionMath.shown): a machine
+    /// in pounds to its whole pounds, so 45 kg and 100 lb are the same plate
+    /// and no record or change rests on a conversion.
+    static func shown(_ exercise: GymHistory.Exercise, machineLb: Bool) -> GymHistory.Exercise {
+        GymHistory.Exercise(name: exercise.name, sessions: exercise.sessions.map { session in
+            GymHistory.Session(date: session.date, sets: session.sets.map { GymSessionMath.shown($0, machineLb: machineLb) })
+        }, next: exercise.next)
     }
 
     /// "návrh 72,5 kg × 8, 3 série".
@@ -420,9 +531,12 @@ enum GymCoach {
             let done = exercise.sets.filter { $0.done && $0.work }
             let kgs: [Double] = done.compactMap { $0.kg.flatMap(LiftWeight.number) }
             guard let now = kgs.max(), now > 0, let last = history.last(exercise.name, before: date), let before = topKg(last) else { continue }
-            let goal = done.compactMap { firstNumber($0.plannedReps) }.min() ?? Self.target(last)
+            // The top of the planned range, and at most one set at H or
+            // harder, as the server's progression (progressed).
+            let goal = done.compactMap { GymSessionMath.repRange($0.plannedReps)?.hi }.min() ?? Self.target(last)
             let reps: [Int] = done.compactMap { $0.reps.flatMap(LiftWeight.number).map { Int($0) } }
-            let hitAll = !reps.isEmpty && reps.allSatisfy { $0 >= goal }
+            let hard = done.filter { (GymIntensity.letter($0.intensity).flatMap(GymIntensity.rpe).flatMap { Double($0) } ?? $0.rpe.flatMap(LiftWeight.number) ?? 0) >= 9 }.count
+            let hitAll = !reps.isEmpty && hard < 2 && reps.allSatisfy { $0 >= goal }
             let delta = now - before
             let first: String
             if delta > 0.01 {
@@ -511,20 +625,24 @@ enum GymCoach {
 
     /// Against the session before: the heaviest set's weight ("+6,3 kg"), at
     /// the same weight the reps ("+2 op."); nil when nothing changed.
-    static func change(_ session: GymHistory.Session, from previous: GymHistory.Session?) -> String? {
+    static func change(_ session: GymHistory.Session, from previous: GymHistory.Session?, machineLb: Bool = false) -> String? {
         guard let previous else { return nil }
-        if let now = topKg(session), let then = topKg(previous), abs(now - then) >= 0.05 {
-            return (now > then ? "+" : "−") + shown(abs(now - then)) + " " + Units.weightUnit
+        let now = topKg(session), then = topKg(previous)
+        if let now, let then, abs(now - then) >= 0.05 {
+            return (now > then ? "+" : "−") + shown(abs(now - then), machineLb: machineLb) + " " + LiftWeight.unit(machineLb: machineLb)
         }
-        let diff = reps(session) - reps(previous)
+        // At the same weight the best set's reps, not all the reps: 3 sets
+        // against 6 are not "−32 opakování" (611.1).
+        let best = { (s: GymHistory.Session, kg: Double?) in Int(s.sets.filter { $0.kg == kg }.compactMap(\.reps).max() ?? 0) }
+        let diff = best(session, now) - best(previous, then)
         guard diff != 0 else { return nil }
         return (diff > 0 ? "+" : "−") + L10n.plural("%lld opakování", abs(diff))
     }
 
-    /// Clock of a workout: "1:02" h, or "52" min under an hour.
-    static func clock(_ minutes: Int) -> (value: String, unit: String) {
-        if minutes < 60 { return (String(minutes), "min") }
-        return (String(minutes / 60) + ":" + String(format: "%02d", minutes % 60), "h")
+    /// A workout's length as a big number: "52" min, or "1 h 2" min (Fmt.durationParts).
+    static func clock(_ minutes: Int) -> (value: String, unit: String?) {
+        let parts = Fmt.durationParts(minutes)
+        return (parts.number, parts.unit)
     }
 }
 
@@ -536,8 +654,10 @@ extension GymDay {
         set(row: 2, column: 3, name)
     }
 
-    /// Minutes from the start to the end of a workout logged in the app.
+    /// Minutes of a workout logged in the app: without its pauses when
+    /// Dokončit saved them, else from the start to the end.
     var loggedMinutes: Int? {
+        if let active = activeMinutes, active > 0, finishedAt != nil { return active }
         guard let start = startedAt, let end = finishedAt, end > start else { return nil }
         return Int((end.timeIntervalSince(start) / 60).rounded())
     }

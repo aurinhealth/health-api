@@ -59,12 +59,54 @@ final class LiveWorkout: NSObject {
     /// The watch's workout this one follows; one closed here is not taken up
     /// again by its next reading.
     @ObservationIgnored private var watchStart: Date?
+    /// The watch app opened the gym when asked (startWatchApp).
+    @ObservationIgnored private var watchOpened = false
+    /// The watch said no to both starts (asleep, locked): no use waiting for it.
+    @ObservationIgnored private var watchRefused = false
     @ObservationIgnored private var closedWatchStart: Date?
     /// Seconds the workout stood between Dokončit and Pokračovat v tréninku:
     /// not counted on the clock nor in Apple Health (a pause in the workout).
     private(set) var paused: TimeInterval = 0
     /// Where the clock counts from: the start moved by the pause.
     var clockStart: Date? { start.map { $0.addingTimeInterval(paused) } }
+    /// Pause workout (concept 08): since when the workout stands. The clock,
+    /// the exercise's time and the HealthKit session wait for Resume workout.
+    private(set) var pausedAt: Date?
+    /// Those pauses, written into a workout saved without a session.
+    @ObservationIgnored private var pauses: [DateInterval] = []
+    @ObservationIgnored private var keyBeforePause: String?
+    /// A workout the watch records is paused on the watch.
+    var canPause: Bool { running && !onWatch }
+    /// The segment while paused: no exercise gets that time.
+    static let pauseKey = "pause"
+
+    /// Seconds on the clock, standing still while paused.
+    func elapsed(at now: Date = Date()) -> TimeInterval {
+        clockStart.map { max(0, (pausedAt ?? now).timeIntervalSince($0)) } ?? 0
+    }
+
+    func pause() {
+        guard canPause, pausedAt == nil else { return }
+        pausedAt = Date()
+        keyBeforePause = focused?.key
+        focus(Self.pauseKey)
+        if #available(iOS 26.0, *) { (session as? HKWorkoutSession)?.pause() }
+        Task { await IdleWorkout.plan(after: nil) }
+        keep()
+    }
+
+    func resumeFromPause() {
+        guard let since = pausedAt else { return }
+        let now = Date()
+        pausedAt = nil
+        paused += now.timeIntervalSince(since)
+        pauses.append(DateInterval(start: since, end: now))
+        if #available(iOS 26.0, *) { (session as? HKWorkoutSession)?.resume() }
+        if let key = keyBeforePause { focus(key) }
+        keyBeforePause = nil
+        keep()
+        worked()
+    }
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var weightKg: Double = 80
@@ -75,13 +117,21 @@ final class LiveWorkout: NSObject {
     @ObservationIgnored private var session: AnyObject?
     @ObservationIgnored private var builder: AnyObject?
     @ObservationIgnored private var liveKcal = false
+    /// The calories as they stood every 15 s, so a workout ended at its last
+    /// set (left idle) counts them to there, not to when it was noticed (617 C3).
+    @ObservationIgnored private var kcalTrail: [(at: Date, kcal: Double)] = []
     /// The workout last saved to Apple Health, for Zahodit trénink after Dokončit.
     @ObservationIgnored private var savedWorkout: HKWorkout?
+    /// `finish` is saving the workout.
+    @ObservationIgnored private var finishing = false
     /// Beats from the Bluetooth sensor, one per 5 s, saved with the workout.
     @ObservationIgnored private var sensorBeats: [(Date, Double)] = []
-    /// Pokračovat v tréninku: the pause and the samples of the workout saved
-    /// before it, carried into the one recorded now.
-    @ObservationIgnored private var carried: (pause: DateInterval, samples: [HKQuantitySample])?
+    /// Pokračovat v tréninku: the pauses (those before Dokončit, then the time
+    /// from Dokončit on) and the samples of the workout saved before it,
+    /// carried into the one recorded now.
+    @ObservationIgnored private var carried: (pauses: [DateInterval], samples: [HKQuantitySample])?
+    /// The pauses of the workout last finished, for Pokračovat v tréninku (reset() keeps them).
+    @ObservationIgnored private var finishedPauses: [DateInterval] = []
     private var sensor: HeartRateSensor { HeartRateSensor.shared }
 
     /// Starts once per session; `since` is when the gym sheet started.
@@ -92,13 +142,18 @@ final class LiveWorkout: NSObject {
         var workout = saved
         if workout == nil { workout = await savedWorkout(since: since) }
         var samples: [HKQuantitySample] = []
+        // The pauses before Dokončit stay pauses (review 2026-11-24 point 8):
+        // those kept since, else the ones saved with the workout.
+        let now = Date(), end = min(pausedAt, now)
+        var earlier = finishedPauses.filter { $0.start >= since && $0.start < end }.map { DateInterval(start: $0.start, end: min($0.end, end)) }
         if let workout {
+            if earlier.isEmpty { earlier = Self.pauses(of: workout) }
             samples = await copies(of: workout)
             await delete(workout)
         }
         reset()
-        let now = Date()
-        carried = (DateInterval(start: min(pausedAt, now), end: now), samples)
+        finishedPauses = []
+        carried = (earlier + [DateInterval(start: end, end: now)], samples)
         await begin(since: since, weightKg: weightKg)
     }
 
@@ -111,7 +166,7 @@ final class LiveWorkout: NSObject {
         // What the app kept every 15 s: the start, calories, heart rate.
         let saved = Checkpoint.load().flatMap { Date().timeIntervalSince($0.start) < 4 * 3600 ? $0 : nil }
         if #available(iOS 26.0, *), await recoverSession(weightKg: weightKg) {
-            if let saved { restore(saved, kcal: false) }
+            if let saved { restore(saved, kcal: false); restorePauses(saved) }
             return
         }
         // A start from hours ago is a workout left unfinished: it starts now.
@@ -125,10 +180,21 @@ final class LiveWorkout: NSObject {
                 samples = [HKQuantitySample(type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: saved.kcal),
                                             start: saved.start, end: max(saved.start.addingTimeInterval(1), saved.at))]
             }
-            carried = (DateInterval(start: saved.at, duration: 0), samples)
+            carried = ([], samples)
         }
         await begin(since: recent, weightKg: weightKg)
-        if let saved { restore(saved, kcal: false); paused = saved.paused }
+        if let saved { restore(saved, kcal: false); paused = saved.paused; restorePauses(saved) }
+    }
+
+    /// The pauses before iOS closed the app. One still open ends now: the
+    /// recovered session runs again (recoverSession), so the workout goes on.
+    private func restorePauses(_ saved: Checkpoint) {
+        paused = saved.paused
+        pauses = (saved.pauses ?? []).compactMap { $0.count == 2 && $0[1] >= $0[0] ? DateInterval(start: Date(timeIntervalSince1970: $0[0]), end: Date(timeIntervalSince1970: $0[1])) : nil }
+        guard let since = saved.pausedAt else { return }
+        let now = max(Date(), since)
+        paused += now.timeIntervalSince(since)
+        pauses.append(DateInterval(start: since, end: now))
     }
 
     /// The workout as it stood, kept on the phone while it runs, so a workout
@@ -143,6 +209,9 @@ final class LiveWorkout: NSObject {
         var maxHr: Double?
         var trail: [[Double]]
         var beats: [[Double]]
+        /// Pause workout: the one open and those done (start, end as 1970 seconds).
+        var pausedAt: Date? = nil
+        var pauses: [[Double]]? = nil
 
         static let key = "liveWorkout.checkpoint"
         static func load() -> Checkpoint? {
@@ -151,11 +220,17 @@ final class LiveWorkout: NSObject {
         static func clear() { UserDefaults.standard.removeObject(forKey: key) }
     }
 
+    /// A workout iOS closed the app in: its checkpoint is under 4 hours old, so it goes on.
+    nonisolated static var resumable: Bool {
+        Checkpoint.load().map { Date().timeIntervalSince($0.start) < 4 * 3600 } ?? false
+    }
+
     private func keep() {
         guard let start else { return }
         let point = Checkpoint(start: start, at: Date(), paused: paused, kcal: kcal ?? 0, hrSum: hrSum, hrCount: hrCount, maxHr: maxHeartRate,
                                trail: trail.suffix(600).map { [$0.date.timeIntervalSince1970, $0.bpm] },
-                               beats: sensorBeats.map { [$0.0.timeIntervalSince1970, $0.1] })
+                               beats: sensorBeats.map { [$0.0.timeIntervalSince1970, $0.1] },
+                               pausedAt: pausedAt, pauses: pauses.map { [$0.start.timeIntervalSince1970, $0.end.timeIntervalSince1970] })
         if let data = try? JSONEncoder().encode(point) { UserDefaults.standard.set(data, forKey: Checkpoint.key) }
     }
 
@@ -207,7 +282,9 @@ final class LiveWorkout: NSObject {
         sensorBeats = []
         trail = []
         segments = []
-        paused = carried?.pause.duration ?? 0
+        kcalTrail = []
+        paused = carried?.pauses.reduce(0) { $0 + $1.duration } ?? 0
+        pausedAt = nil; pauses = []
         let unit = HKUnit.count().unitDivided(by: .minute())
         let beats = (carried?.samples ?? []).filter { $0.quantityType == HKQuantityType(.heartRate) }.sorted { $0.startDate < $1.startDate }
         for sample in beats { note(sample.quantity.doubleValue(for: unit), at: sample.startDate) }
@@ -221,6 +298,10 @@ final class LiveWorkout: NSObject {
         try? await store.requestAuthorization(toShare: share, read: read)
         // The watch records this gym: no second workout here, and the watch is open already.
         guard !onWatch else { tick(); return }
+        // Staging: no Health workout here or on the watch. Its calories went to
+        // Apple Health as they came and the Live day's strain rose (638 check);
+        // a Bluetooth sensor still gives the beat.
+        guard ServerChoice.current == .live else { tick(); return }
         if watchFirst {
             // The watch opens first and records; a second workout here at the
             // same time can make the system end the watch's, and with it its
@@ -246,9 +327,16 @@ final class LiveWorkout: NSObject {
     /// left the start without a beat (Petr 2026-11-09); a watch that answers
     /// later still takes over (watch(_:), GymWorkout.lost on the watch).
     private func sessionUnlessWatch(at begun: Date) async {
-        for _ in 0..<10 {
+        // The watch said it opened the gym (startWatchApp): up to 30 s for its
+        // first word, as a cold launch takes that long; an iPhone workout of its
+        // own sooner made the system end the watch's (Petr 2026-12-07).
+        for second in 0..<30 {
             try? await Task.sleep(for: .seconds(1))
             guard start == begun, !onWatch else { return }
+            // Only a watch that refused both starts is given up after 10 s; one
+            // whose answer is still on its way (a cold launch) gets the 30 s, as
+            // an iPhone workout now would end the watch's (launch check 1.1.1).
+            if second >= 9, !watchOpened, watchRefused { break }
         }
         guard start == begun, !onWatch, session == nil else { return }
         if #available(iOS 26.0, *) { await startSession(at: begun) }
@@ -257,11 +345,14 @@ final class LiveWorkout: NSObject {
     /// Settings → Apple Watch → Open on the watch: the watch app starts the gym
     /// as its own workout (WKApplicationDelegate.handle there).
     private func openOnWatch() {
-        guard WatchBridge.settings.openOnWatch, WatchBridge.shared.watchState.installed else { return }
+        guard ServerChoice.current == .live, WatchBridge.settings.openOnWatch, WatchBridge.shared.watchState.installed else { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
+        watchOpened = false
+        watchRefused = false
         store.startWatchApp(with: configuration) { ok, _ in
+            if ok { Task { @MainActor in LiveWorkout.shared.watchOpened = true } }
             guard !ok else { return }
             // Not launched (the watch asleep or locked): once more a little later.
             Task { @MainActor in
@@ -270,7 +361,11 @@ final class LiveWorkout: NSObject {
                 let again = HKWorkoutConfiguration()
                 again.activityType = .traditionalStrengthTraining
                 again.locationType = .indoor
-                HKHealthStore().startWatchApp(with: again) { _, _ in }
+                HKHealthStore().startWatchApp(with: again) { ok, _ in
+                    Task { @MainActor in
+                        if ok { LiveWorkout.shared.watchOpened = true } else { LiveWorkout.shared.watchRefused = true }
+                    }
+                }
             }
         }
         // A watch app already running opens the gym at once.
@@ -311,8 +406,10 @@ final class LiveWorkout: NSObject {
             // The watch asks "Still working out?" itself.
             Task { await IdleWorkout.plan(after: nil) }
         }
-        if sensor.liveBpm == nil, let bpm = live.heartRate, bpm > 0 {
-            note(bpm)
+        // A beat the watch measured before (taken off, it sends its last one
+        // on): only a new one counts, at the time it was measured.
+        if sensor.liveBpm == nil, let bpm = live.heartRate, bpm > 0, !Self.isStale(live.heartAt), Self.isNew(live.heartAt, after: trail.last?.date) {
+            note(bpm, at: live.heartAt ?? Date())
             heartSource = "Apple Watch"
         }
         if live.calories > 0 { kcal = live.calories; liveKcal = true }
@@ -334,7 +431,15 @@ final class LiveWorkout: NSObject {
     /// whether it did.
     @discardableResult
     func finish(at end: Date = Date()) async -> Bool {
-        guard let begun = start else { return false }
+        // One finish at a time: a second call while the first still saves (the
+        // button and the end that comes by itself, together) found the session
+        // gone and wrote the workout to Apple Health once more (667 check: two
+        // Aurin workouts of the same minute).
+        guard !finishing, let begun = start else { return false }
+        finishing = true
+        defer { finishing = false }
+        resumeFromPause()
+        finishedPauses = (carried?.pauses ?? []) + pauses
         Task { await IdleWorkout.plan(after: nil) }
         poll?.cancel(); poll = nil
         stopSensor()
@@ -351,6 +456,17 @@ final class LiveWorkout: NSObject {
             WatchBridge.shared.endWatchGym()
             savedToHealth = true
             return true
+        }
+        // A staging workout never goes to Apple Health: the Live account read it
+        // back from there as its own (636 check), as AppleHealthExport.writes.
+        if ServerChoice.current != .live {
+            if #available(iOS 26.0, *), let session = session as? HKWorkoutSession {
+                (builder as? HKLiveWorkoutBuilder)?.discardWorkout()
+                session.end()
+            }
+            session = nil; builder = nil
+            savedToHealth = false
+            return false
         }
         var saved = false
         if #available(iOS 26.0, *) { saved = await endSession(from: begun, to: end) }
@@ -415,7 +531,7 @@ final class LiveWorkout: NSObject {
         stopSensor()
         sensorBeats = []
         // Stopped without Dokončit: nothing goes to Apple Health.
-        if #available(iOS 26.0, *), let session = session as? HKWorkoutSession, session.state == .running {
+        if #available(iOS 26.0, *), let session = session as? HKWorkoutSession, session.state == .running || session.state == .paused {
             (builder as? HKLiveWorkoutBuilder)?.discardWorkout()
             session.end()
         }
@@ -427,7 +543,9 @@ final class LiveWorkout: NSObject {
         openFromWatch = nil
         start = nil
         segments = []
+        kcalTrail = []
         paused = 0
+        pausedAt = nil; pauses = []; keyBeforePause = nil
         carried = nil
         Checkpoint.clear()
         watchHeard = nil
@@ -437,24 +555,21 @@ final class LiveWorkout: NSObject {
         ScreenAwake.apply()
     }
 
-    /// Minutes per heart rate zone: `lows` are the zones' lower bounds (bpm),
-    /// from zone 1 up. Each reading counts until the next (at most a minute).
-    func zoneMinutes(lows: [Double]) -> [Double] {
-        var out = Array(repeating: 0.0, count: lows.count)
-        guard !lows.isEmpty else { return out }
-        for (i, point) in trail.enumerated() {
-            let next = i + 1 < trail.count ? trail[i + 1].date : point.date.addingTimeInterval(15)
-            let seconds = min(60, max(0, next.timeIntervalSince(point.date)))
-            let zone = lows.lastIndex { point.bpm >= $0 } ?? 0
-            out[zone] += seconds / 60
-        }
-        return out
-    }
-
     var minutes: Int { minutes(at: Date()) }
 
-    /// The minutes until `end` (an idle workout ends at its last set).
-    func minutes(at end: Date) -> Int { clockStart.map { max(1, Int((end.timeIntervalSince($0) / 60).rounded())) } ?? 0 }
+    /// The calories by `end`: an idle workout ends at its last set while the
+    /// counter went on to when that was noticed.
+    func kcal(at end: Date) -> Double? {
+        guard let kcal else { return nil }
+        if !liveKcal, clockStart != nil { return 4.0 * weightKg * elapsed(at: end) / 3600 }
+        return kcalTrail.last(where: { $0.at <= end })?.kcal ?? kcal
+    }
+
+    /// The minutes until `end` (an idle workout ends at its last set). A pause
+    /// still open counts no more (Dokončit while paused, review 2026-11-24 point 3).
+    func minutes(at end: Date) -> Int {
+        clockStart.map { max(1, Int((min(pausedAt ?? end, end).timeIntervalSince($0) / 60).rounded())) } ?? 0
+    }
 
     // MARK: The parts (Training mode as one workout)
 
@@ -470,6 +585,8 @@ final class LiveWorkout: NSObject {
 
     /// Training mode turned to `key` (a part or an exercise).
     func focus(_ key: String) {
+        // Paused: the time stays with the pause; the screen's key comes back with Resume.
+        if pausedAt != nil, key != Self.pauseKey { keyBeforePause = key; return }
         guard running, segments.last?.key != key else { return }
         segments.append(Segment(key: key, start: Date(), kcal: kcal ?? 0))
     }
@@ -482,6 +599,27 @@ final class LiveWorkout: NSObject {
         segments = segments.map { $0.key == key ? Segment(key: newKey, start: $0.start, kcal: $0.kcal) : $0 }
     }
 
+    /// Seconds of heart rate from `lo` to `hi` bpm since `since` (each reading
+    /// counts until the next, at most a minute).
+    func seconds(from lo: Double, to hi: Double, since: Date, at now: Date = Date()) -> Int {
+        var sum = 0.0
+        for (i, point) in trail.enumerated() where point.date >= since && point.bpm >= lo && point.bpm <= hi {
+            let next = i + 1 < trail.count ? trail[i + 1].date : now
+            sum += min(60, max(0, next.timeIntervalSince(point.date)))
+        }
+        return Int(sum)
+    }
+
+    /// Calories burned while `key` was in front, every time added up (as seconds(of:)).
+    func kcal(of key: String) -> Double {
+        var sum = 0.0
+        for (i, segment) in segments.enumerated() where segment.key == key {
+            let end = segments.indices.contains(i + 1) ? segments[i + 1].kcal : (kcal ?? segment.kcal)
+            sum += max(0, end - segment.kcal)
+        }
+        return sum
+    }
+
     /// Seconds spent on `key` so far, every time it was in front added up.
     func seconds(of key: String, at now: Date = Date()) -> Int {
         var sum = 0.0
@@ -492,42 +630,12 @@ final class LiveWorkout: NSObject {
         return Int(sum)
     }
 
-    struct PartStats: Equatable {
-        var seconds = 0
-        var kcal: Double?
-        var avgHeartRate: Double?
-    }
-
-    /// Each part's and exercise's time, calories and average heart rate until `end`.
-    func partStats(until end: Date) -> [String: PartStats] {
-        var out: [String: PartStats] = [:]
-        var beats: [String: (sum: Double, count: Int)] = [:]
-        for (i, segment) in segments.enumerated() {
-            let next: Segment? = segments.indices.contains(i + 1) ? segments[i + 1] : nil
-            let until = min(next?.start ?? end, end)
-            guard until > segment.start else { continue }
-            var stats = out[segment.key] ?? PartStats()
-            stats.seconds += Int(until.timeIntervalSince(segment.start))
-            let burned = (next?.kcal ?? kcal ?? segment.kcal) - segment.kcal
-            if burned > 0 { stats.kcal = (stats.kcal ?? 0) + burned }
-            out[segment.key] = stats
-            for beat in trail where beat.date >= segment.start && beat.date < until {
-                var sum = beats[segment.key] ?? (sum: 0, count: 0)
-                sum.sum += beat.bpm
-                sum.count += 1
-                beats[segment.key] = sum
-            }
-        }
-        for (key, sum) in beats where sum.count > 0 { out[key]?.avgHeartRate = sum.sum / Double(sum.count) }
-        return out
-    }
-
     // MARK: Left running (IdleWorkout)
 
     /// A set ticked or a change made in Training mode, or "Keep going": the
     /// question waits another 10 min. The watch asks itself when it records.
     func worked() {
-        guard running, idleEnd == nil else { return }
+        guard running, idleEnd == nil, pausedAt == nil else { return }
         lastWork = Date()
         let plan = onWatch || !openParts.isEmpty ? nil : lastWork
         Task { await IdleWorkout.plan(after: plan) }
@@ -552,7 +660,8 @@ final class LiveWorkout: NSObject {
 
     /// Every 15 s while the workout runs: 30 min without a set and no answer ends it.
     private func checkIdle() {
-        guard running, !onWatch, idleEnd == nil, openParts.isEmpty, let last = lastWork ?? start else { return }
+        guard running, !onWatch, idleEnd == nil, pausedAt == nil, openParts.isEmpty, IdleWorkout.canAsk,
+              let last = lastWork ?? start else { return }
         if Date().timeIntervalSince(last) >= IdleWorkout.endAfter {
             idleEnd = last
             openFromWatch = AppModel.localDate(last)
@@ -579,23 +688,74 @@ final class LiveWorkout: NSObject {
             ScreenAwake.apply()
             checkIdle()
         }
+        await takeBackFromWatch()
         if !liveKcal {
             // Strength training about 5 MET, 4 above rest: active kcal = 4 × kg × hours.
-            kcal = 4.0 * weightKg * Date().timeIntervalSince(start) / 3600
+            kcal = 4.0 * weightKg * elapsed() / 3600
         }
+        if let kcal { kcalTrail.append((Date(), kcal)) }
         if sensor.liveBpm == nil {
             let latest = await latestHeartRate(since: Date().addingTimeInterval(-120))
             // Also with the live session when it brings no beat (AirPods without
-            // a heart sensor): the newest beat Apple Health has, e.g. synced from the watch.
+            // a heart sensor): the newest beat Apple Health has, e.g. synced from the watch,
+            // at the time it was measured, and only once.
             let quiet = trail.last.map { Date().timeIntervalSince($0.date) > 30 } ?? true
-            if let latest, builder == nil || quiet { note(latest.bpm) }
+            if let latest, builder == nil || quiet, !Self.isStale(latest.date), Self.isNew(latest.date, after: trail.last?.date) { note(latest.bpm, at: latest.date) }
             // The live session's beats come from a device iOS reads (AirPods, the watch).
             // AirPods leave no name on the beats: the headphones playing now say it.
-            if heartRate != nil { heartSource = latest?.source ?? (builder != nil ? Self.heartHeadphones() : nil) }
+            // A gap in the beats keeps the source it had (Petr 2026-11-30: AirPods' name came and went).
+            if heartRate != nil { heartSource = latest?.source ?? heartSource ?? (builder != nil ? Self.heartHeadphones() : nil) }
         }
-        // Nothing has measured the heart for a minute (AirPods or the watch taken
-        // off, the strap out of range): no number rather than the last one forever.
-        if heartRate != nil, let last = trail.last?.date, Date().timeIntervalSince(last) > 60 { heartRate = nil }
+        // AirPods skip beats for a minute or more mid-set (fit, sweat: Apple's
+        // "poor reading"); the last beat stays, dimmed (heartQuiet). Nothing for
+        // 5 minutes (AirPods or the watch taken off, the strap out of range): no
+        // number rather than the last one forever.
+        if heartRate != nil, Self.isGone(trail.last?.date) { heartRate = nil; heartSource = nil }
+    }
+
+    /// The watch took this workout over (and this iPhone's ended, with the
+    /// AirPods' heart rate) but has sent nothing for a minute: its app closed
+    /// or replaced (Petr 2026-11-30). This iPhone records again from the
+    /// workout's start, with the calories so far, and the AirPods measure again.
+    /// A watch that answers later takes over as before (watch(_:)).
+    private func takeBackFromWatch() async {
+        guard #available(iOS 26.0, *), onWatch, session == nil, pausedAt == nil, let begun = start,
+              let heard = watchHeard, Date().timeIntervalSince(heard) > 60 else { return }
+        onWatch = false
+        watchHeard = nil
+        let sofar = kcal ?? 0
+        liveKcal = false
+        await startSession(at: begun)
+        guard let builder = builder as? HKLiveWorkoutBuilder, sofar > 0,
+              store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .sharingAuthorized else { return }
+        let energy = HKQuantitySample(type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: sofar),
+                                      start: begun, end: max(begun.addingTimeInterval(1), Date()))
+        await add([energy], to: builder)
+    }
+
+    /// A beat newer than the last one noted (no time: an older watch app, taken as new).
+    nonisolated static func isNew(_ at: Date?, after last: Date?) -> Bool {
+        guard let at, let last else { return true }
+        return at > last
+    }
+
+    /// No beat for 30 s: the heart rate shown is the last one, dimmed (AirPods
+    /// send one about every 5 s while they read well).
+    var heartQuiet: Bool {
+        guard heartRate != nil, let last = trail.last?.date else { return false }
+        return Date().timeIntervalSince(last) > 30
+    }
+
+    /// Nothing measured for 5 minutes: no heart rate, and no source, rather than the last one.
+    nonisolated static func isGone(_ last: Date?, now: Date = Date()) -> Bool {
+        guard let last else { return false }
+        return now.timeIntervalSince(last) > 300
+    }
+
+    /// A beat measured more than a minute ago is not taken as a live one.
+    nonisolated static func isStale(_ last: Date?, now: Date = Date()) -> Bool {
+        guard let last else { return false }
+        return now.timeIntervalSince(last) > 60
     }
 
     private func sensorBeat(_ bpm: Double) {
@@ -645,8 +805,8 @@ final class LiveWorkout: NSObject {
 
     /// The newest beat in Apple Health and what measured it (the device's name,
     /// else the app that wrote it).
-    private func latestHeartRate(since: Date) async -> (bpm: Double, source: String?)? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<(bpm: Double, source: String?)?, Never>) in
+    private func latestHeartRate(since: Date) async -> (bpm: Double, source: String?, date: Date)? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<(bpm: Double, source: String?, date: Date)?, Never>) in
             let predicate = HKQuery.predicateForSamples(withStart: since, end: nil)
             let query = HKSampleQuery(sampleType: HKQuantityType(.heartRate), predicate: predicate, limit: 1,
                                       sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]) { _, samples, _ in
@@ -655,7 +815,7 @@ final class LiveWorkout: NSObject {
                 // The live session writes the beats as this app: then only the device says what measured.
                 let app = sample.sourceRevision.source.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : sample.sourceRevision.source.name
                 let name = [sample.device?.name, app].compactMap { $0 }.first { !$0.isEmpty }
-                continuation.resume(returning: (bpm, name))
+                continuation.resume(returning: (bpm, name, sample.endDate))
             }
             store.execute(query)
         }
@@ -673,13 +833,20 @@ final class LiveWorkout: NSObject {
             builder.beginCollection(withStart: begun) { ok, _ in continuation.resume(returning: ok) }
         }
         guard began else { return false }
-        if let kcal, kcal > 0, store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .sharingAuthorized {
+        if let kcal = kcal(at: end), kcal > 0, store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .sharingAuthorized {
             let sample = HKQuantitySample(type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: kcal), start: begun, end: end)
             await add([sample], to: builder)
         }
         await add(beatSamples(), to: builder)
         // The estimate already covers the time before a pause.
         await addCarried(to: builder, kcal: false)
+        if !pauses.isEmpty {
+            let events = pauses.flatMap { [HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: $0.start, duration: 0), metadata: nil),
+                                           HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: $0.end, duration: 0), metadata: nil)] }
+            _ = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                builder.addWorkoutEvents(events) { ok, _ in continuation.resume(returning: ok) }
+            }
+        }
         builder.addMetadata([HKMetadataKeyWorkoutBrandName: "Aurin"]) { _, _ in }
         let ended: Bool = await withCheckedContinuation { continuation in
             builder.endCollection(withEnd: end) { ok, _ in continuation.resume(returning: ok) }
@@ -696,6 +863,7 @@ final class LiveWorkout: NSObject {
 
     @available(iOS 26.0, *)
     private func startSession(at date: Date) async {
+        guard ServerChoice.current == .live else { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
@@ -749,12 +917,27 @@ final class LiveWorkout: NSObject {
         guard let carried else { return }
         let energy = HKQuantityType(.activeEnergyBurned)
         await add(carried.samples.filter { kcal || $0.quantityType != energy }, to: builder)
-        guard carried.pause.duration > 0 else { return }
-        let events = [HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: carried.pause.start, duration: 0), metadata: nil),
-                      HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: carried.pause.end, duration: 0), metadata: nil)]
+        let events = carried.pauses.filter { $0.duration > 0 }.flatMap {
+            [HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: $0.start, duration: 0), metadata: nil),
+             HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: $0.end, duration: 0), metadata: nil)]
+        }
+        guard !events.isEmpty else { return }
         _ = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             builder.addWorkoutEvents(events) { ok, _ in continuation.resume(returning: ok) }
         }
+    }
+
+    /// A saved workout's pauses, from its pause and resume events.
+    static func pauses(of workout: HKWorkout) -> [DateInterval] {
+        var out: [DateInterval] = [], since: Date?
+        for event in (workout.workoutEvents ?? []).sorted(by: { $0.dateInterval.start < $1.dateInterval.start }) {
+            if event.type == .pause, since == nil { since = event.dateInterval.start }
+            if event.type == .resume, let start = since {
+                if event.dateInterval.start > start { out.append(DateInterval(start: start, end: event.dateInterval.start)) }
+                since = nil
+            }
+        }
+        return out
     }
 
     /// New samples like the calories and heart rate saved with a workout.
@@ -812,66 +995,3 @@ extension LiveWorkout: HKLiveWorkoutBuilderDelegate {
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 }
 
-/// "Čas, Kalorie, Tep, Objem" on top of Režim tréninku, and under it the
-/// heart rate zone the beat is in.
-struct LiveWorkoutStrip: View {
-    let live: LiveWorkout
-    /// kg × reps of the done sets.
-    var volume: Double = 0
-    /// The heart rate zones' lower bounds, zone 1 first (empty: no bar).
-    var zoneLows: [Double] = []
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    cell(L10n.tr("Čas"), clock(at: context.date), nil, Palette.ink)
-                    divider
-                    cell(L10n.tr("Kalorie"), live.kcal.map { Fmt.int($0) } ?? "–", "kcal", Palette.amber)
-                    // Only an iPhone, nothing measuring the heart: no tile at all.
-                    if let bpm = live.heartRate {
-                        divider
-                        cell(L10n.tr("Tep"), Fmt.int(bpm), "bpm", Palette.rust)
-                    }
-                    divider
-                    let v = GymSessionMath.volumeText(volume)
-                    cell(L10n.tr("Objem"), v.value, v.unit, Palette.indigo)
-                }
-                if let bpm = live.heartRate, !zoneLows.isEmpty {
-                    let zone = zoneLows.lastIndex { bpm >= $0 } ?? 0
-                    HStack(spacing: 2) {
-                        ForEach(zoneLows.indices, id: \.self) { i in
-                            Rectangle().fill(ZoneMinutesCard.colors[min(i, ZoneMinutesCard.colors.count - 1)].opacity(i == zone ? 1 : 0.22))
-                        }
-                    }
-                    .frame(height: 6)
-                    .clipShape(Capsule())
-                    .padding(.horizontal, 12).padding(.bottom, 11)
-                    .accessibilityLabel(L10n.f("Zóna %@", String(zone + 1)))
-                }
-            }
-            .cardSurface(cornerRadius: 22)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var divider: some View { Rectangle().fill(Palette.hairline).frame(width: 1) }
-
-    private func clock(at now: Date) -> String {
-        guard let start = live.clockStart else { return "0:00" }
-        let s = max(0, Int(now.timeIntervalSince(start)))
-        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
-    }
-
-    private func cell(_ title: String, _ value: String, _ unit: String?, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Typo.small).foregroundStyle(color == Palette.ink ? Palette.secondary : color).lineLimit(1)
-            HStack(alignment: .lastTextBaseline, spacing: 3) {
-                Text(value).font(Typo.number(25)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
-                if let unit { Text(unit).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1) }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 11).padding(.vertical, 10)
-    }
-}

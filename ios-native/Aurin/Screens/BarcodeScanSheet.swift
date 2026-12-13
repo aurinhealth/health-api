@@ -94,7 +94,7 @@ struct BarcodeScanSheet: View {
                     Color.clear.frame(width: 40, height: 40)
                 }
             }
-            .padding(.horizontal, 24).padding(.top, 12)
+            .padding(.horizontal, PageGrid.margin).padding(.top, 12)
 
             ScrollView {
                 VStack(spacing: 20) {
@@ -112,7 +112,6 @@ struct BarcodeScanSheet: View {
                 .padding(.horizontal, 12).padding(.top, 24).padding(.bottom, 20)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.immediately)
         }
         .background { Palette.background.ignoresSafeArea() }
         .task { await askCamera() }
@@ -215,7 +214,7 @@ struct BarcodeScanSheet: View {
     @ViewBuilder
     private var camera: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(light: 0x1D2020, dark: 0x151718))
+            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(light: 0x1D2020, dark: 0x26292D))
             if cameraAllowed == nil {
                 ProgressView().tint(.white)
             } else if scannerReady {
@@ -363,11 +362,12 @@ struct BarcodeScanSheet: View {
                             Button { edit(product) } label: {
                                 Label("Upravit produkt", systemImage: "pencil").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
                                     .padding(.horizontal, 12).frame(height: 30)
+                                    .tapTarget(width: 44, height: 30)
                                     .overlay { Capsule().stroke(Palette.ink.opacity(0.2), lineWidth: 1) }
                             }
                             .buttonStyle(.plain)
                         }
-                        Text(product.name).font(Typo.sentence(27, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                        Text(product.name).font(Typo.heading(27, relativeTo: .title2)).foregroundStyle(Palette.ink)
                         Text([product.brand, code.map { "EAN " + $0 }].compactMap { $0 }.joined(separator: ", ")).font(Typo.caption).foregroundStyle(Palette.muted)
                     }
                     NutritionCells(product: product, amount: amount)
@@ -391,7 +391,7 @@ struct BarcodeScanSheet: View {
                     if product.canSuggestNew && !model.demo && pick == nil {
                         SettingsGroup { SettingsToggle(title: "Navrhnout pro všechny", isOn: $suggestNew) }
                     }
-                    if pick == nil { MealMenu(selection: Binding(get: { target }, set: { chosenMeal = $0 })) }
+                    if pick == nil { MealDayRow(selection: Binding(get: { target }, set: { chosenMeal = $0 })) }
                     Button { Task { await save(product) } } label: {
                         Text(saving ? L10n.tr("Ukládám…") : (pick != nil ? L10n.tr("Hotovo") : MealSlot.addText(target)) + ", " + PortionWheel.label(product: product, amount: amount, kind: portionKind))
                             .font(Typo.bodyStrong).foregroundStyle(Palette.onButton).lineLimit(1).minimumScaleFactor(0.8)
@@ -409,7 +409,7 @@ struct BarcodeScanSheet: View {
                     .disabled(saving || amount <= 0 || product.calories_100g == nil) }
                 }
             case .notFound:
-                Text("Kód \(code ?? "") neznám.").font(Typo.sentence(22)).foregroundStyle(Palette.ink)
+                Text("Kód \(code ?? "") neznám.").font(Typo.heading(22)).foregroundStyle(Palette.ink)
                 // The label first: its values are exact and saved with the
                 // code for everyone; AI only estimates.
                 Button { labelOpen = true } label: {
@@ -641,7 +641,7 @@ struct BarcodeScanSheet: View {
             pick(p, value)
             return
         }
-        if let message = await model.logFood(product: p, amount: value, meal: target) {
+        if let message = await model.logFood(product: p, amount: value, meal: target, confirm: !next) {
             error = message
         } else {
             if suggestNew { model.suggestNewFood(p) }

@@ -6,7 +6,7 @@
 import { sleepNeedFor, sleepNeedMinutes, weekSleepDebt, bedtimePlan, hrvMetric, wristTempDeviation, sleepIndexParts } from "./recovery-model.js";
 import { clockOf, minutesOf, dayStrain, dayStrainNow } from "./app-today.js";
 import { readinessFor, readinessRows, primaryNights, sleepIndexFor } from "./readiness.js";
-import { sleepSettings, tonightChoice } from "./energy-profile.js";
+import { sleepSettings, sleepGoalOn, tonightChoice } from "./energy-profile.js";
 import { localDate } from "./user-time.js";
 import { latestState } from "./health-series.js";
 
@@ -110,7 +110,8 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
   const nights = primaryNights(sessions);
   const age = num(profile.age);
   const sleepSet = sleepSettings(profile);
-  const needOn = d => sleepNeedFor({ date: d, age, goal: sleepSet.goal, strain: dayStrain(google, shift(d, -1)), rows, sessions });
+  const goalOn = d => sleepGoalOn(sleepSet, d);
+  const needOn = d => sleepNeedFor({ date: d, age, goal: goalOn(d), goalOn, strain: dayStrain(google, shift(d, -1)), rows, sessions });
 
   // Readiness today and for the last 14 days, the same as Today and the
   // coaches (readiness.js). The morning check-in lowers today's number as on
@@ -132,7 +133,8 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
   // Tonight's need from today's strain as Today counts it (done sessions too),
   // with the day's analysis and gym plan the route reads; else the zones alone.
   const strainToday = sleepDay === date && daily ? dayStrainNow({ date, hour, daily, google, profile, gym }).strainParts.score : null;
-  const tonight = strainToday != null ? sleepNeedFor({ date: shift(sleepDay, 1), age, goal: sleepSet.goal, strain: strainToday, rows, sessions }) : needOn(shift(sleepDay, 1));
+  const tonightGoal = goalOn(shift(sleepDay, 1));
+  const tonight = strainToday != null ? sleepNeedFor({ date: shift(sleepDay, 1), age, goal: tonightGoal, goalOn, strain: strainToday, rows, sessions }) : needOn(shift(sleepDay, 1));
   const choice = tonightChoice(sleepSet, sleepDay, tonight.need);
   const plan = bedtimePlan({
     date: sleepDay,
@@ -142,8 +144,9 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
     nights: [...nights.values()].map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
   });
   // The week's debt as Today counts it (naps too), up to last night.
-  const debt = weekSleepDebt(sessions, date, { age, goal: sleepSet.goal });
-  const week = Array.from({ length: 7 }, (_, i) => shift(date, i - 6)).map(d => ({ date: d, value: round(num(nights.get(d)?.durationMin)) })).filter(p => p.value != null);
+  const debt = weekSleepDebt(sessions, date, { age, goal: sleepSet.goal, goalOn });
+  // Each night with its own need (weekday and weekend goals differ): the widget counts reached nights by it (Astra check of 677).
+  const week = Array.from({ length: 7 }, (_, i) => shift(date, i - 6)).map(d => ({ date: d, value: round(num(nights.get(d)?.durationMin)) })).filter(p => p.value != null).map(p => ({ ...p, need: p.date === date ? needToday.need : needOn(p.date).need }));
   // The sleep index of the last 14 nights with its average and the user's
   // usual range (the middle half of them, from 7 nights). No database reads:
   // the 30 days of nights are loaded already. A past night's need is the one
@@ -204,7 +207,7 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
   const avg = (from, to) => mean(weights.filter(p => p.date > from && p.date <= to).map(p => p.value));
   const nowAvg = avg(shift(date, -7), date), monthAgo = avg(shift(date, -37), shift(date, -30));
   const fat = series("bodyFat", 60, 1, intervals);
-  // Muscle mass (lean body mass, kg) from a scale, the last reading of each day.
+  // Lean body mass (kg, everything but fat, not muscle alone) from a scale, the last reading of each day.
   const leanByDay = new Map();
   for (const r of Array.isArray(muscle) ? muscle : []) {
     const t = new Date(r.sample_time), d = Number.isFinite(+t) ? localDate(t) : null, v = num(r.value_numeric);
@@ -261,7 +264,7 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
       // Last 14 nights: the index of each, its average and the usual range.
       index: indexNights.length >= 2 ? { nights: indexNights, average: Math.round(mean(indexNights.map(p => p.value))), low: indexUsual?.low ?? null, high: indexUsual?.high ?? null } : null,
       need: needToday.need,
-      tonight: { need: tonight.need, parts: sleepNeedParts(tonight, { age, goal: sleepSet.goal }), base: sleepNeedMinutes({ age, goal: sleepSet.goal }), strain: tonight.base - sleepNeedMinutes({ age, goal: sleepSet.goal }), goalSet: sleepSet.goal != null, wakeSet: plan?.wakeSource === "setting", hrv: tonight.hrv, debt: tonight.debt, naps: tonight.naps, bedtime: plan ? clock(plan.bed) : null, wake: plan ? clock(plan.wake) : null,
+      tonight: { need: tonight.need, parts: sleepNeedParts(tonight, { age, goal: tonightGoal }), base: sleepNeedMinutes({ age, goal: tonightGoal }), autoNeed: sleepNeedMinutes({ age, goal: sleepSet.goal }), strain: tonight.base - sleepNeedMinutes({ age, goal: tonightGoal }), goalSet: tonightGoal != null, wakeSet: plan?.wakeSource === "setting", hrv: tonight.hrv, debt: tonight.debt, naps: tonight.naps, bedtime: plan ? clock(plan.bed) : null, wake: plan ? clock(plan.wake) : null,
         // The planned night (Spánek): its evening, the sleep it plans (the need or
         // the user's own length), the time in bed and the user's choices.
         date: sleepDay, sleep: choice.need, inBed: plan ? plan.inBed : null, chosen: choice.chosen, wakeOnce: choice.wakeOnce,

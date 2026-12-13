@@ -12,7 +12,10 @@ enum Fmt {
 
     static func decimal(_ value: Double?, digits: Int = 1) -> String {
         guard let value else { return "–" }
-        return value.formatted(.number.precision(.fractionLength(digits)).locale(locale))
+        // A value that rounds to zero is "0.0", never "-0.0" (retest 611, skin temperature).
+        let scale = pow(10, Double(max(0, digits)))
+        let shown = (value * scale).rounded(.toNearestOrEven) == 0 ? 0 : value
+        return shown.formatted(.number.precision(.fractionLength(digits)).locale(locale))
     }
 
     /// After a percentage: "19 %" in Czech, "19%" in English.
@@ -42,6 +45,9 @@ enum Fmt {
     /// A signed change with a real minus sign: "+6", "−2".
     static func signed(_ value: Double, digits: Int = 0) -> String {
         let text = digits == 0 ? int(abs(value)) : decimal(abs(value), digits: digits)
+        // A value that rounds to zero has no sign: "0.0", never "−0.0" (Tapwright 2026-11-19).
+        let scale = pow(10, Double(digits))
+        if (abs(value) * scale).rounded() == 0 { return text }
         return (value < 0 ? "−" : "+") + text
     }
 
@@ -71,10 +77,10 @@ enum Fmt {
     }
 
     /// The day in the pinned bar: "Dnes, st 14. 10." or "Po 12. 10.".
-    static func dayShort(_ isoDate: String, today: String) -> String {
+    static func dayShort(_ isoDate: String, today: String, word: Bool = true) -> String {
         guard let date = isoDay(isoDate) else { return isoDate }
         let short = formatted(date, L10n.isEnglish ? "EEE, MMM d" : "EEE d. M.")
-        if let word = dayWord(isoDate, today: today) { return L10n.tr(word) + ", " + short }
+        if word, let word = dayWord(isoDate, today: today) { return L10n.tr(word) + ", " + short }
         return short.prefix(1).uppercased(with: locale) + short.dropFirst()
     }
 
@@ -100,10 +106,23 @@ enum Fmt {
         return DateFormatters.make(L10n.isEnglish ? "MMMM d" : "d. MMMM", locale: locale, timeZone: utc, template: L10n.isEnglish).string(from: date)
     }
 
+    /// "sobota 14. listopadu", "Saturday, November 14": a day's section title.
+    static func weekdayDayMonth(_ isoDate: String) -> String {
+        guard let date = parse(isoDate) else { return isoDate }
+        return DateFormatters.make(L10n.isEnglish ? "EEEE MMMM d" : "EEEE d. MMMM", locale: locale, timeZone: utc, template: L10n.isEnglish).string(from: date)
+    }
+
     /// "8. 10.", "Oct 8": the ends of a small chart's time.
     static func dayMonthShort(_ isoDate: String) -> String {
         guard let date = parse(isoDate) else { return isoDate }
         return DateFormatters.make(L10n.isEnglish ? "MMM d" : "d. M.", locale: locale, timeZone: utc, template: L10n.isEnglish).string(from: date)
+    }
+
+    /// "Ne 22. 11.", "Sun, Nov 22": a day in a pill, short enough never to cut (617 #20).
+    static func weekdayDayMonthShort(_ isoDate: String) -> String {
+        guard let date = parse(isoDate) else { return isoDate }
+        let text = DateFormatters.make(L10n.isEnglish ? "EEE, MMM d" : "EEE d. M.", locale: locale, timeZone: utc, template: L10n.isEnglish).string(from: date)
+        return text.prefix(1).uppercased(with: locale) + text.dropFirst()
     }
 
     /// "Říjen", "October": the month of Today's week strip.
@@ -185,14 +204,43 @@ enum Fmt {
         return names[utcCalendar.component(.weekday, from: date) - 1]
     }
 
-    /// Minutes as "1 h 15 min" or "45 min".
+    /// The one way a length is written (Petr 2026-11-23, 617 #19): 263 → "4 h 23 min",
+    /// 62 → "1 h 2 min", 120 → "2 h", 42 → "42 min". No-break spaces: it never splits.
     static func duration(_ minutes: Int) -> String {
-        minutes >= 60 ? "\(minutes / 60) h" + (minutes % 60 > 0 ? " \(minutes % 60) min" : "") : "\(minutes) min"
+        let parts = durationParts(minutes)
+        return parts.number + (parts.unit.map { "\u{00A0}" + $0 } ?? "")
+    }
+
+    /// A length as a big number with its unit below, as "ms" under the HRV:
+    /// "4 h 23" over "min", "45" over "min", "2 h" alone.
+    static func durationParts(_ minutes: Int) -> (number: String, unit: String?) {
+        let m = max(0, minutes)
+        if m < 60 { return ("\(m)", "min") }
+        return m % 60 == 0 ? ("\(m / 60)\u{00A0}h", nil) : ("\(m / 60)\u{00A0}h\u{00A0}\(m % 60)", "min")
+    }
+
+    /// Water in litres, one way everywhere (617 #19, "1.0 l" read as "1.01"):
+    /// 1000 → "1", 2500 → "2.5", 1750 → "1.75"; the unit "L" in English, "l" in Czech.
+    static func litres(_ ml: Double) -> (number: String, unit: String) {
+        let litres = ml / 1000
+        let digits = (litres * 10).rounded() == litres * 10 ? ((litres.rounded() == litres) ? 0 : 1) : 2
+        return (decimal(litres, digits: digits), L10n.isEnglish ? "L" : "l")
+    }
+
+    /// "1.5 L", "2 l".
+    static func litresText(_ ml: Double) -> String {
+        let parts = litres(ml)
+        return parts.number + "\u{00A0}" + parts.unit
     }
 
     /// 860 → "14 h 20 min".
     static func hoursMinutesLong(_ minutes: Double) -> String {
         duration(Int(minutes.rounded()))
+    }
+
+    /// A sentence ending in a 12-hour time ("12:17 dop.", "a.m.") keeps one full stop.
+    static func oneStop(_ text: String) -> String {
+        text.hasSuffix("..") ? String(text.dropLast()) : text
     }
 
     static func capitalized(_ text: String) -> String {

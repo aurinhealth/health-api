@@ -22,6 +22,7 @@ struct AurinApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .keyboardRule()
                 // aurin://open/sleep from the home-screen widgets.
                 .onOpenURL { model.handle($0) }
                 // A planned session found in Spotlight (AurinSpotlight.swift).
@@ -29,9 +30,10 @@ struct AurinApp: App {
                     guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
                     model.openPlanned(id)
                 }
-                // A gym Live Activity left from before the app closed has no screen behind it.
+                // A gym Live Activity left from before the app closed has no screen behind it,
+                // unless the workout goes on (iOS closed the app mid-workout): then it is taken up again.
                 .task {
-                    GymLiveActivity.endOrphans()
+                    if !LiveWorkout.resumable { GymLiveActivity.endOrphans() }
                     // Files an app that ended left in tmp: the data export, replies to the coach.
                     Task.detached(priority: .utility) {
                         APIClient.removeExports()

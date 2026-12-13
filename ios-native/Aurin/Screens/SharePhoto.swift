@@ -128,7 +128,7 @@ struct ShareCameraView: View {
                 .padding(.horizontal, 18).padding(.top, 6)
 
                 ZStack {
-                    Color(hex: 0x151718)
+                    Color(hex: 0x26292D)
                     if cameraAllowed == nil {
                         ProgressView().tint(.white)
                     } else if cameraReady {
@@ -265,7 +265,7 @@ struct SharePlaceView: View {
                     Spacer()
                     if !offsets.isEmpty {
                         Button {
-                            withAnimation(.snappy) { offsets = [:] }
+                            withMotion(.snappy) { offsets = [:] }
                         } label: {
                             Label(L10n.tr("Původní rozložení"), systemImage: "arrow.counterclockwise")
                                 .font(.subheadline.weight(.medium)).foregroundStyle(.white)
@@ -290,7 +290,7 @@ struct SharePlaceView: View {
                     SecondaryButton(title: again, action: onAgain)
                     PrimaryButton(title: L10n.tr("Použít"), action: onUse)
                 }
-                .padding(.horizontal, 24).padding(.top, 18)
+                .padding(.horizontal, PageGrid.margin).padding(.top, 18)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)

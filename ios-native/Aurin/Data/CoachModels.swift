@@ -14,6 +14,8 @@ struct AssistantResult: Decodable, Equatable {
     /// Pictures to draw under the answer from the app's own data:
     /// form, recovery, sleep, nutrition, week, training or zones.
     var visuals: [String]? = nil
+    /// 2–3 short athlete-voice follow-up suggestions under the latest answer.
+    var followUps: [String]? = nil
     /// "food_draft": a sentence about food became entries to confirm (src/food-chat.js).
     var kind: String? = nil
     var draft: FoodDraft? = nil
@@ -32,6 +34,16 @@ struct AssistantResult: Decodable, Equatable {
     /// The cards of the last answer that "potvrzuju" in this message confirmed
     /// (src/coach-chat-confirm.js), each with its draftId.
     var confirmedInChat: [CoachAction]? = nil
+    /// "Vrať to" took back workouts the coach logged: their Apple Health copies go too.
+    var removedWorkouts: [String]? = nil
+    /// "From last night's sleep and this morning's HRV" and "From memory: …"
+    /// under the answer (src/coach-steps.js sourceLines); the live answer only.
+    var sources: Sources? = nil
+
+    struct Sources: Decodable, Equatable {
+        let from: String?
+        let memory: String?
+    }
 
     struct Check: Decodable, Equatable {
         let status: String?
@@ -115,7 +127,11 @@ struct FoodDraft: Decodable, Equatable {
 
 /// One thing the coach remembers (GET /app/api/athlete-state, src/athlete-state.js memoryList).
 struct CoachMemory: Decodable, Equatable, Identifiable {
+    /// The saved words, which edits and forgetting name.
     let text: String
+    /// The same memory in the app's language when it was saved in the other one.
+    var shown: String? = nil
+    var display: String { shown ?? text }
     let since: String?
     let check: String?
     /// goals, training, health or life.
@@ -149,6 +165,8 @@ struct CoachMemoryScreen: Decodable, Equatable {
 
     struct PastMemory: Decodable, Equatable, Identifiable {
         let text: String
+        var shown: String? = nil
+        var display: String { shown ?? text }
         let since: String?
         let ended: String?
         var id: String { text }
@@ -196,8 +214,75 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     var kcal: Double? = nil
     /// activity_merge: the second part; activity_time: the start now and the new one.
     var otherName: String? = nil
+    /// other_event: the athlete's own sport (a Log workout type) and match or training.
+    var otherType: String? = nil
+    var eventKind: String? = nil
+    /// pill_log, pill_clear: the pill of the pack on that day (12 of 21).
+    var number: Int? = nil
     var fromTime: String? = nil
     var time: String? = nil
+    /// food_delete, food_move, food_portion, fluid_add, fluid_delete (src/coach-food-cards.js): the
+    /// food or drink by name, its meal now and the new one, the amount now and the new one.
+    var foodName: String? = nil
+    var fromMealName: String? = nil
+    var toMealName: String? = nil
+    var fromAmount: String? = nil
+    var toAmount: String? = nil
+    var ml: Double? = nil
+    /// Ranní odpověď: today's new answer (fresh, normal, tired) and the one it replaces.
+    var feeling: String? = nil
+    var from: String? = nil
+    /// Pocit z tréninku: RPE 1 to 10.
+    var rpe: Double? = nil
+    /// Zapsat váhu: the weight in kg and the last one logged before it.
+    var kg: Double? = nil
+    var lastKg: Double? = nil
+    /// Zapsat do deníku: the Deník item's name and kind (yesno, amount, scale,
+    /// time) and the answer: 1 or 0, the amount, 1 to 5; a time item's time is `time`.
+    var journalName: String? = nil
+    var itemType: String? = nil
+    var amount: Double? = nil
+    /// Zítra vstávání: tonight's bedtime with the new wake time (`time`), and the wake time before.
+    var bedtime: String? = nil
+    var fromWake: String? = nil
+    /// Změnit typ aktivity: the new type (`otherType`) and the old one by name, and what the load does.
+    var typeName: String? = nil
+    var fromTypeName: String? = nil
+    var loadText: String? = nil
+    /// Ukončit plán: the plan's week of its weeks.
+    var week: Int? = nil
+    var weeks: Int? = nil
+    /// Posunout závod: the race, its old date and how many weeks the race plan moves (+ later).
+    var raceName: String? = nil
+    var fromDate: String? = nil
+    var planWeeks: Int? = nil
+    /// Přidat do vybavení: the station and the place.
+    var stationName: String? = nil
+    var placeName: String? = nil
+    /// Vypnout oznámení: the kind (Reminders) and its name.
+    var notifyKind: String? = nil
+    var notifyName: String? = nil
+    /// Venku nebo uvnitř: indoor or outdoor, and before.
+    var environment: String? = nil
+    var fromEnvironment: String? = nil
+    /// Změnit práh: its name, the new and the old value as text, and where it is sent.
+    var thresholdName: String? = nil
+    var thresholdValue: String? = nil
+    var thresholdFrom: String? = nil
+    var sentTo: String? = nil
+    /// Nastavení aplikace: units_imperial, units_metric, language_en, language_cs
+    /// or notify_on (with notifyKind), and its name.
+    var setting: String? = nil
+    var settingName: String? = nil
+
+    /// The food and drink cards change Jídlo: it loads again after them.
+    var changesFood: Bool { ["food_delete", "food_move", "food_portion", "fluid_add", "fluid_delete"].contains(type) }
+    /// Zítra vstávání changes tonight's sleep: the iPhone's alarm and Spánek follow it.
+    var changesSleep: Bool { type == "sleep_wake" }
+    /// Cyklus on Health and its calendar load again (Začátek menstruace, the pill cards).
+    var changesCycle: Bool { ["cycle_start", "pill_log", "pill_clear"].contains(type) }
+    /// Vypnout oznámení: the app switches it on the phone (Reminders), and on again on Vrátit.
+    var changesNotification: Bool { type == "notify_off" }
     /// workout: the session the server prepared for the card, a ride or run
     /// (POST /app/api/workouts/generate) or the gym exercises (/gym/generate).
     var preview: Preview? = nil
@@ -240,6 +325,10 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     /// A swim card in open water (src/coach-actions.js): by time outside, with the safety line.
     var openWater: Bool? = nil
     var quickChange: String? = nil
+    /// "Plan around your knee?" (type plan_around, S3): the sore part in
+    /// words ("knee") and the sports that load it, which rest once confirmed.
+    var label: String? = nil
+    var sports: [String]? = nil
 
     struct Quick: Decodable, Equatable {
         let shorter: Bool
@@ -285,16 +374,51 @@ struct CoachAction: Decodable, Equatable, Identifiable {
         case "gym_swap": return L10n.f("V posilovně vyměnit %@ za %@", fromExercise ?? L10n.tr("cvik"), toExercise ?? L10n.tr("jiný"))
         case "gym_add": return L10n.f("V posilovně přidat %@", toExercise ?? L10n.tr("cvik"))
         case "gym_remove": return L10n.f("V posilovně odebrat %@", fromExercise ?? L10n.tr("cvik"))
+        case "plan_around": return L10n.f("Plánovat s ohledem na bolest %@?", label ?? "")
         case "activity_delete": return L10n.tr("Smazat aktivitu")
+        case "pill_log": return L10n.tr("Zapsat prášek")
+        case "pill_clear": return L10n.tr("Zrušit záznam prášku")
         case "activity_merge": return L10n.tr("Sloučit 2 aktivity")
         case "activity_time": return L10n.tr("Upravit čas")
+        case "food_delete": return L10n.tr("Smazat z jídla")
+        case "food_move": return L10n.f("Přesunout do %@", toMealName ?? "")
+        case "food_portion": return L10n.tr("Upravit porci")
+        case "fluid_add": return L10n.tr("Zapsat pití")
+        case "activity_log": return L10n.tr("Zapsat trénink")
+        case "fluid_delete": return L10n.tr("Smazat z pití")
+        case "feeling": return L10n.tr("Ranní odpověď")
+        case "effort": return L10n.tr("Pocit z tréninku")
+        case "weight": return L10n.tr("Zapsat váhu")
+        case "journal": return L10n.tr("Zapsat do deníku")
+        case "sleep_wake": return time.map { L10n.f("Zítra vstávání v %@", ClockText.format($0)) } ?? L10n.tr("Zítra vstávání")
+        case "activity_type": return L10n.tr("Změnit typ aktivity")
+        case "plan_stop": return L10n.tr("Ukončit plán")
+        case "race_move": return L10n.tr("Posunout závod")
+        case "equipment_add": return L10n.tr("Přidat do vybavení")
+        case "notify_off": return L10n.tr("Vypnout oznámení")
+        case "environment": return L10n.tr(environment == "indoor" ? "Uvnitř místo venku" : "Venku místo uvnitř")
+        case "cycle_start": return L10n.tr("Začátek menstruace")
+        case "threshold": return L10n.tr("Změnit práh")
+        case "wahoo_send": return L10n.tr("Odeslat do Wahoo")
+        case "app_setting": return settingName ?? L10n.tr("Nastavení")
         case "activity_kcal":
             let what = activityName.flatMap { $0.isEmpty ? nil : L10n.f("„%@“", $0) } ?? L10n.tr("aktivity")
             return L10n.f("Kalorie %@ (%@): %@ kcal", what, day, Fmt.int(kcal))
+        case "other_event":
+            return L10n.f(eventKind == "match" ? "%@: zápas" : "%@: trénink", otherName ?? otherType ?? "")
         case "week_sport":
             let title = ["ride": "Přidat kolo do týdenního plánu", "run": "Přidat běh do týdenního plánu", "gym": "Přidat posilovnu do týdenního plánu"][sport ?? ""]
             return title.map { L10n.tr($0) } ?? type
+        case "week_sport_remove":
+            let title = ["ride": "Odebrat kolo z týdenního plánu", "run": "Odebrat běh z týdenního plánu", "swim": "Odebrat plavání z týdenního plánu", "gym": "Odebrat posilovnu z týdenního plánu"][sport ?? ""]
+            return title.map { L10n.tr($0) } ?? type
+        case "sport_on":
+            let title = ["ride": "Zase navrhovat kolo", "run": "Zase navrhovat běh", "swim": "Zase navrhovat plavání", "gym": "Zase navrhovat posilovnu"][sport ?? ""]
+            return title.map { L10n.tr($0) } ?? type
         case "status":
+            // Sick and Injured ask, so the card never reads as already decided (kouc-4).
+            if status == "sick" { return L10n.tr("Nastavit stav Nemoc?") }
+            if status == "injured" { return L10n.tr("Nastavit stav Zranění?") }
             let label = L10n.tr(["sick": "nemoc", "injured": "zranění", "on_break": "pauza", "active": "zpět v tréninku"][status ?? ""] ?? (status ?? ""))
             return L10n.f("Stav: %@", label)
         default: return type
@@ -307,10 +431,67 @@ struct CoachAction: Decodable, Equatable, Identifiable {
         let day = date.map { Fmt.weekdayShort($0) + " " + Fmt.dayMonth($0) }
         switch type {
         case "activity_delete": return [activityName, day].compactMap { $0 }.joined(separator: ", ")
+        // "Jízda 60 min, út 20. 10., 18:00"
+        case "activity_log": return [[activityName, minutes.map { Fmt.int($0) + " min" }].compactMap { $0 }.joined(separator: " "), day, time.map { ClockText.format($0) }].compactMap { $0 }.joined(separator: ", ")
+        // "Káva s mlékem, Snídaně 07:40, 45 kcal"; the move and the portion show their rows.
+        case "food_delete":
+            let meal = [fromMealName, time.map { ClockText.format($0) }].compactMap { $0 }.joined(separator: " ")
+            return [foodName, meal.isEmpty ? nil : meal, fromKcal.map { Fmt.int($0) + " kcal" }].compactMap { $0 }.joined(separator: ", ")
+        case "food_move": return [foodName, fromKcal.map { Fmt.int($0) + " kcal" }].compactMap { $0 }.joined(separator: ", ")
+        case "food_portion": return foodName
+        case "fluid_add": return [foodName, ml.map { Fmt.int($0) + " ml" }].compactMap { $0 }.joined(separator: " ")
+        // "Voda 500 ml, 13:05"
+        case "fluid_delete": return [[foodName, ml.map { Fmt.int($0) + " ml" }].compactMap { $0 }.joined(separator: " "), time.map { ClockText.format($0) }].compactMap { $0 }.joined(separator: ", ")
+        // "12. prášek, so 28. 11.".
+        case "pill_log", "pill_clear": return [number.map { L10n.f("%@. prášek", String($0)) }, day].compactMap { $0 }.joined(separator: ", ")
         case "activity_merge": return [activityName, otherName].compactMap { $0 }.joined(separator: " + ")
+        // "Unavený, místo Normál"
+        case "feeling":
+            let name = { (id: String?) in id.flatMap { ["fresh": "Svěží", "normal": "Normál", "tired": "Unavený"][$0] }.map { L10n.tr($0) } }
+            return [name(feeling), name(from).map { L10n.f("místo %@", $0) }].compactMap { $0 }.joined(separator: ", ")
+        // "Sweet spot 3×15, pá 27. 11., 17:30, 8 z 10"
+        case "effort": return [activityName, day, time.map { ClockText.format($0) }, rpe.map { L10n.f("%d z 10", Int($0)) }].compactMap { $0 }.joined(separator: ", ")
+        // "74,2 kg, minule 74,8 kg"
+        case "weight": return [kg.map { Fmt.decimal($0) + " kg" }, lastKg.map { L10n.f("minule %@", Fmt.decimal($0) + " kg") }].compactMap { $0 }.joined(separator: ", ")
+        // "Alkohol 2, do 21:40", "Sauna Ano", "Nálada 4 z 5"
+        case "journal":
+            let value: String? = switch itemType {
+            case "yesno": amount.map { L10n.tr($0 > 0 ? "Ano" : "Ne") }
+            case "scale": amount.map { L10n.f("%d z 5", Int($0)) }
+            case "time": time.map { ClockText.format($0) }
+            default: amount.map { Fmt.decimal($0, digits: $0 == $0.rounded() ? 0 : 1) + (time.map { ", " + L10n.f("poslední %@", ClockText.format($0)) } ?? "") }
+            }
+            return [[journalName, value].compactMap { $0 }.joined(separator: " "), date.flatMap { $0 == AppModel.localDate(Date()) ? nil : L10n.tr("včera") }].compactMap { $0 }.joined(separator: ", ")
+        // "Do postele 21:10, jen pro dnešní noc"
+        case "sleep_wake": return [bedtime.map { L10n.f("Do postele %@", ClockText.format($0)) }, L10n.tr("jen pro dnešní noc")].compactMap { $0 }.joined(separator: ", ")
+        // "Ranní běh 07:10, Chůze místo Běh, Už se nepočítá do běhu"
+        case "activity_type": return [activityName, typeName.map { name in fromTypeName.map { L10n.f("%@ místo %@", name, $0) } ?? name }, loadText].compactMap { $0 }.joined(separator: ", ")
+        // "Půlmaraton, týden 4 z 12"
+        case "plan_stop": return [planName, week.flatMap { w in weeks.map { L10n.f("týden %d z %d", w, $0) } }].compactMap { $0 }.joined(separator: ", ")
+        // "Půlmaraton, 3. 1. místo 20. 12., plán o 2 týdny později"
+        case "race_move":
+            let moved = [date, fromDate].compactMap { $0 }.map { Fmt.dayMonth($0) }
+            let plan: String? = planName == nil ? nil : planWeeks.flatMap { $0 == 0 ? nil : L10n.f($0 > 0 ? "plán o %d týd. později" : "plán o %d týd. dřív", abs($0)) } ?? L10n.tr("plán se přepočítá")
+            return [raceName.flatMap { $0.isEmpty ? nil : $0 }, moved.count == 2 ? L10n.f("%@ místo %@", moved[0], moved[1]) : nil, plan].compactMap { $0 }.joined(separator: ", ")
+        // "Činkárna – sada jednoruček, Domov"
+        case "equipment_add": return [stationName, placeName].compactMap { $0 }.joined(separator: ", ")
+        // "Zapsat den, ostatní zůstanou zapnuté"
+        case "notify_off": return [notifyName, L10n.tr("ostatní zůstanou zapnuté")].compactMap { $0 }.joined(separator: ", ")
+        // "Long ride, pá 23. 10."
+        case "environment": return [activityName, day].compactMap { $0 }.joined(separator: ", ")
+        // "so 28. 11., Cyklus"
+        case "cycle_start": return [day, L10n.tr("Cyklus")].compactMap { $0 }.joined(separator: ", ")
+        // "FTP 272 W místo 265 W, pošle se do Intervals.icu, Wahoo"
+        case "threshold":
+            let value = [thresholdName, thresholdFrom.flatMap { $0.isEmpty ? nil : L10n.f("%@ místo %@", thresholdValue ?? "", $0) } ?? thresholdValue].compactMap { $0 }.joined(separator: " ")
+            return [value, sentTo.flatMap { $0.isEmpty ? nil : L10n.f("pošle se do %@", $0) } ?? L10n.tr("jen v Aurinu")].joined(separator: ", ")
+        case "wahoo_send": return [activityName, day].compactMap { $0 }.joined(separator: ", ")
+        case "app_setting": return notifyName
         case "activity_time": return [activityName, [fromTime, time].compactMap { $0 }.joined(separator: " → ")].compactMap { $0 }.joined(separator: ", ")
         // A sport added to the week plan holds for that one week only.
-        case "week_sport": return day.map { $0 + ", " + L10n.tr("jen tento týden") }
+        case "week_sport", "week_sport_remove": return day.map { $0 + ", " + L10n.tr("jen tento týden") }
+        case "sport_on": return L10n.tr("Kouč i Týdenní plán ho budou nabízet jako dřív")
+        case "other_event": return [day, minutes.map { planDuration(Int($0)) }, L10n.tr("jen tento týden")].compactMap { $0 }.joined(separator: ", ")
         // "3× 8–12, 5. cvik ze 6": the dose and the place the plan gives it.
         case "gym_add":
             let dose = sets.map { L10n.f("%d× %@", $0, reps ?? "") }
@@ -406,6 +587,24 @@ struct ChatDetail: Decodable, Equatable {
     let messages: [ChatMessage]
     /// The proposals made in this chat.
     var actions: [CoachAction]? = nil
+    /// The chips of the server's question under the last coach message, until one is tapped (src/coach-questions.js).
+    var question: Question? = nil
+    /// The coach's own message from the rules (the week's summary, the race week) with its card under it.
+    var card: Card? = nil
+    /// A temporary chat: the phone keeps no copy of it (CoachChatCache).
+    var ghost: Bool? = nil
+
+    struct Question: Decodable, Equatable {
+        let messageId: Int
+        let chips: [String]
+    }
+
+    struct Card: Decodable, Equatable {
+        /// "week_summary" (key: the week's Monday) or "race_week" (key: the race's day).
+        let kind: String
+        let messageId: Int
+        let key: String
+    }
 }
 
 /// GET /app/api/coaches?date= (src/coach-engine.js), the coach's home.
@@ -417,5 +616,143 @@ struct CoachesSnapshot: Decodable, Equatable {
         let headline: String?
         let text: String?
         let recommendation: String?
+    }
+}
+
+/// GET /app/api/coach/week-summary?start= (src/coach-week-summary.js): the
+/// numbers of the coach's Sunday message, from the rules, against the week before.
+struct WeekSummary: Decodable, Equatable {
+    let start: String
+    let end: String
+    let headline: String?
+    let workouts: Workouts
+    let minutes: Minutes
+    let sports: [Sport]?
+    /// The load in words only, never the ratio (Petr 2026-11-16).
+    let load: Load?
+    let sleep: Sleep?
+    /// "From your workouts and sleep this week".
+    let from: String?
+
+    struct Workouts: Decodable, Equatable {
+        let done: Int
+        let planned: Int
+        let was: Was?
+
+        struct Was: Decodable, Equatable {
+            let done: Int
+            let planned: Int
+        }
+    }
+
+    struct Minutes: Decodable, Equatable {
+        let total: Int
+        let was: Int?
+    }
+
+    /// ride, run, swim or gym; km for the ones with a distance.
+    struct Sport: Decodable, Equatable {
+        let sport: String
+        let done: Int
+        let planned: Int
+        let minutes: Int
+        let km: Double?
+    }
+
+    struct Load: Decodable, Equatable {
+        let text: String
+    }
+
+    struct Sleep: Decodable, Equatable {
+        let text: String
+    }
+}
+
+/// GET /app/api/coach/race-week (src/coach-race-week.js): the main race's last
+/// six days, with the fuel and pacing cards behind the message's chips. From the
+/// rules, no AI; null outside a run, ride or swim race's race week.
+struct RaceWeek: Decodable, Equatable {
+    let race: Race
+    let text: String?
+    /// "Fuel and drinks", then "Pacing plan" when there is one, in the app's language.
+    let chips: [String]?
+    let fuel: Fuel?
+    let pacing: Pacing?
+
+    struct Race: Decodable, Equatable {
+        let name: String?
+        let date: String?
+        let sport: String
+        let km: Double
+        let daysLeft: Int?
+        let estimate: String?
+    }
+
+    struct Fuel: Decodable, Equatable {
+        let rows: [Row]
+        let note: String?
+        let from: String?
+
+        struct Row: Decodable, Equatable {
+            let title: String
+            let text: String?
+        }
+    }
+
+    struct Pacing: Decodable, Equatable {
+        /// "Start easy, finish strong."
+        let line: String?
+        let segments: [Segment]
+        /// A ride: the long climbs; a swim: how often to sight.
+        let climb: String?
+        let sight: String?
+        let from: String?
+
+        /// A run or ride by km with its pace or watts, a swim by metres with its pace.
+        struct Segment: Decodable, Equatable {
+            let fromKm: Double?
+            let toKm: Double?
+            let fromM: Double?
+            let toM: Double?
+            let paceText: String?
+            let wattsText: String?
+            let cue: String?
+        }
+    }
+}
+
+/// A workout the coach logged (activity_log, src/coach-manual-workout.js): what
+/// the app writes to Apple Health, as after Zapsat trénink.
+struct CoachLoggedWorkout: Decodable, Equatable {
+    let activityKey: String?
+    let type: String?
+    let start: String?
+    let sends: [SyncSend]?
+}
+
+/// POST /app/api/assistant/data-answer (src/coach-data-answers.js): the
+/// question as the chat keeps it, the answer's card and where it was saved.
+struct DataAnswer: Decodable, Equatable {
+    let question: String?
+    let card: Card?
+    let chatId: Int?
+    let messageId: Int?
+
+    struct Card: Decodable, Equatable {
+        let intent: String
+        var empty: Bool? = nil
+        let value: String?
+        let sentence: String
+        let source: String?
+        let open: Open?
+        /// The "why" for the coach (AI) under the card.
+        let why: String?
+    }
+
+    /// The screen it comes from: a route ("sleep", "weight") or a metric with its chart period.
+    struct Open: Decodable, Equatable {
+        var route: String? = nil
+        var metric: String? = nil
+        var period: String? = nil
     }
 }

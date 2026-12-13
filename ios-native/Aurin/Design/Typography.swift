@@ -1,10 +1,13 @@
 import SwiftUI
 import UIKit
 
-// Three typefaces, each with one job:
-// - SF Pro (the system font) for all UI text, so Dynamic Type works;
-// - Instrument Serif only for numbers;
-// - Newsreader for sentences and text headings.
+// One type scale with two typefaces (Petr 2026-11-16, redesign Z1):
+// - SF Pro (the system font) for all UI text and the coach chat, on the
+//   system text styles, so Dynamic Type works;
+// - Instrument Serif (OFL, Resources/Fonts/OFL-InstrumentSerif.txt) for
+//   headings, the big numbers and the coach cards, its italic for the coach's
+//   green key sentence.
+// Nothing is set below 11 pt.
 enum Typo {
     /// Grows with the text size like a large title: the same at the default
     /// size, and the screens cap it (DynamicTypeSize.screenCap).
@@ -12,12 +15,40 @@ enum Typo {
         .custom("InstrumentSerif-Regular", size: size, relativeTo: .largeTitle)
     }
 
-    static func sentence(_ size: CGFloat = 20, relativeTo style: Font.TextStyle = .title3) -> Font {
-        .custom("Newsreader-Regular", size: size, relativeTo: style)
+    /// Instrument Serif keeps 0.31 em under the baseline for descenders that
+    /// digits don't have: a big number would leave a gap before the line under
+    /// it (638: under 56 on Today and 0 in Food). Half of it goes: also a
+    /// number shrunk to half its size (minimumScaleFactor 0.5) keeps its digits clear.
+    static func numberTrim(_ size: CGFloat) -> CGFloat { -size * 0.15 }
+
+    /// The live workout's numbers read from afar (Petr 2026-11-23, an exception
+    /// like the nutrients table): the set table and the rest countdown in SF Pro
+    /// with tabular digits, so they keep their width as they change.
+    static func tabular(_ style: Font.TextStyle, weight: Font.Weight = .semibold) -> Font {
+        .system(style, weight: weight).monospacedDigit()
     }
 
+    /// A heading or a big title, 22 pt and up, growing like the text style
+    /// nearest to its size unless one is given.
+    static func heading(_ size: CGFloat, relativeTo style: Font.TextStyle? = nil) -> Font {
+        .custom("InstrumentSerif-Regular", size: size, relativeTo: style ?? Font.TextStyle.nearest(size))
+    }
+
+    /// The coach's words on a card (Today, Training, Food, Health): serif.
+    static func coach(_ size: CGFloat = 20, relativeTo style: Font.TextStyle = .title3) -> Font {
+        .custom("InstrumentSerif-Regular", size: size, relativeTo: style)
+    }
+
+    /// The coach's key sentence, green italic on a coach card.
     static func sentenceItalic(_ size: CGFloat = 20, relativeTo style: Font.TextStyle = .title3) -> Font {
-        .custom("Newsreader-Italic", size: size, relativeTo: style)
+        .custom("InstrumentSerif-Italic", size: size, relativeTo: style)
+    }
+
+    /// A sentence of UI text (an explanation, an empty state, a message):
+    /// SF Pro on the system text style nearest to `size` (body for 17 to 19,
+    /// title 3 for 20 and 21), so it follows Dynamic Type like any UI text.
+    static func sentence(_ size: CGFloat = 17, relativeTo style: Font.TextStyle? = nil) -> Font {
+        .system(style ?? Font.TextStyle.nearest(size))
     }
 
     static let body = Font.subheadline
@@ -39,6 +70,24 @@ extension EnvironmentValues {
     /// The iPhone's text size before the screens' cap (RootView): long text
     /// such as the coach's messages follows it past screenCap (audit 20.b1).
     @Entry var fullTypeSize: DynamicTypeSize? = nil
+}
+
+extension View {
+    /// A screen of text (Nastavení, an explanation): it follows the iPhone's
+    /// text size past screenCap up to AX5 (617 #35); its fixed-size icons and
+    /// numbers keep their own caps (scaledFont).
+    func fullTextSize() -> some View {
+        modifier(FullTextSize())
+    }
+}
+
+private struct FullTextSize: ViewModifier {
+    @Environment(\.fullTypeSize) private var fullTypeSize
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content.environment(\.dynamicTypeSize, max(fullTypeSize ?? typeSize, typeSize))
+    }
 }
 
 extension View {

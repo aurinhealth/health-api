@@ -238,14 +238,10 @@ final class GymStore: ObservableObject {
         write([WatchGym.doneKey: data])
     }
 
-    /// How a set went (mockup 8B), tapped during the rest: the next set of
-    /// the exercise starts from `next` (in kg) when not done yet, and the
-    /// letter goes to the iPhone's sheet.
-    func rate(row: Int, letter: String, next kg: Double) {
+    /// How a set went (mockup 8B), tapped during the rest: the letter goes
+    /// to the iPhone's sheet.
+    func rate(row: Int, letter: String) {
         guard var gym else { return }
-        if let next = gym.nextInExercise(after: row), next.work, next.plannedKg == gym.lift(row: row)?.plannedKg {
-            gym.update(row: next.row) { $0.kg = kg }
-        }
         gym.update(row: row) { $0.intensity = letter }
         self.gym = gym
         editSheet { $0.setIntensity(row: row, letter) }
@@ -438,9 +434,10 @@ final class GymStore: ObservableObject {
     /// A change from the menu (a set or an exercise added, removed or
     /// swapped): the iPhone writes it into the sheet and answers with the new
     /// plan; out of its reach the watch changes the sheet itself.
-    func change(_ kind: WatchGym.Change.Kind, exercise: Int, option: WatchGym.Option? = nil, to: Int? = nil, parts: GymDayParts? = nil) {
+    func change(_ kind: WatchGym.Change.Kind, exercise: Int, option: WatchGym.Option? = nil, to: Int? = nil, parts: GymDayParts? = nil,
+                cable: WatchGym.CableAnswer? = nil) {
         guard let gym else { return }
-        let change = WatchGym.Change(date: gym.date, kind: kind, exercise: exercise, option: option, to: to, parts: parts)
+        let change = WatchGym.Change(date: gym.date, kind: kind, exercise: exercise, option: option, to: to, parts: parts, cable: cable)
         guard phoneWrites, let session = phone, let data = change.encoded() else {
             changeHere(change)
             return
@@ -469,6 +466,10 @@ final class GymStore: ObservableObject {
         }
         var sheet = GymDay(date: old.date, values: values, cancelled: nil)
         sheet.apply(change)
+        // Without the iPhone the watch tells the server which cable that session was on.
+        if change.kind == .cable, let answer = change.cable, let name = old.exercises[safe: change.exercise]?.name {
+            Task { _ = await WatchAPI.setCableRatio(date: answer.date, exercise: name, ratio: answer.ratio) }
+        }
         var fresh = WatchGym(sheet, date: old.date, restSets: WatchStore.shared.settings.restSets, restExercises: old.restExercises)
         fresh.partsDone = old.partsDone
         fresh.keepInfo(from: old)
@@ -595,7 +596,9 @@ final class GymStore: ObservableObject {
 
     func openFromPhone() {
         let workout = GymWorkout.shared
-        if workout.running, !screenOpen, let gym, gym.date != WatchStore.localDate(Date()) {
+        // Not one this open started a moment ago (iPhone's start, then its message).
+        let today = WatchStore.localDate(Date())
+        if workout.running, !screenOpen, let gym, gym.date != today, workout.start.map({ WatchStore.localDate($0) != today }) ?? true {
             // A workout left running from an earlier day (its screen closed with
             // the ✕): it ends at its last set, then the iPhone's gym opens.
             // The iPhone closed that day long ago, so it isn't told.
@@ -608,6 +611,11 @@ final class GymStore: ObservableObject {
         guard !workout.running else { return }
         load()
         openedFromPhone = true
+        // The workout starts now, not once the gym has loaded and its screen is
+        // up: the iPhone hears of it in time and doesn't start its own, which
+        // made the system end this one and left the watch without a heart rate
+        // (Petr 2026-12-07). The gym screen's begin() then goes on with it.
+        Task { await workout.begin() }
     }
 
     /// A workout still running from an earlier day with no set for 30 min ends
@@ -786,6 +794,30 @@ final class GymStore: ObservableObject {
         guard let gym, let swaps, swaps.date == gym.date else { return [] }
         let inPlan = Set(gym.exercises.map(\.name))
         return (swaps.byExercise[exercise] ?? []).filter { !inPlan.contains($0.name) }
+    }
+
+    // MARK: - Which cable was that on? (GymCable)
+
+    private static let cableKey = "watchCableAnswered"
+
+    /// Asked of an exercise until answered here (the iPhone's copy of the
+    /// history may still ask: it learns it with its next load).
+    func cableAsk(_ exercise: WatchGym.Exercise) -> WatchGym.CableAsk? {
+        guard let ask = exercise.cableAsk else { return nil }
+        let answered = UserDefaults.standard.stringArray(forKey: Self.cableKey) ?? []
+        return answered.contains(exercise.name + "|" + ask.date) ? nil : ask
+    }
+
+    /// The answer: kept here; Full or Half weight also to the iPhone or the
+    /// server, and today's sets to do follow it.
+    func answerCable(exercise e: Int, ratio: Double?) {
+        guard let ex = gym?.exercises[safe: e], let ask = ex.cableAsk else { return }
+        let answered = UserDefaults.standard.stringArray(forKey: Self.cableKey) ?? []
+        UserDefaults.standard.set(Array((answered + [ex.name + "|" + ask.date]).suffix(100)), forKey: Self.cableKey)
+        objectWillChange.send()
+        guard let ratio else { return }
+        let step = GymCable.step(pounds: ex.pounds == true || W.imperial)
+        change(.cable, exercise: e, cable: WatchGym.CableAnswer(date: ask.date, ratio: ratio, assumed: ask.assumed, step: step))
     }
 
     /// Weight or reps changed before the set is done.

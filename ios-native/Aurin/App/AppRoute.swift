@@ -6,11 +6,13 @@ import SwiftUI
 enum AppRoute: Hashable {
     case readiness
     case sleep
-    /// A value of Zdraví with its own detail (MetricDetails.swift).
+    /// A value of Zdraví with its own detail (HealthValuePage.swift).
     case metric(HealthMetric)
     case weight
     case form
     case vo2max
+    /// Aurin age from the top of Health (HealthHome.swift).
+    case aurinAge
     /// Active energy day by day with the day's activities (Training → Aktivní výdej).
     case activeEnergy
     /// Minutes in the heart-rate zones week by week (Training → Aktivní minuty v zónách).
@@ -53,6 +55,8 @@ enum AppRoute: Hashable {
     case muscles
     /// Svaly → one muscle (its id in /app/api/muscles): strength and how often.
     case muscle(String)
+    /// Svaly → a group with more muscles (Shoulders, Arms…): its FreshnessGroup id.
+    case muscleGroup(String)
     /// The exercise catalogue on one muscle chip (BodyFigure id).
     case exercises(String)
     /// Cycle tracking's calendar (Health → Cyklus).
@@ -73,11 +77,13 @@ enum AppRoute: Hashable {
     case journalItem(String, String)
     /// The running plan, from "Otevřít plán" under a plan the coach started.
     case trainingPlan
+    /// Training → Load: "balance" (every workout) or "muscle" (gym sets only).
+    case load(String)
 
     /// The tab a deep link (aurin://open/sleep) opens the route on.
     var tab: AppTab {
         switch self {
-        case .readiness, .sleep, .metric, .weight, .cycle: return .health
+        case .readiness, .sleep, .metric, .weight, .cycle, .aurinAge: return .health
         case .sleepSettings, .dayReview, .steps, .strain, .recoveryTime, .coachPick, .journal, .journalImpact, .journalItem: return .today
         default: return .training
         }
@@ -116,6 +122,7 @@ enum AppRoute: Hashable {
         case "weight": self = .weight
         case "form": self = .form
         case "vo2max": self = .vo2max
+        case "aurin-age": self = .aurinAge
         case "active-energy": self = .activeEnergy
         case "zones": self = .zones
         case "steps": self = .steps
@@ -132,6 +139,7 @@ enum AppRoute: Hashable {
         case "records": self = .insights
         case "muscles": self = .muscles
         case "muscle" where parts.count > 1: guard Self.isMuscleId(parts[1]) else { return nil }; self = .muscle(parts[1])
+        case "muscle-group" where parts.count > 1: guard Self.isMuscleId(parts[1]) else { return nil }; self = .muscleGroup(parts[1])
         case "cycle": self = .cycle
         case "journal": self = .journal(parts.count > 1 && Self.isDay(parts[1]) ? parts[1] : AppModel.shift(AppModel.localDate(Date()), by: -1) ?? AppModel.localDate(Date()))
         case "my-workouts": self = .myWorkouts
@@ -184,17 +192,14 @@ struct RouteScreen: View {
 
     var body: some View {
         switch route {
-        case .readiness, .sleep, .metric, .weight:
+        case .readiness, .sleep, .metric, .weight, .vo2max, .aurinAge:
             HealthRoute(route: route)
         case .form:
             if let training = model.training { FormDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
-        case .vo2max:
-            if let training = model.training { VO2maxDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
-        case .activeEnergy:
-            if let training = model.training { ActiveEnergyDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
+        case .activeEnergy: HealthValuePage(value: .activeEnergy)
         case .zones:
             if let training = model.training { ZonesDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
-        case .steps: StepsDetailView()
+        case .steps: HealthValuePage(value: .steps)
         case .strain: StrainDetailView()
         case .strainDay(let date): StrainDetailView(date: date)
         case .recoveryTime: RecoveryTimeView()
@@ -218,6 +223,7 @@ struct RouteScreen: View {
         case .insights: InsightsView()
         case .muscles: MusclesView()
         case .muscle(let id): MuscleDetailView(id: id)
+        case .muscleGroup(let id): MuscleGroupView(id: id)
         case .exercises(let muscle): ExerciseLibraryView(muscle: muscle)
         case .cycle: CycleCalendarView()
         case .coachPick(let all): CoachPickView(all: all)
@@ -229,6 +235,8 @@ struct RouteScreen: View {
         case .journalImpact: JournalImpactView()
         case .journalItem(let key, let metric): JournalItemView(key: key, metric: metric)
         case .trainingPlan: TrainingPlanRouteView()
+        case .load(let kind):
+            if let training = model.training { LoadDetailView(kind: LoadKind(rawValue: kind) ?? .balance, training: training) } else { LoadingScreen { await model.refreshTraining() } }
         }
     }
 }
@@ -238,6 +246,7 @@ struct RouteScreen: View {
 struct HealthRoute: View {
     @Environment(AppModel.self) private var model
     let route: AppRoute
+    @State private var info = false
 
     var body: some View {
         content
@@ -251,11 +260,17 @@ struct HealthRoute: View {
             switch route {
             case .readiness:
                 // Today's check-in stays changeable here once Today hides it.
-                DetailScreen(glow: Palette.Glow.health, title: "Připravenost") {
-                    ReadinessDetailContent(health: health, noWearable: model.noWearable)
+                // Today's green: readiness lives on Today (concept 4, Health keeps a row).
+                DetailScreen(glow: Palette.Glow.today, title: "Připravenost",
+                             info: ChromeAction(systemImage: "info", label: "Jak se to měří") { info = true }) {
+                    ReadinessDetailContent(health: health, summary: model.today?.summary, noWearable: model.noWearable)
                 }
-            case .metric(let metric): MetricDetailView(metric: metric, health: health)
-            case .weight: WeightDetailView(health: health)
+                .sheet(isPresented: $info) { ReadinessInfo() }
+            // The new detail template (redesign H): the value, its siblings, chart and trend.
+            case .metric(let metric): HealthValuePage(value: HealthValue(metric: metric) ?? .restingHR)
+            case .weight: HealthValuePage(value: .weight)
+            case .vo2max: VO2maxPage(health: health)
+            case .aurinAge: AurinAgePage(health: health)
             default: SleepDetailView(health: health)
             }
         } else {
@@ -270,7 +285,8 @@ struct LoadingScreen: View {
     var load: () async -> Void
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.health) {
+        // A spinner or an error has nothing to ask the coach about.
+        DetailScreen(glow: Palette.Glow.health, showsCoach: false) {
             VStack(spacing: 16) {
                 if let message {
                     Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)

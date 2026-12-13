@@ -101,7 +101,7 @@ struct CoachMemoryView: View {
             }
         }
         .sheet(item: $editing) { e in
-            CoachMemoryEditor(original: e.from?.text, originalGroup: e.from?.group ?? CoachMemoryGroup.training.rawValue) { text, group in
+            CoachMemoryEditor(original: e.from?.display, originalGroup: e.from?.group ?? CoachMemoryGroup.training.rawValue) { text, group in
                 if let from = e.from {
                     if text != from.text {
                         await run(["edit": .object(["from": .string(from.text), "to": .string(text), "group": .string(group)])])
@@ -139,7 +139,7 @@ private struct MemoryRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(memory.text).font(.body).foregroundStyle(Palette.ink)
+            Text(memory.display).font(.body).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if memory.badge == "new" {
@@ -164,7 +164,7 @@ struct PastMemoriesView: View {
             Section {
                 ForEach(past) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(verbatim: item.text).font(.body).foregroundStyle(Palette.ink)
+                        Text(verbatim: item.display).font(.body).foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         if let ended = item.ended {
@@ -200,7 +200,7 @@ struct CoachMemoryEditor: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: original == nil ? "Přidat" : "Upravit") {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 8) {
                     ForEach(CoachMemoryGroup.allCases) { g in
@@ -208,6 +208,7 @@ struct CoachMemoryEditor: View {
                             Text(g.title).font(.subheadline.weight(.medium))
                                 .foregroundStyle(group == g.rawValue ? Palette.onButton : Palette.secondary)
                                 .padding(.horizontal, 14).frame(height: 34)
+                                .tapTarget(width: 44, height: 34)
                                 .background(group == g.rawValue ? Palette.button : Palette.card, in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -219,6 +220,11 @@ struct CoachMemoryEditor: View {
                     .focused($focused)
                     .padding(.horizontal, 16).padding(.vertical, 14)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                PrimaryButton(title: L10n.tr("Uložit")) {
+                    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Task { await save(value, group); dismiss() }
+                }
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (text == original && group == originalGroup))
                 if original != nil {
                     Button(role: .destructive) {
                         Task { await delete(); dismiss() }
@@ -228,26 +234,10 @@ struct CoachMemoryEditor: View {
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity)
                 }
-                Spacer()
             }
-            .padding(20)
-            .background { Palette.settingsBackground.ignoresSafeArea() }
-            .navigationTitle(L10n.tr(original == nil ? "Přidat" : "Upravit"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Zrušit") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Uložit") {
-                        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        Task { await save(value, group); dismiss() }
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (text == original && group == originalGroup))
-                }
-            }
-            .onAppear { text = original ?? ""; group = originalGroup; focused = original == nil }
         }
-        .presentationDetents([.medium])
+        .glassSheetBackground()
+        .onAppear { text = original ?? ""; group = originalGroup; focused = original == nil }
     }
 }
 
@@ -320,10 +310,12 @@ struct MemoryProposalCard: View {
                 Button { decide(true) } label: {
                     Text(chip.kind == .updated ? "Přepsat" : "Zapomenout").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
                         .padding(.horizontal, 16).frame(height: 34).background(Palette.button, in: Capsule())
+                        .tapTarget(width: 44, height: 34)
                 }
                 Button { decide(false) } label: {
                     Text("Nechat").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
                         .padding(.horizontal, 16).frame(height: 34).overlay { Capsule().stroke(Palette.ink.opacity(0.2), lineWidth: 1) }
+                        .tapTarget(width: 44, height: 34)
                 }
             }
             .buttonStyle(.plain)

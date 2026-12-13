@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Aurin App Store assets</title>
+<!--
+  Renders App Store Connect portrait screenshots (EN + CS, light + dark, any target
+  size preset including future iPhone Duo), the 1024x1024 Aurin Pro Promotional Image,
+  and the 1920x1080 Header / Search Results banners. Follows DESIGN.md tokens and voice.
+-->
+<style>
+@font-face{font-family:Newsreader;src:url(/site/fonts/newsreader.woff2) format("woff2")}
+@font-face{font-family:"Instrument Serif";src:url(/site/fonts/instrument-serif.woff2) format("woff2")}
+:root{
+  --bg:#F3EFE8;--panel:#FBFAF7;--text:#1B1A17;--sec:#3B3832;--muted:#69665F;
+  --line:rgba(27,26,23,.09);
+  --green:#1F6B52;--amber:#96520F;--indigo:#4F46C8;--rust:#A3482A;
+  --logo-load:#F2B46B;--logo-recovery:#3FA383;--glow-sunrise:#F7DFC2;
+  --glow-today:#DCEBE2;--glow-health:#E3E6F3;--glow-training:#F4DEBE;--glow-food:#F2E4D0;--glow-coach:#E6E1F3;
+  --device-hi:#F4F1EC;--device-mid:#C9C2B8;--device-lo:#A2998E;
+  --shadow-device:0 60px 120px -30px rgba(60,40,15,.45),0 30px 60px -30px rgba(0,0,0,.35);
+}
+[data-theme="dark"]{
+  --bg:#1B1D20;--panel:#26292D;--text:#ECEAE6;--sec:#D2CFC9;--muted:#B4B9B6;
+  --line:rgba(236,234,230,.1);
+  --green:#8FE6C4;--amber:#F2B46B;--indigo:#A5A1FF;--rust:#F08C6A;
+  --glow-sunrise:#3D2E1E;--glow-today:#1E362E;--glow-health:#262642;--glow-training:#3B2C1C;--glow-food:#382A1D;--glow-coach:#2C2640;
+  --device-hi:#54575C;--device-mid:#373A3E;--device-lo:#232528;
+  --shadow-device:0 0 0 1px rgba(236,234,230,.12),0 50px 100px -20px rgba(0,0,0,.75);
+}
+*{box-sizing:border-box}
+body{margin:0;background:#666;font-family:-apple-system,BlinkMacSystemFont,Inter,"Segoe UI",system-ui,sans-serif;color:var(--text);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-variant-numeric:tabular-nums}
+.shot{position:relative;overflow:hidden;background:var(--bg);color:var(--text)}
+.glow{position:absolute;border-radius:50%;background:var(--glow,var(--glow-today));filter:blur(110px);opacity:.95;pointer-events:none}
+.sunrise{position:absolute;inset:0;pointer-events:none;background:radial-gradient(75% 55% at 50% 10%,var(--glow-sunrise) 0,transparent 100%)}
+.eyebrow{font-size:32px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--tone,var(--green));margin:0 0 24px}
+h1,h2{font-family:Newsreader,"New York",Georgia,serif;font-weight:400;letter-spacing:-.025em;line-height:1.02;margin:0;text-wrap:balance}
+h1 em,h2 em{font-style:italic;color:var(--tone,var(--green))}
+.sub{font-size:42px;line-height:1.38;color:var(--sec);margin:28px 0 0;max-width:96%}
+
+/* Phone frame matching DESIGN.md / render-overview.html */
+.device{position:relative;width:322px;padding:10px;border-radius:58px;
+  background:linear-gradient(140deg,var(--device-hi) 0%,var(--device-lo) 18%,var(--device-hi) 34%,var(--device-lo) 58%,var(--device-mid) 80%,var(--device-lo) 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),inset 0 0 3px 1px rgba(0,0,0,.25),var(--shadow-device)}
+.device::before,.device::after{content:"";position:absolute;width:4px;border-radius:2px;background:linear-gradient(var(--device-mid),var(--device-lo))}
+.device::before{left:-3px;top:150px;height:58px}.device::after{right:-3px;top:190px;height:86px}
+.bezel{padding:5px;border-radius:49px;background:#000}
+.screen{position:relative;aspect-ratio:1206/2622;border-radius:44px;overflow:hidden;background:var(--bg)}
+.screen img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.screen::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(118deg,rgba(255,255,255,.22),rgba(255,255,255,0) 32%)}
+.phone{position:absolute;--z:1}.phone .device{zoom:var(--z)}
+
+/* Portrait App Store slide (scales from base 1320x2868 via CSS --sx/--sy) */
+.slide{width:var(--w,1320px);height:var(--h,2868px)}
+.slide .copy{position:relative;z-index:2;padding:144px 96px 0}
+.slide h1{font-size:112px}
+.slide .glow{width:1180px;height:1180px;left:50%;bottom:-220px;transform:translateX(-50%)}
+.slide .phone{left:50%;top:790px;transform:translateX(-50%);--z:3.08;z-index:2}
+
+/* 1024x1024 Promotional Image for Aurin Pro (opaque, square, no rounded corners) */
+.promo{width:1024px;height:1024px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:88px}
+.promo .glow{width:860px;height:860px;left:50%;top:50%;transform:translate(-50%,-50%)}
+.promo .mark{position:relative;z-index:2;width:240px;height:240px;margin-bottom:44px;filter:drop-shadow(0 24px 40px rgba(60,40,15,.18))}
+.promo h1{position:relative;z-index:2;font-size:108px;margin-bottom:20px}
+.promo .sub{position:relative;z-index:2;font-size:38px;margin:0;max-width:760px}
+
+/* 1920x1080 Header & Search Results / Featuring banner */
+.header{width:1920px;height:1080px}
+.header .words{position:absolute;left:108px;top:0;bottom:0;width:780px;display:flex;flex-direction:column;justify-content:center;z-index:2}
+.header .brand{display:flex;align-items:center;gap:18px;font-family:Newsreader,serif;font-size:50px;margin-bottom:32px}
+.header h1{font-size:108px;margin-bottom:26px}
+.header .sub{font-size:36px;margin:0;max-width:700px}
+.header .glow{width:960px;height:960px;right:140px;top:60px}
+.header .phone.main{left:980px;top:96px;--z:1.52;z-index:3}
+.header .phone.side{left:1430px;top:175px;--z:1.24;z-index:2}
+</style>
+<body>
+<div id="stage"></div>
+<script>
+const MARK_SVG = `<svg class="mark" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path d="M10 30A22 22 0 0 1 54 30Z" fill="var(--logo-load)"/>
+  <path d="M54 34A22 22 0 0 1 10 34Z" fill="var(--logo-recovery)"/>
+</svg>`;
+
+const phone = (src, cls = '') =>
+  `<div class="phone ${cls}"><div class="device"><div class="bezel"><div class="screen"><img src="${src}" alt=""></div></div></div></div>`;
+
+window.renderSlide = ({width, height, theme, eyebrow, title, sub, tone, glow, screen}) => {
+  const scale = Math.min(width / 1320, height / 2868);
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <section class="shot slide" data-theme="${theme}" style="--w:${width}px;--h:${height}px;--tone:var(--${tone});--glow:var(--${glow})">
+      <div class="sunrise"></div>
+      <div class="glow"></div>
+      <div class="copy" style="zoom:${scale}">
+        <p class="eyebrow">${eyebrow}</p>
+        <h1>${title}</h1>
+        ${sub ? `<p class="sub">${sub}</p>` : ''}
+      </div>
+      <div style="position:absolute;inset:0;zoom:${scale};pointer-events:none">
+        ${phone(screen)}
+      </div>
+    </section>`;
+};
+
+window.renderPromo = ({theme, title, sub}) => {
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <section class="shot promo" data-theme="${theme}" style="--tone:var(--green);--glow:var(--glow-sunrise)">
+      <div class="sunrise"></div>
+      <div class="glow"></div>
+      ${MARK_SVG}
+      <h1>${title}</h1>
+      <p class="sub">${sub}</p>
+    </section>`;
+};
+
+window.renderHeader = ({theme, title, sub, mainScreen, sideScreen}) => {
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <section class="shot header" data-theme="${theme}" style="--tone:var(--green);--glow:var(--glow-today)">
+      <div class="sunrise"></div>
+      <div class="glow"></div>
+      <div class="words">
+        <div class="brand">${MARK_SVG.replace('class="mark"', 'class="mark" style="width:52px;height:52px"')}<span>Aurin</span></div>
+        <h1>${title}</h1>
+        <p class="sub">${sub}</p>
+      </div>
+      ${phone(mainScreen, 'main')}
+      ${phone(sideScreen, 'side')}
+    </section>`;
+};
+
+// Support direct rendering via URL query (?job=<base64json>) for zero-dependency Chrome headless mode.
+const job = new URLSearchParams(location.search).get('job');
+if (job) {
+  const {fn, args} = JSON.parse(decodeURIComponent(escape(atob(job))));
+  window[fn](args);
+}
+</script>
+</body>
+</html>

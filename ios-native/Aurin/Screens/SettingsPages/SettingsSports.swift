@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Nastavení → Cíle → Sporty: the sports the coach suggests and the main ones
 /// (SportsPicker), the one place to turn back on what ⋯ → "Nenavrhovat kolo"
-/// or a word to the coach turned off, and what Aktivita dne suggests less often.
+/// or a word to the coach turned off, the athlete's other sports (OtherSportsGroup)
+/// and what Aktivita dne suggests less often.
 struct SportsSettingsView: View {
     @Environment(AppModel.self) private var model
     let store: SettingsStore
@@ -22,7 +23,7 @@ struct SportsSettingsView: View {
     }
 
     var body: some View {
-        SettingsPage(title: "Sporty k navrhování") {
+        SettingsPage(title: "Sporty k navrhování", hero: SettingsHero(systemImage: "figure.mixed.cardio", color: Palette.rust, text: "Sporty, které ti kouč plánuje.")) {
             if let message = error ?? store.errorMessage { Text(message).font(Typo.small).foregroundStyle(Palette.rust) }
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: "Kouč navrhuje")
@@ -32,6 +33,7 @@ struct SportsSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if choice.swims { SwimLevelGroup(swims100: $swims100) }
+            OtherSportsGroup(store: store)
             if !less.isEmpty {
                 SettingsGroup(title: "Navrhuji méně často") {
                     ForEach(Array(less.enumerated()), id: \.element) { index, kind in
@@ -47,7 +49,8 @@ struct SportsSettingsView: View {
                 }
             }
         }
-        .toolbar { SaveButton(enabled: (choice != original || swims100 != originalSwims) && !choice.kinds.isEmpty, saving: store.saving) { Task { await save() } } }
+        .settingsSaveBar(enabled: (choice != original || swims100 != originalSwims) && !choice.kinds.isEmpty,
+                         dirty: choice != original || swims100 != originalSwims, saving: store.saving) { Task { await save() } }
         .onAppear { if !filled { fill(); filled = true } }
         .task { await loadLess() }
     }
@@ -78,7 +81,7 @@ struct SportsSettingsView: View {
         guard !model.demo else { return }
         do {
             try await model.api.recommendLess(kind: kind, less: false)
-            withAnimation { less.removeAll { $0 == kind } }
+            withMotion { less.removeAll { $0 == kind } }
         } catch { self.error = error.localizedDescription }
     }
 }

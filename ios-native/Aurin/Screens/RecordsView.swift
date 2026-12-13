@@ -52,7 +52,7 @@ struct InsightsView: View {
         DetailScreen(glow: Palette.Glow.training, title: "Rekordy a zaměření") {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(text: "Osobní rekordy").padding(.top, 24)
-                Text("Rekordy a zaměření").font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
+                Text("Rekordy a zaměření").font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
                 if let error {
                     Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 16)
                 } else if let insights {
@@ -65,18 +65,21 @@ struct InsightsView: View {
         .task {
             guard insights == nil else { return }
             guard !model.demo else { error = "V ukázce se rekordy nenačítají."; return }
-            do { insights = try await model.api.fitnessInsights() } catch { self.error = error.localizedDescription }
+            // The copy from last time at once, the server's answer over it (no waiting, 2026-12-10).
+            insights = SnapshotCache.load(FitnessInsights.self, key: "fitness-insights")?.value
+            do { insights = try await model.api.fitnessInsights() } catch { if insights == nil { self.error = error.localizedDescription } }
             let api = model.api
             async let sideList = try? await api.gymSides()
             async let pins = try? await api.pinnedExercises()
-            async let lifts = try? await api.gymHistory(days: 730)
+            async let lifts = try? await api.gymHistory(days: ExerciseHistorySheet.recordDays)
             sides = await sideList?.sides ?? []
             pinned = await pins ?? []
             history = await lifts ?? GymHistory.empty
         }
         .sheet(item: $opened) { lift in
             ExerciseHistorySheet(name: Fmt.capitalized(lift.exercise), exercise: history.exercise(lift.exercise),
-                                 pinned: Binding(get: { pinned.contains(lift.exercise) }, set: { _ in togglePin(lift.exercise) }))
+                                 pinned: Binding(get: { pinned.contains(lift.exercise) }, set: { _ in togglePin(lift.exercise) }),
+                                 fullHistory: true)
         }
     }
 
@@ -204,7 +207,7 @@ struct InsightsView: View {
             Button { togglePin(lift.exercise) } label: {
                 Image(systemName: isPinned ? "star.fill" : "star")
                     .scaledFont(17, cap: .denseCap).foregroundStyle(isPinned ? Palette.amber : Palette.faint)
-                    .frame(width: 32, height: 32).contentShape(Rectangle())
+                    .frame(width: 32, height: 32).tapTarget(width: 32, height: 32)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr(isPinned ? "Odepnout" : "Připnout nahoru"))

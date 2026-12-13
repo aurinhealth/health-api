@@ -121,10 +121,10 @@ final class ProStoreTests: XCTestCase {
         XCTAssertEqual(Set(store.products.keys), Set(ProStore.ids + ProStore.packIDs))
         XCTAssertTrue(store.trialEligible, "a new Apple ID starts the yearly plan with the free week")
         let yearly = try XCTUnwrap(store.price(ProStore.yearlyID))
-        XCTAssertTrue(yearly.contains("490"), yearly)
+        XCTAssertTrue(yearly.contains("990"), yearly)
         let perMonth = try XCTUnwrap(store.perMonth(ProStore.yearlyID))
         let yearlyProduct = try XCTUnwrap(store.products[ProStore.yearlyID])
-        XCTAssertTrue(perMonth.contains("124"), "\(perMonth): price \(yearlyProduct.price), shown \(yearlyProduct.displayPrice)")
+        XCTAssertTrue(perMonth.contains("166"), "\(perMonth): price \(yearlyProduct.price), shown \(yearlyProduct.displayPrice)")
         XCTAssertEqual(ProPlans.priced(store).first?.price, L10n.f("%@ / rok", yearly))
 
         let outcome = try await step("purchase yearly") { try await store.purchase(ProStore.yearlyID) }
@@ -214,5 +214,30 @@ final class ProStoreTests: XCTestCase {
         XCTAssertEqual(ProStore.reprice("¥12,000", Decimal(1000), fractionDigits: 0), "¥1,000")
         XCTAssertEqual(ProStore.reprice("199,00 Kč", Decimal(1490), fractionDigits: 0), "1\u{00A0}490 Kč")
         XCTAssertNil(ProStore.reprice("Kč", 1, fractionDigits: 0))
+    }
+
+    /// Another account's subscription on the same Apple ID unlocks nothing (test 667, TF 671).
+    func testPurchaseBelongsToItsAccount() {
+        let mine = UUID(), other = UUID()
+        XCTAssertTrue(ProStore.owns(mine, account: mine, kept: nil))
+        XCTAssertFalse(ProStore.owns(other, account: mine, kept: nil), "another account's purchase")
+        XCTAssertFalse(ProStore.owns(other, account: mine, kept: true), "the server's answer never makes another token ours")
+        XCTAssertFalse(ProStore.owns(other, account: nil, kept: nil), "the account's token not known yet")
+        XCTAssertFalse(ProStore.owns(mine, account: nil, kept: nil), "no account (signed out): nobody's")
+        // No token (a Sandbox purchase, a code): only what the server kept for this account.
+        XCTAssertTrue(ProStore.owns(nil, account: mine, kept: true))
+        XCTAssertFalse(ProStore.owns(nil, account: mine, kept: false), "refused: another account holds it")
+        XCTAssertFalse(ProStore.owns(nil, account: mine, kept: nil), "no answer (offline, no session)")
+        XCTAssertFalse(ProStore.owns(nil, account: nil, kept: nil), "before sign-in")
+        // Without a token, only a new transaction is claimed, never a renewal of an old one.
+        XCTAssertTrue(ProStore.claims(id: 7, originalID: 7), "a code just redeemed, a purchase before sign-in")
+        XCTAssertFalse(ProStore.claims(id: 9, originalID: 7), "a renewal of an older purchase on this Apple ID")
+    }
+
+    /// Signing out forgets the account's token and its Pro: the next account starts free.
+    func testSignOutForgetsTheAccount() {
+        UserDefaults.standard.set(UUID().uuidString, forKey: ProStore.accountTokenKey)
+        ProStore.shared.forgetAccount()
+        XCTAssertNil(UserDefaults.standard.string(forKey: ProStore.accountTokenKey))
     }
 }

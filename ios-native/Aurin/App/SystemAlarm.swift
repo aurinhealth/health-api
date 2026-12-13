@@ -29,6 +29,7 @@ enum SystemAlarm {
         return await sync(work: wake("wakeTime"), weekend: wake("wakeTimeWeekend"),
                           workDays: AlarmDays.mask(profile["wakeDays"], fallback: AlarmDays.work),
                           weekendDays: AlarmDays.mask(profile["wakeDaysWeekend"], fallback: AlarmDays.weekend),
+                          others: OtherAlarm.list(profile["wakeAlarms"]),
                           once: onceWake(profile["sleepTonight"]))
     }
 
@@ -50,7 +51,8 @@ enum SystemAlarm {
     /// Sets the alarms ("07:00" on work days, "08:30" at the weekend, nil for
     /// none) on their days, and `once`, tomorrow's own wake time, instead of
     /// that morning's usual alarm. Returns what went wrong, nil when it is set.
-    static func sync(work: String?, weekend: String?, workDays: Int = AlarmDays.work, weekendDays: Int = AlarmDays.weekend, once: Date? = nil) async -> String? {
+    static func sync(work: String?, weekend: String?, workDays: Int = AlarmDays.work, weekendDays: Int = AlarmDays.weekend,
+                     others: [OtherAlarm] = [], once: Date? = nil) async -> String? {
         #if canImport(AlarmKit)
         if #available(iOS 26, *) {
             do {
@@ -72,8 +74,20 @@ enum SystemAlarm {
                 }
                 // The weekday of tomorrow's own wake time (bit 0 = Sunday).
                 let onceBit = once.map { 1 << (Calendar(identifier: .gregorian).component(.weekday, from: $0) - 1) } ?? 0
-                for (time, days, title) in [(work, workDays, L10n.tr("Budík na pracovní den")), (weekend, weekendDays, L10n.tr("Budík na víkend"))] {
-                    guard let time else { continue }
+                // A day rings once, as the server plans it: an alarm for other days
+                // first (the earlier one), then the weekend, then work days.
+                var alarms: [(String?, Int, String)] = []
+                var taken = 0
+                for other in others {
+                    alarms.append((other.time, other.days & ~taken, L10n.tr("Budík")))
+                    taken |= other.days
+                }
+                let weekendLeft = weekendDays & ~taken
+                if weekend != nil { taken |= weekendDays }
+                alarms.insert((work, workDays & ~taken, L10n.tr("Budík na pracovní den")), at: 0)
+                alarms.insert((weekend, weekendLeft, L10n.tr("Budík na víkend")), at: 1)
+                for (time, days, title) in alarms {
+                    guard let time, days != 0 else { continue }
                     guard let once, days & onceBit != 0 else {
                         try await keep(schedule(manager, at: time, days: weekdays(days), title: title), title)
                         continue
@@ -89,7 +103,7 @@ enum SystemAlarm {
                     }
                 }
                 if let once {
-                    let title = weekendDays & onceBit != 0 ? L10n.tr("Budík na víkend") : L10n.tr("Budík na pracovní den")
+                    let title = alarms.first { $0.0 != nil && $0.1 & onceBit != 0 }?.2 ?? L10n.tr("Budík")
                     try await keep(schedule(manager, on: once, title: title), title)
                     UserDefaults.standard.set(once, forKey: onceKey)
                 } else {
@@ -173,7 +187,7 @@ enum SystemAlarm {
         // No profile (offline, signed out): the next start tries again.
         guard let api, api.hasSession, let profile = try? await api.profile() else { return }
         let wake = { (name: String) in profile[name]?.string.flatMap { $0.isEmpty ? nil : $0 } }
-        if wake("wakeTime") == nil && wake("wakeTimeWeekend") == nil { cancel() } else { _ = await sync(profile: profile) }
+        if wake("wakeTime") == nil && wake("wakeTimeWeekend") == nil && OtherAlarm.list(profile["wakeAlarms"]).isEmpty { cancel() } else { _ = await sync(profile: profile) }
         // The iPhone rings itself, so there is no watch's alarm to back up.
         if !defaults.bool(forKey: "systemAlarmOnWatch") { await backup(at: nil) }
         defaults.set(version, forKey: key)

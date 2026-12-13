@@ -20,6 +20,12 @@ struct HealthSnapshot: Decodable, Equatable {
     /// Apple Watch only: wrist temperature in sleep (°C) and how far last
     /// night is from the athlete's own nights (null under 7 of them).
     var wristTemp: WristTemp? = nil
+    /// The newest value's state per metric, keyed as the series metrics
+    /// (S1); a metric without 14 days of baseline has none.
+    var states: [String: HealthState]? = nil
+    /// Aurin's own VO2max and Aurin age (S1); nil until the daily estimate has a row.
+    var vo2max: HealthVO2max? = nil
+    var aurinAge: HealthAurinAge? = nil
 
     struct Part: Decodable, Equatable, Identifiable {
         /// "hrv", "restingHR", "sleep", "respiration", "skinTemp", "wristTemp" or "checkin".
@@ -141,6 +147,8 @@ struct HealthSnapshot: Decodable, Equatable {
         var inBed: Int? = nil
         var chosen: Int? = nil
         var wakeOnce: Bool? = nil
+        /// The usual need by age without an own goal (an alarm's Auto).
+        var autoNeed: Int? = nil
     }
 
     struct Debt: Decodable, Equatable {
@@ -285,6 +293,13 @@ struct NightDetail: Decodable, Equatable {
     }
 
     struct Night: Decodable, Equatable {
+        /// The night's own summary (src/night-detail.js), for an earlier night
+        /// picked with the arrows on Sleep; nil from an older server.
+        var start: String? = nil
+        var end: String? = nil
+        var asleepMin: Double? = nil
+        var inBedMin: Double? = nil
+        /// Minutes from midnight of the evening, past midnight above 1440.
         let bedClock: Double?
         let wakeClock: Double?
         let segments: [Segment]?

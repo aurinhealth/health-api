@@ -46,6 +46,7 @@ import {buildHealth} from './app-health.js';
 import {buildHealthSeries,SERIES_METRICS,SERIES_RANGES} from './health-series.js';
 import {seriesRows} from './health-series-store.js';
 import {historyFacts,asksHistory} from './coach-history.js';
+import {translateMemories} from './memory-translate.js';
 import {vo2maxView,aurinAgeView,estimateSeries,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
 import {buildDays,DAYS_MAX} from './app-days.js';
 import {buildFood, entryTime, mealOf} from './app-food.js';
@@ -81,7 +82,7 @@ import { isFoodLogMessage, buildFoodDraft, foodDraftSummary } from "./food-chat.
 import { loadRecoveryValidation } from "./recovery-validation.js";
 import { handleGoogleOAuth } from "./google-oauth.js";
 import { getStrengthHistory, parseStrengthPlan } from "./strength-history.js";
-import { explainWorkout, athleteSteps, athleteMinutes } from "./workout-explanation.js";
+import { explainWorkout, athleteSteps, athleteMinutes, fuelPlan, systemOfIntensity } from "./workout-explanation.js";
 import { libraryBricks } from "./brick-workouts.js";
 import { aiWorkoutPick } from "./ai-workout-pick.js";
 import { composeWorkout, editWorkout, dailyOwnWorkout, fewMatches, composeKey, libraryKind, COMPOSE_VARIANTS } from "./ai-workout-compose.js";
@@ -116,7 +117,8 @@ import { saveStrainTarget, strainTargets } from "./strain-targets.js";
 import { loadFitnessInsights, exerciseMuscles } from "./fitness-insights.js";
 import { loadMuscleFatigue, loadTrainingDoses, muscleFatigue } from "./muscle-fatigue.js";
 import { loadMuscleDetail } from "./muscle-detail.js";
-import { withRecoveryTime } from "./recovery-time.js";
+import { withRecoveryTime, todayRecovery } from "./recovery-time.js";
+import { saveDayDecision, readDayDecision, intensityCap } from "./day-decision.js";
 import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
@@ -137,7 +139,7 @@ import { noteRequest, forgetOldUsage } from "./usage-stats.js";
 import { updateFitnessEstimate, fitnessEstimatesSince } from "./own-vo2max-store.js";
 import { ensureReviewSample } from "./review-sample.js";
 import { handleNativeAppleLogin, forgetUsedAppleTokens } from "./apple-login.js";
-import { ensureAssistantChats, chatContext, appendChatTurnIds, openChatForAnswer, dropEmptyChat, listChats, searchChats, readChat, deleteChat, startChatWithCoach, ownedChat, saveAnswerFeedback } from "./assistant-chats.js";
+import { ensureAssistantChats, chatContext, appendChatTurnIds, openChatForAnswer, dropEmptyChat, listChats, searchChats, readChat, deleteChat, deleteAllChats, startChatWithCoach, ownedChat, saveAnswerFeedback } from "./assistant-chats.js";
 import { COACH_REPLY_CATEGORY, PUSH_REPLY_CHARS, pushOpening, replyPush, failedReplyPush, foreignPushReply } from "./coach-push-reply.js";
 import { intervalsAuthorization, INTERVALS_TOKEN_PREFIX } from "./intervals-auth.js";
 import { isStaging, markStaging } from "./staging.js";
@@ -904,21 +906,23 @@ async function todayReadiness(env, ctx, date, { fresh = false, plan = false } = 
   const read = path => app.fetch(new Request('https://internal' + path, { headers: internalAuth }), env, ctx).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const internal = path => handleDashboardApi(new Request('https://internal' + path), env, ctx, new URL('https://internal' + path)).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const from = shiftDate(date, -30), to = shiftDate(date, 1);
-  const [health, fitness, sleep, profile, checkin, daily, gym] = await Promise.all([
+  const [health, fitness, sleep, profile, checkin, daily, gym, doses] = await Promise.all([
     (fresh ? googleDashboard(env.DB, date) : googleHealthFor(env, ctx, date)).catch(() => ({})),
     (fresh ? internal('/app/api/fitness?days=90') : cached(env, ctx, 'fitness:90', () => internal('/app/api/fitness?days=90'))).catch(() => ({})),
     read('/health/sleep?start=' + from + '&end=' + to).then(d => Object.keys(d).length ? intervalsSleep(env,ctx,d,from, to) : d).catch(() => ({})),
     dashboardProfile(env).catch(() => null),
     readinessCheckin(env.DB, date).catch(() => null),
     plan ? read('/analysis/daily?date=' + date) : null,
-    plan ? trainingGymPlans(env, date, date).catch(() => ({})) : null
+    plan ? trainingGymPlans(env, date, date).catch(() => ({})) : null,
+    // The push's advice holds a hard day back for the recovery time, as Today does (day-decision.js).
+    plan && date === localToday() ? loadTrainingDoses(env.DB).catch(() => null) : null
   ]);
   if (date === localToday() && profile) ctx.waitUntil(lockReadiness(env.DB, { date, health, fitness, sleep, profile }).catch(() => false));
-  const today = buildToday({ date, hour: localHour(), daily: daily || {}, health, fitness, sleep, profile: profile || {}, checkin, gym: gym?.[date] || null });
+  const today = buildToday({ date, hour: localHour(), daily: daily || {}, health, fitness, sleep, profile: profile || {}, checkin, gym: gym?.[date] || null, training: doses ? todayRecovery(doses, { today: date, gym }) : null });
   if (!plan) return today.readiness;
   const planned = todayWorkouts(today.plan);
-  const morning = await morningContext(env, { date, health, fitness, sleep, profile, read }).catch(error => { console.error('Morning advice context failed', error.message); return { tomorrow: [], context: null }; });
-  return { ...today.readiness, sleep: today.sleep, hrv: today.hrv, restingHR: today.restingHR, planned, ...morning };
+  const morning = await morningContext(env, { date, health, fitness, sleep, profile, read, ...(doses ? { doses } : {}) }).catch(error => { console.error('Morning advice context failed', error.message); return { tomorrow: [], context: null }; });
+  return { ...today.readiness, sleep: today.sleep, hrv: today.hrv, restingHR: today.restingHR, planned, ...morning, ...(today.day?.recovering ? { recovering: true, hardFrom: today.day.hardFrom } : {}) };
 }
 
 // What the morning push's advice weighs beside the score (morning-advice.js):
@@ -1272,8 +1276,10 @@ async function waterPush(env, ctx) {
 // of them has something to say, and kept for the cache's minutes.
 async function todayVerdict(env, ctx, date, state) {
   const value = await cached(env, ctx, 'day-verdict:' + date, async () => {
-    const r = await todayReadiness(env, ctx, date, { plan: true });
-    return { key: dayVerdict({ ...r, athleteState: state?.status || null, context: r?.context ? { ...r.context, memories: usedMemories(state) } : null, date })?.key || null };
+    const [r, day] = await Promise.all([todayReadiness(env, ctx, date, { plan: true }), readDayDecision(env.DB, env.USER_ID, date).catch(() => null)]);
+    const key = dayVerdict({ ...r, athleteState: state?.status || null, context: r?.context ? { ...r.context, memories: usedMemories(state) } : null, date })?.key || null;
+    // A hard day held back for the recovery time (day-decision.js) is steady, as Today says.
+    return { key: day?.recovering && key === 'hard' ? 'steady' : key };
   }).catch(() => null);
   return value?.key || null;
 }
@@ -1309,7 +1315,7 @@ async function generateReplacement(env, ctx, c) {
   const generateUrl = new URL('https://internal/app/api/workouts/generate');
   const response = await handleDashboardApi(new Request(generateUrl, { method: 'POST', headers: { Origin: generateUrl.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ date: c.date, sport: c.sport, environment: c.environment, availabilityMinutes: c.minutes, focus: FOCUS_OF[c.kind] || null, userInitiated: true }) }), env, ctx, generateUrl, { signedIn: true }).catch(() => null);
   const g = response ? await response.json().catch(() => null) : null;
-  return g?.status === 'ok' && g.workout?.id ? { workoutId: g.workout.id, name: g.workout.name, minutes: Math.round(Number(g.workout.duration_minutes) || c.minutes), kind: kindOfSystem(g.workout.primary_system, c.kind) } : null;
+  return g?.status === 'ok' && g.workout?.id ? { workoutId: g.workout.id, name: g.workout.name, minutes: Math.round(Number(g.workout.duration_minutes) || c.minutes), kind: kindOfSystem(g.workout.primary_system, c.kind), ...(g.workout.ai?.aiGenerated ? { aiGenerated: true } : {}) } : null;
 }
 
 // c.to.workoutId on c.date in place of the planned session c.eventId: the new
@@ -1599,7 +1605,8 @@ async function coachTextExtras(env,ctx,internalAuth,screen){
   const readiness=dayReadiness({date,fitness,health:{...health,sleep:sessions},profile,checkin});
   // Today has its own readiness on screen; the coach adds why (parts) and the athlete's status.
   // Sick, injured or on a break holds the text back on Trénink too (screen-texts.js holdBack).
-  const state=await getAthleteState(env.DB).catch(()=>null);
+  // Training's coach keeps to the day's decision Today made (day-decision.js).
+  const [state,day]=await Promise.all([getAthleteState(env.DB).catch(()=>null),screen==='training'?readDayDecision(env.DB,env.USER_ID,date).catch(()=>null):null]);
   // The cycle only as the coach may know it: null unless "Kouč ví o cyklu" is on (cycle-model.js cycleForCoach).
   const coachCycle=profile?.cycle?cycleForCoach({...profile.cycle,date}):null;
   if(screen==='today'){
@@ -1609,7 +1616,7 @@ async function coachTextExtras(env,ctx,internalAuth,screen){
     return {...(coachTrends?{coachTrends}:{}),...(readiness?{readinessDetail:readiness}:{}),athleteState:state?.status||null,coachCycle,
       ...(history?{coachFoodDays:history.foodDays,coachTopicDays:history.topicDays}:{}),coachDiet:profile?dietSummary(profile):null,...(race?.date?{coachRace:{name:race.name||null,daysLeft:race.daysLeft??null,phase:race.phase||null}}:{})};
   }
-  return {...(coachTrends?{coachTrends}:{}),...(readiness?{readiness}:{}),athleteState:state?.status||null,coachCycle};
+  return {...(coachTrends?{coachTrends}:{}),...(readiness?{readiness}:{}),athleteState:state?.status||null,coachCycle,...(day?{day}:{})};
 }
 // performance: the runs' and rides' trends, curves and laps (Intervals.icu
 // sport settings, power and pace curves, up to six activities' laps). Only the
@@ -1620,7 +1627,7 @@ async function coachTextExtras(env,ctx,internalAuth,screen){
 // (and a swim for a swimmer), the week's targets, what was done and declined,
 // ranked (coach-pick.js rankOptions). A part that failed marks it degraded, so
 // it is not kept (api-cache.js) and the next request reads again.
-async function pickBase(env,ctx,internalAuth,date,athleteRead,hour=null){
+async function pickBase(env,ctx,internalAuth,date,athleteRead,hour=null,call=null){
   let degraded=athleteRead===undefined;const soft=fallback=>()=>{degraded=true;return fallback;};
   const athlete=athleteRead??null;
   // Everything that does not need the coach's inputs starts with them: the
@@ -1646,7 +1653,7 @@ async function pickBase(env,ctx,internalAuth,date,athleteRead,hour=null){
   const noSauna=saunaSigns(readinessFor({date,google:inputs.health?.wellness||[],intervals:inputs.fitness?.wellness||[],sessions:inputs.health?.sleep||[],profile:inputs.profile}))||!!risks.alcohol||!!risks.injury||!!risks.sick;
   // Tonight's bedtime as Today shows it, for the late card (only from 17:00 to 4:00: hour).
   const bedtime=hour!=null?(()=>{try{return buildToday({date,hour,daily:inputs.daily,health:inputs.health,fitness:inputs.fitness,sleep:{sessions:inputs.health?.sleep||[]},profile:eff,checkin:inputs.checkin}).tonight?.bedtime||null;}catch{return null;}})():null;
-  const day=rankOptions({ride,run,swim,mainSport:eff.mainSport||'general',mains,allowed,sports:recent.sports,today:recent.today,declines:state.declines,less,planned,done:recent.done,athleteStatus:athlete?.status||'active',noSauna,paused:pausedSports(athlete)});
+  const day=rankOptions({ride,run,swim,mainSport:eff.mainSport||'general',mains,allowed,sports:recent.sports,today:recent.today,declines:state.declines,less,planned,done:recent.done,athleteStatus:athlete?.status||'active',noSauna,paused:pausedSports(athlete),...(call||{})});
   return {day,planned,less,chosen:state.chosen,gym,forecast:place.forecast??null,bedtime,today:recent.today,done:recent.done,...(degraded?{degraded:true}:{})};
 }
 // A short fingerprint of a text for a cache key (FNV-1a).
@@ -1832,7 +1839,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const memoryScreen=async state=>({memories:memoryList(state),pastMemories:pastMemoryList(state),recentChats:await recentNotes(env.DB,{days:coachNoteDays(env)}).catch(()=>[]),memoryOff:Boolean(state.memoryOff),
         // Back from Sick: the "Easing back in" card, its length set here (illness-return.js), no speed choice.
         illnessReturn:illnessReturn(state,localToday())});
-      if(request.method==='GET'){const state=await getAthleteState(env.DB);return Response.json({status:'ok',state,...await memoryScreen(state)},{headers:{'Cache-Control':'no-store'}});}
+      if(request.method==='GET'){const state=await translateMemories(env,env.DB,await getAthleteState(env.DB));return Response.json({status:'ok',state,...await memoryScreen(state)},{headers:{'Cache-Control':'no-store'}});}
       if(request.method!=='POST')return Response.json({message:'Method not allowed'},{status:405});
       if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
       const body=await request.json();
@@ -1895,9 +1902,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // evening (Today's bedtime is only built from 17:00 to 4:00).
       // The cache's data version is read with it, and the day's stored workouts
       // alongside the ranking: one database trip each instead of three in a row.
-      const [athlete]=await Promise.all([getAthleteState(env.DB).catch(()=>undefined),cacheVersion(env.DB)]);
+      // The day's decision as Today made it (day-decision.js): the options keep to its cap.
+      const [athlete,,decision]=await Promise.all([getAthleteState(env.DB).catch(()=>undefined),cacheVersion(env.DB),readDayDecision(env.DB,env.USER_ID,date).catch(()=>null)]);
+      const call=decision?{cap:intensityCap(decision),tiredLegs:Boolean(decision.legsTired)}:null;
       const clock=localNow().slice(11,16),hour=Number(clock.slice(0,2)),late=hour>=17||hour<4;
-      const baseLoading=cached(env,ctx,'pick-base:'+date+':'+(late?'late:':'')+textHash(JSON.stringify(athlete??null)),()=>pickBase(env,ctx,internalAuth,date,athlete,late?hour:null));
+      const baseLoading=cached(env,ctx,'pick-base:'+date+':'+(late?'late:':'')+textHash(JSON.stringify([athlete??null,call])),()=>pickBase(env,ctx,internalAuth,date,athlete,late?hour:null,call));
       const signing=baseLoading.then(b=>pickSignature(b.day));signing.catch(()=>{});
       const detailsLoading=storedDetails(env.DB,env.USER_ID,date,signing).catch(()=>null);
       const base=await baseLoading;
@@ -2799,7 +2808,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const body=await request.json().catch(()=>({}));
       const start=validTrainingDay(body.weekStart)?mondayOfDate(body.weekStart):mondayOfDate(today);
       if(body.decision==='keep'){
-        await saveWeekRecalcState(env.DB,{weekStart:start,signature:String(body.signature||''),status:'kept'});
+        await saveWeekRecalcState(env.DB,{weekStart:start,signature:String(body.signature||'').slice(0,128),status:'kept'});
         return Response.json({status:'ok',kept:true},noStore);
       }
       if(body.decision==='undo'){
@@ -2863,14 +2872,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           if(dp.eventId&&dp.sport!=='gym'){
             const oldLocalId=dp.eventId.startsWith('planned:local-')?dp.eventId.replace(/^planned:/,''):null;
             const scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g});
-            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes});
+            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
             backups.push({date:dp.date,newEventId:scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null,oldLocalEventId:oldLocalId,oldEventDeleted:Boolean(oldLocalId)});
           }else{
             const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,dp.date,shiftDate(dp.date,1)).all().catch(()=>({}))).results||[];
             for(const row of rows){let ev;try{ev=JSON.parse(row.payload_json);}catch{continue;}if(isStrengthEvent(ev))await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});}
             await cancelGymPlan(env.DB,dp.date).catch(()=>{});
             const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
-            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes});
+            applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
             backups.push({date:dp.date,oldGymValues,newEventId:scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null});
           }
         }
@@ -2951,6 +2960,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     profile.otherSports=keptOtherSports(sent,before).filter(isOtherSport);
     // "Skip this week" has its own route (food-skip-week): the app's Settings never send it.
     if(!Object.hasOwn(sent||{},'deficitSkipWeek'))profile.deficitSkipWeek=normalizeProfile(before).deficitSkipWeek;
+    // An app before per-alarm goals and alarms for other days (Wake up sheet) keeps the saved ones.
+    for(const key of ['wakeGoal','wakeGoalWeekend','wakeAlarms'])if(!Object.hasOwn(sent||{},key))profile[key]=normalizeProfile(before)[key];
     // The main goal as a key (athlete-focus.js withGoalType): leaving Lose weight resets an unchanged losing calorie goal to maintain.
     profile=withGoalType(profile,before,sent?.goalType);
     // Custom macros, own protein and own nutrient targets are Aurin Pro (diet.js); checked only when one is set.
@@ -3728,6 +3739,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     let body;try{body=JSON.parse(await limited.request.text())||{};}catch{body={};}
     return Response.json({status:'ok',results:await searchChats(env.DB,body.q)},{headers:{'Cache-Control':'no-store'}});
   }
+  // Every chat at once ("Smazat všechny chaty"), so none beyond the loaded list stays behind.
+  if(url.pathname==='/app/api/assistant/chats'&&request.method==='DELETE'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    await deleteAllChats(env.DB);return Response.json({status:'ok'},{headers:{'Cache-Control':'no-store'}});
+  }
   const chatPath=url.pathname.match(/^\/app\/api\/assistant\/chats\/(\d+)$/);
   if(chatPath){
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
@@ -4139,7 +4156,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const morning=isToday?await Promise.all([getAthleteState(env.DB).catch(()=>null),morningContext(env,{date,health,fitness,sleep,profile,doses:training,tomorrowDaily:tomorrow,journal:journaling}).catch(()=>({tomorrow:[],context:null}))])
         .then(([state,m])=>({...m,athleteState:state?.status||null,tired:state?.tired||null,eased:state?.eased||null,stateRow:state,context:m.context?{...m.context,memories:usedMemories(state)}:null})).catch(()=>null):null;
       applyEnergyBudget(daily,profile,health);
-      const body=withRecoveryTime(buildToday({date,hour:date===localToday()?localHour():null,daily,health,fitness,sleep,fluids,weight,coaches,profile:profile||{},connectionProblems:problems,dataSources:dataSources(status),location:place.location,forecast:place.forecast,gym:gym[date]||null,checkin,trainingPlan,
+      const body=withRecoveryTime(buildToday({date,hour:date===localToday()?localHour():null,training:todayRecovery(training,{today:date,gym}),daily,health,fitness,sleep,fluids,weight,coaches,profile:profile||{},connectionProblems:problems,dataSources:dataSources(status),location:place.location,forecast:place.forecast,gym:gym[date]||null,checkin,trainingPlan,
         recovery:{yesterday:yesterday?.training||{},tomorrow:tomorrow?tomorrow.training||{}:null,gym,saved:savedRecovery,less:recoveryLess,risks},unavailable:todayUnavailable(failed),morning}),training,morning?.athleteState);
       // "Unavený" in the morning: the coach asks again before the session (coach-push.js tiredCheck).
       if(isToday){const tired=tiredCheck({date,feeling:await feelingOf(env.DB,date).catch(()=>null),tired:morning?.tired,eased:morning?.eased,sessions:body.plan,now:localNow().slice(11,16),zone:body.readiness?.zone,target:body.strain?.target,history:fitness?.activities||[]});if(tired)body.tiredCheck=tired;}
@@ -4154,6 +4171,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // "Did you play?": yesterday's practice or match of the week plan that nothing recorded (only for an athlete with other sports).
       if(isToday&&profile?.otherSports?.length){const day=shiftDate(date,-1),played=playedCheck((await getWeekPlan(env.DB,day,{calendar:false}).catch(()=>null))?.events,day,yesterday?.training?.completed||[]);if(played)body.played=played;}
       keepUsualWake(env,ctx,date,profile,body.tonight);
+      // The day's decision (day-decision.js) for the parts that load on their own: Activity of the day, the coach on Training.
+      // Saved before the answer: the app asks for Activity of the day right after Today.
+      if(body.day)await saveDayDecision(env.DB,env.USER_ID,body.day).catch(error=>console.error('Day decision save failed',error.message));
       // Today's strain target, for the strain detail's last 30 days (strain-targets.js).
       if(isToday&&body.strain?.target)ctx.waitUntil(saveStrainTarget(env.DB,date,body.strain.target).catch(error=>console.error('Strain target save failed',error.message)));
       // Today's row of the food history (nutrition-days.js), after the answer.
@@ -4367,7 +4387,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         cached(env,ctx,'fitness:90',()=>api('/app/api/fitness?days=90')).catch(()=>({})),
         read('/health/sleep?start='+from+'&end='+to).then(d=>Object.keys(d).length?intervalsSleep(env,ctx,d,from,to):d).catch(()=>({})),
         read('/health/weight'),dashboardProfile(env).catch(()=>null),readinessCheckin(env.DB,date).catch(()=>null),
-        // Muscle mass from a scale through Apple Health (lean body mass).
+        // Lean body mass (not muscle alone) from a scale through Apple Health.
         env.DB.prepare("SELECT sample_time,value_numeric FROM health_datapoints WHERE user_id=? AND data_type='lean-body-mass' AND record_role='primary' AND sample_time>=? ORDER BY sample_time LIMIT 400").bind(env.USER_ID,shiftDate(date,-60)).all().then(r=>r.results||[]).catch(()=>[]),
         // Aurin's own VO2max and Aurin age (own-vo2max-store.js): 98 days for the 3-month change, at most 98 rows.
         fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-97)).then(rows=>rows.filter(r=>r.date<=date)).catch(()=>[]),
@@ -4466,7 +4486,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const dates=[];for(let d=start;d<=end;d=shiftDate(d,1))dates.push(d);
       const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():{}).catch(()=>({}));
       const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
-      const [days,gym,health,fitness,insights,coaches,profiles,plans,gymSets,gymSince]=await Promise.all([
+      const [days,gym,health,fitness,insights,coaches,profiles,plans,gymSets,gymSince,athlete]=await Promise.all([
         cached(env,ctx,'training-days:'+start+':'+date,()=>mapLimit(dates,3,async d=>({date:d,daily:await read('/analysis/daily?date='+d)})),{ttl:120}),
         trainingGymPlans(env,start,end,{summary:true}).catch(()=>({})),
         googleHealthFor(env,ctx,date).catch(()=>({})),
@@ -4477,12 +4497,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // Muscle load (workload-ratio.js): the gym's work sets of the last 98 days (the detail's trend rows), one read on idx_strength_sets_user_date.
         env.DB.prepare("SELECT workout_date,type,exercise,set_no,actual_kg,actual_reps,rpe FROM strength_sets WHERE user_id=? AND completed=1 AND type IN ('WORK','DROP') AND workout_date>=? AND workout_date<=?").bind(env.USER_ID,shiftDate(date,-(LOAD_HISTORY_DAYS-1)),date+'~').all().then(r=>r.results||[]).catch(()=>null),
         // The first gym day on record (one index seek), so a lifter back from a break is not learning again.
-        env.DB.prepare("SELECT workout_date AS d FROM strength_sets WHERE user_id=? AND completed=1 ORDER BY workout_date LIMIT 1").bind(env.USER_ID).first().then(r=>r?.d?String(r.d).slice(0,10):null).catch(()=>null)
+        env.DB.prepare("SELECT workout_date AS d FROM strength_sets WHERE user_id=? AND completed=1 ORDER BY workout_date LIMIT 1").bind(env.USER_ID).first().then(r=>r?.d?String(r.d).slice(0,10):null).catch(()=>null),
+        // Sick, injured or on a break: the load advice adds no session (load-advice.js).
+        getAthleteState(env.DB).catch(()=>null)
       ]);
       // Without a main race in the profile, the race of the running plan is the one Training counts down to.
       const planTemplate=plans.active&&getTemplate(plans.active.templateId),planRace=planTemplate?.race&&plans.active.raceDate>=date?{name:planTemplate.name,date:plans.active.raceDate}:null;
       // The saved profile says whether the athlete has set a focus yet ("Nastav si zaměření a cíle").
-      return Response.json(buildTraining({date,days,gym,health,fitness,insights,coaches,profile:profiles.effective||{},savedProfile:profiles.saved,planRace,gymSets,gymSince}),{headers:{'Cache-Control':'no-store'}});
+      return Response.json(buildTraining({date,days,gym,health,fitness,insights,coaches,profile:profiles.effective||{},savedProfile:profiles.saved,planRace,gymSets,gymSince,athleteStatus:athlete?.status||'active'}),{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
 
@@ -4541,7 +4563,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const start=valid(url.searchParams.get('start'))?url.searchParams.get('start'):shiftDate(today,-35);
       let end=valid(url.searchParams.get('end'))?url.searchParams.get('end'):shiftDate(today,14);
       if(end<start||end>shiftDate(start,92))end=shiftDate(start,92);
-      const result=await cached(env,ctx,'training-calendar:'+start+':'+end+':'+today,async()=>{
+      const result=await cached(env,ctx,'training-calendar:'+start+':'+end+':'+today+':'+lang(),async()=>{
         const rows=(await env.DB.prepare("SELECT data_type,source_family,external_id,start_time,end_time,value_numeric,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('planned-workout','activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type IN ('planned-workout','activity')) OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate') ORDER BY start_time").bind(env.USER_ID,shiftDate(start,-1),shiftDate(end,2)).all().catch(()=>({results:[]}))).results||[];
         // Past gym plans too: one nothing was done for shows as missed.
         const planned=rows.filter(r=>r.data_type==='planned-workout');
@@ -4970,7 +4992,8 @@ async function pickDetails(env,ctx,ranked,date,gymPlan,{ai=true,aiBudgetMs=null}
   await Promise.all(ranked.options.map(async o=>{
     try{
       if(o.kind==='ride'||o.kind==='run'||o.kind==='swim'&&o.action==='library'){
-        const g=await post('/app/api/workouts/generate',{date,sport:o.kind,environment:'auto',ai:ai&&o.best===true&&o.kind!=='swim',...(aiBudgetMs?{aiBudgetMs}:{})}),w=g?.status==='ok'?g.workout:null;
+        // A day the decision keeps below hard (day-decision.js) gets an endurance workout, as the option's title says.
+        const g=await post('/app/api/workouts/generate',{date,sport:o.kind,environment:'auto',ai:ai&&o.best===true&&o.kind!=='swim',...(ranked.cap&&ranked.cap!=='hard'?{focus:'endurance'}:{}),...(aiBudgetMs?{aiBudgetMs}:{})}),w=g?.status==='ok'?g.workout:null;
         if(!w)return;
         let structure=[];try{structure=JSON.parse(w.structure_json||'[]')}catch{}
         const steps=athleteSteps(structure,o.kind,w.environment,thresholds);w.duration_minutes=athleteMinutes(w,structure,o.kind,thresholds);
@@ -5101,7 +5124,10 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       if(coachDay)w={...coachDay.workout,name:coachDay.workout.name};
       // Horko (heat-advice.js) for today's ride or run outdoors, over its time (?date=&time= from the app) and length.
       const heat=day===localToday()&&w.environment!=='indoor'?heatAdvice({sport:w.sport,weather:(await todayPlace(env,ctx,day)).forecast,time:/^\d{1,2}:\d{2}/.test(time||'')?time:null,minutes:w.duration_minutes,intervals:isHardSession(w,kind)})?.text||null:null;
-      return Response.json({status:'ok',source:coachDay?'coach':library?'library':'intervals',workout:w,...(coachDay?{coachToday:{from:coachDay.from,why:coachDay.why}}:{}),...(heat?{heat}:{}),athlete:{ftp:thresholds.ftp,indoorFtp:rideFtpFor(thresholds,'indoor').ftp,indoorFtpEstimated:rideFtpFor(thresholds,'indoor').estimated,runThresholdPace:thresholds.runThresholdPace}},{headers:{'Cache-Control':'no-store'}});
+      // Carbs per hour for the card and the detail (Carbs B): the same table as the
+      // calendars and the coach, capped by the athlete's level in the sport.
+      const fuel=kind==='swim'||(!library&&!['ride','run'].includes(eventSport(planned.event)))?null:fuelPlan(w.duration_minutes,w.primary_system||systemOfIntensity(w.intensity_factor,kind),kind,await capabilitiesWithLevel(env.DB,kind).then(c=>c.level,()=>null));
+      return Response.json({status:'ok',source:coachDay?'coach':library?'library':'intervals',workout:w,...(coachDay?{coachToday:{from:coachDay.from,why:coachDay.why}}:{}),...(heat?{heat}:{}),...(fuel?{fuel}:{}),athlete:{ftp:thresholds.ftp,indoorFtp:rideFtpFor(thresholds,'indoor').ftp,indoorFtpEstimated:rideFtpFor(thresholds,'indoor').estimated,runThresholdPace:thresholds.runThresholdPace}},{headers:{'Cache-Control':'no-store'}});
     }
     // The library's day: the coach of the week plan's role and the day's time
     // and the search's filters, as the list and the AI's own workout use them.
@@ -5313,6 +5339,21 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       const body=await request.json().catch(()=>({})),date=String(body.date||'');
       if(!validDate(date)||date<localToday())return Response.json({status:'error',message:L('Vyber dnešní nebo budoucí datum.', 'Choose today or a future date.')},{status:400});
       return Response.json(await scheduleWorkoutInIntervals(env,env.DB,{workoutId:String(body.workoutId||''),date,confirm:body.confirm===true,environment:body.environment,startTime:typeof body.startTime==='string'?body.startTime:null}),{headers:{'Cache-Control':'no-store'}});
+    }
+    // "Add to plan" under the coach's load sentence on Training (load-advice.js,
+    // decision 6): one easy endurance session of the sport on the day the
+    // advice named, generated as the library does and written only now, after the tap.
+    if(url.pathname==='/app/api/workouts/add-easy'&&request.method==='POST'){
+      const body=await request.json().catch(()=>({})),date=String(body.date||''),sport=['ride','run','swim'].includes(body.sport)?body.sport:null;
+      if(!sport||!validDate(date)||date<=localToday()||date>shiftDate(localToday(),14))return Response.json({status:'error',message:L('Vyber den v příštích dvou týdnech.', 'Choose a day in the next two weeks.')},{status:400});
+      // Once per day: a second tap (or the card again before the plan reloads) adds nothing.
+      const already=await env.DB.prepare("SELECT 1 FROM workout_schedule_links WHERE user_id=? AND scheduled_date=? LIMIT 1").bind(env.USER_ID??env.DB.userId,date).first().catch(()=>null);
+      if(already)return Response.json({status:'ok',already:true},{headers:{'Cache-Control':'no-store'}});
+      const u=new URL('https://internal/app/api/workouts/generate');
+      const g=await handleDashboardApi(new Request(u,{method:'POST',headers:{Origin:u.origin,'Content-Type':'application/json'},body:JSON.stringify({date,sport,environment:'auto',focus:'endurance',ai:false})}),env,ctx,u,{signedIn:true}).then(r=>r.json()).catch(()=>null);
+      const w=g?.status==='ok'?g.workout:null;
+      if(!w?.id)return Response.json({status:'error',message:g?.message||L('Trénink se nepodařilo připravit.', 'The workout could not be prepared.')},{status:409});
+      return Response.json({...await scheduleWorkoutInIntervals(env,env.DB,{workoutId:String(w.id),date,confirm:true,environment:w.environment||'outdoor'}),title:w.name||null},{headers:{'Cache-Control':'no-store'}});
     }
   }catch(error){return Response.json({status:'error',message:error.message},{status:400})}
   return null;

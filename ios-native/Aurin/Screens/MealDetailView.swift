@@ -22,7 +22,7 @@ struct MealDetailView: View {
                 if let meal {
                     MealDetailContent(meal: meal, back: { dismiss() }, add: { adding = true },
                                       selection: selecting ? $selected : nil,
-                                      startSelecting: { id in selected = [id]; withAnimation(.easeOut(duration: 0.2)) { selecting = true } })
+                                      startSelecting: { id in selected = [id]; withMotion(.easeOut(duration: 0.2)) { selecting = true } })
                         .padding(.bottom, selecting ? 190 : 100)
                 } else {
                     VStack(alignment: .leading, spacing: 16) {
@@ -38,7 +38,7 @@ struct MealDetailView: View {
         .overlay(alignment: .bottom) {
             if selecting {
                 BulkActionBar(count: selected.count, copy: { moving = "Kopírovat" }, move: { moving = "Přesunout" }, delete: { confirmDelete = true })
-                    .padding(.horizontal, 24).padding(.bottom, 92)
+                    .padding(.horizontal, PageGrid.margin).padding(.bottom, 92)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -80,7 +80,7 @@ struct MealDetailView: View {
             await model.refreshFood()
             await model.refresh()
         }
-        withAnimation(.easeOut(duration: 0.2)) { selecting = false }
+        withMotion(.easeOut(duration: 0.2)) { selecting = false }
         selected = []
         return nil
     }
@@ -112,7 +112,7 @@ struct SelectionBar: ViewModifier {
                                      selected = all ? [] : Set(allIds)
                                  },
                                  leading: ChromeAction(systemImage: "xmark", label: "Zrušit", text: "Zrušit") {
-                                     withAnimation(.easeOut(duration: 0.2)) { selecting = false }
+                                     withMotion(.easeOut(duration: 0.2)) { selecting = false }
                                      selected = []
                                  },
                                  pinTitle: true, back)
@@ -120,8 +120,8 @@ struct SelectionBar: ViewModifier {
             content.floatingBack(title: title,
                                  trailing: onAdd == nil ? nil : ChromeAction(systemImage: "plus", label: add ?? "Přidat") { onAdd?() },
                                  extra: allIds.isEmpty ? nil : ChromeAction(systemImage: "checkmark.circle", label: "Vybrat", text: "Vybrat") {
-                                     withAnimation(.easeOut(duration: 0.2)) { selecting = true }
-                                 }, back)
+                                     withMotion(.easeOut(duration: 0.2)) { selecting = true }
+                                 }, coach: CoachEntry(view: "food"), back)
         }
     }
 }
@@ -142,6 +142,13 @@ struct MealDetailContent: View {
         meal.entries.compactMap { $0[keyPath: key] }.reduce(0, +)
     }
 
+    /// Nil when no food has the value: an unknown fibre is "–", never a
+    /// measured 0 g (review 2026-11-25), as on each food's own row.
+    private func known(_ key: KeyPath<FoodSnapshot.Entry, Double?>) -> Double? {
+        let values = meal.entries.compactMap { $0[keyPath: key] }
+        return values.isEmpty ? nil : values.reduce(0, +)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -157,7 +164,7 @@ struct MealDetailContent: View {
                 }
             }
 
-            Text(meal.label).font(Typo.sentence(34, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 28)
+            Text(meal.label).font(Typo.heading(34, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 28)
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 Text(Fmt.int(meal.kcal ?? 0)).font(Typo.number(76)).foregroundStyle(Palette.ink)
                 if let goal { Text(L10n.f("z %@ kcal", Fmt.int(goal.kcal))).font(Typo.small).foregroundStyle(Palette.muted) }
@@ -171,9 +178,9 @@ struct MealDetailContent: View {
                 MacroBars(carbs: sum(\.carbs), protein: sum(\.protein), fat: sum(\.fat), goal: goal)
                 Rectangle().fill(Palette.hairline).frame(height: 1)
                 HStack(spacing: 0) {
-                    extra("Vláknina", sum(\.fiber), unit: "g")
-                    extra("Cukry", sum(\.sugar), unit: "g")
-                    extra("Sůl", sum(\.salt), unit: "g", digits: 1)
+                    extra("Vláknina", known(\.fiber), unit: "g")
+                    extra("Cukry", known(\.sugar), unit: "g")
+                    extra("Sůl", known(\.salt), unit: "g", digits: 1)
                 }
             }
             .padding(.top, 22)
@@ -199,16 +206,21 @@ struct MealDetailContent: View {
                 .padding(.top, 10)
             }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, PageGrid.margin)
         .padding(.top, 16)
     }
 
-    private func extra(_ title: String, _ value: Double, unit: String, digits: Int = 0) -> some View {
+    private func extra(_ title: String, _ value: Double?, unit: String, digits: Int = 0) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(Typo.caption).foregroundStyle(Palette.muted)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(digits == 0 ? Fmt.int(value) : Fmt.decimal(value, digits: digits)).font(Typo.number(22)).foregroundStyle(Palette.ink)
-                Text(unit).font(Typo.caption).foregroundStyle(Palette.faint)
+                if let value {
+                    Text(digits == 0 ? Fmt.int(value) : Fmt.decimal(value, digits: digits)).font(Typo.number(22)).foregroundStyle(Palette.ink)
+                    Text(unit).font(Typo.caption).foregroundStyle(Palette.faint)
+                } else {
+                    Text(verbatim: "–").font(Typo.number(22)).foregroundStyle(Palette.faint)
+                        .accessibilityLabel(Text("neuvedeno"))
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

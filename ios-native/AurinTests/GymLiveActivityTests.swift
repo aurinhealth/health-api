@@ -52,6 +52,25 @@ final class GymLiveActivityTests: XCTestCase {
         XCTAssertNil(GymSessionMath.carried(sets[0], in: sheet.exercises[0]))
     }
 
+    /// Petr 2026-11-24: 27.5 typed for the warm-up before the set, the lock screen kept the plan's 40.
+    func testTheSetAtHandShowsWhatItsFieldsHold() throws {
+        let sheet = day()
+        let warmup = sheet.exercises[0].sets[0]
+        let shown: GymLiveActivity.Shown = { set, exercise in
+            let carry = GymSessionMath.carried(set, in: exercise)
+            guard set.row == warmup.row else { return carry }
+            return TrainingModeView.typed(kg: "27,5", reps: "3", machineLb: false, else: carry)
+        }
+        let state = try XCTUnwrap(GymLiveActivity.state(sheet, focus: nil, restStart: nil, restEnd: nil, shown: shown))
+        XCTAssertEqual(state.weight, LiftWeight.shown("27.5").map { $0 + " kg" })
+        XCTAssertEqual(state.reps, "3")
+        // Reps left empty: the plan's.
+        let kgOnly: GymLiveActivity.Shown = { set, exercise in
+            set.row == warmup.row ? TrainingModeView.typed(kg: "30", reps: " ", machineLb: false, else: nil) : nil
+        }
+        XCTAssertEqual(try XCTUnwrap(GymLiveActivity.state(sheet, focus: nil, restStart: nil, restEnd: nil, shown: kgOnly)).load, "30 kg × 10")
+    }
+
     func testFocusAndAllDone() throws {
         var sheet = day()
         let focused = try XCTUnwrap(GymLiveActivity.state(sheet, focus: 1, restStart: nil, restEnd: nil))
@@ -59,6 +78,32 @@ final class GymLiveActivityTests: XCTestCase {
         XCTAssertEqual(focused.then, "Barbell bench press, 40 kg × 10")
         for set in sheet.exercises.flatMap(\.sets) { sheet.complete(row: set.row, kg: "1", reps: "1", rpe: "") }
         XCTAssertNil(GymLiveActivity.state(sheet, focus: nil, restStart: nil, restEnd: nil))
+    }
+
+    /// A part of the day on screen: no set to tick and no rest, the set after it on the side.
+    func testAPartTakesTheSetsPlace() throws {
+        let sheet = day()
+        let now = Date()
+        let part = GymLiveActivity.Part(title: "Kardio, Rotoped", detail: "Zóna 2", start: now, end: now.addingTimeInterval(600), done: "Hotovo")
+        let state = try XCTUnwrap(GymLiveActivity.state(sheet, focus: nil, restStart: now, restEnd: now.addingTimeInterval(60), part: part, title: "Upper body", now: now))
+        XCTAssertEqual(state.part, "Kardio, Rotoped")
+        XCTAssertEqual(state.partDetail, "Zóna 2")
+        XCTAssertEqual(state.partEnd, part.end)
+        XCTAssertEqual(state.title, "Upper body")
+        XCTAssertNil(state.row)
+        XCTAssertNil(state.restEnd)
+        XCTAssertEqual(state.exercise, "Barbell bench press")
+    }
+
+    /// Every set done, the stretching still on: the activity stays with the part alone.
+    func testAPartAfterTheLastSet() throws {
+        var sheet = day()
+        for set in sheet.exercises.flatMap(\.sets) { sheet.complete(row: set.row, kg: "1", reps: "1", rpe: "") }
+        let part = GymLiveActivity.Part(title: "Protažení", detail: nil, start: Date(), end: nil, done: "Hotovo")
+        let state = try XCTUnwrap(GymLiveActivity.state(sheet, focus: nil, restStart: nil, restEnd: nil, part: part))
+        XCTAssertEqual(state.part, "Protažení")
+        XCTAssertEqual(state.exercise, "")
+        XCTAssertNil(state.row)
     }
 
     func testCzechPreposition() {

@@ -118,10 +118,10 @@ struct AvailabilityView: View {
     @State private var calendarStatus = CalendarSettingsView.status
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.training, title: "Kdy mám čas") {
+        DetailScreen(glow: Palette.Glow.training, title: "Kdy mám čas", showsCoach: false) {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(text: "Tréninkový týden").padding(.top, 24)
-                Text("Kdy mám čas").font(Typo.sentence(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
+                Text("Kdy mám čas").font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
 
                 if loading && prefs == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
@@ -239,6 +239,9 @@ struct AvailabilityView: View {
         guard !model.demo else { error = L10n.tr("V ukázce se čas na trénink nenastavuje."); return }
         loading = true
         defer { loading = false }
+        // The usual week from last time at once (no waiting, 2026-12-10); a week with
+        // its own plan waits for the server, which also switches the page to it.
+        if initial, prefs == nil, let kept = model.api.keptWeekPlan(start: weekStart), WeekPlanPrefs.source(kept.prefs) != "week" { apply(kept.prefs) }
         if initial { await CalendarTime.shared.send(api: model.api) }
         do {
             // A week without its own plan answers with the usual week.
@@ -251,6 +254,8 @@ struct AvailabilityView: View {
             apply(r.prefs)
             await loadCalendar()
         } catch {
+            // Not over the copy from the phone: saving it could overwrite a newer plan.
+            if initial { prefs = nil }
             self.error = error.localizedDescription
         }
     }
@@ -381,12 +386,11 @@ struct AvailabilityBarRow: View {
         if snapped != minutes { minutes = snapped }
     }
 
-    /// 90 → "1 h 30", 45 → "45 min", 0 → "volno", not set → "–".
+    /// 90 → "1 h 30 min", 45 → "45 min", 0 → "volno", not set → "–".
     static func text(_ m: Int) -> String {
         if m < 0 { return "–" }
         if m == 0 { return L10n.tr("volno") }
-        if m < 60 { return "\(m) min" }
-        return "\(m / 60) h" + (m % 60 > 0 ? " \(m % 60)" : "")
+        return Fmt.duration(m)
     }
 }
 

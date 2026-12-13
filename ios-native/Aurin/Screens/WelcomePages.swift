@@ -41,9 +41,9 @@ enum WelcomePage: Int, CaseIterable, Identifiable {
 }
 
 enum WelcomeGlow {
-    static let sunrise = Color(light: 0xF7DFC2, dark: 0x3A2A17)
-    static let coach = Color(light: 0xE6E1F3, dark: 0x2A2740)
-    static let signIn = Color(light: 0xF5E3CC, dark: 0x352818)
+    static let sunrise = Color(light: 0xF7DFC2, dark: 0x4A3216)
+    static let coach = Color(light: 0xE6E1F3, dark: 0x35324A)
+    static let signIn = Color(light: 0xF5E3CC, dark: 0x45321A)
 }
 
 /// What a page's pieces need to move: `shown` turns true when the page comes
@@ -64,20 +64,19 @@ struct WelcomePageView: View {
     let active: Bool
     /// Its final state at once, for the snapshot tests.
     var still = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
     @State private var start = Date()
 
     var body: some View {
         let play = still ? WelcomePlay(shown: true, start: start, live: false)
-            : WelcomePlay(shown: shown, start: start, live: active && !reduceMotion)
+            : WelcomePlay(shown: shown, start: start, live: active)
         Group {
             if page == .opening {
                 WelcomeOpening(play: play)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(LocalizedStringKey(page.title))
-                        .font(Typo.sentence(42, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
+                        .font(Typo.heading(42, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(LocalizedStringKey(page.text))
                         .font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
@@ -95,7 +94,7 @@ struct WelcomePageView: View {
             // On screen it plays (with Reduce Motion it just stands there); off screen
             // it goes back to the start without animating, so it plays again.
             var transaction = Transaction()
-            transaction.disablesAnimations = !now || reduceMotion
+            transaction.disablesAnimations = !now
             if now { start = Date() }
             withTransaction(transaction) { shown = now }
         }
@@ -188,7 +187,7 @@ private struct WelcomeOpening: View {
             Spacer(minLength: 0)
             (Text("Kouč, který zná ")
              + Text("tvůj spánek.").font(Typo.sentenceItalic(44, relativeTo: .largeTitle)).foregroundColor(Palette.green))
-                .font(Typo.sentence(44, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
+                .font(Typo.heading(44, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .rises(play, delay: 0.35)
@@ -218,7 +217,7 @@ private struct WelcomeReadiness: View {
                         .font(Typo.number(96)).monospacedDigit().foregroundStyle(Palette.ink)
                         .frame(width: 108, alignment: .leading)
                         .animation(.easeOut(duration: 1.3).delay(0.2), value: play.shown)
-                    (Text("Dobrá noc, třetí den. ")
+                    (Text("Třetí dobrá noc v řadě. ")
                      + Text("Dnes klidně naplno do síly.").font(Typo.sentenceItalic(17)).foregroundColor(Palette.green))
                         .font(Typo.sentence(17)).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -231,8 +230,8 @@ private struct WelcomeReadiness: View {
             .rises(play, delay: 0)
 
             HStack(spacing: 12) {
-                tile(title: "Spánek", value: "7:12", unit: nil, bar: RangeBar(value: play.shown ? 432 : 380, low: 473, high: 551, color: Palette.amberBar),
-                     note: L10n.f("%d %% potřeby", 89), tone: Palette.amberBar)
+                tile(title: "Spánek", value: "8 h 05", unit: "min", bar: RangeBar(value: play.shown ? 485 : 420, low: 473, high: 551, color: Palette.green),
+                     note: L10n.f("%d %% potřeby", 95), tone: Palette.green)
                     .rises(play, delay: 0.25)
                 tile(title: "HRV", value: "64", unit: "ms", bar: RangeBar(value: play.shown ? 64 : 49, low: 55, high: 61, color: Palette.green),
                      note: RangeBar.usualWord(64, 55, 61), tone: Palette.green)
@@ -246,7 +245,7 @@ private struct WelcomeReadiness: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(LocalizedStringKey(title)).font(Typo.small).foregroundStyle(Palette.muted)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(verbatim: value).font(Typo.number(36)).foregroundStyle(Palette.ink)
+                Text(verbatim: value).font(Typo.number(36)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
                 if let unit { Text(verbatim: unit).font(Typo.small).foregroundStyle(Palette.muted) }
             }
             bar
@@ -299,10 +298,10 @@ private struct WelcomeTraining: View {
                 .rises(play, delay: 0.3)
 
                 VStack(spacing: 6) {
-                    MuscleFigurePair(colors: play.shown ? ["quads": Palette.rust, "chest": Palette.amberBar] : [:], spacing: 2)
+                    MuscleFigurePair(colors: play.shown ? ["quads": Palette.rust, "glutes": Palette.amberBar] : [:], spacing: 2)
                         .frame(height: 92)
                         .animation(.easeInOut(duration: 0.8).delay(1.0), value: play.shown)
-                    Text(verbatim: L10n.tr("Stehna") + ", " + L10n.tr("Hrudník"))
+                    Text(verbatim: L10n.tr("Stehna") + ", " + L10n.tr("Hýždě"))
                         .font(Typo.caption.weight(.medium)).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .welcomeCard(padding: 12)
@@ -330,7 +329,7 @@ private struct WelcomeTraining: View {
                     ForEach(Array(plates.enumerated()), id: \.offset) { i, plate in
                         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
                         Text(verbatim: GymCoach.shown(plate))
-                            .scaledFont(10, weight: .semibold, cap: .denseCap).foregroundStyle(.white)
+                            .scaledFont(11, weight: .semibold, cap: .denseCap).foregroundStyle(.white)
                             .lineLimit(1).minimumScaleFactor(0.6)
                             .frame(width: PlateLoaderSheet.width(plate) * 0.7, height: PlateLoaderSheet.height(plate) * 0.42)
                             .background(shape.fill(PlateLoaderSheet.fill(plate)))
@@ -384,7 +383,7 @@ private struct WelcomeCoach: View {
     let play: WelcomePlay
 
     private var parts: [String] {
-        [L10n.tr("Připravenost je 61 po 5 h 40 spánku. "), L10n.tr("Nohy nech, jen lehčeji:"), L10n.tr(" dřep 3 × 8 se 70 kg.")]
+        [L10n.tr("Připravenost je 61 po 5 h 40 min spánku. "), L10n.tr("Nohy nech, jen lehčeji:"), L10n.tr(" dřep 3 × 8 se 70 kg.")]
     }
 
     var body: some View {
@@ -430,7 +429,7 @@ private struct WelcomeCoach: View {
             let shown = String(part.prefix(max(0, left)))
             left -= part.count
             let piece = Text(verbatim: shown)
-            out = out + (i == 1 ? piece.font(Typo.sentenceItalic(18)).foregroundColor(Palette.green) : piece.font(Typo.sentence(18)).foregroundColor(Palette.ink))
+            out = out + (i == 1 ? piece.font(Typo.sentenceItalic(18)).foregroundColor(Palette.green) : piece.font(Typo.coach(18)).foregroundColor(Palette.ink))
         }
         return out
     }
@@ -438,8 +437,8 @@ private struct WelcomeCoach: View {
     private var workout: some View {
         HStack(spacing: 12) {
             Image(systemName: "figure.strengthtraining.traditional")
-                .scaledFont(18, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.amber)
-                .frame(width: 40, height: 40).background(Palette.amberSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .scaledFont(18, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.Sport.gym)
+                .frame(width: 40, height: 40).background(Palette.Sport.gym.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text("Nohy, lehčeji").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                 Text(verbatim: "40 min, " + L10n.f("%@ cviky", "4")).font(Typo.caption).foregroundStyle(Palette.muted)

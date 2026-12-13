@@ -99,44 +99,71 @@ struct AthleteStatusPill: View {
     }
 }
 
-/// On Today to the right of "Připravenost" (Petr, 2026-11-02; until then the
-/// weather card's first row): the state's icon and name in its colour, then
-/// for a state other than Aktivní how long it lasts ("do 17. 10.", "do změny")
-/// and an injury's note, cut short when long. No frame; a tap changes it.
-struct AthleteStatusRow: View {
+/// On Today to the right of "Připravenost" (Petr, 2026-11-02), with the
+/// weather capsule (`trailing`) at the right edge (weather concept round 4,
+/// Petr 2026-11-13): the state's icon and name in its colour, never cut. An
+/// injury's note takes a second line, under the first letter of the name when
+/// it fits, else from under the icon, cut with "…" only after that. The note
+/// never moves the number below; "until" is in the sheet and VoiceOver.
+struct AthleteStatusRow<Trailing: View>: View {
     @Environment(AppModel.self) private var model
+    /// The note only under a readiness number: a title without one (learning,
+    /// no watch) sits where the note would.
+    var showsNote = true
+    @ViewBuilder var trailing: Trailing
     @State private var editing = false
+    @ScaledMetric(relativeTo: .footnote) private var icon: CGFloat = 14
+    /// The note's line under the 44 pt row.
+    @ScaledMetric(relativeTo: .footnote) private var noteDrop: CGFloat = 34
 
     var body: some View {
         let status = model.athleteStatus ?? .active
         let kind = AthleteStatusKind.from(status.status)
-        Button { editing = true } label: {
-            HStack(spacing: 6) {
-                // The state's icon, not a dot: a coloured dot read as "live".
-                Image(systemName: kind.symbol).scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(kind.color)
-                Text(kind.title).font(.footnote.weight(.semibold)).foregroundStyle(kind.color)
-                    .fixedSize()
-                if let detail = Self.detail(status, kind) {
-                    Text(verbatim: detail).font(.footnote).foregroundStyle(Palette.muted)
-                        .lineLimit(1).truncationMode(.tail)
+        let note = Self.note(status, kind)
+        HStack(alignment: .center, spacing: 8) {
+            Button { editing = true } label: {
+                HStack(spacing: 6) {
+                    // The state's icon, not a dot: a coloured dot read as "live".
+                    Image(systemName: kind.symbol).scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(kind.color)
+                        .frame(width: icon)
+                    Text(kind.title).font(.footnote.weight(.semibold)).foregroundStyle(kind.color)
+                        .fixedSize()
+                    // It opens a choice below, not a page: a quiet downward chevron.
+                    Image(systemName: "chevron.down").scaledFont(9, weight: .semibold).foregroundStyle(Palette.faint.opacity(0.7))
                 }
-                // It opens a choice below, not a page: a quiet downward chevron.
-                Image(systemName: "chevron.down").scaledFont(9, weight: .semibold).foregroundStyle(Palette.faint.opacity(0.7))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.f("Stav sportovce: %@, %@", [kind.title, note].compactMap { $0 }.joined(separator: ", "), AthleteStatusSheet.untilText(status.statusUntil)))
+            trailing
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.f("Stav sportovce: %@, %@", kind.title, AthleteStatusSheet.untilText(status.statusUntil)))
+        // The note under the row, as wide as the row, outside its layout.
+        .overlay(alignment: .topLeading) {
+            if let note, showsNote {
+                Button { editing = true } label: {
+                    ViewThatFits(in: .horizontal) {
+                        noteText(note).fixedSize().padding(.leading, icon + 6)
+                        noteText(note).lineLimit(1).truncationMode(.tail)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+                .offset(y: noteDrop)
+            }
+        }
         .sheet(isPresented: $editing) { AthleteStatusSheet(current: status) }
     }
 
-    /// "koleno, do 20. 10.", "do změny"; nil while active.
-    static func detail(_ status: AthleteStatus, _ kind: AthleteStatusKind) -> String? {
-        guard kind != .active else { return nil }
-        let until = status.statusUntil.map { L10n.f("do %@", Fmt.dayMonth(ISODay.shift($0, -1))) } ?? L10n.tr("do změny")
-        let note = kind == .injured ? status.note?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank : nil
-        return [note, until].compactMap { $0 }.joined(separator: ", ")
+    private func noteText(_ note: String) -> some View {
+        Text(verbatim: note).font(.footnote).foregroundStyle(Palette.muted)
+    }
+
+    /// An injury's note ("Left knee"); nil for the other states and without one.
+    static func note(_ status: AthleteStatus, _ kind: AthleteStatusKind) -> String? {
+        kind == .injured ? status.note?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank : nil
     }
 }
 
@@ -155,80 +182,70 @@ struct AthleteStatusSheet: View {
 
     static let durations: [(days: Int?, label: String)] = [(nil, "Do změny"), (1, "1 den"), (3, "3 dny"), (7, "1 týden"), (14, "2 týdny")]
 
+    /// Concept b-podstranky-03/04: the serif title on the left with a line
+    /// under it and the close button on the right, the four states as rows of
+    /// one card, the chosen one with a check disc.
     var body: some View {
-        NavigationStack {
-            PageScroll {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(AthleteStatusKind.allCases) { option in
-                        Button { kind = option } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: option.symbol)
-                                    .scaledFont(16, weight: .semibold, cap: .denseCap)
-                                    .foregroundStyle(Palette.onAccent)
-                                    .frame(width: 40, height: 40)
-                                    .background(option.color, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(option.title).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                                    Text(option.subtitle).font(.footnote).foregroundStyle(Palette.muted)
-                                }
-                                Spacer()
-                                Image(systemName: kind == option ? "largecircle.fill.circle" : "circle")
-                                    .scaledFont(20).foregroundStyle(kind == option ? Palette.ink : Palette.faint)
-                            }
-                            .padding(12)
-                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(kind == option ? Palette.ink.opacity(0.25) : .clear, lineWidth: 1) }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(kind == option ? .isSelected : [])
+        PageScroll {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Tvůj stav").font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Kouč podle něj plánuje.").font(.subheadline).foregroundStyle(Palette.muted)
                     }
+                    Spacer()
+                    ChromeButton(systemImage: "xmark", label: "Zavřít") { dismiss() }
+                }
+                .padding(.bottom, 6)
 
-                    if kind != .active {
-                        HStack {
-                            Label("Ponechat stav", systemImage: "clock.arrow.circlepath").font(.subheadline).foregroundStyle(Palette.ink)
+                VStack(spacing: 0) {
+                    ForEach(Array(AthleteStatusKind.allCases.enumerated()), id: \.element) { i, option in
+                        if i > 0 { Divider().overlay(Palette.hairline).padding(.leading, 64) }
+                        row(option)
+                    }
+                }
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                if kind != .active {
+                    Menu {
+                        ForEach(Self.durations, id: \.label) { d in Button(L10n.tr(d.label)) { days = d.days } }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("Platí do").font(.subheadline).foregroundStyle(Palette.muted)
                             Spacer()
-                            Menu {
-                                ForEach(Self.durations, id: \.label) { d in Button(L10n.tr(d.label)) { days = d.days } }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text(durationLabel).font(.subheadline).foregroundStyle(Palette.muted)
-                                    Image(systemName: "chevron.up.chevron.down").scaledFont(10).foregroundStyle(Palette.faint)
-                                }
-                            }
+                            Text(durationLabel).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
+                            Image(systemName: "chevron.right").scaledFont(11, weight: .semibold).foregroundStyle(Palette.faint)
                         }
-                        .padding(.horizontal, 14).frame(minHeight: 48)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .padding(.top, 6)
-                        if kind == .injured {
-                            TextField("Co tě omezuje, třeba „bolí koleno, žádné skoky“", text: $note, axis: .vertical)
-                                .lineLimit(2...4)
-                                .padding(14)
-                                .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        }
+                        .padding(.horizontal, 16).frame(minHeight: 48)
+                        .background(Palette.card, in: Capsule())
+                        .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
+                    // For every status but Active (Petr 2026-12-01, audit point b).
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionLabel(text: "Poznámka pro kouče")
+                        TextField(notePrompt, text: $note, axis: .vertical)
+                            .lineLimit(2...4)
+                            .padding(12)
+                            .background(Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .padding(14)
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
 
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
-                    PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
-                        .disabled(saving || !changed)
-                        .opacity(changed ? 1 : 0.5)
-                        .padding(.top, 8)
-                }
-                .padding(20)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
+                    .disabled(saving || !changed)
+                    .padding(.top, 4)
             }
-            .background { Palette.background.ignoresSafeArea() }
-            .navigationTitle("Stav sportovce")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { Image(systemName: "xmark").scaledFont(14, weight: .semibold) }
-                        .accessibilityLabel("Zavřít")
-                }
-            }
+            .padding(20)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
+        .background { Palette.background.ignoresSafeArea() }
         .tint(Palette.ink)
-        // Only as tall as the choice (plus the title bar), not the whole screen.
-        .presentationDetents([.height(contentHeight + 64)])
+        // Only as tall as the choice, not the whole screen.
+        .presentationDetents([.height(contentHeight + 24)])
         .presentationDragIndicator(.visible)
         .onAppear {
             kind = AthleteStatusKind.from(current.status)
@@ -240,10 +257,52 @@ struct AthleteStatusSheet: View {
         }
     }
 
+    /// One state: its icon in ink on a grey square, name and line, and a
+    /// check disc when chosen.
+    private func row(_ option: AthleteStatusKind) -> some View {
+        let on = kind == option
+        return Button { kind = option } label: {
+            HStack(spacing: 12) {
+                Image(systemName: option.symbol)
+                    .scaledFont(15, weight: .medium, cap: .denseCap)
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 38, height: 38)
+                    .background(Palette.track, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.title).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                    Text(option.subtitle).font(.footnote).foregroundStyle(Palette.muted)
+                }
+                Spacer()
+                ZStack {
+                    if on {
+                        Circle().fill(Palette.ink)
+                        Image(systemName: "checkmark").scaledFont(11, weight: .bold, cap: .denseCap).foregroundStyle(Palette.background)
+                    } else {
+                        Circle().stroke(Palette.faint, lineWidth: 1.5)
+                    }
+                }
+                .frame(width: 24, height: 24)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     /// "1 týden", or "do 17. 10." for a length not in the menu.
     private var durationLabel: String {
         if let d = Self.durations.first(where: { $0.days == days }) { return L10n.tr(d.label) }
         return Self.untilText(days.map { ISODay.shift(AppModel.localDate(Date()), $0) })
+    }
+
+    /// The note's hint by status: what limits an injury, what the coach should know otherwise.
+    private var notePrompt: LocalizedStringKey {
+        switch kind {
+        case .injured: return "Co tě omezuje, třeba „bolí koleno, žádné skoky“"
+        case .sick: return "Co má kouč vědět, třeba „chci začít zlehka“"
+        default: return "Co má kouč vědět, třeba „dovolená, jen procházky“"
+        }
     }
 
     private var changed: Bool {
@@ -262,7 +321,7 @@ struct AthleteStatusSheet: View {
         // The server wants the first day the status no longer applies.
         let until = kind == .active ? nil : days.map { ISODay.shift(AppModel.localDate(Date()), $0) }
         do {
-            try await model.setAthleteStatus(kind.rawValue, until: until, note: kind == .injured ? note.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
+            try await model.setAthleteStatus(kind.rawValue, until: until, note: kind == .active ? nil : note.trimmingCharacters(in: .whitespacesAndNewlines))
             dismiss()
         } catch {
             self.error = error.localizedDescription

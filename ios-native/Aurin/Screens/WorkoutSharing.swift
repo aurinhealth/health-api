@@ -54,7 +54,7 @@ enum WorkoutSharing {
                 if let g = groupOf[muscle] { total[g, default: 0] += share * Double(e.sets) }
             }
         }
-        return total.sorted { $0.value > $1.value }.prefix(4).map { groupLabel[$0.key] ?? $0.key }
+        return total.sorted { $0.value > $1.value }.prefix(4).map { groupLabel[$0.key].map { L10n.tr($0) } ?? $0.key }
     }
 
     private static let groupOf = [
@@ -66,7 +66,7 @@ enum WorkoutSharing {
     private static let groupLabel = [
         "chest": "Hrudník", "back": "Záda", "shoulders": "Ramena", "arms": "Paže", "core": "Střed těla",
         "glutes": "Hýždě", "quads": "Stehna", "hamstrings": "Zadní stehna", "calves": "Lýtka"
-    ].mapValues { L10n.tr($0) }
+    ]
 }
 
 /// The link with its card for the share sheet and iMessage.
@@ -107,13 +107,13 @@ struct SharePreviewCard: View {
     let groups: [String]
     let dark: Bool
 
-    private var background: Color { dark ? Color(hex: 0x17191A) : Color(hex: 0xF3EFE8) }
+    private var background: Color { dark ? Color(hex: 0x1B1D20) : Color(hex: 0xF3EFE8) }
     private var ink: Color { dark ? Color(hex: 0xF4F2EE) : Color(hex: 0x1B1A17) }
-    private var muted: Color { dark ? Color(hex: 0x9AA39F) : Color(hex: 0x6D6A63) }
+    private var muted: Color { dark ? Color(hex: 0xB4B9B6) : Color(hex: 0x5F5B54) }
     private var avatar: Color { dark ? Color(hex: 0x2E9C74) : Color(hex: 0x1F6B52) }
     private var bars: [Color] {
         dark ? [Color(hex: 0xF0B36E), Color(hex: 0x8FE6C4), Color(hex: 0xA5A1FF), Color(hex: 0x7CC3F0)]
-             : [Color(hex: 0xA35A12), Color(hex: 0x1F6B52), Color(hex: 0x4F46C8), Color(hex: 0x1D6FA3)]
+             : [Color(hex: 0x96520F), Color(hex: 0x1F6B52), Color(hex: 0x4F46C8), Color(hex: 0x1D6FA3)]
     }
 
     private var line: String {
@@ -136,7 +136,7 @@ struct SharePreviewCard: View {
                     .font(.system(size: 20)).foregroundStyle(muted)
             }
             Text(template.name)
-                .font(.custom("Newsreader-Regular", size: 52)).foregroundStyle(ink)
+                .font(.custom("InstrumentSerif-Regular", size: 52)).foregroundStyle(ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.top, 18)
             Text(line).font(.system(size: 22)).foregroundStyle(muted).padding(.top, 4)
@@ -181,11 +181,10 @@ struct SharePreviewCard: View {
         }
     }
 
+    /// The power zone's colour in the one zone palette (Palette.Zone).
     private func zoneColor(_ percent: Double) -> Color {
-        let colors: [UInt32] = dark ? [0x5C6662, 0x7CC3F0, 0x8FE6C4, 0xF0B36E, 0xF0907A, 0xA5A1FF]
-                                    : [0xB9B4AA, 0x1D6FA3, 0x1F6B52, 0xA35A12, 0xB4532F, 0x4F46C8]
         let index = percent < 56 ? 0 : percent < 76 ? 1 : percent < 91 ? 2 : percent < 106 ? 3 : percent < 121 ? 4 : 5
-        return Color(hex: colors[index])
+        return Palette.Zone.color(index).resolved(dark: dark)
     }
 }
 

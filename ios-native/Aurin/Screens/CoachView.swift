@@ -1,9 +1,11 @@
 import SwiftUI
 import PhotosUI
-import TipKit
+import UserNotifications
 
-/// The AI coach: today's summary and what matters, then a chat. Answers stream
-/// in as they are written; changes the coach proposes wait for "Potvrdit".
+/// The AI coach (redesign concept 09-kouc-chat): the greeting and the day,
+/// prompts above the field, then the chat. The coach's words stand bare under
+/// the two lights, the athlete's in a grey bubble. Answers stream in as they
+/// are written; changes the coach proposes wait for Confirm on a card.
 struct CoachView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -16,6 +18,8 @@ struct CoachView: View {
     var openChat: Int? = nil
     /// Told the conversation's id once the server has one, so the caller can open it again.
     var keepChat: (Int) -> Void = { _ in }
+    /// A question sent as soon as the chat opens ("Make it lighter" on the workout card).
+    var ask: String? = nil
     @State private var messages: [Bubble] = []
     @State private var chatId: Int?
     /// Dočasný chat (Petr 2026-11-07): the coach reads what he knows but keeps
@@ -40,6 +44,8 @@ struct CoachView: View {
     @State private var unsent: (bubble: UUID, text: String, photo: UIImage?)?
     /// One photo for the next message, taken or picked next to the field.
     @State private var photo: UIImage?
+    /// The photo of a message that got no answer, for its Try again.
+    @State private var failedPhoto: UIImage?
     @State private var cameraOpen = false
     @State private var galleryOpen = false
     @State private var galleryItem: PhotosPickerItem?
@@ -49,6 +55,8 @@ struct CoachView: View {
     /// False once another conversation is opened from the panel: it is not about `subject`.
     @State private var aboutSubject = true
     @State private var showMemory = false
+    /// The coach's own message was asked for on this opening (openPosted).
+    @State private var askedPosted = false
     /// The message a search result opened the chat at: scrolled to and ringed for a moment.
     @State private var found: UUID?
     /// This week's messages to the coach (src/coach-allowance.js); nil for the owner.
@@ -67,6 +75,26 @@ struct CoachView: View {
     @State private var reportAfterPanel: String?
     @State private var reporting: ReportedAnswer?
     @FocusState private var focused: Bool
+    /// The topic tapped on the opening: its three questions instead of the cards.
+    @State private var topic: CoachTopic?
+    /// Aurin Pro (or the pilot): nil until known, the strip above the field only when false.
+    @State private var hasPro: Bool?
+    /// A data question put in the field with its arrow: sent unchanged, it is still answered from data.
+    @State private var filled: CoachTopicPrompt?
+    /// The line that the coach is an AI (D-KOUC-1), under the field until the first message.
+    @AppStorage("coach.aiNoteSeen") private var aiNoteSeen = false
+
+    init(view: String = "today", date: String? = nil, subject: CoachSubject? = nil, openChat: Int? = nil,
+         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, preview: [Bubble] = []) {
+        self.view = view
+        self.date = date
+        self.subject = subject
+        self.openChat = openChat
+        self.keepChat = keepChat
+        self.ask = ask
+        // Snapshot tests draw a chat without asking the server.
+        _messages = State(initialValue: preview)
+    }
 
     struct Bubble: Identifiable, Equatable {
         let id = UUID()
@@ -74,8 +102,8 @@ struct CoachView: View {
         var text: String
         var actions: [CoachAction] = []
         var decided: [Int: String] = [:]
-        /// A decision that didn't go through: the error, with Potvrdit and Ne still there.
-        var failed: [Int: String] = [:]
+        /// A decision that didn't go through: the error, with Confirm and Not now still there.
+        var failedActions: [Int: String] = [:]
         /// A confirmed change of a done activity that "Vrátit" can take back.
         var undo: [Int: String] = [:]
         /// The quick change a workout card is waiting for (Kratší, Lehčí…).
@@ -86,8 +114,6 @@ struct CoachView: View {
         var food: FoodDraft? = nil
         var logged: String? = nil
         var loggedOK = false
-        /// A quiet line from the app (how many messages are left), not the coach.
-        var note = false
         /// The photo sent with this question; a reopened chat has only `photoMark`.
         var photo: UIImage? = nil
         var photoMark = false
@@ -101,6 +127,23 @@ struct CoachView: View {
         var at: Date? = nil
         /// "up" or "down".
         var rating: String? = nil
+        /// The athlete's message got no answer: why, and Try again under it.
+        var failed: String? = nil
+        /// What the answer was made from, small under it (a live answer only).
+        var sources: AssistantResult.Sources? = nil
+        /// The chips of the server's question under this message (ChatDetail.question): one tap answers.
+        var chips: [String] = []
+        /// 2–3 short follow-up questions the coach suggests under a live answer (followUps).
+        var followUps: [String] = []
+        /// The coach's Sunday message: the week's card under it (ChatDetail.card).
+        var week: WeekSummary? = nil
+        /// The race-week message: its chips (without the tapped ones) open the
+        /// fuel or pacing card here; a bubble with `raceCard` is that card.
+        var raceWeek: RaceWeek? = nil
+        var raceCard: Int? = nil
+        var raceTapped: Set<Int> = []
+        /// An answer from the athlete's own data (no AI): its card instead of words.
+        var data: DataAnswer.Card? = nil
     }
 
     /// The answer sent to Nahlásit problém.
@@ -112,79 +155,101 @@ struct CoachView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         // Lazy: a long chat lays out only the bubbles on screen.
-                        LazyVStack(alignment: .leading, spacing: 14) {
+                        LazyVStack(alignment: .leading, spacing: 18) {
                             if ghost { ghostCard }
-                            if messages.isEmpty { welcome }
-                            else if let subject = current { CoachSubjectCard(subject: subject) }
+                            if messages.isEmpty {
+                                if current != nil {
+                                    CoachOpening(headline: nil, sessions: todaySessions, subject: current)
+                                } else if topic == nil {
+                                    CoachDayOpening(headline: home?.morningSummary?.headline)
+                                    // Missed sessions this week: the same offer as Today and Training (Petr 2026-12-07).
+                                    if let recalc = model.weekRecalc { WeekRecalcCard(recalc: recalc) }
+                                }
+                            } else if let subject = current { CoachSubjectCard(subject: subject) }
                             ForEach(messages) { bubble in
                                 BubbleView(bubble: bubble,
                                            last: bubble.id == lastAnswer?.id && !sending,
                                            rate: canRate(bubble) ? { rating in rateTapped(bubble.id, rating) } : nil,
                                            decide: { action, confirm in Task { await decide(action, confirm: confirm, in: bubble.id) } },
+                                           confirmSports: { action, sports in Task { await decide(action, confirm: true, sports: sports, in: bubble.id) } },
+                                           retry: { retry(bubble) },
                                            undoMemory: { chip in Task { await undo(chip, in: bubble.id) } },
                                            decideMemory: { chip, yes in Task { await decide(chip, yes, in: bubble.id) } },
                                            undoAction: { action in Task { await undo(action, in: bubble.id) } },
                                            adjust: { action, chip, date in Task { await adjust(action, chip: chip, date: date, in: bubble.id) } },
                                            logFood: { items, meal in Task { await logFood(items, meal: meal, in: bubble.id) } },
                                            openPlan: openPlan,
-                                           more: (bubble.note && packsOnSale) ? { morePacks = true } : nil,
-                                           found: bubble.id == found)
+                                           found: bubble.id == found,
+                                           answer: sending ? nil : { chip in answer(chip, to: bubble.serverId) },
+                                           raceChip: { chip in showRace(chip, from: bubble.id) },
+                                           proDot: hasPro == false,
+                                           openRoute: { route in dismiss(); model.open(route) },
+                                           training: model.training,
+                                           askWhy: sending || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } },
+                                           askFollowUp: sending || usedUp ? nil : { q in input = q; Task { await send() } })
                                     .id(bubble.id)
                             }
-                            // Questions the app already has, under the last answer; gone once typing starts.
-                            if !followUps.isEmpty { followUpList }
-                            // Until the first words arrive: the coach's bubble with dots and what he is doing;
+                            // Until the first step arrives: the two lights turning and what the coach does;
                             // then the same row under the words while the answer is finished (proposals, preview).
                             if let progress, sending, !stepsShown {
-                                if waiting {
-                                    CoachThinking(text: progress, since: askedAt).id("thinking")
-                                } else {
-                                    CoachThinkingLine(text: progress, since: askedAt).padding(.leading, 4).id("thinking")
-                                }
+                                CoachWorking(text: progress, since: askedAt).id("thinking")
                             }
                             if needsConsent { consentCard }
                             if needsSubscription { AISubscriptionCard { Paywall.present(model) } }
-                            if usedUp { usedUpCard }
-                            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                            if usedUp {
+                                // The app's voice, not the coach's (D-KOUC-2), and no number (Petr, step 5).
+                                CoachSystemLine(text: L10n.tr(CoachAllowance.tomorrow ? "Zprávy na tento týden jsi vyčerpal. Nové přijdou zítra." : "Zprávy na tento týden jsi vyčerpal. Nové přijdou v pondělí."))
+                                CoachUsedUpCard(more: packsOnSale ? { morePacks = true } : nil)
+                            }
+                            if let error { CoachSystemLine(text: error) }
                             if unfinished != nil, !sending { loadAnswerButton }
                             Color.clear.frame(height: 1).id("end")
                         }
-                        .padding(20)
+                        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 20)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: messages) {
-                        if let found { proxy.scrollTo(found, anchor: .center) } else { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+                        if let found { proxy.scrollTo(found, anchor: .center) } else { withMotion { proxy.scrollTo("end", anchor: .bottom) } }
                     }
-                    .onChange(of: sending) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+                    .onChange(of: sending) { withMotion { proxy.scrollTo("end", anchor: .bottom) } }
                 }
-                inputBar
+                bottomArea
             }
+            // One calm green tone from every entry point (Petr 2026-11-16).
             .background { ScreenBackground(glow: ghost ? Palette.Glow.ghost : Palette.Glow.today) }
-            .navigationTitle(ghost ? L10n.tr("Dočasný chat") : L10n.tr("Kouč"))
             .navigationBarTitleDisplayMode(.inline)
+            // [history, two lights + Coach, ×]: the chat is where the coach
+            // leads, so no coach capsule here (PRAVIDLO-KOUC-VPRAVO-NAHORE).
+            // A workout card in the chat opens its detail here; Back returns to the chat.
+            .appRoutes()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { withAnimation(.easeOut(duration: 0.25)) { showChats = true } } label: {
-                        Image(systemName: "line.3.horizontal").scaledFont(16, weight: .semibold)
+                    Button { withMotion(.easeOut(duration: 0.25)) { showChats = true } } label: {
+                        Image(systemName: "clock.arrow.circlepath").scaledFont(16, weight: .medium)
                     }
                     // Not while an answer streams in: it writes into the current conversation.
                     .disabled(sending)
-                    .accessibilityLabel("Konverzace")
+                    .accessibilityLabel("Historie")
                 }
-                // On an empty new chat only; once it has a message it stays what it is.
-                if ghost || messages.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            ghost.toggle()
-                            GhostChatTip().invalidate(reason: .actionPerformed)
-                        } label: {
-                            GhostGlyph(filled: ghost).frame(width: 19, height: 21)
-                        }
-                        .disabled(sending || !messages.isEmpty)
-                        .popoverTip(GhostChatTip())
-                        .accessibilityLabel("Dočasný chat")
-                        .accessibilityValue(ghost ? L10n.tr("Zapnuto") : L10n.tr("Vypnuto"))
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 6) {
+                        TwoLights(size: 16, mode: sending ? .thinking : focused ? .typing : .idle)
+                        if ghost { GhostGlyph(filled: true).frame(width: 13, height: 15) }
+                        Text(ghost ? "Dočasný chat" : topic != nil && messages.isEmpty ? "Nový chat" : "Kouč").font(.callout.weight(.medium)).foregroundStyle(Palette.ink)
                     }
+                    .accessibilityElement(children: .ignore)
+                    // The header stays "Coach"; VoiceOver says it is an AI (D-KOUC-1).
+                    .accessibilityLabel(L10n.tr(ghost ? "Dočasný chat, AI kouč" : "Kouč, AI"))
+                    .accessibilityAddTraits(.isHeader)
+                }
+                // Dočasný chat straight from the header, as at Bevel.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        newChat()
+                        ghost = true
+                    } label: { GhostGlyph(filled: ghost).frame(width: 15, height: 17) }
+                    .disabled(sending || ghost)
+                    .accessibilityLabel(L10n.tr("Dočasný chat"))
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Image(systemName: "xmark").scaledFont(14, weight: .semibold) }
@@ -231,27 +296,40 @@ struct CoachView: View {
         }
         .overlay {
             if showChats {
-                ChatsPanel(current: chatId, close: { withAnimation(.easeOut(duration: 0.25)) { showChats = false } },
-                           newChat: { newChat() }, open: { id, message in
+                ChatsPanel(current: chatId, close: { withMotion(.easeOut(duration: 0.25)) { showChats = false } },
+                           newChat: { newChat() },
+                           ghost: ghost,
+                           newGhost: {
+                               newChat()
+                               ghost = true
+                           },
+                           open: { id, message in
                                aboutSubject = id == chatId && aboutSubject
                                leaveGhost()
                                Task { await open(id, at: message) }
                            }, memory: { showMemory = true })
-                .transition(.move(edge: .leading))
+                .motionTransition(.move(edge: .leading))
             }
         }
         .tint(Palette.ink)
         .task {
             guard !model.demo, home == nil else { return }
+            if openChat == nil, subject == nil, ask == nil, messages.isEmpty, chatId == nil,
+               UserDefaults.standard.bool(forKey: "coach.defaultGhost") { ghost = true }
             if let openChat, chatId == nil { await open(openChat) }
+            if let ask, messages.isEmpty || messages.allSatisfy({ !$0.mine }) { input = ask; await send() }
             home = try? await model.api.coaches(date: AppModel.localDate(Date()))
             let status = try? await model.api.subscription()
+            if let status { hasPro = status.hasAI || status.mode == "pilot" }
             allowance = status?.coachAllowance
             packsOnSale = status?.packsBuyable == true
             if allowance?.usedUp == true { usedUp = true }
         }
+        .task { await openPosted() }
+        // The message field sits right on the keyboard, without the keyboard-down bar.
+        .onAppear { KeyboardDismiss.noHideBar = true }
         // Closing the coach leaves a temporary chat too.
-        .onDisappear { leaveGhost() }
+        .onDisappear { leaveGhost(); KeyboardDismiss.noHideBar = false }
     }
 
     /// What holds in a temporary chat, above its messages.
@@ -273,6 +351,21 @@ struct CoachView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The opening asks the server for the coach's own message, in this order:
+    /// the race week. The question after a training gap is on Welcome back
+    /// (WelcomeBackSheet), no longer a chat.
+    /// The first one posted (a new chat, once) opens as History would open it.
+    private func openPosted() async {
+        guard !model.demo, !askedPosted, openChat == nil, subject == nil else { return }
+        askedPosted = true
+        for kind in ["race-week"] {
+            guard let id = try? await model.api.postedCoachChat(kind) else { continue }
+            // Only on the empty opening: a question the athlete already sent stays in its chat.
+            if messages.isEmpty, chatId == nil, !sending, !ghost { await open(id) }
+            return
+        }
+    }
+
     /// Leaving a temporary chat (another chat, a new one, or closing the coach)
     /// deletes it; the server removes one the app never left the night after.
     private func leaveGhost() {
@@ -285,138 +378,50 @@ struct CoachView: View {
 
     // MARK: Parts
 
-    @ViewBuilder private var welcome: some View {
-        if let subject = current {
-            VStack(alignment: .leading, spacing: 14) {
-                CoachSubjectCard(subject: subject)
-                SectionLabel(text: "Zkus třeba").padding(.top, 10)
-                ForEach(subject.questions.map(L10n.tr), id: \.self) { suggestion($0) }
-            }
-        } else {
-            dayWelcome
-        }
+    /// Today's workouts, done and planned, for the opening's TODAY card.
+    private var todaySessions: [WeekSession] {
+        // The demo's sample day is a fixed date.
+        let today = model.demo ? (model.today?.date ?? "") : AppModel.localDate(Date())
+        return (model.training?.sessions ?? []).filter { $0.date == today }
     }
 
-    /// A question to try: sent as it is.
-    private func suggestion(_ q: String) -> some View {
-        Button { input = q; Task { await send() } } label: {
-            Text(q).font(.subheadline).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
+    /// The prompts above the field on the opening: the subject's own, or four about the day.
+    private var prompts: [String] {
+        guard messages.isEmpty, !sending, !usedUp, !needsConsent, !needsSubscription else { return [] }
+        if let subject = current { return Array(subject.questions.map(L10n.tr).prefix(4)) }
+        return []
     }
 
-    /// Up to three questions the app already has for this topic or day, not yet
-    /// asked in this chat; no AI is asked for them. A tap sends one as the
-    /// athlete's message (it counts like a typed one).
-    private var followUps: [String] {
-        guard !sending, !usedUp, !needsConsent, !needsSubscription, photo == nil,
-              input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let last = lastAnswer, last.food == nil else { return [] }
-        let asked = Set(messages.filter(\.mine).map { $0.text.lowercased() })
-        // In the language the athlete writes in, as the coach answers: Czech
-        // questions to Czech messages in an English app, and the other way round.
-        let language = messages.last(where: \.mine).flatMap { L10n.written($0.text) } ?? L10n.language
-        let pool = (current?.questions.map { L10n.tr($0, in: language) } ?? [])
-            + CoachSuggestions.forDay(today: model.today, sessions: model.training?.sessions ?? [], date: AppModel.localDate(Date()), limit: 8, language: language)
-        var seen = Set<String>()
-        return Array(pool.filter { !asked.contains($0.lowercased()) && seen.insert($0.lowercased()).inserted }.prefix(3))
+    /// The topics on the opening without a subject (the subject has its own questions).
+    private var showsTopics: Bool {
+        messages.isEmpty && current == nil && !sending && !usedUp && !needsConsent && !needsSubscription && !focused
     }
 
-    private var followUpList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(followUps, id: \.self) { q in
-                Button { input = q; Task { await send() } } label: {
-                    Text(q).font(.subheadline).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Palette.card, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 0.5))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.trailing, 40)
-        .transition(.opacity)
+    /// The main endurance sport of the week, for the topics' questions.
+    private var mainSport: String {
+        let counts = Dictionary(grouping: (model.training?.sessions ?? []).map(\.sport).filter { ["ride", "run", "swim"].contains($0) }, by: { $0 })
+        return counts.max { $0.value.count < $1.value.count }?.key ?? "ride"
     }
 
-    private var dayWelcome: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let s = home?.morningSummary, let headline = s.headline {
-                Text(headline).font(Typo.sentence(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
-                if let text = s.text { Text(text).font(Typo.sentence(18)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true) }
-                if let rec = s.recommendation { Text(rec).font(Typo.sentenceItalic(18)).foregroundStyle(Palette.green).fixedSize(horizontal: false, vertical: true) }
-            } else {
-                Text("Na co se chceš zeptat?").font(Typo.sentence(28, relativeTo: .title)).foregroundStyle(Palette.ink)
-            }
-            if let priorities = home?.priorities, !priorities.isEmpty {
-                SectionLabel(text: "Dnes je důležité").padding(.top, 6)
-                ForEach(priorities, id: \.self) { p in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("•").foregroundStyle(Palette.faint)
-                        Text(p).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            HStack(spacing: 10) {
-                NavigationLink { DayReviewView() } label: { coachTool("Posoudit dnešek", "checkmark.seal") }
-                NavigationLink { WeekPlanView() } label: { coachTool("Naplánovat týden", "calendar.badge.plus") }
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 6)
-            SectionLabel(text: "Zkus třeba").padding(.top, 6)
-            // After a workout, on a low morning, the day before a hard session: about that.
-            ForEach(CoachSuggestions.forDay(today: model.today, sessions: model.training?.sessions ?? [], date: AppModel.localDate(Date())), id: \.self) { suggestion($0) }
-        }
+    private func topicPrompts(_ topic: CoachTopic) -> [CoachTopicPrompt] {
+        topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
+                      planned: (model.training?.sessions ?? []).contains { $0.status != "done" })
     }
 
-    private func coachTool(_ title: String, _ symbol: String) -> some View {
-        Label(L10n.tr(title), systemImage: symbol)
-            .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-            .frame(maxWidth: .infinity).frame(height: 46)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
+    /// The AI consent with the onboarding's full text (AIConsentCard); the
+    /// question that ran into it goes out once it is given.
     private var consentCard: some View {
-        Card {
-            Text("Kouč používá AI").font(.headline)
-            Text("Aby mohl odpovídat a pamatovat si vaše rozhovory, pošle Aurin potřebné údaje o zdraví, včetně dat z připojených hodinek a prstenů, a fotky, které mu pošleš, společnosti OpenAI v USA. Jde to kdykoli vypnout v Nastavení → Soukromí a data.")
-                .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            Button {
-                Task {
-                    do {
-                        try await model.api.allowAI()
-                        needsConsent = false
-                        error = nil
-                        // The question that ran into the consent goes out now, no need to type it again.
-                        if let question = unsent {
-                            unsent = nil
-                            messages.removeAll { $0.id == question.bubble }
-                            input = question.text
-                            photo = question.photo
-                            await send()
-                        }
-                    } catch { self.error = error.localizedDescription }
-                }
-            } label: {
-                Text("Povolit AI").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
-                    .frame(maxWidth: .infinity).frame(height: 46).background(Palette.button, in: Capsule())
-            }
-        }
-    }
-
-    /// The week's messages are used up: what happened and when more come.
-    private var usedUpCard: some View {
-        Card {
-            Text("Zprávy koučovi na tento týden jsou vyčerpané.").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(CoachAllowance.comesBack).font(Typo.small).foregroundStyle(Palette.muted)
-            if packsOnSale {
-                Button { morePacks = true } label: {
-                    Text("Získat další zprávy").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
-                        .frame(maxWidth: .infinity).frame(height: 46).background(Palette.button, in: Capsule())
-                }
-                .buttonStyle(.plain)
+        AIConsentCard(allow: { try await model.api.allowAI() }) {
+            model.setAIOff(false)
+            needsConsent = false
+            error = nil
+            // The question that ran into the consent goes out now, no need to type it again.
+            if let question = unsent {
+                unsent = nil
+                messages.removeAll { $0.id == question.bubble }
+                input = question.text
+                photo = question.photo
+                await send()
             }
         }
     }
@@ -435,37 +440,82 @@ struct CoachView: View {
         return last.text.isEmpty && last.food == nil
     }
 
-    private var inputBar: some View {
-        ChromeGlassGroup {
-            HStack(alignment: .bottom, spacing: 10) {
-                photoMenu
-                HStack(alignment: .bottom, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let photo { photoThumb(photo) }
-                        TextField(usedUp ? CoachAllowance.placeholder : L10n.tr("Napiš kouči…"), text: $input, axis: .vertical)
-                            .lineLimit(1...5)
-                            .focused($focused)
-                    }
-                    // From 75 % on: how many are left, until the new week.
-                    if let allowance, allowance.near, !allowance.usedUp, !usedUp {
-                        Text(allowance.counter).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize()
-                            .padding(.bottom, 2)
-                    }
+    private var hasText: Bool { !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photo != nil }
+
+    /// Under the chat: the prompts on the opening, how many messages are
+    /// left (from 4, AI-4), the field, and once the line that the coach is an AI.
+    private var bottomArea: some View {
+        VStack(spacing: 8) {
+            if !prompts.isEmpty, !focused {
+                CoachPrompts(prompts: prompts) { prompt in input = prompt; Task { await send() } }
+                    .padding(.bottom, 6)
+            }
+            if showsTopics {
+                if let topic {
+                    CoachTopicQuestions(prompts: topicPrompts(topic), back: { withMotion { self.topic = nil } },
+                                        send: { prompt in Task { await ask(prompt) } },
+                                        fill: { prompt in input = prompt.text; filled = prompt; focused = true })
+                } else {
+                    CoachTopicCards { picked in withMotion { topic = picked } }.padding(.bottom, 4)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .chromeGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .chromeShadow(0.08, radius: 6, y: 2)
-                Button { Task { await send() } } label: {
-                    Image(systemName: "arrow.up").scaledFont(16, weight: .bold, cap: .denseCap).foregroundStyle(Palette.onButton)
-                        .frame(width: 40, height: 40).background(Palette.button, in: Circle())
-                }
-                .disabled(sending || usedUp || (input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
-                .accessibilityLabel("Odeslat")
+            }
+            if usedUp {
+                Text(CoachAllowance.placeholder).font(Typo.small).foregroundStyle(Palette.muted)
+            } else if let allowance, allowance.left > 0, allowance.left <= 4 {
+                Text(allowance.counter).font(Typo.small).foregroundStyle(Palette.muted)
+            }
+            VStack(spacing: 0) {
+                if hasPro == false, !usedUp { CoachProStrip { Paywall.present(model) }.padding(.horizontal, 12) }
+                composer
+            }
+            if !aiNoteSeen, messages.isEmpty {
+                Text("Kouč je AI. Může se splést, tak si důležité věci ověř.")
+                    .font(Typo.caption).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+            } else {
+                // Always in sight, small (Petr 2026-11-25, AI Act art. 50: the
+                // athlete knows an AI answers).
+                // Lighter than muted, still 4.5:1 on the background (WCAG AA) (Petr 2026-11-25).
+                Text("Kouč Aurin je AI")
+                    .font(Typo.tiny).foregroundStyle(Color(light: 0x6E6A63, dark: 0x7A807D))
             }
         }
-        .disabled(usedUp)
-        .opacity(usedUp ? 0.55 : 1)
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+    }
+
+    /// One glass capsule: the camera, the text and the send circle, ink once
+    /// there is something to send and grey otherwise (D-KOUC-2).
+    private var composer: some View {
+        let canSend = hasText && !sending && !usedUp
+        return HStack(alignment: .bottom, spacing: 4) {
+            photoMenu
+            VStack(alignment: .leading, spacing: 8) {
+                if let photo { photoThumb(photo).padding(.top, 8) }
+                TextField(L10n.tr("Napiš kouči"), text: $input, axis: .vertical)
+                    .font(.callout)
+                    .lineLimit(1...5)
+                    .focused($focused)
+                    .padding(.vertical, 15)
+            }
+            .padding(.horizontal, 4)
+            Button { Task { await send() } } label: {
+                // Off: the muted arrow on the grey track, not the light arrow on a
+                // faded ink circle (white on white in light mode, 636 check).
+                Image(systemName: "arrow.up").scaledFont(16, weight: .bold, cap: .denseCap).foregroundStyle(canSend ? Palette.onButton : Palette.muted)
+                    .frame(width: 40, height: 40)
+                    .background(canSend ? Palette.button : Palette.track, in: Circle())
+                    .frame(width: 44, height: 44).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .padding(.bottom, 6)
+            .accessibilityLabel("Odeslat")
+            .accessibilityValue(usedUp ? L10n.tr(CoachAllowance.tomorrow ? "nedostupné do zítřka" : "nedostupné do pondělí") : "")
+        }
+        .padding(.leading, 6).padding(.trailing, 4)
+        .frame(minHeight: 56)
+        .chromeGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .chromeShadow(0.06, radius: 8, y: 2)
     }
 
     /// The camera next to the field: take a photo or pick one. One photo a message.
@@ -474,11 +524,10 @@ struct CoachView: View {
             Button { cameraOpen = true } label: { Label(L10n.tr("Vyfotit"), systemImage: "camera") }
             Button { galleryOpen = true } label: { Label(L10n.tr("Vybrat z Fotek"), systemImage: "photo") }
         } label: {
-            Image(systemName: "camera").scaledFont(16, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
-                .frame(width: 40, height: 40).contentShape(Circle())
+            Image(systemName: "camera").scaledFont(16, weight: .medium, cap: .denseCap).foregroundStyle(Palette.ink)
+                .frame(width: 44, height: 44).contentShape(Circle())
         }
-        .chromeGlass(in: Circle())
-        .chromeShadow(0.08, radius: 6, y: 2)
+        .padding(.bottom, 6)
         .disabled(photo != nil || sending || model.demo)
         .opacity(photo != nil ? 0.35 : 1)
         .accessibilityLabel(L10n.tr("Přidat fotku"))
@@ -503,20 +552,32 @@ struct CoachView: View {
 
     // MARK: Actions
 
-    private func send() async {
+    /// `replyTo`: the coach message whose question chip the text is (a free answer).
+    private func send(replyTo: Int? = nil) async {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let picture = photo
+        // A data question from the arrow, sent as it was put in: still answered from data.
+        if let prompt = filled, replyTo == nil {
+            filled = nil
+            if prompt.intent != nil, picture == nil, text == prompt.text { await ask(prompt); return }
+        }
         // The demo has no account to ask with: a ready answer from the sample day.
         if model.demo {
             guard !text.isEmpty, !sending else { return }
             await demoAnswer(text)
             return
         }
-        guard !text.isEmpty || picture != nil, !sending, !usedUp else { return }
+        // A chip of the server's question is a free answer, also with the week's messages used up.
+        guard !text.isEmpty || picture != nil, !sending, !usedUp || replyTo != nil else { return }
         input = ""
         photo = nil
         error = nil
         unfinished = nil
+        aiNoteSeen = true
+        // A message that failed before goes out again as this one (Try again), not twice.
+        messages.removeAll { $0.mine && $0.failed != nil }
+        // The question's chips go once the athlete answers, with a chip or in words.
+        for i in messages.indices { messages[i].chips = []; messages[i].followUps = [] }
         // A stored answer has a higher id than any before it: how "Načíst odpověď" knows it came.
         let newestStored = messages.compactMap(\.serverId).max() ?? 0
         let mine = Bubble(mine: true, text: text, photo: picture)
@@ -555,7 +616,7 @@ struct CoachView: View {
         var unshown: String?
         var shownAt = Date.distantPast
         do {
-            for try await event in model.api.askCoach(text, chatId: chatId, view: view, date: date, image: image, appContext: current?.appContext, ghost: ghost) {
+            for try await event in model.api.askCoach(text, chatId: chatId, view: view, date: date, image: image, appContext: current?.appContext, ghost: ghost, reply: replyTo) {
                 switch event {
                 case .progress(let p): progress = p
                 case .chat(let chat): savedIn = chat
@@ -577,8 +638,10 @@ struct CoachView: View {
                         $0.steps = CoachStep.shown(result.steps ?? $0.steps, check: result.check?.status)
                         $0.serverId = result.messageId
                         $0.at = Date()
+                        $0.sources = result.sources
                         $0.actions = result.actions ?? []
                         $0.visuals = result.visuals ?? []
+                        $0.followUps = Array((result.followUps ?? []).filter { s in !s.isEmpty }.prefix(3))
                         $0.memory = (result.sportChanges?.chips ?? []) + (result.memoryChanges?.chips ?? []) + (result.memoryProposals?.proposals ?? [])
                         // A food sentence: the card says it all, the summary text is not shown.
                         if result.kind == "food_draft", let draft = result.draft, draft.items.contains(where: { $0.product != nil }) {
@@ -592,6 +655,8 @@ struct CoachView: View {
                         for i in messages.indices { for a in messages[i].actions where a.draftId.map(ids.contains) == true { messages[i].decided[a.draftId!] = L10n.tr("Hotovo.") } }
                         Task { await model.refreshTraining(); await model.refresh() }
                     }
+                    // "Vrať to" took back a workout the coach logged: its Apple Health copy goes too.
+                    if let keys = result.removedWorkouts, !keys.isEmpty { Task { for key in keys { await AppleHealthExport.shared.removeWorkout(key: key) } } }
                     // A sport turned off: Training and Aktivita dne without it.
                     if result.sportChanges?.removed?.isEmpty == false { Task { await model.refreshTraining(); await model.reloadToday() } }
                     if let chat = result.chatId {
@@ -600,8 +665,8 @@ struct CoachView: View {
                         if aboutSubject && !ghost { keepChat(chat) }
                     }
                     if let a = result.coachAllowance {
+                        // No line at 75 %: the counter above the field says it from 4 left (AI-4).
                         allowance = a
-                        if a.notice == true { messages.append(Bubble(mine: false, text: a.chatNotice, note: true)) }
                         // The extra messages are gone too: the card now, not a refused message later.
                         if a.more == false { usedUp = true }
                     }
@@ -633,15 +698,38 @@ struct CoachView: View {
                 unfinished = (savedIn, newestStored)
                 self.error = L10n.tr("Spojení se přerušilo. Kouč odpověď dopíše a uloží ji do chatu.")
             } else if !answered {
-                // Nothing came: the question goes back to the field to send again.
-                messages.removeAll { $0.id == id || $0.id == mine.id }
-                input = text
-                photo = picture
-                self.error = error.localizedDescription
+                // Nothing came: the question stays with why and Try again under it (D-KOUC-5).
+                messages.removeAll { $0.id == id }
+                failedPhoto = picture
+                let offline = (error as? URLError).map { [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed].contains($0.code) } ?? false
+                // The server's own sentence says why (busy, limit, try again; 617 #6), not only "Couldn't get an answer".
+                let reason: String? = {
+                    if case .message(let text)? = error as? APIError, !text.isEmpty { return text }
+                    return nil
+                }()
+                edit(mine.id) { $0.failed = offline ? L10n.tr("Jsi offline. Zkus to znovu, až budeš připojený.")
+                    : (error as? URLError)?.code == .timedOut ? L10n.tr("Odpověď trvala moc dlouho. Zkus to znovu.")
+                    : reason ?? L10n.tr("Odpověď se nepodařilo získat.") }
             } else {
                 self.error = error.localizedDescription
             }
         }
+    }
+
+    /// A chip of the server's question: its text goes as the athlete's message, in this chat.
+    private func answer(_ chip: String, to message: Int?) {
+        guard let message, !sending else { return }
+        input = chip
+        Task { await send(replyTo: message) }
+    }
+
+    /// Try again under a message that got no answer: it goes out once more.
+    private func retry(_ bubble: Bubble) {
+        guard bubble.mine, bubble.failed != nil, !sending else { return }
+        input = bubble.text
+        photo = failedPhoto
+        failedPhoto = nil
+        Task { await send() }
     }
 
     /// Under the line about the lost connection: the answer from the chat once the server saved it.
@@ -682,13 +770,13 @@ struct CoachView: View {
     /// The coach's answer at the end of the chat (the line about the week's
     /// messages may follow it); nil while the athlete's question waits for one.
     private var lastAnswer: Bubble? {
-        guard let last = messages.last(where: { !$0.note }), !last.mine, !last.text.isEmpty else { return nil }
+        guard let last = messages.last, !last.mine, !last.text.isEmpty else { return nil }
         return last
     }
 
     /// Thumbs need the stored answer; the demo's sample answers keep them on the phone.
     private func canRate(_ bubble: Bubble) -> Bool {
-        !bubble.mine && !bubble.note && !bubble.text.isEmpty && (bubble.serverId != nil || model.demo)
+        !bubble.mine && !bubble.text.isEmpty && (bubble.serverId != nil || model.demo)
     }
 
     /// Up toggles; down fills at once and opens the panel with the reasons,
@@ -752,20 +840,32 @@ struct CoachView: View {
         change(&messages[i])
     }
 
-    private func decide(_ action: CoachAction, confirm: Bool, in bubble: UUID) async {
+    private func decide(_ action: CoachAction, confirm: Bool, sports: [String]? = nil, in bubble: UUID) async {
         guard let draftId = action.draftId, !deciding.contains(draftId) else { return }
         deciding.insert(draftId)
         defer { deciding.remove(draftId) }
         do {
-            edit(bubble) { $0.failed[draftId] = nil }
-            let answer = try await model.api.decideCoachAction(draftId: draftId, confirm: confirm)
+            edit(bubble) { $0.failedActions[draftId] = nil }
+            let answer = try await model.api.decideCoachAction(draftId: draftId, confirm: confirm, sports: sports)
             edit(bubble) {
                 $0.decided[draftId] = answer.message ?? (confirm ? "Hotovo." : "Zamítnuto.")
                 if let token = answer.undo { $0.undo[draftId] = token }
             }
-            if confirm { await model.refreshTraining(); await model.refresh() }
+            // A workout the coach logged goes to Apple Health and the toast, as after Zapsat trénink.
+            if confirm, action.type == "activity_log", let logged = answer.logged, let key = logged.activityKey, let date = action.date {
+                let activity = ActivityToSync(key: key, sport: action.sport ?? "other", name: action.activityName ?? L10n.tr("Trénink"), date: date,
+                                              start: AppleHealthExport.serverDate(logged.start), minutes: Int(action.minutes ?? 0), notes: "", rpe: nil, type: action.sport == nil || action.sport == "other" ? logged.type : nil)
+                await model.shareActivity(activity, sends: logged.sends ?? [])
+            }
+            if confirm, action.changesSleep { await syncSleep() }
+            if confirm, action.changesNotification || action.type == "app_setting" { rememberSetting(action) }
+            if confirm, action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: false) }
+            if confirm, action.type == "app_setting" { await applySetting(action, undo: false) }
+            if confirm { await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
+            // The pill and the period on Health and in the calendar follow the card.
+            if confirm, action.changesCycle { await model.loadCycle() }
         } catch {
-            edit(bubble) { $0.failed[draftId] = error.localizedDescription }
+            edit(bubble) { $0.failedActions[draftId] = error.localizedDescription }
         }
     }
 
@@ -773,7 +873,7 @@ struct CoachView: View {
     /// server changes it by rules, no AI and no message counted.
     private func adjust(_ action: CoachAction, chip: String, date: String?, in bubble: UUID) async {
         guard let draftId = action.draftId, messages.first(where: { $0.id == bubble })?.adjusting[draftId] == nil else { return }
-        edit(bubble) { $0.failed[draftId] = nil; $0.adjusting[draftId] = chip }
+        edit(bubble) { $0.failedActions[draftId] = nil; $0.adjusting[draftId] = chip }
         do {
             let answer = try await model.api.adjustCoachAction(draftId: draftId, chip: chip, date: date)
             edit(bubble) { b in
@@ -782,7 +882,7 @@ struct CoachView: View {
                 if let saved = answer.memory?.saved { b.memory.append(CoachMemoryChip(kind: .saved, text: saved, showsText: true)) }
             }
         } catch {
-            edit(bubble) { $0.adjusting[draftId] = nil; $0.failed[draftId] = error.localizedDescription }
+            edit(bubble) { $0.adjusting[draftId] = nil; $0.failedActions[draftId] = error.localizedDescription }
         }
     }
 
@@ -790,12 +890,104 @@ struct CoachView: View {
     private func undo(_ action: CoachAction, in bubble: UUID) async {
         guard let draftId = action.draftId, let token = messages.first(where: { $0.id == bubble })?.undo[draftId] else { return }
         do {
-            try await model.api.undoActivityChange(token: token)
+            if let key = try await model.api.undoActivityChange(token: token) { await AppleHealthExport.shared.removeWorkout(key: key) }
             edit(bubble) { $0.undo[draftId] = nil; $0.decided[draftId] = L10n.tr("Vráceno") }
+            if action.changesSleep { await syncSleep() }
+            if restoreSetting(action) {
+                if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
+                if action.notifyKind != nil, let today = model.today { await Reminders.reschedule(from: today) }
+                if action.setting?.hasPrefix("units_") == true { WidgetBridge.reload() }
+                if action.setting?.hasPrefix("language_") == true { WidgetBridge.reload(); await model.refreshAll() }
+            } else {
+                if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
+                if action.type == "app_setting" { await applySetting(action, undo: true) }
+            }
             await model.refreshTraining(); await model.refresh()
+            if action.changesFood { await model.refreshFood() }
+            if action.changesCycle { await model.loadCycle() }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// The phone setting a card changes, with the key it is kept under.
+    private func settingKey(_ action: CoachAction) -> String? {
+        if action.changesNotification || action.setting == "notify_on" {
+            return action.notifyKind.map { $0 == "morning" ? PushRegistration.morningKey : "remind." + $0 }
+        }
+        if action.setting?.hasPrefix("units_") == true { return Units.key }
+        if action.setting?.hasPrefix("language_") == true { return L10n.key }
+        return nil
+    }
+
+    private static func beforeKey(_ draftId: Int) -> String { "coach.settingBefore.\(draftId)" }
+
+    /// Before the coach changes a setting: what it was, by the card, so Vrátit
+    /// puts that back instead of switching to the other value (imperial set on
+    /// a phone already imperial came back as metric, Astra review 2026-12-12).
+    private func rememberSetting(_ action: CoachAction) {
+        guard let draftId = action.draftId, let key = settingKey(action) else { return }
+        let now: Any? = key == Units.key ? (Units.imperial ? "imperial" : "metric")
+            : key == L10n.key ? L10n.language
+            : UserDefaults.standard.object(forKey: key)
+        // A notification never switched keeps its default: "" restores that.
+        UserDefaults.standard.set(now ?? "", forKey: Self.beforeKey(draftId))
+    }
+
+    /// Vrátit with the value from before: true when it was put back.
+    private func restoreSetting(_ action: CoachAction) -> Bool {
+        guard let draftId = action.draftId, let key = settingKey(action),
+              let before = UserDefaults.standard.object(forKey: Self.beforeKey(draftId)) else { return false }
+        UserDefaults.standard.removeObject(forKey: Self.beforeKey(draftId))
+        switch before {
+        case let value as String where key == Units.key: Units.setSystem(value)
+        case let value as String where key == L10n.key: L10n.setLanguage(value)
+        case let value as Bool: UserDefaults.standard.set(value, forKey: key)
+        default: UserDefaults.standard.removeObject(forKey: key)
+        }
+        return true
+    }
+
+    /// Vypnout oznámení and its Vrátit: the same switch as Nastavení → Oznámení
+    /// (Reminders' keys), then the reminders and the server's pushes follow it.
+    private func setNotification(_ kind: String, on: Bool) async {
+        UserDefaults.standard.set(on, forKey: kind == "morning" ? PushRegistration.morningKey : "remind." + kind)
+        if kind == "morning" || kind == "water" { await PushRegistration.refresh(api: model.api) }
+        if let today = model.today { await Reminders.reschedule(from: today) }
+    }
+
+    /// Units, language or one notification on from the coach, and its Vrátit:
+    /// the same switches as Nastavení → Jednotky, Jazyk and Oznámení. A
+    /// notification turned on asks iOS for the permission once; when iOS has
+    /// it turned off, the iPhone's Settings open.
+    private func applySetting(_ action: CoachAction, undo: Bool) async {
+        switch action.setting {
+        case "units_imperial", "units_metric":
+            Units.setSystem((action.setting == "units_imperial") != undo ? "imperial" : "metric")
+            WidgetBridge.reload()
+        case "language_en", "language_cs":
+            L10n.setLanguage((action.setting == "language_en") != undo ? "en" : "cs")
+            WidgetBridge.reload()
+            await model.refreshAll()
+        case "notify_on":
+            guard let kind = action.notifyKind else { return }
+            if !undo {
+                let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                if status == .notDetermined { _ = await Reminders.requestPermission() }
+                else if status == .denied, let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+            }
+            await setNotification(kind, on: !undo)
+        default: break
+        }
+    }
+
+    /// Zítra vstávání and its Vrátit: the iPhone's alarm rings at the saved
+    /// wake time, as after Spánek → only tonight, and Spánek shows the new bedtime.
+    private func syncSleep() async {
+        if UserDefaults.standard.bool(forKey: "systemAlarm"), let profile = try? await model.api.profile() {
+            _ = await SystemAlarm.sync(profile: profile)
+        }
+        await model.refreshHealth()
     }
 
     /// "Zpět" under an answer: what the coach remembered, forgot or rewrote goes back.
@@ -868,6 +1060,41 @@ struct CoachView: View {
     /// What the open conversation is about: nil for one opened from the panel.
     private var current: CoachSubject? { aboutSubject ? subject : nil }
 
+    /// A topic's question: one with an intent is answered from data (no AI,
+    /// not counted), the others go to the coach as typed.
+    private func ask(_ prompt: CoachTopicPrompt) async {
+        guard let intent = prompt.intent, !model.demo, !sending else {
+            input = prompt.text
+            await send()
+            return
+        }
+        input = ""
+        error = nil
+        aiNoteSeen = true
+        let mine = Bubble(mine: true, text: prompt.text)
+        messages.append(mine)
+        sending = true
+        let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: ghost)
+        sending = false
+        guard let result, let card = result.card else {
+            // An older server or Chat v1 off: the coach answers it as before.
+            messages.removeAll { $0.id == mine.id }
+            input = prompt.text
+            await send()
+            return
+        }
+        if let question = result.question { edit(mine.id) { $0.text = question } }
+        var reply = Bubble(mine: false, text: "")
+        reply.data = card
+        reply.serverId = result.messageId
+        reply.at = Date()
+        messages.append(reply)
+        if let chat = result.chatId {
+            chatId = chat
+            if aboutSubject && !ghost { keepChat(chat) }
+        }
+    }
+
     private func newChat() {
         leaveGhost()
         messages = []
@@ -875,6 +1102,8 @@ struct CoachView: View {
         error = nil
         unfinished = nil
         aboutSubject = true
+        topic = nil
+        filled = nil
         // A new conversation gets no extra messages.
         usedUp = allowance?.usedUp == true
     }
@@ -892,6 +1121,13 @@ struct CoachView: View {
     }
 
     private func open(_ id: Int, at message: Int? = nil) async {
+        // The phone's copy (last 14 days) first, so a chat opens at once and offline too.
+        var shownCached = false
+        if message == nil, let cached = CoachChatCache.loadChat(id: id) {
+            found = nil
+            show(cached)
+            shownCached = true
+        }
         do {
             unfinished = nil
             let chat = try await model.api.chat(id: id)
@@ -903,9 +1139,9 @@ struct CoachView: View {
             let bubble = messages[index].id
             found = bubble
             try? await Task.sleep(for: .seconds(2.5))
-            if found == bubble { withAnimation(.easeOut(duration: 0.4)) { found = nil } }
+            if found == bubble { withMotion(.easeOut(duration: 0.4)) { found = nil } }
         } catch {
-            self.error = error.localizedDescription
+            if !shownCached { self.error = error.localizedDescription }
         }
     }
 
@@ -920,6 +1156,7 @@ struct CoachView: View {
                 var bubble = Bubble(mine: false, text: Self.withoutProposalNote(m.content), serverId: m.serverId,
                                     at: ChatsPanel.date(m.createdAt), rating: m.rating)
                 if let id = m.serverId {
+                    if id == chat.question?.messageId { bubble.chips = chat.question?.chips ?? [] }
                     bubble.actions = actions.filter { $0.messageId == id }
                     for a in bubble.actions {
                         guard let draft = a.draftId, let state = a.draftStatus, state != "draft" else { continue }
@@ -931,26 +1168,83 @@ struct CoachView: View {
             let photo = Self.withoutPhotoMark(m.content)
             return Bubble(mine: true, text: photo.text, photoMark: photo.marked)
         }
+        if let card = chat.card { Task { await loadCard(card) } }
+    }
+
+    /// The card of the coach's own message from the rules, loaded under it.
+    private func loadCard(_ card: ChatDetail.Card) async {
+        guard !model.demo else { return }
+        switch card.kind {
+        case "week_summary":
+            guard let summary = try? await model.api.weekSummary(start: card.key) else { return }
+            editMessage(card.messageId) { $0.week = summary }
+        case "race_week":
+            // Only while it is still this race's week.
+            guard let race = try? await model.api.raceWeek(), race.race.date == card.key else { return }
+            editMessage(card.messageId) { $0.raceWeek = race }
+        default:
+            break
+        }
+    }
+
+    /// A chip under the race-week message: the chip as the athlete's bubble and
+    /// its card under it, on the phone only (no AI, no message counted).
+    private func showRace(_ chip: String, from bubble: UUID) {
+        guard let i = messages.firstIndex(where: { $0.id == bubble }), let race = messages[i].raceWeek,
+              let n = race.chips?.firstIndex(of: chip) else { return }
+        messages[i].raceTapped.insert(n)
+        messages.append(Bubble(mine: true, text: chip))
+        messages.append(Bubble(mine: false, text: "", raceWeek: race, raceCard: n))
+    }
+
+    /// A coach message by its id on the server.
+    private func editMessage(_ serverId: Int, _ change: (inout Bubble) -> Void) {
+        guard let i = messages.firstIndex(where: { !$0.mine && $0.serverId == serverId }) else { return }
+        change(&messages[i])
     }
 }
 
 struct BubbleView: View {
+    /// The next workout of the answer, as Training has it (the same /app/api/training).
+    static func nextSession(_ card: DataAnswer.Card, _ training: TrainingSnapshot?) -> TrainingSnapshot.Session? {
+        guard card.intent == "next_workout", card.empty != true, let training else { return nil }
+        return training.todaySessions?.first ?? training.next
+    }
+
     let bubble: CoachView.Bubble
-    /// The last answer: copy, the thumbs and its time under it. Older answers have them on a long press.
+    /// The last answer: thumbs, copy and its time under it. Older answers have them on a long press.
     var last = false
     /// "up", "down" or nil (taken back); nil when the answer can't be rated.
     var rate: ((String?) -> Void)? = nil
     var decide: (CoachAction, Bool) -> Void
+    /// Confirm on "Plan around your knee?" with the sports that rest.
+    var confirmSports: (CoachAction, [String]) -> Void = { _, _ in }
+    /// Try again under a message that got no answer.
+    var retry: () -> Void = {}
     var undoMemory: (CoachMemoryChip) -> Void = { _ in }
     var decideMemory: (CoachMemoryChip, Bool) -> Void = { _, _ in }
     var undoAction: (CoachAction) -> Void = { _ in }
     var adjust: (CoachAction, String, String?) -> Void = { _, _, _ in }
     var logFood: ([(product: FoodProduct, amount: Double, meal: String)]?, String) -> Void = { _, _ in }
     var openPlan: () -> Void = {}
-    /// On the line about the week's messages: "Získat další" opens the packs.
-    var more: (() -> Void)? = nil
     /// The message a chat search opened: ringed for a moment.
     var found = false
+    /// A tap on a chip of the server's question; nil while an answer is on its way.
+    var answer: ((String) -> Void)? = nil
+    /// A tap on a chip under the race-week message.
+    var raceChip: (String) -> Void = { _ in }
+    /// Without Pro the "why" under a data answer has Pro's gold dot.
+    var proDot = false
+    /// "Open Sleep" under a data answer: the screen it comes from.
+    var openRoute: (AppRoute) -> Void = { _ in }
+    /// Training's data: "What is my next workout?" shows Training's own card of it.
+    var training: TrainingSnapshot? = nil
+    /// The "why" under a data answer goes to the coach; nil while an answer is on its way.
+    var askWhy: ((String) -> Void)? = nil
+    /// A suggested follow-up under the last answer goes to the coach; nil while an answer is on its way.
+    var askFollowUp: ((String) -> Void)? = nil
+    /// Nastavení kouče → Navazující otázky.
+    @AppStorage("coach.followUpsOn") private var followUpsOn = true
     /// The messages are long text: they follow the iPhone's text size past the
     /// screens' cap, the cards around them stay capped (audit 20.b1).
     @Environment(\.fullTypeSize) private var fullTypeSize
@@ -961,17 +1255,16 @@ struct BubbleView: View {
     @ViewBuilder private var foundRing: some View {
         if found {
             RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.amberBar, lineWidth: 2.5)
-                .padding(-3)
+                .padding(-5)
                 .transition(.opacity)
                 .allowsHitTesting(false)
         }
     }
 
     var body: some View {
-        VStack(alignment: bubble.mine ? .trailing : .leading, spacing: 8) {
-            if !bubble.mine, !bubble.note {
-                if !bubble.steps.isEmpty { CoachSteps(steps: bubble.steps, answeredIn: bubble.answeredIn) }
-                else if let seconds = bubble.answeredIn { CoachAnsweredIn(seconds: seconds) }
+        VStack(alignment: bubble.mine ? .trailing : .leading, spacing: 10) {
+            if !bubble.mine, !bubble.steps.isEmpty {
+                CoachSteps(steps: bubble.steps, answeredIn: bubble.answeredIn)
             }
             if let photo = bubble.photo {
                 Image(uiImage: photo).resizable().scaledToFill()
@@ -982,37 +1275,54 @@ struct BubbleView: View {
                 Label(L10n.tr("Fotka"), systemImage: "photo")
                     .font(Typo.caption).foregroundStyle(Palette.muted)
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Palette.card, in: Capsule())
+                    .background(Palette.ink.opacity(0.05), in: Capsule())
             }
-            if bubble.note {
-                HStack(spacing: 6) {
-                    Text(bubble.text).font(Typo.caption).foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center)
-                    if let more {
-                        Button("Získat další", action: more).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.green)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            } else if !bubble.text.isEmpty {
+            if !bubble.text.isEmpty {
                 if bubble.mine {
-                    Text(bubble.text)
-                        .font(.body)
-                        .dynamicTypeSize(messageTypeSize)
-                        .foregroundStyle(Palette.onButton)
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(Palette.button, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay { foundRing }
-                        .textSelection(.enabled)
+                    CoachUserBubble {
+                        Text(bubble.text).font(.callout)
+                            .dynamicTypeSize(messageTypeSize)
+                            .textSelection(.enabled)
+                    }
+                    .overlay { foundRing }
+                    .frame(maxWidth: 320, alignment: .trailing)
                 } else {
-                    CoachMarkdown(text: bubble.text)
-                        .equatable()
+                    CoachWords(text: bubble.text)
                         .dynamicTypeSize(messageTypeSize)
-                        .padding(.horizontal, 16).padding(.vertical, 14)
-                        .cardSurface(cornerRadius: 18)
                         .overlay { foundRing }
-                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .contextMenu { AnswerActions.menu(text: bubble.text, rating: bubble.rating, rate: rate) }
                 }
+            }
+            if let data = bubble.data {
+                if last, let next = Self.nextSession(data, training), let training {
+                    // Training's own card of the next workout (Petr 2026-12-07): its colour,
+                    // numbers and parts, and a tap opens its detail. Only on the last answer:
+                    // an older one keeps the card it was answered with, not today's workout.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Z TVÝCH DAT").font(Typo.tiny.weight(.semibold)).tracking(0.6).foregroundStyle(Palette.muted).padding(.leading, 4)
+                        TodaySessions(sessions: [next], today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
+                            .environment(\.inCoachChat, true)
+                        if let source = data.source {
+                            Text(verbatim: source).font(Typo.caption).foregroundStyle(Palette.muted).padding(.leading, 4)
+                        }
+                    }
+                    .accessibilityIdentifier("coach.nextWorkout")
+                } else {
+                    CoachDataCard(card: data, open: openRoute)
+                }
+                if let why = data.why, let askWhy {
+                    CoachWhyChip(text: why, proDot: proDot) { askWhy(why) }
+                }
+            }
+            if !bubble.mine, let sources = bubble.sources {
+                CoachSourceLines(sources: sources)
+            }
+            if !bubble.mine, !bubble.chips.isEmpty, let answer {
+                CoachChips(chips: bubble.chips, tap: answer)
+            }
+            if let failed = bubble.failed {
+                CoachFailedLine(text: failed, retry: retry)
             }
             ForEach(bubble.visuals, id: \.self) { kind in
                 CoachVisual(kind: kind)
@@ -1026,27 +1336,44 @@ struct BubbleView: View {
             }
             ForEach(bubble.actions) { action in
                 ActionCard(action: action, result: action.draftId.flatMap { bubble.decided[$0] },
-                           failure: action.draftId.flatMap { bubble.failed[$0] },
+                           failure: action.draftId.flatMap { bubble.failedActions[$0] },
                            canUndo: action.draftId.map { bubble.undo[$0] != nil } ?? false,
                            adjusting: action.draftId.flatMap { bubble.adjusting[$0] },
-                           decide: { decide(action, $0) }, undo: { undoAction(action) },
+                           decide: { decide(action, $0) }, confirmSports: { confirmSports(action, $0) }, undo: { undoAction(action) },
                            adjust: { adjust(action, $0, $1) }, openPlan: openPlan)
             }
             if let food = bubble.food {
                 FoodDraftCard(draft: food, logged: bubble.logged, ok: bubble.loggedOK, log: logFood)
             }
+            if let week = bubble.week {
+                WeekSummaryCard(summary: week)
+            }
+            if let race = bubble.raceWeek {
+                if let card = bubble.raceCard {
+                    RaceWeekCard(week: race, chip: card)
+                } else {
+                    let chips = (race.chips ?? []).enumerated().filter { !bubble.raceTapped.contains($0.offset) }.map { $0.element }
+                    if !chips.isEmpty { CoachChips(chips: chips, tap: raceChip) }
+                }
+            }
+            // Suggested follow-ups (Nastavení kouče → Navazující otázky), only under the latest answer.
+            if last, followUpsOn, !bubble.mine, !bubble.followUps.isEmpty, let askFollowUp {
+                CoachChips(chips: bubble.followUps, tap: askFollowUp)
+            }
             // Under everything the answer brought (cards, memory lines), as at Bevel.
-            if last, !bubble.mine, !bubble.note, !bubble.text.isEmpty {
+            if last, !bubble.mine, !bubble.text.isEmpty {
                 AnswerActions(text: bubble.text, rating: bubble.rating, at: bubble.at, rate: rate)
             }
         }
         .frame(maxWidth: .infinity, alignment: bubble.mine ? .trailing : .leading)
-        .padding(bubble.mine ? .leading : .trailing, bubble.note ? 0 : 40)
+        .padding(.leading, bubble.mine ? 56 : 0)
     }
 }
 
-/// A proposed change with "Potvrdit" and "Ne"; a workout also with Kratší,
-/// Delší, Lehčí, Těžší and Jiný den under them.
+/// A proposed change as a card (concept 09, 1/3 and 1/4): the workout's icon
+/// and name, only the rows that change (Now and New), why, and Confirm /
+/// Not now; once decided it folds to a tick, what happened and Undo. A
+/// workout also has Kratší, Delší, Lehčí, Těžší and Jiný den.
 struct ActionCard: View {
     let action: CoachAction
     let result: String?
@@ -1055,67 +1382,105 @@ struct ActionCard: View {
     /// The quick change on its way, the chip greys out the others meanwhile.
     var adjusting: String? = nil
     var decide: (Bool) -> Void
+    /// Confirm on "Plan around your knee?" with the sports that rest.
+    var confirmSports: ([String]) -> Void = { _ in }
     var undo: () -> Void = {}
     var adjust: (String, String?) -> Void = { _, _ in }
     var openPlan: () -> Void = {}
     @State private var pickingDay = false
+    /// The preview before the last quick change (Těžší, Lehčí…), so the card shows
+    /// what it changed: "10 → 12,5 kg" (Petr 2026-12-10, TF 669).
+    @State private var before: CoachAction.Preview?
+    /// "Plan around your knee?": the sports ticked to rest, all of them at first.
+    @State private var resting: Set<String>?
+
+    /// A card for today and one day only: a typed yes confirms it too (AI-4);
+    /// a card over more days or one that deletes needs the tap.
+    static func yesConfirms(_ a: CoachAction, today: String = AppModel.localDate(Date())) -> Bool {
+        guard a.draftId != nil, a.date == today else { return false }
+        return !["rest", "activity_delete", "activity_merge", "food_delete", "fluid_delete", "activity_log", "feeling", "effort", "week_sport_remove", "sport_on", "weight", "journal", "sleep_wake", "activity_type", "plan_stop", "race_move", "equipment_add", "notify_off", "environment", "cycle_start", "pill_log", "pill_clear", "threshold", "wahoo_send", "app_setting", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
+    }
+
+    private var health: Bool { action.type == "status" || action.type == "plan_around" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
+            card
+            if result == nil, action.draftId != nil, Self.yesConfirms(action) {
+                Text("Ťukni na Potvrdit, nebo prostě napiš ano.").font(Typo.caption).foregroundStyle(Palette.muted)
+                    .padding(.leading, 4)
+            }
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if let preview = action.preview, action.type == "workout", preview.workout != nil || preview.plan != nil {
-                WorkoutPreviewBlock(action: action, preview: preview)
+                WorkoutPreviewBlock(action: action, preview: preview, before: before)
+                    .onChange(of: preview) { old, _ in before = old }
             } else if action.type == "plan" {
                 PlanProposalBlock(action: action, decided: result != nil)
+            } else if action.type == "plan_around" {
+                PlanAroundBlock(action: action, resting: Binding(get: { resting ?? Set(action.sports ?? []) }, set: { resting = $0 }), decided: result != nil)
             } else {
-                Label(action.title, systemImage: "wand.and.stars").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                header
             }
-            if let detail = action.detail, !detail.isEmpty {
-                Text(detail).font(Typo.caption).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            let rows = CoachChangeRow.rows(action)
+            if result == nil, !rows.isEmpty {
+                CoachChangeTable(rows: rows).padding(.top, 4)
             }
-            if let reason = action.reason, action.type != "plan" { Text(reason).font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
-            if result == nil, let change = action.quickChange {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark").font(.caption.weight(.bold))
-                    Text(verbatim: change).font(Typo.caption.weight(.medium))
-                    Button { adjust("undo", nil) } label: { Text("Vrátit").font(Typo.caption.weight(.medium)).foregroundStyle(Palette.muted) }
-                        .buttonStyle(.plain).padding(.leading, 6)
+            if result == nil {
+                if let detail = action.detail, !detail.isEmpty {
+                    Text(detail).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(Palette.green)
-                .disabled(adjusting != nil)
+                if let reason = action.reason, !reason.isEmpty, action.type != "plan" {
+                    Text(reason).font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if result == nil, let change = action.quickChange {
+                doneRow(change, undoable: true) { adjust("undo", nil) }
+                    .disabled(adjusting != nil)
             }
             if let result {
-                HStack(spacing: 6) {
-                    if canUndo { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
-                    Text(result).font(Typo.caption.weight(.medium))
-                    if canUndo {
-                        Button(action: undo) { Text("Vrátit").font(Typo.caption.weight(.medium)).foregroundStyle(Palette.muted) }
-                            .buttonStyle(.plain).padding(.leading, 6)
-                    }
-                }
-                .foregroundStyle(Palette.green)
+                Rectangle().fill(Palette.hairline).frame(height: 1).padding(.top, 2)
+                doneRow(result, undoable: canUndo, undo: undo)
                 if action.type == "plan", failure == nil {
                     Button(action: openPlan) {
                         HStack(spacing: 4) {
                             Text("Otevřít plán")
                             Image(systemName: "chevron.right").font(.caption2.weight(.bold))
                         }
-                        .font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
                 }
             } else if action.draftId != nil {
-                HStack(spacing: 8) {
-                    Button { decide(true) } label: {
-                        Text("Potvrdit").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
-                            .padding(.horizontal, 16).frame(height: 34).background(Palette.button, in: Capsule())
+                // One fixed place for the health line (D-KOUC-3): inside the card, above the buttons.
+                if health {
+                    Text("Trenérská rada, ne lékařská.").font(Typo.caption).foregroundStyle(Palette.muted)
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        if action.type == "plan_around" { confirmSports(Array(resting ?? Set(action.sports ?? []))) } else { decide(true) }
+                    } label: {
+                        Text(verbatim: confirmTitle).font(.body.weight(.semibold)).foregroundStyle(Palette.onButton)
+                            .frame(maxWidth: .infinity).frame(minHeight: 50)
+                            .background(Palette.button, in: Capsule())
                     }
                     Button { decide(false) } label: {
-                        Text("Ne").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
-                            .padding(.horizontal, 16).frame(height: 34).overlay { Capsule().stroke(Palette.ink.opacity(0.2), lineWidth: 1) }
+                        Text("Teď ne").font(.body.weight(.medium)).foregroundStyle(Palette.ink)
+                            .padding(.horizontal, 18).frame(minHeight: 50)
+                            .background(Palette.ink.opacity(0.05), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Palette.ink.opacity(0.08), lineWidth: 1))
                     }
                 }
                 .buttonStyle(.plain)
-                .disabled(adjusting != nil)
+                .disabled(adjusting != nil || (action.type == "plan_around" && (resting ?? Set(action.sports ?? [])).isEmpty))
+                .padding(.top, 4)
+                if let redFlag {
+                    Text(verbatim: redFlag).font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                }
                 if let quick = action.quick { quickChoices(quick) }
                 if adjusting != nil { CoachThinkingLine(text: L10n.tr("Kouč upravuje trénink…")).padding(.top, 2) }
                 if let failure {
@@ -1123,9 +1488,85 @@ struct ActionCard: View {
                 }
             }
         }
-        .padding(14)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.amberSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .cardSurface(cornerRadius: 26)
+    }
+
+    /// The workout's icon in its sport colour and the card's title in serif.
+    private var header: some View {
+        HStack(spacing: 12) {
+            if action.type == "other_event", let type = action.otherType {
+                OtherSports.disc(type, size: 40)
+            } else if let sport = action.sport {
+                Image(systemName: SportIcon.symbol(sport == "gym" ? "strength" : sport))
+                    .scaledFont(16, weight: .semibold, cap: .denseCap)
+                    .foregroundStyle(Palette.Sport.color(sport))
+                    .frame(width: 40, height: 40)
+                    .background(Palette.Sport.color(sport).opacity(0.14), in: Circle())
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: cardTitle).font(Typo.heading(24, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let line = cardLine { Text(verbatim: line).font(Typo.small).foregroundStyle(Palette.muted) }
+            }
+        }
+    }
+
+    /// "Set Sick" on a status card (kouc-4), else Confirm.
+    private var confirmTitle: String {
+        // "Add for Saturday" (the concept's card).
+        if action.type == "other_event", let date = action.date { return OtherSports.addFor(date) }
+        // The food and drink cards say what they do (the concept's mockup).
+        if let title = ["food_delete": "Smazat", "food_move": "Přesunout", "food_portion": "Upravit", "fluid_add": "Zapsat", "fluid_delete": "Smazat", "activity_log": "Zapsat", "feeling": "Změnit", "effort": "Zapsat", "week_sport_remove": "Odebrat", "sport_on": "Zapnout", "weight": "Zapsat", "journal": "Zapsat", "sleep_wake": "Nastavit", "activity_type": "Změnit", "plan_stop": "Ukončit", "race_move": "Posunout", "equipment_add": "Přidat", "notify_off": "Vypnout", "environment": "Změnit", "cycle_start": "Zapsat", "pill_log": "Zapsat", "pill_clear": "Zrušit záznam", "threshold": "Změnit", "wahoo_send": "Odeslat", "app_setting": action.setting == "notify_on" ? "Zapnout" : "Změnit"][action.type] { return L10n.tr(title) }
+        guard action.type == "status" else { return L10n.tr("Potvrdit") }
+        switch action.status {
+        case "sick": return L10n.tr("Nastavit Nemoc")
+        case "injured": return L10n.tr("Nastavit Zranění")
+        default: return L10n.tr("Potvrdit")
+        }
+    }
+
+    /// When to see a doctor, always under a Sick or pain card (D-KOUC-3).
+    private var redFlag: String? {
+        if action.type == "status", action.status == "sick" {
+            return L10n.tr("Bolest na hrudi, mdloby, bušení srdce nebo dušnost v klidu ať před dalším tréninkem posoudí lékař.")
+        }
+        if action.type == "plan_around" || (action.type == "status" && action.status == "injured") {
+            return L10n.tr("Bolest, která se zhoršuje, otok nebo bolest trvající déle než pár dní ať posoudí lékař nebo fyzioterapeut.")
+        }
+        return nil
+    }
+
+    /// The workout's own name when the card is about one, else the change.
+    private var cardTitle: String {
+        if CoachChangeRow.rows(action).isEmpty == false, let name = action.eventSnapshot?.name ?? action.activityName, !name.isEmpty { return name }
+        return action.title
+    }
+
+    /// "Today", "Sun 15": when, under the name; a move has its days in the rows.
+    private var cardLine: String? {
+        guard cardTitle != action.title, action.type != "move", let date = action.date else { return nil }
+        return date == AppModel.localDate(Date()) ? L10n.tr("Dnes") : Fmt.capitalized(Fmt.weekdayShort(date)) + " " + Fmt.dayNumber(date)
+    }
+
+    /// The decided card: an ink disc with a tick, what happened, and Undo.
+    private func doneRow(_ text: String, undoable: Bool, undo: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.onButton)
+                .frame(width: 24, height: 24).background(Palette.button, in: Circle())
+                .accessibilityHidden(true)
+            Text(verbatim: text).font(Typo.body.weight(.medium)).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if undoable {
+                Button(action: undo) {
+                    Text("Vrátit").font(Typo.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     /// Kratší, Delší, Lehčí, Těžší, then Jiný den with the days ahead; a
@@ -1148,7 +1589,7 @@ struct ActionCard: View {
                         } label: {
                             VStack(spacing: 1) {
                                 Text(verbatim: Fmt.weekdayShort(day.date)).font(Typo.caption.weight(.medium))
-                                Text(verbatim: Fmt.dayMonth(day.date)).scaledFont(10.5, cap: .denseCap).foregroundStyle(day.fits ? Palette.muted : Palette.ink.opacity(0.25))
+                                Text(verbatim: Fmt.dayMonth(day.date)).scaledFont(11, cap: .denseCap).foregroundStyle(day.fits ? Palette.muted : Palette.ink.opacity(0.25))
                             }
                             .foregroundStyle(day.fits ? Palette.ink : Palette.ink.opacity(0.3))
                             .frame(width: 52, height: 44)
@@ -1193,7 +1634,7 @@ struct PlanProposalBlock: View {
         let card = action.trainingPlan
         VStack(alignment: .leading, spacing: 8) {
             Label(L10n.tr("Tréninkový plán"), systemImage: "calendar").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-            Text(verbatim: action.planName ?? "").font(Typo.sentence(22)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: action.planName ?? "").font(Typo.heading(22)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             if let weeks = card?.weeks, !weeks.isEmpty {
                 PlanWeeksChart(bars: weeks.map { PlanWeeksChart.Bar(week: $0.week, phase: $0.race == true ? "race" : $0.phase, value: Double(max($0.minutes, 1)), minutes: $0.minutes, done: nil) }, compact: true)
             }
@@ -1268,13 +1709,17 @@ struct PlanProposalBlock: View {
 struct WorkoutPreviewBlock: View {
     let action: CoachAction
     let preview: CoachAction.Preview
+    /// The preview before the last quick change: a changed weight shows "old → new".
+    var before: CoachAction.Preview? = nil
+    /// "+3 další" opens the rest of the exercises.
+    @State private var showAll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(L10n.tr("Naplánovat") + (action.date.map { " " + Fmt.weekdayShort($0) + " " + Fmt.dayMonth($0) } ?? ""), systemImage: "wand.and.stars")
+            Label(L10n.tr("Naplánovat") + (action.date.map { " " + Fmt.weekdayShort($0) + " " + Fmt.dayMonth($0) } ?? ""), systemImage: "calendar.badge.plus")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
             if let workout = preview.workout {
-                Text(verbatim: workout.name).font(Typo.sentence(22)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: workout.name).font(Typo.heading(22)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 if let blocks = workout.steps, !WorkoutProfile.segments(blocks).isEmpty {
                     WorkoutProfile(blocks: blocks, sport: action.sport ?? "ride", compact: true)
                 }
@@ -1284,15 +1729,18 @@ struct WorkoutPreviewBlock: View {
                 }
             } else if let plan = preview.plan {
                 let exercises = GymProposal(draftId: nil, planName: plan.planName ?? "", rationale: nil, rows: plan.rows, muscles: [:]).exercises
-                Text(verbatim: plan.planName.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.tr("Posilovna")).font(Typo.sentence(22)).foregroundStyle(Palette.ink)
+                Text(verbatim: plan.planName.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.tr("Posilovna")).font(Typo.heading(22)).foregroundStyle(Palette.ink)
                 VStack(spacing: 0) {
-                    ForEach(Array(exercises.prefix(5).enumerated()), id: \.offset) { _, e in
+                    let was = Dictionary((before?.plan.map { GymProposal(draftId: nil, planName: "", rationale: nil, rows: $0.rows, muscles: [:]).exercises } ?? []).map { ($0.name, $0.kg) }, uniquingKeysWith: { a, _ in a })
+                    ForEach(Array(exercises.prefix(showAll ? exercises.count : 5).enumerated()), id: \.offset) { _, e in
                         HStack {
                             Text(verbatim: e.name).foregroundStyle(Palette.ink)
                             Spacer(minLength: 8)
                             HStack(spacing: 12) {
                                 Text(verbatim: "\(max(1, e.sets))×\(e.reps)")
-                                if !e.kg.isEmpty { Text(verbatim: "\(e.kg) kg") }
+                                if let old = was[e.name], !old.isEmpty, old != e.kg, !e.kg.isEmpty {
+                                    Text(verbatim: "\(old) → \(e.kg) kg").foregroundStyle(Palette.green).fontWeight(.semibold)
+                                } else if !e.kg.isEmpty { Text(verbatim: "\(e.kg) kg") }
                             }
                             .foregroundStyle(Palette.secondary).monospacedDigit()
                         }
@@ -1301,8 +1749,12 @@ struct WorkoutPreviewBlock: View {
                         .overlay(alignment: .top) { Rectangle().fill(Palette.ink.opacity(0.1)).frame(height: 1) }
                     }
                 }
-                if exercises.count > 5 {
-                    Text(L10n.f("+%@ další", String(exercises.count - 5))).font(Typo.caption).foregroundStyle(Palette.muted)
+                if exercises.count > 5 && !showAll {
+                    Button { withMotion(.snappy) { showAll = true } } label: {
+                        Text(L10n.f("+%@ další", String(exercises.count - 5))).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 if let minutes = action.minutes, minutes > 0 {
                     Text(verbatim: Fmt.duration(Int(minutes))).font(Typo.caption).foregroundStyle(Palette.secondary)
@@ -1345,6 +1797,9 @@ struct ChatsPanel: View {
     var current: Int?
     var close: () -> Void
     var newChat: () -> Void
+    /// A temporary chat is on, and starting a new one (Dočasný chat, Petr 2026-11-07).
+    var ghost = false
+    var newGhost: () -> Void = {}
     /// The chat, and with a search result the message to show.
     var open: (Int, Int?) -> Void
     var memory: () -> Void
@@ -1353,6 +1808,10 @@ struct ChatsPanel: View {
     @State private var query = ""
     /// nil while nothing is searched (fewer than 2 letters) or the search is on its way.
     @State private var results: [ChatSearchResult]?
+    @State private var showSettings = false
+    @State private var confirmDeleteAll = false
+    @State private var deleteFailed: String?
+    @AppStorage("coach.defaultGhost") private var defaultGhost = false
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -1364,62 +1823,143 @@ struct ChatsPanel: View {
                     .accessibilityLabel(L10n.tr("Zavřít"))
                     .accessibilityAddTraits(.isButton)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Konverzace").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 18).padding(.top, 18)
-                    if !chats.isEmpty || !query.isEmpty { searchField }
-                    Button { newChat(); close() } label: {
-                        Label("Nová konverzace", systemImage: "square.and.pencil")
-                            .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14).frame(height: 46)
-                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    // Bevel-style top bar: compact Search + New Chat icon button on the right.
+                    HStack(spacing: 10) {
+                        searchField
+                        Button { newChat(); close() } label: {
+                            Image(systemName: "square.and.pencil")
+                                .scaledFont(16, weight: .medium, cap: .denseCap)
+                                .foregroundStyle(Palette.ink)
+                                .frame(width: 40, height: 40)
+                                .background(Palette.card, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.tr("Nová konverzace"))
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 12).padding(.top, 14)
+                    .padding(.horizontal, 14).padding(.top, 14)
+
+                    // Compact quick actions (Temporary chat + Memory).
+                    VStack(spacing: 0) {
+                        Button { newGhost(); close() } label: {
+                            HStack(spacing: 12) {
+                                GhostGlyph(filled: ghost).frame(width: 18, height: 18)
+                                Text("Dočasný chat").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 16).frame(height: 42)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L10n.tr("Kouč si z něj nic nezapamatuje."))
+
+                        Button { close(); memory() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "text.book.closed").scaledFont(15, weight: .medium, cap: .denseCap)
+                                    .foregroundStyle(Palette.ink).frame(width: 18)
+                                Text("Co si kouč pamatuje").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 16).frame(height: 42)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 8)
+
+                    Divider().overlay(Palette.ink.opacity(0.08)).padding(.top, 6)
+
+                    // Compact flat chat history (no huge per-day section headers).
                     List {
                         if searchText.count >= 2 {
                             found
                         } else {
-                            ForEach(Self.days(chats)) { group in
+                            if !chats.isEmpty {
                                 Section {
-                                    ForEach(group.chats) { chat in row(chat) }
+                                    ForEach(chats) { chat in row(chat) }
                                         .onDelete { offsets in
-                                            let ids = offsets.map { group.chats[$0].id }
+                                            let ids = offsets.map { chats[$0].id }
                                             chats.removeAll { ids.contains($0.id) }
                                             Task { for id in ids { try? await model.api.deleteChat(id: id) } }
                                         }
                                 } header: {
-                                    SectionLabel(text: Self.title(group.day))
+                                    Text(verbatim: L10n.tr("Konverzace"))
+                                        .font(Typo.caption.weight(.semibold))
+                                        .foregroundStyle(Palette.muted)
+                                        .textCase(nil)
                                 }
-                            }
-                            if !loading && chats.isEmpty {
+                            } else if !loading {
                                 Text("Zatím žádné konverzace.").font(Typo.small).foregroundStyle(Palette.muted)
                                     .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
                             }
                         }
                     }
                     .listStyle(.plain)
-                    .scrollDismissesKeyboard(.immediately)
                     .scrollContentBackground(.hidden)
+                    .environment(\.defaultMinListRowHeight, 44)
+
                     Divider().overlay(Palette.ink.opacity(0.08))
-                    Button { close(); memory() } label: {
-                        Label("Co si kouč pamatuje", systemImage: "sparkles")
-                            .font(Typo.body).foregroundStyle(Palette.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 18).frame(height: 52)
+                    Button { showSettings = true } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "gearshape").scaledFont(16, weight: .regular, cap: .denseCap)
+                            Text("Nastavení").font(Typo.bodyStrong)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 18).frame(height: 50)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
                 .frame(width: min(320, geo.size.width * 0.82))
                 .frame(maxHeight: .infinity)
-                .background { Palette.background.ignoresSafeArea() }
+                .background { Palette.sheet.ignoresSafeArea() }
                 .shadow(color: .black.opacity(0.25), radius: 20, x: 6)
             }
+        }
+        .sheet(isPresented: $showSettings) {
+            CoachSettingsSheet(
+                defaultGhost: $defaultGhost,
+                openMemory: { showSettings = false; close(); memory() },
+                openPro: { showSettings = false; Paywall.present(model) },
+                deleteAll: { confirmDeleteAll = true },
+                resync: { await resync() },
+                hasChats: !chats.isEmpty
+            )
+            .presentationDetents([.large])
+            .presentationBackground(Palette.sheet)
+        }
+        .alert(L10n.tr("Smazat všechny konverzace?"), isPresented: $confirmDeleteAll) {
+            Button(L10n.tr("Zrušit"), role: .cancel) {}
+            Button(L10n.tr("Smazat vše"), role: .destructive) {
+                // All of them on the server in one request, beyond the loaded list;
+                // the list empties only once that went through.
+                Task {
+                    do {
+                        try await model.api.deleteAllChats()
+                        chats.removeAll()
+                        deleteFailed = nil
+                    } catch {
+                        deleteFailed = L10n.tr("Konverzace se nepodařilo smazat. Zkus to znovu, až budeš online.")
+                    }
+                }
+            }
+        } message: {
+            Text(L10n.tr("Smaže se celá historie chatu s koučem. Paměť kouče zůstane."))
+        }
+        .alert(deleteFailed ?? "", isPresented: Binding(get: { deleteFailed != nil }, set: { if !$0 { deleteFailed = nil } })) {
+            Button(L10n.tr("OK"), role: .cancel) {}
         }
         .task {
             defer { loading = false }
             guard !model.demo else { return }
-            chats = (try? await model.api.chats()) ?? []
+            // The phone's copy of the last 14 days at once, then the server's list.
+            if let cached = CoachChatCache.loadList(), !cached.isEmpty {
+                chats = cached
+                loading = false
+            }
+            if let fresh = try? await model.api.chats() { chats = fresh }
         }
         // Searched once the typing stops for a moment, so not every letter reads the chats.
         .task(id: searchText) {
@@ -1432,10 +1972,17 @@ struct ChatsPanel: View {
         }
     }
 
+    /// Znovu načíst historii chatů: the phone's copy goes, the server's list comes again. Nothing is deleted on the server.
+    private func resync() async {
+        CoachChatCache.clear()
+        guard !model.demo else { return }
+        if let fresh = try? await model.api.chats() { chats = fresh }
+    }
+
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
-            TextField("Hledat v konverzacích", text: $query)
+            Image(systemName: "magnifyingglass").scaledFont(14, cap: .denseCap).foregroundStyle(Palette.muted)
+            TextField("Hledat", text: $query)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
             if !query.isEmpty {
@@ -1445,8 +1992,7 @@ struct ChatsPanel: View {
         }
         .font(Typo.body)
         .padding(.horizontal, 12).frame(height: 40)
-        .background(Palette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 12).padding(.top, 14)
+        .background(Palette.ink.opacity(0.06), in: Capsule())
     }
 
     /// The chats with the word: the title, the day and the sentence it is in.
@@ -1501,16 +2047,34 @@ struct ChatsPanel: View {
 
     private func row(_ chat: ChatSummary) -> some View {
         Button { open(chat.id, nil); close() } label: {
-            HStack(spacing: 10) {
-                Text(chat.title ?? L10n.tr("Konverzace")).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(chat.title ?? L10n.tr("Konverzace"))
+                    .font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
                 if let date = Self.date(chat.updatedAt) {
-                    Text(ClockText.format(date)).font(Typo.caption).foregroundStyle(Palette.muted)
+                    Text(verbatim: Self.compactDate(date))
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowSeparator(.hidden)
         .listRowBackground(chat.id == current ? Palette.card : Color.clear)
+    }
+
+    /// Compact date subtitle for each row: "10:42" today, "Yesterday" or "Nov 11".
+    static func compactDate(_ date: Date) -> String {
+        let day = AppModel.localDate(date)
+        let today = AppModel.localDate(Date())
+        if day == today { return ClockText.format(date) }
+        if day == ISODay.shift(today, -1) { return L10n.tr("Včera") }
+        let f = DateFormatter()
+        f.locale = Fmt.locale
+        f.setLocalizedDateFormatFromTemplate("MMMd")
+        return f.string(from: date)
     }
 
     /// The server's "2026-10-28 18:32:10" is UTC.
@@ -1605,15 +2169,22 @@ struct CoachWaitRow: View {
     }
 }
 
-/// "Answered in 8 s" above an answer given while the chat was open: the whole
-/// wait, most of it reading the data, so not "Thought for".
-struct CoachAnsweredIn: View {
-    let seconds: Int
+/// While the coach starts on an answer: the two lights turning and what he
+/// does, no bubble (concept 09, 1/2).
+struct CoachWorking: View {
+    let text: String
+    var since: Date? = nil
 
     var body: some View {
-        Text(verbatim: L10n.f("Odpověď za %lld s", seconds))
-            .font(Typo.caption).foregroundStyle(Palette.faint)
-            .padding(.leading, 4)
+        HStack(spacing: 10) {
+            TwoLights(size: 20, mode: .thinking)
+            Text(verbatim: text).font(Typo.small).foregroundStyle(Palette.muted)
+                .contentTransition(.opacity)
+                .animation(.easeInOut(duration: 0.25), value: text)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
     }
 }
 
@@ -1647,51 +2218,458 @@ struct CoachDots: View {
     }
 }
 
-/// The temporary chat's sign: a small ghost, outlined, or filled while it is on.
+/// The temporary chat's sign (Temporary chat, Petr 2026-12-02): a timer,
+/// bold while it is on.
 struct GhostGlyph: View {
     var filled: Bool
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            ZStack {
-                if filled {
-                    GhostShape().fill(Palette.ink)
-                    eyes(w, h).fill(Palette.background)
-                } else {
-                    GhostShape().stroke(Palette.ink, style: StrokeStyle(lineWidth: max(1.5, w * 0.11), lineJoin: .round))
-                    eyes(w, h).fill(Palette.ink)
-                }
-            }
+            Image(systemName: "timer")
+                .font(.system(size: geo.size.width * 1.05, weight: filled ? .bold : .regular))
+                .foregroundStyle(Palette.ink)
+                .frame(width: geo.size.width, height: geo.size.height)
         }
         .accessibilityHidden(true)
     }
-
-    private func eyes(_ w: CGFloat, _ h: CGFloat) -> Path {
-        let r = w * 0.085
-        var path = Path()
-        for x: CGFloat in [0.35, 0.65] { path.addEllipse(in: CGRect(x: w * x - r, y: h * 0.42 - r, width: r * 2, height: r * 2)) }
-        return path
-    }
 }
 
-/// A rounded head and a wavy hem, in its frame.
-struct GhostShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width, h = rect.height, x = rect.minX, y = rect.minY
-        let inset = w * 0.06, left = x + inset, right = x + w - inset, radius = (right - left) / 2
-        var p = Path()
-        p.move(to: CGPoint(x: left, y: y + h * 0.94))
-        p.addLine(to: CGPoint(x: left, y: y + inset + radius))
-        p.addArc(center: CGPoint(x: left + radius, y: y + inset + radius), radius: radius, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
-        p.addLine(to: CGPoint(x: right, y: y + h * 0.94))
-        // Three waves back along the hem.
-        let step = (right - left) / 3
-        for i in 0..<3 {
-            let from = right - step * CGFloat(i)
-            p.addQuadCurve(to: CGPoint(x: from - step, y: y + h * 0.94), control: CGPoint(x: from - step / 2, y: y + h * 0.80))
+/// AI kouč settings, opened from the bottom of the conversations drawer
+/// (Bevel-style, approved mockup coach_settings_mockup v2, Petr 2026-12-03):
+/// the AI coach switch, Usage (weekly limit and extra messages, greyed out
+/// without Pro), Customization, Memory and temporary chat, what the coach may
+/// read (the same GDPR art. 9 consents as Soukromí a data) and the resets.
+struct CoachSettingsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Binding var defaultGhost: Bool
+    var openMemory: () -> Void
+    var openPro: () -> Void
+    var deleteAll: () -> Void
+    /// Znovu načíst historii chatů: the drawer's list again from the server.
+    var resync: () async -> Void = {}
+    var hasChats: Bool
+
+    @AppStorage("coach.stepsOpen") private var stepsOpen = false
+    @AppStorage("coach.followUpsOn") private var followUpsOn = true
+    @State private var status: SubscriptionStatus?
+    @State private var packs: CoachPacks?
+    @State private var memoryOff = false
+    @State private var memoryLoaded = false
+    @State private var journalOn = false
+    @State private var shareSensitive = false
+    @State private var askingAI = false
+    @State private var askingSensitive = false
+    @State private var askingCycle = false
+    @State private var showPacks = false
+    @State private var confirmClearMemory = false
+    @State private var saving = false
+    @State private var resyncing = false
+    @State private var notice: String?
+    @State private var error: String?
+
+    private var isPro: Bool {
+        status?.hasAI == true || status?.pilot == true || ProStore.shared.entitled
+    }
+    private var cycleOn: Bool { model.cycle?.enabled == true }
+    private var cycleShared: Bool { model.cycle?.settings?.shareWithCoach == true }
+    private var aiOn: Bool { !model.aiOff }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    hero
+                    Text("Aurin není zdravotnický prostředek a nediagnostikuje, neléčí ani nepředchází nemocem. Při potížích se vždy poraď s lékařem.")
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4).padding(.bottom, 8)
+
+                    usage
+
+                    header("Přizpůsobení")
+                    VStack(spacing: 0) {
+                        toggleRow("Rozbalené kroky úvah", "Automaticky ukázat, ze kterých dat kouč vycházel.", isOn: $stepsOpen)
+                        divider
+                        toggleRow("Navazující otázky", "Pod odpovědí kouče ukázat 2–3 otázky, na které se můžeš zeptat dál.", isOn: $followUpsOn)
+                    }
+                    .cardSurface(cornerRadius: 18)
+
+                    header("Paměť a dočasný chat")
+                    VStack(spacing: 0) {
+                        toggleRow("Používat paměť kouče", "Kouč čte a ukládá tvé cíle, preference a omezení.",
+                                  isOn: Binding(get: { !memoryOff }, set: { on in Task { await setMemory(on) } }),
+                                  disabled: !memoryLoaded || model.demo)
+                        divider
+                        Button(action: openMemory) {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Co si kouč pamatuje").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                                    Text("Cíle, preference, vybavení a omezení.").font(Typo.caption).foregroundStyle(Palette.muted)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        divider
+                        toggleRow("Výchozí dočasný chat", "Otevírat nové konverzace v dočasném režimu.", isOn: $defaultGhost)
+                    }
+                    .cardSurface(cornerRadius: 18)
+
+                    header("Sdílení dat s koučem")
+                    VStack(spacing: 0) {
+                        toggleRow("Kouč ví o cyklu",
+                                  !aiOn ? "Nejdřív zapni AI kouče" : !cycleOn ? "Nejdřív zapni sledování cyklu" : "Kouč vidí, ve které části cyklu jsi.",
+                                  isOn: Binding(get: { cycleShared }, set: { on in if on { askingCycle = true } else { Task { await setCycle(false) } } }),
+                                  disabled: saving || model.demo || ((!aiOn || !cycleOn) && !cycleShared))
+                        divider
+                        toggleRow("Citlivé položky z Deníku",
+                                  !aiOn ? "Nejdřív zapni AI kouče" : !journalOn ? "Nejdřív zapni Deník" : "Kouč vidí náladu, úzkost, konopí, CBD a léky z Deníku.",
+                                  isOn: Binding(get: { shareSensitive }, set: { on in if on { askingSensitive = true } else { Task { await setSensitive(false) } } }),
+                                  disabled: saving || model.demo || ((!aiOn || !journalOn) && !shareSensitive))
+                    }
+                    .cardSurface(cornerRadius: 18)
+
+                    VStack(spacing: 8) {
+                        actionButton(resyncing ? "Načítám…" : "Znovu načíst historii chatů", color: Palette.ink) {
+                            Task {
+                                resyncing = true
+                                await resync()
+                                resyncing = false
+                                notice = L10n.tr("Historie chatů je znovu načtená ze serveru.")
+                            }
+                        }
+                        .disabled(resyncing || model.demo)
+                        if hasChats {
+                            actionButton("Smazat všechny konverzace", color: Palette.rust) {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { deleteAll() }
+                            }
+                        }
+                        actionButton("Vymazat paměť kouče", color: Palette.rust) { confirmClearMemory = true }
+                            .disabled(model.demo)
+                    }
+                    .padding(.top, 14)
+                    Text("Znovu načtení nic nemaže. Smazání konverzací a paměti je trvalé a odstraní záznamy přímo ze serveru Aurin.")
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                    if let notice {
+                        Text(verbatim: notice).font(Typo.small).foregroundStyle(Palette.green)
+                            .frame(maxWidth: .infinity)
+                    }
+                    if let error {
+                        Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, PageGrid.margin).padding(.top, 12).padding(.bottom, 32)
+            }
+            .navigationTitle(L10n.tr("AI kouč"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").scaledFont(13, weight: .semibold, cap: .denseCap)
+                    }
+                    .accessibilityLabel(L10n.tr("Zavřít"))
+                }
+            }
+            .navigationDestination(isPresented: $showPacks) { CoachPacksView() }
+            .onChange(of: showPacks) { _, open in if !open { Task { await loadUsage() } } }
         }
-        p.closeSubpath()
-        return p
+        .sheet(isPresented: $askingAI) {
+            SheetFrame(title: "AI kouč") {
+                VStack(spacing: 10) {
+                    AIConsentCard(allow: { try await model.api.allowAI() }) {
+                        model.setAIOff(false)
+                        error = nil
+                        askingAI = false
+                    }
+                    SecondaryButton(title: "Teď ne") { askingAI = false }
+                }
+            }
+            .glassSheetBackground()
+        }
+        .sheet(isPresented: $askingSensitive) {
+            JournalSensitiveConsentSheet { Task { await setSensitive(true) } }
+        }
+        .sheet(isPresented: $askingCycle) {
+            CoachCycleConsentSheet(isOn: cycleShared) { Task { await setCycle(true) } }
+        }
+        .alert(L10n.tr("Vymazat paměť kouče?"), isPresented: $confirmClearMemory) {
+            Button(L10n.tr("Zrušit"), role: .cancel) {}
+            Button(L10n.tr("Vymazat"), role: .destructive) { Task { await clearMemory() } }
+        } message: {
+            Text(L10n.tr("Kouč zapomene všechno, co si o tobě pamatuje, i poznámky z nedávných chatů. Konverzace zůstanou."))
+        }
+        .task { await load() }
+    }
+
+    // MARK: Parts
+
+    private var hero: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 8) {
+                TwoLights(size: 56)
+                Text("AI kouč").font(Typo.heading(24, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                Text("Chytrý průvodce pro tvůj denní trénink, spánek, výživu a cíle.")
+                    .font(Typo.small).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 18).padding(.bottom, 14)
+            Divider().overlay(Palette.hairline)
+            Toggle(isOn: Binding(get: { aiOn }, set: { on in if on { askingAI = true } else { Task { await setAI(false) } } })) {
+                Text("AI kouč").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            }
+            .tint(Palette.green)
+            .disabled(saving || model.demo)
+            .padding(.vertical, 10)
+        }
+        .padding(.horizontal, 16)
+        .cardSurface(cornerRadius: 20)
+    }
+
+    @ViewBuilder private var usage: some View {
+        header("Využití")
+        if status != nil, !isPro {
+            HStack(spacing: 12) {
+                AurinMark(size: 32, gold: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Více prostoru pro chat").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    Text("Odemkni AI kouče a týdenní limit s Aurin Pro.")
+                        .font(Typo.caption).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button(action: openPro) {
+                    Text("Získat Pro").font(Typo.small.weight(.semibold))
+                        .foregroundStyle(Palette.onButton)
+                        .padding(.horizontal, 14).frame(height: 34)
+                        .background(Palette.button, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .cardSurface(cornerRadius: 18)
+        }
+        weeklyCard
+        extraCard
+        Text("Zprávy navíc nepropadají a čerpají se až po vyčerpání týdenního limitu.")
+            .font(Typo.caption).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4).padding(.bottom, 8)
+    }
+
+    private var weeklyCard: some View {
+        let allowance = status?.coachAllowance
+        let used: Double = {
+            guard isPro, let a = allowance, a.limit > 0 else { return 0 }
+            return min(1, max(0, Double(a.used) / Double(a.limit)))
+        }()
+        let percent = Int((used * 100).rounded())
+        let trailing: String = isPro && allowance != nil ? L10n.f("%lld %% využito", percent) : ""
+        let subtitle: String = {
+            guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
+            guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
+            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
+        }()
+        return usageCard(title: "Týdenní limit", trailing: trailing, fraction: isPro ? used : 0.04,
+                         color: used >= 0.9 ? Palette.amber : Palette.blue, subtitle: subtitle)
+    }
+
+    private var extraCard: some View {
+        let total = (packs?.purchases ?? []).filter { $0.counted && !$0.refunded }.reduce(0) { $0 + $1.messages }
+        let left = packs?.left ?? status?.coachAllowance?.extra ?? 0
+        let base = max(total, left)
+        // As the weekly limit: the part used, in percent (Petr 2026-12-10).
+        let fraction: Double = isPro && base > 0 ? min(1, max(0, Double(base - left) / Double(base))) : 0
+        let percent = Int((fraction * 100).rounded())
+        let trailing: String = isPro ? L10n.f("%lld %% využito", percent) : ""
+        let subtitle: String = {
+            guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
+            guard base > 0 else { return L10n.tr("Zatím žádné zprávy navíc") }
+            return L10n.f("Zbývá %lld %% zpráv navíc", 100 - percent) + ". " + L10n.tr("Nepropadají.")
+        }()
+        return VStack(alignment: .leading, spacing: 0) {
+            usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: fraction >= 0.9 ? Palette.amber : Palette.green, subtitle: subtitle)
+            if isPro {
+                Divider().overlay(Palette.hairline).padding(.top, 10)
+                Button { showPacks = true } label: {
+                    HStack {
+                        Text("Spravovat zprávy navíc").font(Typo.small.weight(.medium)).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                    }
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.demo)
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 13).padding(.bottom, isPro ? 2 : 13)
+        .cardSurface(cornerRadius: 18)
+        .opacity(isPro ? 1 : 0.45)
+    }
+
+    private func usageCard(title: String, trailing: String, fraction: Double, color: Color, subtitle: String) -> some View {
+        usageContent(title: title, trailing: trailing, fraction: fraction, color: color, subtitle: subtitle)
+            .padding(.horizontal, 14).padding(.vertical, 13)
+            .cardSurface(cornerRadius: 18)
+            .opacity(isPro ? 1 : 0.45)
+    }
+
+    private func usageContent(title: String, trailing: String, fraction: Double, color: Color, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.tr(title)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                Spacer(minLength: 8)
+                if !trailing.isEmpty {
+                    Text(verbatim: trailing).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                }
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.track)
+                    Capsule().fill(color).frame(width: max(4, geo.size.width * fraction))
+                }
+            }
+            .frame(height: 7)
+            .padding(.top, 10).padding(.bottom, 8)
+            Text(verbatim: subtitle).font(Typo.caption).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func header(_ text: String) -> some View {
+        Text(L10n.tr(text)).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+            .padding(.horizontal, 4).padding(.top, 8)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var divider: some View { Divider().overlay(Palette.hairline).padding(.leading, 16) }
+
+    private func toggleRow(_ title: String, _ subtitle: String, isOn: Binding<Bool>, disabled: Bool = false) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.tr(title)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                Text(L10n.tr(subtitle)).font(Typo.caption).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(Palette.green)
+        .disabled(disabled)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private func actionButton(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(L10n.tr(title))
+                .font(Typo.bodyStrong).foregroundStyle(color)
+                .frame(maxWidth: .infinity).frame(height: 48)
+                .cardSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Loading and saving
+
+    private func load() async {
+        if model.cycle == nil { await model.loadCycle() }
+        guard !model.demo else {
+            status = SubscriptionStatus.demo
+            journalOn = true
+            memoryLoaded = true
+            return
+        }
+        await loadUsage()
+        if let screen = try? await model.api.coachMemoryScreen() {
+            memoryOff = screen.memoryOff
+            memoryLoaded = true
+        }
+        if let catalog = try? await model.api.journalCatalog() {
+            journalOn = catalog.enabled ?? true
+            shareSensitive = catalog.shareSensitive ?? false
+        }
+    }
+
+    private func loadUsage() async {
+        guard !model.demo else { return }
+        if let s = try? await model.api.subscription() { status = s }
+        if isPro { packs = try? await model.api.coachPacks() }
+    }
+
+    private func setAI(_ on: Bool) async {
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.api.setAI(on)
+            model.setAIOff(!on)
+            error = nil
+        } catch {
+            self.error = L10n.f("Změna se neuložila: %@", error.localizedDescription)
+        }
+    }
+
+    private func setMemory(_ on: Bool) async {
+        let before = memoryOff
+        memoryOff = !on
+        do {
+            let screen = try await model.api.changeMemoryScreen(["memoryOff": .bool(!on)])
+            memoryOff = screen.memoryOff
+            error = nil
+        } catch {
+            memoryOff = before
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func setCycle(_ on: Bool) async {
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.saveCycleSettings(["shareWithCoach": .bool(on)])
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func setSensitive(_ on: Bool) async {
+        saving = true
+        defer { saving = false }
+        do {
+            try await model.api.setJournalOptions(["shareSensitive": .bool(on)])
+            shareSensitive = on
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Every memory, past one and recent chat note forgotten on the server; the conversations stay.
+    private func clearMemory() async {
+        saving = true
+        defer { saving = false }
+        do {
+            var screen = try await model.api.coachMemoryScreen()
+            for memory in screen.memories { screen = try await model.api.changeMemoryScreen(["forget": .string(memory.text)]) }
+            for past in screen.pastMemories { screen = try await model.api.changeMemoryScreen(["forgetPast": .string(past.text)]) }
+            for note in screen.recentChats { screen = try await model.api.changeMemoryScreen(["forgetNote": .string(note.day)]) }
+            error = nil
+            notice = L10n.tr("Paměť kouče je vymazaná.")
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
+

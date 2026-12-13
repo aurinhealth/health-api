@@ -8,12 +8,16 @@ struct ActivityTypeSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     /// The activity's id in the calendar (its external id on the server).
-    let activityId: String
+    var activityId = ""
     /// Its type now (Intervals.icu's name, e.g. "Run"), when known.
-    let current: String?
+    var current: String? = nil
     /// "google-wearables" or "apple-health": the change stays in the app.
-    let source: String?
+    var source: String? = nil
     var onSaved: () -> Void = {}
+    /// Settings → Sports → Your other sports: only the other sports (no ride, run, swim, gym or Other).
+    var otherOnly = false
+    /// "+" → Log workout → More: only picks the type, nothing is saved here.
+    var pick: ((ActivityTypeOption) -> Void)? = nil
     @State private var types: [ActivityTypeOption] = []
     @State private var chosen: String?
     @State private var query = ""
@@ -42,43 +46,36 @@ struct ActivityTypeSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            PageScroll {
-                VStack(alignment: .leading, spacing: 22) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
-                        TextField(L10n.tr("Hledat sport"), text: $query)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    }
-                    .font(.body)
-                    .padding(.horizontal, 12).frame(height: 42)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    if types.isEmpty && error == nil {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
-                    } else if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                        let favs = favorites.compactMap { f in types.first { $0.type == f } }
-                        if !favs.isEmpty { group(favs, title: L10n.tr("Oblíbené")) }
-                        group(sorted, title: L10n.tr("Všechny sporty"))
-                    } else {
-                        group(found, title: nil)
-                    }
-                    if let footer { Text(footer).font(Typo.caption).foregroundStyle(Palette.muted) }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
-                }
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 40)
+        // Uložit in the header: the list is long.
+        SheetFrame(title: "Typ aktivity", fitted: false) {
+            ChromeButton(systemImage: "checkmark", label: "Uložit", text: "Uložit", enabled: !(saving || chosen == nil || chosen == current)) {
+                Task { await save() }
             }
-            .background { Palette.settingsBackground.ignoresSafeArea() }
-            .navigationTitle(L10n.tr("Typ aktivity"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Zrušit") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { Task { await save() } } label: { Text("Uložit").fontWeight(.semibold) }
-                        .disabled(saving || chosen == nil || chosen == current)
+        } content: {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
+                    TextField(L10n.tr("Hledat sport"), text: $query)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
+                .font(.body)
+                .padding(.horizontal, 12).frame(height: 42)
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                if types.isEmpty && error == nil {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
+                } else if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    let favs = favorites.compactMap { f in types.first { $0.type == f } }
+                    if !favs.isEmpty { group(favs, title: L10n.tr("Oblíbené")) }
+                    group(sorted, title: L10n.tr("Všechny sporty"))
+                } else {
+                    group(found, title: nil)
+                }
+                if let footer { Text(footer).font(Typo.caption).foregroundStyle(Palette.muted) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
             }
         }
+        .glassSheetBackground()
         .tint(Palette.ink)
         .task { await load() }
     }
@@ -111,7 +108,7 @@ struct ActivityTypeSheet: View {
             Button { toggleFavorite(option.type) } label: {
                 Image(systemName: favorite ? "star.fill" : "star")
                     .scaledFont(17, cap: .denseCap).foregroundStyle(favorite ? Palette.amber : Palette.faint)
-                    .frame(width: 32, height: 32).contentShape(Rectangle())
+                    .frame(width: 32, height: 32).tapTarget(width: 32, height: 32)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr(favorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"))
@@ -128,10 +125,20 @@ struct ActivityTypeSheet: View {
     private func load() async {
         chosen = current
         guard types.isEmpty else { return }
-        do { types = try await model.api.activityTypes() } catch { self.error = error.localizedDescription }
+        let shown = { (all: [ActivityTypeOption]) in otherOnly ? all.filter { $0.group == "other" && $0.type != "Workout" } : all }
+        // The list from last time at once, the server's answer over it (no waiting, 2026-12-10).
+        if let kept = model.api.keptActivityTypes() { types = shown(kept) }
+        do {
+            types = shown(try await model.api.activityTypes())
+        } catch { if types.isEmpty { self.error = error.localizedDescription } }
     }
 
     private func save() async {
+        if let pick {
+            if let option = types.first(where: { $0.type == chosen }) { pick(option) }
+            dismiss()
+            return
+        }
         guard let chosen, !model.demo else { dismiss(); return }
         saving = true
         error = nil

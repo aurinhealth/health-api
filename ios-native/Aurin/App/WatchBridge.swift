@@ -18,6 +18,8 @@ final class WatchBridge: NSObject {
     private(set) var lastSent: Date?
     /// The profile's wake times for the watch's alarm (Settings → Sleep).
     private var profile: JSONObject?
+    /// Stav sportovce when it pauses the gym (sick, injured), for the watch.
+    private var paused: String?
     private var healthLoaded: Date?
     private var loadingHealth = false
     /// The gym days the watch works on (WatchGymBridge.swift).
@@ -43,12 +45,23 @@ final class WatchBridge: NSObject {
         guard health.date == (today?.date ?? AppModel.localDate(Date())) else { return }
         self.health = health
         healthLoaded = Date()
+        // Also loaded hourly here for the watch: the Health widgets stay as fresh.
+        WidgetBridge.update(health: health)
         send()
     }
 
     /// This week's sessions for the watch's Training page.
     func update(_ training: TrainingSnapshot) {
         self.training = training
+        send()
+    }
+
+    /// Stav sportovce after it loaded or changed: Sick and Injured take the
+    /// watch's own gym away.
+    func update(status: AthleteStatus?) {
+        let paused = status.flatMap { ["sick", "injured"].contains($0.status) ? $0.status : nil }
+        guard paused != self.paused else { return }
+        self.paused = paused
         send()
     }
 
@@ -66,9 +79,13 @@ final class WatchBridge: NSObject {
         healthLoaded = nil
         gymDays = [:]
         lastContext = nil
-        guard let session, session.activationState == .activated else { return }
+        // Not connected yet: the watch hears of the sign-out once it is (activationDidCompleteWith).
+        guard let session, session.activationState == .activated else { clearPending = true; return }
+        clearPending = false
         try? session.updateApplicationContext([:])
     }
+
+    private var clearPending = false
 
     private var watchReady: Bool {
         guard let session, session.activationState == .activated else { return false }
@@ -126,13 +143,15 @@ final class WatchBridge: NSObject {
 
     /// A glass of water from the watch's Food page: through the app's outbox
     /// when it runs (Today reloads and comes back to the watch), else straight to the server.
-    func addWater(ml: Int, kind: String = "water") async {
+    func addWater(ml: Int, kind: String = "water", at: Date = Date()) async {
         let kind = DrinkKind.find(kind) == nil ? "water" : kind
+        // Never in the future (a watch clock ahead of the iPhone's).
+        let at = min(at, Date())
         if let model = AppModel.live {
-            model.addDrinkToday(ml: ml, kind: kind)
+            model.addDrinkToday(ml: ml, kind: kind, at: at)
             return
         }
-        _ = try? await APIClient().sendQueued(AppModel.drinkItem(ml: ml, kind: kind, date: AppModel.localDate(Date())))
+        _ = try? await APIClient().sendQueued(AppModel.drinkItem(ml: ml, kind: kind, date: AppModel.localDate(at), at: at))
     }
 
     /// Food → Drinks: the favourite drinks in their usual glasses, for the watch.
@@ -156,13 +175,20 @@ final class WatchBridge: NSObject {
             sentSnapshot = snapshot
             if let data = snapshot.encoded() { context[WatchSnapshot.contextKey] = data }
         }
-        // The iPhone's backup for the watch's alarm follows the wake times.
-        Task { await updateAlarmBackup(alarm) }
+        // The iPhone's backup for the watch's alarm follows the wake times;
+        // a moved backup goes to the watch, which says when it rings.
+        let backup = SystemAlarm.backupTime
+        Task {
+            await updateAlarmBackup(alarm)
+            if SystemAlarm.backupTime != backup { sendContext() }
+        }
         if let gym = gymContext { context[WatchGym.replyKey] = gym }
         guard !context.isEmpty else { return }
         var settings = Self.settings
         (settings.restSets, settings.restExercises) = Self.restSettings
         (settings.lastGym, settings.lastGymExercises) = Self.lastGym
+        settings.alarmBackup = backup
+        settings.trainingPaused = paused
         context[WatchSettings.contextKey] = settings.encoded()
         if let signIn = Self.signIn()?.encoded() { context[WatchSession.contextKey] = signIn }
         // The same Today again (a refresh with nothing new; only the time it
@@ -179,10 +205,11 @@ final class WatchBridge: NSObject {
         do {
             try session.updateApplicationContext(context)
             lastContext = (sentSnapshot, rest)
+            // Only a context that went out counts as sent (Settings → Apple Watch says when).
+            lastSent = Date()
         } catch {
             lastContext = nil
         }
-        lastSent = Date()
     }
 
     /// What the watch got last (sendContext), to leave out the same again.
@@ -273,21 +300,23 @@ final class WatchBridge: NSObject {
                                 deep: night?.stages?.deep, rem: night?.stages?.rem, light: night?.stages?.light,
                                 nights: day(health?.sleep.week ?? []))
         }
+        // Health's newest value only when it is today's: another day's would read as this morning's.
+        let sameDay = health?.date == today.date ? health : nil
         let rhrSeries = health?.restingHR?.series ?? today.restingHR?.series ?? []
         let restingHR = (today.restingHR != nil || !rhrSeries.isEmpty) ? WatchSnapshot.Metric(
-            value: today.restingHR?.value ?? health?.restingHR?.value,
+            value: today.restingHR?.value ?? sameDay?.restingHR?.value,
             low: today.restingHR?.low ?? today.restingHR?.baseline.map { $0 - 2 },
             high: today.restingHR?.high ?? today.restingHR?.baseline.map { $0 + 2 },
             series: day(rhrSeries)) : nil
         let hrvSeries = health?.hrv?.series ?? today.hrv?.series ?? []
         let hrv = (today.hrv != nil || !hrvSeries.isEmpty) ? WatchSnapshot.Metric(
-            value: today.hrv?.value ?? health?.hrv?.value,
+            value: today.hrv?.value ?? sameDay?.hrv?.value,
             low: today.hrv?.low ?? health?.hrv?.low, high: today.hrv?.high ?? health?.hrv?.high,
             series: day(hrvSeries)) : nil
         let next = today.plan.first { $0.kind == "workout" && !$0.done }
         let strain = WatchSnapshot.Strain(score: today.strain.score, low: today.strain.target?.low, high: today.strain.target?.high,
                                           training: today.strain.training, movement: today.strain.movement,
-                                          planned: today.strain.planned, nextTitle: next?.title, nextTime: next?.time, nextNote: next?.steady)
+                                          planned: today.strainStillPlanned, nextTitle: next?.title, nextTime: next?.time, nextNote: next?.steady)
         let week = training?.sessions?.filter { $0.status != "missed" }.map {
             WatchSnapshot.Session(date: $0.date, time: $0.time, title: $0.title, sport: $0.sport, minutes: $0.minutes, done: $0.status == "done",
                                   eventId: $0.eventId, after: $0.after, next: $0.next, race: $0.race)
@@ -303,10 +332,11 @@ final class WatchBridge: NSObject {
             workDays: AlarmDays.mask(profile?["wakeDays"], fallback: AlarmDays.work),
             weekendDays: AlarmDays.mask(profile?["wakeDaysWeekend"], fallback: AlarmDays.weekend),
             evening: tonight?.date, wake: tonight?.wake.map(clock), wakeOnce: tonight?.wakeOnce,
-            bedtime: tonight?.bedtime.map(clock), inBed: tonight?.inBed, sleep: tonight?.sleep ?? tonight?.need) : nil
+            bedtime: tonight?.bedtime.map(clock), inBed: tonight?.inBed, sleep: tonight?.sleep ?? tonight?.need,
+            others: OtherAlarm.list(profile?["wakeAlarms"]).map { .init(time: $0.time, days: $0.days) }) : nil
         return WatchSnapshot(date: today.date, updated: Date(), language: L10n.language,
                              readiness: today.readiness.score, zone: today.readiness.zone, learningDays: today.readiness.learningDays,
-                             verdict: today.readiness.verdict,
+                             numbersLine: today.readiness.numbersLine, numbersOff: today.readiness.numbersOff,
                              headline: today.summary?.headline, summary: today.summary?.text,
                              sleep: sleep, restingHR: restingHR, hrv: hrv, strain: strain, steps: today.steps.today,
                              week: week, food: food, alarm: alarm, imperial: Units.imperial, drinks: watchDrinks())
@@ -335,6 +365,8 @@ private extension ISO8601DateFormatter {
 extension WatchBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
+            // A sign-out before the connection was up reaches the watch now.
+            if clearPending { clear() }
             restore()
             send()
         }
@@ -369,6 +401,7 @@ extension WatchBridge: WCSessionDelegate {
         let discard = message[WatchGym.discardKey] as? String
         let water = message[WatchSnapshot.waterKey] as? Int
         let drinkKind = message[WatchSnapshot.drinkKindKey] as? String ?? "water"
+        let drinkAt = (message[WatchSnapshot.drinkAtKey] as? Double).map(Date.init(timeIntervalSince1970:)) ?? Date()
         let alarmChange = (message[WatchSnapshot.AlarmChange.key] as? Data).flatMap(WatchSnapshot.AlarmChange.decode)
         let onWatch = message[WatchSnapshot.alarmOnWatchKey] as? Bool
         let alarmStopped = message[WatchSnapshot.alarmStoppedKey] as? Bool == true
@@ -419,6 +452,7 @@ extension WatchBridge: WCSessionDelegate {
             if let onWatch {
                 await alarmOnWatch(onWatch)
                 replyHandler(["ok": true])
+                sendContext()
                 return
             }
             if alarmStopped || alarmSnoozed != nil {
@@ -427,7 +461,7 @@ extension WatchBridge: WCSessionDelegate {
                 return
             }
             if let water {
-                await addWater(ml: water, kind: drinkKind)
+                await addWater(ml: water, kind: drinkKind, at: drinkAt)
                 replyHandler(["ok": true])
                 return
             }
@@ -521,7 +555,7 @@ extension WatchBridge: WCSessionDelegate {
                 steps.append(WatchPlan.step(seconds: s.durationSeconds, low: s.percentLow, high: s.percentHigh, note: s.note, intensity: s.intensity,
                                             meters: s.meters, rest: s.rest == true, swim: swim, english: L10n.isEnglish,
                                             repeats: max(1, block.repeats ?? 1), first: i == 0,
-                                            watts: (s.wattsLow, s.wattsHigh), pace: (s.paceSlow, s.paceFast)))
+                                            watts: (s.wattsLow, s.wattsHigh), pace: (s.paceSlow, s.paceFast), hr: (s.hrLow, s.hrHigh)))
             }
         }
         // Without steps too: a brick's steady leg goes to the watch as one multisport workout.
@@ -539,6 +573,7 @@ extension WatchBridge: WCSessionDelegate {
         let rated = (userInfo[WatchGym.ratedKey] as? Data).flatMap(WatchGym.Rated.decode)
         let water = userInfo[WatchSnapshot.waterKey] as? Int
         let drinkKind = userInfo[WatchSnapshot.drinkKindKey] as? String ?? "water"
+        let drinkAt = (userInfo[WatchSnapshot.drinkAtKey] as? Double).map(Date.init(timeIntervalSince1970:)) ?? Date()
         let onWatch = userInfo[WatchSnapshot.alarmOnWatchKey] as? Bool
         let alarmStopped = userInfo[WatchSnapshot.alarmStoppedKey] as? Bool == true
         let alarmSnoozed = userInfo[WatchSnapshot.alarmSnoozedKey] as? Date
@@ -547,12 +582,16 @@ extension WatchBridge: WCSessionDelegate {
         let live = (userInfo[WatchGym.liveKey] as? Data).flatMap(WatchGym.Live.decode)
         let partDone = (userInfo[WatchGym.partDoneKey] as? Data).flatMap(WatchGym.PartDone.decode)
         Task { @MainActor in
+            // Signed out ("Odhlásit se" forgets the account): it goes nowhere either,
+            // kept it would go to whichever account signs in next. An expired session
+            // keeps the account, so its writes wait for the next sign-in as before.
+            guard Outbox.account != nil || (AppModel.live?.api ?? APIClient()).hasSession else { return }
             if let partDone { applyGym(partDone) }
             if let live, !gymEnded { LiveWorkout.shared.watch(live) }
             if let done { await applyGym(done) }
             if gymEnded { LiveWorkout.shared.watchEnded() }
             if let rated { await applyGym(rated) }
-            if let water { await addWater(ml: water, kind: drinkKind) }
+            if let water { await addWater(ml: water, kind: drinkKind, at: drinkAt) }
             if let onWatch { await alarmOnWatch(onWatch) }
             if alarmStopped || alarmSnoozed != nil { await watchAlarm(stopped: alarmStopped, snoozedUntil: alarmSnoozed) }
         }

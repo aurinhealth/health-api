@@ -24,6 +24,18 @@ final class GymCoachTests: XCTestCase {
         XCTAssertEqual(s.warmups.map { $0.kg ?? 0 }, [42.5, 60])
     }
 
+    // After a break as the server (C2, load ramp-back review 2026-11-25): no step up from 14 days, 10 % down after 21.
+    func testTwoWeeksOffHoldsTheWeight() {
+        let s = GymCoach.suggest("Barbell bench press", history: history([lift(82.5, 6, 6), lift(82.5, 6, 6), lift(82.5, 6, 6)]), before: "2026-10-20", catalog: nil)
+        XCTAssertEqual(s.work.first?.kg, 82.5)
+    }
+
+    func testThreeWeeksOffStartsLighter() {
+        let s = GymCoach.suggest("Barbell bench press", history: history([lift(82.5, 6, 6), lift(82.5, 6, 6), lift(82.5, 6, 6)]), before: "2026-10-30", catalog: nil)
+        XCTAssertEqual(s.work.first?.kg, 72.5)
+        XCTAssertEqual(s.work.first?.reps, 6)
+    }
+
     func testShortOfTheRepsRepeatsTheWeight() {
         let s = GymCoach.suggest("Barbell bench press", history: history([lift(80, 8, 8), lift(80, 7, 8), lift(80, 6, 8)]), before: "2026-10-11", catalog: nil)
         XCTAssertEqual(s.work.first?.kg, 80)
@@ -117,5 +129,88 @@ final class GymCoachTests: XCTestCase {
         let b = GymHistory.Session(date: "2026-10-30", sets: [lift(40, 8), lift(40, 8)])
         XCTAssertEqual(GymCoach.change(a, from: b), "+1 opakování")
         XCTAssertNil(GymCoach.change(b, from: b))
+    }
+
+    /// 611.1: Pec deck in pounds. 100 lb after 45 kg (99.2 lb, the same plate)
+    /// is no record, and Next time is 105 lb for the plan's 3 sets.
+    func testAPoundMachineInItsOwnUnitAndStep() {
+        let raw = GymHistory.Exercise(name: "Pec deck", sessions: [
+            GymHistory.Session(date: "2026-11-22", sets: [lift(45.36, 15), lift(45.36, 15), lift(45.36, 15)]),
+            GymHistory.Session(date: "2026-11-15", sets: [lift(45, 12), lift(45, 12), lift(45, 12)])
+        ])
+        let shown = GymCoach.shown(raw, machineLb: true)
+        let same = GymHistory.Exercise(name: "Pec deck", sessions: [
+            GymHistory.Session(date: "2026-11-22", sets: [lift(45.36, 12)]),
+            GymHistory.Session(date: "2026-11-15", sets: [lift(45, 12)])
+        ])
+        XCTAssertEqual(GymCoach.recordSets(same), ["2026-11-22": 0], "unconverted, the conversion was a record")
+        XCTAssertEqual(GymCoach.recordSets(GymCoach.shown(same, machineLb: true)), [:])
+        XCTAssertNil(GymCoach.change(GymCoach.shown(same, machineLb: true).sessions[0], from: GymCoach.shown(same, machineLb: true).sessions[1], machineLb: true))
+        let heavier = GymHistory.Exercise(name: "Pec deck", sessions: [
+            GymHistory.Session(date: "2026-11-29", sets: [lift(Units.kgFromPounds(105), 12)])
+        ] + same.sessions)
+        XCTAssertEqual(GymCoach.recordSets(GymCoach.shown(heavier, machineLb: true)), ["2026-11-29": 0])
+        let step = GymSessionMath.step(shown, machineLb: true)
+        let next = GymCoach.nextTime(shown.sessions[0], step: step, sets: 3, reps: (10, 15))
+        XCTAssertEqual(next.sets, 3)
+        XCTAssertTrue(next.hit)
+        XCTAssertEqual(LiftWeight.machinePounds(next.kg ?? 0), 105)
+        // Short of the plan's top reps: the same 100 lb again.
+        let short = GymCoach.nextTime(GymCoach.shown(same, machineLb: true).sessions[0], step: step, sets: 3, reps: (10, 15))
+        XCTAssertFalse(short.hit)
+        XCTAssertEqual(LiftWeight.machinePounds(short.kg ?? 0), 100)
+    }
+
+    /// 611.1: Low row, plan 4 × 5–8, last time 2 sets in fives: 4 sets, 5 kg step.
+    func testNextTimeTakesThePlanAndTheMachineStep() {
+        let row = GymHistory.Exercise(name: "Low row", sessions: [
+            GymHistory.Session(date: "2026-11-22", sets: [lift(55, 8), lift(55, 8)]),
+            GymHistory.Session(date: "2026-11-15", sets: [lift(50, 8), lift(50, 8), lift(50, 8)])
+        ])
+        let next = GymCoach.nextTime(row.sessions[0], step: GymSessionMath.step(row), sets: 4, reps: (5, 8))
+        XCTAssertEqual(next.sets, 4)
+        XCTAssertEqual(next.kg, 60)
+        XCTAssertEqual(next.reps, 5)
+        // Without a plan: the last session's sets (at least 2) and the 2.5 kg step.
+        let free = GymCoach.nextTime(GymHistory.Session(date: "2026-11-22", sets: [lift(52.5, 8, 8)]), step: GymSessionMath.step(nil))
+        XCTAssertEqual(free.sets, 2)
+        XCTAssertEqual(free.kg, 55)
+    }
+
+    // Petr 2026-11-28: the bottom of the range and sets rated hard no longer add 2.5 kg.
+    func testBottomOfTheRangeOrHardSetsHoldTheWeight() {
+        let set = { (reps: Double, rpe: Double?) in GymHistory.Lift(kg: 60, reps: reps, target: 5, rpe: rpe, top: 8) }
+        let bottom = GymCoach.suggest("Barbell bench press", history: history([set(6, 7.5), set(6, 7.5), set(5, 9)]), before: "2026-10-08", catalog: nil)
+        XCTAssertEqual(bottom.work.first?.kg, 60)
+        let hard = GymCoach.suggest("Barbell bench press", history: history([set(8, 9), set(8, 9), set(8, 9)]), before: "2026-10-08", catalog: nil)
+        XCTAssertEqual(hard.work.first?.kg, 60)
+        let planned = GymCoach.suggest("Barbell bench press", history: history([set(8, 7.5), set(8, 7.5), set(8, 9)]), before: "2026-10-08", catalog: nil)
+        XCTAssertEqual(planned.work.first?.kg, 62.5)
+    }
+
+    // The server's next weight wins when it was made from the last session.
+    func testTheServersNextWeightWins() {
+        var h = history([lift(40, 15, 10), lift(40, 15, 10)], name: "Leg extension Prime")
+        h.exercises[0].next = GymHistory.Next(kg: 40, decision: "hold")
+        XCTAssertEqual(GymCoach.suggest("Leg extension Prime", history: h, before: "2026-10-08", catalog: nil).work.first?.kg, 40)
+        h.exercises[0].next = GymHistory.Next(kg: 37.5, decision: "decrease")
+        let down = GymCoach.suggest("Leg extension Prime", history: h, before: "2026-10-08", catalog: nil)
+        XCTAssertEqual(down.work.first?.kg, 37.5)
+        XCTAssertTrue(down.line.contains("37"))
+    }
+
+    // An exercise added in Edit exercises gets its weight (Petr 2026-11-28: Leg extension came empty).
+    func testAnExerciseAddedInEditGetsAWeight() {
+        var day = GymDay(date: "2026-10-08", values: [], cancelled: nil)
+        day.ensureHeader(date: "2026-10-08")
+        day.insertExercise("Leg extension Prime", sets: 3, reps: "10–15", kg: "40", catalog: [])
+        XCTAssertEqual(day.exercises.first?.sets.first?.plannedKg, "40")
+    }
+
+    /// At the same weight the best set's reps, not the sum over different numbers of sets.
+    func testChangeAtTheSameWeightIgnoresTheNumberOfSets() {
+        let three = GymHistory.Session(date: "2026-11-22", sets: [lift(40, 12), lift(40, 12), lift(40, 12)])
+        let six = GymHistory.Session(date: "2026-11-15", sets: Array(repeating: lift(40, 11), count: 6))
+        XCTAssertEqual(GymCoach.change(three, from: six), "+1 opakování")
     }
 }

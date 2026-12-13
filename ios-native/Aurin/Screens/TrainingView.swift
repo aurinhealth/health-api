@@ -3,18 +3,12 @@ import SwiftUI
 struct TrainingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.tabActions) private var actions
-    @State private var addingWorkout = false
     /// A moved or cancelled session with its undo (Tréninky týdne).
     @State private var toast: PlanToast?
     /// The day chosen in the calendar, shown in the pinned bar.
     @State private var calendarDay: String?
     /// A day set from the pinned bar, for the calendar.
     @State private var jumpDay: DayJump?
-    /// Where today's Začít trénink is (NextSession writes, the floating copy reads).
-    @State private var startSpot = StartSpot()
-    /// Scrolled down: the tab bar is two circles and the floating button sits between them.
-    @Environment(\.compactTabBar) private var compactBar
-    @Environment(\.wideLayout) private var wide
 
     var body: some View {
         NavigationStack(path: model.path(.training)) {
@@ -22,9 +16,9 @@ struct TrainingView: View {
                 ScreenBackground(glow: Palette.Glow.training)
                 if let training = model.training {
                     PageScroll {
-                        TrainingContent(training: training, addWorkout: { addingWorkout = true },
+                        TrainingContent(training: training,
                                         showToday: { jumpDay = DayJump(date: training.date) }, toast: $toast, pickDay: { calendarDay = $0 }, jumpDay: jumpDay, day: calendarDay)
-                            .padding(.bottom, 100)
+                            .padding(.bottom, PageGrid.tabBottom)
                     }
                     .refreshable {
                         async let recalc: Void = model.loadWeekRecalc()
@@ -38,38 +32,15 @@ struct TrainingView: View {
                                    move: { jumpDay = DayJump(date: ISODay.shift(day, $0)) },
                                    showToday: { jumpDay = DayJump(date: training.date) })
                         Spacer(minLength: 0)
-                        HeaderCapsule(coach: actions.coach, settings: actions.settings)
+                        HeaderCapsule(coach: actions.coach, settings: actions.settings) { LibraryHeaderIcon() }
                     }
-                } else if let message = model.trainingError {
-                    VStack(spacing: 16) {
-                        Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                        Button("Zkusit znovu") { Task { await model.refreshTraining() } }.font(Typo.bodyStrong)
-                    }
-                    .padding(32)
                 } else {
-                    ProgressView()
+                    TabWaiting(message: model.trainingError, coach: actions.coach, settings: actions.settings) { await model.refreshTraining() }
                 }
-            }
-            // One object for the whole screen: its identity never changes, so a
-            // redraw of Training does not redraw the cards that read it.
-            .environment(startSpot)
-            // The page's bottom from a background, which the floating button never moves.
-            .background {
-                Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY.rounded() } action: { bottom in
-                    startSpot.place(bottom: bottom, compact: compactBar)
-                }
-            }
-            .onChange(of: compactBar) { _, compact in startSpot.place(bottom: startSpot.bottom, compact: compact) }
-            .overlay(alignment: .bottom) {
-                floatingStartButton
-            }
-            // The card's own button steps aside while the floating one stands in,
-            // so the two never show at once.
-            .onChange(of: floatingStart, initial: true) { _, day in
-                if startSpot.floating != day { startSpot.floating = day }
             }
             .navBarVisibility(.hidden)
             .appRoutes()
+            .tabRoot(.training)
         }
         .overlay(alignment: .bottom) {
             if let toast {
@@ -82,7 +53,7 @@ struct TrainingView: View {
         .animation(.snappy, value: toast?.id)
         .task(id: toast?.id) {
             guard let current = toast else { return }
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            try? await Task.sleep(for: PlanToast.shownFor)
             if toast?.id == current.id { toast = nil }
             // Also when the screen went away or another toast came: a cancel still reaches the server.
             if let commit = current.settle(undo: false) { Task { await commit() } }
@@ -94,40 +65,6 @@ struct TrainingView: View {
         }
         // Every planned session of the week done: the App Store rating (AurinTips.swift).
         .reviewAfterFinishedWeek(model.training?.sessions, demo: model.demo)
-        .sheet(isPresented: $addingWorkout) { ManualWorkoutSheet() }
-    }
-
-    /// Today's Začít trénink while its place in the card is under the tab bar
-    /// (or further down): the same button floats just above the bar, or with the
-    /// bar scrolled to two circles in its row between them. Not with a hidden
-    /// workout's bar there, nor over an undo toast.
-    private var floatingStart: String? {
-        guard toast == nil, model.minimizedGym == nil, !model.immersive else { return nil }
-        return startSpot.underBar
-    }
-
-    /// The animation only on the button itself: the page under it never animates
-    /// with it, so its own frames cannot flip the button back and forth.
-    private var floatingStartButton: some View {
-        ZStack(alignment: .bottom) {
-            if let date = floatingStart {
-                NavigationLink(value: AppRoute.trainingMode(date)) {
-                    Label("Začít trénink", systemImage: "play.fill").font(Typo.bodyStrong).foregroundStyle(Palette.onAccent)
-                        .frame(maxWidth: .infinity).frame(height: compactBar ? StartButtonSpot.circle : 54)
-                        .background(Palette.green, in: Capsule())
-                        .shadow(color: Palette.green.opacity(0.3), radius: 12, y: 6)
-                }
-                .buttonStyle(.plain)
-                // In the compact bar's row: between its circles, as wide as the bar (RootView).
-                .padding(.horizontal, compactBar ? StartButtonSpot.circle + StartButtonSpot.gap : 28)
-                .frame(maxWidth: compactBar && wide ? WideLayout.tabBarWidth : .infinity)
-                .padding(.horizontal, compactBar ? StartButtonSpot.barSide : 0)
-                .padding(.bottom, compactBar ? StartButtonSpot.barBottom : StartButtonSpot.barZone + StartButtonSpot.gap)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.snappy, value: floatingStart == nil)
-        .animation(.snappy, value: compactBar)
     }
 
     private func undo(_ t: PlanToast) {
@@ -140,7 +77,6 @@ struct TrainingView: View {
 struct TrainingContent: View {
     @Environment(AppModel.self) private var model
     let training: TrainingSnapshot
-    var addWorkout: () -> Void = {}
     /// "Dnes" in the header: the calendar back on today.
     var showToday: () -> Void = {}
     var toast: Binding<PlanToast?> = .constant(nil)
@@ -151,44 +87,63 @@ struct TrainingContent: View {
     @Environment(\.tabActions) private var actions
     @State private var editing = false
     @State private var focusSheet = false
+    @State private var monthSheet = false
+    /// The day the strip goes to: the header's "Dnes" or a day from the month.
+    @State private var monthJump: DayJump?
     @Environment(\.wideLayout) private var wide
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !editing {
                 // The same top as Dnes (TabHeader); the calendar picks the day, "Dnes" brings it back.
-                // Zapsat trénink ručně is in the tools below and in "+" (Petr, 2026-10-25).
+                // The coach first, then the Library (a book), the account last (redesign T, D-TRENINK-11).
+                // Log a workout is in "+" (Tools = A, Petr 2026-11-14).
+                // "November ⌄" opens the month (Strain or Workouts), as on Today.
                 TabHeader(date: day ?? training.date, followsDay: false,
                           showToday: shownDay == training.date ? nil : showToday,
-                          coach: actions.coach, settings: actions.settings)
+                          month: { monthSheet = true },
+                          coach: actions.coach, settings: actions.settings) {
+                    LibraryHeaderIcon()
+                }
 
                 if wide {
                     // Petr, 2026-11-03: today's workout with its Start at the top on the
-                    // right, seen without scrolling; the week and the strain on the left.
+                    // right, seen without scrolling; the week, the plan and the load on the left.
                     HStack(alignment: .top, spacing: WideLayout.gap) {
-                        VStack(alignment: .leading, spacing: 0) { week }
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
                         VStack(alignment: .leading, spacing: 0) {
-                            sessions(top: 18)
+                            week
+                            coachAndLoad
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        VStack(alignment: .leading, spacing: 0) {
+                            todayList(top: 18)
                             // One column of widgets beside the week.
-                            board.environment(\.wideLayout, false).padding(.top, upcomingShown ? 14 : 18)
+                            if shownDay == training.date {
+                                board.environment(\.wideLayout, false).padding(.top, 28)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
                 } else {
                     week
-                    board.padding(.top, 28)
+                    todayList(top: 24)
+                    coachAndLoad
+                    if shownDay == training.date { board.padding(.top, 28) }
                 }
             } else {
                 board
             }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, PageGrid.margin)
         .padding(.top, 16)
         .sheet(isPresented: $focusSheet) { FocusSheet { Task { await model.refreshTraining() } } }
+        .sheet(isPresented: $monthSheet) {
+            TrainingMonthSheet(today: training.date, selected: shownDay) { pickDay($0); jumpTo($0) }
+        }
     }
 
-    /// The calendar, the strain, the coach and the tools.
+    /// The week strip and the plan under it (redesign T: no strain, no race card,
+    /// no tools row; Strain lives on Today, the race in the plan).
     @ViewBuilder private var week: some View {
         // Until the main sport and goal are set (FocusSheet.swift).
         if training.profileIncomplete == true {
@@ -196,69 +151,121 @@ struct TrainingContent: View {
                 .padding(.top, 18)
         }
 
-        TrainingCalendarCard(today: training.date, onPick: pickDay, jump: jumpDay,
-                             plannedTodayBelow: Set(upcoming.filter { $0.date == training.date }.map(\.title)))
-            .padding(.top, 18)
+        TrainingCalendarCard(today: training.date, onPick: pickDay, jump: monthJump)
+            .onChange(of: jumpDay) { _, jump in monthJump = jump }
+            .padding(.top, 14)
 
-        // Right under the week (Petr, 2026-10-25): every workout left today,
-        // else the next planned day's, with Začít trénink. In a wide window
-        // it heads the right column instead.
-        if !wide { sessions(top: 14) }
+        PlanSummaryCard(training: training)
+            .padding(.top, 12)
+    }
 
-        if shownDay == training.date, let recalc = model.weekRecalc {
-            WeekRecalcCard(recalc: recalc, plain: false)
-                .padding(.top, 18)
+    /// "TODAY" (or the chosen day) with Week plan on the right, the day's done
+    /// sessions as rows, today's workouts still to do as cards with Start
+    /// workout, then the coach (concept a-hlavni: one coach card, under the
+    /// workout, D-TRENINK-3). On another day the line that today holds the load.
+    @ViewBuilder private func todayList(top: CGFloat) -> some View {
+        let isToday = shownDay == training.date
+        HStack(alignment: .firstTextBaseline) {
+            SectionLabel(text: isToday ? L10n.tr("Dnes") : Fmt.weekdayDayMonth(shownDay))
+            Spacer(minLength: 8)
+            WeekPlanLink {
+                Text(verbatim: L10n.tr("Plán týdne")).linkPill()
+            }
         }
-
-        // Today's opens the same Námaha detail as Dnes, a past day its own;
-        // a day ahead has no detail yet.
-        if shownDay == training.date {
-            RouteLink(route: .strain) { StrainHero(training: training) }
-                .padding(.top, 26)
-        } else if shownDay < training.date {
-            RouteLink(route: .strainDay(shownDay)) { StrainHero(training: training, day: shownDay) }
-                .padding(.top, 26)
+        .padding(.top, top - 12)
+        let hidden = isToday ? upcoming.filter { $0.date == training.date } : []
+        // Until the day's calendar is here, a row's height stands in for its
+        // list, so the cards below don't jump down when it comes (602).
+        if model.calendar[shownDay] == nil && !model.demo {
+            Color.clear.frame(height: 72).padding(.top, 2).accessibilityHidden(true)
+        } else if !CalendarDayList.shown(model.calendar[shownDay]?.activities ?? [], hidePlanned: hidden).isEmpty || model.calendar[shownDay]?.merge != nil
+            || (!isToday || !upcoming.contains { $0.date == training.date }) {
+            CalendarDayList(date: shownDay, today: training.date, day: model.calendar[shownDay], hidePlanned: hidden)
+                .daySlide(date: shownDay)
+                .padding(.top, 2)
+        }
+        if isToday {
+            let todays = upcoming.filter { $0.date == training.date }
+            if !todays.isEmpty {
+                TodaySessions(sessions: todays, today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
+                    .padding(.top, 12)
+            } else if let next = upcoming.first, next.date != training.date {
+                // Nothing left today: the next planned day under its own name,
+                // never under "Today" (602: tomorrow's Push read as today's).
+                SectionLabel(text: L10n.f("Další trénink %@", Fmt.relativeDay(next.date, today: training.date)))
+                    .padding(.top, 18)
+                TodaySessions(sessions: [next], today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
+                    .padding(.top, 10)
+            }
+            // Without the coach's own word (no AI, the sample day) the plan's
+            // reason for the workout stands in, so the card is always there.
+            // The week recalculated after a missed workout (WeekRecalc.swift), today only.
+            if let recalc = model.weekRecalc {
+                WeekRecalcCard(recalc: recalc, plain: false)
+                    .padding(.top, 14)
+            }
+            CoachTextCard(screen: "training", fallbackText: upcoming.first?.advice).padding(.top, 14)
         } else {
-            StrainHero(training: training, day: shownDay)
-                .padding(.top, 26)
-        }
-        CoachTextCard(screen: "training").padding(.top, 18)
-
-        WeekStrainBars(days: training.days)
-            .padding(.top, 22)
-
-        if let event = training.event {
-            EventCard(event: event)
-                .padding(.top, 28)
-        }
-
-        TrainingTools(today: training.date, gymPlanned: upcoming.contains { $0.date == training.date && $0.sport == "strength" },
-                      addWorkout: addWorkout)
-            .padding(.top, 28)
-    }
-
-    /// Today's workouts still to do with Začít trénink. It belongs to today, not to a day looked back at.
-    @ViewBuilder private func sessions(top: CGFloat) -> some View {
-        if upcomingShown {
-            TodaySessions(sessions: upcoming, today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
-                .padding(.top, top)
+            // D-TRENINK-8: the load and the overview are today's, never shown under another day.
+            Button(action: showToday) {
+                HStack {
+                    Text(verbatim: L10n.tr("Zátěž a přehled jsou u dneška")).font(Typo.body).foregroundStyle(Palette.muted)
+                    Spacer(minLength: 8)
+                    Text(verbatim: L10n.tr("Dnes")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, top)
         }
     }
 
-    private var upcomingShown: Bool { shownDay == training.date && !upcoming.isEmpty }
+    /// The coach's card and, today, the two Load dials.
+    @ViewBuilder private var coachAndLoad: some View {
+        if shownDay != training.date {
+            // Another day: its rule-based line, never today's AI text (638: 30 Nov showed today's advice).
+            CoachTextCard(screen: "training", live: false).padding(.top, 18)
+        } else {
+            // The coach's conclusion over the load (src/load-advice.js, decision 6).
+            if let advice = training.loadAdvice { LoadAdviceCard(advice: advice).padding(.top, 28) }
+            LoadSection(training: training).padding(.top, training.loadAdvice == nil ? 28 : 14)
+        }
+    }
 
     private var board: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !editing { SectionLabel(text: "Přehled") }
+            boardWidgets
+        }
+    }
+
+    private var boardWidgets: some View {
         WidgetBoard(panel: .training,
                     data: WidgetData(panel: .training, today: model.today, health: model.health, training: training, food: model.food, planToast: toast),
-                    editing: $editing)
+                    editing: $editing, editTitle: "Upravit přehled")
     }
 
     private var shownDay: String { day ?? training.date }
+
+    /// A day picked in the month: the strip and the list follow it.
+    private func jumpTo(_ date: String) { monthJump = DayJump(date: date) }
 
     /// Today's workouts still to do, else the next planned one (older answers: only that).
     private var upcoming: [TrainingSnapshot.Session] {
         if let today = training.todaySessions, !today.isEmpty { return today }
         return training.next.map { [$0] } ?? []
+    }
+}
+
+/// The Library in Training's header capsule, between the coach and the
+/// account: a book, the same glyph as the Library tile of "+" (Tools = A).
+struct LibraryHeaderIcon: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HeaderIcon(systemImage: "figure.run.square.stack.fill", label: "Knihovna") { model.open(.library) }
+            .accessibilityIdentifier("open.library")
     }
 }
 
@@ -293,6 +300,7 @@ struct StrainHero: View {
                         Pill(text: note, foreground: Palette.amber, background: Palette.amberSoft)
                     }
                 }
+                .padding(.bottom, Typo.numberTrim(116))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -421,13 +429,13 @@ struct TodaySessions: View {
 
     var body: some View {
         if sessions.count == 1, let session = sessions.first {
-            NextSession(session: session, today: today, route: route(session), strainNow: strainNow)
+            NextSession(session: session, today: today, route: route(session), planned: match(session), strainNow: strainNow)
         } else {
             VStack(spacing: 12) {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 24) {
                         ForEach(Array(sessions.enumerated()), id: \.offset) { index, session in
-                            NextSession(session: session, today: today, route: route(session), strainNow: strainNow, fill: true)
+                            NextSession(session: session, today: today, route: route(session), planned: match(session), strainNow: strainNow, fill: true)
                                 .frame(maxHeight: .infinity)
                                 .containerRelativeFrame(.horizontal)
                                 .id(index)
@@ -447,181 +455,306 @@ struct TodaySessions: View {
                         Circle()
                             .fill(index == (current ?? 0) ? Palette.ink : Palette.faint.opacity(0.35))
                             .frame(width: 7, height: 7)
-                            .onTapGesture { withAnimation { current = index } }
                     }
                 }
-                .accessibilityHidden(true)
+                // Only a marker for sight; VoiceOver swipes up or down through the workouts.
+                .accessibilityElement()
+                .accessibilityLabel(L10n.f("Trénink %@ z %@", String((current ?? 0) + 1), String(sessions.count)))
+                .accessibilityAdjustableAction { direction in
+                    let now = current ?? 0
+                    switch direction {
+                    case .increment: withMotion { current = min(sessions.count - 1, now + 1) }
+                    case .decrement: withMotion { current = max(0, now - 1) }
+                    @unknown default: break
+                    }
+                }
             }
+        }
+    }
+
+    /// The week's entry of this session.
+    private func match(_ s: TrainingSnapshot.Session) -> WeekSession? {
+        week.first { w in
+            if let id = s.eventId { return w.eventId == id }
+            return s.sport == "strength" && w.kind == "gym" && w.date == s.date
         }
     }
 
     /// The gym plan opens the gym day, a planned ride or run its detail.
     private func route(_ s: TrainingSnapshot.Session) -> AppRoute? {
-        let match = week.first { w in
-            if let id = s.eventId { return w.eventId == id }
-            return s.sport == "strength" && w.kind == "gym" && w.date == s.date
-        }
-        if let match { return WeekSessionsList.destination(match) }
+        if let match = match(s) { return WeekSessionsList.destination(match) }
         return s.sport == "strength" ? .gym(s.date) : nil
     }
 }
 
-/// Today's Začít trénink on Training floats above the tab bar while its place
-/// in the card is under the bar or further down (review 2026-11-02, point 3).
-/// Scrolled down, the bar is two circles and the button sits in their row, so
-/// it no longer covers the last exercise and its "why today" (design review
-/// 2026-11-10, point 11).
-enum StartButtonSpot {
-    /// The tab bar (60 pt, Dynamic Type can grow it) and its gap above the
-    /// bottom of the safe area (RootView).
-    static let barZone: CGFloat = 76
-    /// The floating button's gap above the bar. The card's button hands over
-    /// at the same line, so the swap happens where the two would overlap.
-    static let gap: CGFloat = 8
-    /// The compact bar (RootView, TabBar): its circles, its side and bottom gaps.
-    static let circle: CGFloat = 52
-    static let barSide: CGFloat = 20
-    static let barBottom: CGFloat = 8
-
-    /// The line the card's button hands over at, `gap` under it: the top of
-    /// the bar, so the card's button never shows under the bar or its circles.
-    static func floor(bottom: CGFloat, compact: Bool) -> CGFloat {
-        guard bottom > 0 else { return 0 }
-        return bottom - (compact ? barBottom + circle : barZone)
-    }
-}
-
 extension EnvironmentValues {
-    /// The tab bar is scrolled to its compact form (RootView), for Training's floating button.
-    @Entry var compactTabBar = false
-}
-
-/// Where today's Začít trénink is on Training: NextSession writes, TrainingView's
-/// floating copy reads. Writes happen only on a change, so scrolling redraws nothing.
-@MainActor @Observable
-final class StartSpot {
-    /// The day of the button while it sits under the tab bar or further down.
-    var underBar: String?
-    /// The line the card's button hands over at (global), 0 before it is measured.
-    var floor: CGFloat = 0
-    /// The page's bottom (global), kept for when the bar changes its form.
-    @ObservationIgnored var bottom: CGFloat = 0
-    /// The day whose button floats right now: its button in the card is hidden.
-    var floating: String?
-
-    func place(bottom: CGFloat, compact: Bool) {
-        self.bottom = bottom
-        let floor = StartButtonSpot.floor(bottom: bottom, compact: compact)
-        if self.floor != floor { self.floor = floor }
-    }
-
-    func report(_ day: String, under: Bool) {
-        if under { if underBar != day { underBar = day } }
-        else if underBar == day { underBar = nil }
-    }
+    /// Training's card shown in a coach answer (CoachView's next-workout card).
+    @Entry var inCoachChat = false
 }
 
 struct NextSession: View {
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.inCoachChat) private var inCoachChat
     let session: TrainingSnapshot.Session
     let today: String
     /// Where a tap on the card opens (Start workout keeps its own tap).
     var route: AppRoute? = nil
+    /// The week's entry of it, for the coach about it.
+    var planned: WeekSession? = nil
     /// Today's strain so far (TodaySessions).
     var strainNow: Double? = nil
     /// In the swiping card: as tall as the tallest of today's.
     var fill = false
-    @Environment(StartSpot.self) private var startSpot: StartSpot?
-    /// The floating copy above the tab bar stands in for this card's button.
-    private var standIn: Bool { startSpot?.floating == session.date }
+    /// A ride's, run's or swim's steps, for its parts (loaded for the card).
+    @State private var blocks: [PlannedWorkout.Block]?
+    @State private var fuel: PlannedWorkout.Fuel?
+    /// The planned steps on their way: their row keeps its place (638).
+    @State private var partsLoading = false
+    /// The gym day, for its parts and their minutes.
+    @State private var gymDay: GymDay?
+    @State private var askLighter = false
+    /// "Keep it" on today's question: asked once a day per workout.
+    @AppStorage("training.keptToday") private var keptToday = ""
+    private var keepKey: String { session.date + "|" + session.title }
+    private var kept: Bool { keptToday == keepKey }
+    @State private var lighterAsk: String?
 
-    // Its own card, so the gym tools below (today's) don't read as its buttons.
+    /// Muscles not rested yet for it (the day's decision, src/day-decision.js).
+    private var lighter: String? {
+        model?.today?.day?.lighter(title: session.title, date: session.date)
+            ?? planned.flatMap { model?.today?.day?.lighter(title: $0.title, date: session.date) }
+    }
+
+    private var sport: String { session.sport ?? "other" }
+    private var isGym: Bool { sport == "strength" }
+
+    // Card A of the redesign (T): the sport's wash, the serif title, the numbers,
+    // the parts, Start workout as an ink pill.
     var body: some View {
-        Card {
+        VStack(alignment: .leading, spacing: 16) {
             if let route {
                 RouteLink(route: route) { info }
             } else {
                 info
             }
-            if session.sport == "strength" && session.date == today {
+            // As on Today (TodayTrainingRow): with Aurin Pro the coach makes it
+            // lighter; without it the session's detail opens, where it can be changed.
+            // In the coach's chat the card only opens its detail: no second coach
+            // over it, no live workout inside the coach's sheet (launch check 1.1.1).
+            if inCoachChat {
+                EmptyView()
+            } else if let lighter, session.date == today, !kept {
+                // A worse morning (point e, Petr 1 Dec): one question over today's
+                // workout, three answers, instead of a line that only explains.
+                keepQuestion(lighter)
+            } else if let lighter, session.date != today {
+                Group {
+                    if !ProStore.shared.entitled, let route {
+                        NavigationLink(value: route) { lighterLine(lighter) }.buttonStyle(.plain)
+                    } else {
+                        Button { askLighter = true } label: { lighterLine(lighter) }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, -8)
+                .accessibilityIdentifier("training.lighter")
+                .sheet(isPresented: $askLighter) {
+                    CoachEntry.chat(subject: planned.map(CoachSubject.planned), view: "training", date: nil)
+                }
+            }
+            if isGym && session.date == today && !inCoachChat {
                 NavigationLink(value: AppRoute.trainingMode(session.date)) {
-                    Label("Začít trénink", systemImage: "play.fill").font(Typo.bodyStrong).foregroundStyle(Palette.onAccent)
-                        .frame(maxWidth: .infinity).frame(height: 54)
-                        .background(Palette.green, in: Capsule())
+                    Text(verbatim: L10n.tr("Začít trénink")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                        .frame(maxWidth: .infinity).frame(height: 52)
+                        .background(Palette.button, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                // While the floating copy is up, this one is hidden: scrolled to just
-                // behind the bar it would otherwise peek out under the floating one.
-                .opacity(standIn ? 0 : 1)
-                .allowsHitTesting(!standIn)
-                .accessibilityHidden(standIn)
-                .onGeometryChange(for: Bool.self) { [floor = startSpot?.floor ?? 0] in
-                    floor > 0 && $0.frame(in: .global).maxY > floor - StartButtonSpot.gap
-                } action: { under in
-                    startSpot?.report(session.date, under: under)
-                }
-                .onDisappear { startSpot?.report(session.date, under: false) }
-                .padding(.top, 4)
+                // Start workout: it opens with 3, 2, 1 and starts (concept 08).
+                .simultaneousGesture(TapGesture().onEnded { TrainingModeView.startOnOpen = session.date })
             }
             if fill { Spacer(minLength: 0) }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [Palette.Sport.color(sport).opacity(0.16), .clear], startPoint: .topLeading, endPoint: .init(x: 0.6, y: 0.45)),
+                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .cardSurface(cornerRadius: 22)
+        .shadow(color: .black.opacity(0.05), radius: 15, y: 10)
+        .task(id: [session.eventId ?? "", session.date, session.title]) { await loadParts() }
+    }
+
+    /// "Keep today's workout?" with why, and Keep it, Make it lighter, Change workout.
+    /// Lighter asks the coach (Pro), Change opens the workout's detail; without Pro both open the detail.
+    private func keepQuestion(_ why: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "figure.cooldown").scaledFont(12, weight: .semibold).foregroundStyle(Palette.amber)
+                Text("Nechat dnešní trénink?").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            }
+            Text(verbatim: why).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { keepButtons }
+                VStack(alignment: .leading, spacing: 8) { keepButtons }
+            }
+        }
+        .padding(.top, -4)
+        .accessibilityIdentifier("training.keep")
+        .sheet(item: Binding(get: { lighterAsk.map { AskText(text: $0) } }, set: { lighterAsk = $0?.text })) { ask in
+            CoachEntry.chat(subject: planned.map(CoachSubject.planned), view: "training", date: nil, ask: ask.text)
+        }
+    }
+
+    private struct AskText: Identifiable { let text: String; var id: String { text } }
+
+    @ViewBuilder private var keepButtons: some View {
+        choice("Nechat ho", primary: true) { withMotion(.snappy) { keptToday = keepKey } }
+        if ProStore.shared.entitled || route == nil {
+            choice("Odlehčit") { lighterAsk = L10n.tr("Udělej dnešní trénink lehčí, ráno je horší.") }
+            choice("Změnit trénink") { lighterAsk = L10n.tr("Navrhni mi na dnešek jiný trénink, ráno je horší.") }
+        } else if let route {
+            NavigationLink(value: route) { choiceLabel("Odlehčit", primary: false) }.buttonStyle(.plain)
+            NavigationLink(value: route) { choiceLabel("Změnit trénink", primary: false) }.buttonStyle(.plain)
+        }
+    }
+
+    private func choice(_ title: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { choiceLabel(title, primary: primary) }.buttonStyle(.plain)
+    }
+
+    private func choiceLabel(_ title: String, primary: Bool) -> some View {
+        Text(verbatim: L10n.tr(title)).font(Typo.small.weight(.semibold))
+            .foregroundStyle(primary ? Palette.onButton : Palette.ink)
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(primary ? Palette.button : Palette.track, in: Capsule())
+            .contentShape(Capsule())
+    }
+
+    private func lighterLine(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "figure.cooldown").scaledFont(11, weight: .semibold).foregroundStyle(Palette.amber)
+            Text(verbatim: text).font(Typo.small).foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").scaledFont(10, weight: .semibold).foregroundStyle(Palette.faint)
+        }
+        .frame(minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private var info: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Label {
-                    Text(verbatim: when.uppercased(with: Fmt.locale))
-                        .font(.caption.weight(.medium)).tracking(1.9)
-                } icon: {
-                    Image(systemName: "calendar").scaledFont(12, weight: .medium)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(session.title)
+                        .font(Typo.heading(26, relativeTo: .title2))
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: when).font(Typo.small).foregroundStyle(Palette.muted)
                 }
-                .foregroundStyle(Palette.muted)
-                Spacer(minLength: 8)
-                Text(meta).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1)
+                Spacer(minLength: 4)
                 if route != nil {
-                    Image(systemName: "chevron.right").scaledFont(11, weight: .semibold).foregroundStyle(Palette.faint)
+                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint).padding(.top, 8)
                 }
             }
-            HStack(spacing: 12) {
-                PlanStateIcon(symbol: SportIcon.symbol(session.sport ?? "other"), state: .upcoming, size: 40)
-                Text(session.title)
-                    .font(Typo.sentence(24, relativeTo: .title2))
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let lines = session.lines, !lines.isEmpty {
-                exerciseList(lines)
-            } else if let detail {
-                Text(detail).font(Typo.small).foregroundStyle(Palette.muted).lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let advice = session.advice {
-                Text(advice).font(Typo.small).foregroundStyle(Palette.green)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            WorkoutNumberRow(cells: numbers)
+            if !parts.isEmpty { WorkoutPartsRow(parts: parts) } else if partsLoading { WorkoutPartsRow(parts: []).hidden() }
+            // Why this workout is the coach's card under it (D-TRENINK-3), not a paragraph here.
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
+    /// Time, the sport's middle numbers, Strain est.
+    private var numbers: [WorkoutNumberRow.Cell] {
+        var cells: [WorkoutNumberRow.Cell] = []
+        // "1 h 18", the one length rule (Fmt.duration), "45 min" under an hour.
+        if let m = session.minutes ?? gymMinutes {
+            let clock = GymCoach.clock(m)
+            cells.append(.init(label: L10n.tr("Čas"), value: clock.value, unit: clock.unit))
+        }
+        if isGym, let lines = session.lines, !lines.isEmpty {
+            cells.append(.init(label: L10n.tr("Cviky"), value: String(lines.count)))
+            cells.append(.init(label: L10n.tr("Série"), value: String(lines.reduce(0) { $0 + Self.left($1) })))
+        } else if sport == "swim", let blocks, let m = WorkoutCardParts.meters(blocks) {
+            cells.append(.init(label: L10n.tr("Vzdálenost"), value: Fmt.int(m), unit: "m"))
+        } else if let fuel {
+            // Carbs per hour from 45 min (Carbs B), the server's number.
+            cells.append(.init(label: L10n.tr("Sacharidy"), value: Fmt.int(fuel.perHour), unit: "g/h"))
+        } else if let blocks, (session.minutes ?? 0) < 45 {
+            // A short workout shows its work minutes.
+            let work = WorkoutCardParts.workMinutes(blocks, sport: sport)
+            if work > 0 { cells.append(.init(label: L10n.tr("Práce"), value: String(work), unit: "min")) }
+        }
+        if let strain = strainValue { cells.append(.init(label: L10n.tr(session.date == today && strainNow != nil ? "Námaha dne" : "Námaha"), value: Fmt.decimal(strain, digits: 1), unit: L10n.tr("odh."))) }
+        return cells
+    }
+
+    /// A gym day without a length from the server (before it sent one, 606):
+    /// the lifting's time and the parts that are on, as the gym screen counts it.
+    private var gymMinutes: Int? {
+        guard isGym, let day = gymDay, let lifting = day.plannedMinutes else { return nil }
+        let chosen = GymDayParts.resolved(day, stored: UserDefaults.standard.string(forKey: GymDayParts.storageKey) ?? "", date: session.date)
+        return lifting + chosen.visible(day).filter { $0 != .exercises && chosen.isOn($0) }.reduce(0) { $0 + chosen.minutes($1, day: day) }
+    }
+
+    /// Today: where the workout takes the day's strain, as the target band
+    /// counts it (strain doesn't add up). Another day: the workout's own.
+    private var strainValue: Double? {
+        guard let strain = session.strain else { return nil }
+        guard session.date == today, let now = strainNow else { return strain }
+        return Self.dayStrain(now, adding: strain)
+    }
+
+    private var parts: [WorkoutCardPart] {
+        if isGym {
+            guard let day = gymDay else { return [] }
+            let chosen = GymDayParts.resolved(day, stored: UserDefaults.standard.string(forKey: GymDayParts.storageKey) ?? "", date: session.date)
+            let shown = chosen.visible(day).filter { chosen.isOn($0) }
+            return shown.map { part in
+                let minutes = part == .exercises ? chosen.exerciseMinutes(day, total: session.minutes) ?? 0 : chosen.minutes(part, day: day)
+                return WorkoutCardPart(name: Self.partName(part), minutes: minutes)
+            }
+            .filter { $0.minutes > 0 }
+        }
+        return blocks.map { WorkoutCardParts.endurance($0, sport: sport) } ?? []
+    }
+
+    static func partName(_ part: GymDayPart) -> String {
+        switch part {
+        case .warmup: return L10n.tr("Rozcvička")
+        case .stretching: return L10n.tr("Protažení")
+        case .exercises: return L10n.tr("Cviky")
+        case .cardioStart, .cardioEnd: return L10n.tr("Kardio")
+        }
+    }
+
+    /// The gym day or the planned steps, once; never in the sample day.
+    private func loadParts() async {
+        // Another workout in this place (the first one done): never its parts.
+        // The plan loaded before keeps its bar meanwhile (638: the bar came in late, the card grew).
+        let cached = session.eventId.flatMap { PlannedCache.byEvent[$0] }
+        blocks = isGym ? nil : cached?.workout.steps
+        fuel = isGym ? nil : cached?.fuel
+        gymDay = nil
+        guard let model, !model.demo else { return }
+        if isGym {
+            guard session.date >= today else { return }
+            gymDay = try? await model.gymDay(date: session.date)
+        } else if let id = session.eventId {
+            partsLoading = blocks == nil
+            defer { partsLoading = false }
+            guard let planned = try? await model.api.plannedWorkout(eventId: id) else { return }
+            PlannedCache.byEvent[id] = planned
+            blocks = planned.workout.steps
+            fuel = planned.fuel
+        }
+    }
+
+    /// "Today at 17:30", "Tomorrow", "Saturday at 8:00".
     private var when: String {
         let day = Fmt.capitalized(Fmt.relativeDay(session.date, today: today))
         // A plan without its own hour comes at midnight ("00:00"): only the day then.
         guard session.time != "00:00", let time = ClockText.format(optional: session.time) else { return day }
-        return session.date == today ? time : day + " " + time
-    }
-
-    private var meta: String {
-        [session.minutes.map { Fmt.duration($0) }, strainText].compactMap { $0 }.joined(separator: ", ")
-    }
-
-    /// Today: where the workout takes the day's strain ("námaha dnes ~13,4"), as
-    /// the target band counts it; strain doesn't add up (8,4 + 8,3 is not 16,7).
-    /// Another day: the workout's own strain.
-    private var strainText: String? {
-        guard let strain = session.strain else { return nil }
-        guard session.date == today, let now = strainNow else { return L10n.f("+%@ námahy", Fmt.decimal(strain)) }
-        return L10n.f("námaha dnes ~%@", Fmt.decimal(Self.dayStrain(now, adding: strain)))
+        return L10n.f("%@ v %@", day, time)
     }
 
     /// Two strains on one day: the loads add up on the saturating 0–21 curve
@@ -629,43 +762,6 @@ struct NextSession: View {
     static func dayStrain(_ a: Double, adding b: Double) -> Double {
         let left = (1 - min(a, 20.9) / 21) * (1 - min(b, 20.9) / 21)
         return ((21 * (1 - left)) * 10).rounded() / 10
-    }
-
-    /// A gym plan as rows (Petr, 2026-10-30): exercises, sets and the main muscles in one
-    /// line, then each exercise with sets × reps, weight; five, the rest in the gym day.
-    private func exerciseList(_ lines: [TrainingSnapshot.Session.Line]) -> some View {
-        // What is still left: sets ticked off in the gym day leave the count.
-        let sets = lines.reduce(0) { $0 + Self.left($1) }
-        let summary = [L10n.plural("%lld cviků", lines.count), L10n.plural("%lld sérií", sets)] + (session.muscles ?? []).prefix(3)
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: summary.joined(separator: ", ")).font(Typo.small).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 6)
-            ForEach(Array(lines.prefix(5).enumerated()), id: \.offset) { _, line in
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: line.name).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(2)
-                    Spacer(minLength: 8)
-                    Group {
-                        if Self.left(line) == 0 {
-                            Label("Hotovo", systemImage: "checkmark").foregroundColor(Palette.green)
-                        } else if Self.amount(line).isEmpty {
-                            Text(L10n.plural("%lld sérií", Self.left(line))).foregroundColor(Palette.muted)
-                        } else {
-                            Text(verbatim: "\(Self.left(line)) × ").fontWeight(.medium).foregroundColor(Palette.ink)
-                                + Text(verbatim: Self.amount(line)).foregroundColor(Palette.muted)
-                        }
-                    }
-                    .font(Typo.caption).lineLimit(1).layoutPriority(1)
-                }
-                .padding(.vertical, 9)
-            }
-            if lines.count > 5 {
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-                Text(L10n.plural("a %lld dalších", lines.count - 5)).font(Typo.small).foregroundStyle(Palette.muted)
-                    .padding(.vertical, 9)
-            }
-        }
     }
 
     /// "8–10, 16 kg": the heaviest planned set's reps and weight.
@@ -676,14 +772,6 @@ struct NextSession: View {
     /// The exercise's work sets not yet ticked off.
     static func left(_ line: TrainingSnapshot.Session.Line) -> Int { max(0, line.sets - (line.done ?? 0)) }
 
-    private var detail: String? {
-        if !session.exercises.isEmpty {
-            let shown = session.exercises.prefix(3).joined(separator: ", ")
-            let rest = session.exercises.count - 3
-            return rest > 0 ? shown + ", " + L10n.plural("a %lld dalších", rest) : shown
-        }
-        return session.description
-    }
 }
 
 // MARK: - Event
@@ -699,7 +787,7 @@ struct EventCard: View {
             }
             HStack(alignment: .lastTextBaseline) {
                 Text(event.name ?? "Hlavní závod")
-                    .font(Typo.sentence(26, relativeTo: .title2))
+                    .font(Typo.heading(26, relativeTo: .title2))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
@@ -749,6 +837,40 @@ struct FormWidget: View {
     var size: WidgetSize = .small
 
     var body: some View {
+        if size == .small { dial } else { full }
+    }
+
+    /// The small tile (Training concept a-hlavni): the form on a dial from
+    /// −30 to +30, the usual range as its band, the number in the middle.
+    private var dial: some View {
+        let usual = Self.usual(form.series)
+        return Card {
+            DialTileTitle(title: "Forma")
+            // The detail's colour (606: amber here, green there): fresher than usual is
+            // no warning, more tired amber, far below red; the range itself neutral.
+            let color = usual.map { FormDetailContent.color(FormDetailContent.state(form.form, $0)) } ?? Palette.green
+            RangeDial(value: form.form, scale: -30...30, band: usual, size: 118, lineWidth: 7, tint: color,
+                      spoken: L10n.tr("Forma") + " " + Fmt.signed(form.form) + ", " + form.label) {
+                Text(Fmt.signed(form.form)).font(Typo.number(32)).foregroundStyle(color)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, -18)
+            Text(verbatim: usual.map { L10n.f("obvykle %@ až %@", Fmt.signed($0.lowerBound), Fmt.signed($0.upperBound)) } ?? form.label)
+                .font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+        }
+        .accessibilityHint("Otevře detail formy a kondice")
+    }
+
+    /// The middle 80 % of the last 90 days' form, rounded; nil with under two weeks.
+    static func usual(_ series: [TrainingSnapshot.FormPoint]) -> ClosedRange<Double>? {
+        let values = series.suffix(90).map { ($0.fitness - $0.fatigue).rounded() }.sorted()
+        guard values.count >= 14 else { return nil }
+        let lo = values[Int(Double(values.count - 1) * 0.1)], hi = values[Int(Double(values.count - 1) * 0.9)]
+        return lo...max(hi, lo + 1)
+    }
+
+    private var full: some View {
         Card {
             WidgetHeader(title: "Forma", color: Palette.amberBar)
             SizedWidgetBody(size: size) {
@@ -838,7 +960,49 @@ struct VO2maxWidget: View {
     var today: String? = nil
     var size: WidgetSize = .small
 
+    /// The FRIEND bands of the athlete's age and sex (Health's VO2max), for the small dial.
+    var bands: FriendBands? = nil
+
     var body: some View {
+        if size == .small { dial } else { full }
+    }
+
+    /// The small tile (Training concept a-hlavni): the estimate on a dial, the
+    /// band of its age group green, the number and its unit in the middle.
+    private var dial: some View {
+        let value = vo2.value
+        let edges = bands.map { [$0.p25 - ($0.p50 - $0.p25), $0.p25, $0.p50, $0.p75, $0.p90, $0.p90 + ($0.p90 - $0.p75)] }
+            ?? [value - 6, value - 3, value + 3, value + 6]
+        let i = max(0, min(edges.count - 2, (edges.firstIndex { $0 > value } ?? edges.count - 1) - 1))
+        return Card {
+            DialTileTitle(title: "VO2max, odhad")
+            // Without the age group's bands the dot would always sit in the middle and say nothing.
+            RangeDial(value: bands == nil ? nil : value, scale: edges[0]...edges[edges.count - 1], band: bands == nil ? nil : edges[i]...edges[i + 1],
+                      size: 118, lineWidth: 7, tint: Palette.green,
+                      spoken: "VO2max " + Fmt.decimal(value, digits: 1) + " ml/kg/min") {
+                VStack(spacing: 0) {
+                    Text(verbatim: Fmt.decimal(value, digits: 1)).font(Typo.number(30)).foregroundStyle(Palette.green)
+                    Text(verbatim: "ml/kg/min").font(Typo.tiny).foregroundStyle(Palette.muted)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, -18)
+            Group {
+                if let change = vo2.change, change != 0 {
+                    Text(L10n.f(change > 0 ? "o %@ výš za 4 týdny" : "o %@ níž za 4 týdny", Fmt.decimal(abs(change))))
+                } else if vo2.change != nil {
+                    Text("Stejně jako před 4 týdny")
+                } else {
+                    // Nothing 4 weeks back to compare with: say whose estimate it is, never "the same".
+                    Text(verbatim: vo2.caption)
+                }
+            }
+            .font(Typo.caption).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var full: some View {
         Card {
             WidgetHeader(title: "VO2max", color: Palette.green, trailing: L10n.tr("odhad"))
             SizedWidgetBody(size: size) {
@@ -969,7 +1133,7 @@ struct ZonesWidget: View {
                 WidgetHeader(title: "Aktivní minuty", color: Palette.rust)
                 VStack(alignment: .leading, spacing: 4) {
                     NumberText(value: Fmt.int(week.counted), unit: L10n.f("z %@", "150 min"))
-                    Text(ZoneStyle.status(week)).font(Typo.caption).foregroundStyle(ZoneStyle.statusColor(week)).lineLimit(1)
+                    Text(week.status).font(Typo.caption).foregroundStyle(week.statusColor).lineLimit(1)
                 }
                 ProgressLine(fraction: week.counted / TrainingSnapshot.ZoneWeek.whoTarget, color: Palette.rust)
             } else if let weeks = zones.weeks, let week = weeks.last {
@@ -977,7 +1141,7 @@ struct ZonesWidget: View {
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         NumberText(value: Fmt.int(week.counted), unit: L10n.f("z %@", "150 min"))
-                        Text(ZoneStyle.status(week)).font(Typo.caption).foregroundStyle(ZoneStyle.statusColor(week))
+                        Text(week.status).font(Typo.caption).foregroundStyle(week.statusColor)
                     }
                     .frame(width: 120, alignment: .leading)
                     ZoneWeekBars(weeks: weeks, height: 52)
@@ -996,27 +1160,26 @@ struct ZonesWidget: View {
     }
 
     private var parts: [(String, Double, Color)] {
-        [("Lehká", zones.light, ZoneStyle.light), ("Střední", zones.moderate, ZoneStyle.moderate),
-         ("Intenzivní", zones.vigorous, ZoneStyle.vigorous), ("Maximální", zones.peak, ZoneStyle.peak)]
+        [("Lehká", zones.light, TrainingSnapshot.ZoneWeek.lightColor), ("Střední", zones.moderate, TrainingSnapshot.ZoneWeek.moderateColor),
+         ("Intenzivní", zones.vigorous, TrainingSnapshot.ZoneWeek.vigorousColor), ("Maximální", zones.peak, TrainingSnapshot.ZoneWeek.peakColor)]
     }
 }
 
-/// The colours of the heart-rate zones and the week's state against WHO.
-enum ZoneStyle {
-    static let light = Palette.sand
-    static let moderate = Palette.amberBar.opacity(0.55)
-    static let vigorous = Palette.amberBar
-    static let peak = Palette.rust
+/// The WHO intensity bands in the one zone palette (Palette.Zone): light Z1,
+/// moderate Z2, vigorous Z4, peak Z5; and the week's state against WHO.
+extension TrainingSnapshot.ZoneWeek {
+    static let lightColor = Palette.Zone.color(0)
+    static let moderateColor = Palette.Zone.color(1)
+    static let vigorousColor = Palette.Zone.color(3)
+    static let peakColor = Palette.Zone.color(4)
 
     /// "splněno" or "chybí 45 min".
-    static func status(_ week: TrainingSnapshot.ZoneWeek) -> String {
-        let left = TrainingSnapshot.ZoneWeek.whoTarget - week.counted
+    var status: String {
+        let left = Self.whoTarget - counted
         return left <= 0 ? L10n.tr("doporučení splněno") : L10n.f("chybí %@ min", Fmt.int(left))
     }
 
-    static func statusColor(_ week: TrainingSnapshot.ZoneWeek) -> Color {
-        week.counted >= TrainingSnapshot.ZoneWeek.whoTarget ? Palette.green : Palette.amber
-    }
+    var statusColor: Color { counted >= Self.whoTarget ? Palette.Status.good : Palette.Status.warn }
 }
 
 /// The weeks' active minutes as stacked bars: moderate, then vigorous and peak
@@ -1075,9 +1238,9 @@ struct ZoneWeekBars: View {
             RoundedRectangle(cornerRadius: 2.5).fill(Palette.track).frame(height: 2.5).frame(maxWidth: .infinity)
         } else {
             VStack(spacing: 0) {
-                Rectangle().fill(ZoneStyle.peak).frame(height: h * scaled(2 * week.peak, 0, top))
-                Rectangle().fill(ZoneStyle.vigorous).frame(height: h * scaled(2 * week.vigorous, 0, top))
-                Rectangle().fill(ZoneStyle.moderate).frame(height: h * scaled(week.moderate, 0, top))
+                Rectangle().fill(TrainingSnapshot.ZoneWeek.peakColor).frame(height: h * scaled(2 * week.peak, 0, top))
+                Rectangle().fill(TrainingSnapshot.ZoneWeek.vigorousColor).frame(height: h * scaled(2 * week.vigorous, 0, top))
+                Rectangle().fill(TrainingSnapshot.ZoneWeek.moderateColor).frame(height: h * scaled(week.moderate, 0, top))
             }
             .clipShape(RoundedRectangle(cornerRadius: 2.5))
             .frame(maxWidth: .infinity)
@@ -1096,9 +1259,9 @@ struct ZoneLegend: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            item("Střední", week.moderate, ZoneStyle.moderate)
-            item("Intenzivní", week.vigorous, ZoneStyle.vigorous)
-            item("Maximální", week.peak, ZoneStyle.peak)
+            item("Střední", week.moderate, TrainingSnapshot.ZoneWeek.moderateColor)
+            item("Intenzivní", week.vigorous, TrainingSnapshot.ZoneWeek.vigorousColor)
+            item("Maximální", week.peak, TrainingSnapshot.ZoneWeek.peakColor)
         }
     }
 
@@ -1143,5 +1306,20 @@ struct ZoneBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(parts.map { L10n.tr($0.0) + " " + Fmt.int($0.1 / total * 100) + Fmt.percentSign }.joined(separator: ", "))
+    }
+}
+
+/// A dial tile's name in small capitals with the chevron, as Load balance and
+/// Muscle freshness (Training concept a-hlavni).
+struct DialTileTitle: View {
+    let title: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(verbatim: L10n.tr(title).uppercased(with: Fmt.locale))
+                .font(.caption2.weight(.medium)).tracking(1.6).foregroundStyle(Palette.muted).lineLimit(1)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").scaledFont(11, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
+        }
     }
 }

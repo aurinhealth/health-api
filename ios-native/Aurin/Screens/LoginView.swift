@@ -4,11 +4,28 @@ import SwiftUI
 /// The first screen: an opening and three pages of what Aurin does
 /// (WelcomePages.swift), then the sign-in.
 struct LoginView: View {
+    /// The Terms and Privacy links underlined, not only a shade darker (review 2026-11-25).
+    static var legalLine: AttributedString {
+        let text = L10n.tr("Pokračováním souhlasíš s [podmínkami](https://aurin.health/terms?lang=cs) a [zásadami ochrany soukromí](https://aurin.health/privacy?lang=cs).")
+        var line = (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        for run in line.runs where run.link != nil { line[run.range].underlineStyle = .single }
+        return line
+    }
+
     @Environment(AppModel.self) private var model
-    @State private var page = 0
+    /// After a sign-out on this iPhone the sign-in comes first, not the
+    /// welcome's pages again (Tapwright check of 622.2).
+    static let returningKey = "aurin.signedOutHere"
+    @State private var page = UserDefaults.standard.bool(forKey: LoginView.returningKey) ? WelcomePage.allCases.count : 0
+    /// When the last page turn began: a second tap during the slide does
+    /// not skip a page (device test of build 602: a double tap on "Get
+    /// started" skipped the Readiness page).
+    @State private var turnedAt = Date.distantPast
     @State private var emailLogin = false
     /// The server's answer (GET /auth/email); until it comes, only the live server offers e-mail.
     @State private var emailOffered = ServerChoice.current == .live
+    /// The server signed in to; "Přepnout na Live" changes it on this screen.
+    @State private var server = ServerChoice.current
     @State private var appleNonce = ""
     @Environment(\.colorScheme) private var colorScheme
 
@@ -24,37 +41,50 @@ struct LoginView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     if page == Self.signIn {
-                        Button { withAnimation { page = Self.signIn - 1 } } label: {
+                        Button { withMotion { page = Self.signIn - 1 } } label: {
                             Image(systemName: "chevron.left").scaledFont(17, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
                                 .frame(width: 40, height: 40).background(Palette.card.opacity(0.7), in: Circle())
+                                .tapTarget(width: 40, height: 40)
                         }
                         .accessibilityLabel(L10n.tr("Zpět"))
                     }
-                    if ServerChoice.current == .staging {
+                    if server == .staging {
                         // Nastavení → Testování → Server: this sign-in is for the test server.
                         Label("Testovací server", systemImage: "server.rack")
                             .font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.amber)
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(Palette.amber.opacity(0.14), in: Capsule())
                     }
+                    if server == .staging && page == Self.signIn {
+                        // The way back to the live server, also signed out (after deleting
+                        // a test account the app stayed on the test server, 617 test).
+                        Button("Přepnout na Live") { Task { await switchToLive() } }
+                            .font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.secondary)
+                            .lineLimit(1).fixedSize()
+                            .frame(minHeight: 44)
+                    }
                     Spacer()
                     if page < Self.signIn {
                         // Straight to the sign-in, for someone who has an account.
-                        Button("Přeskočit") { withAnimation { page = Self.signIn } }
+                        Button("Přeskočit") { withMotion { page = Self.signIn } }
                             .font(Typo.bodyStrong).foregroundStyle(Palette.muted)
+                            .frame(minHeight: 44)
                     }
                 }
                 .frame(height: 40)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, PageGrid.margin)
+                // Under the e-mail sheet the screen behind shrinks: its "<" sat over the
+                // status bar's clock (Gemini 46, Tapwright check of 622.2).
+                .opacity(emailLogin ? 0 : 1)
 
                 TabView(selection: $page) {
                     ForEach(WelcomePage.allCases) { welcome in
                         WelcomePageView(page: welcome, active: page == welcome.rawValue)
-                            .padding(.horizontal, 24)
+                            .padding(.horizontal, PageGrid.margin)
                             .tag(welcome.rawValue)
                     }
                     signInPage
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, PageGrid.margin)
                         .tag(Self.signIn)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -64,10 +94,12 @@ struct LoginView: View {
                         WelcomeProgress(count: Self.signIn + 1, index: page)
                             .padding(.horizontal, 6)
                         PrimaryButton(title: L10n.tr(page == 0 ? "Pojďme na to" : "Pokračovat")) {
-                            withAnimation { page += 1 }
+                            guard Date().timeIntervalSince(turnedAt) > 0.5 else { return }
+                            turnedAt = Date()
+                            withMotion { page += 1 }
                         }
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, PageGrid.margin)
                     .padding(.top, 8)
                     .padding(.bottom, 16)
                     .transition(.opacity)
@@ -85,7 +117,7 @@ struct LoginView: View {
             Spacer(minLength: 0)
             WelcomeLock(shut: page == Self.signIn)
             Text("Tvoje data pracují jen pro tebe.")
-                .font(Typo.sentence(32, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
+                .font(Typo.heading(32, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
@@ -109,6 +141,7 @@ struct LoginView: View {
                                 .font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                                 .padding(.horizontal, 14).frame(height: 34)
                                 .background(Palette.button, in: Capsule())
+                                .tapTarget(width: 120, height: 34)
                         }
                         .padding(.leading, 26)
                     }
@@ -170,7 +203,7 @@ struct LoginView: View {
                 .disabled(model.signingIn)
                 .padding(.top, 10)
             }
-            if ServerChoice.current.passkeys && PasskeyService.mayHaveOne {
+            if server.passkeys && PasskeyService.mayHaveOne {
                 // A passkey was made on this phone (Data/Passkeys.swift).
                 Button { Task { await signInWithPasskey() } } label: {
                     HStack(spacing: 8) {
@@ -183,7 +216,7 @@ struct LoginView: View {
                 .disabled(model.signingIn)
                 .padding(.top, 4)
             }
-            Text("Pokračováním souhlasíš s [podmínkami](https://aurin.health/terms?lang=cs) a [zásadami ochrany soukromí](https://aurin.health/privacy?lang=cs).")
+            Text(Self.legalLine)
                 .font(Typo.caption).foregroundStyle(Palette.muted)
                 .tint(Palette.secondary)
                 .multilineTextAlignment(.center)
@@ -191,6 +224,12 @@ struct LoginView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 16)
         }
+    }
+
+    private func switchToLive() async {
+        await model.switchServer(to: .live)
+        server = ServerChoice.current
+        emailOffered = (try? await model.api.emailLoginEnabled()) ?? (server == .live)
     }
 
     /// The passkey sheet. A failure says why above the buttons (a passkey of a
@@ -233,7 +272,7 @@ struct PasskeyOfferSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 Image(systemName: "faceid").scaledFont(40, weight: .light).foregroundStyle(Palette.green)
-                Text("Příště přes Face ID").font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Text("Příště přes Face ID").font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                 Text("Aurin si uloží přístupový klíč do tvého iPhonu. Příště se přihlásíš obličejem nebo otiskem, bez kódu z e-mailu.")
                     .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 Spacer()
@@ -269,6 +308,30 @@ enum PasskeyOfferLater {
     static func forget() { UserDefaults.standard.removeObject(forKey: key) }
 }
 
+/// The six digits of the e-mail code, one box each; the box to type in next is outlined.
+private struct CodeBoxes: View {
+    let code: String
+    let active: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<6, id: \.self) { i in
+                let digit = i < code.count ? String(Array(code)[i]) : ""
+                Text(verbatim: digit)
+                    .font(.system(size: 28, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity).frame(height: 60)
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(active && i == min(code.count, 5) ? Palette.ink.opacity(0.5) : Palette.ink.opacity(0.12), lineWidth: 1)
+                    }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// Sign-in with a six-digit code sent to the e-mail (src/email-login.js).
 struct EmailLoginSheet: View {
     @Environment(AppModel.self) private var model
@@ -286,13 +349,16 @@ struct EmailLoginSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                Text(sent ? "Zadej kód z e-mailu" : "Přihlášení e-mailem").font(Typo.sentence(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Text(sent ? "Zadej kód z e-mailu" : "Přihlášení e-mailem").font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                 if sent {
                     Text(L10n.f("Poslali jsme ho na %@. Platí 10 minut.", email)).font(Typo.small).foregroundStyle(Palette.muted)
-                    TextField("123456", text: $code)
+                    // Six empty boxes: a greyed "123456" read as a code already filled in (617 test, C19).
+                    TextField("", text: $code)
                         .keyboardType(.numberPad).textContentType(.oneTimeCode)
-                        .font(Typo.number(34)).multilineTextAlignment(.center)
-                        .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .foregroundStyle(.clear).tint(.clear)
+                        .frame(height: 60)
+                        .overlay { CodeBoxes(code: code, active: focused == .code).allowsHitTesting(false) }
+                        .accessibilityLabel(Text("Kód z e-mailu"))
                         .focused($focused, equals: .code)
                         // Set when the field is there: in the same step as `sent` it doesn't exist yet.
                         .onAppear { focused = .code }
@@ -301,12 +367,21 @@ struct EmailLoginSheet: View {
                             if code.count == 6 { Task { await verify() } }
                         }
                 } else {
-                    TextField("e-mail", text: $email)
+                    TextField("E-mail", text: $email)
                         .keyboardType(.emailAddress).textContentType(.emailAddress)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .focused($focused, equals: .email)
+                        // VoiceOver read only the placeholder (device test of build 602).
+                        .accessibilityLabel(Text("E-mail"))
                         .onAppear { focused = .email }
+                        // The keyboard's own key sends: iOS's address suggestion over
+                        // the keyboard can cover "Poslat kód" (device test, build 598).
+                        .submitLabel(.send)
+                        .onSubmit {
+                            // Not an address yet: the keyboard stays for it.
+                            if email.contains("@") && !busy { Task { await send() } } else { focused = .email }
+                        }
                 }
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
                 PrimaryButton(title: busy ? "Moment…" : sent ? "Přihlásit" : "Poslat kód", systemImage: sent ? "checkmark" : "envelope", busy: busy) {
