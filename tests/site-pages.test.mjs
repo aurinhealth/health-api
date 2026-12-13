@@ -37,7 +37,7 @@ test('the overview follows the app tab by tab and every file it loads exists',as
   assert.ok(files.includes('og-en.jpg'),'share image');
   assert.ok(files.includes('fonts/newsreader.woff2'));
   for(const file of files)assert.ok(existsSync(new URL(`../public/site/${file}`,import.meta.url)),file);
-  for(const name of ['today','readiness-parts','coach-chat','training','food-day','sleep-need','health'])
+  for(const name of ['readiness-parts','gym-day','training','food-day','sleep-need','health'])
     for(const f of [name,name+'-dark'])assert.ok(files.includes('app/'+f+'.webp'),'the app’s screen '+f);
   // Every screenshot of the app says what it shows.
   for(const [img] of html.matchAll(/<img src="\/site\/app\/[^>]*>/g))assert.doesNotMatch(img,/alt="(undefined)?"/,img);
@@ -65,7 +65,7 @@ test('every public page carries a link preview with the share image and icons',a
   assert.ok(description.length<=160,'Google cuts a longer description: '+description.length);
 });
 
-test('the coach’s card beside the hero phone is the sample morning its screenshot shows',async()=>{
+test('the coach’s card in the hero is the sample morning the app shows',async()=>{
   const demo=readFileSync(new URL('../ios-native/Aurin/Data/DemoData.swift',import.meta.url),'utf8');
   const today=JSON.parse(demo.match(/json = """\n([\s\S]*?)\n    """/)[1]);
   const html=await overviewPage().text();
@@ -73,7 +73,7 @@ test('the coach’s card beside the hero phone is the sample morning its screens
   assert.equal(HERO_COACH[0],`Sleep ${Math.floor(min/60)} h ${min%60} min, a little under your need.`);
   assert.ok(readFileSync(new URL('../ios-native/Aurin/Data/DemoEnglish.swift',import.meta.url),'utf8').includes(HERO_COACH[0]));
   assert.ok(html.includes(`<p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p>`),'the reason, then the advice in green italic');
-  assert.match(html,new RegExp('readiness '+today.readiness.score+','));
+  assert.match(html,new RegExp('readiness '+today.readiness.score+'\\b'));
 });
 
 const visit=(path,headers={})=>new Request('https://aurin.health'+path,{headers});
@@ -102,8 +102,8 @@ test('the overview speaks English and leads to the App Store, with no waitlist l
   assert.match(en,/<img src="\/site\/badges\/app-store-black\.svg" alt="Download on the App Store"/);
   for(const c of ['black','white'])assert.ok(existsSync(new URL(`../public/site/badges/app-store-${c}.svg`,import.meta.url)),c);
   assert.ok(en.split('href="'+APP_STORE_URL+'"').length-1>=3,'the badge, the nav and the end');
-  assert.match(en,/<h1>One week for ride, run, swim and gym\. <em class="g">Planned around how you slept\.<\/em><\/h1>/);
-  assert.match(en,/<ul class="sports" aria-label="Sports"><li class="ride">Ride<\/li><li class="run">Run<\/li><li class="swim">Swim<\/li><li class="gym">Gym<\/li><\/ul>/,'the sports in the app order');
+  assert.match(en,/<h1>Four sports\. One plan\. <em class="g">Built around your sleep\.<\/em><\/h1>/);
+  assert.match(en,/<ul class="sports" aria-label="Sports"><li class="ride"><span>Ride<\/span><\/li><li class="run"><span>Run<\/span><\/li><li class="swim"><span>Swim<\/span><\/li><li class="gym"><span>Gym<\/span><\/li><\/ul>/,'the sports in the app order');
   assert.ok(!/photo[^.]*part of Aurin Pro|Pro adds[^.]*food from a photo/.test(en),'5 food photos a month are free, the page must not say photos are Pro only');
   assert.doesNotMatch(en,/waitlist|early access|TestFlight|turnstile/i);
   assert.doesNotMatch(en,/href="\/app"/);
@@ -295,14 +295,14 @@ test('right under the hero, the wearables Aurin reads, and no device it does not
   const works=html.match(/<section class="works">[\s\S]*?<\/section>/)[0];
   assert.ok(html.indexOf('<section class="works">')<html.indexOf('<section class="how">'));
   // A name as text, or the brand's own wordmark with the name as its alt text (black and white files both there).
-  assert.deepEqual([...works.slice(0,works.indexOf('</ul>')).matchAll(/<li[^>]*>(?:([^<]+)|[\s\S]*?alt="([^"]+)"[\s\S]*?)<\/li>/g)].map(m=>m[1]||m[2]),WEARABLES);
+  assert.deepEqual([...works.slice(0,works.indexOf('</ul>')).matchAll(/<li[^>]*><span class="nm">(?:([^<]+)|[\s\S]*?alt="([^"]+)"[\s\S]*?)<\/span><small>(?:Via Apple Health|Via Google Health|Direct connection)<\/small><\/li>/g)].map(m=>m[1]||m[2]),WEARABLES);
   for(const [file] of Object.values(WORDMARKS))for(const c of ['black','white'])assert.ok(existsSync(new URL(`../public/site/logos/${file}-${c}.svg`,import.meta.url)),file+'-'+c);
   assert.deepEqual(Object.keys(WORDMARKS),['WHOOP','Ultrahuman'],'Apple and Google allow no device wordmark');
   assert.deepEqual(WEARABLES,['Apple Watch','Fitbit','WHOOP','Ultrahuman']);
   assert.doesNotMatch(works,/garmin|oura|strava|polar|coros|amazfit/i);
   assert.doesNotMatch(html,/pixel watch/i,'Pixel Watch pairs only with Android');
-  assert.match(works,/Works with the watch you already wear\./);
-  assert.match(works,/Fitbit through Google Health/);
+  assert.match(works,/Keep the watch or ring you love\./);
+  assert.match(works,/Fitbit<\/span><small>Via Google Health/);
 });
 
 test('the overview stays short, names the sports in the app’s order and labels Pro and the estimates',async()=>{
