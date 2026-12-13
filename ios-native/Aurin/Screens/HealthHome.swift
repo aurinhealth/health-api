@@ -995,8 +995,17 @@ struct BodyCard: View {
         // The axis spans the entries themselves, first to last day (TF 667 drew Nov 24 – Dec 1 under early-November data).
         .chartXScale(domain: xDomain(list))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+            // A few entries: their own days only. Automatic ticks inside a one-day
+            // domain were hours, each labelled "Nov 8" (TF 680 check).
+            let days = Set(list.compactMap { ISODay.date($0.date) }).sorted()
+            if days.count < 4 {
+                AxisMarks(values: days) { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+                }
+            } else {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+                }
             }
         }
         .chartYAxis {
