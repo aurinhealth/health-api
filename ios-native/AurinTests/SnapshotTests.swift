@@ -1974,37 +1974,49 @@ final class SnapshotTests: XCTestCase {
             let pace = 108 * 100 / max(pct, 1)
             return rest ? #"{"durationSeconds":15,"percentLow":0,"percentHigh":0,"rest":true}"# : #"{"durationSeconds":\#(Double(meters) / 100 * pace),"percentLow":\#(pct - 2),"percentHigh":\#(pct + 2),"paceSlow":\#(pace + 2),"paceFast":\#(pace - 2),"meters":\#(meters)}"#
         }
-        func card(_ date: String, _ sport: String, _ minutes: Int, _ kind: String, _ id: String, _ name: String, _ steps: String, km: Int? = nil, outdoor: Bool = false, draft: Int) -> String {
-            let distance = km.map { #","distance_meters":\#($0)"# } ?? ""
+        func card(_ date: String, _ sport: String, _ kind: String, _ id: String, _ name: String, _ steps: String, outdoor: Bool = false, draft: Int) throws -> String {
+            let groups = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(steps.utf8)) as? [[String: Any]])
+            var duration = 0.0
+            var meters = 0
+            for group in groups {
+                let repeats = try XCTUnwrap(group["repeats"] as? Int)
+                let parts = try XCTUnwrap(group["steps"] as? [[String: Any]])
+                for part in parts {
+                    duration += Double(repeats) * (try XCTUnwrap(part["durationSeconds"] as? Double))
+                    meters += repeats * (part["meters"] as? Int ?? 0)
+                }
+            }
+            let minutes = Int((duration / 60).rounded())
+            let distance = meters > 0 ? #","distance_meters":\#(meters)"# : ""
             return #"{"type":"workout","date":"\#(date)","sport":"\#(sport)","minutes":\#(minutes),"kind":"\#(kind)","draftId":\#(draft),"reason":"","preview":{"workout":{"id":"\#(id)","name":"\#(name)","primary_system":"\#(kind)","duration_minutes":\#(minutes)\#(distance),"environment":"\#(outdoor ? "outdoor" : "indoor")","steps":\#(steps)}}}"#
         }
-        let rideCards = [
-            card("2026-10-13", "ride", 75, "threshold", "ride-ss-3x12", "Sweet spot 3×12",
+        let rideCards = try [
+            card("2026-10-13", "ride", "threshold", "ride-ss-3x12", "Sweet spot 3×12",
                  steps([(1, [bike(15, 55)]), (3, [bike(12, 90), bike(5, 55)]), (1, [bike(9, 50)])]), draft: 501),
-            card("2026-10-16", "ride", 90, "endurance", "ride-z2-90", "Endurance ride Z2",
+            card("2026-10-16", "ride", "endurance", "ride-z2-90", "Endurance ride Z2",
                  steps([(1, [bike(10, 55)]), (1, [bike(70, 68)]), (1, [bike(10, 50)])]), outdoor: true, draft: 502),
-            card("2026-10-18", "ride", 60, "threshold", "ride-vo2-5x4", "VO2max 5×4 min",
+            card("2026-10-18", "ride", "threshold", "ride-vo2-5x4", "VO2max 5×4 min",
                  steps([(1, [bike(15, 55)]), (5, [bike(4, 115), bike(4, 50)]), (1, [bike(5, 50)])]), draft: 507),
-            card("2026-10-19", "ride", 45, "endurance", "ride-spin-45", "Recovery spin",
+            card("2026-10-19", "ride", "endurance", "ride-spin-45", "Recovery spin",
                  steps([(1, [bike(45, 50)])]), draft: 508)
         ]
-        let runCards = [
-            card("2026-10-14", "run", 55, "threshold", "run-tempo-3x10", "Tempo 3×10 min",
+        let runCards = try [
+            card("2026-10-14", "run", "threshold", "run-tempo-3x10", "Tempo 3×10 min",
                  steps([(1, [run(12, 75, pace: 345)]), (3, [run(10, 97, pace: 292), run(2, 70, pace: 360)]), (1, [run(7, 72, pace: 350)])]), draft: 503),
-            card("2026-10-17", "run", 105, "endurance", "run-long-18", "Long run 18 km",
+            card("2026-10-17", "run", "endurance", "run-long-18", "Long run 18 km",
                  steps([(1, [run(95, 78, pace: 335)]), (1, [run(10, 90, pace: 305)])]), outdoor: true, draft: 504),
-            card("2026-10-18", "run", 50, "threshold", "run-6x800", "Intervals 6×800 m",
+            card("2026-10-18", "run", "threshold", "run-6x800", "Intervals 6×800 m",
                  steps([(1, [run(15, 72, pace: 350)]), (6, [run(3.5, 108, pace: 265), run(2, 65, pace: 380)]), (1, [run(5, 70, pace: 360)])]), draft: 509),
-            card("2026-10-19", "run", 40, "endurance", "run-easy-40", "Easy run",
+            card("2026-10-19", "run", "endurance", "run-easy-40", "Easy run",
                  steps([(1, [run(40, 74, pace: 345)])]), outdoor: true, draft: 510)
         ]
-        let swimCards = [
-            card("2026-10-15", "swim", 45, "threshold", "swim-css-8x100", "Threshold 8×100 m",
-                 steps([(1, [swim(300, 86)]), (8, [swim(100, 100), swim(0, 0, rest: true)]), (1, [swim(200, 86), swim(100, 84)])]), km: 1900, draft: 505),
-            card("2026-10-18", "swim", 45, "endurance", "swim-open-water-2000", "Open water 2000 m",
-                 steps([(1, [swim(200, 86)]), (6, [swim(50, 96), swim(50, 88)]), (1, [swim(1100, 95), swim(100, 84)])]), km: 2000, outdoor: true, draft: 506),
-            card("2026-10-19", "swim", 40, "endurance", "swim-pull-1800", "Pull buoy 4×300 m",
-                 steps([(1, [swim(300, 86)]), (4, [swim(300, 92), swim(0, 0, rest: true)]), (1, [swim(300, 84)])]), km: 1800, draft: 511)
+        let swimCards = try [
+            card("2026-10-15", "swim", "threshold", "swim-css-8x100", "Threshold 8×100 m",
+                 steps([(1, [swim(300, 86)]), (8, [swim(100, 100), swim(0, 0, rest: true)]), (1, [swim(200, 86), swim(100, 84)])]), draft: 505),
+            card("2026-10-18", "swim", "endurance", "swim-open-water-2000", "Open water 2000 m",
+                 steps([(1, [swim(200, 86)]), (6, [swim(50, 96), swim(50, 88)]), (1, [swim(1100, 95), swim(100, 84)])]), outdoor: true, draft: 506),
+            card("2026-10-19", "swim", "endurance", "swim-pull-1800", "Pull buoy 4×300 m",
+                 steps([(1, [swim(300, 86)]), (4, [swim(300, 92), swim(0, 0, rest: true)]), (1, [swim(300, 84)])]), draft: 511)
         ]
         func actions(_ list: [String]) throws -> [CoachAction] {
             try decoder.decode(AssistantResult.self, from: Data(#"{"status":"ok","answer":"","chatId":1,"actions":[\#(list.joined(separator: ","))]}"#.utf8)).actions ?? []
@@ -2026,7 +2038,7 @@ final class SnapshotTests: XCTestCase {
         let ridePlan = #"{"templates":[\#(gf)],"active":{"id":8,"templateId":"ride-granfondo","name":"Gran fondo","startDate":"2026-10-19","raceDate":"\#(ISODay.shift(APIClient.localToday(), 23))","raceKm":160,"week":9,"weeksCount":12,"phaseLabel":"Peak","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":160,"kind":"granfondo","minutes":298,"low":163,"high":188,"share":70,"estimated":false},"template":\#(gf)},"activeGym":null,"started":null}"#
         let half = #"{"id":"run-half","sport":"run","name":"Half marathon","goal":"Half marathon at your goal time","description":"","level":"intermediate","weeksCount":12,"days":[4,5],"race":{"km":21.1,"options":null},"weeks":[\#(weeks("Tempo 3×10 min"))]}"#
         let runRace = #"{"km":21.1,"estimate":6280,"estimateStart":6550,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6550},{"week":3,"seconds":6500},{"week":5,"seconds":6330}],"projected":6250,"status":"on_track","badge":"On track","note":"20 s under your goal already, and still improving. From your threshold pace, checked every Monday.","weeksLeft":6,"checked":"2026-11-23","paces":{"race":299,"threshold":289,"thresholdBefore":292,"easy":[355,375]}}"#
-        let runPlan = #"{"templates":[\#(half)],"active":{"id":9,"templateId":"run-half","name":"Half marathon","startDate":"2026-10-19","raceDate":"2027-01-17","raceKm":21.1,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"target":6300,"race":\#(runRace),"template":\#(half)},"activeGym":null,"started":null}"#
+        let runPlan = #"{"templates":[\#(half)],"active":{"id":9,"templateId":"run-half","name":"Half marathon","startDate":"2026-10-19","raceDate":"2027-01-10","raceKm":21.1,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"target":6300,"race":\#(runRace),"template":\#(half)},"activeGym":null,"started":null}"#
         let ow = #"{"id":"swim-open-water","sport":"swim","name":"Open water race","goal":"A 1.5 to 5 km open water race","description":"","level":"intermediate","weeksCount":12,"days":[3,4],"race":{"km":3.8,"options":[1.5,3.8,5],"swim":true},"weeks":[\#(weeks("CSS 8×100 m"))]}"#
         let swimPlan = #"{"templates":[\#(ow)],"active":{"id":12,"templateId":"swim-open-water","name":"Open water race","startDate":"2026-10-19","raceDate":"2027-01-10","raceKm":3.8,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":3.8,"kind":"swim","minutes":76,"estimated":false,"legList":[{"sport":"swim","meters":3800,"minutes":76}]},"template":\#(ow)},"activeGym":null,"started":null}"#
         for (sport, json) in [("ride", ridePlan), ("run", runPlan), ("swim", swimPlan)] {
@@ -2044,19 +2056,27 @@ final class SnapshotTests: XCTestCase {
                 .environment(model).environment(\.locale, L10n.locale)
         }
         // A done ride and a done run with power, heart rate and zones (as activity-done).
-        func done(_ name: String, _ type: String, distance: Int, seconds: Int, watts: Int?, hr: Int, speed: Double, kcal: Int, load: Int, shares: [Double] = [0.37, 0.45, 0.13, 0.05, 0.004]) throws -> ActivityDetail {
-            let bounds = [#""max":135"#, #""min":136,"max":148"#, #""min":149,"max":157"#, #""min":158,"max":167"#, #""min":168,"max":181"#]
-            let zones = shares.enumerated().map { #"{"zone":\#($0.offset + 1),"seconds":\#(Int(Double(seconds) * $0.element)),"percent":\#($0.element * 100),\#(bounds[$0.offset])}"# }.joined(separator: ",")
-            let hrPoints = (0..<120).map { i in #"{"t":\#(i * seconds / 120),"v":\#(hr - 18 + (i % 30) + i / 6)}"# }.joined(separator: ",")
+        func done(_ name: String, _ type: String, distance: Int, seconds: Int, watts: Int?, hr: Int, speed: Double, kcal: Int, load: Int) throws -> ActivityDetail {
+            let bounds = [#""max":135"#, #""min":136,"max":148"#, #""min":149,"max":157"#, #""min":158,"max":167"#, #""min":168"#]
+            let samples = (0..<120).map { hr - 18 + ($0 % 30) + $0 / 6 }
+            var zoneSeconds = Array(repeating: 0, count: 5)
+            for (i, bpm) in samples.enumerated() {
+                let zone = [135, 148, 157, 167].firstIndex(where: { bpm <= $0 }) ?? 4
+                zoneSeconds[zone] += (i + 1) * seconds / samples.count - i * seconds / samples.count
+            }
+            let averageHR = Int((Double(samples.reduce(0, +)) / Double(samples.count)).rounded())
+            let maximumHR = try XCTUnwrap(samples.max())
+            let zones = zoneSeconds.enumerated().map { #"{"zone":\#($0.offset + 1),"seconds":\#($0.element),"percent":\#(Double($0.element) * 100 / Double(seconds)),\#(bounds[$0.offset])}"# }.joined(separator: ",")
+            let hrPoints = samples.enumerated().map { #"{"t":\#($0.offset * seconds / samples.count),"v":\#($0.element)}"# }.joined(separator: ",")
             let wattStream = watts.map { w in #"{"type":"watts","points":["# + (0..<120).map { i in #"{"t":\#(i * seconds / 120),"v":\#(w - 40 + (i % 12) * 7)}"# }.joined(separator: ",") + "]}," } ?? ""
             let power = watts.map { #""average_watts":\#($0),"icu_normalized_watts":\#($0 + 16),"average_cadence":86,"# } ?? #""average_cadence":172,"#
-            let json = #"{"activity":{"name":"\#(name)","type":"\#(type)","distance":\#(distance),"moving_time":\#(seconds),"total_elevation_gain":410,\#(power)"average_heartrate":\#(hr),"max_heartrate":\#(hr + (watts == nil ? 24 : 32)),"icu_training_load":\#(load),"icu_intensity":0.78,"average_speed":\#(speed),"calories":\#(kcal)},"analysis":null,"intervals":null,"hrr":null,"#
+            let json = #"{"activity":{"name":"\#(name)","type":"\#(type)","distance":\#(distance),"moving_time":\#(seconds),"total_elevation_gain":410,\#(power)"average_heartrate":\#(averageHR),"max_heartrate":\#(maximumHR),"icu_training_load":\#(load),"icu_intensity":0.78,"average_speed":\#(speed),"calories":\#(kcal)},"analysis":null,"intervals":null,"hrr":null,"#
                 + #""streams":[\#(wattStream){"type":"heartrate","points":[\#(hrPoints)]}],"#
                 + #""hrZones":[\#(zones)]}"#
             return try decoder.decode(ActivityDetail.self, from: Data(json.utf8))
         }
         let ride = try done("Sweet spot 3×12", "Ride", distance: 42600, seconds: 5520, watts: 196, hr: 138, speed: 7.72, kcal: 980, load: 84)
-        let runDone = try done("Tempo 3×10 min", "Run", distance: 11200, seconds: 3300, watts: nil, hr: 152, speed: 3.39, kcal: 720, load: 71, shares: [0.12, 0.33, 0.38, 0.15, 0.02])
+        let runDone = try done("Tempo 3×10 min", "Run", distance: 11200, seconds: 3300, watts: nil, hr: 152, speed: 3.39, kcal: 720, load: 71)
         for (sport, detail) in [("ride", ride), ("run", runDone)] {
             try page("\(sport)-done", Palette.Glow.training) { ActivityDetailContent(detail: detail).padding(.horizontal, 24) }
         }
@@ -2083,7 +2103,8 @@ final class SnapshotTests: XCTestCase {
         answer.steps = [CoachStep(id: "a", icon: "figure.run", title: "Looked at this morning's run and your week", text: nil, status: "done", view: nil),
                         CoachStep(id: "b", icon: "checkmark", title: "Checked it against your plan", text: nil, status: "done", view: nil)]
         var plan = CoachView.Bubble(mine: false, text: "Friday works. **An easy 90 minutes keeps Saturday's long run fresh.**")
-        plan.actions = [try actions(rideCards)[1]]
+        // The main page is Thursday 8 October; its Friday is the next day.
+        plan.actions = try actions([rideCards[1].replacingOccurrences(of: "2026-10-16", with: "2026-10-09")])
         try render("appstore-coach", height: height, width: width, window: true, scale: 3) {
             CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer,
                                 CoachView.Bubble(mine: true, text: "Can you put an easy ride on Friday?"), plan])
