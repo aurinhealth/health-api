@@ -292,10 +292,11 @@ struct PaywallView: View {
         clock { time in
             GeometryReader { geo in
                 PhoneMockup(height: max(200, geo.size.height - 24)) {
-                    // On ✕ the screen goes back to the coach's first moment, where the way in
-                    // left it, so the lights lift off the chat they settled in, not off a plan
-                    // screen mid-demo (TF 680).
-                    ProDemoScreen(time: rewound ? 0 : time, lightsFrom: entry?.lights)
+                    // On ✕ the screen plays the way in's own moments backwards, so the lights
+                    // lift off the chat they settled in, not off a plan screen mid-demo (TF 680),
+                    // and are there from the first frame (at 0 they waited for the way in, TF 681).
+                    ProDemoScreen(time: rewound ? max(0, entered(Date()) - (entry?.demoStart ?? 0)) : time,
+                                  lightsFrom: entry?.lights)
                         .id(rewound)
                         .transition(.opacity)
                 }
