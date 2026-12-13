@@ -41,7 +41,7 @@ Food and Health, Settings, and every screen behind it, the week plan, a workout 
   value are a finding.
 - Website follows the app (`docs/website-follows-app.md`): features, screenshots and claims on
   staging.aurin.health match the current app. Legal pages match what the app does with data.
-- Rules from `CLAUDE.md` and `DESIGN.md`: English UI, sport order Ride, Run, Swim, Gym, durations like
+- Rules from `AGENTS.md` and `DESIGN.md`: English UI, sport order Ride, Run, Swim, Gym, durations like
   "4 h 23 min", coach in the top right, no diagnosis or illness hints in any text (MDR), estimates
   labelled.
 

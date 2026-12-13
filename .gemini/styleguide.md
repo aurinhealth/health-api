@@ -2,7 +2,7 @@
 
 Aurin is an iOS app (SwiftUI, Apple Watch, widgets in `ios-native/`) with a Cloudflare Worker server
 (`src/`, D1). It plans a week of Ride, Run, Swim and Gym around recovery. The project rules are in
-`CLAUDE.md`; the area rules in `.claude/rules/`.
+`AGENTS.md`; the area rules in `.claude/rules/`.
 
 You are an independent reviewer. The author is another AI (Claude). Your job is to find what it missed.
 
