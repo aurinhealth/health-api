@@ -1943,21 +1943,75 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
-    /// App Store pages per sport (Ride, Run, Swim, Gym): whole screens in English at the
+    /// App Store pages per sport (Ride, Run, Swim, Gym): whole screens in English and Czech at the
     /// 6.9-inch width (440 pt), from the same views and sample data as the tests above.
     /// Pictures only, files appstore-<sport>-<screen>.
     func testAppStoreSportScreens() throws {
+        try renderAppStoreSportScreens(language: "en")
+    }
+
+    func testAppStoreSportScreensCzech() throws {
+        try renderAppStoreSportScreens(language: "cs")
+    }
+
+    private func renderAppStoreSportScreens(language: String) throws {
         executionTimeAllowance = 600
-        L10n.setLanguage("en")
+        L10n.setLanguage(language)
         defer {
             L10n.setLanguage("cs")
             UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let prefix = language == "cs" ? "appstore-cs" : "appstore"
+        let czech: [String: String] = [
+            "Endurance ride Z2": "Vytrvalostní jízda Z2",
+            "Recovery spin": "Regenerační vyjetí",
+            "Long run 18 km": "Dlouhý běh 18 km",
+            "Intervals 6×800 m": "Intervaly 6×800 m",
+            "Easy run": "Lehký běh",
+            "Threshold 8×100 m": "Prahové úseky 8×100 m",
+            "Open water 2000 m": "Volná voda 2000 m",
+            "Pull buoy 4×300 m": "Piškot 4×300 m",
+            "Base": "Základ",
+            "Build": "Budování",
+            "Recovery": "Regenerace",
+            "Peak": "Vrchol",
+            "Taper": "Ladění",
+            "Race": "Závod",
+            "Long race 100–200 km": "Dlouhý závod 100–200 km",
+            "Half marathon": "Půlmaraton",
+            "Half marathon at your goal time": "Půlmaraton v cílovém čase",
+            "Open water race": "Závod ve volné vodě",
+            "A 1.5 to 5 km open water race": "Závod na 1,5 až 5 km ve volné vodě",
+            "Faster swimming": "Rychlejší plavání",
+            "On track": "Na dobré cestě",
+            "20 s under your goal already, and still improving. From your threshold pace, checked every Monday.": "Už jsi 20 s pod cílem a dál se zlepšuješ. Odhad z prahového tempa, kontrolovaný každé pondělí.",
+            "Your legs already did 8.2 km this morning and Saturday is the long run.\n\n**Upper body tonight lets the legs come back by Saturday.**": "Nohy už dnes ráno uběhly 8,2 km a v sobotu je dlouhý běh.\n\n**Večerní trénink horní části těla nechá nohy do soboty odpočinout.**",
+            "Looked at this morning's run and your week": "Prošel jsem ranní běh a tvůj týden",
+            "Checked it against your plan": "Porovnal jsem to s tvým plánem",
+            "Friday works. **An easy 90 minutes keeps Saturday's long run fresh.**": "Pátek vyhovuje. **Lehkých 90 minut nechá síly na sobotní dlouhý běh.**",
+            "Why upper body tonight and not legs?": "Proč dnes večer horní část těla a ne nohy?",
+            "Can you put an easy ride on Friday?": "Můžeš mi na pátek dát lehkou jízdu?"
+        ]
+        func fixtureText(_ text: String) -> String {
+            language == "cs" ? (czech[text] ?? text) : text
+        }
+        // Translate display values, never keys, IDs, numeric data or dates.
+        func localizedData(_ json: String) throws -> Data {
+            guard language == "cs" else { return Data(json.utf8) }
+            func localized(_ value: Any) -> Any {
+                if let text = value as? String { return fixtureText(text) }
+                if let list = value as? [Any] { return list.map(localized) }
+                if let object = value as? [String: Any] { return object.mapValues(localized) }
+                return value
+            }
+            let object = try JSONSerialization.jsonObject(with: Data(json.utf8))
+            return try JSONSerialization.data(withJSONObject: localized(object))
         }
         let model = AppModel(demo: true)
         let decoder = JSONDecoder()
         let width: CGFloat = 440, height: CGFloat = 956
         func page<V: View>(_ name: String, _ glow: Color, @ViewBuilder _ content: () -> V) throws {
-            try render("appstore-\(name)", glow: glow, height: height, width: width, window: true, scale: 3) {
+            try render("\(prefix)-\(name)", glow: glow, height: height, width: width, window: true, scale: 3) {
                 ScrollView { content().padding(.top, 64).padding(.bottom, 40) }.scrollIndicators(.hidden)
                     .environment(model).environment(\.locale, L10n.locale)
             }
@@ -2019,7 +2073,7 @@ final class SnapshotTests: XCTestCase {
                  steps([(1, [swim(300, 86)]), (4, [swim(300, 92), swim(0, 0, rest: true)]), (1, [swim(300, 84)])]), draft: 511)
         ]
         func actions(_ list: [String]) throws -> [CoachAction] {
-            try decoder.decode(AssistantResult.self, from: Data(#"{"status":"ok","answer":"","chatId":1,"actions":[\#(list.joined(separator: ","))]}"#.utf8)).actions ?? []
+            try decoder.decode(AssistantResult.self, from: localizedData(#"{"status":"ok","answer":"","chatId":1,"actions":[\#(list.joined(separator: ","))]}"#)).actions ?? []
         }
         for (sport, list) in [("ride", rideCards), ("run", runCards), ("swim", swimCards)] {
             let cards = try actions(list)
@@ -2042,16 +2096,16 @@ final class SnapshotTests: XCTestCase {
         let ow = #"{"id":"swim-open-water","sport":"swim","name":"Open water race","goal":"A 1.5 to 5 km open water race","description":"","level":"intermediate","weeksCount":12,"days":[3,4],"race":{"km":3.8,"options":[1.5,3.8,5],"swim":true},"weeks":[\#(weeks("CSS 8×100 m"))]}"#
         let swimPlan = #"{"templates":[\#(ow)],"active":{"id":12,"templateId":"swim-open-water","name":"Open water race","startDate":"2026-10-19","raceDate":"2027-01-10","raceKm":3.8,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":3.8,"kind":"swim","minutes":76,"estimated":false,"legList":[{"sport":"swim","meters":3800,"minutes":76}]},"template":\#(ow)},"activeGym":null,"started":null}"#
         for (sport, json) in [("ride", ridePlan), ("run", runPlan), ("swim", swimPlan)] {
-            let active = try XCTUnwrap(try decoder.decode(TrainingPlans.self, from: Data(json.utf8)).active)
-            try render("appstore-\(sport)-plan", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
+            let active = try XCTUnwrap(try decoder.decode(TrainingPlans.self, from: localizedData(json)).active)
+            try render("\(prefix)-\(sport)-plan", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
                 NavigationStack { ScrollView { ActivePlanContent(active: active, preview: nil, week: nil, editGoal: sport == "run" ? ({ } as (() -> Void)) : nil).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
                     .environment(model).environment(\.locale, L10n.locale)
             }
         }
         // Faster swimming done: CSS before and after.
         let swimResultJSON = #"{"id":13,"templateId":"swim-css","name":"Faster swimming","sport":"swim","startDate":"2026-06-08","endDate":"2026-08-30","ftpStart":null,"ftpEnd":null,"cssStart":112,"cssEnd":105,"ctlStart":31,"ctlEnd":38,"sessionsDone":28,"sessionsPlanned":30,"minutesDone":1290,"minutesPlanned":1350,"completion":{"1":100,"2":100,"3":67,"4":100,"5":100,"6":100,"7":100,"8":100},"weeks":[\#(weeks("CSS 8×100 m"))],"next":[]}"#
-        let swimResult = try decoder.decode(PlanResult.self, from: Data(swimResultJSON.utf8))
-        try render("appstore-swim-result", glow: Palette.Glow.today, height: height, width: width, window: true, scale: 3) {
+        let swimResult = try decoder.decode(PlanResult.self, from: localizedData(swimResultJSON))
+        try render("\(prefix)-swim-result", glow: Palette.Glow.today, height: height, width: width, window: true, scale: 3) {
             NavigationStack { ScrollView { PlanResultContent(result: swimResult).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
                 .environment(model).environment(\.locale, L10n.locale)
         }
@@ -2073,7 +2127,7 @@ final class SnapshotTests: XCTestCase {
             let json = #"{"activity":{"name":"\#(name)","type":"\#(type)","distance":\#(distance),"moving_time":\#(seconds),"total_elevation_gain":410,\#(power)"average_heartrate":\#(averageHR),"max_heartrate":\#(maximumHR),"icu_training_load":\#(load),"icu_intensity":0.78,"average_speed":\#(speed),"calories":\#(kcal)},"analysis":null,"intervals":null,"hrr":null,"#
                 + #""streams":[\#(wattStream){"type":"heartrate","points":[\#(hrPoints)]}],"#
                 + #""hrZones":[\#(zones)]}"#
-            return try decoder.decode(ActivityDetail.self, from: Data(json.utf8))
+            return try decoder.decode(ActivityDetail.self, from: localizedData(json))
         }
         let ride = try done("Sweet spot 3×12", "Ride", distance: 42600, seconds: 5520, watts: 196, hr: 138, speed: 7.72, kcal: 980, load: 84)
         let runDone = try done("Tempo 3×10 min", "Run", distance: 11200, seconds: 3300, watts: nil, hr: 152, speed: 3.39, kcal: 720, load: 71)
@@ -2081,10 +2135,10 @@ final class SnapshotTests: XCTestCase {
             try page("\(sport)-done", Palette.Glow.training) { ActivityDetailContent(detail: detail).padding(.horizontal, 24) }
         }
         // The gym: the live workout on the sample day.
-        try render("appstore-gym-live", glow: Palette.Glow.gym, height: height, width: width, window: true, scale: 3) {
+        try render("\(prefix)-gym-live", glow: Palette.Glow.gym, height: height, width: width, window: true, scale: 3) {
             TrainingModeView(date: "2026-10-08").environment(model).environment(\.locale, L10n.locale)
         }
-        // The product page's own slides, English, at the same 1320 x 2868.
+        // The product page's own slides, in the selected language, at the same 1320 x 2868.
         try page("today", Palette.Glow.today) { TodayContent(today: DemoData.today) }
         try page("week", Palette.Glow.training) { TrainingContent(training: DemoData.training) }
         let health = DemoData.health
@@ -2095,19 +2149,19 @@ final class SnapshotTests: XCTestCase {
             VStack(spacing: 12) { ForEach(DemoData.gym.exercises) { ExerciseCard(exercise: $0, onSet: { _, _, _, _ in }, onUndo: { _ in }, onTechnique: {}, onAlternatives: {}, open: true) } }
                 .padding(.horizontal, 24)
         }
-        try render("appstore-muscles", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
+        try render("\(prefix)-muscles", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
             NavigationStack { MusclesView() }.environment(model).environment(\.locale, L10n.locale)
         }
-        var answer = CoachView.Bubble(mine: false, text: "Your legs already did 8.2 km this morning and Saturday is the long run.\n\n**Upper body tonight lets the legs come back by Saturday.**")
+        var answer = CoachView.Bubble(mine: false, text: fixtureText("Your legs already did 8.2 km this morning and Saturday is the long run.\n\n**Upper body tonight lets the legs come back by Saturday.**"))
         answer.answeredIn = 6
-        answer.steps = [CoachStep(id: "a", icon: "figure.run", title: "Looked at this morning's run and your week", text: nil, status: "done", view: nil),
-                        CoachStep(id: "b", icon: "checkmark", title: "Checked it against your plan", text: nil, status: "done", view: nil)]
-        var plan = CoachView.Bubble(mine: false, text: "Friday works. **An easy 90 minutes keeps Saturday's long run fresh.**")
+        answer.steps = [CoachStep(id: "a", icon: "figure.run", title: fixtureText("Looked at this morning's run and your week"), text: nil, status: "done", view: nil),
+                        CoachStep(id: "b", icon: "checkmark", title: fixtureText("Checked it against your plan"), text: nil, status: "done", view: nil)]
+        var plan = CoachView.Bubble(mine: false, text: fixtureText("Friday works. **An easy 90 minutes keeps Saturday's long run fresh.**"))
         // The main page is Thursday 8 October; its Friday is the next day.
         plan.actions = try actions([rideCards[1].replacingOccurrences(of: "2026-10-16", with: "2026-10-09")])
-        try render("appstore-coach", height: height, width: width, window: true, scale: 3) {
-            CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer,
-                                CoachView.Bubble(mine: true, text: "Can you put an easy ride on Friday?"), plan])
+        try render("\(prefix)-coach", height: height, width: width, window: true, scale: 3) {
+            CoachView(preview: [CoachView.Bubble(mine: true, text: fixtureText("Why upper body tonight and not legs?")), answer,
+                                CoachView.Bubble(mine: true, text: fixtureText("Can you put an easy ride on Friday?")), plan])
                 .environment(model).environment(\.locale, L10n.locale)
         }
     }
