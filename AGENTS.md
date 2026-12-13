@@ -9,8 +9,8 @@ GPT-6.3 Astra), Google Antigravity and Gemini CLI. All agents follow the same ru
 The private repository `aurinhealth/aurin-domov` holds what this public repository must not: a daily copy of
 the project memory (`pamet/`), the map of tools (MCP servers) and of where each key lives (`nastroje/`, `klice.md`,
 never key values) and the inbox for agents other than Claude. Read its `README.md` when you start larger work.
-Never write to its `pamet/`: push what you learned as a short Markdown note to your own branch
-`schranka/<agent>` there; Claude moves it into the memory.
+Every agent may write to its `pamet/` (pull first, keep one file per subject); Claude's daily copy only
+adds and updates files. Notes may also go to your own branch `schranka/<agent>`.
 
 ## Name
 
@@ -42,7 +42,9 @@ pull request, reads the reviews and fixes them, and merges when this file allows
 the task as in progress in the roadmap (`ODKAZY.md` in the shared home links it); if another agent already
 holds it, take another task, so two agents never do the same work. What differs is only what no agent may
 have, whoever it is: keys and secrets (the owner enters them himself, agents never read or type them),
-production changes without "vydej", users' health data, and the private prompts repository for Codex and Gemini.
+production changes without "vydej", and users' health data (never to Codex or Gemini). The private prompts
+repository (`aurin-prompts`) is open to Codex too, and every agent may write to the shared home's `pamet/` and
+the roadmap (owner decision 2026-12-13); check the latest version first so two agents do not overwrite each other.
 
 - Work on your own branch and open a pull request. Never commit straight to `main` or `redesign`, never
   force-push a branch someone else pushed.
