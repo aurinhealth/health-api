@@ -7,6 +7,8 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "localization/**"
+      - "ios-native/Shared/en.lproj/Localizable.strings"
       - "package.json"
       - "eslint.config.mjs"
       - ".github/workflows/health-strength-tests.yml"

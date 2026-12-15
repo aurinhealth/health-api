@@ -1,0 +1,91 @@
+import { parse } from 'acorn';
+import { readFileSync, readdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+export const languages = ['de', 'fr', 'es'];
+const key = (cs, en) => JSON.stringify([cs, en]);
+
+// Only extract literal pairs. Never evaluate code or export private prompts.
+export function scanServer(code, file, add, manual) {
+  const tree = parse(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
+  const names = new Set(tree.body.filter(n => n.type === 'ImportDeclaration' && n.source.value.endsWith('/lang.js'))
+    .flatMap(n => n.specifiers.filter(s => s.imported?.name === 'L').map(s => s.local.name)));
+  function visit(node) {
+    if (!node?.type) return;
+    if (node.type === 'CallExpression' && names.has(node.callee.name)) {
+      const pair = node.arguments.map(a => a.type === 'Literal' ? a.value :
+        a.type === 'TemplateLiteral' && !a.expressions.length ? a.quasis[0].value.cooked : null);
+      const ref = file + ':' + node.loc.start.line;
+      if (pair.length === 2 && pair.every(s => typeof s === 'string')) add(...pair, ref);
+      else manual.push(ref);
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) child.forEach(visit);
+      else if (child?.type) visit(child);
+    }
+  }
+  if (names.size) visit(tree);
+}
+
+export function sources() {
+  const entries = new Map(), manual = [], ios = new Map(), conflicts = new Set();
+  function add(cs, en, ref) {
+    const id = key(cs, en);
+    if (!entries.has(id)) entries.set(id, { cs, en, refs: [] });
+    entries.get(id).refs.push(ref);
+  }
+  const file = 'ios-native/Shared/en.lproj/Localizable.strings';
+  const lines = read('../' + file).replace(/\/\*[\s\S]*?\*\//g, s => s.replace(/[^\n]/g, '')).split(/\r?\n/);
+  lines.forEach((line, i) => {
+    if (!line.trim()) return;
+    const match = line.match(/^\s*("(?:[^"\\]|\\.)*")\s*=\s*("(?:[^"\\]|\\.)*");\s*$/);
+    if (!match) throw Error('Unsupported strings syntax at ' + file + ':' + (i + 1));
+    const [cs, en] = match.slice(1).map(s => JSON.parse(s));
+    if (ios.has(cs) && ios.get(cs) !== en) conflicts.add(cs);
+    ios.set(cs, en);
+    add(cs, en, file + ':' + (i + 1));
+  });
+  for (const name of readdirSync(new URL('../src/', import.meta.url)).sort()) {
+    if (name.endsWith('.js')) scanServer(read('../src/' + name), 'src/' + name, add, manual);
+  }
+  return { entries, manual, conflicts };
+}
+
+// Compare argument positions and types, including repeated arguments and literal percent signs.
+function formats(text) {
+  let index = 0;
+  return [...text.matchAll(/%%|%(?:(\d+)\$)?[-+ #0]*\d*(?:\.\d+)?((?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@])/g)]
+    .map(([raw, pos, type]) => raw === '%%' ? raw : (pos || ++index) + ':' + type).sort().join(',');
+}
+
+export function catalog(source = sources(), translations = JSON.parse(read('translations.json'))) {
+  const seen = new Set();
+  const rows = new Map([...source.entries].map(([id, row]) => [id, { ...row }]));
+  for (const { cs, en, ...values } of translations) {
+    const id = key(cs, en);
+    if (seen.has(id)) throw Error('Duplicate translation ' + id);
+    seen.add(id);
+    if (!rows.has(id)) throw Error('Source changed or removed ' + id);
+    for (const [lang, text] of Object.entries(values)) {
+      if (!languages.includes(lang) || typeof text !== 'string' || !text.trim() || formats(text) !== formats(en))
+        throw Error('Invalid translation or placeholders for ' + lang + ' ' + id);
+      rows.get(id)[lang] = text;
+    }
+  }
+  return [...rows.values()];
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const source = sources(), rows = catalog(source);
+  const [mode = 'status', lang] = process.argv.slice(2);
+  if (mode === 'status') {
+    console.log(rows.length, 'unique static pairs,', source.manual.length, 'dynamic server calls');
+    console.log('Conflicting iOS keys:', [...source.conflicts]);
+    for (const l of languages) console.log(l, rows.filter(r => r[l]).length, 'translated,', rows.filter(r => !r[l]).length, 'missing');
+  } else if (mode === 'export') {
+    console.log(JSON.stringify({ rows, manual: source.manual, conflicts: [...source.conflicts] }, null, 2));
+  } else if (mode === 'missing' && languages.includes(lang)) {
+    console.log(JSON.stringify(rows.filter(r => !r[lang]), null, 2));
+  } else throw Error('Expected status, export or missing <' + languages.join('|') + '>');
+}

@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { catalog, scanServer, sources, languages } from '../localization/catalog.mjs';
+
+test('translations still match real iOS and server sources', () => {
+  const source = sources();
+  const rows = catalog(source);
+  assert.ok(rows.some(r => r.refs.some(s => s.startsWith('ios-native/')) && r.refs.some(s => s.startsWith('src/'))));
+  assert.ok(source.manual.length);
+  for (const l of languages) assert.ok(rows.some(r => r[l]));
+});
+
+test('server extraction handles aliases, ignores comments and flags dynamic calls without evaluating them', () => {
+  const pairs = [], manual = [];
+  scanServer([
+    "import { L as msg } from './lang.js';",
+    "// msg('no', 'no')",
+    "msg('A', 'B');",
+    "msg(name(), 'B');",
+    "msg(`A`, `B`);",
+    "L('unrelated','function');"
+  ].join('\n'), 'src/example.js', (...args) => pairs.push(args), manual);
+  assert.deepEqual(pairs, [['A','B','src/example.js:3'], ['A','B','src/example.js:5']]);
+  assert.deepEqual(manual, ['src/example.js:4']);
+});
+
+test('source changes, duplicates, unknown languages and damaged placeholders fail', () => {
+  const cs = 'A', en = '%@ %lld %%';
+  const source = { entries: new Map([[JSON.stringify([cs, en]), { cs, en }]]) };
+  const good = { cs, en, de: '%2$lld %1$@ %%' };
+  assert.equal(catalog(source, [good])[0].de, good.de);
+  assert.throws(() => catalog(source, [good, good]), /Duplicate/);
+  assert.throws(() => catalog(source, [{ ...good, en: 'changed' }]), /Source changed/);
+  for (const invalid of [{ it: 'It' }, { fr: ' ' }, { de: '%@ %d %%' }, { de: '%@ %lld' }, { de: '%@ %%' }])
+    assert.throws(() => catalog(source, [{ ...good, ...invalid }]), /Invalid/);
+});
