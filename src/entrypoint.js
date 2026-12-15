@@ -288,7 +288,7 @@ function forgetScreens(userId) {
 }
 // Unlinking Apple (/app/api/me/apple), adding or removing passkeys and signing out everywhere change no training data.
 const CACHE_NEUTRAL = /^\/app\/api\/(sync\/(prefs|activity|retry)|food\/(label|photo|search|ai-lookup)|workouts\/generate|gym\/generate|gym\/equipment\/detect|gym\/technique|training-profile\/estimate|assistant$|assistant\/stream|assistant\/chats|me\/apple$|health\/apple$|account\/(email\/(start|verify)|sign-out-everywhere)$|support\/report$|push\/token$|subscription\/transaction$|passkeys$|passkeys\/options$)/;
-const STATIC_PATHS = new Set(['/logo.svg','/','/privacy','/terms','/cs/privacy','/cs/terms','/support','/health-data','/robots.txt','/sitemap.xml']);
+const STATIC_PATHS = new Set(['/logo.svg','/','/cs/','/privacy','/terms','/cs/privacy','/cs/terms','/support','/health-data','/robots.txt','/sitemap.xml']);
 
 // An OAuth connection to Intervals.icu skips a scheduled job except at minute
 // 40 (or the job's own minute) of every sixth hour (UTC).
@@ -863,7 +863,7 @@ async function serverErrorReason(response) {
 }
 
 async function staticRoute(url, request, env) {
-  if (url.pathname === "/") return overviewPage(request);
+  if (url.pathname === "/" || url.pathname === "/cs/") return overviewPage(request);
   if (url.pathname === "/privacy" || url.pathname === "/cs/privacy") return privacyPage(request, { apple: true, email: emailConfigured(env), open: openSignup(env) });
   if (url.pathname === "/terms" || url.pathname === "/cs/terms") return termsPage(request, { pro: paywallOn(env) });
   if (url.pathname === "/health-data") return healthDataPage(request);
