@@ -75,7 +75,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .sports .ride{--c:#7657D6}.sports .run{--c:#C8600A}.sports .swim{--c:#0B7FAB}.sports .gym{--c:#1F6B52}
 @media (prefers-color-scheme:dark){.sports .ride{--c:#B7A0F5}.sports .run{--c:#FF9238}.sports .swim{--c:#5CC8E8}.sports .gym{--c:#8FE6C4}}
 .lead{max-width:520px;margin:24px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
-.fine{max-width:460px;margin-top:14px;font-size:15px;color:var(--sec)}
+.fine{max-width:460px;margin-top:14px;font-size:var(--fs-14);color:var(--sec)}
 .fine b{color:var(--text)}
 .stage{position:relative;display:flex;flex-direction:column;align-items:center}
 .get{display:flex;align-items:center;gap:20px}

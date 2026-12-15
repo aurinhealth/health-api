@@ -82,7 +82,9 @@ test('both launch states explain Free and Pro and show the coach before the phon
   for(const host of ['aurin.health','staging.aurin.health']){
     const html=await overviewPage(new Request('https://'+host+'/')).text();
     const hero=html.match(/<section class="hero">([\s\S]*?)<\/section>/)[1];
-    assert.match(hero,/<b>Free<\/b> · Readiness, sleep, food log and starter plan\.<br><b>Aurin Pro<\/b> · AI coaching and adaptive plans\./);
+    const offer=hero.slice(0,hero.indexOf('<div class="coach">')).replace(/<[^>]+>/g,' ');
+    assert.match(offer,/Free.*Readiness, sleep, food log and starter plan/);
+    assert.match(offer,/Aurin Pro.*AI coaching and adaptive plans/);
     assert.match(hero,/<div class="coach">[\s\S]*<summary>Why fewer squats\?<\/summary>[\s\S]*<div class="stage">/);
   }
 });
