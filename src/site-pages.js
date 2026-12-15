@@ -212,8 +212,30 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .ch{padding:72px 0}
   .priv{grid-template-columns:repeat(2,1fr)}
 }
-.locale{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:40px;font-size:var(--fs-14);color:var(--sec);text-decoration:none}
-.locale:hover{text-decoration:underline}
+.locale[hidden]{display:none}
+.locale{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;border-radius:var(--r-pill);color:var(--sec);text-decoration:none;font:inherit;font-size:var(--fs-14);font-weight:600;background:none;border:0;cursor:pointer}
+.locale:hover,.locale[aria-expanded=true],.languages [aria-current]{background:color-mix(in srgb,var(--green) 11%,transparent);color:var(--green)}
+.locale[aria-expanded=true] .chevron{transform:rotate(180deg)}
+.languages{position:fixed;inset:auto var(--right) auto auto;top:var(--top);margin:0;width:192px;max-width:100%;max-height:calc(100dvh - var(--top) - 12px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--r-22);padding:7px;background:var(--panel);color:var(--text);box-shadow:var(--shadow-float)}
+.languages::backdrop{background:transparent}
+.languages header{display:none}
+.languages nav>*{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 13px;border-radius:var(--r-12);font-size:var(--fs-17);color:inherit;text-decoration:none}
+.languages nav a:hover{background:var(--track)}
+.languages [aria-current]{font-weight:600}
+html:has(.languages[open]){overflow:hidden}
+@media(max-width:700px){
+  .locale{width:44px;padding:0}
+  .locale span,.locale .chevron{display:none}
+  .languages{inset:auto 0 0;width:100%;max-height:90dvh;padding:10px 18px max(22px,env(safe-area-inset-bottom));border-radius:var(--r-22) var(--r-22) 0 0}
+  .languages::backdrop{background:color-mix(in srgb,black 25%,transparent)}
+  .languages header{display:flex;justify-content:space-between;align-items:center;padding:0 0 8px 10px;font:var(--fs-28) var(--serif)}
+  .languages button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:var(--r-pill);color:inherit;background:var(--track);cursor:pointer}
+  .languages nav>*{min-height:48px}
+}
+@media(max-width:700px) and (prefers-reduced-motion:no-preference){
+  .languages[open]{animation:show-languages .2s ease-out}
+  @keyframes show-languages{from{transform:translateY(100%)}}
+}
 h1,h2,h3,.lead,.coach p{text-wrap:balance}
 .wrap,.cgrid>div,.hgrid>div,.site-foot nav{min-width:0}
 .doc,.site-foot,.questions,.ch,.hero{overflow-wrap:anywhere}
@@ -289,8 +311,46 @@ export const SPORTS = [['ride', 'Ride'], ['run', 'Run'], ['swim', 'Swim'], ['gym
 // The sample Thursday's morning run and evening gym session (DemoData.swift and gym-day.webp).
 export const HERO_COACH = overviewCopy.en.coach;
 
-// The muscles' 3D figure is the page's only script.
+const siteLanguages = {cs:'Čeština', en:'English'};
+function languagePicker(lang, path) {
+  const title = lang === 'cs' ? 'Jazyk' : 'Language';
+  const options = Object.entries(siteLanguages).map(([code, name]) => code === lang
+    ? `<span aria-current="true" lang="${code}">${name}<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 4 4 8-9"/></svg></span>`
+    : `<a lang="${code}" hreflang="${code}" href="${code === 'en' ? '' : '/' + code}${path}">${name}</a>`).join('');
+  return `<dialog class="languages" id="languages" aria-label="${title}">
+<header>${title}<button type="button" aria-label="${lang === 'cs' ? 'Zavřít' : 'Close'}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l10 10M14 4 4 14"/></svg></button></header>
+<nav aria-label="${title}">${options}</nav></dialog>`;
+}
+
+
 const siteScript = `<script>(function(){
+var picker=document.getElementById('languages'),trigger=document.querySelector('button.locale');
+if(picker && trigger && picker.showModal){
+  trigger.hidden=false;
+  var place=function(){
+    var rect=trigger.getBoundingClientRect();
+    picker.style.setProperty('--right',Math.max(12,innerWidth-rect.right)+'px');
+    picker.style.setProperty('--top',rect.bottom+14+'px');
+  };
+  trigger.addEventListener('click',function(){
+    place();
+    picker.showModal();
+    trigger.setAttribute('aria-expanded','true');
+    window.addEventListener('resize',place);
+  });
+  picker.querySelector('button').addEventListener('click',function(){picker.close()});
+  picker.addEventListener('click',function(event){
+    if(event.target!==picker)return;
+    var box=picker.getBoundingClientRect();
+    if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)picker.close();
+  });
+  picker.addEventListener('close',function(){
+    trigger.setAttribute('aria-expanded','false');
+    window.removeEventListener('resize',place);
+    trigger.focus({preventScroll:true});
+  });
+  window.addEventListener('pagehide',function(){if(picker.open)picker.close()});
+}
 // Muscles: frame k of 72 is the figure turned k × 5°; ids.png holds, per frame, which muscle each pixel is
 // (a quarter of the size, the index in NAMES). The frames load when the figure comes near.
 var fig=document.querySelector('.fig');if(!fig)return;
@@ -411,9 +471,13 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <header class="site-head"><nav class="pill-nav" aria-label="${cs ? 'Hlavní navigace' : 'Main'}">
 <a class="logo" href="${home}">${mark(30)}<span translate="no">Aurin</span></a>
 <div class="links">${tabs.map(([id, name]) => `<a href="${home}#${id}">${name}</a>`).join('')}</div>
-${czech ? `<a class="locale" lang="${cs ? 'en' : 'cs'}" hreflang="${cs ? 'en' : 'cs'}" href="${cs ? '' : '/cs'}${path}" aria-label="${cs ? 'English' : 'Česky'}">${cs ? 'EN' : 'CS'}</a>` : ''}
+${czech ? `<button hidden type="button" class="locale" aria-haspopup="dialog" aria-controls="languages" aria-expanded="false" aria-label="${cs ? 'Jazyk' : 'Language'} – ${siteLanguages[lang]}">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M2.5 12h19"/></svg>
+<span>${siteLanguages[lang]}</span><svg aria-hidden="true" class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m2 4 4 4 4-4"/></svg></button>
+<noscript><a class="locale" href="${cs ? '' : '/cs'}${path}">${cs ? 'EN' : 'CS'}</a></noscript>` : ''}
 <a class="nav-cta" href="${store ? APP_STORE_URL : home + '#how'}">${store ? (cs ? 'Stáhnout' : 'Get the app') : (cs ? 'Jak to funguje' : 'How it works')}</a>
 </nav></header>
+${czech ? languagePicker(lang, path) : ''}
 ${body}
 <footer class="site-foot"><div class="wrap">
 <p class="well">${cs ? 'Aurin pomáhá s tréninkem a péčí o zdraví. Není to zdravotnický prostředek. Připravenost, Aurin Age a další hodnoty jsou odhady. O svém zdraví se poraď s lékařem.' : `Aurin is a wellness and training app, not a medical device. Readiness, Aurin age and other numbers are estimates, not medical advice. Check with a doctor before making medical decisions.`}</p>
