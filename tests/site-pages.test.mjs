@@ -50,6 +50,32 @@ test('the overview follows the app tab by tab and every file it loads exists',as
   assert.doesNotMatch(html,/undefined/,'every text the page draws exists');
 });
 
+test('every web locale has its own complete simulator set, theme variants and share card', async () => {
+  const locales = readFileSync(new URL('../scripts/site-locales/locales.txt', import.meta.url), 'utf8').trim().split(/\s+/);
+  const screens = ['training','gym-day','food-day','sleep-need','health','readiness-parts'];
+  const seen = new Set();
+  for (const locale of locales) {
+    const lang = locale.split('_')[0];
+    const prefix = lang === 'en' ? '' : lang + '/';
+    const html = await overviewPage(new Request('https://staging.aurin.health/' + prefix)).text();
+    assert.ok(html.includes('<html lang="' + lang + '"'));
+    const card = 'og-' + lang + '.jpg';
+    assert.ok(existsSync(new URL('../public/site/' + card, import.meta.url)));
+    assert.ok(html.includes('/site/' + card + '?v='));
+    const files = new Set([...html.matchAll(/\/site\/app\/([a-z/-]+\.webp)/g)].map(m => m[1]));
+    assert.equal(files.size, screens.length * 2);
+    for (const name of screens) for (const theme of ['', '-dark']) {
+      const file = prefix + name + theme + '.webp';
+      assert.ok(files.has(file), file);
+      const data = readFileSync(new URL('../public/site/app/' + file, import.meta.url));
+      assert.ok(data.length > 8000 && data.toString('ascii', 8, 12) === 'WEBP', file);
+      const key = data.toString('base64');
+      assert.ok(!seen.has(key), 'duplicate screenshot: ' + file);
+      seen.add(key);
+    }
+  }
+});
+
 // Link previews: a large image card on X, Facebook, LinkedIn, Slack and iMessage, with icons that exist.
 test('every public page carries a link preview with the share image and icons',async()=>{
   for(const page of [overviewPage,privacyPage,termsPage,supportPage,healthDataPage]){
