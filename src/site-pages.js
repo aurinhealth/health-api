@@ -362,7 +362,7 @@ const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], 
 
 // The share image (link previews on X, Facebook, LinkedIn, Slack, iMessage). The networks keep an image
 // for days by its URL, so ?v= goes up whenever og-en.jpg is rendered again (a JPEG: a tenth of the PNG's size).
-const SHARE_IMAGE = '/site/og-en.jpg?v=17';
+const shareImage = lang => `/site/og-${lang}.jpg?v=18`;
 const SHARE_IMAGE_ALT = 'Aurin: Four sports. One plan. Built around your sleep. The Training screen with this morning’s 8.2 km run and tonight’s strength workout.';
 
 function sitePage({title, description, lang, origin, store, path, body, czech=false, index=true, jsonLd=null, status=200}) {
@@ -384,7 +384,7 @@ ${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-
 <meta property="og:type" content="website">
 <meta property="og:url" content="${self}">
 <meta property="og:site_name" content="Aurin">
-<meta property="og:image" content="${origin}${SHARE_IMAGE}">
+<meta property="og:image" content="${origin}${shareImage(lang)}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -394,7 +394,7 @@ ${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-
 <meta name="twitter:site" content="@aurin_health">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
-<meta name="twitter:image" content="${origin}${SHARE_IMAGE}">
+<meta name="twitter:image" content="${origin}${shareImage(lang)}">
 <meta name="twitter:image:alt" content="${alt}">
 <link rel="canonical" href="${self}">
 ${czech ? `<link rel="alternate" hreflang="en" href="${origin}${path}">\n<link rel="alternate" hreflang="cs" href="${origin}/cs${path}">` : ''}
@@ -503,7 +503,7 @@ export function overviewPage(request) {
   const cs = lang === 'cs', copy = overviewCopy[lang];
   const {steps, promises, faq, description, coach} = copy;
   const sports = cs ? [['ride','Kolo'],['run','Běh'],['swim','Plavání'],['gym','Posilovna']] : SPORTS;
-  // A screen of the app: CI's screenshot of the sample day (public/site/app/, scripts/site-screens.mjs), in dark
+  // A screen of the app: CI's screenshot of the sample day (public/site/app/, scripts/site-locales/), in dark
   // mode its dark shot.
   const SHOT_ALT = cs ? {
     'readiness-parts': 'Připravenost 78. Spánek, klidový tep a HRV ve srovnání s obvyklými hodnotami.',
@@ -521,12 +521,13 @@ export function overviewPage(request) {
     'food-day': 'Aurin’s Food tab: 1,380 of 2,650 kcal eaten, a target that includes the day’s training, and the macros',
     'sleep-need': 'Aurin’s sleep: tonight’s sleep need of 8 h 30 min with a bedtime from the alarm, and the sleep debt',
     health: 'Aurin’s Health tab: Aurin age estimate 35.1 over the last 12 weeks and what shapes it'};
+  const appImages = lang === 'en' ? '/site/app' : `/site/app/${lang}`;
   const shot = (name, lazy = true) => {
-    const img = `<img src="/site/app/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
-    return DARK_SITE ? `<picture><source srcset="/site/app/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
+    const img = `<img src="${appImages}/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
+    return DARK_SITE ? `<picture><source srcset="${appImages}/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
   };
   const SB = '<div class="sb" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 64 14"><rect x="0" y="9" width="3.5" height="5" rx="1"/><rect x="5.5" y="6" width="3.5" height="8" rx="1"/><rect x="11" y="3" width="3.5" height="11" rx="1"/><rect x="16.5" y="0" width="3.5" height="14" rx="1"/><path d="M33 3.2a11 11 0 0 1 8 3.3l-1.5 1.5a9 9 0 0 0-13 0L25 6.5a11 11 0 0 1 8-3.3Zm0 4a7 7 0 0 1 5 2.1L36.6 11a5 5 0 0 0-7.2 0L28 9.3a7 7 0 0 1 5-2.1Zm0 4 1.8 1.8L33 14.8l-1.8-1.8Z"/><rect x="45" y="1.5" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="46.8" y="3.3" width="12.4" height="7.4" rx="1.6"/><rect x="62" y="5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div>';
-  const screen = (name, lazy = true) => `<div class="scr" style="--s:url(/site/app/${name}.webp)${DARK_SITE ? `;--sd:url(/site/app/${name}-dark.webp)` : ''}">${SB}${shot(name, lazy)}</div>`;
+  const screen = (name, lazy = true) => `<div class="scr" style="--s:url(${appImages}/${name}.webp)${DARK_SITE ? `;--sd:url(${appImages}/${name}-dark.webp)` : ''}">${SB}${shot(name, lazy)}</div>`;
   const phone = (name, cls = '') => `<div class="phone${cls}">${screen(name)}</div>`;
   // A chapter per tab of the app, in its order, Today's coach right after Today: [id, tag, tint, glow,
   // headline, text, small print, screens]. Sides alternate.
@@ -554,7 +555,7 @@ export function overviewPage(request) {
   // What search engines read about the app (schema.org); the overview text says the same.
   const jsonLd = {'@context': 'https://schema.org', '@graph': [
     {'@type': 'SoftwareApplication', name: 'Aurin', url: cs ? origin + '/cs/' : origin, description, applicationCategory: 'HealthApplication',
-     operatingSystem: 'iOS', image: `${origin}${SHARE_IMAGE}`, screenshot: `${origin}/site/app/training.webp`, ...(store ? {downloadUrl: APP_STORE_URL} : {}),
+     operatingSystem: 'iOS', image: `${origin}${shareImage(lang)}`, screenshot: `${origin}${appImages}/training.webp`, ...(store ? {downloadUrl: APP_STORE_URL} : {}),
      publisher: {'@id': `${origin}/#org`}},
     {'@type': 'Organization', '@id': `${origin}/#org`, name: 'Aurin', url: origin, logo: `${origin}/logo.svg`,
      email: CONTACT_EMAIL, sameAs: ['https://x.com/aurin_health']},
