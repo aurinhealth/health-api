@@ -213,24 +213,27 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .priv{grid-template-columns:repeat(2,1fr)}
 }
 .locale[hidden]{display:none}
-.locale{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;border-radius:var(--r-pill);color:var(--sec);text-decoration:none;font:inherit;font-size:var(--fs-14);font-weight:600;background:none;border:0;cursor:pointer}
-.locale:hover,.locale[aria-expanded=true],.languages [aria-current]{background:color-mix(in srgb,var(--green) 11%,transparent);color:var(--green)}
+.locale{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 10px;border-radius:var(--r-pill);color:var(--sec);background:none;border:0;cursor:pointer}
+.flag{display:block;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
+.locale:hover,.locale[aria-expanded=true]{background:var(--track)}
 .locale[aria-expanded=true] .chevron{transform:rotate(180deg)}
-.languages{position:fixed;inset:auto var(--right) auto auto;top:var(--top);margin:0;width:192px;max-width:100%;max-height:calc(100dvh - var(--top) - 12px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--r-22);padding:7px;background:var(--panel);color:var(--text);box-shadow:var(--shadow-float)}
+.languages{position:fixed;inset:var(--top) var(--right) auto auto;margin:0;width:max-content;max-width:calc(100vw - var(--right) - 12px);max-height:calc(100dvh - var(--top) - 12px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--r-16);padding:5px;background:var(--panel);color:var(--text);box-shadow:var(--shadow-float)}
 .languages::backdrop{background:transparent}
-.languages header{display:none}
-.languages nav>*{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 13px;border-radius:var(--r-12);font-size:var(--fs-17);color:inherit;text-decoration:none}
-.languages nav a:hover{background:var(--track)}
-.languages [aria-current]{font-weight:600}
+.languages button{display:none}
+.languages nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.languages nav a,.languages button,.site-head noscript a{align-items:center;justify-content:center;width:48px;height:44px;border-radius:var(--r-12)}
+.languages nav a,.site-head noscript a{display:flex}
+.languages nav a:hover,.languages button:hover{background:var(--track)}
+.languages :focus-visible{outline-offset:-2px}
 html:has(.languages[open]){overflow:hidden}
 @media(max-width:700px){
-  .locale{width:44px;padding:0}
-  .locale span,.locale .chevron{display:none}
-  .languages{inset:auto 0 0;width:100%;max-height:90dvh;padding:10px 18px max(22px,env(safe-area-inset-bottom));border-radius:var(--r-22) var(--r-22) 0 0}
+  .locale{padding:0 7px;gap:4px}
+  .languages{inset:auto 0 0;width:100%;max-width:100%;max-height:90dvh;padding:14px 12px max(16px,env(safe-area-inset-bottom));border-radius:var(--r-22) var(--r-22) 0 0}
+  .languages[open]{display:flex;align-items:center;justify-content:center;gap:8px}
   .languages::backdrop{background:color-mix(in srgb,black 25%,transparent)}
-  .languages header{display:flex;justify-content:space-between;align-items:center;padding:0 0 8px 10px;font:var(--fs-28) var(--serif)}
-  .languages button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:var(--r-pill);color:inherit;background:var(--track);cursor:pointer}
-  .languages nav>*{min-height:48px}
+  .languages button{display:flex;order:1;flex:none;border:0;color:inherit;background:var(--track);cursor:pointer}
+  .languages nav a{height:48px}
+  .languages .flag{width:33px;height:22px}
 }
 @media(max-width:700px) and (prefers-reduced-motion:no-preference){
   .languages[open]{animation:show-languages .2s ease-out}
@@ -312,13 +315,28 @@ export const SPORTS = [['ride', 'Ride'], ['run', 'Run'], ['swim', 'Swim'], ['gym
 export const HERO_COACH = overviewCopy.en.coach;
 
 const siteLanguages = {cs:'Čeština', en:'English'};
+// Inline artwork also renders on systems without flag emoji.
+const usFlag = Array.from({length:7},(_,i) => `<rect width="30" height="1.54" y="${(i*40/13).toFixed(2)}" fill="rgb(178,34,52)"/>`).join('')
+  + '<path fill="rgb(60,59,110)" d="M0 0h13v10.77H0z"/>'
+  + Array.from({length:9},(_,i) => `<path stroke="white" stroke-width=".92" stroke-linecap="round" stroke-dasharray="0 2.16" d="M${i%2 ? 2.16 : 1.08} ${1+i*1.1}h${i%2 ? 9 : 11}"/>`).join('');
+
+const languageFlags = {
+  cs: '<path fill="rgb(215,20,26)" d="M0 10h30v10H0z"/><path fill="rgb(17,69,126)" d="M0 0l15 10L0 20z"/>',
+  en: usFlag
+};
+function languageFlag(code) {
+  const shape = languageFlags[code];
+  return `<svg class="flag" aria-hidden="true" width="27" height="18" viewBox="0 0 30 20"><path fill="white" d="M0 0h30v20H0z"/>${shape}</svg>`;
+}
+function languageOption(code, path) {
+  const name = siteLanguages[code];
+  return `<a lang="${code}" hreflang="${code}" href="${code === 'en' ? '' : '/' + code}${path}" aria-label="${name}" title="${name}">${languageFlag(code)}</a>`;
+}
 function languagePicker(lang, path) {
   const title = lang === 'cs' ? 'Jazyk' : 'Language';
-  const options = Object.entries(siteLanguages).map(([code, name]) => code === lang
-    ? `<span aria-current="true" lang="${code}">${name}<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 4 4 8-9"/></svg></span>`
-    : `<a lang="${code}" hreflang="${code}" href="${code === 'en' ? '' : '/' + code}${path}">${name}</a>`).join('');
+  const options = Object.keys(siteLanguages).filter(code => code !== lang).map(code => languageOption(code, path)).join('');
   return `<dialog class="languages" id="languages" aria-label="${title}">
-<header>${title}<button type="button" aria-label="${lang === 'cs' ? 'Zavřít' : 'Close'}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l10 10M14 4 4 14"/></svg></button></header>
+<button type="button" aria-label="${lang === 'cs' ? 'Zavřít' : 'Close'}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l10 10M14 4 4 14"/></svg></button>
 <nav aria-label="${title}">${options}</nav></dialog>`;
 }
 
@@ -471,10 +489,9 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <header class="site-head"><nav class="pill-nav" aria-label="${cs ? 'Hlavní navigace' : 'Main'}">
 <a class="logo" href="${home}">${mark(30)}<span translate="no">Aurin</span></a>
 <div class="links">${tabs.map(([id, name]) => `<a href="${home}#${id}">${name}</a>`).join('')}</div>
-${czech ? `<button hidden type="button" class="locale" aria-haspopup="dialog" aria-controls="languages" aria-expanded="false" aria-label="${cs ? 'Jazyk' : 'Language'} – ${siteLanguages[lang]}">
-<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M2.5 12h19"/></svg>
-<span>${siteLanguages[lang]}</span><svg aria-hidden="true" class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m2 4 4 4 4-4"/></svg></button>
-<noscript><a class="locale" href="${cs ? '' : '/cs'}${path}">${cs ? 'EN' : 'CS'}</a></noscript>` : ''}
+${czech ? `<button hidden type="button" class="locale" aria-haspopup="dialog" aria-controls="languages" aria-expanded="false" title="${siteLanguages[lang]}" aria-label="${cs ? 'Jazyk' : 'Language'} – ${siteLanguages[lang]}">
+${languageFlag(lang)}<svg aria-hidden="true" class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m2 4 4 4 4-4"/></svg></button>
+<noscript>${languageOption(cs ? "en" : "cs",path)}</noscript>` : ''}
 <a class="nav-cta" href="${store ? APP_STORE_URL : home + '#how'}">${store ? (cs ? 'Stáhnout' : 'Get the app') : (cs ? 'Jak to funguje' : 'How it works')}</a>
 </nav></header>
 ${czech ? languagePicker(lang, path) : ''}
