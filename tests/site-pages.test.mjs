@@ -70,10 +70,21 @@ test('the coach’s card in the hero is the sample morning the app shows',async(
   const today=JSON.parse(demo.replaceAll('\r','').match(/json = """\n([\s\S]*?)\n    """/)[1]);
   const html=await overviewPage().text();
   const min=today.sleep.minutes;
-  assert.equal(HERO_COACH[0],`Sleep ${Math.floor(min/60)} h ${min%60} min, a little under your need.`);
-  assert.ok(readFileSync(new URL('../ios-native/Aurin/Data/DemoEnglish.swift',import.meta.url),'utf8').includes(HERO_COACH[0]));
+  assert.ok(html.includes(`You slept ${Math.floor(min/60)} h ${min%60} min`));
+  const run=demo.match(/"minutes": 42,.*?"distanceKm": ([0-9.]+)/);
+  assert.ok(run);
+  assert.equal(HERO_COACH[0],`You ran ${run[1]} km this morning.`);
   assert.ok(html.includes(`<p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p>`),'the reason, then the advice in green italic');
   assert.match(html,new RegExp('readiness '+today.readiness.score+'\\b'));
+});
+
+test('both launch states explain Free and Pro and show the coach before the phone',async()=>{
+  for(const host of ['aurin.health','staging.aurin.health']){
+    const html=await overviewPage(new Request('https://'+host+'/')).text();
+    const hero=html.match(/<section class="hero">([\s\S]*?)<\/section>/)[1];
+    assert.match(hero,/<b>Free<\/b> · Readiness, sleep, food log and starter plan\.<br><b>Aurin Pro<\/b> · AI coaching and adaptive plans\./);
+    assert.match(hero,/<div class="coach">[\s\S]*<summary>Why fewer squats\?<\/summary>[\s\S]*<div class="stage">/);
+  }
 });
 
 const visit=(path,headers={})=>new Request('https://aurin.health'+path,{headers});

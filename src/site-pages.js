@@ -75,7 +75,8 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .sports .ride{--c:#7657D6}.sports .run{--c:#C8600A}.sports .swim{--c:#0B7FAB}.sports .gym{--c:#1F6B52}
 @media (prefers-color-scheme:dark){.sports .ride{--c:#B7A0F5}.sports .run{--c:#FF9238}.sports .swim{--c:#5CC8E8}.sports .gym{--c:#8FE6C4}}
 .lead{max-width:520px;margin:24px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
-.fine{max-width:460px;margin-top:16px;font-size:var(--fs-14);color:var(--muted)}
+.fine{max-width:460px;margin-top:14px;font-size:15px;color:var(--sec)}
+.fine b{color:var(--text)}
 .stage{position:relative;display:flex;flex-direction:column;align-items:center}
 .get{display:flex;align-items:center;gap:20px}
 .soon{display:inline-flex;align-items:center;gap:10px;font-size:var(--fs-17);font-weight:600;color:var(--green)}
@@ -86,15 +87,13 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .qr{display:flex;align-items:center;gap:12px;font-size:var(--fs-14);color:var(--sec)}
 .qr img{display:block;width:116px;height:116px;padding:8px;background:#fff;border-radius:var(--r-16)}
 .final .soon{margin-top:24px}
-.hero .coach{position:static;transform:none;width:auto;max-width:460px;margin-top:28px}
 .coach .h span{margin-left:auto}
-.coach details{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.coach summary{cursor:pointer;color:var(--green);font-size:var(--fs-14);font-weight:600}
-.coach details p{margin-top:8px;font:var(--fs-17)/1.5 var(--sans);color:var(--sec)}
-.coach{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:370px;max-width:calc(100% - 16px);padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
+.coach details{margin-top:14px;margin-bottom:-10px;border-top:1px solid var(--line)}
+.coach summary{cursor:pointer;padding:12px 0;color:var(--green);font-size:var(--fs-14);font-weight:600}
+.coach details p{padding-bottom:10px;text-wrap:initial;font:var(--fs-17)/1.5 var(--sans);color:var(--sec)}
+.coach{max-width:460px;margin-top:24px;padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
 .coach .h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-14);color:var(--muted)}
-.coach p{font:400 var(--fs-20)/1.35 var(--serif)}
-.coach.inline{position:static;transform:none;width:auto;max-width:440px;margin:24px 0 0}
+.coach p{text-wrap:balance;font:400 var(--fs-20)/1.35 var(--serif)}
 
 /* Works with: the watches and rings Aurin reads, as names, or their makers' own wordmark where they allow it. */
 .works{padding:24px 0 40px;text-align:center}
@@ -206,7 +205,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .hgrid,.cgrid{grid-template-columns:1fr;gap:48px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:center}
   .lead,.fine,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
-  .coach.inline,.hero .coach{margin-left:auto;margin-right:auto;text-align:left}
+  .hero .coach{margin-left:auto;margin-right:auto;text-align:left}
   .get{justify-content:center}
   .ch.rev .cgrid>.vis{order:0}
   .muscles .key{justify-content:center}
@@ -222,8 +221,13 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:left}
   .sports{justify-content:flex-start}
   .get{justify-content:flex-start}.hero .coach{margin-left:0}
-  /* The screen right after the badge, the coach's card under it. */
-  .hgrid{display:flex;flex-direction:column;align-items:stretch;gap:0}.hgrid>div:first-child{display:contents}.get{margin-top:0}.stage{order:1;margin-top:28px}.hero .coach{order:2;margin-top:24px}
+  .hero .fine{margin:12px 0 0}
+  .hero .coach{margin-top:18px;padding:16px}
+  .hero .sports{margin-top:14px}
+  .get{row-gap:4px}
+  .ch{padding:40px 0}
+  .cgrid{gap:28px}
+  .steps{gap:20px}
   .lead,.ch .t{font-size:var(--fs-17)}
   .steps,.priv,.site-foot .top{grid-template-columns:1fr}
   .site-foot .top{grid-template-columns:1fr 1fr}
@@ -231,7 +235,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .works ul{grid-template-columns:1fr 1fr}.works .wm img{height:16px}.works .wm.ultrahuman img{height:13px}
   .qr{display:none}
   .phone,.phone.s{width:300px}
-  .hero{padding:32px 0 56px}.hgrid{gap:0}.lead{margin:20px 0 24px}
+  .hero{padding:32px 0 36px}.hgrid{gap:22px}.lead{margin:16px 0 18px}
   /* Health shows tonight's sleep need on a phone, Aurin age stays on bigger screens. */
   .pair .phone:last-child{display:none}
   .data,.questions{padding-top:72px}
@@ -268,11 +272,8 @@ const BADGE = `<a class="badge" href="${APP_STORE_URL}">${DARK_SITE ? `<picture>
 // then the advice in green italic, as the screenshot under it shows it.
 // The sports, in the app's order, with their colours (.sports).
 export const SPORTS = [['ride', 'Ride'], ['run', 'Run'], ['swim', 'Swim'], ['gym', 'Gym']];
-// The coach's card beside Training's screen: the sample Thursday's gym workout as the app words it (gym-day.webp).
-// Not the easier-day swap: that is its own App Store scene (DemoData.easierDay), the sample week's Tuesday has
-// HRV above the usual range.
-export const TRAINING_COACH = ['Run this morning, long run on Saturday.', 'Squats kept short, 4 × 3.'];
-export const HERO_COACH = ['Sleep 7 h 12 min, a little under your need.', 'Go all in on the upper body, keep the squat short.'];
+// The sample Thursday's morning run and evening gym session (DemoData.swift and gym-day.webp).
+export const HERO_COACH = ['You ran 8.2 km this morning.', 'Train your upper body tonight. Keep squats to 4&nbsp;×&nbsp;3.'];
 
 // The muscles' 3D figure is the page's only script.
 const siteScript = `<script>(function(){
@@ -493,29 +494,29 @@ export function overviewPage(request) {
   const chapters = [
     ['today', 'Today', 'green', 'glow-today', 'How ready are you today?',
       'Aurin compares sleep, heart rate variability (HRV) and resting heart rate with your usual range. Tap your score to see what changed overnight.', '', ['readiness-parts']],
-    ['coach', 'AI coach', 'green', 'glow-today', 'Why upper body tonight <em class="g">and not legs?</em>',
-      'You ran 8.2 km this morning. The coach takes that run into account and keeps tonight’s strength session on the upper body, with a short squat block. Ask it why, any time.',
+    ['coach', 'AI coach', 'green', 'glow-today', '“Can I train legs <em class="g">after a ride?”</em>',
+      'An easy spin and a hard climb can leave your legs feeling very different. Ask your coach how to adjust your gym session based on your ride and recovery.',
       'Part of Aurin Pro. The coach is an AI and reads your data only once you allow it. <a href="/privacy">What it sees</a>', ['gym-day']],
     ['training', 'Training', 'amber', 'glow-training', 'A plan that moves when your week does.',
-      'Ride, run, swim and gym sessions share one calendar. When sleep and HRV dip for several days, Aurin can bring your lighter week forward. Gym sessions match your recovery and the equipment you have.',
+      'Ride, run, swim and gym sessions share one calendar. If sleep and HRV dip for several days, Aurin can bring your lighter week forward.',
       'Rides and runs go to Wahoo, Intervals.icu or your Apple Watch. Adaptive plans are part of Aurin Pro. <a href="#muscles">Explore muscle recovery</a>', ['training']],
     ['muscles'],
     ['food', 'Food', 'pink', 'glow-food', 'Eat for the training you actually did.',
       '<span class="big"><b>350 kcal</b> more for training today: 200 for the morning run, 150 for tonight’s workout.</span>Your target adjusts with your training. Scan a barcode, search for a meal or take a photo. Log water from your Home Screen widget or with Siri Shortcuts.', 'Sample day, Thursday 8 October.', ['food-day']],
     ['health', 'Health', 'indigo', 'glow-health', 'Know when to call it <em class="g">a day.</em>',
-      'Tonight’s sleep need is 8 h 30 min. With a 7:15 AM alarm, that means bed by 10:10 PM. Over weeks, sleep, HRV, resting heart rate and fitness add up to Aurin age, one estimate that follows your habits.',
-      'Aurin age is an estimate from your fitness, sleep and activity, for wellness only. It appears once Aurin has your VO2max and a few weeks of habits. It is not a medical measurement and says nothing about your health risk.', ['sleep-need', 'health']]];
+      'Tonight’s sleep need is 8 h 30 min. With a 7:15 AM alarm, that means bed by 10:10 PM.',
+      'With VO2max and a few weeks of data, Aurin also estimates your Aurin age. It is not a medical measurement or a prediction of health risk.', ['sleep-need', 'health']]];
   // The muscles sit under Training, as in the app: the app's 3D figure that turns and names a muscle on a tap.
   // The bubble's words are the sample day's (DemoData.muscles), in English.
   const muscles = n => `<section id="muscles" class="ch muscles${n % 2 ? '' : ' rev'}" style="--tone:var(--amber);--glow:var(--glow-training)"><div class="wrap cgrid">
-<div><span class="tag">Muscles</span><h2>Your legs ran this morning.</h2><p class="t">See which muscles are ready for tonight’s workout, from the gym and from your rides, runs and swims. Turn the figure and tap a muscle.</p>
+<div><span class="tag">Muscles</span><h2>Which muscles are ready?</h2><p class="t">See how training across all four sports adds up. Turn the figure and tap a muscle to check its recovery.</p>
 <div class="key" aria-hidden="true"><span style="--c:var(--rust)"><i></i>Tired</span><span style="--c:var(--amber-bar)"><i></i>Recovering</span><span style="--c:color-mix(in srgb,var(--text) 22%,var(--bg))"><i></i>Rested</span></div>
 <div class="mpick" role="group" aria-label="Open a muscle"></div></div>
 <div class="vis"><div class="fig" data-base="/site/muscles/"><canvas width="640" height="1000" role="img" aria-label="Aurin’s 3D figure of the muscles: legs and glutes tired, chest and back recovering, the rest rested"></canvas><p class="hint">Drag to turn, tap a muscle</p><button type="button" class="bubble"><span class="txt"><span class="vh">Muscle: </span><b></b><span></span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
 </div></section>
 <div class="muscle-card" role="dialog" aria-modal="true" aria-labelledby="mc-name"><div class="card"><button type="button" class="close" aria-label="Close">×</button><div class="zoom"></div><h3 id="mc-name"></h3><p class="state"></p></div></div>`;
   const chapter = ([id, tag, tone, glow, h, text, foot, screens], n) => id === 'muscles' ? muscles(n) : `<section id="${id}" class="ch${n % 2 ? '' : ' rev'}" style="--tone:var(--${tone});--glow:var(--${glow})"><div class="wrap cgrid">
-<div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${id === 'training' ? `<div class="coach inline"><div class="h">${mark(16)}Coach</div><p>${TRAINING_COACH[0]} <em class="g">${TRAINING_COACH[1]}</em></p></div>` : ''}${foot ? `<p class="foot">${foot}</p>` : ''}</div>
+<div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${foot ? `<p class="foot">${foot}</p>` : ''}</div>
 <div class="vis${screens.length > 1 ? ' pair' : ''}">${screens.map(s => phone(s, screens.length > 1 ? ' s' : '')).join('')}</div>
 </div></section>`;
 
@@ -553,15 +554,15 @@ export function overviewPage(request) {
 <div>
 <h1>Four sports. One plan. <em class="g">Built around your sleep.</em></h1>
 <ul class="sports" aria-label="Sports">${SPORTS.map(([c, n]) => `<li class="${c}"><span>${n}</span></li>`).join('')}</ul>
-<p class="lead">Aurin turns sleep and workout data from your watch or ring into a plan for today’s training and meals.</p>
+<p class="lead">See how last night’s sleep and this morning’s workout shape what you train next.</p>
 <div class="get">${store ? `
   ${BADGE}
   <div class="qr"><img src="/site/qr-app-store.svg" alt="QR code for Aurin on the App Store" width="116" height="116"><span>Scan with<br>your iPhone</span></div>` : `
   ${SOON}
   <a class="more" href="#today">Explore Aurin ↓</a>`}</div>
-<p class="fine">Free to use on iPhone. Aurin Pro adds AI coaching and adaptive plans.</p>
-<div class="coach"><div class="h">${mark(16)}Coach<span>Sample day, Thu 8 Oct</span></div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p>
-<details><summary>Why upper body tonight?</summary><p>You ran 8.2 km this morning. Tonight’s 45-minute strength session keeps the focus on your upper body, with four short sets of three squats.</p></details></div>
+<p class="fine"><b>Free</b> · Readiness, sleep, food log and starter plan.<br><b>Aurin Pro</b> · AI coaching and adaptive plans.</p>
+<div class="coach"><div class="h">${mark(16)}AI coach<span>Sample day, Thu 8 Oct</span></div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p>
+<details><summary>Why fewer squats?</summary><p>You slept 7 h 12 min, a little less than you needed. With a long run on Saturday, four sets of three leave your legs fresher for the weekend.</p></details></div>
 </div>
 <div class="stage"><div class="phone">${screen('training', false)}</div></div>
 </div></section>
