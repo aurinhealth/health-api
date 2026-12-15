@@ -55,8 +55,9 @@ export function sources() {
 // Compare argument positions and types, including repeated arguments and literal percent signs.
 function formats(text) {
   let index = 0;
-  return [...text.matchAll(/%%|%(?:(\d+)\$)?[-+ #0]*\d*(?:\.\d+)?((?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@])/g)]
-    .map(([raw, pos, type]) => raw === '%%' ? raw : (pos || ++index) + ':' + type).sort().join(',');
+  // Aurin uses a space after a plain percent in prose ("85% of"), never as a printf flag.
+  return [...text.matchAll(/%%|%(?:(\d+)\$)?[-+#0]*\d*(?:\.\d+)?((?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@])|%/g)]
+    .map(([raw, pos, type]) => type ? (pos || ++index) + ':' + type : raw).sort().join(',');
 }
 
 export function catalog(source = sources(), translations = JSON.parse(read('translations.json'))) {

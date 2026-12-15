@@ -24,6 +24,15 @@ test('server extraction handles aliases, ignores comments and flags dynamic call
   assert.deepEqual(manual, ['src/example.js:4']);
 });
 
+test('ordinary percentages survive translation without consuming a printf argument', () => {
+  const cs = '85–115 % plánu', en = '85–115% of the plan';
+  const source = { entries: new Map([[JSON.stringify([cs, en]), { cs, en }]]) };
+  const de = '85–115 % des Plans';
+  assert.equal(catalog(source, [{ cs, en, de }])[0].de, de);
+  for (const es of ['85–115 del plan', '85–115 %% del plan', '85–115 %d del plan'])
+    assert.throws(() => catalog(source, [{ cs, en, es }]), /Invalid/);
+});
+
 test('source changes, duplicates, unknown languages and damaged placeholders fail', () => {
   const cs = 'A', en = '%@ %lld %%';
   const source = { entries: new Map([[JSON.stringify([cs, en]), { cs, en }]]) };
