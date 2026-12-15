@@ -75,8 +75,6 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .sports .ride{--c:#7657D6}.sports .run{--c:#C8600A}.sports .swim{--c:#0B7FAB}.sports .gym{--c:#1F6B52}
 @media (prefers-color-scheme:dark){.sports .ride{--c:#B7A0F5}.sports .run{--c:#FF9238}.sports .swim{--c:#5CC8E8}.sports .gym{--c:#8FE6C4}}
 .lead{max-width:520px;margin:24px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
-.fine{max-width:460px;margin-top:14px;font-size:var(--fs-14);color:var(--sec)}
-.fine b{color:var(--text)}
 .stage{position:relative;display:flex;flex-direction:column;align-items:center}
 .get{display:flex;align-items:center;gap:20px}
 .soon{display:inline-flex;align-items:center;gap:10px;font-size:var(--fs-17);font-weight:600;color:var(--green)}
@@ -204,7 +202,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .wrap{padding:0 32px}
   .hgrid,.cgrid{grid-template-columns:1fr;gap:48px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:center}
-  .lead,.fine,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
+  .lead,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
   .hero .coach{margin-left:auto;margin-right:auto;text-align:left}
   .get{justify-content:center}
   .ch.rev .cgrid>.vis{order:0}
@@ -221,7 +219,6 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:left}
   .sports{justify-content:flex-start}
   .get{justify-content:flex-start}.hero .coach{margin-left:0}
-  .hero .fine{margin:12px 0 0}
   .hero .coach{margin-top:18px;padding:16px}
   .hero .sports{margin-top:14px}
   .get{row-gap:4px}
@@ -560,7 +557,6 @@ export function overviewPage(request) {
   <div class="qr"><img src="/site/qr-app-store.svg" alt="QR code for Aurin on the App Store" width="116" height="116"><span>Scan with<br>your iPhone</span></div>` : `
   ${SOON}
   <a class="more" href="#today">Explore Aurin ↓</a>`}</div>
-<p class="fine"><b>Free</b> · Readiness, sleep, food log and starter plan.<br><b>Aurin Pro</b> · AI coaching and adaptive plans.</p>
 <div class="coach"><div class="h">${mark(16)}AI coach<span>Sample day, Thu 8 Oct</span></div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p>
 <details><summary>Why fewer squats?</summary><p>You slept 7 h 12 min, a little less than you needed. With a long run on Saturday, four sets of three leave your legs fresher for the weekend.</p></details></div>
 </div>

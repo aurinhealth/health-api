@@ -78,13 +78,11 @@ test('the coach’s card in the hero is the sample morning the app shows',async(
   assert.match(html,new RegExp('readiness '+today.readiness.score+'\\b'));
 });
 
-test('both launch states explain Free and Pro and show the coach before the phone',async()=>{
+test('both launch states keep plan details out of the hero and show the coach before the phone',async()=>{
   for(const host of ['aurin.health','staging.aurin.health']){
     const html=await overviewPage(new Request('https://'+host+'/')).text();
     const hero=html.match(/<section class="hero">([\s\S]*?)<\/section>/)[1];
-    const offer=hero.slice(0,hero.indexOf('<div class="coach">')).replace(/<[^>]+>/g,' ');
-    assert.match(offer,/Free.*Readiness, sleep, food log and starter plan/);
-    assert.match(offer,/Aurin Pro.*AI coaching and adaptive plans/);
+    assert.doesNotMatch(hero,/\bFree\b|Aurin Pro/);
     assert.match(hero,/<div class="coach">[\s\S]*<summary>Why fewer squats\?<\/summary>[\s\S]*<div class="stage">/);
   }
 });
