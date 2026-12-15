@@ -455,7 +455,15 @@ test('language dialog links only to published translations of this page',async()
       const html=await page(new Request('https://staging.aurin.health'+(cs?'/cs':'')+path)).text();
       assert.match(html,/aria-haspopup="dialog" aria-controls="languages" aria-expanded="false"/);
       const dialog=html.match(/<dialog class="languages"[^>]*>([\s\S]*?)<\/dialog>/)[1];
-      assert.ok(dialog.includes('aria-current="true" lang="'+lang+'"'));
+      const trigger=html.match(/<button hidden type="button" class="locale"[\s\S]*?<\/button>/)[0];
+      assert.ok(trigger.includes(cs?'Čeština':'English'));
+      assert.ok(dialog.includes('aria-label="'+(cs?'English':'Čeština')+'"'));
+      for(const [part,czech] of [[trigger,cs],[dialog,!cs]]){
+        assert.match(part,/class="flag" aria-hidden="true"/);
+        assert.equal(part.includes('rgb(17,69,126)'),czech);
+        assert.equal(part.includes('rgb(60,59,110)'),!czech);
+        assert.doesNotMatch(part,/>\s*(Čeština|English|CS|EN)\s*</);
+      }
       assert.ok(dialog.includes('hreflang="'+(cs?'en':'cs')+'" href="'+(cs?'':'/cs')+path+'"'));
       assert.equal((dialog.match(/<a /g)||[]).length,1);
       assert.doesNotMatch(dialog,/Deutsch|Español|Français/);
