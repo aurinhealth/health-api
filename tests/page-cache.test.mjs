@@ -104,7 +104,7 @@ test('the kept pages read nothing per visitor: the overview is the same whatever
     const body = source.slice(source.indexOf(`export function ${name}(`)).split('\nexport function ')[0];
     assert.doesNotMatch(body, /siteLang\(|headers\.get\(|searchParams/, `${name} reads nothing from the visitor`);
   }
-  assert.deepEqual([...CACHED_PAGES].sort(), ['/', '/cs/privacy', '/cs/terms', '/health-data', '/privacy', '/support', '/terms']);
+  assert.deepEqual([...CACHED_PAGES].sort(), ['/', '/cs/', '/cs/privacy', '/cs/terms', '/health-data', '/privacy', '/support', '/terms']);
 });
 
 test('both Workers have the version binding the page cache keys on', () => {
