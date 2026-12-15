@@ -447,3 +447,20 @@ test('the privacy policy gives the log ceiling, the answer deadline, the home au
   for(const x of ['uchovávají nejvýš 7 dní','do jednoho měsíce a zdarma','země EU, kde žiješ nebo pracuješ','nenese ranní oznámení žádné zdravotní hodnoty','přes Applovu službu pro oznámení'])assert.ok(cs.includes(x),x);
   for(const t of [en,cs])assert.doesNotMatch(t,/a few days|několik dní/);
 });
+
+test('language dialog links only to published translations of this page',async()=>{
+  for(const [page,path] of [[overviewPage,'/'],[privacyPage,'/privacy'],[termsPage,'/terms']]){
+    for(const lang of ['en','cs']){
+      const cs=lang==='cs';
+      const html=await page(new Request('https://staging.aurin.health'+(cs?'/cs':'')+path)).text();
+      assert.match(html,/aria-haspopup="dialog" aria-controls="languages" aria-expanded="false"/);
+      const dialog=html.match(/<dialog class="languages"[^>]*>([\s\S]*?)<\/dialog>/)[1];
+      assert.ok(dialog.includes('aria-current="true" lang="'+lang+'"'));
+      assert.ok(dialog.includes('hreflang="'+(cs?'en':'cs')+'" href="'+(cs?'':'/cs')+path+'"'));
+      assert.equal((dialog.match(/<a /g)||[]).length,1);
+      assert.doesNotMatch(dialog,/Deutsch|Español|Français/);
+    }
+  }
+  for(const page of [supportPage,healthDataPage])
+    assert.doesNotMatch(await page().text(),/aria-controls="languages"/);
+});
