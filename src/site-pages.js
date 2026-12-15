@@ -1,6 +1,6 @@
 // Public pages: the Aurin overview on / and the policy pages. They use the iPhone app's light
 // palette (ios-native/Shared/Palette.swift): warm paper, white cards, Newsreader headings.
-// The overview shows the app's own screens (Today in the hero, then a chapter per tab of the app with its
+// The overview shows the app's own screens (Training in the hero, then a chapter per tab of the app with its
 // screen), taken in CI from the sample data in English.
 // When the app changes what a section shows, change the section here too.
 // The site is in English only (Aurin is for the whole world); the privacy policy and the terms also
@@ -78,11 +78,14 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .fine{max-width:460px;margin-top:16px;font-size:var(--fs-14);color:var(--muted)}
 .stage{position:relative;display:flex;flex-direction:column;align-items:center}
 .get{display:flex;align-items:center;gap:20px}
-.qr summary{cursor:pointer;color:var(--green);font-size:var(--fs-14);font-weight:600;list-style:none}
-.qr summary::-webkit-details-marker{display:none}
-.qr[open] div{position:absolute;z-index:5;margin-top:12px;width:240px;padding:24px 32px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float);text-align:center}
-.qr img{display:block;margin:0 auto 12px;background:#fff}
-.qr p{font-size:var(--fs-14);color:var(--sec)}
+.soon{display:inline-flex;align-items:center;gap:10px;font-size:var(--fs-17);font-weight:600;color:var(--green)}
+.soon::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 0 5px color-mix(in srgb,currentColor 12%,transparent)}
+.get{flex-wrap:wrap}
+.get .soon{margin-left:5px}
+.get .more{margin:0}
+.qr{display:flex;align-items:center;gap:12px;font-size:var(--fs-14);color:var(--sec)}
+.qr img{display:block;width:116px;height:116px;padding:8px;background:#fff;border-radius:var(--r-16)}
+.final .soon{margin-top:24px}
 .hero .coach{position:static;transform:none;width:auto;max-width:460px;margin-top:28px}
 .coach .h span{margin-left:auto}
 .coach details{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
@@ -226,7 +229,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .site-foot .top{grid-template-columns:1fr 1fr}
   .faq div{grid-template-columns:1fr;gap:8px}
   .works ul{grid-template-columns:1fr 1fr}.works .wm img{height:16px}.works .wm.ultrahuman img{height:13px}
-  .get{flex-wrap:wrap}.qr{display:none}
+  .qr{display:none}
   .phone,.phone.s{width:300px}
   .hero{padding:32px 0 56px}.hgrid{gap:0}.lead{margin:20px 0 24px}
   /* Health shows tonight's sleep need on a phone, Aurin age stays on bigger screens. */
@@ -255,6 +258,9 @@ const mark = width => `<svg class="mark" viewBox="6 10 88 80" width="${width}" h
 
 // The App Store: the official badge (Apple's artwork, unchanged, once on the page: black on the light site, white
 // in dark mode) in the hero, plain "Get the app" buttons in the nav and at the end.
+// Enable only once the listing is public. Staging previews the complete launch page.
+const APP_STORE_LIVE = false;
+const SOON = '<span class="soon">Coming soon to the App Store</span>';
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6827125354';
 const BADGE_IMG = '<img src="/site/badges/app-store-black.svg" alt="Download on the App Store" width="156" height="52">';
 const BADGE = `<a class="badge" href="${APP_STORE_URL}">${DARK_SITE ? `<picture><source srcset="/site/badges/app-store-white.svg" media="(prefers-color-scheme:dark)">${BADGE_IMG}</picture>` : BADGE_IMG}</a>`;
@@ -268,11 +274,8 @@ export const SPORTS = [['ride', 'Ride'], ['run', 'Run'], ['swim', 'Swim'], ['gym
 export const TRAINING_COACH = ['Run this morning, long run on Saturday.', 'Squats kept short, 4 × 3.'];
 export const HERO_COACH = ['Sleep 7 h 12 min, a little under your need.', 'Go all in on the upper body, keep the squat short.'];
 
-// The muscles' 3D figure and closing the QR panel are the page's only script.
+// The muscles' 3D figure is the page's only script.
 const siteScript = `<script>(function(){
-var qr=document.querySelector('.qr');if(qr){document.addEventListener('click',function(e){if(qr.open&&!qr.contains(e.target))qr.open=false;});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&qr.open){qr.open=false;qr.querySelector('summary').focus();}});
-qr.addEventListener('focusout',function(e){if(qr.open&&!qr.contains(e.relatedTarget))qr.open=false;});}
 // Muscles: frame k of 72 is the figure turned k × 5°; ids.png holds, per frame, which muscle each pixel is
 // (a quarter of the size, the index in NAMES). The frames load when the figure comes near.
 var fig=document.querySelector('.fig');if(!fig)return;
@@ -341,7 +344,7 @@ const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], 
 const SHARE_IMAGE = '/site/og-en.jpg?v=17';
 const SHARE_IMAGE_ALT = 'Aurin: Four sports. One plan. Built around your sleep. The Training screen with this morning’s 8.2 km run and tonight’s strength workout.';
 
-function sitePage({title, description, lang, origin, path, body, czech=false, index=true, jsonLd=null, status=200}) {
+function sitePage({title, description, lang, origin, store, path, body, czech=false, index=true, jsonLd=null, status=200}) {
   const self = `${origin}${lang === 'cs' ? '/cs' : ''}${path}`;
   const html = `<!doctype html>
 <html lang="${lang}" class="site">
@@ -383,7 +386,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <header class="site-head"><nav class="pill-nav" aria-label="Main">
 <a class="logo" href="/">${mark(30)}<span translate="no">Aurin</span></a>
 <div class="links">${TABS.map(([id, name]) => `<a href="/#${id}">${name}</a>`).join('')}</div>
-<a class="nav-cta" href="${APP_STORE_URL}">Get the app</a>
+${store ? `<a class="nav-cta" href="${APP_STORE_URL}">Get the app</a>` : '<a class="nav-cta" href="/#how">How it works</a>'}
 </nav></header>
 ${body}
 <footer class="site-foot"><div class="wrap">
@@ -404,12 +407,12 @@ ${siteScript}
 // Pages take the request (to pick the host, and /cs/ on the pages that have Czech) or nothing
 // (English on aurin.health, for tests).
 function pageLang(request, czech = false) {
-  if (!request) return {lang: 'en', origin: SITE_ORIGIN};
+  if (!request) return {lang: 'en', origin: SITE_ORIGIN, store: APP_STORE_LIVE};
   const url = new URL(request.url);
   // ?lang=cs is the old address: the worker sends it on to /cs/… (entrypoint.js).
   const lang = czech && (url.pathname.startsWith('/cs/') || url.searchParams.get('lang') === 'cs') ? 'cs' : 'en';
   // Absolute links (share image, language versions) keep to the host the page is served on.
-  return {lang, origin: SERVER_HOSTS.has(url.hostname) ? `https://${url.hostname}` : SITE_ORIGIN};
+  return {lang, store: APP_STORE_LIVE || url.hostname === 'staging.aurin.health', origin: SERVER_HOSTS.has(url.hostname) ? `https://${url.hostname}` : SITE_ORIGIN};
 }
 
 // Google's policies ask the privacy policy to name every party that receives data, how it is stored and
@@ -466,7 +469,7 @@ export const googleDisclosure = () => `<details class="disclosure" lang="en"><su
 <p style="margin:12px 0 0">The use of information received from Google Health API and/or Developer Tools will adhere to the <a href="${HEALTH_POLICY}">Google Health API Developer and User Data Policy</a>, including the Limited Use requirements.</p></div></details>`;
 
 export function overviewPage(request) {
-  const {lang, origin} = pageLang(request);
+  const {lang, origin, store} = pageLang(request);
   // A screen of the app: CI's screenshot of the sample day (public/site/app/, scripts/site-screens.mjs), in dark
   // mode its dark shot.
   const SHOT_ALT = {
@@ -488,17 +491,17 @@ export function overviewPage(request) {
   // A chapter per tab of the app, in its order, Today's coach right after Today: [id, tag, tint, glow,
   // headline, text, small print, screens]. Sides alternate.
   const chapters = [
-    ['today', 'Today', 'green', 'glow-today', 'One number every morning.',
-      'Sleep, HRV and resting heart rate, each weighed against your own usual range. Tap the number to see what moved it, and how your mornings went.', '', ['readiness-parts']],
+    ['today', 'Today', 'green', 'glow-today', 'How ready are you today?',
+      'Aurin compares sleep, heart rate variability (HRV) and resting heart rate with your usual range. Tap your score to see what changed overnight.', '', ['readiness-parts']],
     ['coach', 'AI coach', 'green', 'glow-today', 'Why upper body tonight <em class="g">and not legs?</em>',
       'You ran 8.2 km this morning. The coach takes that run into account and keeps tonight’s strength session on the upper body, with a short squat block. Ask it why, any time.',
       'Part of Aurin Pro. The coach is an AI and reads your data only once you allow it. <a href="/privacy">What it sees</a>', ['gym-day']],
     ['training', 'Training', 'amber', 'glow-training', 'A plan that moves when your week does.',
-      'Ride, run, swim and gym in one week plan. A rough week of sleep and HRV brings a lighter week sooner, and every change says why. Gym workouts are built from your rested muscles and your gym’s equipment.',
+      'Ride, run, swim and gym sessions share one calendar. When sleep and HRV dip for several days, Aurin can bring your lighter week forward. Gym sessions match your recovery and the equipment you have.',
       'Rides and runs go to Wahoo, Intervals.icu or your Apple Watch. Adaptive plans are part of Aurin Pro. <a href="#muscles">Explore muscle recovery</a>', ['training']],
     ['muscles'],
     ['food', 'Food', 'pink', 'glow-food', 'Eat for the training you actually did.',
-      '<span class="big"><b>350 kcal</b> more for training today: 200 for the morning run, 150 for tonight’s workout.</span>Your daily target grows on training days and shrinks on rest days. Log food by barcode, search or a photo of your plate, and the coach tells you what to eat before tonight’s session.', 'Sample day, Thursday 8 October.', ['food-day']],
+      '<span class="big"><b>350 kcal</b> more for training today: 200 for the morning run, 150 for tonight’s workout.</span>Your target adjusts with your training. Scan a barcode, search for a meal or take a photo. Log water from your Home Screen widget or with Siri Shortcuts.', 'Sample day, Thursday 8 October.', ['food-day']],
     ['health', 'Health', 'indigo', 'glow-health', 'Know when to call it <em class="g">a day.</em>',
       'Tonight’s sleep need is 8 h 30 min. With a 7:15 AM alarm, that means bed by 10:10 PM. Over weeks, sleep, HRV, resting heart rate and fitness add up to Aurin age, one estimate that follows your habits.',
       'Aurin age is an estimate from your fitness, sleep and activity, for wellness only. It appears once Aurin has your VO2max and a few weeks of habits. It is not a medical measurement and says nothing about your health risk.', ['sleep-need', 'health']]];
@@ -519,7 +522,7 @@ export function overviewPage(request) {
   const steps = [
     ['Connect your watch or ring.', 'Aurin reads your sleep, HRV and workouts.'],
     ['Check your morning readiness.', 'See how last night compares with your usual range.'],
-    ['See what to train.', 'Your coach explains what changed and why.']];
+    ['Choose today’s session.', 'See what’s on the plan. With Pro, ask your coach why it changed.']];
   const promises = [
     ['Stored in the EU', 'Aurin’s database is in Europe, encrypted.'],
     ['AI only if you allow it', 'When you use the AI coach, only the part a question needs goes to OpenAI, which does not train on it.'],
@@ -536,13 +539,13 @@ export function overviewPage(request) {
   // What search engines read about the app (schema.org); the overview text says the same.
   const jsonLd = {'@context': 'https://schema.org', '@graph': [
     {'@type': 'SoftwareApplication', name: 'Aurin', url: origin, description, applicationCategory: 'HealthApplication',
-     operatingSystem: 'iOS', image: `${origin}${SHARE_IMAGE}`, screenshot: `${origin}/site/app/training.webp`, downloadUrl: APP_STORE_URL,
+     operatingSystem: 'iOS', image: `${origin}${SHARE_IMAGE}`, screenshot: `${origin}/site/app/training.webp`, ...(store ? {downloadUrl: APP_STORE_URL} : {}),
      publisher: {'@id': `${origin}/#org`}},
     {'@type': 'Organization', '@id': `${origin}/#org`, name: 'Aurin', url: origin, logo: `${origin}/logo.svg`,
      email: CONTACT_EMAIL, sameAs: ['https://x.com/aurin_health']},
     {'@type': 'WebSite', url: origin, name: 'Aurin', inLanguage: 'en', publisher: {'@id': `${origin}/#org`}}]};
 
-  return sitePage({lang, origin, path: '/', jsonLd,
+  return sitePage({lang, origin, store, path: '/', jsonLd,
     title: 'Aurin: one week for ride, run, swim and gym',
     description,
     body: `<main id="main" tabindex="-1">
@@ -550,9 +553,13 @@ export function overviewPage(request) {
 <div>
 <h1>Four sports. One plan. <em class="g">Built around your sleep.</em></h1>
 <ul class="sports" aria-label="Sports">${SPORTS.map(([c, n]) => `<li class="${c}"><span>${n}</span></li>`).join('')}</ul>
-<p class="lead">Aurin uses your watch or ring to adapt your training week. Your AI coach explains why.</p>
-<div class="get">${BADGE}<details class="qr"><summary>Scan with iPhone</summary><div><img src="/site/qr-app-store.svg" alt="QR code for Aurin on the App Store" width="176" height="176" loading="lazy"><p>Point your iPhone’s camera here.</p></div></details></div>
-<p class="fine">Free on iPhone. AI coaching and adaptive plans with Aurin Pro.</p>
+<p class="lead">Aurin turns sleep and workout data from your watch or ring into a plan for today’s training and meals.</p>
+<div class="get">${store ? `
+  ${BADGE}
+  <div class="qr"><img src="/site/qr-app-store.svg" alt="QR code for Aurin on the App Store" width="116" height="116"><span>Scan with<br>your iPhone</span></div>` : `
+  ${SOON}
+  <a class="more" href="#today">Explore Aurin ↓</a>`}</div>
+<p class="fine">Free to use on iPhone. Aurin Pro adds AI coaching and adaptive plans.</p>
 <div class="coach"><div class="h">${mark(16)}Coach<span>Sample day, Thu 8 Oct</span></div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p>
 <details><summary>Why upper body tonight?</summary><p>You ran 8.2 km this morning. Tonight’s 45-minute strength session keeps the focus on your upper body, with four short sets of three squats.</p></details></div>
 </div>
@@ -565,7 +572,7 @@ export function overviewPage(request) {
 <p>For sleep and readiness, wear it overnight. Aurin is for iPhone.</p>
 </div></section>
 
-<section class="how"><div class="wrap">
+<section class="how"><div class="wrap" id="how">
 <h2 class="kick">How it works</h2>
 <ol class="steps">${steps.map(([h, p], i) => `<li><div class="n" aria-hidden="true">${i + 1}</div><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol>
 </div></section>
@@ -587,7 +594,7 @@ ${GOOGLE_DISCLOSURE_ON_HOME ? `<section class="google"><div class="wrap">${googl
 <section class="final"><div class="wrap">
 <h2>Wake up knowing <em class="g">what to train.</em></h2>
 <p>One week for every sport you do.</p>
-<a class="btn" href="${APP_STORE_URL}">Get Aurin for iPhone</a>
+${store ? `<a class="btn" href="${APP_STORE_URL}">Get Aurin for iPhone</a>` : SOON}
 </div></section>
 </main>`
   });
@@ -596,23 +603,23 @@ ${GOOGLE_DISCLOSURE_ON_HOME ? `<section class="google"><div class="wrap">${googl
 // Any other address a browser opens: a page in the site's look with the way home and to the App Store,
 // instead of the API's sign-in error (entrypoint.js).
 export function notFoundPage(request) {
-  const {lang, origin} = pageLang(request);
-  return sitePage({lang, origin, path: request ? new URL(request.url).pathname : '/', index: false, status: 404,
+  const {lang, origin, store} = pageLang(request);
+  return sitePage({lang, origin, store, path: request ? new URL(request.url).pathname : '/', index: false, status: 404,
     title: 'Aurin: page not found', description: 'This page doesn’t exist on aurin.health.',
     body: `<main id="main" tabindex="-1">
 <section class="final"><div class="wrap">
 <h1>This page doesn’t exist.</h1>
-<p>The link may be old or mistyped. <a href="/">Go to the home page</a>, or get Aurin for your iPhone.</p>
-<a class="btn" href="${APP_STORE_URL}">Get the app</a>
+<p>The link may be old or mistyped. <a href="/">Go to the home page</a>.</p>
+${store ? `<a class="btn" href="${APP_STORE_URL}">Get the app</a>` : SOON}
 </div></section>
 </main>`});
 }
 function doc(request, path, title, html) {
-  const czech = Boolean(html.cs), {lang, origin} = pageLang(request, czech), pick = x => lang === 'cs' ? x.cs : x.en;
+  const czech = Boolean(html.cs), {lang, origin, store} = pageLang(request, czech), pick = x => lang === 'cs' ? x.cs : x.en;
   const other = !czech ? '' : lang === 'cs'
     ? `<p class="muted"><a href="${path}" lang="en" hreflang="en">English version</a></p>`
     : `<p class="muted"><a href="/cs${path}" lang="cs" hreflang="cs">Česká verze</a></p>`;
-  return sitePage({lang, origin, path, czech, title: `Aurin: ${pick(title)}`, description: lang === 'cs' ? `${title.cs} pro Aurin (aurin.health).` : `${title.en} for Aurin (aurin.health).`,
+  return sitePage({lang, origin, store, path, czech, title: `Aurin: ${pick(title)}`, description: lang === 'cs' ? `${title.cs} pro Aurin (aurin.health).` : `${title.en} for Aurin (aurin.health).`,
     body: `<main id="main" tabindex="-1" class="wrap doc"><h1>${pick(title)}</h1>${other}${pick(html)}</main>`});
 }
 

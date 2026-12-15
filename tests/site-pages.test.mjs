@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs';
 import worker from '../src/entrypoint.js';
-import {overviewPage,privacyPage,termsPage,supportPage,healthDataPage,robotsTxt,sitemapXml,googleDisclosure,GOOGLE_DISCLOSURE_ON_HOME,WEARABLES,WORDMARKS,HERO_COACH,APP_STORE_URL} from '../src/site-pages.js';
+import {notFoundPage,overviewPage,privacyPage,termsPage,supportPage,healthDataPage,robotsTxt,sitemapXml,googleDisclosure,GOOGLE_DISCLOSURE_ON_HOME,WEARABLES,WORDMARKS,HERO_COACH,APP_STORE_URL} from '../src/site-pages.js';
 
 test('the overview keeps what Google verification reads on the homepage',async()=>{
   const html=await overviewPage().text();
@@ -67,7 +67,7 @@ test('every public page carries a link preview with the share image and icons',a
 
 test('the coach’s card in the hero is the sample morning the app shows',async()=>{
   const demo=readFileSync(new URL('../ios-native/Aurin/Data/DemoData.swift',import.meta.url),'utf8');
-  const today=JSON.parse(demo.match(/json = """\n([\s\S]*?)\n    """/)[1]);
+  const today=JSON.parse(demo.replaceAll('\r','').match(/json = """\n([\s\S]*?)\n    """/)[1]);
   const html=await overviewPage().text();
   const min=today.sleep.minutes;
   assert.equal(HERO_COACH[0],`Sleep ${Math.floor(min/60)} h ${min%60} min, a little under your need.`);
@@ -96,8 +96,26 @@ test('the site is English whatever the browser says; privacy and terms also have
   assert.equal(overviewPage(new Request('https://aurin.health/',{headers:{'accept-language':'cs'}})).headers.get('content-language'),'en');
 });
 
+test('before launch only staging advertises a download, including shared navigation and 404',async()=>{
+  for(const page of [overviewPage,privacyPage,termsPage,supportPage,healthDataPage,notFoundPage]){
+    for(const host of ['aurin.health','staging.aurin.health.example.org']){
+      const html=await page(new Request('https://'+host+'/?store=true')).text();
+      assert.doesNotMatch(html,/apps\.apple\.com|downloadUrl|qr-app-store|Download on the App Store|Get the app/);
+      assert.ok(html.includes('href="/#how"'));
+    }
+    const preview=await page(new Request('https://staging.aurin.health/')).text();
+    assert.ok(preview.includes('href="'+APP_STORE_URL+'"'));
+  }
+  const home=await overviewPage().text();
+  assert.match(home,/Coming soon to the App Store/);
+  assert.match(home,/id="how"/);
+});
+
 test('the overview speaks English and leads to the App Store, with no waitlist left',async()=>{
-  const en=await overviewPage().text();
+  const en=await overviewPage(new Request('https://staging.aurin.health/')).text();
+  assert.match(en,/src="\/site\/qr-app-store\.svg"/);
+  assert.ok(en.includes('"downloadUrl":"'+APP_STORE_URL+'"'));
+  assert.doesNotMatch(en,/Coming soon/);
   assert.equal((en.match(/class="badge"/g)||[]).length,1,'one official badge, in the hero');
   assert.match(en,/<img src="\/site\/badges\/app-store-black\.svg" alt="Download on the App Store"/);
   for(const c of ['black','white'])assert.ok(existsSync(new URL(`../public/site/badges/app-store-${c}.svg`,import.meta.url)),c);
