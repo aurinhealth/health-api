@@ -69,7 +69,9 @@ export function catalog(source = sources(), translations = JSON.parse(read('tran
     seen.add(id);
     if (!rows.has(id)) throw Error('Source changed or removed ' + id);
     for (const [lang, text] of Object.entries(values)) {
-      if (!languages.includes(lang) || typeof text !== 'string' || !text.trim() || formats(text) !== formats(en))
+      const sourceDraft = lang === 'csDraft' || lang === 'enDraft';
+      const original = lang === 'csDraft' ? cs : en;
+      if ((!sourceDraft && !languages.includes(lang)) || typeof text !== 'string' || !text.trim() || formats(text) !== formats(original))
         throw Error('Invalid translation or placeholders for ' + lang + ' ' + id);
       rows.get(id)[lang] = text;
     }
@@ -82,6 +84,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [mode = 'status', lang] = process.argv.slice(2);
   if (mode === 'status') {
     console.log(rows.length, 'unique static pairs,', source.manual.length, 'dynamic server calls');
+    console.log(rows.filter(r => r.csDraft || r.enDraft).length, 'pairs with suggested source edits');
     console.log('Conflicting iOS keys:', [...source.conflicts]);
     for (const l of languages) console.log(l, rows.filter(r => r[l]).length, 'translated,', rows.filter(r => !r[l]).length, 'missing');
   } else if (mode === 'export') {

@@ -9,4 +9,10 @@ Run npm ci with Node 22 or later. No account or network is needed after installa
 
 Keep translations.json as an array of objects. Copy cs and en exactly, omit refs, and add de, fr or es as each translation becomes available. Omit unfinished languages. Check references before translating ambiguous terms. A changed or removed source pair requires review of its existing translations. Keep printf arguments and literal %% intact. Number reordered arguments explicitly.
 
+## Review every language, including Czech and English
+
+Read each line where it appears. Keep a button short enough to scan. For an error, say what failed and offer a next step only if it works. Write each language as a native speaker would, keeping the facts, units, tone and feature names intact. In Czech, address the reader informally. Cut filler, generic promises and repeated conclusions. Check the surrounding screen for repetitive wording and unnecessary emphasis. Keep useful formatting and natural turns of phrase. See the [editorial checklist](https://humanizeai.com/blog/wikipedias-signs-of-ai-writing-list-plus-a-prompt-you-can-turn-into-a-skill/).
+
+Keep the original cs and en as lookup keys. Add optional csDraft or enDraft only where the copy needs editing. The export includes these suggestions alongside the originals for review. For Gemini review, use only product copy and mock screens with fictional data. Check line breaks on the target screen. Never send user data. When adopting an edit, update the source and its lookup pair together, remove the adopted draft and review the other languages again.
+
 This is a draft inventory for migration. It reads the shared iOS English Localizable.strings and direct calls to L imported from lang.js in top-level src/*.js. Identical Czech/English pairs share one draft. Split context-dependent meanings into stable identifiers before runtime integration. Resolve conflicting iOS keys before generating resources. Other resources, plural rules, dynamic phrases, private prompts, website and store copy need separate review. No language is enabled by this tool.

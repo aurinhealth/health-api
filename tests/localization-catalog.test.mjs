@@ -24,6 +24,18 @@ test('server extraction handles aliases, ignores comments and flags dynamic call
   assert.deepEqual(manual, ['src/example.js:4']);
 });
 
+test('editorial changes preserve both lookup keys and keep format arguments', () => {
+  const cs = 'Plán %@', en = 'Plan %@';
+  const source = { entries: new Map([[JSON.stringify([cs, en]), { cs, en }]]) };
+  const copy = { cs, en, csDraft: 'Tvůj plán %@', enDraft: 'Your plan %@' };
+  assert.deepEqual(catalog(source, [copy]), [copy]);
+  assert.throws(() => catalog(source, [{ csDraft: 'Tvůj plán' }]), /Source changed/);
+  const different = { entries: new Map([[JSON.stringify([cs, 'Plan']), { cs, en: 'Plan' }]]) };
+  assert.throws(() => catalog(different, [{ cs, en: 'Plan', csDraft: 'Tvůj plán' }]), /Invalid/);
+  for (const field of ['csDraft', 'enDraft'])
+    assert.throws(() => catalog(source, [{ ...copy, [field]: 'Plan' }]), /Invalid/);
+});
+
 test('ordinary percentages survive translation without consuming a printf argument', () => {
   const cs = '85–115 % plánu', en = '85–115% of the plan';
   const source = { entries: new Map([[JSON.stringify([cs, en]), { cs, en }]]) };
