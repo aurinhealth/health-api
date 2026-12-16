@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { foodTrack } from '../src/recipes.js';
 import { createD1 } from './helpers/d1.mjs';
 import { scopedDb } from '../src/tenancy.js';
 import { availabilityOn, trainingBudget, parseTimeWindow, validDay, weekStartOf } from '../src/training-availability.js';
@@ -45,7 +46,7 @@ async function api(minutes) {
   raw.sqlite.exec('CREATE TABLE health_datapoints (id INTEGER PRIMARY KEY,user_id INTEGER,source_family TEXT,data_type TEXT,start_time TEXT,sample_time TEXT,end_time TEXT,external_id TEXT,payload_json TEXT,updated_at TEXT,UNIQUE(user_id,source_family,data_type,external_id))');
   await setBudget(db, minutes);
   const context = vm.createContext({
-    Request, Response, URL, console, crypto, lang: () => 'cs', L: cs => cs, internalHeaders,
+    foodTrack, Request, Response, URL, console, crypto, lang: () => 'cs', L: cs => cs, internalHeaders,
     getWeekPlan, availabilityOn, trainingBudget, parseTimeWindow, roleFor, targetFor,
     validTrainingDay: validDay, mondayOfDate: weekStartOf, localToday: () => today,
     getAthleteState, assertTrainingAllowed, environmentFor, indoorMinutes, MANUAL_SPORTS, manualWorkoutType,
