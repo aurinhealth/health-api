@@ -15,6 +15,8 @@
 // "exclude" takes EU allergens, ingredient keys and the groups of foods people
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
+import { microsFor } from './world-foods.js';
+import { localDate } from './user-time.js';
 import { parseItems, shoppingList, PANTRY } from './shopping.js';
 
 export const RECIPES_FORMAT = 1;
@@ -27,6 +29,7 @@ export const PAGE = 30;
 export const MAX_PAGE = 50;
 const TTL_MS = 10 * 60 * 1000;
 
+export const foodTrack = value => /^\d+\.2$/.test(value || '');
 export const recipesOn = env => {
   const value = String(env?.RECIPES_ENABLED || '').trim();
   if (value === 'true') return true;
@@ -170,9 +173,12 @@ async function ensurePlans(db) {
   plansReady.add(db);
 }
 export async function mealPlan(db, userId, start) {
-  const rows = await db.prepare('SELECT meal, recipe_id FROM meal_plans WHERE user_id=? AND start=?').bind(userId, start).all()
+  const rows = await db.prepare('SELECT meal, recipe_id, created_at FROM meal_plans WHERE user_id=? AND start=?').bind(userId, start).all()
     .then(r => r.results || []).catch(error => { if (missingTable(error)) return []; throw error; });
-  return Object.fromEntries(rows.map(r => [r.meal, r.recipe_id]));
+  const selected = Object.fromEntries(rows.map(r => [r.meal, r.recipe_id]));
+  // Only ids are part of the public persistence contract.
+  Object.defineProperty(selected, 'pickedOn', {value: Object.fromEntries(rows.map(r => [r.meal, localDate(r.created_at)]))});
+  return selected;
 }
 export async function saveMealPlan(db, userId, start, picks) {
   const entries = Object.entries(picks || {}).filter(([meal]) => PLAN_MEALS.includes(meal));
@@ -206,6 +212,14 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     const body = await request.json().catch(() => ({}));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.start)) || !PLAN_MEALS.includes(body.meal) || (body.id != null && !index.byId.has(String(body.id))))
       return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
+    if (body.id != null) {
+      const dish = index.byId.get(String(body.id));
+      const slot = body.meal.startsWith('snack_') ? 'snack' : body.meal;
+      const allowedSlot = dish.slot === slot || (slot === 'lunch' && dish.slot === 'dinner' && (dish.keto || dish.lowerCarb));
+      const hits = avoidHits(index, dish, await dietAvoid(env.DB, env.USER_ID));
+      const marks = await recipeMarks(env.DB, env.USER_ID);
+      if (!allowedSlot || hits.length || marks.hidden.includes(dish.id)) return json({message:L('Vyber jiný recept.', 'Choose a different recipe.')},409);
+    }
     await saveMealPlan(env.DB, env.USER_ID, body.start, { [body.meal]: body.id ?? null });
     return json({ status: 'ok' });
   }
@@ -255,6 +269,98 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     const en = known?.en || index.ingredients.find(i => i.k.startsWith('u:') && (lang() === 'en' ? i.en : i.cs) === item.untracked)?.en || '';
     if (PANTRY.test(en) && !/\bin oil\b/i.test(en)) item.pantry = true;
   }
+  const side = Number(url.searchParams.get('side') ?? 1);
+  const protein = Number(url.searchParams.get('protein') ?? 1);
+  if (!(side >= 0.6 && side <= 2 && protein >= 1 && protein <= 1.5)) return json({error:'invalid_portion'},400);
+  if (side !== 1 || protein !== 1) {
+    const changed = changedItems(recipe, side, protein);
+    const table = await microsFor(env, changed.map(x => x.k)).catch(() => new Map());
+    recipe.adjustedMicros = adjustedMicros(recipe, changed, table);
+  }
   const hits = avoidHits(index, index.byId.get(String(id)), await dietAvoid(env.DB, env.USER_ID));
-  return json({ status: 'ok', version: index.version, recipe: { ...recipe, ...(hits.length ? { avoid: hits } : {}) } });
+  return json({ status: 'ok', version: index.version, recipe: { ...recipe, waterBindings: waterBindings(recipe), ingredientBindings: ingredientBindings(recipe), ...(hits.length ? { avoid: hits } : {}) } });
+}
+
+// Bind only explicit water amounts that reconcile to the ingredient list.
+// Other numbers (times, pan sizes, temperatures, pack sizes) stay literal.
+export function waterBindings(recipe) {
+  const water = (recipe.components || []).flatMap(c => c.items || []).filter(i => i.k === 'usda_sr_legacy:173647');
+  if (water.length !== 1 || !water[0].grams) return [];
+  const parts = [];
+  for (const step of (recipe.phases || []).flatMap(p => p.steps || [])) {
+    const matches = [...step.matchAll(/(?<![\d.,–-])(\d+)\s*ml\s+(?:of\s+)?(?:water\b|vod[ayou]\b)/gi)];
+    for (const match of matches) {
+      const prefix = step.slice(0, match.index);
+      const side = !recipe.one_pot && /(?:rýž|rice\b|kuskus|couscous|quino|bulgur)/i.test(prefix)
+        && !/(?:omáčk|sauce|maso|chicken|meat)/i.test(prefix);
+      parts.push({ step, token: match[0], ml: Number(match[1]), side });
+    }
+  }
+  if (parts.reduce((sum, p) => sum + p.ml, 0) !== water[0].grams) return [];
+  if (new Set(parts.map(p => p.step + '\u0000' + p.token)).size !== parts.length) return [];
+  return parts;
+}
+
+// Read only explicit library logs. No extra profile, no cross-account history,
+// and corrections or deletions in the diary are reflected on the next read.
+export async function recipeHistory(db, userId, today) {
+  const from = new Date(Date.parse(today + 'T12:00:00Z') - 27 * 86400000).toISOString().slice(0,10);
+  const rows = await db.prepare(`SELECT json_extract(CASE WHEN json_valid(note) THEN note ELSE '{}' END, '$.product.catalog_key') AS k
+    FROM food_logs WHERE user_id=? AND consumed_date BETWEEN ? AND ? AND (status IS NULL OR status='eaten')
+    AND note LIKE '%aurin-recipe:%' ORDER BY consumed_date DESC, id DESC LIMIT 60`)
+    .bind(userId, from, today).all().catch(() => null);
+  return (rows?.results || []).filter(r => typeof r.k === 'string' && r.k.startsWith('aurin-recipe:')).map(r => r.k.slice(13));
+}
+
+// A serving's original values already include all unchanged ingredients. Only
+// apply the difference, using the eaten mass and the same catalogue key.
+export function changedItems(recipe, side, protein) {
+  const base = Math.max(1, recipe.servings_base || 1);
+  return (recipe.components || []).flatMap(component => {
+    const factor = component.role === 'carb' ? side : component.role === 'protein' ? protein : 1;
+    if (factor === 1) return [];
+    return component.items.filter(i => i.k && i.grams > 0).map(i => ({
+      k: i.k, delta: (factor - 1) * i.grams * (i.retained ?? 1) / base / 100
+    }));
+  });
+}
+export function adjustedMicros(recipe, changed, table) {
+  const output = {};
+  if (!changed.length) return output;
+  for (const [key, amount] of Object.entries(recipe.nutrition_per_serving?.micros || {})) {
+    if (!Number.isFinite(amount) || !changed.every(i => Number.isFinite(table.get(i.k)?.[key]))) continue;
+    const value = changed.reduce((v,i) => v + table.get(i.k)[key] * i.delta, amount);
+    if (value >= 0) output[key] = Math.round(value * 1000) / 1000;
+  }
+  return output;
+}
+
+// Bind an amount only when the name, unit and total match one ingredient.
+// Never multiply times, temperatures, pack sizes, vessel volumes or ranges.
+const namedAmounts = [
+  [/^(?:salt|sůl)$/i, 'salt|soli'],
+  [/^(?:milk,|mléko)/i, 'milk|mléka'],
+  [/^(?:sugar|cukr)$/i, 'sugar|cukru'],
+  [/^(?:butter|máslo)$/i, 'butter|másla'],
+  [/^(?:flour, plain|mouka hladká|hladká mouka)/i, 'flour|mouky'],
+  [/^(?:olive oil|rapeseed oil|řepkový olej|olivový olej)/i, 'oil|oleje'],
+  [/^(?:rice, white|rýže bílá|bílá rýže)/i, 'rice|rýže'],
+  [/^(?:lemon juice|citronová šťáva)/i, 'lemon juice|citronové šťávy']
+];
+export function ingredientBindings(recipe) {
+  const items = (recipe.components || []).flatMap(c => c.items.map(item => ({...item, role:c.role})));
+  const steps = (recipe.phases || []).flatMap(p=>p.steps || []);
+  const out = [];
+  for (const [pattern, names] of namedAmounts) {
+    const candidates = items.filter(i => pattern.test(i.name || ''));
+    if (candidates.length !== 1) continue;
+    const item = candidates[0], found = [];
+    const re = new RegExp('(?<![0-9.,–-])([0-9]+(?:[.,][0-9]+)?)\\s*(g|ml)\\s+(?:of\\s+)?(?:' + names + ')(?![a-zá-ž])','gi');
+    for (const step of steps) for (const match of step.matchAll(re)) {
+      if (/\d\s*[-–]\s*$/.test(step.slice(0,match.index))) continue;
+      found.push({step, token:match[0], prefix:match[1], amount:Number(match[1].replace(',','.')), role:item.role, pantry:!!item.pantry});
+    }
+    if (found.length === 1 && found[0].amount === item.grams) out.push(found[0]);
+  }
+  return out;
 }

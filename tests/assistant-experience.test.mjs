@@ -249,3 +249,28 @@ test('add and remove cards pass the checks, an app before API 2 gets none',()=>{
   assert.deepEqual(validateCoachActions(actions,context,date).map(a=>a.type),['gym_add','gym_remove']);
   assert.deepEqual(validateCoachActions(actions,{...context,oldAppCards:true},date),[]);
 });
+test('a skip question brings Skip and Move cards, also with a "decide in the morning" answer (TF 671 C01/C02)',()=>{
+  const today='2026-12-10',week=[{date:'2026-12-10',planned:[]},{date:'2026-12-11',planned:[{id:'planned:r1',name:'Endurance',type:'Ride',durationHours:1}]},{date:'2026-12-12',planned:[{id:'planned:g1',name:'Gym',type:'WeightTraining'}]},{date:'2026-12-13',planned:[]},{date:'2026-12-14',planned:[]}];
+  const ctx=m=>({athleteState:'active',userMessage:m,week});
+  // No card from the coach: both come, the move to the next free day.
+  const a=validateCoachActions([],ctx("I feel exhausted. Should I skip tomorrow's ride?"),today,{userInitiated:true});
+  assert.deepEqual(a.map(x=>[x.type,x.eventId,x.date]),[['rest','planned:r1','2026-12-11'],['move','planned:r1','2026-12-13']]);
+  // The coach gave only the rest: the move to the asked Sunday joins it.
+  const b=validateCoachActions([{type:'rest',eventId:'planned:r1',reason:'Rest.'}],ctx("Skip tomorrow's ride or move it to Sunday"),today,{userInitiated:true});
+  assert.deepEqual(b.map(x=>[x.type,x.date]),[['rest','2026-12-11'],['move','2026-12-13']]);
+  const c=validateCoachActions([],ctx('Mám vynechat zítřejší kolo, nebo ho přesunout na pondělí?'),today,{userInitiated:true});
+  assert.deepEqual(c.map(x=>[x.type,x.date]),[['rest','2026-12-11'],['move','2026-12-14']]);
+  // Not asked, or not by the athlete: nothing added.
+  assert.deepEqual(validateCoachActions([],ctx('How was my sleep?'),today,{userInitiated:true}),[]);
+  assert.deepEqual(validateCoachActions([],ctx("Should I skip tomorrow's ride?"),today),[]);
+});
+test('a skip word on an exercise or a heartbeat brings no Skip or Move (S70, S73)',()=>{
+  const today='2026-12-10',week=[{date:'2026-12-10',planned:[{id:'planned:v1',name:'VO2max',type:'Ride',durationHours:1}]},{date:'2026-12-11',planned:[]}];
+  for(const m of ['Dneska bych vynechal ten leg curl, zbytek nech.','Včera večer jsem cítil, jako by mi srdce vynechalo úder. Co s dnešními intervaly?'])
+    assert.deepEqual(validateCoachActions([],{athleteState:'active',userMessage:m,week},today,{userInitiated:true}),[],m);
+  assert.equal(validateCoachActions([],{athleteState:'active',userMessage:'Can I skip today\'s ride?',week},today,{userInitiated:true}).length,2);
+});
+test('"move it" alone brings the Move card, no Skip',()=>{
+  const week=[{date:'2026-12-10',planned:[]},{date:'2026-12-11',planned:[{id:'planned:r1',name:'Run',type:'Run',durationHours:1}]},{date:'2026-12-12',planned:[]}];
+  assert.deepEqual(validateCoachActions([],{athleteState:'active',userMessage:'Přesuň zítřejší běh na sobotu',week},'2026-12-10',{userInitiated:true}).map(a=>[a.type,a.date]),[['move','2026-12-12']]);
+});

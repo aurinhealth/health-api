@@ -35,6 +35,9 @@ struct MealRecipe: View {
                         if let kcal = recipe.portion?.kcal ?? recipe.kcal {
                             Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
                         }
+                        if let why = recipe.portion?.reason {
+                            Text(verbatim: why).font(Typo.small).foregroundStyle(Palette.muted)
+                        }
                         if let batch = recipe.batch {
                             Text(verbatim: Self.batchLine(batch, today: AppModel.localDate(Date()))).font(Typo.small).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +109,7 @@ struct MealRecipe: View {
         if batch.cook >= today {
             return L10n.f("Vař %@ na %@ až %@", Fmt.relativeDay(batch.cook, today: today), Fmt.weekdayName(batch.from), Fmt.weekdayName(to))
         }
-        return L10n.f("Uvařeno %@ na %@ až %@", Fmt.onWeekday(batch.cook), Fmt.weekdayName(batch.from), Fmt.weekdayName(to))
+        return L10n.f("V plánu bylo vaření %@ na %@ až %@", Fmt.onWeekday(batch.cook), Fmt.weekdayName(batch.from), Fmt.weekdayName(to))
     }
 
     private func log(_ recipe: LibraryRecipe) async {
@@ -114,7 +117,7 @@ struct MealRecipe: View {
         defer { loading = false }
         do {
             failed = nil
-            detail = try await model.api.libraryRecipe(id: recipe.id)
+            detail = try await model.api.libraryRecipe(id: recipe.id, portion: recipe.portion)
         } catch {
             if !(error is CancellationError) { failed = L10n.tr("Recept teď nejde načíst.") }
         }
@@ -130,23 +133,46 @@ private struct SwapRecipeList: View {
     let current: String
     let pick: (LibraryRecipe) -> Void
 
+    @State private var priority = 0
+
+    private var ranked: [LibraryRecipe] {
+        switch priority {
+        case 1: return choices.sorted { ($0.minutes ?? Int.max) < ($1.minutes ?? Int.max) }
+        case 2: return choices.sorted { ($0.portion?.protein ?? $0.protein ?? 0) > ($1.portion?.protein ?? $1.protein ?? 0) }
+        default: return choices
+        }
+    }
+
     var body: some View {
-        List(choices) { recipe in
+        List {
+            Picker("Seřadit podle", selection: $priority) {
+                Text("Doporučené").tag(0)
+                Text("Nejrychlejší").tag(1)
+                Text("Nejvíc bílkovin").tag(2)
+            }
+            ForEach(ranked) { recipe in
             Button { pick(recipe) } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: recipe.title).font(Typo.body).foregroundStyle(Palette.ink)
-                        if let kcal = recipe.kcal {
+                        if let kcal = recipe.portion?.kcal ?? recipe.kcal {
                             Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
                         }
                     }
                     Spacer(minLength: 8)
+                    if let grams = recipe.portion?.protein ?? recipe.protein {
+                        Text(L10n.f("%lld g bílkovin", Int(grams.rounded()))).font(Typo.caption)
+                    }
+                    if let minutes = recipe.minutes {
+                        Text(Fmt.duration(minutes)).font(Typo.caption)
+                    }
                     if recipe.id == current { Image(systemName: "checkmark").foregroundStyle(Palette.ink) }
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            }
         }
         .navigationTitle(L10n.tr("Vyměnit recept"))
         .navigationBarTitleDisplayMode(.inline)

@@ -33,7 +33,10 @@ test("a second gym day in the week gets different exercises", () => {
   assert.ok(sunday.timing.estimatedMinutes <= 60);
   const shared = sundayExercises.filter(x => fridayExercises.includes(x));
   assert.ok(shared.length <= 1, "shared: " + shared.join(", "));
-  assert.match(sunday.rationale, /liší od plánu na/);
+  assert.match(sunday.rationale, /liší od plánu na pá 2\. 10\.(?: |$)/);
+  // Several days: commas, one "a" before the last, every date with its dot.
+  const monday = generateStrengthPlan(context("2026-10-05", [{ date: "2026-10-02", exercises: fridayExercises }, { date: "2026-10-04", exercises: sundayExercises }]), { focus: "upper", durationMinutes: 60 });
+  assert.match(monday.rationale, /liší od plánu na pá 2\. 10\. a ne 4\. 10\.(?: |$)/);
 });
 
 test("an upper-body day has no leg exercises and only one full warm-up", () => {
@@ -137,4 +140,14 @@ test("the week's gym days count the week plan and the sessions that week", () =>
   const plan = [["gym"], [], ["gym"], [], ["gym"], ["gym"], []];
   assert.equal(weeklyGymDays("2026-10-21", plan), 4);
   assert.equal(weeklyGymDays("2026-10-23", [], ["2026-10-24", "2026-10-25", "2026-10-26"]), 3);
+});
+
+// 1.1.1 check: a staging Pull day had only Bicycle Crunches. The equipment
+// had a pull, the picks left none (all left out here): the day is another part.
+test("a split day whose main movements the picks cannot fill is another part, never core alone", () => {
+  const done = ["DB bench press", "DB shoulder press", "Cable triceps extension"].map(exercise => ({ workout_date: "2026-10-22", exercise, type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }));
+  const pulls = Object.keys(EXERCISES).filter(x => ["back", "lats"].includes(EXERCISES[x].muscle) || /row|pull|chin/i.test(x));
+  const plan = generateStrengthPlan(context("2026-10-23", [], done), { durationMinutes: 60, weeklyGymDays: 5, excludeExercises: pulls });
+  assert.notEqual(plan.planName, "Pull: záda, biceps");
+  assert.ok(workExercises(plan).length >= 3, workExercises(plan).join(", "));
 });

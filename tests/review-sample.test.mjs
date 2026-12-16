@@ -123,3 +123,13 @@ test("Apple Health switched off in the app stays off: no more sample", async () 
   });
   assert.equal(raw.sqlite.prepare("SELECT status FROM sync_status WHERE user_id = 7 AND sync_name = 'apple_health'").get().status, "disconnected");
 });
+
+test("the tired sample has a rough night every day of its last week, the days before stay the same", () => {
+  withTimeZone("America/Los_Angeles", () => {
+    const hrv = records => records.filter(r => r.type === "daily-heart-rate-variability").map(r => r.value);
+    const usual = hrv(sampleRecords(NOW, SAMPLE_DAYS)), tired = hrv(sampleRecords(NOW, SAMPLE_DAYS, true));
+    assert.deepEqual(tired.slice(0, -7), usual.slice(0, -7));
+    assert.ok(tired.slice(-7).every(v => v < 52), "low every morning: " + tired.slice(-7));
+    assert.ok(Math.max(...usual) > 58);
+  });
+});

@@ -27,6 +27,20 @@ export function activityMeters(row) {
 const LEGS = new Set(["ride", "run", "swim"]);
 const GAP = 30 * 60000;
 const at = a => Date.parse(a.start + ":00Z");
+const monday = date => shift(date, -((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7));
+
+// Weeks (Monday to Sunday) in a row with a training day, ending this week, or
+// last week while this one has none yet: their Mondays, the oldest first.
+// A rest day never breaks it, so it can't argue with the coach's "rest today".
+export function weekStreak(dates, today) {
+  const weeks = new Set([...dates].filter(d => d <= today).map(monday));
+  let week = monday(today);
+  if (!weeks.has(week)) week = shift(week, -7);
+  const out = [];
+  while (weeks.has(week)) { out.unshift(week); week = shift(week, -7); }
+  return out;
+}
+
 export function multisportDays(activities = []) {
   const list = activities.filter(a => LEGS.has(a.kind) && a.start).sort((a, b) => a.start.localeCompare(b.start));
   const days = new Map();
@@ -61,5 +75,6 @@ export function buildMilestones({ rows = [], gymDays = [], today, since = "" }) 
   const active = new Set([...activities.filter(a => a.kind !== "walk").map(a => a.date), ...gymDays]);
   let day = active.has(today) ? today : shift(today, -1), streak = 0;
   while (active.has(day)) { streak++; day = shift(day, -1); }
-  return { runKm: km("run"), rideKm: km("ride"), swimKm: km("swim"), multisportDays: multisportDays(activities).length, gymSessions: gym.size, streakDays: streak };
+  // streakDays stays for apps before 1.1.2 (their 30-days-in-a-row icon); newer apps use streakWeeks.
+  return { runKm: km("run"), rideKm: km("ride"), swimKm: km("swim"), multisportDays: multisportDays(activities).length, gymSessions: gym.size, streakDays: streak, streakWeeks: weekStreak(active, today).length };
 }

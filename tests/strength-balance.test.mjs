@@ -96,6 +96,10 @@ test('a split day names the date its part was last trained, never "N days ago" (
   context.strength={recentCompletedSets:[...at('2026-11-15',['Pivot leg press','Leg extension Prime','Prone leg curl Prime']),...at('2026-11-19',['DB bench press','Lat pulldown','DB shoulder press'])]};
   const plan=generateStrengthPlan(context,{durationMinutes:60,weeklyGymDays:4});
   assert.match(plan.rationale,/naposledy ne 15\. 11\. Cviky/);assert.doesNotMatch(plan.rationale,/před \d+ dny/);
+  // The same part planned ahead is no "last trained" (667 check: a future date in the sentence).
+  context.strength.plannedSessions=[{date:'2026-11-24',exercises:['Pivot leg press','Leg extension Prime']}];
+  const ahead=generateStrengthPlan(context,{durationMinutes:60,weeklyGymDays:4});
+  assert.doesNotMatch(ahead.rationale,/naposledy \S+ 2[2-9]\. 11\./);
 });
 test('a split day never names a planned day later in the week as last trained (655: "Sun 13 Dec" on a Tuesday)',()=>{
   const at=(date,list)=>list.map(exercise=>({workout_date:date,exercise,actual_kg:40,actual_reps:10,set_type:'WORK'}));

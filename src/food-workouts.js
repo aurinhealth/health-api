@@ -18,7 +18,9 @@ export const DRINK_ML_PER_HOUR = { ride: 600, run: 500 }, DRINK_FROM_MIN = 61;
 export function workoutFuel(s, levels = {}) {
   const sport = s.sport === "ride" || s.sport === "run" ? s.sport : null, m = Number(s.minutes) || 0;
   if (!sport || !m) return null;
-  const system = isHardSession({ name: s.title, tss: s.tss, durationHours: m / 60 }, sport) ? "threshold" : "endurance";
+  // A recovery ride or run takes the recovery row of the CARBS table (30 g/h from 90 min), not endurance.
+  const system = isHardSession({ name: s.title, tss: s.tss, durationHours: m / 60 }, sport) ? "threshold"
+    : /recovery|regenera/i.test(String(s.title || "")) ? "recovery" : "endurance";
   const perHour = carbsPerHour(m, system, sport, levels[sport]?.level ?? null) || 0;
   const eat = perHour ? Math.round(perHour * m / 60 * 4 / 10) * 10 : 0;
   const fuel = { ...(eat ? { eatKcal: eat } : {}), ...(m >= DRINK_FROM_MIN ? { drinkMlPerHour: DRINK_ML_PER_HOUR[sport] } : {}) };

@@ -12,6 +12,8 @@ struct TodayFoodCard: View {
     let nutrition: TodaySnapshot.Nutrition
     var waterFailed = false
     var foodFailed = false
+    /// A day gone by: its training, not "today's".
+    var past = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -40,7 +42,7 @@ struct TodayFoodCard: View {
         }
         ProgressLine(fraction: Self.fraction(nutrition.kcal, nutrition.target), color: Palette.ink, height: 6)
         if let bonus = nutrition.trainingBonus, bonus > 0 {
-            Text(verbatim: L10n.f("Včetně %@ kcal za dnešní trénink", Fmt.int(bonus)))
+            Text(verbatim: L10n.f(past ? "Včetně %@ kcal za trénink toho dne" : "Včetně %@ kcal za dnešní trénink", Fmt.int(bonus)))
                 .font(Typo.caption).foregroundStyle(Palette.muted)
         }
         HStack(alignment: .top, spacing: 12) {

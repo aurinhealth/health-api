@@ -2115,6 +2115,168 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale on the way up, inhale on the way down."
  },
+ "Smith machine reverse lunge": {
+  setup: [
+   "Set the Smith bar just below shoulder height and the stops below your bottom position.",
+   "Step under the bar, rest it on your upper back and stand with your feet hip-width apart right under it."
+  ],
+  steps: [
+   "Unhook the bar and stand tall.",
+   "Step one foot back and lower until your back knee nearly touches the floor.",
+   "Drive through your front heel and bring the foot back next to the other.",
+   "Finish the set on one leg, then switch legs."
+  ],
+  mistakes: [
+   "Front knee caving in.",
+   "A step back so short that the front knee travels far past your toes.",
+   "Pushing off the back foot instead of the front heel."
+  ],
+  breathing: "Inhale on the way down, exhale as you come back up."
+ },
+ "Smith machine Romanian deadlift": {
+  setup: [
+   "Set the Smith bar at thigh height and the stops below your knees.",
+   "Stand close to the bar, feet hip-width apart, overhand grip at shoulder width."
+  ],
+  steps: [
+   "Unhook the bar and stand tall with it against your thighs.",
+   "With knees slightly bent, push your hips back and slide the bar down your thighs, back flat.",
+   "Stop when you feel the stretch in your hamstrings.",
+   "Drive your hips forward with your glutes to stand back up."
+  ],
+  mistakes: [
+   "Rounded back.",
+   "Squatting instead of hinging: knees bending more than a little.",
+   "The bar drifting away from your body."
+  ],
+  breathing: "Inhale before you lower, exhale as you come back up."
+ },
+ "Barbell reverse lunge": {
+  setup: [
+   "Set the bar in the rack just below shoulder height and the safeties below your bottom position.",
+   "Rest the bar on your upper back, lift it off and step back a step or two."
+  ],
+  steps: [
+   "Stand tall, feet hip-width apart.",
+   "Step one foot back and lower until your back knee nearly touches the floor.",
+   "Drive through your front heel and bring the foot back next to the other.",
+   "Alternate legs, or finish one side and then the other."
+  ],
+  mistakes: [
+   "Front knee caving in.",
+   "Torso pitching forward as your foot lands.",
+   "Stepping back onto one line, so you lose your balance."
+  ],
+  breathing: "Inhale on the way down, exhale as you come back up."
+ },
+ "Landmine squat": {
+  setup: [
+   "Put the bar into the landmine and load plates on the free end.",
+   "Hold the end of the bar with both hands at your chest, feet a little wider than your hips."
+  ],
+  steps: [
+   "Stand tall with the bar resting against your chest.",
+   "Squat down, knees tracking over your toes.",
+   "Go as deep as you can keep your back flat.",
+   "Drive through your heels to stand up."
+  ],
+  mistakes: [
+   "Heels lifting off the floor.",
+   "Knees caving in.",
+   "The bar drifting off your chest as your torso tips forward."
+  ],
+  breathing: "Inhale on the way down, exhale on the way up."
+ },
+ "Landmine reverse lunge": {
+  setup: [
+   "Put the bar into the landmine and load plates on the free end.",
+   "Hold the end of the bar with both hands at your chest, facing the landmine."
+  ],
+  steps: [
+   "Stand tall, feet hip-width apart.",
+   "Step one foot back and lower until your back knee nearly touches the floor.",
+   "Drive through your front heel and bring the foot back.",
+   "Finish the set on one leg, then switch legs."
+  ],
+  mistakes: [
+   "Front knee caving in.",
+   "The bar drifting off your chest.",
+   "Pushing off the back foot instead of the front heel."
+  ],
+  breathing: "Inhale on the way down, exhale as you come back up."
+ },
+ "Landmine rotation": {
+  setup: [
+   "Put the bar into the landmine, with a small plate on the free end or none.",
+   "Hold the end of the bar in both hands, arms straight in front of your chest, feet shoulder-width apart."
+  ],
+  steps: [
+   "Brace your abs and glutes.",
+   "Swing the end of the bar in an arc to one hip, turning your hips and feet with it.",
+   "Stop at your hip and go back the same way through the middle to the other hip.",
+   "Out to one side and back counts as one rep."
+  ],
+  mistakes: [
+   "Twisting only from your lower back.",
+   "Bent elbows, so your arms do the work instead of your trunk.",
+   "Too much weight and a jerky motion."
+  ],
+  breathing: "Exhale as you rotate out, inhale through the middle."
+ },
+ "Trap bar shrug": {
+  setup: [
+   "Stand in the middle of the trap bar, feet hip-width apart.",
+   "Lift it to standing like a deadlift with a flat back, arms hanging at your sides."
+  ],
+  steps: [
+   "Stand tall, shoulder blades relaxed.",
+   "Lift your shoulders as high towards your ears as you can.",
+   "Hold briefly at the top.",
+   "Lower them slowly."
+  ],
+  mistakes: [
+   "Rolling your shoulders.",
+   "Bent elbows, so your biceps pull.",
+   "Head poking forward."
+  ],
+  breathing: "Exhale on the way up, inhale on the way down."
+ },
+ "Trap bar Romanian deadlift": {
+  setup: [
+   "Stand in the middle of the trap bar, feet hip-width apart.",
+   "Lift it to standing like a deadlift."
+  ],
+  steps: [
+   "Stand tall, knees slightly bent.",
+   "Push your hips back and let the bar lower along your legs, back flat.",
+   "Stop when you feel the stretch in your hamstrings; the plates don't touch the floor.",
+   "Drive your hips forward with your glutes to stand back up."
+  ],
+  mistakes: [
+   "Rounded back.",
+   "Squatting instead of hinging: knees bending more than a little.",
+   "Setting the bar down between reps."
+  ],
+  breathing: "Inhale before you lower, exhale as you come back up."
+ },
+ "Kettlebell Goblet Squat": {
+  setup: [
+   "Hold the kettlebell by the horns of the handle at your chest, elbows down.",
+   "Feet a little wider than your hips, toes turned slightly out."
+  ],
+  steps: [
+   "Stand tall with the kettlebell at your chest.",
+   "Squat down, elbows going between your knees.",
+   "Go as deep as you can keep your back flat.",
+   "Drive through your heels to stand up."
+  ],
+  mistakes: [
+   "Heels lifting off the floor.",
+   "Knees caving in.",
+   "The kettlebell drifting off your body as your torso tips forward."
+  ],
+  breathing: "Inhale on the way down, exhale on the way up."
+ },
  "Cable Bench Chest Fly": {
   setup: [
    "Put the bench between two low pulleys with handles attached.",

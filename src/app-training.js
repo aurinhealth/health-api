@@ -150,7 +150,9 @@ export function daySessions(d, date, training = {}, gymDay = null) {
   // event kept for Intervals.icu) is the same session as the gym plan.
   const appGymCopy = w => gymDay?.exercises?.length && sportOf(w) === "strength" && /^(planned:)?local-/.test(String(w.id ?? ""));
   const planned = (training.planned || []).filter(w => w && !appGymCopy(w));
-  const matchedPlans = (training.matched || []).filter(m => m?.planned);
+  // Paired with that copy, the activity fulfils the gym plan itself: it is
+  // unpaired as gym:<date>, or unpairing the copy left the plan in no list (TF 671).
+  const matchedPlans = (training.matched || []).filter(m => m?.planned && !appGymCopy(m.planned));
   // An activity paired with a plan counts even without a length (a Strava stub).
   const pairedIds = new Set(matchedPlans.map(m => String(m.actualId ?? "")).filter(Boolean));
   // So does every Intervals.icu activity: a Strava stub (no length, no sport,
@@ -164,7 +166,14 @@ export function daySessions(d, date, training = {}, gymDay = null) {
   // Unpaired by the user (manual-pairs.js): the day's lifting session neither
   // hides nor fulfils the plan, the two show apart.
   const gymUnpaired = gymDay?.unpaired === true;
-  const strengthDay = [...planned, ...matchedPlans.map(m => m.planned), ...(gymUnpaired ? [] : training.completed || [])].some(w => w && sportOf(w) === "strength");
+  // A gym plan saved after the day's strength session had ended, and not
+  // begun since, is a new session of its own: that session neither hides it
+  // nor does it (TF 671: Build workout's Save to plan opened as done). Only
+  // today: any later edit moves updated_at, so on a past day a plan done by
+  // a watch session and edited afterwards would turn into a missed one.
+  const minutesAfter = (start, hours) => { const t = Date.parse(localDateTime(start) + ":00Z"); return Number.isFinite(t) ? new Date(t + (num(hours) || 0) * 3600000).toISOString().slice(0, 16) : null; };
+  const before = a => { const end = d === date && !gymDay?.begun && !(gymDay?.logged > 0) && gymDay?.savedAt && sportOf(a) === "strength" ? minutesAfter(a.start, a.durationHours) : null; return Boolean(end && end <= String(gymDay.savedAt).slice(0, 16)); };
+  const strengthDay = [...planned, ...matchedPlans.map(m => m.planned), ...(gymUnpaired ? [] : (training.completed || []).filter(a => !before(a)))].some(w => w && sportOf(w) === "strength");
   const gymPlan = !strengthDay && gymDay?.exercises?.length ? gymDay : null;
   const gymLogged = gymPlan?.logged > 0 ? 1 : 0;
   const matchedIds = new Set(matchedPlans.map(m => m.planned.id).filter(Boolean));
@@ -186,19 +195,29 @@ export function daySessions(d, date, training = {}, gymDay = null) {
     const plan = planOf.get(String(a.id ?? ""));
     const session = sessionOf(plan && sportOf(a) === "other" ? { ...a, name: plan.name || a.name, type: plan.type || a.type } : a, d, "done");
     // A strength session done on a day with a gym plan saved in the app fulfils it.
-    const gymSets = session.sport === "strength" && gymDay?.exercises?.length && !gymUnpaired ? gymDay : null;
+    const gymSets = session.sport === "strength" && gymDay?.exercises?.length && !gymUnpaired && !before(a) ? gymDay : null;
     const fit = plan ? adherenceOf(a, plan, gymSets) : gymSets ? adherenceOf(a, {}, gymSets) : { adherence: "offplan" };
     // pairedGym: it fulfils the gym plan saved in the app, which the app can
     // unpair (gym:<date>); unpaired: it was, and opens as an activity of its own.
     const gymMark = gymSets && (!plan || implicit.has(String(a.id ?? ""))) ? { pairedGym: true } : gymUnpaired && session.sport === "strength" ? { unpaired: true } : {};
     sessions.push({ ...(plan?.id && !implicit.has(String(a.id ?? "")) ? { ...session, plannedId: String(plan.id) } : session), ...fit, ...gymMark });
   }
-  // On a past day a plan counts as done by an activity of its sport that no other
-  // plan took (pairing can miss one), or by a stub without a sport; a walk does
-  // not do a ride.
-  const unpaired = completed.filter(a => !pairedIds.has(String(a.id ?? "")));
-  const doneLike = w => unpaired.some(a => sportOf(a) === sportOf(w) || sportOf(a) === "other");
-  for (const w of planned) if (!matchedIds.has(w.id) && !(d < date && doneLike(w))) sessions.push(sessionOf(w, d, d < date ? "missed" : "planned"));
+  // A plan counts as done by an activity of its sport that no other plan took
+  // (pairing can miss one: another name or start, 1.1.1 check), or on a past
+  // day by a stub without a sport; a walk does not do a ride. Each activity
+  // does one plan.
+  // Unpaired by the user: the day's lifting session never does a plan.
+  const unpaired = completed.filter(a => !pairedIds.has(String(a.id ?? "")) && !(gymUnpaired && sportOf(a) === "strength"));
+  const used = new Set();
+  // Today it must be at least half the plan's length: a short extra session
+  // (a shakeout before an evening run) does not do the plan.
+  const longEnough = (a, w) => d < date || !(num(w.durationHours) > 0) || (num(a.durationHours) || 0) >= num(w.durationHours) / 2;
+  const doneLike = w => {
+    const a = unpaired.find(a => !used.has(a) && (sportOf(a) === sportOf(w) || (d < date && sportOf(a) === "other")) && longEnough(a, w));
+    if (a) used.add(a);
+    return Boolean(a);
+  };
+  for (const w of planned) if (!matchedIds.has(w.id) && !(d <= date && doneLike(w))) sessions.push(sessionOf(w, d, d < date ? "missed" : "planned"));
   if (gymPlan) sessions.push({ id: "gym:" + d, kind: "gym", status: gymLogged ? "done" : d < date ? "missed" : "planned", date: d, time: null, title: gymPlan.name || L("Posilovna", "Gym"), sport: gymPlan.type ? groupOfType(gymPlan.type) || "other" : "strength", ...(gymPlan.type ? { type: gymPlan.type } : {}), minutes: gymPlan.minutes || null, tss: gymTss(gymPlan), activityId: null, eventId: null, ...(gymLogged ? adherenceOf({}, {}, gymPlan) : {}) });
   return { sessions, planned, completed, gymPlan, gymLogged, pTss, cTss };
 }
@@ -239,6 +258,11 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
   const rows = mergeWellnessRows(google, intervals);
   const start = weekStart(date);
   const byDate = new Map(days.map(d => [d.date, d.daily || {}]));
+  // A gym workout still running today (trainingGymPlans): the activity the app
+  // keeps for it while sets are saved is no finished session yet (667 check:
+  // the day read done, "50 min, 0 sets", after the app was closed mid-workout).
+  const running = gym[date]?.running && byDate.get(date)?.training;
+  if (running) byDate.set(date, { ...byDate.get(date), training: { ...running, completed: (running.completed || []).filter(a => !a?.payload?.aurinGym) } });
 
   // The week, Monday to Sunday: what was done (heart rate through the day) and
   // what is planned (the planned sessions' TSS).
@@ -276,7 +300,8 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
   const today = week.find(w => w.today) || {};
   const todayTraining = byDate.get(date)?.training || {};
   const matched = new Set((todayTraining.matched || []).map(m => m?.planned?.name + "|" + m?.planned?.start));
-  const remaining = (todayTraining.planned || []).filter(w => w && !matched.has(w.name + "|" + w.start));
+  const matchedIds = new Set((todayTraining.matched || []).map(m => m?.planned?.id).filter(Boolean));
+  const remaining = (todayTraining.planned || []).filter(w => w && !matched.has(w.name + "|" + w.start) && !(w.id && matchedIds.has(w.id)));
   const remainingTss = remaining.reduce((s, w) => s + (num(w.tss) || 0), 0);
   // Strain is not additive: back to the heart-rate load (strainScore inverted),
   // add the session (TSS × 2.5 is the same load, see plannedStrain) and back.
@@ -296,7 +321,9 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
       date: d,
       time: w ? clockOf(w.start) : null,
       // A gym plan alone has its stored length and the sRPE estimate of it (606 test: the card had no time and no strain).
-      minutes: w && num(w.durationHours) ? Math.round(num(w.durationHours) * 60) : !w && gymCard ? plan.minutes || null : null,
+      // A gym card counts as the week's list (daySessions): the plan's length, not
+      // the calendar copy's, written when it was saved (TF 671: 1 h 15 min vs 55 min).
+      minutes: gymCard && plan.minutes ? plan.minutes : w && num(w.durationHours) ? Math.round(num(w.durationHours) * 60) : !w && gymCard ? plan.minutes || null : null,
       // A gym card is named by its gym plan: the calendar event can keep an
       // older plan's name ("Strength — Push") after the plan changed (602 test).
       title: ((gymCard && plan.name) || w?.name || plan?.name || w?.type || L("Trénink", "Workout")).trim(),
@@ -323,9 +350,9 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
     // A strength session done today (a cancelled gym plan too) does the day's
     // strength plan the pairing missed, as daySessions.
     const planned = (d === date ? remaining : byDate.get(d)?.training?.planned || []).filter(w => w && !(d === date && (gym[d]?.logged > 0 ? appCopy(w) : gymDone && isStrength(w))))
-      // Today: a strength plan the week's list counts as done (paired with the
-      // session done today) never stays as a card still to do.
-      .filter(w => !(d === date && openToday && isStrength(w) && /^planned:/.test(String(w.id || "")) && !openToday.has(String(w.id))));
+      // Today: a plan the week's list counts as done (paired with, or done by,
+      // a session today) never stays as a card still to do, any sport.
+      .filter(w => !(d === date && openToday && /^planned:/.test(String(w.id || "")) && !openToday.has(String(w.id))));
     const plan = gymDone ? null : gym[d];
     const gymAt = plan?.exercises?.length ? planned.findIndex(isStrength) : -1;
     const list = planned.map((w, i) => sessionOf(d, w, i === gymAt ? plan : null));

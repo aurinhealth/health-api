@@ -87,7 +87,7 @@ test("sleep settings: tonight's own length and wake time", () => {
 test("the profile endpoint keeps only known values", () => {
   assert.deepEqual(normalizeProfile({ displayName: "  Petr   Bouma ", sex: "x", age: 12, height: 180, activity: "couch", sportHours: "3-6", goal: "lose_0.5", targetWeight: "72.5", extra: 1 }),
     { displayName: "Petr Bouma", sex: "", birthDate: "", age: null, height: 180, hrmax: null, rhr: null, activity: "", sportHours: "3-6", goal: "lose_0.5", targetWeight: 72.5,
-      sleepGoal: null, fitnessNorm: "", wakeTime: "", wakeTimeWeekend: "", wakeDays: [1, 2, 3, 4, 5], wakeDaysWeekend: [0, 6], wakeGoal: null, wakeGoalWeekend: null, wakeAlarms: [], sleepTonight: null, meals: [], recipeMeals: null, cookOften: "", household: null, kcalGoal: null, waterMode: "", waterGoal: null, waterStart: null, waterFrom: "", deficitSkipWeek: "", otherSports: [],
+      sleepGoal: null, fitnessNorm: "", wakeTime: "", wakeTimeWeekend: "", wakeDays: [1, 2, 3, 4, 5], wakeDaysWeekend: [0, 6], wakeGoal: null, wakeGoalWeekend: null, wakeAlarms: [], sleepTonight: null, meals: [], recipeMeals: null, cookOften: "", household: null, foodRegion: "", kcalGoal: null, waterMode: "", waterGoal: null, waterStart: null, waterFrom: "", deficitSkipWeek: "", otherSports: [],
       dietEating: "everything", dietStyle: "balanced", proteinPerKg: null, netCarbLimit: null, customSet: "fat", customCarbs: null, customFatPerKg: null, nutrientTargets: {}, dietAvoid: [],
       mainSport: "general", sportGoal: "", eventName: "", eventDate: "", weeklyHours: null });
 });
@@ -196,4 +196,15 @@ test("each alarm has its own sleep goal and alarms for other days keep their day
   assert.equal(sleepGoalOn(set, "2026-12-09"), 480); // Wednesday: other alarm without a goal, the profile's
   assert.equal(sleepGoalOn(set, "2026-12-13"), 480); // Sunday: weekend alarm, Auto falls back to the profile's goal
   assert.equal(sleepGoalOn(sleepSettings({}), "2026-12-13"), null);
+});
+
+test("age counts from 16, and under 18 a losing goal plans no deficit", () => {
+  assert.equal(normalizeProfile({ age: 16 }).age, 16);
+  assert.equal(normalizeProfile({ age: 15 }).age ?? null, null);
+  const teen = energyBaseline({ ...woman, age: 16 }, 60);
+  assert.equal(teen.ready, true);
+  assert.equal(teen.young, true);
+  assert.equal(teen.deficit, 0);
+  assert.equal(energyBaseline({ ...woman, age: 16, goal: "gain_0.25" }, 60).deficit < 0, true);
+  assert.equal(energyBaseline(woman, 60).deficit > 0, true);
 });

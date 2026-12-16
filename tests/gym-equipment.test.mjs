@@ -17,7 +17,9 @@ const OTHER_GYM_EXERCISES = ["Pull-up", "Chin-up", "Assisted pull-up", "Hanging 
   // Library part 2 (2026-10-18): kettlebells, bands, plates, landmine, TRX, gym ball, sliders, a decline bench, a pull-up bar.
   "Dumbbell Preacher Curl", "Barbell Banded Back Squat", "Kettlebell Gorilla Row", "Kettlebell Renegade Rows", "Kettlebell Single Arm Row", "Kettlebell Clean & Press (Double)", "Kettlebell Push Press", "One-Arm Kettlebell Military Press To Side", "Two-Arm Kettlebell Military Press", "Kettlebell Goblet Curl", "Kettlebell Romanian Deadlift", "Kettlebell Sumo Deadlift", "Kettlebell Thruster", "Kettlebell Windmill", "Turkish Get-Up", "Band Kneeling Pulldown", "Band Pullover", "Band Row", "Band Seated Pulldown", "Band Straight Arm Pulldown", "Band External Rotation", "Band High Face Pull", "Band Lateral Raise", "Band Overhead Press", "Band Single Arm Lateral Raise", "Band Curl", "Band Tricep Kickbacks", "Band Glute Bridge", "Band Good Morning", "Band Leg Curl", "Band Pull-Through", "Band Romanian Deadlift", "Band Squat", "Banded Eccentric Tibialis Raise", "Band Hip Abduction", "Banded Clamshell", "EZ Bar Reverse Preacher Curl", "Barbell Landmine Row", "Meadows Row", "TRX Squat", "Stability Ball Leg Curl", "Slider Leg Curl", "Barbell High Incline Bench Press", "Decline Barbell Bench Press", "Dumbbell Decline Bench Press", "Band Assisted Pull-Up", "Neutral-Grip Pull-Up", "Weighted Pull Ups", "Wide-Grip Pull-Up",
   // Runners' jumps (2026-10-28).
-  "Box Jump"];
+  "Box Jump",
+  // Missing variants for landmine, trap bar and kettlebells (2026-12-11).
+  "Landmine squat", "Landmine reverse lunge", "Landmine rotation", "Trap bar shrug", "Trap bar Romanian deadlift", "Kettlebell Goblet Squat"];
 
 test("every catalog exercise needs only known stations; the original ones are all at METAGYM Kutná Hora", () => {
   assert.equal(METAGYM_KUTNA_HORA.url, "https://metagym.cz/kutnahora");
@@ -189,6 +191,9 @@ test("dumbbells are picked before the note: a step up reaches the next dumbbell,
   assert.deepEqual([[4, 6.5], [12, 14.5]].map(([from, kg]) => dumbbellFor({ kg, referenceKg: from, progression: "increase" }, pairs).kg), [6, 14]);
   assert.deepEqual([[8, 5, "decrease"], [8, 5, "return"]].map(([from, kg, progression]) => dumbbellFor({ kg, referenceKg: from, progression }, pairs).kg), [6, 6]);
   assert.equal(dumbbellFor({ kg: 2, referenceKg: 2, progression: "decrease" }, pairs).kg, 2);
+  // A gap in the list is no step up (Petr 2026-12-11: DB RDL 32.5 × 8 planned at 45): the last weight holds.
+  const gap = dumbbellFor({ kg: 35, referenceKg: 32.5, progression: "increase" }, [20, 25, 27.5, 30, 45, 50]);
+  assert.deepEqual([gap.kg, gap.progression], [32.5, "hold"]);
 });
 
 test("a machine's weight carries over to no other exercise, and an estimate stays near the catalogue",()=>{

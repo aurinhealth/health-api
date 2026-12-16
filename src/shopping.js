@@ -6,7 +6,7 @@
 import { lang } from './lang.js';
 import { recipeDetail } from './recipes.js';
 
-export const MAX_ITEMS = 20, MAX_SERVINGS = 64;
+export const MAX_ITEMS = 42, MAX_SERVINGS = 128;
 // A drained tin gives about 60 % of its weight (a 400 g tin of chickpeas, 240 g; recipe rules).
 export const DRAINED = 0.6;
 export const PANTRY = /\b(cloves?|allspice|bicarbonate of soda|saffron|ground coriander|star anise|chilli powder|ground caraway|cardamom|cayenne|salt|black pepper|pepper, ground|oil|vinegar|cumin|paprika|cinnamon|curry powder|oregano|thyme|bay lea(f|ves)|nutmeg|turmeric|chilli flakes|garam masala|spice|baking (powder|soda)|vanilla|stock cube|bouillon|sugar|cornflour|cornstarch)\b/i;
@@ -45,9 +45,10 @@ export function parseItems(text) {
   if (!parts.length || parts.length > MAX_ITEMS) return null;
   const items = [];
   for (const part of parts) {
-    const [id, a, b] = part.split(':'), servings = Number(a), carb = b == null ? servings : Number(b);
+    const [id, a, b, protein, extra] = part.split(':'), servings = Number(a), carb = b == null ? servings : Number(b);
     if (!id || !(servings > 0 && servings <= MAX_SERVINGS) || !(carb >= 0 && carb <= MAX_SERVINGS)) return null;
-    items.push({ id, servings, carb });
+    if (extra != null || (protein != null && !(Number(protein) > 0 && Number(protein) <= MAX_SERVINGS))) return null;
+    items.push({ id, servings, carb, ...(protein != null ? { protein: Number(protein) } : {}) });
   }
   return items;
 }
@@ -58,7 +59,7 @@ export async function shoppingList(bucket, index, items) {
   // An ingredient without a catalogue food ("u:" key) comes by its name in the app's language.
   const untracked = new Map(index.ingredients.filter(i => i.k.startsWith('u:')).map(i => [lang() === 'en' ? i.en : i.cs, i.k]));
   const sums = new Map();
-  for (const { id, servings, carb } of items) {
+  for (const { id, servings, carb, protein = servings } of items) {
     const recipe = await recipeDetail(bucket, index, id);
     if (!recipe) continue;
     const base = Math.max(1, Number(recipe.servings_base) || 1);
@@ -66,7 +67,7 @@ export async function shoppingList(bucket, index, items) {
       const key = item.k || untracked.get(item.untracked) || 'x:' + (item.untracked || item.display || '');
       const known = index.names.get(key), en = known?.en || '', name = known ? (lang() === 'en' ? known.en : known.cs) : item.untracked || item.display || '';
       if (key === 'x:' || WATER.test(en)) continue;
-      const grams = (Number(item.grams) || 0) * (component.role === 'carb' ? carb : servings) / base;
+      const grams = (Number(item.grams) || 0) * (component.role === 'carb' ? carb : component.role === 'protein' ? protein : servings) / base;
       const row = sums.get(key) || { k: key, name, en, grams: 0 };
       row.grams += grams;
       sums.set(key, row);

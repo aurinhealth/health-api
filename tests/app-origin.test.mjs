@@ -70,9 +70,9 @@ test("?lang= leads to the address of that language; /cs to the English home page
   assert.equal(to("/privacy?lang=cs"), "https://aurin.health/cs/privacy");
   assert.equal(to("/terms?lang=cs"), "https://aurin.health/cs/terms");
   assert.equal(to("/privacy?lang=en"), "https://aurin.health/privacy");
-  assert.equal(to("/cs"), "https://aurin.health/");
-  assert.equal(to("/?lang=cs"), "https://aurin.health/");
+  assert.equal(to("/cs"), "https://aurin.health/cs/");
+  assert.equal(to("/?lang=cs"), "https://aurin.health/cs/");
   assert.equal(languageRedirect(new URL("https://aurin.health/privacy?lang=cs")).status, 301);
-  for (const path of ["/", "/privacy", "/cs/privacy", "/t/abc?lang=cs", "/auth/email/verify?lang=cs"]) assert.equal(to(path), null, path);
+  for (const path of ["/", "/cs/", "/privacy", "/cs/privacy", "/t/abc?lang=cs", "/auth/email/verify?lang=cs"]) assert.equal(to(path), null, path);
   assert.equal(languageRedirect(new URL("https://aurin.health/privacy?lang=cs"), "POST"), null);
 });

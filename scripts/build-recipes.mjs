@@ -40,6 +40,7 @@ const keyOf = item => item.k || untrackedKey(item);
 const round = v => Math.round(Number(v) || 0);
 
 export function build(recipes, { extra = [] } = {}) {
+  const foodByKey = new Map([...STAPLES, ...extra].map(f => [f.k, f]));
   const names = new Map([...STAPLES, ...extra].map(f => [f.k, { cs: f.cs, en: f.en }]));
   const ingredients = new Map(), problems = [], ids = new Set();
   const lines = [], index = [];
@@ -56,6 +57,9 @@ export function build(recipes, { extra = [] } = {}) {
     for (const item of (r.components || []).flatMap(c => c.items || [])) {
       const k = keyOf(item);
       keys.add(k);
+      for (const allergen of foodByKey.get(k)?.allergens || []) {
+        if (!r.allergens?.includes(allergen)) problems.push(r.id + ': missing ingredient allergen ' + allergen);
+      }
       const name = names.get(k) || (item.untracked ? { cs: item.untracked.cs, en: item.untracked.en } : null);
       if (!name) { problems.push(`${r.id}: no name for ${k}`); continue; }
       const seen = ingredients.get(k) || { k, cs: name.cs, en: name.en, n: 0 };
@@ -68,17 +72,18 @@ export function build(recipes, { extra = [] } = {}) {
       }
       ingredients.set(k, seen);
     }
-    const line = JSON.stringify(r), length = Buffer.byteLength(line) + 1;
+    const detail = withComponentSugars(r, foodByKey);
+    const line = JSON.stringify(detail), length = Buffer.byteLength(line) + 1;
     lines.push(line);
     const n = r.nutrition_per_serving || {};
     index.push({
       id: r.id, region: r.region, slot: r.slot, title: r.title, diet: r.diet.eating, keto: !!r.diet.keto, lowerCarb: !!r.diet.lower_carb,
       allergens: r.allergens || [], ingredients: [...keys].sort(), cuisine: r.cuisine || null, minutes: r.total_min ?? r.time_min ?? null,
-      difficulty: r.difficulty ?? null, role: r.training_role || null,
+      equipment: r.equipment || [], difficulty: r.difficulty ?? null, role: r.training_role || null,
       // Days it keeps in the fridge, and whether it can be frozen (batch cooking, meal-plan.js).
       fridgeDays: r.meal_prep?.fridge_days ?? 0, freezer: !!r.meal_prep?.freezer,
       // The carb side (portions by day, meal-plan.js portion) and whether it cooks in one pot with the rest.
-      carbSide: carbSide(r), onePot: !!r.one_pot, giFriendly: !!r.gi_friendly,
+      carbSide: componentMacros(r, "carb"), proteinPart: componentMacros(r, "protein"), onePot: !!r.one_pot, giFriendly: !!r.gi_friendly,
       kcal: round(n.kcal), protein: round(n.protein), carbs: round(n.carbs), fat: round(n.fat),
       at: [offset, length]
     });
@@ -101,9 +106,9 @@ export function build(recipes, { extra = [] } = {}) {
 
 // Recipes a user of each diet can be offered: a vegan dish suits everyone.
 const fits = (recipeDiet, userDiet) => DIETS.indexOf(recipeDiet) >= DIETS.indexOf(userDiet);
-// The carb components' nutrition per serving, or null when the dish has none.
-function carbSide(r) {
-  const parts = (r.nutrition_per_component || []).filter(c => c.role === 'carb');
+// The selected components' nutrition per serving, or null when the dish has none.
+function componentMacros(r, role) {
+  const parts = (r.nutrition_per_component || []).filter(c => c.role === role);
   if (!parts.length) return null;
   // The components are for the whole recipe (servings_base portions); the side is per portion like nutrition_per_serving.
   const base = Math.max(1, Number(r.servings_base) || 1);
@@ -138,4 +143,24 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log('region slot diet: recipes (planner needs ' + MIN_PER_CELL + ')');
   for (const c of result.coverage) console.log(`${c.region} ${c.slot} ${c.diet}: ${c.n}${c.ok ? '' : '  < ' + MIN_PER_CELL}`);
   if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `version=${result.version}\n`, { flag: 'a' });
+}
+
+// Use the retained (eaten) mass. Untracked herbs have no catalogue values.
+// Where one component is missing a sugar value, only the residual is known.
+function withComponentSugars(r, foods) {
+  const total = r.nutrition_per_serving?.sugar_g;
+  if (!Number.isFinite(total) || !r.nutrition_per_component?.length) return r;
+  const base = Math.max(1, r.servings_base || 1);
+  const sums = new Map(), missing = new Set();
+  for (const c of r.components || []) for (const item of c.items || []) {
+    if (!item.k) continue;
+    const sugars = foods.get(item.k)?.su;
+    if (!Number.isFinite(sugars)) { missing.add(c.role); continue; }
+    sums.set(c.role, (sums.get(c.role) || 0) + sugars * item.grams * (item.retained ?? 1) / 100);
+  }
+  const residual = total * base - [...sums.values()].reduce((a,b) => a+b, 0);
+  if (missing.size > 1 || residual < -0.15 * base || (!missing.size && residual > 0.15 * base)) return r;
+  const [role] = missing;
+  if (role) sums.set(role, (sums.get(role) || 0) + Math.max(0, residual));
+  return { ...r, nutrition_per_component: r.nutrition_per_component.map(c => ({...c,sugar_g:sums.get(c.role) || 0})) };
 }

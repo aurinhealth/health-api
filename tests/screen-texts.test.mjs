@@ -299,7 +299,7 @@ test("the night arriving or a new readiness zone is waited for, not left for the
 
 test("without Aurin Pro once the paywall is on: marked pro, no data read and no AI call (Today audit 40)", async () => {
   const never = async () => { throw new Error("must not be called"); };
-  const env = { ...owner(), AI_PAYWALL_ENABLED: "owner" };
+  const env = { ...owner(), AI_PAYWALL_ENABLED: "owner", ENVIRONMENT: "staging" };
   const locked = await screenText(env, { screen: "today", load: never, ask: never });
   assert.deepEqual([locked.source, locked.reason, locked.text], ["rules", "pro", null]);
   // With Pro the AI writes as before.
@@ -490,4 +490,21 @@ test("an hour or more in minutes reads as hours and minutes (636)", () => {
 
 test("minutes that are part of another number or a range stay as written (636 review)", () => {
   for (const s of ["45 and 90 minutes", "60 až 90 minut", "5:75 min/km", "2.90 minutes", "1,200 minutes", "v 120 minutách", "100 minutes' ride"]) assert.equal(checkedText({}, JSON.stringify({ text: s })).text, s);
+});
+
+test("the food text gives way to the rule-based one when it names a food the user doesn't eat", () => {
+  const facts = { diet: { avoid: ["peanuts"] } };
+  assert.throws(() => checkedText(facts, JSON.stringify({ text: "Na svačinu arašídové máslo na chleba.", advice: "" })), /avoid/);
+  assert.equal(checkedText(facts, JSON.stringify({ text: "Na svačinu jogurt s ovocem.", advice: "" })).text, "Na svačinu jogurt s ovocem.");
+});
+
+test('food coach distinguishes the proposed adjusted serving from eaten calories', () => {
+  const data = {kcal:340,target:2100,macros:{},meals:[{label:'Lunch',entries:[],recipe:{
+    id:'test',title:'Lunch recipe',kcal:530,portion:{kcal:650,carbs:80,protein:52,fat:13}
+  }}]};
+  const a=screenFacts('food',data);
+  assert.equal(a.facts.suggestedNotEaten.kcal,650);
+  assert.equal(a.facts.kcalEaten,340);
+  data.meals[0].entries.push({kcal:115});
+  assert.equal(screenFacts('food',data).facts.suggestedNotEaten,undefined);
 });

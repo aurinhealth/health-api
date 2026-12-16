@@ -7,7 +7,8 @@
 // recipes, the diet and "I don't eat" are never offered. The pick is the same
 // all day (seeded by account, date and meal) and changes day to day.
 // Portions by day (NAVRH.md §2): a recipe within 15 % of the meal's kcal and
-// carbs is eaten as it is; further off, only the carb side changes (0.6× to 2×
+// carbs keeps its side. A separate protein portion may grow by up to 50%.
+// Outside the band the carb side changes (0.6× to 2×
 // of the recipe's), and a one-pot dish or one without a carb side changes as a
 // whole (0.8× to 1.25×). A hard or long day never goes below the recipe.
 //
@@ -16,13 +17,13 @@
 // Wednesday for Thursday to Sunday, so each meal has the same dish for those
 // days; "weekly" cooks on Sunday for the whole week, "daily" a new dish each
 // day. A batch dish must keep that long (fridge days, or the freezer). The
-// first pick of a period is stored (meal_plan, src/meal-plans.js), so the dish
+// first pick of a period is stored (meal_plans, src/recipes.js), so the dish
 // stays even when the day's target changes; Swap replaces it for the period.
 import { filterRecipes } from './recipes.js';
 import { lang, L } from './lang.js';
 
-// Snacks never get a recipe, they are simple foods (approved plan; Petr 2026-11-29).
-export const RECIPE_MEALS = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner' };
+// Snacks are opt-in, independently for each slot.
+export const RECIPE_MEALS = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snack_am: 'snack', snack_pm: 'snack', snack_late: 'snack' };
 export const DEFAULT_RECIPE_MEALS = ['breakfast', 'lunch', 'dinner'];
 export const BATCH_MEALS = new Set(['lunch', 'dinner']);
 // A recipe this close to the meal's kcal fits it as it is (the target itself
@@ -33,7 +34,15 @@ export const SWAPS = 6;
 export const COOK_OFTEN = ['daily', 'twice', 'weekly'];
 const shift = (date, days) => new Date(Date.parse(date + 'T12:00:00Z') + days * 864e5).toISOString().slice(0, 10);
 // The days one cooking covers: { start, days, cook } (cook = the day it is cooked).
-export function cookPeriod(date, often) {
+export function cookPeriod(date, often, kitchen = []) {
+  const chosen = Array.from({ length: 7 }, (_, i) => i).filter(i => kitchen.includes('day' + i));
+  if (chosen.length) {
+    // Cook the day before the first planned serving, including across Sunday.
+    const today = (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    const ago = Math.min(...chosen.map(day => (today - day + 6) % 7 + 1));
+    const days = Math.min(...chosen.map(day => (day - today + ago + 6) % 7 + 1));
+    return { start: shift(date, 1 - ago), cook: shift(date, -ago), days };
+  }
   if (often === 'daily') return { start: date, days: 1, cook: date };
   const weekday = (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7, monday = shift(date, -weekday);
   if (often === 'weekly') return { start: monday, days: 7, cook: shift(monday, -1) };
@@ -72,16 +81,29 @@ export function portion(r, want, { hard = false } = {}) {
   if (!(want?.kcal > 0) || !(r?.kcal > 0)) return null;
   const off = (have, target) => (target > 0 ? Math.abs(have - target) / target : 0);
   const byCarbs = want.carbs > 0 && r.carbs > 0;
-  if (off(r.kcal, want.kcal) <= FIT && (!byCarbs || off(r.carbs, want.carbs) <= FIT)) return null;
+  const fitsBase = off(r.kcal, want.kcal) <= FIT && (!byCarbs || off(r.carbs, want.carbs) <= FIT);
   const side = r.carbSide, split = !r.onePot && (byCarbs ? side?.carbs > 0 : side?.kcal > 0);
   const raw = split
     ? (byCarbs ? 1 + (want.carbs - r.carbs) / side.carbs : 1 + (want.kcal - r.kcal) / side.kcal)
     : (byCarbs ? want.carbs / r.carbs : want.kcal / r.kcal);
-  const f = Math.round(clamp(raw, hard ? 1 : (split ? SIDE_MIN : WHOLE_MIN), split ? SIDE_MAX : WHOLE_MAX) * 100) / 100;
+  const f = Math.round(clamp(fitsBase ? 1 : raw, hard ? 1 : (split ? SIDE_MIN : WHOLE_MIN), split ? SIDE_MAX : WHOLE_MAX) * 100) / 100;
   const eaten = key => Math.round(split ? r[key] + (side[key] || 0) * (f - 1) : r[key] * f);
   const result = { [split ? 'side' : 'whole']: f, kcal: eaten('kcal'), carbs: eaten('carbs'), protein: eaten('protein'), fat: eaten('fat') };
+  // Only grow an independently measurable protein component. Never
+  // displace carbs, exceed the calorie band, or scale a mixed pot twice.
+  const part = r.proteinPart;
+  if (split && part?.protein > 0 && part.kcal > 0 && result.protein < want.protein * 0.85) {
+    const room = (target, have, unit) => target > 0 && unit > 0 ? (target * (1 + FIT) - have) / unit : Infinity;
+    const gain = Math.floor(100 * Math.min(0.5, (want.protein - result.protein) / part.protein,
+      room(want.kcal, result.kcal, part.kcal), room(want.carbs, result.carbs, part.carbs),
+      room(want.fat, result.fat, part.fat))) / 100;
+    if (gain >= 0.05 && part.protein * gain >= 1) {
+      result.proteinFactor = (100 + Math.round(100 * gain)) / 100;
+      for (const key of ['kcal', 'carbs', 'protein', 'fat']) result[key] = Math.round(result[key] + gain * (part[key] || 0));
+    }
+  }
   if (byCarbs && result.carbs < CARB_FLOOR * want.carbs) result.short = true;
-  return f === 1 && !result.short ? null : result;
+  return f === 1 && !result.short && !result.proteinFactor ? null : result;
 }
 
 // The one line why today's portion is bigger (NAVRH.md §2: "More rice for
@@ -102,32 +124,57 @@ const row = (r, saved) => ({ id: r.id, title: r.title?.[lang() === 'en' ? 'en' :
 // The recipe and the swaps for one meal, or null when nothing fits at all.
 // days: how many days the dish must keep; fixed: the period's stored dish,
 // kept while it is still allowed.
-export function pickRecipe(index, { slot, want, diet, exclude, keto = false, lowerCarb = false, giFriendly = false, region = null, saved = new Set(), hidden = new Set(), taken = new Set(), seed, days = 1, fixed = null }) {
+export function pickRecipe(index, { slot, want, diet, exclude, keto = false, lowerCarb = false, giFriendly = false, region = null, saved = new Set(), hidden = new Set(), taken = new Set(), seed, days = 1, fixed = null, hard = false, kitchen = [], history = [] }) {
   if (!(want?.kcal > 0)) return null;
-  const usable = r => !hidden.has(r.id) && !taken.has(r.id) && r.kcal > 0 && keeps(r, days);
+  const usable = r => !hidden.has(r.id) && !taken.has(r.id) && r.kcal > 0
+    && (days === 1 || (kitchen.includes('noFreezer') ? r.fridgeDays >= days : keeps(r, days)))
+    && (!kitchen.includes('easy') || r.difficulty === 1)
+    && (!kitchen.includes('quick') || (r.minutes > 0 && r.minutes <= 30))
+    && !(r.equipment || []).some(key => kitchen.includes(key) || (key === 'burners_3' && kitchen.includes('hob')));
   let all = filterRecipes(index, { slot, diet, exclude, keto, lowerCarb, region }).filter(usable);
   if (!all.length && slot === 'lunch' && (keto || lowerCarb)) {
     all = filterRecipes(index, { slot: 'dinner', diet, exclude, keto, lowerCarb, region }).filter(usable);
   }
   if (!all.length) return null;
+  // Rank the portions actually eaten. Compute once per candidate, outside sort.
+  // Infer a small ingredient preference from explicit saves only. Hidden
+  // dishes and exclusions remain hard filters, independent of this signal.
+  const liked = new Map();
+  for (const id of [...saved].slice(0, 30)) {
+    const dish = index.byId?.get(id);
+    for (const key of dish?.ingredients ?? []) liked.set(key, (liked.get(key) || 0) + 1);
+  }
+  const last = new Set(history.slice(0, 3));
+  for (const id of history) {
+    for (const key of index.byId?.get(id)?.ingredients || []) liked.set(key, (liked.get(key) || 0) + 1);
+  }
+  const scores = new Map(all.map(r => {
+    const actual = portion(r, want, { hard }) ?? r;
+    const similar = (r.ingredients || []).filter(key => liked.get(key) >= 2).length;
+    const score = distance({ ...actual, giFriendly: r.giFriendly }, want, giFriendly) - Math.min(0.06, similar * 0.015) + (last.has(r.id) ? 0.25 : 0);
+    return [r, { kcal: actual.kcal, score, adequate: actual.protein >= want.protein * 0.85 && actual.carbs >= want.carbs * 0.85 }];
+  }));
+  const compare = (a, b) => scores.get(a).score - scores.get(b).score || a.id.localeCompare(b.id);
   const kept = fixed && all.find(r => r.id === fixed);
   if (kept) {
-    const rest = [...all].sort((a, b) => (saved.has(b.id) - saved.has(a.id)) || distance(a, want, giFriendly) - distance(b, want, giFriendly) || a.id.localeCompare(b.id));
+    const rest = [...all].sort((a, b) => (saved.has(b.id) - saved.has(a.id)) || compare(a, b));
     return { recipe: row(kept, saved), swaps: rest.filter(r => r.id !== kept.id).slice(0, SWAPS).map(r => row(r, saved)) };
   }
-  const fits = all.filter(r => Math.abs(r.kcal - want.kcal) / want.kcal <= FIT);
+  const band = all.filter(r => Math.abs(scores.get(r).kcal - want.kcal) / want.kcal <= FIT);
+  const adequate = band.filter(r => scores.get(r).adequate);
+  const fits = adequate.length >= 7 ? adequate : band;
   // Nothing within 15 %: the closest ones, never an empty card.
-  const pool = (fits.length ? fits : [...all].sort((a, b) => distance(a, want, giFriendly) - distance(b, want, giFriendly)).slice(0, 12))
-    .sort((a, b) => distance(a, want, giFriendly) - distance(b, want, giFriendly) || a.id.localeCompare(b.id));
+  const pool = (fits.length ? fits : [...all].sort((a, b) => compare(a, b)).slice(0, 12))
+    .sort((a, b) => compare(a, b));
   const mine = pool.filter(r => saved.has(r.id)), library = pool.filter(r => !saved.has(r.id));
   const h = hash(seed);
   // Saved first on most days; every third day the library, so it stays mixed in.
   const from = mine.length && (h % 3 !== 0 || !library.length) ? mine : library;
-  // Among the closer half of the pool, so the pick changes day to day.
+  // Rotate more widely when there are enough nutritionally suitable dishes.
   // Nothing within 15 % of target: rotate among dishes within 15 % of the closest kcal.
-  const bestKcal = pool[0].kcal;
-  const close = from.filter(r => Math.abs(r.kcal - bestKcal) / bestKcal <= FIT).slice(0, 6);
-  const near = fits.length ? from.slice(0, Math.max(1, Math.ceil(from.length / 2))) : (close.length ? close : pool.slice(0, 1));
+  const bestKcal = scores.get(pool[0]).kcal;
+  const close = from.filter(r => Math.abs(scores.get(r).kcal - bestKcal) / bestKcal <= FIT).slice(0, 6);
+  const near = fits.length ? from.slice(0, Math.max(1, Math.ceil(from.length * (adequate.length >= 7 ? 0.75 : 0.5)))) : (close.length ? close : pool.slice(0, 1));
   const chosen = near[h % near.length];
   const rest = [...mine, ...library].filter(r => r.id !== chosen.id).slice(0, SWAPS);
   return { recipe: row(chosen, saved), swaps: rest.map(r => row(r, saved)) };
@@ -139,28 +186,40 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
 // says when it is cooked and for how many days ("batch"); a meal with no
 // dish that keeps gets a dish of the day. Returns the picks to store:
 // { mealType: recipeId } for meals the period had no dish for yet.
-export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFriendly = false, region = null, marks = {}, seed, meals = null, date = food.date, often = 'twice', stored = {}, hard = false, training = null }) {
+export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFriendly = false, region = null, marks = {}, kitchen = [], seed, meals = null, date = food.date, often = 'twice', stored = {}, dailyPicks = stored, todayDate = null, hard = false, training = null }) {
   const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set(), fresh = {};
   const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
-  const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice');
+  const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice', kitchen);
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
     if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
-    const ask = { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, fixed: stored[meal.type] ?? null };
-    const useBatch = BATCH_MEALS.has(meal.type) && period.days > 1;
+    const ask = { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, hard, kitchen, history: kitchen.includes('learn') ? marks.history || [] : [], fixed: stored[meal.type] ?? null };
+    const daily = (slot === 'lunch' && kitchen.includes('freshLunch')) || (slot === 'dinner' && kitchen.includes('freshDinner'));
+    const individual = daily || !BATCH_MEALS.has(meal.type);
+    if (individual) ask.fixed = dailyPicks[meal.type] ?? null;
+    const useBatch = !daily && BATCH_MEALS.has(meal.type) && period.days > 1;
     let picked = useBatch ? pickRecipe(index, { ...ask, days: period.days, seed: `${seed}:${period.start}:${meal.type}` }) : null;
     const batch = Boolean(useBatch && picked);
     if (!picked) picked = pickRecipe(index, { ...ask, days: 1, seed: `${seed}:${date}:${meal.type}` });
-    if (!picked) continue;
+    if (!picked) {
+      meal.recipeUnavailable = L('Pro tohle jídlo žádný recept nevyhovuje. Zkontroluj čas a vybavení v nastavení jídel.', 'No recipe fits this meal. Check your time and equipment in meal settings.');
+      continue;
+    }
     taken.add(picked.recipe.id);
-    if (picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
-    const today = portion(index.byId.get(picked.recipe.id), meal.suggestion, { hard });
+    if (!individual && picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
+    const dish = index.byId.get(picked.recipe.id);
+    const today = portion(dish, meal.suggestion, { hard });
     const why = portionReason(today, training);
     if (why) today.reason = why;
     // A period's first pick after it started is cooked today (nothing was cooked before).
-    const cook = batch && !stored[meal.type] && period.start < date ? date : period.cook;
+    const pickedOn = picked.recipe.id === stored[meal.type] ? stored.pickedOn?.[meal.type] : todayDate;
+    const cook = pickedOn && pickedOn > period.cook && pickedOn <= date ? pickedOn
+      : batch && !stored[meal.type] && period.start < date ? date : period.cook;
+    const from = cook > period.start ? cook : period.start;
+    const days = Math.max(1, period.days - Math.round((Date.parse(from) - Date.parse(period.start)) / 86400000));
     // plan: the period the dish belongs to (Swap stores it there).
-    meal.recipe = { ...picked.recipe, plan: period.start, ...(batch ? { batch: { cook, from: period.start, days: period.days } } : {}), ...(today ? { portion: today } : {}) };
+    const frozen = batch && dish.freezer && dish.fridgeDays > 0 && dish.fridgeDays < days;
+    meal.recipe = { ...picked.recipe, ...(frozen ? {freezeAfter:dish.fridgeDays} : {}), plan: individual ? date : period.start, ...(batch ? { batch: { cook, from, days } } : {}), ...(today ? { portion: today } : {}) };
     meal.swaps = picked.swaps.map(s => {
       const sp = portion(index.byId.get(s.id), meal.suggestion, { hard });
       return sp ? { ...s, portion: sp } : s;

@@ -99,6 +99,7 @@ struct ShoppingItem: Equatable {
     let id: String
     var servings: Double
     var carb: Double
+    var protein: Double = 0
 }
 
 struct ShoppingList: Decodable {
@@ -114,7 +115,7 @@ struct ShoppingList: Decodable {
 enum ShoppingTicks {
     static let key = "shoppingTicks", forKey = "shoppingTicksFor"
     /// Which shopping the ticks belong to: the dishes on the list.
-    static func shopping(_ items: [ShoppingItem]) -> String { Set(items.map(\.id)).sorted().joined(separator: ",") }
+    static func shopping(_ items: [ShoppingItem]) -> String { items.map { [$0.id, String($0.servings), String($0.carb), String($0.protein)].joined(separator: ":") }.sorted().joined(separator: ",") }
     static func read(_ text: String) -> Set<String> {
         Set((try? JSONDecoder().decode([String].self, from: Data(text.utf8))) ?? [])
     }
@@ -128,8 +129,10 @@ enum ShoppingTicks {
 
 extension APIClient {
     func shoppingList(_ items: [ShoppingItem]) async throws -> ShoppingList {
-        let text = items.prefix(20).map { item in
-            item.id + ":" + String(format: "%.2f", min(64, item.servings)) + ":" + String(format: "%.2f", min(64, item.carb))
+        let text = items.map { item in
+            let values = [item.servings, item.carb, item.protein > 0 ? item.protein : item.servings]
+            let amounts = values.map { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) }
+            return item.id + ":" + amounts.joined(separator: ":")
         }.joined(separator: ",")
         var parts = URLComponents()
         parts.queryItems = [URLQueryItem(name: "items", value: text)]

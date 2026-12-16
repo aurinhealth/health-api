@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { foodTrack } from '../src/recipes.js';
 import { createD1 } from './helpers/d1.mjs';
 import { scopedDb } from '../src/tenancy.js';
 import { availabilityOn, trainingBudget, parseTimeWindow, validDay, weekStartOf } from '../src/training-availability.js';
@@ -16,6 +17,7 @@ import { generateStrengthPlan, plannedSessionFromRows, weeklyGymDays } from '../
 import { coachGymSession } from '../src/gym-compose.js';
 import { markGymForMorning } from '../src/gym-morning.js';
 import { readGymPlan, writeStrengthPlanToDb } from '../src/gym-plan-store.js';
+import { routineMinutes } from '../src/stretching.js';
 import { writeStrengthPlanToIntervals } from '../src/intervals-strength.js';
 import { exerciseMuscles } from '../src/fitness-insights.js';
 import { internalHeaders } from '../src/internal-auth.js';
@@ -44,7 +46,7 @@ async function api(minutes) {
   raw.sqlite.exec('CREATE TABLE health_datapoints (id INTEGER PRIMARY KEY,user_id INTEGER,source_family TEXT,data_type TEXT,start_time TEXT,sample_time TEXT,end_time TEXT,external_id TEXT,payload_json TEXT,updated_at TEXT,UNIQUE(user_id,source_family,data_type,external_id))');
   await setBudget(db, minutes);
   const context = vm.createContext({
-    Request, Response, URL, console, crypto, lang: () => 'cs', L: cs => cs, internalHeaders,
+    foodTrack, Request, Response, URL, console, crypto, lang: () => 'cs', L: cs => cs, internalHeaders,
     getWeekPlan, availabilityOn, trainingBudget, parseTimeWindow, roleFor, targetFor,
     validTrainingDay: validDay, mondayOfDate: weekStartOf, localToday: () => today,
     getAthleteState, assertTrainingAllowed, environmentFor, indoorMinutes, MANUAL_SPORTS, manualWorkoutType,
@@ -129,7 +131,8 @@ test('gym confirmation saves the displayed proposal after the daily availability
   assert.equal(result.status, 200, result.data.message);
   const saved = await readGymPlan(app.db, today);
   assert.equal(saved.stored, true);
-  assert.equal(saved.values[4][1], 60);
+  // The stored limit is the lifting's share; with the routines it is the hour that was asked.
+  assert.equal(saved.values[4][1] + routineMinutes(saved.values), 60);
   assert.deepEqual(saved.values.slice(7).map(row => row.slice(0, 5)), preview.plan.rows.map(row => row.slice(0, 5)));
 });
 
@@ -153,7 +156,8 @@ test('a user initiated gym request survives both HTTP generation layers without 
   const app = await api(0);
   const result = await app.post('/app/api/gym/generate', { date: today, durationMinutes: 90, userInitiated: true });
   assert.equal(result.status, 200, result.data.message);
-  assert.equal((await readGymPlan(app.db, today)).values[4][1], 90);
+  const kept = (await readGymPlan(app.db, today)).values;
+  assert.equal(kept[4][1] + routineMinutes(kept), 90);
 });
 
 test('a resize keeps its length; generation and the focused gym keep the week plan\'s day limit', async () => {

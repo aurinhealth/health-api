@@ -8,5 +8,19 @@
       "Bash(wrangler deploy:*)",
       "Bash(npx wrangler deploy:*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/agent-checkpoint.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

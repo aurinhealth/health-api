@@ -46,6 +46,59 @@ final class SiriShortcutsTests: XCTestCase {
         XCTAssertEqual(SiriAnswer.weight(kg: 82, sent: false), "Zapsáno 82,0 kg. Odešle se, až bude signál.")
     }
 
+    @MainActor
+    func testWaterShortcutFailsWithoutChangingTheQueue() async {
+        let saved = PendingDrinks.account
+        let waiting = PendingDrinks.take()
+        defer {
+            PendingDrinks.account = saved
+            _ = PendingDrinks.take()
+            PendingDrinks.putBack(waiting)
+        }
+        let cases: [(Int?, Int, PendingDrinks.LogError)] = [(nil, 250, .signedOut), (7, 9, .invalidAmount), (7, 3001, .invalidAmount)]
+        for (account, amount, expected) in cases {
+            PendingDrinks.account = account
+            do {
+                _ = try await AddWaterIntent(ml: amount).perform()
+                XCTFail("Shortcuts must receive a failure")
+            } catch {
+                XCTAssertEqual(error as? PendingDrinks.LogError, expected)
+            }
+            XCTAssertTrue(PendingDrinks.take().isEmpty)
+        }
+    }
+
+    func testWaterRejectsSignedOutAndOutOfRangeBeforeQueueing() throws {
+        XCTAssertThrowsError(try PendingDrinks.makeDrink(250, account: nil, at: Date())) {
+            XCTAssertEqual($0 as? PendingDrinks.LogError, .signedOut)
+        }
+        for ml in [-1, 0, 1, 9, 3001] {
+            XCTAssertThrowsError(try PendingDrinks.makeDrink(ml, account: 7, at: Date())) {
+                XCTAssertEqual($0 as? PendingDrinks.LogError, .invalidAmount)
+            }
+        }
+        for ml in [10, 3000] {
+            XCTAssertEqual(try PendingDrinks.makeDrink(ml, account: 7, at: Date()).ml, ml)
+        }
+    }
+
+    @MainActor
+    func testWidgetWaterKeepsLocalMinuteThroughMidnightAndRequeue() throws {
+        let date = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 11, day: 5, hour: 23, minute: 58)))
+        let drink = try PendingDrinks.makeDrink(250, account: 7, at: date)
+        let saved = PendingDrinks.take()
+        defer { _ = PendingDrinks.take(); PendingDrinks.putBack(saved) }
+        PendingDrinks.putBack([drink])
+        let kept = try XCTUnwrap(PendingDrinks.take().first)
+        XCTAssertEqual(kept, drink)
+        let item = AppModel.drinkItem(ml: kept.ml, kind: "water", date: kept.date, time: kept.time)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: item.body) as? [String: Any])
+        XCTAssertEqual(body["at"] as? String, "2026-11-05T23:58")
+        XCTAssertEqual(item.overlay?.time, "23:58")
+        let old = Data(#"{"date":"2026-11-05","ml":250,"account":7}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(PendingDrinks.Drink.self, from: old).time)
+    }
+
     func testGlassIsTheSmallestSavedWaterAmount() {
         XCTAssertEqual(PendingDrinks.glassMl(saved: "500,330,0", imperial: false), 330)
         XCTAssertEqual(PendingDrinks.glassMl(saved: nil, imperial: false), 250)

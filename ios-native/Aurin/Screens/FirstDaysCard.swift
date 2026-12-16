@@ -9,6 +9,8 @@ enum FirstDays {
     static let coachKey = "firstDays.coach"
     /// The day Today first showed a Readiness after the setup (ReadinessHero).
     static let firstScoreKey = "firstDays.firstScore"
+    /// Closed with its ✕ (UX review 2026-12-10, point 9): gone until the next setup.
+    static let hiddenKey = "firstDays.hidden"
     /// How long the card may show: readiness needs 14 nights of its own.
     static let days = 14
 
@@ -19,6 +21,7 @@ enum FirstDays {
         defaults.removeObject(forKey: mealKey)
         defaults.removeObject(forKey: coachKey)
         defaults.removeObject(forKey: firstScoreKey)
+        defaults.removeObject(forKey: hiddenKey)
     }
 
     /// A meal logged (APIClient.logFood) or a question to the coach (APIClient.askCoach).
@@ -28,7 +31,7 @@ enum FirstDays {
 
     /// Signed out: the next account starts from its own setup.
     static func forget() {
-        for key in [sinceKey, mealKey, coachKey, firstScoreKey] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in [sinceKey, mealKey, coachKey, firstScoreKey, hiddenKey] { UserDefaults.standard.removeObject(forKey: key) }
     }
 }
 
@@ -42,6 +45,7 @@ struct FirstDaysCard: View {
     @AppStorage(FirstDays.sinceKey) private var since: Double = 0
     @AppStorage(FirstDays.mealKey) private var meal = false
     @AppStorage(FirstDays.coachKey) private var coach = false
+    @AppStorage(FirstDays.hiddenKey) private var hidden = false
     /// "Dokonči nastavení" comes first (FinishSetupCard): one setup card at a time.
     @AppStorage(FinishSetup.sinceKey) private var finishing: Double = 0
 
@@ -58,7 +62,7 @@ struct FirstDaysCard: View {
 
     /// Within two weeks of the setup and not everything done yet.
     private var showing: Bool {
-        guard since > 0, !FinishSetup.showing(finishing) else { return false }
+        guard since > 0, !hidden, !FinishSetup.showing(finishing) else { return false }
         let age = Date().timeIntervalSince1970 - since
         return age < Double(FirstDays.days) * 86_400 && doneCount < steps.count
     }
@@ -66,10 +70,21 @@ struct FirstDaysCard: View {
     var body: some View {
         if showing {
             Card {
-                HStack {
-                    Text("První dny").font(Typo.bodyStrong).foregroundStyle(Palette.green)
-                    Spacer()
-                    Text(L10n.f(history ? "%@ ze 2" : "%@ ze 3", String(doneCount))).font(Typo.caption).foregroundStyle(Palette.muted)
+                // As "Dokonči nastavení": ink title, the count and an ✕.
+                HStack(spacing: 8) {
+                    HStack {
+                        Text("První dny").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Text(L10n.f(history ? "%@ ze 2" : "%@ ze 3", String(doneCount))).font(Typo.caption).foregroundStyle(Palette.muted)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    Button { withMotion { hidden = true } } label: {
+                        Image(systemName: "xmark").scaledFont(12, weight: .semibold).foregroundStyle(Palette.muted)
+                            .tapTarget(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("Skrýt kartu"))
                 }
                 VStack(spacing: 0) {
                     if !history {
