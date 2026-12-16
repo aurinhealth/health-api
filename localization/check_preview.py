@@ -6,6 +6,8 @@ import sys
 from offline import TOKEN
 
 root = Path(sys.argv[1])
+assert TOKEN.findall('Log ${drink} in ${applicationName}') == ['${drink}', '${applicationName}']
+assert TOKEN.findall('Aurin: ${metric}') == ['Aurin', '${metric}']
 for lang, today in [('de','Heute'), ('fr','Aujourd’hui'), ('es','Hoy')]:
     entries = [json.loads(line) for line in (root / f'{lang}.jsonl').read_text().splitlines()]
     assert entries
