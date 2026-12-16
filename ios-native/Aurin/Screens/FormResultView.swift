@@ -136,7 +136,7 @@ struct FormResultView: View {
                     defer { makingReport = false }
                     do {
                         report = try await FormReport(review: review, title: title, intentional: intentional, selection: indices)
-                        if matches { export }ing = true
+                        exporting = true
                     } catch { failed = true }
                 }
             }.disabled(makingReport || !matches).frame(minHeight: 44)
