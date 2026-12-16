@@ -11,6 +11,10 @@ jobs:
     if: github.head_ref == 'codex/localization-catalog' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      HF_HUB_DISABLE_XET: "1"
+      HF_HUB_DOWNLOAD_TIMEOUT: "120"
+      OMP_NUM_THREADS: "3"
     strategy:
       fail-fast: false
       matrix:
@@ -22,8 +26,9 @@ jobs:
       - run: npm ci --ignore-scripts && node localization/catalog.mjs export > inventory.json
       - name: Install CPU translation tools
         run: |
-          python3 -m venv .venv
-          .venv/bin/pip install --only-binary=:all: ctranslate2==4.9.3 'sentencepiece>=0.2.1,<0.3'
+          "$(ls -d "$RUNNER_TOOL_CACHE"/Python/3.12.*/x64 | sort -V | tail -1)/bin/python" -m venv .venv
+          .venv/bin/pip install --only-binary=:all: torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          .venv/bin/pip install --only-binary=:all: ctranslate2==4.6.1 sentencepiece==0.2.1 transformers==4.55.4 sacremoses==0.1.1
       - name: Generate and verify drafts using local models
         run: .venv/bin/python localization/offline.py ${{ matrix.lang }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

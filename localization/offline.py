@@ -3,11 +3,8 @@ import json
 import plistlib
 import re
 import sys
-import urllib.request
-import zipfile
 from pathlib import Path
 
-VERSIONS = {"de": "1_3", "fr": "1_9", "es": "1_0"}
 # Keep literals out of the model, including format arguments and product names.
 TOKEN = re.compile(r'https?://[^\s)]+|\$\{applicationName\}|%#@\w+@|%%|%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]|%|\{\d+\}|\n|(?<!\w)(?:Aurin Pro|Aurin|App Store|OpenAI|Apple Health|Apple Watch|HealthKit|Google Health|Intervals\.icu|Strava|Garmin|Wahoo|VO2max|VO₂max|FTP|HRV|RPE|RIR|CTL|TSS|TSB|CSS|BMI|BMR|kcal|bpm|rpm|kg|km|ml|mg|g|m|W|[0-9]+(?:[.,:][0-9]+)*)(?!\w)')
 WORDS = re.compile('[a-zA-Z]')
@@ -31,18 +28,22 @@ def translate_pieces(text, translations):
 def model_translate(lang, words):
     import ctranslate2
     import sentencepiece
-    url = f'https://argos-net.com/v1/translate-en_{lang}-{VERSIONS[lang]}.argosmodel'
-    urllib.request.urlretrieve(url, 'model.zip')
-    with zipfile.ZipFile('model.zip') as archive:
-        archive.extractall('weights')
-    root = next(Path('weights').rglob('model.bin')).parent
-    sp = sentencepiece.SentencePieceProcessor(model_file=str(next(root.parent.rglob('sentencepiece.model'))))
-    translator = ctranslate2.Translator(str(root), device='cpu', compute_type='int8', intra_threads=3)
-    tokens = sp.encode(words, out_type=str)
+    from ctranslate2.converters import TransformersConverter
+    from huggingface_hub import snapshot_download
+    if lang not in ('de', 'fr', 'es'):
+        raise ValueError(lang)
+    model = f'Helsinki-NLP/opus-mt-en-{lang}'
+    root = Path(snapshot_download(model, allow_patterns=['*.json', '*.spm', 'pytorch_model.bin'], max_workers=2))
+    print('OPUS-MT', model, root.name)
+    TransformersConverter(str(root)).convert('weights', quantization='int8')
+    sp = sentencepiece.SentencePieceProcessor(model_file=str(root / 'source.spm'))
+    target = sentencepiece.SentencePieceProcessor(model_file=str(root / 'target.spm'))
+    translator = ctranslate2.Translator('weights', device='cpu', compute_type='int8', intra_threads=3)
+    tokens = [t + ["</s>"] for t in sp.encode(words, out_type=str)]
     results = translator.translate_batch(tokens, beam_size=2, max_batch_size=640,
                                          batch_type='tokens', max_decoding_length=320,
                                          max_input_length=0, repetition_penalty=1.1)
-    return dict(zip(words, (sp.decode(r.hypotheses[0]).strip() for r in results), strict=True))
+    return dict(zip(words, (target.decode(r.hypotheses[0]).strip() for r in results), strict=True))
 
 def extras():
     for path in sorted(Path('ios-native').glob('*/en.lproj/*strings*')):
