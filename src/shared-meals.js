@@ -12,7 +12,13 @@ export function board(home,uid,today) {
   const active = new Set(keys.values());
   const state = JSON.parse(home.stock);
   const meals = (state.meals || []).filter(m=>!today || m.date>=today);
-  for (const m of meals) m.parts=m.parts.filter(p=>active.has(p.key));
+  for (const m of meals) {
+    const count=m.parts.length;
+    m.parts=m.parts.filter(p=>active.has(p.key));
+    // Cooking from a previously opened screen must not apply a different
+    // portion total after somebody has left the household.
+    if (count!==m.parts.length) m.token+='-'+m.parts.length;
+  }
   const lists = Object.fromEntries(Object.entries(state.lists || {owner:JSON.parse(home.needs || '{}')}).filter(([k])=>active.has(k)));
   return {meals:meals.filter(m=>m.parts.length),lists,me:keys.get(uid),members:[...active]};
 }
@@ -50,9 +56,10 @@ async function ingredients(bucket,index,dish) {
   const base=Math.max(1,Number(detail.servings_base)||1);
   index.names ??= new Map(index.ingredients.map(i=>[i.k,i]));
   for (const group of detail.components || []) for (const item of group.items || []) {
-    const en=index.names.get(item.k)?.en;
+    const key=item.k || (item.untracked && index.ingredients.find(i=>i.k.startsWith('u:') && i[lang()]===item.untracked)?.k);
+    const en=index.names.get(key)?.en;
     if (!en || !item.grams || /^water\b/i.test(en) || (PANTRY.test(en) && !/\bin oil\b/i.test(en))) continue;
-    items.push({k:item.k,grams:item.grams/base,role:['carb','protein'].includes(group.role)?group.role:'whole'});
+    items.push({k:key,grams:item.grams/base,role:['carb','protein'].includes(group.role)?group.role:'whole'});
   }
   return items;
 }

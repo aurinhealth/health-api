@@ -125,7 +125,16 @@ export async function recipeDetail(bucket, index, id) {
     text = await o.text();
     await store?.put(url, new Response(text, { headers: { 'Cache-Control': 'max-age=86400' } })).catch(() => {});
   }
-  return pick(JSON.parse(text));
+  // The catalogue keys herbs by their English name. Resolve before localizing:
+  // two Czech labels for the same ingredient must still share a shopping row.
+  const detail=JSON.parse(text);
+  index.names ??= new Map(index.ingredients.map(i=>[i.k,i]));
+  for (const component of detail.components || []) for (const item of component.items || []) {
+    if (item.k || !item.untracked?.en) continue;
+    const key='u:'+fold(item.untracked.en).trim().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+    if (index.names.has(key)) item.k=key;
+  }
+  return pick(detail);
 }
 
 // Saved ("Save recipe") and hidden ("Don't suggest again") recipes, one row

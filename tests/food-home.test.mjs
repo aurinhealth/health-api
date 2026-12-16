@@ -189,9 +189,9 @@ function family() {
   sql.exec("CREATE TABLE dashboard_profile(user_id INTEGER,id INTEGER,profile_json TEXT); INSERT INTO dashboard_profile VALUES(1,1,'{}'),(2,1,'{}'),(3,1,'{}')");
   const recipe={id:'rice',title:{cs:'Rýže',en:'Rice'},slot:'dinner',diet:'everything',kcal:600,carbs:80,protein:35,fat:16,
     ingredients:['k1','k2'],allergens:['soy'],carbSide:{kcal:300,carbs:60,protein:5,fat:1},at:[0,1]};
-  const index={recipes:[recipe],ingredients,byId:new Map([[recipe.id,recipe]])};
+  const index={recipes:[recipe],ingredients:[...ingredients,{k:'u:chives',cs:'pažitka',en:'chives'}],byId:new Map([[recipe.id,recipe]])};
   const bucket={get:async()=>({text:async()=>JSON.stringify({servings_base:2,components:[
-    {role:'carb',items:[{k:'k2',grams:200}]},{role:'protein',items:[{k:'k1',grams:300}]}]})})};
+    {role:'base',items:[{untracked:{cs:'čerstvá pažitka',en:'chives'},grams:10}]},{role:'carb',items:[{k:'k2',grams:200}]},{role:'protein',items:[{k:'k1',grams:300}]}]})})};
   const api=async(uid,h,action,args={})=>{
     const response=await foodHome(scopedDb(db,uid),uid,index,h?{action,revision:h.revision,...args}:null,'2026-12-16',bucket);
     return response.status===200?response.body:response.status;
@@ -219,6 +219,7 @@ test('two private budgets yield one dish, distinct portions and one ingredient t
   const host=await api(1);
   assert.equal(host.needs.find(x=>x.k==='k2').grams,210);
   assert.equal(host.needs.find(x=>x.k==='k1').grams,300);
+  assert.equal(host.needs.find(x=>x.k==='u:chives').grams,10);
   assert.doesNotMatch(JSON.stringify(host),/want|kcal|weight|diary|user_id|member:|profile|workout/);
   assert.doesNotMatch(sql.prepare('SELECT stock FROM food_home WHERE account=1').get().stock,/want|kcal|weight|diary|user_id/);
   for (const [uid,kcal] of [[1,750],[2,480]]) {
@@ -250,6 +251,7 @@ test('each member opts in, restrictions block acceptance and leaving removes the
   assert.deepEqual(left.meals,[]);
   const host=await api(1);
   assert.equal(host.needs.find(x=>x.k==='k2').grams,150);
+  assert.equal(await api(1,host,'cookTogether',{token:revised.meals[0].token}),409);
   const invite=await api(1,host,'invite');
   const rejoined=await api(2,left,'join',{code:invite.code});
   assert.equal(rejoined.meals[0].joined,false);
