@@ -7,7 +7,7 @@ export const languages = ['de', 'fr', 'es'];
 const key = (cs, en) => JSON.stringify([cs, en]);
 
 // Only extract literal pairs. Never evaluate code or export private prompts.
-export function scanServer(code, file, add, manual) {
+export function scanServer(code, file, add, manual, templates = new Map()) {
   const tree = parse(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
   const names = new Set(tree.body.filter(n => n.type === 'ImportDeclaration' && n.source.value.endsWith('/lang.js'))
     .flatMap(n => n.specifiers.filter(s => s.imported?.name === 'L').map(s => s.local.name)));
@@ -18,7 +18,23 @@ export function scanServer(code, file, add, manual) {
         a.type === 'TemplateLiteral' && !a.expressions.length ? a.quasis[0].value.cooked : null);
       const ref = file + ':' + node.loc.start.line;
       if (pair.length === 2 && pair.every(s => typeof s === 'string')) add(...pair, ref);
-      else manual.push(ref);
+      else {
+        manual.push(ref);
+        // Keep expressions opaque. Never evaluate them or expose their source.
+        let next = 0;
+        const slot = () => '{' + next++ + '}';
+        function phrase(n) {
+          if (n?.type === 'Literal' && typeof n.value === 'string') return n.value;
+          if (n?.type === 'TemplateLiteral') return n.quasis.map((q, i) => (i ? slot() : '') + q.value.cooked).join('');
+          if (n?.type === 'BinaryExpression' && n.operator === '+') return phrase(n.left) + phrase(n.right);
+          return slot();
+        }
+        const text = phrase(node.arguments[1]);
+        if (/[A-Za-z]/.test(text)) {
+          if (!templates.has(text)) templates.set(text, { text, refs: [] });
+          templates.get(text).refs.push(ref);
+        }
+      }
     }
     for (const child of Object.values(node)) {
       if (Array.isArray(child)) child.forEach(visit);
@@ -29,6 +45,7 @@ export function scanServer(code, file, add, manual) {
 }
 
 export function sources() {
+  const templates = new Map();
   const entries = new Map(), manual = [], ios = new Map(), conflicts = new Set();
   function add(cs, en, ref) {
     const id = key(cs, en);
@@ -47,9 +64,9 @@ export function sources() {
     add(cs, en, file + ':' + (i + 1));
   });
   for (const name of readdirSync(new URL('../src/', import.meta.url)).sort()) {
-    if (name.endsWith('.js')) scanServer(read('../src/' + name), 'src/' + name, add, manual);
+    if (name.endsWith('.js')) scanServer(read('../src/' + name), 'src/' + name, add, manual, templates);
   }
-  return { entries, manual, conflicts };
+  return { entries, manual, conflicts, templates: [...templates.values()] };
 }
 
 // Compare argument positions and types, including repeated arguments and literal percent signs.
@@ -88,7 +105,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log('Conflicting iOS keys:', [...source.conflicts]);
     for (const l of languages) console.log(l, rows.filter(r => r[l]).length, 'translated,', rows.filter(r => !r[l]).length, 'missing');
   } else if (mode === 'export') {
-    console.log(JSON.stringify({ rows, manual: source.manual, conflicts: [...source.conflicts] }, null, 2));
+    console.log(JSON.stringify({ rows, manual: source.manual, conflicts: [...source.conflicts], templates: source.templates }, null, 2));
   } else if (mode === 'missing' && languages.includes(lang)) {
     console.log(JSON.stringify(rows.filter(r => !r[lang]), null, 2));
   } else throw Error('Expected status, export or missing <' + languages.join('|') + '>');

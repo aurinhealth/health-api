@@ -1,0 +1,94 @@
+"""Produce review files only. No user data, network translation or API keys."""
+import json
+import plistlib
+import re
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+VERSIONS = {"de": "1_3", "fr": "1_9", "es": "1_0"}
+# Keep literals out of the model, including format arguments and product names.
+TOKEN = re.compile(r'https?://[^\s)]+|\$\{applicationName\}|%#@\w+@|%%|%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]|%|\{\d+\}|\n|(?<!\w)(?:Aurin Pro|Aurin|App Store|OpenAI|Apple Health|Apple Watch|HealthKit|Google Health|Intervals\.icu|Strava|Garmin|Wahoo|VO2max|VO₂max|FTP|HRV|RPE|RIR|CTL|TSS|TSB|CSS|BMI|BMR|kcal|bpm|rpm|kg|km|ml|mg|g|m|W|[0-9]+(?:[.,:][0-9]+)*)(?!\w)')
+WORDS = re.compile('[a-zA-Z]')
+
+def fields(text):
+    end = 0
+    for m in TOKEN.finditer(text):
+        yield text[end:m.start()], False
+        yield m.group(), True
+        end = m.end()
+    yield text[end:], False
+
+def translate_pieces(text, translations):
+    def part(s):
+        core = s.strip()
+        if core not in translations:
+            return s
+        return s[:len(s)-len(s.lstrip())] + translations[core] + s[len(s.rstrip()):]
+    return ''.join(s if fixed else part(s) for s, fixed in fields(text))
+
+def model_translate(lang, words):
+    import ctranslate2
+    import sentencepiece
+    url = f'https://argos-net.com/v1/translate-en_{lang}-{VERSIONS[lang]}.argosmodel'
+    urllib.request.urlretrieve(url, 'model.zip')
+    with zipfile.ZipFile('model.zip') as archive:
+        archive.extractall('weights')
+    root = next(Path('weights').rglob('model.bin')).parent
+    sp = sentencepiece.SentencePieceProcessor(model_file=str(next(root.parent.rglob('sentencepiece.model'))))
+    translator = ctranslate2.Translator(str(root), device='cpu', compute_type='int8', intra_threads=3)
+    tokens = sp.encode(words, out_type=str)
+    results = translator.translate_batch(tokens, beam_size=2, max_batch_size=640,
+                                         batch_type='tokens', max_decoding_length=320,
+                                         max_input_length=0, repetition_penalty=1.1)
+    return dict(zip(words, (sp.decode(r.hypotheses[0]).strip() for r in results), strict=True))
+
+def extras():
+    for path in sorted(Path('ios-native').glob('*/en.lproj/*strings*')):
+        if path.name == 'Localizable.strings':
+            continue
+        if path.suffix == '.stringsdict':
+            for key, entry in plistlib.loads(path.read_bytes()).items():
+                for field, value in entry.items():
+                    if isinstance(value, str):
+                        yield [str(path), key, field], value
+                    else:
+                        for form, phrase in value.items():
+                            if not form.startswith('NSString'):
+                                yield [str(path), key, field, form], phrase
+        else:
+            for line in path.read_text().splitlines():
+                if line.strip().startswith('"'):
+                    key, value = json.loads('[' + re.sub(r'"\s*=\s*"', '","', line.strip().removesuffix(';'), count=1) + ']')
+                    yield [str(path), key], value
+
+def generate(lang, inventory, translate=model_translate):
+    entries = [(i, row.get('enDraft', row['en']), row.get(lang))
+               for i, row in enumerate(inventory['rows'])]
+    entries.extend((key, value, None) for key, value in extras())
+    entries.extend((['template', *row['refs']], row['text'], None) for row in inventory.get('templates', []))
+    phrases = sorted({s.strip() for _, text, known in entries if not known
+                      for s, fixed in fields(text) if not fixed and WORDS.search(s)}, key=lambda s: (len(s), s))
+    translated = translate(lang, phrases)
+    out = Path('drafts')
+    out.mkdir(exist_ok=True)
+    stats = {}
+    with (out / f'{lang}.jsonl').open('w', encoding='utf8') as file:
+        for index, text, known in entries:
+            value = known or translate_pieces(text, translated)
+            status = 'existing' if known else 'draft'
+            if not known:
+                if TOKEN.findall(value) != TOKEN.findall(text) or not value.strip() or re.search(r'(.{3,})\1{4}', value) or '�' in value:
+                    status = 'blocked'
+                elif text == value:
+                    status = 'unchanged' if any(WORDS.search(s) for s, fixed in fields(text) if not fixed) else 'literal'
+                elif TOKEN.search(text):
+                    status = 'check-context'
+            stats[status] = stats.get(status, 0) + 1
+            file.write(json.dumps([index, text, value, status], ensure_ascii=False) + '\n')
+    print(lang, len(entries), stats)
+    (out / 'inventory.json').write_text(json.dumps(inventory, ensure_ascii=False))
+
+if __name__ == '__main__':
+    generate(sys.argv[1], json.loads(Path('inventory.json').read_text()))

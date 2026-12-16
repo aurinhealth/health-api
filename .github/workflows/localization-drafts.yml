@@ -1,0 +1,34 @@
+name: Aurin translation drafts
+on:
+  pull_request:
+    paths:
+      - "localization/offline.py"
+      - ".github/workflows/localization-drafts.yml"
+permissions:
+  contents: read
+jobs:
+  translate:
+    if: github.head_ref == 'codex/localization-catalog' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [de, fr, es]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts && node localization/catalog.mjs export > inventory.json
+      - name: Install CPU translation tools
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --only-binary=:all: ctranslate2==4.6.0 sentencepiece==0.2.1
+      - name: Generate and verify drafts using local models
+        run: .venv/bin/python localization/offline.py ${{ matrix.lang }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: aurin-${{ matrix.lang }}
+          path: drafts/
+          if-no-files-found: error
+          retention-days: 7
