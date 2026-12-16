@@ -308,11 +308,11 @@ final class APIClient: @unchecked Sendable {
 
     /// An internal tester, who may switch the server (GET /app/api/me →
     /// internalTester), and the app's owner, who approves food corrections.
-    func roles() async throws -> (internalTester: Bool, owner: Bool) {
+    func roles() async throws -> (internalTester: Bool, owner: Bool, founder: Bool) {
         struct User: Decodable { let isOwner: Bool? }
-        struct Me: Decodable { let internalTester: Bool?; let user: User? }
+        struct Me: Decodable { let internalTester: Bool?; let user: User?; let founder: Bool? }
         let me: Me = try await get("/app/api/me")
-        return (me.internalTester ?? false, me.user?.isOwner ?? false)
+        return (me.internalTester ?? false, me.user?.isOwner ?? false, me.founder ?? false)
     }
 
     /// E-mails about new Aurin features (src/consent.js productEmails): true or
