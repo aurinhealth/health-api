@@ -8,6 +8,36 @@ from pathlib import Path
 # Keep literals out of the model, including format arguments and product names.
 TOKEN = re.compile(r'https?://[^\s)]+|\$\{applicationName\}|%#@\w+@|%%|%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]|%|\{\d+\}|\n|(?<!\w)(?:Aurin Pro|Aurin|App Store|OpenAI|Apple Health|Apple Watch|HealthKit|Google Health|Intervals\.icu|Strava|Garmin|Wahoo|VO2max|VO₂max|FTP|HRV|RPE|RIR|CTL|TSS|TSB|CSS|BMI|BMR|kcal|bpm|rpm|kg|km|ml|mg|g|m|W|[0-9]+(?:[.,:][0-9]+)*)(?!\w)')
 WORDS = re.compile('[a-zA-Z]')
+REVISIONS = {
+    'es': '5bc4493d463cf000c1f0b50f8d56886a392ed4ab',
+    'fr': 'dd7f6540a7a48a7f4db59e5c0b9c42c8eea67f18',
+    'de': '6183067f769a302e3861815543b9f312c71b0ca4',
+}
+
+def whole(text):
+    # Keep words together around variables. Reject any missing or reordered slot.
+    markers = {}
+    def protect(m):
+        token = m.group()
+        if token.startswith(('%', '{', '$', 'http')) or token == '\n':
+            marker = str(913000 + len(markers))
+            markers[marker] = token
+            return marker
+        return token
+    return TOKEN.sub(protect, text).strip(), markers
+
+def sentence(text, translations):
+    phrase, markers = whole(text)
+    if phrase not in translations:
+        return None
+    value = translations[phrase]
+    if re.findall(r'913\d{3}', value) != list(markers):
+        return None
+    for marker, token in markers.items():
+        value = value.replace(marker, token)
+    if TOKEN.findall(value) != TOKEN.findall(text) or not value.strip():
+        return None
+    return text[:len(text)-len(text.lstrip())] + value + text[len(text.rstrip()):]
 
 def fields(text):
     end = 0
@@ -33,7 +63,7 @@ def model_translate(lang, words):
     if lang not in ('de', 'fr', 'es'):
         raise ValueError(lang)
     model = f'Helsinki-NLP/opus-mt-en-{lang}'
-    root = Path(snapshot_download(model, allow_patterns=['*.json', '*.spm', 'pytorch_model.bin'], max_workers=2))
+    root = Path(snapshot_download(model, revision=REVISIONS[lang], allow_patterns=['*.json', '*.spm', 'pytorch_model.bin'], max_workers=2))
     print('OPUS-MT', model, root.name)
     TransformersConverter(str(root)).convert('weights', quantization='int8')
     sp = sentencepiece.SentencePieceProcessor(model_file=str(root / 'source.spm'))
@@ -69,15 +99,18 @@ def generate(lang, inventory, translate=model_translate):
                for i, row in enumerate(inventory['rows'])]
     entries.extend((key, value, None) for key, value in extras())
     entries.extend((['template', *row['refs']], row['text'], None) for row in inventory.get('templates', []))
-    phrases = sorted({s.strip() for _, text, known in entries if not known
-                      for s, fixed in fields(text) if not fixed and WORDS.search(s)}, key=lambda s: (len(s), s))
+    pieces = {s.strip() for _, text, known in entries if not known
+              for s, fixed in fields(text) if not fixed and WORDS.search(s)}
+    full = {whole(text)[0] for _, text, known in entries if not known and TOKEN.search(text)
+            and WORDS.search(whole(text)[0]) and len(text) < 600}
+    phrases = sorted(pieces | full, key=lambda s: (len(s), s))
     translated = translate(lang, phrases)
     out = Path('drafts')
     out.mkdir(exist_ok=True)
     stats = {}
     with (out / f'{lang}.jsonl').open('w', encoding='utf8') as file:
         for index, text, known in entries:
-            value = known or translate_pieces(text, translated)
+            value = known or sentence(text, translated) or translate_pieces(text, translated)
             status = 'existing' if known else 'draft'
             if not known:
                 if TOKEN.findall(value) != TOKEN.findall(text) or (text.strip() and not value.strip()) or re.search(r'(.{3,})\1{4}', value) or '�' in value:
