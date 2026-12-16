@@ -57,6 +57,20 @@ the roadmap (owner decision 2026-12-13); check the latest version first so two a
 - Area rules: `.claude/rules/` (mirrored in `.agents/rules/`): `website.md` (the website follows the app),
   `testflight.md` (TestFlight notes) and `ai-prompts.md` (prompt texts are private).
 
+## Cross-topic handoffs
+
+When work affects another feature, team or conversation, check for an existing discussion or issue first.
+Post the relevant findings there if the thread is accessible and sharing is authorized. Otherwise open a
+linked verification issue in the appropriate project tracker if authorized. Keep private details out of
+public issues. When neither channel is available, include a ready-to-forward note and the intended
+destination in the source thread, explicitly marked as unsent.
+
+Include the change, affected flows, evidence, open decision, responsible area and a concrete check for
+completion. Separate observed behavior from proposals. Link back to the original issue or pull request
+where possible and return the destination link to the source thread. Follow up with test results or the
+decision. A handoff is pending until verified. Avoid duplicate issues and never claim a delivery without
+confirmation.
+
 ## Snapshots before changes
 
 Claude Code and Gemini CLI run `scripts/agent-checkpoint.sh` before they edit a file. Codex has no hooks, so Codex runs `bash scripts/agent-checkpoint.sh` itself before it starts editing and again before every larger change. It stores the
