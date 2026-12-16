@@ -23,7 +23,7 @@ jobs:
       - name: Install CPU translation tools
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install --only-binary=:all: ctranslate2==4.6.0 sentencepiece==0.2.1
+          .venv/bin/pip install --only-binary=:all: ctranslate2==4.9.3 'sentencepiece>=0.2.1,<0.3'
       - name: Generate and verify drafts using local models
         run: .venv/bin/python localization/offline.py ${{ matrix.lang }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

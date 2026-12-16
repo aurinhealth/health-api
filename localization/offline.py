@@ -79,7 +79,7 @@ def generate(lang, inventory, translate=model_translate):
             value = known or translate_pieces(text, translated)
             status = 'existing' if known else 'draft'
             if not known:
-                if TOKEN.findall(value) != TOKEN.findall(text) or not value.strip() or re.search(r'(.{3,})\1{4}', value) or '�' in value:
+                if TOKEN.findall(value) != TOKEN.findall(text) or (text.strip() and not value.strip()) or re.search(r'(.{3,})\1{4}', value) or '�' in value:
                     status = 'blocked'
                 elif text == value:
                     status = 'unchanged' if any(WORDS.search(s) for s, fixed in fields(text) if not fixed) else 'literal'
