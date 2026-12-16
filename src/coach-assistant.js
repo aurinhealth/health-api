@@ -1,3 +1,4 @@
+import { riceRequest } from './rice-side.js';
 import { raceWeek } from './coach-race-week.js';
 import {assertAIAccess} from './subscription.js';
 import { foodsForCoach, drinksForCoach, foodCardMessage } from './coach-food-cards.js';
@@ -643,6 +644,10 @@ export const COACH_MOMENT_KEYS=['now','history','userInitiated','appContext','se
 export const COACH_STABLE_KEYS=['date','weekday','athleteState','statusNote','statusUntil','pausedSports','weekFocus','rhythm','thresholds','athlete','raceWeek','cycle','returnAfterIllness','journal','sleep','sleepNeed','health','trends','performance','gym','strengthProgress','strengthCoverage','outOfOrder','experience','athleteFeedback','howWorkoutsFitted','coachNotes','methodology','planTemplates','trainingPlan','availability','weeklyActivities','triathlonSplit','otherEventCards','pillCards','journalItems','lastWeight','foodCards','activityLog','dayCards','weekSports','offSports','bodyCards','sleepCards','setupCards','settingsCards','chatV1','oldAppCards','cannotSwim100m'];
 export const COACH_MEMORY_KEYS=['chatSoFar','recentChats','earlierToday','pastMemory','healthMemorySince','preferenceMemory','coachProposals','askIfBetter','cancelledSessions','gymDay','sport','gymStations','sportsToSuggestChange'];
 export async function askCoach(env, message, context, {model = null, focus = null, task = assistantTask(message), actions = false,concise=false,onAnswer=null,image=null} = {}) {
+  if(actions && !image && context?.foodCards!==false) {
+    const reply=riceRequest(message,context?.today?.nutrition?.foods,context?.date);
+    if(reply)return reply;
+  }
   if (!env.OPENAI_API_KEY) return {status: 'unavailable', message: L('AI teď není dostupná. Zkus to později.', 'AI isn\'t available right now. Try again later.')};
   const started = Date.now();
   const light = task === 'simple' || task === 'quick', evalCoach = env.COACH_EVAL && EVAL_COACH_MODELS[env.COACH_EVAL_COACH], chosen = model || (evalCoach ? evalCoach[light ? 0 : 1] : light ? lightModel(env) : complexModel(env));

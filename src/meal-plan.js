@@ -19,6 +19,8 @@
 // day. A batch dish must keep that long (fridge days, or the freezer). The
 // first pick of a period is stored (meal_plans, src/recipes.js), so the dish
 // stays even when the day's target changes; Swap replaces it for the period.
+import { ownPortion } from './shared-meals.js';
+import { needsCheck } from './food-home.js';
 import { filterRecipes } from './recipes.js';
 import { lang, L } from './lang.js';
 
@@ -124,7 +126,37 @@ const row = (r, saved) => ({ id: r.id, title: r.title?.[lang() === 'en' ? 'en' :
 // The recipe and the swaps for one meal, or null when nothing fits at all.
 // days: how many days the dish must keep; fixed: the period's stored dish,
 // kept while it is still allowed.
-export function pickRecipe(index, { slot, want, diet, exclude, keto = false, lowerCarb = false, giFriendly = false, region = null, saved = new Set(), hidden = new Set(), taken = new Set(), seed, days = 1, fixed = null, hard = false, kitchen = [], history = [] }) {
+// Suggest complete, eligible alternatives with the same main or the same side.
+// Do not replace names in cooking instructions or reuse the original macros.
+function alternatives(index, current, candidates, saved) {
+  const ordinary = candidates.filter(r=>r.id!==current.id);
+  if (!index.ingredients?.length || !['lunch','dinner'].includes(current.slot))
+    return ordinary.slice(0,SWAPS).map(r=>row(r,saved));
+  index.names ??= new Map(index.ingredients.map(i=>[i.k,i]));
+  const kind = (recipe, re) => recipe.ingredients.map(k=>index.names.get(k)?.en?.match(re)?.[1]?.toLowerCase()).find(Boolean);
+  const side = /^(rice|potatoes|pasta|bulgur|quinoa|couscous|buckwheat|noodles)\b/i;
+  const meat = /^(chicken|turkey|beef|pork|lamb|salmon|cod|tuna|trout)\b/i;
+  const a = kind(current,side), b = kind(current,meat);
+  const result = ordinary.slice(0,SWAPS).map(r=>row(r,saved));
+  if (!a || !b) return result;
+  let end = result.length;
+  for (const change of ['side','meat']) {
+    const match = ordinary.find(r=>{
+      const c=kind(r,side), d=kind(r,meat);
+      return c && d && (change==='side' ? c!==a && d===b : c===a && d!==b);
+    });
+    if (!match) continue;
+    const existing = result.find(r=>r.id===match.id);
+    if (existing) existing.change=change;
+    else {
+      while (end && result[end-1].change) end--;
+      if (end) result[--end]={...row(match,saved),change};
+    }
+  }
+  return result;
+}
+
+export function pickRecipe(index, { slot, want, diet, exclude, keto = false, lowerCarb = false, giFriendly = false, region = null, saved = new Set(), hidden = new Set(), taken = new Set(), seed, days = 1, fixed = null, hard = false, kitchen = [], priority = new Set(), history = [] }) {
   if (!(want?.kcal > 0)) return null;
   const usable = r => !hidden.has(r.id) && !taken.has(r.id) && r.kcal > 0
     && (days === 1 || (kitchen.includes('noFreezer') ? r.fridgeDays >= days : keeps(r, days)))
@@ -158,7 +190,7 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
   const kept = fixed && all.find(r => r.id === fixed);
   if (kept) {
     const rest = [...all].sort((a, b) => (saved.has(b.id) - saved.has(a.id)) || compare(a, b));
-    return { recipe: row(kept, saved), swaps: rest.filter(r => r.id !== kept.id).slice(0, SWAPS).map(r => row(r, saved)) };
+    return { recipe: row(kept, saved), swaps: alternatives(index,kept,rest,saved) };
   }
   const band = all.filter(r => Math.abs(scores.get(r).kcal - want.kcal) / want.kcal <= FIT);
   const adequate = band.filter(r => scores.get(r).adequate);
@@ -175,9 +207,10 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
   const bestKcal = scores.get(pool[0]).kcal;
   const close = from.filter(r => Math.abs(scores.get(r).kcal - bestKcal) / bestKcal <= FIT).slice(0, 6);
   const near = fits.length ? from.slice(0, Math.max(1, Math.ceil(from.length * (adequate.length >= 7 ? 0.75 : 0.5)))) : (close.length ? close : pool.slice(0, 1));
-  const chosen = near[h % near.length];
-  const rest = [...mine, ...library].filter(r => r.id !== chosen.id).slice(0, SWAPS);
-  return { recipe: row(chosen, saved), swaps: rest.map(r => row(r, saved)) };
+  const useFirst = fits.filter(r=>r.ingredients.some(k=>priority.has(k)));
+  const chosen = useFirst.length ? useFirst[h % Math.min(useFirst.length,3)] : near[h % near.length];
+  const rest = [...mine, ...library].filter(r => r.id !== chosen.id);
+  return { recipe: row(chosen, saved), swaps: alternatives(index,chosen,rest,saved) };
 }
 
 // Adds "recipe" and "swaps" to the Food screen's open main meals (app-food.js
@@ -190,24 +223,72 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
   const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set(), fresh = {};
   const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
   const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice', kitchen);
+  // The week endpoint passes the same request-local marks through days in order.
+  // Reserve one recommendation per ingredient, without changing actual stock.
+  const offered = marks.offeredStock ?? new Set();
+  if (marks.stock?.length && !marks.offeredStock) Object.defineProperty(marks,'offeredStock',{value:offered});
+  const priority = new Set((marks.stock || []).filter(x=>!offered.has(x.k) && !needsCheck(x,date) && x.grams>0 && (!x.date || x.date>=date)
+    && (x.date ? Date.parse(x.date)-Date.parse(date)<=2*86400000 : x.opened)).map(x=>x.k));
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
+    if (marks.stock?.removed?.includes(date+'/'+meal.type)) {
+      meal.removed=true;
+      continue;
+    }
+    const shared=marks.stock?.shared?.find(x=>x.date===date && x.meal===meal.type);
+    if (shared && !meal.entries?.length) {
+      const dish=index.byId.get(shared.recipe);
+      const part=shared.parts.find(p=>p.mine);
+      if (dish && part && !hidden.has(dish.id) && filterRecipes({...index,recipes:[dish]},{diet,exclude,keto,lowerCarb}).length) {
+        const mine=ownPortion(dish,part);
+        meal.recipe={...row(dish,saved),portion:mine,shared,plan:date,kept:true};
+        meal.swaps=[];
+        taken.add(dish.id);
+      } else meal.recipeUnavailable=L('Společné jídlo neodpovídá tvému nastavení.', 'The shared dish no longer matches your preferences.');
+      continue;
+    }
     if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
-    const ask = { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, hard, kitchen, history: kitchen.includes('learn') ? marks.history || [] : [], fixed: stored[meal.type] ?? null };
+    const ask = { priority, slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, hard, kitchen, history: kitchen.includes('learn') ? marks.history || [] : [], fixed: stored[meal.type] ?? null };
     const daily = (slot === 'lunch' && kitchen.includes('freshLunch')) || (slot === 'dinner' && kitchen.includes('freshDinner'));
     const individual = daily || !BATCH_MEALS.has(meal.type);
     if (individual) ask.fixed = dailyPicks[meal.type] ?? null;
     const useBatch = !daily && BATCH_MEALS.has(meal.type) && period.days > 1;
     let picked = useBatch ? pickRecipe(index, { ...ask, days: period.days, seed: `${seed}:${period.start}:${meal.type}` }) : null;
     const batch = Boolean(useBatch && picked);
+    if (!picked && useBatch) ask.fixed = dailyPicks[meal.type] ?? null;
     if (!picked) picked = pickRecipe(index, { ...ask, days: 1, seed: `${seed}:${date}:${meal.type}` });
     if (!picked) {
       meal.recipeUnavailable = L('Pro tohle jídlo žádný recept nevyhovuje. Zkontroluj čas a vybavení v nastavení jídel.', 'No recipe fits this meal. Check your time and equipment in meal settings.');
       continue;
     }
+    const pinned = picked.recipe.id === ask.fixed;
+    if (pinned) picked.recipe.kept = true;
+    // A large unplanned meal may leave less than the smallest recipe portion.
+    // Keep a deliberate pick visible. Never erase a stored batch or log food.
+    if (food.kcal > 0 && food.target > 0) {
+      const remaining = Math.max(0,food.target-food.kcal);
+      const fitsToday = r => (portion(index.byId.get(r.id),meal.suggestion,{hard}) ?? r).kcal <= remaining * (1+FIT);
+      const possible = picked.swaps.filter(fitsToday);
+      if (!fitsToday(picked.recipe)) {
+        if (pinned) picked.recipe.overBudget = true;
+        else if (possible.length) picked.recipe = possible.shift();
+        else {
+          meal.recipeUnavailable = L('Do dnešního cíle se už nevejde ani menší porce z nabídky.', 'Even the smallest available portion exceeds today’s remaining target.');
+          continue;
+        }
+      }
+      picked.swaps = possible;
+    }
     taken.add(picked.recipe.id);
-    if (!individual && picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
+    if (!individual && (!useBatch || batch) && picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
     const dish = index.byId.get(picked.recipe.id);
+    const used = dish.ingredients.find(k=>priority.has(k));
+    if (used) {
+      const item=index.ingredients?.find(i=>i.k===used);
+      if (item) picked.recipe.stockGrams = Math.round(marks.stock.filter(x=>x.k===used && !needsCheck(x,date) && (!x.date || x.date>=date)).reduce((sum,x)=>sum+x.grams,0));
+      if (item) picked.recipe.useFirst = lang()==='en'?item.en:item.cs;
+      for (const k of dish.ingredients) if (priority.delete(k)) offered.add(k);
+    }
     const today = portion(dish, meal.suggestion, { hard });
     const why = portionReason(today, training);
     if (why) today.reason = why;
@@ -216,10 +297,13 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     const cook = pickedOn && pickedOn > period.cook && pickedOn <= date ? pickedOn
       : batch && !stored[meal.type] && period.start < date ? date : period.cook;
     const from = cook > period.start ? cook : period.start;
-    const days = Math.max(1, period.days - Math.round((Date.parse(from) - Date.parse(period.start)) / 86400000));
+    const span = Math.max(1, period.days - Math.round((Date.parse(from) - Date.parse(period.start)) / 86400000));
+    const separateDays = Array.from({length:span},(_,i)=>shift(from,i)).filter(d=>
+      marks.stock?.removed?.includes(d+'/'+meal.type) || marks.stock?.shared?.some(x=>x.meal===meal.type && x.date===d)).length;
+    const days = Math.max(1,span-separateDays);
     // plan: the period the dish belongs to (Swap stores it there).
-    const frozen = batch && dish.freezer && dish.fridgeDays > 0 && dish.fridgeDays < days;
-    meal.recipe = { ...picked.recipe, ...(frozen ? {freezeAfter:dish.fridgeDays} : {}), plan: individual ? date : period.start, ...(batch ? { batch: { cook, from, days } } : {}), ...(today ? { portion: today } : {}) };
+    const frozen = batch && dish.freezer && dish.fridgeDays > 0 && dish.fridgeDays < span;
+    meal.recipe = { ...picked.recipe, ...(frozen ? {freezeAfter:dish.fridgeDays} : {}), plan: batch ? period.start : date, ...(batch ? { batch: { cook, from, days } } : {}), ...(today ? { portion: today } : {}) };
     meal.swaps = picked.swaps.map(s => {
       const sp = portion(index.byId.get(s.id), meal.suggestion, { hard });
       return sp ? { ...s, portion: sp } : s;

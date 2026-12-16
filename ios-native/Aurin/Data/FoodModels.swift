@@ -217,6 +217,7 @@ struct FoodProduct: Codable, Equatable, Identifiable {
     var source: String?
     var source_url: String?
     /// Vitamins and minerals per 100 g from the catalogue (src/micronutrients.js keys).
+    var riceSide: [String: Double]?
     var micros_100g: [String: Double]?
     var catalog_key: String?
     /// What one serving is called ("sušenka"); "porce" when not set.
@@ -236,7 +237,7 @@ struct FoodProduct: Codable, Equatable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case name, brand, calories_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, sugars_100g, salt_100g
-        case nutrition_basis, serving_size, quantity, barcode, source, source_url, micros_100g, catalog_key, serving_name, origin
+        case riceSide, nutrition_basis, serving_size, quantity, barcode, source, source_url, micros_100g, catalog_key, serving_name, origin
         case reported, reported_by_me, last_amount, source_name
     }
 
@@ -273,6 +274,7 @@ struct FoodProduct: Codable, Equatable, Identifiable {
         barcode = value(.barcode)?.string
         source = value(.source)?.string
         source_url = value(.source_url)?.string
+        riceSide = try? c.decodeIfPresent([String: Double].self, forKey: .riceSide)
         micros_100g = try? c.decodeIfPresent([String: Double].self, forKey: .micros_100g)
         catalog_key = value(.catalog_key)?.string
         serving_name = value(.serving_name)?.string?.nilIfBlank

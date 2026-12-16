@@ -1,3 +1,4 @@
+import { applyRice, riceChange, riceSide } from './rice-side.js';
 // Food and drink cards of the coach chat (gaps 1 and 2 of the coach audit,
 // Petr 2026-11-28): "Smaž tu kávu ze snídaně", "To nebyl oběd, ale večeře",
 // "Byla to jen půlka pizzy" and "Vypil jsem 2 sklenice vody" become a card the
@@ -55,7 +56,7 @@ export function foodsForCoach(days = []) {
       if (out.length >= 40) return out;
       const amount = amountOf(note), other = OTHER_APP_SOURCES.includes(e.source) || note.from_app != null;
       out.push({ id: String(e.id), date, meal: mealOf(note, time, slots), time, name: clean(e.recipe_title || note.product) || L('Jídlo', 'Food'), kcal: Math.round(num(e.kcal) || 0),
-        ...(amount ? { amount: amount.amount, unit: amount.unit } : {}), ...(other ? { otherApp: true } : {}) });
+        ...(note.enteredQuantity===1 && note.enteredUnit==="portion" && riceSide(note.riceSide)?{riceSide:riceSide(note.riceSide)}:{}), ...(amount ? { amount: amount.amount, unit: amount.unit } : {}), ...(other ? { otherApp: true } : {}) });
     }
   }
   return out;
@@ -89,6 +90,12 @@ export function checkFoodCard(a, foods = [], reason, today, drinks = []) {
     return [{ ...base, toMeal: a.meal, toMealName: mealName(a.meal) }];
   }
   if (a.type === 'food_portion') {
+    if(a.fromRice!=null || a.toRice!=null) {
+      const patch=riceChange(food.riceSide,a.fromRice,a.toRice);
+      if(!patch || food.date!==today)return [];
+      const unit=L(' g uvařené rýže',' g cooked rice');
+      return [{...base,fromAmount:a.fromRice+unit,toAmount:a.toRice+unit,fromRice:a.fromRice,toRice:a.toRice,kcal:Math.round(patch.change(food.kcal,'kcal'))}];
+    }
     const amount = round1(Number(a.amount));
     if (!food.amount || !(amount > 0) || amount > 5000 || amount === food.amount) return [];
     return [{ ...base, fromAmount: amountText(food.amount, food.unit), toAmount: amountText(amount, food.unit), amount, kcal: Math.round(food.kcal * amount / food.amount) }];
@@ -126,7 +133,8 @@ export async function applyFoodCard(env, a, meta = {}) {
     const undo = await rememberChange(env, { kind: 'food', op: 'delete', row: before, ...meta });
     return { status: 'ok', id: before.id, date: before.consumed_date, deleted: true, undo };
   }
-  await updateFoodEntry(env.DB, before.id, a.type === 'food_move' ? { mealType: a.toMeal } : { quantity: a.amount });
+  if(a.type==="food_portion" && a.fromRice!=null) await applyRice(env.DB,before,noteOf(before),a);
+  else await updateFoodEntry(env.DB, before.id, a.type === 'food_move' ? { mealType: a.toMeal } : { quantity: a.amount });
   const after = await rowOf(env.DB, before.id);
   const undo = await rememberChange(env, { kind: 'food', op: 'update', id: before.id, before: pick(before), after: pick(after), ...meta });
   return { status: 'ok', id: before.id, date: after.consumed_date, kcal: Math.round(Number(after.kcal) || 0), undo };

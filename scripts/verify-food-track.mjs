@@ -3,6 +3,7 @@ import {strict as assert} from 'node:assert';
 import {recipeIndex,handleRecipesApi,ALLERGENS,filterRecipes} from '../src/recipes.js';
 import {withLang} from '../src/lang.js';
 import {planMeals} from '../src/meal-plan.js';
+import {planTogether,combinedNeeds} from '../src/shared-meals.js';
 import {shoppingList} from '../src/shopping.js';
 const dir=(process.argv[2]||'out/recipes')+'/';
 const current=JSON.parse(readFileSync(dir+'current.json'));
@@ -30,6 +31,22 @@ for(const lang of ['en','cs'])await withLang(lang,async()=>{
   assert.ok(recipe.phases.every(p=>p.steps.every(s=>typeof s==='string')));
   assert.ok(recipe.storage_note==null||typeof recipe.storage_note==='string');
   assert.ok(recipe.components.every(c=>c.items.every(i=>i.untracked==null||typeof i.untracked==='string')));
+  // The aggregate of two confirmed portions must agree with the regular
+  // shopping path in both languages, including ingredients without barcodes.
+  const state={meals:[],lists:{},members:['a','b']};
+  const profiles={prepare:()=>({bind:()=>({first:async()=>({profile_json:'{}'})})})};
+  const date='2026-12-17',meal=r.slot==='snack'?'snack_am':r.slot;
+  for(const [member,kcal] of [['a',480],['b',780]]){
+    state.me=member;
+    const input={date,meal,recipe:r.id,want:{kcal},action:'shareMeal',token:state.meals[0]?.token};
+    assert.equal(await planTogether(state,input,idx,bucket,profiles,1,date),0,r.id);
+  }
+  const total=key=>state.meals[0].parts.reduce((sum,p)=>sum+p[key],0);
+  const family=combinedNeeds(state);
+  const regular=await shoppingList(bucket,idx,[{id:r.id,servings:total('whole'),carb:total('carb'),protein:total('protein')}]);
+  const rows=regular.sections.flatMap(section=>section.items);
+  assert.equal(rows.length,Object.keys(family).length,r.id);
+  for(const row of rows) assert.ok(Math.abs(family[row.k]-row.required)<1e-6,r.id);
   count++;steps+=recipe.ingredientBindings.length;water+=recipe.waterBindings.length;
  }
  for(const diet of ['everything','vegetarian','vegan','pescatarian']) for(const often of ['daily','twice','weekly'])for(const exclude of ALLERGENS){

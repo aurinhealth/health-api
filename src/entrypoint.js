@@ -219,6 +219,7 @@ import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-work
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
 import { handleRecipesApi, recipeHistory, foodTrack, recipesOn, recipeIndex, recipeMarks, mealPlan, saveMealPlan } from "./recipes.js";
 import { foodWorkouts, workoutHistory } from "./food-workouts.js";
+import { syncHousehold } from "./food-home.js";
 import { planMeals, cookPeriod } from "./meal-plan.js";
 import { handleCycleApi } from "./routes-cycle.js";
 import { handleJournalApi, journalForCoach } from "./routes-journal.js";
@@ -4194,6 +4195,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     const style=profile?.dietStyle;
     if(profile?.kitchen?.includes("learn")) marks.history=await recipeHistory(env.DB,env.USER_ID,localToday());
     const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:cleanAvoid(profile?.dietAvoid).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly,region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,kitchen:profile?.kitchen,meals:profile?.recipeMeals??null,date,often,stored,todayDate:localToday(),dailyPicks:todayPicks??stored,hard,training});
+    await syncHousehold(env,marks,index,[{date,meals:built.meals,hard}],profile,localToday());
     // The period's first picks stay for its other days (meal-plan.js).
     if(Object.keys(fresh).length)await saveMealPlan(env.DB,env.USER_ID,start,fresh).catch(error=>console.error('Meal plan save failed',error.message));
   }
@@ -4308,6 +4310,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         built.plan={note:planNote(stop,Boolean((b.floorApplied&&Number(b.goalDeficit)>0)||daily?.nutrition?.ownBelowFloor),L),...(Number(b.goalDeficit)>0&&(!stop||stop==='skip')?{skipWeek:stop==='skip'}:{})};
         days.push(built);
       }
+      await syncHousehold(env,marks,index,days.map((d,i)=>({date:d.date,meals:d.meals,hard:!!rawDays[i].daily?.nutrition?.calorieBreakdown?.hardDay})),profile,today);
       await Promise.all([...freshByPeriod.entries()].map(([pStart,picks])=>saveMealPlan(env.DB,env.USER_ID,pStart,picks).catch(error=>console.error('Meal plan save failed',error.message))));
       return Response.json({status:'ok',start,household:profile?.household||1,days},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500});}

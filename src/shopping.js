@@ -80,7 +80,7 @@ export async function shoppingList(bucket, index, items) {
     key, title: TITLES[key][lang() === 'en' ? 1 : 0],
     items: rows.filter(r => !staple(r) && sectionOf(r.en) === key && r.grams > 0).map(r => {
       const packs = tins(r.grams, index.names.get(r.k)?.tin);
-      return { k: r.k, name: r.name, grams: roundGrams(r.grams), ...(packs ? { packs } : {}) };
+      return { k: r.k, name: r.name, grams: roundGrams(r.grams), required: r.grams, ...(packs ? { packs } : {}) };
     })
   })).filter(s => s.items.length);
   return { sections, pantry };

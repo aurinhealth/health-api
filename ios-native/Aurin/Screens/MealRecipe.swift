@@ -11,6 +11,7 @@ struct MealRecipe: View {
     let date: String
     /// The first meal still ahead: it gets the buttons.
     var next = false
+    @State private var keeping = false
     @State private var swapping = false
     @State private var detail: LibraryRecipeDetail?
     @State private var loading = false
@@ -35,8 +36,19 @@ struct MealRecipe: View {
                         if let kcal = recipe.portion?.kcal ?? recipe.kcal {
                             Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
                         }
+                        if recipe.overBudget == true {
+                            Text(homeText("Tahle porce přesahuje zbývající denní cíl.", "This portion exceeds your remaining daily target.")).font(Typo.small).foregroundStyle(Palette.rust)
+                        }
+                        if let ingredient = recipe.useFirst {
+                            let amount = recipe.stockGrams.map { Fmt.int($0) + " g · " } ?? ""
+                            Text(homeText("Doma máš asi ", "You may have ") + amount + ingredient).font(Typo.small).foregroundStyle(Palette.green)
+                        }
                         if let why = recipe.portion?.reason {
                             Text(verbatim: why).font(Typo.small).foregroundStyle(Palette.muted)
+                        }
+                        if let shared = recipe.shared {
+                            Text(homeText("Společné jídlo · tvoje porce", "Shared meal · your portion")).font(Typo.small)
+                            if shared.cooked { Text(homeText("Uvařeno", "Cooked")).font(Typo.caption) }
                         }
                         if let batch = recipe.batch {
                             Text(verbatim: Self.batchLine(batch, today: AppModel.localDate(Date()))).font(Typo.small).foregroundStyle(Palette.muted)
@@ -59,7 +71,7 @@ struct MealRecipe: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(loading || model.demo)
-                        if recipe.batch?.cook == date {
+                        if recipe.batch?.cook == date || recipe.shared?.cooked == false {
                             NavigationLink { RecipeDetailView(row: recipe, meal: meal.type, cook: true) } label: { CookPill(height: 48) }
                                 .buttonStyle(.plain)
                         }
@@ -72,6 +84,29 @@ struct MealRecipe: View {
                             .buttonStyle(.plain)
                         }
                     }
+                }
+                if recipe.useFirst != nil {
+                    NavigationLink { FoodHomeView() } label: {
+                        Text(homeText("Zkontrolovat zásoby", "Check stock")).font(Typo.small)
+                    }
+                }
+                if recipe.batch == nil && recipe.shared == nil {
+                    Button {
+                        guard !keeping else { return }
+                        keeping = true
+                        Task {
+                            defer { keeping = false }
+                            do {
+                                try await model.api.planRecipe(start: date, meal: meal.type, id: recipe.kept == true ? nil : recipe.id)
+                                failed = nil
+                                await model.refreshFood()
+                            } catch { failed = homeText("Změnu se nepodařilo uložit.", "Couldn’t save the change.") }
+                        }
+                    } label: {
+                        Label(recipe.kept == true ? homeText("Zrušit připnutí", "Unpin meal") : homeText("Ponechat jídlo", "Keep meal"), systemImage: recipe.kept == true ? "pin.fill" : "pin")
+                            .font(Typo.small)
+                    }
+                    .disabled(keeping || model.demo)
                 }
                 if let failed { Text(failed).font(Typo.small).foregroundStyle(Palette.muted) }
             }
@@ -137,6 +172,8 @@ private struct SwapRecipeList: View {
 
     private var ranked: [LibraryRecipe] {
         switch priority {
+        case 3: return choices.filter { $0.change == "side" }
+        case 4: return choices.filter { $0.change == "meat" }
         case 1: return choices.sorted { ($0.minutes ?? Int.max) < ($1.minutes ?? Int.max) }
         case 2: return choices.sorted { ($0.portion?.protein ?? $0.protein ?? 0) > ($1.portion?.protein ?? $1.protein ?? 0) }
         default: return choices
@@ -149,6 +186,8 @@ private struct SwapRecipeList: View {
                 Text("Doporučené").tag(0)
                 Text("Nejrychlejší").tag(1)
                 Text("Nejvíc bílkovin").tag(2)
+                if choices.contains(where: { $0.change == "side" }) { Text(homeText("Jiná příloha", "Different side")).tag(3) }
+                if choices.contains(where: { $0.change == "meat" }) { Text(homeText("Jiné maso", "Different meat")).tag(4) }
             }
             ForEach(ranked) { recipe in
             Button { pick(recipe) } label: {
