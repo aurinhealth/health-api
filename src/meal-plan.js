@@ -221,8 +221,12 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
   const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set(), fresh = {};
   const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
   const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice', kitchen);
-  const priority = new Set((marks.stock || []).filter(x=>x.grams>0 && (!x.date || x.date>=date)
-    && (x.date ? Date.parse(x.date)-Date.parse(date)<=2*86400000 : x.opened && Date.parse(date)-Date.parse(x.bought)<=2*86400000)).map(x=>x.k));
+  // The week endpoint passes the same request-local marks through days in order.
+  // Reserve one recommendation per ingredient, without changing actual stock.
+  const offered = marks.offeredStock ?? new Set();
+  if (marks.stock?.length && !marks.offeredStock) Object.defineProperty(marks,'offeredStock',{value:offered});
+  const priority = new Set((marks.stock || []).filter(x=>!offered.has(x.k) && x.grams>0 && (!x.date || x.date>=date)
+    && (x.date ? Date.parse(x.date)-Date.parse(date)<=2*86400000 : x.opened && Date.parse(date)-Date.parse(x.openedOn || x.bought)<=2*86400000)).map(x=>x.k));
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
     if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
@@ -233,19 +237,38 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     const useBatch = !daily && BATCH_MEALS.has(meal.type) && period.days > 1;
     let picked = useBatch ? pickRecipe(index, { ...ask, days: period.days, seed: `${seed}:${period.start}:${meal.type}` }) : null;
     const batch = Boolean(useBatch && picked);
+    if (!picked && useBatch) ask.fixed = dailyPicks[meal.type] ?? null;
     if (!picked) picked = pickRecipe(index, { ...ask, days: 1, seed: `${seed}:${date}:${meal.type}` });
     if (!picked) {
       meal.recipeUnavailable = L('Pro tohle jídlo žádný recept nevyhovuje. Zkontroluj čas a vybavení v nastavení jídel.', 'No recipe fits this meal. Check your time and equipment in meal settings.');
       continue;
     }
+    const pinned = picked.recipe.id === ask.fixed;
+    if (pinned) picked.recipe.kept = true;
+    // A large unplanned meal may leave less than the smallest recipe portion.
+    // Keep a deliberate pick visible. Never erase a stored batch or log food.
+    if (food.kcal > 0 && food.target > 0) {
+      const remaining = Math.max(0,food.target-food.kcal);
+      const fitsToday = r => (portion(index.byId.get(r.id),meal.suggestion,{hard}) ?? r).kcal <= remaining * (1+FIT);
+      const possible = picked.swaps.filter(fitsToday);
+      if (!fitsToday(picked.recipe)) {
+        if (pinned) picked.recipe.overBudget = true;
+        else if (possible.length) picked.recipe = possible.shift();
+        else {
+          meal.recipeUnavailable = L('Do dnešního cíle se už nevejde ani menší porce z nabídky.', 'Even the smallest available portion exceeds today’s remaining target.');
+          continue;
+        }
+      }
+      picked.swaps = possible;
+    }
     taken.add(picked.recipe.id);
-    if (!individual && picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
+    if (!individual && (!useBatch || batch) && picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
     const dish = index.byId.get(picked.recipe.id);
     const used = dish.ingredients.find(k=>priority.has(k));
     if (used) {
       const item=index.ingredients?.find(i=>i.k===used);
       if (item) picked.recipe.useFirst = lang()==='en'?item.en:item.cs;
-      for (const k of dish.ingredients) priority.delete(k);
+      for (const k of dish.ingredients) if (priority.delete(k)) offered.add(k);
     }
     const today = portion(dish, meal.suggestion, { hard });
     const why = portionReason(today, training);
@@ -258,7 +281,7 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     const days = Math.max(1, period.days - Math.round((Date.parse(from) - Date.parse(period.start)) / 86400000));
     // plan: the period the dish belongs to (Swap stores it there).
     const frozen = batch && dish.freezer && dish.fridgeDays > 0 && dish.fridgeDays < days;
-    meal.recipe = { ...picked.recipe, ...(frozen ? {freezeAfter:dish.fridgeDays} : {}), plan: individual ? date : period.start, ...(batch ? { batch: { cook, from, days } } : {}), ...(today ? { portion: today } : {}) };
+    meal.recipe = { ...picked.recipe, ...(frozen ? {freezeAfter:dish.fridgeDays} : {}), plan: batch ? period.start : date, ...(batch ? { batch: { cook, from, days } } : {}), ...(today ? { portion: today } : {}) };
     meal.swaps = picked.swaps.map(s => {
       const sp = portion(index.byId.get(s.id), meal.suggestion, { hard });
       return sp ? { ...s, portion: sp } : s;

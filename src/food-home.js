@@ -21,7 +21,7 @@ export async function planStock(db, uid) {
   } catch(e) { if (missing(e)) return []; throw e; }
 }
 
-const validDay = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10) === date;
+const validDay = date => typeof date==='string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10) === date;
 export function changeStock(stock, action, changes, today) {
   const lots = stock.map(x=>({...x})).sort((a,b)=>(a.date || '9999').localeCompare(b.date || '9999'));
   for (const {k, grams, date, id} of changes) {
@@ -38,7 +38,7 @@ export function changeStock(stock, action, changes, today) {
         const used = Math.min(left,lot.grams);
         left -= used;
         lot.grams -= used;
-        if (used) lot.opened = true;
+        if (used) { lot.opened = true; lot.openedOn ??= today; }
       }
     }
   }
@@ -71,16 +71,17 @@ export async function foodHome(db, uid, index, input, today) {
       code = crypto.randomUUID().replaceAll('-','');
       stmt = db.prepare('UPDATE food_home SET invite=?,until_ms=?,revision=? WHERE account=? AND host IS NULL AND revision=?')
         .bind(await keyOf(code),Date.now()+900000,next,uid,revision);
-    } else if (action==='join' && home.account===uid && !home.guests && /^[a-f0-9]{32}$/.test(input.code)) {
+    } else if (action==='join' && home.account===uid && !home.guests && typeof input.code==='string' && /^[a-f0-9]{32}$/.test(input.code)) {
       // The trigger spends the invitation in the same statement as the join.
       await db.prepare(`CREATE TRIGGER IF NOT EXISTS food_join AFTER UPDATE OF host ON food_home
         WHEN NEW.host IS NOT NULL BEGIN UPDATE food_home SET invite=NULL,until_ms=NULL,
         revision=lower(hex(randomblob(16))) WHERE account=NEW.host; END`).run();
-      stmt = db.prepare(`UPDATE food_home SET host=(SELECT account FROM food_home WHERE invite=?1 AND until_ms>?2 AND host IS NULL AND account<>?3),
-        invite=NULL,revision=?4 WHERE account=?3 AND revision=?5 AND host IS NULL
-        AND NOT EXISTS(SELECT 1 FROM food_home WHERE host=?3)
-        AND EXISTS(SELECT 1 FROM food_home WHERE invite=?1 AND until_ms>?2 AND host IS NULL AND account<>?3)`)
-        .bind(await keyOf(input.code),Date.now(),uid,next,revision);
+      const token = await keyOf(input.code), now = Date.now();
+      const host = 'SELECT account FROM food_home WHERE invite=? AND until_ms>? AND host IS NULL AND account<>?';
+      stmt = db.prepare(`UPDATE food_home SET host=(${host}),invite=NULL,revision=?
+        WHERE account=? AND revision=? AND host IS NULL
+        AND NOT EXISTS(SELECT 1 FROM food_home WHERE host=?) AND EXISTS(${host})`)
+        .bind(token,now,uid,next,uid,revision,uid,token,now,uid);
     } else if (action==='leave' && home.account!==uid) {
       stmt = db.prepare('UPDATE food_home SET host=NULL,revision=? WHERE account=? AND host=?').bind(next,uid,home.account);
     } else if (action==='disconnect' && home.account===uid) {

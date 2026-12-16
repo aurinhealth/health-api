@@ -11,6 +11,7 @@ struct MealRecipe: View {
     let date: String
     /// The first meal still ahead: it gets the buttons.
     var next = false
+    @State private var keeping = false
     @State private var swapping = false
     @State private var detail: LibraryRecipeDetail?
     @State private var loading = false
@@ -34,6 +35,9 @@ struct MealRecipe: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if let kcal = recipe.portion?.kcal ?? recipe.kcal {
                             Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
+                        }
+                        if recipe.overBudget == true {
+                            Text(homeText("Tahle porce přesahuje zbývající denní cíl.", "This portion exceeds your remaining daily target.")).font(Typo.small).foregroundStyle(Palette.rust)
                         }
                         if let ingredient = recipe.useFirst {
                             Text(homeText("Využiješ ze zásob · ", "From your stock · ") + ingredient).font(Typo.small).foregroundStyle(Palette.green)
@@ -75,6 +79,24 @@ struct MealRecipe: View {
                             .buttonStyle(.plain)
                         }
                     }
+                }
+                if recipe.batch == nil {
+                    Button {
+                        guard !keeping else { return }
+                        keeping = true
+                        Task {
+                            defer { keeping = false }
+                            do {
+                                try await model.api.planRecipe(start: date, meal: meal.type, id: recipe.kept == true ? nil : recipe.id)
+                                failed = nil
+                                await model.refreshFood()
+                            } catch { failed = homeText("Změnu se nepodařilo uložit.", "Couldn’t save the change.") }
+                        }
+                    } label: {
+                        Label(recipe.kept == true ? homeText("Zrušit připnutí", "Unpin meal") : homeText("Ponechat jídlo", "Keep meal"), systemImage: recipe.kept == true ? "pin.fill" : "pin")
+                            .font(Typo.small)
+                    }
+                    .disabled(keeping || model.demo)
                 }
                 if let failed { Text(failed).font(Typo.small).foregroundStyle(Palette.muted) }
             }

@@ -1,24 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
+import {createD1} from './helpers/d1.mjs';
+import {scopedDb} from '../src/tenancy.js';
 import {foodHome,planStock} from '../src/food-home.js';
 import {pickRecipe,planMeals} from '../src/meal-plan.js';
 import {handleRecipesApi} from '../src/recipes.js';
 
 const ingredients=['Quark','Chicken breast','Rice, raw','Potatoes, raw','Turkey breast'].map((en,i)=>({k:'k'+i,en,cs:en}));
 function setup() {
-  const sql=new DatabaseSync(':memory:');
+  const db=createD1(), sql=db.sqlite;
   sql.exec('CREATE TABLE users(id INTEGER PRIMARY KEY); INSERT INTO users VALUES(1),(2),(3)');
-  const db={prepare(q){
-    const s=sql.prepare(q);
-    return {run:()=>s.run(),bind(...args){
-      // SQLite numbered parameters use an object in node:sqlite.
-      if(q.includes('?1')) args=[Object.fromEntries(args.map((a,i)=>['?'+(i+1),a]))];
-      return {first:()=>s.get(...args),run:()=>({meta:s.run(...args)})};
-    }};
-  }};
   const call=async (id,h,action,fields={})=>{
-    const r=await foodHome(db,id,{ingredients},h?{action,revision:h.revision,...fields}:null,'2026-12-16');
+    const r=await foodHome(scopedDb(db,id),id,{ingredients},h?{action,revision:h.revision,...fields}:null,'2026-12-16');
     return r.status===200?r.body:r.status;
   };
   return {call,db,sql};
@@ -97,6 +90,30 @@ test('fit first, use opened quark, respect exclusions and locked dishes, offer d
   assert.notEqual(pickRecipe(index,{...ask,hidden:new Set(['r0'])}).recipe.id,'r0');
   assert.equal(pickRecipe(index,{...ask,fixed:'r2'}).recipe.id,'r2');
   const food={date:'2026-12-16',meals:[{type:'lunch',suggestion:want}]};
-  planMeals(index,food,{often:'daily',marks:{stock:[{k:'k0',grams:200,opened:true,bought:'2026-12-16'}]}});
+  const marks={stock:[{k:'k0',grams:200,opened:true,bought:'2026-12-16'}]};
+  planMeals(index,food,{often:'daily',marks});
   assert.equal(food.meals[0].recipe.useFirst,'Quark');
+  const tomorrow={date:'2026-12-17',meals:[{type:'lunch',suggestion:want}]};
+  planMeals(index,tomorrow,{often:'daily',marks});
+  assert.equal(tomorrow.meals[0].recipe.useFirst,undefined);
+  assert.equal(marks.stock[0].grams,200);
+});
+
+test('unplanned intake, a cancelled or longer workout and a kept meal change only suggestions',async()=>{
+  const {buildFood}=await import('../src/app-food.js');
+  const dish={id:'d',ingredients:[],slot:'dinner',diet:'everything',allergens:[],kcal:600,protein:35,carbs:80,fat:16,title:'Dinner'};
+  const index={ingredients,recipes:[dish],byId:new Map([['d',dish]])};
+  function day(calorieTarget,kept=false) {
+    const food=buildFood({date:'2026-12-16',slots:['breakfast','lunch','dinner'],hour:16,
+      daily:{nutrition:{calorieTarget}},food:{entries:[{note:'{"mealType":"lunch"}',kcal:1850}]}});
+    planMeals(index,food,{often:'daily',stored:kept?{dinner:'d'}:{}});
+    assert.equal(food.kcal,1850);
+    assert.equal(food.meals[1].recipe,undefined);
+    return food.meals[2];
+  }
+  assert.ok(day(2000).recipeUnavailable);
+  assert.equal(day(2000,true).recipe.overBudget,true);
+  assert.equal(day(2450).recipe.id,'d');
+  assert.ok(day(3200).recipe.portion.kcal>600);
+  assert.equal(day(1800).recipe,undefined);
 });
