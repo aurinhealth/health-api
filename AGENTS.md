@@ -59,17 +59,16 @@ the roadmap (owner decision 2026-12-13); check the latest version first so two a
 
 ## Cross-topic handoffs
 
-When work affects another feature, team or conversation, check for an existing discussion or issue first.
-Post the relevant findings there if the thread is accessible and sharing is authorized. Otherwise open a
-linked verification issue in the appropriate project tracker if authorized. Keep private details out of
-public issues. When neither channel is available, include a ready-to-forward note and the intended
-destination in the source thread, explicitly marked as unsent.
+For work spanning multiple features, post the relevant findings in the affected ChatGPT threads in
+the Aurin project when authorized. If there is no suitable thread, start a new verification chat in that
+project. Return a link to each destination. A GitHub issue or pull request is not a substitute for a
+ChatGPT thread. Do not publish a handoff to GitHub unless the owner specifically requests that.
 
-Include the change, affected flows, evidence, open decision, responsible area and a concrete check for
-completion. Separate observed behavior from proposals. Link back to the original issue or pull request
-where possible and return the destination link to the source thread. Follow up with test results or the
-decision. A handoff is pending until verified. Avoid duplicate issues and never claim a delivery without
-confirmation.
+If ChatGPT threads cannot be accessed or created, give the owner a short ready-to-paste message with
+a suggested chat title, clearly marked as unsent. Never claim a handoff without confirmation.
+Keep personal data and secrets out. Include the change, affected flows, evidence, open decision,
+responsible area and concrete checks. Separate observations from proposals. Link back where possible.
+Avoid duplicate threads and report the decision or test results back to the originating conversation.
 
 ## Snapshots before changes
 
