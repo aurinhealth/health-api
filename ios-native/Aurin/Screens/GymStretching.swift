@@ -157,6 +157,14 @@ struct StretchingCard: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(kind.color.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
         }
+        .onChange(of: stored) { _, _ in
+            guard kind == .stretching, !stretching.items.isEmpty else { return }
+            if stretching.items.allSatisfy({ isDone($0) }) {
+                UserDefaults.standard.set(date, forKey: "gym.cooldown.completed")
+            } else if UserDefaults.standard.string(forKey: "gym.cooldown.completed") == date {
+                UserDefaults.standard.removeObject(forKey: "gym.cooldown.completed")
+            }
+        }
         .sheet(item: $info) { item in StretchInfoSheet(item: item) }
         .fullScreenCover(isPresented: $timer) {
             if kind == .cardio, let item = stretching.items.first {
@@ -212,6 +220,7 @@ struct StretchInfoSheet: View {
     var body: some View {
         SheetFrame(title: item.name, fitted: false) {
             VStack(alignment: .leading, spacing: 16) {
+                    if item.id == "band_single_arm_overhead_press" { BandPressGuide() }
                     if !item.photoURLs.isEmpty { ExercisePhotos(urls: item.photoURLs, labeled: false) }
                     Text(verbatim: item.duration).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     VStack(alignment: .leading, spacing: 10) {
@@ -295,6 +304,7 @@ struct StretchTimerView: View {
     /// The photos, Hold with the side and its clock, the side bars.
     private func holdCard(_ hold: GymStretching.Hold) -> some View {
         VStack(alignment: .leading, spacing: 0) {
+            if hold.item.id == "band_single_arm_overhead_press" { BandPressGuide() }
             if !hold.item.photoURLs.isEmpty {
                 ExercisePhotos(urls: hold.item.photoURLs, labeled: false)
             }
@@ -392,7 +402,8 @@ struct StretchTimerView: View {
                 Text(verbatim: hold.item.name).font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
                 Text(verbatim: subtitle(hold)).font(.subheadline).foregroundStyle(Palette.muted)
-                if !hold.item.photoURLs.isEmpty { ExercisePhotos(urls: hold.item.photoURLs, labeled: false) }
+                if hold.item.id == "band_single_arm_overhead_press" { BandPressGuide() }
+            if !hold.item.photoURLs.isEmpty { ExercisePhotos(urls: hold.item.photoURLs, labeled: false) }
                 ZStack {
                     Circle().stroke(Palette.track, lineWidth: 10)
                     Circle().trim(from: 0, to: progress(hold))
@@ -662,6 +673,8 @@ struct GymPreferencesGroup: View {
             SettingsDivider()
             routineLink(.stretching)
             SettingsDivider()
+            MobilityLink()
+            SettingsDivider()
             NavigationLink { GymExerciseTasteView() } label: {
                 SettingsRow(title: "Cviky", subtitle: "Které tě baví a které ne")
             }
@@ -884,6 +897,51 @@ struct GymTimeCard: View {
         VStack(alignment: alignment, spacing: 1) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(color)
             Text(verbatim: value).font(Typo.caption).foregroundStyle(Palette.muted)
+        }
+    }
+}
+
+// Front view. The athlete's right hand is on the viewer's left.
+private struct BandPressGuide: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            pose(raised: false)
+            Image(systemName: "arrow.right").foregroundStyle(Palette.muted)
+            pose(raised: true)
+        }
+        .frame(height: 154)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: L10n.language == "cs"
+            ? "Guma pod levou nohou. Pravá ruka jde od ramene nahoru a zpět. Potom vyměň obě strany."
+            : "Band under left foot. Press your right hand up from shoulder height and return. Then switch both sides."))
+    }
+
+    private func pose(raised: Bool) -> some View {
+        Canvas { context, size in
+            let scale = min(size.width / 100, size.height / 160)
+            context.translateBy(x: (size.width - 100 * scale) / 2, y: 0)
+            context.scaleBy(x: scale, y: scale)
+            let hand = CGPoint(x: 24, y: raised ? 8 : 54)
+            var body = Path()
+            body.move(to: CGPoint(x: 50, y: 54))
+            body.addLine(to: CGPoint(x: 50, y: 96))
+            body.move(to: CGPoint(x: 26, y: 150))
+            body.addLine(to: CGPoint(x: 36, y: 150))
+            body.addLine(to: CGPoint(x: 50, y: 96))
+            body.addLine(to: CGPoint(x: 66, y: 150))
+            body.addLine(to: CGPoint(x: 76, y: 150))
+            body.move(to: hand)
+            body.addLine(to: CGPoint(x: raised ? 28 : 23, y: raised ? 33 : 78))
+            body.addLine(to: CGPoint(x: 38, y: 58))
+            body.addLine(to: CGPoint(x: 62, y: 58))
+            body.addLine(to: CGPoint(x: 70, y: 94))
+            context.stroke(body, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+            context.fill(Path(ellipseIn: CGRect(x: 40, y: 30, width: 20, height: 20)), with: .color(Palette.ink))
+            var band = Path()
+            band.move(to: CGPoint(x: 71, y: 154))
+            band.addLine(to: hand)
+            context.stroke(band, with: .color(Palette.green), lineWidth: 3)
+            context.fill(Path(ellipseIn: CGRect(x: hand.x - 4, y: hand.y - 4, width: 8, height: 8)), with: .color(Palette.green))
         }
     }
 }
