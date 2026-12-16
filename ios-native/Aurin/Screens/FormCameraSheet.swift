@@ -91,7 +91,7 @@ struct FormCameraSheet: View {
                     .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.55)))
             }
             .accessibilityLabel(L10n.tr("Zavřít"))
-            Text(L10n.tr(exercise.placement))
+            Text(verbatim: L10n.tr(exercise.placement) + " " + FormReview.preview(for: exercise))
                 .font(.system(size: 16)).foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)

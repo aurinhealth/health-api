@@ -173,12 +173,62 @@ struct FormReview: Identifiable, Sendable {
 
     func notes(intentional: Bool) -> [String] {
         guard !data.reps.isEmpty else { return [coverage, L10n.tr(exercise.placement)] }
+        guard metric != nil else { return [coverage, L10n.tr(exercise.placement)] }
         guard let c = comparison, let metric else {
             return [coverage, formText("Pro srovnání potřebujeme alespoň čtyři čitelná opakování a vidět nejméně polovinu série.", "Comparison requires at least four measurable reps and coverage of at least half the set."), L10n.tr(exercise.placement)]
         }
         let same = formText("Podobný úhel u \(c.similar) z \(c.measured) měřitelných opakování.", "Similar angle in \(c.similar) of \(c.measured) measurable reps.")
         let next = intentional ? formText("Rozsah měníš záměrně. Porovnej jen opakování se stejným cílem.", "You varied your range on purpose. Compare only reps with the same goal.") : focus
         let proof = formText("Porovnej opakování \(c.first+1) a \(c.second+1). Příště porovnej i první a poslední.", "Compare reps \(c.first+1) and \(c.second+1). Next time check the first and last reps too.")
-        return [coverage, same, next, proof, metric.explanation]
+        if intentional { return [coverage, next, metric.explanation] }
+        return [coverage, observation(intentional: false) ?? same, same, next, proof, metric.explanation]
+    }
+}
+
+extension FormReview {
+    /// Compare two observed positions, without inferring fatigue or an ideal angle.
+    func observation(intentional: Bool) -> String? {
+        guard let pair = comparison, let metric,
+              let a = values[pair.first], let b = values[pair.second] else { return nil }
+        let x = pair.first + 1, y = pair.second + 1
+        if intentional {
+            return formText("Rozsah měníš záměrně. Vyber dvě opakování se stejným cílem.",
+                            "You varied your range on purpose. Choose two reps with the same goal.")
+        }
+        let span = values.compactMap { $0 }
+        if let low = span.min(), let high = span.max(), high - low <= 10 {
+            return formText("\(metric.name) · naměřené úhly se liší nejvýš o 10°. V této části pohybu držíš podobnou polohu.",
+                            "\(metric.name) · the readings are within 10° of each other. You reached a similar position here.")
+        }
+        let change: String
+        switch metric {
+        case .knee:
+            change = b > a ? formText("Koleno je dole méně pokrčené.", "The knee bends less at the bottom.")
+                : formText("Koleno je dole víc pokrčené.", "The knee bends more at the bottom.")
+        case .trunk:
+            change = b > a ? formText("Trup se víc naklání.", "Your torso tilts more.")
+                : formText("Trup je vzpřímenější.", "Your torso is more upright.")
+        case .arm:
+            change = b > a ? formText("Loket je dál od trupu.", "Your elbow moves farther from your torso.")
+                : formText("Loket je blíž k trupu.", "Your elbow stays closer to your torso.")
+        case .elbow:
+            change = b > a ? formText("Paže je víc natažená.", "Your arm is straighter.")
+                : formText("Loket je víc pokrčený.", "Your elbow bends more.")
+        }
+        guard abs(b-a) > 10 else {
+            return formText("Rozsah se během série mění. Porovnej nejmenší a největší naměřený úhel.",
+                            "Range varies across the set. Compare the smallest and largest measured angles.")
+        }
+        return formText("Opakování \(y) oproti \(x) · \(metric.name) ≈ \(b)° oproti ≈ \(a)°. ",
+                        "Rep \(y) compared with rep \(x) · \(metric.name) ≈ \(b)° vs ≈ \(a)°. ") + change
+    }
+
+    static func preview(for exercise: FormExercise) -> String {
+        switch exercise {
+        case .squat: return formText("Uvidíš pokrčení kolena, náklon trupu a tempo.", "See knee bend, torso tilt and timing.")
+        case .move(.curl), .move(.pushdown): return formText("Sleduj loket, paži a tempo.", "See elbow bend, upper arm position and timing.")
+        case .move(.lateralRaise): return formText("Porovnáš výšku paže a tempo.", "Compare arm height and timing.")
+        default: return formText("Po sérii si přehraješ jednotlivá opakování.", "Replay individual reps after your set.")
+        }
     }
 }

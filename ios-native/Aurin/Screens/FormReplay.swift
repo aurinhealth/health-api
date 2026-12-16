@@ -70,7 +70,11 @@ struct FormReplay: View {
     }
 
     private var reps: [FormResultData.Rep] { review.data.reps }
+    private var valid: Bool {
+        reps.indices.contains(first) && reps.indices.contains(second) && (!comparing || first != second)
+    }
     private var window: ClosedRange<Double> {
+        guard valid else { return 0...0 }
         let a = reps[first], b = comparing ? reps[second] : a
         return min(0, max(a.start - a.peak, b.start - b.peak))...max(0, min(a.end - a.peak, b.end - b.peak))
     }
@@ -88,6 +92,7 @@ struct FormReplay: View {
 
     private func move(_ value: Double) {
         pause()
+        guard valid else { return }
         offset = value
         seek(left, reps[first].peak + value)
         if comparing { seek(right, reps[second].peak + value) }
@@ -95,9 +100,8 @@ struct FormReplay: View {
 
     private func toggle() {
         if running { pause(); return }
-        if offset >= window.upperBound - 0.04 || abs(offset) < 0.001 { move(window.lowerBound) }
-        left.playImmediately(atRate: slow ? 0.5 : 1)
-        if comparing { right.playImmediately(atRate: slow ? 0.5 : 1) }
+        guard valid, window.upperBound > window.lowerBound else { return }
+        if offset >= window.upperBound - 0.04 || abs(offset) < 0.001 { offset = window.lowerBound }
         running = true
     }
 
@@ -131,8 +135,12 @@ struct FormReplay: View {
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                     ForEach(review.trace.measures, id: \.rawValue) { measure in
                         let v = parts.first { $0.metric == measure }?.degrees
-                        Text(verbatim: measure.name + " " + (v.map { "≈ \($0)°" } ?? "—"))
-                            .font(.subheadline.monospacedDigit())
+                        HStack(spacing: 5) {
+                            Circle().fill(measure == .trunk || measure == .arm ? Color.cyan : Color.white)
+                                .frame(width: 11, height: 11).overlay(Circle().stroke(Color.gray))
+                            Text(verbatim: measure.name + " " + (v.map { "≈ \($0)°" } ?? "—"))
+                                .font(.subheadline.monospacedDigit())
+                        }
                     }
                 }
             }
@@ -141,6 +149,10 @@ struct FormReplay: View {
     }
 
     var body: some View {
+        if valid { controls }
+    }
+
+    private var controls: some View {
         VStack(spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
                 column(left, first, second)
@@ -167,10 +179,25 @@ struct FormReplay: View {
         .onAppear { move(0) }
         .onDisappear { pause() }
         .task(id: running) {
-            guard running else { return }
+            guard running, valid else { return }
+            // Wait for the decoder to leave the end of the last clip before polling.
+            func position(_ player: AVPlayer, _ t: Double) async -> Bool {
+                await player.seek(to: CMTime(seconds: max(0, t), preferredTimescale: 600),
+                                  toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+            let ready = await position(left, reps[first].peak + offset)
+            guard !Task.isCancelled, running, valid else { return }
+            guard ready else { pause(); return }
+            if comparing {
+                let otherReady = await position(right, reps[second].peak + offset)
+                guard !Task.isCancelled, running, valid else { return }
+                guard otherReady else { pause(); return }
+            }
+            left.playImmediately(atRate: slow ? 0.5 : 1)
+            if comparing { right.playImmediately(atRate: slow ? 0.5 : 1) }
             while running && !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(40))
-                guard running, !Task.isCancelled else { break }
+                guard running, valid, !Task.isCancelled else { break }
                 let t = left.currentTime().seconds - reps[first].peak
                 guard t.isFinite else { continue }
                 if t >= window.upperBound - 0.02 || left.currentItem?.status == .failed {
@@ -180,7 +207,9 @@ struct FormReplay: View {
                 offset = max(window.lowerBound, t)
                 if comparing {
                     let target = reps[second].peak + offset
-                    if abs(right.currentTime().seconds - target) > 0.10 { seek(right, target) }
+                    if abs(right.currentTime().seconds - target) > 0.10 {
+                        _ = await position(right, target)
+                    }
                 }
             }
         }

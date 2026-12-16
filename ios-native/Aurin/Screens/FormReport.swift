@@ -21,7 +21,7 @@ struct FormReport: FileDocument {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         var pictures: [(Int, UIImage, [FormSegment])] = []
-        for i in selection where review.data.reps.indices.contains(i) {
+        for i in selection.prefix(2) where review.data.reps.indices.contains(i) {
             let time = CMTime(seconds: review.data.reps[i].peak, preferredTimescale: 600)
             let (image, actual) = try await generator.image(at: time)
             pictures.append((i, UIImage(cgImage: image), review.trace.segments(at: actual.seconds)))

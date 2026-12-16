@@ -1,4 +1,5 @@
 import XCTest
+import PDFKit
 @testable import Aurin
 
 final class FormReviewTests: XCTestCase {
@@ -66,5 +67,28 @@ final class FormReviewTests: XCTestCase {
         let json = String(decoding: try JSONEncoder().encode(note), as: UTF8.self)
         XCTAssertFalse(json.contains("sample.mov"))
         XCTAssertFalse(json.contains("points"))
+    }
+
+    @MainActor
+    func testTextOnlyReportDoesNotRequireVideoAndPaginates() async throws {
+        let rep = FormResultData.Rep(start: 0, peak: 1, end: 2, ok: true, value: 90)
+        let data = FormResultData(exercise: .squat, video: URL(fileURLWithPath: "/missing.mov"),
+                                  reps: Array(repeating: rep, count: 60), countedOnly: false)
+        let review = FormReview(data: data, frames: [frame()], aspect: 1)
+        let report = try await FormReport(review: review, title: "Squat", intentional: false, selection: [])
+        let pdf = try XCTUnwrap(PDFDocument(data: report.bytes))
+        XCTAssertGreaterThan(pdf.pageCount, 1)
+        XCTAssertTrue(pdf.string?.contains("60.") == true)
+        XCTAssertFalse(pdf.string?.contains("missing.mov") == true)
+    }
+
+    func testDeliberateChangeReplacesDefaultSuggestion() throws {
+        let rep = FormResultData.Rep(start: 0, peak: 1, end: 2, ok: true, value: 90)
+        let data = FormResultData(exercise: .squat, video: URL(fileURLWithPath: "/sample.mov"),
+                                  reps: Array(repeating: rep, count: 4), countedOnly: false)
+        let review = FormReview(data: data, frames: [frame()], aspect: 1)
+        XCTAssertNotEqual(review.observation(intentional: true), review.observation(intentional: false))
+        XCTAssertFalse(review.notes(intentional: true).contains(review.focus))
+        XCTAssertTrue(review.notes(intentional: false).contains(review.focus))
     }
 }

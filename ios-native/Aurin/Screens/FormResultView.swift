@@ -44,15 +44,13 @@ struct FormResultView: View {
                 if let setLine { Text(verbatim: setLine).foregroundStyle(Palette.muted) }
                 Text(verbatim: review.coverage).font(Typo.bodyStrong)
                 if !reps.isEmpty {
-                    if let c = review.comparison {
-                        Text(verbatim: formText("Podobný úhel u \(c.similar) z \(c.measured) měřitelných opakování.",
-                                               "Similar angle in \(c.similar) of \(c.measured) measurable reps."))
-                            .font(Typo.coach(24))
+                    if matches, let message = review.observation(intentional: intentional) {
+                        Text(verbatim: message).font(Typo.coach(24))
                     }
                     FormReplay(review: review, first: $first, second: $second)
-                    feedback
+                    if matches { feedback }
                     breakdown
-                    export
+                    if matches { export }
                 } else {
                     Text(verbatim: L10n.tr(review.exercise.placement))
                 }
@@ -81,11 +79,15 @@ struct FormResultView: View {
     }
 
     @ViewBuilder private var feedback: some View {
-        if review.comparison != nil {
+        if let c = review.comparison {
+            if !intentional {
+                Text(verbatim: formText("Podobný úhel u \(c.similar) z \(c.measured) měřitelných opakování.",
+                                        "Similar angle in \(c.similar) of \(c.measured) measurable reps."))
+            }
             Toggle(formText("Rozsah měním záměrně", "I varied the range on purpose"), isOn: $intentional)
             Text(verbatim: formText("Co zkusit příště", "Next set")).font(Typo.bodyStrong)
             Text(verbatim: intentional ? formText("Srovnávej jen opakování se stejným cílem.", "Compare only reps with the same goal.") : review.focus)
-            Text(verbatim: formText("Příště si přehraj první a poslední opakování vedle sebe. Sleduj, jestli končíš ve stejné poloze.", "Next time, replay your first and last reps together. Check whether you reach the same position."))
+            if !intentional { Text(verbatim: formText("Příště si přehraj první a poslední opakování vedle sebe. Sleduj, jestli končíš ve stejné poloze.", "Next time, replay your first and last reps together. Check whether you reach the same position.")) }
         } else if review.metric != nil {
             Text(verbatim: formText("Na porovnání potřebujeme vidět alespoň čtyři opakování a nejméně polovinu série.", "Comparison needs at least four measurable reps and at least half the set."))
         } else {
@@ -134,7 +136,7 @@ struct FormResultView: View {
                     defer { makingReport = false }
                     do {
                         report = try await FormReport(review: review, title: title, intentional: intentional, selection: indices)
-                        exporting = true
+                        if matches { export }ing = true
                     } catch { failed = true }
                 }
             }.disabled(makingReport || !matches).frame(minHeight: 44)

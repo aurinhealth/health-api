@@ -837,9 +837,6 @@ struct TrainingModeView: View {
         .id(Self.runningID)
     }
 
-    /// An exercise's sets on the two layers. The one under way has no title:
-    /// the header carries it, and a title put in when a list opened made the
-    /// card jump (617 C22).
     private func applyFormCount(_ value: Int) {
         guard let filmedRow, atHand?.row == filmedRow, let day,
               current(day)?.name == filming, reps == filmedReps, !saving else {
@@ -855,6 +852,9 @@ struct TrainingModeView: View {
         filming = exercise.name
     }
 
+    /// An exercise's sets on the two layers. The one under way has no title:
+    /// the header carries it, and a title put in when a list opened made the
+    /// card jump (617 C22).
     private func card(_ exercise: GymExercise, offset: Int, running: Bool) -> some View {
         let named = !running
         return VStack(alignment: .leading, spacing: 8) {
