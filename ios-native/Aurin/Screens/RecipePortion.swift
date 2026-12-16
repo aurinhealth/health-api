@@ -15,6 +15,12 @@ struct RecipeAmounts {
         self.recipe = recipe
         self.cooking = cooking
         let base = max(1, recipe.servings_base ?? 1)
+        if cooking, let shared = row.shared {
+            whole = shared.parts.reduce(0.0) { $0 + $1.whole } / base
+            carb = shared.parts.reduce(0.0) { $0 + $1.carb } / base
+            protein = shared.parts.reduce(0.0) { $0 + $1.protein } / base
+            return
+        }
         let portion = row.portion
         let count = cooking ? Double(servings) : 1
         let wholeChange = (portion?.whole ?? 1) - 1
@@ -152,5 +158,30 @@ struct CountRow: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityLabel(L10n.tr(label))
+    }
+}
+
+struct SharedPortions: View {
+    let shared: FoodHome.SharedMeal
+    private func share(_ part: FoodHome.SharedMeal.Part, _ key: KeyPath<FoodHome.SharedMeal.Part, Double>) -> String {
+        let total = shared.parts.reduce(0.0) { $0 + $1[keyPath: key] }
+        return Fmt.int(100 * part[keyPath: key] / max(total, 0.01)) + " %"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(homeText("Jak rozdělit jídlo", "How to divide the meal")).font(Typo.bodyStrong)
+            ForEach(shared.parts, id: \.number) { part in
+                let who = homeText("Porce ", "Portion ") + String(part.number) + (part.mine ? homeText(" (ty)", " (you)") : "")
+                let main = who + " · " + share(part, \.whole)
+                Text(main).font(Typo.body)
+                if shared.parts.contains(where: { $0.carb != $0.whole }) {
+                    Text(homeText("Příloha ", "Side ") + share(part, \.carb)).font(Typo.small)
+                }
+                if shared.parts.contains(where: { $0.protein != $0.whole }) {
+                    Text(homeText("Bílkovinná část ", "Protein component ") + share(part, \.protein)).font(Typo.small)
+                }
+            }
+        }.padding(.vertical, 12)
     }
 }

@@ -183,3 +183,87 @@ test('package search reads the country tag and net mass, not serving size or bar
   assert.deepEqual((await (await get('intl')).json()).sizes,[]);
   assert.equal((await get('bad')).status,400);
 });
+
+function family() {
+  const {db,sql}=setup();
+  sql.exec("CREATE TABLE dashboard_profile(user_id INTEGER,id INTEGER,profile_json TEXT); INSERT INTO dashboard_profile VALUES(1,1,'{}'),(2,1,'{}'),(3,1,'{}')");
+  const recipe={id:'rice',title:{cs:'Rýže',en:'Rice'},slot:'dinner',diet:'everything',kcal:600,carbs:80,protein:35,fat:16,
+    ingredients:['k1','k2'],allergens:['soy'],carbSide:{kcal:300,carbs:60,protein:5,fat:1},at:[0,1]};
+  const index={recipes:[recipe],ingredients,byId:new Map([[recipe.id,recipe]])};
+  const bucket={get:async()=>({text:async()=>JSON.stringify({servings_base:2,components:[
+    {role:'carb',items:[{k:'k2',grams:200}]},{role:'protein',items:[{k:'k1',grams:300}]}]})})};
+  const api=async(uid,h,action,args={})=>{
+    const response=await foodHome(scopedDb(db,uid),uid,index,h?{action,revision:h.revision,...args}:null,'2026-12-16',bucket);
+    return response.status===200?response.body:response.status;
+  };
+  const proposal={date:'2026-12-17',meal:'dinner',recipe:'rice',want:{kcal:750,carbs:110}};
+  async function linked(){
+    const a=await api(1,await api(1),'invite');
+    await api(2,await api(2),'join',{code:a.code});
+    return api(1,await api(1),'shareMeal',proposal);
+  }
+  return {api,linked,proposal,db,sql,index};
+}
+
+test('two private budgets yield one dish, distinct portions and one ingredient total',async()=>{
+  const {api,linked,proposal,db,index,sql}=family();
+  const a=await linked();
+  assert.equal(a.meals[0].parts[0].carb,1.5);
+  const b=await api(2);
+  assert.equal(b.meals[0].joined,false);
+  assert.deepEqual((await api(3)).meals,[]);
+  assert.equal((await planStock(db,2)).shared.length,0);
+  const accept={...proposal,token:b.meals[0].token,want:{kcal:480,carbs:56},user_id:1,weight:123,diary:'private'};
+  const joined=await api(2,b,'shareMeal',accept);
+  assert.deepEqual(joined.meals[0].parts.map(p=>[p.mine,p.carb]),[[false,1.5],[true,0.6]]);
+  const host=await api(1);
+  assert.equal(host.needs.find(x=>x.k==='k2').grams,210);
+  assert.equal(host.needs.find(x=>x.k==='k1').grams,300);
+  assert.doesNotMatch(JSON.stringify(host),/want|kcal|weight|diary|user_id|member:|profile|workout/);
+  assert.doesNotMatch(sql.prepare('SELECT stock FROM food_home WHERE account=1').get().stock,/want|kcal|weight|diary|user_id/);
+  for (const [uid,kcal] of [[1,750],[2,480]]) {
+    const food={date:proposal.date,meals:[{type:'dinner',entries:[],suggestion:{kcal:600}}]};
+    planMeals(index,food,{marks:{stock:await planStock(db,uid)}});
+    assert.equal(food.meals[0].recipe.portion.kcal,kcal);
+    assert.deepEqual(food.meals[0].entries,[]);
+  }
+  assert.equal(await api(1,a,'cookTogether',{token:a.meals[0].token}),409);
+  const bought=await api(2,joined,'buy',{changes:[{k:'k2',grams:500}]});
+  const cooked=await api(2,bought,'cookTogether',{token:joined.meals[0].token});
+  assert.equal(cooked.stock[0].grams,290);
+  assert.deepEqual(cooked.needs,[]);
+  assert.equal(await api(1,await api(1),'cookTogether',{token:joined.meals[0].token}),409);
+});
+
+test('each member opts in, restrictions block acceptance and leaving removes the portion',async()=>{
+  const {api,linked,proposal,sql}=family();
+  const a=await linked();
+  const accept={...proposal,token:a.meals[0].token};
+  sql.prepare('UPDATE dashboard_profile SET profile_json=? WHERE user_id=2').run(JSON.stringify({dietAvoid:['soy']}));
+  assert.equal(await api(2,await api(2),'shareMeal',accept),422);
+  sql.exec("UPDATE dashboard_profile SET profile_json='{}' WHERE user_id=2");
+  const b=await api(2,await api(2),'shareMeal',accept);
+  const revised=await api(2,b,'shareMeal',{...accept,token:b.meals[0].token,want:{kcal:600}});
+  assert.equal(revised.meals[0].parts.length,2);
+  assert.equal(revised.needs.find(x=>x.k==='k2').grams,250);
+  const left=await api(2,revised,'leave');
+  assert.deepEqual(left.meals,[]);
+  const host=await api(1);
+  assert.equal(host.needs.find(x=>x.k==='k2').grams,150);
+  const invite=await api(1,host,'invite');
+  const rejoined=await api(2,left,'join',{code:invite.code});
+  assert.equal(rejoined.meals[0].joined,false);
+  const empty=await api(1,await api(1),'skipMeal',{...proposal,token:host.meals[0].token});
+  assert.deepEqual(empty.meals,[]);
+});
+
+test('separate shopping lists add up and replacing one does not erase the other or the shared dish',async()=>{
+  const {api,linked}=family();
+  const a=await linked();
+  await api(1,a,'list',grams(100));
+  const b=await api(2,await api(2),'list',grams(300));
+  assert.equal(b.needs.find(x=>x.k==='k0').grams,400);
+  const updated=await api(1,await api(1),'list',grams(150));
+  assert.equal(updated.needs.find(x=>x.k==='k0').grams,450);
+  assert.equal(updated.needs.find(x=>x.k==='k2').grams,150);
+});

@@ -72,7 +72,7 @@ struct ShoppingListView: View {
         }
         .disabled(saving)
         .sheet(item: $editor) { item in StockEditor(item: item) { update("buy", [$0]) } }
-        .confirmationDialog(homeText("Nahradit společný seznam surovinami z tohoto plánu?", "Replace household shopping with ingredients from this plan?"), isPresented: $publish, titleVisibility: .visible) {
+        .confirmationDialog(homeText("Aktualizovat tvou část nákupu? Společná jídla už jsou započítaná.", "Update your part of the list? Shared meals are already included."), isPresented: $publish, titleVisibility: .visible) {
             Button(homeText("Uložit", "Save")) {
                 let rows = list?.sections.flatMap { $0.items } ?? []
                 update("list", rows.map { FoodHome.Change(k: $0.k, grams: $0.required ?? $0.grams) })
@@ -230,6 +230,18 @@ struct FoodHome: Decodable {
     }
     let preferred: [String: Int]?
     func usual(_ key: String) -> Int? { preferred?[Self.market + ":" + key] }
+    struct SharedMeal: Decodable, Hashable {
+        struct Part: Decodable, Hashable {
+            let number: Int
+            let mine: Bool
+            let whole, carb, protein: Double
+        }
+        let date, meal, recipe, title, token: String
+        let joined, cooked: Bool
+        let parts: [Part]
+    }
+    let meals: [SharedMeal]?
+    let hasList: Bool?
     let stock: [Lot]
     let needs: [Need]
     let guest: Bool
@@ -250,6 +262,22 @@ extension APIClient {
         let result: Sizes = try await get("/app/api/recipes/packs" + (parts.url?.absoluteString ?? ""))
         return result.sizes
     }
+    func sharedMeal(_ home: FoodHome, action: String, date: String, meal: String, recipe: String,
+                    token: String?, target: FoodSnapshot.Suggestion?) async throws -> FoodHome {
+        struct Budget: Encodable {
+            let kcal: Double
+            let protein, carbs, fat: Double?
+        }
+        struct Request: Encodable {
+            let revision, action, date, meal, recipe: String
+            let token: String?
+            let want: Budget?
+        }
+        let want = target.map { Budget(kcal: $0.kcal, protein: $0.protein, carbs: $0.carbs, fat: $0.fat) }
+        let body = Request(revision: home.revision, action: action, date: date, meal: meal, recipe: recipe, token: token, want: want)
+        return try await send("/app/api/recipes/home", method: "PUT", body: body)
+    }
+
     func foodHome() async throws -> FoodHome { try await get("/app/api/recipes/home") }
     func updateHome(_ home: FoodHome, _ action: String, _ changes: [FoodHome.Change] = [], code: String? = nil) async throws -> FoodHome {
         struct Edit: Encodable {
@@ -392,7 +420,7 @@ struct FoodHomeView: View {
                     }
                 }
                 Section(homeText("Domácnost", "Household")) {
-                    Text(homeText("Propojené účty sdílí zásoby a nákup. Deník zůstává soukromý. Počet porcí nastav zvlášť.", "Linked accounts share stock and shopping. Your diary stays private. Set servings separately."))
+                    Text(homeText("V Týdnu si vyber, co chcete jíst společně. Ostatní uvidí recept, poměr porcí, zásoby a nákup. Tvůj deník a cíle zůstanou soukromé.", "Choose shared meals in Week. Others see recipes, portion splits, stock and shopping. Your diary and targets stay private."))
                     Text(homeText("Počet účtů ", "Accounts ") + String(home.people))
                     if !home.guest {
                         if let token = home.code {

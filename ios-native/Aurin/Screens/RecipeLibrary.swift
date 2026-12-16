@@ -24,6 +24,7 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     let fat: Double?
     /// A batch dish of the meal plan (src/meal-plan.js cookPeriod): cooked on
     /// "cook" for "days" days from "from".
+    var shared: FoodHome.SharedMeal? = nil
     var kept: Bool? = nil
     var overBudget: Bool? = nil
     var change: String? = nil
@@ -506,7 +507,9 @@ struct RecipeDetailView: View {
         }
         .pickerStyle(.segmented)
         .padding(.top, 8)
-        if cooking {
+        if cooking, let shared = row.shared {
+            SharedPortions(shared: shared)
+        } else if cooking {
             CountRow(title: "Porcí", value: cookServings, range: 1...56) { servings = $0 == household * (row.batch?.days ?? 1) ? nil : $0 }
                 .padding(.horizontal, 16)
                 .cardSurface(cornerRadius: 22)
@@ -524,7 +527,7 @@ struct RecipeDetailView: View {
         } else if let side = row.portion?.side, side > 1 {
             Text("Víc přílohy na dnešní trénink.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 10).padding(.horizontal, 4)
         }
-        if cooking, household > 1, let share = RecipePortion.share(mine: row.portion?.kcal ?? recipe.nutrition_per_serving?.kcal, base: recipe.nutrition_per_serving?.kcal, people: household) {
+        if cooking, row.shared == nil, household > 1, let share = RecipePortion.share(mine: row.portion?.kcal ?? recipe.nutrition_per_serving?.kcal, base: recipe.nutrition_per_serving?.kcal, people: household) {
             Text(L10n.f("Dnes při dělení: ty cca %lld %%, každý další cca %lld %%.", share.mine, share.other))
                 .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10).padding(.horizontal, 4)
@@ -569,7 +572,7 @@ struct RecipeDetailView: View {
         }
         .padding(.top, 26).padding(.horizontal, 4)
         .fullScreenCover(isPresented: $cookMode) {
-            CookModeView(recipe: recipe, ingredients: items, amounts: amounts)
+            CookModeView(recipe: recipe, ingredients: items, amounts: amounts, shared: cooking ? row.shared : nil)
         }
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array((recipe.phases ?? []).enumerated()), id: \.offset) { _, phase in

@@ -221,7 +221,7 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     if (write && request.headers.get('Origin') !== url.origin) return json({error:'origin'},403);
     const input = write ? await request.json().catch(()=>null) : null;
     if (write && !input) return json({error:'invalid_home'},400);
-    const result = await foodHome(env.DB,Number(env.USER_ID),index,input,localDate(new Date()));
+    const result = await foodHome(env.DB,Number(env.USER_ID),index,input,localDate(new Date()),bucket);
     return json(result.body,result.status);
   }
   // Swap: { start, meal, id } puts that dish on the meal for the period (null

@@ -19,6 +19,7 @@
 // day. A batch dish must keep that long (fridge days, or the freezer). The
 // first pick of a period is stored (meal_plans, src/recipes.js), so the dish
 // stays even when the day's target changes; Swap replaces it for the period.
+import { ownPortion } from './shared-meals.js';
 import { needsCheck } from './food-home.js';
 import { filterRecipes } from './recipes.js';
 import { lang, L } from './lang.js';
@@ -230,6 +231,18 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     && (x.date ? Date.parse(x.date)-Date.parse(date)<=2*86400000 : x.opened)).map(x=>x.k));
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
+    const shared=marks.stock?.shared?.find(x=>x.date===date && x.meal===meal.type);
+    if (shared && !meal.entries?.length) {
+      const dish=index.byId.get(shared.recipe);
+      const part=shared.parts.find(p=>p.mine);
+      if (dish && part && !hidden.has(dish.id) && filterRecipes({...index,recipes:[dish]},{diet,exclude,keto,lowerCarb}).length) {
+        const mine=ownPortion(dish,part);
+        meal.recipe={...row(dish,saved),portion:mine,shared,plan:date,kept:true};
+        meal.swaps=[];
+        taken.add(dish.id);
+      } else meal.recipeUnavailable=L('Společné jídlo neodpovídá tvému nastavení.', 'The shared dish no longer matches your preferences.');
+      continue;
+    }
     if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
     const ask = { priority, slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, hard, kitchen, history: kitchen.includes('learn') ? marks.history || [] : [], fixed: stored[meal.type] ?? null };
     const daily = (slot === 'lunch' && kitchen.includes('freshLunch')) || (slot === 'dinner' && kitchen.includes('freshDinner'));
@@ -280,9 +293,11 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     const cook = pickedOn && pickedOn > period.cook && pickedOn <= date ? pickedOn
       : batch && !stored[meal.type] && period.start < date ? date : period.cook;
     const from = cook > period.start ? cook : period.start;
-    const days = Math.max(1, period.days - Math.round((Date.parse(from) - Date.parse(period.start)) / 86400000));
+    const span = Math.max(1, period.days - Math.round((Date.parse(from) - Date.parse(period.start)) / 86400000));
+    const separateDays = marks.stock?.shared?.filter(x=>x.meal===meal.type && x.date>=from && x.date<shift(from,span)).length || 0;
+    const days = Math.max(1,span-separateDays);
     // plan: the period the dish belongs to (Swap stores it there).
-    const frozen = batch && dish.freezer && dish.fridgeDays > 0 && dish.fridgeDays < days;
+    const frozen = batch && dish.freezer && dish.fridgeDays > 0 && dish.fridgeDays < span;
     meal.recipe = { ...picked.recipe, ...(frozen ? {freezeAfter:dish.fridgeDays} : {}), plan: batch ? period.start : date, ...(batch ? { batch: { cook, from, days } } : {}), ...(today ? { portion: today } : {}) };
     meal.swaps = picked.swaps.map(s => {
       const sp = portion(index.byId.get(s.id), meal.suggestion, { hard });

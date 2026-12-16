@@ -8,6 +8,7 @@ struct CookModeView: View {
     let recipe: LibraryRecipeDetail
     let ingredients: [String]
     var amounts: RecipeAmounts? = nil
+    var shared: FoodHome.SharedMeal? = nil
     @Environment(AppModel.self) private var model
     @State private var page = 0
     @State private var home: FoodHome?
@@ -25,7 +26,11 @@ struct CookModeView: View {
         Task {
             defer { saving = false }
             do {
-                _ = try await model.api.updateHome(home, "cook", used)
+                if let shared {
+                    _ = try await model.api.sharedMeal(home, action: "cookTogether", date: shared.date, meal: shared.meal, recipe: shared.recipe, token: shared.token, target: nil)
+                } else {
+                    _ = try await model.api.updateHome(home, "cook", used)
+                }
                 dismiss()
             } catch {
                 self.home = nil
@@ -45,6 +50,7 @@ struct CookModeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if page == 0 {
+                            if let shared { SharedPortions(shared: shared) }
                             if amounts?.needsNote == true { Text("Množství v původním postupu se může lišit. Řiď se přepočítaným seznamem surovin.").font(Typo.small).foregroundStyle(Palette.rust) }
                             if let note = recipe.storage_note, !note.isEmpty {
                                 Label(note, systemImage: "snowflake").font(Typo.body).foregroundStyle(Palette.ink)
@@ -71,7 +77,7 @@ struct CookModeView: View {
                             .frame(maxWidth: .infinity).frame(height: 56).background(Palette.track, in: Capsule())
                     }
                     .buttonStyle(.plain).disabled(page == 0).opacity(page == 0 ? 0.4 : 1)
-                    Button { if page < steps.count { page += 1 } else if used.isEmpty { dismiss() } else { confirm = true } } label: {
+                    Button { if page < steps.count { page += 1 } else if shared?.cooked == true || (shared == nil && used.isEmpty) || home == nil { dismiss() } else { confirm = true } } label: {
                         Text(page < steps.count ? "Další" : "Hotovo").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                             .frame(maxWidth: .infinity).frame(height: 56).background(Palette.button, in: Capsule())
                     }

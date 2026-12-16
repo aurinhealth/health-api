@@ -1,5 +1,6 @@
 // Only shopping quantities and stock are shared. Never accept a household ID
 // from a client. Joining leaves one's personal stock dormant until leaving.
+import { board, sharedView, combinedNeeds, planTogether, sharedIngredients } from './shared-meals.js';
 import { PACK_MARKETS } from './world-foods.js';
 import { lang } from './lang.js';
 
@@ -11,6 +12,7 @@ const schema = `CREATE TABLE IF NOT EXISTS food_home (
 const owner = 'COALESCE((SELECT host FROM food_home WHERE account=?),?)';
 const missing = e => /no such table.*food_home/i.test(e.message);
 const read = (db, uid) => db.prepare(`SELECT account, revision, stock, needs,
+  (SELECT json_group_array(json_object('id',account,'key',invite)) FROM food_home WHERE host=h.account) AS members,
   (SELECT COUNT(*) FROM food_home WHERE host=h.account) AS guests
   FROM food_home h WHERE account=${owner}`).bind(uid,uid).first();
 const keyOf = async code => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))), x=>x.toString(16).padStart(2,'0')).join('');
@@ -44,8 +46,10 @@ export function needsCheck(lot, day) {
 
 export async function planStock(db, uid) {
   try {
-    const row = await db.prepare(`SELECT stock FROM food_home WHERE account=${owner}`).bind(uid,uid).first();
-    return inventory(row?.stock).lots;
+    const row = await read(db,Number(uid));
+    const lots=inventory(row?.stock).lots;
+    if (row) Object.defineProperty(lots,'shared',{value:sharedView(board(row,Number(uid))).filter(x=>x.joined)});
+    return lots;
   } catch(e) { if (missing(e)) return []; throw e; }
 }
 
@@ -74,7 +78,7 @@ export function changeStock(stock, action, changes, today) {
   return lots.filter(x=>x.grams > 0.001);
 }
 
-export async function foodHome(db, uid, index, input, today) {
+export async function foodHome(db, uid, index, input, today, bucket) {
   const error = status=>({status,body:{error:status===409?'refresh_home':'invalid_home'}});
   if (!Number.isSafeInteger(uid) || uid < 1) return error(403);
   const ingredients = new Map(index.ingredients.map(i=>[i.k,i]));
@@ -92,7 +96,8 @@ export async function foodHome(db, uid, index, input, today) {
   }
   let code;
   if (input) {
-    const {action,revision,changes} = input;
+    const {action,revision} = input;
+    let changes=input.changes;
     if (revision !== home.revision) return error(409);
     const next = crypto.randomUUID();
     let stmt;
@@ -107,18 +112,33 @@ export async function foodHome(db, uid, index, input, today) {
         revision=lower(hex(randomblob(16))) WHERE account=NEW.host; END`).run();
       const token = await keyOf(input.code), now = Date.now();
       const host = 'SELECT account FROM food_home WHERE invite=? AND until_ms>? AND host IS NULL AND account<>?';
-      stmt = db.prepare(`UPDATE food_home SET host=(${host}),invite=NULL,revision=?
+      stmt = db.prepare(`UPDATE food_home SET host=(${host}),invite='member:'||lower(hex(randomblob(16))),until_ms=NULL,revision=?
         WHERE account=? AND revision=? AND host IS NULL
         AND NOT EXISTS(SELECT 1 FROM food_home WHERE host=?) AND EXISTS(${host})`)
         .bind(token,now,uid,next,uid,revision,uid,token,now,uid);
     } else if (action==='leave' && home.account!==uid) {
-      stmt = db.prepare('UPDATE food_home SET host=NULL,revision=? WHERE account=? AND host=?').bind(next,uid,home.account);
+      await db.prepare(`CREATE TRIGGER IF NOT EXISTS food_depart AFTER UPDATE OF host ON food_home
+        WHEN OLD.host IS NOT NULL AND NEW.host IS NULL BEGIN UPDATE food_home SET
+        revision=lower(hex(randomblob(16))) WHERE account=OLD.host; END`).run();
+      stmt = db.prepare('UPDATE food_home SET host=NULL,invite=NULL,revision=? WHERE account=? AND host=?').bind(next,uid,home.account);
     } else if (action==='disconnect' && home.account===uid) {
       await db.prepare(`CREATE TRIGGER IF NOT EXISTS food_disconnect AFTER UPDATE OF until_ms ON food_home
         WHEN NEW.until_ms=-1 BEGIN UPDATE food_home SET host=NULL,revision=lower(hex(randomblob(16))) WHERE host=NEW.account; END`).run();
-      stmt = db.prepare('UPDATE food_home SET invite=NULL,until_ms=-1,revision=? WHERE account=? AND host IS NULL AND revision=?').bind(next,uid,revision);
+      stmt = db.prepare(`UPDATE food_home SET invite=NULL,until_ms=-1,stock=json_remove(stock,'$.meals','$.lists'),needs='{}',revision=? WHERE account=? AND host IS NULL AND revision=?`).bind(next,uid,revision);
     } else {
-      if (!['buy','cook','edit','list'].includes(action) || !Array.isArray(changes) || changes.length>500 ||
+      const state=board(home,uid,today);
+      if (!state.me) return error(409);
+      if (action==='shareMeal' || action==='skipMeal') {
+        const status=await planTogether(state,input,index,bucket,db,uid,today);
+        if (status) return error(status);
+        changes=[];
+      } else if (action==='cookTogether') {
+        const m=state.meals.find(x=>x.token===input.token);
+        if (!m || m.cooked || !m.parts.some(p=>p.key===state.me)) return error(409);
+        changes=Object.entries(sharedIngredients(m)).map(([k,grams])=>({k,grams}));
+        m.cooked=true;
+      } else if (!['buy','cook','edit','list'].includes(action)) return error(400);
+      if (!Array.isArray(changes) || changes.length>500 ||
         changes.some(c=>!c || !ingredients.has(c.k) || !Number.isFinite(c.grams) || c.grams<0 || c.grams>1000000 ||
           (c.pack!=null && (action!=='buy' || !PACK_MARKETS.includes(c.market) || !Number.isInteger(c.pack) ||
             c.pack<1 || c.pack>25000 || c.grams%c.pack!==0 || c.grams/c.pack>24)) ||
@@ -127,17 +147,21 @@ export async function foodHome(db, uid, index, input, today) {
       const stock = action==='list' ? previous.lots : changeStock(previous.lots,action,changes,today);
       const history=action==='buy' ? remember(previous.history,changes) : previous.history;
       if (!stock || stock.length>500) return error(400);
-      const needs = action==='list' ? Object.fromEntries(changes.map(c=>[c.k,c.grams])) : JSON.parse(home.needs);
+      if (action==='list') state.lists[state.me]=Object.fromEntries(changes.map(c=>[c.k,c.grams]));
+      const needs=state.lists[state.me] || {};
       if (action==='cook') for (const {k,grams} of changes) if (needs[k]) needs[k]=Math.max(0,needs[k]-grams);
+      const payload={lots:stock,history,meals:state.meals,lists:state.lists};
       stmt = db.prepare(`UPDATE food_home SET stock=?,needs=?,revision=? WHERE account=${owner} AND revision=?`)
-        .bind(JSON.stringify({lots:stock,history}),JSON.stringify(needs),next,uid,uid,revision);
+        .bind(JSON.stringify(payload),'{}',next,uid,uid,revision);
     }
     if (!(await stmt.run()).meta.changes) return error(409);
     home = await read(db,uid);
   }
   const {lots,history}=inventory(home.stock);
   const stock = lots.map(x=>({...x,name:name(x.k),review:needsCheck(x,today),expired:Boolean(x.date && x.date<today)}));
-  const needs = Object.entries(JSON.parse(home.needs)).map(([k,grams])=>({k,name:name(k),
+  const current=board(home,uid,today);
+  const meals=sharedView(current);
+  const needs = Object.entries(combinedNeeds(current)).map(([k,grams])=>({k,name:name(k),
     grams:Math.max(0,grams-stock.filter(x=>x.k===k&&!x.expired&&!x.review).reduce((sum,x)=>sum+x.grams,0))})).filter(x=>x.grams>0);
-  return {status:200,body:{revision:home.revision,guest:home.account!==uid,people:1+home.guests,stock,needs,preferred:favourites(history),code}};
+  return {status:200,body:{meals,hasList:!!Object.keys(current.lists[current.me] || {}).length,revision:home.revision,guest:home.account!==uid,people:1+home.guests,stock,needs,preferred:favourites(history),code}};
 }

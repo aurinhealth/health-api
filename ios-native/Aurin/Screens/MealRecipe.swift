@@ -46,6 +46,10 @@ struct MealRecipe: View {
                         if let why = recipe.portion?.reason {
                             Text(verbatim: why).font(Typo.small).foregroundStyle(Palette.muted)
                         }
+                        if let shared = recipe.shared {
+                            Text(homeText("Společné jídlo · tvoje porce", "Shared meal · your portion")).font(Typo.small)
+                            if shared.cooked { Text(homeText("Uvařeno", "Cooked")).font(Typo.caption) }
+                        }
                         if let batch = recipe.batch {
                             Text(verbatim: Self.batchLine(batch, today: AppModel.localDate(Date()))).font(Typo.small).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -67,7 +71,7 @@ struct MealRecipe: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(loading || model.demo)
-                        if recipe.batch?.cook == date {
+                        if recipe.batch?.cook == date || recipe.shared?.cooked == false {
                             NavigationLink { RecipeDetailView(row: recipe, meal: meal.type, cook: true) } label: { CookPill(height: 48) }
                                 .buttonStyle(.plain)
                         }
@@ -86,7 +90,7 @@ struct MealRecipe: View {
                         Text(homeText("Zkontrolovat zásoby", "Check stock")).font(Typo.small)
                     }
                 }
-                if recipe.batch == nil {
+                if recipe.batch == nil && recipe.shared == nil {
                     Button {
                         guard !keeping else { return }
                         keeping = true
