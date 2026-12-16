@@ -117,3 +117,69 @@ test('unplanned intake, a cancelled or longer workout and a kept meal change onl
   assert.ok(day(3200).recipe.portion.kcal>600);
   assert.equal(day(1800).recipe,undefined);
 });
+
+test('two 250 g tubs are distinct, stock and pack memory have separate lifetimes and markets',async()=>{
+  const {call}=setup();
+  let h=await call(1);
+  const pack=(grams,pack,market='cz')=>({changes:[{k:'k0',grams,pack,market}]});
+  for (const invalid of [pack(300,250),pack(500,0),pack(250,250,'other'),pack(2500,1)]) {
+    assert.equal(await call(1,h,'buy',invalid),400);
+  }
+  h=await call(1,h,'buy',pack(500,250));
+  h=await call(1,h,'cook',grams(200));
+  assert.deepEqual(h.stock.map(x=>[x.grams,x.opened]),[[50,true],[250,false]]);
+  h=await call(1,h,'cook',grams(100));
+  assert.equal(h.stock[0].grams,200);
+  h=await call(1,h,'cook',grams(200));
+  assert.equal(h.stock.length,0);
+  assert.equal(h.preferred['cz:k0'],250);
+  h=await call(1,h,'buy',pack(250,250));
+  h=await call(1,h,'buy',pack(500,500));
+  h=await call(1,h,'buy',pack(400,400,'sk'));
+  h=await call(1,h,'buy',grams(300));
+  assert.deepEqual(h.preferred,{'cz:k0':250,'sk:k0':400});
+  assert.deepEqual((await call(2)).preferred,{});
+});
+
+test('old estimates stop reducing shopping and can be confirmed without a date',async()=>{
+  const {call,db}=setup();
+  let h=await call(1);
+  h=await call(1,h,'buy',grams(500));
+  h=await call(1,h,'cook',grams(300));
+  h=await call(1,h,'list',grams(250));
+  assert.equal(h.needs[0].grams,50);
+  const later=async edit=>(await foodHome(db,1,{ingredients},edit,'2026-12-19')).body;
+  h=await later();
+  assert.equal(h.stock[0].review,true);
+  assert.equal(h.stock[0].expired,false);
+  assert.equal(h.needs[0].grams,250);
+  h=await later({action:'edit',revision:h.revision,changes:[{k:'k0',id:h.stock[0].id,grams:200}]});
+  assert.equal(h.needs[0].grams,50);
+  assert.equal(h.stock[0].date,null);
+  assert.equal(h.stock[0].review,false);
+});
+
+test('package search reads the country tag and net mass, not serving size or barcode duplicates',async()=>{
+  const {gzipSync}=await import('node:zlib');
+  const {packageGrams}=await import('../src/world-foods.js');
+  assert.equal(packageGrams('0,5 kg'),500);
+  for(const q of ['2 x 250 g','250 ml','1 l','250','200 g / 150 g','0 g']) assert.equal(packageGrams(q),null);
+  const row={b:'8590000000001',n:'Tvaroh polotučný',r:0,ri:2,cz:1,q:'250 g',ss:'100 g'};
+  const data=gzipSync([
+    row,{...row,q:'300 g'},{...row,b:'8590000000002',q:'0,5 kg',cz:0,sk:1},
+    {...row,b:'8590000000003',q:'125 g',n:'Tvaroh polotučný jahodový'},
+    {...row,b:'8590000000004',q:'200 ml'},{...row,b:null,q:'400 g'}
+  ].map(x=>JSON.stringify(x)).join('\n'));
+  const ingredient={k:'quark',cs:row.n,en:'Quark'};
+  const files={'recipes/current.json':{version:'1',format:1},'recipes/1/index.json':{ingredients:[ingredient],recipes:[]},
+    'current.json':{version:'v',format:1},'v/names/p.json':{pol:[0,0,data.length,1]}};
+  const env={USER_ID:1,RECIPES_ENABLED:'1',FOOD_CATALOG_R2:{get:async k=>k==='v/names-0.pack'?new Response(data):files[k]?{json:()=>Promise.resolve(files[k])}:null}};
+  async function get(market){
+    const url=new URL('https://local.test/app/api/recipes/packs?key=quark&market='+market);
+    return handleRecipesApi(new Request(url),env,url,{signedIn:true});
+  }
+  assert.deepEqual((await (await get('cz')).json()).sizes,[250]);
+  assert.deepEqual((await (await get('sk')).json()).sizes,[500]);
+  assert.deepEqual((await (await get('intl')).json()).sizes,[]);
+  assert.equal((await get('bad')).status,400);
+});

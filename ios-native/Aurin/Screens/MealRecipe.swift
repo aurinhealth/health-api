@@ -40,7 +40,8 @@ struct MealRecipe: View {
                             Text(homeText("Tahle porce přesahuje zbývající denní cíl.", "This portion exceeds your remaining daily target.")).font(Typo.small).foregroundStyle(Palette.rust)
                         }
                         if let ingredient = recipe.useFirst {
-                            Text(homeText("Využiješ ze zásob · ", "From your stock · ") + ingredient).font(Typo.small).foregroundStyle(Palette.green)
+                            let amount = recipe.stockGrams.map { Fmt.int($0) + " g · " } ?? ""
+                            Text(homeText("Doma máš asi ", "You may have ") + amount + ingredient).font(Typo.small).foregroundStyle(Palette.green)
                         }
                         if let why = recipe.portion?.reason {
                             Text(verbatim: why).font(Typo.small).foregroundStyle(Palette.muted)
@@ -78,6 +79,11 @@ struct MealRecipe: View {
                             }
                             .buttonStyle(.plain)
                         }
+                    }
+                }
+                if recipe.useFirst != nil {
+                    NavigationLink { FoodHomeView() } label: {
+                        Text(homeText("Zkontrolovat zásoby", "Check stock")).font(Typo.small)
                     }
                 }
                 if recipe.batch == nil {

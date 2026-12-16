@@ -278,3 +278,46 @@ export async function microsFor(env, keys) {
   }));
   return out;
 }
+
+// This is a package lookup, not a serving-size conversion. Only accept
+// unambiguous net mass, never volume, drained weight or multipack expressions.
+export const PACK_MARKETS = ["cz","sk","intl"];
+export function packageGrams(text) {
+  const match = /^\s*(\d+(?:[.,]\d+)?)\s*(kg|g)\s*$/i.exec(String(text));
+  if (!match) return null;
+  const g = Number(match[1].replace(',','.')) * (match[2].toLowerCase()==='kg' ? 1000 : 1);
+  return Number.isInteger(g) && g>0 && g<=25000 ? g : null;
+}
+
+export function commonPacks(rows, query, market) {
+  const seen = new Set(), counts = new Map();
+  for (const r of rows) {
+    // rank 0 means a CZ/SK market tag. An English name alone is not evidence
+    // of availability there. International results are labelled separately.
+    if (market==='intl' ? (r.ri ?? 4)>2 : r[market]!==1 || r.r!==0) continue;
+    const code = barcodeKey(r.b), grams = packageGrams(r.q);
+    if (!code || !grams || seen.has(code)) continue;
+    const title = market!=='intl' ? r.cs || r.n : r.en || r.n;
+    const terms = words(title).filter(w=>!['raw','dry','syrova','syrove','syrovy','suche','g','kg'].includes(w));
+    const extra = terms.filter(w=>!query.includes(w) && !words(r.br).includes(w) && !/^\d+$/.test(w));
+    if (extra.length || !query.every(q=>terms.includes(q))) continue;
+    seen.add(code);
+    counts.set(grams,(counts.get(grams)||0)+1);
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1] || a[0]-b[0]).slice(0,4).map(([g])=>g);
+}
+
+export async function cataloguePacks(bucket, ingredient, market) {
+  if (!bucket || ingredient.tin) return [];
+  const name = market!=='intl' ? ingredient.cs : ingredient.en;
+  const query = words(name?.split('(')[0]).filter(w=>!['raw','dry','syrova','syrove','syrovy','suche'].includes(w));
+  const longest = query.reduce((a,b)=>b.length>a.length?b:a,'');
+  if (longest.length<3) return [];
+  const current = await json(bucket,'current.json');
+  if (current?.format!==WORLD_FOODS_FORMAT || !current.version) return [];
+  const node = await nodeFor(bucket,current.version,longest);
+  if (!node) return [];
+  const [pack,offset,length] = node;
+  const rows = await gzipLines(bucket,`${current.version}/names-${pack}.pack`,offset,length);
+  return commonPacks(rows,query,market);
+}

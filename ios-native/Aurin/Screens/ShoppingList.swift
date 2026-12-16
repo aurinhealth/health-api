@@ -107,13 +107,17 @@ struct ShoppingListView: View {
     private func amountText(_ item: ShoppingList.Item) -> String {
         let need = missing(item)
         if need == 0 { return homeText("Doma", "In stock") }
+        if let size = home?.usual(item.k), size > 0, need <= Double(24 * size) {
+            let count = Int(ceil(need / Double(size)))
+            return Fmt.int(need) + " g · " + String(count) + " × " + String(size) + " g"
+        }
         let packs = (home?.available(item.k) ?? 0) == 0 ? item.packs : nil
         return Fmt.int(need) + " g" + (packs.map { ", " + $0 } ?? "")
     }
 
     @ViewBuilder private func purchase(_ key: String) -> some View {
         if home != nil, let item = list?.sections.flatMap({ $0.items }).first(where: { $0.k == key }), missing(item) > 0 {
-            Button { editor = StockEdit(k: key, name: item.name, grams: missing(item)) } label: {
+            Button { editor = StockEdit(k: key, name: item.name, grams: missing(item), usual: home?.usual(key)) } label: {
                 Image(systemName: "bag.badge.plus").frame(width: 44, height: 48)
             }.accessibilityLabel(homeText("Nakoupeno ", "Purchased ") + item.name)
         }
@@ -210,14 +214,22 @@ struct FoodHome: Decodable {
         let date: String?
         let grams: Double
         let opened, expired: Bool
+        let review: Bool?
     }
     struct Need: Decodable { let k, name: String; let grams: Double }
     struct Change: Encodable {
         let k: String
         let grams: Double
         var id: String? = nil
-        var date: String? = nil
+        var pack: Int? = nil
+        var market: String? = nil
     }
+    static var market: String {
+        if FoodRegion.market == "intl" { return "intl" }
+        return Locale.current.region?.identifier == "SK" ? "sk" : "cz"
+    }
+    let preferred: [String: Int]?
+    func usual(_ key: String) -> Int? { preferred?[Self.market + ":" + key] }
     let stock: [Lot]
     let needs: [Need]
     let guest: Bool
@@ -226,11 +238,18 @@ struct FoodHome: Decodable {
     let code: String?
 
     func available(_ key: String) -> Double {
-        stock.filter { !$0.expired && $0.k == key }.reduce(0) { $0 + $1.grams }
+        stock.filter { !$0.expired && $0.review != true && $0.k == key }.reduce(0) { $0 + $1.grams }
     }
 }
 
 extension APIClient {
+    func packageSizes(_ key: String, market: String) async throws -> [Int] {
+        struct Sizes: Decodable { let sizes: [Int] }
+        var parts = URLComponents()
+        parts.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "market", value: market)]
+        let result: Sizes = try await get("/app/api/recipes/packs" + (parts.url?.absoluteString ?? ""))
+        return result.sizes
+    }
     func foodHome() async throws -> FoodHome { try await get("/app/api/recipes/home") }
     func updateHome(_ home: FoodHome, _ action: String, _ changes: [FoodHome.Change] = [], code: String? = nil) async throws -> FoodHome {
         struct Edit: Encodable {
@@ -247,6 +266,7 @@ private struct StockEdit: Identifiable {
     let k, name: String
     let grams: Double
     var lot: FoodHome.Lot? = nil
+    var usual: Int? = nil
     var id: String { lot?.id ?? k }
 }
 
@@ -255,8 +275,18 @@ private struct StockEditor: View {
     let item: StockEdit
     let save: (FoodHome.Change) -> Void
     @State private var grams = ""
-    @State private var dated = false
-    @State private var date = Date()
+    @Environment(AppModel.self) private var model
+    @State private var catalogue: [Int] = []
+    @State private var pack: Int?
+    @State private var edited = false
+    private var sizes: [Int] {
+        let options = [item.usual].compactMap { $0 } + catalogue.filter { $0 != item.usual }
+        return options.filter { $0 > 0 && item.grams <= Double(24 * $0) }
+    }
+    private func choose(_ size: Int) {
+        pack = size
+        grams = String(Int(ceil(item.grams / Double(size))) * size)
+    }
     private var amount: Int { Int(grams) ?? -1 }
 
     var body: some View {
@@ -265,22 +295,31 @@ private struct StockEditor: View {
                 Section(item.name) {
                     if item.lot == nil {
                         Text(homeText("Chybí ", "Needed ") + Fmt.int(item.grams) + " g")
-                        if item.k == "extra:tvaroh_polotucny" {
-                            ForEach([250,500], id: \.self) { size in
-                                let count = Int(ceil(item.grams / Double(size)))
-                                Button("\(count) × \(size) g") { grams = String(count * size) }
+                        ForEach(sizes, id: \.self) { size in
+                            let count = Int(ceil(item.grams / Double(size)))
+                            Button { choose(size) } label: {
+                                HStack {
+                                    Text("\(count) × \(size) g")
+                                    if size == item.usual { Text(homeText("Obvykle", "Usual")).font(.caption) }
+                                    Spacer()
+                                    if size == pack { Image(systemName: "checkmark") }
+                                }
                             }
                         }
                     }
-                    TextField(homeText("Množství v gramech", "Amount in grams"), text: $grams).keyboardType(.numberPad)
+                    TextField(homeText("Celkem v gramech", "Total grams"), text: Binding(get: { grams }, set: { grams = $0; pack = nil; edited = true })).keyboardType(.numberPad)
+                    if item.lot == nil && pack == nil && (1...25000).contains(amount) {
+                        Button(homeText("Zapamatovat jako jedno balení", "Remember as one pack")) { pack = amount }
+                    }
+                    if let pack, !sizes.contains(pack) {
+                        Text(homeText("Jedno balení · ", "One pack · ") + String(pack) + " g")
+                    }
                     if item.lot == nil && Double(amount) > item.grams {
                         Text(homeText("Po vaření zbude asi ", "Estimated leftover ") + Fmt.int(Double(amount) - item.grams) + " g")
                     }
-                    Toggle(homeText("Zadat datum spotřeby", "Set use-by date"), isOn: $dated)
-                    if dated { DatePicker(homeText("Spotřebovat do", "Use by"), selection: $date, displayedComponents: .date) }
                 }
                 Button(homeText("Uložit", "Save")) {
-                    save(.init(k: item.k, grams: Double(amount), id: item.lot?.id, date: dated ? AppModel.localDate(date) : nil))
+                    save(.init(k: item.k, grams: Double(amount), id: item.lot?.id, pack: pack, market: pack == nil ? nil : FoodHome.market))
                     dismiss()
                 }.disabled(amount < (item.lot == nil ? 1 : 0) || amount > 1000000)
                 if let lot = item.lot {
@@ -294,15 +333,12 @@ private struct StockEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button(homeText("Zrušit", "Cancel")) { dismiss() } }
         }
-        .onAppear {
-            let step = item.lot == nil && item.k == "extra:tvaroh_polotucny" ? 250.0 : 1.0
-            grams = String(Int(ceil(item.grams / step) * step))
-            if let value = item.lot?.date {
-                let formatter = DateFormatter()
-                formatter.locale = Locale(identifier: "en_US_POSIX")
-                formatter.dateFormat = "yyyy-MM-dd"
-                if let day = formatter.date(from: value) { dated = true; date = day }
-            }
+        .task {
+            grams = String(Int(ceil(item.grams)))
+            guard item.lot == nil else { return }
+            if let preferred = sizes.first { choose(preferred) }
+            catalogue = (try? await model.api.packageSizes(item.k, market: FoodHome.market)) ?? []
+            if !edited, pack == nil, let suggested = sizes.first { choose(suggested) }
         }
     }
 }
@@ -323,20 +359,36 @@ struct FoodHomeView: View {
                     if home.needs.isEmpty { Text(homeText("Nic k nákupu", "Nothing to buy")) }
                     ForEach(home.needs, id: \.k) { need in
                         Button(need.name + " · " + Fmt.int(need.grams) + " g") {
-                            editor = StockEdit(k: need.k, name: need.name, grams: need.grams)
+                            editor = StockEdit(k: need.k, name: need.name, grams: need.grams, usual: home.usual(need.k))
                         }
                     }
                 }
                 Section(homeText("Zásoby", "Stock")) {
                     if home.stock.isEmpty { Text(homeText("Potvrď nákup u položky v seznamu.", "Confirm a purchase from the shopping list.")) }
                     ForEach(home.stock) { lot in
+                        VStack(alignment: .leading) {
                         Button { editor = StockEdit(k: lot.k, name: lot.name, grams: lot.grams, lot: lot) } label: {
                             VStack(alignment: .leading) {
                                 Text(lot.name + " · " + Fmt.int(lot.grams) + " g")
+                                if lot.review == true {
+                                    Text(homeText("Ještě máš doma? Do nákupu se teď nezapočítává.", "Still have this? Excluded from stock for shopping.")).font(.caption)
+                                }
                                 Text((lot.opened ? homeText("Zbytek · ", "Leftover · ") : "") + (lot.date.map { homeText("Spotřebovat do ", "Use by ") + $0 } ?? (homeText("Nákup ", "Bought ") + lot.bought)))
                                     .font(.caption).foregroundStyle(lot.expired ? Color.red : Color.secondary)
                             }
                         }
+                        if lot.opened || lot.review == true {
+                            HStack {
+                                if !lot.expired {
+                                    Button(homeText("Mám doma", "Still have it")) {
+                                        update("edit", [.init(k: lot.k, grams: lot.grams, id: lot.id)])
+                                    }
+                                }
+                                Button(homeText("Už nemám", "Used up")) { update("edit", [.init(k: lot.k, grams: 0, id: lot.id)]) }
+                                Button(homeText("Upravit", "Edit")) { editor = StockEdit(k: lot.k, name: lot.name, grams: lot.grams, lot: lot) }
+                            }.font(.caption)
+                        }
+                        }.buttonStyle(.borderless)
                     }
                 }
                 Section(homeText("Domácnost", "Household")) {

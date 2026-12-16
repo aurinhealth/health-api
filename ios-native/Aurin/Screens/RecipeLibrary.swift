@@ -27,6 +27,7 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     var kept: Bool? = nil
     var overBudget: Bool? = nil
     var change: String? = nil
+    var stockGrams: Double? = nil
     var useFirst: String? = nil
     var batch: Batch? = nil
     var difficulty: Int? = nil

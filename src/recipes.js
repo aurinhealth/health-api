@@ -16,7 +16,7 @@
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { foodHome, planStock } from './food-home.js';
 import { L, lang } from './lang.js';
-import { microsFor } from './world-foods.js';
+import { microsFor, cataloguePacks, PACK_MARKETS } from './world-foods.js';
 import { localDate } from './user-time.js';
 import { parseItems, shoppingList, PANTRY } from './shopping.js';
 
@@ -210,6 +210,12 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   if (marks && request.method === 'GET') return json({ status: 'ok', ...await recipeMarks(env.DB, env.USER_ID) });
   const bucket = env.FOOD_CATALOG_R2, index = bucket ? await recipeIndex(bucket).catch(() => null) : null;
   if (!index) return json({ message: L('Recepty teď nejdou načíst.', "Recipes can't be loaded right now.") }, 503);
+  if (path === '/app/api/recipes/packs') {
+    const market=url.searchParams.get('market');
+    const ingredient=index.ingredients.find(i=>i.k===url.searchParams.get('key'));
+    if (!ingredient || !PACK_MARKETS.includes(market)) return json({error:'invalid_pack'},400);
+    return json({sizes:await cataloguePacks(bucket,ingredient,market).catch(()=>[])});
+  }
   if (home) {
     const write = request.method === 'PUT';
     if (write && request.headers.get('Origin') !== url.origin) return json({error:'origin'},403);

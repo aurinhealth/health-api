@@ -19,6 +19,7 @@
 // day. A batch dish must keep that long (fridge days, or the freezer). The
 // first pick of a period is stored (meal_plans, src/recipes.js), so the dish
 // stays even when the day's target changes; Swap replaces it for the period.
+import { needsCheck } from './food-home.js';
 import { filterRecipes } from './recipes.js';
 import { lang, L } from './lang.js';
 
@@ -225,8 +226,8 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
   // Reserve one recommendation per ingredient, without changing actual stock.
   const offered = marks.offeredStock ?? new Set();
   if (marks.stock?.length && !marks.offeredStock) Object.defineProperty(marks,'offeredStock',{value:offered});
-  const priority = new Set((marks.stock || []).filter(x=>!offered.has(x.k) && x.grams>0 && (!x.date || x.date>=date)
-    && (x.date ? Date.parse(x.date)-Date.parse(date)<=2*86400000 : x.opened && Date.parse(date)-Date.parse(x.openedOn || x.bought)<=2*86400000)).map(x=>x.k));
+  const priority = new Set((marks.stock || []).filter(x=>!offered.has(x.k) && !needsCheck(x,date) && x.grams>0 && (!x.date || x.date>=date)
+    && (x.date ? Date.parse(x.date)-Date.parse(date)<=2*86400000 : x.opened)).map(x=>x.k));
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
     if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
@@ -267,6 +268,7 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     const used = dish.ingredients.find(k=>priority.has(k));
     if (used) {
       const item=index.ingredients?.find(i=>i.k===used);
+      if (item) picked.recipe.stockGrams = Math.round(marks.stock.filter(x=>x.k===used && !needsCheck(x,date) && (!x.date || x.date>=date)).reduce((sum,x)=>sum+x.grams,0));
       if (item) picked.recipe.useFirst = lang()==='en'?item.en:item.cs;
       for (const k of dish.ingredients) if (priority.delete(k)) offered.add(k);
     }
