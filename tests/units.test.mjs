@@ -56,7 +56,7 @@ test("the AI is told to write pounds and miles for an imperial athlete", () => {
     assert.doesNotMatch(aiLanguageNote("day-review"), /pounds/);
     withUnits("imperial", () => {
       assert.match(aiLanguageNote("day-review"), /UNITS: .*pounds, miles, feet\/inches, °F and fl oz; the data is metric, convert it\./);
-      assert.match(aiLanguageNote("assistant"), /language the athlete writes in.*UNITS:/s);
+      assert.match(aiLanguageNote("assistant"), /language of the athlete's own messages.*UNITS:/s);
       assert.equal(aiLanguageNote("food-sentence"), "");
     });
   });
