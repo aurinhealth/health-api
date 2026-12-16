@@ -28,6 +28,17 @@ struct RecipeAmounts {
         carb = (sideCount + (manual ? 0 : (portion?.side ?? 1) - 1)) / base
     }
 
+    var stockUse: [FoodHome.Change] {
+        var grams: [String: Double] = [:]
+        for part in recipe.components ?? [] {
+            for item in part.items ?? [] {
+                guard let key = item.k, let g = item.grams, g > 0, item.pantry != true, key != "usda_sr_legacy:173647" else { continue }
+                grams[key, default: 0] += g * factor(part.role, pantry: false)
+            }
+        }
+        return grams.map { FoodHome.Change(k: $0.key, grams: $0.value) }
+    }
+
     private func water(_ part: LibraryRecipeDetail.WaterBinding) -> Int {
         max(1, Int((Double(part.ml) * (part.side ? carb : whole)).rounded()))
     }

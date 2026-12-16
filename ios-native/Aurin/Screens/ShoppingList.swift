@@ -8,6 +8,11 @@ struct ShoppingListView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let items: [ShoppingItem]
+    @State private var home: FoodHome?
+    @State private var editor: StockEdit?
+    @State private var notice = ""
+    @State private var saving = false
+    @State private var publish = false
     @State private var list: ShoppingList?
     @State private var failed = false
     @AppStorage(ShoppingTicks.key) private var ticks = ""
@@ -22,6 +27,12 @@ struct ShoppingListView: View {
                     if items.isEmpty {
                         Text("Na příští vaření zatím nic.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 24)
                     } else if let list {
+                        if home != nil {
+                            Button(homeText("Uložit nákup pro domácnost", "Save household shopping list")) { publish = true }
+                                .padding(.top, 16)
+                            Text(homeText("Taškou potvrdíš skutečné množství. Zaškrtnutí slouží jen pro přehled.", "Tap the bag to confirm the amount purchased. Checkmarks only track your progress.")).font(Typo.small)
+                        }
+                        if !notice.isEmpty { Text(notice).font(Typo.small) }
                         if let text = shareText(list) {
                             ShareLink(item: text) {
                                 Label("Sdílet seznam", systemImage: "square.and.arrow.up").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
@@ -32,7 +43,7 @@ struct ShoppingListView: View {
                         }
                         ForEach(list.sections, id: \.key) { section in
                             SectionLabel(text: section.title).padding(.top, 24).padding(.horizontal, 4)
-                            card(section.items.map { ($0.k, $0.name, Fmt.int($0.grams) + "\u{00A0}g" + ($0.packs.map { ", " + $0 } ?? "")) })
+                            card(section.items.map { ($0.k, $0.name, amountText($0)) })
                         }
                         if !list.pantry.isEmpty {
                             SectionLabel(text: "Ze spíže").padding(.top, 24).padding(.horizontal, 4)
@@ -57,6 +68,54 @@ struct ShoppingListView: View {
             let shopping = ShoppingTicks.shopping(items)
             if ticksFor != shopping { ticks = ""; ticksFor = shopping }
             do { list = try await model.api.shoppingList(items) } catch { failed = true }
+            await reloadStock()
+        }
+        .disabled(saving)
+        .sheet(item: $editor) { item in StockEditor(item: item) { update("buy", [$0]) } }
+        .confirmationDialog(homeText("Nahradit společný seznam surovinami z tohoto plánu?", "Replace household shopping with ingredients from this plan?"), isPresented: $publish, titleVisibility: .visible) {
+            Button(homeText("Uložit", "Save")) {
+                let rows = list?.sections.flatMap { $0.items } ?? []
+                update("list", rows.map { FoodHome.Change(k: $0.k, grams: $0.required ?? $0.grams) })
+            }
+        }
+    }
+
+    private func reloadStock() async {
+        do { home = try await model.api.foodHome() }
+        catch { home = nil; notice = homeText("Zásoby nejsou dostupné. Seznam ukazuje celý plán.", "Stock unavailable. Showing full plan.") }
+    }
+
+    private func update(_ action: String, _ changes: [FoodHome.Change]) {
+        guard let home, !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                self.home = try await model.api.updateHome(home, action, changes)
+                notice = homeText("Uloženo v domácnosti.", "Saved to household.")
+                if let key = changes.first?.k, action == "buy", ShoppingTicks.read(ticks).contains(key) {
+                    ticks = ShoppingTicks.toggle(ticks, key)
+                }
+            } catch { await reloadStock(); notice = homeText("Zkontroluj změny v domácnosti.", "Check the latest household changes.") }
+        }
+    }
+
+    private func missing(_ item: ShoppingList.Item) -> Double {
+        max(0, ceil((item.required ?? item.grams) - (home?.available(item.k) ?? 0)))
+    }
+
+    private func amountText(_ item: ShoppingList.Item) -> String {
+        let need = missing(item)
+        if need == 0 { return homeText("Doma", "In stock") }
+        let packs = (home?.available(item.k) ?? 0) == 0 ? item.packs : nil
+        return Fmt.int(need) + " g" + (packs.map { ", " + $0 } ?? "")
+    }
+
+    @ViewBuilder private func purchase(_ key: String) -> some View {
+        if home != nil, let item = list?.sections.flatMap({ $0.items }).first(where: { $0.k == key }), missing(item) > 0 {
+            Button { editor = StockEdit(k: key, name: item.name, grams: missing(item)) } label: {
+                Image(systemName: "bag.badge.plus").frame(width: 44, height: 48)
+            }.accessibilityLabel(homeText("Nakoupeno ", "Purchased ") + item.name)
         }
     }
 
@@ -65,6 +124,7 @@ struct ShoppingListView: View {
         return VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.0) { index, row in
                 let done = ticked.contains(row.0)
+                HStack {
                 Button { ticks = ShoppingTicks.toggle(ticks, row.0) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: done ? "checkmark.circle.fill" : "circle").scaledFont(20)
@@ -78,6 +138,8 @@ struct ShoppingListView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                purchase(row.0)
+                }
                 if index < rows.count - 1 { Rectangle().fill(Palette.hairline).frame(height: 1) }
             }
         }
@@ -89,7 +151,7 @@ struct ShoppingListView: View {
     /// The list as text, what is not ticked yet.
     private func shareText(_ list: ShoppingList) -> String? {
         let ticked = ShoppingTicks.read(ticks)
-        let lines = list.sections.flatMap { s in s.items.filter { !ticked.contains($0.k) }.map { "- " + $0.name + " " + Fmt.int($0.grams) + " g" + ($0.packs.map { " (" + $0 + ")" } ?? "") } }
+        let lines = list.sections.flatMap { $0.items }.filter { !ticked.contains($0.k) && missing($0) > 0 }.map { "- " + $0.name + " " + amountText($0) }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
@@ -105,7 +167,7 @@ struct ShoppingItem: Equatable {
 struct ShoppingList: Decodable {
     struct Section: Decodable { let key: String; let title: String; let items: [Item] }
     /// packs: how many tins cover it ("2 plechovky po 400 g", src/shopping.js tins).
-    struct Item: Decodable { let k: String; let name: String; let grams: Double; var packs: String? = nil }
+    struct Item: Decodable { let k: String; let name: String; let grams: Double; var packs: String? = nil; var required: Double? = nil }
     struct Staple: Decodable { let k: String; let name: String }
     let sections: [Section]
     let pantry: [Staple]
@@ -137,5 +199,186 @@ extension APIClient {
         var parts = URLComponents()
         parts.queryItems = [URLQueryItem(name: "items", value: text)]
         return try await get("/app/api/recipes/shopping" + (parts.url?.absoluteString ?? ""))
+    }
+}
+
+func homeText(_ cs: String, _ en: String) -> String { L10n.isEnglish ? en : cs }
+
+struct FoodHome: Decodable {
+    struct Lot: Decodable, Identifiable {
+        let id, k, name, bought: String
+        let date: String?
+        let grams: Double
+        let opened, expired: Bool
+    }
+    struct Need: Decodable { let k, name: String; let grams: Double }
+    struct Change: Encodable {
+        let k: String
+        let grams: Double
+        var id: String? = nil
+        var date: String? = nil
+    }
+    let stock: [Lot]
+    let needs: [Need]
+    let guest: Bool
+    let people: Int
+    let revision: String
+    let code: String?
+
+    func available(_ key: String) -> Double {
+        stock.filter { !$0.expired && $0.k == key }.reduce(0) { $0 + $1.grams }
+    }
+}
+
+extension APIClient {
+    func foodHome() async throws -> FoodHome { try await get("/app/api/recipes/home") }
+    func updateHome(_ home: FoodHome, _ action: String, _ changes: [FoodHome.Change] = [], code: String? = nil) async throws -> FoodHome {
+        struct Edit: Encodable {
+            let action, revision: String
+            let changes: [FoodHome.Change]
+            let code: String?
+        }
+        let edit = Edit(action: action, revision: home.revision, changes: changes, code: code)
+        return try await send("/app/api/recipes/home", method: "PUT", body: edit)
+    }
+}
+
+private struct StockEdit: Identifiable {
+    let k, name: String
+    let grams: Double
+    var lot: FoodHome.Lot? = nil
+    var id: String { lot?.id ?? k }
+}
+
+private struct StockEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let item: StockEdit
+    let save: (FoodHome.Change) -> Void
+    @State private var grams = ""
+    @State private var dated = false
+    @State private var date = Date()
+    private var amount: Int { Int(grams) ?? -1 }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(item.name) {
+                    if item.lot == nil {
+                        Text(homeText("Chybí ", "Needed ") + Fmt.int(item.grams) + " g")
+                        if item.k == "extra:tvaroh_polotucny" {
+                            ForEach([250,500], id: \.self) { size in
+                                let count = Int(ceil(item.grams / Double(size)))
+                                Button("\(count) × \(size) g") { grams = String(count * size) }
+                            }
+                        }
+                    }
+                    TextField(homeText("Množství v gramech", "Amount in grams"), text: $grams).keyboardType(.numberPad)
+                    if item.lot == nil && Double(amount) > item.grams {
+                        Text(homeText("Po vaření zbude asi ", "Estimated leftover ") + Fmt.int(Double(amount) - item.grams) + " g")
+                    }
+                    Toggle(homeText("Zadat datum spotřeby", "Set use-by date"), isOn: $dated)
+                    if dated { DatePicker(homeText("Spotřebovat do", "Use by"), selection: $date, displayedComponents: .date) }
+                }
+                Button(homeText("Uložit", "Save")) {
+                    save(.init(k: item.k, grams: Double(amount), id: item.lot?.id, date: dated ? AppModel.localDate(date) : nil))
+                    dismiss()
+                }.disabled(amount < (item.lot == nil ? 1 : 0) || amount > 1000000)
+                if let lot = item.lot {
+                    Button(homeText("Už nemám", "Remove from stock"), role: .destructive) {
+                        save(.init(k: lot.k, grams: 0, id: lot.id))
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle(item.lot == nil ? homeText("Nakoupeno", "Purchased") : homeText("Doma", "At home"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button(homeText("Zrušit", "Cancel")) { dismiss() } }
+        }
+        .onAppear {
+            let step = item.lot == nil && item.k == "extra:tvaroh_polotucny" ? 250.0 : 1.0
+            grams = String(Int(ceil(item.grams / step) * step))
+            if let value = item.lot?.date {
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd"
+                if let day = formatter.date(from: value) { dated = true; date = day }
+            }
+        }
+    }
+}
+
+struct FoodHomeView: View {
+    @Environment(AppModel.self) private var model
+    @State private var home: FoodHome?
+    @State private var code = ""
+    @State private var busy = false
+    @State private var failed = false
+    @State private var editor: StockEdit?
+    @State private var confirm = false
+    var body: some View {
+        List {
+            if failed { Text(homeText("Změnu se nepodařilo ověřit. Obnov seznam a zkontroluj množství.", "Couldn’t verify the change. Refresh and check quantities.")) }
+            if let home {
+                Section(homeText("Společný nákup", "Household shopping")) {
+                    if home.needs.isEmpty { Text(homeText("Nic k nákupu", "Nothing to buy")) }
+                    ForEach(home.needs, id: \.k) { need in
+                        Button(need.name + " · " + Fmt.int(need.grams) + " g") {
+                            editor = StockEdit(k: need.k, name: need.name, grams: need.grams)
+                        }
+                    }
+                }
+                Section(homeText("Zásoby", "Stock")) {
+                    if home.stock.isEmpty { Text(homeText("Potvrď nákup u položky v seznamu.", "Confirm a purchase from the shopping list.")) }
+                    ForEach(home.stock) { lot in
+                        Button { editor = StockEdit(k: lot.k, name: lot.name, grams: lot.grams, lot: lot) } label: {
+                            VStack(alignment: .leading) {
+                                Text(lot.name + " · " + Fmt.int(lot.grams) + " g")
+                                Text((lot.opened ? homeText("Zbytek · ", "Leftover · ") : "") + (lot.date.map { homeText("Spotřebovat do ", "Use by ") + $0 } ?? (homeText("Nákup ", "Bought ") + lot.bought)))
+                                    .font(.caption).foregroundStyle(lot.expired ? Color.red : Color.secondary)
+                            }
+                        }
+                    }
+                }
+                Section(homeText("Domácnost", "Household")) {
+                    Text(homeText("Propojené účty sdílí zásoby a nákup. Deník zůstává soukromý. Počet porcí nastav zvlášť.", "Linked accounts share stock and shopping. Your diary stays private. Set servings separately."))
+                    Text(homeText("Počet účtů ", "Accounts ") + String(home.people))
+                    if !home.guest {
+                        if let token = home.code {
+                            ShareLink(item: token) { Text(homeText("Sdílet jednorázový kód (15 minut)", "Share single-use code (15 minutes)")) }
+                        }
+                        if home.people < 8 { Button(homeText("Vytvořit pozvánku", "Create invitation")) { update("invite") } }
+                        if home.people == 1 {
+                            TextField(homeText("Kód pozvánky", "Invitation code"), text: $code).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            Button(homeText("Připojit se", "Join household")) { update("join") }.disabled(code.count != 32)
+                        }
+                    }
+                    Button(home.guest ? homeText("Opustit domácnost", "Leave household") : homeText("Odpojit všechny a zrušit pozvánku", "Disconnect everyone and cancel invite"), role: .destructive) { confirm = true }
+                }
+            } else if !failed { ProgressView() }
+        }
+        .disabled(busy)
+        .navigationTitle(homeText("Domácnost", "Household"))
+        .task { await load() }
+        .refreshable { await load() }
+        .confirmationDialog(homeText("Ukončit sdílení?", "Stop sharing?"), isPresented: $confirm) {
+            Button(homeText("Potvrdit", "Confirm"), role: .destructive) { update(home?.guest == true ? "leave" : "disconnect") }
+        }
+        .sheet(item: $editor) { item in StockEditor(item: item) { update(item.lot == nil ? "buy" : "edit", [$0]) } }
+    }
+    private func load() async {
+        do { home = try await model.api.foodHome(); failed = false }
+        catch { failed = true }
+    }
+    private func update(_ action: String, _ changes: [FoodHome.Change] = []) {
+        guard let home, !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                self.home = try await model.api.updateHome(home, action, changes, code: action == "join" ? code : nil)
+                code = ""
+                failed = false
+            } catch { await load(); failed = true }
+        }
     }
 }

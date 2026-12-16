@@ -22,6 +22,7 @@ struct WeekMealsView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             if days.count == 7 && missing == 0 { pill("Nákupní seznam") { ShoppingListView(items: shopping) } }
+                            pill(LocalizedStringKey(homeText("Domácnost", "Household"))) { FoodHomeView() }
                             pill("Nejím") { AvoidSettingsView() }
                             pill("Jídla dne") { MealSlotsSettingsView() }
                         }

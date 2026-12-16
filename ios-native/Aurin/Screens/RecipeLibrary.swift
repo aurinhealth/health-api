@@ -24,6 +24,8 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     let fat: Double?
     /// A batch dish of the meal plan (src/meal-plan.js cookPeriod): cooked on
     /// "cook" for "days" days from "from".
+    var change: String? = nil
+    var useFirst: String? = nil
     var batch: Batch? = nil
     var difficulty: Int? = nil
     var freezeAfter: Int? = nil

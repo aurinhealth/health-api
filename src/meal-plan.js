@@ -124,7 +124,37 @@ const row = (r, saved) => ({ id: r.id, title: r.title?.[lang() === 'en' ? 'en' :
 // The recipe and the swaps for one meal, or null when nothing fits at all.
 // days: how many days the dish must keep; fixed: the period's stored dish,
 // kept while it is still allowed.
-export function pickRecipe(index, { slot, want, diet, exclude, keto = false, lowerCarb = false, giFriendly = false, region = null, saved = new Set(), hidden = new Set(), taken = new Set(), seed, days = 1, fixed = null, hard = false, kitchen = [], history = [] }) {
+// Suggest complete, eligible alternatives with the same main or the same side.
+// Do not replace names in cooking instructions or reuse the original macros.
+function alternatives(index, current, candidates, saved) {
+  const ordinary = candidates.filter(r=>r.id!==current.id);
+  if (!index.ingredients?.length || !['lunch','dinner'].includes(current.slot))
+    return ordinary.slice(0,SWAPS).map(r=>row(r,saved));
+  index.names ??= new Map(index.ingredients.map(i=>[i.k,i]));
+  const kind = (recipe, re) => recipe.ingredients.map(k=>index.names.get(k)?.en?.match(re)?.[1]?.toLowerCase()).find(Boolean);
+  const side = /^(rice|potatoes|pasta|bulgur|quinoa|couscous|buckwheat|noodles)\b/i;
+  const meat = /^(chicken|turkey|beef|pork|lamb|salmon|cod|tuna|trout)\b/i;
+  const a = kind(current,side), b = kind(current,meat);
+  const result = ordinary.slice(0,SWAPS).map(r=>row(r,saved));
+  if (!a || !b) return result;
+  let end = result.length;
+  for (const change of ['side','meat']) {
+    const match = ordinary.find(r=>{
+      const c=kind(r,side), d=kind(r,meat);
+      return c && d && (change==='side' ? c!==a && d===b : c===a && d!==b);
+    });
+    if (!match) continue;
+    const existing = result.find(r=>r.id===match.id);
+    if (existing) existing.change=change;
+    else {
+      while (end && result[end-1].change) end--;
+      if (end) result[--end]={...row(match,saved),change};
+    }
+  }
+  return result;
+}
+
+export function pickRecipe(index, { slot, want, diet, exclude, keto = false, lowerCarb = false, giFriendly = false, region = null, saved = new Set(), hidden = new Set(), taken = new Set(), seed, days = 1, fixed = null, hard = false, kitchen = [], priority = new Set(), history = [] }) {
   if (!(want?.kcal > 0)) return null;
   const usable = r => !hidden.has(r.id) && !taken.has(r.id) && r.kcal > 0
     && (days === 1 || (kitchen.includes('noFreezer') ? r.fridgeDays >= days : keeps(r, days)))
@@ -158,7 +188,7 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
   const kept = fixed && all.find(r => r.id === fixed);
   if (kept) {
     const rest = [...all].sort((a, b) => (saved.has(b.id) - saved.has(a.id)) || compare(a, b));
-    return { recipe: row(kept, saved), swaps: rest.filter(r => r.id !== kept.id).slice(0, SWAPS).map(r => row(r, saved)) };
+    return { recipe: row(kept, saved), swaps: alternatives(index,kept,rest,saved) };
   }
   const band = all.filter(r => Math.abs(scores.get(r).kcal - want.kcal) / want.kcal <= FIT);
   const adequate = band.filter(r => scores.get(r).adequate);
@@ -175,9 +205,10 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
   const bestKcal = scores.get(pool[0]).kcal;
   const close = from.filter(r => Math.abs(scores.get(r).kcal - bestKcal) / bestKcal <= FIT).slice(0, 6);
   const near = fits.length ? from.slice(0, Math.max(1, Math.ceil(from.length * (adequate.length >= 7 ? 0.75 : 0.5)))) : (close.length ? close : pool.slice(0, 1));
-  const chosen = near[h % near.length];
-  const rest = [...mine, ...library].filter(r => r.id !== chosen.id).slice(0, SWAPS);
-  return { recipe: row(chosen, saved), swaps: rest.map(r => row(r, saved)) };
+  const useFirst = fits.filter(r=>r.ingredients.some(k=>priority.has(k)));
+  const chosen = useFirst.length ? useFirst[h % Math.min(useFirst.length,3)] : near[h % near.length];
+  const rest = [...mine, ...library].filter(r => r.id !== chosen.id);
+  return { recipe: row(chosen, saved), swaps: alternatives(index,chosen,rest,saved) };
 }
 
 // Adds "recipe" and "swaps" to the Food screen's open main meals (app-food.js
@@ -190,10 +221,12 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
   const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set(), fresh = {};
   const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
   const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice', kitchen);
+  const priority = new Set((marks.stock || []).filter(x=>x.grams>0 && (!x.date || x.date>=date)
+    && (x.date ? Date.parse(x.date)-Date.parse(date)<=2*86400000 : x.opened && Date.parse(date)-Date.parse(x.bought)<=2*86400000)).map(x=>x.k));
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
     if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
-    const ask = { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, hard, kitchen, history: kitchen.includes('learn') ? marks.history || [] : [], fixed: stored[meal.type] ?? null };
+    const ask = { priority, slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, hard, kitchen, history: kitchen.includes('learn') ? marks.history || [] : [], fixed: stored[meal.type] ?? null };
     const daily = (slot === 'lunch' && kitchen.includes('freshLunch')) || (slot === 'dinner' && kitchen.includes('freshDinner'));
     const individual = daily || !BATCH_MEALS.has(meal.type);
     if (individual) ask.fixed = dailyPicks[meal.type] ?? null;
@@ -208,6 +241,12 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     taken.add(picked.recipe.id);
     if (!individual && picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
     const dish = index.byId.get(picked.recipe.id);
+    const used = dish.ingredients.find(k=>priority.has(k));
+    if (used) {
+      const item=index.ingredients?.find(i=>i.k===used);
+      if (item) picked.recipe.useFirst = lang()==='en'?item.en:item.cs;
+      for (const k of dish.ingredients) priority.delete(k);
+    }
     const today = portion(dish, meal.suggestion, { hard });
     const why = portionReason(today, training);
     if (why) today.reason = why;

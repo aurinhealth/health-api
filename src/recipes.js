@@ -14,6 +14,7 @@
 // PUT /app/api/recipes/marks   {id, mark: "saved" | "hidden" | null}
 // "exclude" takes EU allergens, ingredient keys and the groups of foods people
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
+import { foodHome, planStock } from './food-home.js';
 import { L, lang } from './lang.js';
 import { microsFor } from './world-foods.js';
 import { localDate } from './user-time.js';
@@ -144,7 +145,10 @@ const missingTable = error => /no such table/i.test(String(error?.message || err
 export async function recipeMarks(db, userId) {
   const rows = await db.prepare('SELECT recipe_id, mark FROM recipe_marks WHERE user_id=? ORDER BY created_at DESC').bind(userId).all()
     .then(r => r.results || []).catch(error => { if (missingTable(error)) return []; throw error; });
-  return Object.fromEntries(MARKS.map(m => [m, rows.filter(r => r.mark === m).map(r => r.recipe_id)]));
+  const marks = Object.fromEntries(MARKS.map(m => [m, rows.filter(r => r.mark === m).map(r => r.recipe_id)]));
+  // Available to the planner, never serialized on the marks endpoint.
+  Object.defineProperty(marks,'stock',{value:await planStock(db,userId)});
+  return marks;
 }
 export async function setRecipeMark(db, userId, index, { id, mark } = {}) {
   if (!index.byId.has(String(id))) throw Object.assign(new Error(L('Recept nebyl nalezen.', "The recipe wasn't found.")), { status: 404 });
@@ -199,12 +203,21 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   const path = url.pathname;
   if (path !== '/app/api/recipes' && !path.startsWith('/app/api/recipes/')) return undefined;
   const marks = path === '/app/api/recipes/marks', plan = path === '/app/api/recipes/plan';
+  const home = path === '/app/api/recipes/home';
   const shopping = path === '/app/api/recipes/shopping';
-  if (!recipesOn(env) || !(request.method === 'GET' ? !plan : (marks || plan) && request.method === 'PUT')) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
+  if (!recipesOn(env) || !(request.method === 'GET' ? !plan : (marks || plan || home) && request.method === 'PUT')) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
   if (!session.signedIn) return json({ message: L('Přihlas se do aplikace.', 'Sign in to the app.') }, 401);
   if (marks && request.method === 'GET') return json({ status: 'ok', ...await recipeMarks(env.DB, env.USER_ID) });
   const bucket = env.FOOD_CATALOG_R2, index = bucket ? await recipeIndex(bucket).catch(() => null) : null;
   if (!index) return json({ message: L('Recepty teď nejdou načíst.', "Recipes can't be loaded right now.") }, 503);
+  if (home) {
+    const write = request.method === 'PUT';
+    if (write && request.headers.get('Origin') !== url.origin) return json({error:'origin'},403);
+    const input = write ? await request.json().catch(()=>null) : null;
+    if (write && !input) return json({error:'invalid_home'},400);
+    const result = await foodHome(env.DB,Number(env.USER_ID),index,input,localDate(new Date()));
+    return json(result.body,result.status);
+  }
   // Swap: { start, meal, id } puts that dish on the meal for the period (null
   // gives the period a new pick).
   if (plan) {

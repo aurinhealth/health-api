@@ -8,7 +8,31 @@ struct CookModeView: View {
     let recipe: LibraryRecipeDetail
     let ingredients: [String]
     var amounts: RecipeAmounts? = nil
+    @Environment(AppModel.self) private var model
     @State private var page = 0
+    @State private var home: FoodHome?
+    @State private var saving = false
+    @State private var failed = false
+    @State private var confirm = false
+
+    private var used: [FoodHome.Change] {
+        (amounts?.stockUse ?? []).filter { (home?.available($0.k) ?? 0) > 0 || home?.needs.isEmpty == false }
+    }
+
+    private func finish() {
+        guard let home, !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                _ = try await model.api.updateHome(home, "cook", used)
+                dismiss()
+            } catch {
+                self.home = nil
+                failed = true
+            }
+        }
+    }
 
     /// (phase title, step) for every step of every phase.
     private var steps: [(String?, String)] {
@@ -47,7 +71,7 @@ struct CookModeView: View {
                             .frame(maxWidth: .infinity).frame(height: 56).background(Palette.track, in: Capsule())
                     }
                     .buttonStyle(.plain).disabled(page == 0).opacity(page == 0 ? 0.4 : 1)
-                    Button { if page < steps.count { page += 1 } else { dismiss() } } label: {
+                    Button { if page < steps.count { page += 1 } else if used.isEmpty { dismiss() } else { confirm = true } } label: {
                         Text(page < steps.count ? "Další" : "Hotovo").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                             .frame(maxWidth: .infinity).frame(height: 56).background(Palette.button, in: Capsule())
                     }
@@ -59,6 +83,20 @@ struct CookModeView: View {
             .navigationTitle(recipe.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.tr("Zavřít")) { dismiss() } } }
+        }
+        .disabled(saving)
+        .task {
+            if amounts?.cooking == true {
+                do { home = try await model.api.foodHome() }
+                catch { failed = true }
+            }
+        }
+        .confirmationDialog(homeText("Odečíst použité suroviny za všechny porce?", "Deduct ingredients for all servings?"), isPresented: $confirm, titleVisibility: .visible) {
+            Button(homeText("Odečíst", "Deduct")) { finish() }
+            Button(homeText("Dokončit bez odečtu", "Finish without deducting")) { dismiss() }
+        }
+        .alert(homeText("Zkontroluj zásoby v domácnosti. Odečet nelze ověřit.", "Check household stock. Couldn’t verify the deduction."), isPresented: $failed) {
+            Button("OK") {}
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }

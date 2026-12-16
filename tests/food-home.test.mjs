@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {foodHome,planStock} from '../src/food-home.js';
+import {pickRecipe,planMeals} from '../src/meal-plan.js';
+import {handleRecipesApi} from '../src/recipes.js';
+
+const ingredients=['Quark','Chicken breast','Rice, raw','Potatoes, raw','Turkey breast'].map((en,i)=>({k:'k'+i,en,cs:en}));
+function setup() {
+  const sql=new DatabaseSync(':memory:');
+  sql.exec('CREATE TABLE users(id INTEGER PRIMARY KEY); INSERT INTO users VALUES(1),(2),(3)');
+  const db={prepare(q){
+    const s=sql.prepare(q);
+    return {run:()=>s.run(),bind(...args){
+      // SQLite numbered parameters use an object in node:sqlite.
+      if(q.includes('?1')) args=[Object.fromEntries(args.map((a,i)=>['?'+(i+1),a]))];
+      return {first:()=>s.get(...args),run:()=>({meta:s.run(...args)})};
+    }};
+  }};
+  const call=async (id,h,action,fields={})=>{
+    const r=await foodHome(db,id,{ingredients},h?{action,revision:h.revision,...fields}:null,'2026-12-16');
+    return r.status===200?r.body:r.status;
+  };
+  return {call,db,sql};
+}
+const grams=(grams,date)=>({changes:[{k:'k0',grams,date}]});
+test('500 g confirmed, 300 g cooked for the household, 200 g left. A stale write cannot consume twice',async()=>{
+  const {call,db}=setup();
+  let h=await call(1);
+  h=await call(1,h,'list',grams(300));
+  assert.equal(h.needs[0].grams,300);
+  h=await call(1,h,'buy',grams(500));
+  assert.deepEqual(h.needs,[]);
+  const before=h;
+  h=await call(1,h,'cook',grams(300));
+  assert.equal(h.stock[0].grams,200);
+  assert.equal(h.stock[0].opened,true);
+  assert.equal(await call(1,before,'cook',grams(300)),409);
+  h=await call(1,h,'list',grams(250));
+  assert.equal(h.needs[0].grams,50);
+  assert.deepEqual(await planStock(db,2),[]);
+  h=await call(1,h,'edit',{changes:[{k:'k0',grams:0,id:h.stock[0].id}]});
+  assert.equal(h.stock.length,0);
+});
+test('earliest expiry first, ignore past dates, reject invalid amounts and ingredient keys',async()=>{
+  const {call}=setup();
+  let h=await call(1);
+  for(const date of ['2026-12-19','2026-12-15','2026-12-17']) h=await call(1,h,'buy',grams(100,date));
+  h=await call(1,h,'cook',grams(110));
+  assert.deepEqual(h.stock.map(x=>[x.grams,x.expired]),[[100,true],[90,false]]);
+  for(const x of [grams(-1),grams(1,'2026-02-31'),{changes:[{k:'bad',grams:10}]}]) assert.equal(await call(1,h,'buy',x),400);
+});
+test('one-use invitation, stale conflict, personal inventory restored on leave, disconnect and account deletion',async()=>{
+  const {call,sql}=setup();
+  let a=await call(1), b=await call(2), c=await call(3);
+  b=await call(2,b,'buy',grams(100));
+  a=await call(1,a,'invite');
+  b=await call(2,b,'join',{code:a.code});
+  assert.equal(b.people,2);
+  assert.equal(await call(3,c,'join',{code:a.code}),409);
+  assert.equal(b.stock.length,0);
+  b=await call(2,b,'buy',grams(500));
+  assert.equal((await call(1)).stock[0].grams,500);
+  b=await call(2,b,'leave');
+  assert.equal(b.stock[0].grams,100);
+  a=await call(1,await call(1),'invite');
+  c=await call(3,c,'join',{code:a.code});
+  a=await call(1,await call(1),'disconnect');
+  assert.equal((await call(3)).guest,false);
+  assert.equal(await call(3,c,'cook',grams(200)),409);
+  a=await call(1,a,'invite');
+  b=await call(2,b,'join',{code:a.code});
+  sql.exec('DELETE FROM users WHERE id=1');
+  assert.equal((await call(2)).stock[0].grams,100);
+});
+test('home route requires eligible signed-in accounts and same-origin writes',async()=>{
+  const url=new URL('https://local.test/app/api/recipes/home');
+  const {db}=setup();
+  const env={DB:db,USER_ID:1,FOOD_CATALOG_R2:{get:async k=>({json:()=>Promise.resolve(k.endsWith('current.json')?{version:'1',format:1}:{recipes:[],ingredients})})}};
+  const run=(signedIn,options)=>handleRecipesApi(new Request(url,options),env,url,{signedIn});
+  assert.equal((await run(true)).status,404);
+  env.RECIPES_ENABLED='1';
+  assert.equal((await run(false)).status,401);
+  assert.equal((await run(true,{method:'PUT'})).status,403);
+  const h=await (await run(true)).json();
+  const bought=await (await run(true,{method:'PUT',headers:{Origin:url.origin},body:JSON.stringify({revision:h.revision,action:'buy',...grams(500)})})).json();
+  assert.equal(bought.stock[0].grams,500);
+});
+test('fit first, use opened quark, respect exclusions and locked dishes, offer distinct sides and meats',()=>{
+  const recipes=[['k1','k2','k0'],['k1','k3'],['k4','k2']].map((keys,i)=>({id:'r'+i,ingredients:keys,slot:'lunch',diet:'everything',allergens:[],kcal:500,protein:30,carbs:60,fat:15,title:'meal'}));
+  const index={ingredients,recipes,byId:new Map(recipes.map(r=>[r.id,r]))};
+  const want={kcal:500,protein:30,carbs:60,fat:15};
+  const ask={slot:'lunch',want,seed:'a',priority:new Set(['k0'])};
+  const picked=pickRecipe(index,ask);
+  assert.equal(picked.recipe.id,'r0');
+  assert.deepEqual(picked.swaps.map(x=>x.change).sort(),['meat','side']);
+  assert.notEqual(pickRecipe(index,{...ask,hidden:new Set(['r0'])}).recipe.id,'r0');
+  assert.equal(pickRecipe(index,{...ask,fixed:'r2'}).recipe.id,'r2');
+  const food={date:'2026-12-16',meals:[{type:'lunch',suggestion:want}]};
+  planMeals(index,food,{often:'daily',marks:{stock:[{k:'k0',grams:200,opened:true,bought:'2026-12-16'}]}});
+  assert.equal(food.meals[0].recipe.useFirst,'Quark');
+});

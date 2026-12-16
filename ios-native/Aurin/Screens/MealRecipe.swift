@@ -35,6 +35,9 @@ struct MealRecipe: View {
                         if let kcal = recipe.portion?.kcal ?? recipe.kcal {
                             Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
                         }
+                        if let ingredient = recipe.useFirst {
+                            Text(homeText("Využiješ ze zásob · ", "From your stock · ") + ingredient).font(Typo.small).foregroundStyle(Palette.green)
+                        }
                         if let why = recipe.portion?.reason {
                             Text(verbatim: why).font(Typo.small).foregroundStyle(Palette.muted)
                         }
@@ -137,6 +140,8 @@ private struct SwapRecipeList: View {
 
     private var ranked: [LibraryRecipe] {
         switch priority {
+        case 3: return choices.filter { $0.change == "side" }
+        case 4: return choices.filter { $0.change == "meat" }
         case 1: return choices.sorted { ($0.minutes ?? Int.max) < ($1.minutes ?? Int.max) }
         case 2: return choices.sorted { ($0.portion?.protein ?? $0.protein ?? 0) > ($1.portion?.protein ?? $1.protein ?? 0) }
         default: return choices
@@ -149,6 +154,8 @@ private struct SwapRecipeList: View {
                 Text("Doporučené").tag(0)
                 Text("Nejrychlejší").tag(1)
                 Text("Nejvíc bílkovin").tag(2)
+                if choices.contains(where: { $0.change == "side" }) { Text(homeText("Jiná příloha", "Different side")).tag(3) }
+                if choices.contains(where: { $0.change == "meat" }) { Text(homeText("Jiné maso", "Different meat")).tag(4) }
             }
             ForEach(ranked) { recipe in
             Button { pick(recipe) } label: {
