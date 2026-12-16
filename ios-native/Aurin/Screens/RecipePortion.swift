@@ -32,11 +32,27 @@ struct RecipeAmounts {
         max(1, Int((Double(part.ml) * (part.side ? carb : whole)).rounded()))
     }
 
+    private func factor(_ role: String?, pantry: Bool) -> Double {
+        let value = role == "carb" ? carb : role == "protein" ? protein : whole
+        let base = max(1, recipe.servings_base ?? 1)
+        if cooking && pantry && value * base > 4 && value != 1 {
+            return (4 + (value * base - 4) * 0.7) / base
+        }
+        return value
+    }
+
     func step(_ text: String) -> String {
         var result = text
         for binding in recipe.waterBindings ?? [] where binding.step == text {
             let suffix = binding.token.drop(while: { $0.isNumber })
             result = result.replacingOccurrences(of: binding.token, with: String(water(binding)) + String(suffix))
+        }
+        for binding in recipe.ingredientBindings ?? [] where binding.step == text {
+            let scale = factor(binding.role, pantry: binding.pantry)
+            guard scale != 1 else { continue }
+            let suffix = String(binding.token.dropFirst(binding.prefix.count))
+            let amount = RecipePortion.quantity(binding.amount * scale)
+            result = result.replacingOccurrences(of: binding.token, with: amount + suffix)
         }
         return result
     }
@@ -46,6 +62,9 @@ struct RecipeAmounts {
         return (recipe.phases ?? []).flatMap { $0.steps ?? [] }.contains { text in
             var remainder = text
             for binding in recipe.waterBindings ?? [] where binding.step == text {
+                remainder = remainder.replacingOccurrences(of: binding.token, with: "")
+            }
+            for binding in recipe.ingredientBindings ?? [] where binding.step == text {
                 remainder = remainder.replacingOccurrences(of: binding.token, with: "")
             }
             return remainder.range(of: #"[0-9]\s*(g|ml|l|kg)\b"#, options: .regularExpression) != nil
@@ -59,24 +78,26 @@ struct RecipeAmounts {
                     let ml = parts.reduce(0) { $0 + water($1) }
                     return (item.name ?? "") + " " + String(ml) + " ml"
                 }
-                var factor = component.role == "carb" ? carb : component.role == "protein" ? protein : whole
-                let base = max(1, recipe.servings_base ?? 1)
-                if cooking && item.pantry == true && factor * base > 4 {
-                    factor = (4 + (factor * base - 4) * 0.7) / base
-                }
-                return factor == 1 ? item.display : RecipePortion.line(item, factor: factor)
+                let multiplier = factor(component.role, pantry: item.pantry == true)
+                return multiplier == 1 ? item.display : RecipePortion.line(item, factor: multiplier)
             }
         }
     }
 }
 
 enum RecipePortion {
-    /// "rýže 120 g": the plain name with the grams, rounded to 5 g from 20 g up.
+    static func quantity(_ grams: Double) -> String {
+        if grams < 10 {
+            return max(0.1, grams).formatted(.number.precision(.fractionLength(0...1)))
+        }
+        return Fmt.int(grams.rounded())
+    }
+
     static func line(_ item: LibraryRecipeDetail.Item, factor: Double) -> String? {
         guard let grams = item.grams, grams > 0 else { return item.display }
-        let raw = grams * factor, rounded = raw >= 20 ? (raw / 5).rounded() * 5 : raw.rounded()
+        let raw = grams * factor
         let name = item.name ?? item.untracked ?? item.display ?? ""
-        return name + " " + Fmt.int(max(1, rounded)) + "\u{00A0}g"
+        return name + " " + quantity(raw) + (item.display?.contains("ml") == true ? "\u{00A0}ml" : "\u{00A0}g")
     }
 
     /// The parts of a shared pot: the user's portion against one recipe

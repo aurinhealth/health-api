@@ -323,3 +323,52 @@ test('water allocations require a matching total and leave cooking times alone',
   recipe.components[0].items[0].grams = 250;
   assert.deepEqual(waterBindings(recipe),[]);
 });
+
+test('ingredient scaling binds only a named amount matching the ingredient, never a timer or pot size', async () => {
+  const {ingredientBindings} = await import('../src/recipes.js');
+  const recipe = {components:[{role:'other',items:[{name:'Salt',grams:5}]}],phases:[{steps:['Add 5 g of salt to a 2 l pot for 5 minutes.']}]};
+  assert.equal(ingredientBindings(recipe)[0].token,'5 g of salt');
+  recipe.phases[0].steps=['Přidej 5 g soli.'];
+  assert.equal(ingredientBindings(recipe)[0].token,'5 g soli');
+  for(const s of ['Add 3–5 g salt.', '5 g sugar', 'Use 5 ml of water', 'Add 2 g of salt.']) {
+    recipe.phases[0].steps=[s];
+    assert.deepEqual(ingredientBindings(recipe),[]);
+  }
+});
+
+test('only eaten library dishes in this account and last 28 days inform preferences', async () => {
+  const {recipeHistory} = await import('../src/recipes.js');
+  const {createD1} = await import('./helpers/d1.mjs');
+  const db=createD1();
+  db.sqlite.exec('CREATE TABLE food_logs(id INTEGER PRIMARY KEY,user_id INTEGER,consumed_date TEXT,status TEXT,note TEXT)');
+  const insert=db.sqlite.prepare('INSERT INTO food_logs(user_id,consumed_date,status,note) VALUES(?,?,?,?)');
+  const note=JSON.stringify({product:{catalog_key:'aurin-recipe:a1'}});
+  insert.run(7,'2026-12-01',null,note);
+  insert.run(7,'2026-11-30',null,note);
+  insert.run(8,'2026-12-15',null,note);
+  insert.run(7,'2026-12-16','planned',note);
+  insert.run(7,'2026-12-17','cancelled',note);
+  insert.run(7,'2026-12-18','eaten','aurin-recipe:broken');
+  assert.deepEqual(await recipeHistory(db,7,'2026-12-28'),['a1']);
+});
+
+test('micros change with edible mass only, missing micronutrient inputs stay unknown', async () => {
+  const {changedItems,adjustedMicros}=await import('../src/recipes.js');
+  const dish={servings_base:2,components:[{role:'carb',items:[{k:'a',grams:400,retained:0.5}]}],nutrition_per_serving:{micros:{ca:100,fe:4}}};
+  const items=changedItems(dish,1.5,1);
+  assert.deepEqual(adjustedMicros(dish,items,new Map([['a',{ca:20}]])),{ca:110});
+  assert.deepEqual(adjustedMicros(dish,items,new Map()),{});
+});
+
+test('a known ingredient allergen missing from the recipe blocks the build', () => {
+  const extra=[{k:'extra:milk',en:'Milk',cs:'Mléko',allergens:['milk']}];
+  const r=recipe('d',{components:[{role:'protein',items:[{k:'extra:milk',grams:100}]}]});
+  assert.ok(build([r],{extra}).problems.some(x=>x.includes('missing ingredient allergen milk')));
+});
+
+test('only N.2 is eligible and a client marker does not grant account access', async () => {
+  const {foodTrack, recipesOn}=await import('../src/recipes.js');
+  assert.equal(foodTrack('688.2'),true);
+  for (const v of ['688','688.1','688.20','1.2.2','abc.2',null]) assert.equal(foodTrack(v),false);
+  assert.equal(recipesOn({RECIPES_ENABLED:'owner,6',USER_ID:7}),false);
+});

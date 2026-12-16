@@ -26,6 +26,7 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     /// "cook" for "days" days from "from".
     var batch: Batch? = nil
     var difficulty: Int? = nil
+    var freezeAfter: Int? = nil
     var wholeDelta: Double? = nil
     var proteinDelta: Double? = nil
     /// Today's portion (src/meal-plan.js portion): the carb side's factor
@@ -78,12 +79,22 @@ struct LibraryRecipeDetail: Decodable, Equatable {
     let components: [Component]?
     let phases: [Phase]?
     let nutrition_per_serving: Nutrition?
+    var adjustedMicros: [String: Double]? = nil
     var storage_note: String? = nil
+    var ingredientBindings: [IngredientBinding]? = nil
+    struct IngredientBinding: Decodable, Equatable {
+        let step: String
+        let token: String
+        let prefix: String
+        let amount: Double
+        let role: String
+        let pantry: Bool
+    }
     var waterBindings: [WaterBinding]? = nil
     struct WaterBinding: Decodable, Equatable { let step: String; let token: String; let ml: Int; let side: Bool }
     var one_pot: Bool? = nil
     var nutrition_per_component: [Part]? = nil
-    struct Part: Decodable, Equatable { let role: String; let fibre: Double?; let salt: Double? }
+    struct Part: Decodable, Equatable { let role: String; let fibre: Double?; let salt: Double?; var sugar_g: Double? = nil }
     var avoid: [String]? = nil
 
     struct Component: Decodable, Equatable { var role: String? = nil; let items: [Item]? }
@@ -120,11 +131,14 @@ struct LibraryRecipeDetail: Decodable, Equatable {
         }
         p.fiber_100g = adjusted(n?.fibre, \.fibre)
         p.salt_100g = adjusted(n?.salt, \.salt)
-        // The catalogue has sugars and micronutrients only for the whole dish.
+        p.sugars_100g = adjusted(n?.sugar_g, \.sugar_g)
+        // Each recorded meal carries a language-independent recipe identifier.
+        p.catalog_key = "aurin-recipe:" + id
+        // The catalogue has micronutrients only for the whole dish.
         if side == 1 && protein == 1 {
-            p.sugars_100g = (n?.sugar_g).map { $0 * whole }
             p.micros_100g = n?.micros?.compactMapValues { value in value.map { $0 * whole } }
         }
+        if side != 1 || protein != 1 { p.micros_100g = adjustedMicros }
         p.nutrition_basis = "portion"
         p.source = "composed"
         return p
@@ -142,10 +156,11 @@ extension APIClient {
         return try await get("/app/api/recipes" + (parts.url?.absoluteString ?? ""))
     }
 
-    func libraryRecipe(id: String) async throws -> LibraryRecipeDetail {
+    func libraryRecipe(id: String, portion: LibraryRecipe.Portion? = nil) async throws -> LibraryRecipeDetail {
         struct Response: Decodable { let recipe: LibraryRecipeDetail }
         let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
-        let response: Response = try await get("/app/api/recipes/" + encoded)
+        let query = "?side=" + String(portion?.side ?? 1) + "&protein=" + String(portion?.proteinFactor ?? 1)
+        let response: Response = try await get("/app/api/recipes/" + encoded + query)
         return response.recipe
     }
 
@@ -172,6 +187,7 @@ extension APIClient {
 struct RecipesView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("food.recipeIntro.v1") private var introSeen = false
     @State private var query = ""
     @State private var marks: RecipeMarks?
     @State private var saved: [LibraryRecipe] = []
@@ -186,6 +202,16 @@ struct RecipesView: View {
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     NutrientsTopBar(title: "Recepty", back: { dismiss() })
+                    if !introSeen {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Jak vybírám jídla").font(Typo.bodyStrong)
+                            Text("Porci upravím podle tréninku a toho, co už máš zapsané. V týdnu najdeš plán vaření a nákup. Jídlo se do deníku započítá až po zapsání.")
+                                .font(Typo.body).fixedSize(horizontal: false, vertical: true)
+                            NavigationLink { AvoidSettingsView() } label: { Text("Nejím") }
+                            NavigationLink { MealSlotsSettingsView() } label: { Text("Jídla dne") }
+                            Button("Rozumím") { introSeen = true }
+                        }.padding(16).cardSurface(cornerRadius: 22).padding(.top, 14)
+                    }
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
                         TextField("Hledat recept", text: $query)
@@ -343,6 +369,7 @@ struct RecipeDetailView: View {
     /// "Na uvaření": the ingredients for this many servings.
     @State private var cooking = false
     @State private var servings: Int?
+    @State private var batchRow: LibraryRecipe?
     @State private var cookMode = false
     /// "Nenabízet" (NAVRH.md: Don't suggest again, with undo): nil until the marks load.
     @State private var hidden: Bool?
@@ -414,6 +441,14 @@ struct RecipeDetailView: View {
             }
         }
         .task { await load() }
+        .task(id: cooking) {
+            guard cooking, batchRow == nil, row.wholeDelta == nil, (row.batch?.days ?? 1) > 1 else { return }
+            let today = AppModel.localDate(Date())
+            if let week: CookingWeek = try? await model.api.get("/app/api/food/week-plan?date=" + today),
+               !Task.isCancelled, week.days.count == 7 {
+                batchRow = row.forCooking(in: week.days)
+            }
+        }
     }
 
     private var macros: some View {
@@ -457,7 +492,7 @@ struct RecipeDetailView: View {
     private var cookServings: Int { servings ?? household * (row.batch?.days ?? 1) }
 
     @ViewBuilder private func content(_ recipe: LibraryRecipeDetail) -> some View {
-        let amounts = RecipeAmounts(recipe, row: row, cooking: cooking, servings: cookServings, people: household, manual: servings != nil)
+        let amounts = RecipeAmounts(recipe, row: batchRow ?? row, cooking: cooking, servings: cookServings, people: household, manual: cooking && servings != nil)
         let items = amounts.ingredients
         SectionLabel(text: "Suroviny").padding(.top, 26).padding(.horizontal, 4)
         Picker("", selection: $cooking) {
@@ -467,7 +502,7 @@ struct RecipeDetailView: View {
         .pickerStyle(.segmented)
         .padding(.top, 8)
         if cooking {
-            CountRow(title: "Porcí", value: cookServings, range: 1...56) { servings = $0 }
+            CountRow(title: "Porcí", value: cookServings, range: 1...56) { servings = $0 == household * (row.batch?.days ?? 1) ? nil : $0 }
                 .padding(.horizontal, 16)
                 .cardSurface(cornerRadius: 22)
                 .padding(.top, 8)
@@ -477,7 +512,7 @@ struct RecipeDetailView: View {
             }
 
         } else if row.portion?.short == true {
-            Text("Přidej k jídlu banán nebo krajíc chleba, ať máš dost sacharidů na trénink.").font(Typo.small).foregroundStyle(Palette.muted)
+            Text("I po úpravě má jídlo méně sacharidů, než vychází na trénink. Můžeš si vybrat jiný recept.").font(Typo.small).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.horizontal, 4)
         } else if let reason = row.portion?.reason {
             Text(verbatim: reason).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 10).padding(.horizontal, 4)
@@ -505,6 +540,10 @@ struct RecipeDetailView: View {
                 .padding(.top, 10).padding(.horizontal, 4)
         }
         if amounts.needsNote { Text("Množství v původním postupu se může lišit. Řiď se přepočítaným seznamem surovin.").font(Typo.small).foregroundStyle(Palette.rust) }
+        if let limit = row.freezeAfter {
+            Text(L10n.f("Porce na další dny dej rovnou do mrazáku. V lednici počítej nejvýš s %lld dny. Řiď se pokyny pro jednotlivé suroviny.", limit))
+                .font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+        }
         if let note = recipe.storage_note, !note.isEmpty {
             Label(note, systemImage: "snowflake").font(Typo.small).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
@@ -590,7 +629,7 @@ struct RecipeDetailView: View {
 
     private func load() async {
         async let marks = try? model.api.recipeMarks()
-        do { recipe = try await model.api.libraryRecipe(id: row.id); error = nil }
+        do { recipe = try await model.api.libraryRecipe(id: row.id, portion: row.portion); error = nil }
         catch { self.error = error.localizedDescription }
         if let marks = await marks { saved = marks.saved.contains(row.id); hidden = marks.hidden.contains(row.id) }
     }

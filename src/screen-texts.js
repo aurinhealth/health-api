@@ -254,7 +254,12 @@ function foodFacts(d) {
   const m = d.macros || {};
   const pair = x => ({ eaten: num(x?.eaten), target: num(x?.target) });
   const meals = (Array.isArray(d.meals) ? d.meals : []).map(x => ({ label: x.label, kcal: num(x.kcal), logged: (x.entries || []).length, suggestionKcal: num(x.suggestion?.kcal) }));
+  // Recommendations are separate from what was eaten. Never send ingredient lists or feedback.
+  const upcoming = (Array.isArray(d.meals) ? d.meals : []).find(x => x.recipe && !x.entries?.length);
+  const recipe = upcoming?.recipe, portion = recipe?.portion || recipe;
   const facts = {
+    ...(recipe ? { suggestedNotEaten: { meal: upcoming.label, dish: recipe.title, kcal: num(portion.kcal),
+      protein: num(portion.protein), carbs: num(portion.carbs), fat: num(portion.fat), reason: portion.reason || null } } : {}),
     kcalEaten: num(d.kcal), kcalTarget: num(d.target), trainingBonus: num(d.trainingBonus),
     protein: pair(m.protein), carbs: pair(m.carbs), fat: pair(m.fat), fiber: pair(m.fiber),
     // What the athlete eats and how (keto, vegan…), and the protein a meal should bring.
@@ -283,7 +288,7 @@ function foodFacts(d) {
     // A new text after every logged item, a changed portion or target (a
     // synced workout) by 50 kcal, and in the evening, when what is left has
     // to fit one meal (MAX_PER_DAY caps it).
-    fingerprint: [logged, step(facts.kcalEaten, 50), step(facts.kcalTarget, 50)].join(":") + (facts.hour >= 18 ? ":evening" : "")
+    fingerprint: [logged, ...(recipe ? [recipe.id, portion.kcal] : []), step(facts.kcalEaten, 50), step(facts.kcalTarget, 50)].join(":") + (facts.hour >= 18 ? ":evening" : "")
   };
 }
 

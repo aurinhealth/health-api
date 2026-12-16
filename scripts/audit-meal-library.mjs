@@ -1,11 +1,18 @@
 // Run locally against a private catalogue. Do not print recipe text or ingredient lists.
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { STAPLES } from '../src/staples-data.js';
 import { ALLERGENS, waterBindings } from '../src/recipes.js';
 import { build } from './build-recipes.mjs';
 import { portion, pickRecipe } from '../src/meal-plan.js';
 
-const recipes = JSON.parse(readFileSync(process.argv[2] || 'src/private/recipes/recipes.json'));
-const {index} = build(recipes);
+const path = process.argv[2] || 'src/private/recipes/recipes.json';
+const recipes = JSON.parse(readFileSync(path));
+const extraPath = join(dirname(path),'extra-ingredients.json');
+const extra = existsSync(extraPath) ? JSON.parse(readFileSync(extraPath)) : [];
+const foods = new Map([...STAPLES,...extra].map(x=>[x.k,x]));
+const {index, problems} = build(recipes,{extra});
+if (problems.length) throw Error('Recipe build validation errors: ' + problems.length);
 index.byId = new Map(index.recipes.map(r => [r.id, r]));
 const flags = {};
 const flag = (id, reason) => (flags[reason] ??= []).push(id);
@@ -16,6 +23,10 @@ for (const r of recipes) {
   ids.add(r.id);
   if (!Array.isArray(r.allergens) || r.allergens.some(a => !ALLERGENS.includes(a))) flag(r.id, 'invalidAllergens');
   const ingredients = r.components.flatMap(c => c.items);
+  for (const [field,key] of Object.entries({e:'kcal',p:'protein',c:'carbs',f:'fat',sa:'salt',fi:'fibre'})) {
+    const fromSource = ingredients.reduce((sum,i)=>sum+(foods.get(i.k)?.[field] || 0)*(i.grams || 0)*(i.retained ?? 1)/100,0)/r.servings_base;
+    if (Math.abs(fromSource-r.nutrition_per_serving[key])>0.15) flag(r.id,'source-'+key);
+  }
   // High-signal text mismatches for manual review. Alternatives and qualifiers
   // can be false positives. Do not auto-add or remove allergen declarations.
   for (const [key,pattern] of Object.entries({
@@ -23,7 +34,9 @@ for (const r of recipes) {
     eggs:/\beggs?\b/i, soy:/\b(?:tofu|soy|soya|tempeh)\b/i,
     peanuts:/\bpeanuts?\b/i, sesame:/\b(?:sesame|tahini)\b/i, fish:/\b(?:salmon|cod|tuna|trout)\b/i
   })) {
-    if (!r.allergens?.includes(key) && ingredients.some(i=>pattern.test(i.display?.en))) flag(r.id,'review-'+key);
+    if (r.allergens?.includes(key)) continue;
+    const label = i => String(i.display?.en || '').replace(/(?:peanut|plum|almond) butter|butter or white beans|coconut milk|without milk|egg-free/gi,'');
+    if (ingredients.some(i=>pattern.test(label(i)))) flag(r.id,'review-'+key);
   }
   for (const lang of ['cs','en']) {
     if (!r.title?.[lang] || !r.phases?.length || r.phases.some(p=>!p.steps?.[lang]?.length)) flag(r.id,'instructions-'+lang);

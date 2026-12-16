@@ -139,7 +139,7 @@ struct MealSlotsSettingsView: View {
     /// How many people the user cooks for (profile household, 1 to 8).
     @State private var kitchen = Set<String>()
     @State private var originalKitchen = Set<String>()
-    private let options: [(String, String)] = [("noFreezer", "Bez mrazáku"),("oven", "Bez trouby"),("hob", "Bez sporáku"),("microwave", "Bez mikrovlnky"),("blender", "Bez mixéru"),("steamer", "Bez parního hrnce"),("toaster", "Bez toustovače"),("kettle", "Bez rychlovarné konvice"),("freshLunch", "Oběd vždy čerstvý"),("freshDinner", "Večeře vždy čerstvá"),("quick", "Do 30 minut"),("easy", "Jen snadné recepty")]
+    private let options: [(String, String)] = [("learn", "Doporučovat podle jídel z posledních 28 dnů"),("noFreezer", "Bez mrazáku"),("oven", "Bez trouby"),("hob", "Bez sporáku"),("microwave", "Bez mikrovlnky"),("blender", "Bez mixéru"),("steamer", "Bez parního hrnce"),("toaster", "Bez toustovače"),("kettle", "Bez rychlovarné konvice"),("freshLunch", "Oběd vždy čerstvý"),("freshDinner", "Večeře vždy čerstvá"),("quick", "Do 30 minut"),("easy", "Jen snadné recepty")]
     private let weekdays: [(String, String)] = [("day0", "Pondělí"),("day1", "Úterý"),("day2", "Středa"),("day3", "Čtvrtek"),("day4", "Pátek"),("day5", "Sobota"),("day6", "Neděle")]
     private var customDates: Bool { kitchen.contains { $0.hasPrefix("day") } }
     @ViewBuilder private func toggles(_ rows: [(String, String)]) -> some View {

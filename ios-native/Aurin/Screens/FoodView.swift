@@ -813,6 +813,11 @@ struct MealRow: View {
                 .accessibilityHidden(true)
             } else if libraryEnabled, meal.recipe != nil {
                 MealRecipe(meal: meal, date: date, next: next)
+            } else if libraryEnabled, let reason = meal.recipeUnavailable {
+                NavigationLink { MealSlotsSettingsView() } label: {
+                    Text(verbatim: reason).font(Typo.small).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.leading)
+                }
             }
         }
         .padding(16)

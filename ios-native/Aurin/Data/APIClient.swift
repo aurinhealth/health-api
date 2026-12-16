@@ -61,8 +61,11 @@ final class APIClient: @unchecked Sendable {
     /// 13: the coach's Zapsat prášek and Zrušit záznam prášku cards (pill_log, pill_clear).
     static let apiLevel = 13
     static var foodBuild: String? {
-        guard let value = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
-              value.wholeMatch(of: #/[0-9]+\.2/#) != nil else { return nil }
+        foodTrack(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+    }
+
+    static func foodTrack(_ value: String?) -> String? {
+        guard let value, value.wholeMatch(of: #/[0-9]+\.2/#) != nil else { return nil }
         return value
     }
 

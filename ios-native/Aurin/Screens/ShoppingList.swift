@@ -115,7 +115,7 @@ struct ShoppingList: Decodable {
 enum ShoppingTicks {
     static let key = "shoppingTicks", forKey = "shoppingTicksFor"
     /// Which shopping the ticks belong to: the dishes on the list.
-    static func shopping(_ items: [ShoppingItem]) -> String { Set(items.map(\.id)).sorted().joined(separator: ",") }
+    static func shopping(_ items: [ShoppingItem]) -> String { items.map { [$0.id, String($0.servings), String($0.carb), String($0.protein)].joined(separator: ":") }.sorted().joined(separator: ",") }
     static func read(_ text: String) -> Set<String> {
         Set((try? JSONDecoder().decode([String].self, from: Data(text.utf8))) ?? [])
     }

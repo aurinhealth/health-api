@@ -166,6 +166,7 @@ struct FoodSnapshot: Decodable, Equatable {
         var target: Suggestion? = nil
         /// The food version (src/meal-plan.js): a library recipe for a main
         /// meal still ahead, and others to swap it for.
+        var recipeUnavailable: String? = nil
         var recipe: LibraryRecipe? = nil
         var swaps: [LibraryRecipe]? = nil
         var id: String { type }

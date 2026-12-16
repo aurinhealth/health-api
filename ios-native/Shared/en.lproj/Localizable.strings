@@ -6026,3 +6026,14 @@
 "Podle vybraných dnů" = "On selected days";
 "Množství v původním postupu se může lišit. Řiď se přepočítaným seznamem surovin." = "Quantities in the original instructions may differ. Use the adjusted ingredient list.";
 "Nákup proběhl. Aurin Pro se odemkne, jakmile ho potvrdí náš server." = "Purchase complete. Aurin Pro unlocks as soon as our server confirms it.";
+"Doporučovat podle jídel z posledních 28 dnů" = "Use meals logged in the last 28 days";
+"Jak vybírám jídla" = "How meal suggestions work";
+"Porci upravím podle tréninku a toho, co už máš zapsané. V týdnu najdeš plán vaření a nákup. Jídlo se do deníku započítá až po zapsání." = "Portions reflect your training and what you’ve already logged. Open Week to see when to cook and what to buy. A meal only counts once you log it.";
+"Rozumím" = "Got it";
+"Seřadit podle" = "Sort by";
+"Nejrychlejší" = "Quickest";
+"Nejvíc bílkovin" = "Most protein";
+"V plánu bylo vaření %@ na %@ až %@" = "Scheduled to cook %@ for %@ through %@";
+"%lld g bílkovin" = "%lld g protein";
+"Porce na další dny dej rovnou do mrazáku. V lednici počítej nejvýš s %lld dny. Řiď se pokyny pro jednotlivé suroviny." = "Freeze the portions for later days straight away. Keep the rest refrigerated for up to %lld days. Follow the storage instructions for individual ingredients.";
+"I po úpravě má jídlo méně sacharidů, než vychází na trénink. Můžeš si vybrat jiný recept." = "Even after adjusting the portion, this meal falls short of your carb target for training. You can pick a different recipe.";

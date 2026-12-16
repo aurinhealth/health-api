@@ -165,7 +165,7 @@ test('a period first planned after it started is cooked that day; every dish nam
   const idx = indexOf([r('keeps', 'lunch', 500, { fridgeDays: 4 })]);
   const fri = { date: '2026-12-04', meals: [{ type: 'lunch', suggestion: { kcal: 500 } }] };
   planMeals(idx, fri, { seed: 's', date: fri.date });
-  assert.deepEqual(fri.meals[0].recipe.batch, { cook: '2026-12-04', from: '2026-12-03', days: 4 });
+  assert.deepEqual(fri.meals[0].recipe.batch, { cook: '2026-12-04', from: '2026-12-04', days: 3 });
   assert.equal(fri.meals[0].recipe.plan, '2026-12-03');
 });
 
@@ -219,7 +219,7 @@ test('breakfast is never batch-filtered on multi-day periods while lunch and din
     const fresh = planMeals(idx, food, { seed: '7', date: food.date, often: 'twice' });
     pickedBreakfasts.add(food.meals[0].recipe.id);
     assert.equal(food.meals[0].recipe.batch, undefined);
-    assert.equal(food.meals[1].recipe.batch.days, 4);
+    assert.equal(food.meals[1].recipe.batch.days, 7 - d);
     assert.equal(fresh.breakfast, undefined);
   }
   assert.ok(pickedBreakfasts.has('b_fresh') || pickedBreakfasts.has('b_fresh2'));
@@ -307,4 +307,11 @@ test('kitchen profile keeps known options without changing legacy profiles', asy
   assert.equal(normalizeProfile({}).kitchen, undefined);
   const p = normalizeProfile({kitchen:['oven','oven','day0','unknown','day9']});
   assert.deepEqual(p.kitchen,['oven','day0']);
+});
+
+test('a late first cook keeps the same remaining days on the following read', () => {
+  const idx=indexOf([r('batch','lunch',550,{fridgeDays:4})]);
+  const food={date:'2026-12-05',meals:[{type:'lunch',suggestion:{kcal:550}}]};
+  planMeals(idx,food,{seed:'test',todayDate:'2026-12-05',stored:{lunch:'batch',pickedOn:{lunch:'2026-12-04'}}});
+  assert.deepEqual(food.meals[0].recipe.batch,{cook:'2026-12-04',from:'2026-12-04',days:3});
 });

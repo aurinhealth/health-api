@@ -21,7 +21,7 @@ struct WeekMealsView: View {
                     // The shopping list, and the settings the plan follows (Petr 2026-11-29: hard to find in Settings).
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            if !days.isEmpty { pill("Nákupní seznam") { ShoppingListView(items: shopping) } }
+                            if days.count == 7 && missing == 0 { pill("Nákupní seznam") { ShoppingListView(items: shopping) } }
                             pill("Nejím") { AvoidSettingsView() }
                             pill("Jídla dne") { MealSlotsSettingsView() }
                         }
@@ -37,6 +37,9 @@ struct WeekMealsView: View {
                     ForEach(days, id: \.date) { day in
                         SectionLabel(text: Fmt.weekdayDayMonth(day.date)).padding(.top, 24).padding(.horizontal, 4)
                         dayCard(day)
+                    }
+                    if failed || missing > 0 {
+                        Button("Zkusit znovu") { Task { await load() } }.padding(.top, 16)
                     }
                     if missing > 0, !days.isEmpty {
                         Text("Některé dny se teď nenačetly. Zkus to za chvíli znovu.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 16)
@@ -99,15 +102,7 @@ struct WeekMealsView: View {
         var seen = Set<String>()
         return days.flatMap { $0.meals.compactMap(\.recipe) }
             .filter { $0.batch?.cook == date && seen.insert($0.id).inserted }
-            .map { recipe in
-                var row = recipe
-                let planned = days.flatMap { $0.meals.compactMap(\.recipe) }.filter {
-                    $0.id == recipe.id && $0.batch?.from == recipe.batch?.from
-                }
-                row.wholeDelta = planned.reduce(0.0) { $0 + ($1.portion?.whole ?? 1) - 1 }
-                row.proteinDelta = planned.reduce(0.0) { $0 + ($1.portion?.proteinFactor ?? 1) - 1 }
-                return row
-            }
+            .map { $0.forCooking(in: days) }
     }
 
     private func dayCard(_ day: FoodSnapshot) -> some View {
@@ -163,6 +158,15 @@ struct WeekMealsView: View {
 
     private func load() async {
         let today = AppModel.localDate(Date()), api = model.api
+        failed = false
+        missing = 0
+        // Load one consistent snapshot before offering a shopping list.
+        struct Week: Decodable { let days: [FoodSnapshot] }
+        if let week: CookingWeek = try? await api.get("/app/api/food/week-plan?date=" + today),
+           week.days.map(\.date) == (0..<7).map({ ISODay.shift(today, $0) }) {
+            if !Task.isCancelled { days = week.days }
+            return
+        }
         // One day after another: the first day of a cooking period stores its
         // dish, and the period's other days then read it (at once they would
         // each pick their own).
@@ -170,11 +174,12 @@ struct WeekMealsView: View {
         for offset in 0..<7 {
             let date = ISODay.shift(today, offset)
             // One more try before a day is left out.
-            if let day = try? await api.food(date: date) { loaded.append(day); days = loaded }
-            else if let day = try? await api.food(date: date) { loaded.append(day); days = loaded }
+            if let day = try? await api.food(date: date) { loaded.append(day) }
+            else if let day = try? await api.food(date: date) { loaded.append(day) }
             else { skipped += 1 }
             if Task.isCancelled { return }
         }
+        days = loaded
         missing = skipped
         failed = loaded.isEmpty
     }
@@ -221,5 +226,21 @@ struct FoodPlanNote: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(cornerRadius: 22)
         }
+    }
+}
+
+struct CookingWeek: Decodable { let days: [FoodSnapshot] }
+
+extension LibraryRecipe {
+    func forCooking(in days: [FoodSnapshot]) -> LibraryRecipe {
+        guard let batch else { return self }
+        let planned = days.flatMap { $0.meals.compactMap(\.recipe) }.filter {
+            $0.id == self.id && $0.batch?.from == batch.from
+        }
+        guard !planned.isEmpty else { return self }
+        var result = self
+        result.wholeDelta = planned.reduce(0.0) { $0 + ($1.portion?.whole ?? 1) - 1 }
+        result.proteinDelta = planned.reduce(0.0) { $0 + ($1.portion?.proteinFactor ?? 1) - 1 }
+        return result
     }
 }

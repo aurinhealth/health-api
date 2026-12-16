@@ -196,7 +196,7 @@ export function normalizeProfile(p = {}) {
     meals: mealSlots(p.meals),
     // The meals that get a recipe (food version, meal-plan.js); null is the
     // default, breakfast, lunch and dinner (Petr 2026-11-29).
-    ...(Array.isArray(p.kitchen) ? { kitchen: ["noFreezer","oven","hob","microwave","blender","steamer","toaster","kettle","freshLunch","freshDinner","quick","easy","day0","day1","day2","day3","day4","day5","day6"].filter(k => p.kitchen.includes(k)) } : {}),
+    ...(Array.isArray(p.kitchen) ? { kitchen: ["learn","noFreezer","oven","hob","microwave","blender","steamer","toaster","kettle","freshLunch","freshDinner","quick","easy","day0","day1","day2","day3","day4","day5","day6"].filter(k => p.kitchen.includes(k)) } : {}),
     recipeMeals: Array.isArray(p.recipeMeals) ? mealSlots(p.recipeMeals) : null,
     // How often the user cooks (meal-plan.js COOK_OFTEN): "" is the default,
     // twice a week (batch cooking, Petr 2026-11-18).

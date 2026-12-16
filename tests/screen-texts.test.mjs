@@ -497,3 +497,14 @@ test("the food text gives way to the rule-based one when it names a food the use
   assert.throws(() => checkedText(facts, JSON.stringify({ text: "Na svačinu arašídové máslo na chleba.", advice: "" })), /avoid/);
   assert.equal(checkedText(facts, JSON.stringify({ text: "Na svačinu jogurt s ovocem.", advice: "" })).text, "Na svačinu jogurt s ovocem.");
 });
+
+test('food coach distinguishes the proposed adjusted serving from eaten calories', () => {
+  const data = {kcal:340,target:2100,macros:{},meals:[{label:'Lunch',entries:[],recipe:{
+    id:'test',title:'Lunch recipe',kcal:530,portion:{kcal:650,carbs:80,protein:52,fat:13}
+  }}]};
+  const a=screenFacts('food',data);
+  assert.equal(a.facts.suggestedNotEaten.kcal,650);
+  assert.equal(a.facts.kcalEaten,340);
+  data.meals[0].entries.push({kcal:115});
+  assert.equal(screenFacts('food',data).facts.suggestedNotEaten,undefined);
+});
