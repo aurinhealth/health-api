@@ -9,6 +9,24 @@ const MUSCLES_CS={chest:'Hrudník',back:'Záda',shoulders:'Ramena',quads:'Předn
 const MUSCLES_EN={chest:'Chest',back:'Back',shoulders:'Shoulders',quads:'Quads',hamstrings:'Hamstrings',glutes:'Glutes',biceps:'Biceps',triceps:'Triceps',core:'Core',adductors:'Adductors',abductors:'Abductors',rear_delts:'Rear shoulders',side_delts:'Side shoulders',calves:'Calves',forearms:'Forearms',traps:'Traps',lower_back:'Lower back'};
 export const muscleLabel=id=>L(MUSCLES_CS,MUSCLES_EN)[id]||id;
 const searchTerms={
+  "Wall Push-Up": "klik o zeď",
+  "Prone W Raise": "zvedání paží do w vleže na břiše",
+  "Prone Lat Pulldown": "stahování loktů vleže na břiše",
+  "Reverse Snow Angels": "obrácený anděl vleže na břiše",
+  "Bent-Knee Pike Push-Up": "klik s boky nahoře a pokrčenými koleny",
+  "Self-Resisted Biceps Curl": "bicepsový zdvih proti odporu druhé ruky",
+  "Close-Grip Wall Push-Up": "úzký klik o zeď",
+  "Hamstring Bridge": "most s oporou o paty",
+  "Hamstring Bridge Walkout": "kroky patami v mostu",
+  "Bodyweight Hip Hinge": "předklon z kyčlí bez zátěže",
+  "Bodyweight Reverse Lunge": "výpad vzad bez zátěže",
+  "Squat to Calf Raise": "dřep s výponem",
+  "Dead Bug Heel Taps": "střídavé doteky patou vleže",
+  "Quadruped Shoulder Taps": "doteky ramen na všech čtyřech",
+  "Bodyweight Split Squat": "dřep ve výpadu bez zátěže",
+  "Prone Y Raise": "zvedání paží do y vleže na břiše",
+  "Side-Lying Shoulder Abduction": "upažování vleže na boku bez zátěže",
+  "Quadruped Palm Lifts": "zvedání dlaní na všech čtyřech",
   'DB bench press':'bench tlaky jednoručky prsa',
   'Low row':'veslování přítahy záda',
   'DB shoulder press':'tlaky ramena jednoručky',
@@ -382,11 +400,25 @@ export function catalogueStartLoad(exercise,{sex='',experience=''}={},history=[]
 // fits: what the athlete's gym has, kept before the 8 are cut (a small home
 // gym still gets its 8 from further down, not what is left of the first 8).
 export function gymAlternatives(exercise,history=[],exclude=[],taste={},fits=name=>availableAt(name),start={},today=null){
+  // A first swap should offer a manageable version of the same movement.
+  const easier = {
+    'Push-up': ['Wall Push-Up', 'Bodyweight Knee Push Ups'],
+    'Diamond Push Ups': ['Close-Grip Wall Push-Up'],
+    'Pull-up': ['Assisted pull-up', 'Band Assisted Pull-Up', 'Lat pulldown', 'Prone Lat Pulldown'],
+    'Dips': ['Close-Grip Wall Push-Up', 'Cable triceps extension'],
+    'DB Bulgarian split squat': ['Bodyweight Split Squat', 'Bodyweight squat'],
+    'Nordic Hamstring Curl': ['Hamstring Bridge'],
+    'Hamstring Bridge Walkout': ['Hamstring Bridge']
+  };
   const name=normalizeExerciseName(exercise),skip=new Set([name,...exclude.map(normalizeExerciseName)]);
   if(!EXERCISE_INTELLIGENCE[name])return [];
   const liked=new Set((taste.liked||[]).map(normalizeExerciseName));
   const found=findExerciseAlternatives(name,history).filter(a=>EXERCISES[a.name]&&hasKnownStations(a.name)&&!skip.has(a.name)&&fits(a.name));
   const ranked=withoutDisliked(found,taste.disliked,a=>a.name).map((a,i)=>({a,i})).sort((x,y)=>(x.i-(liked.has(x.a.name)?1.5:0))-(y.i-(liked.has(y.a.name)?1.5:0))).map(x=>x.a);
+  if (start.experience === 'beginner' && !history.length && Object.hasOwn(easier, name)) {
+    const rank = a => easier[name].includes(a.name) ? easier[name].indexOf(a.name) : Infinity;
+    ranked.sort((a,b) => rank(a) - rank(b));
+  }
   return ranked.slice(0,8).map(a=>{
     const def=EXERCISES[a.name],estimate=gymLoadEstimate(a.name,history,today)||catalogueStartLoad(a.name,start,history)||{kg:null,source:'no-reference'};
     // The weight is only suggested, never carried over 1:1 from another
