@@ -52,17 +52,6 @@ final class FormSetupTests: XCTestCase {
         let c = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat)
         XCTAssertEqual(c.side, false)
         XCTAssertFalse(c.allSet)
-    }
-
-    func testSquatRequiresStrictSideNotOblique() {
-        let oblique = second { t in
-            var f = sideOn(t)
-            f.points[.rightShoulder] = CGPoint(x: 0.60, y: 0.70)
-            return f
-        }
-        let c = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat)
-        XCTAssertEqual(c.side, false)
-        XCTAssertFalse(c.allSet)
         // An upright video stretches x: the same points are a side view once scaled
         // back, exactly as the analysis sees them.
         let upright = FormSetupCheck.of(oblique, tilt: 0, exercise: .squat, aspect: 9.0 / 16)

@@ -54,6 +54,25 @@ final class SettingsStore {
         }
     }
 
+    /// The profile and training profile as last loaded, shown until the server's
+    /// come (no waiting, 2026-12-10). profileLoaded stays false meanwhile, so a
+    /// save still waits for the real profile; a training save asks for it first.
+    private(set) var profileShown = false
+    private var trainingKept = false
+
+    func showKept() {
+        guard !demo else { return }
+        if !profileLoaded, let kept = SnapshotCache.load(ProfileResponse.self, key: "profile")?.value {
+            profile = kept.profile ?? [:]
+            suggestions = kept.suggestions ?? [:]
+            profileShown = true
+        }
+        if training == nil, let kept = SnapshotCache.load(TrainingProfileResponse.self, key: "training-profile")?.value {
+            training = kept
+            trainingKept = true
+        }
+    }
+
     /// Only the profile, for a page that needs nothing else (Spánek): the whole
     /// load waits for data sources, sync and the owner's rows too.
     func loadProfile() async {
@@ -93,7 +112,12 @@ final class SettingsStore {
             priority = status?.priority ?? .auto
             readOff = status?.readOff ?? [:]
             readTypes = status?.readTypes ?? [:]
-            self.training = try? await training
+            if let fresh = try? await training {
+                self.training = fresh
+                trainingKept = false
+            } else if !trainingKept {
+                self.training = nil
+            }
             self.sync = try? await sync
             if let roles = try? await roles {
                 internalTester = roles.internalTester
@@ -153,6 +177,15 @@ final class SettingsStore {
         guard !demo else { return true }
         saving = true
         defer { saving = false }
+        // A copy from the phone may be old: the changes go onto the server's profile.
+        if trainingKept {
+            guard let fresh = try? await api.trainingProfile() else {
+                errorMessage = L10n.tr("Profil se nepodařilo načíst, takže ho teď nejde uložit. Zkus to znovu za chvíli.")
+                return false
+            }
+            training = fresh
+            trainingKept = false
+        }
         var next = training?.profile ?? [:]
         next.merge(changes) { $1 }
         next["writeIntervals"] = .bool(writeIntervals)

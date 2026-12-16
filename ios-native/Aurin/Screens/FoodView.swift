@@ -17,7 +17,7 @@ struct FoodView: View {
         }
         .task { await model.refreshIfStale(.food) }
         .task {
-            guard !model.demo else { return }
+            guard APIClient.foodBuild != nil, !model.demo else { return }
             let marks = try? await model.api.recipeMarks()
             recipesOn = marks != nil
         }
@@ -534,6 +534,8 @@ struct DrinksCard: View {
             drunkNote
         }
         .lineLimit(1)
+        // A narrow screen shrinks "1.5 of 2.5 L" rather than cutting it to "1… of 2…" (Astra check of 677).
+        .minimumScaleFactor(0.6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -760,6 +762,7 @@ struct PendingFoodRow: View {
 /// targets in three columns. An empty meal shows its target ("0 / 630 kcal", Petr
 /// 2026-11-16, 617 p8) and "Nothing yet". A tap opens the meal with every food.
 struct MealRow: View {
+    @Environment(\.recipesOn) private var libraryEnabled
     let meal: FoodSnapshot.Meal
     /// false without a day's target: only the name, the time and +.
     var showTargets = true
@@ -808,7 +811,7 @@ struct MealRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
-            } else if meal.recipe != nil {
+            } else if libraryEnabled, meal.recipe != nil {
                 MealRecipe(meal: meal, date: date, next: next)
             }
         }

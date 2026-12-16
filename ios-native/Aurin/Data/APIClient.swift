@@ -60,6 +60,11 @@ final class APIClient: @unchecked Sendable {
     /// 11: the coach's Ukončit plán, Posunout závod, Přidat do vybavení, Vypnout oznámení and Venku/Uvnitř cards.
     /// 13: the coach's Zapsat prášek and Zrušit záznam prášku cards (pill_log, pill_clear).
     static let apiLevel = 13
+    static var foodBuild: String? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+              value.wholeMatch(of: #/[0-9]+\.2/#) != nil else { return nil }
+        return value
+    }
 
     /// An AI feature answered 402: AppModel shows the Aurin Pro offer.
     var onSubscriptionRequired: (@Sendable () -> Void)?
@@ -552,10 +557,10 @@ final class APIClient: @unchecked Sendable {
     /// A done one comes back with where it was sent (Aurin posílá).
     @discardableResult
     /// `type`: an Intervals.icu type picked under More (sport "other") or a kind of the sport itself.
-    func manualWorkout(name: String, date: String, sport: String, type: String? = nil, minutes: Int, completed: Bool, rpe: Int?, notes: String,
+    func manualWorkout(requestId: UUID, name: String, date: String, sport: String, type: String? = nil, minutes: Int, completed: Bool, rpe: Int?, notes: String,
                        start: Date? = nil, heart: WindowHeartRate? = nil, pairWith: String? = nil) async throws -> ManualWorkoutResult {
         var body: JSONObject = ["name": .string(name), "date": .string(date), "sport": .string(sport), "minutes": .number(Double(minutes)),
-                                "completed": .bool(completed), "notes": .string(notes), "requestId": .string(UUID().uuidString)]
+                                "completed": .bool(completed), "notes": .string(notes), "requestId": .string(requestId.uuidString)]
         if let type { body["type"] = .string(type) }
         if let rpe { body["rpe"] = .number(Double(rpe)) }
         if let start {
@@ -618,8 +623,11 @@ final class APIClient: @unchecked Sendable {
 
     /// Živiny: the day (days 1) or the last 7 days up to date.
     func nutrients(date: String, days: Int) async throws -> NutrientsPage {
-        try await get("/app/api/food/nutrients?date=\(date)&days=\(days)")
+        try await get("/app/api/food/nutrients?date=\(date)&days=\(days)", cacheKey: Self.nutrientsKey(date: date, days: days))
     }
+
+    /// The day at the end, so SnapshotCache.prune drops old days.
+    static func nutrientsKey(date: String, days: Int) -> String { "nutrients\(days)-" + date }
 
     func nutrientDetail(key: String, date: String) async throws -> NutrientDetail {
         try await get("/app/api/food/nutrients?date=\(date)&key=\(key)")
@@ -745,20 +753,24 @@ final class APIClient: @unchecked Sendable {
     }
 
     func profileWithSuggestions() async throws -> ProfileResponse {
-        try await get("/app/api/profile")
+        try await get("/app/api/profile", cacheKey: "profile")
     }
 
     /// The server stores the whole profile, so this sends all of it.
     func saveProfile(_ profile: JSONObject) async throws {
         let _: JSONValue = try await send("/app/api/profile", method: "POST", body: profile)
+        // The kept copy is from before the save.
+        SnapshotCache.remove(key: "profile")
     }
 
     func trainingProfile() async throws -> TrainingProfileResponse {
-        try await get("/app/api/training-profile")
+        try await get("/app/api/training-profile", cacheKey: "training-profile")
     }
 
     func saveTrainingProfile(_ profile: JSONObject) async throws -> TrainingProfileResponse {
-        try await send("/app/api/training-profile", method: "POST", body: profile)
+        let saved: TrainingProfileResponse = try await send("/app/api/training-profile", method: "POST", body: profile)
+        SnapshotCache.remove(key: "training-profile")
+        return saved
     }
 
     func connections() async throws -> ConnectionsResponse {
@@ -1028,6 +1040,7 @@ final class APIClient: @unchecked Sendable {
         request.setValue(TimeZone.current.identifier, forHTTPHeaderField: "X-Time-Zone")
         request.setValue(L10n.language, forHTTPHeaderField: "X-Interface-Language")
         request.setValue(Units.imperial ? "imperial" : "metric", forHTTPHeaderField: "X-Units")
+        if let build = Self.foodBuild { request.setValue(build, forHTTPHeaderField: "X-Aurin-Food-Build") }
         request.setValue(String(Self.apiLevel), forHTTPHeaderField: "X-Aurin-Api")
         // Writes with the session cookie must come from the site's own origin.
         if method != "GET" && (path.hasPrefix("/app/") || path.hasPrefix("/auth/")) {

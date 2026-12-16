@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fuelDay, sessionType, dayBefore, twoDaysBefore, dayAfter, eveningsKept, mealSplit, profileRaceSession, carbLoadPlan } from '../src/fuel-day.js';
+import { fuelDay, sessionType, dayBefore, twoDaysBefore, dayAfter, eveningsKept, mealSplit, profileRaceSession, carbLoadPlan, CARBS_PER_KG } from '../src/fuel-day.js';
 import { withLang, L } from '../src/lang.js';
 import { dayMacros } from '../src/diet.js';
 
@@ -168,4 +168,12 @@ test('carbLoadPlan triggers 1-2 days before races and long sessions, localized C
   assert.equal(ketoPlan.eveningExtraGrams, 0);
   assert.deepEqual(ketoPlan.tips, []);
   assert.match(ketoPlan.summary, /Balanced/);
+});
+
+test("the day before openers keeps a rest day's carbohydrate and no raised minimum", () => {
+  const openers = { type: "VirtualRide", name: "Předzávodní aktivace (60 min)", durationHours: 1, cycling: true, tags: ["indoor", "endurance"], icu_training_load: 45 };
+  const day = fuelDay([], [openers]);
+  assert.equal(day.before, null);
+  assert.equal(day.carbsPerKg, CARBS_PER_KG.rest);
+  assert.equal(day.minimum, false);
 });

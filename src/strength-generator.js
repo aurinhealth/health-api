@@ -19,7 +19,7 @@ import { sportMuscleLoad, strengthCoverage } from './strength-balance.js';
 import { trainingStatus } from './training-status.js';
 import { primaryNights, shortNight } from './readiness.js';
 import { configureStrengthCoaching, estimateStrengthTiming } from './strength-timing.js';
-import { cardioFor, planRoutines, routinesFor, routineSize } from './stretching.js';
+import { cardioFor, fitCardio, planRoutines, routinesFor, routineSize } from './stretching.js';
 
 const DEFAULT_EXECUTION = "BILATERAL";
 
@@ -148,6 +148,15 @@ const EXERCISES = {
   "Smith Machine Front Squat": { pattern: "quad", muscle: "quads", unilateral: false, sets: 3, reps: "6–10", baseKg: 40, warmup: true, note: "Kvadricepsy; osa Smithu vpředu na ramenou, kg = kotouče + osa", fatigue: 1.2 },
   "Smith Machine Sumo Romanian Deadlift": { pattern: "hinge", muscle: "hamstrings", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: true, note: "Zadní stehna, hýždě a vnitřní stehna; široký postoj u osy Smithu, kg = kotouče + osa", fatigue: 1 },
   "Smith Machine Calf Raise": { pattern: "plantar_flexion", muscle: "calves", unilateral: false, sets: 3, reps: "10–15", baseKg: 40, warmup: false, note: "Lýtka; výpony s osou Smithu na zádech, špičky na kotouči, kg = kotouče + osa", fatigue: 0.45, variantOf: "Standing calf raise" },
+  "Smith machine reverse lunge": { pattern: "lunge", muscle: "glutes", unilateral: true, sets: 3, reps: "8–12", baseKg: 20, warmup: false, note: "Hýždě a stehna; výpad vzad s osou Smithu na zádech, kg = kotouče + osa", fatigue: 0.9, variantOf: "DB reverse lunge" },
+  "Smith machine Romanian deadlift": { pattern: "hinge", muscle: "hamstrings", unilateral: false, sets: 3, reps: "8–12", baseKg: 40, warmup: true, note: "Zadní stehna a hýždě; rumunský mrtvý tah u osy Smithu, kg = kotouče + osa", fatigue: 1, variantOf: "Barbell Romanian deadlift" },
+  "Barbell reverse lunge": { pattern: "lunge", muscle: "glutes", unilateral: true, sets: 3, reps: "6–10", baseKg: 30, warmup: false, note: "Hýždě a stehna; výpad vzad s osou na zádech, kg = kotouče + osa", fatigue: 1, variantOf: "DB reverse lunge" },
+  "Landmine squat": { pattern: "quad", muscle: "quads", unilateral: false, sets: 3, reps: "8–12", baseKg: 10, warmup: false, note: "Přední stehna a hýždě; dřep s koncem osy landmine u hrudi, kg = kotouče na konci osy", fatigue: 0.9, variantOf: "Goblet squat" },
+  "Landmine reverse lunge": { pattern: "lunge", muscle: "glutes", unilateral: true, sets: 3, reps: "8–12", baseKg: 10, warmup: false, note: "Hýždě a stehna; výpad vzad s koncem osy landmine u hrudi, kg = kotouče na konci osy", fatigue: 0.8, variantOf: "DB reverse lunge" },
+  "Landmine rotation": { pattern: "rotation", muscle: "core", unilateral: true, sets: 2, reps: "8–12", baseKg: 5, warmup: false, note: "Rotace; konec osy landmine natažené ruce z boku na bok, kg = kotouče na konci osy", fatigue: 0.3, variantOf: "Cable woodchop" },
+  "Trap bar shrug": { pattern: "shrug", muscle: "traps", unilateral: false, sets: 3, reps: "8–12", baseKg: 60, warmup: false, note: "Trapézy; trap bar v rukou podél těla, kg = osa s kotouči", fatigue: 0.45, variantOf: "Barbell shrug" },
+  "Trap bar Romanian deadlift": { pattern: "hinge", muscle: "hamstrings", unilateral: false, sets: 3, reps: "6–10", baseKg: 50, warmup: true, note: "Zadní stehna a hýždě; rumunský mrtvý tah s trap barem, kolena jen lehce pokrčená, kg = osa s kotouči", fatigue: 1.05, variantOf: "Barbell Romanian deadlift" },
+  "Kettlebell Goblet Squat": { pattern: "quad", muscle: "quads", unilateral: false, sets: 3, reps: "8–12", baseKg: 16, warmup: false, note: "Přední stehna a hýždě; dřep s kettlebellem u hrudi, kg = 1 kettlebell", fatigue: 0.9, variantOf: "Goblet squat" },
   "Cable Bench Chest Fly": { pattern: "horizontal_push", muscle: "chest", unilateral: false, sets: 3, reps: "10–15", baseKg: 7.5, warmup: false, note: "Hrudník; rozpažování vleže na lavici mezi kladkami, kg = jedna strana", fatigue: 0.5 },
   "Cable Bench Press": { pattern: "push", muscle: "chest", unilateral: false, sets: 3, reps: "8–12", baseKg: 15, warmup: false, note: "Hrudník; tlak vleže na lavici s madly ze spodních kladek, kg = jedna strana", fatigue: 0.8 },
   "Cable Chest Press": { pattern: "push", muscle: "chest", unilateral: false, sets: 3, reps: "10–15", baseKg: 15, warmup: false, note: "Hrudník; tlak ve stoje od kladek ve výšce hrudníku, kg = jedna strana", fatigue: 0.7 },
@@ -512,6 +521,15 @@ const NOTE_EN = {
  "Smith Machine Front Squat": "Quads; Smith bar on the front of your shoulders, kg = plates + bar",
  "Smith Machine Sumo Romanian Deadlift": "Hamstrings, glutes and adductors; wide stance at the Smith bar, kg = plates + bar",
  "Smith Machine Calf Raise": "Calves; calf raises with the Smith bar on your back, toes on a plate, kg = plates + bar",
+ "Smith machine reverse lunge": "Glutes and thighs; reverse lunge with the Smith bar on your back, kg = plates + bar",
+ "Smith machine Romanian deadlift": "Hamstrings and glutes; Romanian deadlift at the Smith bar, kg = plates + bar",
+ "Barbell reverse lunge": "Glutes and thighs; reverse lunge with the barbell on your back, kg = plates + bar",
+ "Landmine squat": "Quads and glutes; squat holding the end of the landmine bar at your chest, kg = plates on the end of the bar",
+ "Landmine reverse lunge": "Glutes and thighs; reverse lunge holding the end of the landmine bar at your chest, kg = plates on the end of the bar",
+ "Landmine rotation": "Rotation; the end of the landmine bar from side to side with straight arms, kg = plates on the end of the bar",
+ "Trap bar shrug": "Traps; the trap bar held at your sides, kg = bar with plates",
+ "Trap bar Romanian deadlift": "Hamstrings and glutes; Romanian deadlift with the trap bar, knees only slightly bent, kg = bar with plates",
+ "Kettlebell Goblet Squat": "Quads and glutes; squat holding a kettlebell at your chest, kg = one kettlebell",
  "Cable Bench Chest Fly": "Chest; lying flyes on a bench between the cables, kg = one side",
  "Cable Bench Press": "Chest; bench press with handles from the low pulleys, kg = one side",
  "Cable Chest Press": "Chest; standing press from pulleys at chest height, kg = one side",
@@ -1428,19 +1446,35 @@ function choosePlan(context, options = {}) {
     const rested = part => Math.min(99, ...[...gymDates].filter(([, list]) => partOf(list).has(part)).map(([d]) => daysBetween(d, context.date)));
     // The date itself in the text, never "N days ago": the text stays on the plan
     // and a count would go stale the next day (606: "5 days ago" on a Saturday for a Sunday).
-    // Only days before today: a planned session later this week is not "last trained" (655: "Sun 13 Dec" on a Tuesday).
-    const lastOf = part => [...gymDates].filter(([d, list]) => d < context.date && partOf(list).has(part)).map(([d]) => d).sort().at(-1);
+    // For the sentence only the days behind: a session planned ahead is no "last trained" (667 check: "last trained Sun 13 Dec" on a Thursday).
+    const lastOf = part => [...gymDates].filter(([d, list]) => d < dateKey(context.date) && partOf(list).has(part)).map(([d]) => d).sort().at(-1);
     const lastDay = d => new Date(d + "T12:00:00Z").toLocaleDateString(L("cs-CZ", "en-GB"), { weekday: "short", day: "numeric", month: L("numeric", "short"), timeZone: "UTC" });
     const allowed = parts.filter(usable);
-    const part = allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))[0];
     const upperAccessories = upperSmall();
-    const template = {
+    const templates = {
       push: ["horizontalPush", "verticalPush", "lateralRaise", "triceps", ["horizontalPush", "verticalPush"], "core", "lateralRaise", "triceps"],
       pull: ["verticalPull", "horizontalPull", "rearDelts", "biceps", ["horizontalPull", "verticalPull"], "core", "forearms", "traps"],
       legs: ["quad", "hinge", oneLeg, "posterior", ["calves", "hips"], "core", ["quad", "hinge"]],
       upper: ["horizontalPush", "horizontalPull", "verticalPush", "verticalPull", ...upperAccessories.slice(0, 4)],
       lower: ["quad", "hinge", oneLeg, "posterior", ["calves", "hips"], "core"]
-    }[part];
+    };
+    // The part that rested longest whose main movements the picks really
+    // filled (a staging Pull day was only Bicycle Crunches, 1.1.1 check: the
+    // equipment had a pull, the picks left none); none filled, the full-body
+    // session below.
+    let part = null, exercises = [];
+    for (const p of allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))) {
+      const saved = [new Set(used), new Set(usedPatterns), oneSidedPicked, { ...stallSwaps }];
+      const list = build(templates[p]);
+      // Each main group filled (Upper Body: a push and a pull), and at least 3 exercises.
+      if ((main[p] || []).every(group => list.some(ex => group.some(pat => (candidatesByPattern[pat] || []).includes(ex)))) && list.length >= 3) { part = p; exercises = list; break; }
+      for (const k of Object.keys(stallSwaps)) delete stallSwaps[k];
+      Object.assign(stallSwaps, saved[3]);
+      used.clear(); for (const x of saved[0]) used.add(x);
+      usedPatterns.clear(); for (const x of saved[1]) usedPatterns.add(x);
+      oneSidedPicked = saved[2];
+    }
+    if (part) {
     const names = { push: L("Push: prsa, ramena, triceps", "Push: chest, shoulders, triceps"), pull: L("Pull: záda, biceps", "Pull: back, biceps"), legs: L("Nohy", "Legs"), upper: "Upper Body", lower: "Lower Body" };
     const label = { push: L("tlaky (prsa, ramena, triceps)", "pushing (chest, shoulders, triceps)"), pull: L("tahy (záda, biceps)", "pulling (back, biceps)"), legs: L("nohy", "legs"), upper: L("horní polovina těla", "upper body"), lower: L("dolní polovina těla", "lower body") };
     const days = Math.round(Number(options.weeklyGymDays));
@@ -1449,11 +1483,12 @@ function choosePlan(context, options = {}) {
       ...base,
       name: names[part],
       split: part,
-      exercises: build(template),
-      rationale: L("Při " + days + " posilovnách týdně trénuješ ve splitu (" + parts.map(p => label[p]).join(" / ") + "), aby se partie nepřekrývaly a stihly zregenerovat. Dnes přichází na řadu " + label[part] + ": " + (!lastOf(part) ? "v posledních dnech nebyly na programu." : "naposledy " + lastDay(lastOf(part))) + " Cviky se střídají podle toho, co jsi dělal naposledy.", "With " + days + " gym sessions a week you train a split (" + parts.map(p => label[p]).join(" / ") + "), so the muscle groups don't overlap and have time to recover. Today it's " + label[part] + ": " + (!lastOf(part) ? "not trained in the last days." : "last trained " + lastDay(lastOf(part)) + ".") + " The exercises rotate by what you did last.") + sexNote,
+      exercises,
+      rationale: L("Při " + days + " posilovnách týdně trénuješ ve splitu (" + parts.map(p => label[p]).join(" / ") + "), aby se partie nepřekrývaly a stihly zregenerovat. Na řadu přichází " + label[part] + ": " + (!lastOf(part) ? "v posledních dnech nebyly na programu." : "naposledy " + lastDay(lastOf(part))) + " Cviky se střídají podle toho, co jsi dělal naposledy.", "With " + days + " gym sessions a week you train a split (" + parts.map(p => label[p]).join(" / ") + "), so the muscle groups don't overlap and have time to recover. This session is " + label[part] + ": " + (!lastOf(part) ? "not trained in the last days." : "last trained " + lastDay(lastOf(part)) + ".") + " The exercises rotate by what you did last.") + sexNote,
       lighterDay: fourthInRow,
       protectedLegs: part === "legs" || part === "lower" ? false : protectLegs
     };
+    }
   }
 
   if (forceUpper || (acuteRecovery && !forceLower)) {
@@ -1609,7 +1644,9 @@ export function dumbbellFor(estimate, weights) {
   if (!have.length || !(kg > 0)) return estimate;
   const up = estimate.progression === "increase", down = estimate.progression === "decrease" || estimate.progression === "return";
   const last = Number(estimate.referenceKg) > 0 ? Number(estimate.referenceKg) : null;
-  const best = up ? have.find(w => last != null ? w > last + 1e-9 : w >= kg - 1e-9) ?? have.at(-1)
+  // A gap in the gym's list (32.5 → 45 kg) is no step up: hold the last weight (Petr 2026-12-11).
+  const next = up ? have.find(w => last != null ? w > last + 1e-9 : w >= kg - 1e-9) : null;
+  const best = up ? (last != null && next != null && next - last > Math.max(5, last * 0.25) ? last : next ?? have.at(-1))
     : down ? [...have].reverse().find(w => last != null ? w < last - 1e-9 : w <= kg + 1e-9) ?? have[0]
     : have.reduce((a, b) => Math.abs(b - kg) < Math.abs(a - kg) ? b : a);
   const out = { ...estimate, kg: best };
@@ -1619,15 +1656,29 @@ export function dumbbellFor(estimate, weights) {
 // One short tempo cue in the set note by the goal and the level, worded for
 // any direction of the lift (a pulldown's lifting phase pulls down; audit
 // pestrosti, bod 13c). Not for core work or an exercise whose note sets its own pace.
-export function tempoCue(def, goal, experience, afterBreak = false) {
-  if (!def || CORE_PATTERNS.has(def.pattern) || /pauz|pause|tempo|výdrž|hold/i.test(def.note || "")) return "";
+// An endurance athlete (ride, run, triathlon) lifts the loaded squats, leg
+// presses, lunges, step-ups and hip thrusts with intent: down under control, up
+// as fast as the load allows; a beginner or the first weeks after a break still
+// in a steady rhythm. The app shows these two cues in the live workout, before
+// the warm-up and at the end of each rest, so their wording stays as it is here.
+const EXPLOSIVE_SPORTS = new Set(["cycling", "running", "triathlon"]);
+const EXPLOSIVE_PATTERNS = new Set(["quad", "unilateral_quad", "lunge", "glute_press", "hip_extension"]);
+// Of those patterns, never fast: an isolated knee extension, the back
+// extensions (a spine loaded in a swing), stability work and side lunges, and
+// the thrusters, which have their own flow.
+const NOT_EXPLOSIVE = /leg extension|hyperextension|overhead squat|lateral lunge|curtsy|cossack|thruster/i;
+export function tempoCue(def, goal, experience, afterBreak = false, sport = "", name = "") {
+  if (!def || CORE_PATTERNS.has(def.pattern) || /pauz|pause|zastaven|tempo|výdrž|hold/i.test(def.note || "")) return "";
+  if (EXPLOSIVE_SPORTS.has(sport) && EXPLOSIVE_PATTERNS.has(def.pattern) && def.baseKg > 0 && !NOT_EXPLOSIVE.test(name)) {
+    return experience === "beginner" || afterBreak ? L("tempo: dolů 2 s, nahoru 1 s", "tempo: lower in 2 s, up in 1 s") : L("tempo: dolů 2–3 s, nahoru výbušně", "tempo: lower in 2–3 s, explode up");
+  }
   if (experience === "beginner" || afterBreak) return L("tempo: spouštěcí fáze 2 s, zvedací 1 s, bez odrazu", "tempo: lowering phase 2 s, lifting phase 1 s, no bounce");
   if (goal === "strength" || goal === "strength_muscle") return L("tempo: spouštěcí fáze 2–3 s, zvedací fáze s důrazem, bez švihu", "tempo: lowering phase 2–3 s, lifting phase with intent, no swinging");
   if (goal === "muscle") return L("tempo: spouštěcí fáze 3 s, v plném stahu krátce zmáčkni", "tempo: lowering phase 3 s, squeeze briefly at full contraction");
   if (goal === "muscle_fitness" || goal === "fitness") return L("tempo: plynule, spouštěcí fáze 2 s", "tempo: smooth, lowering phase 2 s");
   return "";
 }
-function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volumeModifier = 1, maxSets = 4, sex = "", today = null, firstSession = false, planReps = null, goal = 'auto', experience = '', dumbbells = null, afterBreak = false, phaseRpe = null) {
+function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volumeModifier = 1, maxSets = 4, sex = "", today = null, firstSession = false, planReps = null, goal = 'auto', experience = '', dumbbells = null, afterBreak = false, phaseRpe = null, sport = '') {
   // The catalogue's loads are an experienced athlete's: anyone else starts an
   // exercise new to them lighter, as on the first session.
   const def = EXERCISES[exercise], fallbackKg = def.baseKg == null ? null : def.baseKg * startingLoadScale(def.muscle, sex) * (firstSession ? FIRST_SESSION_LOAD : CATALOGUE_SCALE[experience] ?? CATALOGUE_SCALE.regular);
@@ -1644,7 +1695,7 @@ function workRows(exercise, historyMap, factor, protectedLegs, muscleLoad, volum
   const extra = !spared && !planReps && (goal === 'strength' || goal === 'strength_muscle') && experience === 'experienced' && def.warmup ? 1 : 0;
   const sets = Math.min(adaptiveSetCount(exercise, muscleLoad, factor, volumeModifier, afterBreak) + extra, maxSets + extra);
   const progression = progressionNote(estimate);
-  const tempo = tempoCue(def, goal, experience, afterBreak);
+  const tempo = tempoCue(def, goal, experience, afterBreak, firstSession ? '' : sport, exercise);
   const note = (estimate.source === "cross-exercise-estimate" ? def.note + L("; odhad z ", "; estimated from ") + estimate.referenceExercise + L(", ověř RPE", ", check the RPE") : def.note) + (tempo ? "; " + tempo : "") + (progression ? "; " + progression : "") + (firstSession ? "; " + FIRST_SESSION_NOTE() : estimate.source === "catalogue-default" && kg != null ? "; " + NEW_EXERCISE_NOTE() : "");
   const rows = [];
   for (let i = 0; i < sets; i++) rows.push(["WORK", exercise, String(i + 1), kg == null ? "" : kgText(kg), reps, "", "", "", "FALSE", note, i === 0 ? "🎥 Video" : "", "", execution]);
@@ -1706,7 +1757,7 @@ export function templateStrengthPlan(context, template, options = {}) {
   const policy = trainingStatus(context?.athleteState);
   if (policy.paused) throw new Error(policy.headline + '. ' + policy.guidance[0]);
   assertGymDay(context);
-  const factor = recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap(history);
+  const factor = recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
   const firstSession = !history.length, sex = athleteSex(context, options);
   // An exercise loading a part the coach remembers as painful is left out, as in a generated plan.
   const pain = painfulExercises(context?.athleteState?.memories), left = [];
@@ -1810,7 +1861,20 @@ function gymBreak(history, date) {
   return Boolean(last) && daysBetween(last, date) >= 14;
 }
 
+// The chosen time is the whole session (Petr 2026-12-10): the warm-up, the
+// stretching and the cardio that are on take their minutes out of it and the
+// plan is built for the rest, the way a session of that length always was.
 export function generateStrengthPlan(context, options = {}) {
+  const whole = buildStrengthPlan(context, options);
+  const asked = Number(options.durationMinutes), routines = whole.timing.sessionMinutes - whole.timing.estimatedMinutes;
+  if (!(asked > 0) || options.sessionMinutes || routines <= 0) return whole;
+  // Own long routines never take more than half: the session then runs over the chosen time, and says so.
+  // A short session with chosen muscles can be too small to build without the routines' time: then they stay on top.
+  try { return buildStrengthPlan(context, { ...options, durationMinutes: Math.max(asked - routines, Math.ceil(asked / 2)), sessionMinutes: asked }); }
+  catch { return whole; }
+}
+
+function buildStrengthPlan(context, options = {}) {
   const policy=trainingStatus(context?.athleteState);
   // The gateway explicitly marks its read-only deployment diagnostic; ordinary
   // gym requests and previews still obey the athlete's status.
@@ -1832,7 +1896,7 @@ export function generateStrengthPlan(context, options = {}) {
   const back = gymReturn(context?.strength?.recentCompletedSets, context?.date);
   const deload = options.noDeload ? null : afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, lehčí váha, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, lighter weights, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
   // A deload week holds the loads (no increase, no set to failure).
-  const chosen = choosePlan(context, options), factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap(history);
+  const chosen = choosePlan(context, options), factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
   const firstSession = !history.length, afterBreak = gymBreak(history, context.date);
   let focusMuscles = options.focusMuscles == null ? null : validateFocusMuscles(options.focusMuscles);
   const planPhase = !focusMuscles && options.planPhase?.exercises?.length ? options.planPhase : null;
@@ -2027,7 +2091,9 @@ export function generateStrengthPlan(context, options = {}) {
     const cap=Math.min(reducedDose?Math.min(2,maxSets):moderated?Math.min(3,maxSets):maxSets,planPhase?.sets||4,coachSets.get(exercise)>=1?coachSets.get(exercise):4);
     // Legs next to hard endurance days keep their weight and its progression,
     // only with fewer sets (audit 2026-11-06, 6.2); other muscles go lighter.
-    const work = workRows(exercise, historyMap, (reducedDose||moderated)&&!leg?factor*.9:factor, chosen.protectedLegs&&!explicitLegs, muscleLoad, volumeModifier, cap, athleteSex(context, options), context.date, firstSession, planPhase?.reps||null, goal, experience, context?.trainingSetup?.dumbbellWeights, afterBreak, parseFloat(String(planPhase?.rpe ?? '').replace(',', '.')) || null);
+    const work = workRows(exercise, historyMap, (reducedDose||moderated)&&!leg?factor*.9:factor, chosen.protectedLegs&&!explicitLegs, muscleLoad, volumeModifier, cap, athleteSex(context, options), context.date, firstSession, planPhase?.reps||null, goal, experience, context?.trainingSetup?.dumbbellWeights, afterBreak, parseFloat(String(planPhase?.rpe ?? '').replace(',', '.')) || null,
+      // Fast lifting only on a day that would also allow jumps: no deload, spared or tired legs, lighter day or poor recovery.
+      deload || chosen.protectedLegs || chosen.lighterDay || tiredLegs || recoveryScore < 55 ? '' : mainSport);
     // The third gym day in a row: about 30 % fewer sets, never under two.
     if (chosen.lighterDay && work.rows.length > 2) { work.rows.splice(Math.max(2, Math.round(work.rows.length * 0.7))); work.sets = work.rows.length; }
     const earlier = earlierLoad.get(exercise);
@@ -2096,10 +2162,12 @@ export function generateStrengthPlan(context, options = {}) {
   const withWarmup = context.trainingSetup?.warmup !== false, withStretching = context.trainingSetup?.stretching !== false;
   const muscleOf = name => EXERCISES[name]?.muscle;
   let warmup = null, stretching = null;
-  const size = routineSize(requestedMinutes);
+  // The whole session's length sizes the routines; requestedMinutes is the lifting's share.
+  const sessionMinutes = Number(options.sessionMinutes) || requestedMinutes;
+  const size = routineSize(sessionMinutes);
   // Built for the day and the main sport, as long as Posilovna says (or an own one).
   const routineOptions = { date: context.date, sport: context.profile?.mainSport || context.trainingSetup?.history?.mainSport || '', pain: painAreas(context?.athleteState?.memories).map(a => a.id) };
-  const routinesNow = () => { const all = routinesFor(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions); warmup = withWarmup ? all.warmup : null; stretching = withStretching ? all.stretching : null; };
+  const routinesNow = () => { const all = routinesFor(rows, muscleOf, context.trainingSetup || {}, sessionMinutes, routineOptions); warmup = withWarmup ? all.warmup : null; stretching = withStretching ? all.stretching : null; };
   routinesNow();
   // About ten work sets per chosen group (six for a small one): more in one
   // session adds little to the gain (~11 fractional sets, Remmert et al. 2025,
@@ -2122,6 +2190,10 @@ export function generateStrengthPlan(context, options = {}) {
       if (trimmed) { configure(); routinesNow(); }
     }
   }
+  // The lifting keeps two thirds of the session: the cardio gives way first (fitCardio).
+  const cardioAsked = cardioFor(context.trainingSetup || {}, size.cardio);
+  const cardioNow = () => fitCardio(cardioAsked, sessionMinutes, (Number(warmup?.minutes) || 0) + (Number(stretching?.minutes) || 0));
+  const routineMinutes = () => { const c = cardioNow(); return (Number(warmup?.minutes) || 0) + (Number(stretching?.minutes) || 0) + (Number(c?.start) || 0) + (Number(c?.end) || 0); };
   const measure = () => estimateStrengthTiming(rows, EXERCISES, requestedMinutes);
   let timing = measure();
   while (timing.totalSeconds > requestedMinutes * 60) {
@@ -2134,6 +2206,12 @@ export function generateStrengthPlan(context, options = {}) {
     else if (!focusMuscles && names.length > 1) { const last = names.at(-1); for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === last) rows.splice(i, 1); }
     else throw new Error(L('Zvolené partie se s rozcvičením a pauzami nevejdou do ' + requestedMinutes + ' minut. Vyber méně partií nebo delší čas.', 'The chosen muscle groups with warm-up and rests don\'t fit into ' + requestedMinutes + ' minutes. Choose fewer groups or more time.'));
     configure(); routinesNow(); timing = measure();
+  }
+  // A lighter day whose exercises are all at two sets already (a short session)
+  // leaves out its last exercise, so it is lighter in fact and not only by name.
+  if (chosen.lighterDay && !coachSession) {
+    const names = [...new Set(rows.filter(r => r[0] === 'WORK').map(r => r[1]))], setsOf = name => new Set(rows.filter(r => r[0] === 'WORK' && r[1] === name).map(r => r[2])).size;
+    if (names.length > 2 && names.every(name => setsOf(name) <= 2)) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === names.at(-1)) rows.splice(i, 1); configure(); routinesNow(); timing = measure(); }
   }
   for (let i = loadEstimates.length - 1; i >= 0; i--) {
     loadEstimates[i].sets = rows.filter(r => r[0] === 'WORK' && r[1] === loadEstimates[i].exercise).length;
@@ -2149,7 +2227,10 @@ export function generateStrengthPlan(context, options = {}) {
   const shortText = focusMuscles && timing.estimatedMinutes < requestedMinutes * .75 ? L('Zvolené partie vyplní asi ' + timing.estimatedMinutes + ' min; na delší trénink přidej další partii. ', 'The chosen muscle groups fill about ' + timing.estimatedMinutes + ' min; add another muscle group for a longer workout. ') : '';
   const baseRationale = focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + shortText + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
   const fmtDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString(L('cs-CZ', 'en-GB'), { weekday: 'short', day: 'numeric', month: L('numeric', 'short'), timeZone: 'UTC' });
-  const nearby = (chosen.plannedSessions || []).map(x => fmtDay(x.date).replace(/\.$/, ''));
+  // "po 7. 12., út 8. 12. a ne 13. 12." (the Czech date keeps its dot, the sentence adds no second one).
+  // In date order (TF 671: "Sun 6 Dec, Sat 12 Dec, Sun 13 Dec and Thu 10 Dec").
+  const nearbyDays = (chosen.plannedSessions || []).map(x => String(x.date)).sort().map(fmtDay);
+  const nearby = nearbyDays.length ? [(nearbyDays.length > 1 ? nearbyDays.slice(0, -1).join(', ') + L(' a ', ' and ') : '') + nearbyDays.at(-1).replace(/\.$/, '')] : [];
   const swapped = Object.entries(stallSwaps).filter(([ex]) => rows.some(r => r[1] === ex)).map(([ex, old]) => old + ' → ' + ex);
   const extraMinutes = [warmup && [L('rozcvička', 'warm-up'), warmup.minutes], stretching && [L('protažení', 'stretching'), stretching.minutes]].filter(Boolean);
   const extraText = extraMinutes.length ? L(' Navíc ', ' On top: ') + extraMinutes.map(([name, min]) => name + ' ' + min + ' min').join(L(' a ', ' and ')) + '.' : '';
@@ -2170,7 +2251,7 @@ export function generateStrengthPlan(context, options = {}) {
   const rawPlanName = focusMuscles ? L("Cílený trénink: ", "Targeted workout: ") + focusLabels : planPhase ? planPhase.name : coachSession?.name ? coachSession.name : chosen.name;
   const deloadSuffix = deload ? (deload.illness ? L(', po nemoci', ', after being ill') : deload.gapReturn ? L(', po pauze', ', after a break') : L(', odlehčený týden', ', deload week')) : '';
   const planName = deloadSuffix && !/(?:odlehčený týden|deload week|po nemoci|after being ill|po pauze|after a break)/i.test(rawPlanName) ? rawPlanName + deloadSuffix : rawPlanName;
-  return { date: context.date, planName, deload, rationale: (deload ? deload.reason + ' ' : '') + (planPhase ? planPhase.rationale + ' ' : '') + (coachSession?.why ? coachSession.why + ' ' : '') + rationale + L(' Časový plán: přibližně ' + timing.estimatedMinutes + ' z ' + requestedMinutes + ' minut včetně rozcvičení, pauz, nastavování strojů a rezervy.', ' Time plan: about ' + timing.estimatedMinutes + ' of ' + requestedMinutes + ' minutes including warm-up, rests, machine setup and a buffer.') + extraText, timing: { ...timing, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0) }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioFor(context.trainingSetup || {}, size.cardio), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows,
+  return { date: context.date, planName, deload, rationale: (deload ? deload.reason + ' ' : '') + (planPhase ? planPhase.rationale + ' ' : '') + (coachSession?.why ? coachSession.why + ' ' : '') + rationale + L(' Časový plán: přibližně ' + (timing.estimatedMinutes + routineMinutes()) + ' z ' + sessionMinutes + ' minut včetně rozcvičky, protažení, kardia, pauz a nastavování strojů.', ' Time plan: about ' + (timing.estimatedMinutes + routineMinutes()) + ' of ' + sessionMinutes + ' minutes including the warm-up, stretching, cardio, rests and machine setup.') + extraText, timing: { ...timing, requestedMinutes: sessionMinutes, liftMinutes: options.sessionMinutes ? Math.max(sessionMinutes - routineMinutes(), Math.ceil(sessionMinutes / 2)) : requestedMinutes, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0), sessionMinutes: timing.estimatedMinutes + routineMinutes() }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioNow(), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows,
     // Other exercises the athlete's filters allow for each muscle of the
     // session (equipment, pain, dislikes, broken machines): the coach's swaps (gym-compose.js).
     swaps: Object.fromEntries([...new Set(exercises.filter(ex => !PLYOMETRICS.includes(ex)).map(ex => EXERCISES[ex]?.muscle).filter(Boolean))].map(muscle => {

@@ -243,6 +243,8 @@ struct TodaySnapshot: Decodable, Equatable {
     struct Point: Decodable, Equatable {
         let date: String
         let value: Double
+        /// Health's sleep week only: that night's own sleep need in minutes.
+        var need: Int? = nil
     }
 
     struct HRV: Decodable, Equatable {

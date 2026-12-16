@@ -1,0 +1,49 @@
+name: Localized website screens
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/site-locales.yml"
+      - "scripts/site-locales/**"
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare simulator
+        run: |
+          xcode=$(for x in /Applications/Xcode_*.app; do [ -d "$x" ] && (cd "$x" && pwd -P); done | sort -u | grep -vi -e beta -e release_candidate -e _rc | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode/Contents/Developer"; fi
+          xcodebuild -version
+          brew install xcodegen imagemagick
+          python3 scripts/site-locales/device.py >> "$GITHUB_ENV"
+      - name: Capture the same scenes in all supported languages
+        working-directory: ios-native
+        env:
+          APPLE_TEAM_ID: SIMULATOR
+          TEST_RUNNER_SITE_ROOT: ${{ github.workspace }}/screens/originals
+        run: |
+          cp ../scripts/site-locales/WebsiteScreens.swift AurinUITests/
+          xcodegen generate
+          xcrun simctl boot "$UDID" || xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularMode active --cellularBars 4
+          export TEST_RUNNER_SITE_LOCALES="$(cat ../scripts/site-locales/locales.txt)"
+          xcodebuild -quiet -project Aurin.xcodeproj -scheme AurinSmoke -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            -only-testing:AurinUITests/WebsiteScreens/testOverview CODE_SIGNING_ALLOWED=NO test
+      - name: Prepare web images
+        run: python3 scripts/site-locales/export.py
+      - name: Save raw iPhone screens and web versions for review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Aurin-localized
+          path: screens/
+          if-no-files-found: error
+          retention-days: 7

@@ -9,9 +9,11 @@ const row=(name,n,options={})=>['WORK',name,String(n),'162,5','10','','','','FAL
 test('45 minute strength proposals fit including equipment time, both sides, rests and a buffer',()=>{
   for(const focus of [undefined,'upper','lower']){
     const plan=generateStrengthPlan({date:'2026-10-04',strength:{recentCompletedSets:[]},cycling:{recentActivities:[],plannedWorkouts:[]},recovery:{}},{durationMinutes:45,focus});
-    assert.ok(plan.timing.totalSeconds<=2700);assert.ok(plan.timing.bufferSeconds>=180);
-    assert.deepEqual({...estimateStrengthTiming(plan.rows,EXERCISES,45),routineSeconds:(plan.stretching?.seconds||0)+(plan.warmup?.seconds||0)},plan.timing);assert.ok(plan.timing.routineSeconds>0);assert.ok(plan.stretching.items.length>=2);
-    assert.equal(planValues(plan)[4][1],45);
+    // The 45 minutes are the whole session (Petr 2026-12-10): the lifting's share plus the warm-up, the stretching and the cardio.
+    const lift=plan.timing.liftMinutes,routines=plan.warmup.minutes+plan.stretching.minutes+(plan.cardio?.start||0)+(plan.cardio?.end||0);
+    assert.equal(lift+routines,45);assert.ok(lift>=30,String(lift));assert.ok(plan.timing.totalSeconds<=lift*60);assert.ok(plan.timing.bufferSeconds>=180);assert.ok(plan.timing.sessionMinutes<=45);
+    assert.deepEqual({...estimateStrengthTiming(plan.rows,EXERCISES,lift),requestedMinutes:45,liftMinutes:lift,sessionMinutes:plan.timing.estimatedMinutes+routines,routineSeconds:(plan.stretching?.seconds||0)+(plan.warmup?.seconds||0)},plan.timing);assert.ok(plan.timing.routineSeconds>0);assert.ok(plan.stretching.items.length>=2);
+    assert.equal(planValues(plan)[4][1],lift);
   }
   const def={'Left':{unilateral:true},'Both':{unilateral:false}};
   assert.ok(estimateStrengthTiming([row('Left',1)],def).workSeconds>estimateStrengthTiming([row('Both',1)],def).workSeconds);

@@ -425,20 +425,38 @@ extension APIClient {
 
     /// The usual week's plan, or with `start` the plan of that one week.
     func weekPlan(start: String?) async throws -> WeekPlanResponse {
-        try await get("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""))
+        try await get("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""), cacheKey: Self.weekPlanKey(start))
+    }
+
+    /// The week at the end, so SnapshotCache.prune drops old weeks.
+    static func weekPlanKey(_ start: String?) -> String { "week-plan-" + (start ?? "usual") }
+
+    /// The plan as last loaded, from the phone (SnapshotCache).
+    func keptWeekPlan(start: String?) -> WeekPlanResponse? {
+        SnapshotCache.load(WeekPlanResponse.self, key: Self.weekPlanKey(start))?.value
     }
 
     /// Saves the plan (days, roles and time per weekday): for one week with
     /// `start`, else as the usual week.
     @discardableResult
     func saveWeekPlan(start: String?, prefs: JSONValue) async throws -> WeekPlanResponse {
-        try await send("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""), method: "POST", body: prefs)
+        let saved: WeekPlanResponse = try await send("/app/api/week-plan" + (start.map { "?start=" + $0 } ?? ""), method: "POST", body: prefs)
+        forgetKeptWeekPlans(start)
+        return saved
+    }
+
+    /// After a save the kept copies are old: the next open shows the server's plan, not the one before the save.
+    private func forgetKeptWeekPlans(_ start: String?) {
+        SnapshotCache.remove(key: Self.weekPlanKey(nil))
+        if start != nil { SnapshotCache.remove(key: Self.weekPlanKey(start)) }
     }
 
     /// Drops one week's own plan, so the usual week applies again.
     @discardableResult
     func resetWeekPlan(start: String) async throws -> WeekPlanResponse {
-        try await send("/app/api/week-plan?start=" + start, method: "DELETE", body: JSONObject())
+        let reset: WeekPlanResponse = try await send("/app/api/week-plan?start=" + start, method: "DELETE", body: JSONObject())
+        forgetKeptWeekPlans(start)
+        return reset
     }
 
     /// One planned ride or run of the week: the coach's pick for its day and length.
@@ -483,7 +501,7 @@ extension APIClient {
     }
 
     func fitnessInsights() async throws -> FitnessInsights {
-        try await get("/app/api/fitness-insights")
+        try await get("/app/api/fitness-insights", cacheKey: "fitness-insights")
     }
 
     /// Rekordy: the exercises pinned to the top, at most five.

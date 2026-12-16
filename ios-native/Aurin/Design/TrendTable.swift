@@ -163,6 +163,7 @@ struct TrendTable: View {
                     GridRow {
                         // The row's height and, for VoiceOver, the whole row in one sentence.
                         Text(verbatim: row.label).font(Typo.body).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                             .gridColumnAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 7)

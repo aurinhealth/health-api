@@ -4,7 +4,7 @@ import { trainingSetup, updateTrainingSetup } from "./onboarding.js";
 import { fitsEquipment, EXERCISES, recommendedGoal, gymDayFacts, painfulExercises, gymDayWarning } from "./strength-generator.js";
 import { trainingStatus } from "./training-status.js";
 import { buildStrengthContext } from "./strength-context.js";
-import { cardioFavourites, cardioFor, FREE_ROUTINE, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
+import { cardioFavourites, cardioFor, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
 import app from "./strength-gateway.js";
 import { bumpCacheVersion } from "./api-cache.js";
 import { exercisePreferences, recentWorkoutRatings, exerciseLiked } from "./exercise-feedback.js";
@@ -22,7 +22,7 @@ import { exerciseMuscles } from "./fitness-insights.js";
 import { EXERCISE_INTELLIGENCE, historyFamily } from "./strength-intelligence.js";
 import { normalizeExerciseName } from "./strength-normalization.js";
 import { cleanGymRows, catalogNames, adjustGymPlan } from "./gym-adjust.js";
-import { readGymPlan, moveGymPlan, swapGymPlans, cancelGymPlan, restoreGymPlan, discardGymPlan, replaceStrengthPlanInDb } from "./gym-plan-store.js";
+import { readGymPlan, moveGymPlan, swapGymPlans, cancelGymPlan, restoreGymPlan, discardGymPlan, replaceStrengthPlanInDb, withFreeTook } from "./gym-plan-store.js";
 import { writeStrengthPlanToIntervals } from "./intervals-strength.js";
 import { saveOwnExerciseVideo, techniqueFor, ownExerciseVideo, storedTechnique, exerciseInUse, generateTechnique } from "./exercise-technique.js";
 import { L } from "./lang.js";
@@ -72,7 +72,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
   if(url.pathname==='/app/api/gym/routine'&&request.method==='GET'){
     const date=String(url.searchParams.get('date')||''),kind=url.searchParams.get('kind');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!['warmup','stretching'].includes(kind))return Response.json({message:L('Neplatný požadavek.', 'Invalid request.')},{status:400});
-    const [plan,setup]=await Promise.all([readGymPlan(env.DB,date),trainingSetup(env.DB).catch(()=>({}))]);
+    const [plan,setup]=await Promise.all([readGymPlan(env.DB,date),trainingSetup(env.DB).then(t=>withFreeTook(env.DB,t,date)).catch(()=>({}))]);
     if(!plan.stored)return Response.json({message:L('Na tento den není gym plán.', 'There is no gym plan for this day.')},{status:404});
     const values=withRoutines(plan.values,setup,name=>EXERCISES[name]?.muscle),minutes=Number(values[4]?.[1])>0?Number(values[4][1]):60;
     const choice={length:url.searchParams.get('length')||'auto',routine:url.searchParams.get('routine')||'auto'};
@@ -84,8 +84,8 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
   if(url.pathname==='/app/api/gym/preferences'){
     // The goal "auto" follows the main sport (profile, else the training history).
     const sport=training=>mainSportOf(env,training);
-    const reply=async training=>Response.json({status:'ok',goal:training.goal||'auto',recommendedGoal:recommendedGoal(await sport(training),training.experience),experience:training.experienceMode==='manual'?training.experience:'auto',autoExperience:training.experienceBySport?.strength?.autoLevel||'beginner',experienceBySport:training.experienceBySport,warmup:training.warmup!==false,warmupCardio:['start','both'].includes(cardioMode(training)),cardio:cardioMode(training),cardioType:cardioType(training),cardioOptions:cardioOptions(training.stations),cardioLength:cardioLength(training.cardioLength),cardioFavourites:cardioFavourites(training.cardioFavourites),stretching:training.stretching!==false,warmupLength:lengthOf(training.warmupLength),stretchingLength:lengthOf(training.stretchingLength),warmupRoutine:training.warmupRoutine||'auto',stretchingRoutine:training.stretchingRoutine||'auto',myRoutines:myRoutinesView(training),extraMinutes:typicalExtraMinutes({warmup:training.warmup!==false&&training.warmupRoutine!==FREE_ROUTINE,cardio:cardioMode(training),cardioLength:cardioLength(training.cardioLength),stretching:training.stretching!==false&&training.stretchingRoutine!==FREE_ROUTINE,warmupMinutes:ownMinutes(training,'warmup')||(lengthOf(training.warmupLength)!=='auto'?training.warmupLength:null),stretchingMinutes:ownMinutes(training,'stretching')||(lengthOf(training.stretchingLength)!=='auto'?training.stretchingLength:null)})},{headers:{'Cache-Control':'no-store'}});
-    if(request.method==='GET')return reply(await trainingSetup(env.DB));
+    const reply=async training=>Response.json({status:'ok',goal:training.goal||'auto',recommendedGoal:recommendedGoal(await sport(training),training.experience),experience:training.experienceMode==='manual'?training.experience:'auto',autoExperience:training.experienceBySport?.strength?.autoLevel||'beginner',experienceBySport:training.experienceBySport,warmup:training.warmup!==false,warmupCardio:['start','both'].includes(cardioMode(training)),cardio:cardioMode(training),cardioType:cardioType(training),cardioOptions:cardioOptions(training.stations),cardioLength:cardioLength(training.cardioLength),cardioFavourites:cardioFavourites(training.cardioFavourites),stretching:training.stretching!==false,warmupLength:lengthOf(training.warmupLength),stretchingLength:lengthOf(training.stretchingLength),warmupRoutine:training.warmupRoutine||'auto',stretchingRoutine:training.stretchingRoutine||'auto',myRoutines:myRoutinesView(training),extraMinutes:typicalExtraMinutes({warmup:training.warmup!==false,cardio:cardioMode(training),cardioLength:cardioLength(training.cardioLength),stretching:training.stretching!==false,warmupMinutes:ownMinutes(training,'warmup')||(lengthOf(training.warmupLength)!=='auto'?training.warmupLength:null)||training.freeTook?.warmup||null,stretchingMinutes:ownMinutes(training,'stretching')||(lengthOf(training.stretchingLength)!=='auto'?training.stretchingLength:null)||training.freeTook?.stretching||null})},{headers:{'Cache-Control':'no-store'}});
+    if(request.method==='GET')return reply(await withFreeTook(env.DB,await trainingSetup(env.DB),localToday()));
     if(request.method==='POST'){
       if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
       const body=await request.json().catch(()=>({})),input={};
@@ -325,7 +325,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,date,shiftDate(date,1)).all().catch(error=>{console.error('Strength events not read',error.message);return {};})).results||[];
         let stayed=false;
         for(const row of rows){let event;try{event=JSON.parse(row.payload_json)}catch{continue}if(isStrengthEvent(event))await movePlannedEvent(env,{eventId:row.external_id,date:to}).catch(error=>{stayed=true;console.error('Strength event not moved',error.message);});}
-        return Response.json({status:'ok',date:to,message:stayed?L('Gym je přesunutý, ale v kalendáři Intervals.icu zůstal na původním dni.', 'The gym session has been moved, but it stayed on the old day in the Intervals.icu calendar.'):L('Gym je přesunutý.', 'The gym session has been moved.')},{headers:{'Cache-Control':'no-store'}});
+        return Response.json({status:'ok',date:to,stayed,message:stayed?L('Gym je přesunutý, ale v kalendáři Intervals.icu zůstal na původním dni.', 'The gym session has been moved, but it stayed on the old day in the Intervals.icu calendar.'):L('Gym je přesunutý.', 'The gym session has been moved.')},{headers:{'Cache-Control':'no-store'}});
       }
       // A gym session moved onto a day with another one: the two trade days,
       // plans and strength events (Intervals.icu and the app's copy) alike.
@@ -341,8 +341,8 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         const strengthOn=async d=>((await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,d,shiftDate(d,1)).all().catch(()=>({}))).results||[]).filter(r=>{try{return isStrengthEvent(JSON.parse(r.payload_json))}catch{return false}});
         const [fromEvents,toEvents]=await Promise.all([strengthOn(date),strengthOn(to)]);
         let stayed=false;
-        for(const [rows,day] of [[fromEvents,to],[toEvents,date]])for(const row of rows)await movePlannedEvent(env,{eventId:row.external_id,date:day}).catch(error=>{stayed=true;console.error('Strength event not swapped',error.message);});
-        return Response.json({status:'ok',date:to,swapped:true,message:stayed?L('Tréninky jsou prohozené, ale v kalendáři Intervals.icu zůstaly na původních dnech.', 'The workouts have been swapped, but they stayed on their old days in the Intervals.icu calendar.'):L('Tréninky jsou prohozené.', 'The workouts have been swapped.')},{headers:{'Cache-Control':'no-store'}});
+        for(const [rows,day] of [[fromEvents,to],[toEvents,date]])for(const row of rows)await movePlannedEvent(env,{eventId:row.external_id,date:day},undefined,{gymPlan:false}).catch(error=>{stayed=true;console.error('Strength event not swapped',error.message);});
+        return Response.json({status:'ok',date:to,swapped:true,stayed,message:stayed?L('Tréninky jsou prohozené, ale v kalendáři Intervals.icu zůstaly na původních dnech.', 'The workouts have been swapped, but they stayed on their old days in the Intervals.icu calendar.'):L('Tréninky jsou prohozené.', 'The workouts have been swapped.')},{headers:{'Cache-Control':'no-store'}});
       }
       // The day's strength events (Intervals.icu and the app's own copy).
       const deleteStrengthEvents=async()=>{

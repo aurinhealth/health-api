@@ -3,6 +3,7 @@
 // kind, 'ai', given together with it). Each is stored with the version of the text the user agreed to and when
 // (user_consents, migration 0013), so the consent can be shown later. A new
 // version of the health text asks everyone again.
+import { usageStatements } from './usage-stats.js';
 import { L } from './lang.js';
 
 // 2026-11-06: the sources as examples (WHOOP, Ultrahuman, Wahoo too), breathing,
@@ -19,6 +20,11 @@ export const CONSENT_VERSION = '2026-11-06';
 // '2026-11-06' builds up to 553 showed the AI paragraph inside the health text,
 // builds from 1.0.1 show it on the AI card (both texts in git history of
 // ios-native/Aurin/Screens/SetupFlowView.swift, consentPoints).
+// 1.1.1 (UX review 2026-12-10): same four points, but the consent is given by the
+// button "Agree and continue" with the sentence "By tapping Agree and continue, you
+// agree that Aurin processes your health data as described above." right over it;
+// earlier builds used a tick box "I agree that Aurin processes my health data as
+// described above.". The processing did not change, so the version stays.
 // A new AI version does not ask again: only the health version does. Its page
 // sends the AI box as ticked, so an AI consent to an older text ends there
 // unless it is ticked again.
@@ -30,6 +36,8 @@ export const AI_CONSENT_VERSION = '2026-11-10';
 // yes). The version is the date of the sign-up text with the opt-out. Nothing
 // sends these e-mails yet: a lawyer confirms the texts first.
 export const PRODUCT_EMAILS_VERSION = '2026-11-25';
+// Usage statistics (usage-stats.js): 'usage' is saved once the app has told
+// the account (legitimate interest, not a consent); withdrawn = objection.
 export const CONSENT_KINDS = ['health', 'ai'];
 
 async function consentRows(db, userId) {
@@ -63,8 +71,15 @@ export async function consentStatus(env) {
     paused: !health && rows.some(r => r.kind === 'health' && r.withdrawn_at),
     needed: env.USER_IS_OWNER !== true && health?.version !== CONSENT_VERSION,
     aiAllowed: Boolean(ai) || (env.USER_IS_OWNER === true && !aiWithdrawn),
-    productEmails: productEmailsChoice(rows)
+    productEmails: productEmailsChoice(rows),
+    // "Share usage data": true while counted, false once turned off, null when the app has not told it yet.
+    usage: usageChoice(rows)
   };
+}
+
+function usageChoice(rows) {
+  const row = rows.find(r => r.kind === 'usage');
+  return row ? !row.withdrawn_at : null;
 }
 
 // true while wanted, false once refused, null when never asked.
@@ -81,7 +96,8 @@ export async function saveConsent(env, input = {}) {
   if (input.health !== undefined && input.health !== true) throw new Error(L('Bez souhlasu se zpracováním údajů o zdraví aplikace fungovat nemůže. Souhlas odvoláš v Nastavení → Soukromí a data.', 'The app can\'t work without consent to process health data. To withdraw it, go to Settings → Privacy and data.'));
   if (input.ai !== undefined && typeof input.ai !== 'boolean') throw new Error(L('Neplatná volba souhlasu s AI.', 'Invalid AI consent choice.'));
   if (input.productEmails !== undefined && typeof input.productEmails !== 'boolean') throw new Error(L('Neplatná volba e-mailů o novinkách.', 'Invalid product news choice.'));
-  if (input.health === undefined && input.ai === undefined && input.productEmails === undefined) throw new Error(L('Chybí volba souhlasu.', 'No consent choice given.'));
+  if (input.usage !== undefined && typeof input.usage !== 'boolean') throw new Error(L('Neplatná volba sdílení údajů o používání.', 'Invalid usage data choice.'));
+  if (input.health === undefined && input.ai === undefined && input.productEmails === undefined && input.usage === undefined) throw new Error(L('Chybí volba souhlasu.', 'No consent choice given.'));
   if (input.ai !== undefined && !input.health && !(await consentStatus(env)).health) throw new Error(L('Nejdřív je potřeba souhlas se zpracováním údajů o zdraví.', 'Consent to process health data comes first.'));
   const now = new Date().toISOString();
   const grant = kind => env.DB.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL').bind(userId, kind, kind === 'ai' ? AI_CONSENT_VERSION : CONSENT_VERSION, now);
@@ -90,6 +106,7 @@ export async function saveConsent(env, input = {}) {
   if (input.ai === true) statements.push(grant('ai'));
   if (input.ai === false) statements.push(env.DB.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'ai', ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at").bind(userId, AI_CONSENT_VERSION, now, now));
   if (input.productEmails !== undefined) statements.push(productEmailsStatement(env.DB, userId, input.productEmails, now));
+  if (input.usage !== undefined) statements.push(...usageStatements(env.DB, userId, input.usage, now));
   await env.DB.batch(statements);
   return { status: 'ok', consent: await consentStatus(env) };
 }

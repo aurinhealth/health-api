@@ -7,6 +7,7 @@ import { prepareGymSwap,prepareGymAdd,prepareGymRemove,gymAdjustmentRequest,exte
 import { kcalTargets } from './activity-edits.js';
 import { isHardSession, isHardKind } from './session-intensity.js';
 import { trimGymPlan } from './gym-trim.js';
+import { routineMinutes } from './stretching.js';
 import { scalePlanLoads, weightsName } from './coach-quick-change.js';
 import { parseStrengthPlan } from './strength-history.js';
 import { unwantedExercises } from './strength-generator.js';
@@ -17,6 +18,7 @@ import { EVENT_MINUTES } from './week-planner.js';
 import { FOOD_CARD_TYPES, MEAL_IDS, DRINKS, checkFoodCard, foodSummary } from './coach-food-cards.js';
 import { checkActivityLog, activityLogSummary } from './coach-manual-workout.js';
 import { checkFeeling, checkEffort, feelingSummary, effortSummary } from './coach-day-cards.js';
+import { askedSession } from './chat-ask.js';
 import { checkWeekSportRemove, checkSportOn, weekSportRemoveSummary, sportOnSummary } from './coach-week-sports.js';
 import { checkWeight, checkJournal, weightSummary, journalSummary } from './coach-body-cards.js';
 import { checkSleepWake, checkActivityType, sleepWakeSummary, activityTypeSummary } from './coach-sleep-type-cards.js';
@@ -202,6 +204,39 @@ export function gymMusclesOf(a,message){
 }
 // One card per setting: units, language, or the one notification turned on.
 const settingGroup=a=>String(a.setting||'')==='notify_on'?'notify:'+String(a.notifyKind||''):String(a.setting||'').split('_')[0];
+// "Skip tomorrow's ride?" or "skip it or move it to Sunday": the cards to
+// skip and to move it come with any answer, firm or "decide in the morning"
+// (Petr 2026-12-10, TF 671 C01/C02). The day is the one the message names,
+// else the one the coach's own card is about; the move goes to the weekday
+// named after it, else the next day without a session within a week.
+const SKIP_ASK=/(?<!\p{L})(?:skip|cancel|move|postpone|reschedule|vynech\p{L}*|zruš\p{L}*|zrus\p{L}*|přesu\p{L}*|presu\p{L}*|přeh[oa]\p{L}*|posun\p{L}*|odlož\p{L}*|odloz\p{L}*)(?!\p{L})/iu;
+function skipOrMove(kept,context,events,today){
+  const message=String(context.userMessage||'');
+  // The skip word on a session ("skip tomorrow's ride", "vynechat zítřejší
+  // kolo"), not on an exercise ("vynechal bych leg curl", S73) nor a heartbeat
+  // ("srdce vynechalo úder", S70).
+  if(!SKIP_ASK.test(message)||!new RegExp(SKIP_ASK.source+"[^.?!]{0,40}?(?<!\\p{L})(?:ride|run|swim|workout|session|training|intervals?|gym|tréni\\p{L}*|treni\\p{L}*|kol[oaeu]|jízd\\p{L}*|jizd\\p{L}*|vyjížď\\p{L}*|běh\\p{L}*|beh\\p{L}*|plav\\p{L}*|posil\\p{L}*|intervaly|intervalů)(?!\\p{L})","iu").test(message))return [];
+  // "zítřejší kolo" names tomorrow as "zítra" does.
+  const asked=askedSession(message.replace(/zítřejší\p{L}*|zitrejsi\p{L}*/giu,'zítra').replace(/dnešní\p{L}*|dnesni\p{L}*/giu,'dnes'),today).date;
+  const sport=['ride','run','swim','gym'].find(x=>new RegExp(x==='ride'?'ride|kol[oa]|jízd|jizd':x==='run'?'(?<!\\p{L})run|běh|beh':x==='swim'?'swim|plav':'gym|posil','iu').test(message));
+  const own=kept.find(a=>['rest','move'].includes(a.type));
+  const pick=[...events].filter(([id,e])=>String(id).startsWith('planned:')&&e.date>=today&&(asked?e.date===asked:own?id===own.eventId:false)&&(!sport||eventSport(e)===sport));
+  if(pick.length!==1)return [];
+  const [id,e]=pick[0],out=[],snapshot={name:e.name,date:e.date,durationHours:e.durationHours},reason=own?.reason||L('Když se na něj necítíš.','If you are not up for it.');
+  // "Move it to Saturday" alone asks for no Skip card.
+  if(/(?<!\p{L})(?:skip|cancel|vynech\p{L}*|zruš\p{L}*|zrus\p{L}*)(?!\p{L})/iu.test(message)&&!kept.some(a=>a.type==='rest'&&a.eventId===id))out.push({type:'rest',eventId:id,date:e.date,sport:eventSport(e),reason,eventSnapshot:snapshot});
+  if(!kept.some(a=>a.type==='move'&&a.eventId===id)){
+    const shift=n=>new Date(Date.parse(e.date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
+    const at=message.search(/(?<!\p{L})(?:move|postpone|reschedule|přesu|presu|přeh[oa]|posun|odlož|odloz)/iu);
+    const after=at<0?'':message.slice(at).replace(/pozítří|pozitri|zítr\p{L}*|zitr\p{L}*|tomorrow\p{L}*|dnes\p{L}*|today|tonight/giu,'');
+    const named=after?askedSession(after,shift(1)).date:null;
+    const busy=d=>(context.week||[]).some(x=>x.date===d&&(x.planned||[]).length);
+    const to=named&&named>e.date&&named<=shift(7)?named:[1,2,3,4,5,6].map(shift).find(d=>(context.week||[]).some(x=>x.date===d)&&!busy(d));
+    if(to)out.push({type:'move',eventId:id,date:to,sport:eventSport(e),reason,eventSnapshot:snapshot});
+  }
+  return out;
+}
+
 export function validateCoachActions(actions,context,today,{userInitiated=false}={}){
   // A sport off in Sports to suggest only when the athlete asks for it in this chat (sport-choice.js).
   const allowed=sport=>sportAllowed(context.focus,sport,[context.userMessage,...(context.conversation||[]).filter(t=>t.role==='user').map(t=>t.content)]);
@@ -231,6 +266,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
   // out (point 1); the athlete confirms it, as any status card.
   if(userInitiated&&!trainingStatus(context.athleteState).paused&&illNow(context.userMessage)&&!kept.some(a=>a.type==='status'))
     kept.push({type:'status',status:'sick',reason:L('Během nemoci běžné tréninky pozastavím, dokud se nebudeš cítit zase dobře.','While you are ill I will pause regular training until you feel well again.')});
+  if(userInitiated&&!trainingStatus(context.athleteState).paused)kept.push(...skipOrMove(kept,context,events,today));
   return kept;
   function check(a){
     const reason=String(a.reason||'').trim().slice(0,500);if(!reason)return [];
@@ -407,12 +443,12 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
           if(context.chatV1&&replaceAsked(context.userMessage)&&focusChanges(values,{focus,muscles}))return planStarted(values)?[]:[{...session,replace:{source:values}}];
           // Lighter or heavier weights of the same plan (Chat v1), not another length.
           // Cut to the asked length first, then the weights (review of #1091).
-          const trimmed=trimGymPlan(values,a.minutes),load=context.chatV1?gymLoadAsked(context.userMessage):0,base=trimmed?.values||values,scaled=load?scalePlanLoads(base,load):null;
+          const trimmed=trimGymPlan(values,a.minutes,{parts:routineMinutes(values)}),load=context.chatV1?gymLoadAsked(context.userMessage):0,base=trimmed?.values||values,scaled=load?scalePlanLoads(base,load):null;
           if(scaled)return [{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,loadStep:load,workoutName:weightsName(load),trim:{values:scaled,base,source:values,removed:trimmed?.removed||[],weights:true}}];
           if(trimmed)return [{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,workoutName:trimmed.name,trim:{values:trimmed.values,source:values,removed:trimmed.removed}}];
           // Only on an ask for more time: a card of another focus at the plan's own length is no lengthening (persona run 77, P07.1).
           const longer=context.chatV1&&LENGTH_ASK.test(String(context.userMessage||''))&&!SHORTEN_ASK.test(String(context.userMessage||''))?extendGymPlan(context.gymPlan,a.minutes,context.preferenceMemory,context.outOfOrder||[]):null;
-          return longer?[{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,workoutName:longer.name,trim:{values:longer.values,source:values,removed:[],added:longer.added}}]:[];
+          return longer?[{type:'workout',date:a.date,sport:'gym',minutes:a.minutes,reason,workoutName:longer.name,trim:{values:longer.values,source:values,removed:[],added:longer.added,raised:longer.raised}}]:[];
         }
         return [session];
       }

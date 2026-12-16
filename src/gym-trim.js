@@ -8,14 +8,16 @@ import { estimateStrengthTiming } from './strength-timing.js';
 // big lifts come first): exercises not started go from the end, then their
 // sets down to two, until the estimate fits. Logged sets are never touched.
 // Returns the shortened values, or null when nothing can or needs to change.
-export function trimGymPlan(values, minutes) {
+export function trimGymPlan(values, minutes, { parts = 0 } = {}) {
   if (!Array.isArray(values) || !(minutes > 0)) return null;
   let parsed; try { parsed = parseStrengthPlan(values); } catch { return null; }
   const header = values.findIndex(r => r?.[0] === 'Typ' && r?.[1] === 'Cvik');
   if (header < 0 || !parsed.rows.length) return null;
   const head = values.slice(0, header + 1), rows = values.slice(header + 1).filter(r => r?.[1]);
   const logged = name => parsed.rows.some(r => r.exercise === name && (r.completed || r.actualKg != null || r.actualReps != null || r.rpe != null));
-  const fits = list => estimateStrengthTiming(list, EXERCISES, minutes).estimatedMinutes <= minutes;
+  // The lifting gets what the warm-up, stretching and cardio leave of the length.
+  const lift = Math.max(10, minutes - parts);
+  const fits = list => estimateStrengthTiming(list, EXERCISES, lift).estimatedMinutes <= lift;
   if (fits(rows)) return null;
   let kept = rows.slice();
   const names = () => [...new Set(kept.filter(r => r[0] === 'WORK').map(r => r[1]))];
@@ -33,10 +35,10 @@ export function trimGymPlan(values, minutes) {
     }
   }
   if (kept.length === rows.length) return null;
-  const timing = estimateStrengthTiming(kept, EXERCISES, minutes);
+  const timing = estimateStrengthTiming(kept, EXERCISES, lift);
   const out = head.map(r => r.slice());
   const timingRow = out.findIndex(r => r?.[0] === 'Časový limit (min)');
-  if (timingRow >= 0) out[timingRow] = ['Časový limit (min)', minutes, 'Odhad (min)', timing.estimatedMinutes];
+  if (timingRow >= 0) out[timingRow] = ['Časový limit (min)', lift, 'Odhad (min)', timing.estimatedMinutes];
   return { values: [...out, ...kept.map(r => r.slice())], estimatedMinutes: timing.estimatedMinutes,
     removed: [...new Set(rows.map(r => r[1]))].filter(name => !kept.some(r => r[1] === name)),
     name: L('Dnešní plán zkrácený na ' + minutes + ' min', 'Today\'s plan shortened to ' + minutes + ' min') };

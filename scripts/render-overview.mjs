@@ -45,5 +45,12 @@ for (const shot of await page.locator('[data-shot]').all()) {
   await shot.screenshot({path: join(out, file), animations: 'disabled', ...(name === 'og-en' ? {type: 'jpeg', quality: 88} : {})});
   console.log(file);
 }
+await page.goto(url + '?lang=cs');
+await page.evaluate(async () => {
+  await document.fonts.ready;
+  await document.querySelector('#og img').decode();
+});
+await page.locator('[data-shot="og-cs"]').screenshot({path: join(out, 'og-cs.jpg'), type: 'jpeg', quality: 88});
+console.log('og-cs.jpg');
 await browser.close();
 server.close();

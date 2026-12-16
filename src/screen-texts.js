@@ -14,8 +14,11 @@ import { callOpenAI, lightModel } from "./coach-assistant.js";
 import { loadLevelLabel } from "./workload-ratio.js";
 import { partsForAI } from "./cycle-model.js";
 import { verdictText } from "./day-verdict.js";
+import { todayTopic } from "./today-topic.js";
+import { isHardSession } from "./session-intensity.js";
 import { eveningPhase } from "./coach-pick.js";
 import { cacheVersion, CACHE_TTL_SECONDS } from "./api-cache.js";
+import { avoidedIn } from "./diet.js";
 import { READINESS_RULE, TRENDS_RULE, FOOD_RULE, instructions } from './private/screen-texts.js';
 
 export const SCREENS = ["today", "training", "food"];
@@ -120,8 +123,23 @@ function todayFacts(d) {
     // Whole beats, as the tiles show them: "usual 55.6" beside "usual 56" (636 check).
     restingHR: num(rhr?.value), restingHRBaseline: num(rhr?.baseline) == null ? null : Math.round(num(rhr.baseline)),
     strainToday: num(d.strain?.score), strainPlanned: num(d.strain?.planned), strainTarget: d.strain?.target ? [num(d.strain.target.low), num(d.strain.target.high)] : null,
-    plan: plan.map(i => ({ title: i.title, detail: i.detail || null, done: Boolean(i.done) })).slice(0, 6),
+    // A workout's start time, whether it is hard and the heat line, for the coach's topic (today-topic.js).
+    plan: plan.map(i => ({ title: i.title, detail: i.detail || null, done: Boolean(i.done),
+      ...(i.kind === "workout" ? { sport: i.sport, time: i.session?.time || i.time || null, minutes: num(i.session?.minutes), hard: isHardSession(i.session?.title || i.title, i.sport), ...(i.heat ? { heat: i.heat } : {}) } : {}) })).slice(0, 6),
+    // A workout of the day still ahead: the sentence may ease it, not call it off (skips).
+    ...(plan.some(i => i.kind === "workout" && !i.done) ? { sessionOpen: true } : {}),
     kcalEaten: num(n.kcal), kcalTarget: num(n.target),
+    // The rest of the day's food, drinks and steps Today shows, and the food log in short.
+    protein: { eaten: num(n.protein?.eaten), target: num(n.protein?.target) },
+    carbs: { eaten: num(n.carbs?.eaten), target: num(n.carbs?.target), ...(n.carbs?.limit ? { limit: true } : {}) },
+    trainingKcal: num(n.trainingBonus),
+    drinksMl: num(n.water?.ml), drinksTargetMl: num(n.water?.target),
+    foodLog: n.log ? { entries: num(n.log.entries) || 0, lastAt: n.log.lastAt || null, dinner: Boolean(n.log.dinner) } : null,
+    steps: num(d.steps?.today), stepsGoal: num(d.steps?.goal),
+    ...(num(d.recoveryTime?.hours) > 0 ? { recoveryHours: num(d.recoveryTime.hours) } : {}),
+    ...(Array.isArray(d.tomorrow) && d.tomorrow.length ? { tomorrow: d.tomorrow.slice(0, 3) } : {}),
+    ...(d.coachRace ? { race: d.coachRace } : {}),
+    ...(d.coachDiet ? { diet: d.coachDiet } : {}),
     bedtimeTonight: d.tonight?.bedtime ?? null,
     ...(clock ? { now: clock } : {}),
     ...(evening ? { evening } : {}),
@@ -130,14 +148,31 @@ function todayFacts(d) {
     ...(adviceForAI(d.summary).restriction ? { injuryNoted: true } : {}),
     ...trendsOf(d)
   };
+  // The one topic of the moment (today-topic.js); the AI writes only about it.
+  const topic = todayTopic({ now: facts.now, bedtimeTonight: facts.bedtimeTonight, athleteState: facts.athleteState, injuryNoted: facts.injuryNoted, checkin: facts.checkin,
+    readinessZone: facts.readinessZone, trends: facts.trends, sessions: facts.plan.filter(i => "hard" in i), food: { ...(facts.foodLog || {}), minimum: num(n.log?.minimum) },
+    foodDays: d.coachFoodDays, kcalEaten: facts.kcalEaten, kcalTarget: facts.kcalTarget, protein: facts.protein, tomorrow: facts.tomorrow, race: facts.race }, d.coachTopicDays || []);
+  facts.topic = topic.phase ? topic.key + "." + topic.phase : topic.key;
+  // A new topic or phase writes a new text; the usual day adds nothing, so its fingerprint stays as it was.
+  const topicPart = topic.key !== "day" ? ":topic-" + facts.topic : "";
+  const food = ["fuel", "lowIntake", "recover", "tomorrow"].includes(topic.key);
   const basis = [
     facts.readiness != null && { label: L("Připravenost", "Readiness"), value: String(facts.readiness) },
+    food && facts.kcalTarget != null && { label: L("Energie", "Energy"), value: Math.round(facts.kcalEaten || 0) + "/" + Math.round(facts.kcalTarget) + " kcal" },
+    food && facts.protein.target != null && { label: L("Bílkoviny", "Protein"), value: Math.round(facts.protein.eaten || 0) + "/" + Math.round(facts.protein.target) + " g" },
     facts.sleepMinutes != null && { label: L("Spánek", "Sleep"), value: hm(facts.sleepMinutes) + (facts.sleepNeedMinutes ? L(" z potřebných ", " of the needed ") + hm(facts.sleepNeedMinutes) : "") },
     facts.hrv != null && { label: "HRV", value: Math.round(facts.hrv) + " ms" + (facts.hrvBaseline != null ? L(", obvykle ", ", usually ") + Math.round(facts.hrvBaseline) : "") },
     facts.restingHR != null && { label: L("Klidový tep", "Resting HR"), value: Math.round(facts.restingHR) + (facts.restingHRBaseline != null ? L(", obvykle ", ", usually ") + Math.round(facts.restingHRBaseline) : "") },
     facts.strainPlanned != null && { label: L("Plánovaná námaha", "Planned strain"), value: decimal(facts.strainPlanned) },
     shown.length > 0 && { label: L("Plán dne", "Day plan"), value: shown.map(i => i.title + (i.done ? " ✓" : "")).join(", ") }
   ].filter(Boolean);
+  // Several days under the plan or protein after training: the AI gets no
+  // kcal or grams to quote (staging eval 2026-12-10: "400 of 2,600 kcal",
+  // "60 g of 140 g"); "Proč?" above keeps them.
+  if (["lowIntake", "recover"].includes(topic.key)) for (const k of ["kcalEaten", "kcalTarget", "trainingKcal", "protein", "carbs"]) delete facts[k];
+  if (topic.key === "recover") facts.proteinLow = true;
+  // Before a session the last meal's clock time made a second number beside the session's (eval 2026-12-10).
+  if (topic.key === "fuel" && facts.foodLog) facts.foodLog = { ...facts.foodLog, lastAt: null, lastMealOver3h: true };
   const chips = [
     // Only what the dials above do not show (617 p6): sleep and HRV are dials there.
     facts.restingHR != null && L("Klidový tep ", "RHR ") + Math.round(facts.restingHR)
@@ -159,7 +194,9 @@ function todayFacts(d) {
       // Sharing the cycle turned on or off, or an injury noted, writes a new
       // text, so a withdrawn cycle leaves today's text too. Added only when
       // there, so other users' fingerprints stay as they were.
-      ...(facts.cycle ? ["cycle" + (facts.cycle.eased ? "-eased" : "")] : []), ...(facts.injuryNoted ? ["injury"] : [])].join(":").slice(0, 800)
+      ...(facts.cycle ? ["cycle" + (facts.cycle.eased ? "-eased" : "")] : []), ...(facts.injuryNoted ? ["injury"] : []),
+      ].join(":").slice(0, 800 - topicPart.length) + topicPart,
+    topic: topic.key
   };
 }
 
@@ -243,9 +280,10 @@ function foodFacts(d) {
     facts, basis, chips,
     fallback: d.sentence ? { text: d.sentence, advice: null } : null,
     ready: facts.kcalTarget != null,
-    // A new text after every logged item and in the evening, when what is
-    // left has to fit one meal (MAX_PER_DAY caps it).
-    fingerprint: String(logged) + (facts.hour >= 18 ? ":evening" : "")
+    // A new text after every logged item, a changed portion or target (a
+    // synced workout) by 50 kcal, and in the evening, when what is left has
+    // to fit one meal (MAX_PER_DAY caps it).
+    fingerprint: [logged, step(facts.kcalEaten, 50), step(facts.kcalTarget, 50)].join(":") + (facts.hour >= 18 ? ":evening" : "")
   };
 }
 
@@ -432,7 +470,7 @@ export async function screenText(env, { screen, load, ask = callOpenAI, now = Da
       // change meanwhile (a sick check-in) or a newer text wins.
       const written = await env.DB.prepare(`INSERT INTO ai_screen_texts (user_id, day, screen, lang, fingerprint, text, advice, basis_json, generations, failed_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?)
         ON CONFLICT(user_id, day, screen, lang) DO UPDATE SET fingerprint=excluded.fingerprint, text=excluded.text, advice=excluded.advice, basis_json=excluded.basis_json, generations=ai_screen_texts.generations+1, failed_at=NULL, created_at=excluded.created_at` + (background ? " WHERE ai_screen_texts.fingerprint IS ? AND ai_screen_texts.created_at IS ?" : claimedAt != null ? " WHERE json_extract(ai_screen_texts.basis_json,'$.writing') IS ?" : ""))
-        .bind(userId, day, screen, language, info.fingerprint, text, advice || null, JSON.stringify({ chips: info.chips, basis: info.basis, version, checked: now }), createdAt, ...(background ? [row.fingerprint, row.created_at] : claimedAt != null ? [claimedAt] : [])).run();
+        .bind(userId, day, screen, language, info.fingerprint, text, advice || null, JSON.stringify({ chips: info.chips, basis: info.basis, version, checked: now, ...topicsOf(kept, info) }), createdAt, ...(background ? [row.fingerprint, row.created_at] : claimedAt != null ? [claimedAt] : [])).run();
       // Kept out by a newer state: the claim is let go, so that state is written at once.
       if (background && !Number(written?.meta?.changes)) {
         await letGo();
@@ -451,7 +489,7 @@ export async function screenText(env, { screen, load, ask = callOpenAI, now = Da
         if (limited) await letGo();
         return keptSafe || fallback();
       }
-      if (!["empty", "pushes", "late"].includes(error?.message)) console.error("Screen text AI failed", error?.message || error);
+      if (!["empty", "pushes", "skips", "late", "avoid"].includes(error?.message)) console.error("Screen text AI failed", error?.message || error);
       if (limited) await letGo();
       await env.DB.prepare(`INSERT INTO ai_screen_texts (user_id, day, screen, lang, failed_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(user_id, day, screen, lang) DO UPDATE SET failed_at=excluded.failed_at`).bind(userId, day, screen, language, new Date(now).toISOString()).run().catch(() => {});
@@ -479,13 +517,20 @@ export const hoursMinutes = s => String(s).replace(LONG_MINUTES, (all, n) => {
 // advice to keep the plan too (day-verdict.js); late in the evening advice to
 // move or train gives way to winding down, past bedtime to bed (lateAdvice).
 // Throws "pushes" or "empty" when the text itself can't be shown.
+const HEALTH_WORDS = /disorder|malnutrition|malnourish|underfed|starv|RED-?S|deficien|doctor|physician|dietitian|illness|unhealthy|danger|porucha|podvýživ|hladov|lékař|doktor|dietolog|nemoc|nezdrav|nebezpe/i;
 export function checkedText(facts, answer, fallbackAdvice = null) {
   let parsed = null; try { parsed = JSON.parse(answer); } catch { parsed = null; }
   const text = hoursMinutes(String(parsed?.text || "").trim()).slice(0, 400);
   let advice = hoursMinutes(String(parsed?.advice || "").trim()).slice(0, 160);
   if (pushes(facts, text)) throw new Error("pushes");
+  if (skips(facts, text)) throw new Error("skips");
   if (aimsPastBedtime(facts, text)) throw new Error("late");
+  // Several days under the plan: calm words only, never health, illness or a doctor (MDR).
+  if (facts?.topic === "lowIntake" && (HEALTH_WORDS.test(text + " " + advice) || /\d/.test(text + " " + advice))) throw new Error("health");
+  // A food the user said they don't eat (Nejím): the rule-based text instead.
+  if (avoidedIn(text + " " + advice, facts?.diet?.avoid)) throw new Error("avoid");
   if (pushes(facts, advice)) advice = fallbackAdvice || L("Dnes volno nebo jen lehký pohyb.", "Rest today or just easy movement.");
+  if (skips(facts, advice)) advice = fallbackAdvice || L("Trénink dnes zkrať nebo jeď lehce.", "Shorten today's session or keep it easy.");
   advice = lateAdvice(facts, advice);
   if (!text) throw new Error("empty");
   return { text, advice };
@@ -542,9 +587,32 @@ const LIGHT_DAYS = () => ["easy", "rest", "no_intensity", "legs"].map(verdictTex
 const pushes = (f, s) => holdBack(f) || LIGHT_DAYS().includes(f?.dayVerdict) ? PUSHES.test(s)
   : ((f?.readinessZone || f?.readiness?.zone) === "yellow" || (f?.dayVerdict && f.dayVerdict !== verdictText("hard"))) && KEEPS_PLAN.test(s);
 
+// Today's topics written so far today (today-topic.js topicHistory reads them for the repeat limits).
+const topicsOf = (kept, info) => info.topic ? { topics: [...new Set([...kept.topics, info.topic])] } : {};
+// The day keeps its workout (the plan and the day's verdict say train, hard or
+// easy) and the sentence calls it off: the app would show a session and a
+// coach saying to skip it (Petr 2026-12-09, a yellow morning before a race).
+// "Don't skip the ride" keeps it; a red or sick day and "Rest today" may skip.
+// Only the bare session counts ("skip today's 45 min ride"), not a part of it
+// ("skip the intervals"), another thing near it ("skip the snack before
+// training"), another day, a condition, or a clause that keeps or eases it.
+const EN_FILL = String.raw`(?:(?:the|your|today['’]s|today|this|planned|whole|entire|morning|afternoon|evening|endurance|min|minute|\d+(?:[-\s]?(?:min|minute|h))?)[-\s]+){0,4}`;
+const CS_FILL = String.raw`(?:(?:dnes|dneska|dnešní|cel\p{L}+|ten|tu|si|radši|raději|klidně|plánovan\p{L}+|min|\d+(?:\s?min\p{L}*)?)\s+){0,3}`;
+const SESSION_EN = String.raw`(?:workout|training|session|openers|activation|rides?|runs?|running|cycling|swim|swimming|gym)(?!\p{L})(?!\s+(?:snack|plan|notes|meal|fuel|food))`, SESSION_CS = String.raw`(?<!\p{L})(?:trénink|jízdu|běh|plavání|posilovnu|aktivaci)(?!\p{L})`, OFF_CS = String.raw`(?<!\p{L})(?:vynech|zruš|odpusť)\p{L}*`;
+const SKIPS = new RegExp([
+  String.raw`(?<!\p{L})(?:skip(?:ping)?|cancel(?:l?ing)?|call(?:ing)? off)\s+${EN_FILL}${SESSION_EN}`,
+  String.raw`${OFF_CS}\s+${CS_FILL}${SESSION_CS}`,
+  String.raw`${SESSION_CS}\s+${CS_FILL}${OFF_CS}`
+].join("|"), "iu");
+const KEEPS = /(?<!\p{L})(?:do(?:n['’]?t| not)|never|no (?:need|reason)|not to|avoid|easy|shorten|instead|tomorrow|if|unless|nemus\p{L}+|není (?:třeba|nutné|důvod)|nemáš důvod|lehce|lehk\p{L}+|zkrať|místo|zítra|zítřejší|pokud|když|jestli)(?!\p{L})/iu;
+const TRAIN_VERDICTS = ["hard", "steady", "easy", "no_intensity"];
+export const skipsForTest = (f, s) => skips(f, s);
+const skips = (f, s) => Boolean(f?.sessionOpen) && !holdBack(f) && TRAIN_VERDICTS.some(k => verdictText(k) === f.dayVerdict)
+  && String(s).split(/[.;,!?]/).some(clause => SKIPS.test(clause) && !KEEPS.test(clause));
+
 function parseBasis(json) {
-  try { const v = JSON.parse(json || "{}"); return { chips: Array.isArray(v.chips) ? v.chips : [], basis: Array.isArray(v.basis) ? v.basis : [], version: v.version ?? null, checked: v.checked ?? 0, writing: v.writing ?? 0 }; }
-  catch { return { chips: [], basis: [], version: null, checked: 0 }; }
+  try { const v = JSON.parse(json || "{}"); return { chips: Array.isArray(v.chips) ? v.chips : [], basis: Array.isArray(v.basis) ? v.basis : [], version: v.version ?? null, checked: v.checked ?? 0, writing: v.writing ?? 0, topics: Array.isArray(v.topics) ? v.topics : [] }; }
+  catch { return { chips: [], basis: [], version: null, checked: 0, topics: [] }; }
 }
 
 export { SCREEN_NAMES };

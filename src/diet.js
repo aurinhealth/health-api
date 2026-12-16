@@ -52,10 +52,15 @@ export function normalizeDiet(p = {}) {
 // At most 40 items: a lower-case word (an allergen or a group) or an
 // ingredient key of the recipe library ("usda_sr_legacy:169251", "u:coriander").
 export const AVOID_MAX = 40;
-const AVOID_ITEM = /^(?:[a-z_]{2,24}|(?:usda_sr_legacy|extra|u):[a-z0-9_]{1,60})$/;
-function cleanAvoid(v) {
+// A word is one of the recipe library's: an EU allergen (recipes.js
+// ALLERGENS) or a group (scripts/build-recipes.mjs GROUPS). An unknown word
+// would turn every recipe off (recipes.js excluded refuses it), so it is not kept.
+export const AVOID_WORDS = ['gluten', 'crustaceans', 'eggs', 'fish', 'peanuts', 'soy', 'milk', 'tree_nuts', 'celery', 'mustard', 'sesame', 'sulphites', 'lupin', 'molluscs',
+  'pork', 'beef', 'mushrooms', 'offal', 'coriander', 'olives', 'spicy'];
+const AVOID_KEY = /^(?:usda_sr_legacy|extra|u):[a-z0-9_]{1,60}$/;
+export function cleanAvoid(v) {
   if (!Array.isArray(v)) return [];
-  return [...new Set(v.map(x => String(x || '').trim()).map(x => x.includes(':') ? x : x.toLowerCase()).filter(x => AVOID_ITEM.test(x)))].slice(0, AVOID_MAX);
+  return [...new Set(v.map(x => String(x || '').trim()).map(x => x.includes(':') ? x : x.toLowerCase()).filter(x => AVOID_KEY.test(x) || AVOID_WORDS.includes(x)))].slice(0, AVOID_MAX);
 }
 
 // Own vitamin and mineral targets, {key: amount}; the keys are checked by
@@ -181,9 +186,16 @@ export function dietSummary(profile = {}, macros = null) {
     eating: d.dietEating, style: d.dietStyle,
     proteinPerKg: macros?.protein_per_kg ?? null, proteinAuto: macros?.protein_auto ?? d.proteinPerKg == null,
     proteinPerMealG: macros?.protein_per_meal_g ?? null,
-    carbsLimitG: macros?.carbs_max ? macros.carbs_g : null, netCarbs: Boolean(macros?.net_carbs)
+    carbsLimitG: macros?.carbs_max ? macros.carbs_g : null, netCarbs: Boolean(macros?.net_carbs),
+    // "I don't eat" in words for the coach and the screen texts: allergens and
+    // groups by their key, a library ingredient by its key's name ("u:coriander").
+    // A numbered USDA key has no name here and is left out.
+    avoid: avoidWords(d.dietAvoid)
   };
 }
+export const avoidWords = (list = []) => [...new Set((list || []).map(String)
+  .map(x => /^(?:u|extra):/.test(x) ? x.slice(x.indexOf(':') + 1) : x.includes(':') ? '' : x)
+  .map(x => x.replace(/_/g, ' ').trim()).filter(Boolean))];
 
 // Whether a meal (its name and ingredients, Czech or English) suits what
 // the athlete eats. Plant versions ("sójový jogurt", "oat milk", "peanut
@@ -199,4 +211,44 @@ export function fitsEating(text, eating) {
   if (eating === "pescatarian") return true;
   if (FISH.test(t)) return false;
   return eating === "vegetarian" || !ANIMAL.test(t);
+}
+
+// "I don't eat" checked in the AI's own words (food audit J1): the prompt alone
+// is not enough, so a coach text that names an avoided food, or a common hidden
+// source of it (pesto has nuts, tahini sesame), is caught here. Czech and English
+// stems; an own ingredient ("u:chickpeas") by its own word. Returns the avoided
+// word found, or null.
+const AVOID_TEXT = {
+  gluten: /lepek|lepk|pšeni|žit|ječm|ječn|špald|kuskus|bulgur|těstovin|chléb|chleb|pečiv|rohlík|bageta|pizz|knedl|strouhank|wheat|barley|\brye\b|spelt|couscous|bulgur|pasta|bread|bagel|toast|pizza|noodle|seitan|gluten/iu,
+  crustaceans: /krevet|kreveť|krab|humr|langust|\bshrimps?\b|prawns?|crabs?|lobster|crayfish/iu,
+  eggs: /vejc|vajíč|vaječ|majonéz|omelet|\beggs?\b|mayo|omelette|frittata|meringue/iu,
+  fish: FISH,
+  peanuts: /arašíd|burák|peanut/iu,
+  soy: /\bsój|\bsoj|tofu|tempeh|edamame|miso|\bsoy|\bsoya/iu,
+  milk: /mlék|mléč|sýr|jogurt|skyr|tvaroh|cottage|smetan|másl|mozzarell|parmaz|ricott|mascarpon|syrovátk|kefír|\b(milk|cheese|yogh?urt|quark|cream|butter|whey|feta|kefir|parmesan|ricotta)\b/iu,
+  tree_nuts: /ořech|ořísk|mandl|kešu|pistáci|pekan|makadam|marcipán|nutell|pest[oaeu]|\bnuts?\b|almond|cashew|walnut|hazelnut|pistachio|pecan|macadamia|marzipan|praline/iu,
+  celery: /celer|celery|celeriac/iu,
+  mustard: /hořčic|mustard/iu,
+  sesame: /sezam|tahin|hummus|chummus|sesame|tahini/iu,
+  sulphites: /siřičit|sulphite|sulfite|\bvín[oa]?\b|\bwine\b|sušen(é|ého|ými) ovoc|dried fruit/iu,
+  lupin: /lupin|vlčí bob/iu,
+  molluscs: /slávk|mušl|chobotnic|kalamár|olihn|hřebenatk|ústřic|mussels?|squid|octopus|clams?|scallops?|oysters?|calamari/iu,
+  pork: /vepř|šunk|slanin|klobás|prosciutt|chorizo|\b(pork|ham|bacon|prosciutto|chorizo|pancetta)\b/iu,
+  beef: /hověz|steak|\b(beef|steak)\b/iu,
+  mushrooms: /houb|žampion|hřib|hlív|shiitake|mushroom|champignon/iu,
+  offal: /vnitřnost|játr|ledvin|dršť|offal|liver|kidney|tripe/iu,
+  coriander: /koriandr|cilantro|coriander/iu,
+  olives: /oliv(?!ov[ýéá] olej)|olive(?!\s+oil)/iu,
+  spicy: /pálivé|chilli|chili|jalapeñ|jalapen|sriracha|harissa|spicy|\bhot sauce/iu
+};
+const escaped = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function avoidedIn(text, words = []) {
+  const t = String(text || '');
+  if (!t) return null;
+  for (const word of words || []) {
+    const key = String(word).replace(/ /g, '_');
+    const re = AVOID_TEXT[key] || (word.length >= 3 ? new RegExp(`(?<!\\p{L})${escaped(word)}`, 'iu') : null);
+    if (re && re.test(key === 'milk' ? t.replace(PLANT, ' ') : t)) return word;
+  }
+  return null;
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildMilestones, activityMeters, multisportDays } from "../src/app-milestones.js";
+import { buildMilestones, activityMeters, multisportDays, weekStreak } from "../src/app-milestones.js";
 import { activityFromRow } from "../src/coach-reflection.js";
 
 const intervals = (id, date, type, distance) => ({ source_family: "intervals", external_id: id, start_time: date + "T07:00:00", end_time: null, payload_json: JSON.stringify({ id, type, distance, moving_time: 3600, start_date_local: date + "T07:00:00" }) });
@@ -21,7 +21,7 @@ test("totals per sport, gym days once, streak back from today", () => {
     intervals("w1", "2026-10-13", "WeightTraining", 0)
   ];
   const m = buildMilestones({ rows, gymDays: ["2026-10-13", "2026-10-05"], today: "2026-10-13" });
-  assert.deepEqual(m, { runKm: 20, rideKm: 121, swimKm: 0, multisportDays: 0, gymSessions: 2, streakDays: 4 });
+  assert.deepEqual(m, { runKm: 20, rideKm: 121, swimKm: 0, multisportDays: 0, gymSessions: 2, streakDays: 4, streakWeeks: 2 });
 });
 
 test("streak may end yesterday, walks do not count", () => {
@@ -30,10 +30,20 @@ test("streak may end yesterday, walks do not count", () => {
   assert.equal(buildMilestones({ rows: [], today: "2026-10-13" }).streakDays, 0);
 });
 
+test("weeks in a row: rest days don't break it, an empty week does", () => {
+  // Mondays 28 Sep, 5 Oct, 12 Oct; today is Wednesday 14 Oct.
+  assert.deepEqual(weekStreak(["2026-10-02", "2026-10-05", "2026-10-12"], "2026-10-14"), ["2026-09-28", "2026-10-05", "2026-10-12"]);
+  // This week nothing yet: last week still counts.
+  assert.deepEqual(weekStreak(["2026-10-02", "2026-10-11"], "2026-10-14"), ["2026-09-28", "2026-10-05"]);
+  // A week with nothing ends it.
+  assert.deepEqual(weekStreak(["2026-09-22", "2026-10-07"], "2026-10-14"), ["2026-10-05"]);
+  assert.deepEqual(weekStreak([], "2026-10-14"), []);
+});
+
 test("only what was done since joining Aurin counts", () => {
   const rows = [intervals("old", "2026-09-30", "Run", 50000), intervals("new", "2026-10-02", "Run", 7000)];
   const m = buildMilestones({ rows, gymDays: ["2026-09-01", "2026-10-03"], today: "2026-10-03", since: "2026-10-01" });
-  assert.deepEqual(m, { runKm: 7, rideKm: 0, swimKm: 0, multisportDays: 0, gymSessions: 1, streakDays: 2 });
+  assert.deepEqual(m, { runKm: 7, rideKm: 0, swimKm: 0, multisportDays: 0, gymSessions: 1, streakDays: 2, streakWeeks: 1 });
 });
 
 // An activity at a local time with its length (Intervals.icu shape).

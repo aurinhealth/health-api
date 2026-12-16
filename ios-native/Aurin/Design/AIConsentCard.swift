@@ -27,6 +27,7 @@ struct AIConsentCard: View {
             Text(verbatim: L10n.tr(AIConsentText.body))
                 .font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             Text(verbatim: L10n.tr(AIConsentText.note)).font(Typo.small).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
             Link(L10n.tr("Zásady ochrany soukromí"), destination: L10n.legalURL("privacy")).font(Typo.small)
                 .frame(minHeight: 44)
             if let failed {

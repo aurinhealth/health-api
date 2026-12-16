@@ -19,11 +19,15 @@ const EASY = /endurance|\bz[12]\b|recovery|regenera|easy|lehk|aerob|rozjet|vyjet
 const TEMPO = /tempo/, ENDURANCE = /endurance|durab|vytrval|\bz2\b|long ride|dlouh/;
 // "5×6 min", "3x10", "10×1000 m": repeats of work.
 const REPEATS = /\b\d+\s*[x×]\s*\d+/;
+// "Pre-race" and "předzávodní" name the day before a race, not a race: openers
+// ("Předzávodní aktivace", "Aktivace před závodem") are easy unless the rest
+// of the name says otherwise, as in fuel-day.js race().
+const PRE_RACE = /pre-?race|predzavod\w*|pred zavodem/g;
 
 // A name: "high" (VO₂max, anaerobic, sprint), "moderate" (threshold, sweet
 // spot, tempo, a race; hills for a run), or null for an easy session.
 export function qualityDomain(name, sport = "ride") {
-  const s = fold(name);
+  const s = fold(name).replace(PRE_RACE, "");
   if (!s.trim()) return null;
   if (/double threshold/.test(s)) return "moderate";
   if (HIGH.test(s)) return "high";

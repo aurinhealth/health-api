@@ -76,7 +76,7 @@ export function ageFrom(birthDate, now = new Date()) {
   const today = new Date(now);
   let age = today.getUTCFullYear() - Number(m[1]);
   if (today.getUTCMonth() + 1 < Number(m[2]) || (today.getUTCMonth() + 1 === Number(m[2]) && today.getUTCDate() < Number(m[3]))) age--;
-  return age >= 18 && age <= 100 ? age : null;
+  return age >= 16 && age <= 100 ? age : null;
 }
 
 // Cleans a profile posted from the dashboard; unknown values become null.
@@ -168,7 +168,7 @@ export function normalizeProfile(p = {}) {
     displayName: String(p.displayName ?? "").replace(/\s+/g, " ").trim().slice(0, 60),
     sex: ["male", "female"].includes(p.sex) ? p.sex : "",
     birthDate,
-    age: birthDate ? ageFrom(birthDate) : inRange(p.age, 18, 100),
+    age: birthDate ? ageFrom(birthDate) : inRange(p.age, 16, 100),
     height: inRange(p.height, 100, 230),
     hrmax: inRange(p.hrmax, 100, 230),
     rhr: inRange(p.rhr, 25, 120),
@@ -203,6 +203,8 @@ export function normalizeProfile(p = {}) {
     cookOften: ['daily', 'twice', 'weekly'].includes(p.cookOften) ? p.cookOften : "",
     // How many people the user cooks for, 1 to 8 (null = 1).
     household: inRange(p.household, 1, 8) == null ? null : Math.round(p.household),
+    // Settings → Nutrition → Food region (world-foods.js MARKETS): recipes follow it; "" = by language.
+    foodRegion: ["cz", "intl"].includes(p.foodRegion) ? p.foodRegion : "",
     // Own daily goals (Cíle): calories instead of the computed target; water as
     // Custom (waterGoal) or Build-up from waterStart since waterFrom (water-goal.js).
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),
@@ -238,7 +240,10 @@ export function energyBaseline(profile, weightKg, { isOwner = false, activityTra
   // counts as lightly active until it does (no calorie goal at all otherwise).
   const activity = p.activity || "light";
   const sportHours = Object.hasOwn(SPORT_HOURS, p.sportHours) ? SPORT_HOURS[p.sportHours] : p.weeklyHours ?? 0;
-  const deficitOf = key => Math.round(-weeklyGoalKg(key, weight, p.height, sportHours) * 7700 / 7) || 0;
+  // Under 18 a losing goal plans maintenance: no deficit while still growing
+  // (deficit-guard.js names the reason "young"); a surplus stays.
+  const young = p.age != null && p.age < 18;
+  const deficitOf = key => { const d = Math.round(-weeklyGoalKg(key, weight, p.height, sportHours) * 7700 / 7) || 0; return young && d > 0 ? 0 : d; };
   // The owner's calibration stays until the activity is chosen too.
   if (missing.length || (isOwner && !p.activity)) {
     // The owner keeps the calibrated baseline until the profile is complete;
@@ -264,7 +269,8 @@ export function energyBaseline(profile, weightKg, { isOwner = false, activityTra
     // Never plan below resting metabolism, nor below common safe minimums.
     // On a training day the training comes on top (index.js energyForDate).
     floor: Math.round(Math.max(bmr, p.sex === "male" ? 1500 : 1200)),
-    targetWeightKg: p.targetWeight
+    targetWeightKg: p.targetWeight,
+    young
   };
 }
 
@@ -337,6 +343,8 @@ export function effectiveProfile(saved, suggested) {
   // A sport set to "auto" comes from the main race or the goal, else from the
   // last year of training; empty weekly hours from the recent activities.
   const history = suggested?.trainingHistory;
+  // The athlete's own kcal per hour by sport and effort (workout-kcal.js).
+  if (suggested?.workoutRates) profile.workoutRates = suggested.workoutRates;
   // The sports done regularly in the last year (training-history.js), so a
   // week without recent sessions keeps to them (adaptive-week.js fallbackSports).
   if (Array.isArray(history?.regularSports) && history.regularSports.length) profile.regularSports = history.regularSports.slice(0, 4);

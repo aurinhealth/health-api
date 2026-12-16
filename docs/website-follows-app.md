@@ -6,22 +6,38 @@ The public overview on aurin.health (`overviewPage` in `src/site-pages.js`) desc
 iPhone app (`ios-native/`) does today. The "Website copy" workflow (`.github/workflows/site-copy.yml`)
 flags app pull requests that leave the overview untouched.
 
+## Localized screens and link previews
+
+A language is ready when the app, its sample data and the website agree. Never fill gaps with screenshots
+from another language. Review each translation as a whole in the customer's own words, including the coach,
+controls, dates, units and narrow mobile line breaks. Keep feature names and the example values consistent.
+Use the [editing checklist](https://humanizeai.com/blog/wikipedias-signs-of-ai-writing-list-plus-a-prompt-you-can-turn-into-a-skill/)
+as guidance, applying judgment in each language.
+
+1. Once the app supports the language, add its locale to `scripts/site-locales/locales.txt` and the matching
+   overview. The localized screens workflow runs on changes to its capture scripts or by hand in Actions
+   (Localized website screens → Run workflow). It builds the app once on a simulator without signing.
+2. Download Aurin-localized. Inspect the contact sheets for both themes. Check the actual language,
+   dates, workouts, sleep need, food total, units, truncation, popups and missing content. The originals
+   directory keeps full 1206 × 2622 PNGs for App Store artwork. Only demo data belongs here.
+3. Run `node scripts/site-import-locales.mjs <unzipped-directory>` to check and copy all WebP pairs.
+   English stays in public/site/app and each other locale gets a language subdirectory. Run scripts/render-overview.mjs
+   to regenerate og-en.jpg and og-cs.jpg, copy these to public/site and bump the share image version.
+   Include localized Apple artwork when available. Run tests/site-pages.test.mjs before merging.
+4. Check the deployed staging links and images in both appearances. A capture never publishes anything.
+
 ## Overview sections and phones
 
-- Each chapter of the overview matches a tab of the app (Today, the coach, Training, the muscles, Food, Health).
-  Its screen is the app's own: the English screenshot of the sample day that CI takes (`ios-native.yml`:
-  `screens/site/`, the smoke test's `smoke/4-…` walk and the coach's chat thread, in the Aurin-screens
-  artifact), saved as `public/site/app/*.webp` without the status bar. `scripts/site-screens.mjs` turns the
-  unzipped artifact into them; the same shots in dark mode become `*-dark.webp` for the site's dark look
-  (`DARK_SITE`).
-- The App Store screenshots (6.3" 1206×2622, 6.9" 1320×2868; the app is iPhone only) use the same English
+- Each chapter matches the app. Use the localized simulator workflow above for the six overview screens.
+  The older scripts/site-screens.mjs imports the larger English promotional set from Aurin-screens.
+- The App Store screenshots (6.3" 1206×2622, 6.9" 1320×2868; the app is iPhone only) can use the same localized
   shots, plus the smoke test's `dnes-*` (Today down to the day's timeline), `trenink-*` (Training down to the
   coach's card) and `kouc-odpoved` (the coach answering).
 - The Apple Watch app is not on the site while it is not in the App Store.
 - The muscles show the app's 3D figure, rendered ahead by `scripts/render-muscles-site.mjs` (the licensed
   model never goes on the website). When a screen they show changes, take them again.
 - The coach's card beside the hero phone follows the sample day (`HERO_COACH`, `DemoEnglish.swift`, `tests/site-pages.test.mjs`).
-- After changing the hero, render the share image `public/site/og-en.jpg` (1200×630) again.
+- After changing the hero, render the localized share images (1200×630) again.
 - Colours come from the light palette in `ios-native/Shared/Palette.swift`.
 - The site shows only the sample day, never anyone's real data (the "From a real day" cards were dropped
   on 2026-10-29).

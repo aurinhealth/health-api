@@ -133,6 +133,7 @@ struct LibraryRecipeDetail: Decodable, Equatable {
 
 extension APIClient {
     func libraryRecipes(query: String, cursor: String? = nil) async throws -> LibraryRecipePage {
+        guard APIClient.foodBuild != nil else { throw APIError.unauthorized }
         var items = [URLQueryItem(name: "limit", value: "30")]
         if !query.isEmpty { items.append(URLQueryItem(name: "q", value: query)) }
         if let cursor { items.append(URLQueryItem(name: "cursor", value: cursor)) }
@@ -149,7 +150,8 @@ extension APIClient {
     }
 
     func recipeMarks() async throws -> RecipeMarks {
-        try await get("/app/api/recipes/marks")
+        guard APIClient.foodBuild != nil else { throw APIError.unauthorized }
+        return try await get("/app/api/recipes/marks")
     }
 
     /// "saved", "hidden" or nil (no mark).

@@ -1,12 +1,12 @@
 // Strength workouts live in D1 (gym_plans): one editable plan per user and
 // day, stored in the layout the dashboard uses (title rows 1–7, the column
 // header on row 7, sets from row 8). Completed sets go to strength_sets.
-import { L } from './lang.js';
+import { L, lang } from './lang.js';
 import { parseStrengthPlan, importStrengthHistory, getStrengthHistory } from "./strength-history.js";
 import { strengthSetOptions } from './gym-set-options.js';
 import { intensityOf } from './gym-intensity.js';
 import { splitSides, sideBalance, lastSideChoice } from './gym-sides.js';
-import { routinesRow } from './stretching.js';
+import { routinesRow, freeTimeTook, FREE_ROUTINE } from './stretching.js';
 import { estimateStrengthTiming } from './strength-timing.js';
 import { EXERCISES } from './strength-generator.js';
 
@@ -103,8 +103,9 @@ export async function swapGymPlans(db, a, b) {
   }
   if (loggedRows(first.values)) return { swapped: false, reason: "logged" };
   if (loggedRows(second.values)) return { swapped: false, reason: "target_logged" };
-  await saveGymPlan(db, b, redated(first.values, a, b));
-  await saveGymPlan(db, a, redated(second.values, b, a));
+  // One batch: a failed second write must not leave both days with the same plan.
+  const save = (date, values) => db.prepare("INSERT INTO gym_plans(user_id,workout_date,values_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET values_json=excluded.values_json,updated_at=CURRENT_TIMESTAMP").bind(db.userId, date, JSON.stringify(values));
+  await db.batch([save(b, redated(first.values, a, b)), save(a, redated(second.values, b, a))]);
   return { swapped: true };
 }
 
@@ -117,6 +118,8 @@ export async function saveGymPlan(db, date, values) {
 
 const videoUrl = exercise => "https://www.youtube.com/results?search_query=" + encodeURIComponent(String(exercise || "").trim() + " exercise technique");
 
+// The stored time limit is the lifting's share of the chosen time (timing.liftMinutes):
+// the app and gymPlanMinutes add the warm-up, the stretching and the cardio to it.
 // A generated plan ({date, rows, planName, rationale, protectedLegs, loadFactor, warmup, stretching}) in the stored layout.
 export function planValues(body = {}) {
   const date = String(body.date || "").trim();
@@ -127,11 +130,12 @@ export function planValues(body = {}) {
   const planName = String(body.planName || L("Dnešní trénink", "Today's workout")).trim();
   const load = Number(body.loadFactor);
   const header = [
-    ["ADAPTIVNÍ SILOVÝ TRÉNINK"],
+    // The language it is written in (gym-language.js).
+    ["ADAPTIVNÍ SILOVÝ TRÉNINK", lang()],
     [planName + "  •  " + date.split("-").reverse().join(". ")],
     ["Datum", date, "Plán", planName, "Nohy", body.protectedLegs === true ? "CHRÁNĚNO" : "NORMÁLNĚ", "Load", Number.isFinite(load) ? load.toFixed(2).replace(".", ",") : "—"],
     ["Poznámka", String(body.rationale || "").trim()],
-    body.timing ? ['Časový limit (min)', body.timing.requestedMinutes, 'Odhad (min)', body.timing.estimatedMinutes] : [], routinesRow(body),
+    body.timing ? ['Časový limit (min)', body.timing.liftMinutes ?? body.timing.requestedMinutes, 'Odhad (min)', body.timing.estimatedMinutes] : [], routinesRow(body),
     GYM_PLAN_COLUMNS
   ];
   const sets = rows.map(row => {
@@ -188,6 +192,19 @@ export async function syncGymPlanHistory(db, values) {
   return { status: "ok", completedRows: sets.length, parsed };
 }
 
+// How long the stored day's lifting is, for the calendar and the cards: the
+// chosen time, or the plan's stored estimate (to 5 min) when the generator made
+// it more than 10 min shorter (a very short night gives four exercises, not
+// the 1 h 15 min that was asked; Petr 2026-12-10).
+export function gymLiftMinutes(values) {
+  const limit = values?.[4]?.[0] === 'Časový limit (min)' ? Number(values[4][1]) || 0 : 0;
+  if (!(limit > 0)) return 0;
+  // The estimate the plan was written with (the generator's, kept up by the
+  // edits that change the length); stored rows count a one-sided set twice.
+  const real = values[4][2] === 'Odhad (min)' ? Number(values[4][3]) || 0 : 0;
+  return real > 0 && real < limit - 10 ? Math.ceil(real / 5) * 5 : limit;
+}
+
 // The day's gym plan as a planned workout for the energy target (index.js
 // energyForDate): its exercises' estimated length (strength-timing.js), as
 // the workout shows it. Null without a stored plan or when it is cancelled.
@@ -202,4 +219,16 @@ export async function appGymPlanWorkout(db, userId, date) {
   const minutes = estimateStrengthTiming(rows, EXERCISES, 90).estimatedMinutes;
   if (!(minutes > 0)) return null;
   return { id: "gym:" + date, type: "WeightTraining", name: String(values[2]?.[3] || "").slice(0, 120) || "Gym", start: date, durationHours: minutes / 60, tss: null, cycling: false };
+}
+
+// The setup with `freeTook` (minutes per part) when a part is set to Free time,
+// read from the last 15 plans before `date` (15 rows read, only for Free time).
+export async function withFreeTook(db, setup, date) {
+  if (!setup || (setup.warmupRoutine !== FREE_ROUTINE && setup.stretchingRoutine !== FREE_ROUTINE)) return setup;
+  try {
+    const rows = (await db.prepare(`SELECT values_json FROM gym_plans WHERE user_id=? AND workout_date<? ORDER BY workout_date DESC LIMIT 15`).bind(db.userId, String(date || '9999-12-31')).all()).results || [];
+    const took = freeTimeTook(rows.map(r => { try { return JSON.parse(r.values_json); } catch { return null; } }));
+    const kinds = Object.entries(took || {}).filter(([kind]) => setup[kind + 'Routine'] === FREE_ROUTINE);
+    return kinds.length ? { ...setup, freeTook: Object.fromEntries(kinds) } : setup;
+  } catch { return setup; }
 }

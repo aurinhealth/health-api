@@ -1,10 +1,10 @@
 // Public pages: the Aurin overview on / and the policy pages. They use the iPhone app's light
 // palette (ios-native/Shared/Palette.swift): warm paper, white cards, Newsreader headings.
-// The overview shows the app's own screens (Today in the hero, then a chapter per tab of the app with its
+// The overview shows the app's own screens (Training in the hero, then a chapter per tab of the app with its
 // screen), taken in CI from the sample data in English.
 // When the app changes what a section shows, change the section here too.
-// The site is in English only (Aurin is for the whole world); the privacy policy and the terms also
-// have a Czech version under /cs/ (/cs/privacy, /cs/terms), linked from the page and the footer.
+// The overview, privacy and terms use /cs/ for Czech. Other public documents are in English.
+import {overviewCopy} from './site-overview-copy.js';
 import {DARK_SITE, siteTokens} from './design-system.js';
 import {scriptPolicy} from './web-security.js';
 import {SITE_ORIGIN, SERVER_HOSTS} from './app-origin.js';
@@ -48,41 +48,72 @@ main:focus{outline:none}
 /* Shared pieces of the overview. */
 .kick{font-size:var(--fs-12);font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:16px}
 h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spacing:-.02em}
-/* A screen of the app: CI's screenshot of the sample day, with no drawn iPhone around it (Apple's marketing rules). */
-.phone{width:330px;max-width:100%;aspect-ratio:600/1230;border-radius:44px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
-.phone img{display:block;width:100%;height:auto;-webkit-mask-image:linear-gradient(#000 88%,transparent);mask-image:linear-gradient(#000 88%,transparent)}
-.phone.s{width:290px}
+/* A screen of the app: CI's screenshot of the sample day inside Apple's own iPhone 18 Pro bezel (Apple Design
+   Resources; Apple's marketing guidelines ask for its bezels and forbid drawn, cropped, tilted or covered ones). The
+   shot has no status bar, so a 9:41 bar over the screen's own top colour takes its place. */
+.phone{position:relative;width:340px;max-width:100%;aspect-ratio:675/1380}
+.phone::after{content:"";position:absolute;inset:0;background:url(/site/iphone.webp) 0 0/100% 100% no-repeat;pointer-events:none}
+.phone .scr{position:absolute;left:5.33%;top:2.5%;width:89.33%;height:95.07%;overflow:hidden;border-radius:13%/6%;background:var(--s) 0 0/100% 4000%}
+@media (prefers-color-scheme:dark){.phone .scr{background-image:var(--sd,var(--s))}}
+.phone .sb{display:flex;align-items:center;justify-content:space-between;height:6.5%;padding:0 9% 0 13%;color:var(--text);font:600 var(--fs-14)/1 -apple-system,system-ui,sans-serif}
+.phone .sb svg{height:12px;width:auto;fill:currentColor}
+.phone img{display:block;width:100%;height:auto}
+.phone.s{width:300px}
 
-/* Hero: the line and the badge on the left, Today on the right with the coach's card over its foot. */
-.hero{position:relative;padding:72px 0 120px;overflow:clip}
+/* Hero (Astra's redesign, 2026-12-12): the line, the badge and the coach's card on the left, the week in Training
+   on the right in Apple's bezel. */
+.hero{position:relative;padding:64px 0 88px;overflow:clip}
 .hero::before{content:"";position:absolute;right:-160px;top:-80px;width:900px;height:900px;border-radius:50%;background:radial-gradient(circle,var(--glow-today) 0,transparent 65%);pointer-events:none}
 .hgrid{position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
-.hero h1{font-size:clamp(var(--fs-44),5vw,var(--fs-88));line-height:1;letter-spacing:-.025em}
-.lead{max-width:520px;margin:28px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
-.fine{max-width:460px;margin-top:16px;font-size:var(--fs-14);color:var(--muted)}
-.stage{position:relative;display:flex;justify-content:center}
-.coach{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:370px;max-width:calc(100% - 16px);padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
+.hero h1{font-size:clamp(var(--fs-44),4.4vw,var(--fs-64));line-height:1.02;letter-spacing:-.025em}
+.hero h1 em{display:block;margin-top:6px;font-size:.62em}
+/* The four sports in their colours from the app (Ride, Run, Swim, Gym), light and dark. */
+.sports{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 0;padding:0;list-style:none}
+.sports li{display:flex;align-items:center;gap:7px;padding:5px 12px;border-radius:var(--r-pill);background:color-mix(in srgb,currentColor 13%,transparent);color:var(--c);font-size:var(--fs-14);font-weight:600}
+.sports li span{color:var(--text)}
+.sports li::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.sports .ride{--c:#7657D6}.sports .run{--c:#C8600A}.sports .swim{--c:#0B7FAB}.sports .gym{--c:#1F6B52}
+@media (prefers-color-scheme:dark){.sports .ride{--c:#B7A0F5}.sports .run{--c:#FF9238}.sports .swim{--c:#5CC8E8}.sports .gym{--c:#8FE6C4}}
+.lead{max-width:520px;margin:24px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
+.stage{position:relative;display:flex;flex-direction:column;align-items:center}
+.get{display:flex;align-items:center;gap:20px}
+.soon{display:inline-flex;align-items:center;gap:10px;font-size:var(--fs-17);font-weight:600;color:var(--green)}
+.soon::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 0 5px color-mix(in srgb,currentColor 12%,transparent)}
+.get{flex-wrap:wrap}
+.get .soon{margin-left:5px}
+.get .more{margin:0}
+.qr{display:flex;align-items:center;gap:12px;font-size:var(--fs-14);color:var(--sec)}
+.qr img{display:block;width:116px;height:116px;padding:8px;background:#fff;border-radius:var(--r-16)}
+.final .soon{margin-top:24px}
+.coach .h span{margin-left:auto}
+.coach details{margin-top:14px;margin-bottom:-10px;border-top:1px solid var(--line)}
+.coach summary{cursor:pointer;padding:12px 0;color:var(--green);font-size:var(--fs-14);font-weight:600}
+.coach details p{padding-bottom:10px;text-wrap:initial;font:var(--fs-17)/1.5 var(--sans);color:var(--sec)}
+.coach{max-width:460px;margin-top:24px;padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
 .coach .h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-14);color:var(--muted)}
-.coach p{font:400 var(--fs-20)/1.35 var(--serif)}
+.coach p{text-wrap:balance;font:400 var(--fs-20)/1.35 var(--serif)}
 
 /* Works with: the watches and rings Aurin reads, as names, or their makers' own wordmark where they allow it. */
-.works{padding:24px 0 72px;text-align:center}
+.works{padding:24px 0 40px;text-align:center}
 .works h2{font-size:clamp(var(--fs-28),3.4vw,var(--fs-44))}
-.works ul{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:20px 56px;margin:28px 0 0;padding:0;list-style:none;font-size:var(--fs-28);font-weight:600;letter-spacing:-.01em}
-.works .wm img{display:block;height:22px;width:auto}.works .wm.ultrahuman img{height:17px}
+.works ul{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;max-width:880px;margin:28px auto 0;padding:0;list-style:none}
+.works li{display:flex;flex-direction:column;align-items:center;gap:6px}
+.works .nm{display:flex;align-items:center;height:28px;font-size:var(--fs-20);font-weight:600;letter-spacing:-.01em}
+.works small{font-size:var(--fs-14);color:var(--muted)}
+.works .wm img{display:block;height:18px;width:auto}.works .wm.ultrahuman img{height:14px}
 .works p{max-width:720px;margin:18px auto 0;color:var(--sec)}
 
-/* How it works: three steps, then what is free and what Pro adds, without prices. */
+/* How it works: three short steps in a row, no cards. */
 .how{padding:24px 0 40px}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin:0;padding:0;list-style:none}
-.steps li{padding:28px;border-radius:var(--r-22);background:var(--panel);box-shadow:var(--shadow-card)}
-.steps .n{font:400 var(--fs-44)/1 var(--serif);color:var(--green)}
-.steps h3{font:400 var(--fs-28)/1.15 var(--serif);margin:14px 0 8px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin:16px 0 0;padding:20px 0 0;border-top:1px solid var(--line);list-style:none}
+.steps li{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
+.steps .n{grid-row:span 2;font:400 var(--fs-28)/1.1 var(--serif);color:var(--green)}
+.steps h3{font:400 var(--fs-20)/1.3 var(--serif)}
 .steps p{color:var(--sec)}
-.pro{max-width:760px;margin-top:20px;color:var(--sec)}
+.ch .big{display:block;margin-bottom:12px;color:var(--text)}.ch .big b{font:400 var(--fs-44)/1.1 var(--serif);color:var(--green)}
 
 /* Chapters, one per tab of the app in its order: the words on one side, the screen on the other over the tab's glow. */
-.ch{position:relative;padding:112px 0;overflow:clip}
+.ch{position:relative;padding:80px 0;overflow:clip}
 .ch::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 55% 45% at 70% 50%,var(--glow) 0,transparent 70%);pointer-events:none}
 .ch.rev::before{background:radial-gradient(ellipse 55% 45% at 30% 50%,var(--glow) 0,transparent 70%)}
 .cgrid{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center}
@@ -169,27 +200,85 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 /* Tablet: one column, the screen under the words, everything centred. */
 @media (max-width:1000px){
   .wrap{padding:0 32px}
-  .hgrid,.cgrid{grid-template-columns:1fr;gap:48px}
+  .hgrid,.cgrid{grid-template-columns:minmax(0,1fr);gap:48px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:center}
-  .lead,.fine,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
+  .lead,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
+  .hero .coach{margin-left:auto;margin-right:auto;text-align:left}
+  .get{justify-content:center}
   .ch.rev .cgrid>.vis{order:0}
   .muscles .key{justify-content:center}
+  .sports{justify-content:center}
   .hero{padding:48px 0 72px}
   .ch{padding:72px 0}
   .priv{grid-template-columns:repeat(2,1fr)}
 }
-@media (max-width:760px){.pill-nav .links{display:none}}
+.locale[hidden]{display:none}
+.locale{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 10px;border-radius:var(--r-pill);color:var(--sec);background:none;border:0;cursor:pointer}
+.flag{display:block;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
+.locale:hover,.locale[aria-expanded=true]{background:var(--track)}
+.locale[aria-expanded=true] .chevron{transform:rotate(180deg)}
+.languages{position:fixed;inset:var(--top) var(--right) auto auto;margin:0;width:max-content;max-width:calc(100vw - var(--right) - 12px);max-height:calc(100dvh - var(--top) - 12px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--r-16);padding:5px;background:var(--panel);color:var(--text);box-shadow:var(--shadow-float)}
+.languages::backdrop{background:transparent}
+.languages button{display:none}
+.languages nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.languages nav a,.languages button,.site-head noscript a{align-items:center;justify-content:center;width:48px;height:44px;border-radius:var(--r-12)}
+.languages nav a,.site-head noscript a{display:flex}
+.languages nav a:hover,.languages button:hover{background:var(--track)}
+.languages :focus-visible{outline-offset:-2px}
+html:has(.languages[open]){overflow:hidden}
+@media(max-width:700px){
+  .locale{padding:0 7px;gap:4px}
+  .languages{inset:auto 0 0;width:100%;max-width:100%;max-height:90dvh;padding:14px 12px max(16px,env(safe-area-inset-bottom));border-radius:var(--r-22) var(--r-22) 0 0}
+  .languages[open]{display:flex;align-items:center;justify-content:center;gap:8px}
+  .languages::backdrop{background:color-mix(in srgb,black 25%,transparent)}
+  .languages button{display:flex;order:1;flex:none;border:0;color:inherit;background:var(--track);cursor:pointer}
+  .languages nav a{height:48px}
+  .languages .flag{width:33px;height:22px}
+}
+@media(max-width:700px) and (prefers-reduced-motion:no-preference){
+  .languages[open]{animation:show-languages .2s ease-out}
+  @keyframes show-languages{from{transform:translateY(100%)}}
+}
+h1,h2,h3,.lead,.coach p{text-wrap:balance}
+.wrap,.cgrid>div,.hgrid>div,.site-foot nav{min-width:0}
+.doc,.site-foot,.questions,.ch,.hero{overflow-wrap:anywhere}
+@media (max-width:880px){.pill-nav .links{display:none}}
+@media (max-width:390px){
+  .site-head{padding:0 6px}
+  .pill-nav{gap:2px;padding-left:9px}
+  .logo{margin-right:0;gap:5px}
+  .nav-cta{padding:0 12px}
+  .sports{gap:5px}
+  .sports li{padding:5px 8px;gap:4px}
+  .coach .h{flex-wrap:wrap;gap:4px}
+  .muscles .key{gap:8px}
+}
+@media (max-width:359px){
+  .sports:lang(cs){display:grid;grid-template-columns:repeat(2,max-content)}
+  .hero h1,.ch h2,.final h2,.doc h1{font-size:2.2rem}
+}
 /* Phone: 16 px from the edges, the steps and cards stacked, one Health screen. */
 @media (max-width:700px){
   .wrap{padding:0 16px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:left}
+  .sports{justify-content:flex-start}
+  .get{justify-content:flex-start}.hero .coach{margin-left:0}
+  .hero .coach{margin-top:18px;padding:16px}
+  .hero .sports{margin-top:14px}
+  .get{row-gap:4px}
+  .ch{padding:40px 0}
+  .cgrid{gap:28px}
+  .steps{gap:20px}
   .lead,.ch .t{font-size:var(--fs-17)}
   .steps,.priv,.site-foot .top{grid-template-columns:1fr}
   .site-foot .top{grid-template-columns:1fr 1fr}
   .faq div{grid-template-columns:1fr;gap:8px}
-  .works ul{gap:16px 32px;font-size:var(--fs-20)}.works .wm img{height:16px}.works .wm.ultrahuman img{height:13px}
+  .works ul{grid-template-columns:1fr 1fr}.works .wm img{height:16px}.works .wm.ultrahuman img{height:13px}
+  .qr{display:none}
   .phone,.phone.s{width:300px}
-  .pair .phone:first-child{display:none}
+  .hero{padding:32px 0 36px}.hgrid{gap:22px}.lead{margin:16px 0 18px}
+  /* Health shows tonight's sleep need on a phone, Aurin age stays on bigger screens. */
+  .pair .phone:last-child{display:none}
   .data,.questions{padding-top:72px}
   .final{padding:88px 0 72px}
 }
@@ -197,7 +286,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 
 // Language of the app-facing pages (sign-in by e-mail, shared workouts): ?lang= in the link, then
 // the lw-lang cookie (shared with the app), then the browser's first language (Czech or Slovak → cs,
-// anything else → en). The public site itself is English; see pageLang.
+// anything else → en). Public pages use the URL instead, see pageLang.
 export function siteLang(request) {
   const url = new URL(request.url), asked = url.searchParams.get('lang');
   if (asked === 'cs' || asked === 'en') return asked;
@@ -214,15 +303,72 @@ const mark = width => `<svg class="mark" viewBox="6 10 88 80" width="${width}" h
 
 // The App Store: the official badge (Apple's artwork, unchanged, once on the page: black on the light site, white
 // in dark mode) in the hero, plain "Get the app" buttons in the nav and at the end.
+// Enable only once the listing is public. Staging previews the complete launch page.
+const APP_STORE_LIVE = false;
+const soon = cs => `<span class="soon">${cs ? "Brzy v App Storu" : "Coming soon to the App Store"}</span>`;
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6827125354';
 const BADGE_IMG = '<img src="/site/badges/app-store-black.svg" alt="Download on the App Store" width="156" height="52">';
 const BADGE = `<a class="badge" href="${APP_STORE_URL}">${DARK_SITE ? `<picture><source srcset="/site/badges/app-store-white.svg" media="(prefers-color-scheme:dark)">${BADGE_IMG}</picture>` : BADGE_IMG}</a>`;
-// The coach's card beside the hero's Today: the sample morning's coach card (DemoEnglish.swift), the reason and
-// then the advice in green italic, as the screenshot under it shows it.
-export const HERO_COACH = ['Sleep 7 h 12 min, a little under your need.', 'Go all in on the upper body, keep the squat short.'];
+// The sports, in the app's order, with their colours (.sports).
+export const SPORTS = [['ride', 'Ride'], ['run', 'Run'], ['swim', 'Swim'], ['gym', 'Gym']];
+// The sample Thursday's morning run and evening gym session (DemoData.swift and gym-day.webp).
+export const HERO_COACH = overviewCopy.en.coach;
 
-// The muscles' 3D figure is the page's only script.
+const siteLanguages = {cs:'Čeština', en:'English'};
+// Inline artwork also renders on systems without flag emoji.
+const usFlag = Array.from({length:7},(_,i) => `<rect width="30" height="1.54" y="${(i*40/13).toFixed(2)}" fill="rgb(178,34,52)"/>`).join('')
+  + '<path fill="rgb(60,59,110)" d="M0 0h13v10.77H0z"/>'
+  + Array.from({length:9},(_,i) => `<path stroke="white" stroke-width=".92" stroke-linecap="round" stroke-dasharray="0 2.16" d="M${i%2 ? 2.16 : 1.08} ${1+i*1.1}h${i%2 ? 9 : 11}"/>`).join('');
+
+const languageFlags = {
+  cs: '<path fill="rgb(215,20,26)" d="M0 10h30v10H0z"/><path fill="rgb(17,69,126)" d="M0 0l15 10L0 20z"/>',
+  en: usFlag
+};
+function languageFlag(code) {
+  const shape = languageFlags[code];
+  return `<svg class="flag" aria-hidden="true" width="27" height="18" viewBox="0 0 30 20"><path fill="white" d="M0 0h30v20H0z"/>${shape}</svg>`;
+}
+function languageOption(code, path) {
+  const name = siteLanguages[code];
+  return `<a lang="${code}" hreflang="${code}" href="${code === 'en' ? '' : '/' + code}${path}" aria-label="${name}" title="${name}">${languageFlag(code)}</a>`;
+}
+function languagePicker(lang, path) {
+  const title = lang === 'cs' ? 'Jazyk' : 'Language';
+  const options = Object.keys(siteLanguages).filter(code => code !== lang).map(code => languageOption(code, path)).join('');
+  return `<dialog class="languages" id="languages" aria-label="${title}">
+<button type="button" aria-label="${lang === 'cs' ? 'Zavřít' : 'Close'}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l10 10M14 4 4 14"/></svg></button>
+<nav aria-label="${title}">${options}</nav></dialog>`;
+}
+
+
 const siteScript = `<script>(function(){
+var picker=document.getElementById('languages'),trigger=document.querySelector('button.locale');
+if(picker && trigger && picker.showModal){
+  trigger.hidden=false;
+  var place=function(){
+    var rect=trigger.getBoundingClientRect();
+    picker.style.setProperty('--right',Math.max(12,innerWidth-rect.right)+'px');
+    picker.style.setProperty('--top',rect.bottom+14+'px');
+  };
+  trigger.addEventListener('click',function(){
+    place();
+    picker.showModal();
+    trigger.setAttribute('aria-expanded','true');
+    window.addEventListener('resize',place);
+  });
+  picker.querySelector('button').addEventListener('click',function(){picker.close()});
+  picker.addEventListener('click',function(event){
+    if(event.target!==picker)return;
+    var box=picker.getBoundingClientRect();
+    if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)picker.close();
+  });
+  picker.addEventListener('close',function(){
+    trigger.setAttribute('aria-expanded','false');
+    window.removeEventListener('resize',place);
+    trigger.focus({preventScroll:true});
+  });
+  window.addEventListener('pagehide',function(){if(picker.open)picker.close()});
+}
 // Muscles: frame k of 72 is the figure turned k × 5°; ids.png holds, per frame, which muscle each pixel is
 // (a quarter of the size, the index in NAMES). The frames load when the figure comes near.
 var fig=document.querySelector('.fig');if(!fig)return;
@@ -230,8 +376,14 @@ var N=72,IW=160,IH=250,base=fig.dataset.base,rm=matchMedia('(prefers-reduced-mot
 var NAMES=['quads','hamstrings','glutes','calves','adductors','abductors','chest','back','lower_back','traps','shoulders','side_delts','rear_delts','biceps','triceps','forearms','core','other','bone'];
 var LABEL={quads:'Quads',hamstrings:'Hamstrings',glutes:'Glutes',calves:'Calves',adductors:'Adductors',abductors:'Abductors',chest:'Chest',back:'Back',lower_back:'Lower back',traps:'Traps',shoulders:'Shoulders',side_delts:'Side delts',rear_delts:'Rear delts',biceps:'Biceps',triceps:'Triceps',forearms:'Forearms',core:'Core'};
 var TIRED='var(--rust)',RECOVERING='var(--amber)',RESTED=['rested','var(--green)'];
-var STATE={glutes:['26 % rested, in 2 days',TIRED],hamstrings:['35 % rested, in 2 days',TIRED],quads:['37 % rested, ≈ in 2 days',TIRED],
- calves:['47 % rested, ≈ tomorrow',TIRED],chest:['61 % rested, today',RECOVERING],back:['61 % rested, today',RECOVERING]};
+var STATE={glutes:['26% recovered · fully rested in 2 days',TIRED],hamstrings:['35% recovered · fully rested in 2 days',TIRED],quads:['37% recovered · fully rested in 2 days',TIRED],
+ calves:['47% recovered · fully rested tomorrow',TIRED],chest:['61% recovered · fully rested today',RECOVERING],back:['61% recovered · fully rested today',RECOVERING]};
+if(document.documentElement.lang==='cs'){
+ LABEL={quads:'Přední strana stehen',hamstrings:'Zadní strana stehen',glutes:'Hýždě',calves:'Lýtka',adductors:'Vnitřní strana stehen',abductors:'Vnější strana stehen',chest:'Hrudník',back:'Záda',lower_back:'Bedra',traps:'Trapézy',shoulders:'Ramena',side_delts:'Střední delty',rear_delts:'Zadní delty',biceps:'Biceps',triceps:'Triceps',forearms:'Předloktí',core:'Střed těla'};
+ RESTED=['Po odpočinku',RESTED[1]];
+ STATE={glutes:['26 % · za 2 dny',TIRED],hamstrings:['35 % · za 2 dny',TIRED],quads:['37 % · asi za 2 dny',TIRED],
+ calves:['47 % · asi zítra',TIRED],chest:['61 % · dnes',RECOVERING],back:['61 % · dnes',RECOVERING]};
+}
 var cv=fig.querySelector('canvas'),cx=cv.getContext('2d',{willReadFrequently:true}),bub=fig.querySelector('.bubble'),hint=document.querySelector('.muscles .hint'),card=document.querySelector('.muscle-card');
 var frames=[],ids=null,cur=0,vel=0,sel=null,spin=!still,drag=null,shown=-1,running=false;
 function load(){if(frames.length)return;
@@ -264,7 +416,7 @@ addEventListener('pointerup',function(e){if(!drag)return;var moved=drag.moved;dr
  var r=cv.getBoundingClientRect(),g=idAt(at(),Math.floor((e.clientX-r.left)/r.width*IW),Math.floor((e.clientY-r.top)/r.height*IH)),name=NAMES[g];
  if(!LABEL[name])return close();
  sel=g;vel=0;draw();var st=STATE[name]||RESTED,f=fig.getBoundingClientRect();
- bub.querySelector('b').textContent=LABEL[name];var t=bub.querySelector('.txt span');t.textContent=st[0];t.style.color=st[1];
+ bub.querySelector('b').textContent=LABEL[name];var t=bub.querySelector('.txt>span:last-child');t.textContent=st[0];t.style.color=st[1];
  bub.style.left=Math.min(Math.max(e.clientX-f.left,115),f.width-115)+'px';bub.style.top=Math.max(60,e.clientY-f.top-16)+'px';
  bub.dataset.id=name;bub.classList.add('on');});
 // The bubble opens the muscle as its detail does in the app: the figure close on it, its name and how rested.
@@ -288,10 +440,14 @@ const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], 
 
 // The share image (link previews on X, Facebook, LinkedIn, Slack, iMessage). The networks keep an image
 // for days by its URL, so ?v= goes up whenever og-en.jpg is rendered again (a JPEG: a tenth of the PNG's size).
-const SHARE_IMAGE = '/site/og-en.jpg?v=14';
-const SHARE_IMAGE_ALT = 'Aurin: A coach that knows how you slept. The Today screen with readiness 78, good and in your usual range.';
+const shareImage = lang => `/site/og-${lang}.jpg?v=18`;
+const SHARE_IMAGE_ALT = 'Aurin: Four sports. One plan. Built around your sleep. The Training screen with this morning’s 8.2 km run and tonight’s strength workout.';
 
-function sitePage({title, description, lang, origin, path, body, czech=false, index=true, jsonLd=null, status=200}) {
+function sitePage({title, description, lang, origin, store, path, body, czech=false, index=true, jsonLd=null, status=200}) {
+  const cs = lang === 'cs';
+  const home = cs ? '/cs/' : '/';
+  const tabs = cs ? [['today','Dnes'],['coach','Kouč'],['training','Trénink'],['food','Jídlo'],['health','Zdraví']] : TABS;
+  const alt = cs ? 'Aurin na iPhonu. V tréninkovém plánu je ranní běh na 8,2 km a večerní posilovna.' : SHARE_IMAGE_ALT;
   const self = `${origin}${lang === 'cs' ? '/cs' : ''}${path}`;
   const html = `<!doctype html>
 <html lang="${lang}" class="site">
@@ -306,18 +462,18 @@ ${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-
 <meta property="og:type" content="website">
 <meta property="og:url" content="${self}">
 <meta property="og:site_name" content="Aurin">
-<meta property="og:image" content="${origin}${SHARE_IMAGE}">
+<meta property="og:image" content="${origin}${shareImage(lang)}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${SHARE_IMAGE_ALT}">
+<meta property="og:image:alt" content="${alt}">
 <meta property="og:locale" content="${lang === 'cs' ? 'cs_CZ' : 'en_US'}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@aurin_health">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
-<meta name="twitter:image" content="${origin}${SHARE_IMAGE}">
-<meta name="twitter:image:alt" content="${SHARE_IMAGE_ALT}">
+<meta name="twitter:image" content="${origin}${shareImage(lang)}">
+<meta name="twitter:image:alt" content="${alt}">
 <link rel="canonical" href="${self}">
 ${czech ? `<link rel="alternate" hreflang="en" href="${origin}${path}">\n<link rel="alternate" hreflang="cs" href="${origin}/cs${path}">` : ''}
 ${index ? '' : '<meta name="robots" content="noindex">'}
@@ -329,22 +485,29 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <style>${siteTokens}${siteCss}</style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="site-head"><nav class="pill-nav" aria-label="Main">
-<a class="logo" href="/">${mark(30)}<span translate="no">Aurin</span></a>
-<div class="links">${TABS.map(([id, name]) => `<a href="/#${id}">${name}</a>`).join('')}</div>
-<a class="nav-cta" href="${APP_STORE_URL}">Get the app</a>
+<a class="skip" href="#main">${cs ? "Přejít na obsah" : "Skip to content"}</a>
+<header class="site-head"><nav class="pill-nav" aria-label="${cs ? 'Hlavní navigace' : 'Main'}">
+<a class="logo" href="${home}">${mark(30)}<span translate="no">Aurin</span></a>
+<div class="links">${tabs.map(([id, name]) => `<a href="${home}#${id}">${name}</a>`).join('')}</div>
+${czech ? `<button hidden type="button" class="locale" aria-haspopup="dialog" aria-controls="languages" aria-expanded="false" title="${siteLanguages[lang]}" aria-label="${cs ? 'Jazyk' : 'Language'} – ${siteLanguages[lang]}">
+${languageFlag(lang)}<svg aria-hidden="true" class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m2 4 4 4 4-4"/></svg></button>
+<noscript>${languageOption(cs ? "en" : "cs",path)}</noscript>` : ''}
+<a class="nav-cta" href="${store ? APP_STORE_URL : home + '#how'}">${store ? (cs ? 'Stáhnout' : 'Get the app') : (cs ? 'Jak to funguje' : 'How it works')}</a>
 </nav></header>
+${czech ? languagePicker(lang, path) : ''}
 ${body}
 <footer class="site-foot"><div class="wrap">
-<p class="well">Aurin is a wellness and training app, not a medical device. Readiness, Aurin age and other numbers are estimates, not medical advice. Check with a doctor before making medical decisions.</p>
+<p class="well">${cs ? 'Aurin pomáhá s tréninkem a péčí o zdraví. Není to zdravotnický prostředek. Připravenost, Aurin Age a další hodnoty jsou odhady. O svém zdraví se poraď s lékařem.' : `Aurin is a wellness and training app, not a medical device. Readiness, Aurin age and other numbers are estimates, not medical advice. Check with a doctor before making medical decisions.`}</p>
 <div class="top">
-<nav aria-label="Aurin"><h3 translate="no">Aurin</h3><ul>${TABS.map(([id, name]) => `<li><a href="/#${id}">${name}</a></li>`).join('')}</ul></nav>
+<nav aria-label="Aurin"><h3 translate="no">Aurin</h3><ul>${tabs.map(([id, name]) => `<li><a href="${home}#${id}">${name}</a></li>`).join('')}</ul></nav>
+${cs ? `<nav aria-label="Dokumenty"><h3>Dokumenty</h3><ul><li><a href="/cs/privacy">Soukromí</a></li><li><a href="/cs/terms">Podmínky</a></li><li><a href="/health-data" hreflang="en">Zdravotní údaje (EN)</a></li></ul></nav>
+<nav aria-label="English" lang="en"><h3>English</h3><ul><li><a href="/">Overview</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/health-data">Consumer Health Data</a></li></ul></nav>
+<nav aria-label="Pomoc"><h3>Pomoc</h3><ul><li><a href="/support" hreflang="en">Podpora (EN)</a></li><li><a href="/support#problem" hreflang="en">Nahlásit problém (EN)</a></li><li><a href="mailto:${CONTACT_EMAIL}">Napiš nám</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin na X</a></li></ul></nav>` : `
 <nav aria-label="Documents"><h3>Legal</h3><ul><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/health-data">Consumer Health Data</a></li></ul></nav>
-<nav aria-label="Česky" lang="cs"><h3>Česky</h3><ul><li><a href="/cs/privacy" hreflang="cs">Soukromí</a></li><li><a href="/cs/terms" hreflang="cs">Podmínky</a></li></ul></nav>
-<nav aria-label="Help"><h3>Help</h3><ul><li><a href="/support">Support</a></li><li><a href="/support#problem">Report a problem</a></li><li><a href="mailto:${CONTACT_EMAIL}">Write to us</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin on X</a></li></ul></nav>
+<nav aria-label="Česky" lang="cs"><h3>Česky</h3><ul><li><a href="/cs/" hreflang="cs">Přehled</a></li><li><a href="/cs/privacy" hreflang="cs">Soukromí</a></li><li><a href="/cs/terms" hreflang="cs">Podmínky</a></li></ul></nav>
+<nav aria-label="Help"><h3>Help</h3><ul><li><a href="/support">Support</a></li><li><a href="/support#problem">Report a problem</a></li><li><a href="mailto:${CONTACT_EMAIL}">Write to us</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin on X</a></li></ul></nav>` }
 </div>
-<div class="base"><span>Apple, the Apple logo, iPhone and Apple Watch are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.</span><span>© 2026 Aurin</span></div>
+<div class="base"><span lang="en">Apple, the Apple logo, iPhone and Apple Watch are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.</span><span>© 2026 Aurin</span></div>
 </div></footer>
 ${siteScript}
 </body></html>`;
@@ -354,19 +517,19 @@ ${siteScript}
 // Pages take the request (to pick the host, and /cs/ on the pages that have Czech) or nothing
 // (English on aurin.health, for tests).
 function pageLang(request, czech = false) {
-  if (!request) return {lang: 'en', origin: SITE_ORIGIN};
+  if (!request) return {lang: 'en', origin: SITE_ORIGIN, store: APP_STORE_LIVE};
   const url = new URL(request.url);
   // ?lang=cs is the old address: the worker sends it on to /cs/… (entrypoint.js).
   const lang = czech && (url.pathname.startsWith('/cs/') || url.searchParams.get('lang') === 'cs') ? 'cs' : 'en';
   // Absolute links (share image, language versions) keep to the host the page is served on.
-  return {lang, origin: SERVER_HOSTS.has(url.hostname) ? `https://${url.hostname}` : SITE_ORIGIN};
+  return {lang, store: APP_STORE_LIVE || url.hostname === 'staging.aurin.health', origin: SERVER_HOSTS.has(url.hostname) ? `https://${url.hostname}` : SITE_ORIGIN};
 }
 
 // Google's policies ask the privacy policy to name every party that receives data, how it is stored and
 // secured, and what happens on disconnecting and deleting; the support page is the help on managing and
 // deleting data. Keep both in step with the code: scopes in google-scopes.js, the wellness copy in
 // wellness-sync.js, the download and deletion in account-data.js.
-const UPDATED = {cs: '7. prosince 2026', en: '7 December 2026'};
+const UPDATED = {cs: '10. prosince 2026', en: '10 December 2026'};
 // The controller's address for questions and data requests (privacy policy and support page).
 const CONTACT_EMAIL = 'support@aurin.health';
 // Who runs Aurin: a sole trader, so the privacy policy, the terms and the health data policy give the
@@ -398,12 +561,15 @@ export const WEARABLES = ['Apple Watch', 'Fitbit', 'WHOOP', 'Ultrahuman'];
 // consent requests are open. Apple and Google allow no device wordmark without a licence, so those stay names.
 // [file, width, height] of the wordmark's viewBox.
 export const WORDMARKS = {WHOOP: ['whoop', 200, 32], Ultrahuman: ['ultrahuman', 1280, 118]};
-const wearable = w => {
-  const mark = WORDMARKS[w];
-  if (!mark) return `<li>${w}</li>`;
+// How each one connects, under its name.
+const VIA = {'Apple Watch': 'Via Apple Health', Fitbit: 'Via Google Health', WHOOP: 'Direct connection', Ultrahuman: 'Direct connection'};
+const wearable = (w, cs) => {
+  const label = cs ? ({'Apple Watch':'Přes Apple Health', Fitbit:'Přes Google Health'}[w] || 'Přímé připojení') : VIA[w];
+  const mark = WORDMARKS[w], via = `<small>${label}</small>`;
+  if (!mark) return `<li><span class="nm">${w}</span>${via}</li>`;
   const [file, wd, ht] = mark;
   const img = `<img src="/site/logos/${file}-black.svg" alt="${w}" width="${wd}" height="${ht}">`;
-  return `<li class="wm ${file}">${DARK_SITE ? `<picture><source srcset="/site/logos/${file}-white.svg" media="(prefers-color-scheme:dark)">${img}</picture>` : img}</li>`;
+  return `<li class="wm ${file}"><span class="nm">${DARK_SITE ? `<picture><source srcset="/site/logos/${file}-white.svg" media="(prefers-color-scheme:dark)">${img}</picture>` : img}</span>${via}</li>`;
 };
 export const googleDisclosure = () => `<details class="disclosure" lang="en"><summary>Google Health data disclosure</summary><div class="card">
 <p>Aurin is a personal training service that organizes training history, generates strength workouts, uses cycling context, and supports nutrition workflows.</p>
@@ -414,124 +580,117 @@ export const googleDisclosure = () => `<details class="disclosure" lang="en"><su
 <p style="margin:12px 0 0">The use of information received from Google Health API and/or Developer Tools will adhere to the <a href="${HEALTH_POLICY}">Google Health API Developer and User Data Policy</a>, including the Limited Use requirements.</p></div></details>`;
 
 export function overviewPage(request) {
-  const {lang, origin} = pageLang(request);
-  // A screen of the app: CI's screenshot of the sample day (public/site/app/, scripts/site-screens.mjs), in dark
+  const {lang, origin, store} = pageLang(request, true);
+  const cs = lang === 'cs', copy = overviewCopy[lang];
+  const {steps, promises, faq, description, coach} = copy;
+  const sports = cs ? [['ride','Kolo'],['run','Běh'],['swim','Plavání'],['gym','Posilovna']] : SPORTS;
+  // A screen of the app: CI's screenshot of the sample day (public/site/app/, scripts/site-locales/), in dark
   // mode its dark shot.
-  const SHOT_ALT = {
+  const SHOT_ALT = cs ? {
+    'readiness-parts': 'Připravenost 78. Spánek, klidový tep a HRV ve srovnání s obvyklými hodnotami.',
+    'gym-day': 'Večerní trénink celého těla na 45 minut. Po ranním běhu jen čtyři série dřepů po třech opakováních.',
+    training: 'Trénink na tento týden, odpočet do závodu a dnešní posilovna.',
+    'food-day': 'Jídlo a přehled živin. Z denního cíle 2 650 kcal už je zapsáno 1 380 kcal.',
+    'sleep-need': 'Potřeba spánku 8 h 30 min, doporučená doba usnutí a spánkový dluh.',
+    health: 'Odhad Aurin Age 35,1 a vývoj za posledních 12 týdnů.'
+  } : {
     today: 'Aurin’s Today screen: readiness 78, good and in your usual range, with sleep 7 h 12 min, strain 8.4 and HRV 64 ms, and the coach’s card',
     'readiness-parts': 'Aurin’s readiness 78 and last night against your usual range: sleep, resting heart rate and HRV',
     'coach-chat': 'Aurin’s coach answering why upper body tonight, then moving Saturday’s long ride to Sunday with a card to confirm',
+    'gym-day': 'Aurin’s gym workout for tonight: full body, 45 minutes, squats kept short at 4 × 3 after this morning’s run, then bench press, rows, shoulder press and Pallof press',
     training: 'Aurin’s Training tab: the week’s workouts, the race countdown and today’s strength workout',
     'food-day': 'Aurin’s Food tab: 1,380 of 2,650 kcal eaten, a target that includes the day’s training, and the macros',
     'sleep-need': 'Aurin’s sleep: tonight’s sleep need of 8 h 30 min with a bedtime from the alarm, and the sleep debt',
     health: 'Aurin’s Health tab: Aurin age estimate 35.1 over the last 12 weeks and what shapes it'};
+  const appImages = lang === 'en' ? '/site/app' : `/site/app/${lang}`;
   const shot = (name, lazy = true) => {
-    const img = `<img src="/site/app/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
-    return DARK_SITE ? `<picture><source srcset="/site/app/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
+    const img = `<img src="${appImages}/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
+    return DARK_SITE ? `<picture><source srcset="${appImages}/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
   };
-  const phone = (name, cls = '') => `<div class="phone${cls}">${shot(name)}</div>`;
+  const SB = '<div class="sb" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 64 14"><rect x="0" y="9" width="3.5" height="5" rx="1"/><rect x="5.5" y="6" width="3.5" height="8" rx="1"/><rect x="11" y="3" width="3.5" height="11" rx="1"/><rect x="16.5" y="0" width="3.5" height="14" rx="1"/><path d="M33 3.2a11 11 0 0 1 8 3.3l-1.5 1.5a9 9 0 0 0-13 0L25 6.5a11 11 0 0 1 8-3.3Zm0 4a7 7 0 0 1 5 2.1L36.6 11a5 5 0 0 0-7.2 0L28 9.3a7 7 0 0 1 5-2.1Zm0 4 1.8 1.8L33 14.8l-1.8-1.8Z"/><rect x="45" y="1.5" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="46.8" y="3.3" width="12.4" height="7.4" rx="1.6"/><rect x="62" y="5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div>';
+  const screen = (name, lazy = true) => `<div class="scr" style="--s:url(${appImages}/${name}.webp)${DARK_SITE ? `;--sd:url(${appImages}/${name}-dark.webp)` : ''}">${SB}${shot(name, lazy)}</div>`;
+  const phone = (name, cls = '') => `<div class="phone${cls}">${screen(name)}</div>`;
   // A chapter per tab of the app, in its order, Today's coach right after Today: [id, tag, tint, glow,
   // headline, text, small print, screens]. Sides alternate.
   const chapters = [
-    ['today', 'Today', 'green', 'glow-today', 'One number every morning.',
-      'Sleep, HRV and resting heart rate, each weighed against your own usual range. Tap the number to see what moved it, and how your mornings went.', '', ['readiness-parts']],
-    ['coach', 'AI coach', 'green', 'glow-today', 'Ask why. <em class="g">Get a straight answer.</em>',
-      'The coach sees your sleep, your week and your plan. It shows what it is checking as it answers, and it remembers what matters to you, like your long ride on Saturday.',
-      'Part of Aurin Pro. The coach is an AI and reads your data only once you allow it. <a href="/privacy">What it sees</a>', ['coach-chat']],
-    ['training', 'Training', 'amber', 'glow-training', 'A plan that moves when your week does.',
-      'Ride, run, swim and gym in one week plan. A rough week of sleep and HRV brings a lighter week sooner, and every change says why. Gym workouts are built from your rested muscles and your gym’s equipment.',
-      'Rides and runs go to Wahoo, Intervals.icu or your Apple Watch. Adaptive plans are part of Aurin Pro.', ['training']],
-    ['svaly'],
-    ['food', 'Food', 'pink', 'glow-food', 'Eat for the training you actually did.',
-      'Your daily target grows on training days and shrinks on rest days. Scan a barcode or search for free, or snap a photo of your plate: 5 a month free, more with Aurin Pro. The coach tells you what to eat before tonight’s session.', '', ['food-day']],
-    ['health', 'Health', 'indigo', 'glow-health', 'See your long trend, not just today.',
-      'Tonight’s sleep need and a bedtime from your alarm. Sleep, HRV, resting heart rate and fitness over weeks. Aurin age sums them up in one estimate that follows your habits.',
-      'Aurin age is an estimate from your fitness, sleep and activity, for wellness only. It appears once Aurin has your VO2max and a few weeks of habits. It is not a medical measurement and says nothing about your health risk.', ['sleep-need', 'health']]];
+    ['today', cs ? 'Dnes' : 'Today', 'green', 'glow-today', ...copy.today, '', ['readiness-parts']],
+    ['coach', cs ? 'AI kouč' : 'AI coach', 'green', 'glow-today', ...copy.coachExample, ['gym-day']],
+    ['training', cs ? 'Trénink' : 'Training', 'amber', 'glow-training', ...copy.training, ['training']],
+    ['muscles'],
+    ['food', cs ? 'Jídlo' : 'Food', 'pink', 'glow-food', ...copy.food, ['food-day']],
+    ['health', cs ? 'Zdraví' : 'Health', 'indigo', 'glow-health', ...copy.health, ['sleep-need', 'health']]];
   // The muscles sit under Training, as in the app: the app's 3D figure that turns and names a muscle on a tap.
-  // The bubble's words are the sample day's (DemoData.muscles), in English.
-  const muscles = n => `<section id="svaly" class="ch muscles${n % 2 ? '' : ' rev'}" style="--tone:var(--amber);--glow:var(--glow-training)"><div class="wrap cgrid">
-<div><span class="tag">Muscles</span><h2>Know what’s recovered.</h2><p class="t">From the gym and from your rides, runs and swims. Turn the figure and tap a muscle.</p>
-<div class="key" aria-hidden="true"><span style="--c:var(--rust)"><i></i>Tired</span><span style="--c:var(--amber-bar)"><i></i>Recovering</span><span style="--c:color-mix(in srgb,var(--text) 22%,var(--bg))"><i></i>Rested</span></div>
-<div class="mpick" role="group" aria-label="Open a muscle"></div></div>
-<div class="vis"><div class="fig" data-base="/site/muscles/"><canvas width="640" height="1000" role="img" aria-label="Aurin’s 3D figure of the muscles: legs and glutes tired, chest and back recovering, the rest rested"></canvas><p class="hint">Drag to turn, tap a muscle</p><button type="button" class="bubble"><span class="txt"><span class="vh">Muscle: </span><b></b><span></span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
+  // The recovery values come from the sample day (DemoData.muscles).
+  const muscles = n => `<section id="muscles" class="ch muscles${n % 2 ? '' : ' rev'}" style="--tone:var(--amber);--glow:var(--glow-training)"><div class="wrap cgrid">
+<div><span class="tag">${cs ? "Svaly" : "Muscles"}</span><h2>${copy.muscles[0]}</h2><p class="t">${copy.muscles[1]}</p>
+<div class="key" aria-hidden="true"><span style="--c:var(--rust)"><i></i>${cs ? 'Unavené' : 'Tired'}</span><span style="--c:var(--amber-bar)"><i></i>${cs ? 'Zotavují se' : 'Recovering'}</span><span style="--c:color-mix(in srgb,var(--text) 22%,var(--bg))"><i></i>${cs ? 'Odpočaté' : 'Rested'}</span></div>
+<div class="mpick" role="group" aria-label="${cs ? 'Vyber sval' : 'Open a muscle'}"></div></div>
+<div class="vis"><div class="fig" data-base="/site/muscles/"><canvas width="640" height="1000" role="img" aria-label="${cs ? 'Model svalů. Nohy a hýždě jsou unavené, hrudník a záda se zotavují, ostatní svaly odpočívají.' : 'Aurin’s 3D figure of the muscles: legs and glutes tired, chest and back recovering, the rest rested'}"></canvas><p class="hint">${cs ? 'Tažením otoč postavu a klepni na sval' : 'Drag to turn, tap a muscle'}</p><button type="button" class="bubble"><span class="txt"><span class="vh">${cs ? 'Sval: ' : 'Muscle: '}</span><b></b><span></span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
 </div></section>
-<div class="muscle-card" role="dialog" aria-modal="true" aria-labelledby="mc-name"><div class="card"><button type="button" class="close" aria-label="Close">×</button><div class="zoom"></div><h3 id="mc-name"></h3><p class="state"></p></div></div>`;
-  const chapter = ([id, tag, tone, glow, h, text, foot, screens], n) => id === 'svaly' ? muscles(n) : `<section id="${id}" class="ch${n % 2 ? '' : ' rev'}" style="--tone:var(--${tone});--glow:var(--${glow})"><div class="wrap cgrid">
+<div class="muscle-card" role="dialog" aria-modal="true" aria-labelledby="mc-name"><div class="card"><button type="button" class="close" aria-label="${cs ? 'Zavřít' : 'Close'}">×</button><div class="zoom"></div><h3 id="mc-name"></h3><p class="state"></p></div></div>`;
+  const chapter = ([id, tag, tone, glow, h, text, foot, screens], n) => id === 'muscles' ? muscles(n) : `<section id="${id}" class="ch${n % 2 ? '' : ' rev'}" style="--tone:var(--${tone});--glow:var(--${glow})"><div class="wrap cgrid">
 <div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${foot ? `<p class="foot">${foot}</p>` : ''}</div>
 <div class="vis${screens.length > 1 ? ' pair' : ''}">${screens.map(s => phone(s, screens.length > 1 ? ' s' : '')).join('')}</div>
 </div></section>`;
 
-  const steps = [
-    ['Wear what you have', 'Connect your watch or ring once. Aurin reads sleep, heart rate variability (HRV) and workouts in the background.'],
-    ['One number each morning', 'Readiness compares last night with your own usual range. By the next morning if your watch already has a few weeks of data, otherwise after about two weeks.'],
-    ['The coach plans your day', 'Workout, food and rest fitted to how you actually slept. Ask it why, any time.']];
-  const promises = [
-    ['Stored in the EU', 'Aurin’s database is in Europe, encrypted.'],
-    ['AI only if you allow it', 'When you use the AI coach, only the part a question needs goes to OpenAI, which does not train on it.'],
-    ['Never sold', 'We never sell your data or use it for ads.'],
-    ['Yours to delete', 'Download everything, withdraw your health data consent, or delete your account and all its data, in Settings.']];
-  const faq = [
-    ['Do I need an Apple Watch?', 'No. Any watch or ring that saves to Apple Health or Google Health works, and WHOOP and the Ultrahuman Ring connect directly. Readiness and sleep need something you wear at night.'],
-    ['Is there an Android app?', 'No, Aurin is iPhone only. A Fitbit works through Google Health.'],
-    ['How soon does Aurin know me?', 'By the next morning if your watch already has a few weeks of data. Starting fresh, readiness comes after about two weeks.'],
-    ['What is free?', 'Readiness, sleep, food logging and a starter plan stay free. Aurin Pro adds the AI coach, adaptive plans and food from a photo, words or the web. The App Store shows the price before you buy.'],
-    ['Is Aurin a medical device?', 'No. Aurin helps you plan training, food and rest. It does not diagnose or treat anything, so if you feel unwell, see a doctor.']];
-
-  const description = 'Aurin for iPhone reads sleep, HRV and workouts from your watch or ring, shows your readiness each morning and plans training and food.';
   // What search engines read about the app (schema.org); the overview text says the same.
   const jsonLd = {'@context': 'https://schema.org', '@graph': [
-    {'@type': 'SoftwareApplication', name: 'Aurin', url: origin, description, applicationCategory: 'HealthApplication',
-     operatingSystem: 'iOS', image: `${origin}${SHARE_IMAGE}`, screenshot: `${origin}/site/app/today.webp`, downloadUrl: APP_STORE_URL,
-     offers: {'@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock', description: 'Free on the App Store'},
+    {'@type': 'SoftwareApplication', name: 'Aurin', url: cs ? origin + '/cs/' : origin, description, applicationCategory: 'HealthApplication',
+     operatingSystem: 'iOS', image: `${origin}${shareImage(lang)}`, screenshot: `${origin}${appImages}/training.webp`, ...(store ? {downloadUrl: APP_STORE_URL} : {}),
      publisher: {'@id': `${origin}/#org`}},
     {'@type': 'Organization', '@id': `${origin}/#org`, name: 'Aurin', url: origin, logo: `${origin}/logo.svg`,
      email: CONTACT_EMAIL, sameAs: ['https://x.com/aurin_health']},
-    {'@type': 'WebSite', url: origin, name: 'Aurin', inLanguage: 'en', publisher: {'@id': `${origin}/#org`}}]};
+    {'@type': 'WebSite', url: origin, name: 'Aurin', inLanguage: lang, publisher: {'@id': `${origin}/#org`}}]};
 
-  return sitePage({lang, origin, path: '/', jsonLd,
-    title: 'Aurin: a coach that knows how you slept',
+  return sitePage({lang, origin, store, path: '/', czech: true, jsonLd,
+    title: copy.title,
     description,
     body: `<main id="main" tabindex="-1">
 <section class="hero"><div class="wrap hgrid">
 <div>
-<h1>A coach that knows <em class="g">how you slept.</em></h1>
-<p class="lead">Aurin reads your sleep, heart rate variability and workouts from the watch or ring you wear. Every morning it turns them into one number, one plan and an AI coach who explains why.</p>
-${BADGE}
-<p class="fine">Free on iPhone. Aurin Pro adds the AI coach and adaptive training plans.</p>
+<h1>${copy.heading}</h1>
+<ul class="sports" aria-label="${cs ? 'Sporty' : 'Sports'}">${sports.map(([c, n]) => `<li class="${c}"><span>${n}</span></li>`).join('')}</ul>
+<p class="lead">${copy.lead}</p>
+<div class="get">${store ? `
+  ${cs ? `<a class="btn" href="${APP_STORE_URL}">Stáhnout v App Storu</a>` : BADGE}
+  <div class="qr"><img src="/site/qr-app-store.svg" alt="${cs ? 'QR kód pro Aurin v App Storu' : 'QR code for Aurin on the App Store'}" width="116" height="116"><span>${cs ? 'Naskenuj<br>iPhonem' : 'Scan with<br>your iPhone'}</span></div>` : `
+  ${soon(cs)}
+  <a class="more" href="#today">${copy.explore}</a>`}</div>
+<div class="coach"><div class="h">${mark(16)}${cs ? "AI kouč" : "AI coach"}<span>${copy.sample}</span></div><p>${coach[0]} <em class="g">${coach[1]}</em></p>
+<details><summary>${copy.why}</summary><p>${copy.reason}</p></details></div>
 </div>
-<div class="stage"><div class="phone">${shot('today', false)}</div>
-<div class="coach" aria-hidden="true"><div class="h">${mark(16)}Coach</div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p></div></div>
+<div class="stage"><div class="phone">${screen('training', false)}</div></div>
 </div></section>
 
 <section class="works"><div class="wrap">
-<h2 id="works-t">Works with the watch you already wear.</h2>
-<ul aria-labelledby="works-t">${WEARABLES.map(wearable).join('')}</ul>
-<p>Apple Watch through Apple Health, Fitbit through Google Health, WHOOP and the Ultrahuman Ring directly. Readiness and sleep need a watch or ring you wear at night. Aurin is for iPhone.</p>
+<h2 id="works-t">${copy.devices}</h2>
+<ul aria-labelledby="works-t">${WEARABLES.map(w => wearable(w, cs)).join('')}</ul>
+<p>${copy.night}</p>
 </div></section>
 
-<section class="how"><div class="wrap">
-<h2 class="kick">How it works</h2>
+<section class="how"><div class="wrap" id="how">
+<h2 class="kick">${cs ? "Jak to funguje" : "How it works"}</h2>
 <ol class="steps">${steps.map(([h, p], i) => `<li><div class="n" aria-hidden="true">${i + 1}</div><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol>
-<p class="pro">Readiness, sleep, food logging and a starter plan are free. The AI coach, adaptive plans and food from a photo, words or the web are part of Aurin Pro.</p>
 </div></section>
 
 ${chapters.map(chapter).join('\n')}
 
 <section id="privacy" class="data"><div class="wrap">
-<div class="kick">Your data</div><h2>Private by default.</h2>
+<div class="kick">${cs ? "Soukromí" : "Privacy"}</div><h2>${copy.privacy}</h2>
 <div class="priv">${promises.map(([h, p]) => `<div><h3>${h}</h3><p>${p}</p></div>`).join('')}</div>
-<a class="more" href="/privacy">Read the privacy policy</a>
+<a class="more" href="${cs ? '/cs/privacy' : '/privacy'}">${cs ? "Zásady ochrany soukromí" : "Read the privacy policy"}</a>
 </div></section>
 
 <section id="faq" class="questions"><div class="wrap">
-<h2 class="kick">Questions</h2>
+<h2 class="kick">${cs ? "Časté otázky" : "Common questions"}</h2>
 <div class="faq">${faq.map(([q, a]) => `<div><h3>${q}</h3><p>${a}</p></div>`).join('')}</div>
 </div></section>
 ${GOOGLE_DISCLOSURE_ON_HOME ? `<section class="google"><div class="wrap">${googleDisclosure()}</div></section>` : ''}
 
 <section class="final"><div class="wrap">
-<h2>Start with the watch <em class="g">you already wear.</em></h2>
-<a class="btn" href="${APP_STORE_URL}">Get the app</a>
+<h2>${copy.end}</h2>
+<p>${copy.endText}</p>
+${store ? `<a class="btn" href="${APP_STORE_URL}">${cs ? "Stáhnout Aurin pro iPhone" : "Get Aurin for iPhone"}</a>` : soon(cs)}
 </div></section>
 </main>`
   });
@@ -540,23 +699,23 @@ ${GOOGLE_DISCLOSURE_ON_HOME ? `<section class="google"><div class="wrap">${googl
 // Any other address a browser opens: a page in the site's look with the way home and to the App Store,
 // instead of the API's sign-in error (entrypoint.js).
 export function notFoundPage(request) {
-  const {lang, origin} = pageLang(request);
-  return sitePage({lang, origin, path: request ? new URL(request.url).pathname : '/', index: false, status: 404,
+  const {lang, origin, store} = pageLang(request);
+  return sitePage({lang, origin, store, path: request ? new URL(request.url).pathname : '/', index: false, status: 404,
     title: 'Aurin: page not found', description: 'This page doesn’t exist on aurin.health.',
     body: `<main id="main" tabindex="-1">
 <section class="final"><div class="wrap">
 <h1>This page doesn’t exist.</h1>
-<p>The link may be old or mistyped. <a href="/">Go to the home page</a>, or get Aurin for your iPhone.</p>
-<a class="btn" href="${APP_STORE_URL}">Get the app</a>
+<p>The link may be old or mistyped. <a href="/">Go to the home page</a>.</p>
+${store ? `<a class="btn" href="${APP_STORE_URL}">Get the app</a>` : soon(false)}
 </div></section>
 </main>`});
 }
 function doc(request, path, title, html) {
-  const czech = Boolean(html.cs), {lang, origin} = pageLang(request, czech), pick = x => lang === 'cs' ? x.cs : x.en;
+  const czech = Boolean(html.cs), {lang, origin, store} = pageLang(request, czech), pick = x => lang === 'cs' ? x.cs : x.en;
   const other = !czech ? '' : lang === 'cs'
     ? `<p class="muted"><a href="${path}" lang="en" hreflang="en">English version</a></p>`
     : `<p class="muted"><a href="/cs${path}" lang="cs" hreflang="cs">Česká verze</a></p>`;
-  return sitePage({lang, origin, path, czech, title: `Aurin: ${pick(title)}`, description: lang === 'cs' ? `${title.cs} pro Aurin (aurin.health).` : `${title.en} for Aurin (aurin.health).`,
+  return sitePage({lang, origin, store, path, czech, title: `Aurin: ${pick(title)}`, description: lang === 'cs' ? `${title.cs} pro Aurin (aurin.health).` : `${title.en} for Aurin (aurin.health).`,
     body: `<main id="main" tabindex="-1" class="wrap doc"><h1>${pick(title)}</h1>${other}${pick(html)}</main>`});
 }
 
@@ -569,7 +728,7 @@ export function privacyPage(request, {apple = false, email = false, open = false
 <p><strong>Aurin</strong> (aurin.health) is a personal service for training, recovery and nutrition. The controller of your personal data is ${OPERATOR.en} (the operator, “we” below). You can reach the operator at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.${open ? '' : ' Aurin is currently in testing: access is by invitation to the testers from the waitlist, through Apple’s TestFlight.'}</p>
 <h2>In short</h2>
 <ul>
-<li>We use your data only to provide the Aurin features you use.</li>
+<li>We use your data only to provide the Aurin features you use, and to count how the app is used, as daily totals (you can turn this off).</li>
 <li>We do not sell your data, use it for advertising or share it with data brokers.</li>
 <li>You choose which services to connect. You can disconnect them, or delete your account and all its data, in the app at any time.</li>
 </ul>
@@ -595,6 +754,7 @@ export function privacyPage(request, {apple = false, email = false, open = false
 <p><strong>The coach’s memory</strong>, only with your consent to the AI features: when you tell the coach something lasting, such as a goal, your schedule or an injury, it keeps it in its memory and uses it in later chats too. The night after a day you chatted with it, it sends that day’s chats and what it remembers to OpenAI (see below) to write a short note of the day and tidy its memory, and it sums up the older part of a long chat the same way so it can follow it. In the coach’s chat list, What the coach remembers shows its memory and the notes of recent chats; there you can edit or delete them, or turn Use memory off, and the coach then reads and writes none. What it remembers stays until you delete it or the coach forgets it, a chat’s summary goes with the chat, and the notes of the days are kept for about a month. A temporary chat (the ghost button in a new chat) is the exception: the coach reads what it already knows but keeps nothing from it, writes no note or summary of it and does not list it; Aurin deletes it when you leave it, at the latest the night after, and the backup and OpenAI keep it only as described below.</p>
 <p><strong>What you send us from Settings → Help:</strong> a problem report with what you write, a screenshot if you add one and, if you leave it on, the app’s diagnostics (app and iOS version, the iPhone and Apple Watch model, the screens you last opened, your connections and their last errors, recent and failed requests, crashes and freezes, never your health data), or a feature idea with the app version. “Report this answer…” under the coach’s answer starts the same report with that answer’s text in it, which you can change before you send it. We keep them to answer you and fix the problem, and they are deleted in Aurin when you pause health data or delete your account. What you write also reaches our mailbox by e-mail, without the screenshot or the diagnostics, and is deleted there as described under “Who receives your data”.</p>
 <p><strong>Aurin Pro bought in the app:</strong> Apple handles the payment and we never see your payment details. With each purchase, renewal, refund or cancellation the App Store sends us a signed record of it: its identifiers, the plan, when it started and when it renews or ends, whether it renews and whether it was refunded, and the random identifier of your Aurin account that the app gives the purchase. We use it to unlock Aurin Pro for your account. We also keep a history of these records (what happened and when, such as a started or cancelled trial, a renewal, a failed payment, a refund request and its result, and the price, currency and App Store country Apple gives for each payment, never your payment details) and the date this Apple Account first downloaded Aurin, so that we can see how trials and subscriptions go, estimate what they earn after VAT, and answer refund requests. We look at prices and countries only as totals across many people, never next to an account. The history is kept for at most 24 months. All of it is deleted with your account, except the identifier of a subscription that has ended or was refunded (see “How long we keep data and how to delete it”).</p>
+<p><strong>Usage statistics:</strong> when the app asks our server for something it needs anyway (for example opening Today, Training, Food or Health, or a message to the coach), the server adds one to a daily count of how many accounts did that, and once a day it adds one to a count of returns by week of sign-up and days since sign-up. The app sends nothing extra for this. We never count parts of Aurin whose use would tell something about your health, such as cycle tracking, the journal or a health data pause. The counts hold no account, device, IP address or health value. With your account we keep only the last day you were counted and for what, so you are counted once a day; it is replaced the next day you use Aurin and deleted when you turn this off, pause your health data or delete your account. We use the counts to see which parts of Aurin work, where people get stuck and how many come back. The app tells you about this when you start (or once, after an update) and you can turn it off there or at any time in Settings → Privacy &amp; data → Share usage data; we then stop counting you at once and forget your last day.</p>
 <p><strong>Test builds (TestFlight):</strong> the app sends us Apple’s signed record of its installation. We keep whether it is a TestFlight build and, for one, a hash of the installation’s identifier (one per Apple Account and app), so that one test installation counts for one Aurin account in the AI usage limits. It is deleted with your account.</p>
 <p><strong>The waitlist on our website:</strong> when you join it, we keep the email address you enter and when you joined. We use it only to let you test Aurin through Apple’s TestFlight; we send no newsletters to it.</p>
 <p><strong>E-mails about Aurin news:</strong> as our customer you may get e-mails at your account’s address about new features and changes in Aurin, each marked as a commercial message. You can refuse them when you sign up, at any time in Settings → Notifications, or with the link in every such e-mail, free of charge. An account that was not offered this choice when it signed up gets them only after you say yes in the app. They are not chosen by your health data, and e-mails about your account, such as sign-in codes, keep coming.</p>
@@ -681,6 +841,7 @@ export function privacyPage(request, {apple = false, email = false, open = false
 <li><strong>Deleting your account</strong> in Settings → Privacy &amp; data immediately deletes your account and permanently deletes all its data in Aurin, except what the next two points describe (for a large account, the rest within minutes): profile, food, workouts, sleep and health data, connections, passkeys, assistant history and the coach’s memory. The record of your consents is deleted with it. Aurin also gives up its access to your Google Account and clears its copy on the device you use. Database backups are overwritten within 30 days.</li>
 <li>So that deleting an account and signing up again does not reset the AI features’ usage limits, we keep after deletion keyed hashes of your e-mail address and of the Apple or Google account you signed in with, together with how much of the limits you used this week and this month. A new account with the same e-mail, Apple or Google account continues from there. This record is deleted once that week and month are over, within at most about five weeks.</li>
 <li>So that a refunded or already used purchase cannot be used again in a new account, we keep a hash of the App Store identifier of each pack of coach messages, and the App Store identifier of a subscription that Apple refunded while no account held it, or that had ended or been refunded when its account was deleted. After your account is deleted, neither is linked to you or to an account. A subscription’s identifier is deleted about 13 months after its last record. The hash of a pack has no time limit, because a pack never expires.</li>
+<li>Usage statistics (daily counts and returns by week of sign-up) are kept for 180 days. They hold no account, so they stay when an account is deleted; the last day you were counted is deleted with your account.</li>
 <li>To stop using a passkey, delete it from your iPhone or password manager. Deleting your account removes all your passkeys from Aurin.</li>
 <li>Data that Aurin copied to Intervals.icu or Google Health stays there; you can delete it in those services.</li>
 <li>You can also remove Aurin’s access at any time in your Google Account under <a href="${GOOGLE_CONNECTIONS}">Third-party apps and services</a>. Aurin then can no longer read or write your Google data.</li>
@@ -690,7 +851,7 @@ ${apple ? '<li>You can stop using Sign in with Apple for Aurin in your Apple ID 
 </ul>
 <p>The <a href="/support">Support</a> page explains step by step how to manage and delete your data.</p>
 <h2>Legal bases and your rights</h2>
-<p>We process your data to provide the service you asked for (Article 6(1)(b) GDPR). Health data, from Google Health, Apple Health, Intervals.icu, Ultrahuman, WHOOP, Wahoo or entered by you, is processed only with your explicit consent (Article 9(2)(a) GDPR). You give it in the app before you first use it, and we record when and to which version of this text; syncing of your connected services in the background also runs only after it. Sending the data an AI feature needs to OpenAI takes a separate explicit consent (Article 9(2)(a) GDPR): a checkbox of its own when you start, or later in the app (for example “Allow AI” in the coach). Without it Aurin sends nothing to OpenAI and the rest of Aurin keeps working. You withdraw it at any time in Settings → Privacy &amp; data → AI features. Your email on the waitlist is processed at your request, as a step before using Aurin (Article 6(1)(b) GDPR). You withdraw your consent in Settings → Privacy &amp; data → Pause health data, where you can first download all your data; deleting your account withdraws it too. Disconnecting a service stops new data from it. Withdrawing does not affect processing before it. Giving health data is not required by law or by contract. Without your consent Aurin cannot read or keep it, so the parts built on it, such as readiness, sleep and training load, do not work. E-mails about Aurin news rely on our legitimate interest in telling our customers about our own service (Article 6(1)(f) GDPR and § 7(3) of Czech Act No. 480/2004 Coll.); for an account asked later in the app, on your consent (Article 6(1)(a) GDPR). Where the law obliges us to process data, such as keeping the record of your consents to show that you gave them, answering a request about your rights or a lawful request from an authority, we do so to meet that legal obligation (Article 6(1)(c) GDPR). Technical logs, the Turnstile check on the waitlist form, the record of a test build’s installation, the hashes and identifiers of purchases that keep a refunded or already used purchase out of a new account, the history of App Store purchase records and the first download date, and the record that keeps the AI usage limits after an account is deleted rely on our legitimate interest in a secure, fairly used service and in knowing how trials and subscriptions go and what they earn (Article 6(1)(f) GDPR). You can object to this at any time at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>; we then stop unless we have compelling reasons to continue, such as security.</p>
+<p>We process your data to provide the service you asked for (Article 6(1)(b) GDPR). Health data, from Google Health, Apple Health, Intervals.icu, Ultrahuman, WHOOP, Wahoo or entered by you, is processed only with your explicit consent (Article 9(2)(a) GDPR). You give it in the app before you first use it, and we record when and to which version of this text; syncing of your connected services in the background also runs only after it. Sending the data an AI feature needs to OpenAI takes a separate explicit consent (Article 9(2)(a) GDPR): a checkbox of its own when you start, or later in the app (for example “Allow AI” in the coach). Without it Aurin sends nothing to OpenAI and the rest of Aurin keeps working. You withdraw it at any time in Settings → Privacy &amp; data → AI features. Your email on the waitlist is processed at your request, as a step before using Aurin (Article 6(1)(b) GDPR). You withdraw your consent in Settings → Privacy &amp; data → Pause health data, where you can first download all your data; deleting your account withdraws it too. Disconnecting a service stops new data from it. Withdrawing does not affect processing before it. Giving health data is not required by law or by contract. Without your consent Aurin cannot read or keep it, so the parts built on it, such as readiness, sleep and training load, do not work. E-mails about Aurin news rely on our legitimate interest in telling our customers about our own service (Article 6(1)(f) GDPR and § 7(3) of Czech Act No. 480/2004 Coll.); for an account asked later in the app, on your consent (Article 6(1)(a) GDPR). Where the law obliges us to process data, such as keeping the record of your consents to show that you gave them, answering a request about your rights or a lawful request from an authority, we do so to meet that legal obligation (Article 6(1)(c) GDPR). Technical logs, the Turnstile check on the waitlist form, the record of a test build’s installation, the hashes and identifiers of purchases that keep a refunded or already used purchase out of a new account, the history of App Store purchase records and the first download date, the record that keeps the AI usage limits after an account is deleted, and the usage statistics rely on our legitimate interest in a secure, fairly used service and in knowing how the app is used and how trials and subscriptions go and what they earn (Article 6(1)(f) GDPR). You object to the usage statistics with Settings → Privacy &amp; data → Share usage data, and we then stop counting you without exception. You can object to the rest at any time at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>; we then stop unless we have compelling reasons to continue, such as security.</p>
 <p>You have the right to access, correct and delete your data, to restrict or object to its processing and to receive it in a portable format. Most of this you can do directly in the app: in Settings → Privacy &amp; data you can download all your data as a JSON Lines (NDJSON) file, pause your health data or delete your account. We answer a request within one month, free of charge; for a complex one we may extend this by up to two more months and tell you why within the first month. You can also lodge a complaint with the Czech Office for Personal Data Protection (<a href="https://uoou.gov.cz">uoou.gov.cz</a>) or with the data protection authority of the EU country where you live or work. Aurin makes no decisions about you with legal or similarly significant effects by automated means alone; the coach’s proposals wait for your confirmation.</p>
 <h2>Children</h2>
 <p>Aurin is not intended for children under 16, and we do not knowingly collect their data.</p>
@@ -702,7 +863,7 @@ ${apple ? '<li>You can stop using Sign in with Apple for Aurin in your Apple ID 
 <p><strong>Aurin</strong> (aurin.health) je osobní služba pro trénink, regeneraci a výživu. Správcem tvých osobních údajů je ${OPERATOR.cs} (dále provozovatel nebo „my“). Provozovatele zastihneš na <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.${open ? '' : ' Aurin je zatím v testování: přístup dostávají pozvaní testeři z waitlistu přes TestFlight od Applu.'}</p>
 <h2>Ve zkratce</h2>
 <ul>
-<li>Tvoje data používáme jen k funkcím Aurinu, které používáš.</li>
+<li>Tvoje data používáme jen k funkcím Aurinu, které používáš, a k počítání, jak se aplikace používá, jako denní součty (můžeš to vypnout).</li>
 <li>Data neprodáváme, nepoužíváme k reklamě a nesdílíme s obchodníky s daty.</li>
 <li>Které služby propojíš, je na tobě. Kdykoli je v aplikaci odpojíš, nebo smažeš účet i se všemi daty.</li>
 </ul>
@@ -728,6 +889,7 @@ ${apple ? '<li>You can stop using Sign in with Apple for Aurin in your Apple ID 
 <p><strong>Paměť kouče</strong>, jen se souhlasem s AI funkcemi: když kouči řekneš něco trvalejšího, třeba cíl, rozvrh nebo zranění, uloží si to do paměti a použije to i v dalších konverzacích. V noci po dni, kdy jsi s ním mluvil, pošle konverzace toho dne a to, co si pamatuje, do OpenAI (viz níže), aby napsal krátkou poznámku ke dni a uklidil si paměť, a stejně shrne starší část dlouhé konverzace, aby se v ní vyznal. V seznamu konverzací kouče ukazuje Co si kouč pamatuje jeho paměť a poznámky z nedávných chatů; tam je můžeš upravit nebo smazat, nebo vypnout Používat paměť, a kouč pak nic z toho nečte ani nepíše. Co si pamatuje, zůstane, dokud to nesmažeš ty nebo to kouč nezapomene, shrnutí konverzace zmizí s konverzací a poznámky ke dnům uchováváme zhruba měsíc. Výjimkou je dočasný chat (tlačítko s duchem v novém chatu): kouč v něm čte, co už ví, ale nic si z něj neuloží, nenapíše z něj poznámku ani shrnutí a v seznamu konverzací ho neuvidíš; Aurin ho smaže, jakmile ho opustíš, nejpozději další noc, a záloha a OpenAI ho drží jen tak, jak popisujeme níže.</p>
 <p><strong>Co nám pošleš z Nastavení → Pomoc:</strong> hlášení problému s tím, co napíšeš, snímkem obrazovky, když ho přidáš, a pokud ji necháš zapnutou, diagnostikou aplikace (verze aplikace a iOS, model iPhonu a Apple Watch, naposledy otevřené obrazovky, propojení a jejich poslední chyby, poslední a nepovedené požadavky, pády a zamrznutí, nikdy tvoje zdravotní data), nebo návrh funkce s verzí aplikace. „Nahlásit tuto odpověď…“ u odpovědi kouče založí stejné hlášení s textem té odpovědi, který před odesláním můžeš upravit. Uchováváme je, abychom ti odpověděli a problém opravili, a v Aurinu se smažou, když pozastavíš zdravotní data nebo smažeš účet. Co napíšeš, nám přijde i e-mailem, bez snímku obrazovky a diagnostiky, a v schránce se maže tak, jak popisuje část Kdo data dostává.</p>
 <p><strong>Aurin Pro koupené v aplikaci:</strong> platbu řeší Apple a tvoje platební údaje nikdy nevidíme. S každým nákupem, obnovením, vrácením peněz nebo zrušením nám App Store pošle podepsaný záznam o něm: jeho identifikátory, tarif, kdy začal a kdy se obnoví nebo skončí, jestli se obnovuje a jestli byly peníze vráceny, a náhodný identifikátor tvého účtu Aurin, který aplikace k nákupu přidá. Používáme ho k odemčení Aurin Pro pro tvůj účet. Uchováváme také historii těchto záznamů (co se kdy stalo, třeba začátek nebo zrušení zkušebního období, obnovení, nepovedená platba, žádost o vrácení peněz a jak dopadla, a cenu, měnu a zemi App Store, které Apple u každé platby uvádí, nikdy tvoje platební údaje) a datum, kdy si tento účet Apple Aurin poprvé stáhl, abychom viděli, jak zkušební období a předplatná probíhají, mohli odhadnout, kolik vynášejí po odečtení DPH, a mohli odpovědět na žádosti o vrácení peněz. Ceny a země sledujeme jen jako souhrny za mnoho lidí, nikdy u konkrétního účtu. Historii uchováváme nejvýš 24 měsíců. Všechno se smaže s tvým účtem, kromě identifikátoru předplatného, které už skončilo nebo za které byly vráceny peníze (viz „Jak dlouho data uchováváme a jak je smazat“).</p>
+<p><strong>Statistika používání:</strong> když aplikace žádá náš server o něco, co stejně potřebuje (třeba otevření Dnes, Tréninku, Jídla nebo Zdraví nebo zprávu kouči), server přičte jedničku k dennímu součtu, kolik účtů to udělalo, a jednou denně jedničku k součtu návratů podle týdne registrace a počtu dní od ní. Aplikace kvůli tomu nic navíc neposílá. Nikdy nepočítáme části Aurinu, jejichž používání by o tvém zdraví něco prozradilo, třeba sledování cyklu, deník nebo pozastavení zdravotních dat. Součty neobsahují účet, zařízení, IP adresu ani žádnou zdravotní hodnotu. U tvého účtu držíme jen poslední den, kdy jsme tě započítali, a za co, abychom tě počítali jednou denně; nahradí ho další den, kdy Aurin použiješ, a smaže se, když to vypneš, pozastavíš zdravotní data nebo smažeš účet. Součty používáme, abychom viděli, které části Aurinu fungují, kde se lidé zasekávají a kolik jich se vrací. Aplikace ti to řekne na začátku (nebo jednou po aktualizaci) a vypneš to tam nebo kdykoli v Nastavení → Soukromí a data → Sdílet data o používání; pak tě hned přestaneme počítat a zapomeneme tvůj poslední den.</p>
 <p><strong>Testovací verze (TestFlight):</strong> aplikace nám pošle Applem podepsaný záznam o své instalaci. Uchováváme, jestli jde o verzi z TestFlightu, a u ní otisk identifikátoru instalace (jeden pro účet Apple a aplikaci), aby se jedna testovací instalace počítala v limitech AI funkcí jen jednomu účtu Aurin. Smaže se s tvým účtem.</p>
 <p><strong>Waitlist na našem webu:</strong> když se do něj zapíšeš, uložíme e-mail, který zadáš, a datum zápisu. Použijeme ho jen k testování Aurinu přes TestFlight od Applu; žádné newslettery na něj neposíláme.</p>
 <p><strong>E-maily o novinkách Aurinu:</strong> jako náš zákazník můžeš na adresu svého účtu dostávat e-maily o nových funkcích a změnách v Aurinu, každý označený jako obchodní sdělení. Odmítnout je můžeš při registraci, kdykoli v Nastavení → Oznámení nebo odkazem v každém takovém e-mailu, a to zdarma. Účet, kterému jsme tuto volbu při registraci nenabídli, je dostane, až když v aplikaci řekneš ano. Nevybíráme je podle tvých údajů o zdraví a e-maily k účtu, třeba kódy pro přihlášení, chodí dál.</p>
@@ -814,6 +976,7 @@ ${apple ? '<li>You can stop using Sign in with Apple for Aurin in your Apple ID 
 <li><strong>Smazání účtu</strong> v Nastavení → Soukromí a data okamžitě smaže tvůj účet a natrvalo všechna data v Aurinu kromě toho, co popisují další dva body (u velkého účtu zbytek do několika minut): profil, jídla, tréninky, spánek a zdravotní data, připojení služeb, přístupové klíče, historii asistenta i paměť kouče. Smaže se i záznam o tvých souhlasech. Aurin se zároveň vzdá přístupu k tvému účtu Google a smaže svou kopii v zařízení, ve kterém účet mažeš. Zálohy databáze se přepíšou do 30 dní.</li>
 <li>Aby smazání účtu a nová registrace nevynulovaly limity používání AI funkcí, ponecháme po smazání otisky tvého e-mailu a účtu Apple nebo Google, přes který ses přihlašoval, vytvořené tajným klíčem, a kolik z limitů jsi využil tento týden a měsíc. Nový účet se stejným e-mailem, účtem Apple nebo Google na to naváže. Tento záznam se smaže, jakmile ten týden i měsíc skončí, nejpozději zhruba do pěti týdnů.</li>
 <li>Aby vrácený nebo už využitý nákup nešel použít znovu v novém účtu, uchováváme otisk identifikátoru z App Storu u každého balíčku zpráv kouči a identifikátor předplatného z App Storu, za které Apple vrátil peníze ve chvíli, kdy ho neměl žádný účet, nebo které při smazání účtu už skončilo či za něj byly vráceny peníze. Ani jedno není po smazání účtu spojené s tebou ani s účtem. Identifikátor předplatného smažeme asi 13 měsíců po jeho posledním záznamu. Otisk balíčku nemá časový limit, protože balíček nevyprší.</li>
+<li>Statistiku používání (denní součty a návraty podle týdne registrace) uchováváme 180 dní. Neobsahuje účet, proto po smazání účtu zůstává; poslední den, kdy jsme tě započítali, se smaže s tvým účtem.</li>
 <li>Přístupový klíč přestaneš používat, když ho smažeš z iPhonu nebo ze správce hesel. Smazáním účtu zmizí z Aurinu všechny tvoje přístupové klíče.</li>
 <li>Co Aurin zkopíroval do Intervals.icu nebo Google Health, tam zůstane; smazat to můžeš v těchto službách.</li>
 <li>Přístup Aurinu můžeš kdykoli odebrat i ve svém účtu Google v části <a href="${GOOGLE_CONNECTIONS}">Aplikace a služby třetích stran</a>. Aurin pak už tvoje data z Googlu nepřečte ani nezapíše.</li>
@@ -823,7 +986,7 @@ ${apple ? '<li>Přihlašování přes Apple pro Aurin ukončíš v nastavení sv
 </ul>
 <p>Na stránce <a href="/support">Podpora</a> najdeš postup krok za krokem, jak data spravovat a smazat.</p>
 <h2>Právní základ a tvoje práva</h2>
-<p>Data zpracováváme, abychom ti poskytli službu, o kterou stojíš (čl. 6 odst. 1 písm. b) GDPR). Údaje o zdraví, z Google Health, Apple Health, Intervals.icu, Ultrahumanu, WHOOPu, Wahoo i ty, které zadáš sám, zpracováváme jen s tvým výslovným souhlasem (čl. 9 odst. 2 písm. a) GDPR). Dáváš ho v aplikaci před prvním použitím a my zaznamenáme kdy a ke které verzi tohoto textu; synchronizace propojených služeb na pozadí běží až po něm. Posílání dat, která AI funkce potřebuje, do OpenAI vyžaduje samostatný výslovný souhlas (čl. 9 odst. 2 písm. a) GDPR): vlastní zaškrtávací políčko na začátku, nebo později v aplikaci (třeba „Povolit AI“ u kouče). Bez něj Aurin do OpenAI nic neposílá a zbytek Aurinu funguje dál. Odvoláš ho kdykoli v Nastavení → Soukromí a data → AI funkce. E-mail ve waitlistu zpracováváme na tvou žádost jako krok před používáním Aurinu (čl. 6 odst. 1 písm. b) GDPR). Souhlas odvoláš v Nastavení → Soukromí a data → Pozastavit zdravotní data, kde si předtím můžeš stáhnout všechna svoje data; odvoláš ho i smazáním účtu. Odpojením služby zastavíš nová data z ní. Odvoláním nepřestává být zákonné zpracování před ním. Poskytnout údaje o zdraví ti neukládá zákon ani smlouva. Bez tvého souhlasu je ale Aurin nemůže číst ani uchovávat, takže části, které na nich stojí, jako připravenost, spánek a tréninková zátěž, nefungují. E-maily o novinkách Aurinu posíláme na základě oprávněného zájmu informovat své zákazníky o vlastní službě (čl. 6 odst. 1 písm. f) GDPR a § 7 odst. 3 zákona č. 480/2004 Sb.); u účtu, kterého se ptáme později v aplikaci, na základě tvého souhlasu (čl. 6 odst. 1 písm. a) GDPR). Kde nám zpracování ukládá zákon, třeba vést záznam o tvých souhlasech, abychom doložili, že jsi je dal, vyřídit žádost o uplatnění tvých práv nebo zákonnou žádost úřadu, zpracováváme data ke splnění této právní povinnosti (čl. 6 odst. 1 písm. c) GDPR). Technické záznamy, kontrola Turnstile u formuláře waitlistu, záznam o instalaci testovací verze, otisky a identifikátory nákupů, které drží vrácený nebo už využitý nákup mimo nový účet, historie záznamů o nákupech z App Store a datum prvního stažení, a záznam, který drží limity AI funkcí i po smazání účtu, vedeme na základě oprávněného zájmu na bezpečné a férově používané službě a na tom, abychom věděli, jak zkušební období a předplatná probíhají a kolik vynášejí (čl. 6 odst. 1 písm. f) GDPR). Proti tomu můžeš kdykoli vznést námitku na <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>; pak přestaneme, ledaže máme závažné důvody pokračovat, třeba bezpečnost.</p>
+<p>Data zpracováváme, abychom ti poskytli službu, o kterou stojíš (čl. 6 odst. 1 písm. b) GDPR). Údaje o zdraví, z Google Health, Apple Health, Intervals.icu, Ultrahumanu, WHOOPu, Wahoo i ty, které zadáš sám, zpracováváme jen s tvým výslovným souhlasem (čl. 9 odst. 2 písm. a) GDPR). Dáváš ho v aplikaci před prvním použitím a my zaznamenáme kdy a ke které verzi tohoto textu; synchronizace propojených služeb na pozadí běží až po něm. Posílání dat, která AI funkce potřebuje, do OpenAI vyžaduje samostatný výslovný souhlas (čl. 9 odst. 2 písm. a) GDPR): vlastní zaškrtávací políčko na začátku, nebo později v aplikaci (třeba „Povolit AI“ u kouče). Bez něj Aurin do OpenAI nic neposílá a zbytek Aurinu funguje dál. Odvoláš ho kdykoli v Nastavení → Soukromí a data → AI funkce. E-mail ve waitlistu zpracováváme na tvou žádost jako krok před používáním Aurinu (čl. 6 odst. 1 písm. b) GDPR). Souhlas odvoláš v Nastavení → Soukromí a data → Pozastavit zdravotní data, kde si předtím můžeš stáhnout všechna svoje data; odvoláš ho i smazáním účtu. Odpojením služby zastavíš nová data z ní. Odvoláním nepřestává být zákonné zpracování před ním. Poskytnout údaje o zdraví ti neukládá zákon ani smlouva. Bez tvého souhlasu je ale Aurin nemůže číst ani uchovávat, takže části, které na nich stojí, jako připravenost, spánek a tréninková zátěž, nefungují. E-maily o novinkách Aurinu posíláme na základě oprávněného zájmu informovat své zákazníky o vlastní službě (čl. 6 odst. 1 písm. f) GDPR a § 7 odst. 3 zákona č. 480/2004 Sb.); u účtu, kterého se ptáme později v aplikaci, na základě tvého souhlasu (čl. 6 odst. 1 písm. a) GDPR). Kde nám zpracování ukládá zákon, třeba vést záznam o tvých souhlasech, abychom doložili, že jsi je dal, vyřídit žádost o uplatnění tvých práv nebo zákonnou žádost úřadu, zpracováváme data ke splnění této právní povinnosti (čl. 6 odst. 1 písm. c) GDPR). Technické záznamy, kontrola Turnstile u formuláře waitlistu, záznam o instalaci testovací verze, otisky a identifikátory nákupů, které drží vrácený nebo už využitý nákup mimo nový účet, historie záznamů o nákupech z App Store a datum prvního stažení, záznam, který drží limity AI funkcí i po smazání účtu, a statistiku používání vedeme na základě oprávněného zájmu na bezpečné a férově používané službě a na tom, abychom věděli, jak se aplikace používá a jak zkušební období a předplatná probíhají a kolik vynášejí (čl. 6 odst. 1 písm. f) GDPR). Námitku proti statistice používání vzneseš v Nastavení → Soukromí a data → Sdílet data o používání a pak tě bez výjimky přestaneme počítat. Proti zbytku můžeš kdykoli vznést námitku na <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>; pak přestaneme, ledaže máme závažné důvody pokračovat, třeba bezpečnost.</p>
 <p>Máš právo na přístup ke svým datům, jejich opravu a výmaz, na omezení zpracování, vznesení námitky a na přenositelnost dat. Většinu z toho uděláš přímo v aplikaci: v Nastavení → Soukromí a data si všechna svoje data stáhneš jako soubor JSON Lines (NDJSON), pozastavíš zdravotní data, nebo smažeš účet. Na žádost odpovíme do jednoho měsíce a zdarma; u složité ji můžeme prodloužit nejvýš o další dva měsíce a důvod ti řekneme během prvního měsíce. Můžeš si také stěžovat u Úřadu pro ochranu osobních údajů (<a href="https://uoou.gov.cz">uoou.gov.cz</a>) nebo u dozorového úřadu země EU, kde žiješ nebo pracuješ. Aurin o tobě nerozhoduje čistě automatizovaně způsobem, který by měl právní nebo podobně závažné účinky; návrhy kouče čekají na tvoje potvrzení.</p>
 <h2>Děti</h2>
 <p>Aurin není určený dětem mladším 16 let a jejich data vědomě nesbíráme.</p>
@@ -840,7 +1003,7 @@ ${apple ? '<li>Přihlašování přes Apple pro Aurin ukončíš v nastavení sv
 // (AI_PAYWALL_ENABLED=true, subscription.js paywallOn): it drops the "free / in testing"
 // sentences and takes effect on TERMS_LAUNCH, the App Store launch. Aurin has no external
 // testers to give the 30 days' notice to, so the paywall goes on for everyone at launch.
-const TERMS_UPDATED = {cs: '7. prosince 2026', en: '7 December 2026'};
+const TERMS_UPDATED = {cs: '10. prosince 2026', en: '10 December 2026'};
 const TERMS_LAUNCH = {cs: '7. prosince 2026', en: '7 December 2026'};
 const APPLE_EULA = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 const APPLE_REFUND = 'https://reportaproblem.apple.com';
@@ -871,7 +1034,7 @@ export function termsPage(request, {pro = false} = {}) {
 </ul>
 <h2>Your data</h2>
 <ul>
-<li>Your data remains yours. You allow us to store and process it only to run Aurin for you, as the Privacy Policy describes. We do not sell it or use it for advertising.</li>
+<li>Your data remains yours. You allow us to store and process it only to run Aurin for you and to count how the app is used, as daily totals (you can turn this off), as the Privacy Policy describes. We do not sell it or use it for advertising.</li>
 <li>You can download a copy or delete everything at any time in <strong>Settings → Privacy &amp; data</strong>.</li>
 </ul>
 <h2>Connected services</h2>
@@ -941,7 +1104,7 @@ export function termsPage(request, {pro = false} = {}) {
 </ul>
 <h2>Tvoje data</h2>
 <ul>
-<li>Data zůstávají tvoje. Dovoluješ nám je ukládat a zpracovávat jen proto, abychom ti mohli Aurin provozovat, tak jak to popisují Zásady ochrany soukromí. Neprodáváme je ani je nepoužíváme k reklamě.</li>
+<li>Data zůstávají tvoje. Dovoluješ nám je ukládat a zpracovávat jen proto, abychom ti mohli Aurin provozovat a počítat, jak se aplikace používá, jako denní součty (to můžeš vypnout), tak jak to popisují Zásady ochrany soukromí. Neprodáváme je ani je nepoužíváme k reklamě.</li>
 <li>Kopii si stáhneš nebo všechno smažeš kdykoli v <strong>Nastavení → Soukromí a data</strong>.</li>
 </ul>
 <h2>Propojené služby</h2>
@@ -1100,7 +1263,7 @@ export function healthDataPage(request) {
 
 // Search engines: the public pages are listed in the sitemap; sign-in, the app's API and shared
 // workouts are left out of the index.
-const PUBLIC_PAGES = ['/', '/support', '/privacy', '/terms', '/health-data', '/cs/privacy', '/cs/terms'];
+const PUBLIC_PAGES = ['/', '/cs/', '/support', '/privacy', '/terms', '/health-data', '/cs/privacy', '/cs/terms'];
 
 export function robotsTxt(request) {
   const {origin} = pageLang(request);

@@ -97,13 +97,15 @@ function workout(date, plan, random) {
 // The records of one day ("YYYY-MM-DD" in the reviewer's zone): last night,
 // the morning's values, that day's workout and its steps and energy per hour,
 // all up to `now` (nothing in the future).
-export function sampleDay(date, now) {
+// tired: a rough night every day (the test server's sample+tired account, whose
+// last week of mornings reads yellow or red: the coach's "2 easy days").
+export function sampleDay(date, now, tired = false) {
   const random = randomFor(date);
   const weekday = new Date(date + "T12:00:00Z").getUTCDay();
   // A rough patch every so often (a late night after a hard day), so the
   // readiness moves between green, yellow and red like a real one does.
-  const rough = random() < 0.18;
-  const quality = rough ? 0.35 + random() * 0.2 : 0.75 + random() * 0.25;
+  const rough = random() < 0.18 || tired;
+  const quality = tired ? 0.15 + random() * 0.1 : rough ? 0.35 + random() * 0.2 : 0.75 + random() * 0.25;
   const records = [];
   const sleep = night(addDays(date, -1), random, quality);
   const wake = sleep.wake - 24;
@@ -151,11 +153,11 @@ export function sampleDay(date, now) {
   return records;
 }
 
-// The days from `days` ago up to today, in the reviewer's zone.
-export function sampleRecords(now, days) {
+// The days from `days` ago up to today, in the reviewer's zone; tired: the last seven of them rough.
+export function sampleRecords(now, days, tired = false) {
   const today = localToday(new Date(now));
   const out = [];
-  for (let i = days - 1; i >= 0; i--) out.push(...sampleDay(addDays(today, -i), now));
+  for (let i = days - 1; i >= 0; i--) out.push(...sampleDay(addDays(today, -i), now, tired && i < 7));
   return out;
 }
 
@@ -173,12 +175,12 @@ const borrowed = (key, again) => {
 // scoped to it); the caller checks it is the review account. The first fill
 // is awaited, so the first screens already show it; the hourly top-up goes to
 // `later` (ctx.waitUntil) and the request does not wait for it.
-export async function ensureReviewSample(env, { now = Date.now(), later = null } = {}) {
+export async function ensureReviewSample(env, { now = Date.now(), later = null, tired = false } = {}) {
   if (!env?.DB || env.USER_ID == null) return null;
   const hour = localToday(new Date(now)) + "T" + pad(localHour(new Date(now)));
   if (written.get(env.USER_ID) === hour) return null;
   const key = env.USER_ID + "@" + hour;
-  if (writing.has(key)) return borrowed(key, () => ensureReviewSample(env, { now, later }));
+  if (writing.has(key)) return borrowed(key, () => ensureReviewSample(env, { now, later, tired }));
   // Apple Health switched off in the app (DELETE /app/api/health/apple): no
   // more sample, or the next hour would show it connected again.
   const status = await env.DB.prepare("SELECT status FROM sync_status WHERE user_id = ? AND sync_name = 'apple_health'").bind(env.USER_ID).first().catch(() => null);
@@ -186,15 +188,15 @@ export async function ensureReviewSample(env, { now = Date.now(), later = null }
   const oldest = addDays(localToday(new Date(now)), -(SAMPLE_DAYS - 2));
   const full = !(await env.DB.prepare("SELECT 1 AS found FROM health_datapoints WHERE user_id = ? AND source_family = 'apple-health' AND data_type = 'sleep' AND external_id = ?")
     .bind(env.USER_ID, "apple:" + ID + "sleep:" + addDays(oldest, -1)).first());
-  if (writing.has(key)) return borrowed(key, () => ensureReviewSample(env, { now, later }));
-  const job = write(env, now, full ? SAMPLE_DAYS : 2).then(result => { written.set(env.USER_ID, hour); return result; }).finally(() => { if (writing.get(key) === job) writing.delete(key); });
+  if (writing.has(key)) return borrowed(key, () => ensureReviewSample(env, { now, later, tired }));
+  const job = write(env, now, full ? SAMPLE_DAYS : 2, tired).then(result => { written.set(env.USER_ID, hour); return result; }).finally(() => { if (writing.get(key) === job) writing.delete(key); });
   writing.set(key, job);
   if (!full && later) { later(job.catch(error => console.error("Review sample failed", error.message))); return null; }
   return job;
 }
 
-async function write(env, now, days) {
-  const result = await saveAppleHealth(env.DB, env.USER_ID, { records: sampleRecords(now, days), categories: CATEGORIES }, { now });
+async function write(env, now, days, tired) {
+  const result = await saveAppleHealth(env.DB, env.USER_ID, { records: sampleRecords(now, days, tired), categories: CATEGORIES }, { now });
   if (result?.changed) await bumpCacheVersion(env.DB);
   return result;
 }

@@ -72,7 +72,8 @@ h1 em{font-style:italic;color:var(--green)}
 #og .aurora{transform:scale(.6);transform-origin:top right}
 #og .words{position:absolute;left:80px;top:0;bottom:0;width:640px;display:flex;flex-direction:column;justify-content:center;z-index:2}
 #og .brand{font-size:40px;gap:14px}
-#og h1{font-size:88px;margin:30px 0 34px}
+#og h1{font-size:64px;margin:30px 0 34px}
+#og h1 em{display:block;margin-top:8px;font-size:.62em}
 #og .meta{display:flex;align-items:center;gap:22px}
 #og .kicker{font-size:20px;padding:10px 20px;gap:10px}
 #og .kicker i{width:11px;height:11px}
@@ -80,6 +81,8 @@ h1 em{font-style:italic;color:var(--green)}
 /* The app's Today as the website shows it: the screen alone, no drawn iPhone (Apple's marketing rules). */
 #og .screenshot{position:absolute;left:800px;top:70px;width:330px;border-radius:44px;overflow:hidden;z-index:3;box-shadow:0 0 0 1px var(--line),0 30px 70px -28px rgba(60,40,10,.42)}
 #og .screenshot img{display:block;width:100%}
+#og .screenshot{height:480px}
+#og .screenshot img{-webkit-mask-image:linear-gradient(#000 90%,transparent);mask-image:linear-gradient(#000 90%,transparent)}
 
 /* 2. Everything on one board. */
 #all{width:2000px;height:3100px;padding:120px 96px 0}
@@ -149,10 +152,10 @@ h1 em{font-style:italic;color:var(--green)}
   <div class="sunrise"></div>
   <div class="words">
     <div class="brand"><span class="mark" data-mark="52"></span>Aurin</div>
-    <h1>A coach that knows <em>how you slept.</em></h1>
+    <h1>Four sports. One plan. <em>Built around your sleep.</em></h1>
     <div class="meta"><span class="kicker"><i></i>For iPhone</span><span class="site">aurin.health</span></div>
   </div>
-  <div class="screenshot"><img src="/site/app/today.webp" alt=""></div>
+  <div class="screenshot"><img src="/site/app/training.webp" alt=""></div>
 </section>
 
 <section class="shot" id="hero" data-shot="01-hero">
@@ -261,6 +264,14 @@ document.getElementById('tiles').innerHTML = TILES.map(([screen, size, eyebrow, 
   `<div class="tile ${size}${screen ? '' : ' wide'}" style="--tone:var(--${tone});--glow:var(--${glow})"><div class="eyebrow">${eyebrow}</div><h3>${h}</h3><p>${p}</p>${extra}
   ${screen === 'waitlist' ? `<div class="glow"></div><div class="phone">${phone('today')}</div>` : screen ? `<div class="glow"></div><div class="phone">${phone(screen)}</div>` : `<div class="logos">${logos}</div>`}</div>`).join('');
 document.getElementById('svcs').innerHTML = SERVICES.map(([f, n, what, cls]) => `<div class="svc"><img src="/site/logos/${f}" class="${cls}" alt=""><div><b>${n}</b><span>${what}</span></div></div>`).join('');
+if (new URLSearchParams(location.search).get('lang') === 'cs') {
+  const og = document.getElementById('og');
+  og.lang = 'cs';
+  og.dataset.shot = 'og-cs';
+  og.querySelector('h1').innerHTML = 'Čtyři sporty<br>v&nbsp;jednom plánu. <em>Počítá se i&nbsp;spánek.</em>';
+  og.querySelector('.kicker').innerHTML = '<i></i>Pro iPhone';
+  og.querySelector('img').src = '/site/app/cs/training.webp';
+}
 for (const el of document.querySelectorAll('[data-mark]')) el.innerHTML = mark(+el.dataset.mark);
 for (const el of document.querySelectorAll('[data-phone]')) el.innerHTML = phone(el.dataset.phone);
 </script>

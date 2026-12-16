@@ -335,6 +335,8 @@ test("A gym plan done in the app leaves today's sessions, with the app's own cop
   const today = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [copy], completed: [], matched: [] } } } : d);
   const gym = { [DATE]: { name: "Lower Body", exercises: ["Pendulum squat"], sets: 12, logged: 0 } };
   assert.equal(buildTraining({ ...input, days: today, gym }).todaySessions[0].title, "Lower Body", "ahead while nothing is logged, named by the gym plan");
+  // Its length is the plan's, as the week's list shows it, not the copy's 1 h 15 min (TF 671).
+  assert.equal(buildTraining({ ...input, days: today, gym: { [DATE]: { ...gym[DATE], minutes: 55 } } }).todaySessions[0].minutes, 55);
   const done = buildTraining({ ...input, days: today, gym: { [DATE]: { ...gym[DATE], logged: 13 } } });
   assert.deepEqual(done.todaySessions, []);
   assert.notEqual(done.next?.date, DATE);
@@ -400,4 +402,59 @@ test("a planned walk that was done, and a hike, still count toward the week", ()
   const hike = { id: "gw:3", type: "Hike", name: "Hike", durationHours: 3 };
   const week = completed => buildTraining({ ...input, days: days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed, matched: completed.length ? [{ planned: plan, actualId: "gw:2" }] : [] } } } : d) }).thisWeek;
   assert.equal(week([walk, hike]).done - week([]).done, 2);
+});
+
+test("a session done today under another name or start does today's plan, so it is not the next workout (1.1.1 check)", () => {
+  const plan = { id: "planned:local-r1", source: "local", type: "Ride", name: "Endurance ride", start: DATE + "T17:00:00", durationHours: 1, tss: 50 };
+  const done = { id: "i9", source: "intervals", type: "Ride", name: "Morning Ride", durationHours: 1.1, tss: 55, start: DATE + "T07:10:00" };
+  const { sessions } = daySessions(DATE, DATE, { planned: [plan], completed: [done], matched: [] });
+  assert.deepEqual(sessions.map(s => s.status), ["done"]);
+  const today = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed: [done], matched: [] } } } : d);
+  const t = buildTraining({ ...input, days: today, gym: {} });
+  assert.deepEqual(t.todaySessions, []);
+  assert.notEqual(t.next?.date, DATE);
+  // A run does not do the ride.
+  const run = { ...done, id: "i10", type: "Run", name: "Run" };
+  assert.deepEqual(daySessions(DATE, DATE, { planned: [plan], completed: [run], matched: [] }).sessions.map(s => s.status), ["done", "planned"]);
+  // Paired on record with an older copy of the plan (renamed since): matched by id.
+  const paired = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed: [done], matched: [{ planned: { ...plan, name: "Old name", start: DATE + "T08:00:00" }, actualId: "i9" }] } } } : d);
+  assert.deepEqual(buildTraining({ ...input, days: paired, gym: {} }).todaySessions, []);
+});
+
+test("a short extra session today does not do a longer plan of its sport", () => {
+  const plan = { id: "planned:local-r2", source: "local", type: "Run", name: "Long run", start: DATE + "T17:00:00", durationHours: 1.5 };
+  const shake = { id: "i11", source: "intervals", type: "Run", name: "Shakeout", durationHours: 0.33, start: DATE + "T07:00:00" };
+  assert.deepEqual(daySessions(DATE, DATE, { planned: [plan], completed: [shake], matched: [] }).sessions.map(s => s.status), ["done", "planned"]);
+});
+
+test("a gym workout still running counts no logged sets; finished or left for hours it does", async () => {
+  const { gymSheetLogged } = await import("../src/plan-context.js");
+  const now = Date.parse("2026-12-09T18:45:00Z"), row = (type, done) => [type, "DB shoulder press", 2, 10, 20, "", "", "", done ? "TRUE" : ""];
+  const sheet = (times, rows) => [[], [], [], [], [], times, [], ...rows];
+  const rows = [row("WARMUP", true), row("WORK", false), row("WORK", false)];
+  // Started a minute ago, not finished: the day is not done.
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T18:43:35Z", ""], rows), now), 0);
+  // The same with the warm-up cells before the times.
+  assert.equal(gymSheetLogged(sheet(["Rozcvička a protažení", "{}", "Odcvičeno", "2026-12-09T18:43:35Z", ""], rows), now), 0);
+  // Finished, never started in the app (sets written by hand), or left unfinished for hours: the sets count.
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T18:43:35Z", "2026-12-09T18:45:00Z"], rows), now), 1);
+  assert.equal(gymSheetLogged(sheet([], rows), now), 1);
+  assert.equal(gymSheetLogged(sheet(["Odcvičeno", "2026-12-09T13:00:00Z", ""], rows), now), 1);
+});
+
+test("Training: a gym workout still running keeps today's gym card, although the app already keeps an activity for it", () => {
+  const own = { id: "aurin-gym:" + DATE, source: "local", type: "WeightTraining", name: "Legs", durationHours: 0.8, start: DATE + "T17:00:00", payload: { aurinGym: DATE } };
+  const today = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [], completed: [own], matched: [] } } } : d);
+  const plan = { name: "Legs", exercises: ["Dřep"], minutes: 66, sets: 3, logged: 0 };
+  const t = buildTraining({ ...input, days: today, gym: { [DATE]: { ...plan, running: true } } });
+  assert.deepEqual(t.todaySessions.map(s => s.title), ["Legs"]);
+  assert.deepEqual(t.sessions.filter(s => s.date === DATE).map(s => s.status), ["planned"]);
+  // Finished (or left for hours): the activity does the day.
+  assert.deepEqual(buildTraining({ ...input, days: today, gym: { [DATE]: { ...plan, logged: 2 } } }).todaySessions, []);
+});
+
+test("a stored gym day's name follows the app's language now, whatever language it was written in", async () => {
+  const { planNameIn } = await import("../src/gym-language.js");
+  assert.equal(planNameIn("Push: chest, shoulders, triceps", "cs"), "Push: prsa, ramena, triceps");
+  assert.equal(planNameIn("Push: prsa, ramena, triceps, odlehčený týden", "en"), "Push: chest, shoulders, triceps, deload week");
 });
