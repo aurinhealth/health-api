@@ -121,6 +121,7 @@ import { withRecoveryTime, todayRecovery } from "./recovery-time.js";
 import { saveDayDecision, readDayDecision, intensityCap } from "./day-decision.js";
 import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
+import { mobilityPlan } from "./stretching.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
 import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
@@ -3000,12 +3001,25 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     const day=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))&&!Number.isNaN(Date.parse(v+'T12:00:00Z'));
     try{
+      if(request.method==='GET' && url.searchParams.has('mobility')){
+        const area=url.searchParams.get('mobility'),minutes=Number(url.searchParams.get('minutes'));
+        if(!['full','upper','lower','back'].includes(area)||![5,10,15,20,30].includes(minutes))return Response.json({message:'Invalid mobility options'},{status:400});
+        const routine=describeRecovery(mobilityPlan(area,minutes));
+        return Response.json({kind:'mobility',title:routine.title,routine},{headers:{'Cache-Control':'no-store'}});
+      }
       if(request.method==='GET'){const from=day(url.searchParams.get('from'))?url.searchParams.get('from'):shiftDate(localToday(),-7),to=day(url.searchParams.get('to'))?url.searchParams.get('to'):shiftDate(localToday(),14);
         return Response.json({status:'ok',sessions:await listRecovery(env.DB,{from,to})},{headers:{'Cache-Control':'no-store'}});}
       if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
       const body=await request.json().catch(()=>({}));
       if(request.method==='POST'){
         if(!day(body.date)||body.date<shiftDate(localToday(),-1)||body.date>shiftDate(localToday(),14))return Response.json({message:L('Vyber den od včerejška do dvou týdnů dopředu.', 'Choose a day from yesterday up to two weeks ahead.')},{status:400});
+        if(body.kind==='mobility'){
+          const {area,minutes,token}=body;
+          if(!['full','upper','lower','back'].includes(area)||![5,10,15,20,30].includes(minutes)||!/^[-a-zA-Z0-9]{8,64}$/.test(String(token||'')))return Response.json({message:'Invalid mobility options'},{status:400});
+          const mobility=mobilityPlan(area,minutes);
+          const session=await addRecovery(env.DB,{date:body.date,mobility,token,done:body.done===true,source:body.done===true?'manual':'schedule'});
+          return Response.json({status:'ok',session},{headers:{'Cache-Control':'no-store'}});
+        }
         const sport=['ride','run','swim','gym'].includes(body.sport)?body.sport:null,kind=body.kind==='sauna'?'sauna':'stretch';
         return Response.json({status:'ok',session:await addRecovery(env.DB,{date:body.date,sport,kind,done:body.done===true,focus:String(body.focus||'').slice(0,200),note:String(body.note||'').slice(0,1000)})},{headers:{'Cache-Control':'no-store'}});
       }

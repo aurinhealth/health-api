@@ -863,3 +863,35 @@ export function typicalExtraMinutes({ warmup = true, warmupCardio = true, cardio
     return [minutes, { warmup: warm, cardio: (fitted?.start || 0) + (fitted?.end || 0), stretching: stretch }];
   }));
 }
+
+// Share the exact gym variation, including its bilingual instructions.
+export function movementGuide(id) {
+  const s = WARMUPS.find(m => m.id === id) || catalogOf('stretching').find(m => m.id === id);
+  if (!s) return null;
+  const { name, steps, photos, video, sides } = routine([{ ...s, rounds: 1 }]).items[0];
+  return { name, steps, photos, ...(video ? { video } : {}), sides };
+}
+
+const MOBILITY = {
+  upper: ['shoulder_rolls', 'arm_circles', 'chest_openers', 'wall_slides', 'wrist_circles', 'elbow_circles', 'forearm_turns', 'wall_angels'],
+  lower: ['march_in_place', 'hip_circles', 'walking_knee_hugs', 'ankle_circles', 'hip_hinge_drill', 'hip_switch_90_90', 'active_hamstring', 'hip_fallout'],
+  back: ['pelvic_tilt', 'cat_cow', 'open_book', 'quadruped_rotation', 'thread_needle']
+};
+
+// Slots include both sides. A repeat gets a distinct key so checking off one
+// round doesn't finish later rounds. Persist the sequence, not translated text.
+export function mobilityPlan(area, minutes, pain = []) {
+  if (!['full', ...Object.keys(MOBILITY)].includes(area) || ![5, 10, 15, 20, 30].includes(minutes)) throw new RangeError('Invalid mobility options');
+  const ids = area === 'full' ? ['march_in_place', 'shoulder_rolls', 'hip_circles', 'arm_circles', 'hip_hinge_drill', 'cat_cow', 'open_book', 'hip_switch_90_90', 'hip_fallout', 'pelvic_tilt'] : MOBILITY[area];
+  const moves = painSafe(ids.map(id => WARMUPS.find(s => s.id === id)), pain);
+  if (moves.length < 3) throw new RangeError('Too few movements');
+  let left = minutes * 60;
+  const items = [];
+  while (left > 0) {
+    const s = moves[items.length % moves.length];
+    const duration = Math.min(left, s.sides ? 60 : 30);
+    items.push({ id: s.id, duration });
+    left -= duration;
+  }
+  return { kind: 'mobility', items };
+}

@@ -99,6 +99,12 @@ const stretchTitle = sport => sport === "gym" ? L("Protažení po posilovně", "
 // "Doporučovat méně" (coach-pick.js); noSauna: a reason for no sauna today
 // (coach-pick.js saunaSigns), then stretching is the tip.
 export function recoveryToday({ today = [], yesterday = [], tomorrow = null, gym = {}, date = null, saved = [], less = [], noSauna = false } = {}) {
+  const scheduled = (saved || []).find(r => r.kind === "mobility" && !r.done && r.items?.length);
+  if (scheduled) {
+    const { id, title, minutes, items } = scheduled;
+    return { title, text: L("Dnes máš v plánu mobilitu.", "Mobility is on your plan today."), basedOn: "today",
+      items: [{ kind: "mobility", title, detail: minutes + " min", savedId: id, done: false, routine: { title, minutes, items } }] };
+  }
   const doneToday = (today || []).filter(s => loaded(s));
   const doneYesterday = (yesterday || []).filter(s => loaded(s, true));
   const when = doneToday.length ? "today" : doneYesterday.length ? "yesterday" : null;

@@ -16,6 +16,7 @@ struct RecoveryTipRows: View {
     @Environment(\.dayPage) private var page
     let today: TodaySnapshot
 
+    @AppStorage("gym.cooldown.completed") private var cooldownDate = ""
     @State private var routineItem: RecoveryToday.Item?
     @State private var savingSauna = false
     @State private var error: String?
@@ -31,7 +32,7 @@ struct RecoveryTipRows: View {
 
     var body: some View {
         if Self.hasTip(today, selectedDate: page.map(\.selectedDate) ?? model.selectedDate) {
-            let items = today.recovery?.items ?? []
+            let items = (today.recovery?.items ?? []).filter { !($0.kind == "stretch" && $0.sport == "gym" && cooldownDate == today.date) }
             VStack(alignment: .leading, spacing: 0) {
                 // Regenerace first: when hard training is fine again.
                 if let time = Self.shownTime(today) {
@@ -56,10 +57,10 @@ struct RecoveryTipRows: View {
 
     @ViewBuilder
     private func menu(_ item: RecoveryToday.Item) -> some View {
-        if !item.isDone {
+        if item.kind != "mobility" && !item.isDone {
             Button { Task { await markDone(item) } } label: { Label("Hotovo", systemImage: "checkmark.circle") }
         }
-        Button { Task { await recommendLess(item) } } label: { Label("Doporučovat méně", systemImage: "minus.circle") }
+        if item.kind != "mobility" { Button { Task { await recommendLess(item) } } label: { Label("Doporučovat méně", systemImage: "minus.circle") } }
     }
 
     private func markDone(_ item: RecoveryToday.Item) async {
@@ -83,7 +84,7 @@ struct RecoveryTipRows: View {
     @ViewBuilder
     private func row(_ item: RecoveryToday.Item) -> some View {
         switch item.kind {
-        case "stretch":
+        case "stretch", "mobility":
             Button { routineItem = item } label: { line(item, trailing: AnyView(startOrCheck(item))) }
                 .buttonStyle(.plain)
         case "sauna":
@@ -179,7 +180,7 @@ struct RecoveryIcon: View {
 
     private var symbol: String {
         switch kind {
-        case "stretch": return "figure.flexibility"
+        case "stretch", "mobility": return "figure.flexibility"
         case "sauna": return "flame.fill"
         case "bedtime": return "bed.double.fill"
         default: return "leaf.fill"
@@ -188,7 +189,7 @@ struct RecoveryIcon: View {
 
     private var color: Color {
         switch kind {
-        case "stretch": return Palette.green
+        case "stretch", "mobility": return Palette.green
         case "sauna": return Palette.amber
         case "bedtime": return Palette.indigo
         default: return Palette.green
@@ -205,6 +206,9 @@ struct RecoveryRoutineView: View {
     let item: RecoveryToday.Item
     let date: String
 
+    var mobilityArea: String? = nil
+    @State private var token = UUID().uuidString
+    @State private var guide: RecoveryToday.Exercise?
     @State private var ticked: Set<String> = []
     @State private var saving = false
     @State private var saved = false
@@ -239,7 +243,12 @@ struct RecoveryRoutineView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(exercises.enumerated()), id: \.element.id) { index, exercise in
                         if index > 0 { Divider().overlay(Palette.hairline) }
-                        exerciseRow(exercise, active: timerOn && index == current)
+                        HStack {
+                            exerciseRow(exercise, active: timerOn && index == current)
+                            if exercise.steps?.isEmpty == false || exercise.cue != nil {
+                                ExerciseInfoButton(name: exercise.name) { showGuide(exercise) }
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -262,6 +271,22 @@ struct RecoveryRoutineView: View {
                     Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12)
                 }
             }
+        }
+        .sheet(item: $guide) { move in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(verbatim: move.name).font(.title2.bold())
+                    Text(verbatim: move.dose ?? "").foregroundStyle(Palette.green)
+                    let photos = (move.photos ?? []).compactMap { URL(string: $0) }
+                    if !photos.isEmpty { ExercisePhotos(urls: photos, labeled: false) }
+                    ForEach(Array((move.steps ?? []).enumerated()), id: \.offset) { number, step in
+                        Text(verbatim: "\(number + 1). \(step)").fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let cue = move.cue, !(move.steps ?? []).contains(cue) { Text(verbatim: cue).font(.callout) }
+                    if let video = move.video { YouTubePlayer(id: video).aspectRatio(16 / 9, contentMode: .fit) }
+                    Text("Pohyb dělej v klidu a bez bolesti, má táhnout, ne bolet.").font(.footnote)
+                }.padding(24)
+            }.presentationDragIndicator(.visible)
         }
         .onReceive(clock) { _ in tick() }
         .onChange(of: timerOn) { _, on in if on { ScreenAwake.hold("recovery", watchMaySleep: false) } else { ScreenAwake.release("recovery") } }
@@ -308,6 +333,11 @@ struct RecoveryRoutineView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    private func showGuide(_ move: RecoveryToday.Exercise) {
+        if timerOn && !paused { togglePause() }
+        guide = move
+    }
+
     private func timerCard(_ exercise: RecoveryToday.Exercise) -> some View {
         let total = max(exercise.seconds ?? 30, 1)
         let half = (exercise.sides ?? false) && remaining <= total / 2
@@ -319,6 +349,7 @@ struct RecoveryRoutineView: View {
                     Text(half ? "Druhá strana" : "První strana").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.green)
                 }
             }
+            ExerciseInfoButton(name: exercise.name) { showGuide(exercise) }
             Text(verbatim: exercise.name).font(Typo.heading(24)).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let cue = exercise.cue {
@@ -403,7 +434,13 @@ struct RecoveryRoutineView: View {
         saving = true
         defer { saving = false }
         do {
-            try await model.api.saveRecoveryDone(date: date, kind: "stretch", sport: item.sport, focus: item.focus)
+            if item.kind == "mobility", let id = item.savedId {
+                try await model.api.finishMobility(id: id)
+            } else if let area = mobilityArea, let minutes = item.routine?.minutes {
+                try await model.api.saveMobility(date: date, area: area, minutes: minutes, token: token, done: true)
+            } else {
+                try await model.api.saveRecoveryDone(date: date, kind: "stretch", sport: item.sport, focus: item.focus)
+            }
             saved = true
             timerOn = false
             error = nil
@@ -495,6 +532,7 @@ struct RecoveryTimeView: View {
 
     var body: some View {
         DetailScreen(glow: Palette.Glow.today, title: "Regenerace", pinTitle: true) {
+            MobilityLink()
             if let today = model.today, let time = today.recoveryTime {
                 RecoveryTimeContent(time: time, today: today.date, zone: today.readiness.zone, tonightNeed: today.tonight?.need)
             } else if model.today == nil {
@@ -702,5 +740,114 @@ struct RecoveryTimeContent: View {
         default:
             return [c.date.map { RecoveryTime.pastDay($0, today: today) }, c.detail].compactMap { $0 }.joined(separator: ", ")
         }
+    }
+}
+
+struct MobilityLink: View {
+    var body: some View {
+        NavigationLink { MobilitySetup() } label: {
+            Label(L10n.language == "cs" ? "Mobilita" : "Mobility", systemImage: "figure.flexibility")
+                .foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        }.buttonStyle(.plain)
+    }
+}
+
+private struct MobilitySetup: View {
+    @Environment(AppModel.self) private var model
+    @State private var area = "full"
+    @State private var minutes = 10
+    @State private var preview: RecoveryToday.Item?
+    @State private var days = Set<String>()
+    @State private var busy = false
+    @State private var message: String?
+    private var cs: Bool { L10n.language == "cs" }
+    private var dates: [String] {
+        let now = Date()
+        return (0..<7).compactMap { offset in
+            Calendar.current.date(byAdding: .day, value: offset, to: now).map { AppModel.localDate($0) }
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(cs ? "Zaměření" : "Focus", selection: $area) {
+                    Text(verbatim: cs ? "Celé tělo" : "Full body").tag("full")
+                    Text(verbatim: cs ? "Ramena a paže" : "Shoulders and arms").tag("upper")
+                    Text(verbatim: cs ? "Kyčle a nohy" : "Hips and legs").tag("lower")
+                    Text(verbatim: cs ? "Záda" : "Back").tag("back")
+                }
+                Picker(cs ? "Délka" : "Duration", selection: $minutes) {
+                    ForEach([5, 10, 15, 20, 30], id: \.self) { m in Text(verbatim: "\(m) min").tag(m) }
+                }
+                Button(cs ? "Prohlédnout a cvičit" : "Preview and start") {
+                    Task { await run { preview = try await model.api.mobilityPreview(area: area, minutes: minutes) } }
+                }
+            } footer: {
+                Text(verbatim: cs ? "Bez náčiní. V náhledu najdeš u každého cviku postup a ukázku. Pokud tě pohyb bolí, zastav." : "No equipment needed. Preview each move for instructions and a demo. Stop if a movement hurts.")
+            }
+            Section {
+                Button(cs ? "Doporučovat protažení" : "Suggest stretches") { setSuggestions(true) }
+                Button(cs ? "Pouze ručně" : "Manual only") { setSuggestions(false) }
+            } footer: {
+                Text(verbatim: cs ? "Platí pro tipy v Regeneraci. Tvoje plány a protažení v posilovně zůstanou beze změny." : "Applies to recovery tips. Your plans and gym stretches stay the same.")
+            }
+            Section {
+                ForEach(dates, id: \.self) { day in
+                    Button {
+                        if !days.insert(day).inserted { days.remove(day) }
+                    } label: {
+                        HStack {
+                            Text(verbatim: day).foregroundStyle(Palette.ink)
+                            Spacer()
+                            Image(systemName: days.contains(day) ? "checkmark.circle.fill" : "circle")
+                        }
+                    }
+                }
+                Button(cs ? "Naplánovat vybrané dny" : "Schedule selected days") {
+                    Task { await schedule() }
+                }.disabled(days.isEmpty)
+            } header: {
+                Text(verbatim: cs ? "Na příštích sedm dní" : "Next seven days")
+            } footer: {
+                Text(verbatim: cs ? "Stávající mobilitu nepřepíšeme. Plán se další týden neopakuje." : "Existing mobility sessions are kept. This schedule does not repeat next week.")
+            }
+            if let message { Text(verbatim: message) }
+            if busy { ProgressView() }
+        }
+        .disabled(busy || model.demo)
+        .navigationTitle(cs ? "Mobilita" : "Mobility")
+        .navigationDestination(item: $preview) { item in
+            RecoveryRoutineView(item: item, date: AppModel.localDate(Date()), mobilityArea: area)
+        }
+    }
+
+    private func run(_ action: () async throws -> Void) async {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do { try await action() } catch { message = error.localizedDescription }
+    }
+
+    private func setSuggestions(_ on: Bool) {
+        Task {
+            await run {
+                try await model.api.recommendLess(kind: "stretch", less: !on)
+                await model.refresh()
+                message = on ? (cs ? "Doporučení zapnuta." : "Suggestions on.") : (cs ? "Pouze ručně." : "Manual only.")
+            }
+        }
+    }
+
+    private func schedule() async {
+        await run {
+            for day in days.sorted() {
+                try await model.api.saveMobility(date: day, area: area, minutes: minutes, token: UUID().uuidString, done: false)
+                days.remove(day)
+            }
+            message = cs ? "Plán je uložený." : "Schedule saved."
+        }
+        await model.refresh()
     }
 }
