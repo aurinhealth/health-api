@@ -345,7 +345,7 @@ struct TrainingModeView: View {
         if showsParts(day, GymDayParts.resolved(day, stored: dayParts, date: date)) { startWhole(day) } else { Task { await start() } }
     }
 
-    var body: some View {
+    private var workoutContent: some View {
         ZStack {
             ScreenBackground(glow: Palette.Glow.gym)
             // The Live Activity follows the heart rate from here: read in this
@@ -414,6 +414,10 @@ struct TrainingModeView: View {
             // Over (ran out, skipped or a set began): its length stays between the rows.
             if let old, end == nil { keepRest(until: old) }
         }
+    }
+
+    private var workoutWithForm: some View {
+        workoutContent
         // The rest's ticks and end, whatever is open on the screen.
         .task(id: restEnd) { if let end = restEnd { await runRest(end) } }
         // A set ticked or a change: "Still working out?" waits another 10 min (IdleWorkout).
@@ -435,6 +439,10 @@ struct TrainingModeView: View {
         .sheet(item: Binding(get: { formHistory.map { Named(name: $0) } }, set: { formHistory = $0?.name })) { item in
             FormNotesView(title: item.name)
         }
+    }
+
+    var body: some View {
+        workoutWithForm
         // Zavřít waits for the sending, at most closeWait.
         .task(id: sendStarted) { await freeCloseLater() }
         .confirmationDialog("Ukončit trénink?", isPresented: $confirmClose, titleVisibility: .visible) {
