@@ -1,6 +1,7 @@
 // Personal energy baseline: resting expenditure from sex, age, height and
 // weight (Mifflin-St Jeor) times everyday activity, the weekly goal, and a
 // sport estimate for users whose training is not tracked by a connected source.
+import { mobilityPreferences } from "./mobility-preferences.js";
 import { bilingual } from "./lang.js";
 import { normalizeFocus, sportFromText, mainKindsOf, mainSportOfKinds } from "./athlete-focus.js";
 import { localToday } from "./user-time.js";
@@ -212,6 +213,7 @@ export function normalizeProfile(p = {}) {
     waterStart: inRange(p.waterStart, 500, 6000),
     waterFrom: /^\d{4}-\d{2}-\d{2}$/.test(String(p.waterFrom || "")) ? String(p.waterFrom) : "",
     // Food version: "Skip this week" (deficit-guard.js), the Monday of the week planned at maintenance.
+    ...(p.mobility ? { mobility: mobilityPreferences(p.mobility) } : {}),
     deficitSkipWeek: /^\d{4}-\d{2}-\d{2}$/.test(String(p.deficitSkipWeek || "")) ? String(p.deficitSkipWeek) : "",
     // Settings → Sports → Your other sports: Log workout types (football, boxing…)
     // the week plan can hold; the app's server keeps only real ones (activity-type.js isOtherSport).

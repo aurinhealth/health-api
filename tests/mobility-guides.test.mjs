@@ -72,3 +72,45 @@ test('scheduled mobility works without prior training, completion and retries re
   assert.equal((await list(db)).length, 4);
   assert.deepEqual(await list(other), []);
 });
+
+import { mobilityChoice } from '../src/recovery-today.js';
+import { buildToday } from '../src/app-today.js';
+import { strengthDay } from '../src/coach-assistant.js';
+import { normalizeProfile } from '../src/energy-profile.js';
+
+const mobility = { mode: 'auto', days: [3], minutes: 20 };
+const base = { date, mobility, today: [{ status: 'done', sport: 'gym', date, title: 'Legs' }],
+  gym: { [date]: { done: { 'Push-up': 5, 'Bodyweight squat': 2 }, exercises: ['Bodyweight squat'] } } };
+
+test('actual sets override the planned body part, fatigue and all upcoming sessions cap the duration', () => {
+  assert.equal(mobilityChoice(base).area, 'upper');
+  assert.equal(mobilityChoice(base).minutes, 20);
+  assert.equal(mobilityChoice({ ...base, tired: true }).minutes, 5);
+  assert.equal(mobilityChoice({ ...base, zone: 'red' }).minutes, 5);
+  assert.equal(mobilityChoice({ ...base, tomorrow: [{sport:'ride',title:'Easy'}, {sport:'run',title:'Intervals 5x4'}] }).minutes, 10);
+  for (const [sport, area] of [['ride','lower'],['run','lower'],['swim','upper']]) {
+    const pick = mobilityChoice({ date, yesterday: [{ sport, minutes: 95, status:'done' }] });
+    assert.equal(pick.area, area);
+    assert.equal(pick.automatic, false);
+  }
+  assert.equal(strengthDay({ readiness: { status: 'red' } }).recommendation.session.focus, null);
+  assert.equal(strengthDay({ readiness: { status: 'red' } }).recommendation.session.durationMinutes, 5);
+});
+
+test('weekly planning is opt-in and yields to existing sessions, illness, injury and skipping', () => {
+  assert.deepEqual(normalizeProfile({ mobility }).mobility, mobility);
+  for (const input of [{}, {mode:'auto', days:[]}, {mode:'auto', days:[8]}, {mode:'auto', days:[4]}, {mode:'manual'}]) {
+    assert.equal(recoveryToday({ date, mobility: input }), null);
+  }
+  for (const override of [{blocked:true}, {skipped:true}, {saved:[{kind:'stretch',done:true}]},
+    {saved:[{kind:'mobility',done:true}]}, {mobility:{mode:'manual'}}]) {
+    assert.equal(mobilityChoice({...base,...override}), null);
+  }
+  const plan = opts => buildToday({ date, hour: 10, recovery:{}, profile:{mobility}, ...opts }).plan.filter(r=>r.recovery==='mobility');
+  assert.equal(plan({}).length,1);
+  assert.equal(plan({checkin:'tired'})[0].detail,'5 min');
+  assert.equal(plan({morning:{athleteState:'injured'}}).length,0);
+  assert.equal(plan({checkin:'sick'}).length,0);
+  assert.equal(plan({profile:{mobility,mobilitySkip:date}}).length,0);
+  assert.equal(plan({recovery:{saved:[{kind:'mobility',date,done:true,title:'Mobility',items:[],minutes:5}]}}).length,1);
+});

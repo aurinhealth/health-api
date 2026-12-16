@@ -1484,11 +1484,6 @@ struct TrainingModeView: View {
         let key = part.kind.key + id
         if !StretchingCard.done(stretchesDone, date: date).contains(key) {
             stretchesDone = StretchingCard.toggled(stretchesDone, date: date, id: key)
-            if part.kind == .stretching, let day,
-               let routine = GymDayParts.resolved(day, stored: dayParts, date: date).routine(part, day: day),
-               routineDone(routine, kind: .stretching) {
-                UserDefaults.standard.set(date, forKey: "gym.cooldown.completed")
-            }
         }
     }
 

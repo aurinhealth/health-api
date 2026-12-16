@@ -40,9 +40,6 @@ struct RecoveryToday: Decodable, Equatable {
         /// The time of the move itself (both sides), for the timer.
         let seconds: Int?
         let sides: Bool?
-        var steps: [String]? = nil
-        var photos: [String]? = nil
-        var video: String? = nil
 
         var id: String { key }
     }
@@ -210,21 +207,6 @@ struct CoachText: Decodable, Equatable {
 }
 
 extension APIClient {
-    func mobilityPreview(area: String, minutes: Int) async throws -> RecoveryToday.Item {
-        try await get("/app/api/recovery?mobility=\(area)&minutes=\(minutes)")
-    }
-
-    func saveMobility(date: String, area: String, minutes: Int, token: String, done: Bool) async throws {
-        let body: JSONObject = ["date": .string(date), "kind": .string("mobility"), "area": .string(area),
-                                "minutes": .number(Double(minutes)), "token": .string(token), "done": .bool(done)]
-        let _: JSONValue = try await send("/app/api/recovery", method: "POST", body: body)
-    }
-
-    func finishMobility(id: Int) async throws {
-        let body: JSONObject = ["id": .number(Double(id)), "done": .bool(true)]
-        let _: JSONValue = try await send("/app/api/recovery", method: "PATCH", body: body)
-    }
-
     /// Saves a finished stretching routine or a sauna into the day's plan as done.
     func saveRecoveryDone(date: String, kind: String, sport: String?, focus: String?) async throws {
         var body: JSONObject = ["date": .string(date), "kind": .string(kind), "done": .bool(true)]
