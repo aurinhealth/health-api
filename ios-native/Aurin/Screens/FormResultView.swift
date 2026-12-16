@@ -177,11 +177,11 @@ struct FormNotesView: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     @State private var entries: [FormNote] = []
-    @State private var error = false
+    @State private var loadFailed = false
     var body: some View {
         NavigationStack {
             List {
-                if error {
+                if loadFailed {
                     Text(verbatim: formText("Historii nelze načíst.", "History could not be loaded."))
                 } else if entries.isEmpty {
                     Text(verbatim: formText("Zatím nemáš žádný uložený rozbor tohoto cviku.", "No saved reviews for this exercise yet."))
@@ -198,7 +198,7 @@ struct FormNotesView: View {
             .toolbar { Button(L10n.tr("Hotovo")) { dismiss() } }
             .onAppear {
                 do { entries = try FormJournal.notes().filter { $0.exercise == title } }
-                catch { error = true }
+                catch { loadFailed = true }
             }
         }
     }
