@@ -455,7 +455,8 @@ struct RecoveryRoutineView: View {
         do {
             if item.kind == "mobility", let id = item.savedId {
                 try await model.api.finishMobility(id: id)
-            } else if let area = mobilityArea, let minutes = item.routine?.minutes {
+            } else if item.kind == "mobility" {
+                guard let area = mobilityArea, let minutes = item.routine?.minutes else { throw URLError(.cannotParseResponse) }
                 try await model.api.saveMobility(date: date, area: area, minutes: minutes, token: automatic ? "auto-" + date : token, done: true)
             } else {
                 try await model.api.saveRecoveryDone(date: date, kind: "stretch", sport: item.sport, focus: item.focus)

@@ -232,7 +232,8 @@ extension APIClient {
     }
 
     func skipMobility(date: String) async throws {
-        let _: JSONValue = try await send("/app/api/recovery?preferences=1", method: "PUT", body: ["skip": .string(date)])
+        let body: JSONObject = ["skip": .string(date)]
+        let _: JSONValue = try await send("/app/api/recovery?preferences=1", method: "PUT", body: body)
     }
 
     func mobilityPreview(area: String, minutes: Int) async throws -> RecoveryToday.Item {
