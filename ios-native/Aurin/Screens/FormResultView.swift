@@ -1,189 +1,202 @@
-import AVKit
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// My form after the set (canvas row 6): one sentence on what happened, the video
-/// with every rep as a number to jump to, the coach's fixed tip for the next set,
-/// the tempo and Details with every rep. The video stays on the iPhone and is
-/// deleted with Done.
 struct FormResultView: View {
-    let data: FormResultData
+    let review: FormReview
     let title: String
     let setLine: String?
-    let onDone: () -> Void
+    let draft: String?
+    let onDone: (Int?) -> Void
 
-    @State private var player: AVPlayer
-    @State private var slow = false
-    @State private var details = false
-    @State private var shown: Int?
+    @State private var first: Int
+    @State private var second: Int
+    @State private var count: Int
+    @State private var intentional = false
+    @State private var keepNote = true
+    @State private var includePictures = false
+    @State private var makingReport = false
+    @State private var report: FormReport?
+    @State private var exporting = false
+    @State private var failed = false
+    @State private var discard = false
+    @State private var replace = false
+    @State private var previous: FormNote?
 
-    init(data: FormResultData, title: String, setLine: String?, onDone: @escaping () -> Void) {
-        self.data = data
+    init(review: FormReview, title: String, setLine: String?, draft: String?, onDone: @escaping (Int?) -> Void) {
+        self.review = review
         self.title = title
         self.setLine = setLine
+        self.draft = draft
         self.onDone = onDone
-        _player = State(initialValue: AVPlayer(url: data.video))
+        let pair = review.comparison
+        _first = State(initialValue: pair?.first ?? 0)
+        _second = State(initialValue: pair?.second ?? min(1, max(0, review.data.reps.count - 1)))
+        _count = State(initialValue: review.data.reps.count)
     }
+
+    private var reps: [FormResultData.Rep] { review.data.reps }
+    private var matches: Bool { count == reps.count && !reps.isEmpty }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Moje technika").font(Typo.heading(34)).foregroundStyle(Palette.ink)
-                    Text(verbatim: title).font(Typo.body).foregroundStyle(Palette.muted)
-                    if let setLine { Text(verbatim: setLine).font(Typo.body).foregroundStyle(Palette.muted) }
-                }
-                headline
-                video
-                if !data.reps.isEmpty { repGrid }
-                if let cue = data.cue {
-                    CoachSentenceCard(lead: data.bestRep.map { L10n.f("Opakování %d ukazuje, že to umíš.", $0) } ?? "", key: L10n.tr(cue))
-                }
-                if let t = data.tempo {
-                    Text(L10n.f("Tempo: do krajní polohy %@ s, zpět %@ s.", seconds(t.toWork), seconds(t.back)))
-                        .font(Typo.sentence(17)).foregroundStyle(Palette.ink)
-                }
-                Text(L10n.tr(data.checked)).font(Typo.small).foregroundStyle(Palette.muted)
-                if !data.reps.isEmpty {
-                    Button { details = true } label: {
-                        HStack {
-                            Text("Detaily: každé opakování, tempo, úhly").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
-                        }
-                        .padding(16).frame(minHeight: 44)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.card))
+            VStack(alignment: .leading, spacing: 16) {
+                Text(verbatim: title).font(Typo.heading(32))
+                if let setLine { Text(verbatim: setLine).foregroundStyle(Palette.muted) }
+                Text(verbatim: review.coverage).font(Typo.bodyStrong)
+                if !reps.isEmpty {
+                    if let c = review.comparison {
+                        Text(verbatim: formText("Podobný úhel u \(c.similar) z \(c.measured) měřitelných opakování.",
+                                               "Similar angle in \(c.similar) of \(c.measured) measurable reps."))
+                            .font(Typo.coach(24))
                     }
-                    .buttonStyle(.plain)
+                    FormReplay(review: review, first: $first, second: $second)
+                    feedback
+                    breakdown
+                    export
+                } else {
+                    Text(verbatim: L10n.tr(review.exercise.placement))
                 }
-                Text("Odhad z 2D videa z telefonu, ne lékařská rada. Video zůstává v tvém iPhonu a smaže se tlačítkem Hotovo.")
-                    .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                finishOptions
             }
-            .padding(.horizontal, PageGrid.margin).padding(.top, 24).padding(.bottom, 110)
+            .font(Typo.body).foregroundStyle(Palette.ink)
+            .padding(.horizontal, PageGrid.margin).padding(.vertical, 20)
         }
         .background(Palette.background.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            Button(action: onDone) {
-                Text(L10n.tr("Hotovo")).font(.headline).foregroundStyle(Palette.onButton)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Capsule().fill(Palette.button))
-            }
-            .padding(.horizontal, PageGrid.margin).padding(.bottom, 8)
+        .interactiveDismissDisabled()
+        .onAppear { previous = try? FormJournal.notes().first { $0.exercise == title } }
+        .fileExporter(isPresented: $exporting, document: report, contentType: .pdf, defaultFilename: "Aurin-My-Form") { result in
+            if case .failure = result { failed = true }
+            report = nil
         }
-        .sheet(isPresented: $details) { FormDetailsSheet(data: data) }
-        .onDisappear { player.pause() }
+        .alert(formText("Uložení se nezdařilo. Zkus to znovu.", "Couldn’t save. Try again."), isPresented: $failed) {
+            Button("OK", role: .cancel) {}
+        }
+        .confirmationDialog(formText("Zahodit záznam bez uložení?", "Discard recording without saving?"), isPresented: $discard, titleVisibility: .visible) {
+            Button(formText("Zahodit video", "Discard video"), role: .destructive) { onDone(nil) }
+        }
+        .confirmationDialog(formText("Změnit počet z \(draft ?? "") na \(count)?", "Change the count from \(draft ?? "") to \(count)?"), isPresented: $replace, titleVisibility: .visible) {
+            Button(formText("Použít \(count)", "Use \(count)")) { finish(count) }
+            Button(formText("Nechat původní počet", "Keep current count")) { finish(nil) }
+        }
     }
 
-    private var headline: some View {
-        let h = data.headline
-        let text: String
-        if let f = h.faults {
-            text = L10n.f(h.format, f, h.total)
-        } else if h.format.contains("%d") {
-            text = L10n.f(h.format, h.total)
+    @ViewBuilder private var feedback: some View {
+        if review.comparison != nil {
+            Toggle(formText("Rozsah měním záměrně", "I varied the range on purpose"), isOn: $intentional)
+            Text(verbatim: formText("Co zkusit příště", "Next set")).font(Typo.bodyStrong)
+            Text(verbatim: intentional ? formText("Srovnávej jen opakování se stejným cílem.", "Compare only reps with the same goal.") : review.focus)
+            Text(verbatim: formText("Příště si přehraj první a poslední opakování vedle sebe. Sleduj, jestli končíš ve stejné poloze.", "Next time, replay your first and last reps together. Check whether you reach the same position."))
+        } else if review.metric != nil {
+            Text(verbatim: formText("Na porovnání potřebujeme vidět alespoň čtyři opakování a nejméně polovinu série.", "Comparison needs at least four measurable reps and at least half the set."))
         } else {
-            text = L10n.tr(h.format)
+            Text(verbatim: formText("U tohoto záběru úhly nehodnotíme.", "Angles aren’t available for this recording."))
         }
-        return Text(verbatim: text).font(Typo.coach(26)).foregroundStyle(Palette.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    private var video: some View {
-        ZStack(alignment: .topLeading) {
-            VideoPlayer(player: player)
-                .frame(height: 420)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            HStack {
-                if let shown {
-                    Text(L10n.f("Opakování %d z %d", shown + 1, data.reps.count))
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.black)
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Capsule().fill(FormCameraSheet.orange))
+        if review.values.contains(nil) { Text(verbatim: L10n.tr(review.exercise.placement)).font(Typo.small) }
+        if let previous {
+            Text(verbatim: formText("Minule", "Last recording") + " · " + previous.summary)
+            Text(verbatim: formText("Porovnávej stejnou variantu cviku ze stejného úhlu kamery.", "Compare the same variation from the same camera angle.")).font(Typo.small)
+        }
+        DisclosureGroup(formText("Jak číst čáry a čísla?", "How to read the lines and angles")) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(review.trace.measures, id: \.rawValue) { m in
+                    Text(verbatim: m.name).font(Typo.bodyStrong)
+                    Text(verbatim: m.explanation)
                 }
-                Spacer()
-                Button {
-                    slow.toggle()
-                    if player.timeControlStatus == .playing { player.rate = slow ? 0.5 : 1 }
-                } label: {
-                    Text(verbatim: slow ? Fmt.decimal(0.5) + "×" : "1×").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .background(Circle().fill(Color.black.opacity(0.55)))
-                }
-                .accessibilityLabel(L10n.tr(slow ? "Zpomaleně" : "Normální rychlost"))
+                Text(verbatim: formText("Čáry ukazují polohu kloubů. Barva nehodnotí techniku. Úhly odhadujeme z videa po 5°. Pomlčka znamená, že kloub nebyl dobře vidět. Za podobné počítáme úhly do 10° od prostřední hodnoty série. Jde o orientační srovnání, ne o předepsaný úhel.", "Lines show joint positions. Colours don’t grade your form. Angles are estimated in 5° steps. A dash means a joint wasn’t clear. Similar angles are within 10° of the set’s median. This is a comparison, not a target."))
             }
-            .padding(12)
         }
     }
 
-    private var repGrid: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                ForEach(data.reps.indices, id: \.self) { i in
-                    let rep = data.reps[i]
-                    Button { play(i) } label: {
-                        Text("\(i + 1)").font(.headline)
-                            .foregroundStyle(rep.ok == false ? Color.black : Palette.ink)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(rep.ok == false ? FormCameraSheet.orange : Palette.card)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(rep.ok == true ? Palette.Status.good : Color.clear, lineWidth: 2)
-                            )
+    private var breakdown: some View {
+        DisclosureGroup(formText("Tempo a jednotlivá opakování", "Timing and individual reps")) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: formText("Tempo ukazuje, kolik sekund trvá každá část pohybu. Úhly platí pro okamžik, kdy měníš směr.", "Timing shows how long each part takes. Angles are taken where you change direction."))
+                ForEach(reps.indices, id: \.self) { i in
+                    Divider()
+                    Text(verbatim: L10n.f("Opakování %d", i+1)).font(Typo.bodyStrong)
+                    Text(verbatim: review.timing(reps[i]))
+                    ForEach(review.samples[i], id: \.metric.rawValue) { sample in
+                        Text(verbatim: sample.metric.name + " ≈ \(sample.degrees)°")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.f("Opakování %d", i + 1))
-                    .accessibilityValue(L10n.tr(rep.ok == nil ? "počítáno" : rep.ok! ? "v pořádku" : "pozor"))
                 }
             }
-            Text(L10n.tr(data.judged > 0 ? "Oranžová = pozor, zelený rámeček = v pořádku. Klepni na opakování a podívej se." : "Klepni na opakování a podívej se."))
-                .font(Typo.small).foregroundStyle(Palette.muted)
         }
     }
 
-    private func play(_ i: Int) {
-        shown = i
-        let start = max(0, data.reps[i].start - 0.3)
-        player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        player.playImmediately(atRate: slow ? 0.5 : 1)
+    private var export: some View {
+        DisclosureGroup(formText("Zhodnocení v PDF", "PDF report")) {
+            Toggle(formText("Přidat vybrané snímky", "Include selected frames"), isOn: $includePictures)
+            Text(verbatim: formText("PDF shrne rozpoznaná opakování z videa. Uložená kopie zůstane i po smazání záznamu.", "The PDF covers the detected reps. Your exported copy remains after the recording is deleted.")).font(Typo.small)
+            Button(formText("Uložit PDF", "Save PDF")) {
+                makingReport = true
+                let indices = includePictures ? (first == second ? [first] : [first, second]) : []
+                Task {
+                    defer { makingReport = false }
+                    do {
+                        report = try await FormReport(review: review, title: title, intentional: intentional, selection: indices)
+                        exporting = true
+                    } catch { failed = true }
+                }
+            }.disabled(makingReport || !matches).frame(minHeight: 44)
+            if makingReport { ProgressView() }
+        }
     }
 
-    private func seconds(_ s: Double) -> String { Fmt.decimal(s, digits: 1) }
+    @ViewBuilder private var finishOptions: some View {
+        if draft != nil || !reps.isEmpty {
+            Stepper(formText("Opakování: \(count)", "Reps: \(count)"), value: $count, in: 0...max(999, reps.count))
+            if !matches {
+                Text(verbatim: formText("Počet se liší od videa. Uloží se jen opravený počet bez hodnocení.", "The count differs from the video. Only the corrected count will be saved."))
+            }
+            Toggle(formText("Uložit přehled v telefonu", "Save summary on this phone"), isOn: $keepNote)
+        }
+        Text(verbatim: formText("Po zavření se video smaže. Zápis série potvrdíš v tréninku.", "Closing deletes the video. Confirm the set in your workout.")).font(Typo.small)
+        Button {
+            if let draft, !draft.isEmpty, count > 0, draft != String(count) { replace = true }
+            else { finish(draft == nil || count == 0 ? nil : count) }
+        } label: {
+            Text(verbatim: draft != nil && count > 0 ? formText("Přenést počet do série", "Use count in set") : L10n.tr("Hotovo"))
+                .font(.headline).foregroundStyle(Palette.onButton).frame(maxWidth: .infinity, minHeight: 52)
+                .background(Capsule().fill(Palette.button))
+        }.disabled(makingReport)
+        Button(formText("Zahodit bez uložení", "Discard without saving")) { discard = true }.disabled(makingReport)
+    }
+
+    private func finish(_ value: Int?) {
+        if keepNote && count > 0 {
+            do { try FormJournal.save(FormNote(review, title: title, varied: intentional, count: count)) }
+            catch { failed = true; return }
+        }
+        onDone(value)
+    }
 }
 
-/// Every rep: when, the time to the working position and back, and the angle behind the verdict.
-private struct FormDetailsSheet: View {
+struct FormNotesView: View {
     @Environment(\.dismiss) private var dismiss
-    let data: FormResultData
-
+    let title: String
+    @State private var entries: [FormNote] = []
+    @State private var error = false
     var body: some View {
         NavigationStack {
             List {
-                ForEach(data.reps.indices, id: \.self) { i in
-                    let r = data.reps[i]
-                    HStack {
-                        Text(L10n.f("Opakování %d", i + 1)).font(Typo.bodyStrong)
-                        Spacer()
-                        Text(L10n.f("%@ s / %@ s", Fmt.decimal(r.peak - r.start, digits: 1), Fmt.decimal(r.end - r.peak, digits: 1)))
-                            .font(Typo.tabular(.subheadline, weight: .regular)).foregroundStyle(Palette.muted)
-                        if let v = r.value {
-                            Text(verbatim: "\(v)°").font(Typo.tabular(.subheadline)).frame(minWidth: 44, alignment: .trailing)
-                                .foregroundStyle(r.ok == false ? Palette.amber : Palette.ink)
-                        }
+                if error {
+                    Text(verbatim: formText("Historii nelze načíst.", "History could not be loaded."))
+                } else if entries.isEmpty {
+                    Text(verbatim: formText("Zatím nemáš žádný uložený rozbor tohoto cviku.", "No saved reviews for this exercise yet."))
+                }
+                ForEach(entries) { note in
+                    VStack(alignment: .leading) {
+                        Text(verbatim: note.recorded.formatted(date: .abbreviated, time: .shortened)).font(.caption)
+                        Text(verbatim: note.summary)
                     }
-                    .accessibilityElement(children: .combine)
                 }
-                Section {
-                    Text("Čas do krajní polohy a zpět. Úhly jsou zaokrouhlené na 5°, odhad z 2D videa.")
-                        .font(Typo.small).foregroundStyle(Palette.muted)
-                }
+                Text(verbatim: formText("Tento telefon uchovává až 100 posledních rozborů bez videa. Při odhlášení se smažou.", "This phone keeps up to 100 recent reviews without video. Signing out clears them.")).font(.footnote)
             }
-            .navigationTitle(L10n.tr("Detaily"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(L10n.tr("Hotovo")) { dismiss() } }
+            .navigationTitle(title)
+            .toolbar { Button(L10n.tr("Hotovo")) { dismiss() } }
+            .onAppear {
+                do { entries = try FormJournal.notes().filter { $0.exercise == title } }
+                catch { error = true }
             }
         }
     }
