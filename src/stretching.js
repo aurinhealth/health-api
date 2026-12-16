@@ -382,11 +382,11 @@ function inTurn(catalog, sets, { date, sport, kind } = {}) {
         const first = list.findIndex(x => !x.s.needs && x.s.muscles.some(m => sets.has(m)));
         if (first > 0) [list[0], list[first]] = [list[first], list[0]];
         if (index === 0 && first > 1) [list[1], list[first]] = [chosen, list[1]];
-        const pulls = ['band_pull_apart', 'band_overhead_pull_apart', 'band_face_pull'];
-        const keep = pulls.includes(chosen.s.id) ? chosen : list.find(x => pulls.includes(x.s.id));
-        if (keep) list = list.filter(x => x === keep || !pulls.includes(x.s.id));
       }
     }
+    const pulls = ['band_pull_apart', 'band_overhead_pull_apart', 'band_face_pull'];
+    const keep = list.find(x => pulls.includes(x.s.id));
+    if (keep) list = list.filter(x => x === keep || !pulls.includes(x.s.id));
   }
   return list;
 }

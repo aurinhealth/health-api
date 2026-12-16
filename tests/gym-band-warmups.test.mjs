@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { warmupFor, stretchingFor, routinesFor, routineMoves } from '../src/stretching.js';
 import { withLang } from '../src/lang.js';
 import { gymAlternatives } from '../src/gym-catalog.js';
-import { fitsEquipment } from '../src/strength-generator.js';
+import { METAGYM_KUTNA_HORA } from '../src/gym-equipment.js';
+import { fitsEquipment, generateStrengthPlan } from '../src/strength-generator.js';
 
 const muscle = name => name;
 const rows = (...parts) => parts.map(m => ['WORK', m]);
@@ -78,4 +79,16 @@ test('the automatic quad stretch uses a bench only where available', () => {
   assert.ok(ids(stretchingFor(legs, muscle, { stations: [] })).includes('quad_side'));
   assert.ok(ids(stretchingFor(legs, muscle, { stations: ['adjustable_bench'] })).includes('quad'));
   assert.ok(!ids(stretchingFor(legs, muscle, { pain: ['knee'] })).some(id => id.startsWith('quad')));
+});
+
+test('mixed days also avoid three similar pulls', () => {
+  const r = warmupFor(rows('quads', 'hamstrings', 'back', 'rear_delts'), muscle, { stations, minutes: 15 });
+  assert.equal(ids(r).filter(id => ['band_pull_apart', 'band_overhead_pull_apart', 'band_face_pull'].includes(id)).length, 1);
+});
+
+test('the time budget accounts for changed drills after trimming the lift', () => {
+  const trainingSetup = { equipment: 'custom', stations: [...Object.keys(METAGYM_KUTNA_HORA.stations), ...stations], cardio: 'none' };
+  const context = { date: '2026-12-15', strength: { recentCompletedSets: [] }, cycling: { recentActivities: [], plannedWorkouts: [] }, profile: { mainSport: 'cycling' }, recovery: {}, trainingSetup };
+  const plan = generateStrengthPlan(context, { durationMinutes: 90, focus: 'upper' });
+  assert.ok(plan.timing.sessionMinutes <= 90);
 });
