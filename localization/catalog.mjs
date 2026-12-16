@@ -103,7 +103,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(rows.length, 'unique static pairs,', source.manual.length, 'dynamic server calls');
     console.log(rows.filter(r => r.csDraft || r.enDraft).length, 'pairs with suggested source edits');
     console.log('Conflicting iOS keys:', [...source.conflicts]);
-    for (const l of languages) console.log(l, rows.filter(r => r[l]).length, 'translated,', rows.filter(r => !r[l]).length, 'missing');
+    for (const l of languages) console.log(l, rows.filter(r => r[l]).length, 'manual,', rows.filter(r => !r[l]).length, 'outside manual glossary');
   } else if (mode === 'export') {
     console.log(JSON.stringify({ rows, manual: source.manual, conflicts: [...source.conflicts], templates: source.templates }, null, 2));
   } else if (mode === 'missing' && languages.includes(lang)) {

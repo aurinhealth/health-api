@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 # Keep literals out of the model, including format arguments and product names.
-TOKEN = re.compile(r'https?://[^\s)]+|\$\{applicationName\}|%#@\w+@|%%|%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]|%|\{\d+\}|\n|(?<!\w)(?:Aurin Pro|Aurin|App Store|OpenAI|Apple Health|Apple Watch|HealthKit|Google Health|Intervals\.icu|Strava|Garmin|Wahoo|VO2max|VO₂max|FTP|HRV|RPE|RIR|CTL|TSS|TSB|CSS|BMI|BMR|kcal|bpm|rpm|kg|km|ml|mg|g|m|W|[0-9]+(?:[.,:][0-9]+)*)(?!\w)')
+TOKEN = re.compile(r'https?://[^\s)]+|\$\{applicationName\}|%#@\w+@|%%|%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]|%|\{\d+\}|\n|(?<!\w)(?:Aurin Pro|Aurin|App Store|OpenAI|Apple Health|Apple Watch|HealthKit|Google Health|Intervals\.icu|Strava|Garmin|Wahoo|VO2max|VO₂max|FTP|HRV|RPE|RIR|CTL|TSS|TSB|CSS|BMI|BMR|kcal|bpm|rpm|kg|km|ml|mg|(?<![.])g|(?<![’\x27])m(?![’\x27])|W|[0-9]+(?:[.,:][0-9]+)*)(?!\w)')
 WORDS = re.compile('[a-zA-Z]')
 REVISIONS = {
     'es': '5bc4493d463cf000c1f0b50f8d56886a392ed4ab',

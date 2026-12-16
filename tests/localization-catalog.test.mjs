@@ -55,3 +55,15 @@ test('source changes, duplicates, unknown languages and damaged placeholders fai
   for (const invalid of [{ it: 'It' }, { fr: ' ' }, { de: '%@ %d %%' }, { de: '%@ %lld' }, { de: '%@ %%' }])
     assert.throws(() => catalog(source, [{ ...good, ...invalid }]), /Invalid/);
 });
+
+test('dynamic drafts expose the wording and numbered slots only', () => {
+  const templates = new Map(), manual = [];
+  scanServer([
+    "import { L } from './lang.js';",
+    "L(cs, `Next: ${privateName} in ${days} days`);",
+    "L(cs, 'Next: ' + privateName + ' in ' + days + ' days');",
+    "L(cs, value);"
+  ].join('\n'), 'src/example.js', () => assert.fail('Unexpected literal'), manual, templates);
+  assert.equal(manual.length, 3);
+  assert.deepEqual([...templates.values()], [{ text: 'Next: {0} in {1} days', refs: ['src/example.js:2', 'src/example.js:3'] }]);
+});

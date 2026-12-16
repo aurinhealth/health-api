@@ -9,6 +9,7 @@
 // generators deep in the code can write L('česky', 'in English') without
 // passing it along.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { previewPacks } from './language-preview.js';
 import { aiLanguageNote } from './private/lang.js';
 export { aiLanguageNote };
 
@@ -16,12 +17,25 @@ export { aiLanguageNote };
 const current = new AsyncLocalStorage();
 const store = () => current.getStore() || {};
 
-export const normalizeLang = value => String(value || '').toLowerCase().startsWith('en') ? 'en' : 'cs';
+export function normalizeLang(value) {
+  const code = String(value || '').toLowerCase().split(/[-_]/, 1)[0];
+  if (previewPacks.has(code)) return code;
+  return code.startsWith('en') ? 'en' : 'cs';
+}
 export const lang = () => store().lang || 'cs';
 export const isEnglish = () => lang() === 'en';
 // The text in the current language.
-export const L = (cs, en) => lang() === 'en' ? en : cs;
-export function withLang(value, fn) { return current.run({ ...store(), lang: normalizeLang(value) }, fn); }
+export function L(cs, en) {
+  const context = store();
+  if (context.lang !== 'en') return cs;
+  if (!context.pack || typeof cs !== 'string' || typeof en !== 'string') return en;
+  return context.pack.get(JSON.stringify([cs, en])) ?? en;
+}
+export function withLang(value, fn) {
+  const code = normalizeLang(value), pack = previewPacks.get(code);
+  // Keep old bilingual branches and private prompts in English during preview.
+  return current.run({ ...store(), lang: pack ? 'en' : code, pack }, fn);
+}
 // Units follow the device (X-Units: metric|imperial) and are remembered per
 // user like the language. The data stays metric; texts for an imperial user convert.
 export const normalizeUnits = value => String(value || '').toLowerCase().startsWith('imp') ? 'imperial' : 'metric';
