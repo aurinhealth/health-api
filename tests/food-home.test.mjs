@@ -202,7 +202,7 @@ function family() {
     await api(2,await api(2),'join',{code:a.code});
     return api(1,await api(1),'shareMeal',proposal);
   }
-  return {api,linked,proposal,db,sql,index};
+  return {api,linked,proposal,db,sql,index,bucket};
 }
 
 test('two private budgets yield one dish, distinct portions and one ingredient total',async()=>{
@@ -268,4 +268,75 @@ test('separate shopping lists add up and replacing one does not erase the other 
   const updated=await api(1,await api(1),'list',grams(150));
   assert.equal(updated.needs.find(x=>x.k==='k0').grams,450);
   assert.equal(updated.needs.find(x=>x.k==='k2').grams,150);
+});
+
+test('recurring meals, manual sizes, private exceptions and individual portions',async()=>{
+  const {syncHousehold}=await import('../src/food-home.js');
+  const {api,linked,db,index,bucket}=family();
+  const manual=[{id:'one',name:'Alex',size:0.5}];
+  const slots=['2/dinner'];
+  const today='2026-12-16';
+  let home=await api(1,await linked(),'configure',{slots,manual});
+  assert.deepEqual(home.planning.manual,manual);
+  assert.deepEqual((await api(2)).planning.slots,[]);
+  assert.equal(await api(1,home,'configure',{slots,manual:[{...manual[0],size:0}]}),400);
+  const sync=async(uid,kcal)=>{
+    const env={DB:scopedDb(db,uid),USER_ID:uid,FOOD_CATALOG_R2:bucket};
+    const day={date:today,meals:[{type:'dinner',entries:[],recipe:{id:'rice'},suggestion:{kcal}}]};
+    await syncHousehold(env,{stock:await planStock(env.DB,uid)},index,[day],{},today);
+    return day.meals[0].recipe;
+  };
+  assert.equal((await sync(1,750)).shared.parts.find(p=>p.name==='Alex').whole,.5);
+  home=await api(1);
+  await sync(1,750);
+  assert.equal((await api(1)).revision,home.revision);
+  await api(2,await api(2),'configure',{slots,manual:[]});
+  const meal=await sync(2,450);
+  assert.equal(meal.shared.parts.length,3);
+  assert.notEqual(meal.shared.parts[0].carb,meal.shared.parts[2].carb);
+  const data={date:today,meal:'dinner',token:meal.shared.token,selected:[]};
+  assert.equal(await api(2,await api(2),'attendees',data),400);
+  home=await api(1,await api(1),'attendees',data);
+  const first=h=>h.meals.find(x=>x.date===today);
+  assert.equal(first(home).parts.length,2);
+  home=await api(1,home,'moveSlot',{...data,token:first(home).token,destination:'2026-12-18'});
+  assert.equal(first(home).parts.length,1);
+  assert.equal(first(await api(2)).joined,true);
+  assert.deepEqual(home.planning.removed,[today+'/dinner']);
+  assert.equal((await sync(1,750)).shared,undefined);
+  home=await api(1,home,'restoreSlot',data);
+  assert.equal((await sync(1,750)).shared.parts.length,2);
+  home=await api(1);
+  home=await api(1,home,'deleteSlot',{...data,token:first(home).token});
+  assert.equal(first(home).joined,false);
+  assert.deepEqual((await api(2)).planning.removed,[]);
+});
+
+test('cooked rice edits change only the side, cooking extra or ambiguity never changes a diary',async()=>{
+  const {riceRequest,applyRice}=await import('../src/rice-side.js');
+  const {foodsForCoach,checkFoodCard}=await import('../src/coach-food-cards.js');
+  const date='2026-12-16';
+  const note={product:{name:'Chicken',calories_100g:600},enteredQuantity:1,enteredUnit:'portion',mealType:'dinner',
+    riceSide:{grams:120,kcal:156,carbs:36,protein:3,fat:0,fiber:1,salt:0,sugar:0}};
+  const before={id:1,kcal:600,carbs_g:50,protein_g:45,fat_g:20,fiber_g:5,note:JSON.stringify(note)};
+  const foods=foodsForCoach([{date,entries:[before]}]);
+  const msg='Místo 120g uvařené rýže jsem měl 130g.';
+  const proposal=riceRequest(msg,foods,date).actions[0];
+  const [card]=checkFoodCard(proposal,foods,'',date);
+  assert.equal(card.kcal,613);
+  assert.deepEqual(riceRequest('Uvařil jsem víc rýže',foods,date).actions,[]);
+  assert.deepEqual(riceRequest(msg,[...foods,...foods],date).actions,[]);
+  assert.deepEqual(riceRequest(msg,[],date).actions,[]);
+  const db=createD1();
+  db.userId=3;
+  db.sqlite.exec('CREATE TABLE food_logs(id,user_id,kcal,carbs_g,protein_g,fat_g,fiber_g,note)');
+  await db.prepare('INSERT INTO food_logs VALUES(1,3,600,50,45,20,5,?)').bind(before.note).run();
+  await applyRice(db,before,note,card);
+  const updated=await db.prepare('SELECT * FROM food_logs').first();
+  assert.equal(updated.kcal,613);
+  assert.equal(updated.fat_g,20);
+  assert.equal(updated.carbs_g,53);
+  assert.equal(updated.protein_g,45.25);
+  assert.equal(JSON.parse(updated.note).riceSide.grams,130);
+  await assert.rejects(applyRice(db,before,JSON.parse(before.note),card));
 });

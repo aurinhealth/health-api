@@ -21,6 +21,8 @@ struct WeekMealsView: View {
         let meal: FoodSnapshot.Meal
         let shared: FoodHome.SharedMeal?
         let action: String
+        var destination: String? = nil
+        var selected: [String]? = nil
     }
 
     var body: some View {
@@ -39,8 +41,8 @@ struct WeekMealsView: View {
                         }
                     }
                     .padding(.top, 12)
-                    if let home, home.people > 1 {
-                        Text(homeText("Potvrď jídla, která budete jíst společně. Suroviny se přidají do nákupu v Domácnosti.", "Confirm the meals you’ll share. Ingredients go on the household list."))
+                    if let home, home.people > 1 || home.planning?.manual.isEmpty == false {
+                        Text(homeText("V Domácnosti nastav společná jídla. Tady můžeš změnit, kdo bude jíst.", "Choose shared meals in Household. Adjust who’s eating here."))
                             .font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 12)
                         Button(homeText("Obnovit společný plán", "Refresh shared plan")) { Task { await load() } }
                     }
@@ -76,11 +78,12 @@ struct WeekMealsView: View {
             Button(homeText("Zrušit", "Cancel"), role: .cancel) {}
         } message: { choice in
             let name = choice.shared?.title ?? choice.meal.recipe?.title ?? ""
-            let note = choice.action == "skipMeal"
+            let note = ["skipMeal", "deleteSlot"].contains(choice.action)
                 ? homeText("Tvoje porce se odebere ze společného nákupu.", "Your portion will be removed from household shopping.")
                 : homeText("Ostatní uvidí recept a velikost porce. Deník, tréninky a cíle zůstanou soukromé.", "Others will see the recipe and portion split. Your diary, training and targets stay private.")
             let refresh = home?.hasList == true ? homeText(" Aktualizuje se i tvoje část nákupu.", " Your shopping contribution will also update.") : ""
-            Text(name + "\n" + note + refresh)
+            let move = choice.destination.map { homeText("Přesunout na ", "Move to ") + $0 + homeText(" a nahradit návrh pro tento den?", " and replace that day’s suggestion?") }
+            Text(name + "\n" + (move ?? note) + refresh)
         }
     }
 
@@ -140,14 +143,15 @@ struct WeekMealsView: View {
     }
 
     private func submit(_ choice: SharedChoice) {
-        guard let home, !updating, let id = choice.shared?.recipe ?? choice.meal.recipe?.id else { return }
+        guard let home, !updating else { return }
+        let id = choice.shared?.recipe ?? choice.meal.recipe?.id ?? ""
         updating = true
         Task {
             defer { updating = false }
             do {
                 let confirmed = try await model.api.sharedMeal(home, action: choice.action, date: choice.date,
                     meal: choice.meal.type, recipe: id, token: choice.shared?.token,
-                    target: choice.meal.suggestion ?? choice.meal.target)
+                    target: choice.meal.suggestion ?? choice.meal.target, destination: choice.destination, selected: choice.selected)
                 self.home = confirmed
                 planError = nil
                 await model.refreshFood()
@@ -172,23 +176,59 @@ struct WeekMealsView: View {
         }
     }
 
+    private func canMove(_ type: String, from: String, to: String) -> Bool {
+        guard from != to, planned(to, type) == nil else { return false }
+        let meal = days.first(where: { $0.date == to })?.meals.first(where: { $0.type == type })
+        return meal?.entries.isEmpty == true && meal?.recipe?.kept != true
+    }
+
     @ViewBuilder private func sharing(_ date: String, _ meal: FoodSnapshot.Meal) -> some View {
         let shared = planned(date, meal.type)
-        if let home, home.people > 1 || shared != nil {
+        if let home, home.people > 1 || home.planning?.manual.isEmpty == false || shared != nil || home.planning?.removed.contains(date + "/" + meal.type) == true {
             VStack(alignment: .leading, spacing: 6) {
                 if let shared {
                     Text(meal.label + " · " + shared.title).font(Typo.small)
+                    if let cook = shared.cook, cook != date {
+                        Text(homeText("Plánované vaření · ", "Planned cooking · ") + cook).font(Typo.caption)
+                    }
                     Text(homeText("Potvrzené porce · ", "Confirmed portions · ") + String(shared.parts.count)).font(Typo.caption)
                 }
                 if shared?.cooked == true {
                     Text(homeText("Uvařeno", "Cooked")).font(Typo.caption)
                 } else {
-                    if meal.entries.isEmpty, ((meal.suggestion ?? meal.target)?.kcal ?? 0) > 0, home.people > 1 {
+                    if meal.entries.isEmpty, ((meal.suggestion ?? meal.target)?.kcal ?? 0) > 0, home.people > 1 || home.planning?.manual.isEmpty == false {
                         let label = shared == nil ? homeText("Navrhnout domácnosti", "Suggest to household")
                             : shared?.joined == true ? homeText("Přepočítat mou porci", "Recalculate my portion") : homeText("Přidat se", "Join meal")
                         Button(label) { selection = SharedChoice(date: date, meal: meal, shared: shared, action: "shareMeal") }
                     }
+                    if let shared, let plan = home.planning, plan.owner, !plan.manual.isEmpty {
+                        Menu(homeText("Kdo bude jíst?", "Who’s eating?")) {
+                            ForEach(plan.manual) { person in
+                                let ids = shared.parts.compactMap(\.localID)
+                                let on = ids.contains(person.id)
+                                Button {
+                                    let next = on ? ids.filter { $0 != person.id } : ids + [person.id]
+                                    selection = SharedChoice(date: date, meal: meal, shared: shared, action: "attendees", selected: next)
+                                } label: { Label(person.name, systemImage: on ? "checkmark.circle.fill" : "circle") }
+                            }
+                        }
+                    }
+                    if home.planning?.removed.contains(date + "/" + meal.type) == true {
+                        Button(homeText("Obnovit · ", "Restore · ") + meal.label) {
+                            selection = SharedChoice(date: date, meal: meal, shared: shared, action: "restoreSlot")
+                        }
+                    }
                     if shared?.joined == true {
+                        Menu(homeText("Přesunout mou porci", "Move my portion")) {
+                            ForEach(days.map(\.date), id: \.self) { target in
+                                if canMove(meal.type, from: date, to: target) {
+                                    Button(target) { selection = SharedChoice(date: date, meal: meal, shared: shared, action: "moveSlot", destination: target) }
+                                }
+                            }
+                        }
+                        Button(homeText("Smazat mou porci", "Delete my portion")) {
+                            selection = SharedChoice(date: date, meal: meal, shared: shared, action: "deleteSlot")
+                        }
                         Button(homeText("Vynechat společné jídlo", "Leave this meal")) {
                             selection = SharedChoice(date: date, meal: meal, shared: shared, action: "skipMeal")
                         }
@@ -199,7 +239,7 @@ struct WeekMealsView: View {
     }
 
     private func dayCard(_ day: FoodSnapshot) -> some View {
-        let cook = cooking(on: day.date), meals = day.meals.filter { $0.recipe != nil || planned(day.date, $0.type) != nil }
+        let cook = cooking(on: day.date), meals = day.meals.filter { $0.recipe != nil || planned(day.date, $0.type) != nil || home?.planning?.removed.contains(day.date + "/" + $0.type) == true }
         return VStack(alignment: .leading, spacing: 0) {
             if !cook.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -254,11 +294,11 @@ struct WeekMealsView: View {
         let today = AppModel.localDate(Date()), api = model.api
         failed = false
         missing = 0
-        home = try? await api.foodHome()
         // Load one consistent snapshot before offering a shopping list.
         struct Week: Decodable { let days: [FoodSnapshot] }
         if let week: CookingWeek = try? await api.get("/app/api/food/week-plan?date=" + today),
            week.days.map(\.date) == (0..<7).map({ ISODay.shift(today, $0) }) {
+            home = try? await api.foodHome()
             if !Task.isCancelled { days = week.days }
             return
         }
@@ -274,6 +314,7 @@ struct WeekMealsView: View {
             else { skipped += 1 }
             if Task.isCancelled { return }
         }
+        home = try? await api.foodHome()
         days = loaded
         missing = skipped
         failed = loaded.isEmpty

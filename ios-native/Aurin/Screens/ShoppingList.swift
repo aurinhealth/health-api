@@ -230,8 +230,21 @@ struct FoodHome: Decodable {
     }
     let preferred: [String: Int]?
     func usual(_ key: String) -> Int? { preferred?[Self.market + ":" + key] }
+    struct Manual: Codable, Identifiable {
+        var id = UUID().uuidString
+        var name = ""
+        var size = 1.0
+    }
+    struct Planning: Decodable {
+        let manual: [Manual]
+        let slots, removed: [String]
+        let owner: Bool
+    }
+    let planning: Planning?
     struct SharedMeal: Decodable, Hashable {
+        let cook: String?
         struct Part: Decodable, Hashable {
+            let name, localID: String?
             let number: Int
             let mine: Bool
             let whole, carb, protein: Double
@@ -263,7 +276,7 @@ extension APIClient {
         return result.sizes
     }
     func sharedMeal(_ home: FoodHome, action: String, date: String, meal: String, recipe: String,
-                    token: String?, target: FoodSnapshot.Suggestion?) async throws -> FoodHome {
+                    token: String?, target: FoodSnapshot.Suggestion?, destination: String? = nil, selected: [String]? = nil) async throws -> FoodHome {
         struct Budget: Encodable {
             let kcal: Double
             let protein, carbs, fat: Double?
@@ -272,9 +285,11 @@ extension APIClient {
             let revision, action, date, meal, recipe: String
             let token: String?
             let want: Budget?
+            let destination: String?
+            let selected: [String]?
         }
         let want = target.map { Budget(kcal: $0.kcal, protein: $0.protein, carbs: $0.carbs, fat: $0.fat) }
-        let body = Request(revision: home.revision, action: action, date: date, meal: meal, recipe: recipe, token: token, want: want)
+        let body = Request(revision: home.revision, action: action, date: date, meal: meal, recipe: recipe, token: token, want: want, destination: destination, selected: selected)
         return try await send("/app/api/recipes/home", method: "PUT", body: body)
     }
 
@@ -420,6 +435,11 @@ struct FoodHomeView: View {
                     }
                 }
                 Section(homeText("Domácnost", "Household")) {
+                    if let planning = home.planning {
+                        NavigationLink { HouseholdSettings(revision: home.revision, plan: planning, accounts: home.people) } label: {
+                            Text(homeText("Společné plánování", "Plan together"))
+                        }
+                    }
                     Text(homeText("V Týdnu si vyber, co chcete jíst společně. Ostatní uvidí recept, poměr porcí, zásoby a nákup. Tvůj deník a cíle zůstanou soukromé.", "Choose shared meals in Week. Others see recipes, portion splits, stock and shopping. Your diary and targets stay private."))
                     Text(homeText("Počet účtů ", "Accounts ") + String(home.people))
                     if !home.guest {
@@ -460,5 +480,83 @@ struct FoodHomeView: View {
                 failed = false
             } catch { await load(); failed = true }
         }
+    }
+}
+
+struct HouseholdSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let revision: String
+    let plan: FoodHome.Planning
+    let accounts: Int
+    @State private var members: [FoodHome.Manual] = []
+    @State private var slots = Set<String>()
+    @State private var started = false
+    @State private var saving = false
+    @State private var failed = false
+    private let kinds = ["breakfast", "snack_am", "lunch", "snack_pm", "dinner", "snack_late"]
+    private var names: [String] {
+        [homeText("Snídaně", "Breakfast"), homeText("Dopolední svačina", "Morning snack"), homeText("Oběd", "Lunch"),
+         homeText("Odpolední svačina", "Afternoon snack"), homeText("Večeře", "Dinner"), homeText("Druhá večeře", "Late snack")]
+    }
+    private var weekdays: [String] {
+        [homeText("Po","Mon"),homeText("Út","Tue"),homeText("St","Wed"),homeText("Čt","Thu"),
+         homeText("Pá","Fri"),homeText("So","Sat"),homeText("Ne","Sun")]
+    }
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink { MealSlotsSettingsView() } label: { Text(homeText("Jídla dne a vaření", "Meals and cooking")) }
+                Text(homeText("Vyber, kdy jíš s ostatními. Při otevření plánu se tvoje porce přidá automaticky. Ostatní uvidí recept a velikost porce.",
+                              "Choose when you eat together. Opening the plan adds your portion automatically. Others see the recipe and portion size."))
+            }
+            if plan.owner {
+                Section(homeText("Členové bez účtu", "People without an account")) {
+                    ForEach($members) { $person in
+                        TextField(homeText("Jméno", "Name"), text: $person.name)
+                        Stepper(homeText("Velikost porce ", "Serving size ") + person.size.formatted() + "×", value: $person.size, in: 0.25...3, step: 0.25)
+                    }.onDelete { members.remove(atOffsets: $0) }
+                    if members.count + accounts < 8 {
+                        Button(homeText("Přidat člena", "Add person")) { members.append(.init()) }
+                    }
+                    Text(homeText("1× je jedna porce podle receptu. Členové bez účtu se přidají k tvým společným jídlům.", "1× is a standard recipe serving. These people join your shared meals."))
+                }
+            }
+            Section(homeText("Moje společná jídla", "My shared meals")) {
+                ForEach(kinds.indices, id: \.self) { i in
+                    DisclosureGroup(names[i] + " · " + String(slots.filter { $0.hasSuffix("/" + kinds[i]) }.count) + "/7") {
+                        ForEach(weekdays.indices, id: \.self) { day in
+                            let key = String(day) + "/" + kinds[i]
+                            Toggle(weekdays[day], isOn: Binding(get: { slots.contains(key) }, set: { on in
+                                if on { slots.insert(key) } else { slots.remove(key) }
+                            }))
+                        }
+                    }
+                }
+            }
+            if failed { Text(homeText("Změny se neuložily. Otevři nastavení znovu a zkontroluj jména.", "Couldn’t save. Reopen settings and check the names.")) }
+            Button(homeText("Uložit plán", "Save plan")) { Task { await save() } }
+                .disabled(saving || members.contains { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.name.count > 40 })
+        }
+        .navigationTitle(homeText("Společné plánování", "Plan together"))
+        .onAppear {
+            if !started { members = plan.manual; slots = Set(plan.slots); started = true }
+        }
+    }
+
+    private func save() async {
+        struct Request: Encodable {
+            let action = "configure"
+            let revision: String
+            let manual: [FoodHome.Manual]
+            let slots: [String]
+        }
+        saving = true
+        defer { saving = false }
+        do {
+            let body = Request(revision: revision, manual: members, slots: slots.sorted())
+            let _: FoodHome = try await model.api.send("/app/api/recipes/home", method: "PUT", body: body)
+            dismiss()
+        } catch { failed = true }
     }
 }

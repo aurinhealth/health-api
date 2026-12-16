@@ -1,5 +1,6 @@
 // Only shopping quantities and stock are shared. Never accept a household ID
 // from a client. Joining leaves one's personal stock dormant until leaving.
+import { preferences, configure, changeSchedule, fillWeek, displayWeek } from "./household-week.js";
 import { board, sharedView, combinedNeeds, planTogether, sharedIngredients } from './shared-meals.js';
 import { PACK_MARKETS } from './world-foods.js';
 import { lang } from './lang.js';
@@ -48,7 +49,14 @@ export async function planStock(db, uid) {
   try {
     const row = await read(db,Number(uid));
     const lots=inventory(row?.stock).lots;
-    if (row) Object.defineProperty(lots,'shared',{value:sharedView(board(row,Number(uid))).filter(x=>x.joined)});
+    if (row) {
+      const state=board(row,Number(uid));
+      Object.defineProperties(lots,{
+        shared:{value:sharedView(state).filter(x=>x.joined)},
+        removed:{value:preferences(state).removed},
+        automatic:{value:!!state.calendars[state.me]?.length}
+      });
+    }
     return lots;
   } catch(e) { if (missing(e)) return []; throw e; }
 }
@@ -101,7 +109,7 @@ export async function foodHome(db, uid, index, input, today, bucket) {
     if (revision !== home.revision) return error(409);
     const next = crypto.randomUUID();
     let stmt;
-    if (action==='invite' && home.account===uid && home.guests<7) {
+    if (action==='invite' && home.account===uid && home.guests+(inventory(home.stock).manual?.length || 0)<7) {
       code = crypto.randomUUID().replaceAll('-','');
       stmt = db.prepare('UPDATE food_home SET invite=?,until_ms=?,revision=? WHERE account=? AND host IS NULL AND revision=?')
         .bind(await keyOf(code),Date.now()+900000,next,uid,revision);
@@ -111,7 +119,7 @@ export async function foodHome(db, uid, index, input, today, bucket) {
         WHEN NEW.host IS NOT NULL BEGIN UPDATE food_home SET invite=NULL,until_ms=NULL,
         revision=lower(hex(randomblob(16))) WHERE account=NEW.host; END`).run();
       const token = await keyOf(input.code), now = Date.now();
-      const host = 'SELECT account FROM food_home WHERE invite=? AND until_ms>? AND host IS NULL AND account<>?';
+      const host = `SELECT account FROM food_home WHERE invite=? AND until_ms>? AND host IS NULL AND account<>? AND (SELECT COUNT(*) FROM food_home f WHERE f.host=food_home.account)+coalesce(json_array_length(stock, '$.manual'),0)<7`;
       stmt = db.prepare(`UPDATE food_home SET host=(${host}),invite='member:'||lower(hex(randomblob(16))),until_ms=NULL,revision=?
         WHERE account=? AND revision=? AND host IS NULL
         AND NOT EXISTS(SELECT 1 FROM food_home WHERE host=?) AND EXISTS(${host})`)
@@ -124,13 +132,19 @@ export async function foodHome(db, uid, index, input, today, bucket) {
     } else if (action==='disconnect' && home.account===uid) {
       await db.prepare(`CREATE TRIGGER IF NOT EXISTS food_disconnect AFTER UPDATE OF until_ms ON food_home
         WHEN NEW.until_ms=-1 BEGIN UPDATE food_home SET host=NULL,revision=lower(hex(randomblob(16))) WHERE host=NEW.account; END`).run();
-      stmt = db.prepare(`UPDATE food_home SET invite=NULL,until_ms=-1,stock=json_remove(stock,'$.meals','$.lists'),needs='{}',revision=? WHERE account=? AND host IS NULL AND revision=?`).bind(next,uid,revision);
+      stmt = db.prepare(`UPDATE food_home SET invite=NULL,until_ms=-1,stock=json_remove(stock,'$.meals','$.lists','$.calendars','$.exceptions'),needs='{}',revision=? WHERE account=? AND host IS NULL AND revision=?`).bind(next,uid,revision);
     } else {
       const state=board(home,uid,today);
       if (!state.me) return error(409);
-      if (action==='shareMeal' || action==='skipMeal') {
+      if (action==='configure' || ['attendees','moveSlot','deleteSlot','restoreSlot'].includes(action)) {
+        const status=action==='configure'?configure(state,input):changeSchedule(state,input,today);
+        if(status) return error(status);
+        changes=[];
+      } else if (action==='shareMeal' || action==='skipMeal') {
         const status=await planTogether(state,input,index,bucket,db,uid,today);
         if (status) return error(status);
+        const overrides=state.exceptions[state.me] ??= {};
+        overrides[input.date+'/'+input.meal]=action==='skipMeal'?'separate':'fixed';
         changes=[];
       } else if (action==='cookTogether') {
         const m=state.meals.find(x=>x.token===input.token);
@@ -150,7 +164,7 @@ export async function foodHome(db, uid, index, input, today, bucket) {
       if (action==='list') state.lists[state.me]=Object.fromEntries(changes.map(c=>[c.k,c.grams]));
       const needs=state.lists[state.me] || {};
       if (action==='cook') for (const {k,grams} of changes) if (needs[k]) needs[k]=Math.max(0,needs[k]-grams);
-      const payload={lots:stock,history,meals:state.meals,lists:state.lists};
+      const payload=storeBoard(state,stock,history);
       stmt = db.prepare(`UPDATE food_home SET stock=?,needs=?,revision=? WHERE account=${owner} AND revision=?`)
         .bind(JSON.stringify(payload),'{}',next,uid,uid,revision);
     }
@@ -163,5 +177,33 @@ export async function foodHome(db, uid, index, input, today, bucket) {
   const meals=sharedView(current);
   const needs = Object.entries(combinedNeeds(current)).map(([k,grams])=>({k,name:name(k),
     grams:Math.max(0,grams-stock.filter(x=>x.k===k&&!x.expired&&!x.review).reduce((sum,x)=>sum+x.grams,0))})).filter(x=>x.grams>0);
-  return {status:200,body:{meals,hasList:!!Object.keys(current.lists[current.me] || {}).length,revision:home.revision,guest:home.account!==uid,people:1+home.guests,stock,needs,preferred:favourites(history),code}};
+  return {status:200,body:{meals,planning:preferences(current),hasList:!!Object.keys(current.lists[current.me] || {}).length,revision:home.revision,guest:home.account!==uid,people:1+home.guests,stock,needs,preferred:favourites(history),code}};
+}
+
+
+function storeBoard({meals,lists,manual,calendars,exceptions},lots,history) {
+  return {lots,history,meals,lists,manual,calendars,exceptions};
+}
+
+// The daily and weekly endpoints already computed private targets. Publish
+// only scale factors and only for the dates this member opted into.
+export async function syncHousehold(env,marks,index,days,profile,today) {
+  if(!profile || !marks.stock?.automatic || !days.length) return;
+  const uid=Number(env.USER_ID);
+  for(let attempt=0;attempt<2;attempt++){
+    const home=await read(env.DB,uid);
+    if(!home)return;
+    const state=board(home,uid,today);
+    if(!state.me || !state.calendars[state.me]?.length)return;
+    const changed=await fillWeek(state,days,index,env.FOOD_CATALOG_R2,profile,marks.hidden||[],today);
+    if(changed){
+      const {lots,history}=inventory(home.stock);
+      const data=JSON.stringify(storeBoard(state,lots,history));
+      const result=await env.DB.prepare(`UPDATE food_home SET stock=?,needs='{}',revision=? WHERE account=${owner} AND revision=?`)
+        .bind(data,crypto.randomUUID(),uid,uid,home.revision).run();
+      if(!result.meta.changes)continue;
+    }
+    displayWeek(days,sharedView(state),index);
+    return;
+  }
 }

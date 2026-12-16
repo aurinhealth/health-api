@@ -4,6 +4,7 @@
 import { portion, RECIPE_MEALS } from './meal-plan.js';
 import { filterRecipes, recipeDetail } from './recipes.js';
 import { PANTRY } from './shopping.js';
+import { settings } from './household-week.js';
 import { lang } from './lang.js';
 
 export function board(home,uid,today) {
@@ -11,25 +12,27 @@ export function board(home,uid,today) {
   const keys = new Map([[home.account,'owner'],...members.map(m=>[m.id,m.key || 'legacy-'+m.id])]);
   const active = new Set(keys.values());
   const state = JSON.parse(home.stock);
+  const prefs=settings(state,active,today);
   const meals = (state.meals || []).filter(m=>!today || m.date>=today);
   for (const m of meals) {
     const count=m.parts.length;
-    m.parts=m.parts.filter(p=>active.has(p.key));
+    m.parts=m.parts.filter(p=>active.has(p.key)||p.key.startsWith('local:'));
     // Cooking from a previously opened screen must not apply a different
     // portion total after somebody has left the household.
     if (count!==m.parts.length) m.token+='-'+m.parts.length;
   }
   const lists = Object.fromEntries(Object.entries(state.lists || {owner:JSON.parse(home.needs || '{}')}).filter(([k])=>active.has(k)));
-  return {meals:meals.filter(m=>m.parts.length),lists,me:keys.get(uid),members:[...active]};
+  return {...prefs,meals:meals.filter(m=>m.parts.length),lists,me:keys.get(uid),members:[...active]};
 }
 
 export function sharedView(state) {
   return state.meals.map(m=>{
     const mine=m.parts.find(p=>p.key===state.me);
-    const parts=m.parts.map(({key,whole,carb,protein})=>({
-      number:state.members.indexOf(key)+1,mine:key===state.me,whole,carb,protein
+    const parts=m.parts.map(({key,whole,carb,protein,name},i)=>({
+      ...(key.startsWith('local:')?{name,localID:key.slice(6)}:{}),
+      number:key.startsWith('local:')?state.members.length+i+1:state.members.indexOf(key)+1,mine:key===state.me,whole,carb,protein
     }));
-    return {date:m.date,meal:m.meal,recipe:m.recipe,title:m.title[lang()] || m.title.en,
+    return {date:m.date,cook:m.cook || m.date,meal:m.meal,recipe:m.recipe,title:m.title[lang()] || m.title.en,
       joined:!!mine,cooked:!!m.cooked,parts,token:m.token};
   });
 }
@@ -49,7 +52,7 @@ export function combinedNeeds(state) {
   return sum;
 }
 
-async function ingredients(bucket,index,dish) {
+export async function ingredients(bucket,index,dish) {
   const detail=await recipeDetail(bucket,index,dish.id);
   if (!detail) return null;
   const items=[];
@@ -78,7 +81,7 @@ export async function planTogether(state,request,index,bucket,db,uid,today) {
     else m.token=crypto.randomUUID();
     return 0;
   }
-  if (state.members.length<2 || !Number.isFinite(want?.kcal) || want.kcal<=0 || want.kcal>10000 ||
+  if ((state.members.length<2 && !state.manual?.length) || !Number.isFinite(want?.kcal) || want.kcal<=0 || want.kcal>10000 ||
     ['protein','carbs','fat'].some(k=>want[k]!=null && (!Number.isFinite(want[k]) || want[k]<0 || want[k]>3000))) return 400;
   const dish=index.byId.get(recipe);
   const slot=RECIPE_MEALS[meal];

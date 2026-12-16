@@ -231,6 +231,10 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     && (x.date ? Date.parse(x.date)-Date.parse(date)<=2*86400000 : x.opened)).map(x=>x.k));
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
+    if (marks.stock?.removed?.includes(date+'/'+meal.type)) {
+      meal.removed=true;
+      continue;
+    }
     const shared=marks.stock?.shared?.find(x=>x.date===date && x.meal===meal.type);
     if (shared && !meal.entries?.length) {
       const dish=index.byId.get(shared.recipe);
@@ -294,7 +298,8 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
       : batch && !stored[meal.type] && period.start < date ? date : period.cook;
     const from = cook > period.start ? cook : period.start;
     const span = Math.max(1, period.days - Math.round((Date.parse(from) - Date.parse(period.start)) / 86400000));
-    const separateDays = marks.stock?.shared?.filter(x=>x.meal===meal.type && x.date>=from && x.date<shift(from,span)).length || 0;
+    const separateDays = Array.from({length:span},(_,i)=>shift(from,i)).filter(d=>
+      marks.stock?.removed?.includes(d+'/'+meal.type) || marks.stock?.shared?.some(x=>x.meal===meal.type && x.date===d)).length;
     const days = Math.max(1,span-separateDays);
     // plan: the period the dish belongs to (Swap stores it there).
     const frozen = batch && dish.freezer && dish.fridgeDays > 0 && dish.fridgeDays < span;

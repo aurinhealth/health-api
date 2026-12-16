@@ -678,6 +678,11 @@ struct FoodAmountView: View {
     @State private var fiber = ""
     @State private var salt = ""
 
+    @State private var riceGrams = ""
+    private var invalidRice: Bool {
+        guard value == 1, product.riceSide != nil, !riceGrams.isEmpty else { return false }
+        return !(1...2000).contains(Self.number(riceGrams) ?? 0)
+    }
     private var target: String { chosenMeal ?? meal }
 
     var body: some View {
@@ -694,6 +699,12 @@ struct FoodAmountView: View {
                 }
                 // The same card as after a scan (BarcodeScanSheet): the values, then the wheel.
                 NutritionCells(product: current, amount: value ?? 0)
+                if value == 1, let grams = product.riceSide?["grams"] {
+                    Text(homeText("Uvařená rýže na tvém talíři · odhad ", "Cooked rice on your plate · estimated ") + Fmt.int(grams) + " g")
+                    TextField(homeText("Snědené množství v g", "Grams eaten"), text: $riceGrams)
+                        .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    if invalidRice { Text(homeText("Zadej 1 až 2 000 g.", "Enter 1 to 2,000 g.")) }
+                }
                 if pick == nil {
                     DayLeftLine(day: model.writeDay, kcal: current.kcal(for: value ?? 0) ?? 0,
                                 protein: current.grams(current.protein_100g, for: value ?? 0) ?? 0,
@@ -759,7 +770,7 @@ struct FoodAmountView: View {
                     Text(saving ? L10n.tr("Ukládám…") : pick != nil ? L10n.tr("Hotovo") : MealSlot.addText(target)).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 50).background(Palette.button, in: Capsule())
                 }
-                .disabled(saving || value == nil || current.name.isEmpty || current.calories_100g == nil)
+                .disabled(saving || invalidRice || value == nil || current.name.isEmpty || current.calories_100g == nil)
                 if reportedNow {
                     Label("Díky, nahlášeno.", systemImage: "checkmark").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         .labelStyle(ReportedLabelStyle())
@@ -806,6 +817,27 @@ struct FoodAmountView: View {
 
     /// The product with the corrections.
     private var current: FoodProduct {
+        var p = editedProduct
+        guard value == 1, let side = product.riceSide, let grams = side["grams"], grams > 0,
+              let actual = Self.number(riceGrams), !invalidRice, actual != grams else { return p }
+        let ratio = actual / grams
+        func change(_ v: Double?, _ key: String) -> Double? {
+            v.map { max(0, $0 + (side[key] ?? 0) * (ratio - 1)) }
+        }
+        p.calories_100g = change(p.calories_100g, "kcal")
+        p.protein_100g = change(p.protein_100g, "protein")
+        p.carbs_100g = change(p.carbs_100g, "carbs")
+        p.fat_100g = change(p.fat_100g, "fat")
+        p.fiber_100g = change(p.fiber_100g, "fiber")
+        p.sugars_100g = change(p.sugars_100g, "sugar")
+        p.salt_100g = change(p.salt_100g, "salt")
+        p.micros_100g = nil
+        p.riceSide = side.mapValues { $0 * ratio }
+        p.riceSide?["grams"] = actual
+        return p
+    }
+
+    private var editedProduct: FoodProduct {
         guard filled else { return product }
         var p = product
         p.name = name.trimmingCharacters(in: .whitespaces)

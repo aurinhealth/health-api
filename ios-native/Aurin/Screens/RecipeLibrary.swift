@@ -100,11 +100,11 @@ struct LibraryRecipeDetail: Decodable, Equatable {
     struct WaterBinding: Decodable, Equatable { let step: String; let token: String; let ml: Int; let side: Bool }
     var one_pot: Bool? = nil
     var nutrition_per_component: [Part]? = nil
-    struct Part: Decodable, Equatable { let role: String; let fibre: Double?; let salt: Double?; var sugar_g: Double? = nil }
+    struct Part: Decodable, Equatable { let role: String; let fibre: Double?; let salt: Double?; var sugar_g: Double? = nil; var kcal, protein, carbs, fat: Double? }
     var avoid: [String]? = nil
 
     struct Component: Decodable, Equatable { var role: String? = nil; let items: [Item]? }
-    struct Item: Decodable, Equatable { let display: String?; let grams: Double?; var name: String? = nil; var pantry: Bool? = nil; var k: String? = nil; var untracked: String? = nil }
+    struct Item: Decodable, Equatable { var cooked_yield: Double? = nil; let display: String?; let grams: Double?; var name: String? = nil; var pantry: Bool? = nil; var k: String? = nil; var untracked: String? = nil }
     struct Phase: Decodable, Equatable { let title: String?; let steps: [String]? }
     struct Nutrition: Decodable, Equatable { let kcal: Double?; let protein: Double?; let carbs: Double?; let fat: Double?
         var fibre: Double? = nil
@@ -140,6 +140,19 @@ struct LibraryRecipeDetail: Decodable, Equatable {
         p.sugars_100g = adjusted(n?.sugar_g, \.sugar_g)
         // Each recorded meal carries a language-independent recipe identifier.
         p.catalog_key = "aurin-recipe:" + id
+        let sides = components?.filter { $0.role == "carb" } ?? []
+        let parts = nutrition_per_component?.filter { $0.role == "carb" } ?? []
+        if one_pot != true, sides.count == 1, parts.count == 1,
+           let items = sides.first?.items, items.count == 1, let rice = items.first,
+           ["usda_sr_legacy:168877", "usda_sr_legacy:169703"].contains(rice.k ?? ""),
+           let grams = rice.grams, let yieldFactor = rice.cooked_yield, yieldFactor > 1,
+           let part = parts.first, let energy = part.kcal, let carbs = part.carbs,
+           let fat = part.fat, let protein = part.protein {
+            let scale = (portion?.side ?? whole) / max(1, servings_base ?? 1)
+            p.riceSide = ["grams": (grams * yieldFactor * scale).rounded(), "kcal": energy * scale,
+                          "carbs": carbs * scale, "fat": fat * scale, "protein": protein * scale,
+                          "fiber": (part.fibre ?? 0) * scale, "sugar": (part.sugar_g ?? 0) * scale, "salt": (part.salt ?? 0) * scale]
+        }
         // The catalogue has micronutrients only for the whole dish.
         if side == 1 && protein == 1 {
             p.micros_100g = n?.micros?.compactMapValues { value in value.map { $0 * whole } }

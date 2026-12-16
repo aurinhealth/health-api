@@ -172,7 +172,7 @@ struct SharedPortions: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(homeText("Jak rozdělit jídlo", "How to divide the meal")).font(Typo.bodyStrong)
             ForEach(shared.parts, id: \.number) { part in
-                let who = homeText("Porce ", "Portion ") + String(part.number) + (part.mine ? homeText(" (ty)", " (you)") : "")
+                let who = (part.name ?? (homeText("Porce ", "Portion ") + String(part.number))) + (part.mine ? homeText(" (ty)", " (you)") : "")
                 let main = who + " · " + share(part, \.whole)
                 Text(main).font(Typo.body)
                 if shared.parts.contains(where: { $0.carb != $0.whole }) {
