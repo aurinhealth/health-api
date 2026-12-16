@@ -136,7 +136,7 @@ private struct SwapRecipeList: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: recipe.title).font(Typo.body).foregroundStyle(Palette.ink)
-                        if let kcal = recipe.kcal {
+                        if let kcal = recipe.portion?.kcal ?? recipe.kcal {
                             Text(verbatim: Fmt.int(kcal) + " kcal").font(Typo.small).foregroundStyle(Palette.muted)
                         }
                     }

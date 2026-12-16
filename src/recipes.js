@@ -256,5 +256,25 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     if (PANTRY.test(en) && !/\bin oil\b/i.test(en)) item.pantry = true;
   }
   const hits = avoidHits(index, index.byId.get(String(id)), await dietAvoid(env.DB, env.USER_ID));
-  return json({ status: 'ok', version: index.version, recipe: { ...recipe, ...(hits.length ? { avoid: hits } : {}) } });
+  return json({ status: 'ok', version: index.version, recipe: { ...recipe, waterBindings: waterBindings(recipe), ...(hits.length ? { avoid: hits } : {}) } });
+}
+
+// Bind only explicit water amounts that reconcile to the ingredient list.
+// Other numbers (times, pan sizes, temperatures, pack sizes) stay literal.
+export function waterBindings(recipe) {
+  const water = (recipe.components || []).flatMap(c => c.items || []).filter(i => i.k === 'usda_sr_legacy:173647');
+  if (water.length !== 1 || !water[0].grams) return [];
+  const parts = [];
+  for (const step of (recipe.phases || []).flatMap(p => p.steps || [])) {
+    const matches = [...step.matchAll(/(?<![\d.,–-])(\d+)\s*ml\s+(?:of\s+)?(?:water\b|vod[ayou]\b)/gi)];
+    for (const match of matches) {
+      const prefix = step.slice(0, match.index);
+      const side = !recipe.one_pot && /(?:rýž|rice\b|kuskus|couscous|quino|bulgur)/i.test(prefix)
+        && !/(?:omáčk|sauce|maso|chicken|meat)/i.test(prefix);
+      parts.push({ step, token: match[0], ml: Number(match[1]), side });
+    }
+  }
+  if (parts.reduce((sum, p) => sum + p.ml, 0) !== water[0].grams) return [];
+  if (new Set(parts.map(p => p.step + '\u0000' + p.token)).size !== parts.length) return [];
+  return parts;
 }

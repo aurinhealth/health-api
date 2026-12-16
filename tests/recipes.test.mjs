@@ -209,7 +209,7 @@ test('shopping list: grams summed by servings, carb side apart, by section, pant
   assert.equal((await call(e, '/app/api/recipes/shopping?items=a1:0')).status, 400);
   assert.equal((await call(e, '/app/api/recipes/shopping')).status, 400);
   assert.deepEqual(parseItems('a:2,b:3:5'), [{ id: 'a', servings: 2, carb: 2 }, { id: 'b', servings: 3, carb: 5 }]);
-  assert.equal(parseItems(Array.from({ length: 21 }, (_, i) => `r${i}:1`).join(',')), null);
+  assert.equal(parseItems(Array.from({ length: 43 }, (_, i) => `r${i}:1`).join(',')), null);
   assert.deepEqual(['Rice, white, raw', 'Chicken breast, raw', 'Greek yogurt', 'Tomatoes, canned, chopped', 'Tomato', 'Almonds'].map(sectionOf),
     ['dry', 'meat', 'dairy', 'jars', 'produce', 'nuts']);
   assert.ok(PANTRY.test('Olive oil') && PANTRY.test('Salt') && !PANTRY.test('Almond butter'));
@@ -304,4 +304,22 @@ test('ensureMarks/ensurePlans run DDL once per DB and saveMealPlan skips identic
   await saveMealPlan(db, 7, '2026-12-03', { lunch: 'a1' });
   const row2 = await db.prepare('SELECT created_at FROM meal_plans WHERE user_id=7 AND start=? AND meal=?').bind('2026-12-03', 'lunch').first();
   assert.equal(row1.created_at, row2.created_at);
+});
+
+test('shopping supports 42 daily slots and independent protein portions', async () => {
+  const {parseItems} = await import('../src/shopping.js');
+  assert.equal(parseItems(Array.from({length:42},(_,i)=>'r'+i+':1').join(',')).length,42);
+  assert.deepEqual(parseItems('dish:16:17:16.5'),[{id:'dish',servings:16,carb:17,protein:16.5}]);
+  for (const bad of ['a:1:1:-1','a:1:1:NaN','a:1:1:1:1']) assert.equal(parseItems(bad),null);
+});
+
+test('water allocations require a matching total and leave cooking times alone', async () => {
+  const { waterBindings } = await import('../src/recipes.js');
+  const recipe = { components:[{items:[{k:'usda_sr_legacy:173647',grams:240}]}],
+    phases:[{steps:['Rýži zalijte 140 ml vody a vařte 15 minut.', 'Přilijte 100 ml vody.']}] };
+  assert.deepEqual(waterBindings(recipe).map(p=>[p.ml,p.side]),[[140,true],[100,false]]);
+  recipe.phases[0].steps=['Rinse the rice and add 140 ml of water.', 'Add 100 ml of water.'];
+  assert.deepEqual(waterBindings(recipe).map(p=>[p.ml,p.side]),[[140,true],[100,false]]);
+  recipe.components[0].items[0].grams = 250;
+  assert.deepEqual(waterBindings(recipe),[]);
 });

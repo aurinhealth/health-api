@@ -7,11 +7,12 @@ struct CookModeView: View {
     @Environment(\.dismiss) private var dismiss
     let recipe: LibraryRecipeDetail
     let ingredients: [String]
+    var amounts: RecipeAmounts? = nil
     @State private var page = 0
 
     /// (phase title, step) for every step of every phase.
     private var steps: [(String?, String)] {
-        (recipe.phases ?? []).flatMap { phase in (phase.steps ?? []).map { (phase.title, $0) } }
+        (recipe.phases ?? []).flatMap { phase in (phase.steps ?? []).map { (phase.title, amounts?.step($0) ?? $0) } }
     }
 
     var body: some View {
@@ -20,6 +21,10 @@ struct CookModeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if page == 0 {
+                            if amounts?.needsNote == true { Text("Množství v původním postupu se může lišit. Řiď se přepočítaným seznamem surovin.").font(Typo.small).foregroundStyle(Palette.rust) }
+                            if let note = recipe.storage_note, !note.isEmpty {
+                                Label(note, systemImage: "snowflake").font(Typo.body).foregroundStyle(Palette.ink)
+                            }
                             Text("Suroviny").font(Typo.caption).foregroundStyle(Palette.muted)
                             ForEach(Array(ingredients.enumerated()), id: \.offset) { _, line in
                                 Text(RecipeDetailView.keepUnits(line)).scaledFont(22).foregroundStyle(Palette.ink)

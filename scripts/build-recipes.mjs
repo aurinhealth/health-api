@@ -74,11 +74,11 @@ export function build(recipes, { extra = [] } = {}) {
     index.push({
       id: r.id, region: r.region, slot: r.slot, title: r.title, diet: r.diet.eating, keto: !!r.diet.keto, lowerCarb: !!r.diet.lower_carb,
       allergens: r.allergens || [], ingredients: [...keys].sort(), cuisine: r.cuisine || null, minutes: r.total_min ?? r.time_min ?? null,
-      difficulty: r.difficulty ?? null, role: r.training_role || null,
+      equipment: r.equipment || [], difficulty: r.difficulty ?? null, role: r.training_role || null,
       // Days it keeps in the fridge, and whether it can be frozen (batch cooking, meal-plan.js).
       fridgeDays: r.meal_prep?.fridge_days ?? 0, freezer: !!r.meal_prep?.freezer,
       // The carb side (portions by day, meal-plan.js portion) and whether it cooks in one pot with the rest.
-      carbSide: carbSide(r), onePot: !!r.one_pot, giFriendly: !!r.gi_friendly,
+      carbSide: componentMacros(r, "carb"), proteinPart: componentMacros(r, "protein"), onePot: !!r.one_pot, giFriendly: !!r.gi_friendly,
       kcal: round(n.kcal), protein: round(n.protein), carbs: round(n.carbs), fat: round(n.fat),
       at: [offset, length]
     });
@@ -101,9 +101,9 @@ export function build(recipes, { extra = [] } = {}) {
 
 // Recipes a user of each diet can be offered: a vegan dish suits everyone.
 const fits = (recipeDiet, userDiet) => DIETS.indexOf(recipeDiet) >= DIETS.indexOf(userDiet);
-// The carb components' nutrition per serving, or null when the dish has none.
-function carbSide(r) {
-  const parts = (r.nutrition_per_component || []).filter(c => c.role === 'carb');
+// The selected components' nutrition per serving, or null when the dish has none.
+function componentMacros(r, role) {
+  const parts = (r.nutrition_per_component || []).filter(c => c.role === role);
   if (!parts.length) return null;
   // The components are for the whole recipe (servings_base portions); the side is per portion like nutrition_per_serving.
   const base = Math.max(1, Number(r.servings_base) || 1);

@@ -67,7 +67,7 @@ struct WeekMealsView: View {
     /// portion (a day past this week counts as the recipe's).
     private var shopping: [ShoppingItem] {
         let today = AppModel.localDate(Date())
-        var dishes: [String: (id: String, days: Int, people: Int, mine: [Double], carbs: [Double])] = [:], order: [String] = []
+        var dishes: [String: (id: String, days: Int, people: Int, mine: [Double], carbs: [Double], proteins: [Double])] = [:], order: [String] = []
         for day in days {
             let people = max(1, day.household ?? 1)
             for meal in day.meals {
@@ -75,8 +75,8 @@ struct WeekMealsView: View {
                 let cook = recipe.batch?.cook ?? day.date
                 guard cook >= today else { continue }
                 let key = recipe.id + ":" + (recipe.batch?.from ?? day.date)
-                if dishes[key] == nil { dishes[key] = (recipe.id, recipe.batch?.days ?? 1, people, [], []); order.append(key) }
-                // A one-pot dish changes as a whole, else only the carb side.
+                if dishes[key] == nil { dishes[key] = (recipe.id, recipe.batch?.days ?? 1, people, [], [], []); order.append(key) }
+                dishes[key]?.proteins.append(recipe.portion?.whole ?? recipe.portion?.proteinFactor ?? 1)
                 dishes[key]?.mine.append(recipe.portion?.whole ?? 1)
                 dishes[key]?.carbs.append(recipe.portion?.whole ?? recipe.portion?.side ?? 1)
             }
@@ -86,9 +86,10 @@ struct WeekMealsView: View {
             guard let dish = dishes[key] else { continue }
             let others = Double((dish.people - 1) * dish.days), rest = Double(max(0, dish.days - dish.mine.count))
             let servings = others + dish.mine.reduce(0, +) + rest
+            let protein = others + dish.proteins.reduce(0, +) + rest
             let carb = others + dish.carbs.reduce(0, +) + rest
-            if let i = items.firstIndex(where: { $0.id == dish.id }) { items[i].servings += servings; items[i].carb += carb }
-            else { items.append(ShoppingItem(id: dish.id, servings: servings, carb: carb)) }
+            if let i = items.firstIndex(where: { $0.id == dish.id }) { items[i].servings += servings; items[i].carb += carb; items[i].protein += protein }
+            else { items.append(ShoppingItem(id: dish.id, servings: servings, carb: carb, protein: protein)) }
         }
         return items
     }
@@ -98,6 +99,15 @@ struct WeekMealsView: View {
         var seen = Set<String>()
         return days.flatMap { $0.meals.compactMap(\.recipe) }
             .filter { $0.batch?.cook == date && seen.insert($0.id).inserted }
+            .map { recipe in
+                var row = recipe
+                let planned = days.flatMap { $0.meals.compactMap(\.recipe) }.filter {
+                    $0.id == recipe.id && $0.batch?.from == recipe.batch?.from
+                }
+                row.wholeDelta = planned.reduce(0.0) { $0 + ($1.portion?.whole ?? 1) - 1 }
+                row.proteinDelta = planned.reduce(0.0) { $0 + ($1.portion?.proteinFactor ?? 1) - 1 }
+                return row
+            }
     }
 
     private func dayCard(_ day: FoodSnapshot) -> some View {

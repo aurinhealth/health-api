@@ -73,7 +73,7 @@ test('within the kcal fit, carbs, protein and fat over the meal decide', () => {
   }
 });
 
-test('the meals chosen in Settings get a recipe, snacks never do', () => {
+test('only selected meals get a recipe, including opt-in snacks', () => {
   const idx = indexOf([r('l500', 'lunch', 500), r('s200', 'snack', 200), r('d600', 'dinner', 600)]);
   const food = { date: '2026-12-01', meals: [
     { type: 'snack_am', suggestion: { kcal: 200 } },
@@ -81,7 +81,7 @@ test('the meals chosen in Settings get a recipe, snacks never do', () => {
     { type: 'dinner', suggestion: { kcal: 600 } }
   ] };
   planMeals(idx, food, { seed: 's', meals: ['snack_am', 'lunch'] });
-  assert.equal(food.meals[0].recipe, undefined);
+  assert.equal(food.meals[0].recipe.id, 's200');
   assert.equal(food.meals[1].recipe.id, 'l500');
   assert.equal(food.meals[2].recipe, undefined);
   const none = { date: '2026-12-01', meals: [{ type: 'lunch', suggestion: { kcal: 500 } }] };
@@ -250,4 +250,61 @@ test('planMeals filters region and attaches portion to swaps', () => {
   assert.notEqual(intlFood.meals[0].recipe.id, 'cz1');
   assert.ok(intlFood.meals[0].swaps.every(s => s.id !== 'cz1'));
   assert.ok(intlFood.meals[0].swaps[0].portion?.side > 1);
+});
+
+test('protein is raised only within available macro and energy headroom', () => {
+  const dish = r('p', 'lunch', 500, { carbs: 60, protein: 30, fat: 10,
+    carbSide: { kcal: 200, carbs: 45, protein: 4, fat: 0 },
+    proteinPart: { kcal: 150, carbs: 0, protein: 25, fat: 4 } });
+  const want = { kcal: 550, carbs: 60, protein: 45, fat: 15 };
+  const p = portion(dish, want);
+  assert.equal(p.proteinFactor, 1.5);
+  assert.equal(p.kcal, 575);
+  assert.equal(p.protein, 43);
+  assert.equal(portion({ ...dish, onePot: true }, want), null);
+  assert.equal(portion(dish, { ...want, fat: 8 }), null);
+  assert.equal(portion({ ...dish, proteinPart: null }, want), null);
+});
+
+test('user-selected cooking days cross week boundaries and cover each day once', () => {
+  const days = ['day6', 'day2'];
+  for (let d = 1; d <= 28; d++) {
+    const date = '2026-12-' + String(d).padStart(2, '0');
+    assert.deepEqual(cookPeriod(date, 'daily', days), cookPeriod(date, 'twice'));
+    assert.deepEqual(cookPeriod(date, 'twice', ['day6']), cookPeriod(date, 'weekly'));
+  }
+});
+
+test('kitchen constraints apply to swaps, stored meals and fallback', () => {
+  const idx = indexOf([r('oven', 'lunch', 500, {equipment:['oven'], difficulty:1}),
+    r('long', 'lunch', 500, {minutes:45, difficulty:1}),
+    r('hard', 'lunch', 500, {difficulty:3}),
+    r('fresh', 'lunch', 500, {fridgeDays:1, freezer:true, difficulty:1})]);
+  const food = { date:'2026-12-17', meals:[{type:'lunch', suggestion:{kcal:500}}] };
+  planMeals(idx, food, {seed:'test', stored:{lunch:'oven'}, kitchen:['quick','easy','oven','noFreezer']});
+  assert.equal(food.meals[0].recipe.id, 'fresh');
+  assert.equal(food.meals[0].recipe.batch, undefined);
+  assert.deepEqual(food.meals[0].swaps, []);
+});
+
+test('a fresh dinner and batch lunch can coexist', () => {
+  const food = { date:'2026-12-17', meals:['lunch','dinner'].map(type => ({type,suggestion:{kcal:500}})) };
+  planMeals(INDEX, food, {seed:'test',kitchen:['freshDinner']});
+  assert.equal(food.meals[0].recipe.batch.days,4);
+  assert.equal(food.meals[1].recipe.batch,undefined);
+});
+
+test('snack swaps persist only on their own date, even in a weekly plan', () => {
+  const idx = indexOf([r('s1','snack',200),r('s2','snack',200)]);
+  const food = {date:'2026-12-17',meals:[{type:'snack_pm',suggestion:{kcal:200}}]};
+  planMeals(idx,food,{seed:'test',often:'weekly',meals:['snack_pm'],stored:{snack_pm:'s1'},dailyPicks:{snack_pm:'s2'}});
+  assert.equal(food.meals[0].recipe.id,'s2');
+  assert.equal(food.meals[0].recipe.plan,food.date);
+});
+
+test('kitchen profile keeps known options without changing legacy profiles', async () => {
+  const {normalizeProfile} = await import('../src/energy-profile.js');
+  assert.equal(normalizeProfile({}).kitchen, undefined);
+  const p = normalizeProfile({kitchen:['oven','oven','day0','unknown','day9']});
+  assert.deepEqual(p.kitchen,['oven','day0']);
 });

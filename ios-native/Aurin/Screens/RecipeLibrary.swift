@@ -25,6 +25,9 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
     /// A batch dish of the meal plan (src/meal-plan.js cookPeriod): cooked on
     /// "cook" for "days" days from "from".
     var batch: Batch? = nil
+    var difficulty: Int? = nil
+    var wholeDelta: Double? = nil
+    var proteinDelta: Double? = nil
     /// Today's portion (src/meal-plan.js portion): the carb side's factor
     /// ("side") or the whole dish's ("whole"), and what it gives.
     var portion: Portion? = nil
@@ -42,6 +45,7 @@ struct LibraryRecipe: Decodable, Hashable, Identifiable {
         let fat: Double?
         /// Even the largest portion leaves the meal short of carbs: add a side.
         var short: Bool? = nil
+        var proteinFactor: Double? = nil
         /// Why it is bigger today ("Víc přílohy na dnešní jízdu (3 h).").
         var reason: String? = nil
     }
@@ -74,12 +78,23 @@ struct LibraryRecipeDetail: Decodable, Equatable {
     let components: [Component]?
     let phases: [Phase]?
     let nutrition_per_serving: Nutrition?
+    var storage_note: String? = nil
+    var waterBindings: [WaterBinding]? = nil
+    struct WaterBinding: Decodable, Equatable { let step: String; let token: String; let ml: Int; let side: Bool }
+    var one_pot: Bool? = nil
+    var nutrition_per_component: [Part]? = nil
+    struct Part: Decodable, Equatable { let role: String; let fibre: Double?; let salt: Double? }
     var avoid: [String]? = nil
 
     struct Component: Decodable, Equatable { var role: String? = nil; let items: [Item]? }
-    struct Item: Decodable, Equatable { let display: String?; let grams: Double?; var name: String? = nil; var pantry: Bool? = nil }
+    struct Item: Decodable, Equatable { let display: String?; let grams: Double?; var name: String? = nil; var pantry: Bool? = nil; var k: String? = nil; var untracked: String? = nil }
     struct Phase: Decodable, Equatable { let title: String?; let steps: [String]? }
-    struct Nutrition: Decodable, Equatable { let kcal: Double?; let protein: Double?; let carbs: Double?; let fat: Double? }
+    struct Nutrition: Decodable, Equatable { let kcal: Double?; let protein: Double?; let carbs: Double?; let fat: Double?
+        var fibre: Double? = nil
+        var salt: Double? = nil
+        var sugar_g: Double? = nil
+        var micros: [String: Double?]? = nil
+    }
 
     /// One portion to log, named as the recipe ("composed": not saved again as a food).
     var product: FoodProduct { product(nil) }
@@ -89,6 +104,27 @@ struct LibraryRecipeDetail: Decodable, Equatable {
         let n = nutrition_per_serving
         var p = FoodProduct(name: title, calories_100g: portion?.kcal ?? n?.kcal, protein_100g: portion?.protein ?? n?.protein,
                             carbs_100g: portion?.carbs ?? n?.carbs, fat_100g: portion?.fat ?? n?.fat)
+        let whole = portion?.whole ?? 1
+        let side = portion?.side ?? 1
+        let protein = portion?.proteinFactor ?? 1
+        func adjusted(_ value: Double?, _ key: KeyPath<Part, Double?>) -> Double? {
+            guard let value else { return nil }
+            if side == 1 && protein == 1 { return value * whole }
+            guard let parts = nutrition_per_component, !parts.isEmpty else { return nil }
+            var sum = 0.0
+            for part in parts {
+                guard let amount = part[keyPath: key] else { return nil }
+                sum += amount * (part.role == "carb" ? side : part.role == "protein" ? protein : 1)
+            }
+            return sum / max(1, servings_base ?? 1)
+        }
+        p.fiber_100g = adjusted(n?.fibre, \.fibre)
+        p.salt_100g = adjusted(n?.salt, \.salt)
+        // The catalogue has sugars and micronutrients only for the whole dish.
+        if side == 1 && protein == 1 {
+            p.sugars_100g = (n?.sugar_g).map { $0 * whole }
+            p.micros_100g = n?.micros?.compactMapValues { value in value.map { $0 * whole } }
+        }
         p.nutrition_basis = "portion"
         p.source = "composed"
         return p
@@ -264,6 +300,9 @@ struct RecipeRow: View {
                 if let minutes = recipe.minutes {
                     Text(Fmt.duration(minutes)).font(Typo.caption).foregroundStyle(Palette.muted)
                 }
+                if let level = recipe.difficulty, (1...3).contains(level) {
+                    Label(String(level) + "/3", systemImage: "chef.hat").font(Typo.caption).foregroundStyle(Palette.muted)
+                }
                 if let avoid = recipe.avoid, !avoid.isEmpty {
                     Text(RecipeDetailView.avoidLine(avoid)).font(Typo.caption).foregroundStyle(Palette.rust)
                         .fixedSize(horizontal: false, vertical: true)
@@ -299,7 +338,7 @@ struct RecipeDetailView: View {
     @State private var recipe: LibraryRecipeDetail?
     @State private var error: String?
     @State private var logging = false
-    /// "Na uvaření": the ingredients for this many servings (1 to 8).
+    /// "Na uvaření": the ingredients for this many servings.
     @State private var cooking = false
     @State private var servings: Int?
     @State private var cookMode = false
@@ -412,11 +451,12 @@ struct RecipeDetailView: View {
 
     /// How many people the user cooks for (Settings → Jídla dne).
     private var household: Int { max(1, model.food?.household ?? 1) }
-    /// The servings to cook: everyone, for every day of the batch, at most 8.
-    private var cookServings: Int { servings ?? min(8, household * (row.batch?.days ?? 1)) }
+    /// The servings to cook: everyone, for every day of the batch, up to eight people for seven days.
+    private var cookServings: Int { servings ?? household * (row.batch?.days ?? 1) }
 
     @ViewBuilder private func content(_ recipe: LibraryRecipeDetail) -> some View {
-        let items = cooking ? RecipePortion.cook(recipe, servings: cookServings, carbServings: row.batch == nil ? nil : household) : RecipePortion.today(recipe, portion: row.portion)
+        let amounts = RecipeAmounts(recipe, row: row, cooking: cooking, servings: cookServings, people: household, manual: servings != nil)
+        let items = amounts.ingredients
         SectionLabel(text: "Suroviny").padding(.top, 26).padding(.horizontal, 4)
         Picker("", selection: $cooking) {
             Text(row.portion == nil ? "Jedna porce" : "Tvoje porce dnes").tag(false)
@@ -425,17 +465,15 @@ struct RecipeDetailView: View {
         .pickerStyle(.segmented)
         .padding(.top, 8)
         if cooking {
-            CountRow(title: "Porcí", value: cookServings, range: 1...8) { servings = $0 }
+            CountRow(title: "Porcí", value: cookServings, range: 1...56) { servings = $0 }
                 .padding(.horizontal, 16)
                 .cardSurface(cornerRadius: 22)
                 .padding(.top, 8)
-            if row.batch != nil {
+            if row.batch != nil && recipe.one_pot != true && recipe.components?.contains(where: { $0.role == "carb" }) == true {
                 Text("Přílohu vař každý den zvlášť, podle porce toho dne.").font(Typo.small).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.horizontal, 4)
             }
-            if household * (row.batch?.days ?? 1) > 8 {
-                Text("Na víc než 8 porcí uvař dvakrát.").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 6).padding(.horizontal, 4)
-            }
+
         } else if row.portion?.short == true {
             Text("Přidej k jídlu banán nebo krajíc chleba, ať máš dost sacharidů na trénink.").font(Typo.small).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.horizontal, 4)
@@ -464,6 +502,11 @@ struct RecipeDetailView: View {
                 .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10).padding(.horizontal, 4)
         }
+        if amounts.needsNote { Text("Množství v původním postupu se může lišit. Řiď se přepočítaným seznamem surovin.").font(Typo.small).foregroundStyle(Palette.rust) }
+        if let note = recipe.storage_note, !note.isEmpty {
+            Label(note, systemImage: "snowflake").font(Typo.small).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+        }
         HStack(alignment: .firstTextBaseline) {
             SectionLabel(text: "Postup")
             Spacer()
@@ -480,14 +523,14 @@ struct RecipeDetailView: View {
         }
         .padding(.top, 26).padding(.horizontal, 4)
         .fullScreenCover(isPresented: $cookMode) {
-            CookModeView(recipe: recipe, ingredients: RecipePortion.cook(recipe, servings: cookServings, carbServings: row.batch == nil ? nil : household))
+            CookModeView(recipe: recipe, ingredients: items, amounts: amounts)
         }
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array((recipe.phases ?? []).enumerated()), id: \.offset) { _, phase in
                 VStack(alignment: .leading, spacing: 8) {
                     if let title = phase.title { Text(title).font(Typo.bodyStrong).foregroundStyle(Palette.ink) }
                     ForEach(Array((phase.steps ?? []).enumerated()), id: \.offset) { _, step in
-                        Text(Self.keepUnits(step)).font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(Self.keepUnits(amounts.step(step))).font(Typo.body).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

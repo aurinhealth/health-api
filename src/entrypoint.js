@@ -2491,6 +2491,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/sports'&&request.method==='POST'){const body=await request.json().catch(()=>({}));if(!SPORT_KINDS.includes(body.sport)||typeof body.suggest!=='boolean')return Response.json({message:L('Neznámý sport.', 'Unknown sport.')},{status:400});return Response.json({status:'ok',...await saveSportChoice(env.DB,env.USER_ID,body.sport,body.suggest)},{headers:{'Cache-Control':'no-store'}});}
   if(url.pathname==='/app/api/profile'){await env.DB.prepare("CREATE TABLE IF NOT EXISTS dashboard_profile (user_id INTEGER NOT NULL,id INTEGER NOT NULL,profile_json TEXT NOT NULL,PRIMARY KEY (user_id,id))").run();if(request.method==='POST'){const sent=await request.json().catch(()=>({}));let profile=normalizeProfile(sent);
     const before=await env.DB.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(env.USER_ID).first().then(r=>r?JSON.parse(r.profile_json):{}).catch(()=>({}));
+    if(!Object.hasOwn(sent||{},'kitchen')&&Array.isArray(before.kitchen))profile.kitchen=normalizeProfile(before).kitchen;
     profile.otherSports=keptOtherSports(sent,before).filter(isOtherSport);
     // "Skip this week" has its own route (food-skip-week): the app's Settings never send it.
     if(!Object.hasOwn(sent||{},'deficitSkipWeek'))profile.deficitSkipWeek=normalizeProfile(before).deficitSkipWeek;
@@ -3704,10 +3705,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   async function suggestRecipes(env,built,profile,date,hard=false,training=null,giFriendly=false){
     const index=env.FOOD_CATALOG_R2?await recipeIndex(env.FOOD_CATALOG_R2):null;
     if(!index)return;
-    const often=profile?.cookOften||'twice',start=cookPeriod(date,often).start;
-    const [marks,stored]=await Promise.all([recipeMarks(env.DB,env.USER_ID),mealPlan(env.DB,env.USER_ID,start)]);
+    const often=profile?.cookOften||'twice',start=cookPeriod(date,often,profile?.kitchen).start;
+    const [marks,stored,todayPicks]=await Promise.all([recipeMarks(env.DB,env.USER_ID),mealPlan(env.DB,env.USER_ID,start),date===start?null:mealPlan(env.DB,env.USER_ID,date)]);
     const style=profile?.dietStyle;
-    const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly,region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard,training});
+    const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly,region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,kitchen:profile?.kitchen,meals:profile?.recipeMeals??null,date,often,stored,dailyPicks:todayPicks??stored,hard,training});
     // The period's first picks stay for its other days (meal-plan.js).
     if(Object.keys(fresh).length)await saveMealPlan(env.DB,env.USER_ID,start,fresh).catch(error=>console.error('Meal plan save failed',error.message));
   }
@@ -3787,7 +3788,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       ]);
       let levels={};try{levels=JSON.parse(setup?.training_json||'{}').experienceBySport||{};}catch{}
       const often=profile?.cookOften||'twice',style=profile?.dietStyle;
-      const periodStarts=[...new Set(dates.map(d=>cookPeriod(d,often).start))];
+      const periodStarts=[...new Set(dates.flatMap(d=>[d,cookPeriod(d,often,profile?.kitchen).start]))];
       const storedEntries=await Promise.all(periodStarts.map(async s=>[s,await mealPlan(env.DB,env.USER_ID,s)]));
       const storedByPeriod=new Map(storedEntries),freshByPeriod=new Map();
       let historyCache=null;
@@ -3804,9 +3805,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const b=daily?.nutrition?.calorieBreakdown||{},carbLoad=b.carbLoad||null;
         if(carbLoad)built.carbLoad=carbLoad;
         if(index){
-          const pStart=cookPeriod(date,often).start,stored=storedByPeriod.get(pStart)||{};
+          const pStart=cookPeriod(date,often,profile?.kitchen).start,stored=storedByPeriod.get(pStart)||{};
           const longest=(built.workouts||[]).filter(w=>w.status!=='missed').sort((a,b)=>(b.minutes||0)-(a.minutes||0))[0]||null;
-          const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly:Boolean(carbLoad&&!carbLoad.suppressedByDiet),region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard:Boolean(b.hardDay),training:longest});
+          const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:(profile?.dietAvoid||[]).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly:Boolean(carbLoad&&!carbLoad.suppressedByDiet),region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,kitchen:profile?.kitchen,meals:profile?.recipeMeals??null,date,often,stored,dailyPicks:storedByPeriod.get(date)??{},hard:Boolean(b.hardDay),training:longest});
           if(Object.keys(fresh).length){
             storedByPeriod.set(pStart,{...stored,...fresh});
             freshByPeriod.set(pStart,{...(freshByPeriod.get(pStart)||{}),...fresh});

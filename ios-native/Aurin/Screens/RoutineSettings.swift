@@ -137,6 +137,22 @@ struct MealSlotsSettingsView: View {
     @State private var cookOften = "twice"
     @State private var cookOriginal = "twice"
     /// How many people the user cooks for (profile household, 1 to 8).
+    @State private var kitchen = Set<String>()
+    @State private var originalKitchen = Set<String>()
+    private let options: [(String, String)] = [("noFreezer", "Bez mrazáku"),("oven", "Bez trouby"),("hob", "Bez sporáku"),("microwave", "Bez mikrovlnky"),("blender", "Bez mixéru"),("steamer", "Bez parního hrnce"),("toaster", "Bez toustovače"),("kettle", "Bez rychlovarné konvice"),("freshLunch", "Oběd vždy čerstvý"),("freshDinner", "Večeře vždy čerstvá"),("quick", "Do 30 minut"),("easy", "Jen snadné recepty")]
+    private let weekdays: [(String, String)] = [("day0", "Pondělí"),("day1", "Úterý"),("day2", "Středa"),("day3", "Čtvrtek"),("day4", "Pátek"),("day5", "Sobota"),("day6", "Neděle")]
+    private var customDates: Bool { kitchen.contains { $0.hasPrefix("day") } }
+    @ViewBuilder private func toggles(_ rows: [(String, String)]) -> some View {
+        ForEach(rows.indices, id: \.self) { i in
+            if i > 0 { SettingsDivider() }
+            SettingsToggle(title: L10n.tr(rows[i].1), isOn: Binding(
+                get: { kitchen.contains(rows[i].0) },
+                set: { on in
+                    if on { kitchen.insert(rows[i].0) } else { kitchen.remove(rows[i].0) }
+                    saved = false
+                }))
+        }
+    }
     @State private var household = 1
     @State private var householdOriginal = 1
     /// The meal whose time wheels are open.
@@ -166,8 +182,7 @@ struct MealSlotsSettingsView: View {
             }
             if recipesOn {
                 SettingsGroup(title: "Doporučovat recept", footer: L10n.tr("U vybraných jídel Aurin navrhne recept z knihovny, který sedí na tvůj cíl.")) {
-                    // Snacks are simple foods, never a recipe (approved plan; Petr 2026-11-29).
-                    let shown = MealSlot.all.filter { chosen.contains($0.id) && !$0.id.hasPrefix("snack") }
+                    let shown = MealSlot.all.filter { chosen.contains($0.id) }
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, slot in
                         if index > 0 { SettingsDivider() }
                         SettingsToggle(title: slot.label, isOn: Binding(
@@ -182,14 +197,14 @@ struct MealSlotsSettingsView: View {
                     CountRow(title: "Lidí", value: household, range: 1...8) { household = $0; saved = false }
                         .padding(.horizontal, 16)
                 }
-                SettingsGroup(title: "Jak často vaříš", footer: L10n.tr(Self.cookFooter(cookOften))) {
+                SettingsGroup(title: "Jak často vaříš", footer: customDates ? L10n.tr("Podle vybraných dnů") : L10n.tr(Self.cookFooter(cookOften))) {
                     ForEach(Array(["daily", "twice", "weekly"].enumerated()), id: \.element) { index, value in
                         if index > 0 { SettingsDivider() }
-                        Button { cookOften = value; saved = false } label: {
+                        Button { kitchen = kitchen.filter { !$0.hasPrefix("day") }; cookOften = value; saved = false } label: {
                             HStack {
                                 Text(Self.cookLabel(value)).font(.body).foregroundStyle(Palette.ink)
                                 Spacer()
-                                if cookOften == value { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green) }
+                                if !customDates && cookOften == value { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green) }
                             }
                             .padding(.horizontal, 16)
                             .frame(minHeight: 50)
@@ -198,6 +213,8 @@ struct MealSlotsSettingsView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                SettingsGroup(title: "Dny vaření", footer: L10n.tr("Vyber dny, kdy vaříš na další dny. Bez výběru platí nastavení výše.")) { toggles(weekdays) }
+                SettingsGroup(title: "Moje kuchyně") { toggles(options) }
             }
             // Never greyed while the profile loads (Petr 2026-11-29): the
             // switches start from Food's meals and a tap before the profile
@@ -213,7 +230,7 @@ struct MealSlotsSettingsView: View {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
             }
         }
-        .settingsSaveBar(enabled: store != nil && (chosen != original || recipeMeals != recipeOriginal || cookOften != cookOriginal || household != householdOriginal), saving: store?.saving == true) { Task { await save() } }
+        .settingsSaveBar(enabled: store != nil && (kitchen != originalKitchen || chosen != original || recipeMeals != recipeOriginal || cookOften != cookOriginal || household != householdOriginal), saving: store?.saving == true) { Task { await save() } }
         .task {
             guard store == nil else { return }
             // The meals Food shows straight away, not the usual five while the
@@ -227,6 +244,7 @@ struct MealSlotsSettingsView: View {
             let known = Set(list).intersection(MealSlot.all.map(\.id))
             original = known.isEmpty ? Set(model.food?.mealSlots ?? MealSlot.usual) : known
             if !touched { chosen = original }
+            if case .array(let values)? = s.profile["kitchen"] { kitchen = Set(values.compactMap(\.string)); originalKitchen = kitchen }
             if case .array(let values)? = s.profile["recipeMeals"] { recipeMeals = Set(values.compactMap(\.string)); recipeOriginal = recipeMeals }
             if case .string(let value)? = s.profile["cookOften"], ["daily", "twice", "weekly"].contains(value) { cookOften = value; cookOriginal = value }
             if case .number(let value)? = s.profile["household"] { household = min(8, max(1, Int(value))); householdOriginal = household }
@@ -255,12 +273,14 @@ struct MealSlotsSettingsView: View {
         let ordered = MealSlot.all.map(\.id).filter { chosen.contains($0) }
         var changes: JSONObject = ["meals": .array(ordered.map { .string($0) })]
         if recipesOn {
+            changes["kitchen"] = .array(kitchen.sorted().map { .string($0) })
             changes["recipeMeals"] = .array(MealSlot.all.map(\.id).filter { recipeMeals.contains($0) }.map { .string($0) })
             changes["cookOften"] = .string(cookOften)
             changes["household"] = .number(Double(household))
         }
         guard await store.saveProfile(changes) else { return }
         original = chosen
+        originalKitchen = kitchen
         recipeOriginal = recipeMeals
         cookOriginal = cookOften
         householdOriginal = household

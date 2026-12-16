@@ -99,6 +99,7 @@ struct ShoppingItem: Equatable {
     let id: String
     var servings: Double
     var carb: Double
+    var protein: Double = 0
 }
 
 struct ShoppingList: Decodable {
@@ -128,8 +129,10 @@ enum ShoppingTicks {
 
 extension APIClient {
     func shoppingList(_ items: [ShoppingItem]) async throws -> ShoppingList {
-        let text = items.prefix(20).map { item in
-            item.id + ":" + String(format: "%.2f", min(64, item.servings)) + ":" + String(format: "%.2f", min(64, item.carb))
+        let text = items.map { item in
+            let values = [item.servings, item.carb, item.protein > 0 ? item.protein : item.servings]
+            let amounts = values.map { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) }
+            return item.id + ":" + amounts.joined(separator: ":")
         }.joined(separator: ",")
         var parts = URLComponents()
         parts.queryItems = [URLQueryItem(name: "items", value: text)]
