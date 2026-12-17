@@ -503,7 +503,11 @@ struct RootView: View {
                 await model.resumeGymBar()
             }
             // Saved as told either way; Settings opens where it is turned off.
-            .alert("Statistika používání", isPresented: $usageNotice) {
+            // Held while the passkey, cycle or setup sheet is up: an alert over a
+            // sheet is dropped and the account would never be told (review 2026-12-17).
+            .alert("Statistika používání", isPresented: Binding(
+                get: { usageNotice && !model.passkeyOffer && !model.cycleConsentAsk && !model.needsSetup },
+                set: { if !$0 { usageNotice = false } })) {
                 Button("Nastavení") { told(); showSettings = true }
                 Button("OK", role: .cancel) { told() }
             } message: {

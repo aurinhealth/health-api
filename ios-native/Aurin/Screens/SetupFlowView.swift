@@ -332,11 +332,14 @@ struct SetupFlowView: View {
                        isOn: $agreeNews)
             }
         }
-        // Told at the first contact, apart from the consents (GDPR art. 21(4)).
-        Card {
-            choice("Sdílet data o používání",
-                   note: "Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data.",
-                   isOn: $shareUsage)
+        // Told at the first contact, apart from the consents (GDPR art. 21(4)). Not on a
+        // consent-only pass (resumed health data): the account's own choice stays as saved.
+        if !consentOnly {
+            Card {
+                choice("Sdílet data o používání",
+                       note: "Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data.",
+                       isOn: $shareUsage)
+            }
         }
     }
 
@@ -942,7 +945,7 @@ struct SetupFlowView: View {
         saving = true
         defer { saving = false }
         do {
-            try await model.api.giveHealthConsent(ai: agreeAI, productEmails: consentOnly ? nil : agreeNews, usage: shareUsage)
+            try await model.api.giveHealthConsent(ai: agreeAI, productEmails: consentOnly ? nil : agreeNews, usage: consentOnly ? nil : shareUsage)
             // Apple Health may send from now on (AppleHealth.run).
             AppModel.healthConsentGiven = true
             // The coach and the AI parts of the screens follow the choice the server
