@@ -26,6 +26,10 @@ final class HeartRateSensor: NSObject {
     /// Bluetooth is off or the app may not use it.
     private(set) var unavailable = false
     private(set) var savedName: String? = UserDefaults.standard.string(forKey: HeartRateSensor.nameKey)
+    /// The paired sensor measures. Off: it stays paired but Aurin doesn't
+    /// connect it, so AirPods or the watch (through Apple Health) measure
+    /// instead, until the sensor is picked again.
+    private(set) var enabled: Bool = !UserDefaults.standard.bool(forKey: HeartRateSensor.offKey)
 
     /// Each new beat (Režim tréninku counts it in the averages).
     @ObservationIgnored var onBeat: ((Double) -> Void)?
@@ -39,11 +43,12 @@ final class HeartRateSensor: NSObject {
 
     private static let idKey = "heartRateSensorID"
     private static let nameKey = "heartRateSensorName"
+    private static let offKey = "heartRateSensorOff"
     private static let service = CBUUID(string: "180D")
     private static let measurement = CBUUID(string: "2A37")
 
     var hasSaved: Bool { savedID != nil }
-    private var savedID: UUID? { UserDefaults.standard.string(forKey: Self.idKey).flatMap(UUID.init(uuidString:)) }
+    var savedID: UUID? { UserDefaults.standard.string(forKey: Self.idKey).flatMap(UUID.init(uuidString:)) }
 
     /// The latest beat, if it is fresh (a strap taken off stops sending).
     var liveBpm: Double? {
@@ -72,21 +77,30 @@ final class HeartRateSensor: NSObject {
         UserDefaults.standard.set(device.id.uuidString, forKey: Self.idKey)
         UserDefaults.standard.set(device.name, forKey: Self.nameKey)
         savedName = device.name
-        connectSaved()
+        setEnabled(true)
+    }
+
+    /// Picks the paired sensor (true) or Apple Health's source (false) and remembers it.
+    func setEnabled(_ on: Bool) {
+        enabled = on
+        UserDefaults.standard.set(!on, forKey: Self.offKey)
+        if on { connectSaved() } else { disconnect() }
     }
 
     func forget() {
         disconnect()
         UserDefaults.standard.removeObject(forKey: Self.idKey)
         UserDefaults.standard.removeObject(forKey: Self.nameKey)
+        UserDefaults.standard.removeObject(forKey: Self.offKey)
         savedName = nil
+        enabled = true
     }
 
     // MARK: During a workout
 
-    /// Connects the remembered sensor (nothing happens without one).
+    /// Connects the remembered sensor (nothing happens without one, or when it is switched off).
     func connectSaved() {
-        guard hasSaved else { return }
+        guard hasSaved, enabled else { return }
         wantsConnect = true
         guard let central = manager(), central.state == .poweredOn else { return }
         connect(central)
