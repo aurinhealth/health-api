@@ -1,0 +1,378 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { isIntensity } from "../src/strength-context.js";
+import { normalizeExerciseName } from "../src/strength-normalization.js";
+import { parseStrengthSheet } from "../src/strength-history.js";
+import { estimateStartingLoad } from "../src/strength-intelligence.js";
+import { generateStrengthPlan } from "../src/strength-generator.js";
+import { completedRowsAreSynced } from "../src/strength-sync-guard.js";
+import { strengthPlanToIntervalsEvent } from "../src/intervals-strength.js";
+import { buildNutritionPlan } from "../src/nutrition-intelligence.js";
+
+test("endurance ride is not marked intense because description contains interval", () => {
+  assert.equal(
+    isIntensity({
+      name: "Endurance – Aerobic Base",
+      type: "Ride",
+      description: "structured workout; intensity=interval; 4x3 min cadence work"
+    }),
+    false
+  );
+});
+
+test("semantic threshold workout is marked intense", () => {
+  assert.equal(isIntensity({ name: "Threshold 3×15 min", type: "Ride" }), true);
+});
+
+test("explicit boolean intensity wins", () => {
+  assert.equal(isIntensity({ name: "Endurance Ride", intensity: false, description: "interval" }), false);
+  assert.equal(isIntensity({ name: "Recovery Ride", intensity: true }), true);
+});
+
+test("exercise aliases normalize to one canonical name", () => {
+  assert.equal(normalizeExerciseName("Prime flat chest press"), "Chest flat press Prime");
+  assert.equal(normalizeExerciseName("Leg Curl"), "Prone leg curl Prime");
+  assert.equal(normalizeExerciseName("Leg extensions"), "Leg extension Prime");
+  assert.equal(normalizeExerciseName("Stahovani triceps"), "Cable triceps extension");
+});
+
+test("sheet parser canonicalizes historical exercise names", () => {
+  const values = [
+    ["Datum", "2026-09-22"],
+    ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video"],
+    ["WORK", "Prime flat chest press", "1", "40", "8–12", "40", "10", "7", "TRUE", "", ""]
+  ];
+  const parsed = parseStrengthSheet(values);
+  assert.equal(parsed.rows[0].exercise, "Chest flat press Prime");
+});
+
+test("load estimator uses alias history as own history", () => {
+  const estimate = estimateStartingLoad({
+    exercise: "Prime flat chest press",
+    history: [{
+      workout_date: "2026-09-20",
+      type: "WORK",
+      exercise: "Prime flat chest press",
+      actual_kg: 40,
+      actual_reps: 10,
+      rpe: 7,
+      completed: 1,
+      set_no: 1
+    }],
+    targetReps: "8–12",
+    fallbackKg: 42.5,
+    loadFactor: 1
+  });
+  assert.equal(estimate.source, "own-history");
+  assert.equal(estimate.referenceExercise, "Chest flat press Prime");
+});
+
+test("load estimator uses multiple recent performances", () => {
+  const estimate = estimateStartingLoad({
+    exercise: "Prime flat chest press",
+    history: [
+      { workout_date: "2026-09-22", type: "WORK", exercise: "Prime flat chest press", actual_kg: 42.5, actual_reps: 10, rpe: 8, completed: 1, set_no: 1 },
+      { workout_date: "2026-09-15", type: "WORK", exercise: "Prime flat chest press", actual_kg: 35, actual_reps: 11, rpe: 7.5, completed: 1, set_no: 1 },
+      { workout_date: "2026-09-08", type: "WORK", exercise: "Prime flat chest press", actual_kg: 35, actual_reps: 9, rpe: 8, completed: 1, set_no: 1 }
+    ],
+    targetReps: "8–12",
+    fallbackKg: 35,
+    loadFactor: 1
+  });
+  assert.equal(estimate.source, "own-history");
+  assert.equal(estimate.performanceCount, 3);
+  assert.equal(estimate.kg, 37.5);
+});
+
+test("generator treats aliased recent leg curl as the same exercise", () => {
+  const plan = generateStrengthPlan({
+    status: "ok",
+    date: "2026-09-22",
+    cycling: {
+      recentRideHours: 2,
+      recentRideTss: 100,
+      recentActivities: [],
+      nextRide: null
+    },
+    recovery: {},
+    strength: {
+      recentCompletedSets: [{
+        workout_date: "2026-09-21",
+        exercise: "Leg Curl",
+        type: "WORK",
+        completed: 1,
+        actual_kg: 40,
+        actual_reps: 12,
+        rpe: 7,
+        set_no: 1
+      }]
+    }
+  }, { focus: "lower", maxExercises: 4 });
+  assert.ok(!plan.rows.some(row => row[0] === "WORK" && row[1] === "Prone leg curl Prime"));
+});
+
+test("sync guard accepts matching null values", () => {
+  const completed = [{
+    sheetRow: 10,
+    type: "WORK",
+    exercise: "DB curl",
+    setNo: 1,
+    plannedKg: 10,
+    plannedReps: "8–15",
+    actualKg: null,
+    actualReps: null,
+    rpe: null
+  }];
+  const dbRows = [{
+    sheet_row: 10,
+    type: "WORK",
+    exercise: "DB curl",
+    set_no: 1,
+    planned_kg: 10,
+    planned_reps: "8–15",
+    actual_kg: null,
+    actual_reps: null,
+    rpe: null,
+    completed: 1
+  }];
+  assert.equal(completedRowsAreSynced(completed, dbRows), true);
+});
+
+test("sync guard rejects mismatched completed row", () => {
+  const completed = [{
+    sheetRow: 10,
+    type: "WORK",
+    exercise: "DB curl",
+    setNo: 1,
+    plannedKg: 10,
+    plannedReps: "8–15",
+    actualKg: 10,
+    actualReps: 12,
+    rpe: 8
+  }];
+  const dbRows = [{
+    sheet_row: 10,
+    type: "WORK",
+    exercise: "DB curl",
+    set_no: 1,
+    planned_kg: 10,
+    planned_reps: "8–15",
+    actual_kg: 10,
+    actual_reps: 11,
+    rpe: 8,
+    completed: 1
+  }];
+  assert.equal(completedRowsAreSynced(completed, dbRows), false);
+});
+
+
+test("generator protects legs when multiple hard rides are upcoming", () => {
+  const plan = generateStrengthPlan({
+    status: "ok",
+    date: "2026-09-23",
+    cycling: {
+      recentRideHours: 8,
+      recentRideTss: 700,
+      recentActivities: [
+        { name: "Threshold", type: "Ride", tss: 100 },
+        { name: "Endurance", type: "Ride", tss: 80 }
+      ],
+      plannedWorkouts: [
+        { name: "Endurance", type: "Ride", durationHours: 1.5 },
+        { name: "Threshold 3x15", type: "Ride", durationHours: 1.5 },
+        { name: "VO2 intervals", type: "Ride", durationHours: 1.25 }
+      ],
+      nextRide: { name: "Endurance", type: "Ride", durationHours: 1.5 }
+    },
+    recovery: {},
+    strength: { recentCompletedSets: [] }
+  }, { maxExercises: 5 });
+  assert.equal(plan.protectedLegs, true);
+  assert.equal(plan.planName, "Upper Body");
+  assert.ok(plan.rows.length > 0);
+  assert.ok(!plan.loadEstimates.some(x => ["Pivot leg press", "Pendulum squat", "Prone leg curl Prime", "Hip thrust", "DB Romanian deadlift", "DB Bulgarian split squat", "Leg extension Prime"].includes(x.exercise)));
+});
+
+test("lower-body plan includes a unilateral movement when fresh", () => {
+  const plan = generateStrengthPlan({
+    status: "ok",
+    date: "2026-09-23",
+    cycling: {
+      recentRideHours: 2,
+      recentRideTss: 100,
+      recentActivities: [],
+      plannedWorkouts: [],
+      nextRide: null
+    },
+    recovery: {},
+    strength: { recentCompletedSets: [] }
+  }, { focus: "lower", maxExercises: 4 });
+  assert.ok(plan.rows.some(row => row[0] === "WORK" && row[1] === "DB Bulgarian split squat"));
+});
+
+test("generated plan survives sheet serialization round-trip", () => {
+  const plan = generateStrengthPlan({
+    status: "ok",
+    date: "2026-09-23",
+    cycling: {
+      recentRideHours: 2,
+      recentRideTss: 100,
+      recentActivities: [],
+      plannedWorkouts: [],
+      nextRide: null
+    },
+    recovery: {},
+    strength: { recentCompletedSets: [] }
+  }, { focus: "upper", maxExercises: 5 });
+  const values = [
+    ["Datum", plan.date],
+    ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video"],
+    ...plan.rows.map(row => row.slice(0, 11))
+  ];
+  const parsed = parseStrengthSheet(values);
+  const workRows = plan.rows.filter(row => row[0] === "WORK");
+  assert.equal(parsed.date, plan.date);
+  assert.equal(parsed.rows.filter(row => row.type === "WORK").length, workRows.length);
+  assert.deepEqual(
+    parsed.rows.filter(row => row.type === "WORK").map(row => row.exercise),
+    workRows.map(row => row[1])
+  );
+});
+
+
+test("generator prefers muscles without completed work in the last 7 days", () => {
+  const plan = generateStrengthPlan({
+    status: "ok",
+    date: "2026-09-23",
+    cycling: {
+      recentRideHours: 2,
+      recentRideTss: 100,
+      recentActivities: [],
+      plannedWorkouts: [],
+      nextRide: null
+    },
+    recovery: {},
+    strength: {
+      recentCompletedSets: [
+        { workout_date: "2026-09-21", exercise: "Chest flat press Prime", type: "WORK", completed: 1, actual_kg: 40, actual_reps: 10, rpe: 7, set_no: 1 },
+        { workout_date: "2026-09-21", exercise: "Standing rowing machine", type: "WORK", completed: 1, actual_kg: 40, actual_reps: 10, rpe: 7, set_no: 1 },
+        { workout_date: "2026-09-21", exercise: "DB shoulder press", type: "WORK", completed: 1, actual_kg: 10, actual_reps: 8, rpe: 7, set_no: 1 },
+        { workout_date: "2026-09-21", exercise: "DB curl", type: "WORK", completed: 1, actual_kg: 10, actual_reps: 10, rpe: 7, set_no: 1 },
+        { workout_date: "2026-09-21", exercise: "Cable triceps extension", type: "WORK", completed: 1, actual_kg: 30, actual_reps: 10, rpe: 7, set_no: 1 }
+      ]
+    }
+  }, { focus: "upper", maxExercises: 5 });
+  const work = plan.rows.filter(row => row[0] === "WORK").map(row => row[1]);
+  assert.ok(!work.includes("Chest flat press Prime"));
+  assert.ok(!work.includes("Standing rowing machine"));
+  assert.ok(!work.includes("DB shoulder press"));
+  assert.ok(!work.includes("DB curl"));
+  assert.ok(!work.includes("Cable triceps extension"));
+});
+
+test("generator uses semantic cycling intensity, not workout description keywords", () => {
+  const plan = generateStrengthPlan({
+    status: "ok",
+    date: "2026-09-23",
+    cycling: {
+      recentRideHours: 2,
+      recentRideTss: 100,
+      recentActivities: [],
+      plannedWorkouts: [],
+      nextRide: {
+        name: "Endurance",
+        type: "Ride",
+        intensity: false,
+        description: "structured workout; intensity=interval; cadence drills"
+      }
+    },
+    recovery: {},
+    strength: { recentCompletedSets: [] }
+  }, { maxExercises: 5 });
+  assert.equal(plan.protectedLegs, false);
+});
+
+
+test("strength plan is converted to an Intervals WeightTraining event with set details", () => {
+  const event = strengthPlanToIntervalsEvent({
+    date: "2026-09-24",
+    planName: "Upper Body",
+    rationale: "Protect legs for cycling",
+    rows: [
+      ["WARMUP", "Chest flat press Prime", "1", "17.5", "8", "", "", "", "FALSE", "[WARMUP]", ""],
+      ["WORK", "Chest flat press Prime", "1", "42.5", "8–12", "", "", "", "FALSE", "", ""],
+      ["WORK", "Chest flat press Prime", "2", "42.5", "8–12", "", "", "", "FALSE", "", ""],
+      ["WORK", "Hammer curl", "1", "10", "8–15", "", "", "", "FALSE", "", ""]
+    ]
+  });
+  assert.equal(event.type, "WeightTraining");
+  assert.equal(event.category, "WORKOUT");
+  assert.equal(event.start_date_local, "2026-09-24T00:00:00");
+  assert.match(event.description, /Chest flat press Prime — 1×8–12 @ 42.5 kg/);
+  assert.match(event.description, /Chest flat press Prime — 2×8–12 @ 42.5 kg/);
+  assert.match(event.description, /Hammer curl — 1×8–15 @ 10 kg/);
+});
+
+test("nutrition plan increases daily target when a strength plan is present", () => {
+  const context = {
+    date: "2026-09-24",
+    cycling: {
+      plannedWorkouts: [],
+      recentActivities: [],
+      recentRideHours: 0,
+      recentRideTss: 0
+    }
+  };
+  const base = buildNutritionPlan(context);
+  const withGym = buildNutritionPlan(context, {
+    strengthPlan: {
+      rows: [
+        ["WORK", "Chest flat press Prime", "1", "42.5", "8–12"],
+        ["WORK", "Chest flat press Prime", "2", "42.5", "8–12"],
+        ["WORK", "Standing rowing machine", "1", "40", "8–12"],
+        ["WORK", "Standing rowing machine", "2", "40", "8–12"]
+      ]
+    }
+  });
+  assert.ok(withGym.training.strengthMinutes > 0);
+  assert.ok(withGym.training.strengthCalories > 0);
+  assert.ok(withGym.calorieTarget >= base.calorieTarget);
+  assert.equal(withGym.macros.proteinGrams, 176);
+});
+
+
+import { estimateEventCalories } from "../src/intervals-calories.js";
+
+test("planned cycling workout gets a calorie estimate", () => {
+  const kcal = estimateEventCalories({
+    type: "Ride",
+    moving_time: 3600,
+    icu_intensity: 0.75
+  }, { weightKg: 88, ftp: 260 });
+  assert.ok(kcal > 0);
+});
+
+test("planned strength workout gets a calorie estimate", () => {
+  const kcal = estimateEventCalories({
+    type: "WeightTraining",
+    moving_time: 3600
+  }, { weightKg: 88 });
+  assert.ok(kcal > 0);
+});
+
+
+test("adaptive strength volume reduces sets under low readiness", async () => {
+  const { generateStrengthPlan } = await import("../src/strength-generator.js");
+  const context={
+    date:"2026-09-23",
+    cycling:{recentRideTss:800,recentRideHours:10,recentActivities:[{intensity:true,tss:180}],nextRide:{intensity:true,durationHours:2}},
+    recovery:{sleep_duration:[{sampleTime:"2026-09-23T06:00:00",value:330}]},
+    strength:{recentCompletedSets:[]},
+    adaptive:{strengthVolumeModifier:0.75,recovery:{score:60},legReadiness:55}
+  };
+  const plan=generateStrengthPlan(context,{focus:"upper",maxExercises:3});
+  const work=plan.rows.filter(r=>r[0]==="WORK");
+  assert.ok(work.length<=9);
+  assert.equal(plan.adaptive.volumeModifier,0.75);
+});
