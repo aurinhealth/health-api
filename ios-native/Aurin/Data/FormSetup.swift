@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 // My form, before recording: where the phone goes for each exercise (from Petr's
-// test videos) and the three live checks of the camera screen. The camera opens
+// test videos; on the floor leaning back is fine, Petr 2026-12-10) and the three live checks of the camera screen. The camera opens
 // straight away; it starts recording on its own 3 s after every check passes.
 
 /// What My form films: the free squat (FormAnalysis) or one of the other moves (FormMovement).
@@ -22,20 +22,20 @@ enum FormExercise: Equatable, Sendable {
     /// One sentence on top of the camera: where the phone goes. Czech; L10n gives English.
     var placement: String {
         switch self {
-        case .squat: return "Dřep: z boku, 2 až 2,5 m od tebe, telefon ve výšce kolen až boků."
+        case .squat: return "Dřep: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím bok, koleno a kotník."
         case .move(let m):
             switch m {
-            case .machineSquat: return "Dřep na stroji: z boku, asi 2 m od tebe, telefon ve výšce boků."
-            case .hinge: return "Rumunský mrtvý tah: z boku, 2 až 2,5 m od tebe, telefon ve výšce boků."
-            case .pushdown: return "Stahování na triceps: z boku, asi 2 m od tebe, telefon ve výšce hrudníku."
-            case .overheadExtension: return "Tricepsy nad hlavou: z boku, asi 2 m od tebe, telefon ve výšce hrudníku."
-            case .lateralRaise: return "Upažování: zepředu nebo zezadu, asi 2 m od tebe, telefon ve výšce ramen."
-            case .pulldown: return "Stahování kladky: z boku, asi 2 m od tebe, telefon ve výšce ramen."
-            case .row: return "Přitahování: z boku, asi 2 m od tebe, telefon ve výšce ramen."
-            case .crunch: return "Zkracovačky na kladce: z boku, asi 2 m od tebe, telefon ve výšce boků."
-            case .dumbbellPress: return "Tlak s jednoručkami: z boku lavice, asi 2 m od tebe, telefon ve výšce lavice."
-            case .curl: return "Bicepsové zdvihy: z boku, asi 2 m od tebe, telefon ve výšce hrudníku. Střídavé zdvihy zepředu, ty jen spočítám."
-            case .countOnly: return "Z boku nebo šikmo zezadu, asi 2 m od tebe, kde telefon vidí tvůj loket nebo bok."
+            case .machineSquat: return "Dřep na stroji: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím bok a koleno."
+            case .hinge: return "Rumunský mrtvý tah: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím rameno, bok a koleno."
+            case .pushdown: return "Stahování na triceps: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím rameno, loket a zápěstí."
+            case .overheadExtension: return "Tricepsy nad hlavou: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím rameno, loket a ruce i nahoře."
+            case .lateralRaise: return "Upažování: zepředu nebo zezadu, telefon klidně na zemi opřený dozadu. Odstup, až uvidím boky, ramena a lokty."
+            case .pulldown: return "Stahování kladky: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím ruce nahoře, bok a koleno."
+            case .row: return "Přitahování: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím rameno, ruce a bok."
+            case .crunch: return "Zkracovačky na kladce: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím rameno, bok a koleno."
+            case .dumbbellPress: return "Tlak s jednoručkami: z boku lavice, telefon klidně na zemi opřený dozadu. Odstup, až uvidím rameno, loket a zápěstí."
+            case .curl: return "Bicepsové zdvihy: z boku, telefon klidně na zemi opřený dozadu. Odstup, až uvidím rameno, loket, zápěstí a bok. Střídavé zdvihy zepředu, ty jen spočítám."
+            case .countOnly: return "Z boku nebo šikmo zezadu, telefon klidně na zemi opřený dozadu. Odstup, až uvidím loket nebo bok."
             }
         }
     }
