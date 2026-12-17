@@ -428,12 +428,13 @@ struct FormEntry: ViewModifier {
             }
     }
 
-    /// N.2 from TestFlight (CFBundleVersion "665.2", ios-testflight.yml food_track), or any Xcode build.
+    /// My form waits for a later version (Petr 2026-12-17): no TestFlight or App Store build
+    /// shows it, only Xcode builds. To bring it back, return the N.2 check below again.
     static var formBuild: Bool {
         #if DEBUG
         return true
         #else
-        return (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "").hasSuffix(".2")
+        return false // was: CFBundleVersion hasSuffix(".2")
         #endif
     }
 }
