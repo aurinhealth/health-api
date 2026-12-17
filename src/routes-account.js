@@ -3,7 +3,7 @@
 import { initialImport } from "./account-sync.js";
 import { onboardingStatus, completeOnboarding } from "./onboarding.js";
 import { subscriptionStatus } from "./subscription.js";
-import { appAccountToken, saveAppInstall, saveAppTransaction, storePurchase } from "./app-store.js";
+import { appAccountToken, saveAppInstall, saveAppTransaction, storePurchase, proTester } from "./app-store.js";
 import { packMessagesLeft, packPurchases } from './coach-packs.js';
 import { coachAllowance } from "./coach-allowance.js";
 import { foodPhotoTrial } from "./food-photo-trial.js";
@@ -39,7 +39,7 @@ export async function handleAccountApi(request,env,ctx,url,session,internalAuth)
   if (url.pathname === "/app/api/me" && request.method === "GET") {
     // All side by side: when D1 is busy, each read in turn would wait in its queue again.
     const [onboarding,ai,consent,apple,passkeys]=await Promise.all([onboardingStatus(env),session.signedIn&&env.OPENAI_API_KEY?aiAllowance(env).catch(error=>{console.error('AI usage read failed',error.message);return null;}):null,session.signedIn?consentStatus(env):null,session.user?appleIdentity(env.RAW_DB,session.user.id):null,session.user?listPasskeys(env.RAW_DB,session.user.id):[]]);
-    return Response.json({status:"ok",user:session.user||null,missingProviders:missingProviders(env),onboarding,ai,consent,apple,passkeys,emailLogin:emailConfigured(env),internalTester:internalTester(env,session.user)},{headers:{"Cache-Control":"no-store"}});
+    return Response.json({status:"ok",user:session.user||null,missingProviders:missingProviders(env),onboarding,ai,consent,apple,passkeys,emailLogin:emailConfigured(env),internalTester:internalTester(env,session.user),myForm:internalTester(env,session.user)||proTester(env)},{headers:{"Cache-Control":"no-store"}});
   }
   // The app's own settings, kept with the account for a new install (app-settings.js).
   if(url.pathname==='/app/api/app-settings'){
