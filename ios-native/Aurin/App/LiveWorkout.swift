@@ -766,6 +766,14 @@ final class LiveWorkout: NSObject {
         sensorBeats.append((Date(), bpm))
     }
 
+    /// Snímač tepu: the user picks the paired sensor (true) or Apple Health's
+    /// source (false, AirPods or the watch). Off, the sensor's name no longer
+    /// labels the beat; the next AirPods or watch beat names its source.
+    func useSensor(_ on: Bool) {
+        sensor.setEnabled(on)
+        if !on, heartSource == sensor.savedName { heartSource = nil }
+    }
+
     private func stopSensor() {
         sensor.onBeat = nil
         sensor.disconnect()
@@ -797,7 +805,7 @@ final class LiveWorkout: NSObject {
 
     /// The connected headphones that measure heart rate (AirPods Pro, Powerbeats
     /// Pro), by model rather than the owner's name for them.
-    private static func heartHeadphones() -> String? {
+    static func heartHeadphones() -> String? {
         let bluetooth: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
         let names = AVAudioSession.sharedInstance().currentRoute.outputs.filter { bluetooth.contains($0.portType) }.map(\.portName)
         return ["AirPods Pro", "Powerbeats Pro"].first { model in names.contains { $0.localizedCaseInsensitiveContains(model) } }
