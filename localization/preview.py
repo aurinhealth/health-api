@@ -39,7 +39,7 @@ def build(root, inventory, lang):
             else:
                 value, state = text, 'blocked'
                 missing += 1
-            if not same_tokens(text, value) or not value.strip():
+            if not same_tokens(text, value, lang) or not value.strip():
                 state = 'blocked'
             out.write(json.dumps([index, text, value, state], ensure_ascii=False) + '\n')
     print(lang, 'missing or stale', missing)

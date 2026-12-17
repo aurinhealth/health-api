@@ -25,7 +25,7 @@ def pack(lang, root):
             expected = supplemental[tuple(index)]
         if expected != original:
             raise ValueError(f'Stale draft: {index}')
-        blocked = status == 'blocked' or not draft.strip() or not same_tokens(original, draft)
+        blocked = status == 'blocked' or not draft.strip() or not same_tokens(original, draft, lang)
         if blocked or status in ('unchanged', 'check-context'):
             review.append([index, original, draft, 'blocked' if blocked else status])
         value = original if blocked else draft
