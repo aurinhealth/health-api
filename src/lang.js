@@ -23,6 +23,8 @@ export function normalizeLang(value) {
   return code.startsWith('en') ? 'en' : 'cs';
 }
 export const lang = () => store().lang || 'cs';
+// The preview language (de, fr, es) behind lang() 'en', for AI-written texts.
+export const previewLang = () => store().preview || null;
 export const isEnglish = () => lang() === 'en';
 // The text in the current language.
 export function L(cs, en) {
@@ -34,7 +36,7 @@ export function L(cs, en) {
 export function withLang(value, fn) {
   const code = normalizeLang(value), pack = previewPacks.get(code);
   // Keep old bilingual branches and private prompts in English during preview.
-  return current.run({ ...store(), lang: pack ? 'en' : code, pack }, fn);
+  return current.run({ ...store(), lang: pack ? 'en' : code, pack, preview: pack ? code : null }, fn);
 }
 // Units follow the device (X-Units: metric|imperial) and are remembered per
 // user like the language. The data stays metric; texts for an imperial user convert.
