@@ -56,6 +56,9 @@ struct SetupFlowView: View {
     /// What the import brought, shown on this step once it ends (SetupFoundView, A1 part a).
     @State private var found: SetupFoundData?
     @State private var showFound = false
+    /// Shown once per setup: a later sync (observer, second service) never puts it back
+    /// over the list after "Upravit zdroje".
+    @State private var foundShown = false
     /// iOS was asked about Apple Health on this step: the step stays for what comes in.
     @State private var appleAsked = false
     // What the server's suggestions (Google Health) filled in, as shown in the
@@ -158,7 +161,9 @@ struct SetupFlowView: View {
         .task { await load() }
         .task(id: syncRun) { if syncRun > 0 { await followSync() } }
         .onChange(of: syncShown) { old, new in
-            if old == "running" && new != "running" { Task { await loadFound() } }
+            // Only a finished import: a partial or failed one keeps its warning line on the list.
+            let finished = new == "done" || (new == nil && syncState == nil && health.message == nil)
+            if old == "running" && finished && !foundShown { Task { await loadFound() } }
         }
         .task(id: index) {
             if page == .about {
@@ -389,6 +394,7 @@ struct SetupFlowView: View {
     private func loadFound() async {
         guard !model.demo, page == .sources, let data = try? await model.api.setupFound() else { return }
         found = data
+        foundShown = true
         withMotion { showFound = true }
     }
 
@@ -725,10 +731,14 @@ struct SetupFlowView: View {
         case .sources:
             // iOS asks; allowing or not is answered there. The step then stays
             // for what the import brings (SetupFoundView); "Pokračovat" goes on anytime.
-            if appleOffered && !appleAsked {
+            // A failed ask (health.message) is asked again on the next tap, as App Review
+            // 5.1.1(iv) wants; one that went through waits here for its import once.
+            if appleOffered && (!appleAsked || health.message != nil) {
+                health.message = nil
                 await connectApple()
+                if health.message != nil { return }
                 appleAsked = true
-                if health.message == nil { return }
+                return
             }
             step()
         case .about:
