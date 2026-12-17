@@ -529,7 +529,7 @@ function pageLang(request, czech = false) {
 // secured, and what happens on disconnecting and deleting; the support page is the help on managing and
 // deleting data. Keep both in step with the code: scopes in google-scopes.js, the wellness copy in
 // wellness-sync.js, the download and deletion in account-data.js.
-const UPDATED = {cs: '10. prosince 2026', en: '10 December 2026'};
+const UPDATED = {cs: '17. prosince 2026', en: '17 December 2026'};
 // The controller's address for questions and data requests (privacy policy and support page).
 const CONTACT_EMAIL = 'support@aurin.health';
 // Who runs Aurin: a sole trader, so the privacy policy, the terms and the health data policy give the
