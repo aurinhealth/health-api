@@ -101,7 +101,8 @@ struct WeekSessionsList: View {
             GymPlanActionsSheet(date: s.date, title: s.title, eventId: s.eventId)
         }
         .sheet(item: $moving) { s in
-            MovePlannedSheet(session: s, today: today, onSwapped: { other, note in swapped(s, with: other, note: note) }) { date, note in moved(s, to: date, note: note) }
+            MovePlannedSheet(session: s, today: today, onSwapped: { other, note in swapped(s, with: other, note: note) },
+                             onShifted: { date, note, other, freeDay in moved(s, to: date, note: note, shifted: (other, freeDay)) }) { date, note in moved(s, to: date, note: note) }
         }
         .sheet(item: $joining) { s in
             if let p = PlanLinks.pair(of: s, in: sessions) {
@@ -153,7 +154,8 @@ struct WeekSessionsList: View {
     }
 
     /// Moved: the toast says where, "Zpět" moves it back.
-    private func moved(_ s: WeekSession, to date: String, note: String?) {
+    /// shifted: the day's other session that went to a free day; Undo brings it back after this one.
+    private func moved(_ s: WeekSession, to date: String, note: String?, shifted: (WeekSession, String)? = nil) {
         // The undo may run after this screen is gone: the model is taken now.
         let model: AppModel = self.model
         Task { await reload() }
@@ -164,6 +166,9 @@ struct WeekSessionsList: View {
             undo: {
                 do {
                     try await PlanSessionActions.moveBack(model, session: s, from: date)
+                    if let shifted {
+                        try await PlanSessionActions.moveBack(model, session: shifted.0, from: shifted.1)
+                    }
                     error = nil
                 } catch {
                     self.error = error.localizedDescription

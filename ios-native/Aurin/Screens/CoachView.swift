@@ -866,6 +866,7 @@ struct CoachView: View {
                 await model.shareActivity(activity, sends: logged.sends ?? [])
             }
             if confirm, action.changesSleep { await syncSleep() }
+            if confirm, action.changesNotification || action.type == "app_setting" { rememberSetting(action) }
             if confirm, action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: false) }
             if confirm, action.type == "app_setting" { await applySetting(action, undo: false) }
             if confirm { await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
@@ -900,14 +901,59 @@ struct CoachView: View {
             if let key = try await model.api.undoActivityChange(token: token) { await AppleHealthExport.shared.removeWorkout(key: key) }
             edit(bubble) { $0.undo[draftId] = nil; $0.decided[draftId] = L10n.tr("Vráceno") }
             if action.changesSleep { await syncSleep() }
-            if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
-            if action.type == "app_setting" { await applySetting(action, undo: true) }
+            if restoreSetting(action) {
+                if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
+                if action.notifyKind != nil, let today = model.today { await Reminders.reschedule(from: today) }
+                if action.setting?.hasPrefix("units_") == true { WidgetBridge.reload() }
+                if action.setting?.hasPrefix("language_") == true { WidgetBridge.reload(); await model.refreshAll() }
+            } else {
+                if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
+                if action.type == "app_setting" { await applySetting(action, undo: true) }
+            }
             await model.refreshTraining(); await model.refresh()
             if action.changesFood { await model.refreshFood() }
             if action.changesCycle { await model.loadCycle() }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// The phone setting a card changes, with the key it is kept under.
+    private func settingKey(_ action: CoachAction) -> String? {
+        if action.changesNotification || action.setting == "notify_on" {
+            return action.notifyKind.map { $0 == "morning" ? PushRegistration.morningKey : "remind." + $0 }
+        }
+        if action.setting?.hasPrefix("units_") == true { return Units.key }
+        if action.setting?.hasPrefix("language_") == true { return L10n.key }
+        return nil
+    }
+
+    private static func beforeKey(_ draftId: Int) -> String { "coach.settingBefore.\(draftId)" }
+
+    /// Before the coach changes a setting: what it was, by the card, so Vrátit
+    /// puts that back instead of switching to the other value (imperial set on
+    /// a phone already imperial came back as metric, Astra review 2026-12-12).
+    private func rememberSetting(_ action: CoachAction) {
+        guard let draftId = action.draftId, let key = settingKey(action) else { return }
+        let now: Any? = key == Units.key ? (Units.imperial ? "imperial" : "metric")
+            : key == L10n.key ? L10n.language
+            : UserDefaults.standard.object(forKey: key)
+        // A notification never switched keeps its default: "" restores that.
+        UserDefaults.standard.set(now ?? "", forKey: Self.beforeKey(draftId))
+    }
+
+    /// Vrátit with the value from before: true when it was put back.
+    private func restoreSetting(_ action: CoachAction) -> Bool {
+        guard let draftId = action.draftId, let key = settingKey(action),
+              let before = UserDefaults.standard.object(forKey: Self.beforeKey(draftId)) else { return false }
+        UserDefaults.standard.removeObject(forKey: Self.beforeKey(draftId))
+        switch before {
+        case let value as String where key == Units.key: Units.setSystem(value)
+        case let value as String where key == L10n.key: L10n.setLanguage(value)
+        case let value as Bool: UserDefaults.standard.set(value, forKey: key)
+        default: UserDefaults.standard.removeObject(forKey: key)
+        }
+        return true
     }
 
     /// Vypnout oznámení and its Vrátit: the same switch as Nastavení → Oznámení
@@ -1466,6 +1512,9 @@ struct ActionCard: View {
     var adjust: (String, String?) -> Void = { _, _ in }
     var openPlan: () -> Void = {}
     @State private var pickingDay = false
+    /// The preview before the last quick change (Těžší, Lehčí…), so the card shows
+    /// what it changed: "10 → 12,5 kg" (Petr 2026-12-10, TF 669).
+    @State private var before: CoachAction.Preview?
     /// "Plan around your knee?": the sports ticked to rest, all of them at first.
     @State private var resting: Set<String>?
 
@@ -1491,7 +1540,8 @@ struct ActionCard: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let preview = action.preview, action.type == "workout", preview.workout != nil || preview.plan != nil {
-                WorkoutPreviewBlock(action: action, preview: preview, confirm: result == nil && action.draftId != nil ? { decide(true) } : nil)
+                WorkoutPreviewBlock(action: action, preview: preview, before: before, confirm: result == nil && action.draftId != nil ? { decide(true) } : nil)
+                    .onChange(of: preview) { old, _ in before = old }
             } else if action.type == "plan" {
                 PlanProposalBlock(action: action, decided: result != nil)
             } else if action.type == "plan_around" {
@@ -1783,6 +1833,8 @@ struct PlanProposalBlock: View {
 struct WorkoutPreviewBlock: View {
     let action: CoachAction
     let preview: CoachAction.Preview
+    /// The preview before the last quick change: a changed weight shows "old → new".
+    var before: CoachAction.Preview? = nil
     /// The card's Confirm, for the gym detail's own Confirm; nil once decided.
     var confirm: (() -> Void)? = nil
 
@@ -1803,7 +1855,7 @@ struct WorkoutPreviewBlock: View {
                     Text("Nikdy neplav sám, výrazná čepice a bójka.").font(Typo.caption).foregroundStyle(Palette.amber)
                 }
             } else if let plan = preview.plan {
-                CoachGymCard(action: action, plan: plan, confirm: confirm)
+                CoachGymCard(action: action, plan: plan, before: before?.plan, confirm: confirm)
             }
         }
     }
@@ -2524,7 +2576,7 @@ struct CoachSettingsSheet: View {
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
             guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
-            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + " · " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
+            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
         }()
         return usageCard(title: "Týdenní limit", trailing: trailing, fraction: isPro ? used : 0.04,
                          color: used >= 0.9 ? Palette.amber : Palette.blue, subtitle: subtitle)
@@ -2534,17 +2586,17 @@ struct CoachSettingsSheet: View {
         let total = (packs?.purchases ?? []).filter { $0.counted && !$0.refunded }.reduce(0) { $0 + $1.messages }
         let left = packs?.left ?? status?.coachAllowance?.extra ?? 0
         let base = max(total, left)
-        let fraction: Double = isPro && base > 0 ? min(1, Double(left) / Double(base)) : 0
-        let trailing: String = {
-            guard isPro, base > 0 else { return L10n.plural("%lld zpráv", left) }
-            return L10n.f("%lld %% zbývá (%lld / %lld)", Int((fraction * 100).rounded()), left, base)
-        }()
+        // As the weekly limit: the part used, in percent (Petr 2026-12-10).
+        let fraction: Double = isPro && base > 0 ? min(1, max(0, Double(base - left) / Double(base))) : 0
+        let percent = Int((fraction * 100).rounded())
+        let trailing: String = isPro ? L10n.f("%lld %% využito", percent) : ""
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
-            return base > 0 ? L10n.f("Z koupených balíčků, celkem %lld zpráv", base) : L10n.tr("Zatím žádné zprávy navíc")
+            guard base > 0 else { return L10n.tr("Zatím žádné zprávy navíc") }
+            return L10n.f("Zbývá %lld %% zpráv navíc", 100 - percent) + ". " + L10n.tr("Nepropadají.")
         }()
         return VStack(alignment: .leading, spacing: 0) {
-            usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: Palette.green, subtitle: subtitle)
+            usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: fraction >= 0.9 ? Palette.amber : Palette.green, subtitle: subtitle)
             if isPro {
                 Divider().overlay(Palette.hairline).padding(.top, 10)
                 Button { showPacks = true } label: {

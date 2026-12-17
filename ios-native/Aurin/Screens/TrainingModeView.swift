@@ -1014,6 +1014,7 @@ struct TrainingModeView: View {
         next.setSides(at: offset, on)
         day = next
         sideChoices[exercise.name] = on ? "sides" : "both"
+        GymSides.pickedBoth(exercise.name, !on)
         guard !model.demo else { return }
         saving = true
         defer { saving = false }
@@ -1107,7 +1108,12 @@ struct TrainingModeView: View {
             let k = LiftWeight.kgText(kg, machineLb: was)
             kg = LiftWeight.shown(k.nilIfBlank, machineLb: on) ?? ""
         }
-        LiftUnits.set(exercise.name, pounds: on)
+        // The machine is in pounds, not one exercise: the others on the same
+        // machine follow (Petr 2026-12-11: Abduction machine forward lean came back in kg).
+        let stations = catalog.first { $0.name == exercise.name }?.stations ?? []
+        let machine = stations.count == 1 && !LiftUnits.notMachines.contains(stations[0])
+        let names = machine ? catalog.filter { $0.stations == stations }.map(\.name) : []
+        for name in Set(names + [exercise.name]) { LiftUnits.set(name, pounds: on) }
         pounds = LiftUnits.all
         if let day, !model.demo { WatchBridge.shared.gymSaved(day, date: date) }
     }
@@ -1120,15 +1126,11 @@ struct TrainingModeView: View {
 
     private func cableStep(_ name: String) -> Double { GymCable.step(pounds: lb(name) || Units.weightUnit == "lb") }
 
-    /// The ratio today's planned kg are in: the sheet's, else the history's.
+    /// The ratio today's planned kg are in: the sheet's, else the last
+    /// session's own. A last session without a ratio: not known, so a pick
+    /// labels the numbers and converts nothing.
     private func planRatio(_ name: String, in day: GymDay) -> Double? {
-        day.cableRatio(name) ?? history.exercise(name)?.next?.ratio
-    }
-
-    /// The heaviest set of the newest session on the ratio (it stays when a
-    /// conversion lands up to one step below it).
-    private func lastOn(_ ratio: Double, _ name: String) -> Double? {
-        history.exercise(name)?.sessions.first { $0.date < date && $0.sets.contains { $0.ratio == ratio } }?.sets.compactMap(\.kg).max()
+        day.cableRatio(name) ?? history.last(name, before: date)?.sets.compactMap(\.ratio).first
     }
 
     private func cableChip(_ exercise: GymExercise) -> LiveCableChip? {
@@ -1151,7 +1153,7 @@ struct TrainingModeView: View {
     /// Last time in the numbers of today's cable.
     private func cableShown(_ last: GymHistory.Session?, _ exercise: GymExercise) -> GymHistory.Session? {
         guard let last, let today = day?.cableRatio(exercise.name), onCables(exercise.name) else { return last }
-        return GymCable.shown(last, today: today, units: history.exercise(exercise.name)?.next?.ratio, step: cableStep(exercise.name))
+        return GymCable.shown(last, today: today, step: cableStep(exercise.name))
     }
 
     /// Each cable exercise on today's ratio of the place: the sets not done
@@ -1179,13 +1181,8 @@ struct TrainingModeView: View {
     /// any other is the exercise's own. Only Settings changes the gym's after.
     private func pickCable(_ name: String, _ ratio: Double?) async {
         guard var next = day, var g = gym, let i = g.places?.firstIndex(where: { $0.id == g.activePlace }) else { return }
-        let was = planRatio(name, in: next)
-        let step = cableStep(name)
-        let onSame = ratio.flatMap { lastOn($0, name) }
-        next.setCable(name, ratio) { kg, _ in
-            guard let was, let ratio else { return kg }
-            return GymCable.convert(kg, from: was, to: ratio, step: step, lastOnSame: onSame)
-        }
+        let before = history.exercise(name).map { GymHistory.Exercise(name: $0.name, sessions: $0.sessions.filter { $0.date < date }) }
+        next.pickCable(name, ratio, history: before, step: cableStep(name))
         var p = g.places![i]
         if (p.cableRatio == nil && cableDefaultBy == nil && ratio != nil) || cableDefaultBy == name {
             p.cableRatio = ratio.map { Int($0) }
@@ -1209,7 +1206,7 @@ struct TrainingModeView: View {
     private func relabelLast(_ exercise: GymExercise, _ when: String, _ ratio: Double?) async {
         guard var next = day, let today = next.cableRatio(exercise.name) else { return }
         // Not sure: asked no more for that session (it stays without a ratio).
-        guard let ratio else { GymCable.answeredNotSure(exercise.name, when); cableTick += 1; return }
+        guard let ratio else { GymCable.answeredNotSure(exercise.name, when); cableFrom[exercise.name] = nil; cableTick += 1; return }
         try? await model.api.setCableRatio(date: when, exercise: exercise.name, ratio: ratio)
         let assumed = cableFrom[exercise.name] ?? today
         if ratio != assumed {
@@ -2433,6 +2430,7 @@ struct TrainingModeView: View {
 
     /// The lock screen and Dynamic Island follow the exercise on screen (GymLiveActivity).
     private func syncActivity(quiet: Bool = false) {
+        keepSpot()
         // Paused: the lock screen's clock would run on; it comes back with Resume.
         GymLiveActivity.sync(day: finishedSession || !started || paused ? nil : day, focus: index, restStart: restStart, restEnd: restEnd,
                              part: activityPart, title: day.map(title), shown: activityShown, quiet: quiet)
@@ -2550,7 +2548,7 @@ struct TrainingModeView: View {
                 finishedSession = true
                 if let minutes = day.loggedMinutes { totals = (minutes, nil, nil, nil, false) }
             }
-            restoreMinimized()
+            if !restoreMinimized() { restoreSpot() }
             // A workout under way (sets done, sets left), left or closed by iOS
             // (an update): it goes on at once, without Začít trénink again, its
             // clock and calories from where they were, one workout in Apple Health.
@@ -2573,6 +2571,7 @@ struct TrainingModeView: View {
             let api = model.api
             Task { await MuscleModelStore.shared.load(api: api) }
             sideChoices = (try? await model.api.gymSides())?.choices ?? [:]
+            await applySides()
             if let profile = try? await model.api.trainingProfile() {
                 zoneLows = profile.hrZones.sorted { $0.zone < $1.zone }.map { $0.bpmLow ?? 0 }
             }
@@ -2590,6 +2589,20 @@ struct TrainingModeView: View {
     private func sidesFor(_ name: String) -> Bool {
         if let choice = sideChoices[name] { return choice == "sides" }
         return GymSides.oneSided(name)
+    }
+
+    /// A one-sided exercise by its name (single arm, lunge) not begun yet
+    /// goes by sides without a tap, unless Both sides was picked for it.
+    private func applySides() async {
+        // Not a finished day (its summary counts the rows) and not while the watch leads.
+        guard var next = day, !model.demo, !finishedSession, !watchTook, next.finishedAt == nil else { return }
+        for (offset, e) in next.exercises.enumerated()
+        where GymSides.splitsItself(e.name) && !e.bySides && !e.sets.contains(where: \.done) {
+            next.setSides(at: offset, true)
+        }
+        guard next != day else { return }
+        day = next
+        try? await model.saveGym(next, date: date)
     }
 
     /// The day from the watch (a set done there, a change from its menu): the
@@ -2702,6 +2715,10 @@ struct TrainingModeView: View {
         let rows = Set(next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row))
         let onScreen = next.exercises[safe: index]?.name == name
         next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
+        if GymSides.splitsItself(alt.name), let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }),
+           let swapped = next.exercises[safe: at], !swapped.bySides, !swapped.sets.contains(where: \.done) {
+            next.setSides(at: at, true)
+        }
         // Swapped before a set was done: its time so far goes with it (the watch keeps it by the row).
         if !next.exercises.contains(where: { $0.name == name }) { live.rename(name, to: alt.name) }
         day = next
@@ -2802,12 +2819,33 @@ struct TrainingModeView: View {
                                           draft: atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) })
     }
 
+    /// The exercise and rest on screen, kept on the phone: after iOS closed the
+    /// app (or it was swiped away) the workout opens where it was, with the rest
+    /// still running (TF 671: it opened on the first exercise, the rest lost).
+    static let spotKey = "gym.live.spot"
+    private struct Spot: Codable { let date: String; let exercise: String; let restStart: Date?; let restEnd: Date?; let restTotal: Int }
+
+    private func keepSpot() {
+        guard !model.demo, started, !finishedSession, let name = day?.exercises[safe: index]?.name else { return }
+        let spot = Spot(date: date, exercise: name, restStart: restStart, restEnd: restEnd, restTotal: restTotal)
+        UserDefaults.standard.set(try? JSONEncoder().encode(spot), forKey: Self.spotKey)
+    }
+
+    private func restoreSpot() {
+        guard !finishedSession, let data = UserDefaults.standard.data(forKey: Self.spotKey),
+              let spot = try? JSONDecoder().decode(Spot.self, from: data), spot.date == date,
+              let at = day?.exercises.firstIndex(where: { $0.name == spot.exercise && $0.sets.contains { !$0.done } }) else { return }
+        index = at
+        if let end = spot.restEnd, end > Date() { restStart = spot.restStart; restEnd = end; restTotal = spot.restTotal }
+    }
+
     /// Back from the bar: the same exercise and rest, then the lock-screen
     /// taps made meanwhile.
-    private func restoreMinimized() {
-        guard let gym = model.minimizedGym, gym.date == date else { return }
+    @discardableResult
+    private func restoreMinimized() -> Bool {
+        guard let gym = model.minimizedGym, gym.date == date else { return false }
         model.minimizedGym = nil
-        guard !finishedSession, let count = day?.exercises.count, count > 0 else { return }
+        guard !finishedSession, let count = day?.exercises.count, count > 0 else { return true }
         index = min(gym.index, count - 1)
         // The watch went on while the workout was hidden.
         followOpen()
@@ -2830,6 +2868,7 @@ struct TrainingModeView: View {
                 if case .complete(let row) = action { await completeRow(row) } else { activityAction(action) }
             }
         }
+        return true
     }
 
     /// +30 s and Přeskočit pauzu from the lock screen (or Přeskočit in the bar)
@@ -2997,6 +3036,8 @@ struct TrainingModeView: View {
             if let start = live.start, next.startedAt.map({ start.timeIntervalSince($0) > 30 * 60 }) ?? true { next.markStarted(start) }
             // The time without the pauses, one number for the summary, Training's row and the sending (617 C3).
             next.markFinished(end, activeMinutes: active)
+            // How long the warm-up and the stretching took: Free time is then counted as usual for this athlete.
+            if live.running { next.setPartsTook(warmup: live.seconds(of: GymDayPart.warmup.rawValue, at: end), stretching: live.seconds(of: GymDayPart.stretching.rawValue, at: end)) }
             day = next
         }
         if live.running {
@@ -3226,10 +3267,9 @@ struct TrainingModeView: View {
         }
     }
 
-    /// GymSessionMath.carried with this workout's kept and typed sets; a
-    /// first try of the exercise also follows its warm-up.
+    /// GymSessionMath.carried with this workout's kept and typed sets.
     private func carried(_ set: GymSet, in exercise: GymExercise) -> (kg: String?, reps: String?)? {
-        GymSessionMath.carried(asPlanned(set), in: exercise, keep: kept, typed: typed, firstTry: history.last(exercise.name, before: date) == nil,
+        GymSessionMath.carried(asPlanned(set), in: exercise, keep: kept, typed: typed,
                                step: weightStep(exercise))
     }
 

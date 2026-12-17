@@ -5,11 +5,12 @@ extension APIClient {
     // MARK: Equipment
 
     func gymEquipment() async throws -> GymEquipment {
-        try await get("/app/api/gym/equipment")
+        try await get("/app/api/gym/equipment", cacheKey: "gym-equipment")
     }
 
     func saveGymEquipment(equipment: String, stations: [String], gymName: String, gymUrl: String, dumbbellWeights: [Double] = []) async throws -> GymEquipment {
-        try await send("/app/api/gym/equipment", method: "POST",
+        defer { Self.forgetGymLists() }
+        return try await send("/app/api/gym/equipment", method: "POST",
                        body: ["equipment": JSONValue.string(equipment), "stations": .array(stations.map { .string($0) }),
                               "gymName": .string(gymName), "gymUrl": .string(gymUrl),
                               "dumbbellWeights": .array(dumbbellWeights.map { .number($0) })])
@@ -17,7 +18,8 @@ extension APIClient {
 
     /// All the saved places and the one the plan follows.
     func saveGymPlaces(_ places: [GymPlace], active: String) async throws -> GymEquipment {
-        try await send("/app/api/gym/equipment", method: "POST",
+        defer { Self.forgetGymLists() }
+        return try await send("/app/api/gym/equipment", method: "POST",
                        body: ["places": JSONValue.array(places.map(\.json)), "activePlace": .string(active)])
     }
 
@@ -32,7 +34,7 @@ extension APIClient {
 
     /// Trénink → Svaly: how tired each muscle is and when it is rested (src/muscle-fatigue.js).
     func muscles() async throws -> MuscleFatigue {
-        try await get("/app/api/muscles")
+        try await get("/app/api/muscles", cacheKey: "muscles")
     }
 
     /// Svaly → one muscle: strength over 8 weeks and how often (src/muscle-detail.js).
@@ -44,9 +46,13 @@ extension APIClient {
 
     /// Every sport a done activity can be (src/activity-type.js).
     func activityTypes() async throws -> [ActivityTypeOption] {
-        struct Response: Decodable { let types: [ActivityTypeOption]? }
-        let r: Response = try await get("/app/api/activity/types")
+        let r: ActivityTypesResponse = try await get("/app/api/activity/types", cacheKey: "activity-types")
         return r.types ?? []
+    }
+
+    /// The list as last loaded, from the phone (SnapshotCache).
+    func keptActivityTypes() -> [ActivityTypeOption]? {
+        SnapshotCache.load(ActivityTypesResponse.self, key: "activity-types")?.value.types
     }
 
     /// Another type for a done activity; Intervals.icu gets it too.
@@ -86,10 +92,27 @@ extension APIClient {
 
     // MARK: Exercises and the AI builder
 
+    private struct ExercisesResponse: Decodable { let exercises: [GymCatalogExercise]? }
+    private static let exercisesKey = "gym-exercises"
+
+    /// The exercise list of the gym. The copy on the phone answers at once and
+    /// is refreshed behind (at most once a minute); without one, the server.
+    /// Petr 2026-12-10: no spinner on a swap or in the library.
     func gymExercises() async throws -> [GymCatalogExercise] {
-        struct Response: Decodable { let exercises: [GymCatalogExercise]? }
-        let r: Response = try await get("/app/api/gym/exercises")
+        if let kept = SnapshotCache.load(ExercisesResponse.self, key: Self.exercisesKey), let list = kept.value.exercises, !list.isEmpty {
+            if Date().timeIntervalSince(kept.savedAt) > 60 {
+                Task.detached { [self] in let _: ExercisesResponse? = try? await get("/app/api/gym/exercises", cacheKey: Self.exercisesKey) }
+            }
+            return list
+        }
+        let r: ExercisesResponse = try await get("/app/api/gym/exercises", cacheKey: Self.exercisesKey)
         return r.exercises ?? []
+    }
+
+    /// A new gym, new equipment or a thumb or pain on an exercise: the kept lists are out of date.
+    static func forgetGymLists() {
+        SnapshotCache.remove(key: exercisesKey)
+        SnapshotCache.remove(key: "gym-equipment")
     }
 
     /// Muscle group id → weight for each exercise (the body figure).
@@ -270,3 +293,5 @@ extension APIClient {
                                           body: ["id": JSONValue.number(Double(id)), "ml": .number(Double(ml)), "kind": .string(kind)])
     }
 }
+
+private struct ActivityTypesResponse: Decodable { let types: [ActivityTypeOption]? }
