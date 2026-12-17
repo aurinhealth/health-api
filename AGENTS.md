@@ -57,6 +57,19 @@ the roadmap (owner decision 2026-12-13); check the latest version first so two a
 - Area rules: `.claude/rules/` (mirrored in `.agents/rules/`): `website.md` (the website follows the app),
   `testflight.md` (TestFlight notes) and `ai-prompts.md` (prompt texts are private).
 
+## Cross-topic handoffs
+
+For work spanning multiple features, post the relevant findings in the affected ChatGPT threads in
+the Aurin project when authorized. If there is no suitable thread, start a new verification chat in that
+project. Return a link to each destination. A GitHub issue or pull request is not a substitute for a
+ChatGPT thread. Do not publish a handoff to GitHub unless the owner specifically requests that.
+
+If ChatGPT threads cannot be accessed or created, give the owner a short ready-to-paste message with
+a suggested chat title, clearly marked as unsent. Never claim a handoff without confirmation.
+Keep personal data and secrets out. Include the change, affected flows, evidence, open decision,
+responsible area and concrete checks. Separate observations from proposals. Link back where possible.
+Avoid duplicate threads and report the decision or test results back to the originating conversation.
+
 ## Snapshots before changes
 
 Claude Code and Gemini CLI run `scripts/agent-checkpoint.sh` before they edit a file. Codex has no hooks, so Codex runs `bash scripts/agent-checkpoint.sh` itself before it starts editing and again before every larger change. It stores the
