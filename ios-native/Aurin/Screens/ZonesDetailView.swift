@@ -103,7 +103,7 @@ struct ZoneWeekTable: View {
                         Text(verbatim: index == 0 ? L10n.tr("Tento týden") : L10n.f("Týden %@", ZoneWeekBars.label(week)))
                             .font(Typo.small).foregroundStyle(Palette.ink)
                         Text(verbatim: L10n.f("od %@, lehká %@", Fmt.dayMonth(week.start), Fmt.hoursMinutesLong(week.light)))
-                            .font(Typo.tiny).foregroundStyle(Palette.faint).lineLimit(1)
+                            .font(Typo.tiny).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     cell(week.moderate)
