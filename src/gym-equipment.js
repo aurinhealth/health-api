@@ -200,6 +200,7 @@ export const EXERCISE_STATIONS = {
   "Assisted dip": ["assisted_pullup_dip"],
   "Kettlebell swing": ["kettlebells"],
   "EZ bar curl": ["ez_bar"],
+  "EZ bar 21s": ["ez_bar"],
   "EZ bar skull crusher": ["ez_bar", "adjustable_bench"],
   "Preacher curl": ["preacher_bench", "ez_bar"],
   "Band pull-apart": ["resistance_bands"],
