@@ -102,6 +102,8 @@ export const PERSONAL_TABLES = {
   // Thumbs up/down on exercises and ratings of generated workouts (exercise-feedback.js).
   exercise_preferences: {},
   workout_ratings: {},
+  // My form measurements a tester chose to share (form-share.js).
+  form_shares: {},
   // Exercises pinned to the top of Rekordy (pinned-exercises.js).
   pinned_exercises: { pk: ["user_id", "exercise"] },
   // The athlete's own notes on exercises (exercise-notes.js).

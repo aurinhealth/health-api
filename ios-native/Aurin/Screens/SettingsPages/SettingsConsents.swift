@@ -32,6 +32,7 @@ struct PrivacyConsentsGroup: View {
             SettingsToggle(title: "AI funkce", subtitle: "Kouč, fotky jídla, dohledání potravin",
                            isOn: Binding(get: { ai }, set: { on in if on { askingAI = true } else { setAI(false) } }),
                            disabled: !aiLoaded || model.demo)
+            FormShareSwitch()
             // All four always show, so a page that links here never lands on a
             // missing switch: one that needs AI, the journal or cycle tracking
             // first says so, and one still given can always be turned off.
