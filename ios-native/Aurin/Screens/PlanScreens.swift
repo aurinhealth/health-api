@@ -1627,7 +1627,8 @@ struct PlanResultContent: View {
                         PlanWeeksChart(bars: PlanWeeksChart.bars(weeks: result.weeks, completion: result.completion), current: result.weeks.count + 1)
                     }
                     .padding(.top, 12)
-                    if let plans, !result.next.isEmpty {
+                    // Only when a next plan is known here: never "What next" over nothing (Astra check of 677).
+                    if let plans, result.next.contains(where: { next in plans.templates.contains { $0.id == next.id } }) {
                         SectionLabel(text: "Co dál").padding(.top, 26)
                         SettingsGroup {
                             ForEach(Array(result.next.enumerated()), id: \.element.id) { index, next in
