@@ -1,0 +1,268 @@
+import { normalizeExerciseName } from "./strength-normalization.js";
+
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+export const LOAD_UNITS = {
+  PER_HAND_KG: "per_hand_kg",
+  MACHINE_TOTAL_KG: "machine_total_kg",
+  BARBELL_KG: "barbell_kg",
+  MACHINE_PER_SIDE_KG: "machine_per_side_kg",
+  CABLE_STACK_KG: "cable_stack_kg",
+  BODYWEIGHT: "bodyweight"
+};
+
+export const EXERCISE_INTELLIGENCE = {
+  "DB bench press": { muscle: "chest", pattern: "horizontal_push", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 1.0, variants: ["Chest flat press Prime", "Barbell bench press", "DB incline press"] },
+  "Barbell bench press": { muscle: "chest", pattern: "horizontal_push", equipment: "barbell", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 1.05, variants: ["DB bench press", "DB incline press"] },
+  "DB incline press": { muscle: "chest", pattern: "incline_push", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 1.0, variants: ["DB bench press", "Barbell bench press"] },
+  "Standing multi flight": { muscle: "shoulders", pattern: "vertical_push", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.85, variants: ["DB shoulder press", "Shoulder press Prime"] },
+  "Low row": { muscle: "back", pattern: "horizontal_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 1.0, variants: ["Standing rowing machine", "Lat pulldown"] },
+  "DB shoulder press": { muscle: "shoulders", pattern: "vertical_push", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.9, variants: ["Shoulder press Prime"] },
+  "Pivot leg press": { muscle: "quads", pattern: "knee_dominant", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 1.35, variants: ["Pendulum squat", "Leg extension Prime", "DB Bulgarian split squat"] },
+  "Prone leg curl Prime": { muscle: "hamstrings", pattern: "knee_flexion", equipment: "machine", unilateral: true, loadUnit: LOAD_UNITS.MACHINE_PER_SIDE_KG, fatigue: 0.85, variants: ["DB Romanian deadlift", "Barbell Romanian deadlift", "Hip thrust"] },
+  "Cable curl": { muscle: "biceps", pattern: "elbow_flexion", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.45, variants: ["DB curl", "Hammer curl"] },
+  "DB curl": { muscle: "biceps", pattern: "elbow_flexion", equipment: "dumbbell", unilateral: true, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.45, variants: ["Cable curl", "Hammer curl"] },
+  "Hammer curl": { muscle: "biceps", pattern: "elbow_flexion", equipment: "dumbbell", unilateral: true, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 0.45, variants: ["DB curl", "Cable curl"] },
+  "Cable triceps extension": { muscle: "triceps", pattern: "elbow_extension", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.45, variants: ["Cable triceps pushdown", "Overhead cable triceps extension"] },
+  "Abs bench crunch": { muscle: "core", pattern: "trunk_flexion", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.35, variants: ["Cable crunch", "Roman chair"] },
+  "Chest flat press Prime": { muscle: "chest", pattern: "horizontal_push", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.95, variants: ["DB bench press"] },
+  "Shoulder press Prime": { muscle: "shoulders", pattern: "vertical_push", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.9, variants: ["DB shoulder press"] },
+  "Lat pulldown": { muscle: "back", pattern: "vertical_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.9, variants: ["Low row", "Cable pullover"] },
+  "Standing rowing machine": { muscle: "back", pattern: "horizontal_pull", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.95, variants: ["Low row"] },
+  "Pendulum squat": { muscle: "quads", pattern: "knee_dominant", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 1.3, variants: ["Pivot leg press"] },
+  "Leg extension Prime": { muscle: "quads", pattern: "knee_extension", equipment: "machine", unilateral: true, loadUnit: LOAD_UNITS.MACHINE_PER_SIDE_KG, fatigue: 0.65, variants: ["Pivot leg press", "DB Bulgarian split squat"] },
+  "Hip thrust": { muscle: "glutes", pattern: "hip_extension", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 1.0, variants: ["DB Romanian deadlift"] },
+  "DB Romanian deadlift": { muscle: "hamstrings", pattern: "hip_hinge", equipment: "dumbbell", unilateral: false, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 1.0, variants: ["Barbell Romanian deadlift", "Prone leg curl Prime"] },
+  "Barbell Romanian deadlift": { muscle: "hamstrings", pattern: "hip_hinge", equipment: "barbell", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 1.1, variants: ["DB Romanian deadlift"] },
+  "DB Bulgarian split squat": { muscle: "quads", pattern: "unilateral_knee_dominant", equipment: "dumbbell", unilateral: true, loadUnit: LOAD_UNITS.PER_HAND_KG, fatigue: 1.0, variants: ["Pivot leg press", "Leg extension Prime"] },
+  "Adduction machine": { muscle: "adductors", pattern: "adduction", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.35, variants: [] },
+  "Abduction machine": { muscle: "abductors", pattern: "abduction", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.35, variants: [] },
+  "Pec deck": { muscle: "chest", pattern: "horizontal_adduction", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.55, variants: ["DB bench press"] },
+  "Rear delt pec deck": { muscle: "rear_delts", pattern: "horizontal_abduction", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.45, variants: ["Cable rear delt fly"] },
+  "Cable lateral raise": { muscle: "side_delts", pattern: "lateral_raise", equipment: "cable", unilateral: true, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.35, variants: [] },
+  "Cable pullover": { muscle: "back", pattern: "vertical_pull", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.45, variants: ["Lat pulldown"] },
+  "Cable rear delt fly": { muscle: "rear_delts", pattern: "horizontal_abduction", equipment: "cable", unilateral: true, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.35, variants: ["Rear delt pec deck"] },
+  "Pallof press": { muscle: "core", pattern: "anti_rotation", equipment: "cable", unilateral: true, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.3, variants: ["Cable woodchop"] },
+  "Cable woodchop": { muscle: "core", pattern: "rotation", equipment: "cable", unilateral: true, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.3, variants: ["Pallof press"] },
+  "Roman chair": { muscle: "core", pattern: "trunk_extension", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.4, variants: ["Abs bench crunch"] },
+  "Standing calf raise": { muscle: "calves", pattern: "plantar_flexion", equipment: "machine", unilateral: false, loadUnit: LOAD_UNITS.MACHINE_TOTAL_KG, fatigue: 0.45, variants: [] },
+  "Cable crunch": { muscle: "core", pattern: "trunk_flexion", equipment: "cable", unilateral: false, loadUnit: LOAD_UNITS.CABLE_STACK_KG, fatigue: 0.35, variants: ["Abs bench crunch"] }
+};
+
+function n(v) { const x = Number(v); return Number.isFinite(x) ? x : null; }
+function dateKey(v) { return String(v || "").slice(0, 10); }
+function latestByDate(rows) { return [...(rows || [])].sort((a, b) => String(b.workout_date).localeCompare(String(a.workout_date)) || Number(b.set_no || 0) - Number(a.set_no || 0)); }
+export function parseRepRange(value) { const m = String(value || "").match(/(\d+)\s*[–-]\s*(\d+)/); return m ? { min: Number(m[1]), max: Number(m[2]) } : null; }
+function completedRowsForExercise(history, exercise) {
+  const canonical = normalizeExerciseName(exercise).toLowerCase();
+  return (history || []).filter(r => normalizeExerciseName(r.exercise).toLowerCase() === canonical && String(r.type || "WORK").toUpperCase() === "WORK" && Number(r.completed) === 1);
+}
+
+function scoreSimilarity(from, to) {
+  const a = EXERCISE_INTELLIGENCE[from], b = EXERCISE_INTELLIGENCE[to];
+  if (!a || !b) return 0;
+  let score = 0;
+  if (a.muscle === b.muscle) score += 0.40;
+  if (a.pattern === b.pattern) score += 0.35;
+  if (a.equipment === b.equipment) score += 0.10;
+  if (a.unilateral === b.unilateral) score += 0.05;
+  if (a.loadUnit === b.loadUnit) score += 0.10;
+  return score;
+}
+
+function transferFactor(from, to) {
+  const a = EXERCISE_INTELLIGENCE[from], b = EXERCISE_INTELLIGENCE[to];
+  if (!a || !b) return null;
+  if (a.loadUnit === b.loadUnit && a.equipment === b.equipment && a.pattern === b.pattern) return 1;
+  return null;
+}
+
+export const LOAD_RULES = {
+  // METAGYM dumbbells: use a practical standard until the exact rack inventory is verified.
+  DUMBBELL: { min: 10, max: 50, step: 2.5, strict: true },
+  // Cable stacks are machine-specific; 2.5 kg is the temporary conservative default.
+  CABLE_STACK: { min: 2.5, max: null, step: 2.5, strict: true },
+  // Plate-loaded machines and barbells can be built from 1.25 kg plates per side.
+  PLATE_LOADED: { min: 2.5, max: null, step: 2.5, strict: false },
+  BARBELL: { min: 10, max: null, step: 2.5, strict: true }
+};
+
+function loadRule(meta) {
+  if (!meta) return LOAD_RULES.PLATE_LOADED;
+  if (meta.loadUnit === LOAD_UNITS.PER_HAND_KG) return LOAD_RULES.DUMBBELL;
+  if (meta.loadUnit === LOAD_UNITS.CABLE_STACK_KG) return LOAD_RULES.CABLE_STACK;
+  if (meta.loadUnit === LOAD_UNITS.BARBELL_KG) return LOAD_RULES.BARBELL;
+  if (meta.loadUnit === LOAD_UNITS.MACHINE_TOTAL_KG || meta.loadUnit === LOAD_UNITS.MACHINE_PER_SIDE_KG) return LOAD_RULES.PLATE_LOADED;
+  return LOAD_RULES.PLATE_LOADED;
+}
+
+function practicalStep(meta) {
+  return loadRule(meta).step;
+}
+
+function roundToStep(value, step, min = 0, max = null) {
+  if (value == null || !Number.isFinite(value)) return null;
+  let rounded = Math.max(min, Math.round(value / step) * step);
+  if (max != null) rounded = Math.min(max, rounded);
+  return Math.round(rounded * 100) / 100;
+}
+
+export function resolveLoad(exercise, value) {
+  exercise = normalizeExerciseName(exercise);
+  const meta = EXERCISE_INTELLIGENCE[exercise];
+  const rule = loadRule(meta);
+  return roundToStep(value, rule.step, rule.min, rule.max);
+}
+
+function normalizeRpe(value) {
+  const x = n(value);
+  // 0 is used by the sheet/import pipeline for an unknown RPE, not for an
+  // actual maximal-effort score.
+  return x != null && x > 0 && x <= 10 ? x : null;
+}
+
+function progressionMultiplier(reps, rpeValue, targetReps) {
+  const rpe = normalizeRpe(rpeValue);
+  const range = parseRepRange(targetReps);
+  if (rpe == null) return 1;
+  if (rpe >= 9.5) return 0.92;
+  if (rpe >= 9) return 0.95;
+  if (range && reps != null && reps >= range.max && rpe <= 8) return 1.025;
+  if (rpe <= 6.5) return 1.05;
+  if (rpe <= 7.5) return 1.025;
+  return 1;
+}
+
+function recoveryMultiplier(loadFactor) { return clamp(0.92 + 0.08 * loadFactor, 0.92, 1); }
+
+function scoreHistoryRow(r, targetReps) {
+  const range = parseRepRange(targetReps);
+  const reps = n(r.actual_reps), rpe = normalizeRpe(r.rpe);
+  let score = 0;
+  if (range && reps >= range.min && reps <= range.max) score += 3;
+  if (range && reps >= range.max) score += 1;
+  if (rpe != null && rpe <= 8) score += 2;
+  if (rpe != null && rpe >= 9.5) score -= 2;
+  return score;
+}
+
+function selectReference(rows, targetReps) {
+  const usable = latestByDate(rows).filter(r => n(r.actual_kg) != null && n(r.actual_reps) != null);
+  if (!usable.length) return null;
+  const latestDate = String(usable[0].workout_date || "").slice(0, 10);
+  const latestWorkout = usable.filter(r => String(r.workout_date || "").slice(0, 10) === latestDate);
+  const candidates = latestWorkout.length ? latestWorkout : usable.slice(0, 12);
+  return [...candidates].sort((a, b) =>
+    scoreHistoryRow(b, targetReps) - scoreHistoryRow(a, targetReps) ||
+    Number(b.actual_reps || 0) - Number(a.actual_reps || 0) ||
+    Number(b.set_no || 0) - Number(a.set_no || 0)
+  )[0];
+}
+
+function recentPerformanceReferences(rows, targetReps, maxSessions = 5) {
+  const usable = (rows || []).filter(r => n(r.actual_kg) != null && n(r.actual_reps) != null);
+  const dates = [...new Set(usable.map(r => String(r.workout_date || "").slice(0, 10)).filter(Boolean))]
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, maxSessions);
+  return dates.map((date, index) => {
+    const sessionRows = usable.filter(r => String(r.workout_date || "").slice(0, 10) === date);
+    const ref = [...sessionRows].sort((a, b) =>
+      scoreHistoryRow(b, targetReps) - scoreHistoryRow(a, targetReps) ||
+      Number(b.actual_reps || 0) - Number(a.actual_reps || 0) ||
+      Number(b.set_no || 0) - Number(a.set_no || 0)
+    )[0];
+    return ref ? { ref, weight: Math.max(0.4, 1 - index * 0.15) } : null;
+  }).filter(Boolean);
+}
+
+function estimateFromOwnHistory(own, exercise, targetReps, loadFactor) {
+  if (!own.length) return null;
+  const performances = recentPerformanceReferences(own, targetReps, 5);
+  if (!performances.length) return null;
+
+  let weightedKg = 0, totalWeight = 0;
+  for (const { ref, weight } of performances) {
+    const adjusted = n(ref.actual_kg) * progressionMultiplier(n(ref.actual_reps), normalizeRpe(ref.rpe), targetReps);
+    weightedKg += adjusted * weight;
+    totalWeight += weight;
+  }
+  let kg = totalWeight ? weightedKg / totalWeight : n(performances[0].ref.actual_kg);
+  kg *= recoveryMultiplier(loadFactor);
+
+  const latest = performances[0].ref;
+  const rounded = resolveLoad(exercise, kg);
+  const latestKg = n(latest.actual_kg);
+  const confidence = clamp(0.72 + Math.min(performances.length, 5) * 0.055, 0.72, 1);
+  return {
+    kg: rounded, source: "own-history", confidence,
+    referenceExercise: exercise, referenceKg: latestKg,
+    referenceReps: n(latest.actual_reps), referenceRpe: normalizeRpe(latest.rpe),
+    referenceDate: latest.workout_date, performanceCount: performances.length,
+    deltaPct: latestKg ? Math.round((rounded / latestKg - 1) * 1000) / 10 : 0
+  };
+}
+
+export function estimateStartingLoad({ exercise, history = [], targetReps = "8–15", fallbackKg = null, loadFactor = 1 }) {
+  exercise = normalizeExerciseName(exercise);
+  const def = EXERCISE_INTELLIGENCE[exercise];
+  if (!def) return { kg: fallbackKg, source: fallbackKg == null ? "unknown" : "fallback", confidence: fallbackKg == null ? 0 : 0.2 };
+  const ownEstimate = estimateFromOwnHistory(completedRowsForExercise(history, exercise), exercise, targetReps, loadFactor);
+  if (ownEstimate) return ownEstimate;
+  const candidates = [];
+  for (const name of Object.keys(EXERCISE_INTELLIGENCE)) {
+    if (name === exercise) continue;
+    const rows = completedRowsForExercise(history, name);
+    const ref = selectReference(rows, targetReps);
+    if (!ref) continue;
+    const kg = n(ref.actual_kg);
+    if (kg == null) continue;
+    const similarity = scoreSimilarity(name, exercise);
+    const factor = transferFactor(name, exercise);
+    if (similarity < 0.85 || factor == null) continue;
+    candidates.push({ name, kg, rpe: normalizeRpe(ref.rpe), reps: n(ref.actual_reps), similarity, factor, date: ref.workout_date });
+  }
+  candidates.sort((a, b) => b.similarity - a.similarity || String(b.date).localeCompare(String(a.date)));
+  const ref = candidates[0];
+  if (ref) {
+    let kg = ref.kg * ref.factor;
+    kg *= progressionMultiplier(ref.reps, normalizeRpe(ref.rpe), targetReps);
+    kg *= recoveryMultiplier(loadFactor);
+    const rounded = resolveLoad(exercise, kg);
+    return { kg: rounded, source: "cross-exercise-estimate", confidence: clamp(0.55 + ref.similarity * 0.45, 0.55, 1), referenceExercise: ref.name, referenceKg: ref.kg, referenceRpe: ref.rpe, referenceReps: ref.reps, referenceDate: ref.date, similarity: ref.similarity, transferFactor: ref.factor };
+  }
+  if (fallbackKg != null) return { kg: resolveLoad(exercise, Number(fallbackKg)), source: "catalogue-default", confidence: 0.25 };
+  return { kg: null, source: "no-reference", confidence: 0 };
+}
+
+export function analyzeCompletedWorkout(parsed, history = []) {
+  const work = (parsed?.completedRows || []).filter(r => r.type === "WORK").map(r => ({ ...r, exercise: normalizeExerciseName(r.exercise) }));
+  if (!work.length) return { status: "ok", completedSets: 0, summary: "Zatím nejsou dokončené pracovní série k analýze.", exercises: [], recommendations: [] };
+  const byExercise = new Map();
+  for (const row of work) { const arr = byExercise.get(row.exercise) || []; arr.push(row); byExercise.set(row.exercise, arr); }
+  const exercises = [], recommendations = [];
+  for (const [exercise, rows] of byExercise) {
+    const usable = rows.filter(r => n(r.actual_kg) != null && n(r.actual_reps) != null);
+    const avgRpeValues = rows.map(r => normalizeRpe(r.rpe)).filter(x => x != null);
+    const avgRpe = avgRpeValues.length ? avgRpeValues.reduce((a, b) => a + b, 0) / avgRpeValues.length : null;
+    const topReps = usable.length ? Math.max(...usable.map(r => n(r.actual_reps))) : null;
+    const planned = rows[0]?.planned_kg != null ? n(rows[0].planned_kg) : null;
+    const actuals = usable.map(r => n(r.actual_kg));
+    const actualKg = actuals.length ? Math.max(...actuals) : null;
+    let action = "hold";
+    if (avgRpe != null && avgRpe <= 7.5 && topReps != null) action = "increase_small";
+    else if (avgRpe != null && avgRpe >= 9) action = "hold_or_reduce";
+    exercises.push({ exercise, sets: rows.length, plannedKg: planned, actualKg, avgRpe: avgRpe == null ? null : Math.round(avgRpe * 10) / 10, topReps, action, loadUnit: EXERCISE_INTELLIGENCE[exercise]?.loadUnit || null });
+    recommendations.push({ exercise, action, reason: action === "increase_small" ? "RPE byl kontrolovaný; příště lze zkusit malý nárůst, pokud se drží technika." : action === "hold_or_reduce" ? "RPE byl vysoký; příště držet nebo mírně snížit podle regenerace." : "Zátěž zatím ponechat a potvrdit další sérií výkonu." });
+  }
+  return { status: "ok", completedSets: work.length, workoutDate: parsed.date, summary: `Analyzováno ${work.length} dokončených pracovních sérií ve ${byExercise.size} cvicích.`, exercises, recommendations };
+}
+
+export function findExerciseAlternatives(exercise, history = [], requestedMuscle = null) {
+  exercise = normalizeExerciseName(exercise);
+  const base = EXERCISE_INTELLIGENCE[exercise];
+  const targetMuscle = requestedMuscle || base?.muscle;
+  return Object.entries(EXERCISE_INTELLIGENCE)
+    .filter(([name, meta]) => name !== exercise && (!targetMuscle || meta.muscle === targetMuscle))
+    .map(([name, meta]) => ({ name, muscle: meta.muscle, pattern: meta.pattern, equipment: meta.equipment, unilateral: meta.unilateral, loadUnit: meta.loadUnit, similarity: base ? scoreSimilarity(exercise, name) : 0 }))
+    .sort((a, b) => b.similarity - a.similarity);
+}
