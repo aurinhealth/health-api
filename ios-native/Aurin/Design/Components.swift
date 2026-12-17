@@ -432,8 +432,9 @@ struct ChromeButton: View {
                 Image(systemName: systemImage)
                     .scaledFont(15, weight: .semibold, cap: .denseCap)
                     .foregroundStyle(tint ?? Palette.ink)
-                    // 44 pt, Apple's size for a bar button (Petr 2026-11-28; was 40).
-                    .frame(width: 44, height: 44)
+                    // 44 pt, Apple's size for a bar button (Petr 2026-11-28; was 40);
+                    // the tabs' pinned bar asks for its own height (DayCapsule).
+                    .frame(width: height, height: height)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)

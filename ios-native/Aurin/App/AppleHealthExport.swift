@@ -536,7 +536,10 @@ final class AppleHealthExport {
     /// day's only workout of its type.
     private func workout(of session: WeekSession) async -> HKWorkout? {
         let day = Self.dayStart(session.date)
-        let predicate = HKQuery.predicateForSamples(withStart: day, end: day.addingTimeInterval(86400), options: .strictStartDate)
+        // By the calendar, not 24 h: the days the clocks change are 23 or 25 h long (Astra check of 677).
+        let calendar = Calendar.current
+        let end = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+        let predicate = HKQuery.predicateForSamples(withStart: day, end: end, options: .strictStartDate)
         let list: [HKWorkout] = await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: .workoutType(), predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
                 continuation.resume(returning: (samples ?? []).compactMap { $0 as? HKWorkout })
@@ -545,7 +548,7 @@ final class AppleHealthExport {
         }
         let parts = (session.time ?? "").split(separator: ":").compactMap { Int($0) }
         if parts.count == 2 {
-            let start = day.addingTimeInterval(TimeInterval(parts[0] * 3600 + parts[1] * 60))
+            let start = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) ?? day.addingTimeInterval(TimeInterval(parts[0] * 3600 + parts[1] * 60))
             return list.filter { abs($0.startDate.timeIntervalSince(start)) <= 30 * 60 }
                 .min { abs($0.startDate.timeIntervalSince(start)) < abs($1.startDate.timeIntervalSince(start)) }
         }

@@ -7,6 +7,8 @@ import SwiftUI
 struct CoachGymCard: View {
     let action: CoachAction
     let plan: GymPreviewResponse.Plan
+    /// The plan before the last quick change: each changed weight shows "old → new kg".
+    var before: GymPreviewResponse.Plan? = nil
     /// Confirm on the card; nil once decided (the detail shows no Confirm then).
     var confirm: (() -> Void)? = nil
     @State private var open = false
@@ -33,6 +35,14 @@ struct CoachGymCard: View {
                     Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint).padding(.top, 8)
                 }
                 WorkoutNumberRow(cells: Self.cells(proposal, minutes: action.minutes.map { Int($0) }))
+                ForEach(Array(Self.changes(proposal, before: before).enumerated()), id: \.offset) { _, c in
+                    HStack {
+                        Text(verbatim: c.name).foregroundStyle(Palette.ink)
+                        Spacer(minLength: 8)
+                        Text(verbatim: "\(c.old) → \(c.new) kg").foregroundStyle(Palette.green).fontWeight(.semibold).monospacedDigit()
+                    }
+                    .font(Typo.caption)
+                }
                 if let line = plan.rationale?.nilIfBlank {
                     Text(verbatim: line).font(Typo.small).foregroundStyle(Palette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -48,6 +58,16 @@ struct CoachGymCard: View {
             NavigationStack {
                 GymSessionView(date: date, proposal: proposal.day, minutes: action.minutes.map { Int($0) }, confirm: confirm)
             }
+        }
+    }
+
+    /// Exercises whose weight the last quick change moved (1.1.1 #1594), in plan order.
+    static func changes(_ proposal: GymProposal, before: GymPreviewResponse.Plan?) -> [(name: String, old: String, new: String)] {
+        guard let before else { return [] }
+        let was = Dictionary(GymProposal(draftId: nil, planName: "", rationale: nil, rows: before.rows, muscles: [:]).exercises.map { ($0.name, $0.kg) }, uniquingKeysWith: { a, _ in a })
+        return proposal.exercises.compactMap { e in
+            guard let old = was[e.name], !old.isEmpty, !e.kg.isEmpty, old != e.kg else { return nil }
+            return (e.name, old, e.kg)
         }
     }
 

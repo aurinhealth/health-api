@@ -179,6 +179,9 @@ struct RecoveryTime: Decodable, Equatable {
 /// on Today, Training and Food. source "ai" with the text, else "rules": the
 /// screen keeps its own rule-based text.
 struct CoachText: Decodable, Equatable {
+    /// Today's text of a screen on the phone: "coach-today-2026-12-10".
+    static func cacheKey(_ screen: String) -> String { SnapshotCache.dayKey("coach-" + screen, AppModel.localDate(Date())) }
+
     let source: String?
     let text: String?
     let advice: String?
@@ -219,6 +222,7 @@ extension APIClient {
     }
 
     func coachText(screen: String) async throws -> CoachText {
-        try await get("/app/api/coach-text?screen=" + screen)
+        // Kept on the phone for the day, so the card shows it at once after a restart.
+        try await get("/app/api/coach-text?screen=" + screen, cacheKey: CoachText.cacheKey(screen))
     }
 }
