@@ -225,10 +225,10 @@ struct AurinAgeHero: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if let age = health.aurinAge {
-                RouteLink(route: .aurinAge) { estimate(age) }
-            } else if !pro {
+            if !pro {
                 locked
+            } else if let age = health.aurinAge {
+                RouteLink(route: .aurinAge) { estimate(age) }
             } else {
                 collecting
             }
@@ -267,6 +267,15 @@ struct AurinAgeHero: View {
         return L10n.tr("Další krok k odhadu Aurin age: týden spánku s hodinkami nebo pravidelná posilovna.")
     }
 
+    private func unlock() {
+        guard let model, !tapped else { return }
+        Paywall.present(model, from: pillFrame.rect, orb: orbFrame.rect)
+        // Its copy travels into the offer and, on ✕, back: this one steps aside until the
+        // copy is home (back after a second, it stood under the copy flying home, TF 680).
+        tapped = true
+        Task { try? await Task.sleep(for: .seconds(1)); if !ProEntrySpots.shared.leaving { tapped = false } }
+    }
+
     /// Without Pro (Pro concept, Petr 2026-11-13): the lit orb with dots in
     /// place of the number, no label in it, and "Unlock with Pro" under it,
     /// which opens the offer. No price on the screen.
@@ -274,15 +283,14 @@ struct AurinAgeHero: View {
         VStack(spacing: 14) {
             AurinOrb(mood: .locked)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { orbFrame.rect = $0 }
+                // Its copy turns into the coach's lights in the offer (Pro concept v29).
+                .opacity(tapped && ProEntrySpots.shared.leaving ? 0 : 1)
+                // The orb opens the offer too, as its pill does (TF 675: a tap on it did nothing).
+                .contentShape(Circle())
+                .onTapGesture { unlock() }
                 .accessibilityElement()
                 .accessibilityLabel(Text(verbatim: L10n.tr("Aurin Age") + ", " + L10n.tr("v Aurin Pro")))
-            Button {
-                guard let model else { return }
-                Paywall.present(model, from: pillFrame.rect, orb: orbFrame.rect)
-                // Its copy travels into the offer, so this one steps aside a moment.
-                tapped = true
-                Task { try? await Task.sleep(for: .seconds(1)); tapped = false }
-            } label: {
+            Button { unlock() } label: {
                 Label { Text("Odemknout s Pro") } icon: { Image(systemName: "lock.fill").scaledFont(12, weight: .semibold) }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                     .padding(.horizontal, 16).frame(height: 36)
@@ -293,6 +301,7 @@ struct AurinAgeHero: View {
             .buttonStyle(.plain)
             .opacity(tapped ? 0 : 1)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pillFrame.rect = $0 }
+            .onChange(of: ProEntrySpots.shared.leaving) { _, leaving in if !leaving { tapped = false } }
             .accessibilityIdentifier("aurin-age.unlock")
         }
     }
@@ -305,11 +314,12 @@ struct AurinAgeTrendCard: View {
 
     private var points: [Point] { AurinAgeText.twelveWeeks(age) }
 
-    /// Days between the first and the newest estimate shown.
-    private var span: Int {
-        guard let first = points.first?.date, let last = points.last?.date,
-              let a = ISODay.date(first), let b = ISODay.date(last) else { return 0 }
-        return Calendar(identifier: .gregorian).dateComponents([.day], from: a, to: b).day ?? 0
+    /// The whole 12 weeks up to the newest estimate, also when the estimates
+    /// started later: the axis matches the title and the line starts where the
+    /// first estimate is (TF 671: "Last 12 weeks" over an axis of 3 weeks).
+    private var window: ClosedRange<Date> {
+        let end = points.last.flatMap { ISODay.date($0.date) } ?? Date()
+        return end.addingTimeInterval(-84 * 86_400)...end
     }
 
     /// A line needs a few estimates over two weeks at least; before that the
@@ -369,8 +379,9 @@ struct AurinAgeTrendCard: View {
             }
         }
         .chartYScale(domain: lo...hi)
+        .chartXScale(domain: window)
         .chartXAxis {
-            AxisMarks(values: .stride(by: .day, count: max(7, span / 3))) { _ in
+            AxisMarks(values: .stride(by: .day, count: 28)) { _ in
                 AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
             }
         }
@@ -650,8 +661,10 @@ struct HealthMonitorCard: View {
         return nil
     }
 
+    /// A dial opens its detail as Today's dials do (RouteLink's style): a plain
+    /// link inside the widget's context menu did not open on the phone (TF 671).
     private func dialLink(_ d: Dial) -> some View {
-        NavigationLink(value: d.id == .temperature ? AppRoute.metric(.temperature) : AppRoute.metric(HealthMetric(rawValue: d.id.rawValue) ?? .hrv)) {
+        RouteLink(route: d.id == .temperature ? AppRoute.metric(.temperature) : AppRoute.metric(HealthMetric(rawValue: d.id.rawValue) ?? .hrv)) {
             VStack(spacing: 4) {
                 MiniDial(value: Self.drawn(d), low: d.low, high: d.high, off: d.state != nil && d.state != .within) {
                     VStack(spacing: 0) {
@@ -667,10 +680,10 @@ struct HealthMonitorCard: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([L10n.tr(d.label), d.text + " " + d.unit, d.state?.words].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("monitor." + d.id.rawValue)
     }
 }
 
@@ -982,8 +995,17 @@ struct BodyCard: View {
         // The axis spans the entries themselves, first to last day (TF 667 drew Nov 24 – Dec 1 under early-November data).
         .chartXScale(domain: xDomain(list))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+            // A few entries: their own days only. Automatic ticks inside a one-day
+            // domain were hours, each labelled "Nov 8" (TF 680 check).
+            let days = Set(list.compactMap { ISODay.date($0.date) }).sorted()
+            if days.count < 4 {
+                AxisMarks(values: days) { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+                }
+            } else {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.locale)).foregroundStyle(Palette.faint)
+                }
             }
         }
         .chartYAxis {
@@ -1087,10 +1109,12 @@ struct AurinAgeDetailContent: View {
                         // the sentence, not a weekly average with no line (device test
                         // of build 604, DES-2).
                         DetailChart(points: points, today: health.date,
-                                    period: .constant(.days30), digits: 1, note: AurinAgeText.shortText(age), periods: [.days30], minSpan: 2.0)
+                                    period: .constant(.days30), digits: 1, note: AurinAgeText.shortText(age), height: 150, periods: [.days30],
+                                    minSpan: 1.0, showsAverage: false)
                     } else {
+                        // No bubble or average: the number on top says both (Petr 2026-12-11).
                         DetailChart(points: points, today: health.date, period: $period, digits: 1,
-                                    note: "Každý bod je odhad Aurinu z toho dne.", latest: ChartPoint(date: age.date, value: age.value), minSpan: 2.0)
+                                    note: "Každý bod je odhad Aurinu z toho dne.", height: 150, minSpan: 1.0, showsAverage: false)
                     }
                 }
                 .padding(.top, 12)

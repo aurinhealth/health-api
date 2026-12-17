@@ -27,7 +27,6 @@ struct SetupFlowView: View {
     // Consent
     @State private var consentFirst = false
     @State private var consentOnly = false
-    @State private var agree = false
     // Sending what an AI feature needs to OpenAI: its own choice, never ticked
     // in advance (GDPR, App Review 5.1.2(i), WHOOP API terms 4.2.1).
     @State private var agreeAI = false
@@ -37,12 +36,22 @@ struct SetupFlowView: View {
     /// "Share usage data": counts from the app's own requests (legitimate interest,
     /// not a consent), so on unless turned off here (Petr 2026-12-10).
     @State private var shareUsage = true
+    /// "Pokračovat" was tapped while the page still missed something: only then
+    /// is it said what (UX review 2026-12-10, points 1 and 4), never on arrival.
+    @State private var triedNext = false
     /// The setup is done: Today is put together from the answers (SetupBuildToday).
     @State private var building = false
+    /// The last page fades out before the animation fades in: the two crossing
+    /// read as one ("HeigMale", TF 676).
+    @State private var leaving = false
+    /// Apple Health's profile has been read on "O tobě" (or there is none to read).
+    @State private var appleProfileDone = false
     // Data sources
     @State private var appleWorking = false
     @State private var appleRead = false
     @State private var appleFilled = false
+    /// The server's last setup answer: its weight waits while Apple Health's own is read.
+    @State private var lastStatus: SetupStatus?
     @State private var providers: [ConnectionsResponse.Provider] = []
     @State private var connecting: ConnectTarget?
     @State private var syncRun = 0
@@ -63,6 +72,8 @@ struct SetupFlowView: View {
     /// A page is turning: a second tap on "Pokračovat" meanwhile goes nowhere
     /// (a double tap skipped "Připoj svoje data", Tapwright 2026-11-19).
     @State private var turning = false
+    /// Which way the last page turned: the next page comes in from that side.
+    @State private var forward = true
     /// The keyboard is up (height and weight): "Pokračovat" waits under it, so
     /// the keyboard's Done never lies over it (617 test, C5).
     @State private var keyboardUp = false
@@ -140,6 +151,7 @@ struct SetupFlowView: View {
             .padding(.vertical, 16)
             // Under the animation the page is gone for VoiceOver too.
             .accessibilityHidden(building)
+            .opacity(leaving ? 0 : 1)
         }
         .task { await load() }
         .task(id: syncRun) { if syncRun > 0 { await followSync() } }
@@ -192,8 +204,11 @@ struct SetupFlowView: View {
                 .frame(minHeight: 50)
                 .disabled(!ready || appleWorking || turning)
         } else {
-            PrimaryButton(title: buttonTitle, busy: saving || appleWorking || building) { Task { await next() } }
-                .disabled(saving || appleWorking || building || turning || !ready || (page == .about && !aboutComplete) || (page == .consent && !agree))
+            if page == .consent && ready { consentStatement }
+            PrimaryButton(title: buttonTitle, busy: saving || appleWorking || building || leaving) { Task { await next() } }
+                .disabled(saving || appleWorking || building || turning || !ready)
+                // Its words change at once: two labels crossing stood over each other (TF 676).
+                .transaction(value: buttonTitle) { $0.animation = nil }
         }
     }
 
@@ -207,10 +222,9 @@ struct SetupFlowView: View {
     /// way past it before the system prompt).
     private var appleOffered: Bool { page == .sources && health.isAvailable && !health.enabled }
 
-    /// What a grey "Pokračovat" still waits for.
+    /// What the page still waits for, once "Pokračovat" was tapped without it.
     private var disabledHint: String? {
-        guard ready else { return nil }
-        if page == .consent && !agree { return L10n.tr("Zaškrtni první políčko, ať můžeš pokračovat.") }
+        guard ready, triedNext else { return nil }
         if page == .about && !aboutComplete {
             var missing: [String] = []
             if sex.isEmpty { missing.append(L10n.tr("pohlaví")) }
@@ -223,13 +237,35 @@ struct SetupFlowView: View {
     }
 
     private var buttonTitle: String {
-        if saving { return "Ukládám…" }
+        // "Saving…" stays until the page has gone: no grey "Continue" in between (TF 677).
+        if saving || leaving { return "Ukládám…" }
         if appleWorking { return "Moment…" }
+        if page == .consent { return "Souhlasím a pokračovat" }
         return "Pokračovat"
     }
 
     @ViewBuilder
     private var content: some View {
+        // Until load() knows whether the consent comes first, no page at all:
+        // "Připoj svoje data" no longer flashes before the consent (UX review 2026-12-10, point 2).
+        if !ready {
+            Color.clear.frame(height: 1)
+        } else {
+            // One page slides out as the next slides in (Petr, TF 675: no transition at all);
+            // the ZStack lays the two over each other while they cross, not one under the other.
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 14) { page_ }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(page)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                        removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var page_: some View {
         switch page {
         case .consent: consentPage
         case .sources: sourcesPage
@@ -249,49 +285,86 @@ struct SetupFlowView: View {
         ("Odvolání", "Souhlas kdykoli odvoláš v Nastavení → Soukromí a data, nebo smažeš účet. Předtím si tam můžeš stáhnout všechna svoje data.")
     ]
 
+    /// The consent texts word for word (CONSENT_VERSION stays), laid out to be
+    /// read at a glance: the four points as rows,
+    /// the optional choices as switches (UX review 2026-12-10, point 1, variant A);
+    /// the consent itself is the button under the page (consentStatement).
     @ViewBuilder
     private var consentPage: some View {
         title("Tvoje data o zdraví")
-        // Each box inside its card, so both sit on the same edge (617 test, C17).
+        Text("Aurin z nich plánuje tvůj týden. Zůstávají tvoje.")
+            .font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         Card {
-            ForEach(Self.consentPoints, id: \.0) { point in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(point.0).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                    Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(Self.consentPoints.enumerated()), id: \.element.0) { i, point in
+                if i > 0 { Divider().overlay(Palette.hairline) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(point.0).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .frame(width: 92, alignment: .leading)
+                        Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    // Large text: the label over its text.
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(point.0).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                        Text(point.1).font(Typo.small).foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .accessibilityElement(children: .combine)
             }
-            checkbox("Souhlasím, aby Aurin zpracovával moje údaje o zdraví, jak je popsáno výše.", note: nil, isOn: $agree)
-                .padding(.top, 4)
         }
+        SectionLabel(text: "nepovinné").padding(.top, 6)
         Card {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    Text(AIConsentText.title).foregroundStyle(Palette.ink)
-                    Text("(nepovinné)").foregroundStyle(Palette.muted)
-                }
-                .font(Typo.bodyStrong)
+                Text(AIConsentText.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                 Text(AIConsentText.body)
                     .font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            checkbox("Posílat data, která AI funkce potřebují, společnosti OpenAI (USA)",
-                     note: LocalizedStringKey(AIConsentText.note),
-                     isOn: $agreeAI)
-        }
-        if !consentOnly {
-            Card {
-                checkbox("Posílat mi e-mailem novinky o Aurinu",
-                         note: "Občas, o nových funkcích. Vypneš je v Nastavení → Oznámení nebo odkazem v každém e-mailu.",
-                         isOn: $agreeNews)
+            choice("Posílat data, která AI funkce potřebují, společnosti OpenAI (USA)",
+                   note: LocalizedStringKey(AIConsentText.note), isOn: $agreeAI)
+            if !consentOnly {
+                Divider().overlay(Palette.hairline)
+                choice("Posílat mi e-mailem novinky o Aurinu",
+                       note: "Občas, o nových funkcích. Vypneš je v Nastavení → Oznámení nebo odkazem v každém e-mailu.",
+                       isOn: $agreeNews)
             }
         }
         // Told at the first contact, apart from the consents (GDPR art. 21(4)).
         Card {
-            SettingsToggle(title: "Sdílet data o používání",
-                           subtitle: "Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data.",
-                           isOn: $shareUsage)
-                .padding(.horizontal, -16)
+            choice("Sdílet data o používání",
+                   note: "Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data.",
+                   isOn: $shareUsage)
         }
-        Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy")).font(Typo.small)
+    }
+
+    /// The health consent is given by the button under it (Petr 2026-12-10: one
+    /// button is enough). The sentence sits in the fixed bar right over the
+    /// button, so it is on screen whenever the button is (EDPB 05/2020, 93-94),
+    /// and names health data only: AI and e-mails are the switches above.
+    private var consentStatement: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Klepnutím na Souhlasím a pokračovat souhlasíš, aby Aurin zpracovával tvoje údaje o zdraví, jak je popsáno výše.")
+                .font(Typo.caption).foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Link("Zásady ochrany soukromí", destination: L10n.legalURL("privacy")).font(Typo.caption.weight(.semibold))
+                .frame(minHeight: 44)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func choice(_ title: LocalizedStringKey, note: LocalizedStringKey?, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(Typo.small).foregroundStyle(Palette.ink)
+                if let note { Text(note).font(Typo.caption).foregroundStyle(Palette.secondary) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Palette.green)
+        .frame(minHeight: 44)
     }
 
     // MARK: - Připoj svoje data
@@ -299,7 +372,7 @@ struct SetupFlowView: View {
     @ViewBuilder
     private var sourcesPage: some View {
         title("Připoj svoje data")
-        if ready { sourceGroups } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+        sourceGroups
     }
 
     /// Apple Health on top as the one main step (release 1.0.1 point 3), the
@@ -392,26 +465,9 @@ struct SetupFlowView: View {
         Text("Připojit").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
             .padding(.horizontal, 14).frame(height: 34)
             .overlay { Capsule().stroke(Palette.ink.opacity(0.2), lineWidth: 1) }
-            .contentShape(Capsule())
-    }
-
-    private func checkbox(_ title: LocalizedStringKey, note: LocalizedStringKey?, isOn: Binding<Bool>) -> some View {
-        Button { isOn.wrappedValue.toggle() } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
-                    .scaledFont(24, weight: .regular)
-                    .foregroundStyle(isOn.wrappedValue ? Palette.green : Palette.faint)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(Typo.small).foregroundStyle(Palette.ink)
-                    if let note { Text(note).font(Typo.caption).foregroundStyle(Palette.secondary) }
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            }
+            // 44 pt to tap, the capsule stays 34 pt (UX review 2026-12-10, point 13).
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(L10n.tr(isOn.wrappedValue ? "zapnuto" : "vypnuto"))
     }
 
     /// The listed services the server offers (configured or connected), in this order.
@@ -466,13 +522,17 @@ struct SetupFlowView: View {
     private var aboutPage: some View {
         title("O tobě")
         // Where the values came from: a quiet line over the card (screen 01-about6).
-        if let source = prefillSource {
+        // While Apple Health is still read its place is kept, so the form does not
+        // jump down when the line comes (TF 676).
+        if let source = prefillSource ?? (health.enabled && !appleProfileDone ? "apple" : nil) {
             HStack(spacing: 8) {
                 IntegrationIcon(id: source, size: 18)
                 Text(source == "apple" ? "Z Apple Health jsme vzali:" : "Z Google Health jsme vzali:")
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }
             .padding(.horizontal, 4)
+            .opacity(prefillSource == nil ? 0 : 1)
+            .animation(.easeOut(duration: 0.25), value: prefillSource)
         }
         SettingsGroup {
             HStack(spacing: 12) {
@@ -565,9 +625,9 @@ struct SetupFlowView: View {
             withMotion(.easeInOut(duration: 0.25)) { yearWheel.toggle() }
         } label: {
             HStack(spacing: 6) {
-                Text("Narození").font(.body).foregroundStyle(Palette.ink)
+                Text("Rok narození").font(.body).foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
-                Text(birthYear.isEmpty ? L10n.tr("Rok") : birthYear).font(.body)
+                Text(birthYear.isEmpty ? L10n.tr("Vybrat") : birthYear).font(.body)
                     .foregroundStyle(birthYear.isEmpty ? Palette.faint : Palette.ink)
                 Image(systemName: yearWheel ? "chevron.up" : "chevron.down")
                     .scaledFont(12, weight: .semibold).foregroundStyle(Palette.muted)
@@ -600,7 +660,8 @@ struct SetupFlowView: View {
     private static var birthYears: ClosedRange<Int> { (currentYear - 100)...(currentYear - 16) }
     /// Plausible heights and weights, in centimetres and kilograms.
     private static let heights: ClosedRange<Double> = 120...230
-    private static let weights: ClosedRange<Double> = 30...250
+    /// From 35 kg as the server takes it (src/onboarding.js), else the last step fails (Astra check of 677).
+    private static let weights: ClosedRange<Double> = 35...250
 
     /// Said under the field when what was typed is not a plausible height.
     private var heightHint: String? {
@@ -635,6 +696,12 @@ struct SetupFlowView: View {
         turning = true
         defer { settle() }
         error = nil
+        // Something missing: say what, and stay (the hint over the button).
+        if page == .about && !aboutComplete {
+            withMotion { triedNext = true }
+            return
+        }
+        triedNext = false
         switch page {
         case .consent:
             if await giveConsent(), !consentOnly { step() }
@@ -643,24 +710,43 @@ struct SetupFlowView: View {
             if appleOffered { await connectApple() }
             step()
         case .about:
-            guard await saveProfile() else { return }
-            // The sports go into the profile "O tobě" just saved.
+            // The sports first, then the profile that marks the setup done: an app closed
+            // between the two left a finished setup with no sports (review 2026-12-12, F).
+            // The profile keeps them (completeOnboarding merges into the saved one).
             focusProfile = nil
             guard await saveFocus() else { return }
+            guard await saveProfile() else { return }
             await done()
         }
     }
 
     /// The next page, never past the last one.
     private func step() {
-        withMotion { index = min(index + 1, pages.count - 1) }
+        slide(to: min(index + 1, pages.count - 1))
+    }
+
+    /// The page slides from the side it comes from. A page leaving keeps the way out it had
+    /// when last drawn, so a change of direction is drawn first and the page turns a frame
+    /// later (the Gemini review: after Back the two pages went out the same side).
+    private func slide(to next: Int) {
+        let ahead = next >= index
+        guard forward != ahead else {
+            withAnimation(.smooth(duration: 0.4)) { index = next }
+            return
+        }
+        forward = ahead
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(20))
+            withAnimation(.smooth(duration: 0.4)) { index = next }
+        }
     }
 
     /// "Zpět": one page back, with the same pause as forward.
     private func turn(by delta: Int) {
         guard !turning else { return }
         turning = true
-        withMotion { index = max(0, index + delta) }
+        triedNext = false
+        slide(to: max(0, index + delta))
         settle()
     }
 
@@ -711,6 +797,13 @@ struct SetupFlowView: View {
     private func load() async {
         guard !loaded else { return }
         loaded = true
+        // Its own task: the setup opened again from Settings while the sheet still
+        // closed cancelled the view's task, every answer came back empty and the
+        // height and the AI choice were gone (TF 676).
+        await Task { await loadNow() }.value
+    }
+
+    private func loadNow() async {
         // Health data paused: only the consent again; the profile and the services stay as they were.
         if model.resumingHealth {
             consentFirst = true
@@ -731,6 +824,8 @@ struct SetupFlowView: View {
         consentFirst = consentNeeded
         // The server said the consent is given: Apple Health may send (AppleHealth.run).
         if await consent == false { AppModel.healthConsentGiven = true }
+        // The choice the server holds (an account asked again): never ticked when not given.
+        if model.aiConsentLoaded { agreeAI = !model.aiOff }
         if let s {
             consentOnly = consentNeeded && s.completed == true
             let p = s.savedProfile ?? [:]
@@ -739,6 +834,8 @@ struct SetupFlowView: View {
             if let v = p["height"]?.number { heightText = Self.lengthText(v) }
             apply(s)
         }
+        // The consent page needs no services: it shows at once, they load behind it (Petr, TF 675).
+        if consentFirst { ready = true }
         if let list = await connections { providers = list.providers }
         ready = true
         guard !consentOnly else { return }
@@ -767,6 +864,7 @@ struct SetupFlowView: View {
     /// date, the latest weight) where the field is empty or still shows the
     /// earlier suggestion; what the user typed, or Apple Health gave, stays.
     private func apply(_ s: SetupStatus) {
+        lastStatus = s
         guard !appleFilled else { return }
         let saved = s.savedProfile ?? [:], profile = s.profile ?? [:], suggestions = s.suggestions ?? [:]
         if saved["height"]?.number == nil, heightText.isEmpty || heightText == suggested["height"], let v = profile["height"]?.number {
@@ -777,6 +875,14 @@ struct SetupFlowView: View {
             birthYear = String(Self.currentYear - Int(v))
             suggested["age"] = birthYear
         }
+        // With Apple Health allowed, its newest weight is read on the phone (readAppleProfile):
+        // the server's, still importing, showed an older one first, then it jumped (TF 671).
+        if health.enabled, !appleRead { return }
+        applyWeight(s)
+    }
+
+    /// The server's latest weight, where the field is empty or shows the earlier suggestion.
+    private func applyWeight(_ s: SetupStatus) {
         // A weight with no known source is not filled in (an older server does not say).
         if weightText.isEmpty || weightText == prefilledWeight, let v = s.weightKg, let source = s.weightSource {
             weightText = Self.weightTextOf((v * 2).rounded() / 2)
@@ -809,6 +915,9 @@ struct SetupFlowView: View {
         guard health.enabled, !appleRead else { return }
         appleRead = true
         let p = await AppleHealthProfile.read()
+        defer { appleProfileDone = true }
+        // No weight in Apple Health: the server's, if it has one.
+        defer { if weightText.isEmpty, let s = lastStatus { applyWeight(s) } }
         guard !p.isEmpty else { return }
         if let v = p.sex, sex.isEmpty { sex = v; appleFilled = true }
         if let v = p.birthYear, birthYear.isEmpty || birthYear == suggested["age"] {
@@ -916,7 +1025,11 @@ struct SetupFlowView: View {
         SetupProOffer.pending = true
         // A field typed by hand still has the keyboard: it goes before the animation.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withMotion(.easeInOut(duration: 0.3)) { building = true }
+        withAnimation(.easeIn(duration: 0.2)) { leaving = true }
+        // The next screen comes while the page still goes: one after the other left an
+        // empty frame between "Saving" and "Reading your profile" (TF 681).
+        try? await Task.sleep(for: .milliseconds(100))
+        withAnimation(.easeInOut(duration: 0.3)) { building = true }
     }
 
     /// What "O tobě" said, as it flies into Today: sex, year, height, weight.
@@ -960,7 +1073,7 @@ enum SetupProOffer {
         guard !model.demo, shownAt == nil else { return .some(nil) }
         let api = model.api
         return await withTaskGroup(of: Bool??.self) { group in
-            group.addTask { .some(await check(api)) }
+            group.addTask { await check(api) }
             group.addTask { try? await Task.sleep(for: .seconds(6)); return nil }
             defer { group.cancelAll() }
             if let first = await group.next() { return first }
@@ -975,11 +1088,14 @@ enum SetupProOffer {
         answer = nil
     }
 
-    private static func check(_ api: APIClient) async -> Bool? {
-        guard let status = try? await api.subscription(), !status.pilot, !status.purchased else { return nil }
+    /// nil: no answer (a network error is asked again on the next Today, like a
+    /// timeout; Astra check of 677), .some(nil) not offered, .some(x) offered.
+    private static func check(_ api: APIClient) async -> Bool?? {
+        guard let status = try? await api.subscription() else { return nil }
+        guard !status.pilot, !status.purchased else { return .some(nil) }
         let store = ProStore.shared
         await store.load()
-        return store.trialEligible && !store.entitled ? status.aiConsent != true : nil
+        return .some(store.trialEligible && !store.entitled ? status.aiConsent != true : nil)
     }
 }
 

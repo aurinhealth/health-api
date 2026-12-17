@@ -34,14 +34,8 @@ struct TrainingView: View {
                         Spacer(minLength: 0)
                         HeaderCapsule(coach: actions.coach, settings: actions.settings) { LibraryHeaderIcon() }
                     }
-                } else if let message = model.trainingError {
-                    VStack(spacing: 16) {
-                        Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                        Button("Zkusit znovu") { Task { await model.refreshTraining() } }.font(Typo.bodyStrong)
-                    }
-                    .padding(32)
                 } else {
-                    ProgressView()
+                    TabWaiting(message: model.trainingError, coach: actions.coach, settings: actions.settings) { await model.refreshTraining() }
                 }
             }
             .navBarVisibility(.hidden)
@@ -236,7 +230,6 @@ struct TrainingContent: View {
             // The coach's conclusion over the load (src/load-advice.js, decision 6).
             if let advice = training.loadAdvice { LoadAdviceCard(advice: advice).padding(.top, 28) }
             LoadSection(training: training).padding(.top, training.loadAdvice == nil ? 28 : 14)
-            LevelsRow().padding(.top, 12)
         }
     }
 

@@ -48,7 +48,12 @@ enum SnapshotCache {
         return try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
     }
 
+    /// Also an answer asked for before it is not saved after it (a refresh
+    /// in flight would put the old list back after a save).
     static func remove(key: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        round += 1
         try? FileManager.default.removeItem(at: directory.appending(path: key + ".json"))
     }
 
