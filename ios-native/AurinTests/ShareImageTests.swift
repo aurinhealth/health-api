@@ -101,6 +101,20 @@ final class ShareImageTests: XCTestCase {
         XCTAssertEqual(raceDistance(160.934), Units.distanceText(160.934, digits: 0))
     }
 
+    /// Rok: Upravit starts with the grid's sports; every sport or none on means all.
+    func testYearSports() {
+        let year = ShareYear.sample
+        XCTAssertEqual(year.sports, ["ride", "run", "swim", "gym"])
+        var options = ShareOptions()
+        options.hidden = ShareYear.hidden(showing: ["ride", "gym"])
+        XCTAssertEqual(options.hidden, ["Běh", "Plavání", "Ostatní"])
+        XCTAssertEqual(year.filter(options), ["ride", "gym"])
+        options.hidden = ShareYear.rows
+        XCTAssertEqual(year.filter(options), [])
+        XCTAssertEqual(year.filter(ShareOptions()), [])
+        XCTAssertEqual(ShareYear.hidden(showing: []), [])
+    }
+
     func testOptionsAreKept() throws {
         var options = ShareOptions()
         options.variant = 2
@@ -124,7 +138,7 @@ final class ShareImageTests: XCTestCase {
                     options.dark = dark
                     options.clear = clear
                     options.sleep = ["HRV", "Tep", "Hluboký"]
-                    let card = ShareCard(kind: kind, options: options, day: day, workout: ride, food: food, week: .sample, milestones: .sample)
+                    let card = ShareCard(kind: kind, options: options, day: day, workout: ride, food: food, week: .sample, milestones: .sample, year: .sample)
                     let image = try XCTUnwrap(ShareExport.image(card, clear: clear), "\(kind) \(i) did not render")
                     XCTAssertEqual(image.size.width * image.scale, 1080)
                     let data = try XCTUnwrap(image.pngData())
@@ -138,14 +152,14 @@ final class ShareImageTests: XCTestCase {
         let card = ShareCard(kind: .day, options: morning, day: day)
         let data = try XCTUnwrap(ShareExport.image(card, clear: false)?.pngData())
         try data.write(to: outputDirectory.appending(path: "share-day-1-morning.png"))
-        // Milník: the days in a row on the poster and the way there.
+        // Milník: the weeks in a row on the poster and the way there.
         for variant in [0, 1] {
             var options = ShareOptions()
             options.variant = variant
-            options.milestone = "streak"
+            options.milestone = "weeks"
             let streak = ShareCard(kind: .milestone, options: options, milestones: .sample)
             let png = try XCTUnwrap(ShareExport.image(streak, clear: false)?.pngData())
-            try png.write(to: outputDirectory.appending(path: "share-milestone-\(variant + 1)-streak.png"))
+            try png.write(to: outputDirectory.appending(path: "share-milestone-\(variant + 1)-weeks.png"))
         }
     }
 
@@ -225,7 +239,7 @@ final class ShareImageTests: XCTestCase {
         XCTAssertEqual(run.stat("Tréninky")?.label, "Běhy")
         XCTAssertNil(run.stat("Převýšení"))
         XCTAssertNil(decoded.record)
-        XCTAssertEqual(ShareMilestones.sample.item("streak")?.noun, "dní v řadě")
+        XCTAssertEqual(ShareMilestones.sample.item("weeks")?.noun, "týdnů v řadě")
         XCTAssertEqual(ShareMilestones.Record.duration(1200), "20 minut")
         XCTAssertEqual(ShareMilestones.Record.duration(60), "1 minuta")
         XCTAssertTrue(ShareMilestones(items: [], record: nil).isEmpty)

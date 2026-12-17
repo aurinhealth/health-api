@@ -46,6 +46,8 @@ enum PlateBar: Hashable {
     }
     /// Stations of plate-loaded machines: the plates on both sides are the weight.
     static let machines: Set<String> = ["pivot_leg_press", "pendulum_squat", "hack_squat", "t_bar_row", "plate_loaded_row", "belt_squat"]
+    /// Of those, the ones with a single sleeve: a plate counts once, not as a pair.
+    static let oneSided: Set<String> = ["t_bar_row"]
 
     /// The bar's weight in the chosen unit (a 20 kg bar is 45 lb).
     var weight: Double {
@@ -156,6 +158,10 @@ struct PlateTarget: Identifiable {
     let kg: Double?
     /// The bar the exercise is done with, unless the athlete chose another.
     let usual: PlateBar
+    /// A machine: true while it uses a weight stack, false plates; nil a bar.
+    var stack: Bool? = nil
+    /// A machine with one sleeve (a T-bar row): a plate counts once.
+    var oneSide = false
 }
 
 /// Tapping the weight of a set done with plates (a bar or a plate-loaded
@@ -167,6 +173,10 @@ struct PlateLoaderSheet: View {
     let exercise: String
     let startKg: Double?
     let usual: PlateBar
+    /// "This machine uses" on a machine (WeightStack); nil for a bar.
+    var stack: Binding<Bool>? = nil
+    /// A machine with one sleeve: a plate counts once, not as a pair.
+    var oneSide = false
     let done: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var bar: PlateBar
@@ -174,16 +184,27 @@ struct PlateLoaderSheet: View {
     @State private var askingBar = false
     @State private var barTyped = ""
 
-    init(title: String, exercise: String, startKg: Double?, usual: PlateBar, done: @escaping (Double) -> Void) {
+    init(title: String, exercise: String, startKg: Double?, usual: PlateBar, stack: Binding<Bool>? = nil, oneSide: Bool = false, done: @escaping (Double) -> Void) {
+        self.oneSide = oneSide
         self.title = title
         self.exercise = exercise
         self.startKg = startKg
         self.usual = usual
+        self.stack = stack
         self.done = done
         _bar = State(initialValue: PlateBar.saved(exercise) ?? usual)
     }
 
-    private var total: Double { PlateLoad.total(plates, bar: bar.weight) }
+    private var total: Double { sum(plates, on: bar) }
+
+    /// One sleeve only on the machine itself, not on a bar picked instead.
+    private func single(_ bar: PlateBar) -> Bool { oneSide && bar == .machine }
+    private func sum(_ plates: [Double], on bar: PlateBar) -> Double {
+        single(bar) ? plates.reduce(0, +) : PlateLoad.total(plates, bar: bar.weight)
+    }
+    private func loading(_ weight: Double, on bar: PlateBar) -> [Double] {
+        PlateLoad.plates(for: single(bar) ? weight * 2 : weight, bar: bar.weight, sizes: sizes)
+    }
     private var sizes: [Double] { PlateLoad.sizes }
 
     var body: some View {
@@ -197,6 +218,7 @@ struct PlateLoaderSheet: View {
                 Button("Hotovo") { finish() }.font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green)
             }
             .padding(.top, 22)
+            if let stack { MachineUsesPicker(stack: stack).padding(.top, 10) }
             weight.padding(.top, 10)
             Text(summary).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 4)
             barView.padding(.top, 14).padding(.horizontal, -24)
@@ -213,15 +235,15 @@ struct PlateLoaderSheet: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, PageGrid.margin)
-        .presentationDetents([.height(600)])
+        .presentationDetents([.height(stack == nil ? 600 : 660)])
         .presentationDragIndicator(.visible)
         .glassSheetBackground()
         .onAppear {
-            plates = PlateLoad.plates(for: startKg.map(LiftWeight.shownValue) ?? bar.weight, bar: bar.weight, sizes: sizes)
+            plates = loading(startKg.map(LiftWeight.shownValue) ?? bar.weight, on: bar)
         }
         .onChange(of: bar) { old, new in
             // A lighter or heavier bar keeps the weight where the plates can.
-            plates = PlateLoad.plates(for: PlateLoad.total(plates, bar: old.weight), bar: new.weight, sizes: sizes)
+            plates = loading(sum(plates, on: old), on: new)
             PlateBar.save(new, for: exercise)
         }
         .alert("Váha tyče", isPresented: $askingBar) {
@@ -247,6 +269,7 @@ struct PlateLoaderSheet: View {
         let side = plates.map(PlateLoad.text).joined(separator: " + ")
         let barText = PlateLoad.text(bar.weight)
         if plates.isEmpty { return bar.weight > 0 ? L10n.f("Prázdná tyč %@ %@", barText, Units.weightUnit) : L10n.tr("Bez kotoučů") }
+        if single(bar) { return L10n.f("%@, stroj se nepočítá", side) }
         if bar == .machine { return L10n.f("%@ na stranu, stroj se nepočítá", side) }
         return bar.weight > 0 ? L10n.f("%@ na stranu + tyč %@ %@", side, barText, Units.weightUnit) : L10n.f("%@ na stranu", side)
     }

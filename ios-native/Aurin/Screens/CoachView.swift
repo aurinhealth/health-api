@@ -27,6 +27,8 @@ struct CoachView: View {
     @State private var ghost = false
     @State private var input = ""
     @State private var sending = false
+    /// A step of the Sunday proposal for next week is on its way.
+    @State private var weekBusy = false
     /// Proposals whose Potvrdit or Odmítnout is on its way: a second tap does nothing.
     @State private var deciding: Set<Int> = []
     @State private var progress: String?
@@ -137,6 +139,8 @@ struct CoachView: View {
         var followUps: [String] = []
         /// The coach's Sunday message: the week's card under it (ChatDetail.card).
         var week: WeekSummary? = nil
+        /// The proposal for next week this reply brought (src/coach-sunday-week.js).
+        var weekDraft: WeekDraft? = nil
         /// The race-week message: its chips (without the tapped ones) open the
         /// fuel or pacing card here; a bubble with `raceCard` is that card.
         var raceWeek: RaceWeek? = nil
@@ -182,6 +186,7 @@ struct CoachView: View {
                                            found: bubble.id == found,
                                            answer: sending ? nil : { chip in answer(chip, to: bubble.serverId) },
                                            raceChip: { chip in showRace(chip, from: bubble.id) },
+                                           week: weekHooks(bubble),
                                            proDot: hasPro == false,
                                            openRoute: { route in dismiss(); model.open(route) },
                                            training: model.training,
@@ -352,14 +357,17 @@ struct CoachView: View {
     }
 
     /// The opening asks the server for the coach's own message, in this order:
-    /// the race week. The question after a training gap is on Welcome back
+    /// the race week, then the week's summary (Sunday from 19:00 to Monday, A2
+    /// mockup v2). The question after a training gap is on Welcome back
     /// (WelcomeBackSheet), no longer a chat.
     /// The first one posted (a new chat, once) opens as History would open it.
     private func openPosted() async {
         guard !model.demo, !askedPosted, openChat == nil, subject == nil else { return }
         askedPosted = true
-        for kind in ["race-week"] {
+        for kind in ["race-week", "week-summary"] {
             guard let id = try? await model.api.postedCoachChat(kind) else { continue }
+            // The week's summary is in the chat now: Today's card goes back to the day (SundayWeek).
+            if kind == "week-summary", let start = SundayWeek.start() { UserDefaults.standard.set(start, forKey: SundayWeek.openedKey) }
             // Only on the empty opening: a question the athlete already sent stays in its chat.
             if messages.isEmpty, chatId == nil, !sending, !ghost { await open(id) }
             return
@@ -858,6 +866,7 @@ struct CoachView: View {
                 await model.shareActivity(activity, sends: logged.sends ?? [])
             }
             if confirm, action.changesSleep { await syncSleep() }
+            if confirm, action.changesNotification || action.type == "app_setting" { rememberSetting(action) }
             if confirm, action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: false) }
             if confirm, action.type == "app_setting" { await applySetting(action, undo: false) }
             if confirm { await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
@@ -892,14 +901,59 @@ struct CoachView: View {
             if let key = try await model.api.undoActivityChange(token: token) { await AppleHealthExport.shared.removeWorkout(key: key) }
             edit(bubble) { $0.undo[draftId] = nil; $0.decided[draftId] = L10n.tr("Vráceno") }
             if action.changesSleep { await syncSleep() }
-            if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
-            if action.type == "app_setting" { await applySetting(action, undo: true) }
+            if restoreSetting(action) {
+                if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
+                if action.notifyKind != nil, let today = model.today { await Reminders.reschedule(from: today) }
+                if action.setting?.hasPrefix("units_") == true { WidgetBridge.reload() }
+                if action.setting?.hasPrefix("language_") == true { WidgetBridge.reload(); await model.refreshAll() }
+            } else {
+                if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
+                if action.type == "app_setting" { await applySetting(action, undo: true) }
+            }
             await model.refreshTraining(); await model.refresh()
             if action.changesFood { await model.refreshFood() }
             if action.changesCycle { await model.loadCycle() }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// The phone setting a card changes, with the key it is kept under.
+    private func settingKey(_ action: CoachAction) -> String? {
+        if action.changesNotification || action.setting == "notify_on" {
+            return action.notifyKind.map { $0 == "morning" ? PushRegistration.morningKey : "remind." + $0 }
+        }
+        if action.setting?.hasPrefix("units_") == true { return Units.key }
+        if action.setting?.hasPrefix("language_") == true { return L10n.key }
+        return nil
+    }
+
+    private static func beforeKey(_ draftId: Int) -> String { "coach.settingBefore.\(draftId)" }
+
+    /// Before the coach changes a setting: what it was, by the card, so Vrátit
+    /// puts that back instead of switching to the other value (imperial set on
+    /// a phone already imperial came back as metric, Astra review 2026-12-12).
+    private func rememberSetting(_ action: CoachAction) {
+        guard let draftId = action.draftId, let key = settingKey(action) else { return }
+        let now: Any? = key == Units.key ? (Units.imperial ? "imperial" : "metric")
+            : key == L10n.key ? L10n.language
+            : UserDefaults.standard.object(forKey: key)
+        // A notification never switched keeps its default: "" restores that.
+        UserDefaults.standard.set(now ?? "", forKey: Self.beforeKey(draftId))
+    }
+
+    /// Vrátit with the value from before: true when it was put back.
+    private func restoreSetting(_ action: CoachAction) -> Bool {
+        guard let draftId = action.draftId, let key = settingKey(action),
+              let before = UserDefaults.standard.object(forKey: Self.beforeKey(draftId)) else { return false }
+        UserDefaults.standard.removeObject(forKey: Self.beforeKey(draftId))
+        switch before {
+        case let value as String where key == Units.key: Units.setSystem(value)
+        case let value as String where key == L10n.key: L10n.setLanguage(value)
+        case let value as Bool: UserDefaults.standard.set(value, forKey: key)
+        default: UserDefaults.standard.removeObject(forKey: key)
+        }
+        return true
     }
 
     /// Vypnout oznámení and its Vrátit: the same switch as Nastavení → Oznámení
@@ -1122,6 +1176,7 @@ struct CoachView: View {
             let photo = Self.withoutPhotoMark(m.content)
             return Bubble(mine: true, text: photo.text, photoMark: photo.marked)
         }
+        if let draft = chat.weekDraft, let i = messages.lastIndex(where: { !$0.mine }) { messages[i].weekDraft = draft }
         if let card = chat.card { Task { await loadCard(card) } }
     }
 
@@ -1149,6 +1204,88 @@ struct CoachView: View {
         messages[i].raceTapped.insert(n)
         messages.append(Bubble(mine: true, text: chip))
         messages.append(Bubble(mine: false, text: "", raceWeek: race, raceCard: n))
+    }
+
+    /// The Sunday message's buttons for this bubble (A2 mockup v2): the step under
+    /// the week only until a proposal exists, the proposal's taps only on the latest one.
+    private func weekHooks(_ bubble: Bubble) -> BubbleView.WeekHooks {
+        // An undone proposal no longer counts: the step under the week comes back.
+        let latest = messages.last(where: { $0.weekDraft.map { $0.status != "undone" } ?? false })?.id
+        let index = messages.firstIndex(where: { $0.id == bubble.id }) ?? 0
+        let listAbove = messages[..<index].contains { $0.weekDraft != nil }
+        return BubbleView.WeekHooks(started: latest != nil, live: bubble.id == latest, listAbove: listAbove, busy: weekBusy || sending,
+                                    step: { action, suggestion in Task { await weekStep(action, suggestion) } },
+                                    adjust: { chip in Task { await weekAdjust(chip) } },
+                                    save: { Task { await weekSave() } },
+                                    undo: { Task { await weekUndo() } },
+                                    planNext: latest == nil ? ({ Task { await weekStep(nil, nil) } } as () -> Void) : nil,
+                                    openTraining: { dismiss(); model.tab = .training; model.paths[.training] = [] })
+    }
+
+    private var latestDraft: WeekDraft? { messages.last(where: { $0.weekDraft.map { $0.status != "undone" } ?? false })?.weekDraft }
+
+    /// A failed week step, in the coach's words (not the system's error text).
+    private var weekFailed: String { L10n.tr("Teď se to nepovedlo. Zkus to prosím znovu.") }
+
+    /// "Move it", "Keep Thursday" or "Show next week" under the Sunday message:
+    /// the proposal for next week, a missed day moved in it only. Free, no AI.
+    private func weekStep(_ action: WeekSummary.StoodOut.Suggestion.Action?, _ suggestion: WeekSummary.StoodOut.Suggestion?) async {
+        guard let chatId, !weekBusy, !model.demo else { return }
+        let label = action?.label ?? L10n.tr("Ukázat příští týden")
+        weekBusy = true
+        defer { weekBusy = false }
+        messages.append(Bubble(mine: true, text: label))
+        do {
+            let r = try await model.api.weekDraftStart(chatId: chatId, decision: action?.id ?? "next_week", label: label,
+                                                       from: action?.id == "swap" ? suggestion?.fromWeekday : nil,
+                                                       to: action?.id == "swap" ? suggestion?.toWeekday : nil)
+            messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+        } catch {
+            messages.append(Bubble(mine: false, text: weekFailed))
+        }
+    }
+
+    private func weekAdjust(_ chip: WeekDraft.Chip) async {
+        guard let draft = latestDraft, !weekBusy else { return }
+        weekBusy = true
+        defer { weekBusy = false }
+        messages.append(Bubble(mine: true, text: chip.label))
+        do {
+            let r = try await model.api.weekDraftAdjust(draftId: draft.draftId, chip: chip.id)
+            messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+        } catch {
+            messages.append(Bubble(mine: false, text: weekFailed))
+        }
+    }
+
+    /// "Save to Training": the proposal goes to Training (and on to Intervals as any plan).
+    private func weekSave() async {
+        guard let draft = latestDraft, !weekBusy else { return }
+        let label = L10n.tr("Uložit do Tréninku")
+        weekBusy = true
+        defer { weekBusy = false }
+        messages.append(Bubble(mine: true, text: label))
+        do {
+            let r = try await model.api.weekDraftConfirm(draftId: draft.draftId, label: label)
+            messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+            await model.refreshTraining()
+        } catch {
+            messages.append(Bubble(mine: false, text: weekFailed))
+        }
+    }
+
+    /// Undo after saving: the plan from before comes back.
+    private func weekUndo() async {
+        guard let draft = latestDraft, draft.status == "confirmed", !weekBusy else { return }
+        weekBusy = true
+        defer { weekBusy = false }
+        do {
+            let r = try await model.api.weekDraftUndo(draftId: draft.draftId)
+            messages.append(Bubble(mine: false, text: L10n.tr("Vráceno. Plán je jako předtím."), weekDraft: r.week))
+            await model.refreshTraining()
+        } catch {
+            messages.append(Bubble(mine: false, text: weekFailed))
+        }
     }
 
     /// A coach message by its id on the server.
@@ -1187,6 +1324,25 @@ struct BubbleView: View {
     var answer: ((String) -> Void)? = nil
     /// A tap on a chip under the race-week message.
     var raceChip: (String) -> Void = { _ in }
+    /// The Sunday message's next step and next week's proposal.
+    var week = WeekHooks()
+
+    struct WeekHooks {
+        /// A proposal for next week exists in the chat: the step under the week is gone.
+        var started = false
+        /// This bubble holds the chat's latest proposal: only that one takes taps.
+        var live = false
+        /// An earlier bubble already shows this proposal's week (so a saved one need not repeat it).
+        var listAbove = false
+        var busy = false
+        var step: (WeekSummary.StoodOut.Suggestion.Action, WeekSummary.StoodOut.Suggestion) -> Void = { _, _ in }
+        var adjust: (WeekDraft.Chip) -> Void = { _ in }
+        var save: () -> Void = {}
+        var undo: () -> Void = {}
+        /// "Plan next week with the coach" on Your week; nil once a proposal exists.
+        var planNext: (() -> Void)? = nil
+        var openTraining: () -> Void = {}
+    }
     /// Without Pro the "why" under a data answer has Pro's gold dot.
     var proDot = false
     /// "Open Sleep" under a data answer: the screen it comes from.
@@ -1299,8 +1455,22 @@ struct BubbleView: View {
             if let food = bubble.food {
                 FoodDraftCard(draft: food, logged: bubble.logged, ok: bubble.loggedOK, log: logFood)
             }
-            if let week = bubble.week {
-                WeekSummaryCard(summary: week)
+            if let summary = bubble.week {
+                WeekSummaryCard(summary: summary, planNext: week.planNext)
+                if let stoodOut = summary.stoodOut {
+                    StoodOutCard(stoodOut: stoodOut)
+                    if !week.started, let suggestion = stoodOut.suggestion {
+                        CoachWords(text: [stoodOut.note, "*" + suggestion.question + "*"].compactMap { $0 }.joined(separator: " "))
+                        CoachChips(chips: suggestion.actions.map(\.label)) { label in
+                            if let action = suggestion.actions.first(where: { $0.label == label }) { week.step(action, suggestion) }
+                        }
+                        .disabled(week.busy)
+                    }
+                }
+            }
+            if let draft = bubble.weekDraft, draft.status != "undone" {
+                WeekDraftCard(draft: draft, live: week.live, listAbove: week.listAbove, busy: week.busy, adjust: week.adjust,
+                              save: week.save, undo: week.undo, openTraining: week.openTraining)
             }
             if let race = bubble.raceWeek {
                 if let card = bubble.raceCard {
@@ -1342,6 +1512,9 @@ struct ActionCard: View {
     var adjust: (String, String?) -> Void = { _, _ in }
     var openPlan: () -> Void = {}
     @State private var pickingDay = false
+    /// The preview before the last quick change (Těžší, Lehčí…), so the card shows
+    /// what it changed: "10 → 12,5 kg" (Petr 2026-12-10, TF 669).
+    @State private var before: CoachAction.Preview?
     /// "Plan around your knee?": the sports ticked to rest, all of them at first.
     @State private var resting: Set<String>?
 
@@ -1367,7 +1540,8 @@ struct ActionCard: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let preview = action.preview, action.type == "workout", preview.workout != nil || preview.plan != nil {
-                WorkoutPreviewBlock(action: action, preview: preview)
+                WorkoutPreviewBlock(action: action, preview: preview, before: before, confirm: result == nil && action.draftId != nil ? { decide(true) } : nil)
+                    .onChange(of: preview) { old, _ in before = old }
             } else if action.type == "plan" {
                 PlanProposalBlock(action: action, decided: result != nil)
             } else if action.type == "plan_around" {
@@ -1659,11 +1833,18 @@ struct PlanProposalBlock: View {
 struct WorkoutPreviewBlock: View {
     let action: CoachAction
     let preview: CoachAction.Preview
+    /// The preview before the last quick change: a changed weight shows "old → new".
+    var before: CoachAction.Preview? = nil
+    /// The card's Confirm, for the gym detail's own Confirm; nil once decided.
+    var confirm: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(L10n.tr("Naplánovat") + (action.date.map { " " + Fmt.weekdayShort($0) + " " + Fmt.dayMonth($0) } ?? ""), systemImage: "calendar.badge.plus")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+            // The gym card names its day itself, as the Training card does.
+            if preview.plan == nil || preview.workout != nil {
+                Label(L10n.tr("Naplánovat") + (action.date.map { " " + Fmt.weekdayShort($0) + " " + Fmt.dayMonth($0) } ?? ""), systemImage: "calendar.badge.plus")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+            }
             if let workout = preview.workout {
                 Text(verbatim: workout.name).font(Typo.heading(22)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 if let blocks = workout.steps, !WorkoutProfile.segments(blocks).isEmpty {
@@ -1674,30 +1855,7 @@ struct WorkoutPreviewBlock: View {
                     Text("Nikdy neplav sám, výrazná čepice a bójka.").font(Typo.caption).foregroundStyle(Palette.amber)
                 }
             } else if let plan = preview.plan {
-                let exercises = GymProposal(draftId: nil, planName: plan.planName ?? "", rationale: nil, rows: plan.rows, muscles: [:]).exercises
-                Text(verbatim: plan.planName.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.tr("Posilovna")).font(Typo.heading(22)).foregroundStyle(Palette.ink)
-                VStack(spacing: 0) {
-                    ForEach(Array(exercises.prefix(5).enumerated()), id: \.offset) { _, e in
-                        HStack {
-                            Text(verbatim: e.name).foregroundStyle(Palette.ink)
-                            Spacer(minLength: 8)
-                            HStack(spacing: 12) {
-                                Text(verbatim: "\(max(1, e.sets))×\(e.reps)")
-                                if !e.kg.isEmpty { Text(verbatim: "\(e.kg) kg") }
-                            }
-                            .foregroundStyle(Palette.secondary).monospacedDigit()
-                        }
-                        .font(Typo.caption)
-                        .padding(.vertical, 7)
-                        .overlay(alignment: .top) { Rectangle().fill(Palette.ink.opacity(0.1)).frame(height: 1) }
-                    }
-                }
-                if exercises.count > 5 {
-                    Text(L10n.f("+%@ další", String(exercises.count - 5))).font(Typo.caption).foregroundStyle(Palette.muted)
-                }
-                if let minutes = action.minutes, minutes > 0 {
-                    Text(verbatim: Fmt.duration(Int(minutes))).font(Typo.caption).foregroundStyle(Palette.secondary)
-                }
+                CoachGymCard(action: action, plan: plan, before: before?.plan, confirm: confirm)
             }
         }
     }
@@ -2418,7 +2576,7 @@ struct CoachSettingsSheet: View {
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
             guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
-            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + " · " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
+            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
         }()
         return usageCard(title: "Týdenní limit", trailing: trailing, fraction: isPro ? used : 0.04,
                          color: used >= 0.9 ? Palette.amber : Palette.blue, subtitle: subtitle)
@@ -2428,17 +2586,17 @@ struct CoachSettingsSheet: View {
         let total = (packs?.purchases ?? []).filter { $0.counted && !$0.refunded }.reduce(0) { $0 + $1.messages }
         let left = packs?.left ?? status?.coachAllowance?.extra ?? 0
         let base = max(total, left)
-        let fraction: Double = isPro && base > 0 ? min(1, Double(left) / Double(base)) : 0
-        let trailing: String = {
-            guard isPro, base > 0 else { return L10n.plural("%lld zpráv", left) }
-            return L10n.f("%lld %% zbývá (%lld / %lld)", Int((fraction * 100).rounded()), left, base)
-        }()
+        // As the weekly limit: the part used, in percent (Petr 2026-12-10).
+        let fraction: Double = isPro && base > 0 ? min(1, max(0, Double(base - left) / Double(base))) : 0
+        let percent = Int((fraction * 100).rounded())
+        let trailing: String = isPro ? L10n.f("%lld %% využito", percent) : ""
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
-            return base > 0 ? L10n.f("Z koupených balíčků, celkem %lld zpráv", base) : L10n.tr("Zatím žádné zprávy navíc")
+            guard base > 0 else { return L10n.tr("Zatím žádné zprávy navíc") }
+            return L10n.f("Zbývá %lld %% zpráv navíc", 100 - percent) + ". " + L10n.tr("Nepropadají.")
         }()
         return VStack(alignment: .leading, spacing: 0) {
-            usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: Palette.green, subtitle: subtitle)
+            usageContent(title: "Zprávy navíc", trailing: trailing, fraction: isPro ? fraction : 0.04, color: fraction >= 0.9 ? Palette.amber : Palette.green, subtitle: subtitle)
             if isPro {
                 Divider().overlay(Palette.hairline).padding(.top, 10)
                 Button { showPacks = true } label: {

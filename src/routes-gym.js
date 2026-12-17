@@ -347,7 +347,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,date,shiftDate(date,1)).all().catch(error=>{console.error('Strength events not read',error.message);return {};})).results||[];
         let stayed=false;
         for(const row of rows){let event;try{event=JSON.parse(row.payload_json)}catch{continue}if(isStrengthEvent(event))await movePlannedEvent(env,{eventId:row.external_id,date:to}).catch(error=>{stayed=true;console.error('Strength event not moved',error.message);});}
-        return Response.json({status:'ok',date:to,message:stayed?L('Gym je přesunutý, ale v kalendáři Intervals.icu zůstal na původním dni.', 'The gym session has been moved, but it stayed on the old day in the Intervals.icu calendar.'):L('Gym je přesunutý.', 'The gym session has been moved.')},{headers:{'Cache-Control':'no-store'}});
+        return Response.json({status:'ok',date:to,stayed,message:stayed?L('Gym je přesunutý, ale v kalendáři Intervals.icu zůstal na původním dni.', 'The gym session has been moved, but it stayed on the old day in the Intervals.icu calendar.'):L('Gym je přesunutý.', 'The gym session has been moved.')},{headers:{'Cache-Control':'no-store'}});
       }
       // A gym session moved onto a day with another one: the two trade days,
       // plans and strength events (Intervals.icu and the app's copy) alike.
@@ -363,8 +363,8 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         const strengthOn=async d=>((await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,d,shiftDate(d,1)).all().catch(()=>({}))).results||[]).filter(r=>{try{return isStrengthEvent(JSON.parse(r.payload_json))}catch{return false}});
         const [fromEvents,toEvents]=await Promise.all([strengthOn(date),strengthOn(to)]);
         let stayed=false;
-        for(const [rows,day] of [[fromEvents,to],[toEvents,date]])for(const row of rows)await movePlannedEvent(env,{eventId:row.external_id,date:day}).catch(error=>{stayed=true;console.error('Strength event not swapped',error.message);});
-        return Response.json({status:'ok',date:to,swapped:true,message:stayed?L('Tréninky jsou prohozené, ale v kalendáři Intervals.icu zůstaly na původních dnech.', 'The workouts have been swapped, but they stayed on their old days in the Intervals.icu calendar.'):L('Tréninky jsou prohozené.', 'The workouts have been swapped.')},{headers:{'Cache-Control':'no-store'}});
+        for(const [rows,day] of [[fromEvents,to],[toEvents,date]])for(const row of rows)await movePlannedEvent(env,{eventId:row.external_id,date:day},undefined,{gymPlan:false}).catch(error=>{stayed=true;console.error('Strength event not swapped',error.message);});
+        return Response.json({status:'ok',date:to,swapped:true,stayed,message:stayed?L('Tréninky jsou prohozené, ale v kalendáři Intervals.icu zůstaly na původních dnech.', 'The workouts have been swapped, but they stayed on their old days in the Intervals.icu calendar.'):L('Tréninky jsou prohozené.', 'The workouts have been swapped.')},{headers:{'Cache-Control':'no-store'}});
       }
       // The day's strength events (Intervals.icu and the app's own copy).
       const deleteStrengthEvents=async()=>{

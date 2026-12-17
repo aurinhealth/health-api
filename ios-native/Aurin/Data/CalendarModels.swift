@@ -250,3 +250,18 @@ struct ActivityTypeChange: Decodable {
     /// Made in the app (gym:<date>, manual:<id>): its Apple Health copy is replaced here.
     var key: String? = nil
 }
+
+/// Training → Your training grid: the days of one year with the minutes per
+/// sport that was done (/app/api/training/year). Walks don't count; drawFrom
+/// is the first month drawn (a new user's months before the first workout are not).
+struct TrainingYear: Decodable, Equatable {
+    let year: Int
+    let drawFrom: String
+    let days: [Day]
+
+    struct Day: Decodable, Equatable {
+        let date: String
+        /// Minutes per sport group: ride, run, swim, gym, other.
+        let sports: [String: Double]
+    }
+}

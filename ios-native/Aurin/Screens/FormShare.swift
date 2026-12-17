@@ -50,8 +50,8 @@ struct FormShareSwitch: View {
             }
         }
         .task {
-            // The same door as FormEntry: TestFlight and Xcode builds only.
-            guard !model.demo, case .verified(let app)? = try? await AppTransaction.shared,
+            // The same door as FormEntry: the N.2 TestFlight build and Xcode builds only.
+            guard !model.demo, FormEntry.formBuild, case .verified(let app)? = try? await AppTransaction.shared,
                   app.environment != .production,
                   let access = try? await model.api.formAccess() else { return }
             offered = access.on
