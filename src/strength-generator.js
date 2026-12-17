@@ -121,6 +121,9 @@ const EXERCISES = {
   "Assisted dip": { pattern: "push", muscle: "triceps", unilateral: false, sets: 3, reps: "8–12", baseKg: null, warmup: false, note: "Triceps a prsa; kg = protizávaží stroje, čím méně, tím těžší", fatigue: 0.7 },
   "Kettlebell swing": { pattern: "hinge", muscle: "glutes", unilateral: false, sets: 3, reps: "10–15", baseKg: 16, warmup: false, note: "Hýždě a zadní stehna; švih z kyčlí, ne z ramen, kg = kettlebell", fatigue: 0.7 },
   "EZ bar curl": { pattern: "biceps", muscle: "biceps", unilateral: false, sets: 3, reps: "8–12", baseKg: 20, warmup: false, note: "Biceps; EZ osa ve stoje, kg = osa s kotouči", fatigue: 0.5 },
+  // 21s: one set = 7 in the bottom half, 7 in the top half, 7 full, no rest;
+  // the 21 is the set itself, so no gym goal changes it (ownReps).
+  "EZ bar 21s": { pattern: "biceps", muscle: "biceps", unilateral: false, sets: 2, reps: "21", ownReps: true, baseKg: 15, warmup: false, note: "Biceps; EZ osa ve stoje, 7× spodní polovina, 7× horní polovina, 7× celý pohyb bez pauzy, kg = osa s kotouči", fatigue: 0.55 },
   "EZ bar skull crusher": { pattern: "triceps", muscle: "triceps", unilateral: false, sets: 3, reps: "8–12", baseKg: 20, warmup: false, note: "Triceps; vleže na lavici spouštíš EZ osu za čelo, kg = osa s kotouči", fatigue: 0.5 },
   "Preacher curl": { pattern: "biceps", muscle: "biceps", unilateral: false, sets: 3, reps: "8–12", baseKg: 15, warmup: false, note: "Biceps; Scottova lavice s EZ osou, dole lokty nepropínej švihem, kg = osa s kotouči", fatigue: 0.45 },
   "Band pull-apart": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "15–20", baseKg: null, warmup: false, note: "Zadní ramena a lopatky; roztahování gumy před hrudníkem, tuhost gumy podle síly", fatigue: 0.25 },
@@ -496,6 +499,7 @@ const NOTE_EN = {
  "Assisted dip": "Triceps and chest; kg = machine counterweight, less is harder",
  "Kettlebell swing": "Glutes and hamstrings; swing from the hips, not the shoulders, kg = kettlebell",
  "EZ bar curl": "Biceps; standing with an EZ bar, kg = bar with plates",
+ "EZ bar 21s": "Biceps; standing with an EZ bar, 7 bottom half, 7 top half, 7 full reps without a break, kg = bar with plates",
  "EZ bar skull crusher": "Triceps; lying on a bench, lower the EZ bar behind your forehead, kg = bar with plates",
  "Preacher curl": "Biceps; preacher bench with an EZ bar, don't snap the elbows straight at the bottom, kg = bar with plates",
  "Band pull-apart": "Rear delts and shoulder blades; pull a band apart in front of your chest, pick the band by strength",

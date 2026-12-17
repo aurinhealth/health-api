@@ -93,6 +93,7 @@ export const FEEL = {
   "Assisted dip": ["Triceps a spodní část prsou.", "Přední část ramene nebolí; ramena drž dole, ne u uší."],
   "Kettlebell swing": ["Hýždě a zadní stehna – švih vzniká z vytlačení pánve.", "Spodní záda nebolí; paže kettlebell jen vedou, nezvedají."],
   "EZ bar curl": ["Biceps po celé délce.", "Lokty zůstávají u těla, záda se nezaklánějí; zápěstí nebolí."],
+  "EZ bar 21s": ["Biceps pálí při posledních celých opakováních.", "Lokty zůstávají u těla, záda se nezaklánějí; každá polovina končí ve stejném bodě."],
   "EZ bar skull crusher": ["Triceps, hlavně dlouhá hlava.", "Lokty nebolí a míří ke stropu; osu spouštěj pomalu a pod kontrolou."],
   "Preacher curl": ["Biceps, nejvíc ve spodní polovině pohybu.", "Lokty nebolí; dole paže nepropínej švihem ani do zámku."],
   "Band pull-apart": ["Zadní ramena a svaly mezi lopatkami.", "Trapézy a krk uvolněné; ramena nejdou k uším."],

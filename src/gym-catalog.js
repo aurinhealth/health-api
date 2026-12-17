@@ -96,6 +96,7 @@ const searchTerms={
   'Assisted dip':'asistované kliky na bradlech dipy stroj protizávaží triceps',
   'Kettlebell swing':'kettlebell švihy swing hýždě kyčle',
   'EZ bar curl':'biceps ez osa bicepsový zdvih',
+  'EZ bar 21s':'biceps ez osa bicepsový zdvih jednadvacítky 21 polovina',
   'EZ bar skull crusher':'triceps francouzský tlak vleže ez osa lebka',
   'Preacher curl':'biceps scottova lavice ez osa',
   'Band pull-apart':'roztahování gumy zadní ramena lopatky guma',
