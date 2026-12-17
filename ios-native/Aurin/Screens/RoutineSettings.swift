@@ -286,45 +286,52 @@ struct HeartRateSensorView: View {
         return "heart.text.square"
     }
 
+    /// One row per source, picked with a tap: Apple Health's source (AirPods,
+    /// the watch) or the paired sensor. Petr 2026-12-17: after picking the
+    /// Fitbit Air there was no way back to the AirPods, and the band showed three times.
+    private func sourceRow(icon: String, tint: Color, title: String, subtitle: String?, bpm: Double?,
+                           selected: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            HStack(spacing: 12) {
+                SettingsIcon(systemImage: icon, color: tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: title).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
+                    if let subtitle {
+                        Text(verbatim: subtitle).font(Typo.caption).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let bpm { Text("\(Fmt.int(bpm)) bpm").font(.subheadline).foregroundStyle(Palette.muted) }
+                Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Palette.green)
+                    .opacity(selected ? 1 : 0)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     var body: some View {
         SettingsPage(title: "Snímač tepu") {
-            // During a workout: what the heart rate on top of it comes from.
-            if live.running, let bpm = live.heartRate {
-                let fromSensor = sensor.liveBpm != nil
-                let fromWatch = !fromSensor && live.onWatch
-                let source = (fromSensor ? sensor.savedName : live.heartSource) ?? L10n.tr("Apple Health")
-                SettingsGroup(title: "Teď měří") {
-                    HStack(spacing: 12) {
-                        SettingsIcon(systemImage: Self.icon(for: source, sensor: fromSensor), color: fromSensor ? Palette.rust : Palette.ink)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(source).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
-                            Text(fromSensor ? "snímač tepu" : fromWatch ? "Aurin na hodinkách" : "přes Apple Health")
-                                .font(Typo.caption).foregroundStyle(Palette.muted)
-                        }
-                        Spacer(minLength: 8)
-                        Text("\(Fmt.int(bpm)) bpm").font(.subheadline).foregroundStyle(Palette.muted)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 50)
-                }
-            }
-            if let name = sensor.savedName {
-                SettingsGroup(title: "Spárováno") {
-                    HStack(spacing: 12) {
-                        SettingsIcon(systemImage: "heart.fill", color: Palette.rust)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(name).font(.body).foregroundStyle(Palette.ink).lineLimit(1)
-                            // Connected but silent: the band doesn't broadcast its beat.
-                            if sensor.liveBpm == nil {
-                                Text(sensor.connected ? "připojeno, zatím neposílá tep" : "nepřipojeno")
-                                    .font(Typo.caption).foregroundStyle(Palette.muted)
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        if let bpm = sensor.liveBpm {
-                            Text("\(Fmt.int(bpm)) bpm").font(.subheadline).foregroundStyle(Palette.muted)
-                        }
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 50)
+            let usesSensor = sensor.hasSaved && sensor.enabled
+            let fromSensor = sensor.liveBpm != nil
+            let liveBpm = live.running && !fromSensor ? live.heartRate : nil
+            // Apple Health's source: what measures now (AirPods, the watch), else the headphones playing.
+            let healthName = (live.running && !fromSensor && live.heartSource != sensor.savedName ? live.heartSource : nil)
+                ?? LiveWorkout.heartHeadphones() ?? L10n.tr("AirPods nebo Apple Watch")
+            SettingsGroup(title: "Měří tep", footer: L10n.tr("AirPods s měřením tepu a Apple Watch měří přes Apple Health, párovat je tu nemusíš. Hrudní pás nebo náramek se spáruje níž.")) {
+                sourceRow(icon: Self.icon(for: healthName, sensor: false), tint: Palette.ink, title: healthName,
+                          subtitle: live.running && live.onWatch && !usesSensor ? L10n.tr("Aurin na hodinkách") : L10n.tr("přes Apple Health"),
+                          bpm: liveBpm, selected: !usesSensor) { live.useSensor(false) }
+                if let name = sensor.savedName {
+                    SettingsDivider()
+                    sourceRow(icon: "heart.fill", tint: Palette.rust, title: name,
+                              // Connected but silent: the band doesn't broadcast its beat.
+                              subtitle: !sensor.enabled ? L10n.tr("snímač tepu") : sensor.liveBpm != nil ? nil as String?
+                                  : sensor.connected ? L10n.tr("připojeno, zatím neposílá tep") : L10n.tr("nepřipojeno"),
+                              bpm: sensor.liveBpm, selected: usesSensor) { live.useSensor(true) }
                     SettingsDivider()
                     Button { sensor.forget() } label: {
                         SettingsRow(title: "Zapomenout snímač", chevron: false, titleColor: Palette.rust)
@@ -333,20 +340,21 @@ struct HeartRateSensorView: View {
                 }
             }
             watchGroup
+            let nearby = sensor.found.filter { $0.id != sensor.savedID }
             SettingsGroup(title: "V okolí", footer: L10n.tr("Hrudní pás nebo náramek, který vysílá tep, například Whoop, Polar nebo Garmin.")) {
                 if sensor.unavailable {
                     SettingsRow(title: "Bluetooth je vypnutý nebo nepovolený", chevron: false, titleColor: Palette.muted)
-                } else if sensor.found.isEmpty {
+                } else if nearby.isEmpty {
                     HStack(spacing: 12) {
                         ProgressView()
                         Text("Hledám…").font(.body).foregroundStyle(Palette.muted)
                     }
                     .padding(.horizontal, 16).frame(minHeight: 50)
                 } else {
-                    ForEach(Array(sensor.found.enumerated()), id: \.element.id) { index, device in
+                    ForEach(Array(nearby.enumerated()), id: \.element.id) { index, device in
                         if index > 0 { SettingsDivider() }
                         Button { sensor.pair(device) } label: {
-                            SettingsRow(title: device.name, value: device.name == sensor.savedName ? L10n.tr("spárováno") : nil, chevron: false)
+                            SettingsRow(title: device.name, chevron: false)
                         }
                         .buttonStyle(.plain)
                     }
