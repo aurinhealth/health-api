@@ -226,3 +226,9 @@ test('bedtimePlan wakes with an alarm for other days and the debt counts each ni
   assert.equal(sleepDebtMinutes(nights, '2026-12-09', 480).minutes, 120);
   assert.equal(sleepDebtMinutes(nights, '2026-12-09', d => d === '2026-12-08' ? 420 : 480).minutes, 60);
 });
+
+test('under 18 the sleep need is 9 h within 8-10 h (Paruthi 2016)', () => {
+  assert.equal(sleepNeedMinutes({age:16}),540);
+  assert.equal(sleepNeedMinutes({age:17,strain:18}),570);
+  assert.equal(sleepNeedMinutes({age:18}),480);
+});
