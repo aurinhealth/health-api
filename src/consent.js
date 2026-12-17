@@ -5,6 +5,7 @@
 // version of the health text asks everyone again.
 import { usageStatements } from './usage-stats.js';
 import { L } from './lang.js';
+import { deleteFormShares } from './form-share.js';
 
 // 2026-11-06: the sources as examples (WHOOP, Ultrahuman, Wahoo too), breathing,
 // blood oxygen, temperature, steps and the journal named (legal review
@@ -38,6 +39,10 @@ export const AI_CONSENT_VERSION = '2026-11-10';
 export const PRODUCT_EMAILS_VERSION = '2026-11-25';
 // Usage statistics (usage-stats.js): 'usage' is saved once the app has told
 // the account (legitimate interest, not a consent); withdrawn = objection.
+// My form: sharing the measurements of filmed sets (no video) so their accuracy can be
+// checked (form-share.js). Its own kind, off until the tester says yes; given = shared,
+// withdrawn = refused (and what was shared is deleted), no row = never asked.
+export const FORM_SHARE_VERSION = '2026-12-10';
 export const CONSENT_KINDS = ['health', 'ai'];
 
 async function consentRows(db, userId) {
@@ -73,7 +78,9 @@ export async function consentStatus(env) {
     aiAllowed: Boolean(ai) || (env.USER_IS_OWNER === true && !aiWithdrawn),
     productEmails: productEmailsChoice(rows),
     // "Share usage data": true while counted, false once turned off, null when the app has not told it yet.
-    usage: usageChoice(rows)
+    usage: usageChoice(rows),
+    // A yes to an older text does not count: the app asks again.
+    formShare: rows.some(r => r.kind === 'form_share' && !r.withdrawn_at && r.version !== FORM_SHARE_VERSION) ? null : choice(rows, 'form_share')
   };
 }
 
@@ -83,12 +90,13 @@ function usageChoice(rows) {
 }
 
 // true while wanted, false once refused, null when never asked.
-function productEmailsChoice(rows) {
-  const row = rows.find(r => r.kind === 'product_emails');
+function choice(rows, kind) {
+  const row = rows.find(r => r.kind === kind);
   return row ? !row.withdrawn_at : null;
 }
+const productEmailsChoice = rows => choice(rows, 'product_emails');
 
-// {health:true}, {ai:true|false} and/or {productEmails:true|false}. Health consent can only be given here;
+// {health:true}, {ai:true|false}, {productEmails:true|false} and/or {formShare:true|false}. Health consent can only be given here;
 // it is taken back by pausing health data (health-pause.js) or deleting the account.
 export async function saveConsent(env, input = {}) {
   const userId = env.USER_ID ?? env.DB?.userId;
@@ -97,7 +105,9 @@ export async function saveConsent(env, input = {}) {
   if (input.ai !== undefined && typeof input.ai !== 'boolean') throw new Error(L('Neplatná volba souhlasu s AI.', 'Invalid AI consent choice.'));
   if (input.productEmails !== undefined && typeof input.productEmails !== 'boolean') throw new Error(L('Neplatná volba e-mailů o novinkách.', 'Invalid product news choice.'));
   if (input.usage !== undefined && typeof input.usage !== 'boolean') throw new Error(L('Neplatná volba sdílení údajů o používání.', 'Invalid usage data choice.'));
-  if (input.health === undefined && input.ai === undefined && input.productEmails === undefined && input.usage === undefined) throw new Error(L('Chybí volba souhlasu.', 'No consent choice given.'));
+  if (input.formShare !== undefined && typeof input.formShare !== 'boolean') throw new Error(L('Neplatná volba sdílení měření.', 'Invalid choice for sharing measurements.'));
+  if (input.health === undefined && input.ai === undefined && input.productEmails === undefined && input.usage === undefined && input.formShare === undefined) throw new Error(L('Chybí volba souhlasu.', 'No consent choice given.'));
+  if (input.formShare === true && !input.health && !(await consentStatus(env)).health) throw new Error(L('Nejdřív je potřeba souhlas se zpracováním údajů o zdraví.', 'Consent to process health data comes first.'));
   if (input.ai !== undefined && !input.health && !(await consentStatus(env)).health) throw new Error(L('Nejdřív je potřeba souhlas se zpracováním údajů o zdraví.', 'Consent to process health data comes first.'));
   const now = new Date().toISOString();
   const grant = kind => env.DB.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL').bind(userId, kind, kind === 'ai' ? AI_CONSENT_VERSION : CONSENT_VERSION, now);
@@ -107,7 +117,11 @@ export async function saveConsent(env, input = {}) {
   if (input.ai === false) statements.push(env.DB.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'ai', ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at").bind(userId, AI_CONSENT_VERSION, now, now));
   if (input.productEmails !== undefined) statements.push(productEmailsStatement(env.DB, userId, input.productEmails, now));
   if (input.usage !== undefined) statements.push(...usageStatements(env.DB, userId, input.usage, now));
+  if (input.formShare === true) statements.push(env.DB.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'form_share', ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL").bind(userId, FORM_SHARE_VERSION, now));
+  if (input.formShare === false) statements.push(env.DB.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'form_share', ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at").bind(userId, FORM_SHARE_VERSION, now, now));
   await env.DB.batch(statements);
+  // Sharing taken back: what was shared is deleted with it.
+  if (input.formShare === false) await deleteFormShares(env.DB);
   return { status: 'ok', consent: await consentStatus(env) };
 }
 
