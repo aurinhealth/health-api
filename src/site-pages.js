@@ -376,13 +376,13 @@ var N=72,IW=160,IH=250,base=fig.dataset.base,rm=matchMedia('(prefers-reduced-mot
 var NAMES=['quads','hamstrings','glutes','calves','adductors','abductors','chest','back','lower_back','traps','shoulders','side_delts','rear_delts','biceps','triceps','forearms','core','other','bone'];
 var LABEL={quads:'Quads',hamstrings:'Hamstrings',glutes:'Glutes',calves:'Calves',adductors:'Adductors',abductors:'Abductors',chest:'Chest',back:'Back',lower_back:'Lower back',traps:'Traps',shoulders:'Shoulders',side_delts:'Side delts',rear_delts:'Rear delts',biceps:'Biceps',triceps:'Triceps',forearms:'Forearms',core:'Core'};
 var TIRED='var(--rust)',RECOVERING='var(--amber)',RESTED=['rested','var(--green)'];
-var STATE={glutes:['26% recovered · fully rested in 2 days',TIRED],hamstrings:['35% recovered · fully rested in 2 days',TIRED],quads:['37% recovered · fully rested in 2 days',TIRED],
- calves:['47% recovered · fully rested tomorrow',TIRED],chest:['61% recovered · fully rested today',RECOVERING],back:['61% recovered · fully rested today',RECOVERING]};
+var STATE={glutes:['26% recovered, fully rested in 2 days',TIRED],hamstrings:['35% recovered, fully rested in 2 days',TIRED],quads:['37% recovered, fully rested in 2 days',TIRED],
+ calves:['47% recovered, fully rested tomorrow',TIRED],chest:['61% recovered, fully rested today',RECOVERING],back:['61% recovered, fully rested today',RECOVERING]};
 if(document.documentElement.lang==='cs'){
  LABEL={quads:'Přední strana stehen',hamstrings:'Zadní strana stehen',glutes:'Hýždě',calves:'Lýtka',adductors:'Vnitřní strana stehen',abductors:'Vnější strana stehen',chest:'Hrudník',back:'Záda',lower_back:'Bedra',traps:'Trapézy',shoulders:'Ramena',side_delts:'Střední delty',rear_delts:'Zadní delty',biceps:'Biceps',triceps:'Triceps',forearms:'Předloktí',core:'Střed těla'};
  RESTED=['Po odpočinku',RESTED[1]];
- STATE={glutes:['26 % · za 2 dny',TIRED],hamstrings:['35 % · za 2 dny',TIRED],quads:['37 % · asi za 2 dny',TIRED],
- calves:['47 % · asi zítra',TIRED],chest:['61 % · dnes',RECOVERING],back:['61 % · dnes',RECOVERING]};
+ STATE={glutes:['26 %, za 2 dny',TIRED],hamstrings:['35 %, za 2 dny',TIRED],quads:['37 %, asi za 2 dny',TIRED],
+ calves:['47 %, asi zítra',TIRED],chest:['61 %, dnes',RECOVERING],back:['61 %, dnes',RECOVERING]};
 }
 var cv=fig.querySelector('canvas'),cx=cv.getContext('2d',{willReadFrequently:true}),bub=fig.querySelector('.bubble'),hint=document.querySelector('.muscles .hint'),card=document.querySelector('.muscle-card');
 var frames=[],ids=null,cur=0,vel=0,sel=null,spin=!still,drag=null,shown=-1,running=false;
