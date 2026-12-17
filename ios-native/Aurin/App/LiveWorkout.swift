@@ -767,11 +767,11 @@ final class LiveWorkout: NSObject {
     }
 
     /// Snímač tepu: the user picks the paired sensor (true) or Apple Health's
-    /// source (false, AirPods or the watch). Off, the sensor's name no longer
-    /// labels the beat; the next AirPods or watch beat names its source.
+    /// source (false, AirPods or the watch). Off, the sensor's last beat and name
+    /// go; the next AirPods or watch beat shows with its own source.
     func useSensor(_ on: Bool) {
         sensor.setEnabled(on)
-        if !on, heartSource == sensor.savedName { heartSource = nil }
+        if !on, heartSource == sensor.savedName { heartSource = nil; heartRate = nil }
     }
 
     private func stopSensor() {
