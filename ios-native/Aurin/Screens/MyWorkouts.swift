@@ -189,6 +189,12 @@ struct MyWorkoutsView: View {
 
     private func load() async {
         guard !model.demo else { loaded = true; return }
+        // The list from last time at once, the server's answer over it (no waiting, 2026-12-10).
+        if !loaded, let kept = model.api.keptWorkouts() {
+            workouts = kept.workouts
+            athlete = kept.athlete
+            loaded = true
+        }
         do {
             let r = try await model.api.myWorkouts()
             workouts = r.workouts

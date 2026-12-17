@@ -477,6 +477,8 @@ struct DrinksCard: View {
             drunkNote
         }
         .lineLimit(1)
+        // A narrow screen shrinks "1.5 of 2.5 L" rather than cutting it to "1… of 2…" (Astra check of 677).
+        .minimumScaleFactor(0.6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }

@@ -34,6 +34,7 @@ struct SettingsView: View {
         .task {
             if store == nil {
                 let s = SettingsStore(api: model.api, demo: model.demo)
+                s.showKept()
                 store = s
                 if model.settingsOpenSources { model.settingsOpenSources = false; showSources = true }
                 await s.load()
@@ -55,8 +56,10 @@ struct SettingsMenu: View {
     var signOut: () -> Void = {}
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var close
-    /// Pro or not, loaded once for the two places its card can sit; nil until known.
-    @State private var pro: ProSettingsStatus?
+    /// Pro or not, for the two places its card can sit: the last known status at
+    /// once (no jump under a finger), then checked once; nil until known.
+    @State private var pro: ProSettingsStatus? = ProSettingsStatus.last
+    @State private var checked = false
 
     var body: some View {
         SettingsPage(title: "Nastavení") {
@@ -72,7 +75,23 @@ struct SettingsMenu: View {
             // Bought from the offer, ProStore knows at once (Settings stays open under it).
             if let pro, !pro.unlocked, !ProStore.shared.entitled { ProUpgradeCard() }
             SettingsProfileCard(store: store, signOut: signOut)
-                .task { if pro == nil { pro = model.demo ? ProSettingsStatus() : await ProSettingsStatus.load(model) } }
+                .task {
+                    guard !checked else { return }
+                    if model.demo {
+                        checked = true
+                        if pro != ProSettingsStatus() { pro = ProSettingsStatus() }
+                        return
+                    }
+                    // A failed or cancelled check keeps what is known and tries again next time
+                    // (offline, a Pro account would otherwise meet the offer).
+                    guard let status = try? await model.api.subscription() else {
+                        if pro == nil { pro = ProSettingsStatus.from(nil) }
+                        return
+                    }
+                    checked = true
+                    let fresh = ProSettingsStatus.from(status)
+                    if fresh != pro { pro = fresh }
+                }
             if pro?.unlocked == true || ProStore.shared.entitled { ProSettingsRow(given: pro.map { ProSettingsStatus(hasPro: $0.hasPro || ProStore.shared.entitled, extra: $0.extra, unlocked: true) }) }
             SettingsGoalsCard(store: store)
 
@@ -166,6 +185,21 @@ struct SettingsMenu: View {
                                        options: ServerChoice.allCases.map { ($0.rawValue, $0.title) })
                     } label: {
                         SettingsRow(icon: SettingsIcon(systemImage: "server.rack", color: Palette.muted, disc: true), title: "Server", value: ServerChoice.current.title)
+                    }
+                    SettingsDivider()
+                    // The new user's setup again on this account, to check it without a new
+                    // account (Petr 2026-12-10). It saves the same answers; the Pro offer at
+                    // its end shows when this account has no Pro and the Apple ID can still
+                    // have the free week (on the test server the owner has no free Pro).
+                    Button {
+                        UserDefaults.standard.removeObject(forKey: SetupProOffer.shownKey)
+                        close()
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(450))
+                            model.needsSetup = true
+                        }
+                    } label: {
+                        SettingsRow(icon: SettingsIcon(systemImage: "arrow.counterclockwise", color: Palette.muted, disc: true), title: "Projít úvod znovu")
                     }
                     // The owner only: the website's waitlist, approved into TestFlight.
                     if store.owner {
