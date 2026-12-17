@@ -402,6 +402,22 @@
 			<string>%lld workouts</string>
 		</dict>
 	</dict>
+	<key>%lld tréninků v týdnu</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld session</string>
+			<key>other</key>
+			<string>%lld sessions</string>
+		</dict>
+	</dict>
 	<key>Naposledy: před %lld týdny</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
