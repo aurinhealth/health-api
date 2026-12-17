@@ -67,8 +67,31 @@ final class SmokeTests: XCTestCase {
             shot(file)
         }
 
+        // Food scrolled: the collapsed bar's two buttons over the meals (TF 681).
+        tab("Jídlo").tap()
+        pause()
+        app.swipeUp()
+        pause()
+        shot("jidlo-sbaleny-pruh")
+        if !tab("Zdraví").exists, app.buttons["Rozbalit menu"].exists { app.buttons["Rozbalit menu"].tap(); pause(0.5) }
+        tab("Zdraví").tap()
+        pause()
+
         // Zdraví → Připravenost.
         open("readiness", "pripravenost")
+
+        // Zdraví → a Health monitor dial opens its detail, as Today's dials do (TF 671).
+        launch("-demo")
+        _ = tab("Zdraví").waitForExistence(timeout: 20)
+        tab("Zdraví").tap()
+        pause()
+        let dials = app.descendants(matching: .any).matching(identifier: "monitor.restingHR")
+        XCTAssertTrue(dials.firstMatch.waitForExistence(timeout: 8), "the Health monitor is missing")
+        var dial = hittable(dials)
+        for _ in 0..<3 where !dial.isHittable { app.swipeUp(); dial = hittable(dials) }
+        dial.tap()
+        pause(2)
+        XCTAssertFalse(dial.isHittable, "the Health monitor dial did not open")
 
         // Dnes → Spánek and Námaha.
         launch("-demo")

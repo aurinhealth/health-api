@@ -12,6 +12,18 @@ enum GymSides {
         oneSidedPattern.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     }
 
+    /// One-sided by its name and not switched to Both sides by hand: the
+    /// workout puts it by sides itself (Petr 2026-12-10, a single arm pushdown).
+    static func splitsItself(_ name: String) -> Bool {
+        oneSided(name) && !(UserDefaults.standard.stringArray(forKey: "sidesBoth") ?? []).contains(name)
+    }
+
+    /// Both sides picked by hand (true) or Each side again (false).
+    static func pickedBoth(_ name: String, _ both: Bool) {
+        let list = (UserDefaults.standard.stringArray(forKey: "sidesBoth") ?? []).filter { $0 != name }
+        UserDefaults.standard.set(Array((both ? list + [name] : list).suffix(200)), forKey: "sidesBoth")
+    }
+
     static func color(_ side: String) -> Color { side == "L" ? Palette.blue : Palette.amber }
 
     /// "L" or "P" as stored, shown "L"/"R" in English.
