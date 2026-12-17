@@ -12,10 +12,12 @@ struct Milestones: Decodable, Equatable {
     var multisportDays: Int = 0
     var gymSessions: Int = 0
     var streakDays: Int = 0
+    /// Weeks in a row with training (1.1.2); the reward icon counts these.
+    var streakWeeks: Int = 0
 }
 
 extension Milestones {
-    private enum CodingKeys: String, CodingKey { case runKm, rideKm, swimKm, multisportDays, gymSessions, streakDays }
+    private enum CodingKeys: String, CodingKey { case runKm, rideKm, swimKm, multisportDays, gymSessions, streakDays, streakWeeks }
 
     /// A server without a total yet (an older release) leaves it at 0.
     init(from decoder: Decoder) throws {
@@ -26,6 +28,7 @@ extension Milestones {
         multisportDays = try c.decodeIfPresent(Int.self, forKey: .multisportDays) ?? 0
         gymSessions = try c.decodeIfPresent(Int.self, forKey: .gymSessions) ?? 0
         streakDays = try c.decodeIfPresent(Int.self, forKey: .streakDays) ?? 0
+        streakWeeks = try c.decodeIfPresent(Int.self, forKey: .streakWeeks) ?? 0
     }
 }
 
@@ -129,7 +132,7 @@ struct AppIconChoice: Identifiable, Equatable {
         Section(title: "Roční období", icons: styles.flatMap { style -> [AppIconChoice] in
             seasonKeys.indices.map { AppIconChoice(id: style.key + "-" + seasonKeys[$0], name: seasonNames[$0], rule: .season($0)) }
         }),
-        Section(title: "Odměna", icons: styles.map { AppIconChoice(id: $0.key + "-streak", name: $0.name, rule: .streak(30)) }),
+        Section(title: "Odměna", icons: styles.map { AppIconChoice(id: $0.key + "-streak", name: $0.name, rule: .streak(12)) }),
         Section(title: "Speciální pro Aurin Pro", icons: proIcons.map { AppIconChoice(id: "pro-" + $0.id, name: $0.name, rule: .pro) })
     ]
 }
@@ -159,7 +162,7 @@ struct AppIconUnlock {
         case .swimKm(let goal): return (milestones.swimKm, goal)
         case .multisport(let goal): return (Double(milestones.multisportDays), Double(goal))
         case .gym(let goal): return (Double(milestones.gymSessions), Double(goal))
-        case .streak(let goal): return (Double(milestones.streakDays), Double(goal))
+        case .streak(let goal): return (Double(milestones.streakWeeks), Double(goal))
         default: return nil
         }
     }
@@ -169,7 +172,7 @@ struct AppIconUnlock {
         switch icon.rule {
         case .runKm(let km), .rideKm(let km), .swimKm(let km): return distance(km)
         case .gym(let n), .multisport(let n): return L10n.plural("%lld tréninků", n)
-        case .streak(let n): return L10n.plural("%lld dní", n)
+        case .streak(let n): return L10n.plural("%lld týdnů", n)
         case .season(let s): return L10n.tr(["jen na jaře", "jen v létě", "jen na podzim", "jen v zimě"][s])
         default: return ""
         }
@@ -351,7 +354,7 @@ struct AppIconLockedSheet: View {
         case .swimKm(let km): return L10n.f("Odemkneš ji, až uplaveš celkem %@.", AppIconUnlock.distance(km))
         case .multisport(let n): return L10n.f("Odemkneš ji po %@ multisportovních trénincích (triatlon, duatlon nebo brick).", Fmt.int(Double(n)))
         case .gym(let n): return L10n.f("Odemkneš ji po %@ trénincích v posilovně.", Fmt.int(Double(n)))
-        case .streak(let n): return L10n.f("Odemkneš ji, když budeš trénovat %@ dní v řadě.", String(n))
+        case .streak(let n): return L10n.f("Odemkneš ji, když budeš trénovat %@ týdnů v řadě (stačí jeden trénink týdně).", String(n))
         case .season: return L10n.tr("Dá se vybrat jen v tomto ročním období.")
         default: return ""
         }

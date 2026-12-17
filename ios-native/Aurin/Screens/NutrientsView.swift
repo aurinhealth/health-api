@@ -48,8 +48,11 @@ struct NutrientsView: View {
     }
 
     private func load() async {
-        do { page = try await model.api.nutrients(date: date, days: week ? 7 : 1); error = nil }
-        catch { self.error = error.localizedDescription }
+        let days = week ? 7 : 1
+        // The copy from last time at once, the server's answer over it (no waiting, 2026-12-10).
+        if page == nil || page?.days != days, let kept = SnapshotCache.load(NutrientsPage.self, key: APIClient.nutrientsKey(date: date, days: days))?.value { page = kept }
+        do { page = try await model.api.nutrients(date: date, days: days); error = nil }
+        catch { if page == nil || page?.days != days { self.error = error.localizedDescription } }
     }
 
     /// The gear of a row: the nutrient's Target sheet, with what it needs
@@ -222,7 +225,9 @@ struct NutrientRow: View {
         HStack(spacing: 12) {
             Text(item.name).font(Typo.caption).foregroundStyle(Palette.muted).frame(width: 96, alignment: .leading)
             ProgressLine(fraction: (item.eaten ?? 0) / max(item.target ?? 1, 0.001), color: color, height: 3)
+            // The bar gives way, the value keeps its unit ("2 950 / 3 500 mg").
             Text(item.text).font(Typo.number(16)).foregroundStyle(warn ? Palette.rust : Palette.ink).lineLimit(1)
+                .fixedSize().layoutPriority(1)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

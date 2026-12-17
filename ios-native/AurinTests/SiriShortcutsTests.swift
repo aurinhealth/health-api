@@ -33,7 +33,7 @@ final class SiriShortcutsTests: XCTestCase {
         XCTAssertEqual(SiriAnswer.readiness(score: 41, zone: nil, advice: nil), "Připravenost je dnes 41.")
         XCTAssertTrue(SiriAnswer.readiness(score: nil, zone: "red", advice: "x").hasPrefix("Dnešní připravenost zatím není."))
         // Without a watch or ring no number is coming (audit 14.2).
-        XCTAssertTrue(SiriAnswer.readiness(score: nil, zone: nil, advice: nil, noWearable: true).hasPrefix("Připravenost počítají hodinky nebo prsten."))
+        XCTAssertTrue(SiriAnswer.readiness(score: nil, zone: nil, advice: nil, noWearable: true).hasPrefix("Hodinky nebo prsten počítají připravenost"))
     }
 
     func testReadinessInEnglish() {

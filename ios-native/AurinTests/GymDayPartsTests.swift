@@ -101,6 +101,22 @@ final class GymDayPartsTests: XCTestCase {
         XCTAssertEqual(GymDayParts.current(d).after(d), [.cardioEnd, .cardioStart, .stretching])
     }
 
+    /// The time each part really took travels in the plan (row 5, "took"); the rest stays.
+    func testThePartsTimeTravelsInThePlan() {
+        var d = day(routines: #"{"warmup":"# + routine + #","stretching":"# + routine + #"}"#)
+        d.setPartsTook(warmup: 420, stretching: 0)
+        XCTAssertTrue(d.values[GymStretching.row][1].string?.contains(#""took":{"warmup":420}"#) == true)
+        XCTAssertEqual(d.warmup?.items.map(\.id), ["child"])
+        // Finished again after Resume: a part that did not run again keeps its time.
+        d.setPartsTook(warmup: 0, stretching: 300)
+        XCTAssertTrue(d.values[GymStretching.row][1].string?.contains(#""warmup":420"#) == true)
+        XCTAssertTrue(d.values[GymStretching.row][1].string?.contains(#""stretching":300"#) == true)
+        var none = day(routines: #"{"warmup":"# + routine + #"}"#)
+        let before = none.values
+        none.setPartsTook(warmup: 0, stretching: 0)
+        XCTAssertEqual(none.values, before)
+    }
+
     /// The newer choice wins between the phone's own copy and the plan's.
     func testTheNewerChoiceWins() {
         var d = day(routines: #"{"warmup":"# + routine + #","stretching":"# + routine + #"}"#)

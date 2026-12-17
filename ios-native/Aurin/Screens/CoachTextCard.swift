@@ -109,7 +109,7 @@ struct CoachTextCard: View {
     /// Apple ID has Pro, before the server heard of the purchase.
     private var proLine: String? {
         guard screen == "today", shown, live, !model.demo else { return nil }
-        if loaded?.reason == "pro", !ProStore.shared.entitled { return L10n.tr("Osobní rada kouče je v Aurin Pro") }
+        if loaded?.reason == "pro", !ProStore.shared.entitled, !model.proBannerShown { return L10n.tr("Osobní rada kouče je v Aurin Pro") }
         if loaded?.paywall == true, ai != nil, let end = ProStore.shared.freeWeekEnding() {
             return L10n.f("Zkušební týden končí %@. Pak je osobní rada kouče v Aurin Pro.", Fmt.dayMonth(AppModel.localDate(end)))
         }
@@ -254,10 +254,18 @@ struct CoachTextCard: View {
         .cardSurface(cornerRadius: 22)
         .shadow(color: .black.opacity(0.05), radius: 15, y: 10)
         .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
-        // Another day: its text at once, not faded over the one before (inside
-        // the animation below, so it wins over it).
-        .transaction(value: live) { $0.animation = nil }
-        .animation(.easeInOut(duration: 0.25), value: ai?.text)
+    }
+
+    /// A fresh text over one already shown fades in (show); anything else at
+    /// once. Not an implicit animation on the card: that also slid the card
+    /// itself when Today was laid out in the same moment, the Coach card
+    /// gliding down over the dials right after the setup (TF 678 check).
+    private func show(_ value: CoachText) {
+        if loaded?.isAI == true, loaded?.text != value.text {
+            withMotion(.easeInOut(duration: 0.25)) { loaded = value }
+        } else {
+            loaded = value
+        }
     }
 
     /// The coach's symbol (Two lights) and "Kouč" in ink, no purple (redesign
@@ -299,8 +307,14 @@ struct CoachTextCard: View {
 
     private func load() async {
         guard live, shown, !model.demo else { return }
-        if screen == "today" { await model.afterTodayLoads() }
         let key = memoryKey
+        // After a restart: today's text from the phone at once, the fresh one
+        // replaces it quietly (Petr 2026-12-10: nothing waits). Revision -1 asks again.
+        if CoachTextMemory.values[key] == nil, let saved = SnapshotCache.load(CoachText.self, key: CoachText.cacheKey(screen))?.value {
+            loaded = saved
+            CoachTextMemory.values[key] = (saved, Date(), -1)
+        }
+        if screen == "today" { await model.afterTodayLoads() }
         if let kept = CoachTextMemory.values[key] {
             loaded = kept.text
             // Asked again whenever any data changed; the server writes a new
@@ -312,14 +326,14 @@ struct CoachTextCard: View {
         }
         do {
             var value = try await model.api.coachText(screen: screen)
-            loaded = value
+            show(value)
             // The AI is still writing (up to ~18 s on the server): asked again every 6 s, at most three times.
             var asked = 0
             while value.writing == true && asked < 3 {
                 asked += 1
                 try await Task.sleep(for: .seconds(6))
                 value = try await model.api.coachText(screen: screen)
-                loaded = value
+                show(value)
             }
             // A text still being written is not kept, and an older one is
             // dropped (it may no longer fit), so the next opening asks again.

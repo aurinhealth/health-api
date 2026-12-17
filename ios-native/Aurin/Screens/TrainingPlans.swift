@@ -415,7 +415,8 @@ struct PlanWeeksChart: View {
                 VStack(spacing: 6) {
                     VStack(spacing: 4) {
                         Spacer(minLength: 0)
-                        if !compact, let label = bar.done.map({ "\($0)" + Fmt.percentSign }) ?? bar.minutes.map(hoursLabel) {
+                        // Past 10 weeks a bar is too narrow for "100 %" (it read "10…"): the bars alone.
+                        if !compact, bars.count <= 10, let label = bar.done.map({ "\($0)" + Fmt.percentSign }) ?? bar.minutes.map(hoursLabel) {
                             Text(label)
                                 .scaledFont(11, weight: .semibold)
                                 .foregroundStyle(bar.done != nil ? color : Palette.secondary)
@@ -461,7 +462,8 @@ struct PlanLegend: View {
         let phases = weeks.reduce(into: [TrainingPlans.Week]()) { list, w in
             if !list.contains(where: { $0.phase == w.phase }) { list.append(w) }
         }
-        HStack(spacing: 14) {
+        // Long plans have more phases than one line holds: they wrap.
+        FlowLayout(spacing: 14) {
             ForEach(phases, id: \.phase) { w in
                 HStack(spacing: 6) {
                     Circle().fill(PlanColors.phase(w.phase)).frame(width: 8, height: 8)
@@ -810,12 +812,14 @@ struct TrainingPlansSheet: View {
     private func row(_ template: TrainingPlans.Template, _ gated: Bool) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(template.name).font(.body).foregroundStyle(Palette.ink)
-                Text(template.goal).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                // "Cycling: VO₂max block" next to "8 weeks" broke over two lines and the
+                // goal was cut ("Aerobic base and endura…"): the name shrinks a little, the goal wraps.
+                Text(template.name).font(.body).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.85)
+                Text(template.goal).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             if gated { PlanBadge(pro: template.locked == true) }
-            Text(L10n.plural("%lld týdnů", template.weeksCount)).font(.body).foregroundStyle(Palette.muted)
+            Text(L10n.plural("%lld týdnů", template.weeksCount)).font(.body).foregroundStyle(Palette.muted).fixedSize()
             Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -844,8 +848,10 @@ struct PlanDetailView: View {
     @State private var editingDays = false
 
     private var isActive: Bool { active?.templateId == template.id }
-    /// The most sessions a week ("3× týdně" leads each week's keys).
-    private var perWeek: Int { template.weeks.compactMap { w in w.keys.lazy.compactMap { k in k.contains("×") ? Int(k.prefix { $0.isNumber }) : nil }.first }.max() ?? 0 }
+    /// The plan's usual sessions a week until the preview brings the chosen
+    /// ones. Not from the week keys: "5 × 5" there is sets × reps, which read
+    /// as "5× a week" next to "usually three".
+    private var perWeek: Int { template.days.first ?? 0 }
     private var tests: Int { template.weeks.filter { $0.phase == "test" }.count }
     private var weekdays: [String] { Fmt.weekdaysFromMonday }
 
@@ -1341,7 +1347,7 @@ struct ProPlanOffer: View {
             }
             .buttonStyle(.plain)
             if ProStore.shared.trialEligible {
-                Text("7 dní zdarma na 12měsíčním tarifu").font(.footnote).foregroundStyle(Palette.muted)
+                Text("7denní zkouška zdarma na 12měsíčním tarifu").font(.footnote).foregroundStyle(Palette.muted)
             }
         }
     }

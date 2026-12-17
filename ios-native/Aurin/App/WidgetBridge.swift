@@ -129,7 +129,7 @@ enum WidgetBridge {
         let dials = HealthMonitorCard.dials(health)
         let monday = AppModel.monday(of: health.date)
         let nights = health.sleep.week.filter { $0.date >= monday && $0.date <= health.date }
-            .map { WidgetHealth.Night(date: $0.date, reached: $0.value >= Double(health.sleep.need)) }
+            .map { WidgetHealth.Night(date: $0.date, reached: $0.value >= Double($0.need ?? health.sleep.need)) }
         let value = WidgetHealth(date: health.date, aurinAge: health.aurinAge?.value, realAge: health.aurinAge?.age,
                                  aurinAgeWords: health.aurinAge.flatMap(AurinAgeText.versusAge), pro: pro,
                                  nightTitle: dials.isEmpty ? nil : HealthMonitorCard.title(dials),

@@ -71,7 +71,7 @@ struct WeekCheck: Decodable, Equatable {
 extension APIClient {
     /// Today's check of the next seven days; nil when the week is fine.
     func weekCheck() async throws -> WeekCheck? {
-        let r: WeekCheckResponse = try await get("/app/api/coach/week-check")
+        let r: WeekCheckResponse = try await get("/app/api/coach/week-check", cacheKey: CoachThings.key("week-check"))
         return r.check
     }
 
