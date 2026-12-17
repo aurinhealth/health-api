@@ -110,6 +110,8 @@ struct FinishSetupCard: View {
             }
             .sensoryFeedback(.success, trigger: allDone) { _, done in done }
             .task { await load() }
+            // The gym list in the phone before Where do you lift? opens (no spinner there).
+            .task { if lifts, !lift, !model.demo { _ = try? await model.api.gymEquipment() } }
             // Back from iOS settings: allowed there, the row is done.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active && !notifications { Task { await recheckNotifications() } }

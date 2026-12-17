@@ -324,10 +324,21 @@ struct FormEntry: ViewModifier {
             }
             .task {
                 // 1.1.1: only in TestFlight and Xcode builds, never the App Store one (Petr 2026-12-07, E).
-                guard !model.demo, case .verified(let app)? = try? await AppTransaction.shared,
+                // In TestFlight only the food version N.2 (build "N.2") has it, with the recipes;
+                // N and N.1 stay the same app (Petr 2026-12-10).
+                guard !model.demo, FormEntry.formBuild, case .verified(let app)? = try? await AppTransaction.shared,
                       app.environment != .production,
                       let roles = try? await model.api.roles() else { return }
                 on = roles.internalTester || roles.owner
             }
+    }
+
+    /// N.2 from TestFlight (CFBundleVersion "665.2", ios-testflight.yml food_track), or any Xcode build.
+    static var formBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "").hasSuffix(".2")
+        #endif
     }
 }

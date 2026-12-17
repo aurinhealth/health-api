@@ -189,3 +189,16 @@ test("a swap with the plan only on the other day brings it to this day", async (
   assert.equal((await readGymPlan(env.DB, today)).values[2][3], "Legs");
   assert.equal((await readGymPlan(env.DB, next)).stored, false);
 });
+
+test("a swap of two strength events with one plan leaves the plan on its workout's new day", async () => {
+  const { storeLocalEvent } = await import("../src/local-workouts.js");
+  const { raw, env } = setup(), today = localToday(), next = shiftDate(today, 1);
+  raw.sqlite.exec((await import("node:fs")).readFileSync(new URL("../staging/schema.sql", import.meta.url), "utf8"));
+  await saveGymPlan(env.DB, today, plan(today, "Upper Body"));
+  await storeLocalEvent(env.DB, { external_id: "health-strength-" + today, category: "WORKOUT", type: "WeightTraining", name: "Strength — Upper Body", start_date_local: today + "T00:00:00" });
+  await storeLocalEvent(env.DB, { external_id: "health-strength-" + next, category: "WORKOUT", type: "WeightTraining", name: "Strength — Legs", start_date_local: next + "T00:00:00" });
+  assert.equal((await swap(env, today, next)).status, 200);
+  // The Upper Body workout now sits on next, and so do its exercises.
+  assert.equal((await readGymPlan(env.DB, next)).values[2][3], "Upper Body");
+  assert.equal((await readGymPlan(env.DB, today)).stored, false);
+});
