@@ -8,6 +8,17 @@ from pathlib import Path
 # Keep literals out of the model, including format arguments and product names.
 TOKEN = re.compile(r'https?://[^\s)]+|\$\{\w+\}|%#@\w+@|%%|%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]|%|\{\d+\}|\n|(?<!\w)(?:Aurin Pro|Aurin|App Store|OpenAI|Apple Health|Apple Watch|HealthKit|Google Health|Intervals\.icu|Strava|Garmin|Wahoo|VO2max|VO₂max|FTP|HRV|RPE|RIR|CTL|TSS|TSB|CSS|BMI|BMR|kcal|bpm|rpm|kg|km|ml|mg|(?<![.])g|(?<![’\x27])m(?![’\x27])|W|[0-9]+(?:[.,:][0-9]+)*)(?!\w)')
 WORDS = re.compile('[a-zA-Z]')
+
+# Plain printf arguments are filled in order, numbered ones and {n} may move.
+PLAIN = re.compile(r'%(?![0-9]+\$)[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]')
+
+def tokens(text):
+    # A decimal comma and a thousands separator are the same number.
+    text = re.sub(r'(?<=\d)[,.\u202f\u00a0 ](?=\d{3}(?!\d))', '', text)
+    return sorted(re.sub(r'(?<=\d),(?=\d)', '.', t) for t in TOKEN.findall(text))
+
+def same_tokens(text, value):
+    return tokens(text) == tokens(value) and PLAIN.findall(text) == PLAIN.findall(value)
 REVISIONS = {
     'es': '5bc4493d463cf000c1f0b50f8d56886a392ed4ab',
     'fr': 'dd7f6540a7a48a7f4db59e5c0b9c42c8eea67f18',

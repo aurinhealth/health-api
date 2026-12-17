@@ -3,17 +3,19 @@ import json
 from pathlib import Path
 import plistlib
 import sys
-from offline import TOKEN
+from offline import TOKEN, same_tokens
 
 root = Path(sys.argv[1])
 assert TOKEN.findall('Log ${drink} in ${applicationName}') == ['${drink}', '${applicationName}']
 assert TOKEN.findall('Aurin: ${metric}') == ['Aurin', '${metric}']
+assert same_tokens('%1$@ of %2$@', '%2$@ von %1$@') and not same_tokens('%@ of %d', '%d von %@')
+assert same_tokens('1,990 CZK 2.5 km', '1 990 CZK 2,5 km') and not same_tokens('5 km', '6 km')
 for lang, today in [('de','Heute'), ('fr','Aujourd’hui'), ('es','Hoy')]:
     entries = [json.loads(line) for line in (root / f'{lang}.jsonl').read_text().splitlines()]
     assert entries
     for index, text, value, status in entries:
         assert status != 'blocked' and value.strip(), (lang,index)
-        assert TOKEN.findall(text) == TOKEN.findall(value), (lang,index)
+        assert same_tokens(text, value), (lang,index)
     ios = root / 'preview/ios-native'
     shared = ios / 'Shared' / f'{lang}.lproj'
     assert f'"Dnes" = "{today}";' in (shared / 'Localizable.strings').read_text()
