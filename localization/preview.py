@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from offline import extras, TOKEN
+from offline import extras, same_tokens
 from pack import pack
 
 def entries(inventory, lang):
@@ -39,7 +39,7 @@ def build(root, inventory, lang):
             else:
                 value, state = text, 'blocked'
                 missing += 1
-            if TOKEN.findall(value) != TOKEN.findall(text) or not value.strip():
+            if not same_tokens(text, value, lang) or not value.strip():
                 state = 'blocked'
             out.write(json.dumps([index, text, value, state], ensure_ascii=False) + '\n')
     print(lang, 'missing or stale', missing)

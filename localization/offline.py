@@ -8,6 +8,26 @@ from pathlib import Path
 # Keep literals out of the model, including format arguments and product names.
 TOKEN = re.compile(r'https?://[^\s)]+|\$\{\w+\}|%#@\w+@|%%|%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]|%|\{\d+\}|\n|(?<!\w)(?:Aurin Pro|Aurin|App Store|OpenAI|Apple Health|Apple Watch|HealthKit|Google Health|Intervals\.icu|Strava|Garmin|Wahoo|VO2max|VO₂max|FTP|HRV|RPE|RIR|CTL|TSS|TSB|CSS|BMI|BMR|kcal|bpm|rpm|kg|km|ml|mg|(?<![.])g|(?<![’\x27])m(?![’\x27])|W|[0-9]+(?:[.,:][0-9]+)*)(?!\w)')
 WORDS = re.compile('[a-zA-Z]')
+
+# Plain printf arguments are filled in order, numbered ones and {n} may move.
+PLAIN = re.compile(r'%(?![0-9]+\$)[-+#0]*\d*(?:\.\d+)?(?:ll|hh|[hlzjtL])?[diuoxXfFeEgGaAcsp@]')
+
+THOUSANDS = {'en': ',', 'de': '.\u202f\u00a0 ', 'es': '.\u202f\u00a0 ', 'fr': '\u202f\u00a0 '}
+
+def tokens(text, lang='en'):
+    # Read separators the way the language writes them: 1,990.5 in English is
+    # 1.990,5 in German and Spanish and 1 990,5 in French.
+    text = re.sub(f'(?<=\\d)[{THOUSANDS[lang]}](?=\\d{{3}}(?!\\d))', '', text)
+    if lang != 'en':
+        text = re.sub(r'(?<=\d),(?=\d)', '.', text)
+    found = TOKEN.findall(text)
+    words = [t for t in found if not re.fullmatch(r'[0-9.,:]+', t)]
+    # Every number counts, also inside words (Z2, 25s), outside the placeholders.
+    bare = TOKEN.sub(lambda m: ' ' if m.group().startswith(('%', '{', '$', 'http')) else m.group(), text)
+    return sorted(words) + sorted(re.findall(r'\d+(?:[.:]\d+)*', bare))
+
+def same_tokens(text, value, lang='en'):
+    return tokens(text) == tokens(value, lang) and PLAIN.findall(text) == PLAIN.findall(value)
 REVISIONS = {
     'es': '5bc4493d463cf000c1f0b50f8d56886a392ed4ab',
     'fr': 'dd7f6540a7a48a7f4db59e5c0b9c42c8eea67f18',
