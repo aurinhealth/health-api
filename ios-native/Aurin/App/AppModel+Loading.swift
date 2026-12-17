@@ -395,6 +395,8 @@ extension AppModel {
         if food != nil { await refreshFood() }
     }
 
+    static var gymListsFetched = false
+
     func refreshTraining() async {
         guard !demo, phase == .signedIn else { return }
         let account = scope
@@ -402,6 +404,13 @@ extension AppModel {
             let value = try await api.training()
             guard stillSignedIn(account) else { return }
             training = value
+            // The gym's exercise and equipment lists, once a launch in the
+            // background: Settings > Exercises and the gym screens open at once.
+            if !Self.gymListsFetched {
+                Self.gymListsFetched = true
+                let api = api
+                Task { _ = try? await api.gymExercises(); _ = try? await api.gymEquipment() }
+            }
             WatchBridge.shared.update(value)
             WidgetBridge.update(training: value)
             fetched[.training] = (Date(), Self.localDate(Date()))

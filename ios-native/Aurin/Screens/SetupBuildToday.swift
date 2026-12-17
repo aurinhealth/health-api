@@ -19,6 +19,12 @@ struct SetupBuildToday: View {
     @State private var shown: Bool
     @State private var poured = false
     @State private var landed = false
+    /// The title fades out, takes its next words, then fades in: two titles
+    /// crossing in one place stood over each other (TF 676).
+    @State private var titleShown = true
+    /// The step the title tells: it changes only while the title is hidden, with
+    /// no animation, so the old words never fade over the new ones (TF 677).
+    @State private var titleStep: Step
     /// Where each chip and the dials card are, to fly the chips into the dials.
     @State private var chipFrames: [Int: CGRect] = [:]
     @State private var dialsFrame: CGRect = .zero
@@ -29,11 +35,12 @@ struct SetupBuildToday: View {
         self.sports = sports
         self.finish = finish
         _step = State(initialValue: still ? .targets : .reading)
+        _titleStep = State(initialValue: still ? .targets : .reading)
         _shown = State(initialValue: still)
     }
 
     private var title: String {
-        switch step {
+        switch titleStep {
         case .reading: return L10n.tr("Čtu tvůj profil")
         case .targets: return L10n.tr("Nastavuji denní cíle")
         case .building: return L10n.tr("Skládám tvůj den")
@@ -51,12 +58,11 @@ struct SetupBuildToday: View {
             VStack(spacing: 18) {
                 Spacer()
                 Text(verbatim: title)
+                    .id(titleStep)
                     .font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
                     .frame(minHeight: 72, alignment: .bottom)
-                    // One title that changes its words: two titles crossing
-                    // stood over each other (device test of build 602).
-                    .contentTransition(.opacity)
+                    .opacity(titleShown ? 1 : 0)
                 Capsule().fill(Palette.track).frame(width: 120, height: 3)
                     .overlay(alignment: .leading) {
                         Capsule().fill(Palette.ink).frame(width: progress, height: 3)
@@ -79,13 +85,20 @@ struct SetupBuildToday: View {
                 .animation(.easeOut(duration: 0.4), value: shown)
                 dials
                     .opacity(step == .reading ? 0 : 1)
-                    .offset(y: step == .reading ? 24 : landed ? 150 : 0)
+                    // At the end it only settles a little as all of it fades: a long drop
+                    // read as the card falling off the screen (TF 677).
+                    .offset(y: step == .reading ? 24 : landed ? 24 : 0)
                     .animation(.spring(response: 0.55, dampingFraction: 0.8), value: step)
                     .animation(.easeInOut(duration: 0.7), value: landed)
                 Spacer()
                 Spacer()
             }
             .padding(.horizontal, PageGrid.margin)
+            // Everything but the background goes, so the hand-over to Today is
+            // between two equal backgrounds and Today fades in (Petr 2026-12-10:
+            // the card's guessed place on Today made a jump at the end).
+            .opacity(landed ? 0 : 1)
+            .animation(.easeInOut(duration: 0.6), value: landed)
         }
         .coordinateSpace(.named("build"))
         .accessibilityElement(children: .ignore)
@@ -148,14 +161,18 @@ struct SetupBuildToday: View {
                     .stroke(Palette.track, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .animation(.easeInOut(duration: 0.9).delay(0.2 + Double(i) * 0.11), value: shown)
                 if let value {
+                    // The number fades in whole: rolling digits read 100 and 10. on the way (TF 676).
                     Text(verbatim: Fmt.decimal(value)).font(Typo.number(20)).foregroundStyle(Palette.ink)
-                        .contentTransition(.numericText(value: value))
-                        .animation(.easeOut(duration: 0.85).delay(0.9), value: value)
+                        .id(value)
+                        // The old number goes first, the new one comes after: never both at once.
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(1.02)),
+                                                removal: .opacity.animation(.easeIn(duration: 0.12).delay(0.9))))
                 } else {
                     Text(verbatim: "–").font(Typo.number(20)).foregroundStyle(Palette.muted)
                 }
             }
             .frame(width: 58, height: 58)
+            .animation(.easeOut(duration: 0.3).delay(0.9), value: value)
             // The chips land: the dial gives a little.
             .keyframeAnimator(initialValue: 1.0, trigger: poured) { content, scale in
                 content.scaleEffect(scale)
@@ -180,17 +197,29 @@ struct SetupBuildToday: View {
         Task { await SetupProOffer.prefetch(model) }
         shown = true
         await wait(1200)
-        withAnimation(.easeInOut(duration: 0.35)) { step = .targets }
-        await wait(450)
+        await retitle(.targets)
+        await wait(250)
         poured = true
         await wait(1300)
-        withAnimation(.easeInOut(duration: 0.35)) { step = .building }
+        await retitle(.building)
         for _ in 0..<8 where model.today == nil { try? await Task.sleep(for: .milliseconds(500)) }
         await wait(500)
-        // The card goes down to its place on Today, then Today.
+        // The card sinks towards Today as all of it fades, then Today.
         landed = true
-        await wait(700)
+        // Today fades in while the last of it goes: no empty background between (TF 676).
+        await wait(300)
         await finish()
+    }
+
+    /// The next step: the title goes, the step changes (the dials move with it), the new title comes.
+    private func retitle(_ next: Step) async {
+        withAnimation(.easeIn(duration: 0.15)) { titleShown = false }
+        try? await Task.sleep(for: .milliseconds(170))
+        var still = Transaction(animation: nil)
+        still.disablesAnimations = true
+        withTransaction(still) { titleStep = next }
+        withAnimation(.easeInOut(duration: 0.35)) { step = next }
+        withAnimation(.easeOut(duration: 0.2).delay(0.03)) { titleShown = true }
     }
 }
 
