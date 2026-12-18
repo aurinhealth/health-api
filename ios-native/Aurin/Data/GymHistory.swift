@@ -351,11 +351,11 @@ enum GymCoach {
 
     /// Warm-ups before a work weight: half for 10, then 70 % for 5. A weight
     /// comes from what was done on the exercise before (within a quarter of
-    /// it); a stack machine without one leaves the field empty, since half of
+    /// it, at most 80 % of the work weight); a stack machine without one leaves the field empty, since half of
     /// 32 kg (16) need not be on its stack (Petr, leg extension 2026-12-18).
     static func warmups(for kg: Double, known: [Double] = [], machine: Bool = false) -> [GymSuggestion.Planned] {
         func load(_ x: Double) -> Double? {
-            let near = known.filter { $0 > 0 && $0 < kg - 0.01 && abs($0 - x) <= x * 0.25 }
+            let near = known.filter { $0 > 0 && $0 <= kg * 0.8 + 0.01 && abs($0 - x) <= x * 0.25 }
             if let best = near.min(by: { abs($0 - x) < abs($1 - x) }) { return best }
             return machine ? nil : roundLoad(x)
         }
