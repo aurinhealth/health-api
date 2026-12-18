@@ -221,6 +221,10 @@ struct GymSuggestion: Equatable {
     var warmups: [Planned]
     var work: [Planned]
     var line: String
+    /// Weights done on the exercise before and whether it is a stack machine:
+    /// a server weight's warm-ups (APIToday.adjust) pick from them too.
+    var known: [Double] = []
+    var machine = false
 }
 
 /// Push, pull, legs or core: what the next exercise balances.
@@ -345,13 +349,32 @@ enum GymCoach {
                         top: GymSessionMath.repRange(set.plannedReps).map { Double($0.hi) })
     }
 
-    /// Warm-ups before a work weight: half for 10, then 70 % for 5.
-    static func warmups(for kg: Double) -> [GymSuggestion.Planned] {
-        if kg >= 40 {
-            return [GymSuggestion.Planned(kg: roundLoad(kg * 0.5), reps: 10), GymSuggestion.Planned(kg: roundLoad(kg * 0.7), reps: 5)]
+    /// Warm-ups before a work weight: half for 10, then 70 % for 5. A weight
+    /// comes from what was done on the exercise before (within a quarter of
+    /// it); a stack machine without one leaves the field empty, since half of
+    /// 32 kg (16) need not be on its stack (Petr, leg extension 2026-12-18).
+    static func warmups(for kg: Double, known: [Double] = [], machine: Bool = false) -> [GymSuggestion.Planned] {
+        func load(_ x: Double) -> Double? {
+            let near = known.filter { $0 > 0 && $0 < kg - 0.01 && abs($0 - x) <= x * 0.25 }
+            if let best = near.min(by: { abs($0 - x) < abs($1 - x) }) { return best }
+            return machine ? nil : roundLoad(x)
         }
-        if kg >= 20 { return [GymSuggestion.Planned(kg: roundLoad(kg * 0.5), reps: 10)] }
+        if kg >= 40 {
+            let first = load(kg * 0.5), second = load(kg * 0.7)
+            return [GymSuggestion.Planned(kg: first, reps: 10)] + (second != nil && second == first ? [] : [GymSuggestion.Planned(kg: second, reps: 5)])
+        }
+        if kg >= 20 { return [GymSuggestion.Planned(kg: load(kg * 0.5), reps: 10)] }
         return []
+    }
+
+    /// The weights done on an exercise before, and whether its one station is a stack machine.
+    static func known(_ name: String, history: GymHistory) -> [Double] {
+        (history.exercise(name)?.sessions ?? []).flatMap { $0.sets.compactMap(\.kg) }
+    }
+
+    static func machine(_ catalog: GymCatalogExercise?) -> Bool {
+        let stations = catalog?.stations ?? []
+        return stations.count == 1 && !LiftUnits.notMachines.contains(stations[0])
     }
 
     static func suggest(_ name: String, history: GymHistory, before date: String, catalog: GymCatalogExercise?) -> GymSuggestion {
@@ -381,14 +404,16 @@ enum GymCoach {
                 : gap >= 14
                 ? L10n.f("Naposledy před %@ dny. Dnes zůstaň na %@ %@.", String(gap), shown(kg), Units.weightUnit)
                 : L10n.f("Minule %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", lastSets(last), shown(kg), Units.weightUnit)
-            return GymSuggestion(warmups: warmups(for: kg), work: work, line: line)
+            return GymSuggestion(warmups: warmups(for: kg, known: known(name, history: history), machine: machine(catalog)), work: work, line: line,
+                                 known: known(name, history: history), machine: machine(catalog))
         }
         if let top = Self.topKg(last) {
             if gap > 21 {
                 let next = min(top, max(step, (top * 0.9 / step).rounded(.down) * step))
                 let work = Array(repeating: GymSuggestion.Planned(kg: next, reps: goal), count: count)
-                return GymSuggestion(warmups: warmups(for: next), work: work,
-                                     line: L10n.f("Naposledy před %@ dny. Dnes začni lehčeji, na %@ %@.", String(gap), shown(next), Units.weightUnit))
+                return GymSuggestion(warmups: warmups(for: next, known: known(name, history: history), machine: machine(catalog)), work: work,
+                                     line: L10n.f("Naposledy před %@ dny. Dnes začni lehčeji, na %@ %@.", String(gap), shown(next), Units.weightUnit),
+                                     known: known(name, history: history), machine: machine(catalog))
             }
             let next = hit && gap < 14 ? top + step : top
             let work = Array(repeating: GymSuggestion.Planned(kg: next, reps: goal), count: count)
@@ -397,7 +422,8 @@ enum GymCoach {
                 : hit
                 ? L10n.f("Minule %@ a šlo to. Dnes zkus %@ %@.", lastSets(last), shown(next), Units.weightUnit)
                 : L10n.f("Minule %@. Dnes zůstaň na %@ %@ a dotáhni všechna opakování.", lastSets(last), shown(next), Units.weightUnit)
-            return GymSuggestion(warmups: warmups(for: next), work: work, line: line)
+            return GymSuggestion(warmups: warmups(for: next, known: known(name, history: history), machine: machine(catalog)), work: work, line: line,
+                                 known: known(name, history: history), machine: machine(catalog))
         }
         if gap >= 14 {
             let work = Array(repeating: GymSuggestion.Planned(kg: nil, reps: goal), count: count)

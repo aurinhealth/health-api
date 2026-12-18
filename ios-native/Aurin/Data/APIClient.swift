@@ -1069,7 +1069,7 @@ struct GymNext: Decodable, Equatable {
         let localKg = local.work.first?.kg
         if let kg = item(name)?.kg, kg > 0, localKg != nil, kg != localKg {
             out.work = local.work.map { GymSuggestion.Planned(kg: kg, reps: $0.reps) }
-            out.warmups = GymCoach.warmups(for: kg)
+            out.warmups = GymCoach.warmups(for: kg, known: local.known, machine: local.machine)
             out.line = L10n.f("Dnes %@ %@ podle tvých posledních tréninků.", GymCoach.shown(kg), Units.weightUnit)
         }
         if let warning, !warning.isEmpty { out.line = warning }
