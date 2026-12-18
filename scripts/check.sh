@@ -14,7 +14,7 @@ run() {
   "$@" || failed+=("$name")
 }
 
-[ -d node_modules/eslint ] || npm run lint:install >/dev/null 2>&1 || failed+=("install eslint")
+[ -d node_modules/eslint ] || npm run lint:install || failed+=("install eslint")
 
 run "syntax (npm run check)" npm run check
 run "lint (npm run lint)" npm run lint
