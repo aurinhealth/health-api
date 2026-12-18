@@ -23,7 +23,8 @@ test('the 404 page is the site, with the way home and to the App Store, and stay
   assert.match(html,/<html lang="en"/);
   assert.match(html,/<h1>This page doesn’t exist\.<\/h1>/);
   assert.match(html,/<a href="\/">Go to the home page<\/a>/);
-  assert.match(html,/Coming soon to the App Store/);
+  assert.doesNotMatch(html,/Coming soon to the App Store/);
+  assert.ok(html.includes('href="https://apps.apple.com/app/id6827125354"'));
   const preview=await notFoundPage(new Request('https://staging.aurin.health/anything-mistyped')).text();
   assert.match(preview,/<a class="btn" href="https:\/\/apps\.apple\.com\/app\/id\d+">Get the app<\/a>/);
   assert.match(html,/<meta name="robots" content="noindex">/);
