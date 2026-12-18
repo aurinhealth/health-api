@@ -178,7 +178,9 @@ const fromRow = (destination, row) => {
 };
 
 // One destination's preferences; the defaults when there is no row (or no
-// table yet, e.g. before the migration ran).
+// table yet, e.g. before the migration ran). Any other failed read throws: the
+// defaults send to Intervals.icu and Wahoo, so acting on them during a D1 blip
+// sent what the user had turned off (D1 "internal error", prod 2026-12-15, 12-17).
 export async function readSyncPrefs(db, userId, destination) {
   try {
     const row = await db.prepare('SELECT push_planned, push_activities, pull_activities, health_json, updated_at FROM sync_preferences WHERE user_id = ? AND destination = ?').bind(userId, destination).first();
@@ -188,7 +190,7 @@ export async function readSyncPrefs(db, userId, destination) {
     if (FORWARD_TO[destination]) Object.defineProperty(out, 'since', { value: since, enumerable: false });
     return out;
   } catch (error) {
-    if (!/no such table/i.test(error.message)) console.error('Sync preferences read failed', error.message);
+    if (!/no such table/i.test(error.message)) throw error;
     return { ...defaultSyncPrefs(destination), stored: false };
   }
 }

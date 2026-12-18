@@ -23,6 +23,17 @@ function recorder(reply) {
   return { calls, fetchImpl };
 }
 
+test("a failed read of the preferences fails instead of acting on the defaults", async () => {
+  // D1 "internal error" (prod 2026-12-15 and 12-17): the defaults send to Intervals.icu,
+  // so a user who turned sending off would get workouts sent, and a save would keep the defaults.
+  const d = db();
+  await saveSyncPrefs(d, 7, "intervals", { pushPlanned: false, pushActivities: false, pullActivities: true, health: [] });
+  const broken = { prepare: () => ({ bind: () => ({ first: async () => { throw new Error("D1_ERROR: internal error; reference = x"); } }) }) };
+  await assert.rejects(readSyncPrefs(broken, 7, "intervals"), /internal error/);
+  await assert.rejects(saveSyncPrefs({ ...broken, prepare: sql => /^CREATE/.test(sql) ? d.prepare(sql) : broken.prepare(sql) }, 7, "intervals", { pushActivities: true }), /internal error/);
+  assert.equal((await readSyncPrefs(d, 7, "intervals")).pushPlanned, false);
+});
+
 test("without a choice the plan and activities keep going; health data to Intervals.icu waits for a yes", async () => {
   const d = db({ migrate: false });
   assert.deepEqual(await readSyncPrefs(d, 7, "intervals"), { pushPlanned: true, pushActivities: true, pullActivities: true, health: [], forward: [], stored: false });
