@@ -178,10 +178,11 @@ const fromRow = (destination, row) => {
 };
 
 // One destination's preferences; the defaults when there is no row (or no
-// table yet, e.g. before the migration ran). Any other failed read throws: the
-// defaults send to Intervals.icu and Wahoo, so acting on them during a D1 blip
-// sent what the user had turned off (D1 "internal error", prod 2026-12-15, 12-17).
-export async function readSyncPrefs(db, userId, destination) {
+// table yet, e.g. before the migration ran), and after a failed read, so a sync
+// goes on through a D1 blip. strict: a failed read throws instead; a save builds
+// on what it reads, and on the defaults it stored them over the user's choices
+// (D1 "internal error", prod 2026-12-15 and 12-17).
+export async function readSyncPrefs(db, userId, destination, { strict = false } = {}) {
   try {
     const row = await db.prepare('SELECT push_planned, push_activities, pull_activities, health_json, updated_at FROM sync_preferences WHERE user_id = ? AND destination = ?').bind(userId, destination).first();
     if (!row) return { ...defaultSyncPrefs(destination), stored: false };
@@ -190,7 +191,10 @@ export async function readSyncPrefs(db, userId, destination) {
     if (FORWARD_TO[destination]) Object.defineProperty(out, 'since', { value: since, enumerable: false });
     return out;
   } catch (error) {
-    if (!/no such table/i.test(error.message)) throw error;
+    if (!/no such table/i.test(error.message)) {
+      if (strict) throw error;
+      console.error('Sync preferences read failed', error.message);
+    }
     return { ...defaultSyncPrefs(destination), stored: false };
   }
 }
@@ -198,7 +202,7 @@ export async function readSyncPrefs(db, userId, destination) {
 export async function saveSyncPrefs(db, userId, destination, input, { now = Date.now() } = {}) {
   if (!DESTINATIONS.includes(destination)) throw Object.assign(new Error(L('Neznámá aplikace.', 'Unknown app.')), { status: 404 });
   await ensureSyncTables(db);
-  const { stored, ...current } = await readSyncPrefs(db, userId, destination); void stored;
+  const { stored, ...current } = await readSyncPrefs(db, userId, destination, { strict: true }); void stored;
   const next = normalizeSyncPrefs(destination, input, current);
   // A source kept on keeps its start; one turned on now starts now, or
   // BACKFILL_DAYS before when the user also wanted the last two weeks.
