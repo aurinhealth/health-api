@@ -48,7 +48,7 @@ the roadmap (owner decision 2026-12-13); check the latest version first so two a
 
 - Work on your own branch and open a pull request. Never commit straight to `main` or `redesign`, never
   force-push a branch someone else pushed.
-- Before a pull request, run `bash scripts/check.sh` (the same script CI runs as the required job `check`)
+- Before a pull request, run `bash scripts/check.sh` (the same script CI runs as the required job `scripts-check`)
   and follow `.agents/skills/verify/SKILL.md`. A pull request that changes `ios-native/` needs the
   `## TestFlight` section (`.claude/rules/testflight.md`).
 - Write the tests that say what done means before the code, and have them read before you build on them,
@@ -70,7 +70,7 @@ uncommitted changes to tracked files as `refs/checkpoints/<time>` (kept 7 days) 
 `git restore --source=refs/checkpoints/<time> -- <file>`.
 Every commit is a snapshot too. GitHub branch rules keep `main`, `redesign` and `release-*` from deletion
 and force push (the repository deletes a pull request's head branch after the merge, and on 2026-12-17
-that deleted three release branches), and `main` takes only pull requests with green `check` and
+that deleted three release branches), and `main` takes only pull requests with green `scripts-check` and
 `test-guard`. `aurin-prompts` is a private repository on a free plan, where GitHub offers no branch rules.
 
 ## Writing code

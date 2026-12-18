@@ -9,7 +9,7 @@ CI mostly proves the code builds. Before a pull request, run the change the way 
 Only locally or on staging.aurin.health, never on aurin.health.
 
 ## Server (`src/`, `migrations/`, `scripts/`)
-1. `bash scripts/check.sh` (syntax, lint and tests, the same script as CI's required `check` job). A
+1. `bash scripts/check.sh` (syntax, lint and tests, the same script as CI's required `scripts-check` job). A
    failing test is fixed in the code, not skipped, retried until green, slowed down with a sleep or
    rewritten to pass (a wrong test is explained under `## Changed tests`, see AGENTS.md).
 2. Call what the change touches: with `npm run dev` (local) or on staging after the merge to main,

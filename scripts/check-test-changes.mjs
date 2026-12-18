@@ -1,7 +1,7 @@
 // A pull request that removes or rewrites lines of a test that already exists must say why under
 // "## Changed tests" in its description. New tests and new lines in old tests need nothing.
 // A test bent to fit the code hides the bug it was written to catch, and the reviewer (Claude, Gemini or
-// the owner) should see that it happened. Runs in CI (.github/workflows/checks.yml):
+// the owner) should see that it happened. Runs in CI (.github/workflows/test-guard.yml):
 //   PR_BODY="..." node scripts/check-test-changes.mjs origin/main
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";

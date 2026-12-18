@@ -1,7 +1,7 @@
 name: Checks
 
 # scripts/check.sh on every pull request, the same script agents run before they open one. The job
-# "check" is required by the branch rules of main, so it runs on every pull request without a condition
+# "scripts-check" (unique: other workflows have a job called "check") is required by the branch rules of main, so it runs on every pull request without a condition
 # (a skipped job would count as passed). On main the same script is the first job of deploy-worker.yml.
 on:
   pull_request:
@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  scripts-check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

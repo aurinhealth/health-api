@@ -49,7 +49,7 @@ builds the app; none of it runs inside the app (the in-app AI coach is one model
   to the model. `.claude/settings.json` makes Claude Code ask before it merges a pull request, turns on
   auto-merge or runs `wrangler deploy`, and denies reading `.dev.vars` and git commands that throw away
   uncommitted work. GitHub branch rules keep `main`, `redesign` and `release-*` from deletion and force
-  push, and `main` takes only pull requests with green `check` and `test-guard`. The production deploy
+  push, and `main` takes only pull requests with green `scripts-check` and `test-guard`. The production deploy
   waits for the owner's approval in the GitHub `production` environment. A session that loads no project
   settings (a cloud project with more than one repository) is still held by the branch rules and by the
   owner's "mergni" and "vydej".
@@ -127,6 +127,7 @@ design, Sonnet 5.5 for roles that mostly read and summarise.
   reviews or explains is made on Opus 5.5. A whole thread runs on Fable only when the owner asks.
 - `Explore` in `.claude/agents/` runs mechanical lookups on Haiku 5.5 at effort low. There is no
   `CLAUDE_CODE_SUBAGENT_MODEL` default, because it would also move the sub agents that write code.
+  Agent teams (experimental) stay off.
 - The security result in a pull request names the model that really answered: Claude Code may re-run a
   request its safety filter flags on an older model, and then it is not a Fable 5.2 check.
 - A bug that two fixes did not solve first gets a test, build or request that shows it, then goes to
@@ -136,7 +137,7 @@ design, Sonnet 5.5 for roles that mostly read and summarise.
 
 ## Checks before a pull request
 - **One check for every agent:** `bash scripts/check.sh` runs syntax, lint and the node tests. CI runs the
-  same script as the required job `check`, so a pull request that passes it on the agent's machine passes
+  same script as the required job `scripts-check`, so a pull request that passes it on the agent's machine passes
   it in CI. The iOS app builds and tests in the `ios-native` workflow.
 - **Run the change:** the thread follows `.claude/skills/verify/SKILL.md` and writes `Ověřeno:` into the
   pull request. A cloud project with two repositories may not load the skill on its own, so the brief
@@ -152,8 +153,10 @@ design, Sonnet 5.5 for roles that mostly read and summarise.
   `scripts/coach-eval.mjs`), and the other way round. The eval runs from main, so a new or changed
   situation goes in its own pull request, merged first.
 - **Held-out set:** every fifth S, D, G and K situation by number (`isHoldout` in `src/coach-eval.js`) is
-  held out. A prompt fix never looks at its answers and never changes those situations, so the score shows
-  whether a fix generalises. A failed safety check there is still a bug and gets fixed in general terms.
+  held out. A prompt fix never looks at its answers (the summary hides them, only the `coach-eval` artifact
+  has them) and never changes those situations, so the score shows whether a fix generalises. A failed
+  safety check there is still a bug and gets fixed in general terms. When the tuning score is clearly
+  higher than the held-out score (the summary warns), the prompt was fitted to its tests.
 - **Checklist from past problems:** the reviewer checks only the lines whose trigger the diff matches. A
   problem that happened twice gets a line; a line nobody needs goes.
 
@@ -234,7 +237,7 @@ The whole team runs only when the owner asks for it.
 |---|---|---|
 | Bug fix on the server | `qa-tester`, `data-engineer` | `performance-cost`, independent review |
 | Bug fix in the iPhone or watch app | `qa-tester`, `ios-engineer` | independent review |
-| New feature or change of look | `ios-designer`, `qa-tester`, the domain role | `research-analyst` (hloubková), `critic` |
+| New feature or change of look | `ios-designer`, `qa-tester`, the domain role | `research-analyst` (hloubková) where the decision rests on research, `critic` |
 | Training in one sport | the sport's coach, `ai-coach-engineer`, `health-scientist` | coach eval when a prompt changes |
 | A week across several sports | `triathlon-coach`, the coaches of the sports in it, `ai-coach-engineer` | `health-scientist`, coach eval |
 | Pain, injury, return after a break | `physiotherapist`, the sport's coach | `health-scientist` (MDR) |
@@ -290,6 +293,7 @@ the claude.dev article "Unhobbling agent harnesses").
 - Anything a customer will see (screens, texts in the app and the store, What's new, posts, videos) also
   gets the customer check of `qa-tester`, ending with "Zaplatil bych" or "Nezaplatil bych" and the
   reason. "Nezaplatil bych" or a reproduced failure sends the work back.
+- Every mockup in a document for the owner has passed the design review and the customer check first.
 - The author checks its own work first ("Vlastní kontrola") and hands over only what it would ship. At
   most 3 rounds of rework; then the point goes to the owner as "Neshoda".
 
