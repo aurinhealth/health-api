@@ -1793,7 +1793,7 @@ export function templateStrengthPlan(context, template, options = {}) {
   const timing = estimateStrengthTiming(rows, EXERCISES, Number(template.minutes) || estimated);
   snapDumbbells(rows, context?.trainingSetup?.dumbbellWeights);
   // The warm-up, the cardio and the stretching as in a generated plan (Posilovna).
-  const routines = planRoutines(rows, name => EXERCISES[name]?.muscle, context?.trainingSetup || {}, timing.requestedMinutes || 60, { date: context.date, sport: context.profile?.mainSport || context.trainingSetup?.history?.mainSport || '' });
+  const routines = planRoutines(rows, name => EXERCISES[name]?.muscle, context?.trainingSetup || {}, timing.requestedMinutes || 60, { date: context.date, pain: painAreas(context?.athleteState?.memories).map(a => a.id), sport: context.profile?.mainSport || context.trainingSetup?.history?.mainSport || '' });
   const from = String(options.fromName || '').trim();
   const rationale = (from ? L('Trénink ti posílá ' + from + '. ', from + ' sent you this workout. ') : '') + L('Cviky, série a opakování zůstaly, váhy jsou podle tvých tréninků a dnešní připravenosti.', 'The exercises, sets and reps stay; the weights follow your own workouts and today\'s readiness.') + (left.length ? ' ' + L('Kvůli bolesti ' + pain.parts.join(', ') + ' vynechávám: ' + left.join(', ') + '.', 'Because of the ' + pain.parts.join(', ') + ' pain I leave out: ' + left.join(', ') + '.') : '') + (firstSession ? ' ' + L('První trénink v aplikaci: váhy jsou opatrný odhad, uprav je tak, aby ti zbyla 2–3 opakování v rezervě.', 'Your first workout in the app: the weights are a careful estimate; adjust them so you keep 2–3 reps in reserve.') : '');
   return { date: context.date, planName: String(template.name || L('Trénink', 'Workout')).slice(0, 80), deload: null, rationale, timing, focusMuscles: [], loadFactor: factor, protectedLegs: false, recentCompletedSets: history.length, loadEstimates, rows, template: true, ...routines };
@@ -1874,8 +1874,21 @@ export function generateStrengthPlan(context, options = {}) {
   if (!(asked > 0) || options.sessionMinutes || routines <= 0) return whole;
   // Own long routines never take more than half: the session then runs over the chosen time, and says so.
   // A short session with chosen muscles can be too small to build without the routines' time: then they stay on top.
-  try { return buildStrengthPlan(context, { ...options, durationMinutes: Math.max(asked - routines, Math.ceil(asked / 2)), sessionMinutes: asked }); }
-  catch { return whole; }
+  const minimum = Math.ceil(asked / 2);
+  const fit = durationMinutes => buildStrengthPlan(context, { ...options, durationMinutes, sessionMinutes: asked });
+  let plan = whole;
+  try {
+    const budget = Math.max(asked - routines, minimum);
+    plan = fit(budget);
+    // Fewer lifts can change the selected drills and their duration. Allow one
+    // correction, keeping the previous plan if the shorter one cannot fit.
+    const extra = plan.timing.sessionMinutes - asked;
+    if (extra > 0 && budget > minimum) {
+      const shorter = fit(Math.max(minimum, budget - extra));
+      if (shorter.timing.sessionMinutes < plan.timing.sessionMinutes) plan = shorter;
+    }
+  } catch { return plan; }
+  return plan;
 }
 
 function buildStrengthPlan(context, options = {}) {
