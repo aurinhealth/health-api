@@ -40,6 +40,7 @@ enum AccountCaches {
         CoachTextMemory.values = [:]
         ThresholdCheckMemory.kept = nil
         GymHistoryCache.clear()
+        FormJournal.clear()
         ActivityDetailMemory.values = [:]
     }
 }
