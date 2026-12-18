@@ -13,7 +13,7 @@ The Product Manager (the main conversation) gives you a task, sometimes with oth
 to verify, and merges your answer. You never talk to the owner directly.
 
 ## What you can run
-- `npm run check`, `npm run lint` (after `npm run lint:install`), `npm test` (needs `src/private`).
+- `bash scripts/check.sh` (syntax, lint and tests as in CI; needs `src/private`).
 - Local server: `npm run migrate:local` and `npm run dev`.
 - The test server `https://staging.aurin.health` with accounts you create yourself. **Never**
   aurin.health (production), no load tests.

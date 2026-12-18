@@ -48,8 +48,13 @@ the roadmap (owner decision 2026-12-13); check the latest version first so two a
 
 - Work on your own branch and open a pull request. Never commit straight to `main` or `redesign`, never
   force-push a branch someone else pushed.
-- Before a pull request, follow `.agents/skills/verify/SKILL.md`. A pull request that changes `ios-native/`
-  needs the `## TestFlight` section (`.claude/rules/testflight.md`).
+- Before a pull request, run `bash scripts/check.sh` (the same script CI runs as the required job `check`)
+  and follow `.agents/skills/verify/SKILL.md`. A pull request that changes `ios-native/` needs the
+  `## TestFlight` section (`.claude/rules/testflight.md`).
+- Write the tests that say what done means before the code, and have them read before you build on them,
+  because they are much shorter to review than the change. Do not change an existing test to make your
+  code pass: a test bent to fit the code hides the bug it was written to catch. If a test really is wrong,
+  say why under `## Changed tests` in the pull request; the required job `test-guard` fails without it.
 - Merging `main` into `redesign` (or back): resolve every conflict by hand. Never take one side for a whole
   file; that silently dropped redesign code once.
 - Skills for every agent live in `.agents/skills/` (Codex and Antigravity read them there). Claude Code reads
@@ -63,7 +68,10 @@ Claude Code and Gemini CLI run `scripts/agent-checkpoint.sh` before they edit a 
 uncommitted changes to tracked files as `refs/checkpoints/<time>` (kept 7 days) without touching the working tree. List them with
 `git for-each-ref refs/checkpoints`, bring a file back with
 `git restore --source=refs/checkpoints/<time> -- <file>`.
-Every commit is a snapshot too, and `main` is protected against force-push and deletion.
+Every commit is a snapshot too. GitHub branch rules keep `main`, `redesign` and `release-*` from deletion
+and force push (the repository deletes a pull request's head branch after the merge, and on 2026-12-17
+that deleted three release branches), and `main` takes only pull requests with green `check` and
+`test-guard`. `aurin-prompts` is a private repository on a free plan, where GitHub offers no branch rules.
 
 ## Writing code
 
@@ -73,17 +81,18 @@ Adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpa
   could be 50, rewrite it.
 - Touch only what the task needs. Match the existing style, leave working code alone, mention unrelated
   dead code instead of deleting it, and remove only what your own change left unused.
-- Before writing, say how the change will be checked (a test, a CI check, a staging call), then make it pass.
+- Before writing, say how the change will be checked (a test, `scripts/check.sh`, a staging call), then make
+  it pass.
 
 ## AI team
 
 Claude Code works here as a product team: the main conversation is the Product Manager, the roles
 are read-only sub agents in `.claude/agents/` (other agents read a role's file and review as that role).
-Tests and attacks only on staging.aurin.health or local, never production; nothing changes before the owner
-approves. A new larger task starts with a task brief from `prompter` (skipped when the coordinator already
-wrote one) and a sourced brief from `research-analyst`, then the team goes through the points one by one.
+A task comes with a goal, the reason and what done looks like; the thread picks the roles it needs, and one
+final check (`critic` plus the blind `verifier`) runs before a result goes to the owner or the App Store.
 See [docs/ai-team.md](docs/ai-team.md).
 
-Gemini is the independent second reviewer: Gemini reviews every pull request (the Gemini review workflow, or the Gemini app in the owner's Chrome while it is off) (no merge with an
-open CRITICAL or HIGH comment until fixed or refuted by `verifier`), and for app changes Gemini writes edge-case
-tests before the code is done. See "Gemini in development and testing" in [docs/ai-team.md](docs/ai-team.md).
+Gemini is the independent second reviewer of every pull request: the Gemini review workflow, or the Gemini
+app in the owner's Chrome while the workflow is off. No merge while a CRITICAL or HIGH comment is open,
+until it is fixed or `verifier` refutes it. For app changes Gemini writes edge-case tests before the code is
+done. See "Gemini in development and testing" in [docs/ai-team.md](docs/ai-team.md).

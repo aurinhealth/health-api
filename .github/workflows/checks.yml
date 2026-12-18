@@ -1,15 +1,10 @@
-name: Health & Strength tests
+name: Checks
 
-# Pull requests only: on main the same checks run as the first job of
-# deploy-worker.yml, before anything is deployed.
+# scripts/check.sh on every pull request, the same script agents run before they open one. The job
+# "check" is required by the branch rules of main, so it runs on every pull request without a condition
+# (a skipped job would count as passed). On main the same script is the first job of deploy-worker.yml.
 on:
   pull_request:
-    paths:
-      - "src/**"
-      - "tests/**"
-      - "package.json"
-      - "eslint.config.mjs"
-      - ".github/workflows/health-strength-tests.yml"
 
 permissions:
   contents: read
@@ -21,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  node-tests:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -42,11 +37,5 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Check syntax
-        run: npm run check
-
-      - name: Lint (undefined variables)
-        run: npm run lint:install && npm run lint
-
-      - name: Run tests
-        run: npm test
+      - name: Checks (scripts/check.sh)
+        run: bash scripts/check.sh
