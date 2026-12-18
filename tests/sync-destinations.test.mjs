@@ -30,8 +30,14 @@ test("a save after a failed read of the preferences fails instead of storing the
   await saveSyncPrefs(d, 7, "intervals", { pushPlanned: false, pushActivities: false, pullActivities: true, health: [] });
   const broken = { prepare: () => ({ bind: () => ({ first: async () => { throw new Error("D1_ERROR: internal error; reference = x"); } }) }) };
   assert.equal((await readSyncPrefs(broken, 7, "intervals")).stored, false);
-  await assert.rejects(readSyncPrefs(broken, 7, "intervals", { strict: true }), /internal error/);
-  await assert.rejects(saveSyncPrefs({ ...broken, prepare: sql => /^CREATE/.test(sql) ? d.prepare(sql) : broken.prepare(sql) }, 7, "intervals", { pushActivities: true }), /internal error/);
+  await assert.rejects(readSyncPrefs(broken, 7, "intervals", { strict: true }), error => error.status === 503 && !/D1_ERROR/.test(error.message));
+  await assert.rejects(saveSyncPrefs({ ...broken, prepare: sql => /^CREATE/.test(sql) ? d.prepare(sql) : broken.prepare(sql) }, 7, "intervals", { pushActivities: true }), { status: 503 });
+  // The second read (where each forwarded app's workouts start) fails the save too.
+  await saveSyncPrefs(d, 7, "intervals", { forward: ["wahoo"] });
+  const before = (await d.prepare("SELECT health_json FROM sync_preferences WHERE user_id = 7 AND destination = 'intervals'").first()).health_json;
+  const second = { prepare: sql => /^SELECT health_json/.test(sql) ? broken.prepare(sql) : d.prepare(sql) };
+  await assert.rejects(saveSyncPrefs(second, 7, "intervals", { pushActivities: true }, { now: Date.now() + 86400000 }), { status: 503 });
+  assert.equal((await d.prepare("SELECT health_json FROM sync_preferences WHERE user_id = 7 AND destination = 'intervals'").first()).health_json, before);
   assert.equal((await readSyncPrefs(d, 7, "intervals")).pushPlanned, false);
 });
 

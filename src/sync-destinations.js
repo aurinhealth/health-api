@@ -140,13 +140,22 @@ function splitHealth(stored) {
   return { health: rest.includes('all') ? 'all' : rest, since, consent, others };
 }
 
-async function forwardEntries(db, userId, destination = 'intervals') {
+// A save's failed read (strict): a retryable error for the app, not D1's text.
+const readFailed = error => {
+  console.error('Sync preferences read failed', error.message);
+  return Object.assign(new Error(L('Nastavení se teď nepodařilo načíst. Zkus to prosím znovu.', "The settings couldn't be read just now. Please try again.")), { status: 503 });
+};
+
+async function forwardEntries(db, userId, destination = 'intervals', { strict = false } = {}) {
   try {
     const row = await db.prepare("SELECT health_json FROM sync_preferences WHERE user_id = ? AND destination = ?").bind(userId, destination).first();
     let stored = [];
     try { stored = JSON.parse(row?.health_json || '[]'); } catch { stored = []; }
     return splitHealth(stored);
-  } catch { return { since: {}, consent: {}, others: {} }; }
+  } catch (error) {
+    if (strict && !/no such table/i.test(error.message)) throw readFailed(error);
+    return { since: {}, consent: {}, others: {} };
+  }
 }
 
 // Where Apple Health's data from other apps starts (apple-health-forward.js); null before the user's yes.
@@ -192,7 +201,7 @@ export async function readSyncPrefs(db, userId, destination, { strict = false } 
     return out;
   } catch (error) {
     if (!/no such table/i.test(error.message)) {
-      if (strict) throw error;
+      if (strict) throw readFailed(error);
       console.error('Sync preferences read failed', error.message);
     }
     return { ...defaultSyncPrefs(destination), stored: false };
@@ -209,7 +218,7 @@ export async function saveSyncPrefs(db, userId, destination, input, { now = Date
   let health = next.health, started = [], stopped = [];
   if (destination === 'google' && health === 'all') health = [...HEALTH_TYPES.google];
   if (FORWARD_TO[destination]) {
-    const { since: before, consent } = await forwardEntries(db, userId, destination);
+    const { since: before, consent } = await forwardEntries(db, userId, destination, { strict: true });
     const at = new Date(now).toISOString(), from = new Date(now - (input?.backfill === true ? BACKFILL_DAYS * 86400000 : 0)).toISOString();
     started = next.forward.filter(source => !before[source]);
     stopped = Object.keys(before).filter(source => !next.forward.includes(source));
@@ -218,7 +227,7 @@ export async function saveSyncPrefs(db, userId, destination, input, { now = Date
     // Health data from other apps (Apple Health only): kept while any of its types is on,
     // given anew only with the app's yes (consent: true), so an older app's "All" sends nothing.
     if (destination === 'apple' && OTHER_TYPES.some(type => healthAllowed(next, type))) {
-      const { others } = await forwardEntries(db, userId, destination);
+      const { others } = await forwardEntries(db, userId, destination, { strict: true });
       if (others.consent) entries.push('from:health@' + (others.from || others.consent), 'consent:health@' + others.consent);
       else if (input?.consent === true) entries.push('from:health@' + from, 'consent:health@' + at);
     }
