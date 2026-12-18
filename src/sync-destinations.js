@@ -248,12 +248,16 @@ export async function saveSyncPrefs(db, userId, destination, input, { now = Date
 // the workout ids as personal data, Google's Limited Use wants the data gone.
 // A reconnect does not send twice: the next pass finds the ones already there
 // (by our external_id at Intervals.icu, by their time elsewhere; watch-forward.js).
+// A save that fails (D1 blip) does not keep the rest from going: each
+// destination on its own, the record deleted anyway, then the first failure.
 export async function stopForwarding(db, userId, source) {
+  let failed = null;
   for (const destination of Object.keys(FORWARD_TO)) {
     const prefs = await readSyncPrefs(db, userId, destination);
-    if (prefs.forward?.includes(source)) await saveSyncPrefs(db, userId, destination, { forward: prefs.forward.filter(s => s !== source) });
+    if (prefs.forward?.includes(source)) await saveSyncPrefs(db, userId, destination, { forward: prefs.forward.filter(s => s !== source) }).catch(error => { failed ||= error; });
   }
   await db.prepare("DELETE FROM sync_sends WHERE user_id = ? AND destination IN ('intervals', 'google', 'apple') AND activity_key LIKE ?").bind(userId, FORWARD_KEY[source] + '%').run().catch(error => { if (!/no such table/i.test(error.message)) throw error; });
+  if (failed) throw failed;
 }
 
 // Disconnecting a destination (Google Health, Intervals.icu) ends what other
@@ -261,8 +265,9 @@ export async function stopForwarding(db, userId, source) {
 // went is deleted, as it has no use any more.
 export async function stopForwardingTo(db, userId, destination) {
   const prefs = await readSyncPrefs(db, userId, destination);
-  if (prefs.forward?.length) await saveSyncPrefs(db, userId, destination, { forward: [] });
+  const failed = prefs.forward?.length ? await saveSyncPrefs(db, userId, destination, { forward: [] }).then(() => null, error => error) : null;
   await db.prepare("DELETE FROM sync_sends WHERE user_id = ? AND destination = ? AND (activity_key LIKE 'wahoo:%' OR activity_key LIKE 'google:%')").bind(userId, destination).run().catch(error => { if (!/no such table/i.test(error.message)) throw error; });
+  if (failed) throw failed;
 }
 
 export const healthAllowed = (prefs, type) => prefs?.health === 'all' || (Array.isArray(prefs?.health) && prefs.health.includes(type));

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
 import {
   readSyncPrefs, forwardSince, saveSyncPrefs, normalizeSyncPrefs, allowedWellness, syncOverview, sendActivity, retrySend, activitySends,
-  normalizeActivity, googleExercise, googleMissingScopes, retrySyncSends, sentByAurin
+  normalizeActivity, googleExercise, googleMissingScopes, retrySyncSends, sentByAurin, stopForwarding, stopForwardingTo
 } from "../src/sync-destinations.js";
 import { EXTRA_SCOPES, HEALTH_SCOPES } from "../src/google-scopes.js";
 import { storeLocalEvent, syncLocalWorkout } from "../src/local-workouts.js";
@@ -39,6 +39,18 @@ test("a save after a failed read of the preferences fails instead of storing the
   await assert.rejects(saveSyncPrefs(second, 7, "intervals", { pushActivities: true }, { now: Date.now() + 86400000 }), { status: 503 });
   assert.equal((await d.prepare("SELECT health_json FROM sync_preferences WHERE user_id = 7 AND destination = 'intervals'").first()).health_json, before);
   assert.equal((await readSyncPrefs(d, 7, "intervals")).pushPlanned, false);
+});
+
+test("disconnecting an app deletes what of it has not gone even when saving the preferences fails", async () => {
+  const d = db();
+  await saveSyncPrefs(d, 7, "intervals", { forward: ["wahoo"] });
+  await saveSyncPrefs(d, 7, "google", { forward: ["wahoo"] });
+  await d.prepare("INSERT INTO sync_sends (user_id, activity_key, destination, status) VALUES (7, 'wahoo:1', 'google', 'pending')").run();
+  const fail = new Error("D1_ERROR: internal error; reference = y");
+  const flaky = { prepare: sql => /^SELECT health_json/.test(sql) ? { bind: () => ({ first: async () => { throw fail; } }) } : d.prepare(sql) };
+  await assert.rejects(stopForwarding(flaky, 7, "wahoo"), { status: 503 });
+  assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM sync_sends WHERE user_id = 7").first()).n, 0);
+  await assert.rejects(stopForwardingTo(flaky, 7, "google"), { status: 503 });
 });
 
 test("without a choice the plan and activities keep going; health data to Intervals.icu waits for a yes", async () => {
