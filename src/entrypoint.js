@@ -2893,7 +2893,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const prevGym=await readGymPlan(env.DB,dp.date,{includeCancelled:true});
         const oldGymValues=prevGym?.stored&&!prevGym.cancelled?prevGym.values:null;
         const gymRows=(await dayRows(dp.date)).filter(strengthOf);
-        const oldGymTime=timeOf(gymRows[0]);
+        // The stored plan's own event (its plan puts it back on Vrátit), and its time, not an imported strength workout's.
+        const planEvent=oldGymValues?await env.DB.prepare('SELECT id FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+dp.date).first():null;
+        const oldGymTime=timeOf(gymRows.find(r=>planEvent&&r.external_id==='planned:'+planEvent.id)||gymRows[0]);
         if(target.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
           const ctxForDay={...strengthContext,date:dp.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==dp.date),...builtGyms]}};
@@ -2936,7 +2938,6 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           }else{
             // The new session is saved first: the gym goes only once it is in, so a failed save leaves the day as it was.
             // Every strength event is kept as that event, except the stored plan's own, which its plan puts back.
-            const planEvent=oldGymValues?await env.DB.prepare('SELECT id FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+dp.date).first():null;
             const olds=await Promise.all(gymRows.map(r=>planEvent&&r.external_id==='planned:'+planEvent.id?null:oldSession(r.external_id)));
             const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
             backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.status==='already_scheduled'?null:scheduled?.eventId||null});
