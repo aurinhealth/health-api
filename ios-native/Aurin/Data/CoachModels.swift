@@ -206,6 +206,8 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     let fromExercise: String?
     let toExercise: String?
     let eventSnapshot: Snapshot?
+    /// A confirmed card's Vrátit token, given again when the chat opens (audit K11).
+    var undo: String? = nil
     /// activity_kcal: the done activity, its calories now and the new ones.
     var activityName: String? = nil
     /// gym_add: the sets and reps of the added exercise and where the plan puts it.

@@ -564,11 +564,11 @@ struct CoachView: View {
     // MARK: Actions
 
     /// `replyTo`: the coach message whose question chip the text is (a free answer).
-    private func send(replyTo: Int? = nil) async {
-        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func send(replyTo: Int? = nil, resend: String? = nil) async {
+        let text = (resend ?? input).trimmingCharacters(in: .whitespacesAndNewlines)
         let picture = photo
         // A data question from the arrow, sent as it was put in: still answered from data.
-        if let prompt = filled, replyTo == nil {
+        if let prompt = filled, replyTo == nil, resend == nil {
             filled = nil
             if prompt.intent != nil, picture == nil, text == prompt.text { await ask(prompt); return }
         }
@@ -580,7 +580,7 @@ struct CoachView: View {
         }
         // A chip of the server's question is a free answer, also with the week's messages used up.
         guard !text.isEmpty || picture != nil, !sending, !usedUp || replyTo != nil else { return }
-        input = ""
+        if resend == nil { input = "" }
         photo = nil
         error = nil
         unfinished = nil
@@ -728,7 +728,8 @@ struct CoachView: View {
                     : (error as? URLError)?.code == .timedOut ? L10n.tr("Odpověď trvala moc dlouho. Zkus to znovu.")
                     : reason ?? L10n.tr("Odpověď se nepodařilo získat.") }
             } else {
-                self.error = error.localizedDescription
+                // Cut off halfway: a plain sentence, not the system's error or a bare "502" (audit K2).
+                self.error = L10n.tr("Odpověď se přerušila. Zkus to znovu.")
             }
         }
     }
@@ -743,10 +744,10 @@ struct CoachView: View {
     /// Try again under a message that got no answer: it goes out once more.
     private func retry(_ bubble: Bubble) {
         guard bubble.mine, bubble.failed != nil, !sending else { return }
-        input = bubble.text
         photo = failedPhoto
         failedPhoto = nil
-        Task { await send() }
+        // The failed text goes out as it was; a draft typed meanwhile stays in the field (audit K1).
+        Task { await send(resend: bubble.text) }
     }
 
     /// Under the line about the lost connection: the answer from the chat once the server saved it.
@@ -1178,7 +1179,11 @@ struct CoachView: View {
     private func show(_ chat: ChatDetail) {
         chatId = chat.id
         if aboutSubject { keepChat(chat.id) }
-        usedUp = allowance?.usedUp == true
+        // A conversation written in the last 30 minutes may still go on with the week used up
+        // (src/coach-allowance.js checkCoachMessage): the field stays open and the server
+        // decides; a refused message stays in the field (audit K14).
+        let running = chat.messages.compactMap { ChatsPanel.date($0.createdAt) }.max().map { Date().timeIntervalSince($0) < 30 * 60 } ?? false
+        usedUp = allowance?.usedUp == true && !running
         // The proposals stay under the answer they came with, decided or still open.
         let actions = chat.actions ?? []
         messages = chat.messages.map { m in
@@ -1191,6 +1196,7 @@ struct CoachView: View {
                     for a in bubble.actions {
                         guard let draft = a.draftId, let state = a.draftStatus, state != "draft" else { continue }
                         bubble.decided[draft] = state == "confirmed" ? L10n.tr("Potvrzeno.") : state == "rejected" ? L10n.tr("Zamítnuto.") : L10n.tr("Návrh už neplatí.")
+                        if state == "confirmed", let token = a.undo { bubble.undo[draft] = token }
                     }
                 }
                 return bubble
@@ -1842,6 +1848,8 @@ struct ChatsPanel: View {
     @State private var query = ""
     /// nil while nothing is searched (fewer than 2 letters) or the search is on its way.
     @State private var results: [ChatSearchResult]?
+    @State private var searchFailed = false
+    @State private var searchTry = 0
     @State private var showSettings = false
     @State private var confirmDeleteAll = false
     @State private var deleteFailed: String?
@@ -2004,13 +2012,17 @@ struct ChatsPanel: View {
             if let fresh = try? await model.api.chats() { chats = fresh }
         }
         // Searched once the typing stops for a moment, so not every letter reads the chats.
-        .task(id: searchText) {
+        .task(id: [searchText, String(searchTry)]) {
             results = nil
+            searchFailed = false
             let text = searchText
             guard text.count >= 2, !model.demo else { return }
             try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled, let found = try? await model.api.searchChats(text), !Task.isCancelled else { return }
-            results = found
+            guard !Task.isCancelled else { return }
+            let found = try? await model.api.searchChats(text)
+            guard !Task.isCancelled else { return }
+            // A failed search says so with Try again, not a spinner for ever (audit K6).
+            if let found { results = found } else { searchFailed = true }
         }
     }
 
@@ -2066,6 +2078,15 @@ struct ChatsPanel: View {
             } header: {
                 if !results.isEmpty { SectionLabel(text: L10n.plural("%lld konverzací", results.count)) }
             }
+        } else if searchFailed {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Hledání se nepodařilo.").font(Typo.small).foregroundStyle(Palette.muted)
+                Button { searchTry += 1 } label: {
+                    Text("Zkusit znovu").font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            .listRowBackground(Color.clear)
         } else {
             ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
         }
@@ -2295,6 +2316,8 @@ struct CoachSettingsSheet: View {
     @AppStorage("coach.stepsOpen") private var stepsOpen = false
     @AppStorage("coach.followUpsOn") private var followUpsOn = true
     @State private var status: SubscriptionStatus?
+    /// The subscription didn't load: the weekly card says so, not "no limit" (audit K7).
+    @State private var usageFailed = false
     @State private var packs: CoachPacks?
     @State private var memoryOff = false
     @State private var memoryLoaded = false
@@ -2520,6 +2543,8 @@ struct CoachSettingsSheet: View {
         let trailing: String = isPro && allowance != nil ? L10n.f("%lld %% využito", percent) : ""
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
+            // Only a loaded status without an allowance is no limit; before it loads, nothing yet.
+            guard status != nil else { return usageFailed ? L10n.tr("Limit se nepodařilo načíst. Zkus to znovu později.") : " " }
             guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
             return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
         }()
@@ -2646,7 +2671,7 @@ struct CoachSettingsSheet: View {
 
     private func loadUsage() async {
         guard !model.demo else { return }
-        if let s = try? await model.api.subscription() { status = s }
+        if let s = try? await model.api.subscription() { status = s; usageFailed = false } else if status == nil { usageFailed = true }
         if isPro { packs = try? await model.api.coachPacks() }
     }
 
