@@ -626,6 +626,7 @@
 "RPE je uložené i v Intervals.icu." = "RPE is saved, in Intervals.icu too.";
 "RPE je uložené, zápis do Intervals.icu selhal: %@" = "RPE is saved; write to Intervals.icu failed: %@";
 "Recept se nepodařilo smazat: %@" = "Couldn't delete the recipe: %@";
+"Fotku se nepodařilo otevřít. Zkus jinou." = "Couldn't open that photo. Try another one.";
 "Recepty se nepodařilo načíst." = "Couldn't load your recipes.";
 "Recept složíš ze surovin a pak ho přidáš jedním klepnutím, po porcích." = "Build a recipe from ingredients, then add it one serving at a time with a tap.";
 "Recepty" = "Recipes";
