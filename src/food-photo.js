@@ -117,7 +117,10 @@ export async function readFoodPhotoWithAI(env, { image, mode = "label", language
     format: FOOD_PHOTO_SCHEMA, maxOutputTokens: 1500,
     model: env.OPENAI_VISION_MODEL || lightModel(env)
   });
-  return { result: { ...photoResultFromAnswer(r.text, kind), aiGenerated: true }, model: r.model };
+  // Nothing read stays null, so the route says "unreadable" with its advice
+  // ({...null} was an empty object that passed as a result, app audit F14).
+  const read = photoResultFromAnswer(r.text, kind);
+  return { result: read ? { ...read, aiGenerated: true } : null, model: r.model };
 }
 
 // ---- The number under a barcode, when the camera cannot decode the bars ----
