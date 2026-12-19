@@ -71,6 +71,16 @@ enum SessionKeychain {
         return (stored.expires ?? .distantFuture) > Date()
     }
 
+    /// The hosts whose sign-in ran out while the app was closed: this launch
+    /// dropped it, so the app cleans up as after an expiry in use (AppModel.init).
+    nonisolated(unsafe) private static var ranOut: Set<String> = []
+
+    static func ranOut(_ host: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return ranOut.contains(host)
+    }
+
     /// Signing out: the Keychain copy goes with the cookie.
     static func delete(_ host: String) {
         lock.lock()
@@ -100,6 +110,7 @@ enum SessionKeychain {
         guard let stored = read(host) else { return }
         if let expires = stored.expires, expires <= Date() {
             SecItemDelete(query(host) as CFDictionary)
+            ranOut.insert(host)
             return
         }
         let present = sessionCookies().contains { $0.domain == host }

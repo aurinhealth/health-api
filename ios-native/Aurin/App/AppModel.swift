@@ -320,6 +320,12 @@ final class AppModel {
             Self.live = self
             // Water from Siri, Shortcuts or the Voda control goes out now, not on the next refresh.
             PendingDrinks.sendNow = { [weak self] in _ = await self?.writes.send(reloadToday: true) }
+            // The sign-in ran out while the app was closed (SessionKeychain drops
+            // an expired one at launch): the widgets, the watch and the lock screen
+            // still show that account, so the same clean-up as an expiry in use runs.
+            if phase == .signedOut, let host = api.baseURL.host(), SessionKeychain.ranOut(host) {
+                signOut(expired: true)
+            }
         }
     }
 

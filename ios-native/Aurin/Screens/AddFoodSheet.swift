@@ -524,15 +524,18 @@ struct AddFoodSheet: View {
         }
     }
 
-    /// A food from the photo that is one of the user's own (every word of the
-    /// AI's name starts a word of it) takes the own food's values: nothing is
-    /// looked up on the web.
-    private static func ownFood(_ item: PhotoItem, saved: [FoodProduct]) -> PhotoItem {
+    /// A food from the photo that is one of the user's own takes the own food's
+    /// values: nothing is looked up on the web. The names match both ways (each
+    /// word starts a word of the other, so "kaše" finds "kaši"), and a word more
+    /// is another food: "rice" is not "rice crackers" (app audit F8).
+    static func ownFood(_ item: PhotoItem, saved: [FoodProduct]) -> PhotoItem {
         let wanted = Self.fold(item.product.name).split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        // A word may differ only by an ending (2 letters): "pea" is not "peanut" (Gemini review).
+        let covers = { (a: [Substring], b: [Substring]) in a.allSatisfy { q in b.contains { ($0.hasPrefix(q) || q.hasPrefix($0)) && abs($0.count - q.count) <= 2 } } }
         guard !wanted.isEmpty, let own = saved.first(where: { product in
             guard !product.perPortion, product.calories_100g != nil else { return false }
             let words = Self.fold(product.name).split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            return wanted.allSatisfy { q in words.contains { $0.hasPrefix(q) } }
+            return covers(wanted, words) && covers(words, wanted)
         }) else { return item }
         return PhotoItem(product: own, amount: item.amount, mine: true)
     }
