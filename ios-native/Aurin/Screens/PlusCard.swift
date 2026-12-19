@@ -615,7 +615,7 @@ struct DrinkSheet: View {
                         Button { kind = d.id } label: {
                             VStack(spacing: 5) {
                                 Image(systemName: d.symbol).scaledFont(18)
-                                Text(d.label).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+                                Text(verbatim: L10n.tr(d.label)).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
                             }
                             .foregroundStyle(kind == d.id ? Palette.onButton : Palette.ink)
                             .frame(maxWidth: .infinity).frame(height: 62)
