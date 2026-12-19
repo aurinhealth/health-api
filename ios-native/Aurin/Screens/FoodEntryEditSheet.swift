@@ -38,8 +38,10 @@ struct FoodEntryEditSheet: View {
         return fluid ? Units.ml(v) : v
     }
 
+    /// Only a typed change counts: 250 ml shows as 8.5 fl oz, which is 251 ml
+    /// back, and saving that would change the drink by itself (app audit F18).
     private var amountChanged: Bool {
-        guard let logged, let typed = typedAmount else { return false }
+        guard let logged, let typed = typedAmount, amountText != Self.text(fluid ? Units.volume(logged.value) : logged.value) else { return false }
         return abs(typed - logged.value) >= 0.05
     }
 
