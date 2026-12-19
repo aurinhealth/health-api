@@ -92,7 +92,7 @@ test("when a day's newer item fails, its older items wait, other days go on", as
 
 test("an old session joins the backup only after its deletion went through", () => {
   // Replaced session: the callback keeps only the new one; the old one is added once replace returned.
-  assert.match(route, /backup=\{date:dp\.date,newEventId:s\.eventId\};/);
+  assert.match(route, /backup=\{date:dp\.date,newEventId:s\.status==='already_scheduled'\?null:s\.eventId\};/);
   assert.match(route, /if\(!scheduled\)\{skipped\+\+;continue;\}\s*if\(backup\)Object\.assign\(backup,old,/);
   // Calendar-only gym: a failed deletion is counted and not put in the backups.
   assert.match(route, /try\{await deletePlannedEvent\(env,\{eventId:row\.external_id\}\);\}catch\{skipped\+\+;if\(!\(olds\[i\]\?\.oldLocalEventId&&await localGone\(olds\[i\]\.oldLocalEventId\)\)\)continue;\}\s*if\(olds\[i\]\)backups\.push/);
@@ -158,4 +158,18 @@ test("two Undos of one Apply, and an Apply between them: the new Apply's backups
   await settleWeekRecalcUndo(db, { weekStart: week, read: second, left: [] });
   const state = await readWeekRecalcState(db, week);
   assert.deepEqual(state?.payload?.backups?.map(b => b.newEventId), ["planned:local-b"]);
+});
+
+test("Undo never deletes a session that was on the day before the Apply", () => {
+  // The scheduler finds the same workout already there: its id is no new session.
+  assert.match(route, /newEventId:s\.status==='already_scheduled'\?null:s\.eventId/);
+  assert.match(route, /newEventId:scheduled\?\.status==='already_scheduled'\?null:scheduled\?\.eventId\|\|null/);
+});
+
+test("a gym day with a stored plan keeps its other strength events for Undo", () => {
+  const swap = route.slice(route.indexOf("The new session is saved first"));
+  // Only the stored plan's own event is left to the plan; an imported strength workout is kept as that event.
+  assert.match(swap, /event_key=\?'\)\.bind\(env\.USER_ID,'health-strength-'\+dp\.date\)/);
+  assert.match(swap, /gymRows\.map\(r=>planEvent&&r\.external_id==='planned:'\+planEvent\.id\?null:oldSession\(r\.external_id\)\)/);
+  assert.doesNotMatch(swap, /const olds=oldGymValues\?\[\]/);
 });
