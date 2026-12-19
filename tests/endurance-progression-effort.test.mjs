@@ -54,3 +54,14 @@ test("the athlete's own full rating beats a short Intervals pairing of the same 
   const done = await planSportDates(env, { templateId: "run-10k", startDate: "2026-10-12" }, "2026-10-12", "2026-10-19", { completedOnly: true });
   assert.deepEqual(done, ["2026-10-14"]);
 });
+
+test("a step up goes back on the true median of two hard ratings, and an unanswered trend proposal ends with its week", async () => {
+  const { planChoice } = await import("../src/training-plans.js");
+  const monday = "2026-10-19", plan = { templateId: "run-10k", startDate: "2026-10-12", raceDate: "2026-12-20", raceKm: 10 };
+  const stepped = { ...plan, stepUp: { from: "2026-10-12", by: 1 } };
+  assert.equal(planTrend(stepped, monday, { keysDone: true, rpe: [8, 10] }).stepUp, null);
+  const offered = planTrend(plan, monday, { keysDone: true, rpe: [6, 6] });
+  assert.equal(planChoice(offered, offered.proposal, "keep", { today: monday }).stepUp ?? null, null);
+  const nextWeek = planTrend(offered, "2026-10-26", {});
+  assert.equal(nextWeek.proposal ?? null, null);
+});
