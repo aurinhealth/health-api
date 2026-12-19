@@ -73,7 +73,7 @@ struct RecipeEditorView: View {
                             Spacer(minLength: 8)
                             TextField("100", text: $item.amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                                 .font(Typo.number(20)).frame(width: 70)
-                            Text(item.product.perPortion ? "ks" : item.product.unit).font(Typo.caption).foregroundStyle(Palette.muted)
+                            Text(verbatim: L10n.tr(item.product.perPortion ? "ks" : item.product.unit)).font(Typo.caption).foregroundStyle(Palette.muted)
                             Button { items.removeAll { $0.id == item.id } } label: {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.faint)
                             }

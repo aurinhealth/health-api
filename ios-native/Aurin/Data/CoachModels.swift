@@ -36,6 +36,9 @@ struct AssistantResult: Decodable, Equatable {
     var confirmedInChat: [CoachAction]? = nil
     /// "Vrať to" took back workouts the coach logged: their Apple Health copies go too.
     var removedWorkouts: [String]? = nil
+    /// "Vrať to" took back a phone setting card (units, language, a notification):
+    /// the app puts it back as after the card's Vrátit (src/entrypoint.js undoTokens).
+    var undoneSettings: [CoachAction]? = nil
     /// "From last night's sleep and this morning's HRV" and "From memory: …"
     /// under the answer (src/coach-steps.js sourceLines); the live answer only.
     var sources: Sources? = nil
@@ -203,6 +206,8 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     let fromExercise: String?
     let toExercise: String?
     let eventSnapshot: Snapshot?
+    /// A confirmed card's Vrátit token, given again when the chat opens (audit K11).
+    var undo: String? = nil
     /// activity_kcal: the done activity, its calories now and the new ones.
     var activityName: String? = nil
     /// gym_add: the sets and reps of the added exercise and where the plan puts it.
