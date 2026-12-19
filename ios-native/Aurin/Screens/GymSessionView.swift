@@ -699,7 +699,8 @@ struct GymSessionView: View {
 
     private func replace(_ exercise: String, with alt: GymAlternative) async {
         let before = day
-        day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
+        day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string,
+            isolation: alt.isolation, warmup: alt.warmup)
         await save()
         await load()
         if let before, error == nil { withMotion(.snappy) { swapUndo = GymSwapUndo(from: exercise, to: alt.name, before: before, after: day) } }
