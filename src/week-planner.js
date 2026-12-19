@@ -476,7 +476,9 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
   const fitness = Number(ctl) > 0 ? Number(ctl) : null;
   if (!fitness) return { status: "no_fitness", items: [] };
   const base = Math.round(fitness * 7);
-  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown }), recovery = rule.recovery || Boolean(plan?.light);
+  // A beginner's load is always well above a CTL still catching up: the load rule would make every week a
+  // recovery week, so it does not count under CTL 15, as in the daily coach (training review 2026-12-18, point 13).
+  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown }), recovery = (rule.recovery && fitness >= 15) || Boolean(plan?.light);
   // +5 % raises CTL by about CTL/120 a week, well under the 5–8 a week Friel
   // (TrainingPeaks) calls sustainable; a ramp already above 8 only holds, and
   // so does a strained athlete (week-check.js strainOf).
