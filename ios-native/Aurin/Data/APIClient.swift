@@ -827,8 +827,25 @@ final class APIClient: @unchecked Sendable {
 
     /// Ends the session on the server too; the cookie goes either way.
     func logout() async {
-        _ = try? await session.data(for: makeRequest("/app/logout", method: "POST"))
+        let value = HTTPCookieStorage.shared.cookies(for: baseURL)?.first { $0.name == Self.sessionCookie }?.value
+        let answer = try? await session.data(for: makeRequest("/app/logout", method: "POST"))
+        let heard = (answer?.1 as? HTTPURLResponse).map { $0.statusCode < 500 } ?? false
+        // No signal: the server ends that session at the next one (endLeftSession).
+        if !heard, let value, let host = baseURL.host() { SessionKeychain.endLater(value, host: host) }
         signOut()
+    }
+
+    /// A sign-out that had no signal ends its session now. Only while this phone
+    /// has no session of its own: the server's sign-out ends every session of the
+    /// account, so a sign-in made since keeps working (it replaced that session here).
+    func endLeftSession() async {
+        guard let host = baseURL.host(), let value = SessionKeychain.leftToEnd(host) else { return }
+        guard !hasSession else { SessionKeychain.forgetLeft(host); return }
+        var request = makeRequest("/app/logout", method: "POST")
+        request.httpShouldHandleCookies = false
+        request.setValue("\(Self.sessionCookie)=\(value)", forHTTPHeaderField: "Cookie")
+        guard let (_, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse, http.statusCode < 500 else { return }
+        SessionKeychain.forgetLeft(host)
     }
 
     func signOut() {
