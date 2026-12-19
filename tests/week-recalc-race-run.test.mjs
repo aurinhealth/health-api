@@ -54,3 +54,11 @@ test("a longer gym session offered makes a new signature", () => {
   assert.notEqual(gym(a), gym(b));
   assert.notEqual(a.signature, b.signature);
 });
+
+test("Apply fits the gym lengths only when the offer did (a day that is not green)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  assert.match(src, /if\(recovery&&strengthContext\?\.status==='ok'\)fitRecalcGymDays\(recalc,/);
+  assert.match(src, /if\(readiness\?\.zone&&readiness\.zone!=='green'\)await fitGyms\(recalc,today,true\);/);
+  assert.match(src, /await fitGyms\(recalc,today,Boolean\(readiness\?\.zone&&readiness\.zone!=='green'\)\)/);
+});

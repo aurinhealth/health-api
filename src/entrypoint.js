@@ -2791,7 +2791,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const none={strengthContext:null,taste:{liked:[],disliked:[]}};
       if(!Object.values(recalc.modes).some(m=>m.days.some(d=>d.to.sport==='gym'||d.alt?.sport==='gym')))return none;
       const [strengthContext,taste]=await Promise.all([buildStrengthContext(env,today).catch(()=>null),exercisePreferences(env.DB).catch(()=>none.taste)]);
-      if(strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.sessionMinutes;}catch{return 0;}},recovery);
+      // Fitted only on a day that is not green, as the offer was: Apply then saves the length the offer showed.
+      if(recovery&&strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.sessionMinutes;}catch{return 0;}},recovery);
       return {strengthContext,taste};
     };
     try{
