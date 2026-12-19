@@ -51,7 +51,8 @@ test("the picker's styles and Pro icons all have icons", () => {
   const pro = [...swift.slice(swift.indexOf("static let proIcons")).split("\n    ]")[0].matchAll(/\("([a-z-]+)", "/g)].map(m => m[1]);
   assert.equal(pro.length, 5);
   for (const id of pro) assert.ok(icons.includes(`pro-${id}`), `pro-${id}`);
-  assert.equal(icons.length, mains.length + styles.length * slots.length + pro.length);
+  assert.ok(icons.includes("first-light"));
+  assert.equal(icons.length, mains.length + styles.length * slots.length + pro.length + 1);
 });
 
 // Záře, Prstenec and the 13 later Pro icons are kept for a later update, outside the app.
