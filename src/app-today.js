@@ -257,7 +257,7 @@ export function latestNightSource(nights, date) {
 // training: recovery-time.js todayRecovery (the last week's sets and
 // activities), only for today: Recovery and the day's decision
 // (day-decision.js) come from it. now: ms, for tests.
-export function buildToday({ date, hour = null, morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, trainingPlan = null, unavailable = [] }) {
+export function buildToday({ date, hour = null, morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, feeling = null, trainingPlan = null, unavailable = [] }) {
   const google = Array.isArray(health.wellness) ? health.wellness : [];
   const sessions = Array.isArray(sleep.sessions) ? sleep.sessions : [];
   const nights = primaryNights(sessions);
@@ -502,8 +502,9 @@ export function buildToday({ date, hour = null, morning = null, training: traine
       // Without a watch or ring Today explains where readiness comes from instead of waiting for a night.
       noWearable },
     week,
-    // The morning check-in: fresh, normal, tired, sick or null (not answered).
-    checkin: checkin || null,
+    // The morning check-in: sick from the Journal first (Today's texts hold back on it),
+    // else fresh, normal or tired as answered (morning_checkins), else null (the app asks).
+    checkin: checkin || feeling || null,
     trainingPlan: trainingPlan || null,
     sleep: shown ? {
       minutes: num(shown.durationMin),
