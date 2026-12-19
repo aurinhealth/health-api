@@ -198,6 +198,7 @@ struct AddFoodSheet: View {
                 case .items(let photoMeal): PhotoItemsView(meal: photoMeal, mealType: meal, done: finish)
                 case .manual: ManualFoodView(meal: meal, name: query, pick: pick, done: { dismiss() })
                 case .recipe: RecipeEditorView(saved: { Task { await loadRecent() }; path.removeLast() })
+                case .editRecipe(let id): RecipeEditorView(recipe: recipes.first { $0.id == id }, saved: { Task { await loadRecent() }; path.removeLast() })
                 }
             }
         }
@@ -427,6 +428,8 @@ struct AddFoodSheet: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
+                    Button { path.append(.editRecipe(recipe.id)) } label: { Label("Upravit recept", systemImage: "pencil") }
+                        .disabled(model.demo)
                     Button(role: .destructive) {
                         Task {
                             // Off the list only once the server deleted it, else it'd come back later.
@@ -451,6 +454,7 @@ struct AddFoodSheet: View {
         }
         let count = r.ingredients?.count ?? 0
         if count > 0 { parts.append(L10n.plural("%lld surovin", count)) }
+        if r.incomplete == true { parts.append(L10n.tr("neúplné hodnoty")) }
         return parts.joined(separator: ", ")
     }
 
@@ -566,6 +570,7 @@ enum FoodRoute: Hashable {
     case items(PhotoMeal)
     case manual
     case recipe
+    case editRecipe(String)
 }
 
 extension FoodProduct: Hashable {
