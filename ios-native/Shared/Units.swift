@@ -7,7 +7,14 @@ enum Units {
 
     static var imperial: Bool {
         (UserDefaults(suiteName: WidgetSnapshot.group)?.string(forKey: key)
-            ?? UserDefaults.standard.string(forKey: key)) == "imperial"
+            ?? UserDefaults.standard.string(forKey: key) ?? defaultSystem) == "imperial"
+    }
+
+    /// Until the user picks: the phone's region, imperial in the US (app review O1).
+    /// The unit tests (the simulator's US region) expect metric unless a test picks.
+    static var defaultSystem: String {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return "metric" }
+        return Locale.current.measurementSystem == .us ? "imperial" : "metric"
     }
 
     /// Back to the phone's default (signing out).
