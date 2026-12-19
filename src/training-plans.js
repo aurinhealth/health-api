@@ -1009,7 +1009,8 @@ function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, sh
   const keys = [ride, run].filter(Boolean), row = threeInARow([...longDates, ...keys]);
   const makers = row ? keys.filter(k => !threeInARow([...longDates, ...keys.filter(x => x !== k)])) : [];
   const other = makers.length === 1 ? keys.find(k => k !== makers[0]) : null;
-  const dropped = !row ? null : !makers.length ? (pw.week % 2 ? run : ride) : pw.week % 2 ? makers[Math.floor(pw.week / 2) % makers.length]
+  // Both keys make it (or only together): one of them every week, by turns.
+  const dropped = !row ? null : makers.length !== 1 ? (pw.week % 2 ? run : ride) : pw.week % 2 ? makers[0]
     : other && [...longDates, makers[0].date].some(d => apart(d, other.date) < 2) ? other : null;
   const hard = [...longDates, ...[ride, run].filter(x => x && x !== dropped).map(x => x.date)];
   const swim = options("swim").sort((a, b) => Number(hard.includes(a.date)) - Number(hard.includes(b.date)) || far("swim", b) - far("swim", a) || b.minutes - a.minutes)[0];
