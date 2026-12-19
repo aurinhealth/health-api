@@ -51,7 +51,14 @@ export async function openDraftsOfLastAnswer(db, chatId, since, today = null) {
   if (!last) return [];
   await ensureCoachInboxTable(db);
   const rows = (await db.prepare("SELECT id,draft_json FROM coach_inbox WHERE user_id=? AND status='draft' AND created_at>=? AND draft_json LIKE ? ORDER BY id").bind(db.userId, since, '%"chatId":' + Number(chatId) + ',"messageId":' + last.id + '%').all()).results || [];
-  return rows.map(r => { try { const d = JSON.parse(r.draft_json); return d.kind === 'coach_action' && d.chatId === Number(chatId) && d.messageId === last.id && !d.ghost && CHAT_CONFIRMABLE.has(d.action?.type) && (!today || confirmableToday(d.action, today)) ? { draftId: r.id, action: d.action } : null; } catch { return null; } }).filter(Boolean);
+  const drafts = rows.map(r => { try { const d = JSON.parse(r.draft_json); return d.kind === 'coach_action' && d.chatId === Number(chatId) && d.messageId === last.id && !d.ghost ? { draftId: r.id, action: d.action } : null; } catch { return null; } }).filter(Boolean);
+  const cards = drafts.filter(d => CHAT_CONFIRMABLE.has(d.action?.type) && (!today || confirmableToday(d.action, today)));
+  // The rest card that goes with a new workout of the day and sport (the old
+  // session off the plan) is confirmed with it, after it, so the day never
+  // keeps both (prověrka tréninků bod 7).
+  const companions = drafts.filter(d => d.action?.type === 'rest' && (!today || d.action.date === today)
+    && cards.some(c => c.action.type === 'workout' && c.action.date === d.action.date && c.action.sport === d.action.sport));
+  return [...cards, ...companions];
 }
 
 // Does the coach's last answer end its text with a question ("Mám ti dát i lehké vyjetí?")?
