@@ -17,6 +17,8 @@ struct OutboxItem: Codable, Identifiable, Equatable {
     var key: String? = nil
     /// How the write shows on the screens until it is sent.
     var overlay: OutboxOverlay? = nil
+    /// A food changed: the entry back in its new meal or day, after overlay took it away.
+    var then: [OutboxOverlay]? = nil
     var created = Date()
     /// Server errors so far (5xx); after a few the write is given up.
     var failures = 0
@@ -30,6 +32,9 @@ struct OutboxItem: Codable, Identifiable, Equatable {
         for (k, v) in extra { object[k] = v }
         return (try? JSONEncoder().encode(object)) ?? data
     }
+
+    /// Everything the write draws on the screens, in order.
+    var overlays: [OutboxOverlay] { [overlay].compactMap { $0 } + (then ?? []) }
 
     /// The body as fields (to change a waiting drink, or read a waiting gym sheet).
     var fields: JSONObject {

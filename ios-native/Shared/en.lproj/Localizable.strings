@@ -629,6 +629,7 @@
 "Upravit recept" = "Edit recipe";
 "Některé suroviny nemají všechny hodnoty, součet je jen přibližný." = "Some ingredients lack values, so the total is approximate.";
 "neúplné hodnoty" = "incomplete values";
+"Fotku se nepodařilo otevřít. Zkus jinou." = "Couldn't open that photo. Try another one.";
 "Recepty se nepodařilo načíst." = "Couldn't load your recipes.";
 "Recept složíš ze surovin a pak ho přidáš jedním klepnutím, po porcích." = "Build a recipe from ingredients, then add it one serving at a time with a tap.";
 "Recepty" = "Recipes";
