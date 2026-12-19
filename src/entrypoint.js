@@ -1337,6 +1337,7 @@ async function replacePlannedSession(env, c, onScheduled = null) {
 // Anything else on the day stays, and so does a day with nothing scheduled
 // (prověrka tréninků 2026-12-18, bod 5). `before` is the plan's sessions
 // (planSessionsOn) read before the change.
+const planDaysAhead=today=>Array.from({length:14},(_,i)=>shiftDate(today,i));
 async function planSessionsOn(env,ctx,dates){
   const weeks=[...new Set(dates.map(mondayOfDate))];
   return (await Promise.all(weeks.map(w=>computeWeekTargets(env,ctx,w).catch(()=>null)))).flatMap(t=>(t?.items||[]).filter(x=>x.plan?.workoutId&&dates.includes(x.date)));
@@ -1346,10 +1347,12 @@ async function syncPlanEvents(env,ctx,plan,dates,before){
   const after=await planSessionsOn(env,ctx,dates);
   const at=(list,date,sport)=>list.find(x=>x.date===date&&x.sport===sport&&(x.slot||0)===0)?.plan?.workoutId||null;
   let failed=0;
-  for(const date of dates){
-    const links=(await env.DB.prepare("SELECT sport,workout_id,environment,intervals_event_id FROM workout_schedule_links WHERE user_id=? AND scheduled_date=? AND intervals_event_id IS NOT NULL").bind(env.USER_ID,date).all().catch(()=>({results:[]}))).results||[];
+  const sorted=[...dates].sort();
+  const links=(await env.DB.prepare("SELECT sport,workout_id,environment,intervals_event_id,scheduled_date FROM workout_schedule_links WHERE user_id=? AND scheduled_date>=? AND scheduled_date<=? AND intervals_event_id IS NOT NULL").bind(env.USER_ID,sorted[0],sorted.at(-1)).all().catch(()=>({results:[]}))).results||[];
+  {
     for(const link of links){
-      if(!sports.includes(link.sport))continue;
+      const date=link.scheduled_date;
+      if(!dates.includes(date)||!sports.includes(link.sport))continue;
       const was=at(before,date,link.sport),now=at(after,date,link.sport);
       if(!was||was!==link.workout_id||now===was)continue;
       const eventId='planned:'+String(link.intervals_event_id).replace(/^planned:/,'');
@@ -3167,8 +3170,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // The answer to the plan's proposal (planProposal), and undoing it.
         else if(body.action==='proposal'||body.action==='undo'){
           const plan=await current();
-          // The days this week from today, and a chosen day: what the change can touch (syncPlanEvents).
-          const changed=[...new Set([...Array.from({length:7},(_,i)=>shiftDate(today,i)).filter(d=>d<shiftDate(mondayOfDate(today),7)),...[body.date].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))&&d>=today)])];
+          // Today and the next 13 days: what a change or its Undo can touch,
+          // a move into next week or an earlier edit's other day included;
+          // only a day whose plan session really changed is touched (syncPlanEvents).
+          const changed=planDaysAhead(today);
           const before=await planSessionsOn(env,ctx,changed);
           if(body.action==='undo')await savePlanState(env.DB,planUndo(plan));
           else{
@@ -3181,7 +3186,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           calendarFailed=await syncPlanEvents(env,ctx,plan,changed,before);
         }
         else if(body.action==='edit'){
-          const plan=await current(),changed=[body.date,body.to].map(d=>String(d||'')).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=today);
+          const plan=await current(),changed=planDaysAhead(today);
           const before=await planSessionsOn(env,ctx,changed);
           await savePlanState(env.DB,planEdit(plan,{date:String(body.date||''),op:String(body.op||''),to:body.to?String(body.to):null,minutes:body.minutes},today));
           await bumpCacheVersion(env.DB);

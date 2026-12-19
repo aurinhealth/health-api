@@ -28,7 +28,7 @@ test('a changed plan day: its plan session is replaced or deleted, other session
     deletePlannedEvent: async (_env, c) => { calls.push(['delete', c.eventId]); }
   });
   vm.runInContext(slice(source, 'async function planSessionsOn(', '\n// "Kontrola týdne"'), context);
-  const env = { USER_ID: 1, DB: { prepare: () => ({ bind: (_u, date) => ({ all: async () => ({ results: links[date] || [] }) }) }) } };
+  const env = { USER_ID: 1, DB: { prepare: () => ({ bind: (_u, from, to) => ({ all: async () => ({ results: Object.entries(links).filter(([d]) => d >= from && d <= to).flatMap(([d, list]) => list.map(l => ({ ...l, scheduled_date: d }))) }) }) }) } };
   const failed = await context.syncPlanEvents(env, {}, { templateId: 'run-10k' }, Object.keys(links), before);
   assert.equal(failed, 0);
   assert.deepEqual(calls, [
@@ -43,4 +43,10 @@ test('the plans route reads the plan before the change and syncs the calendar af
     const part = route.slice(route.indexOf(action), route.indexOf('calendarFailed=await syncPlanEvents', route.indexOf(action)));
     assert.ok(part.indexOf('planSessionsOn(') < part.indexOf('savePlanState('), action);
   }
+});
+
+test('a change or its Undo looks at two weeks ahead, not only the days the request names', () => {
+  const route = slice(source, "if(url.pathname==='/app/api/plans'){", "if(url.pathname==='/app/api/plans/week'");
+  assert.equal((route.match(/changed=planDaysAhead\(today\)/g) || []).length, 2);
+  assert.match(source, /const planDaysAhead=today=>Array\.from\(\{length:14\}/);
 });
