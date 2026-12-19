@@ -666,6 +666,12 @@ struct CoachView: View {
                         for i in messages.indices { for a in messages[i].actions where a.draftId.map(ids.contains) == true { messages[i].decided[a.draftId!] = L10n.tr("Hotovo.") } }
                         Task { await model.refreshTraining(); await model.refresh() }
                     }
+                    // "Vrať to" took back a phone setting: it goes back here too, as after Vrátit (audit K10).
+                    if let undone = result.undoneSettings, !undone.isEmpty {
+                        let ids = Set(undone.compactMap(\.draftId))
+                        for i in messages.indices { for a in messages[i].actions where a.draftId.map(ids.contains) == true { messages[i].undo[a.draftId!] = nil; messages[i].decided[a.draftId!] = L10n.tr("Vráceno") } }
+                        Task { for a in undone { await restorePhoneSetting(a) } }
+                    }
                     // "Vrať to" took back a workout the coach logged: its Apple Health copy goes too.
                     if let keys = result.removedWorkouts, !keys.isEmpty { Task { for key in keys { await AppleHealthExport.shared.removeWorkout(key: key) } } }
                     // A sport turned off: Training and Aktivita dne without it.
@@ -906,21 +912,27 @@ struct CoachView: View {
             if let key = try await model.api.undoActivityChange(token: token) { await AppleHealthExport.shared.removeWorkout(key: key) }
             edit(bubble) { $0.decided[draftId] = L10n.tr("Vráceno") }
             if action.changesSleep { await syncSleep() }
-            if restoreSetting(action) {
-                if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
-                if action.notifyKind != nil, let today = model.today { await Reminders.reschedule(from: today) }
-                if action.setting?.hasPrefix("units_") == true { WidgetBridge.reload() }
-                if action.setting?.hasPrefix("language_") == true { WidgetBridge.reload(); await model.refreshAll() }
-            } else {
-                if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
-                if action.type == "app_setting" { await applySetting(action, undo: true) }
-            }
+            await restorePhoneSetting(action)
             await model.refreshTraining(); await model.refresh()
             if action.changesFood { await model.refreshFood() }
             if action.changesCycle { await model.loadCycle() }
         } catch {
             edit(bubble) { $0.undo[draftId] = token }
             self.error = error.localizedDescription
+        }
+    }
+
+    /// A phone setting (units, language, a notification) a card changed goes back
+    /// on this phone: the value from before, else the opposite switch.
+    private func restorePhoneSetting(_ action: CoachAction) async {
+        if restoreSetting(action) {
+            if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
+            if action.notifyKind != nil, let today = model.today { await Reminders.reschedule(from: today) }
+            if action.setting?.hasPrefix("units_") == true { WidgetBridge.reload() }
+            if action.setting?.hasPrefix("language_") == true { WidgetBridge.reload(); await model.refreshAll() }
+        } else {
+            if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
+            if action.type == "app_setting" { await applySetting(action, undo: true) }
         }
     }
 
