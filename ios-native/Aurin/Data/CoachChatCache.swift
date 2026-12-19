@@ -81,10 +81,19 @@ enum CoachChatCache {
         return decoded.chat
     }
 
+    /// A deleted chat goes from the offline list too, not only its messages (audit K16).
     static func removeChat(id: Int) {
         lock.lock()
         defer { lock.unlock() }
         try? FileManager.default.removeItem(at: directory.appending(path: "chat-\(id).json"))
+        let list = directory.appending(path: "list.json")
+        guard let data = try? Data(contentsOf: list),
+              var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let chats = object["chats"] as? [[String: Any]] else { return }
+        object["chats"] = chats.filter { ($0["id"] as? Int) != id }
+        if let kept = try? JSONSerialization.data(withJSONObject: object) {
+            try? kept.write(to: list, options: [.atomic, .completeFileProtection])
+        }
     }
 
     /// Removes cached detail files that were deleted on the server or whose `updatedAt` is older than 14 days.

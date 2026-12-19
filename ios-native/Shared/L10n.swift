@@ -57,6 +57,16 @@ enum L10n {
     private static let englishLocale = Locale(identifier: "en_" + (region ?? "US"))
     private static let czechLocale = Locale(identifier: "cs_" + (region == "SK" ? "SK" : "CZ"))
 
+    /// Back to the phone's language (signing out): the next account brings its own choice.
+    static func forget() {
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults(suiteName: WidgetSnapshot.group)?.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        lock.lock()
+        kept = nil
+        lock.unlock()
+    }
+
     static func setLanguage(_ value: String) {
         UserDefaults.standard.set(value, forKey: key)
         UserDefaults(suiteName: WidgetSnapshot.group)?.set(value, forKey: key)

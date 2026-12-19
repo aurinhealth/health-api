@@ -10,6 +10,12 @@ enum Units {
             ?? UserDefaults.standard.string(forKey: key)) == "imperial"
     }
 
+    /// Back to the phone's default (signing out).
+    static func forget() {
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults(suiteName: WidgetSnapshot.group)?.removeObject(forKey: key)
+    }
+
     static func setSystem(_ value: String) {
         UserDefaults.standard.set(value, forKey: key)
         UserDefaults(suiteName: WidgetSnapshot.group)?.set(value, forKey: key)

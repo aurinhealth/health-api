@@ -627,6 +627,7 @@
 "RPE je uložené, zápis do Intervals.icu selhal: %@" = "RPE is saved; write to Intervals.icu failed: %@";
 "Recept se nepodařilo smazat: %@" = "Couldn't delete the recipe: %@";
 "Fotku se nepodařilo otevřít. Zkus jinou." = "Couldn't open that photo. Try another one.";
+"Recepty se nepodařilo načíst." = "Couldn't load your recipes.";
 "Recept složíš ze surovin a pak ho přidáš jedním klepnutím, po porcích." = "Build a recipe from ingredients, then add it one serving at a time with a tap.";
 "Recepty" = "Recipes";
 "Regenerace" = "Recovery";
@@ -5901,3 +5902,8 @@
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
 "Nákup proběhl. Aurin Pro se odemkne, jakmile ho potvrdí náš server." = "Purchase complete. Aurin Pro unlocks as soon as our server confirms it.";
+"Změnu jen na zítřek se nepodařilo uložit. Zkus to znovu." = "Couldn't save the change for tomorrow only. Try again.";
+"Odpověď se přerušila. Zkus to znovu." = "The answer was cut off. Try again.";
+"Limit se nepodařilo načíst. Zkus to znovu později." = "Couldn't load the limit. Try again later.";
+"Hledání se nepodařilo." = "The search didn't work.";
+"Kouče se teď nepodařilo načíst" = "The coach couldn’t load right now";
