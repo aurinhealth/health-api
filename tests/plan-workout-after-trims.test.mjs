@@ -32,3 +32,10 @@ test("a ride made shorter indoors, or by a few minutes, also gets a workout of i
   const same = planWorkoutsFit({ items: [{ date: "2026-12-21", sport: "ride", minutes: len, plan: { family, workoutId: long } }] });
   assert.equal(same.items[0].plan.workoutId, long);
 });
+
+test("a run capped by five minutes gets its shorter workout too", () => {
+  const family = "run-easy", id = planWorkoutId("run", { family }, 60);
+  const out = planWorkoutsFit({ items: [{ date: "2026-12-21", sport: "run", minutes: 55, cappedFrom: 60, plan: { family, workoutId: id } }] });
+  assert.equal(out.items[0].plan.workoutId, planWorkoutId("run", { family }, 55));
+  assert.notEqual(out.items[0].plan.workoutId, id);
+});
