@@ -273,6 +273,7 @@ struct AlarmsSheet: View {
             Text(verbatim: note ?? ringSentence)
                 .font(Typo.small).foregroundStyle(note == nil ? Palette.muted : Palette.rust)
                 .fixedSize(horizontal: false, vertical: true)
+            if note != nil, SystemAlarm.denied { OpenSettingsLink() }
         }
     }
 

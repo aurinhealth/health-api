@@ -678,6 +678,8 @@ enum DeviceLocation {
     private static let savedKey = "weather.deviceSaved"
 
     static var following: Bool { UserDefaults.standard.bool(forKey: followKey) }
+    /// Turned off in iOS Settings: only iOS Settings turns it on again.
+    static var denied: Bool { [.denied, .restricted].contains(manager.authorizationStatus) }
 
     /// While following, at most every two hours and only with access already
     /// granted: a move of more than 10 km saves the new place.
@@ -813,6 +815,7 @@ struct WeatherPlaceView: View {
 
             if let error {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                if DeviceLocation.denied { OpenSettingsLink() }
             }
 
             // Recent places while nothing is searched (concept Weather), the current one left out.

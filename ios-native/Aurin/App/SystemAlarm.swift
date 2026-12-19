@@ -15,6 +15,14 @@ enum SystemAlarm {
     /// Tomorrow's own wake time ("Jen zítra"): when it has passed, the app's start sets the alarms again.
     private static let onceKey = "systemAlarmOnce"
 
+    /// The alarm's permission was turned off in iOS Settings.
+    static var denied: Bool {
+        #if canImport(AlarmKit)
+        if #available(iOS 26, *) { return AlarmManager.shared.authorizationState == .denied }
+        #endif
+        return false
+    }
+
     /// Whether this iPhone can have the app's alarm.
     static var supported: Bool {
         #if canImport(AlarmKit)
