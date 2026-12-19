@@ -64,7 +64,8 @@ export async function workoutHistory(db, userId, date) {
   // Watch workouts from Apple Health and Google count too (app audit F4); a
   // copy of a workout already in Intervals.icu is marked duplicate.
   const rows = await db.prepare(`SELECT start_time, json_extract(payload_json, '$.type') AS type, json_extract(payload_json, '$.exercise.exerciseType') AS exercise FROM health_datapoints
-    WHERE user_id = ? AND ((source_family IN ('intervals','local','wahoo') AND data_type = 'activity') OR (source_family IN ('google-wearables','apple-health') AND data_type = 'exercise'))
+    WHERE user_id = ? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise')
+      AND ((source_family IN ('intervals','local','wahoo') AND data_type = 'activity') OR (source_family IN ('google-wearables','apple-health') AND data_type = 'exercise'))
       AND start_time >= ? AND start_time < ? AND (record_role IS NULL OR record_role != 'duplicate')`).bind(userId, from, date).all();
   return (rows.results || []).map(r => ({ date: String(r.start_time || "").slice(0, 10), time: clockOf(r.start_time), sport: sportOf(r.type || watchType(r.exercise)) }));
 }
