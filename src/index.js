@@ -2293,11 +2293,12 @@ async function energyForDate(env, date) {
   const fuel = around ? fuelDay(todaySessions, around.tomorrow, around) : null;
   const weightTrend = baseline.ready && !isCompleteDay ? await d1WeightTrend(env, date) : null;
   const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
-  // The food version's floor follows lean mass (deficit-guard.js), and a
-  // losing goal stops for a reason it names (young, pregnant, skipped week,
-  // race, fast loss, little logged).
-  const restFloor = fuel && baseline.ready ? planFloor(baseline.floor, weight ? Number(weight.value_numeric) : null, profile?.sex, profile?.height, ageFrom(profile?.birthDate) ?? profile?.age) : baseline.floor;
-  const deficitStopped = baseline.ready && baseline.young && weeklyGoalKg(profile?.goal) < 0 ? 'young' : fuel && baseline.ready && baseline.deficit > 0 ? deficitStop({
+  // The floor follows lean mass (deficit-guard.js), and a losing goal stops
+  // for a reason it names (young, pregnant, skipped week, race, fast loss,
+  // little logged). These guards hold for everyone, not only with the recipes
+  // (app audit 2026-12-18 F5); the carbohydrate by training above stays with them.
+  const restFloor = baseline.ready ? planFloor(baseline.floor, weight ? Number(weight.value_numeric) : null, profile?.sex, profile?.height, ageFrom(profile?.birthDate) ?? profile?.age) : baseline.floor;
+  const deficitStopped = baseline.ready && baseline.young && weeklyGoalKg(profile?.goal) < 0 ? 'young' : baseline.ready && baseline.deficit > 0 ? deficitStop({
     date, age: profile?.age, memories: await coachMemories(env), skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
     weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric,
     loggedKcal: await loggedKcalBefore(env, date, 7), floor: restFloor
