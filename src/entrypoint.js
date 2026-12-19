@@ -23,7 +23,6 @@ import { connectionEnvironment, saveConnectionSecret, deleteConnectionSecret, mi
 import { withIntervalsSleep, intervalsWellness } from './intervals-sleep.js';
 import { dayVerdict } from './day-verdict.js';
 import { relocalizeGymPlans } from "./gym-language.js";
-import { coachMorningGym } from './gym-morning.js';
 import { buildStrengthContext } from './strength-context.js';
 import { cached, cachedOnly, keepCached, forgetCached, bumpCacheVersion, cacheVersion, FOOD_WRITE, UNCHANGED_HEADER, closedDay, CLOSED_DAY_TTL_SECONDS } from './api-cache.js';
 import { manualPairs } from './manual-pairs.js';
@@ -4276,8 +4275,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const from=shiftDate(date,-30),to=shiftDate(date,1),isToday=date===localToday();
       // The active training plan, today's plan proposal and the connection check start with the rest.
       const syncing=syncedPlans(env).catch(()=>({}));
-      // A gym day of the week plan gets the coach on its morning, in the background (gym-morning.js).
-      if(isToday&&ctx?.waitUntil)ctx.waitUntil(coachMorningGym(env,{build:buildStrengthContext}).then(r=>{if(r.result!=='none'&&r.result!=='off')console.log(JSON.stringify({gym_morning:r.result}));if(r.plan)return Promise.all([...SCREEN_PATHS].map(path=>forgetCached(env,'screen:'+path)));}).catch(error=>console.error('Gym morning failed',error.message)));
+      // The coach's morning edit of a gym day no longer rewrites it unasked (training audit 2026-12-18 point 6); it comes back as a suggestion to apply or keep (gym-morning.js).
       // Days to come written in another language are rebuilt in this one (gym-language.js).
       if(isToday&&ctx?.waitUntil)ctx.waitUntil(relocalizeGymPlans(env,{build:buildStrengthContext}).then(r=>{if(r.rebuilt){console.log(JSON.stringify({gym_relocalized:r.rebuilt}));return Promise.all([...SCREEN_PATHS].map(path=>forgetCached(env,'screen:'+path)));}}).catch(error=>console.error('Gym relocalize failed',error.message)));
       const planWeekLeft={};
