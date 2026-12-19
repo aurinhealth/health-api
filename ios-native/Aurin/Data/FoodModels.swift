@@ -269,16 +269,28 @@ struct FoodProduct: Codable, Equatable, Identifiable {
     }
 
     /// A size in the food's own unit: 1000 from "1 kg", 500 from "0,5 l",
-    /// 330 from "33 cl". nil for "2 x 125 g", where the first number is a count.
+    /// 330 from "33 cl", 30 from "2 cookies (30 g)", 355 from "12 fl oz (355 ml)".
+    /// The number goes with its unit, not the first number in the text (app audit F15).
+    /// nil for "2 x 125 g", where the first number is a count.
     static func size(_ value: JSONValue?, unit: String) -> Double? {
-        guard let n = leadingNumber(value), n > 0 else { return nil }
-        guard case .string(let s) = value else { return n }
-        let text = s.lowercased()
-        if text.contains("x") || text.contains("×") { return nil }
+        guard case .string(let raw) = value else { return leadingNumber(value).flatMap { $0 > 0 ? $0 : nil } }
+        let text = raw.lowercased().replacingOccurrences(of: ",", with: ".")
+        if text.contains(" x ") || text.contains("×") || text.range(of: #"^\d+\s*x"#, options: .regularExpression) != nil { return nil }
         // g and ml are taken as 1:1, so a drink counted per 100 g in "1 l" is 1000.
-        if text.range(of: #"\d\s*(kg|l)\b"#, options: .regularExpression) != nil { return n * 1000 }
-        if text.range(of: #"\d\s*dl\b"#, options: .regularExpression) != nil { return n * 100 }
-        if text.range(of: #"\d\s*cl\b"#, options: .regularExpression) != nil { return n * 10 }
+        let factors: [(String, Double)] = [("kg", 1000), ("g", 1), ("ml", 1), ("cl", 10), ("dl", 100), ("l", 1000),
+                                           ("fl\\.? ?oz", 29.5735), ("oz", 28.3495)]
+        let metric = factors.prefix(6).map(\.0).joined(separator: "|")
+        // A metric size wins over an imperial or a count before it ("12 fl oz (355 ml)").
+        for pattern in [metric, factors.suffix(2).map(\.0).joined(separator: "|")] {
+            guard let range = text.range(of: #"(\d+(?:\.\d+)?)\s*("# + pattern + #")(?![a-z])"#, options: .regularExpression) else { continue }
+            let match = String(text[range])
+            let number = Double(match.prefix { $0.isNumber || $0 == "." }) ?? 0
+            let suffix = match.drop { $0.isNumber || $0 == "." || $0 == " " }
+            guard number > 0 else { return nil }
+            let factor = factors.first { suffix.range(of: "^(" + $0.0 + ")$", options: .regularExpression) != nil }?.1 ?? 1
+            return number * factor
+        }
+        guard let n = leadingNumber(value), n > 0 else { return nil }
         return n
     }
 
