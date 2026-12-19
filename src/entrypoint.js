@@ -2791,7 +2791,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const none={strengthContext:null,taste:{liked:[],disliked:[]}};
       if(!Object.values(recalc.modes).some(m=>m.days.some(d=>d.to.sport==='gym'||d.alt?.sport==='gym')))return none;
       const [strengthContext,taste]=await Promise.all([buildStrengthContext(env,today).catch(()=>null),exercisePreferences(env.DB).catch(()=>none.taste)]);
-      if(strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.sessionMinutes;}catch{return 0;}},recovery);
+      // Fitted only on a day that is not green, as the offer was: Apply then saves the length the offer showed.
+      if(recovery&&strengthContext?.status==='ok')fitRecalcGymDays(recalc,(day,to)=>{try{return generateStrengthPlan({...strengthContext,date:day.date},gymOptions(to,taste)).timing?.sessionMinutes;}catch{return 0;}},recovery);
       return {strengthContext,taste};
     };
     try{
@@ -2858,6 +2859,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const runCap=(await computeWeekTargets(env,ctx,start,null).catch(()=>null))?.runCap||null;
       const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
       if(!recalc)throw new Error(L('Týden není potřeba přepočítávat.','The week does not need recalculating.'));
+      // Only what the offer showed is saved: the week built again must show the same (an app that sends no signature is older).
+      if(body.signature!=null&&String(body.signature)!==recalc.signature)return Response.json({status:'changed',recalc,message:L('Týden se mezitím změnil. Podívej se na nový návrh.','The week changed in the meantime. Have a look at the new offer.')},{status:409,...noStore});
       const {strengthContext,taste}=await fitGyms(recalc,today,Boolean(readiness?.zone&&readiness.zone!=='green'));
       const mode=body.mode==='rethink'?'rethink':'volume';
       const selectedDates=new Set(Array.isArray(body.dates)?body.dates.filter(d=>validTrainingDay(d)&&d>=today):[]);
