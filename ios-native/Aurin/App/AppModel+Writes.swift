@@ -242,13 +242,13 @@ extension AppModel {
 
     /// Saves a day's gym sheet (WriteQueue.saveGym); without signal or on a
     /// server error the newest sheet of the day waits. Throws the server's refusal.
-    func saveGym(_ day: GymDay, date: String) async throws {
+    func saveGym(_ day: GymDay, date: String, wait: Bool = false) async throws {
         guard !demo else { return }
         // The day's parts as last chosen here go with the plan (the watch reads them there).
         var day = day
         GymDayParts.carry(into: &day, date: date)
         WatchBridge.shared.gymSaved(day, date: date)
-        try await writes.saveGym(day, date: date)
+        try await writes.saveGym(day, date: date, wait: wait)
         // The muscles count this workout at their next load.
         musclesAt = nil
     }
