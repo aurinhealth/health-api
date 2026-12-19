@@ -112,9 +112,16 @@ test("the daily analysis uses the personal baseline on a rest day", async () => 
   assert.equal(daily.nutrition.calorieTarget, rest - 550);
   assert.equal(daily.nutrition.macros.protein_g, 160);
   assert.deepEqual(daily.nutrition.missing, []);
-  // A deficit never takes the target below resting metabolism.
+  // A deficit never takes the target below resting metabolism. Without
+  // training the lean-mass floor (30 kcal/kg, deficit-guard.js) does not apply:
+  // it would sit near maintenance and cancel the deficit.
   const sedentary = await dailyFor({ profile: { sex: "male", age: 30, height: 180, activity: "sedentary", goal: "lose_0.5" }, weight: 80 });
   assert.equal(sedentary.nutrition.calorieTarget, 1780);
+});
+
+test("the losing guards hold without the recipes too: a race in a week plans no deficit (audit F5)", async () => {
+  const daily = await dailyFor({ profile: { sex: "male", age: 30, height: 180, activity: "active", goal: "lose_0.5", eventDate: "2099-01-12" }, weight: 80 });
+  assert.equal(daily.nutrition.calorieTarget, Math.round(1780 * 1.45));
 });
 
 test("without weight the daily analysis has no target and says why", async () => {
