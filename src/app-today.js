@@ -502,9 +502,9 @@ export function buildToday({ date, hour = null, morning = null, training: traine
       // Without a watch or ring Today explains where readiness comes from instead of waiting for a night.
       noWearable },
     week,
-    // The morning check-in: fresh, normal or tired as answered (feeling, morning_checkins),
-    // else sick from the Journal, else null (not answered, the app asks).
-    checkin: feeling || checkin || null,
+    // The morning check-in: sick from the Journal first (Today's texts hold back on it),
+    // else fresh, normal or tired as answered (morning_checkins), else null (the app asks).
+    checkin: checkin || feeling || null,
     trainingPlan: trainingPlan || null,
     sleep: shown ? {
       minutes: num(shown.durationMin),

@@ -412,6 +412,7 @@ test("an iPhone without a watch or ring: noWearable and a strain target steps ca
 test("Today returns the morning answer so the question stays answered after a restart (audit T1)", () => {
   assert.equal(buildToday({ ...input, feeling: "tired" }).checkin, "tired");
   assert.equal(buildToday({ ...input, checkin: "sick" }).checkin, "sick", "Sick from the Journal without an answer");
+  assert.equal(buildToday({ ...input, checkin: "sick", feeling: "tired" }).checkin, "sick", "Sick from the Journal wins, so Today's texts still hold back");
   assert.equal(buildToday({ ...input, feeling: "fresh" }).readiness.score, buildToday(input).readiness.score, "the answer never moves the number");
   assert.equal(buildToday(input).checkin, null);
   const entry = serverSource();
