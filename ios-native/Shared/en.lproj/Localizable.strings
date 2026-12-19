@@ -628,6 +628,9 @@
 "RPE je uložené i v Intervals.icu." = "RPE is saved, in Intervals.icu too.";
 "RPE je uložené, zápis do Intervals.icu selhal: %@" = "RPE is saved; write to Intervals.icu failed: %@";
 "Recept se nepodařilo smazat: %@" = "Couldn't delete the recipe: %@";
+"Upravit recept" = "Edit recipe";
+"Některé suroviny nemají všechny hodnoty, součet je jen přibližný." = "Some ingredients lack values, so the total is approximate.";
+"neúplné hodnoty" = "incomplete values";
 "Bez internetu kód %@ nedohledám." = "Can't look up code %@ without internet.";
 "Až budeš online, zkus to znovu." = "Try again once you're online.";
 "Fotku se nepodařilo otevřít. Zkus jinou." = "Couldn't open that photo. Try another one.";
