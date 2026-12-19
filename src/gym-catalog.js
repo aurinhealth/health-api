@@ -1,4 +1,5 @@
-import {EXERCISES,CATALOGUE_SCALE,FIRST_SESSION_LOAD,startingLoadScale} from './strength-generator.js';
+import {EXERCISES,CATALOGUE_SCALE,FIRST_SESSION_LOAD,startingLoadScale,goalReps} from './strength-generator.js';
+import {restFor} from './strength-timing.js';
 import {EXERCISE_INTELLIGENCE,findExerciseAlternatives,estimateStartingLoad,resolveLoad} from './strength-intelligence.js';
 import {L} from './lang.js';
 import {normalizeExerciseName} from './strength-normalization.js';
@@ -395,8 +396,15 @@ export function gymAlternatives(exercise,history=[],exclude=[],taste={},fits=()=
     // the history, "start-light" with only the catalogue's start load or none.
     // A main lift swapped in gets one warm-up set first, at 65 % for 5 as the
     // generator ramps a later main lift (strength-generator.js warmupRows).
-    const kg=estimate.kg??null,known=kg!=null&&!['catalogue-default','no-reference'].includes(estimate.source);
-    return {name:a.name,muscle:muscleLabel(def.muscle),sets:def.sets,reps:def.reps,kg,source:estimate.source,note:def.note||'',station:stationLabel(a.name)||'',warmup:Boolean(def.warmup),
+    // As the generator plans the swapped-in exercise (point 23 of the training
+    // review 2026-12-18): the goal's reps, its own rest in the note ("[Pauza
+    // N s]", which the app's timer reads), the day's lighter load (start.dayFactor,
+    // a yellow day or a deload) and whether it is an isolation exercise, the only
+    // kind a drop set or a set to failure stays on.
+    const factor=start.dayFactor>0&&start.dayFactor<1?start.dayFactor:1,raw=estimate.kg??null;
+    const kg=raw!=null&&factor<1?resolveLoad(a.name,raw*factor):raw,known=kg!=null&&!['catalogue-default','no-reference'].includes(estimate.source);
+    const rest=restFor(def,start.goal),isolation=def.fatigue<=.5&&!def.warmup&&def.pattern!=='jump';
+    return {name:a.name,muscle:muscleLabel(def.muscle),sets:def.sets,reps:goalReps(def,start.goal,start.experience)||def.reps,kg,source:estimate.source,note:`${def.note||''} [Pauza ${rest} s]`.trim(),rest,isolation,station:stationLabel(a.name)||'',warmup:Boolean(def.warmup),
       weight:known?'suggested':'start-light',...(def.warmup&&kg>0?{warmupSet:{kg:resolveLoad(a.name,Math.max(2,kg*0.65)),reps:5}}:{})};
   });
 }

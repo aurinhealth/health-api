@@ -147,7 +147,12 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     const date=/^\d{4}-\d{2}-\d{2}$/.test(String(url.searchParams.get('date')||''))?url.searchParams.get('date'):localToday(),exercise=String(url.searchParams.get('exercise')||'').slice(0,120);
     const [plan,recent,setup,taste,sex,state]=await Promise.all([readGymPlan(env.DB,date).catch(()=>null),getStrengthHistory(env.DB,500).catch(()=>[]),trainingSetup(env.DB).catch(()=>null),exercisePreferences(env.DB),athleteSexOf(env),getAthleteState(env.DB).catch(()=>({}))]);
     // An alternative never done before starts at the generator's catalogue load.
-    const start={sex,experience:setup?.experience||''};
+    const experience=setup?.experience||'',goal=setup?.goal&&setup.goal!=='auto'?setup.goal:recommendedGoal(await mainSportOf(env,setup||{}),experience);
+    // The day's own load: the swapped-out exercise's planned weight against
+    // its estimate without the day (a yellow day or a deload plans it lighter).
+    const own=(plan?.values||[]).slice(7).find(r=>r?.[1]===exercise&&String(r?.[0]).toUpperCase()==='WORK'),planned=Number(String(own?.[3]||'').replace(',','.'));
+    const usual=planned>0?gymLoadEstimate(exercise,recent,date)?.kg:null,dayFactor=usual>0&&planned/usual<.97?Math.max(.6,planned/usual):1;
+    const start={sex,experience,goal,dayFactor};
     // The plan being built is sent along (not saved yet); else the saved day's.
     let sent=[];try{sent=JSON.parse(url.searchParams.get('inPlan')||'[]');}catch{/* none */}
     const inPlan=[...new Set([...(plan?.values||[]).slice(7).map(r=>r?.[1]),...(Array.isArray(sent)?sent:[])].filter(Boolean).map(String))];
