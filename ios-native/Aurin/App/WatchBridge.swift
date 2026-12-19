@@ -400,6 +400,12 @@ extension WatchBridge: WCSessionDelegate {
     /// The watch app opened and asks for the newest data, the day's gym
     /// plan, or sends a set it finished.
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        // Written on the watch for another account than the one signed in now
+        // (a drink, a set): it goes nowhere, as the queued way (didReceiveUserInfo).
+        if let owner = message[WatchSession.accountKey] as? Int, let current = Outbox.account, owner != current {
+            replyHandler(["ok": false])
+            return
+        }
         let gymDate = message[WatchGym.requestKey] as? String
         let done = (message[WatchGym.doneKey] as? Data).flatMap(WatchGym.Done.decode)
         let rated = (message[WatchGym.ratedKey] as? Data).flatMap(WatchGym.Rated.decode)

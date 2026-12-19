@@ -49,12 +49,18 @@ final class AppleHealthExport {
     private func forwards(_ prefs: SyncPrefs) -> Bool { Self.forwards(prefs) }
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.prefsKey), let saved = try? JSONDecoder().decode(SyncPrefs.self, from: data) {
-            prefs = saved
-        } else {
-            prefs = .off
-        }
+        prefs = Self.savedPrefs()
         viaGoogle = Set(UserDefaults.standard.stringArray(forKey: Self.viaGoogleKey) ?? [])
+    }
+
+    private static func savedPrefs() -> SyncPrefs {
+        guard let data = UserDefaults.standard.data(forKey: prefsKey), let saved = try? JSONDecoder().decode(SyncPrefs.self, from: data) else { return .off }
+        return saved
+    }
+
+    /// The account's kept settings came back (SettingsBackup.restore): the app writes by them at once.
+    func reloadPrefs() {
+        prefs = Self.savedPrefs()
     }
 
     func setPrefs(_ next: SyncPrefs) {
