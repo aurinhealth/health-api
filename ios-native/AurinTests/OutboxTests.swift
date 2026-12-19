@@ -33,6 +33,53 @@ final class OutboxTests: XCTestCase {
         XCTAssertTrue(patched.meals[0].entries.isEmpty)
     }
 
+    private var rice: FoodSnapshot.Entry {
+        FoodSnapshot.Entry(id: 7, name: "Rýže", time: "12:00", meal: "lunch", kcal: 500, protein: 30, carbs: 50, fat: 10, amount: "200 g", brand: nil)
+    }
+
+    /// A saved food changed without signal waits in the queue (audit F2) and
+    /// shows at once: gone from its old meal, in the new one with the new values.
+    func testChangedMealWaitsAndShowsItsNewValues() throws {
+        let item = AppModel.foodEditItem(rice, day: "2026-10-09", to: "2026-10-09", meal: "dinner", amount: 100, values: [:],
+                                         kcal: 250, protein: 15, carbs: 25, fat: 5)
+        XCTAssertEqual(item.method, "PATCH")
+        XCTAssertEqual(item.fields["amount_g"], .number(100))
+        XCTAssertEqual(item.fields["mealType"], .string("dinner"))
+        XCTAssertNil(item.fields["date"])
+        let withDinner = food.replacingOccurrences(of: #""meals":["#, with: #""meals":[{"type":"dinner","label":"Večeře","time":"19:00","kcal":0,"entries":[]},"#)
+        let patched = try JSONDecoder().decode(FoodSnapshot.self, from: OutboxPatch.food(Data(withDinner.utf8), item.overlays))
+        XCTAssertEqual(patched.kcal, 250)
+        XCTAssertEqual(patched.macros.protein.eaten, 15)
+        XCTAssertEqual(patched.meals.first { $0.type == "lunch" }?.entries.count, 0)
+        XCTAssertEqual(patched.meals.first { $0.type == "dinner" }?.entries.map(\.id), [7])
+    }
+
+    /// Moved to another day: it leaves this day and shows on that one.
+    func testMovedMealShowsOnItsNewDay() throws {
+        let item = AppModel.foodEditItem(rice, day: "2026-10-09", to: "2026-10-10", meal: "lunch", amount: nil, values: [:],
+                                         kcal: 500, protein: 30, carbs: 50, fat: 10)
+        XCTAssertEqual(item.fields["date"], .string("2026-10-10"))
+        XCTAssertEqual(Set(item.overlays.map(\.date)), ["2026-10-09", "2026-10-10"])
+        let here = try JSONDecoder().decode(FoodSnapshot.self, from: OutboxPatch.food(Data(food.utf8), item.overlays))
+        XCTAssertEqual(here.kcal, 0)
+        let next = food.replacingOccurrences(of: "2026-10-09", with: "2026-10-10")
+        let there = try JSONDecoder().decode(FoodSnapshot.self, from: OutboxPatch.food(Data(next.utf8), item.overlays))
+        XCTAssertEqual(there.kcal, 1000)
+    }
+
+    /// A copy waits too, with a requestId so a lost answer never copies twice.
+    func testCopyWaitsWithARequestId() throws {
+        let item = AppModel.foodCopyItem(rice, to: "2026-10-10")
+        XCTAssertEqual(item.method, "POST")
+        XCTAssertEqual(item.fields["targetDate"], .string("2026-10-10"))
+        XCTAssertNotNil(item.fields["requestId"])
+        XCTAssertLessThan(item.overlay?.id ?? 0, 0)
+        let next = food.replacingOccurrences(of: "2026-10-09", with: "2026-10-10")
+        let there = try JSONDecoder().decode(FoodSnapshot.self, from: OutboxPatch.food(Data(next.utf8), item.overlays))
+        XCTAssertEqual(there.meals[0].entries.count, 2)
+        XCTAssertEqual(there.kcal, 1000)
+    }
+
     func testOnlyConnectionErrorsWait() {
         XCTAssertTrue(Outbox.isNoConnection(URLError(.notConnectedToInternet)))
         XCTAssertTrue(Outbox.isNoConnection(URLError(.timedOut)))
