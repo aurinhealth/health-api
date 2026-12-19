@@ -45,6 +45,15 @@ test('the rest card stays when its new workout could not be made', async () => {
 test('Undo of a chat gym change puts the calendar event back too', () => {
   const src = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
   const part = src.slice(src.indexOf("else if(['gym_swap','gym_add','gym_remove'].includes(a.type)){"), src.indexOf("else if(a.type==='other_event'){"));
-  assert.match(part, /gymUndo\(env,draft,latest\.values,values,row\.id,\{event:oldEvent\?JSON\.parse\(oldEvent\.event_json\):strengthPlanToIntervalsEvent\(gymOf\(latest\.values\),\{durationMinutes:gymPlanMinutes\(latest\.values\)\|\|60,startTime\}\)\}\)/);
+  assert.match(part, /gymUndo\(env,draft,latest\.values,values,row\.id,oldEvent\?\{event:JSON\.parse\(oldEvent\.event_json\)\}:\{noEvent:true\}\)/);
   assert.ok(part.indexOf("event_key=?") < part.indexOf('writeStrengthPlanToIntervals('));
+});
+
+test('Undo of a chat gym change on a day that had no calendar event removes the event the change made', () => {
+  const src = readFileSync(new URL('../src/activity-chat-edits.js', import.meta.url), 'utf8');
+  const part = src.slice(src.indexOf('if (change.noEvent)'));
+  assert.match(part, /SELECT id FROM local_workouts WHERE user_id = \? AND event_key = \?'\)\.bind\(env\.USER_ID, 'health-strength-' \+ change\.date\)/);
+  assert.match(part, /deletePlannedEvent\(env, \{ eventId: 'planned:' \+ made\.id \}\)/);
+  // A failed removal puts the change back, so Vrátit can be tried again.
+  assert.ok(part.indexOf('JSON.stringify(change.after)') < part.indexOf("DELETE FROM activity_undo"));
 });

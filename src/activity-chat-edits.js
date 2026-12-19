@@ -185,6 +185,18 @@ export async function undoActivityChange(env, token) {
       });
       await syncLocalWorkout(env, local.id).catch(() => null);
     }
+    // A day that had no calendar event before the change: the one the change made goes.
+    if (change.noEvent) {
+      const made = await env.DB.prepare('SELECT id FROM local_workouts WHERE user_id = ? AND event_key = ?').bind(env.USER_ID, 'health-strength-' + change.date).first().catch(() => null);
+      if (made) {
+        const { deletePlannedEvent } = await import('./planned-events.js');
+        await deletePlannedEvent(env, { eventId: 'planned:' + made.id }).catch(async error => {
+          await env.DB.prepare('UPDATE gym_plans SET values_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND workout_date = ? AND values_json = ?').bind(JSON.stringify(change.after), env.USER_ID, change.date, JSON.stringify(change.before)).run().catch(() => null);
+          console.error('Gym event not removed', error?.message);
+          throw fail(L('Změnu se teď nepodařilo vrátit, zkus to znovu.', 'The change couldn\'t be undone right now, try again.'));
+        });
+      }
+    }
     await env.DB.prepare('DELETE FROM activity_undo WHERE user_id = ? AND token = ?').bind(env.USER_ID, String(token)).run();
     return { status: 'ok', kind: 'gym_plan', date: change.date, values: change.before, proposal: change.proposal || null };
   }
