@@ -1389,7 +1389,8 @@ async function syncPlanEvents(env,ctx,plan,dates,before){
 // wellness row the form is carried from and the load done since it.
 async function weekCheckState(env,inputs,today){
   const days=inputs.week?.days||[],wellness=inputs.fitness?.wellness||[];
-  const readinessOf=date=>readinessFor({date,google:inputs.health?.wellness||[],intervals:wellness,sessions:inputs.health?.sleep||[],profile:inputs.profile});
+  // Today's check-in ("I'm ill") counts as everywhere else (point 8 of the review).
+  const readinessOf=date=>readinessFor({date,google:inputs.health?.wellness||[],intervals:wellness,sessions:inputs.health?.sleep||[],profile:inputs.profile,checkin:date===today?inputs.checkin||null:null});
   const now=readinessOf(today),readiness={score:now?.score??null,zone:now?.zone||null};
   const past=[shiftDate(today,-1),shiftDate(today,-2)].map(date=>({date,zone:readinessOf(date)?.zone||null}));
   // The effort given anywhere: the library workout's survey (its kind known),
@@ -1425,7 +1426,8 @@ function weekCheckOverload(inputs,today,state){
 // The planned sessions of `days` (rides and runs with their workout's kind,
 // gym sessions), as week-check.js reads them; a race or a test stays.
 async function weekCheckSessions(env,days){
-  const rides=await upcomingSessions(env,days),out=[];
+  // Swims too (point 8 of the training review): the check eases or moves them as rides and runs.
+  const rides=await upcomingSessions(env,days,['ride','run','swim']),out=[];
   for(const d of days)for(const a of d.daily?.training?.planned||[]){
     const id=String(a.id||'');if(!id.startsWith('planned:'))continue;
     const sport=sportOf(a),minutes=Math.round((Number(a.durationHours)||1)*60),tss=Number(a.tss)||null;
@@ -2362,7 +2364,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             await assertAIAccess(env,'week-plan');
             const today=localToday(),start=draft.weekStart;
             const [prefs,state,inputs]=await Promise.all([getWeekPlan(env.DB,start),getAthleteState(env.DB),loadCoachInputs(env,ctx,internalAuth,today)]);
-            const [weather,history]=await Promise.all([weekForecast(env,ctx,prefs.location,start),planningHistory(env,start<today?start:today,30)]);
+            const [weather,history]=await Promise.all([weekForecast(env,ctx,prefs.location,start),planningHistory(env,start<today?start:today,84)]);
             const dates=Array.from({length:7},(_,i)=>shiftDate(start,i));
             const weekdayNames=L(['pondělí','úterý','středa','čtvrtek','pátek','sobota','neděle'],['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
             const coach=coachContext({...inputs,thresholds:await cached(env,ctx,'thresholds',()=>athleteThresholds(env)).catch(()=>null),now:localNow()});
@@ -2523,7 +2525,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const previous=correction&&Array.isArray(body.previous)?body.previous.slice(0,28).filter(x=>validTrainingDay(x?.date)&&WEEK_SPORTS.includes(x?.sport)).map(x=>({date:x.date,sport:x.sport,minutes:Number(x.minutes)||null,environment:x.environment==='indoor'?'indoor':x.sport==='gym'?null:'outdoor',kind:KINDS.includes(x.kind)?x.kind:null})):[];
       const [prefs,state,inputs]=await Promise.all([getWeekPlan(env.DB,start),getAthleteState(env.DB),loadCoachInputs(env,ctx,internalAuth,today,{performance:true})]);
       if(!inputs.week.days.some(d=>d.date===start)){const extra=await handleDashboardApi(new Request('https://internal/app/api/week?start='+start),env,ctx,new URL('https://internal/app/api/week?start='+start));const data=await extra.json();inputs.week={...inputs.week,days:[...inputs.week.days,...(data.days||[])]};}
-      const [weather,history,plan,triathlon,openWaterOf]=await Promise.all([weekForecast(env,ctx,prefs.location,start),planningHistory(env,start<today?start:today,30),planForWeek(env,ctx,start),inputs.focus?.sport==='triathlon'?triathlonHistory(env):null,swimOpenWater(env,inputs.focus)]);
+      const [weather,history,plan,triathlon,openWaterOf]=await Promise.all([weekForecast(env,ctx,prefs.location,start),planningHistory(env,start<today?start:today,84),planForWeek(env,ctx,start),inputs.focus?.sport==='triathlon'?triathlonHistory(env):null,swimOpenWater(env,inputs.focus)]);
       // A plan with swimming (an open-water race, an aquabike) reads the open-water setting too.
       const openWater=openWaterOf??(planSports(plan.plan||{}).includes('swim')?await swimOpenWater(env,inputs.focus,plan.plan):null);
       // The rules see an empty week, so they propose every day the athlete has time for.
