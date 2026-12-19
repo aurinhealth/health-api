@@ -4,7 +4,7 @@ import XCTest
 /// Apple Health gets the water of every drink logged in Aurin, by its share of
 /// water, and none of what another app wrote there (app audit F16).
 final class DrinkWaterExportTests: XCTestCase {
-    func testEveryOwnDrinkCountsByItsWater() {
+    @MainActor func testEveryOwnDrinkCountsByItsWater() {
         let drinks = [
             FoodSnapshot.Drink(id: 1, kind: "water", ml: 500, hydrationMl: 500, time: "08:00"),
             FoodSnapshot.Drink(id: 2, kind: "tea", ml: 300, hydrationMl: 300, time: "10:00"),
