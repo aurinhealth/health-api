@@ -2896,8 +2896,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // The stored plan's own event (its plan puts it back on Vrátit), and its time, not an imported strength workout's.
         // A gym event of the app's plans (key health-strength-<day>, also one moved here from another day) is the stored plan's.
         const localIds=oldGymValues?gymRows.map(r=>String(r.external_id||'')).filter(x=>x.startsWith('planned:')).map(x=>x.slice(8)):[];
-        const planIds=new Set(localIds.length?((await env.DB.prepare(`SELECT id FROM local_workouts WHERE user_id=? AND event_key LIKE 'health-strength-%' AND id IN (${localIds.map(()=>'?').join(',')})`).bind(env.USER_ID,...localIds).all()).results||[]).map(r=>'planned:'+r.id):[]);
-        const ownPlan=r=>planIds.has(r.external_id);
+        const planRows=localIds.length?((await env.DB.prepare(`SELECT id,event_key FROM local_workouts WHERE user_id=? AND event_key LIKE 'health-strength-%' AND id IN (${localIds.map(()=>'?').join(',')})`).bind(env.USER_ID,...localIds).all()).results||[]):[];
+        // Only one is the stored plan's (the day's own key first): any other gym of the app's plans is kept as that event.
+        const planRow=planRows.find(r=>r.event_key==='health-strength-'+dp.date)||planRows[0];
+        const ownPlan=r=>Boolean(planRow)&&r.external_id==='planned:'+planRow.id;
         const oldGymTime=timeOf(gymRows.find(ownPlan)||gymRows[0]);
         if(target.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}

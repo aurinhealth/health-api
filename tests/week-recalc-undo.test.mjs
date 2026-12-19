@@ -171,7 +171,10 @@ test("a gym day with a stored plan keeps its other strength events for Undo", ()
   // Only the stored plan's own event is left to the plan; an imported strength workout is kept as that event.
   // A stored gym moved here from another day keeps its own key, so any of the day's own strength entries counts as the plan's.
   assert.match(route, /const localIds=oldGymValues\?gymRows\.map\(/);
-  assert.match(route, /event_key LIKE 'health-strength-%' AND id IN \(/);
+  assert.match(route, /SELECT id,event_key FROM local_workouts WHERE user_id=\? AND event_key LIKE 'health-strength-%' AND id IN \(/);
+  // Two gyms of the app's plans on one day: only one is the plan's, the other is kept as that event.
+  assert.match(route, /const planRow=planRows\.find\(r=>r\.event_key==='health-strength-'\+dp\.date\)\|\|planRows\[0\];/);
+  assert.match(route, /const ownPlan=r=>Boolean\(planRow\)&&r\.external_id==='planned:'\+planRow\.id;/);
   assert.match(swap, /gymRows\.map\(r=>ownPlan\(r\)\?null:oldSession\(r\.external_id\)\)/);
   assert.doesNotMatch(swap, /const olds=oldGymValues\?\[\]/);
 });
