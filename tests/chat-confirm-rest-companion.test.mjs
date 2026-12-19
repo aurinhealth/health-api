@@ -62,10 +62,3 @@ test('Undo of a chat gym change on a day that had no calendar event removes the 
   // A failed read of that event is no "nothing to remove": it fails the same way.
   assert.match(part, /'health-strength-' \+ change\.date\)\.first\(\);/);
 });
-
-test('Undo tried again after the plan went back but its event did not still removes the event', () => {
-  const src = readFileSync(new URL('../src/activity-chat-edits.js', import.meta.url), 'utf8');
-  assert.match(src, /const already = back\.meta\?\.changes !== 1 && \(await env\.DB\.prepare\('SELECT values_json FROM gym_plans WHERE user_id = \? AND workout_date = \?'\)/);
-  assert.match(src, /\?\.values_json === JSON\.stringify\(change\.before\);/);
-  assert.match(src, /if \(back\.meta\?\.changes !== 1 && !already\) throw fail/);
-});

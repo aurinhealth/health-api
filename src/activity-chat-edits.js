@@ -172,9 +172,7 @@ export async function undoActivityChange(env, token) {
     const cancelled = await env.DB.prepare('SELECT 1 AS c FROM gym_plan_cancellations WHERE user_id = ? AND workout_date = ?').bind(env.USER_ID, change.date).first().catch(() => null);
     if (cancelled) throw fail(L('Trénink na ten den je zrušený, změnu už vrátit nejde.', 'The workout for that day is cancelled, the change can no longer be undone.'));
     const back = await env.DB.prepare('UPDATE gym_plans SET values_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND workout_date = ? AND values_json = ?').bind(JSON.stringify(change.before), env.USER_ID, change.date, JSON.stringify(change.after)).run();
-    // A try before put the plan back but not its event (and could not move it forward again): the event part goes on.
-    const already = back.meta?.changes !== 1 && (await env.DB.prepare('SELECT values_json FROM gym_plans WHERE user_id = ? AND workout_date = ?').bind(env.USER_ID, change.date).first())?.values_json === JSON.stringify(change.before);
-    if (back.meta?.changes !== 1 && !already) throw fail(L('Plán se od té změny upravil, vrátit ho už nejde.', 'The plan has changed since, it can no longer be undone.'));
+    if (back.meta?.changes !== 1) throw fail(L('Plán se od té změny upravil, vrátit ho už nejde.', 'The plan has changed since, it can no longer be undone.'));
     // A plan of another focus put back: its calendar event as it was too (name,
     // length). If that can't be saved, the plan goes forward again and the
     // token stays, so Vrátit can be tried again. The export retries itself.
