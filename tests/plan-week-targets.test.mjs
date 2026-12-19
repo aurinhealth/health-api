@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { committedRunMinutes } from '../src/week-planner.js';
+import { planWholeWeek } from '../src/training-plans.js';
 
 const source = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
 const slice = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to));
@@ -28,7 +29,7 @@ test('week targets without prefs use the saved week plan', async () => {
     weekTargets: () => ({ status: 'ok', items: [] }), estimatedTargets: () => ({ status: 'ok', items: [] }),
     weekLoadsBefore: () => [], hrvWeekTrendDown: () => false,
     hrvSourceRows: rows => rows, googleHealthFor: async () => null,
-    capRunVolume: t => t, committedRunMinutes, capWeekTargets: (t, prefs) => { seen.prefs = prefs; return t; }, planWorkoutsFit: t => t
+    capRunVolume: t => t, committedRunMinutes, planWholeWeek, capWeekTargets: (t, prefs) => { seen.prefs = prefs; return t; }, planWorkoutsFit: t => t
   });
   vm.runInContext(slice(source, 'async function computeWeekTargets(', '\n// What the active plan asks'), context);
   const env = { DB: { prepare: () => ({ bind: () => empty }) }, USER_ID: 1 };
