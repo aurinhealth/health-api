@@ -8,6 +8,7 @@ import { weekTargets, planWeekRoles } from "../src/week-planner.js";
 const prefs = { days: [["ride"], ["run"], [], ["ride"], ["run"], ["ride"], ["run"]], availability: Array.from({ length: 7 }, () => ({ minutes: 120 })), weeklyActivities: 6 };
 const fit = (date, ctl) => ({ wellness: [{ id: date, ctl, atl: ctl - 3, tsb: 3 }] });
 const ill3w = { status: "active", sickFrom: "2026-11-22", recoveredAt: "2026-12-13" };
+const shift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 const key = p => p.items.filter(x => ["quality", "long"].includes(x.role));
 
 test("the easy week back after three weeks ill has no key session and capped lengths", () => {
@@ -50,4 +51,37 @@ test("a plan's second week back has a long session at 85 %, not the full length"
   const full = planWeek({ templateId: "run-half", startDate: "2026-05-11" }, "2026-06-22").spec.long.minutes;
   const second = planWeek(plan, "2026-06-22").spec.long.minutes;
   assert.ok(second < full && second >= Math.round(full * .8), `${second} of ${full}`);
+});
+
+test("a plan's own sessions follow too: no key session for a beginner, no long ride on an easy day back", async () => {
+  const { getTemplate, planDays, applyPlan, planStart } = await import("../src/training-plans.js");
+  const { sanitizeWeekPlan } = await import("../src/week-planner.js");
+  const AVAILABLE = [60, 60, 90, 60, 60, 180, 120].map(minutes => ({ minutes }));
+  const planned = (id, sport) => {
+    const t = getTemplate(id), base = sanitizeWeekPlan({ weeklyActivities: 8, availability: AVAILABLE });
+    const prefs = sanitizeWeekPlan({ ...base, days: planDays(t, base).days });
+    const when = planStart(t, { today: "2026-12-14", raceDate: "2027-04-25" }), plan = { templateId: t.id, sport, ...when };
+    return { prefs, start: when.startDate, wrap: { plan, apply: x => applyPlan(x, plan, when.startDate, { thresholdPace: 280, ftp: 250, swimCss: 110 }) } };
+  };
+  const tri = planned("tri-sprint", "triathlon");
+  const novice = weekProposal({ prefs: tri.prefs, start: tri.start, today: tri.start, fitness: fit(tri.start, 10), state: { status: "active" }, focus: { sport: "triathlon" }, triathlon: { year: null, levels: {} }, plan: tri.wrap });
+  assert.ok(novice.items.length > 0);
+  assert.ok(novice.items.every(x => !["quality", "test"].includes(x.plan?.kind) && x.role !== "quality"), JSON.stringify(novice.items.map(x => [x.role, x.plan?.kind])));
+  const back = { status: "active", sickFrom: shift(tri.start, -12), recoveredAt: shift(tri.start, -1) };
+  const ill = weekProposal({ prefs: tri.prefs, start: tri.start, today: tri.start, fitness: fit(tri.start, 50), state: back, focus: { sport: "triathlon" }, triathlon: { year: null, levels: {} }, plan: tri.wrap });
+  const easy = ill.items.filter(x => x.date <= shift(tri.start, 2) && !x.brick && x.sport !== "gym");
+  assert.ok(easy.length > 0);
+  assert.ok(easy.every(x => !["long", "quality", "test"].includes(x.plan?.kind) && !["long", "quality"].includes(x.role) && x.minutes <= 75), JSON.stringify(easy.map(x => [x.date, x.role, x.plan?.kind, x.minutes])));
+  // A capped length takes its load down with it.
+  assert.ok(easy.every(x => x.tss <= Math.round(75 / 60 * 100)));
+});
+
+test("a falling HRV still makes a beginner's recovery week, a heavy load does not", () => {
+  const roles = planWeekRoles(prefs.days, {});
+  const hrv = weekTargets({ roles, ctl: 10, weekLoads: [50], hrvDown: true, today: "2026-12-14", weekStart: "2026-12-14" });
+  assert.equal(hrv.recovery, true);
+  assert.equal(hrv.recoveryReason, "hrv_trend");
+  const heavy = weekTargets({ roles, ctl: 10, weekLoads: [200, 200, 200], today: "2026-12-14", weekStart: "2026-12-14" });
+  assert.equal(heavy.recoveryReason, null);
+  assert.equal(heavy.target, Math.round(70 * 1.05));
 });

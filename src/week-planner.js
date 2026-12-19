@@ -453,6 +453,8 @@ const RUN_IF = { recovery: .7, endurance: .78, long: .78, quality: .9 };
 // Swimming IF is pace against CSS (sTSS cubes it, here squared like the rest
 // so a swim's minutes stay close to a run's); a swim stays within 75 min.
 const SWIM_IF = { recovery: .8, endurance: .88, long: .88, quality: .95 };
+// The load of a session of this role and length (TSS = h × IF² × 100).
+export const roleTss = (sport, role, minutes) => { const f = ((sport === "run" ? RUN_IF : sport === "swim" ? SWIM_IF : ROLE_IF)[role] || .68); return Math.round(minutes / 60 * f * f * 100); };
 const ROLE_RANGE = { recovery: [.35, .6], endurance: [.8, 1.6], long: [1.4, 2.6], quality: [1, 1.5] };
 const GYM_TSS = { gym_full: 35, gym_upper: 25 };
 const SPORT_MINUTES = { ride: [30, 300], run: [20, 150], swim: [20, 75] };
@@ -478,7 +480,9 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
   const base = Math.round(fitness * 7);
   // A beginner's load is always well above a CTL still catching up: the load rule would make every week a
   // recovery week, so it does not count under CTL 15, as in the daily coach (training review 2026-12-18, point 13).
-  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown }), recovery = (rule.recovery && fitness >= 15) || Boolean(plan?.light);
+  // A falling HRV still counts: it is the body, not the load.
+  const raw = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown });
+  const rule = raw.recovery && (fitness >= 15 || raw.reason === "hrv_trend") ? raw : { recovery: false, reason: null }, recovery = rule.recovery || Boolean(plan?.light);
   // +5 % raises CTL by about CTL/120 a week, well under the 5–8 a week Friel
   // (TrainingPeaks) calls sustainable; a ramp already above 8 only holds, and
   // so does a strained athlete (week-check.js strainOf).

@@ -1,6 +1,6 @@
 import { L, isImperial, num, plural } from './lang.js';
 import { availabilityOn, parseTimeWindow } from './training-availability.js';
-import { planWeekRoles, roleTime, weekTargets, weekLoadsBefore, weeklyRunCap, capRunVolume, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
+import { planWeekRoles, roleTime, weekTargets, roleTss, ROLE_LABELS, ROLE_FOCUS, weekLoadsBefore, weeklyRunCap, capRunVolume, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
 import { timeZone } from "./user-time.js";
 import { weatherKitConfigured, weatherKitWeek, weatherKitHours } from "./weatherkit.js";
 import { triathlonSplit } from "./triathlon-split.js";
@@ -433,7 +433,17 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   if (split) targets = { ...targets, items: (targets.items || []).map(x => own(x) ? splitItem(x, split, proposedPrefs.days[(Date.parse(x.date + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / 86400000] || []) : x) };
   if (proposedPrefs.bricks?.length) targets = { ...targets, items: (targets.items || []).map(x => own(x) ? ownBrick(x, proposedPrefs.bricks, start, split) : x) };
   targets = capWeekTargets(targets, proposedPrefs, existing, weather);
-  if (backWeek) targets = { ...targets, items: targets.items.map(x => { const b = backOn[weekDates.indexOf(x.date)]; const cap = b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0]; return cap != null && Number(x.minutes) > cap ? { ...x, minutes: cap } : x; }) };
+  // A plan's own sessions follow too (a ride plan's long ride on an easy day, a triathlon plan's key
+  // sessions): no key session in a back or beginner's week, no long one on an easy day back, and a
+  // capped length takes its load down with it.
+  if (backWeek || novice) targets = { ...targets, items: targets.items.map(x => {
+    const b = backOn[weekDates.indexOf(x.date)], cap = b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0];
+    const key = ['quality', 'test'].includes(x.plan?.kind) || x.role === 'quality', long = b != null && (x.plan?.kind === 'long' || x.role === 'long');
+    if (x.sport === 'gym' || x.brick || (!key && !long && !(cap != null && Number(x.minutes) > cap))) return x;
+    const role = key || long ? (b === 0 ? 'recovery' : 'endurance') : x.role, minutes = cap != null ? Math.min(Number(x.minutes) || cap, cap) : x.minutes;
+    const { plan: _plan, ...rest } = x;
+    return { ...(key || long ? rest : x), role, minutes, tss: roleTss(x.sport, role, minutes), ...(key || long ? { label: ROLE_LABELS[role], focus: ROLE_FOCUS[role] } : {}) };
+  }) };
   for (const x of targets.items) if (x.outdoorMinutes) warnings.push({ date: x.date, text: indoorCut(x.sport, x.minutes, x.outdoorMinutes) });
   // The race: the athlete's main event, or the race of a running plan (an open-water race, an aquabike).
   const planRace = plan?.plan?.raceDate ? Math.round((Date.parse(plan.plan.raceDate + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / 86400000) : null;
