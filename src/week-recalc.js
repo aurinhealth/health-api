@@ -12,6 +12,18 @@ import { strengthLoad } from "./training-load.js";
 
 const VALID_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const RACE_OR_TEST = /race|závod|zavod|\btest\b/i;
+// A race or test stays whatever its name: marked as one (race: true, an
+// Intervals.icu RACE_A/B/C event) or named so (prověrka tréninků, bod 2).
+const keptAsIs = (w, title) => w?.race === true || /^RACE/i.test(String(w?.category || "")) || RACE_OR_TEST.test(title);
+
+// What the offer shows, short: Apply builds the week again and goes on only
+// when it still shows the same (the app sends the signature it showed).
+const viewOf = modes => {
+  const text = Object.entries(modes).map(([mode, { days }]) => mode + ":" + days.map(d => [d.date, d.to.sport, d.to.kind, d.to.title, d.to.minutes, d.alt ? d.alt.sport + d.alt.minutes : ""].join("/")).join(",")).join(";");
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+};
 
 export const sportOfRecalc = a =>
   /ride|bike|cycl/i.test(a?.type || a?.sport || "") ? "ride"
@@ -116,6 +128,8 @@ export function fitRecalcGymDays(recalc, estimate, recovery = true) {
       ? L(`Kvůli regeneraci vyjde kratší: asi ${to.minutes} min.`, `Shorter because of your recovery: about ${to.minutes} min.`)
       : L(`Tento trénink vyjde kratší: asi ${to.minutes} min.`, `This session comes out shorter: about ${to.minutes} min.`);
   }
+  // The fitted lengths are what the offer shows: Apply compares them too (a changed gym setup in between).
+  if (recalc?.signature) recalc.signature = String(recalc.signature).split("|v:")[0] + "|v:" + viewOf(recalc.modes);
   return recalc;
 }
 
@@ -182,7 +196,7 @@ export function buildWeekRecalc({ weekStart, today, days = [], gymPlans = {}, pr
         });
       } else {
         if (date === today && completed.some(a => sportOfRecalc(a) === sp)) continue;
-        if (RACE_OR_TEST.test(title)) continue;
+        if (keptAsIs(w, title)) continue;
         const gp = sp === "gym" ? gymPlans?.[date] : null;
         if (sp === "gym" && gp?.logged > 0) continue;
         const minutes = sp === "gym" && Number(gp?.minutes) > 0 ? Math.round(Number(gp.minutes)) : minsOf(w);
@@ -375,9 +389,11 @@ export function buildWeekRecalc({ weekStart, today, days = [], gymPlans = {}, pr
       let alt = null;
       if (u.id === lastGymId && missedEnduranceOption && zone !== "red") {
         const altSport = missedEnduranceOption.sport;
-        const altCap = avail != null && avail > 0 ? Math.min(avail, 120) : 120;
-        const altMinutes = Math.max(30, round5(Math.min(altCap, Math.max(45, missedEnduranceOption.minutes || 60))));
-        alt = {
+        let altCap = avail != null && avail > 0 ? Math.min(avail, 120) : 120;
+        // A run within the week's running cap and the longest single run.
+        if (altSport === "run") altCap = Math.min(altCap, runSingle ?? Infinity, runRoomRethink);
+        const altMinutes = Math.min(Math.max(30, round5(Math.min(altCap, Math.max(45, missedEnduranceOption.minutes || 60)))), Math.floor(altCap / 5) * 5);
+        if (altMinutes >= 30) alt = {
           sport: altSport,
           kind: "endurance",
           environment: "outdoor",
@@ -448,17 +464,15 @@ export function buildWeekRecalc({ weekStart, today, days = [], gymPlans = {}, pr
     };
   });
 
+  const modes = { volume: { days: volumeDays }, rethink: { days: rethinkDays } };
   return {
     weekStart,
-    signature,
+    signature: `${signature}|v:${viewOf(modes)}`,
     missedCount: missed.length,
     headline,
     summary,
     chips,
-    modes: {
-      volume: { days: volumeDays },
-      rethink: { days: rethinkDays }
-    }
+    modes
   };
 }
 
