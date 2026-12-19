@@ -3359,10 +3359,11 @@ struct TrainingModeView: View {
         if !started { Task { await start() } }
         // The last set of the exercise: on to the next one after a longer rest.
         var rest = set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
-        let otherSide = set.side == "L" && next.exercises[safe: index]?.sets.contains { $0.number == set.number && $0.side == "P" && !$0.done } == true
         // A drop set after it: straight on with the lighter weight.
         let upcomingSet = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })
         let intoDrop = upcomingSet?.drop == true && upcomingSet?.side == set.side
+        // The same set's right side next (as the rest preview and the gym live screen check it).
+        let otherSide = set.side == "L" && upcomingSet?.side == "P" && upcomingSet?.number == set.number
         if intoDrop {
             rest = 0
         } else if otherSide {
