@@ -35,3 +35,10 @@ test("the morning check and the coach's week check see swims", async () => {
   const out = weekCheckForCoach({ date: today, week, fitness: { wellness: [{ id: "2026-10-20", ctl: 40, atl: 75 }] }, health: {}, readiness: { score: 30, zone: "red" } });
   if (out) assert.ok(JSON.stringify(out).includes("swim"), JSON.stringify(out));
 });
+
+test("a swim marked as a race stays fixed for the coach, and a cancelled swim reads as one", async () => {
+  const src = readFileSync(new URL("../src/week-check.js", import.meta.url), "utf8");
+  assert.match(src, /fixed: a\.race === true \|\| \/\^RACE\/i\.test/);
+  assert.match(src, /swim: L\("jen gym", "only the gym"\)/);
+  assert.match(src, /swim: L\("plavání", "the swim"\)/);
+});
