@@ -13,7 +13,7 @@ test("the plan's answer is checked against the card it was given on", () => {
   assert.ok(route.indexOf("status:409") < route.indexOf("planChoice("));
 });
 
-test('pick is taken only where the card offered it', () => {
+test('pick, or the picker\'s move, is taken only where the card offered pick', () => {
   const src = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
-  assert.match(src, /!\['keep',\.\.\.\(shown\?\.options\|\|\[\]\)\.map\(o=>o\.id\)\]\.includes\(choice\)/);
+  assert.match(src, /!\['keep',\.\.\.offered,\.\.\.\(offered\.includes\('pick'\)\?\['move'\]:\[\]\)\]\.includes\(choice\)/);
 });
