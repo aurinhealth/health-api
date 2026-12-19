@@ -119,9 +119,11 @@ struct FoodDraft: Decodable, Equatable {
         /// breakfast, snack_am, lunch, snack_pm, dinner or "" when not said.
         var meal: String? = nil
         var product: FoodProduct? = nil
+        /// A portion product: how many portions the grams are by its serving size (src/food-chat.js).
+        var portions: Double? = nil
 
         /// The amount first offered in the product's unit: a portion product counts portions.
-        var startAmount: Double { product?.perPortion == true ? 1 : grams }
+        var startAmount: Double { product?.perPortion == true ? portions ?? 1 : grams }
     }
 }
 
