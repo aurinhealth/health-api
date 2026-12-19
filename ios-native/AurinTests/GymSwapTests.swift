@@ -96,7 +96,7 @@ final class GymSwapTests: XCTestCase {
         XCTAssertEqual(d.exercises[0].sets.map(\.number), ["1", "1", "2", "2"])
     }
 
-    func testALeftSideDoneCountsAsItsSet() {
+    func testARightSideWhoseLeftWasDoneIsASetOfItsOwn() {
         func side(_ r: [JSONValue], _ s: String) -> [JSONValue] { var r = r; r[13] = .string(s); return r }
         var d = day([side(row("WORK", "DB lunge", "1", "10", done: true), "L"), side(row("WORK", "DB lunge", "1", "10"), "P"),
                      side(row("WORK", "DB lunge", "2", "10"), "L"), side(row("WORK", "DB lunge", "2", "10"), "P")])

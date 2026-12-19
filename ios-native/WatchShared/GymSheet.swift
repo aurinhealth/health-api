@@ -186,14 +186,16 @@ struct GymDay: Decodable, Equatable {
         for index in gone.reversed() { values.remove(at: index) }
         let kept = values
         let open = kept.indices.filter { isOpen(kept, $0) }
-        // One number per set: both sides of a set by sides share it. The sets
-        // already done count first, a set with only its left side done included.
-        var number = kept.indices.filter { index in
-            index >= Self.firstSetRow && kept[index].count > 8 && kept[index][1].string == exercise
-                && Self.isDone(kept[index][8].string) && Self.rowType(kept[index]) == "WORK" && cell(kept[index], 13) != "P"
-        }.count
+        // One number per set of the new exercise (the done sets stay the old
+        // one's): both sides of a set share it, and a right side whose left
+        // side was done before the swap is a set of its own.
+        var number = 0, afterLeft = false
         for index in open where !Self.isWarmupRow(values[index]) {
-            if Self.rowType(values[index]) == "WORK", cell(values[index], 13) != "P" { number += 1 }
+            if Self.rowType(values[index]) == "WORK" {
+                let side = cell(values[index], 13) ?? ""
+                if !(side == "P" && afterLeft) { number += 1 }
+                afterLeft = side == "L"
+            }
             set(row: index, column: 2, String(max(number, 1)))
             guard isolation == false else { continue }
             if values[index].count > 11 { set(row: index, column: 11, "FALSE") }
