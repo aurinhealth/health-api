@@ -145,3 +145,17 @@ test("Undo counts a workout already put back on an earlier tap as done", () => {
   assert.match(route, /restoreLocalWorkout\(env,id,link\)\.catch\(async error=>\{if\(await localWorkoutBack\(env,id\)\)return;throw error;\}\)/);
   assert.match(route, /settleWeekRecalcUndo\(env\.DB,\{weekStart:start,read:stored,left\}\)/);
 });
+
+test("two Undos of one Apply, and an Apply between them: the new Apply's backups stay", async () => {
+  const { createD1 } = await import("./helpers/d1.mjs");
+  const { scopedDb } = await import("../src/tenancy.js");
+  const { appendWeekRecalcApplied, readWeekRecalcState, settleWeekRecalcUndo } = await import("../src/week-recalc.js");
+  const db = scopedDb(createD1(), 1), week = "2026-12-14";
+  await appendWeekRecalcApplied(db, { weekStart: week, signature: "a", mode: "volume", applied: [{ date: "2026-12-16" }], backups: [{ date: "2026-12-16", newEventId: "planned:local-a" }] });
+  const first = await readWeekRecalcState(db, week), second = await readWeekRecalcState(db, week);
+  await settleWeekRecalcUndo(db, { weekStart: week, read: first, left: [] });
+  await appendWeekRecalcApplied(db, { weekStart: week, signature: "b", mode: "volume", applied: [{ date: "2026-12-17" }], backups: [{ date: "2026-12-17", newEventId: "planned:local-b" }] });
+  await settleWeekRecalcUndo(db, { weekStart: week, read: second, left: [] });
+  const state = await readWeekRecalcState(db, week);
+  assert.deepEqual(state?.payload?.backups?.map(b => b.newEventId), ["planned:local-b"]);
+});

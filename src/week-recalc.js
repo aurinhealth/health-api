@@ -520,8 +520,12 @@ export async function settleWeekRecalcUndo(db, { weekStart, read, left }) {
     if (done?.meta?.changes) return;
     const now = await readWeekRecalcState(db, weekStart);
     if (now?.status !== 'applied') return;
-    const known = (read.payload?.backups || []).length;
-    before = { ...now, added: (now.payload?.backups || []).slice(known) };
+    // What this Undo read (as read, before its steps were taken off): the
+    // rest is another Apply's, wherever it stands in the list now.
+    let read0 = [];
+    try { read0 = JSON.parse(read.raw || 'null')?.backups || []; } catch { read0 = []; }
+    const known = new Set(read0.map(b => JSON.stringify(b)));
+    before = { ...now, added: (now.payload?.backups || []).filter(b => !known.has(JSON.stringify(b))) };
   }
 }
 
