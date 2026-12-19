@@ -3401,8 +3401,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       else if(request.method!=='GET')return Response.json({message:'Method not allowed'},{status:405});
       const {active,gym}=await syncedPlans(env,today);
       let summary=active?planSummary(active,today):null,gymSummary=gym?planSummary(gym,today):null,finished=null,finishedGym=null;
-      // A change the plan made on its own (a lighter week sooner, a level up): its card on the plan's screen too.
-      if(summary&&active.proposal?.applied)summary.proposal=proposalView(active.proposal,active,today);
+      // The plan's own proposal (a lighter week sooner, a level up): its card on the plan's screen too.
+      if(summary&&['lighter','harder','back'].includes(active.proposal?.type))summary.proposal=proposalView(active.proposal,active,today);
       if(summary?.started){
         const prefs=await getWeekPlan(env.DB).catch(()=>({}));
         summary.completion=planCompletion(active,{days:sportDays(prefs.days,active),doneDates:await planSportDates(env,active,active.startDate,mondayOfDate(today)).catch(()=>[]),today});
