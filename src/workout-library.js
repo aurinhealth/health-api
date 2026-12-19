@@ -266,6 +266,12 @@ export async function generateWorkout(db, { sport = "ride", environment = "indoo
   const fits = r => ({ ...r, workouts: r.workouts.filter(w => familyFilter ? true : !["openers", "race-warmup"].includes(w.family)) });
   let result = fits(await searchWorkoutLibrary(db, { sport, environment, system: kind, ...(familyFilter ? { family: familyFilter } : {}), durationMinutes: searchMinutes, durationTolerance: 15, limit: 12 }, context));
   if (!result.workouts.length) result = fits(await searchWorkoutLibrary(db, { sport, environment, system: kind, durationMinutes: searchMinutes, durationTolerance: 45, limit: 12 }, context));
+  // A beginning swimmer's easy or recovery swim is first lengths, however long the slot: they take about
+  // 20 min and are endurance in the catalogue (bod 12).
+  if (sport === "swim" && coach.constraints?.novice && ["endurance", "recovery"].includes(kind)) {
+    const first = await searchWorkoutLibrary(db, { sport, environment, system: "endurance", family: "swim-first", durationMinutes: searchMinutes, durationTolerance: 90, limit: 12 }, context);
+    if (first.workouts.length) result = { ...result, workouts: [...first.workouts, ...result.workouts.filter(w => w.family !== "swim-first")] };
+  }
   if (!result.workouts.length) return { status: "empty", message: L("Pro tento den jsem nenašel vhodný workout. Zkus jinou délku.", "I couldn't find a suitable workout for this day. Try a different duration."), system: kind, durationMinutes: minutes };
   // Prefer distinct families among the alternatives so "another option" is really different.
   const seen = new Set(), distinct = [];

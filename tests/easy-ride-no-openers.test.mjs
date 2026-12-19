@@ -13,7 +13,9 @@ test("an easy 30 to 60 min ride, any variant, is never openers or a race warm-up
   }
 });
 
-test("a beginning swimmer's easy swim starts with first lengths", async () => {
-  const r = await generateWorkout(scopedDb(createD1(), 1), { sport: "swim", environment: "indoor", date: "2026-12-18", coach: { readiness: { status: "green" }, constraints: { novice: true }, recommendation: { session: { kind: "endurance", durationMinutes: 30 } } } });
-  assert.equal(r.workout.family, "swim-first");
+test("a beginning swimmer's easy or recovery swim starts with first lengths, at any length", async () => {
+  for (const kind of ["endurance", "recovery"]) for (const durationMinutes of [20, 30, 45, 60]) {
+    const r = await generateWorkout(scopedDb(createD1(), 1), { sport: "swim", environment: "indoor", date: "2026-12-18", coach: { readiness: { status: "green" }, constraints: { novice: true }, recommendation: { session: { kind, durationMinutes } } } });
+    assert.equal(r.workout.family, "swim-first", kind + " " + durationMinutes);
+  }
 });
