@@ -1937,8 +1937,17 @@ export function generateStrengthPlan(context, options = {}) {
   if (!(asked > 0) || options.sessionMinutes || routines <= 0) return whole;
   // Own long routines never take more than half: the session then runs over the chosen time, and says so.
   // A short session with chosen muscles can be too small to build without the routines' time: then they stay on top.
-  try { return buildStrengthPlan(context, { ...options, durationMinutes: Math.max(asked - routines, Math.ceil(asked / 2)), sessionMinutes: asked }); }
+  // The routines follow the exercises, so the plan for the rest can bring a minute more of them: built again a little shorter.
+  // A shorter build that fails keeps the last plan that was built.
+  let lift = Math.max(asked - routines, Math.ceil(asked / 2)), plan;
+  try { plan = buildStrengthPlan(context, { ...options, durationMinutes: lift, sessionMinutes: asked }); }
   catch { return whole; }
+  for (let tries = 0; tries < 3 && plan.timing.sessionMinutes > asked && lift > Math.ceil(asked / 2); tries++) {
+    lift = Math.max(lift - (plan.timing.sessionMinutes - asked), Math.ceil(asked / 2));
+    try { plan = buildStrengthPlan(context, { ...options, durationMinutes: lift, sessionMinutes: asked }); }
+    catch { break; }
+  }
+  return plan;
 }
 
 function buildStrengthPlan(context, options = {}) {
