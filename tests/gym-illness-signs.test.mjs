@@ -39,3 +39,18 @@ test("a beginner's saved workout has no set to failure", () => {
   const plan = templateStrengthPlan({ date: "2026-12-18", athleteState: {}, trainingSetup: { experience: "beginner" }, strength: { recentCompletedSets: [{ workout_date: "2026-12-15", exercise: "Prone leg curl Prime", weight_kg: 30, reps: 10 }] } }, legs);
   assert.ok(work(plan).every(r => r[11] !== "TRUE"));
 });
+
+test("a saved workout in a recovery week goes lighter than last time, as a generated one does", () => {
+  const recentCompletedSets = [1, 2, 3].map(s => ({ workout_date: "2026-12-15", exercise: "Pendulum squat", set_no: s, type: "WORK", actual_kg: 100, actual_reps: 8, planned_reps: "8–12", rpe: 9, completed: 1 }));
+  const plan = templateStrengthPlan({ date: "2026-12-18", athleteState: {}, recoveryWeek: { recovery: true, reason: "hard_week", known: true }, strength: { recentCompletedSets } }, { ...legs, exercises: [{ name: "Pendulum squat", sets: 3, reps: "8–12" }] });
+  const press = work(plan).filter(r => r[1] === "Pendulum squat");
+  const kg = Number(String(press[0][3]).replace(",", "."));
+  assert.ok(kg > 0 && kg < 100, String(press[0][3]));
+  assert.ok(Number(press[0][4]) <= 8, String(press[0][4]));
+});
+
+test("an exercise the app doesn't know gets the reserve too after a break", () => {
+  const recentCompletedSets = [{ workout_date: "2026-11-01", exercise: "Pivot leg press", weight_kg: 100, reps: 10 }];
+  const plan = templateStrengthPlan({ date: "2026-12-18", athleteState: {}, strength: { recentCompletedSets } }, { ...legs, exercises: [...legs.exercises, { name: "Můj cvik", sets: 2, reps: "12" }] });
+  assert.ok(work(plan).filter(r => r[1] === "Můj cvik").every(r => /3 (?:reps in reserve|opakování v rezervě)/.test(r[9])));
+});
