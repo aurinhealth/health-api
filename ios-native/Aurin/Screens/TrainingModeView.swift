@@ -1084,7 +1084,7 @@ struct TrainingModeView: View {
             return GymRestSettingsView.before(day.exercises[safe: after], setting: restExercises)
         }
         if next.drop && next.side == s.side { return 0 }
-        if s.side == "L" && next.side == "P" && next.number == s.number && next.warmup == s.warmup { return s.plannedSideRest ?? 0 }
+        if s.side == "L" && next.side == "P" && next.number == s.number && next.warmup == s.warmup && next.drop == s.drop { return s.plannedSideRest ?? 0 }
         return s.warmup ? 60 : GymRestSettingsView.between(s, setting: restSets)
     }
 
@@ -3363,7 +3363,7 @@ struct TrainingModeView: View {
         let upcomingSet = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })
         let intoDrop = upcomingSet?.drop == true && upcomingSet?.side == set.side
         // The same set's right side next (as the rest preview and the gym live screen check it).
-        let otherSide = set.side == "L" && upcomingSet?.side == "P" && upcomingSet?.number == set.number && upcomingSet?.warmup == set.warmup
+        let otherSide = set.side == "L" && upcomingSet?.side == "P" && upcomingSet?.number == set.number && upcomingSet?.warmup == set.warmup && upcomingSet?.drop == set.drop
         if intoDrop {
             rest = 0
         } else if otherSide {
