@@ -63,7 +63,7 @@ extension AppModel {
     /// send: false when several are written at once and sent after the last.
     func write(_ item: OutboxItem, send: Bool = true) {
         // The saved copy of another day no longer holds; its next load saves it anew.
-        if let date = item.overlay?.date, date != Self.localDate(Date()) {
+        for date in Set(item.overlays.map(\.date)) where date != Self.localDate(Date()) {
             for screen in ["today", "food", "health"] { SnapshotCache.remove(key: SnapshotCache.dayKey(screen, date)) }
         }
         writes.add(item, send: send)
@@ -77,7 +77,7 @@ extension AppModel {
 
     /// The Today and Food screens: the server's answer with the waiting writes.
     func applyOutbox() {
-        let overlays = writes.items.compactMap(\.overlay)
+        let overlays = writes.items.flatMap(\.overlays)
         foodScreen.apply(overlays)
         todayScreen.apply(overlays)
     }
@@ -391,6 +391,41 @@ extension AppModel {
                                                      kcal: entry?.kcal, protein: entry?.protein, carbs: entry?.carbs, fat: entry?.fat))
         write(item)
         return true
+    }
+
+    /// A saved food's amount, values, meal or day changed (PATCH), also without
+    /// signal: drawn as gone from where it was and in its new meal and day.
+    func editFood(_ entry: FoodSnapshot.Entry, day: String, to newDay: String, meal: String, amount: Double?, values: [String: Double],
+                  kcal: Double?, protein: Double?, carbs: Double?, fat: Double?) {
+        guard !demo else { return }
+        write(Self.foodEditItem(entry, day: day, to: newDay, meal: meal, amount: amount, values: values,
+                                kcal: kcal, protein: protein, carbs: carbs, fat: fat))
+    }
+
+    /// The same food once more on another day, also without signal.
+    func copyFood(_ entry: FoodSnapshot.Entry, to day: String) {
+        guard !demo else { return }
+        write(Self.foodCopyItem(entry, to: day))
+    }
+
+    static func foodEditItem(_ entry: FoodSnapshot.Entry, day: String, to newDay: String, meal: String, amount: Double?, values: [String: Double],
+                             kcal: Double?, protein: Double?, carbs: Double?, fat: Double?) -> OutboxItem {
+        var body: JSONObject = ["id": .number(Double(entry.id))]
+        if let amount { body["amount_g"] = .number(amount) }
+        for (key, value) in values { body[key] = .number(value) }
+        if meal != entry.meal { body["mealType"] = .string(meal) }
+        if newDay != day { body["date"] = .string(newDay) }
+        let gone = OutboxOverlay(kind: .removeFood, date: day, id: entry.id, kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat)
+        let back = OutboxOverlay(kind: .food, date: newDay, id: entry.id, name: entry.name, meal: meal,
+                                 kcal: kcal, protein: protein, carbs: carbs, fat: fat, time: entry.time)
+        return OutboxItem(path: "/app/api/food/entry", method: "PATCH", body: OutboxItem.json(body), label: entry.name, overlay: gone, then: [back])
+    }
+
+    static func foodCopyItem(_ entry: FoodSnapshot.Entry, to day: String) -> OutboxItem {
+        let body: JSONObject = ["id": .number(Double(entry.id)), "targetDate": .string(day), "requestId": .string(UUID().uuidString)]
+        let overlay = OutboxOverlay(kind: .food, date: day, id: Outbox.localId(), name: entry.name, meal: entry.meal,
+                                    kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat, time: entry.time)
+        return OutboxItem(path: "/app/api/food/entry", method: "POST", body: OutboxItem.json(body), label: entry.name, overlay: overlay)
     }
 
     @discardableResult
