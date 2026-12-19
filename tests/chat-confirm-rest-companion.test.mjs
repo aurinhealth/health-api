@@ -47,6 +47,9 @@ test('Undo of a chat gym change puts the calendar event back too', () => {
   const part = src.slice(src.indexOf("else if(['gym_swap','gym_add','gym_remove'].includes(a.type)){"), src.indexOf("else if(a.type==='other_event'){"));
   assert.match(part, /gymUndo\(env,draft,latest\.values,values,row\.id,oldEvent\?\{event:JSON\.parse\(oldEvent\.event_json\)\}:\{noEvent:true\}\)/);
   assert.ok(part.indexOf("event_key=?") < part.indexOf('writeStrengthPlanToIntervals('));
+  // Read before the plan is saved, and a failed read stops the change (never saved as "the day had none").
+  assert.ok(part.indexOf("event_key=?") < part.indexOf("UPDATE gym_plans"));
+  assert.match(part, /'health-strength-'\+a\.date\)\.first\(\);/);
 });
 
 test('Undo of a chat gym change on a day that had no calendar event removes the event the change made', () => {
@@ -56,4 +59,6 @@ test('Undo of a chat gym change on a day that had no calendar event removes the 
   assert.match(part, /deletePlannedEvent\(env, \{ eventId: 'planned:' \+ made\.id \}\)/);
   // A failed removal puts the change back, so Vrátit can be tried again.
   assert.ok(part.indexOf('JSON.stringify(change.after)') < part.indexOf("DELETE FROM activity_undo"));
+  // A failed read of that event is no "nothing to remove": it fails the same way.
+  assert.match(part, /'health-strength-' \+ change\.date\)\.first\(\);/);
 });
