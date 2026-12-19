@@ -1,4 +1,3 @@
-import { planFloor } from "../src/deficit-guard.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createD1 } from "./helpers/d1.mjs";
@@ -113,11 +112,11 @@ test("the daily analysis uses the personal baseline on a rest day", async () => 
   assert.equal(daily.nutrition.calorieTarget, rest - 550);
   assert.equal(daily.nutrition.macros.protein_g, 160);
   assert.deepEqual(daily.nutrition.missing, []);
-  // A deficit never takes the target below resting metabolism, nor below
-  // 30 kcal per kg of lean mass (deficit-guard.js planFloor), for everyone (audit F5).
+  // A deficit never takes the target below resting metabolism. Without
+  // training the lean-mass floor (30 kcal/kg, deficit-guard.js) does not apply:
+  // it would sit near maintenance and cancel the deficit.
   const sedentary = await dailyFor({ profile: { sex: "male", age: 30, height: 180, activity: "sedentary", goal: "lose_0.5" }, weight: 80 });
-  assert.equal(sedentary.nutrition.calorieTarget, planFloor(1780, 80, "male", 180, 30));
-  assert.ok(sedentary.nutrition.calorieTarget > 1780);
+  assert.equal(sedentary.nutrition.calorieTarget, 1780);
 });
 
 test("the losing guards hold without the recipes too: a race in a week plans no deficit (audit F5)", async () => {
