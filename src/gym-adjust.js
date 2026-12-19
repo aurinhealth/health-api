@@ -91,7 +91,8 @@ export function fitGymMinutes(rows, minutes, catalog = EXERCISE_INTELLIGENCE) {
     const most = [...counts].filter(([, c]) => c.size > 1).sort((a, b) => b[1].size - a[1].size)[0];
     if (!most) break;
     const last = out[out.map(r => r[0] === 'WORK' && r[1] === most[0]).lastIndexOf(true)];
-    out = out.filter(r => !(r[0] === 'WORK' && r[1] === last[1] && String(r[2]) === String(last[2])));
+    // Its drop sets go with it.
+    out = out.filter(r => !((r[0] === 'WORK' || r[0] === 'DROP') && r[1] === last[1] && String(r[2]) === String(last[2])));
   }
   return out;
 }

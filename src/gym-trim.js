@@ -30,9 +30,9 @@ export function trimGymPlan(values, minutes, { parts = 0 } = {}) {
   for (let changed = true; changed && !fits(kept);) {
     changed = false;
     for (const name of names().reverse()) {
-      // By set number: the L and P rows of a set go together.
+      // By set number: the L and P rows of a set and its drop sets go together.
       const work = kept.filter(r => r[0] === 'WORK' && r[1] === name), last = work.at(-1);
-      if (new Set(work.map(r => String(r[2]))).size > 2 && !logged(name)) { kept = kept.filter(r => !(r[0] === 'WORK' && r[1] === name && String(r[2]) === String(last[2]))); changed = true; break; }
+      if (new Set(work.map(r => String(r[2]))).size > 2 && !logged(name)) { kept = kept.filter(r => !((r[0] === 'WORK' || r[0] === 'DROP') && r[1] === name && String(r[2]) === String(last[2]))); changed = true; break; }
     }
   }
   if (kept.length === rows.length) return null;

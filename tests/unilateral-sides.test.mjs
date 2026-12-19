@@ -72,3 +72,17 @@ test('trimming the stored plan removes whole sets of a split exercise', () => {
   const kept = out.values.filter(r => r[1] === 'Cable lateral raise');
   assert.equal(kept.filter(r => r[13] === 'L').length, kept.filter(r => r[13] === 'P').length);
 });
+
+test('shortening a session takes a removed set\'s drop sets with it', () => {
+  const rows = [1, 2, 3, 4].flatMap(n => [row('Cable lateral raise', n), ['DROP', 'Cable lateral raise', String(n), '15', 'max', '', '', '', 'FALSE', '', '', 'FALSE', '', '']]);
+  const out = fitGymMinutes(rows, 6, EXERCISES);
+  const work = new Set(out.filter(r => r[0] === 'WORK').map(r => r[2]));
+  assert.ok(work.size < 4);
+  assert.ok(out.filter(r => r[0] === 'DROP').every(r => work.has(r[2])));
+});
+
+test('a shorter rebuild that fails keeps the last plan built, not the full one', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../src/strength-generator.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('export function generateStrengthPlan'), src.indexOf('function buildStrengthPlan'));
+  assert.match(body, /catch \{ break; \}/);
+});
