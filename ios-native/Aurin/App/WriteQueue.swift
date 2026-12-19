@@ -71,8 +71,16 @@ final class WriteQueue {
     /// id), so "Vrátit" or a delete right after the save finds it.
     @ObservationIgnored private var sentIds: [Int: Int] = [:]
     /// One save of a gym day at a time, and the newest sheet ticked meanwhile.
-    @ObservationIgnored private var gymSaving: Set<String> = []
+    @ObservationIgnored private(set) var gymSaving: Set<String> = []
     @ObservationIgnored private var gymPending: [String: GymDay] = [:]
+    /// The last refusal of a day's save, for a caller that waits (saveGym wait:).
+    @ObservationIgnored private var gymFailed: [String: Error] = [:]
+    /// Days whose newest sheet went to the queue after a failed save: it is
+    /// sent from there, so Dokončit keeps the finished sheet even when the
+    /// queue delivers it before the refusal reaches the screen.
+    @ObservationIgnored private(set) var gymQueued: Set<String> = []
+    /// The server's refusal of a day's queued gym sheet, for the Dokončit waiting for it.
+    @ObservationIgnored private var gymRefused: [String: String] = [:]
 
     init(api: APIClient, load: Bool) {
         self.api = api
@@ -228,6 +236,11 @@ final class WriteQueue {
                 switch WriteVerdict.of(error) {
                 case .reject(let message):
                     items.removeAll { $0.id == item.id }
+                    if let key = item.key, key.hasPrefix("gym:") {
+                        let day = String(key.dropFirst(4))
+                        gymQueued.remove(day)
+                        gymRefused[day] = message
+                    }
                     note = L10n.f("Neuloženo – %@: %@", item.label, message)
                 case .retry(let message):
                     // A server error: later, but not forever.
@@ -268,11 +281,31 @@ final class WriteQueue {
 
     /// Saves a day's gym sheet; one save of a day at a time, and sets ticked
     /// meanwhile go out after it, only the newest sheet, so an older sheet can
-    /// never land last. Throws the server's refusal.
-    func saveGym(_ day: GymDay, date: String) async throws {
+    /// never land last. Throws the server's refusal. wait: while another save
+    /// of the day runs, wait for it to send this sheet too and throw its
+    /// refusal (Dokončit, prověrka tréninků bod 30.2).
+    func saveGym(_ day: GymDay, date: String, wait: Bool = false) async throws {
         GymDayCache.save(day, date: date)
-        if gymSaving.contains(date) { gymPending[date] = day; return }
+        if gymSaving.contains(date) {
+            gymPending[date] = day
+            guard wait else { return }
+            gymFailed[date] = nil
+            gymRefused[date] = nil
+            // A cancelled wait stops here (the sheet still goes out with the save under way).
+            while gymSaving.contains(date) { try await Task.sleep(nanoseconds: 100_000_000) }
+            if let error = gymFailed.removeValue(forKey: date) { throw error }
+            // Its sheet went to the queue: while the queue sends it now (up to 10 s), wait for its answer.
+            // A sheet still waiting after that is kept as any queued write is (sent later, a refusal noted then).
+            var waited = 0
+            while gymQueued.contains(date), items.contains(where: { $0.key == "gym:" + date }), canSend(), waited < 100 {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                waited += 1
+            }
+            if let message = gymRefused.removeValue(forKey: date) { throw OutboxRefusal.rejected(message) }
+            return
+        }
         gymSaving.insert(date)
+        gymQueued.remove(date)
         defer { gymSaving.remove(date) }
         var next: GymDay? = day
         while let current = next {
@@ -283,11 +316,18 @@ final class WriteQueue {
                 // Neither a wait nor a refusal (the session ended, an answer not
                 // understood): the sheet waits in the queue too, so a finished
                 // workout is never lost (1.1.1 check).
-                if WriteVerdict.of(error) == .fail { enqueue(Self.gymItem(current, date: date)) }
+                if WriteVerdict.of(error) == .fail { enqueue(Self.gymItem(current, date: date)); gymQueued.insert(date) }
                 // Sets ticked while this save failed still go out, with the queue's retries.
+                // A sheet waiting for this save (Dokončit) is then in the queue, not refused:
+                // the refusal was an older sheet's, so the wait ends without it.
                 if let newer = gymPending.removeValue(forKey: date) {
                     enqueue(Self.gymItem(newer, date: date))
+                    gymQueued.insert(date)
+                    gymRefused[date] = nil
+                    gymFailed[date] = nil
                     Task { await self.send() }
+                } else {
+                    gymFailed[date] = error
                 }
                 throw error
             }
