@@ -1448,7 +1448,8 @@ export function planTrend(plan, monday, data = {}) {
   // A step up whose key sessions now feel very hard (median RPE over 8.5 from
   // at least two) is offered back: the plan at its own level.
   const hard = (data.rpe || []).map(Number).filter(v => v >= 1 && v <= 10).sort((a, b) => a - b);
-  const back = plan?.stepUp && !plan.proposal && hard.length >= 2 && (hard[Math.floor((hard.length - 1) / 2)] + hard[Math.ceil((hard.length - 1) / 2)]) / 2 > 8.5;
+  // Only after a week at the harder level, so the ratings that earned the step do not take it back.
+  const back = plan?.stepUp && !plan.proposal && plan.stepUp.from && daysBetween(plan.stepUp.from, monday) >= 7 && hard.length >= 2 && (hard[Math.floor((hard.length - 1) / 2)] + hard[Math.ceil((hard.length - 1) / 2)]) / 2 > 8.5;
   const proposal = back ? { type: "back", weekStart: monday } : trendProposal(checked, monday, data);
   // Proposed, not made: the plan changes on "Apply" (planChoice; a change is proposed, never made alone, Petr 2026-12-09).
   return proposal ? { ...checked, proposal: { ...proposal, applied: false } } : checked;

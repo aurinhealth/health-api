@@ -66,4 +66,6 @@ test("a step up goes back on the true median of two hard ratings, and an unanswe
   assert.equal(planChoice(offered, offered.proposal, "keep", { today: monday }).stepUp ?? null, null);
   const nextWeek = planTrend(offered, "2026-10-26", {});
   assert.equal(nextWeek.proposal ?? null, null);
+  // A step up starting this Monday is not offered back on the weeks before it.
+  assert.equal(planTrend({ ...plan, stepUp: { from: monday, by: 1 } }, monday, { keysDone: true, rpe: [9, 10] }).proposal ?? null, null);
 });
