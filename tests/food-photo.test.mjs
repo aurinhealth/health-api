@@ -40,6 +40,15 @@ test('only small data-URL images are sent, with the image and the schema', async
   } finally { globalThis.fetch = original; }
 });
 
+test('a photo AI could not read gives no result, so the route says unreadable (audit F14)', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ model: 'm', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ kind: 'unreadable' }) }] }] }), { status: 200 });
+  try {
+    const r = await readFoodPhotoWithAI({ OPENAI_API_KEY: 'k' }, { image: IMAGE, mode: 'label' });
+    assert.equal(r.result, null);
+  } finally { globalThis.fetch = original; }
+});
+
 test('barcode digits read by AI count only with a valid check digit', async () => {
   const { validBarcode, readBarcodeWithAI } = await import('../src/food-photo.js');
   assert.equal(validBarcode('8594001170012'), true);
