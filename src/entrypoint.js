@@ -3362,7 +3362,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const library=await getWorkout(env.DB,x.plan.workoutId).catch(()=>null);
         let workout=null;
         if(library){
-          const w=renderForEnvironment(library,'outdoor');let structure=[];try{structure=JSON.parse(w.structure_json||'[]')}catch{}
+          // As the session is saved: indoors or out as planned (a swim in the pool, fitted to its length).
+          const w=renderForEnvironment(library,x.environment==='indoor'||x.environment==='outdoor'?x.environment:x.sport==='swim'?'indoor':'outdoor',{poolLength:thresholds?.poolLength});let structure=[];try{structure=JSON.parse(w.structure_json||'[]')}catch{}
           w.steps=athleteSteps(structure,x.sport,w.environment,thresholds);w.duration_minutes=athleteMinutes(w,structure,x.sport,thresholds);
           workout={id:w.id,name:planName(w.name),sport:w.sport,environment:w.environment,duration_minutes:w.duration_minutes,target_load:w.target_load,intensity_factor:w.intensity_factor,description:w.description,steps:w.steps};
         }
