@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 test("the plan's answer is checked against the card it was given on", () => {
   const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
-  const route = src.slice(src.indexOf("body.action==='proposal'||body.action==='undo'"), src.indexOf("body.action==='proposal'||body.action==='undo'") + 1500);
+  const route = src.slice(src.indexOf("body.action==='proposal'||body.action==='undo'"), src.indexOf("body.action==='proposal'||body.action==='undo'") + 2500);
   assert.match(route, /const shown=proposalView\(proposal,plan,today\)/);
   assert.match(route, /body\.type!=null&&String\(body\.type\)!==shown\?\.type/);
   assert.ok(route.indexOf("status:409") < route.indexOf("planChoice("));
