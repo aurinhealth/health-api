@@ -39,3 +39,10 @@ test("a run capped by five minutes gets its shorter workout too", () => {
   assert.equal(out.items[0].plan.workoutId, planWorkoutId("run", { family }, 55));
   assert.notEqual(out.items[0].plan.workoutId, id);
 });
+
+test("a ride five minutes shorter, with no mark, gets its workout of that length", () => {
+  const family = CYCLING_WORKOUTS.find(w => w.family && CYCLING_WORKOUTS.filter(v => v.family === w.family).length > 2).family;
+  const long = planWorkoutId("ride", { family }, 120);
+  const out = planWorkoutsFit({ items: [{ date: "2026-12-21", sport: "ride", minutes: 115, plan: { family, workoutId: long } }] });
+  assert.equal(out.items[0].plan.workoutId, planWorkoutId("ride", { family }, 115));
+});
