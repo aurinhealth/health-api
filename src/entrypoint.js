@@ -1330,6 +1330,38 @@ async function replacePlannedSession(env, c, onScheduled = null) {
   return scheduled;
 }
 
+// A confirmed change of the plan (an eased day, a session moved, swapped or
+// skipped, an undo) reaches the calendar, Intervals.icu and the watch: a
+// session the plan had put on a changed day and that is still scheduled there
+// is replaced by the plan's new one, or deleted when the day has none now.
+// Anything else on the day stays, and so does a day with nothing scheduled
+// (prověrka tréninků 2026-12-18, bod 5). `before` is the plan's sessions
+// (planSessionsOn) read before the change.
+async function planSessionsOn(env,ctx,dates){
+  const weeks=[...new Set(dates.map(mondayOfDate))];
+  return (await Promise.all(weeks.map(w=>computeWeekTargets(env,ctx,w).catch(()=>null)))).flatMap(t=>(t?.items||[]).filter(x=>x.plan?.workoutId&&dates.includes(x.date)));
+}
+async function syncPlanEvents(env,ctx,plan,dates,before){
+  const sports=planSports(plan);
+  const after=await planSessionsOn(env,ctx,dates);
+  const at=(list,date,sport)=>list.find(x=>x.date===date&&x.sport===sport&&(x.slot||0)===0)?.plan?.workoutId||null;
+  let failed=0;
+  for(const date of dates){
+    const links=(await env.DB.prepare("SELECT sport,workout_id,environment,intervals_event_id FROM workout_schedule_links WHERE user_id=? AND scheduled_date=? AND intervals_event_id IS NOT NULL").bind(env.USER_ID,date).all().catch(()=>({results:[]}))).results||[];
+    for(const link of links){
+      if(!sports.includes(link.sport))continue;
+      const was=at(before,date,link.sport),now=at(after,date,link.sport);
+      if(!was||was!==link.workout_id||now===was)continue;
+      const eventId='planned:'+String(link.intervals_event_id).replace(/^planned:/,'');
+      try{
+        if(now)await replacePlannedSession(env,{eventId,date,environment:link.environment||'outdoor',to:{workoutId:now}});
+        else await deletePlannedEvent(env,{eventId});
+      }catch(error){failed++;console.error('Plan event not updated',date,error?.message||error);}
+    }
+  }
+  return failed;
+}
+
 // "Kontrola týdne" (week-check.js): the athlete's state (today's readiness, the
 // two days before it, how hard the last sessions felt, the form today), the
 // wellness row the form is carried from and the load done since it.
@@ -3122,7 +3154,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/plans'){
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     try{
-      const today=localToday();let started=null;
+      const today=localToday();let started=null,calendarFailed=0;
       if(request.method==='POST'){
         if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
         const body=await request.json().catch(()=>({}));
@@ -3135,6 +3167,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // The answer to the plan's proposal (planProposal), and undoing it.
         else if(body.action==='proposal'||body.action==='undo'){
           const plan=await current();
+          // The days this week from today, and a chosen day: what the change can touch (syncPlanEvents).
+          const changed=[...new Set([...Array.from({length:7},(_,i)=>shiftDate(today,i)).filter(d=>d<shiftDate(mondayOfDate(today),7)),...[body.date].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))&&d>=today)])];
+          const before=await planSessionsOn(env,ctx,changed);
           if(body.action==='undo')await savePlanState(env.DB,planUndo(plan));
           else{
             const proposal=plan.proposal||(await planProposal(env,ctx))?.raw;
@@ -3142,8 +3177,16 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const choice=String(body.choice||'keep');
             await savePlanState(env.DB,planChoice(plan,proposal,choice==='pick'?'move':choice,{today,date:body.date?String(body.date):null}));
           }
+          await bumpCacheVersion(env.DB);
+          calendarFailed=await syncPlanEvents(env,ctx,plan,changed,before);
         }
-        else if(body.action==='edit')await savePlanState(env.DB,planEdit(await current(),{date:String(body.date||''),op:String(body.op||''),to:body.to?String(body.to):null,minutes:body.minutes},today));
+        else if(body.action==='edit'){
+          const plan=await current(),changed=[body.date,body.to].map(d=>String(d||'')).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=today);
+          const before=await planSessionsOn(env,ctx,changed);
+          await savePlanState(env.DB,planEdit(plan,{date:String(body.date||''),op:String(body.op||''),to:body.to?String(body.to):null,minutes:body.minutes},today));
+          await bumpCacheVersion(env.DB);
+          calendarFailed=await syncPlanEvents(env,ctx,plan,changed,before);
+        }
         else if(body.action==='weekDays')await savePlanState(env.DB,planWeekDays(await current(),mondayOfDate(today),body.days==null?null:body.days));
         else if(body.action==='reschedule'){
           const plan=await current(),template=getTemplate(plan.templateId);
@@ -3275,7 +3318,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Without Pro (once payments are on) every plan but the starter ones is locked.
       const unlocked=await plansUnlocked(env);
       const templates=planTemplates().map(t=>({...templateSummary(t),...(!unlocked&&!FREE_PLANS.has(t.id)?{locked:true}:{})}));
-      return Response.json({status:'ok',templates,active:summary,activeGym:gymSummary,...(finished?{finished}:{}),...(finishedGym?{finishedGym}:{}),...(started?{started}:{})},{headers:{'Cache-Control':'no-store'}});
+      return Response.json({status:'ok',templates,active:summary,activeGym:gymSummary,...(finished?{finished}:{}),...(finishedGym?{finishedGym}:{}),...(started?{started}:{}),...(calendarFailed?{message:L('Plán je změněný, ale v kalendáři zůstal starý trénink. Zkus to za chvíli znovu.','The plan is changed, but the calendar still has the old session. Try again in a moment.')}:{})},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({status:'error',message:error.message},{status:error.status||400})}
   }
   // What a plan will look like before it starts: its weeks with sessions and
