@@ -76,3 +76,25 @@ test("apply saves the new session before the gym goes, and keeps the backups whe
   const gym = route.slice(route.indexOf("if(target.sport==='gym')"));
   assert.ok(gym.indexOf("backups.push(backup)") < gym.indexOf("writeStrengthPlanToDb(env.DB,plan)"));
 });
+
+test("when a day's newer item fails, its older items wait, other days go on", async () => {
+  const { calls, ops } = recorder("restoreGym");
+  const left = await undoRecalcBackups([
+    { date: "2026-12-16", oldGymValues: [["A"]] },
+    { date: "2026-12-16", oldGymValues: [["B"]] },
+    { date: "2026-12-17", newEventId: "planned:local-ride" }
+  ], ops);
+  assert.deepEqual(left.map(b => b.oldGymValues), [[["A"]], [["B"]]]);
+  assert.deepEqual(calls.map(c => c[0]), ["delete", "restoreGym"]);
+});
+
+test("an old session joins the backup only after its deletion went through", () => {
+  // Replaced session: the callback keeps only the new one; the old one is added once replace returned.
+  assert.match(route, /backup=\{date:dp\.date,newEventId:s\.eventId\};/);
+  assert.match(route, /if\(!scheduled\)\{skipped\+\+;continue;\}\s*if\(backup\)Object\.assign\(backup,old,/);
+  // Calendar-only gym: a failed deletion is counted and not put in the backups.
+  assert.match(route, /try\{await deletePlannedEvent\(env,\{eventId:row\.external_id\}\);\}catch\{skipped\+\+;continue;\}\s*if\(olds\[i\]\)backups\.push/);
+  // The earlier state is read before anything changes, and a failed read is not swallowed.
+  assert.ok(route.indexOf("const before=await readWeekRecalcState(env.DB,start);") < route.indexOf("for(const dp of dayPlans)"));
+  assert.doesNotMatch(route.slice(route.indexOf("const before=await readWeekRecalcState")), /readWeekRecalcState\(env\.DB,start\)\.catch/);
+});

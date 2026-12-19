@@ -2853,6 +2853,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const dayPlans=(recalc.modes[mode]?.days||[]).filter(d=>selectedDates.has(d.date));
       if(!dayPlans.length)throw new Error(L('Vyber alespoň jeden den.','Choose at least one day.'));
       const choices=body.choices&&typeof body.choices==='object'?body.choices:{};
+      // Read before anything changes: a failed read must stop here, not let this Apply drop an earlier one's backups.
+      const before=await readWeekRecalcState(env.DB,start);
       const builtGyms=[],applied=[],backups=[];
       let failed=null,skipped=0;
       // What a day held before, for Vrátit: a local workout with its library link, or the copy of one
@@ -2900,22 +2902,27 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           if(dp.eventId&&dp.sport!=='gym'){
             const old=await oldSession(dp.eventId);
             // Kept as soon as the new session is in, before the old one is deleted (which can fail).
+            // The old session joins the backup only once its deletion went through, so Vrátit never makes a second copy.
             let backup=null;
             const scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g},s=>{
               if(s.eventId===dp.eventId)return;
-              backup={date:dp.date,newEventId:s.eventId,...old,oldEventDeleted:Boolean(old.oldLocalEventId)};
+              backup={date:dp.date,newEventId:s.eventId};
               backups.push(backup);
             });
             if(!scheduled){skipped++;continue;}
+            if(backup)Object.assign(backup,old,{oldEventDeleted:Boolean(old.oldLocalEventId)});
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
           }else{
             // The new session is saved first: the gym goes only once it is in, so a failed save leaves the day as it was.
             // A gym that has no stored plan (only its calendar event) is kept as that event.
             const olds=oldGymValues?[]:await Promise.all(gymRows.map(r=>oldSession(r.external_id)));
             const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
-            backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.eventId||null},...olds.map(o=>({date:dp.date,...o,oldEventDeleted:Boolean(o.oldLocalEventId)})));
+            backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.eventId||null});
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
-            for(const row of gymRows)await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});
+            for(const [i,row] of gymRows.entries()){
+              try{await deletePlannedEvent(env,{eventId:row.external_id});}catch{skipped++;continue;}
+              if(olds[i])backups.push({date:dp.date,...olds[i],oldEventDeleted:Boolean(olds[i].oldLocalEventId)});
+            }
             await cancelGymPlan(env.DB,dp.date).catch(()=>{});
           }
         }
@@ -2923,7 +2930,6 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Saved whenever something changed, so Vrátit can put back even a half-done recalculation. A second
       // Apply after a half-done one keeps the first one's backups: they hold the week as it was.
       if(backups.length){
-        const before=await readWeekRecalcState(env.DB,start).catch(()=>null);
         const kept=before?.status==='applied'&&Array.isArray(before.payload?.backups)?before.payload.backups:[];
         await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied:[...(before?.status==='applied'?before.payload?.applied||[]:[]),...applied],backups:[...kept,...backups]}});
         await bumpCacheVersion(env.DB);

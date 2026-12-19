@@ -6,9 +6,12 @@
 // done is taken off its item, so what could not be put back is returned with
 // only the steps left, and a second tap finishes it. Newest first: a second
 // Apply after a half-done one added its own items after the first one's.
+// Once a day's newer item fails, its older items wait too, so an older state
+// is never put back under a newer one that is still there.
 export async function undoRecalcBackups(backups, ops) {
-  const left = [];
+  const left = [], stuck = new Set();
   for (const b of [...(backups || [])].reverse()) {
+    if (stuck.has(b.date)) { left.unshift(b); continue; }
     try {
       if (b.newEventId) { await ops.deletePlannedEvent({ eventId: b.newEventId }); b.newEventId = null; }
       if (b.newGym && !b.oldGymValues) { await ops.cancelGymPlan(b.date); b.newGym = false; }
@@ -18,6 +21,7 @@ export async function undoRecalcBackups(backups, ops) {
     } catch (error) {
       console.error('Week recalc undo item failed', b.date, error?.message || error);
       left.unshift(b);
+      stuck.add(b.date);
     }
   }
   return left;
