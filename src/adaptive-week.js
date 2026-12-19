@@ -439,6 +439,8 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   // capped length takes its load down with it.
   // The week after a long illness's easy days keeps one key session, the first.
   let keysLeft = backWeek || novice ? 0 : afterLongIllness ? 1 : Infinity;
+  // The same limits hold for the AI's week (week-ai.js keepBackLimits).
+  const limits = keysLeft === Infinity ? null : { dates: weekDates, caps: backOn.map(b => b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0]), first: backOn.map(b => b === 0), keys: keysLeft };
   if (keysLeft !== Infinity) targets = { ...targets, items: targets.items.map(x => {
     const b = backOn[weekDates.indexOf(x.date)], cap = b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0];
     let key = ['quality', 'test'].includes(x.plan?.kind) || x.role === 'quality';
@@ -461,5 +463,5 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
     targets = { ...targets, items: targets.items.filter(x => !paused.includes(x.sport)) };
     warnings.push({ text: L('Kvůli bolesti teď vynecháváš: ', 'Resting for the pain: ') + pausedSports(state).map(s => L({ ride: 'kolo', run: 'běh', swim: 'plavání', gym: 'posilovna' }[s], s)).join(', ') + '.' });
   }
-  return { prefs: proposedPrefs, items: targets.items, targets, warnings, ...(split ? { split } : {}), mode: existing.some(d => sessionsOn(d).length) ? 'review_and_fill' : 'fill', missingAvailability: !proposedPrefs.days.some(d => d.length) && !prefs.availability.some(d => d.minutes > 0) };
+  return { prefs: proposedPrefs, items: targets.items, targets, warnings, limits, ...(split ? { split } : {}), mode: existing.some(d => sessionsOn(d).length) ? 'review_and_fill' : 'fill', missingAvailability: !proposedPrefs.days.some(d => d.length) && !prefs.availability.some(d => d.minutes > 0) };
 }

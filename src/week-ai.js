@@ -225,6 +225,23 @@ export function weekItem(x, slotOf) {
   return { date: x.date, sport: x.sport, minutes: x.minutes, environment: x.sport === "gym" ? null : x.environment, kind: x.kind, focus: x.plan ? null : FOCUS_OF[x.kind] || null, label: x.plan ? x.label || labels[x.kind] || null : labels[x.kind] || null, reason: x.reason, role: x.kind, slot, ...(x.brick ? { brick: true } : {}) };
 }
 
+// A week back after illness or a beginner's week (adaptive-week.js limits): the AI's sessions keep
+// the rules' caps too, no key session past the ones allowed and no long one on a day back.
+export function keepBackLimits(items, limits) {
+  if (!limits) return items;
+  let keys = limits.keys;
+  return items.map(x => {
+    const i = limits.dates.indexOf(x.date), cap = i < 0 ? null : limits.caps[i], minutes = Number(x.minutes) || 0;
+    if (x.sport === "gym") return cap != null && minutes > cap ? { ...x, minutes: cap } : x;
+    let key = ["tempo", "sweet_spot", "threshold", "vo2max"].includes(x.role);
+    if (key && keys > 0) { keys--; key = false; }
+    const long = cap != null && x.role === "long";
+    if (x.brick || (!key && !long && !(cap != null && minutes > cap))) return x;
+    const kind = key || long ? (limits.first[i] ? "recovery" : "endurance") : x.role;
+    return { ...x, minutes: cap != null ? Math.min(minutes || cap, cap) : x.minutes, ...(kind !== x.role ? { role: kind, kind, focus: FOCUS_OF[kind], label: KIND_LABELS()[kind] } : {}) };
+  });
+}
+
 export function itemsFromDays(days) {
   const counts = new Map();
   return days.map(x => weekItem(x, (date, sport) => { const k = date + "|" + sport, n = counts.get(k) || 0; counts.set(k, n + 1); return n; }));
