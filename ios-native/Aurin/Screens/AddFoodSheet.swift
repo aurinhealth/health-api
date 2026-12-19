@@ -429,7 +429,8 @@ struct AddFoodSheet: View {
                 .buttonStyle(.plain)
                 .contextMenu {
                     Button { path.append(.editRecipe(recipe.id)) } label: { Label("Upravit recept", systemImage: "pencil") }
-                        .disabled(model.demo)
+                        // An ingredient the editor can't open would be lost on save (Gemini review).
+                        .disabled(model.demo || (recipe.ingredients ?? []).contains { $0.product == nil })
                     Button(role: .destructive) {
                         Task {
                             // Off the list only once the server deleted it, else it'd come back later.
