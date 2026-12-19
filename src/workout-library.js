@@ -269,7 +269,7 @@ export async function generateWorkout(db, { sport = "ride", environment = "indoo
   // A beginning swimmer's easy or recovery swim is first lengths, however long the slot: they take about
   // 20 min and are endurance in the catalogue (bod 12).
   if (sport === "swim" && coach.constraints?.novice && ["endurance", "recovery"].includes(kind)) {
-    const first = await searchWorkoutLibrary(db, { sport, environment, system: "endurance", family: "swim-first", durationMinutes: searchMinutes, durationTolerance: 90, limit: 12 }, context);
+    const first = await searchWorkoutLibrary(db, { sport, environment, system: "endurance", family: "swim-first", durationMinutes: 20, durationTolerance: 20, limit: 12 }, context);
     if (first.workouts.length) result = { ...result, workouts: [...first.workouts, ...result.workouts.filter(w => w.family !== "swim-first")] };
   }
   if (!result.workouts.length) return { status: "empty", message: L("Pro tento den jsem nenašel vhodný workout. Zkus jinou délku.", "I couldn't find a suitable workout for this day. Try a different duration."), system: kind, durationMinutes: minutes };
