@@ -2904,7 +2904,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const asked=target.asked||target.minutes,real=Number(plan.timing?.sessionMinutes)||0,minutes=real>0&&real<asked-10?Math.ceil(real/5)*5:asked;
           const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:minutes,startTime}).catch(()=>null);
           builtGyms.push(plannedSessionFromRows(dp.date,plan.rows));
-          if(iv?.eventId&&!oldGymValues)backup.newEventId='planned:'+iv.eventId;
+          // The calendar entry is saved before it is sent: a failed send still leaves it, so Vrátit deletes it too.
+          if(!oldGymValues){const local=iv?.eventId?{id:iv.eventId}:await env.DB.prepare('SELECT id FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+dp.date).first().catch(()=>null);if(local?.id)backup.newEventId='planned:'+local.id;}
           applied.push({date:dp.date,sport:'gym',title:plan.planName,minutes});
         }else{
           const g=await generateReplacement(env,ctx,{date:dp.date,sport:target.sport,environment:target.environment||'outdoor',minutes:target.minutes,kind:target.kind||'endurance'});
