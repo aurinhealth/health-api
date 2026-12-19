@@ -392,12 +392,35 @@ struct FoodRecipe: Decodable, Equatable, Identifiable {
     let ingredients: [Ingredient]?
     let portion: FoodProduct?
     let calories: Double?
+    /// Some ingredient lacked values, so the sums are not exact (audit F11).
+    var incomplete: Bool? = nil
 
+    /// Its values for the amount used.
     struct Ingredient: Decodable, Equatable {
         let name: String
         let quantity: Double?
         let unit: String?
         let calories: Double?
+        var protein_g: Double? = nil
+        var carbs_g: Double? = nil
+        var fat_g: Double? = nil
+        var sugar_g: Double? = nil
+        var fiber_g: Double? = nil
+        var salt_g: Double? = nil
+        var incomplete: Bool? = nil
+
+        /// The food it was made from, per 100 g (or ml, or one piece), to change the recipe (audit F17).
+        var product: FoodProduct? {
+            guard let quantity, quantity > 0 else { return nil }
+            let piece = unit == "piece", per = piece ? 1 / quantity : 100 / quantity
+            var p = FoodProduct(name: name, calories_100g: calories.map { $0 * per }, protein_100g: protein_g.map { $0 * per },
+                                carbs_100g: carbs_g.map { $0 * per }, fat_100g: fat_g.map { $0 * per },
+                                nutrition_basis: piece ? "portion" : unit == "ml" ? "ml" : "g")
+            p.sugars_100g = sugar_g.map { $0 * per }
+            p.fiber_100g = fiber_g.map { $0 * per }
+            p.salt_100g = salt_g.map { $0 * per }
+            return p
+        }
     }
 
     /// One portion to log, named as the recipe.

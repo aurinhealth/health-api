@@ -613,10 +613,11 @@ final class APIClient: @unchecked Sendable {
         return response.recipes ?? []
     }
 
-    /// A new recipe: the ingredients with their values for the amount used.
-    func saveRecipe(name: String, servings: Double, ingredients: [JSONValue]) async throws {
-        let _: JSONValue = try await send("/app/api/food/recipes", method: "POST",
-                                          body: ["name": JSONValue.string(name), "servings": .number(servings), "ingredients": .array(ingredients)])
+    /// A new recipe, or a saved one changed (id): the ingredients with their values for the amount used.
+    func saveRecipe(id: String? = nil, name: String, servings: Double, ingredients: [JSONValue]) async throws {
+        var body: JSONObject = ["name": .string(name), "servings": .number(servings), "ingredients": .array(ingredients)]
+        if let id { body["id"] = .string(id) }
+        let _: JSONValue = try await send("/app/api/food/recipes", method: "POST", body: body)
     }
 
     func deleteRecipe(id: String) async throws {
