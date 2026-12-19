@@ -31,3 +31,8 @@ test("the AI week answer goes through the same limits as the rules' week", () =>
   const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
   assert.match(src, /items:keepBackLimits\(r\.items,rules\.limits\)/);
 });
+
+test("an endurance session on the first day back becomes recovery", () => {
+  const [x] = keepBackLimits([{ date: "2026-12-21", sport: "ride", minutes: 40, role: "endurance" }], limits);
+  assert.deepEqual([x.minutes, x.role], [40, "recovery"]);
+});

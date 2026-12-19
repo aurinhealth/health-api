@@ -235,7 +235,8 @@ export function keepBackLimits(items, limits) {
     if (x.sport === "gym") return cap != null && minutes > cap ? { ...x, minutes: cap } : x;
     let key = ["tempo", "sweet_spot", "threshold", "vo2max"].includes(x.role);
     if (key && keys > 0) { keys--; key = false; }
-    const long = cap != null && x.role === "long";
+    // The first day back is easy whatever the AI called it, as in the rules' week.
+    const long = cap != null && (x.role === "long" || (limits.first[i] && x.role !== "recovery"));
     if (x.brick || (!key && !long && !(cap != null && minutes > cap))) return x;
     const kind = key || long ? (limits.first[i] ? "recovery" : "endurance") : x.role;
     return { ...x, minutes: cap != null ? Math.min(minutes || cap, cap) : x.minutes, ...(kind !== x.role ? { role: kind, kind, focus: FOCUS_OF[kind], label: KIND_LABELS()[kind] } : {}) };
