@@ -612,6 +612,8 @@ final class SnapshotTests: XCTestCase {
         XCTAssertTrue(CoachChangeRow.rows(actions[3]).isEmpty)
         XCTAssertTrue(ActionCard.yesConfirms(actions[3], today: "2026-10-10"))
         XCTAssertFalse(ActionCard.yesConfirms(actions[1], today: "2026-10-10"), "the server takes no typed yes for an activity's time (audit K12)")
+        let fromYesterday = try JSONDecoder().decode(CoachAction.self, from: Data(#"{"type":"move","date":"2026-10-10","draftId":6,"reason":"","eventSnapshot":{"name":"Ride","date":"2026-10-09"}}"#.utf8))
+        XCTAssertFalse(ActionCard.yesConfirms(fromYesterday, today: "2026-10-10"), "a move from another day needs the tap")
         XCTAssertFalse(ActionCard.yesConfirms(actions[0], today: "2026-10-10"))
         XCTAssertFalse(ActionCard.yesConfirms(actions[2], today: "2026-10-10"), "a delete needs the tap")
         let event = try JSONDecoder().decode(CoachAction.self, from: Data(#"{"type":"other_event","date":"2026-10-10","draftId":5,"reason":"","otherType":"tennis","otherName":"Tennis","eventKind":"match","minutes":90}"#.utf8))

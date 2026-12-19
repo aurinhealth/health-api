@@ -377,11 +377,12 @@ struct AlarmsSheet: View {
             })
         ]
         if onceChanged {
-            // Tonight's evening from Health, else from Today (both from the server): without
-            // either the one-time change would be lost, so the sheet stays open and says so (audit T2).
-            guard let date = tonight?.date ?? model.today?.tonight?.date else {
+            // Tonight's plan comes with Health (its evening and the length chosen for it):
+            // loaded first when it isn't yet, and without it the sheet stays open and says
+            // so, instead of dropping the change and closing as saved (audit T2).
+            if tonight == nil { await model.refreshHealth() }
+            guard let date = tonight?.date else {
                 note = L10n.tr("Změnu jen na zítřek se nepodařilo uložit. Zkus to znovu.")
-                await model.refreshHealth()
                 return
             }
             let chosen = tonight?.chosen

@@ -1430,7 +1430,9 @@ struct ActionCard: View {
     /// and change nothing (audit K12).
     static func yesConfirms(_ a: CoachAction, today: String = AppModel.localDate(Date())) -> Bool {
         guard a.draftId != nil, a.date == today else { return false }
-        return ["gym_swap", "gym_add", "gym_remove", "workout", "move"].contains(a.type)
+        guard ["gym_swap", "gym_add", "gym_remove", "workout", "move"].contains(a.type) else { return false }
+        // A move from or to another day needs the tap.
+        return a.type != "move" || a.eventSnapshot?.date == nil || a.eventSnapshot?.date == today
     }
 
     private var health: Bool { action.type == "status" || action.type == "plan_around" }
@@ -1916,7 +1918,8 @@ struct ChatsPanel: View {
                                                 var kept: [Int] = []
                                                 for id in ids { do { try await model.api.deleteChat(id: id) } catch { kept.append(id) } }
                                                 guard !kept.isEmpty else { return }
-                                                chats = before.filter { !ids.contains($0.id) || kept.contains($0.id) }
+                                                let now = Set(chats.map(\.id))
+                                                chats = before.filter { now.contains($0.id) || kept.contains($0.id) }
                                                 deleteFailed = L10n.tr("Konverzace se nepodařilo smazat. Zkus to znovu, až budeš online.")
                                             }
                                         }

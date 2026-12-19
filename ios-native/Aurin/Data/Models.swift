@@ -377,8 +377,6 @@ struct TodaySnapshot: Decodable, Equatable {
         let need: Int?
         /// The wake time comes from the user's alarm setting (not the usual nights).
         var wakeSet: Bool? = nil
-        /// The evening of the planned night (src/app-today.js), for a one-time wake change.
-        var date: String? = nil
         /// The device of the latest night ("apple-health", "whoop" …); nil
         /// without a night yet or from an older server.
         var source: String? = nil
