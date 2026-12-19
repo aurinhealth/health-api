@@ -37,14 +37,8 @@ struct FoodView: View {
                         HeaderIcon(systemImage: "barcode.viewfinder", label: "Skenovat čárový kód") { scanning = true }
                     }
                 }
-            } else if let message = model.foodError {
-                VStack(spacing: 16) {
-                    Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                    Button("Zkusit znovu") { Task { await model.refreshFood() } }.font(Typo.bodyStrong)
-                }
-                .padding(32)
             } else {
-                ProgressView()
+                TabWaiting(message: model.foodError, coach: actions.coach, settings: actions.settings) { await model.refreshFood() }
             }
         }
     }
