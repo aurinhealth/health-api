@@ -68,10 +68,25 @@ test('a week that cannot be read touches nothing, and the plan is read with its 
   assert.equal(await context.planSessionsOn(env, {}, ['2026-12-21']), null);
   assert.equal(JSON.stringify(opts[0]), '{"calendar":true}');
   // calendar:true keeps a planned calendar session from covering the plan's own one.
-  assert.match(source, /!\(calendar&&r\.data_type==='planned-workout'\)\)d\.sports\.push\(sport\)/);
+  assert.match(source, /if\(calendar&&r\.data_type==='planned-workout'\)continue;/);
 });
 
 test('a replaced session keeps its time of day', () => {
   const fn = slice(source, 'async function replacePlannedSession(', '\n// A confirmed change of the plan');
   assert.match(fn, /startTime: \/\^\\d\\d:\\d\\d\$\/\.test\(time\) && time !== '00:00' \? time : null/);
+});
+
+test('the plans route reads the week before it reads the plan it saves', () => {
+  const route = slice(source, "if(url.pathname==='/app/api/plans'){", "if(url.pathname==='/app/api/plans/week'");
+  for (const action of ["body.action==='proposal'||body.action==='undo'", "body.action==='edit'"]) {
+    const part = route.slice(route.indexOf(action), route.indexOf('savePlanState(', route.indexOf(action)));
+    assert.ok(part.indexOf('planSessionsOn(') < part.indexOf('await current()'), action);
+  }
+});
+
+test('a links read that fails reports the calendar as not synced', async () => {
+  const context = vm.createContext({ console, mondayOfDate: () => '2026-12-21', planSports: () => ['run'], computeWeekTargets: async () => ({ items: [] }), replacePlannedSession: async () => {}, deletePlannedEvent: async () => {} });
+  vm.runInContext(slice(source, 'async function planSessionsOn(', '\n// "Kontrola týdne"'), context);
+  const env = { USER_ID: 1, DB: { prepare: () => ({ bind: () => ({ all: async () => { throw new Error('D1 down'); } }) }) } };
+  assert.equal(await context.syncPlanEvents(env, {}, {}, ['2026-12-21'], []), 1);
 });

@@ -1355,7 +1355,9 @@ async function syncPlanEvents(env,ctx,plan,dates,before){
   const at=(list,date,sport)=>list.find(x=>x.date===date&&x.sport===sport&&(x.slot||0)===0)?.plan?.workoutId||null;
   let failed=0;
   const sorted=[...dates].sort();
-  const links=(await env.DB.prepare("SELECT sport,workout_id,environment,intervals_event_id,scheduled_date FROM workout_schedule_links WHERE user_id=? AND scheduled_date>=? AND scheduled_date<=? AND intervals_event_id IS NOT NULL").bind(env.USER_ID,sorted[0],sorted.at(-1)).all().catch(()=>({results:[]}))).results||[];
+  const read=await env.DB.prepare("SELECT sport,workout_id,environment,intervals_event_id,scheduled_date FROM workout_schedule_links WHERE user_id=? AND scheduled_date>=? AND scheduled_date<=? AND intervals_event_id IS NOT NULL").bind(env.USER_ID,sorted[0],sorted.at(-1)).all().catch(()=>null);
+  if(!read)return 1;
+  const links=read.results||[];
   {
     for(const link of links){
       const date=link.scheduled_date;
@@ -1463,12 +1465,14 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
   const days=Array.from({length:7},(_,i)=>({date:shiftDate(start,i),done:loadOn(shiftDate(start,i)),planned:0,sports:[]}));
   // Running this week so far: done runs, and planned ones still ahead or today (committedRunMinutes).
   const runOn={};
-  for(const r of rows){let p={};try{p=JSON.parse(r.payload_json||'{}');}catch{}const d=days.find(x=>x.date===localDate(r.start_time));if(!d)continue;
+  for(const r of rows){
+    // calendar: the plan's sessions also where the calendar already has one (syncPlanEvents): its planned rows count nowhere.
+    if(calendar&&r.data_type==='planned-workout')continue;
+    let p={};try{p=JSON.parse(r.payload_json||'{}');}catch{}const d=days.find(x=>x.date===localDate(r.start_time));if(!d)continue;
     const sport=sportOfType((r.source_family==='google-wearables'||r.source_family==='apple-health')?{WEIGHTLIFTING:'weight',WEIGHTS:'weight',STRENGTH_TRAINING:'weight',RUNNING:'run',BIKING:'ride'}[p.exercise?.exerciseType]:p.type);
     if(r.data_type==='planned-workout'&&!/nutrition/i.test(String(p.name||'')+' '+String(p.category||''))){d.planned+=Number(p.icu_training_load)||0;}
     if(sport==='run'){const m=runOn[d.date]||={planned:0,done:0};if(r.data_type==='planned-workout')m.planned+=(Number(p.moving_time)||0)/60;else m.done+=activityFromRow(r)?.minutes||0;}
-    // calendar: the plan's sessions also where the calendar already has one (syncPlanEvents).
-    if(sport&&!/nutrition/i.test(String(p.name||''))&&!(calendar&&r.data_type==='planned-workout'))d.sports.push(sport);}
+    if(sport&&!/nutrition/i.test(String(p.name||'')))d.sports.push(sport);}
   for(const d of days)if(gymDays.has(d.date))d.sports.push('gym');
   const runCommitted=days.reduce((n,d)=>n+committedRunMinutes(d.date,today,runOn[d.date]?.planned,runOn[d.date]?.done),0);
   // The forecast decides outdoor or indoor (and so the length) unless the athlete chose.
@@ -3177,12 +3181,13 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         }
         // The answer to the plan's proposal (planProposal), and undoing it.
         else if(body.action==='proposal'||body.action==='undo'){
-          const plan=await current();
           // Today and the next 13 days: what a change or its Undo can touch,
           // a move into next week or an earlier edit's other day included;
           // only a day whose plan session really changed is touched (syncPlanEvents).
+          // Read before the plan, since reading the week may save the plan's weekly check.
           const changed=planDaysAhead(today);
           const before=await planSessionsOn(env,ctx,changed);
+          const plan=await current();
           if(body.action==='undo')await savePlanState(env.DB,planUndo(plan));
           else{
             const proposal=plan.proposal||(await planProposal(env,ctx))?.raw;
@@ -3194,8 +3199,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           calendarFailed=await syncPlanEvents(env,ctx,plan,changed,before);
         }
         else if(body.action==='edit'){
-          const plan=await current(),changed=planDaysAhead(today);
+          const changed=planDaysAhead(today);
           const before=await planSessionsOn(env,ctx,changed);
+          const plan=await current();
           await savePlanState(env.DB,planEdit(plan,{date:String(body.date||''),op:String(body.op||''),to:body.to?String(body.to):null,minutes:body.minutes},today));
           await bumpCacheVersion(env.DB);
           calendarFailed=await syncPlanEvents(env,ctx,plan,changed,before);
