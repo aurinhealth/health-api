@@ -3145,7 +3145,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             // nothing (a "lighter" sent to "Ease off today" moved the plan's start;
             // training review 2026-12-18, point 10). An older app sends no type.
             const shown=proposalView(proposal,plan,today);
-            if((body.type!=null&&String(body.type)!==shown?.type)||!['keep','pick',...(shown?.options||[]).map(o=>o.id)].includes(choice))
+            if((body.type!=null&&String(body.type)!==shown?.type)||!['keep',...(shown?.options||[]).map(o=>o.id)].includes(choice))
               return Response.json({message:L('Plán se mezitím změnil.', 'The plan changed in the meantime.')},{status:409});
             await savePlanState(env.DB,planChoice(plan,proposal,choice==='pick'?'move':choice,{today,date:body.date?String(body.date):null}));
           }
