@@ -91,10 +91,12 @@ extension APIClient {
         let _: JSONValue = try await send("/app/api/coach/week-recalc", method: "POST", body: body)
     }
 
-    func applyWeekRecalc(weekStart: String, mode: String, dates: [String], choices: [String: String]) async throws -> WeekRecalcApplyResponse {
+    /// signature: the offer shown, so the server saves only that one (409 when the week changed since).
+    func applyWeekRecalc(weekStart: String, signature: String, mode: String, dates: [String], choices: [String: String]) async throws -> WeekRecalcApplyResponse {
         let body: JSONObject = [
             "decision": .string("apply"),
             "weekStart": .string(weekStart),
+            "signature": .string(signature),
             "mode": .string(mode),
             "dates": .array(dates.map { .string($0) }),
             "choices": .object(choices.mapValues { .string($0) })
@@ -500,7 +502,7 @@ struct WeekRecalcSheet: View {
         let sentChoices = mode == .rethink ? choices : [:]
         let weekStart = recalc.weekStart
         do {
-            _ = try await model.api.applyWeekRecalc(weekStart: weekStart, mode: mode.rawValue, dates: dates, choices: sentChoices)
+            _ = try await model.api.applyWeekRecalc(weekStart: weekStart, signature: recalc.signature, mode: mode.rawValue, dates: dates, choices: sentChoices)
             model.weekRecalc = nil
             async let training: Void = model.refreshTraining()
             await model.refresh()
@@ -523,6 +525,8 @@ struct WeekRecalcSheet: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
+            // The week may have changed since the offer: the card under the sheet gets the new one.
+            await model.loadWeekRecalc()
         }
     }
 }
