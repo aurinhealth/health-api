@@ -324,9 +324,9 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r] });
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
-      // Legs stay fresh for ride/run intervals and long sessions (not swim, which loads shoulders).
+      // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
       const legDay = idx => (days[idx] || []).some(s => s === "ride" || s === "run");
-      const hardSoon = (["quality", "long"].includes(role[i]) && legDay(i)) || (role[(i + 1) % 7] === "quality" && legDay((i + 1) % 7)) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
+      const hardSoon = (["quality", "long"].includes(role[i]) && legDay(i)) || (["quality", "long"].includes(role[(i + 1) % 7]) && legDay((i + 1) % 7)) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
       const r = hardSoon ? "gym_upper" : "gym_full";
       items.push({ sport: "gym", slot: slot("gym"), role: r, label: ROLE_LABELS[r], share: SHARE[r], focus: null });
     }
