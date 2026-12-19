@@ -19,6 +19,8 @@ struct AddFoodSheet: View {
     @State private var recent: [FoodProduct] = []
     @State private var frequent: [FoodProduct] = []
     @State private var recipes: [FoodRecipe] = []
+    /// The recipes didn't load: "Zkusit znovu" instead of the empty library's text.
+    @State private var recipesFailed = false
     /// The own foods (up to 100 of each list), matched on the phone while typing.
     @State private var saved: [FoodProduct] = []
     /// Answers of this sheet's searches, so backspace and typing again shows them at once.
@@ -402,7 +404,9 @@ struct AddFoodSheet: View {
                 .disabled(model.demo)
                 .padding(.top, 14)
             }
-            if recipes.isEmpty && pick == nil {
+            if recipesFailed && recipes.isEmpty {
+                RetryRow(message: "Recepty se nepodařilo načíst.", retry: loadRecipes).padding(.top, 14)
+            } else if recipes.isEmpty && pick == nil {
                 Text("Recept složíš ze surovin a pak ho přidáš jedním klepnutím, po porcích.")
                     .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
             }
@@ -479,12 +483,17 @@ struct AddFoodSheet: View {
         if frequent.isEmpty, let kept = SnapshotCache.load([FoodProduct].self, key: oftenKey)?.value { frequent = kept; saved += kept }
         async let latest = model.api.personalFoods()
         async let often = model.api.personalFoods(frequent: true)
-        async let own = model.api.recipes()
+        async let own: Void = loadRecipes()
         let newest = try? await latest, most = try? await often
         if let newest { recent = newest; Self.keep(newest, key: latestKey) }
         if let most { frequent = most; Self.keep(most, key: oftenKey) }
         if newest != nil || most != nil { saved = (newest ?? []) + (most ?? []) }
-        recipes = (try? await own) ?? []
+        await own
+    }
+
+    /// A failed load keeps the recipes already shown and marks the failure.
+    private func loadRecipes() async {
+        do { recipes = try await model.api.recipes(); recipesFailed = false } catch { recipesFailed = true }
     }
 
     private static func keep(_ foods: [FoodProduct], key: String) {
