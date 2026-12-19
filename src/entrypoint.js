@@ -2917,7 +2917,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             try{
               scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g},s=>{
                 if(s.eventId===dp.eventId)return;
-                backup={date:dp.date,newEventId:s.eventId};
+                // A session that was on the day already is not new: Vrátit leaves it.
+                backup={date:dp.date,newEventId:s.status==='already_scheduled'?null:s.eventId};
                 backups.push(backup);
               });
             }catch(error){
@@ -2930,10 +2931,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
           }else{
             // The new session is saved first: the gym goes only once it is in, so a failed save leaves the day as it was.
-            // A gym that has no stored plan (only its calendar event) is kept as that event.
-            const olds=oldGymValues?[]:await Promise.all(gymRows.map(r=>oldSession(r.external_id)));
+            // Every strength event is kept as that event, except the stored plan's own, which its plan puts back.
+            const planEvent=oldGymValues?await env.DB.prepare('SELECT id FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+dp.date).first():null;
+            const olds=await Promise.all(gymRows.map(r=>planEvent&&r.external_id==='planned:'+planEvent.id?null:oldSession(r.external_id)));
             const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
-            backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.eventId||null});
+            backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.status==='already_scheduled'?null:scheduled?.eventId||null});
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
             for(const [i,row] of gymRows.entries()){
               try{await deletePlannedEvent(env,{eventId:row.external_id});}catch{skipped++;if(!(olds[i]?.oldLocalEventId&&await localGone(olds[i].oldLocalEventId)))continue;}
