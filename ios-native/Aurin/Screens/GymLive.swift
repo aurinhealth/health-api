@@ -559,9 +559,13 @@ struct LiveGymView: View {
                 error = nil
             } catch {
                 self.error = L10n.f("Trénink se nepodařilo uložit: %@", error.localizedDescription)
-                // Not saved: the sets not done yet come back, on screen and in the day's copy (bod 30.3).
-                day = before
-                GymDayCache.save(before, date: date)
+                // Not saved and not waiting in the queue either: the sets not done
+                // yet come back, on screen and in the day's copy (bod 30.3). A
+                // finished sheet the queue sends later stays finished here too.
+                if !model.writes.items.contains(where: { $0.key == "gym:" + date }) {
+                    day = before
+                    GymDayCache.save(before, date: date)
+                }
                 return
             }
             // A session with sets goes to the apps chosen in Zdroje dat (Aurin posílá).

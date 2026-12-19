@@ -279,7 +279,8 @@ final class WriteQueue {
             gymPending[date] = day
             guard wait else { return }
             gymFailed[date] = nil
-            while gymSaving.contains(date) { try? await Task.sleep(nanoseconds: 100_000_000) }
+            // A cancelled wait stops here (the sheet still goes out with the save under way).
+            while gymSaving.contains(date) { try await Task.sleep(nanoseconds: 100_000_000) }
             if let error = gymFailed.removeValue(forKey: date) { throw error }
             return
         }
