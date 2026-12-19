@@ -1438,16 +1438,18 @@ export function trendProposal(plan, monday, { hrvDown = false, hrv = null, keysD
 // `estimate` (a running race's estimate now, seconds) and `thresholdPace` are
 // kept for the race goal card (race-estimate.js goalCheck): the week's estimate
 // and the threshold pace before and now.
+const TREND = ["lighter", "harder", "back"];
 export function planTrend(plan, monday, data = {}) {
   // Last week's proposal not answered is gone: this Monday looks again.
-  if (["lighter", "harder"].includes(plan?.proposal?.type) && !plan.proposal.applied && plan.proposal.weekStart < monday) plan = { ...plan, proposal: null };
-  // A step up whose key sessions now feel very hard (median RPE over 8.5 from
-  // at least two) is taken back: the plan goes on at its own level.
-  const hard = (data.rpe || []).map(Number).filter(v => v >= 1 && v <= 10).sort((a, b) => a - b);
-  if (plan?.stepUp && hard.length >= 2 && (hard[Math.floor((hard.length - 1) / 2)] + hard[Math.ceil((hard.length - 1) / 2)]) / 2 > 8.5) plan = { ...plan, stepUp: null };
+  if (TREND.includes(plan?.proposal?.type) && !plan.proposal.applied && plan.proposal.weekStart < monday) plan = { ...plan, proposal: null };
   const record = data.estimate > 0 ? { estimates: { ...(plan.estimates || {}), [monday]: Math.round(data.estimate) } } : {};
   if (Number(data.thresholdPace) > 0) record.threshold = { before: plan.threshold?.now ?? null, now: Math.round(Number(data.thresholdPace)), at: monday };
-  const checked = { ...plan, trendChecked: monday, ...record }, proposal = trendProposal(checked, monday, data);
+  const checked = { ...plan, trendChecked: monday, ...record };
+  // A step up whose key sessions now feel very hard (median RPE over 8.5 from
+  // at least two) is offered back: the plan at its own level.
+  const hard = (data.rpe || []).map(Number).filter(v => v >= 1 && v <= 10).sort((a, b) => a - b);
+  const back = plan?.stepUp && !plan.proposal && hard.length >= 2 && (hard[Math.floor((hard.length - 1) / 2)] + hard[Math.ceil((hard.length - 1) / 2)]) / 2 > 8.5;
+  const proposal = back ? { type: "back", weekStart: monday } : trendProposal(checked, monday, data);
   // Proposed, not made: the plan changes on "Apply" (planChoice; a change is proposed, never made alone, Petr 2026-12-09).
   return proposal ? { ...checked, proposal: { ...proposal, applied: false } } : checked;
 }
@@ -1486,7 +1488,7 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
   // A change the plan made already (trendProposal): OK keeps it, "keep" puts the plan back.
   if (proposal.applied) return choice === "keep" ? { ...planUndo(plan), proposal: null } : { ...plan, proposal: null };
   // A lighter week sooner or a level up not taken: the plan stays as it is.
-  if (["lighter", "harder"].includes(proposal.type) && choice === "keep") return { ...plan, proposal: null };
+  if (TREND.includes(proposal.type) && choice === "keep") return { ...plan, proposal: null };
   // Easing the day (planEase): kept as it is, the offer is gone for the day.
   if (proposal.type === "ease") {
     if (proposal.date !== today || plan.edits?.[today]) throw new Error(L("Plán se mezitím změnil.", "The plan changed in the meantime."));
@@ -1512,6 +1514,8 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
     out.pulled = { at: proposal.weekStart, from: proposal.from, to: proposal.to, until: shift(proposal.weekStart, 7 * proposal.weeks), below: proposal.hrv?.below ?? null, sleep: proposal.hrv?.sleep ?? null };
   } else if (proposal.type === "harder" && choice === "ok") {
     out.stepUp = { from: proposal.from, by: proposal.by };
+  } else if (proposal.type === "back" && choice === "ok") {
+    out.stepUp = null;
   }
   return out;
 }
@@ -1776,6 +1780,10 @@ export function proposalView(proposal, plan, today) {
       options: [{ id: "ok", label: "OK", recommended: true }], button: "OK", keep: L("Nechat plán", "Keep the plan"), ...(h.values ? { chart: { values: h.values, low: h.low, high: h.high } } : {}) };
     return { type: "lighter", title: L("Návrh plánu", "Plan suggestion"), headline: L("Lehčí týden už teď?", "A lighter week now?"), text: why + L(` Odpočinkový týden z ${proposal.recoveryWeek}. týdne můžu posunout na teď.`, ` I can move the recovery week from week ${proposal.recoveryWeek} to now.`),
       options: [{ id: "ok", label: L("Použít", "Apply"), recommended: true }], button: L("Použít", "Apply"), keep: L("Nechat", "Keep"), ...(h.values ? { chart: { values: h.values, low: h.low, high: h.high } } : {}) };
+  }
+  if (proposal.type === "back") {
+    return { type: "back", title: L("Návrh plánu", "Plan suggestion"), headline: L("Zpátky na úroveň plánu?", "Back to the plan's level?"), text: L("Klíčové tréninky ti po zvýšení šly hodně těžce. Můžu je vrátit na úroveň plánu.", "Your key sessions felt very hard since the step up. I can take them back to the plan's level."),
+      options: [{ id: "ok", label: L("Použít", "Apply"), recommended: true }], button: L("Použít", "Apply"), keep: L("Nechat", "Keep") };
   }
   if (proposal.type === "harder") {
     if (proposal.applied) return { type: "harder", title: L("Plán upraven", "Plan adapted"), headline: L("Zlepšuješ se rychle", "You are adapting fast"), text: L("Všechny klíčové tréninky posledních 3 týdnů máš hotové a šly ti lehčeji, než plán čekal. HRV je stabilní. Od příštího týdne jsou klíčové tréninky o úroveň těžší a týden o 5 % delší.", "You finished every key session of the last 3 weeks and they felt easier than planned. HRV is steady. From next week the key sessions are one level harder and the week 5 % longer."),

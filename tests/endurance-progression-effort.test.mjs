@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateCapabilityUpdate } from "../src/workout-library.js";
-import { planTrend } from "../src/training-plans.js";
+import { planTrend, planChoice } from "../src/training-plans.js";
 import { planSportDates } from "../src/plan-context.js";
 
 const level = { level: 3 };
@@ -25,13 +25,16 @@ test("a paired session cut short below the planned intensity lowers the level a 
   assert.equal(auto(60, null), 0);
 });
 
-test("the trend reads the key sessions' median and takes a step up back when they feel very hard", () => {
+test("the trend reads the key sessions' median and offers a step up back when they feel very hard", () => {
   const monday = "2026-10-19", plan = { templateId: "run-10k", startDate: "2026-10-12", raceDate: "2026-12-20", raceKm: 10 };
   // Two easy key ratings are enough; one easy among hard ones is not.
   assert.equal(planTrend(plan, monday, { keysDone: true, rpe: [6, 6] }).proposal?.type, "harder");
   assert.equal(planTrend(plan, monday, { keysDone: true, rpe: [9, 9, 3] }).proposal, undefined);
   const stepped = { ...plan, stepUp: { from: "2026-10-12", by: 1 } };
-  assert.equal(planTrend(stepped, monday, { keysDone: true, rpe: [9, 9] }).stepUp, null);
+  const back = planTrend(stepped, monday, { keysDone: true, rpe: [9, 9] });
+  assert.equal(back.proposal?.type, "back");
+  assert.deepEqual(back.stepUp, stepped.stepUp, "nothing changes before the answer");
+  assert.equal(planChoice(back, back.proposal, "ok", { today: monday }).stepUp, null);
   assert.deepEqual(planTrend(stepped, monday, { keysDone: true, rpe: [8, 9] }).stepUp, stepped.stepUp);
 });
 
@@ -56,10 +59,9 @@ test("the athlete's own full rating beats a short Intervals pairing of the same 
 });
 
 test("a step up goes back on the true median of two hard ratings, and an unanswered trend proposal ends with its week", async () => {
-  const { planChoice } = await import("../src/training-plans.js");
   const monday = "2026-10-19", plan = { templateId: "run-10k", startDate: "2026-10-12", raceDate: "2026-12-20", raceKm: 10 };
   const stepped = { ...plan, stepUp: { from: "2026-10-12", by: 1 } };
-  assert.equal(planTrend(stepped, monday, { keysDone: true, rpe: [8, 10] }).stepUp, null);
+  assert.equal(planTrend(stepped, monday, { keysDone: true, rpe: [8, 10] }).proposal?.type, "back");
   const offered = planTrend(plan, monday, { keysDone: true, rpe: [6, 6] });
   assert.equal(planChoice(offered, offered.proposal, "keep", { today: monday }).stepUp ?? null, null);
   const nextWeek = planTrend(offered, "2026-10-26", {});
