@@ -28,7 +28,9 @@ const KIND_IF = { recovery: .55, endurance: .68, long: .7, tempo: .8, sweet_spot
 const GYM_TSS = 35;
 // A long session: from this length an easy ride or run counts as the long day.
 const LONG_MINUTES = { ride: 150, run: 90 };
-const MIN_MINUTES = { ride: 30, run: 20, gym: 30 };
+// Swim too: without it an easier swim was NaN minutes and the check skipped it
+// (training review 2026-12-18, point 8).
+const MIN_MINUTES = { ride: 30, run: 20, swim: 20, gym: 30 };
 
 // The kind of a planned session from its name and length, when no library
 // workout says it: hard by name (session-intensity.js), long by length.
