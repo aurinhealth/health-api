@@ -36,3 +36,8 @@ test("an endurance session on the first day back becomes recovery", () => {
   const [x] = keepBackLimits([{ date: "2026-12-21", sport: "ride", minutes: 40, role: "endurance" }], limits);
   assert.deepEqual([x.minutes, x.role], [40, "recovery"]);
 });
+
+test("a brick gets no exception from the limits", () => {
+  const [x] = keepBackLimits([{ date: "2026-12-21", sport: "run", minutes: 20, role: "threshold", brick: true }], limits);
+  assert.deepEqual([x.minutes, x.role, x.brick], [20, "recovery", true]);
+});
