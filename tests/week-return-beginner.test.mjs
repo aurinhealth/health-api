@@ -74,6 +74,18 @@ test("a plan's own sessions follow too: no key session for a beginner, no long r
   assert.ok(easy.every(x => !["long", "quality", "test"].includes(x.plan?.kind) && !["long", "quality"].includes(x.role) && x.minutes <= 75), JSON.stringify(easy.map(x => [x.date, x.role, x.plan?.kind, x.minutes])));
   // A capped length takes its load down with it.
   assert.ok(easy.every(x => x.tss <= Math.round(75 / 60 * 100)));
+  // The week after a long illness's easy days: one key session at most, a plan's too.
+  const long = { status: "active", sickFrom: shift(tri.start, -20), recoveredAt: shift(tri.start, -8) };
+  const after = weekProposal({ prefs: tri.prefs, start: tri.start, today: tri.start, fitness: fit(tri.start, 50), state: long, focus: { sport: "triathlon" }, triathlon: { year: null, levels: {} }, plan: tri.wrap });
+  assert.ok(after.items.filter(x => ["quality", "test"].includes(x.plan?.kind) || x.role === "quality").length <= 1, JSON.stringify(after.items.map(x => [x.date, x.sport, x.role, x.plan?.kind])));
+});
+
+test("the first day back: a gym session keeps its role and the day's length, a long one loses its label", () => {
+  const gymPrefs = { ...prefs, days: [["gym"], ["run"], [], ["ride"], ["run"], ["ride"], ["run"]], availability: Array.from({ length: 7 }, () => ({ minutes: 120 })) };
+  const p = weekProposal({ prefs: gymPrefs, start: "2026-12-14", today: "2026-12-14", fitness: fit("2026-12-13", 50), state: { ...ill3w, recoveredAt: "2026-12-14" }, focus: { sport: "cycling" } });
+  const gym = p.items.find(x => x.date === "2026-12-14" && x.sport === "gym");
+  assert.ok(gym && /^gym/.test(gym.role) && gym.minutes <= 45, JSON.stringify(gym));
+  assert.ok(p.items.filter(x => x.date <= "2026-12-19").every(x => !/long/i.test(String(x.label || ""))), JSON.stringify(p.items.map(x => x.label)));
 });
 
 test("a falling HRV still makes a beginner's recovery week, a heavy load does not", () => {

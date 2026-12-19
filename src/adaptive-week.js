@@ -413,7 +413,8 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   const roleOptions = { ...(split?.weak ? { avoid: split.learning, prefer: split.strong } : {}), ...(plan?.roles || {}), ...roleTime(proposedPrefs, start) };
   const roles = planWeekRoles(proposedPrefs.days, { readiness, ...roleOptions });
   // An easy day back has no long session either: day 1 is recovery, the others endurance.
-  weekDates.forEach((d, i) => { if (backOn[i] != null) for (const item of roles[i]?.items || []) if (['long', 'quality'].includes(item.role) || backOn[i] === 0) Object.assign(item, backOn[i] === 0 ? { role: 'recovery', focus: 'recovery' } : { role: 'endurance', focus: 'endurance' }); });
+  // A gym session keeps its own role (its length is capped below); the label and the load share follow the new role.
+  weekDates.forEach((d, i) => { if (backOn[i] != null) for (const item of roles[i]?.items || []) if (item.sport !== 'gym' && (['long', 'quality'].includes(item.role) || backOn[i] === 0)) { const role = backOn[i] === 0 ? 'recovery' : 'endurance'; delete item.share; Object.assign(item, { role, focus: role, label: ROLE_LABELS[role] }); } });
   // One line when the state takes key sessions the week would have had.
   const keyCount = list => list.reduce((n, d) => n + d.items.filter(x => x.role === 'quality').length, 0);
   if (readiness !== 'green' && keyCount(planWeekRoles(proposedPrefs.days, { ...roleOptions, readiness: 'green' })) > keyCount(roles)) {
@@ -436,10 +437,15 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   // A plan's own sessions follow too (a ride plan's long ride on an easy day, a triathlon plan's key
   // sessions): no key session in a back or beginner's week, no long one on an easy day back, and a
   // capped length takes its load down with it.
-  if (backWeek || novice) targets = { ...targets, items: targets.items.map(x => {
+  // The week after a long illness's easy days keeps one key session, the first.
+  let keysLeft = backWeek || novice ? 0 : afterLongIllness ? 1 : Infinity;
+  if (keysLeft !== Infinity) targets = { ...targets, items: targets.items.map(x => {
     const b = backOn[weekDates.indexOf(x.date)], cap = b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0];
-    const key = ['quality', 'test'].includes(x.plan?.kind) || x.role === 'quality', long = b != null && (x.plan?.kind === 'long' || x.role === 'long');
-    if (x.sport === 'gym' || x.brick || (!key && !long && !(cap != null && Number(x.minutes) > cap))) return x;
+    let key = ['quality', 'test'].includes(x.plan?.kind) || x.role === 'quality';
+    if (key && keysLeft > 0) { keysLeft--; key = false; }
+    const long = b != null && (x.plan?.kind === 'long' || x.role === 'long');
+    if (x.sport === 'gym') return cap != null && Number(x.minutes) > cap ? { ...x, minutes: cap } : x;
+    if (x.brick || (!key && !long && !(cap != null && Number(x.minutes) > cap))) return x;
     const role = key || long ? (b === 0 ? 'recovery' : 'endurance') : x.role, minutes = cap != null ? Math.min(Number(x.minutes) || cap, cap) : x.minutes;
     const { plan: _plan, ...rest } = x;
     return { ...(key || long ? rest : x), role, minutes, tss: roleTss(x.sport, role, minutes), ...(key || long ? { label: ROLE_LABELS[role], focus: ROLE_FOCUS[role] } : {}) };
