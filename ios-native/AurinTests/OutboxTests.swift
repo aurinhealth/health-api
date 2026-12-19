@@ -39,7 +39,7 @@ final class OutboxTests: XCTestCase {
 
     /// A saved food changed without signal waits in the queue (audit F2) and
     /// shows at once: gone from its old meal, in the new one with the new values.
-    func testChangedMealWaitsAndShowsItsNewValues() throws {
+    @MainActor func testChangedMealWaitsAndShowsItsNewValues() throws {
         let item = AppModel.foodEditItem(rice, day: "2026-10-09", to: "2026-10-09", meal: "dinner", amount: 100, values: [:],
                                          kcal: 250, protein: 15, carbs: 25, fat: 5)
         XCTAssertEqual(item.method, "PATCH")
@@ -55,7 +55,7 @@ final class OutboxTests: XCTestCase {
     }
 
     /// Moved to another day: it leaves this day and shows on that one.
-    func testMovedMealShowsOnItsNewDay() throws {
+    @MainActor func testMovedMealShowsOnItsNewDay() throws {
         let item = AppModel.foodEditItem(rice, day: "2026-10-09", to: "2026-10-10", meal: "lunch", amount: nil, values: [:],
                                          kcal: 500, protein: 30, carbs: 50, fat: 10)
         XCTAssertEqual(item.fields["date"], .string("2026-10-10"))
@@ -68,7 +68,7 @@ final class OutboxTests: XCTestCase {
     }
 
     /// A copy waits too, with a requestId so a lost answer never copies twice.
-    func testCopyWaitsWithARequestId() throws {
+    @MainActor func testCopyWaitsWithARequestId() throws {
         let item = AppModel.foodCopyItem(rice, to: "2026-10-10")
         XCTAssertEqual(item.method, "POST")
         XCTAssertEqual(item.fields["targetDate"], .string("2026-10-10"))
