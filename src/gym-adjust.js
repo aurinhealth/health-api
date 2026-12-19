@@ -85,12 +85,13 @@ export function fitGymMinutes(rows, minutes, catalog = EXERCISE_INTELLIGENCE) {
   if (!(Number(minutes) > 0)) return rows;
   let out = rows;
   for (let guard = 0; guard < 60 && estimateStrengthTiming(out, catalog, minutes).totalSeconds > minutes * 60; guard++) {
+    // Sets counted by number: the L and P rows of a set go together.
     const counts = new Map();
-    for (const r of out) if (r[0] === 'WORK') counts.set(r[1], (counts.get(r[1]) || 0) + 1);
-    const most = [...counts].filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1])[0];
+    for (const r of out) if (r[0] === 'WORK') counts.set(r[1], (counts.get(r[1]) || new Set()).add(String(r[2])));
+    const most = [...counts].filter(([, c]) => c.size > 1).sort((a, b) => b[1].size - a[1].size)[0];
     if (!most) break;
-    const i = out.map(r => r[0] === 'WORK' && r[1] === most[0]).lastIndexOf(true);
-    out = out.filter((_, j) => j !== i);
+    const last = out[out.map(r => r[0] === 'WORK' && r[1] === most[0]).lastIndexOf(true)];
+    out = out.filter(r => !(r[0] === 'WORK' && r[1] === last[1] && String(r[2]) === String(last[2])));
   }
   return out;
 }

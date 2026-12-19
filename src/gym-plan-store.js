@@ -158,7 +158,7 @@ async function storedPlanValues(db, body) {
   // One-sided exercises go L and P, the lagging side one set more (gym-sides.js).
   const history = await getStrengthHistory(db, 500).catch(() => []);
   const weaker = Object.fromEntries(sideBalance(history).filter(b => b.weaker).map(b => [b.exercise, b.weaker]));
-  const split = Array.isArray(body.rows) ? splitSides(body.rows, { columns: GYM_PLAN_COLUMNS.length, weaker, choice: lastSideChoice(history) }).slice(0, MAX_ROWS) : body.rows;
+  const split = Array.isArray(body.rows) ? splitSides(body.rows, { columns: GYM_PLAN_COLUMNS.length, weaker, choice: lastSideChoice(history), catalog: EXERCISES }).slice(0, MAX_ROWS) : body.rows;
   // Kladka: the cable ratio the planned kg are in, the exercise's newest
   // known one (strength-history.js cableUnits gave the weights in it).
   const units = new Map(history.filter(r => r.cable_units).map(r => [r.exercise, r.cable_units]));

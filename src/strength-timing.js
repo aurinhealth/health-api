@@ -1,5 +1,16 @@
 import { L } from './lang.js';
 import { EXERCISE_INTELLIGENCE, resolveLoad } from './strength-intelligence.js';
+import { bySides } from './gym-sides.js';
+
+// The rest between the left and the right side of one set (prověrka tréninků
+// bod 24): heavy work longer, a light isolation none, a beginner at least 30 s;
+// the full rest comes after the second side. The app offers Skip.
+export function sideRestFor(def = {}, reps = '', { beginner = false } = {}) {
+  const low = Math.min(...(String(reps).match(/\d+/g) || ['10']).map(Number));
+  const rest = def.fatigue >= 1 || low <= 8 ? 45 : def.fatigue <= .6 && !def.warmup ? 0 : 20;
+  return beginner ? Math.max(30, rest) : rest;
+}
+const sideRestOf = (r, def) => Number(String(r[9] || '').match(/\[Strany (\d+) s\]/)?.[1] ?? sideRestFor(def, r[4]));
 // Include both sides of unilateral work, equipment setup, rests and gym delays.
 // Rests are counted between sets of an exercise; moving to the next exercise
 // is a changeover (setting up the station) instead of a full rest.
@@ -9,11 +20,15 @@ export function estimateStrengthTiming(rows, catalog, requestedMinutes = 60) {
   rows.forEach((r, i) => {
     const def = catalog[r[1]] || {}, warm = r[0] === 'WARMUP';
     const reps = Math.max(...(String(r[4]).match(/\d+/g) || ['12']).map(Number));
-    const seconds = Math.max(25, reps * 3.5) * (def.unilateral ? 2 : 1) + 10;
+    // A row of one side (L, P) is that side's work; an unsplit one-sided row holds both sides (as the generator plans it).
+    const side = String(r[13] || '').trim(), unsplit = !side && def.unilateral;
+    // The second side follows straight on: no setup time of its own.
+    const seconds = Math.max(25, reps * 3.5) * (unsplit ? 2 : 1) + (side === 'P' ? 0 : 10);
     if (warm) warmupSeconds += seconds; else workSeconds += seconds;
     const last = rows[i + 1]?.[1] !== r[1];
     // Into a drop set straight away: only the time to change the weight.
-    const rest = rows[i + 1]?.[0] === 'DROP' ? 10 : warm ? 60 : Number(String(r[9] || '').match(/\[Pauza (\d+) s\]/)?.[1]) || 90;
+    const next = rows[i + 1], intoOtherSide = side === 'L' && next?.[1] === r[1] && String(next?.[2]) === String(r[2]) && String(next?.[13] || '').trim() === 'P';
+    const rest = next?.[0] === 'DROP' ? 10 : intoOtherSide ? (warm ? 0 : sideRestOf(r, def)) : warm ? 60 : Number(String(r[9] || '').match(/\[Pauza (\d+) s\]/)?.[1]) || 90;
     if (r[12] && !warm) { const key = r[12] + ':' + r[2]; groups.set(key, Math.max(groups.get(key) || 0, rest)); }
     else if (!last) restSeconds += rest;
   });
@@ -40,7 +55,7 @@ export function configureStrengthCoaching(rows, catalog, { factor = 1, muscleLoa
     const def = catalog[r[1]] || {}, warm = r[0] === 'WARMUP';
     r[11] = 'FALSE'; r[12] = '';
     const rest = warm ? 60 : restFor(def, goal);
-    r[9] = String(r[9] || '').replace(/\s*\[Pauza \d+ s\]/g, '').replace(/; (?:poslední série do technického selhání, jen při čistém provedení|last set to technical failure, only with clean technique)/g, '') + ' [Pauza ' + rest + ' s]';
+    r[9] = String(r[9] || '').replace(/\s*\[(?:Pauza|Strany) \d+ s\]/g, '').replace(/; (?:poslední série do technického selhání, jen při čistém provedení|last set to technical failure, only with clean technique)/g, '') + ' [Pauza ' + rest + ' s]' + (!warm && bySides(r[1], catalog) ? ' [Strany ' + sideRestFor(def, r[4], { beginner: firstSession }) + ' s]' : '');
   }
   const names = [...new Set(rows.filter(r => r[0] === 'WORK').map(r => r[1]))];
   const station = name => /^Cable |^Single-arm cable |^Low-to-high cable /.test(name) ? 'cable' : /^DB |^Hammer curl/.test(name) ? 'dumbbells' : '';
