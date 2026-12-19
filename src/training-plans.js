@@ -1003,8 +1003,14 @@ function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, sh
   const bad = ([r, u]) => (threeInARow([...longDates, r, u]) ? 20 : 0) + (r && u && apart(r.date, u.date) < 2 ? 4 : 0) + near(r) * 3 + near(u) * 3;
   const total = (f, [r, u]) => f("ride", r) + f("run", u), minutes = (_, x) => x?.minutes || 0;
   const [ride, run] = orNone(options("ride")).flatMap(r => orNone(options("run")).map(u => [r, u])).sort((a, b) => bad(a) - bad(b) || total(far, b) - total(far, a) || total(minutes, b) - total(minutes, a))[0];
-  // Three hard leg days in a row whatever the days: one of the keys, by turns week by week.
-  const dropped = ride && run && threeInARow([...longDates, ride, run]) ? (pw.week % 2 ? run : ride) : null;
+  // Three hard leg days in a row whatever the days: every other week without the key that makes
+  // them (the athlete's days leave it no other place), so each sport keeps its key every other
+  // week; the weeks it stays, the other key goes only when it would make the row longer.
+  const keys = [ride, run].filter(Boolean), row = threeInARow([...longDates, ...keys]);
+  const makers = row ? keys.filter(k => !threeInARow([...longDates, ...keys.filter(x => x !== k)])) : [];
+  const other = makers.length === 1 ? keys.find(k => k !== makers[0]) : null;
+  const dropped = !row ? null : !makers.length ? (pw.week % 2 ? run : ride) : pw.week % 2 ? makers[Math.floor(pw.week / 2) % makers.length]
+    : other && [...longDates, makers[0].date].some(d => apart(d, other.date) < 2) ? other : null;
   const hard = [...longDates, ...[ride, run].filter(x => x && x !== dropped).map(x => x.date)];
   const swim = options("swim").sort((a, b) => Number(hard.includes(a.date)) - Number(hard.includes(b.date)) || far("swim", b) - far("swim", a) || b.minutes - a.minutes)[0];
   for (const [sport, x] of [["ride", ride], ["run", run], ["swim", swim]]) if (x && x !== dropped) x.key = key[sport];
