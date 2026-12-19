@@ -1099,6 +1099,8 @@ struct PlanProposalCard: View {
         do {
             var b = body
             b["action"] = .string("proposal")
+            // The server applies the answer only to this card's kind of proposal.
+            b["type"] = .string(proposal.type)
             _ = try await model.api.trainingPlanAction(b)
             error = nil
             if let label { done = label } else { await model.refresh() }
