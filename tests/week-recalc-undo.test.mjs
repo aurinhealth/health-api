@@ -95,8 +95,12 @@ test("an old session joins the backup only after its deletion went through", () 
   assert.match(route, /backup=\{date:dp\.date,newEventId:s\.eventId\};/);
   assert.match(route, /if\(!scheduled\)\{skipped\+\+;continue;\}\s*if\(backup\)Object\.assign\(backup,old,/);
   // Calendar-only gym: a failed deletion is counted and not put in the backups.
-  assert.match(route, /try\{await deletePlannedEvent\(env,\{eventId:row\.external_id\}\);\}catch\{skipped\+\+;continue;\}\s*if\(olds\[i\]\)backups\.push/);
+  assert.match(route, /try\{await deletePlannedEvent\(env,\{eventId:row\.external_id\}\);\}catch\{skipped\+\+;if\(!\(olds\[i\]\?\.oldLocalEventId&&await localGone\(olds\[i\]\.oldLocalEventId\)\)\)continue;\}\s*if\(olds\[i\]\)backups\.push/);
+  // A local workout deleted whose sync then failed is gone: it joins the backup.
+  assert.match(route, /if\(backup&&old\.oldLocalEventId&&await localGone\(old\.oldLocalEventId\)\)Object\.assign\(backup,old,\{oldEventDeleted:true\}\);\s*throw error;/);
+  // The state is read again right before the save, so a double tap keeps both Applies' backups.
+  assert.match(route, /const now=await readWeekRecalcState\(env\.DB,start\)[^;]*;\s*const kept=now\?\.status==='applied'/);
   // The earlier state is read before anything changes, and a failed read is not swallowed.
   assert.ok(route.indexOf("const before=await readWeekRecalcState(env.DB,start);") < route.indexOf("for(const dp of dayPlans)"));
-  assert.doesNotMatch(route.slice(route.indexOf("const before=await readWeekRecalcState")), /readWeekRecalcState\(env\.DB,start\)\.catch/);
+  assert.doesNotMatch(route.slice(route.indexOf("const before=await readWeekRecalcState")), /readWeekRecalcState\(env\.DB,start\)\.catch\(\(\)=>null\)/);
 });

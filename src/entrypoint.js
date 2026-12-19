@@ -2874,6 +2874,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       };
       const dayRows=async date=>(await env.DB.prepare("SELECT external_id,start_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,date,shiftDate(date,1)).all()).results||[];
       const strengthOf=row=>{try{return isStrengthEvent(JSON.parse(row.payload_json));}catch{return false;}};
+      const localGone=async id=>(await env.DB.prepare('SELECT status FROM local_workouts WHERE user_id=? AND id=?').bind(env.USER_ID,id).first().catch(()=>null))?.status==='deleted';
       const timeOf=row=>/T(\d{2}:\d{2})/.exec(String(row?.start_time||''))?.[1]||null;
       for(const dp of dayPlans)try{
         const useAlt=mode==='rethink'&&choices[dp.date]==='alt'&&dp.alt;
@@ -2905,12 +2906,18 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const old=await oldSession(dp.eventId);
             // Kept as soon as the new session is in, before the old one is deleted (which can fail).
             // The old session joins the backup only once its deletion went through, so Vrátit never makes a second copy.
-            let backup=null;
-            const scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g},s=>{
-              if(s.eventId===dp.eventId)return;
-              backup={date:dp.date,newEventId:s.eventId};
-              backups.push(backup);
-            });
+            let backup=null,scheduled=null;
+            try{
+              scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g},s=>{
+                if(s.eventId===dp.eventId)return;
+                backup={date:dp.date,newEventId:s.eventId};
+                backups.push(backup);
+              });
+            }catch(error){
+              // A local workout is deleted before it is synced: when only the sync failed, it is gone and joins the backup.
+              if(backup&&old.oldLocalEventId&&await localGone(old.oldLocalEventId))Object.assign(backup,old,{oldEventDeleted:true});
+              throw error;
+            }
             if(!scheduled){skipped++;continue;}
             if(backup)Object.assign(backup,old,{oldEventDeleted:Boolean(old.oldLocalEventId)});
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
@@ -2922,7 +2929,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.eventId||null});
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
             for(const [i,row] of gymRows.entries()){
-              try{await deletePlannedEvent(env,{eventId:row.external_id});}catch{skipped++;continue;}
+              try{await deletePlannedEvent(env,{eventId:row.external_id});}catch{skipped++;if(!(olds[i]?.oldLocalEventId&&await localGone(olds[i].oldLocalEventId)))continue;}
               if(olds[i])backups.push({date:dp.date,...olds[i],oldEventDeleted:Boolean(olds[i].oldLocalEventId)});
             }
             await cancelGymPlan(env.DB,dp.date).catch(()=>{});
@@ -2932,8 +2939,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Saved whenever something changed, so Vrátit can put back even a half-done recalculation. A second
       // Apply after a half-done one keeps the first one's backups: they hold the week as it was.
       if(backups.length){
-        const kept=before?.status==='applied'&&Array.isArray(before.payload?.backups)?before.payload.backups:[];
-        await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied:[...(before?.status==='applied'?before.payload?.applied||[]:[]),...applied],backups:[...kept,...backups]}});
+        // Read again just before the save: an Apply that ran meanwhile (a double tap) keeps its backups too.
+        const now=await readWeekRecalcState(env.DB,start).catch(()=>before)||before;
+        const kept=now?.status==='applied'&&Array.isArray(now.payload?.backups)?now.payload.backups:[];
+        await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied:[...(now?.status==='applied'?now.payload?.applied||[]:[]),...applied],backups:[...kept,...backups]}});
         await bumpCacheVersion(env.DB);
       }
       if(!applied.length)throw new Error(failed?.message||L('Přepočet se nepovedl. Zkus to prosím znovu.','The recalculation did not work. Please try again.'));
