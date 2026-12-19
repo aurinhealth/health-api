@@ -3758,7 +3758,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     if(chat){
       await ensureCoachInboxTable(env.DB);
       const rows=(await env.DB.prepare("SELECT id,status,draft_json FROM coach_inbox WHERE user_id=? AND draft_json LIKE ? AND created_at>=? ORDER BY id").bind(env.USER_ID,'%"chatId":'+chat.id+',"messageId"%',chat.messages[0]?.createdAt||'9999').all().catch(()=>({results:[]}))).results||[];
-      chat.actions=rows.map(r=>{try{const d=JSON.parse(r.draft_json);return d.kind==='coach_action'&&d.chatId===chat.id&&d.messageId?{...d.action,draftId:r.id,draftStatus:r.status,messageId:d.messageId}:null;}catch{return null;}}).filter(Boolean);
+      // A confirmed card keeps its Vrátit when the chat opens again (audit K11): the
+      // change's token while it is still there and not undone (activity-chat-edits.js).
+      const undoRows=rows.some(r=>r.status==='confirmed')?((await env.DB.prepare("SELECT token,change_json FROM activity_undo WHERE user_id=? AND change_json LIKE ?").bind(env.USER_ID,'%"chatId":'+chat.id+',%').all().catch(()=>({results:[]}))).results||[]):[];
+      const undoOf=new Map(undoRows.map(u=>{try{const c=JSON.parse(u.change_json);return c.chatId===chat.id&&c.draftId&&!c.undone?[c.draftId,u.token]:null;}catch{return null;}}).filter(Boolean));
+      chat.actions=rows.map(r=>{try{const d=JSON.parse(r.draft_json);return d.kind==='coach_action'&&d.chatId===chat.id&&d.messageId?{...d.action,draftId:r.id,draftStatus:r.status,messageId:d.messageId,...(r.status==='confirmed'&&undoOf.has(r.id)?{undo:undoOf.get(r.id)}:{})}:null;}catch{return null;}}).filter(Boolean);
       // "Plan around your knee?" is a card of the redesign app (API level 3) only.
       if(!(Number(appApiLevel(request))>=3))chat.actions=chat.actions.filter(a=>a.type!=='plan_around');
       if(!(Number(appApiLevel(request))>=4))chat.actions=chat.actions.filter(a=>a.type!=='other_event');

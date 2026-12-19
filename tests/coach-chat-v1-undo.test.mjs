@@ -154,3 +154,9 @@ test('a plan of another focus goes back with its calendar event, only with Chat 
   assert.equal(db.plans.get('2026-11-14'), JSON.stringify(after));
   assert.ok(db.undo.some(u => u.token === token));
 });
+
+test("an opened chat gives a confirmed card its Vrátit back while the change can still be undone (audit K11)", () => {
+  const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  assert.match(src, /c\.chatId===chat\.id&&c\.draftId&&!c\.undone\?\[c\.draftId,u\.token\]/);
+  assert.match(src, /r\.status==='confirmed'&&undoOf\.has\(r\.id\)\?\{undo:undoOf\.get\(r\.id\)\}/);
+});
