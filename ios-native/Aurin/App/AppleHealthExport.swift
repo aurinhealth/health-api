@@ -30,6 +30,12 @@ final class AppleHealthExport {
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var askingNutrients = false
     private static let prefsKey = "appleHealth.export"
+    /// The water of Aurin's own drinks: each by its share of water (hydrationMl),
+    /// not plain water alone, which wrote 0 ml for tea or juice (app audit F16).
+    static func waterOf(_ drinks: [FoodSnapshot.Drink]) -> Double {
+        drinks.filter { $0.app == nil }.reduce(0.0) { $0 + ($1.hydrationMl ?? ($1.kind == "water" ? $1.ml ?? 0 : 0)) }
+    }
+
     private static let writtenKey = "appleHealth.written"
     private static let viaGoogleKey = "appleHealth.viaGoogle"
 
@@ -660,7 +666,7 @@ final class AppleHealthExport {
         }
         if prefs.health.allows("water") {
             let drinks = food.water.drinks ?? []
-            let water = viaGoogle.contains("water") ? 0 : drinks.isEmpty ? (food.water.ml ?? 0) : drinks.filter { $0.kind == "water" && $0.app == nil }.reduce(0.0) { $0 + ($1.ml ?? 0) }
+            let water = viaGoogle.contains("water") ? 0 : drinks.isEmpty ? (food.water.ml ?? 0) : Self.waterOf(drinks)
             totals.append(("water", .dietaryWater, .literUnit(with: .milli), water))
         }
         var written = UserDefaults.standard.dictionary(forKey: Self.writtenKey) as? [String: Double] ?? [:]
