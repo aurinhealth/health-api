@@ -118,11 +118,12 @@ test('the warm-up moves fit the session and the cardio is its own part', () => {
   assert.ok(lower.warmup.items.some(x => ['worlds_greatest', 'squat', 'leg_swings', 'hip_circles', 'bridge', 'squat_to_stand', 'spiderman', 'hip_flexor_rock'].includes(x.id)));
   assert.ok(upper.warmup.minutes >= 1 && upper.warmup.minutes <= 8);
   assert.equal(warmupFor([], () => null), null);
-  assert.deepEqual(upper.cardio, { type: 'exercise_bike', start: 10, end: null, length: 0 });
+  // An hour starts with 5 min on the bike: 10 left 42 min of lifting and 2 sets of everything (training review 2026-12-18, point 22).
+  assert.deepEqual(upper.cardio, { type: 'exercise_bike', start: 5, end: null, length: 0 });
   assert.equal(generateStrengthPlan(context({ warmupCardio: false }), { durationMinutes: 60, focus: 'upper' }).cardio, null);
   assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 90 }).cardio, { type: 'treadmill', start: 10, end: 8, length: 0 });
-  // The lifting keeps two thirds of an hour: the cardio at the end gives way.
-  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 60 }).cardio, { type: 'treadmill', start: 10, end: null, length: 0 });
+  // The lifting keeps two thirds of an hour: the cardio at the end gives way (to 5 min).
+  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 60 }).cardio, { type: 'treadmill', start: 5, end: 5, length: 0 });
   assert.equal(normalizeTraining({ warmupCardio: false }).cardio, 'none');
   assert.equal(normalizeTraining({}).cardio, 'start');
   assert.equal(normalizeTraining({ cardio: 'end' }).warmupCardio, false);
@@ -156,7 +157,7 @@ test('cardio options follow the place, the jump rope always fits', async () => {
 
 test('cardio runs without a limit unless a length is chosen, favourites stay tidy', async () => {
   const { cardioFor, cardioLength, cardioFavourites, routinesRow, readRoutines: read } = await import('../src/stretching.js');
-  assert.deepEqual(cardioFor({ cardio: 'start' }), { type: 'exercise_bike', start: 10, end: null, length: 0 });
+  assert.deepEqual(cardioFor({ cardio: 'start' }), { type: 'exercise_bike', start: 5, end: null, length: 0 });
   assert.deepEqual(cardioFor({ cardio: 'both', cardioLength: 7 }), { type: 'exercise_bike', start: 7, end: 7, length: 7 });
   assert.equal(cardioLength(0), 0);
   assert.equal(cardioLength('abc'), 0);
@@ -176,7 +177,7 @@ test('typical extra minutes follow the session length and the switches', async (
   const { typicalExtraMinutes } = await import('../src/stretching.js');
   const all = typicalExtraMinutes();
   // Cardio has no limit by default: it counts its suggested minutes inside the session (Petr 2026-12-10).
-  assert.ok(all[60].warmup > 0 && all[60].stretching > 0 && all[60].cardio === 10);
+  assert.ok(all[60].warmup > 0 && all[60].stretching > 0 && all[60].cardio === 5);
   // The three parts never take more than a third of the session.
   for (const minutes of [30, 45, 60, 75, 90]) for (const setup of [{}, { cardio: 'both' }, { cardio: 'both', cardioLength: 20 }]) { const e = typicalExtraMinutes(setup)[minutes]; assert.ok(e.warmup + e.cardio + e.stretching <= Math.floor(minutes / 3), minutes + ' ' + JSON.stringify(e)); }
   assert.ok(all[30].warmup <= all[90].warmup);
