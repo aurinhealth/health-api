@@ -21,11 +21,12 @@ test("undo deletes the new session and brings each old one back", async () => {
     { date: "2026-12-19", newEventId: "planned:local-run", oldEvent: { name: "Tempo" }, oldEventId: "planned:991" }
   ], ops);
   assert.deepEqual(left, []);
+  // Newest first, each day's new session out before its old one comes back.
   assert.deepEqual(calls, [
-    ["delete", { eventId: "planned:local-new" }], ["restoreLocal", "local-old", { workout_id: "w" }],
-    ["delete", { eventId: "planned:local-ride" }], ["restoreGym", "2026-12-17", [["gym"]]],
+    ["delete", { eventId: "planned:local-run" }], ["restoreEvent", { name: "Tempo" }, "planned:991"],
     ["delete", { eventId: "planned:local-gym" }], ["cancelGym", "2026-12-18"],
-    ["delete", { eventId: "planned:local-run" }], ["restoreEvent", { name: "Tempo" }, "planned:991"]
+    ["delete", { eventId: "planned:local-ride" }], ["restoreGym", "2026-12-17", [["gym"]], null],
+    ["delete", { eventId: "planned:local-new" }], ["restoreLocal", "local-old", { workout_id: "w" }]
   ]);
 });
 
@@ -40,6 +41,15 @@ test("a failed step is kept with only what is left, and the next tap finishes it
   assert.deepEqual(second.calls, [["restoreLocal", "local-old", null]]);
 });
 
+test("two Applies on one day go back through the middle one to the first state", async () => {
+  const { calls, ops } = recorder();
+  await undoRecalcBackups([
+    { date: "2026-12-16", newEventId: "planned:local-a", oldLocalEventId: "local-old", oldEventDeleted: true },
+    { date: "2026-12-16", newEventId: "planned:local-b", oldLocalEventId: "local-a", oldEventDeleted: true }
+  ], ops);
+  assert.deepEqual(calls.map(c => c[0] + ":" + (c[1]?.eventId || c[1])), ["delete:planned:local-b", "restoreLocal:local-a", "delete:planned:local-a", "restoreLocal:local-old"]);
+});
+
 const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
 const route = src.slice(src.indexOf("if(url.pathname==='/app/api/coach/week-recalc'"), src.indexOf("handleAccountApi(request,env,ctx,url,session,internalAuth)"));
 
@@ -52,10 +62,16 @@ test("the route restores with the env, says when part could not go back, and kee
 test("apply saves the new session before the gym goes, and keeps the backups when a day fails", () => {
   const swap = route.slice(route.indexOf("The new session is saved first"));
   assert.ok(swap.indexOf("scheduleWorkoutInIntervals(") < swap.indexOf("deletePlannedEvent(env,{eventId:row.external_id})"));
+  // A replaced session is kept in the backups from the moment the new one is in, before the old one is deleted.
+  assert.match(route, /replacePlannedSession\(env,\{[^}]*\},s=>\{[\s\S]*?backups\.push\(backup\)/);
+  // An unread gym plan stops the day instead of counting as none.
+  assert.doesNotMatch(route, /readGymPlan\(env\.DB,dp\.date,\{includeCancelled:true\}\)\.catch/);
+  // A second Apply keeps the first one's backups.
+  assert.match(route, /backups:\[\.\.\.kept,\.\.\.backups\]/);
   assert.ok(swap.indexOf("scheduleWorkoutInIntervals(") < swap.indexOf("cancelGymPlan(env.DB,dp.date)"));
   // New sessions are kept by their local id (planned:local-…), not by Intervals.icu's id.
-  assert.doesNotMatch(route, /'planned:'\+scheduled\.intervalsEventId/);
-  assert.match(route, /catch\(error\)\{failed=error;[^}]*break;\}\s*\/\/[^\n]*\n\s*if\(backups\.length\)\{\s*await saveWeekRecalcState/);
+  assert.doesNotMatch(route, /'planned:'\+(scheduled|s)\.intervalsEventId/);
+  assert.match(route, /catch\(error\)\{failed=error;[^}]*break;\}(\s*\/\/[^\n]*\n)*\s*if\(backups\.length\)\{[^}]*await saveWeekRecalcState/);
   // The old gym plan is kept before the new one is written over it.
   const gym = route.slice(route.indexOf("if(target.sport==='gym')"));
   assert.ok(gym.indexOf("backups.push(backup)") < gym.indexOf("writeStrengthPlanToDb(env.DB,plan)"));

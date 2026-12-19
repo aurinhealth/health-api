@@ -2820,10 +2820,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             cancelGymPlan:date=>cancelGymPlan(env.DB,date),
             restoreLocalWorkout:(id,link)=>restoreLocalWorkout(env,id,link),
             restoreEvent:async(event,oldId)=>{const local=await storeLocalEvent(env.DB,event,{key:'recalc-restore:'+oldId});await syncLocalWorkout(env,local.id).catch(()=>{});},
-            restoreGym:async(date,values)=>{
+            restoreGym:async(date,values,time)=>{
               await saveGymPlan(env.DB,date,values);
               await restoreGymPlan(env.DB,date);
-              await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||L('Posilovna','Gym'),rationale:values[3]?.[1]||''},{durationMinutes:gymPlanMinutes(values)||60}).catch(()=>{});
+              await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||L('Posilovna','Gym'),rationale:values[3]?.[1]||''},{durationMinutes:gymPlanMinutes(values)||60,...(time?{startTime:time}:{})}).catch(()=>{});
             }
           });
           await bumpCacheVersion(env.DB);
@@ -2854,18 +2854,37 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(!dayPlans.length)throw new Error(L('Vyber alespoň jeden den.','Choose at least one day.'));
       const choices=body.choices&&typeof body.choices==='object'?body.choices:{};
       const builtGyms=[],applied=[],backups=[];
-      let failed=null;
+      let failed=null,skipped=0;
+      // What a day held before, for Vrátit: a local workout with its library link, or the copy of one
+      // that is only in Intervals.icu, and the start time of its gym.
+      const oldSession=async(eventId)=>{
+        const localId=String(eventId).startsWith('planned:local-')?String(eventId).replace(/^planned:/,''):null;
+        if(localId){
+          const link=await env.DB.prepare('SELECT sport,workout_id,family,scheduled_date,environment,intervals_external_id FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=?').bind(env.USER_ID,localId).first();
+          return {oldLocalEventId:localId,...(link?{link}:{})};
+        }
+        const row=await env.DB.prepare("SELECT payload_json FROM health_datapoints WHERE user_id=? AND source_family='intervals' AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID,eventId).first();
+        if(!row)return {};
+        const{id:_id,external_id:_ext,...event}=JSON.parse(row.payload_json);
+        return {oldEvent:event,oldEventId:eventId};
+      };
+      const dayRows=async date=>(await env.DB.prepare("SELECT external_id,start_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,date,shiftDate(date,1)).all()).results||[];
+      const strengthOf=row=>{try{return isStrengthEvent(JSON.parse(row.payload_json));}catch{return false;}};
+      const timeOf=row=>/T(\d{2}:\d{2})/.exec(String(row?.start_time||''))?.[1]||null;
       for(const dp of dayPlans)try{
         const useAlt=mode==='rethink'&&choices[dp.date]==='alt'&&dp.alt;
         const target=useAlt?dp.alt:dp.to;
-        const prevGym=await readGymPlan(env.DB,dp.date,{includeCancelled:true}).catch(()=>null);
+        // A read that fails stops this day: an unread plan must not count as none.
+        const prevGym=await readGymPlan(env.DB,dp.date,{includeCancelled:true});
         const oldGymValues=prevGym?.stored&&!prevGym.cancelled?prevGym.values:null;
+        const gymRows=(await dayRows(dp.date)).filter(strengthOf);
+        const oldGymTime=timeOf(gymRows[0]);
         if(target.sport==='gym'){
-          if(!strengthContext||strengthContext.status!=='ok')continue;
+          if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
           const ctxForDay={...strengthContext,date:dp.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==dp.date),...builtGyms]}};
           const plan=generateStrengthPlan(ctxForDay,gymOptions(target,taste));
           // Kept before the old plan is written over, so Vrátit has it even when a later step fails.
-          const backup={date:dp.date,oldGymValues,newGym:!oldGymValues,newEventId:null};
+          const backup={date:dp.date,oldGymValues,oldGymTime,newGym:!oldGymValues,newEventId:null};
           backups.push(backup);
           await writeStrengthPlanToDb(env.DB,plan);
           const startTime=parseTimeWindow(availabilityOn(prefs,dp.date).window)?.start||'00:00';
@@ -2877,35 +2896,40 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           applied.push({date:dp.date,sport:'gym',title:plan.planName,minutes});
         }else{
           const g=await generateReplacement(env,ctx,{date:dp.date,sport:target.sport,environment:target.environment||'outdoor',minutes:target.minutes,kind:target.kind||'endurance'});
-          if(!g?.workoutId)continue;
+          if(!g?.workoutId){skipped++;continue;}
           if(dp.eventId&&dp.sport!=='gym'){
-            const oldLocalId=dp.eventId.startsWith('planned:local-')?dp.eventId.replace(/^planned:/,''):null;
-            // A workout only in Intervals.icu has no local copy to restore: its own copy is kept for Vrátit.
-            const oldRow=oldLocalId?null:await env.DB.prepare("SELECT payload_json FROM health_datapoints WHERE user_id=? AND source_family='intervals' AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID,dp.eventId).first().catch(()=>null);
-            let oldEvent=null;try{const{id:_id,external_id:_ext,...ev}=JSON.parse(oldRow?.payload_json||'null')||{};oldEvent=oldRow?ev:null;}catch{}
-            const scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g});
-            if(!scheduled)continue;
-            const replaced=scheduled.eventId!==dp.eventId;
+            const old=await oldSession(dp.eventId);
+            // Kept as soon as the new session is in, before the old one is deleted (which can fail).
+            let backup=null;
+            const scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g},s=>{
+              if(s.eventId===dp.eventId)return;
+              backup={date:dp.date,newEventId:s.eventId,...old,oldEventDeleted:Boolean(old.oldLocalEventId)};
+              backups.push(backup);
+            });
+            if(!scheduled){skipped++;continue;}
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
-            backups.push({date:dp.date,newEventId:replaced?scheduled.eventId:null,oldLocalEventId:replaced?oldLocalId:null,oldEventDeleted:replaced&&Boolean(oldLocalId),...(replaced&&oldEvent?{oldEvent,oldEventId:dp.eventId}:{})});
           }else{
             // The new session is saved first: the gym goes only once it is in, so a failed save leaves the day as it was.
+            // A gym that has no stored plan (only its calendar event) is kept as that event.
+            const olds=oldGymValues?[]:await Promise.all(gymRows.map(r=>oldSession(r.external_id)));
             const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
-            backups.push({date:dp.date,oldGymValues,newEventId:scheduled?.eventId||null});
+            backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.eventId||null},...olds.map(o=>({date:dp.date,...o,oldEventDeleted:Boolean(o.oldLocalEventId)})));
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
-            const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,dp.date,shiftDate(dp.date,1)).all().catch(()=>({}))).results||[];
-            for(const row of rows){let ev;try{ev=JSON.parse(row.payload_json);}catch{continue;}if(isStrengthEvent(ev))await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});}
+            for(const row of gymRows)await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});
             await cancelGymPlan(env.DB,dp.date).catch(()=>{});
           }
         }
       }catch(error){failed=error;console.error('Week recalc apply failed',dp.date,error?.message||error);break;}
-      // Saved whenever something changed, so Vrátit can put back even a half-done recalculation.
+      // Saved whenever something changed, so Vrátit can put back even a half-done recalculation. A second
+      // Apply after a half-done one keeps the first one's backups: they hold the week as it was.
       if(backups.length){
-        await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied,backups}});
+        const before=await readWeekRecalcState(env.DB,start).catch(()=>null);
+        const kept=before?.status==='applied'&&Array.isArray(before.payload?.backups)?before.payload.backups:[];
+        await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied:[...(before?.status==='applied'?before.payload?.applied||[]:[]),...applied],backups:[...kept,...backups]}});
         await bumpCacheVersion(env.DB);
       }
-      if(!applied.length)throw new Error(L('Přepočet se nepovedl. Zkus to prosím znovu.','The recalculation did not work. Please try again.'));
-      return Response.json({status:'ok',applied,count:applied.length,...(failed?{message:L('Část týdne se nepodařilo přepočítat. Klepni na Vrátit, nebo to zkus znovu.','Part of the week could not be recalculated. Tap Undo, or try again.')}:{})},noStore);
+      if(!applied.length)throw new Error(failed?.message||L('Přepočet se nepovedl. Zkus to prosím znovu.','The recalculation did not work. Please try again.'));
+      return Response.json({status:'ok',applied,count:applied.length,...(failed||skipped?{message:L('Část týdne se nepodařilo přepočítat. Klepni na Vrátit, nebo to zkus znovu.','Part of the week could not be recalculated. Tap Undo, or try again.')}:{})},noStore);
     }catch(error){return Response.json({message:error.message},{status:400})}
   }
   {const r=await handleAccountApi(request,env,ctx,url,session,internalAuth);if(r!==undefined)return r;}
