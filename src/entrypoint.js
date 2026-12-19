@@ -4009,9 +4009,15 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           if(!validTrainingDay(a.date)||a.date<localToday())throw new Error(L('Návrh je určený pro minulý den. Požádej o nový návrh.', 'The proposal is for a past day. Ask for a new proposal.'));
           assertTrainingAllowed(await getAthleteState(env.DB));
           const latest=await readGymPlan(env.DB,a.date),values=applyGymChange(latest.values,a);
+          // The day's gym event as it was (or none, when it had none), so Vrátit puts it back too; read before the save, and a failed read stops the change.
+          const oldEvent=await env.DB.prepare('SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+a.date).first();
           const saved=await env.DB.prepare('UPDATE gym_plans SET values_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND values_json=?').bind(JSON.stringify(values),env.USER_ID,a.date,JSON.stringify(latest.values)).run();
           if(saved.meta?.changes!==1)throw new Error(L('Plán se mezitím změnil. Požádej o nový návrh.', 'The plan has changed in the meantime. Ask for a new proposal.'));
-          result={status:'ok',date:a.date,values,...await gymUndo(env,draft,latest.values,values,row.id)};
+          // The calendar, Intervals.icu and the watch get the changed workout too, at its time (prověrka tréninků bod 7).
+          const at=await env.DB.prepare("SELECT start_time FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<? AND payload_json LIKE '%WeightTraining%' ORDER BY start_time LIMIT 1").bind(env.USER_ID,a.date,shiftDate(a.date,1)).first().catch(()=>null);
+          const startTime=/T(\d{2}:\d{2})/.exec(String(at?.start_time||''))?.[1]||'00:00',gymOf=v=>({date:a.date,rows:v.slice(7),planName:v[2]?.[3]||'Gym',rationale:v[3]?.[1]||''});
+          result={status:'ok',date:a.date,values,...await gymUndo(env,draft,latest.values,values,row.id,oldEvent?{event:JSON.parse(oldEvent.event_json)}:{noEvent:true})};
+          result.intervals=await writeStrengthPlanToIntervals(env,gymOf(values),{durationMinutes:gymPlanMinutes(values)||60,startTime}).catch(error=>({status:'error',message:error.message}));
         }
         else if(a.type==='other_event'){
           if(!validTrainingDay(a.date)||a.date<localToday())throw new Error(L('Do minulého dne už nelze přidat sport.', 'You can\'t add a sport to a past day.'));
