@@ -34,3 +34,9 @@ test('6 activities stay endurance only, the gym does not push a session out', ()
   assert.ok(!sports(p).includes('gym'));
   assert.equal(Object.values(p.split.sessions).reduce((a, b) => a + b, 0), 6);
 });
+
+test('own days without gym keep all 7 endurance sessions', () => {
+  const prefs = sanitizeWeekPlan({ weeklyActivities: 7, availability: Array(7).fill({ minutes: 90 }), days: [['swim'], ['ride'], ['run'], ['swim'], ['ride'], ['ride', 'run'], ['run']] });
+  const p = weekProposal({ prefs, start: '2026-12-21', today: '2026-12-21', state: { status: 'active' }, focus, history, week: { days: history } });
+  assert.equal(Object.values(p.split.sessions).reduce((a, b) => a + b, 0), 7);
+});
