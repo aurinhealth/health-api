@@ -251,6 +251,8 @@ final class CalendarTime {
             entries.append(Entry(key: "race|" + plan.templateId, date: race, title: L10n.f("Závod: %@", plan.name), minutes: nil, time: nil,
                                  notes: plan.raceKm.map { raceDistance($0) } ?? "", link: URL(string: "aurin://open/training")))
         }
+        // Signed out while loading: nothing of that account goes into the calendar.
+        guard writes, api.hasSession else { return }
         _ = read()
         do {
             try apply(entries, keep: done, today: today)
@@ -321,6 +323,15 @@ final class CalendarTime {
         }
         try? store.commit()
         mirrored = known
+    }
+
+    /// Signing out or deleting the account: its workouts from today on leave
+    /// the calendar, and the next account turns reading and writing on itself.
+    func forget() {
+        removeMirrored()
+        for key in [Self.readKey, Self.writeKey, Self.sentKey, Self.eventsKey] { defaults.removeObject(forKey: key) }
+        reading = [:]
+        mirroredAt = .distantPast
     }
 
     /// "18:30" → 1110.
