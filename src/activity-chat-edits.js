@@ -191,9 +191,14 @@ export async function undoActivityChange(env, token) {
   // The pill record as it was, only while it is still as the change left it.
   if (change.kind === 'pill') {
     const { listCycleDays, saveCycleDay } = await import('./cycle-store.js');
+    if (change.undone) throw fail(L('Tuhle změnu už vrátit nejde.', 'This change can no longer be undone.'));
     if (((await listCycleDays(env.DB, change.date, change.date))[0]?.pill ?? null) !== change.after) throw fail(L('Záznam se od té změny upravil, vrátit ho už nejde.', 'The record has changed since, it can no longer be undone.'));
-    await saveCycleDay(env.DB, { date: change.date, pill: change.before === 'taken' ? true : change.before });
-    await env.DB.prepare('DELETE FROM activity_undo WHERE user_id = ? AND token = ?').bind(env.USER_ID, String(token)).run();
+    // Kept as undone, not deleted, like the others below: a double tap acts once and the
+    // chat's "vrať to" never goes one change further back (audit K15).
+    const claim = await env.DB.prepare('UPDATE activity_undo SET change_json = ? WHERE user_id = ? AND token = ? AND change_json = ?').bind(JSON.stringify({ ...change, undone: true }), env.USER_ID, String(token), stored.change_json).run();
+    if (claim.meta?.changes !== 1) throw fail(L('Tuhle změnu už vrátit nejde.', 'This change can no longer be undone.'));
+    await saveCycleDay(env.DB, { date: change.date, pill: change.before === 'taken' ? true : change.before })
+      .catch(async error => { await env.DB.prepare('UPDATE activity_undo SET change_json = ? WHERE user_id = ? AND token = ?').bind(stored.change_json, env.USER_ID, String(token)).run().catch(() => null); throw error; });
     return { status: 'ok', kind: 'pill', date: change.date };
   }
   // A planned workout of the app (local-workouts.js) back where it was, only
@@ -262,14 +267,14 @@ export async function undoActivityChange(env, token) {
   // The plan, the race date, equipment, a notification or a workout's place from the coach (coach-setup-cards.js).
   if (['plan_stop', 'race_move', 'equipment_add', 'notify_off', 'environment'].includes(change.kind)) {
     const m = await import('./coach-setup-cards.js');
-    const run = { plan_stop: () => m.undoPlanStop(env, change, fail), race_move: () => m.undoRaceMove(env, change, fail), equipment_add: () => m.undoEquipmentAdd(env, change, fail), notify_off: async () => ({ notifyKind: change.notifyKind }), environment: () => m.undoEnvironment(env, change) }[change.kind];
+    const run = { plan_stop: () => m.undoPlanStop(env, change, fail), race_move: () => m.undoRaceMove(env, change, fail), equipment_add: () => m.undoEquipmentAdd(env, change, fail), notify_off: async () => ({ notifyKind: change.notifyKind, draftId: change.draftId ?? null }), environment: () => m.undoEnvironment(env, change) }[change.kind];
     const done = await run().catch(async error => { await release(); throw error; });
     return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
   }
   // The cycle, a threshold, a send to Wahoo or an app setting from the coach (coach-settings-cards.js).
   if (['cycle_start', 'threshold', 'wahoo_send', 'app_setting'].includes(change.kind)) {
     const m = await import('./coach-settings-cards.js');
-    const run = { cycle_start: () => m.undoCycleStart(env, change), threshold: () => m.undoThreshold(env, change, fail), wahoo_send: () => m.undoWahooSend(env, change, fail), app_setting: async () => ({ setting: change.setting, notifyKind: change.notifyKind }) }[change.kind];
+    const run = { cycle_start: () => m.undoCycleStart(env, change), threshold: () => m.undoThreshold(env, change, fail), wahoo_send: () => m.undoWahooSend(env, change, fail), app_setting: async () => ({ setting: change.setting, notifyKind: change.notifyKind, draftId: change.draftId ?? null }) }[change.kind];
     const done = await run().catch(async error => { await release(); throw error; });
     return { status: 'ok', kind: change.kind, proposal: change.proposal || null, ...done };
   }

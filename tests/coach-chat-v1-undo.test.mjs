@@ -56,7 +56,7 @@ test('the confirm keeps the undo only with Chat v1, and the chat undoes before t
   assert.match(src, /preview,\.\.\.await gymUndo\(env,draft,a\.trim\.source,a\.trim\.values,row\.id\)\}/);
   const undo = src.indexOf('const undoAsked=!ghost&&!body.pushReply&&chatV1On(env)&&chatUndo(message)'), reads = src.indexOf("onProgress(L('Kouč čte tvoje data…'");
   assert.ok(undo > 0 && undo < reads);
-  assert.match(src, /if\(undoneInChat\)\{const \{activityKeys,\.\.\.told\}=undoneInChat;coachCtx\.undoneInChat=told;\}/);
+  assert.match(src, /if\(undoneInChat\)\{const \{activityKeys,settings,\.\.\.told\}=undoneInChat;coachCtx\.undoneInChat=told;\}/);
 });
 
 test('after a later change of the chat was undone, the text does not go one change further back', async () => {
@@ -153,4 +153,10 @@ test('a plan of another focus goes back with its calendar event, only with Chat 
   await assert.rejects(undoActivityChange(env, token), /zkus to znovu/);
   assert.equal(db.plans.get('2026-11-14'), JSON.stringify(after));
   assert.ok(db.undo.some(u => u.token === token));
+});
+
+test("an opened chat gives a confirmed card its Vrátit back while the change can still be undone (audit K11)", () => {
+  const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  assert.match(src, /c\.chatId===chat\.id&&c\.draftId&&!c\.undone\?\[c\.draftId,u\.token\]/);
+  assert.match(src, /r\.status==='confirmed'&&undoOf\.has\(r\.id\)\?\{undo:undoOf\.get\(r\.id\)\}/);
 });
