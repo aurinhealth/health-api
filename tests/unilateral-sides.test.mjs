@@ -19,19 +19,34 @@ test('an exercise done with both arms at once stays one row', () => {
   assert.deepEqual(splitSides([row('DB bench press', 1)], { catalog: EXERCISES }).map(r => r[13]), ['']);
 });
 
-test('the rest between sides follows one rule: heavy longer, light isolation none, beginner at least 30 s', () => {
-  assert.equal(sideRestFor(EXERCISES['DB Bulgarian split squat'], '8–12'), 45);
-  assert.equal(sideRestFor({ fatigue: .8, warmup: false }, '6–8'), 45);
-  assert.equal(sideRestFor({ fatigue: .8, warmup: false }, '10–12'), 20);
+test('the rest between sides follows one rule: heavy longer (30 s), medium 15 s, light isolation none, beginner at least 30 s', () => {
+  assert.equal(sideRestFor(EXERCISES['DB Bulgarian split squat'], '8–12'), 30);
+  assert.equal(sideRestFor({ fatigue: .8, warmup: false }, '6–8'), 30);
+  assert.equal(sideRestFor({ fatigue: .8, warmup: false }, '10–12'), 15);
   assert.equal(sideRestFor({ fatigue: .5, warmup: false }, '12–15'), 0);
   assert.equal(sideRestFor({ fatigue: .5, warmup: false }, '12–15', { beginner: true }), 30);
 });
 
-test('a split exercise is timed once per side, with the side rest between L and P and the full rest after P', () => {
+test('a split exercise is timed once per side and the full rest after P; the skippable side rest is not budgeted', () => {
   const both = estimateStrengthTiming([row('Cable lateral raise', 1), row('Cable lateral raise', 2)], EXERCISES, 60);
   const split = estimateStrengthTiming(splitSides([row('Cable lateral raise', 1), row('Cable lateral raise', 2)], { catalog: EXERCISES }), EXERCISES, 60);
   assert.equal(split.workSeconds, both.workSeconds);
   assert.equal(split.restSeconds, both.restSeconds);
+  // A heavy one: the same, its 30 s side rest is not in the estimate either way.
+  const heavy = [row('DB Bulgarian split squat', 1, '8–12'), row('DB Bulgarian split squat', 2, '8–12')];
+  assert.equal(estimateStrengthTiming(splitSides(heavy, { catalog: EXERCISES }), EXERCISES, 60).totalSeconds, estimateStrengthTiming(heavy, EXERCISES, 60).totalSeconds);
+});
+
+test('an exercise done with both arms at once is timed once, an alternating one for both sides', () => {
+  const one = name => estimateStrengthTiming([row(name, 1)], EXERCISES, 60).workSeconds;
+  assert.equal(one('DB curl'), one('DB bench press'));
+  assert.ok(one('Kettlebell Renegade Rows') > one('DB bench press'));
+});
+
+test('a superset with a split exercise rests once per round, not between the sides', () => {
+  const sup = (name, n, side) => { const r = row(name, n, '12', '[Pauza 60 s]', side); r[12] = 'A'; return r; };
+  const t = estimateStrengthTiming([sup('Cable lateral raise', 1, 'L'), sup('Cable lateral raise', 1, 'P'), sup('Cable triceps extension', 1, ''), sup('Cable lateral raise', 2, 'L'), sup('Cable lateral raise', 2, 'P'), sup('Cable triceps extension', 2, '')], EXERCISES, 60);
+  assert.equal(t.restSeconds, 120);
 });
 
 test('the plan carries the side rest so the iPhone and the server use the same one', () => {

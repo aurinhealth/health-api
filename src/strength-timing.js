@@ -1,16 +1,15 @@
 import { L } from './lang.js';
 import { EXERCISE_INTELLIGENCE, resolveLoad } from './strength-intelligence.js';
-import { bySides } from './gym-sides.js';
+import { bySides, bothSidesTime } from './gym-sides.js';
 
 // The rest between the left and the right side of one set (prověrka tréninků
 // bod 24): heavy work longer, a light isolation none, a beginner at least 30 s;
 // the full rest comes after the second side. The app offers Skip.
 export function sideRestFor(def = {}, reps = '', { beginner = false } = {}) {
   const low = Math.min(...(String(reps).match(/\d+/g) || ['10']).map(Number));
-  const rest = def.fatigue >= 1 || low <= 8 ? 45 : def.fatigue <= .6 && !def.warmup ? 0 : 20;
+  const rest = def.fatigue >= 1 || low <= 8 ? 30 : def.fatigue <= .6 && !def.warmup ? 0 : 15;
   return beginner ? Math.max(30, rest) : rest;
 }
-const sideRestOf = (r, def) => Number(String(r[9] || '').match(/\[Strany (\d+) s\]/)?.[1] ?? sideRestFor(def, r[4]));
 // Include both sides of unilateral work, equipment setup, rests and gym delays.
 // Rests are counted between sets of an exercise; moving to the next exercise
 // is a changeover (setting up the station) instead of a full rest.
@@ -20,16 +19,19 @@ export function estimateStrengthTiming(rows, catalog, requestedMinutes = 60) {
   rows.forEach((r, i) => {
     const def = catalog[r[1]] || {}, warm = r[0] === 'WARMUP';
     const reps = Math.max(...(String(r[4]).match(/\d+/g) || ['12']).map(Number));
-    // A row of one side (L, P) is that side's work; an unsplit one-sided row holds both sides (as the generator plans it).
-    const side = String(r[13] || '').trim(), unsplit = !side && def.unilateral;
+    // A row of one side (L, P) is that side's work; an unsplit one-sided row holds both sides. The rest between
+    // the sides is left out of the estimate everywhere: the app offers Skip, so the plan's sets don't depend on it.
+    const side = String(r[13] || '').trim(), unsplit = !side && bothSidesTime(r[1], catalog);
     // The second side follows straight on: no setup time of its own.
     const seconds = Math.max(25, reps * 3.5) * (unsplit ? 2 : 1) + (side === 'P' ? 0 : 10);
     if (warm) warmupSeconds += seconds; else workSeconds += seconds;
     const last = rows[i + 1]?.[1] !== r[1];
     // Into a drop set straight away: only the time to change the weight.
     const next = rows[i + 1], intoOtherSide = side === 'L' && next?.[1] === r[1] && String(next?.[2]) === String(r[2]) && String(next?.[13] || '').trim() === 'P';
-    const rest = next?.[0] === 'DROP' ? 10 : intoOtherSide ? (warm ? 0 : sideRestOf(r, def)) : warm ? 60 : Number(String(r[9] || '').match(/\[Pauza (\d+) s\]/)?.[1]) || 90;
-    if (r[12] && !warm) { const key = r[12] + ':' + r[2]; groups.set(key, Math.max(groups.get(key) || 0, rest)); }
+    const rest = intoOtherSide ? 0 : next?.[0] === 'DROP' ? 10 : warm ? 60 : Number(String(r[9] || '').match(/\[Pauza (\d+) s\]/)?.[1]) || 90;
+    // Between the sides of a superset's set: no round rest yet (it follows the last row).
+    if (intoOtherSide) {}
+    else if (r[12] && !warm) { const key = r[12] + ':' + r[2]; groups.set(key, Math.max(groups.get(key) || 0, rest)); }
     else if (!last) restSeconds += rest;
   });
   // A superset rests once per round, after both exercises.
