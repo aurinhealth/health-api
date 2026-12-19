@@ -196,6 +196,21 @@ final class WriteQueueTests: XCTestCase {
         XCTAssertEqual(ScriptedServer.bodies.count, 2)
     }
 
+    /// The set being saved is refused while Dokončit waits: the finished sheet
+    /// goes to the queue, which may send it at once, so the screen keeps it
+    /// finished (the queue is marked) instead of bringing the sets back.
+    func testAFinishedSheetHandedToTheQueueStaysFinished() async {
+        ScriptedServer.script = [.status(422), .status(200)]
+        let date = "2026-12-20"
+        let first = Task { try await queue.saveGym(GymDay(date: date, values: [], cancelled: nil), date: date) }
+        while !queue.gymSaving.contains(date) { await Task.yield() }
+        do {
+            try await queue.saveGym(GymDay(date: date, values: [[.string("x")]], cancelled: nil), date: date, wait: true)
+        } catch {}
+        _ = try? await first.value
+        XCTAssertTrue(queue.gymQueued.contains(date))
+    }
+
     func testSignOutForgetsTheRunningGymWorkout() throws {
         let point = LiveWorkout.Checkpoint(start: Date(), at: Date(), paused: 0, kcal: 0, hrSum: 0, hrCount: 0, maxHr: nil, trail: [], beats: [])
         UserDefaults.standard.set(try JSONEncoder().encode(point), forKey: LiveWorkout.Checkpoint.key)

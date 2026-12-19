@@ -562,7 +562,7 @@ struct LiveGymView: View {
                 // Not saved and not waiting in the queue either: the sets not done
                 // yet come back, on screen and in the day's copy (bod 30.3). A
                 // finished sheet the queue sends later stays finished here too.
-                if !model.writes.items.contains(where: { $0.key == "gym:" + date }) {
+                if !model.writes.gymQueued.contains(date) && !model.writes.items.contains(where: { $0.key == "gym:" + date }) {
                     day = before
                     GymDayCache.save(before, date: date)
                 }

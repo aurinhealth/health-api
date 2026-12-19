@@ -75,6 +75,10 @@ final class WriteQueue {
     @ObservationIgnored private var gymPending: [String: GymDay] = [:]
     /// The last refusal of a day's save, for a caller that waits (saveGym wait:).
     @ObservationIgnored private var gymFailed: [String: Error] = [:]
+    /// Days whose newest sheet went to the queue after a failed save: it is
+    /// sent from there, so Dokončit keeps the finished sheet even when the
+    /// queue delivers it before the refusal reaches the screen.
+    @ObservationIgnored private(set) var gymQueued: Set<String> = []
 
     init(api: APIClient, load: Bool) {
         self.api = api
@@ -285,6 +289,7 @@ final class WriteQueue {
             return
         }
         gymSaving.insert(date)
+        gymQueued.remove(date)
         defer { gymSaving.remove(date) }
         var next: GymDay? = day
         while let current = next {
@@ -295,11 +300,12 @@ final class WriteQueue {
                 // Neither a wait nor a refusal (the session ended, an answer not
                 // understood): the sheet waits in the queue too, so a finished
                 // workout is never lost (1.1.1 check).
-                if WriteVerdict.of(error) == .fail { enqueue(Self.gymItem(current, date: date)) }
+                if WriteVerdict.of(error) == .fail { enqueue(Self.gymItem(current, date: date)); gymQueued.insert(date) }
                 gymFailed[date] = error
                 // Sets ticked while this save failed still go out, with the queue's retries.
                 if let newer = gymPending.removeValue(forKey: date) {
                     enqueue(Self.gymItem(newer, date: date))
+                    gymQueued.insert(date)
                     Task { await self.send() }
                 }
                 throw error
