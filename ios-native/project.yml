@@ -399,7 +399,9 @@ schemes:
       targets:
         - AurinTests
       # The tests check the Czech source texts; the simulator itself speaks English.
+      # Czech region too: the units follow the phone's region (metric here).
       language: cs
+      region: CZ
   # Its own scheme, so the unit tests and screen renders run as before.
   AurinSmoke:
     build:
@@ -412,3 +414,4 @@ schemes:
       targets:
         - AurinUITests
       language: cs
+      region: CZ

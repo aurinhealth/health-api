@@ -175,7 +175,7 @@ struct ReportProblemView: View {
             "device": .string(UIDevice.current.model),
             "deviceModel": .string(WatchDiagnostics.hardwareModel),
             "language": .string(L10n.language),
-            "units": .string(UserDefaults.standard.string(forKey: Units.key) ?? "metric"),
+            "units": .string(UserDefaults.standard.string(forKey: Units.key) ?? Units.defaultSystem),
             "timeZone": .string(TimeZone.current.identifier),
             "offline": .bool(model.offline),
             "demo": .bool(model.demo),
