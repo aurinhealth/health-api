@@ -54,3 +54,11 @@ test("an exercise the app doesn't know gets the reserve too after a break", () =
   const plan = templateStrengthPlan({ date: "2026-12-18", athleteState: {}, strength: { recentCompletedSets } }, { ...legs, exercises: [...legs.exercises, { name: "Můj cvik", sets: 2, reps: "12" }] });
   assert.ok(work(plan).filter(r => r[1] === "Můj cvik").every(r => /3 (?:reps in reserve|opakování v rezervě)/.test(r[9])));
 });
+
+test("a deload never lifts the reps far above last time's, and says the sets changed", () => {
+  const recentCompletedSets = [1, 2, 3].map(s => ({ workout_date: "2026-12-15", exercise: "Pendulum squat", set_no: s, type: "WORK", actual_kg: 100, actual_reps: 5, planned_reps: "3–6", rpe: 9, completed: 1 }));
+  const plan = templateStrengthPlan({ date: "2026-12-18", athleteState: {}, recoveryWeek: { recovery: true, reason: "hard_week", known: true }, strength: { recentCompletedSets } }, { ...legs, exercises: [{ name: "Pendulum squat", sets: 4, reps: "12–15" }] });
+  const rows = work(plan).filter(r => r[1] === "Pendulum squat");
+  assert.ok(Number(rows[0][4]) <= 5, String(rows[0][4]));
+  assert.doesNotMatch(plan.rationale, /sets and reps stay|série a opakování zůstaly/);
+});

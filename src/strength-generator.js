@@ -1803,7 +1803,7 @@ export function templateStrengthPlan(context, template, options = {}) {
   // The warm-up, the cardio and the stretching as in a generated plan (Posilovna).
   const routines = planRoutines(rows, name => EXERCISES[name]?.muscle, context?.trainingSetup || {}, timing.requestedMinutes || 60, { date: context.date, sport: context.profile?.mainSport || context.trainingSetup?.history?.mainSport || '' });
   const from = String(options.fromName || '').trim();
-  const rationale = (from ? L('Trénink ti posílá ' + from + '. ', from + ' sent you this workout. ') : '') + L('Cviky, série a opakování zůstaly, váhy jsou podle tvých tréninků a dnešní připravenosti.', 'The exercises, sets and reps stay; the weights follow your own workouts and today\'s readiness.') + (left.length ? ' ' + L('Kvůli bolesti ' + pain.parts.join(', ') + ' vynechávám: ' + left.join(', ') + '.', 'Because of the ' + pain.parts.join(', ') + ' pain I leave out: ' + left.join(', ') + '.') : '') + (firstSession ? ' ' + L('První trénink v aplikaci: váhy jsou opatrný odhad, uprav je tak, aby ti zbyla 2–3 opakování v rezervě.', 'Your first workout in the app: the weights are a careful estimate; adjust them so you keep 2–3 reps in reserve.') : '');
+  const rationale = (from ? L('Trénink ti posílá ' + from + '. ', from + ' sent you this workout. ') : '') + (deload ? L('Cviky zůstaly, série, opakování a váhy jsou tento týden lehčí.', 'The exercises stay; sets, reps and weights are lighter this week.') : L('Cviky, série a opakování zůstaly, váhy jsou podle tvých tréninků a dnešní připravenosti.', 'The exercises, sets and reps stay; the weights follow your own workouts and today\'s readiness.')) + (left.length ? ' ' + L('Kvůli bolesti ' + pain.parts.join(', ') + ' vynechávám: ' + left.join(', ') + '.', 'Because of the ' + pain.parts.join(', ') + ' pain I leave out: ' + left.join(', ') + '.') : '') + (firstSession ? ' ' + L('První trénink v aplikaci: váhy jsou opatrný odhad, uprav je tak, aby ti zbyla 2–3 opakování v rezervě.', 'Your first workout in the app: the weights are a careful estimate; adjust them so you keep 2–3 reps in reserve.') : '');
   return { date: context.date, planName: String(template.name || L('Trénink', 'Workout')).slice(0, 80), deload, rationale: (deload ? deload.reason + ' ' : '') + rationale, timing, focusMuscles: [], loadFactor: factor, protectedLegs: false, recentCompletedSets: history.length, loadEstimates, rows, template: true, ...routines };
 }
 
@@ -1866,7 +1866,9 @@ function deloadWork(work, exercise, deload, context) {
     const rpe=est.referenceRpe??8,range=String(work.rows[0]?.[4]??'').split(/[–-]/).map(x=>parseInt(x,10)),lo=range[0],hi=range.at(-1);
     let reps=lighter?est.referenceReps-(rpe>=9?1:0):est.referenceReps-Math.max(1,Math.round(rpe-7));
     if(Number.isFinite(hi))reps=Math.min(reps,hi);
-    if(lighter&&Number.isFinite(lo))reps=Math.max(reps,lo);
+    // Not up to a range far above last time's reps (a saved 12–15 after a
+    // set of 5): 90 % of that weight is no deload for 12 reps.
+    if(lighter&&Number.isFinite(lo)&&est.referenceReps>=lo-2)reps=Math.max(reps,lo);
     reps=Math.max(1,reps);
     const before=progressionNote(est);
     if(lighter)work.estimate={...est,kg:work.kg,deload:true};
