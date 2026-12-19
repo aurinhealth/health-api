@@ -1423,7 +1423,7 @@ function choosePlan(context, options = {}) {
   // sessions, as core and shoulders took the three free places (Petr 2026-11-14).
   const upperSmall = () => {
     const small = accessories.filter(g => g !== "calves");
-    if ((Number(options.maxExercises) || exerciseCountFor(options.durationMinutes)) < 6) return small;
+    if ((Number(options.maxExercises) || exerciseCountFor(Number(options.sessionMinutes) || options.durationMinutes)) < 6) return small;
     return [...small.filter(g => g === "biceps" || g === "triceps"), ...small.filter(g => g !== "biceps" && g !== "triceps")];
   };
 
@@ -1879,6 +1879,9 @@ export function generateStrengthPlan(context, options = {}) {
 }
 
 function buildStrengthPlan(context, options = {}) {
+  // Sets per exercise and the arms of an upper day follow the whole session the athlete chose, not the
+  // lifting left after the warm-up and stretching: 60 minutes gave 2 sets of everything (training review 2026-12-18, point 22).
+  const sessionLength = Number(options.sessionMinutes) || Number(options.durationMinutes) || 0;
   const policy=trainingStatus(context?.athleteState);
   // The gateway explicitly marks its read-only deployment diagnostic; ordinary
   // gym requests and previews still obey the athlete's status.
@@ -2067,7 +2070,7 @@ function buildStrengthPlan(context, options = {}) {
   // tomorrow keeps a reserve, with three sets instead of two.
   const explicitLegs = options.focus === 'lower' || (focusMuscles || []).some(id => ['quads', 'hamstrings', 'hips', 'calves'].includes(id));
   const nearRide = legProtection(context);
-  const durationVolume = Number(options.durationMinutes) > 0 && Number(options.durationMinutes) <= 45 ? .75 : Number(options.durationMinutes) > 0 && Number(options.durationMinutes) <= 60 ? .9 : 1;
+  const durationVolume = sessionLength > 0 && sessionLength <= 45 ? .75 : sessionLength > 0 && sessionLength <= 60 ? .9 : 1;
   const volumeModifier = Math.min(Number(context?.adaptive?.strengthVolumeModifier) || 1, durationVolume, deload ? 0.6 : 1, chosen.lighterDay ? 0.7 : 1);
   // An exercise planned a few days before (the same one, 48 hours or more
   // apart) keeps that day's reps and is never heavier; a lighter day goes a step down.
@@ -2081,7 +2084,7 @@ function buildStrengthPlan(context, options = {}) {
   const goal = planPhase ? 'auto' : chosenGoal === 'auto' ? recommendedGoal(sport, experience) : chosenGoal;
   // A beginner's sets follow the chosen time too, at most 3 per exercise, so
   // 90 minutes are not cut to an hour of 2 sets each (audit 2026-11-06, 6.4).
-  const maxSets = Math.min(chosen.lighterDay ? 3 : 4, Number(options.durationMinutes) > 0 && Number(options.durationMinutes) <= 45 ? 2 : Number(options.durationMinutes) > 0 && Number(options.durationMinutes) <= 60 ? 3 : 4, experience === 'beginner' ? 3 : 4, goal === 'fitness' ? 3 : 4);
+  const maxSets = Math.min(chosen.lighterDay ? 3 : 4, sessionLength > 0 && sessionLength <= 45 ? 2 : sessionLength > 0 && sessionLength <= 60 ? 3 : 4, experience === 'beginner' ? 3 : 4, goal === 'fitness' ? 3 : 4);
   let warmedUp = false;
   for (const exercise of exercises) {
     const muscle=EXERCISES[exercise].muscle;
