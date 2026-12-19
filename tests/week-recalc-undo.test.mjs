@@ -56,6 +56,8 @@ const route = src.slice(src.indexOf("if(url.pathname==='/app/api/coach/week-reca
 test("the route restores with the env, says when part could not go back, and keeps the rest", () => {
   assert.match(route, /restoreLocalWorkout:\(id,link\)=>restoreLocalWorkout\(env,id,link\)/);
   assert.doesNotMatch(route, /restoreLocalWorkout\(env\.DB/);
+  // A gym whose calendar entry could not be saved again stays for the next tap.
+  assert.doesNotMatch(route, /startTime:time\}:\{\}\)\}\)\.catch/);
   assert.match(route, /if\(left\.length\)\{\s*await saveWeekRecalcState\([^;]*backups:left/);
 });
 

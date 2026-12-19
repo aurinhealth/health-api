@@ -2820,10 +2820,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             cancelGymPlan:date=>cancelGymPlan(env.DB,date),
             restoreLocalWorkout:(id,link)=>restoreLocalWorkout(env,id,link),
             restoreEvent:async(event,oldId)=>{const local=await storeLocalEvent(env.DB,event,{key:'recalc-restore:'+oldId});await syncLocalWorkout(env,local.id).catch(()=>{});},
+            // The calendar entry is saved in the app first and synced after (a failed sync is retried there),
+            // so a failure here means the entry is missing: the item stays for the next tap.
             restoreGym:async(date,values,time)=>{
               await saveGymPlan(env.DB,date,values);
               await restoreGymPlan(env.DB,date);
-              await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||L('Posilovna','Gym'),rationale:values[3]?.[1]||''},{durationMinutes:gymPlanMinutes(values)||60,...(time?{startTime:time}:{})}).catch(()=>{});
+              await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||L('Posilovna','Gym'),rationale:values[3]?.[1]||''},{durationMinutes:gymPlanMinutes(values)||60,...(time?{startTime:time}:{})});
             }
           });
           await bumpCacheVersion(env.DB);
