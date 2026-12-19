@@ -420,7 +420,7 @@ struct LiveGymView: View {
         let following = upcoming.flatMap { row in next.exercises.flatMap(\.sets).first(where: { $0.row == row }) }
         let intoDrop = following?.drop == true && following?.side == set.side
         // Left done: the right side after the plan's short switch (none without it).
-        let otherSide = set.side == "L" && following?.side == "P" && following?.number == set.number
+        let otherSide = set.side == "L" && following?.side == "P" && following?.number == set.number && following?.warmup == set.warmup
         let rest = intoDrop ? 0 : otherSide ? (set.plannedSideRest ?? 0) : set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
         if rest > 0 {
             restNext = following.map { Self.describe($0) }
