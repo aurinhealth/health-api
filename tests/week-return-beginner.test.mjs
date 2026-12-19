@@ -85,6 +85,8 @@ test("the first day back: a gym session keeps its role and the day's length, a l
   const p = weekProposal({ prefs: gymPrefs, start: "2026-12-14", today: "2026-12-14", fitness: fit("2026-12-13", 50), state: { ...ill3w, recoveredAt: "2026-12-14" }, focus: { sport: "cycling" } });
   const gym = p.items.find(x => x.date === "2026-12-14" && x.sport === "gym");
   assert.ok(gym && /^gym/.test(gym.role) && gym.minutes <= 45, JSON.stringify(gym));
+  // Its load is cut with its length (70 min was 35).
+  assert.ok(!(gym.tss > 25), JSON.stringify(gym));
   assert.ok(p.items.filter(x => x.date <= "2026-12-19").every(x => !/long/i.test(String(x.label || ""))), JSON.stringify(p.items.map(x => x.label)));
 });
 

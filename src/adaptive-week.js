@@ -1,6 +1,6 @@
 import { L, isImperial, num, plural } from './lang.js';
 import { availabilityOn, parseTimeWindow } from './training-availability.js';
-import { planWeekRoles, roleTime, weekTargets, roleTss, ROLE_LABELS, ROLE_FOCUS, weekLoadsBefore, weeklyRunCap, capRunVolume, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
+import { planWeekRoles, roleTime, weekTargets, roleTss, ROLE_LABELS, ROLE_FOCUS, SHARE, weekLoadsBefore, weeklyRunCap, capRunVolume, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
 import { timeZone } from "./user-time.js";
 import { weatherKitConfigured, weatherKitWeek, weatherKitHours } from "./weatherkit.js";
 import { triathlonSplit } from "./triathlon-split.js";
@@ -414,7 +414,7 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   const roles = planWeekRoles(proposedPrefs.days, { readiness, ...roleOptions });
   // An easy day back has no long session either: day 1 is recovery, the others endurance.
   // A gym session keeps its own role (its length is capped below); the label and the load share follow the new role.
-  weekDates.forEach((d, i) => { if (backOn[i] != null) for (const item of roles[i]?.items || []) if (item.sport !== 'gym' && (['long', 'quality'].includes(item.role) || backOn[i] === 0)) { const role = backOn[i] === 0 ? 'recovery' : 'endurance'; delete item.share; Object.assign(item, { role, focus: role, label: ROLE_LABELS[role] }); } });
+  weekDates.forEach((d, i) => { if (backOn[i] != null) for (const item of roles[i]?.items || []) if (item.sport !== 'gym' && (['long', 'quality'].includes(item.role) || backOn[i] === 0)) { const role = backOn[i] === 0 ? 'recovery' : 'endurance'; Object.assign(item, { share: item.share != null && SHARE[item.role] ? item.share * SHARE[role] / SHARE[item.role] : SHARE[role], role, focus: role, label: ROLE_LABELS[role] }); } });
   // One line when the state takes key sessions the week would have had.
   const keyCount = list => list.reduce((n, d) => n + d.items.filter(x => x.role === 'quality').length, 0);
   if (readiness !== 'green' && keyCount(planWeekRoles(proposedPrefs.days, { ...roleOptions, readiness: 'green' })) > keyCount(roles)) {
@@ -444,7 +444,8 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
     let key = ['quality', 'test'].includes(x.plan?.kind) || x.role === 'quality';
     if (key && keysLeft > 0) { keysLeft--; key = false; }
     const long = b != null && (x.plan?.kind === 'long' || x.role === 'long');
-    if (x.sport === 'gym') return cap != null && Number(x.minutes) > cap ? { ...x, minutes: cap } : x;
+    // A shorter gym session has its load cut with it.
+    if (x.sport === 'gym') return cap != null && Number(x.minutes) > cap ? { ...x, minutes: cap, ...(Number(x.tss) > 0 ? { tss: Math.round(Number(x.tss) * cap / Number(x.minutes)) } : {}) } : x;
     if (x.brick || (!key && !long && !(cap != null && Number(x.minutes) > cap))) return x;
     const role = key || long ? (b === 0 ? 'recovery' : 'endurance') : x.role, minutes = cap != null ? Math.min(Number(x.minutes) || cap, cap) : x.minutes;
     const { plan: _plan, ...rest } = x;

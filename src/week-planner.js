@@ -18,7 +18,7 @@ export const LOCATION_SOURCES = ["device", "search"];
 const OLD_DEFAULT = { latitude: 49.9484, longitude: 15.2682 };
 
 // Relative load of a role; the client multiplies the shares by the weekly target.
-const SHARE = { long: 1.5, quality: 1.2, endurance: 1, recovery: .5, gym_upper: .4, gym_full: .5 };
+export const SHARE = { long: 1.5, quality: 1.2, endurance: 1, recovery: .5, gym_upper: .4, gym_full: .5 };
 // A support sport's session takes this part of an endurance session's share.
 const SUPPORT_SHARE = .7;
 const shareOf = (role, support) => SHARE[role] * (support ? SUPPORT_SHARE : 1);
