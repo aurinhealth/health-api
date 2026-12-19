@@ -128,6 +128,8 @@ export function fitRecalcGymDays(recalc, estimate, recovery = true) {
       ? L(`Kvůli regeneraci vyjde kratší: asi ${to.minutes} min.`, `Shorter because of your recovery: about ${to.minutes} min.`)
       : L(`Tento trénink vyjde kratší: asi ${to.minutes} min.`, `This session comes out shorter: about ${to.minutes} min.`);
   }
+  // The fitted lengths are what the offer shows: Apply compares them too (a changed gym setup in between).
+  if (recalc?.signature) recalc.signature = String(recalc.signature).split("|v:")[0] + "|v:" + viewOf(recalc.modes);
   return recalc;
 }
 

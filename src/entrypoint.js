@@ -2859,9 +2859,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const runCap=(await computeWeekTargets(env,ctx,start,null).catch(()=>null))?.runCap||null;
       const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
       if(!recalc)throw new Error(L('Týden není potřeba přepočítávat.','The week does not need recalculating.'));
-      // Only what the offer showed is saved: the week built again must show the same (an app that sends no signature is older).
-      if(body.signature!=null&&String(body.signature)!==recalc.signature)return Response.json({status:'changed',recalc,message:L('Týden se mezitím změnil. Podívej se na nový návrh.','The week changed in the meantime. Have a look at the new offer.')},{status:409,...noStore});
       const {strengthContext,taste}=await fitGyms(recalc,today,Boolean(readiness?.zone&&readiness.zone!=='green'));
+      // Only what the offer showed is saved: the week built (and fitted) again must show the same (an app that sends no signature is older).
+      if(body.signature!=null&&String(body.signature)!==recalc.signature)return Response.json({status:'changed',recalc,message:L('Týden se mezitím změnil. Podívej se na nový návrh.','The week changed in the meantime. Have a look at the new offer.')},{status:409,...noStore});
       const mode=body.mode==='rethink'?'rethink':'volume';
       const selectedDates=new Set(Array.isArray(body.dates)?body.dates.filter(d=>validTrainingDay(d)&&d>=today):[]);
       const dayPlans=(recalc.modes[mode]?.days||[]).filter(d=>selectedDates.has(d.date));
@@ -2894,8 +2894,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const oldGymValues=prevGym?.stored&&!prevGym.cancelled?prevGym.values:null;
         const gymRows=(await dayRows(dp.date)).filter(strengthOf);
         // The stored plan's own event (its plan puts it back on Vrátit), and its time, not an imported strength workout's.
-        const planEvent=oldGymValues?await env.DB.prepare('SELECT id FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+dp.date).first():null;
-        const oldGymTime=timeOf(gymRows.find(r=>planEvent&&r.external_id==='planned:'+planEvent.id)||gymRows[0]);
+        // A gym event of the app's plans (key health-strength-<day>, also one moved here from another day) is the stored plan's.
+        const localIds=oldGymValues?gymRows.map(r=>String(r.external_id||'')).filter(x=>x.startsWith('planned:')).map(x=>x.slice(8)):[];
+        const planIds=new Set(localIds.length?((await env.DB.prepare(`SELECT id FROM local_workouts WHERE user_id=? AND event_key LIKE 'health-strength-%' AND id IN (${localIds.map(()=>'?').join(',')})`).bind(env.USER_ID,...localIds).all()).results||[]).map(r=>'planned:'+r.id):[]);
+        const ownPlan=r=>planIds.has(r.external_id);
+        const oldGymTime=timeOf(gymRows.find(ownPlan)||gymRows[0]);
         if(target.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
           const ctxForDay={...strengthContext,date:dp.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==dp.date),...builtGyms]}};
@@ -2938,7 +2941,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           }else{
             // The new session is saved first: the gym goes only once it is in, so a failed save leaves the day as it was.
             // Every strength event is kept as that event, except the stored plan's own, which its plan puts back.
-            const olds=await Promise.all(gymRows.map(r=>planEvent&&r.external_id==='planned:'+planEvent.id?null:oldSession(r.external_id)));
+            const olds=await Promise.all(gymRows.map(r=>ownPlan(r)?null:oldSession(r.external_id)));
             const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
             backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.status==='already_scheduled'?null:scheduled?.eventId||null});
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});

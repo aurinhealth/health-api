@@ -62,3 +62,15 @@ test("Apply fits the gym lengths only when the offer did (a day that is not gree
   assert.match(src, /if\(readiness\?\.zone&&readiness\.zone!=='green'\)await fitGyms\(recalc,today,true\);/);
   assert.match(src, /await fitGyms\(recalc,today,Boolean\(readiness\?\.zone&&readiness\.zone!=='green'\)\)/);
 });
+
+test("a gym length fitted differently than the offer showed changes the signature", async () => {
+  const { fitRecalcGymDays } = await import("../src/week-recalc.js");
+  const make = () => ({ signature: "base|v:x", modes: { volume: { days: [{ date: "2026-12-22", to: { sport: "gym", minutes: 60 } }] } } });
+  const shown = fitRecalcGymDays(make(), () => 45), applied = fitRecalcGymDays(make(), () => 40);
+  assert.notEqual(shown.signature, applied.signature);
+  assert.equal(fitRecalcGymDays(make(), () => 45).signature, shown.signature);
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  // Apply compares after fitting.
+  assert.ok(src.indexOf("const {strengthContext,taste}=await fitGyms(recalc,today,") < src.indexOf("if(body.signature!=null&&String(body.signature)!==recalc.signature)"));
+});

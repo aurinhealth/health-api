@@ -169,8 +169,10 @@ test("Undo never deletes a session that was on the day before the Apply", () => 
 test("a gym day with a stored plan keeps its other strength events for Undo", () => {
   const swap = route.slice(route.indexOf("The new session is saved first"));
   // Only the stored plan's own event is left to the plan; an imported strength workout is kept as that event.
-  assert.match(route, /const planEvent=oldGymValues\?await env\.DB\.prepare\('SELECT id FROM local_workouts WHERE user_id=\? AND event_key=\?'\)\.bind\(env\.USER_ID,'health-strength-'\+dp\.date\)/);
-  assert.match(swap, /gymRows\.map\(r=>planEvent&&r\.external_id==='planned:'\+planEvent\.id\?null:oldSession\(r\.external_id\)\)/);
+  // A stored gym moved here from another day keeps its own key, so any of the day's own strength entries counts as the plan's.
+  assert.match(route, /const localIds=oldGymValues\?gymRows\.map\(/);
+  assert.match(route, /event_key LIKE 'health-strength-%' AND id IN \(/);
+  assert.match(swap, /gymRows\.map\(r=>ownPlan\(r\)\?null:oldSession\(r\.external_id\)\)/);
   assert.doesNotMatch(swap, /const olds=oldGymValues\?\[\]/);
 });
 
@@ -181,6 +183,6 @@ test("a new gym day whose send to Intervals.icu failed is still deleted by Undo"
 });
 
 test("Undo puts the stored gym back at its own time, not an imported workout's", () => {
-  assert.match(route, /const oldGymTime=timeOf\(gymRows\.find\(r=>planEvent&&r\.external_id==='planned:'\+planEvent\.id\)\|\|gymRows\[0\]\);/);
-  assert.ok(route.indexOf("const planEvent=oldGymValues?") < route.indexOf("const oldGymTime="));
+  assert.match(route, /const oldGymTime=timeOf\(gymRows\.find\(ownPlan\)\|\|gymRows\[0\]\);/);
+  assert.ok(route.indexOf("const ownPlan=") < route.indexOf("const oldGymTime="));
 });
