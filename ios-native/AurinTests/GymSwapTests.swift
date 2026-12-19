@@ -64,6 +64,34 @@ final class GymSwapTests: XCTestCase {
         XCTAssertEqual(d.exercises[1].sets.map(\.plannedKg), ["40", "32"])
     }
 
+    // Training review 2026-12-18, point 23: a drop set and a set to failure
+    // went over to a heavy lift, warm-ups stayed for an exercise without any,
+    // and a half-done exercise showed its sets as "2/1".
+    func testAHeavyLiftTakesNoDropSetNorFailure() {
+        var last = row("WORK", "Cable fly", "2", "20")
+        last[11] = .string("TRUE")
+        var d = day([row("WORK", "Cable fly", "1", "20", done: true), last, row("DROP", "Cable fly", "2", "16")])
+        d.replace(exercise: "Cable fly", with: "Barbell bench press", kg: "60", isolation: false, warmup: true)
+        let sets = d.exercises[1].sets
+        XCTAssertEqual(sets.map(\.plannedKg), ["60"])
+        XCTAssertEqual(sets.map(\.number), ["1"])
+        let work = d.values.first { $0.count > 11 && $0[1].string == "Barbell bench press" }!
+        XCTAssertEqual(work[11].string, "FALSE")
+    }
+
+    func testAnIsolationExerciseKeepsItsDropSet() {
+        var d = day([row("WORK", "Cable fly", "1", "20"), row("DROP", "Cable fly", "1", "16")])
+        d.replace(exercise: "Cable fly", with: "Pec deck", kg: "40", isolation: true, warmup: false)
+        XCTAssertEqual(d.exercises[0].sets.map(\.plannedKg), ["40", "32"])
+    }
+
+    func testWarmUpsGoWhenTheNewExerciseNeedsNone() {
+        var d = day([row("WARMUP", "Barbell back squat", "1", "40"), row("WORK", "Barbell back squat", "1", "80")])
+        d.replace(exercise: "Barbell back squat", with: "Leg extension", kg: "45", isolation: true, warmup: false)
+        XCTAssertEqual(d.exercises[0].sets.filter(\.warmup).count, 0)
+        XCTAssertEqual(d.exercises[0].sets.map(\.plannedKg), ["45"])
+    }
+
     // "Vyměněno dnes" (competitor comparison point 10): one row per swap of the day.
     func testSwapsOfTheDayFollowTheChain() {
         var list = GymSwaps.adding([], from: "Barbell bench press", to: "Dumbbell bench press")

@@ -166,10 +166,26 @@ struct GymDay: Decodable, Equatable {
     /// With note and reps (the new exercise's own), its work sets take them; of
     /// the old note only a deload's or a break's instruction stays (a machine
     /// curl kept "kg = 1 dumbbell" of the DB curl; audit pestrosti 2026-11-30, chyba 3).
-    mutating func replace(exercise: String, with name: String, kg: String? = nil, note: String? = nil, reps: String? = nil) {
+    /// isolation false (the server's word for a lift that is not an isolation
+    /// exercise): no drop set and no set to failure go over to it, and without
+    /// warmup (the new exercise needs none) its warm-ups go. Its sets still to
+    /// do count from 1 again, so a half-done exercise shows no "3/2"
+    /// (training review 2026-12-18, point 23).
+    mutating func replace(exercise: String, with name: String, kg: String? = nil, note: String? = nil, reps: String? = nil,
+                          isolation: Bool? = nil, warmup: Bool? = nil) {
         var before = kg ?? ""
-        let open = values.indices.filter { $0 >= Self.firstSetRow && values[$0].count > 1 && values[$0][1].string == exercise
-            && !(values[$0].count > 8 && Self.isDone(values[$0][8].string)) }
+        let isOpen = { (i: Int) in i >= Self.firstSetRow && self.values[i].count > 1 && self.values[i][1].string == exercise
+            && !(self.values[i].count > 8 && Self.isDone(self.values[i][8].string)) }
+        let dropped = values.indices.filter { isOpen($0) && ((isolation == false && Self.rowType(values[$0]) == "DROP")
+            || (warmup == false && Self.isWarmupRow(values[$0]))) }
+        for index in dropped.reversed() { values.remove(at: index) }
+        let open = values.indices.filter(isOpen)
+        var number = 0
+        for index in open where !Self.isWarmupRow(values[index]) {
+            if Self.rowType(values[index]) == "WORK" { number += 1 }
+            set(row: index, column: 2, String(max(number, 1)))
+            if isolation == false, values[index].count > 11 { set(row: index, column: 11, "FALSE") }
+        }
         let warmups = Set(open.filter { Self.isWarmupRow(values[$0]) }.map { cell(values[$0], 2) ?? "" }).count
         for index in open {
             values[index][1] = .string(name)
