@@ -376,7 +376,14 @@ struct AlarmsSheet: View {
                 OtherAlarm(time: SleepSettingsForm.text($0.time), days: $0.days, goal: $0.goal > 0 ? $0.goal : nil)
             })
         ]
-        if onceChanged, let date = tonight?.date {
+        if onceChanged {
+            // Tonight's evening from Health, else from Today (both from the server): without
+            // either the one-time change would be lost, so the sheet stays open and says so (audit T2).
+            guard let date = tonight?.date ?? model.today?.tonight?.date else {
+                note = L10n.tr("Změnu jen na zítřek se nepodařilo uložit. Zkus to znovu.")
+                await model.refreshHealth()
+                return
+            }
             let chosen = tonight?.chosen
             let wake = once.map { SleepSettingsForm.text($0) } ?? ""
             let length: JSONValue = chosen.map { JSONValue.number(Double($0)) } ?? JSONValue.null
