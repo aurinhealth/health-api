@@ -69,11 +69,11 @@ test("apply saves the new session before the gym goes, and keeps the backups whe
   // An unread gym plan stops the day instead of counting as none.
   assert.doesNotMatch(route, /readGymPlan\(env\.DB,dp\.date,\{includeCancelled:true\}\)\.catch/);
   // A second Apply keeps the first one's backups.
-  assert.match(route, /backups:\[\.\.\.kept,\.\.\.backups\]/);
+
   assert.ok(swap.indexOf("scheduleWorkoutInIntervals(") < swap.indexOf("cancelGymPlan(env.DB,dp.date)"));
   // New sessions are kept by their local id (planned:local-…), not by Intervals.icu's id.
   assert.doesNotMatch(route, /'planned:'\+(scheduled|s)\.intervalsEventId/);
-  assert.match(route, /catch\(error\)\{failed=error;[^}]*break;\}(\s*\/\/[^\n]*\n)*\s*if\(backups\.length\)\{[^}]*await saveWeekRecalcState/);
+  assert.match(route, /catch\(error\)\{failed=error;[^}]*break;\}(\s*\/\/[^\n]*\n)*\s*if\(backups\.length\)\{\s*await appendWeekRecalcApplied/);
   // The old gym plan is kept before the new one is written over it.
   const gym = route.slice(route.indexOf("if(target.sport==='gym')"));
   assert.ok(gym.indexOf("backups.push(backup)") < gym.indexOf("writeStrengthPlanToDb(env.DB,plan)"));
@@ -98,9 +98,26 @@ test("an old session joins the backup only after its deletion went through", () 
   assert.match(route, /try\{await deletePlannedEvent\(env,\{eventId:row\.external_id\}\);\}catch\{skipped\+\+;if\(!\(olds\[i\]\?\.oldLocalEventId&&await localGone\(olds\[i\]\.oldLocalEventId\)\)\)continue;\}\s*if\(olds\[i\]\)backups\.push/);
   // A local workout deleted whose sync then failed is gone: it joins the backup.
   assert.match(route, /if\(backup&&old\.oldLocalEventId&&await localGone\(old\.oldLocalEventId\)\)Object\.assign\(backup,old,\{oldEventDeleted:true\}\);\s*throw error;/);
-  // The state is read again right before the save, so a double tap keeps both Applies' backups.
-  assert.match(route, /const now=await readWeekRecalcState\(env\.DB,start\)[^;]*;\s*const kept=now\?\.status==='applied'/);
-  // The earlier state is read before anything changes, and a failed read is not swallowed.
-  assert.ok(route.indexOf("const before=await readWeekRecalcState(env.DB,start);") < route.indexOf("for(const dp of dayPlans)"));
-  assert.doesNotMatch(route.slice(route.indexOf("const before=await readWeekRecalcState")), /readWeekRecalcState\(env\.DB,start\)\.catch\(\(\)=>null\)/);
+  // The backups are appended in one statement, so a double tap keeps both Applies'.
+  assert.match(route, /appendWeekRecalcApplied\(env\.DB,\{weekStart:start,signature:recalc\.signature,mode,applied,backups\}\)/);
+  // Undo: a replacement already deleted in the app on an earlier tap counts as done.
+  assert.match(route, /deletePlannedEvent\(env,c\)\.catch\(async error=>\{if\(String\(c\.eventId\)\.includes\('local-'\)&&await localWorkoutGone\(env,c\.eventId\)\)return;throw error;\}\)/);
+
+});
+
+test("two Applies of one week keep both's backups, in order; a state put back is replaced", async () => {
+  const { createD1 } = await import("./helpers/d1.mjs");
+  const { scopedDb } = await import("../src/tenancy.js");
+  const { appendWeekRecalcApplied, readWeekRecalcState, saveWeekRecalcState } = await import("../src/week-recalc.js");
+  const db = scopedDb(createD1(), 1);
+  await appendWeekRecalcApplied(db, { weekStart: "2026-12-14", signature: "a", mode: "volume", applied: [{ date: "2026-12-16" }], backups: [{ date: "2026-12-16", newEventId: "planned:local-a" }] });
+  await appendWeekRecalcApplied(db, { weekStart: "2026-12-14", signature: "b", mode: "rethink", applied: [{ date: "2026-12-17" }], backups: [{ date: "2026-12-17", newEventId: "planned:local-b" }] });
+  let state = await readWeekRecalcState(db, "2026-12-14");
+  assert.equal(state.status, "applied");
+  assert.deepEqual(state.payload.backups.map(b => b.newEventId), ["planned:local-a", "planned:local-b"]);
+  assert.deepEqual(state.payload.applied.map(a => a.date), ["2026-12-16", "2026-12-17"]);
+  await saveWeekRecalcState(db, { weekStart: "2026-12-14", signature: "b", status: "kept" });
+  await appendWeekRecalcApplied(db, { weekStart: "2026-12-14", signature: "c", mode: "volume", applied: [], backups: [{ date: "2026-12-18" }] });
+  state = await readWeekRecalcState(db, "2026-12-14");
+  assert.deepEqual(state.payload.backups, [{ date: "2026-12-18" }]);
 });

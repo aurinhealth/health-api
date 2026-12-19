@@ -492,6 +492,20 @@ export async function saveWeekRecalcState(db, { weekStart, signature, status, pa
     .bind(db.userId, weekStart, signature, status, payload == null ? null : JSON.stringify(payload)).run();
 }
 
+// An Apply's changes and backups added to the week's in one statement, after
+// any an earlier Apply left (a half-done one, or a double tap running at the
+// same time), so none is lost; an earlier state that is not "applied" (kept,
+// or put back by Undo) is replaced.
+export async function appendWeekRecalcApplied(db, { weekStart, signature, mode, applied = [], backups = [] }) {
+  await ensureWeekRecalcTable(db);
+  await db.prepare(`INSERT INTO week_recalc_state(user_id,week_start,signature,status,payload_json) VALUES(?,?,?,'applied',?)
+    ON CONFLICT(user_id,week_start) DO UPDATE SET signature=excluded.signature,status='applied',updated_at=CURRENT_TIMESTAMP,
+    payload_json=CASE WHEN week_recalc_state.status='applied' AND json_valid(week_recalc_state.payload_json)
+      THEN json_object('mode',json_extract(excluded.payload_json,'$.mode'),'applied',json((SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(week_recalc_state.payload_json,'$.applied') UNION ALL SELECT value FROM json_each(excluded.payload_json,'$.applied')))),'backups',json((SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(week_recalc_state.payload_json,'$.backups') UNION ALL SELECT value FROM json_each(excluded.payload_json,'$.backups')))))
+      ELSE excluded.payload_json END`)
+    .bind(db.userId, weekStart, signature, JSON.stringify({ mode, applied, backups })).run();
+}
+
 export async function clearWeekRecalcState(db, weekStart) {
   await ensureWeekRecalcTable(db);
   await db.prepare("DELETE FROM week_recalc_state WHERE user_id=? AND week_start=?").bind(db.userId, weekStart).run();

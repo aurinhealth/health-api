@@ -123,7 +123,7 @@ import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restor
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
-import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
+import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState, appendWeekRecalcApplied } from './week-recalc.js';
 import { undoRecalcBackups } from './week-recalc-undo.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
@@ -1321,6 +1321,10 @@ async function generateReplacement(env, ctx, c) {
 
 // c.to.workoutId on c.date in place of the planned session c.eventId: the new
 // event, or null when that session is no longer on that day.
+// A local workout deleted in the app (its sync to Intervals.icu may still have failed).
+async function localWorkoutGone(env, id) {
+  return (await env.DB.prepare('SELECT status FROM local_workouts WHERE user_id=? AND id=?').bind(env.USER_ID, String(id).replace(/^planned:/, '')).first().catch(() => null))?.status === 'deleted';
+}
 async function replacePlannedSession(env, c, onScheduled = null) {
   const id = String(c.eventId).replace(/^planned:/, ''), event = await env.DB.prepare("SELECT start_time FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID, 'planned:' + id).first();
   if (!event || String(event.start_time).slice(0, 10) !== c.date) return null;
@@ -2816,7 +2820,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const stored=await readWeekRecalcState(env.DB,start);
         if(stored?.status==='applied'&&Array.isArray(stored.payload?.backups)){
           const left=await undoRecalcBackups(stored.payload.backups,{
-            deletePlannedEvent:c=>deletePlannedEvent(env,c),
+            // Already deleted in the app on an earlier tap whose sync failed: that step is done.
+            deletePlannedEvent:c=>deletePlannedEvent(env,c).catch(async error=>{if(String(c.eventId).includes('local-')&&await localWorkoutGone(env,c.eventId))return;throw error;}),
             cancelGymPlan:date=>cancelGymPlan(env.DB,date),
             restoreLocalWorkout:(id,link)=>restoreLocalWorkout(env,id,link),
             restoreEvent:async(event,oldId)=>{const local=await storeLocalEvent(env.DB,event,{key:'recalc-restore:'+oldId});await syncLocalWorkout(env,local.id).catch(()=>{});},
@@ -2855,8 +2860,6 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const dayPlans=(recalc.modes[mode]?.days||[]).filter(d=>selectedDates.has(d.date));
       if(!dayPlans.length)throw new Error(L('Vyber alespoň jeden den.','Choose at least one day.'));
       const choices=body.choices&&typeof body.choices==='object'?body.choices:{};
-      // Read before anything changes: a failed read must stop here, not let this Apply drop an earlier one's backups.
-      const before=await readWeekRecalcState(env.DB,start);
       const builtGyms=[],applied=[],backups=[];
       let failed=null,skipped=0;
       // What a day held before, for Vrátit: a local workout with its library link, or the copy of one
@@ -2874,7 +2877,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       };
       const dayRows=async date=>(await env.DB.prepare("SELECT external_id,start_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,date,shiftDate(date,1)).all()).results||[];
       const strengthOf=row=>{try{return isStrengthEvent(JSON.parse(row.payload_json));}catch{return false;}};
-      const localGone=async id=>(await env.DB.prepare('SELECT status FROM local_workouts WHERE user_id=? AND id=?').bind(env.USER_ID,id).first().catch(()=>null))?.status==='deleted';
+      const localGone=id=>localWorkoutGone(env,id);
       const timeOf=row=>/T(\d{2}:\d{2})/.exec(String(row?.start_time||''))?.[1]||null;
       for(const dp of dayPlans)try{
         const useAlt=mode==='rethink'&&choices[dp.date]==='alt'&&dp.alt;
@@ -2938,11 +2941,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }catch(error){failed=error;console.error('Week recalc apply failed',dp.date,error?.message||error);break;}
       // Saved whenever something changed, so Vrátit can put back even a half-done recalculation. A second
       // Apply after a half-done one keeps the first one's backups: they hold the week as it was.
+      // Added to what an earlier Apply left in one statement, so a double tap keeps both (appendWeekRecalcApplied).
       if(backups.length){
-        // Read again just before the save: an Apply that ran meanwhile (a double tap) keeps its backups too.
-        const now=await readWeekRecalcState(env.DB,start).catch(()=>before)||before;
-        const kept=now?.status==='applied'&&Array.isArray(now.payload?.backups)?now.payload.backups:[];
-        await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied:[...(now?.status==='applied'?now.payload?.applied||[]:[]),...applied],backups:[...kept,...backups]}});
+        await appendWeekRecalcApplied(env.DB,{weekStart:start,signature:recalc.signature,mode,applied,backups});
         await bumpCacheVersion(env.DB);
       }
       if(!applied.length)throw new Error(failed?.message||L('Přepočet se nepovedl. Zkus to prosím znovu.','The recalculation did not work. Please try again.'));
