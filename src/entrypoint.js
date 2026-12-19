@@ -3579,7 +3579,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const library=searched?await searchWorkoutLibrary(env.DB,libraryAsk.query,libraryAsk.filters):{workouts:[]};
       coachCtx.workoutLibraryRecommendations=(library.workouts||[]).map(w=>({id:w.id,name:w.name,sport:w.sport||sport,source:w.source_name,sourceKind:w.source_kind,system:w.primary_system,durationMinutes:w.duration_minutes,targetLoad:w.target_load,difficulty:w.difficulty,suitability:w.suitability,challengeGap:w.challenge_gap,structure:w.intervals_description,reasons:w.reasons}));
       if(confirmedInChat.length)coachCtx.confirmedInChat=confirmedInChat.map(({proposal,done,reason})=>({proposal,done,...(reason?{reason}:{})}));
-      if(undoneInChat){const {activityKeys,...told}=undoneInChat;coachCtx.undoneInChat=told;}
+      if(undoneInChat){const {activityKeys,settings,...told}=undoneInChat;coachCtx.undoneInChat=told;}
       // An iPhone app before API 2 cannot show the add and remove cards (app-version.js).
       if(oldAppCards)coachCtx.oldAppCards=true;
       coachCtx.foodCards=foodCards;coachCtx.activityLog=activityLog;coachCtx.dayCards=dayCards;coachCtx.weekSports=weekSports;if(weekSports)coachCtx.offSports=offSports(focus);
@@ -3668,7 +3668,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const sources=answer.status==='ok'&&!answer.fallback&&check?.status!=='fallback'?sourceLines(steps.list,{used:answer.memory?.used,memories:coachCtx.preferenceMemory||[]}):null;
       delete answer.memory;
       // AI Act art. 50(2): the answer says it is AI-generated, next to its model.
-      return {...answer,aiGenerated:true,chatId,messageId,actions:proposals,...(sources?{sources}:{}),...(undoneInChat?.activityKeys?{removedWorkouts:undoneInChat.activityKeys}:{}),...(confirmedInChat.some(c=>c.done)?{confirmedInChat:confirmedInChat.filter(c=>c.done).map(c=>({...c.action,draftId:c.draftId}))}:{}),coachAllowance,memorySaved:memory||saves[0]?.text||null,memoryChanges:{saved:memory||saves[0]?.text||null,saves:memory?[{text:memory,group:null}]:saves,forgotten:[],updated:[]},memoryProposals:changes,...(sportChanges?{sportChanges}:{}),...(check?{check}:{}),...(steps.list.length?{steps:steps.list}:{}),costUsd:usageCost(answer.model,answer.usage),timings:{contextMs,modelMs:answer.ms,totalMs:Date.now()-started}};
+      return {...answer,aiGenerated:true,chatId,messageId,actions:proposals,...(sources?{sources}:{}),...(undoneInChat?.activityKeys?{removedWorkouts:undoneInChat.activityKeys}:{}),...(undoneInChat?.settings?{undoneSettings:undoneInChat.settings}:{}),...(confirmedInChat.some(c=>c.done)?{confirmedInChat:confirmedInChat.filter(c=>c.done).map(c=>({...c.action,draftId:c.draftId}))}:{}),coachAllowance,memorySaved:memory||saves[0]?.text||null,memoryChanges:{saved:memory||saves[0]?.text||null,saves:memory?[{text:memory,group:null}]:saves,forgotten:[],updated:[]},memoryProposals:changes,...(sportChanges?{sportChanges}:{}),...(check?{check}:{}),...(steps.list.length?{steps:steps.list}:{}),costUsd:usageCost(answer.model,answer.usage),timings:{contextMs,modelMs:answer.ms,totalMs:Date.now()-started}};
     };
     // A message whose answer failed goes back to the allowance, unless part of
     // the answer already reached the chat.
@@ -5019,11 +5019,14 @@ async function pickDetails(env,ctx,ranked,date,gymPlan,{ai=true,aiBudgetMs=null}
 async function foodUndoGoogle(env,ctx,r){if(r?.foodId!=null&&ctx)await queueFoodGoogleSafely(env,ctx,r.foodId);}
 async function undoTokens(env,last,ctx=null){
   const done=[],failed=[];
-  const keys=[];
-  for(const token of last.tokens||[last.token])await undoActivityChange(env,token).then(async r=>{done.push(r?.proposal||last.proposal);if(r?.activityKey)keys.push(r.activityKey);await foodUndoGoogle(env,ctx,r);},error=>failed.push(error.message));
+  const keys=[],settings=[];
+  for(const token of last.tokens||[last.token])await undoActivityChange(env,token).then(async r=>{done.push(r?.proposal||last.proposal);if(r?.activityKey)keys.push(r.activityKey);
+    // A phone setting (units, language, a notification) the app puts back itself, as after the card's Vrátit (audit K10).
+    if(r?.kind==='app_setting'||r?.kind==='notify_off')settings.push({type:r.kind,draftId:r.draftId??null,...(r.setting?{setting:r.setting}:{}),...(r.notifyKind?{notifyKind:r.notifyKind}:{})});
+    await foodUndoGoogle(env,ctx,r);},error=>failed.push(error.message));
   if(!done.length)return {proposal:last.proposal,done:false,reason:failed[0]};
   await bumpCacheVersion(env.DB).catch(()=>null);
-  return {proposal:done.join(', '),done:true,...(keys.length?{activityKeys:keys}:{}),...(failed.length?{reason:L('Část změny vrátit nešlo: ','Part of the change could not be undone: ')+failed[0]}:{})};
+  return {proposal:done.join(', '),done:true,...(keys.length?{activityKeys:keys}:{}),...(settings.length?{settings}:{}),...(failed.length?{reason:L('Část změny vrátit nešlo: ','Part of the change could not be undone: ')+failed[0]}:{})};
 }
 // The card's chat for the undo of a done activity (kcal, hide, merge, time).
 const activityUndoMeta=(draft,draftId)=>({chatId:Number(draft.chatId)||null,messageId:Number(draft.messageId)||null,draftId:Number(draftId)||null,proposal:actionSummary(draft.action)});

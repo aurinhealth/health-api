@@ -85,6 +85,9 @@ test("units, language and a notification are switched by the app; the server kee
   const done = await applyAppSetting(env, { setting: "language_en" }, meta);
   const back = await undoActivityChange(env, done.undo);
   assert.deepEqual([back.kind, back.setting], ["app_setting", "language_en"]);
+  // The card's draft goes back too, so the app finds the value from before (audit K10).
+  assert.equal(back.draftId, meta.draftId ?? null);
+  assert.match(readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8"), /undoneSettings:undoneInChat\.settings/);
 });
 
 test("the settings cards keep the coach's zones, LTHR and max heart rate (audit K9)", async () => {
