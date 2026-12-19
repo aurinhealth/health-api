@@ -234,6 +234,7 @@ final class WriteQueue {
                 switch WriteVerdict.of(error) {
                 case .reject(let message):
                     items.removeAll { $0.id == item.id }
+                    if let key = item.key, key.hasPrefix("gym:") { gymQueued.remove(String(key.dropFirst(4))) }
                     note = L10n.f("Neuloženo – %@: %@", item.label, message)
                 case .retry(let message):
                     // A server error: later, but not forever.
