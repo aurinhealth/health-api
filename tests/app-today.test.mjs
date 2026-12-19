@@ -408,3 +408,13 @@ test("an iPhone without a watch or ring: noWearable and a strain target steps ca
   assert.equal(one.readiness.noWearable, false);
   assert.deepEqual([one.strain.target.low, one.strain.target.high], [8.5, 11.5]);
 });
+
+test("Today returns the morning answer so the question stays answered after a restart (audit T1)", () => {
+  assert.equal(buildToday({ ...input, feeling: "tired" }).checkin, "tired");
+  assert.equal(buildToday({ ...input, checkin: "sick" }).checkin, "sick", "Sick from the Journal without an answer");
+  assert.equal(buildToday({ ...input, feeling: "fresh" }).readiness.score, buildToday(input).readiness.score, "the answer never moves the number");
+  assert.equal(buildToday(input).checkin, null);
+  const entry = serverSource();
+  assert.match(entry, /isToday\?feelingOf\(env\.DB,date\)/);
+  assert.match(entry, /checkin,feeling,trainingPlan/);
+});
