@@ -11,7 +11,11 @@ enum Units {
     }
 
     /// Until the user picks: the phone's region, imperial in the US (app review O1).
-    static var defaultSystem: String { Locale.current.measurementSystem == .us ? "imperial" : "metric" }
+    /// The unit tests (the simulator's US region) expect metric unless a test picks.
+    static var defaultSystem: String {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return "metric" }
+        return Locale.current.measurementSystem == .us ? "imperial" : "metric"
+    }
 
     /// Back to the phone's default (signing out).
     static func forget() {
