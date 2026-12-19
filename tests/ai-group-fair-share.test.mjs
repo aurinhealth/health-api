@@ -58,7 +58,27 @@ test("a full group stops the accounts that spent past their share; the others go
   });
 });
 
-test("a fixed brake (new accounts, the server) still stops the whole group", async () => {
+test("new accounts of a launch day: the brake grows with them up to its max, and a heavy one never stops the rest", async () => {
+  // 20 accounts made today: brake 20 × 0.25 = 5 USD (max 6), each one's share 0.25 USD.
+  const db = grantAiConsent(createD1(), ...ids);
+  db.sqlite.exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT, disabled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+  const user = db.sqlite.prepare("INSERT INTO users (id, email) VALUES (?, ?)");
+  for (const id of ids) user.run(id, `u${id}@example.com`);
+  const NEW = { AI_GROUP_BRAKES: { new: { perAccount: 0.25, min: 1, max: 6 } } };
+  await withOpenAI(async calls => {
+    for (const id of ids.slice(0, 8)) await ask(envFor(db, id, NEW));
+    assert.equal(db.sqlite.prepare("SELECT brake_usd FROM ai_spend_groups WHERE grp = 'new' AND day = ?").get(today()).brake_usd, 5);
+    await assert.rejects(ask(envFor(db, 100, NEW)), error => error.status === 429, "an account past its share waits until tomorrow");
+    await ask(envFor(db, 108, NEW));
+    assert.equal(calls(), 9, "an account that spent nothing today still gets its answer");
+  });
+  // Accounts made in bulk: the brake stops at its max (6), whatever their number.
+  for (let id = 500; id < 600; id++) user.run(id, `b${id}@example.com`);
+  const { groupBrakeUsd } = await import("../src/ai-total.js");
+  assert.equal((await groupBrakeUsd(db, NEW, "new")).usd, 6);
+});
+
+test("a fixed brake (the server) still stops the whole group", async () => {
   const db = grantAiConsent(createD1(), 7, 8);
   await withOpenAI(async calls => {
     const limits = { AI_GROUP_BRAKES: { new: { usd: 1 } } };
