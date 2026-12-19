@@ -900,9 +900,11 @@ struct CoachView: View {
     /// "Vrátit" under a confirmed change of a done activity.
     private func undo(_ action: CoachAction, in bubble: UUID) async {
         guard let draftId = action.draftId, let token = messages.first(where: { $0.id == bubble })?.undo[draftId] else { return }
+        // The button goes at the first tap, so a second tap can't take back an older change (audit K15).
+        edit(bubble) { $0.undo[draftId] = nil }
         do {
             if let key = try await model.api.undoActivityChange(token: token) { await AppleHealthExport.shared.removeWorkout(key: key) }
-            edit(bubble) { $0.undo[draftId] = nil; $0.decided[draftId] = L10n.tr("Vráceno") }
+            edit(bubble) { $0.decided[draftId] = L10n.tr("Vráceno") }
             if action.changesSleep { await syncSleep() }
             if restoreSetting(action) {
                 if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
@@ -917,6 +919,7 @@ struct CoachView: View {
             if action.changesFood { await model.refreshFood() }
             if action.changesCycle { await model.loadCycle() }
         } catch {
+            edit(bubble) { $0.undo[draftId] = token }
             self.error = error.localizedDescription
         }
     }
@@ -983,9 +986,13 @@ struct CoachView: View {
         case "notify_on":
             guard let kind = action.notifyKind else { return }
             if !undo {
+                // Switched on only with iOS's permission, else it would look on and never ring (audit K8).
                 let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-                if status == .notDetermined { _ = await Reminders.requestPermission() }
-                else if status == .denied, let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+                if status == .notDetermined, await Reminders.requestPermission() == false { return }
+                if status == .denied {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+                    return
+                }
             }
             await setNotification(kind, on: !undo)
         default: break
@@ -1890,9 +1897,16 @@ struct ChatsPanel: View {
                                 Section {
                                     ForEach(chats) { chat in row(chat) }
                                         .onDelete { offsets in
-                                            let ids = offsets.map { chats[$0].id }
+                                            let ids = offsets.map { chats[$0].id }, before = chats
                                             chats.removeAll { ids.contains($0.id) }
-                                            Task { for id in ids { try? await model.api.deleteChat(id: id) } }
+                                            // A chat the server kept comes back with a note (audit K4).
+                                            Task {
+                                                var kept: [Int] = []
+                                                for id in ids { do { try await model.api.deleteChat(id: id) } catch { kept.append(id) } }
+                                                guard !kept.isEmpty else { return }
+                                                chats = before.filter { !ids.contains($0.id) || kept.contains($0.id) }
+                                                deleteFailed = L10n.tr("Konverzace se nepodařilo smazat. Zkus to znovu, až budeš online.")
+                                            }
                                         }
                                 } header: {
                                     Text(verbatim: L10n.tr("Konverzace"))
