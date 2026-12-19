@@ -186,8 +186,12 @@ struct GymDay: Decodable, Equatable {
         for index in gone.reversed() { values.remove(at: index) }
         let kept = values
         let open = kept.indices.filter { isOpen(kept, $0) }
-        // One number per set: both sides of a set by sides share it.
-        var number = 0
+        // One number per set: both sides of a set by sides share it. The sets
+        // already done count first, a set with only its left side done included.
+        var number = kept.indices.filter { index in
+            index >= Self.firstSetRow && kept[index].count > 8 && kept[index][1].string == exercise
+                && Self.isDone(kept[index][8].string) && Self.rowType(kept[index]) == "WORK" && cell(kept[index], 13) != "P"
+        }.count
         for index in open where !Self.isWarmupRow(values[index]) {
             if Self.rowType(values[index]) == "WORK", cell(values[index], 13) != "P" { number += 1 }
             set(row: index, column: 2, String(max(number, 1)))
@@ -443,17 +447,21 @@ struct GymDay: Decodable, Equatable {
     /// "Každá strana zvlášť": the sets not done yet (warm-ups too) become an
     /// L and a P row each; back to "Obě strany najednou" keeps one row per
     /// set. Done sets stay as they were logged.
-    mutating func setSides(at offset: Int, _ on: Bool) {
+    /// Returns the rows it put in (each P row after its L row), as they now
+    /// stand, so what the screen keeps by row can follow.
+    @discardableResult
+    mutating func setSides(at offset: Int, _ on: Bool) -> [Int] {
         var (list, rest) = blocks
-        guard list.indices.contains(offset) else { return }
-        var out: [[JSONValue]] = []
+        guard list.indices.contains(offset) else { return [] }
+        let start = Self.firstSetRow + list[..<offset].reduce(0) { $0 + $1.count }
+        var out: [[JSONValue]] = [], added: [Int] = []
         for var row in list[offset] {
             while row.count < Self.columns.count { row.append(.string("")) }
             let side = cell(row, 13) ?? ""
             guard !Self.isDone(cell(row, 8)) else { out.append(row); continue }
             if on, side.isEmpty {
                 row[13] = .string("L"); out.append(row)
-                row[13] = .string("P"); out.append(row)
+                row[13] = .string("P"); added.append(start + out.count); out.append(row)
             } else if !on, !side.isEmpty {
                 // The L row stands for the set; the P row goes.
                 if side == "L" || !out.contains(where: { Self.rowType($0) == Self.rowType(row) && cell($0, 2) == cell(row, 2) && !Self.isDone(cell($0, 8)) }) {
@@ -465,6 +473,7 @@ struct GymDay: Decodable, Equatable {
         }
         list[offset] = out
         write(list, rest)
+        return added
     }
 
     /// Adds an exercise at the end: its work sets with the planned reps.

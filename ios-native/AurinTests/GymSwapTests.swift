@@ -96,6 +96,22 @@ final class GymSwapTests: XCTestCase {
         XCTAssertEqual(d.exercises[0].sets.map(\.number), ["1", "1", "2", "2"])
     }
 
+    func testALeftSideDoneCountsAsItsSet() {
+        func side(_ r: [JSONValue], _ s: String) -> [JSONValue] { var r = r; r[13] = .string(s); return r }
+        var d = day([side(row("WORK", "DB lunge", "1", "10", done: true), "L"), side(row("WORK", "DB lunge", "1", "10"), "P"),
+                     side(row("WORK", "DB lunge", "2", "10"), "L"), side(row("WORK", "DB lunge", "2", "10"), "P")])
+        d.replace(exercise: "DB lunge", with: "Bulgarian split squat", kg: "12", isolation: false, warmup: false)
+        XCTAssertEqual(d.values.suffix(3).map { $0[2].string }, ["1", "2", "2"])
+    }
+
+    func testSidesSayWhichRowsCameIn() {
+        var d = day([row("WORK", "Leg press", "1", "100"), row("WORK", "Leg press", "2", "100"), row("WORK", "Plank", "1", "")])
+        let added = d.setSides(at: 0, true)
+        XCTAssertEqual(added, [GymDay.firstSetRow + 1, GymDay.firstSetRow + 3])
+        XCTAssertEqual(added.map { d.values[$0][13].string }, ["P", "P"])
+        XCTAssertEqual(d.values[GymDay.firstSetRow + 4][1].string, "Plank")
+    }
+
     func testAnIsolationExerciseKeepsItsDropSet() {
         var d = day([row("WORK", "Cable fly", "1", "20"), row("DROP", "Cable fly", "1", "16")])
         d.replace(exercise: "Cable fly", with: "Pec deck", kg: "40", isolation: true, warmup: false)

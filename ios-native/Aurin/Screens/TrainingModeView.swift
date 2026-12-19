@@ -2705,10 +2705,12 @@ struct TrainingModeView: View {
         let gone = next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string,
             isolation: alt.isolation, warmup: alt.warmup)
         rowsGone(gone)
+        var added: [Int] = []
         let rows = Set(open.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
         if GymSides.splitsItself(alt.name), let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }),
            let swapped = next.exercises[safe: at], !swapped.bySides, !swapped.sets.contains(where: \.done) {
-            next.setSides(at: at, true)
+            added = next.setSides(at: at, true)
+            rowsBack(added)
         }
         // Swapped before a set was done: its time so far goes with it (the watch keeps it by the row).
         if !next.exercises.contains(where: { $0.name == name }) { live.rename(name, to: alt.name) }
@@ -2718,7 +2720,7 @@ struct TrainingModeView: View {
         // The timer goes back only when it moved and the new exercise had no time of its own before.
         lastSwap = SwapUndo(from: name, to: alt.name, day: before, after: next, swaps: swapsBefore, index: indexBefore,
                             renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }),
-                            gone: gone)
+                            gone: gone, added: added)
         swapToast = alt.name
         // The exercise on screen stays on screen, now as the alternative.
         if onScreen, let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }) {
@@ -2742,6 +2744,7 @@ struct TrainingModeView: View {
         guard let undo = lastSwap, Self.canUndo(undo, in: day) else { lastSwap = nil; return }
         lastSwap = nil
         if undo.renamed { live.rename(undo.to, to: undo.from) }
+        rowsGone(undo.added)
         rowsBack(undo.gone)
         day = undo.day
         swaps = undo.swaps
@@ -3162,7 +3165,7 @@ struct TrainingModeView: View {
     }
 
     /// Rows taken out of the day (a set swiped away, a swap's drop sets or
-    /// warm-ups): what is kept by row follows the rows after them.
+    /// warm-ups, Undo of a swap's side rows): what is kept by row follows the rows after them.
     private func rowsGone(_ gone: [Int]) {
         guard !gone.isEmpty else { return }
         let move: (Int) -> Int? = { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
@@ -3173,7 +3176,7 @@ struct TrainingModeView: View {
         moveRests(move)
     }
 
-    /// The other way, when Undo puts the rows back.
+    /// The other way, when rows come in (Undo puts them back, a swap's side rows).
     private func rowsBack(_ gone: [Int]) {
         guard !gone.isEmpty else { return }
         let move: (Int) -> Int? = { row in gone.sorted().reduce(row) { at, back in back <= at ? at + 1 : at } }
@@ -3509,6 +3512,8 @@ struct SwapUndo: Equatable {
     let renamed: Bool
     /// Rows the swap took out (drop sets, warm-ups): Undo puts the rows after them back.
     var gone: [Int] = []
+    /// Rows it put in (the P rows of an exercise done by sides): Undo takes them out first.
+    var added: [Int] = []
 }
 
 /// The yes for "Odebrat tento cvik", apart from the screen's long chain of modifiers.
