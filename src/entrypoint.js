@@ -1372,7 +1372,8 @@ function weekCheckOverload(inputs,today,state){
 // The planned sessions of `days` (rides and runs with their workout's kind,
 // gym sessions), as week-check.js reads them; a race or a test stays.
 async function weekCheckSessions(env,days){
-  const rides=await upcomingSessions(env,days),out=[];
+  // Swims too (point 8 of the training review): the check eases or moves them as rides and runs.
+  const rides=await upcomingSessions(env,days,['ride','run','swim']),out=[];
   for(const d of days)for(const a of d.daily?.training?.planned||[]){
     const id=String(a.id||'');if(!id.startsWith('planned:'))continue;
     const sport=sportOf(a),minutes=Math.round((Number(a.durationHours)||1)*60),tss=Number(a.tss)||null;

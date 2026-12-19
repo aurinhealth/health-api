@@ -353,7 +353,7 @@ export function checkSignature(sessions, strain, readiness, overload = null) {
 // change, so the chat's data stay small.
 export function weekCheckForCoach({ date, week, fitness, health, profile = null, readiness = null }) {
   const days = week?.days || [], wellness = fitness?.wellness || [], to = shift(date, 6);
-  const sportOf = a => /ride|bike|cycl/i.test(a?.type || "") ? "ride" : /run/i.test(a?.type || "") ? "run" : /weight|strength|gym/i.test(a?.type || "") ? "gym" : null;
+  const sportOf = a => /ride|bike|cycl/i.test(a?.type || "") ? "ride" : /run/i.test(a?.type || "") ? "run" : /swim/i.test(a?.type || "") ? "swim" : /weight|strength|gym/i.test(a?.type || "") ? "gym" : null;
   const sessions = [];
   for (const d of days.filter(d => d.date >= date && d.date <= to)) for (const a of d.daily?.training?.planned || []) {
     const sport = sportOf(a); if (!sport) continue;

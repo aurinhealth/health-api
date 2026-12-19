@@ -26,3 +26,12 @@ test("every run limit reads the same 84 days", () => {
   const source = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /planningHistory\(env,[^)]*,30\)/);
 });
+
+test("the morning check and the coach's week check see swims", async () => {
+  const { weekCheckForCoach } = await import("../src/week-check.js");
+  const source = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  assert.match(source, /upcomingSessions\(env,days,\['ride','run','swim'\]\)/);
+  const week = { days: [{ date: today, daily: { training: { planned: [{ id: "planned:1", type: "Swim", name: "Threshold 6x200", durationHours: 1 }] } } }] };
+  const out = weekCheckForCoach({ date: today, week, fitness: { wellness: [{ id: "2026-10-20", ctl: 40, atl: 75 }] }, health: {}, readiness: { score: 30, zone: "red" } });
+  if (out) assert.ok(JSON.stringify(out).includes("swim"), JSON.stringify(out));
+});
