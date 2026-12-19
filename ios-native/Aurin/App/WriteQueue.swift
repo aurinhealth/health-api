@@ -79,6 +79,8 @@ final class WriteQueue {
     /// sent from there, so Dokončit keeps the finished sheet even when the
     /// queue delivers it before the refusal reaches the screen.
     @ObservationIgnored private(set) var gymQueued: Set<String> = []
+    /// The server's refusal of a day's queued gym sheet, for the Dokončit waiting for it.
+    @ObservationIgnored private var gymRefused: [String: String] = [:]
 
     init(api: APIClient, load: Bool) {
         self.api = api
@@ -234,7 +236,11 @@ final class WriteQueue {
                 switch WriteVerdict.of(error) {
                 case .reject(let message):
                     items.removeAll { $0.id == item.id }
-                    if let key = item.key, key.hasPrefix("gym:") { gymQueued.remove(String(key.dropFirst(4))) }
+                    if let key = item.key, key.hasPrefix("gym:") {
+                        let day = String(key.dropFirst(4))
+                        gymQueued.remove(day)
+                        gymRefused[day] = message
+                    }
                     note = L10n.f("Neuloženo – %@: %@", item.label, message)
                 case .retry(let message):
                     // A server error: later, but not forever.
@@ -287,6 +293,13 @@ final class WriteQueue {
             // A cancelled wait stops here (the sheet still goes out with the save under way).
             while gymSaving.contains(date) { try await Task.sleep(nanoseconds: 100_000_000) }
             if let error = gymFailed.removeValue(forKey: date) { throw error }
+            // Its sheet went to the queue: while the queue sends it now (up to 10 s), wait for its answer.
+            var waited = 0
+            while gymQueued.contains(date), items.contains(where: { $0.key == "gym:" + date }), canSend(), waited < 100 {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                waited += 1
+            }
+            if let message = gymRefused.removeValue(forKey: date) { throw OutboxRefusal.rejected(message) }
             return
         }
         gymSaving.insert(date)
@@ -308,6 +321,7 @@ final class WriteQueue {
                 if let newer = gymPending.removeValue(forKey: date) {
                     enqueue(Self.gymItem(newer, date: date))
                     gymQueued.insert(date)
+                    gymRefused[date] = nil
                     gymFailed[date] = nil
                     Task { await self.send() }
                 } else {
