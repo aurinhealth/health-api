@@ -48,6 +48,8 @@ final class CalendarTime {
     private(set) var reading: [String: Day] = [:]
 
     static var authorized: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+    /// Turned off in iOS Settings: only iOS Settings turns it on again.
+    static var denied: Bool { [.denied, .restricted].contains(EKEventStore.authorizationStatus(for: .event)) }
     var reads: Bool { defaults.bool(forKey: Self.readKey) && Self.authorized }
     var writes: Bool { reads && defaults.bool(forKey: Self.writeKey) }
 
