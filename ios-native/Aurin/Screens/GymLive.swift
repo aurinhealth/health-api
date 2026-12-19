@@ -417,10 +417,12 @@ struct LiveGymView: View {
         }
         day = next
         // Into a drop set straight away, no rest.
-        let intoDrop = upcoming.flatMap { row in next.exercises.flatMap(\.sets).first(where: { $0.row == row }) }?.drop == true
-        let rest = intoDrop ? 0 : set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
+        let following = upcoming.flatMap { row in next.exercises.flatMap(\.sets).first(where: { $0.row == row }) }
+        let intoDrop = following?.drop == true
+        // Left done: the right side after the plan's short switch (none without it).
+        let otherSide = set.side == "L" && following?.side == "P" && following?.number == set.number
+        let rest = intoDrop ? 0 : otherSide ? (set.plannedSideRest ?? 0) : set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
         if rest > 0 {
-            let following: GymSet? = upcoming.flatMap { row in next.exercises.flatMap { $0.sets }.first { $0.row == row } }
             restNext = following.map { Self.describe($0) }
             restEnd = Date().addingTimeInterval(TimeInterval(rest))
         }

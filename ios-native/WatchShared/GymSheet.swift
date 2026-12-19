@@ -535,6 +535,12 @@ struct GymSet: Equatable, Identifiable {
         guard let note, let range = note.range(of: #"\[Pauza (\d+) s\]"#, options: .regularExpression) else { return nil }
         return Int(note[range].filter(\.isNumber))
     }
+    /// The rest between the left and the right side, "[Strany 30 s]" in its note
+    /// (src/strength-timing.js sideRestFor: by the load and the reps); none without it.
+    var plannedSideRest: Int? {
+        guard let note, let range = note.range(of: #"\[Strany (\d+) s\]"#, options: .regularExpression) else { return nil }
+        return Int(note[range].filter(\.isNumber))
+    }
 }
 
 

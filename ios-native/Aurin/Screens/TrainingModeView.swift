@@ -1076,14 +1076,15 @@ struct TrainingModeView: View {
     }
 
     /// The rest the app gives after a set (as Set done starts it): none into a
-    /// drop set or the other side, a minute after a warm-up, the longer one
+    /// drop set, the plan's switch into the other side, a minute after a warm-up, the longer one
     /// before the next exercise after the last set.
     private func plannedRest(after s: GymSet, next: GymSet?, offset: Int) -> Int? {
         guard let next else {
             guard let day, let after = Self.nextUndone(day.exercises, after: offset), after > offset else { return nil }
             return GymRestSettingsView.before(day.exercises[safe: after], setting: restExercises)
         }
-        if next.drop || (s.side == "L" && next.side == "P") { return 0 }
+        if next.drop { return 0 }
+        if s.side == "L" && next.side == "P" { return s.plannedSideRest ?? 0 }
         return s.warmup ? 60 : GymRestSettingsView.between(s, setting: restSets)
     }
 
@@ -3364,8 +3365,8 @@ struct TrainingModeView: View {
         if intoDrop {
             rest = 0
         } else if otherSide {
-            // Left done: the right side straight after, no rest.
-            rest = 0
+            // Left done: the right side after the plan's short switch (none without it).
+            rest = set.plannedSideRest ?? 0
         } else if !set.warmup, let turn = Self.supersetTurn(next.exercises, from: index) {
             // A superset: A1, B1, A2, B2…, the rest only after each round.
             index = turn.index
