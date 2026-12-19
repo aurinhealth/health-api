@@ -123,7 +123,8 @@ import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restor
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
-import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState } from './week-recalc.js';
+import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, appendWeekRecalcApplied, settleWeekRecalcUndo } from './week-recalc.js';
+import { undoRecalcBackups } from './week-recalc-undo.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
 import { screenText, SCREENS, markScreenTextsStale } from "./screen-texts.js";
@@ -1320,6 +1321,15 @@ async function generateReplacement(env, ctx, c) {
 
 // c.to.workoutId on c.date in place of the planned session c.eventId: the new
 // event, or null when that session is no longer on that day.
+// A local workout deleted in the app (its sync to Intervals.icu may still have failed).
+// A local workout there and not deleted (Undo put it back on an earlier tap).
+async function localWorkoutBack(env, id) {
+  const row = await env.DB.prepare('SELECT status FROM local_workouts WHERE user_id=? AND id=?').bind(env.USER_ID, String(id).replace(/^planned:/, '')).first().catch(() => null);
+  return Boolean(row) && row.status !== 'deleted';
+}
+async function localWorkoutGone(env, id) {
+  return (await env.DB.prepare('SELECT status FROM local_workouts WHERE user_id=? AND id=?').bind(env.USER_ID, String(id).replace(/^planned:/, '')).first().catch(() => null))?.status === 'deleted';
+}
 async function replacePlannedSession(env, c, onScheduled = null) {
   const id = String(c.eventId).replace(/^planned:/, ''), event = await env.DB.prepare("SELECT start_time FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID, 'planned:' + id).first();
   if (!event || String(event.start_time).slice(0, 10) !== c.date) return null;
@@ -2814,19 +2824,25 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(body.decision==='undo'){
         const stored=await readWeekRecalcState(env.DB,start);
         if(stored?.status==='applied'&&Array.isArray(stored.payload?.backups)){
-          for(const b of stored.payload.backups){
-            try{
-              if(b.newEventId)await deletePlannedEvent(env,{eventId:b.newEventId}).catch(()=>{});
-              if(b.oldLocalEventId&&b.oldEventDeleted)await restoreLocalWorkout(env.DB,b.oldLocalEventId,b.link||null).catch(()=>{});
-              if(b.oldGymValues){
-                await saveGymPlan(env.DB,b.date,b.oldGymValues);
-                await restoreGymPlan(env.DB,b.date);
-                await writeStrengthPlanToIntervals(env,{date:b.date,rows:b.oldGymValues.slice(7),planName:b.oldGymValues[2]?.[3]||L('Posilovna','Gym'),rationale:b.oldGymValues[3]?.[1]||''},{durationMinutes:gymPlanMinutes(b.oldGymValues)||60}).catch(()=>{});
-              }
-            }catch(error){console.error('Week recalc undo item failed',error?.message||error);}
-          }
-          await clearWeekRecalcState(env.DB,start);
+          const left=await undoRecalcBackups(stored.payload.backups,{
+            // Already deleted in the app on an earlier tap whose sync failed: that step is done.
+            deletePlannedEvent:c=>deletePlannedEvent(env,c).catch(async error=>{if(String(c.eventId).includes('local-')&&await localWorkoutGone(env,c.eventId))return;throw error;}),
+            cancelGymPlan:date=>cancelGymPlan(env.DB,date),
+            // Put back already on an earlier tap whose sync failed: that step is done.
+            restoreLocalWorkout:(id,link)=>restoreLocalWorkout(env,id,link).catch(async error=>{if(await localWorkoutBack(env,id))return;throw error;}),
+            restoreEvent:async(event,oldId)=>{const local=await storeLocalEvent(env.DB,event,{key:'recalc-restore:'+oldId});await syncLocalWorkout(env,local.id).catch(()=>{});},
+            // The calendar entry is saved in the app first and synced after (a failed sync is retried there),
+            // so a failure here means the entry is missing: the item stays for the next tap.
+            restoreGym:async(date,values,time)=>{
+              await saveGymPlan(env.DB,date,values);
+              await restoreGymPlan(env.DB,date);
+              await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||L('Posilovna','Gym'),rationale:values[3]?.[1]||''},{durationMinutes:gymPlanMinutes(values)||60,...(time?{startTime:time}:{})});
+            }
+          });
           await bumpCacheVersion(env.DB);
+          // An Apply that ran meanwhile keeps its own backups (settleWeekRecalcUndo).
+          await settleWeekRecalcUndo(env.DB,{weekStart:start,read:stored,left});
+          if(left.length)throw new Error(L('Část týdne se nepodařilo vrátit, zkus to za chvíli znovu.','Part of the week could not be put back, try again in a moment.'));
         }
         return Response.json({status:'ok',undone:true},noStore);
       }
@@ -2849,45 +2865,97 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(!dayPlans.length)throw new Error(L('Vyber alespoň jeden den.','Choose at least one day.'));
       const choices=body.choices&&typeof body.choices==='object'?body.choices:{};
       const builtGyms=[],applied=[],backups=[];
-      for(const dp of dayPlans){
+      let failed=null,skipped=0;
+      // What a day held before, for Vrátit: a local workout with its library link, or the copy of one
+      // that is only in Intervals.icu, and the start time of its gym.
+      const oldSession=async(eventId)=>{
+        const localId=String(eventId).startsWith('planned:local-')?String(eventId).replace(/^planned:/,''):null;
+        if(localId){
+          const link=await env.DB.prepare('SELECT sport,workout_id,family,scheduled_date,environment,intervals_external_id FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=?').bind(env.USER_ID,localId).first();
+          return {oldLocalEventId:localId,...(link?{link}:{})};
+        }
+        const row=await env.DB.prepare("SELECT payload_json FROM health_datapoints WHERE user_id=? AND source_family='intervals' AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID,eventId).first();
+        if(!row)return {};
+        const{id:_id,external_id:_ext,...event}=JSON.parse(row.payload_json);
+        return {oldEvent:event,oldEventId:eventId};
+      };
+      const dayRows=async date=>(await env.DB.prepare("SELECT external_id,start_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,date,shiftDate(date,1)).all()).results||[];
+      const strengthOf=row=>{try{return isStrengthEvent(JSON.parse(row.payload_json));}catch{return false;}};
+      const localGone=id=>localWorkoutGone(env,id);
+      const timeOf=row=>/T(\d{2}:\d{2})/.exec(String(row?.start_time||''))?.[1]||null;
+      for(const dp of dayPlans)try{
         const useAlt=mode==='rethink'&&choices[dp.date]==='alt'&&dp.alt;
         const target=useAlt?dp.alt:dp.to;
-        const prevGym=await readGymPlan(env.DB,dp.date,{includeCancelled:true}).catch(()=>null);
+        // A read that fails stops this day: an unread plan must not count as none.
+        const prevGym=await readGymPlan(env.DB,dp.date,{includeCancelled:true});
         const oldGymValues=prevGym?.stored&&!prevGym.cancelled?prevGym.values:null;
+        const gymRows=(await dayRows(dp.date)).filter(strengthOf);
+        // The stored plan's own event (its plan puts it back on Vrátit), and its time, not an imported strength workout's.
+        const planEvent=oldGymValues?await env.DB.prepare('SELECT id FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+dp.date).first():null;
+        const oldGymTime=timeOf(gymRows.find(r=>planEvent&&r.external_id==='planned:'+planEvent.id)||gymRows[0]);
         if(target.sport==='gym'){
-          if(!strengthContext||strengthContext.status!=='ok')continue;
+          if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
           const ctxForDay={...strengthContext,date:dp.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==dp.date),...builtGyms]}};
           const plan=generateStrengthPlan(ctxForDay,gymOptions(target,taste));
+          // Kept before the old plan is written over, so Vrátit has it even when a later step fails.
+          const backup={date:dp.date,oldGymValues,oldGymTime,newGym:!oldGymValues,newEventId:null};
+          backups.push(backup);
           await writeStrengthPlanToDb(env.DB,plan);
           const startTime=parseTimeWindow(availabilityOn(prefs,dp.date).window)?.start||'00:00';
           // The length this day really got (it is built after the days before it, so it can differ from the offer).
           const asked=target.asked||target.minutes,real=Number(plan.timing?.sessionMinutes)||0,minutes=real>0&&real<asked-10?Math.ceil(real/5)*5:asked;
           const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:minutes,startTime}).catch(()=>null);
           builtGyms.push(plannedSessionFromRows(dp.date,plan.rows));
+          // The calendar entry is saved before it is sent: a failed send still leaves it, so Vrátit deletes it too.
+          if(!oldGymValues){const local=iv?.eventId?{id:iv.eventId}:await env.DB.prepare('SELECT id FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+dp.date).first().catch(()=>null);if(local?.id)backup.newEventId='planned:'+local.id;}
           applied.push({date:dp.date,sport:'gym',title:plan.planName,minutes});
-          backups.push({date:dp.date,oldGymValues,newEventId:iv?.eventId&&!oldGymValues?'planned:'+iv.eventId:null});
         }else{
           const g=await generateReplacement(env,ctx,{date:dp.date,sport:target.sport,environment:target.environment||'outdoor',minutes:target.minutes,kind:target.kind||'endurance'});
-          if(!g?.workoutId)continue;
+          if(!g?.workoutId){skipped++;continue;}
           if(dp.eventId&&dp.sport!=='gym'){
-            const oldLocalId=dp.eventId.startsWith('planned:local-')?dp.eventId.replace(/^planned:/,''):null;
-            const scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g});
+            const old=await oldSession(dp.eventId);
+            // Kept as soon as the new session is in, before the old one is deleted (which can fail).
+            // The old session joins the backup only once its deletion went through, so Vrátit never makes a second copy.
+            let backup=null,scheduled=null;
+            try{
+              scheduled=await replacePlannedSession(env,{eventId:dp.eventId,date:dp.date,environment:target.environment||'outdoor',to:g},s=>{
+                if(s.eventId===dp.eventId)return;
+                // A session that was on the day already is not new: Vrátit leaves it.
+                backup={date:dp.date,newEventId:s.status==='already_scheduled'?null:s.eventId};
+                backups.push(backup);
+              });
+            }catch(error){
+              // A local workout is deleted before it is synced: when only the sync failed, it is gone and joins the backup.
+              if(backup&&old.oldLocalEventId&&await localGone(old.oldLocalEventId))Object.assign(backup,old,{oldEventDeleted:true});
+              throw error;
+            }
+            if(!scheduled){skipped++;continue;}
+            if(backup)Object.assign(backup,old,{oldEventDeleted:Boolean(old.oldLocalEventId)});
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
-            backups.push({date:dp.date,newEventId:scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null,oldLocalEventId:oldLocalId,oldEventDeleted:Boolean(oldLocalId)});
           }else{
-            const rows=(await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,dp.date,shiftDate(dp.date,1)).all().catch(()=>({}))).results||[];
-            for(const row of rows){let ev;try{ev=JSON.parse(row.payload_json);}catch{continue;}if(isStrengthEvent(ev))await deletePlannedEvent(env,{eventId:row.external_id}).catch(()=>{});}
-            await cancelGymPlan(env.DB,dp.date).catch(()=>{});
+            // The new session is saved first: the gym goes only once it is in, so a failed save leaves the day as it was.
+            // Every strength event is kept as that event, except the stored plan's own, which its plan puts back.
+            const olds=await Promise.all(gymRows.map(r=>planEvent&&r.external_id==='planned:'+planEvent.id?null:oldSession(r.external_id)));
             const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:dp.date,confirm:true,environment:target.environment||'outdoor'});
+            backups.push({date:dp.date,oldGymValues,oldGymTime,newEventId:scheduled?.status==='already_scheduled'?null:scheduled?.eventId||null});
             applied.push({date:dp.date,sport:target.sport,title:g.name,minutes:g.minutes,...(g.aiGenerated?{aiGenerated:true}:{})});
-            backups.push({date:dp.date,oldGymValues,newEventId:scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null});
+            for(const [i,row] of gymRows.entries()){
+              try{await deletePlannedEvent(env,{eventId:row.external_id});}catch{skipped++;if(!(olds[i]?.oldLocalEventId&&await localGone(olds[i].oldLocalEventId)))continue;}
+              if(olds[i])backups.push({date:dp.date,...olds[i],oldEventDeleted:Boolean(olds[i].oldLocalEventId)});
+            }
+            await cancelGymPlan(env.DB,dp.date).catch(()=>{});
           }
         }
+      }catch(error){failed=error;console.error('Week recalc apply failed',dp.date,error?.message||error);break;}
+      // Saved whenever something changed, so Vrátit can put back even a half-done recalculation. A second
+      // Apply after a half-done one keeps the first one's backups: they hold the week as it was.
+      // Added to what an earlier Apply left in one statement, so a double tap keeps both (appendWeekRecalcApplied).
+      if(backups.length){
+        await appendWeekRecalcApplied(env.DB,{weekStart:start,signature:recalc.signature,mode,applied,backups});
+        await bumpCacheVersion(env.DB);
       }
-      if(!applied.length)throw new Error(L('Přepočet se nepovedl. Zkus to prosím znovu.','The recalculation did not work. Please try again.'));
-      await saveWeekRecalcState(env.DB,{weekStart:start,signature:recalc.signature,status:'applied',payload:{mode,applied,backups}});
-      await bumpCacheVersion(env.DB);
-      return Response.json({status:'ok',applied,count:applied.length},noStore);
+      if(!applied.length)throw new Error(failed?.message||L('Přepočet se nepovedl. Zkus to prosím znovu.','The recalculation did not work. Please try again.'));
+      return Response.json({status:'ok',applied,count:applied.length,...(failed||skipped?{message:L('Část týdne se nepodařilo přepočítat. Klepni na Vrátit, nebo to zkus znovu.','Part of the week could not be recalculated. Tap Undo, or try again.')}:{})},noStore);
     }catch(error){return Response.json({message:error.message},{status:400})}
   }
   {const r=await handleAccountApi(request,env,ctx,url,session,internalAuth);if(r!==undefined)return r;}

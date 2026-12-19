@@ -482,7 +482,7 @@ export async function readWeekRecalcState(db, weekStart) {
   if (!row) return null;
   let payload = null;
   try { payload = row.payload_json ? JSON.parse(row.payload_json) : null; } catch { payload = null; }
-  return { weekStart: row.week_start, signature: row.signature, status: row.status, payload, updatedAt: row.updated_at || null };
+  return { weekStart: row.week_start, signature: row.signature, status: row.status, payload, raw: row.payload_json ?? null, updatedAt: row.updated_at || null };
 }
 
 export async function saveWeekRecalcState(db, { weekStart, signature, status, payload = null }) {
@@ -490,6 +490,43 @@ export async function saveWeekRecalcState(db, { weekStart, signature, status, pa
   await db.prepare(`INSERT INTO week_recalc_state(user_id,week_start,signature,status,payload_json) VALUES(?,?,?,?,?)
     ON CONFLICT(user_id,week_start) DO UPDATE SET signature=excluded.signature,status=excluded.status,payload_json=excluded.payload_json,updated_at=CURRENT_TIMESTAMP`)
     .bind(db.userId, weekStart, signature, status, payload == null ? null : JSON.stringify(payload)).run();
+}
+
+// An Apply's changes and backups added to the week's in one statement, after
+// any an earlier Apply left (a half-done one, or a double tap running at the
+// same time), so none is lost; an earlier state that is not "applied" (kept,
+// or put back by Undo) is replaced.
+export async function appendWeekRecalcApplied(db, { weekStart, signature, mode, applied = [], backups = [] }) {
+  await ensureWeekRecalcTable(db);
+  await db.prepare(`INSERT INTO week_recalc_state(user_id,week_start,signature,status,payload_json) VALUES(?,?,?,'applied',?)
+    ON CONFLICT(user_id,week_start) DO UPDATE SET signature=excluded.signature,status='applied',updated_at=CURRENT_TIMESTAMP,
+    payload_json=CASE WHEN week_recalc_state.status='applied' AND json_valid(week_recalc_state.payload_json)
+      THEN json_object('mode',json_extract(excluded.payload_json,'$.mode'),'applied',json((SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(week_recalc_state.payload_json,'$.applied') UNION ALL SELECT value FROM json_each(excluded.payload_json,'$.applied')))),'backups',json((SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(week_recalc_state.payload_json,'$.backups') UNION ALL SELECT value FROM json_each(excluded.payload_json,'$.backups')))))
+      ELSE excluded.payload_json END`)
+    .bind(db.userId, weekStart, signature, JSON.stringify({ mode, applied, backups })).run();
+}
+
+// After Undo: what is left of the backups read (left), only if no Apply
+// added to the week meanwhile; else its new items stay after them, so the
+// days it changed can still be put back. A few tries, as each is one statement.
+export async function settleWeekRecalcUndo(db, { weekStart, read, left }) {
+  await ensureWeekRecalcTable(db);
+  let before = read;
+  for (let i = 0; i < 4 && before; i++) {
+    const payload = left.length || before.added?.length ? JSON.stringify({ ...before.payload, backups: [...left, ...(before.added || [])], applied: before.payload?.applied || [] }) : null;
+    const done = payload
+      ? await db.prepare("UPDATE week_recalc_state SET payload_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND week_start=? AND status='applied' AND payload_json IS ?").bind(payload, db.userId, weekStart, before.raw).run()
+      : await db.prepare("DELETE FROM week_recalc_state WHERE user_id=? AND week_start=? AND status='applied' AND payload_json IS ?").bind(db.userId, weekStart, before.raw).run();
+    if (done?.meta?.changes) return;
+    const now = await readWeekRecalcState(db, weekStart);
+    if (now?.status !== 'applied') return;
+    // What this Undo read (as read, before its steps were taken off): the
+    // rest is another Apply's, wherever it stands in the list now.
+    let read0 = [];
+    try { read0 = JSON.parse(read.raw || 'null')?.backups || []; } catch { read0 = []; }
+    const known = new Set(read0.map(b => JSON.stringify(b)));
+    before = { ...now, added: (now.payload?.backups || []).filter(b => !known.has(JSON.stringify(b))) };
+  }
 }
 
 export async function clearWeekRecalcState(db, weekStart) {
