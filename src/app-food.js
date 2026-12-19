@@ -188,8 +188,8 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
   const extraLeft = extra * open.reduce((sum, m) => sum + (split[m.type] || 0), 0);
   // The evening's part comes out of what is left, never on top of a reached
   // target (app audit F7): with less left, each meal's part shrinks alike.
-  const reserveKcal = extraLeft > 0 && left != null ? Math.min(1, left / (extraLeft * 4)) : 1;
-  const reserveCarbs = extraLeft > 0 && carbsLeft != null ? Math.min(1, carbsLeft / extraLeft) : 1;
+  const reserveKcal = extraLeft > 0 && left != null ? Math.max(0, Math.min(1, left / (extraLeft * 4))) : 1;
+  const reserveCarbs = extraLeft > 0 && carbsLeft != null ? Math.max(0, Math.min(1, carbsLeft / extraLeft)) : 1;
   // add: the meal's part of the extra, in the value's unit.
   const slice = (value, m, step, add = 0) => value != null ? Math.round((value * m.share / shares + add) / step) * step : null;
   // The meal's part of the whole day's target: what to aim for at that meal.

@@ -199,6 +199,10 @@ test("the evening carbs come out of what is left, never on top of a reached targ
   const some = buildFood({ date: DATE, hour: 18, food: half, daily: { nutrition } }).meals.find(m => m.type === "dinner");
   assert.ok(some.suggestion.kcal <= 400, String(some.suggestion.kcal));
   assert.ok(some.suggestion.carbs <= 100, String(some.suggestion.carbs));
+  // Over the target: nothing below zero (Gemini review).
+  const over = { entries: [entry(1, "Oběd", DATE + "T12:30:00", 3400, { mealType: "lunch" })], totals: { kcal: 3400, protein_g: 140, carbs_g: 560, fat_g: 70 } };
+  const past = buildFood({ date: DATE, hour: 18, food: over, daily: { nutrition } }).meals.find(m => m.type === "dinner");
+  assert.ok(past.suggestion.kcal >= 0 && past.suggestion.carbs >= 0, JSON.stringify(past.suggestion));
 });
 
 test("an unlogged dinner stays open until 22:00, after an evening workout too", () => {
