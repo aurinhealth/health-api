@@ -22,3 +22,9 @@ test('the other runs share what the race leaves, or go', () => {
   assert.equal(tight.items.find(x => x.role === 'race').minutes, 156);
   assert.equal(tight.items.find(x => x.role === 'easy'), undefined);
 });
+
+test('a week of only the race is not reported as limited', () => {
+  const out = capRunVolume(week([race]), { cap: 120 }, 0);
+  assert.equal(out.items[0].minutes, 156);
+  assert.equal(out.runCap.limited, false);
+});

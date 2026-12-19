@@ -584,6 +584,8 @@ export function capRunVolume(targets, runCap, committed = 0) {
   const single = runCap.single ? Math.floor(runCap.single / 5) * 5 : Infinity;
   const share = list => { const total = list.reduce((n, x) => n + x.minutes, 0), near = list.map(x => round5(x.minutes * left / total)); return (near.reduce((a, b) => a + b, 0) <= left ? near : list.map(x => Math.floor(x.minutes * left / total / 5) * 5)).map(m => Math.min(m, single)); };
   let kept = runs.filter(x => x.role !== "race"), shares = share(kept);
+  // Only races: nothing to share, nothing limited.
+  if (!kept.length) return { ...targets, runCap: info };
   while (kept.length && Math.min(...shares) < 20) { const out = shares.indexOf(Math.min(...shares)); kept = kept.filter((_, i) => i !== out); shares = kept.length ? share(kept) : []; }
   const items = targets.items.filter(x => x.sport !== "run" || x.role === "race" || kept.includes(x)).map(x => { if (x.sport !== "run" || x.role === "race") return x; const minutes = shares[kept.indexOf(x)], intensity = x.intensity || RUN_IF[x.role] || .78; return { ...x, minutes, tss: Math.round(minutes / 60 * intensity * intensity * 100), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }; });
   return { ...targets, items, runCap: { ...info, proposed: items.filter(x => x.sport === "run").reduce((n, x) => n + x.minutes, 0), limited: true } };
