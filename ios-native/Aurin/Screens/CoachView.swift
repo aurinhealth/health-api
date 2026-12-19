@@ -63,6 +63,8 @@ struct CoachView: View {
     @State private var allowance: CoachAllowance?
     /// Used up and this conversation can't go on: the card and a dimmed field.
     @State private var usedUp = false
+    /// The open chat was written in the last 30 minutes: it may go on with the week used up (audit K14).
+    @State private var runningChat = false
     /// Packs of extra messages can be bought (the App Store is set up on the server).
     @State private var packsOnSale = false
     @State private var morePacks = false
@@ -319,17 +321,28 @@ struct CoachView: View {
             if let openChat, chatId == nil { await open(openChat) }
             if let ask, messages.isEmpty || messages.allSatisfy({ !$0.mine }) { input = ask; await send() }
             home = try? await model.api.coaches(date: AppModel.localDate(Date()))
-            let status = try? await model.api.subscription()
-            if let status { hasPro = status.hasAI || status.mode == "pilot" }
-            allowance = status?.coachAllowance
-            packsOnSale = status?.packsBuyable == true
-            if allowance?.usedUp == true { usedUp = true }
+            await loadAllowance()
+        }
+        // Back from the message packs: a bought pack opens the field again (audit K13).
+        .onChange(of: morePacks) { _, open in
+            guard !open, !model.demo else { return }
+            Task { await loadAllowance(unlock: true) }
         }
         .task { await openPosted() }
         // The message field sits right on the keyboard, without the keyboard-down bar.
         .onAppear { KeyboardDismiss.noHideBar = true }
         // Closing the coach leaves a temporary chat too.
         .onDisappear { leaveGhost(); KeyboardDismiss.noHideBar = false }
+    }
+
+    /// Pro, the message allowance and the packs on sale (GET /app/api/subscription).
+    /// With unlock, an allowance no longer used up opens the field again.
+    private func loadAllowance(unlock: Bool = false) async {
+        guard let status = try? await model.api.subscription() else { return }
+        hasPro = status.hasAI || status.mode == "pilot"
+        allowance = status.coachAllowance
+        packsOnSale = status.packsBuyable == true
+        if allowance?.usedUp == true, !runningChat { usedUp = true } else if unlock { usedUp = false }
     }
 
     /// What holds in a temporary chat, above its messages.
@@ -553,11 +566,11 @@ struct CoachView: View {
     // MARK: Actions
 
     /// `replyTo`: the coach message whose question chip the text is (a free answer).
-    private func send(replyTo: Int? = nil) async {
-        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func send(replyTo: Int? = nil, resend: String? = nil) async {
+        let text = (resend ?? input).trimmingCharacters(in: .whitespacesAndNewlines)
         let picture = photo
         // A data question from the arrow, sent as it was put in: still answered from data.
-        if let prompt = filled, replyTo == nil {
+        if let prompt = filled, replyTo == nil, resend == nil {
             filled = nil
             if prompt.intent != nil, picture == nil, text == prompt.text { await ask(prompt); return }
         }
@@ -569,7 +582,7 @@ struct CoachView: View {
         }
         // A chip of the server's question is a free answer, also with the week's messages used up.
         guard !text.isEmpty || picture != nil, !sending, !usedUp || replyTo != nil else { return }
-        input = ""
+        if resend == nil { input = "" }
         photo = nil
         error = nil
         unfinished = nil
@@ -604,7 +617,7 @@ struct CoachView: View {
         if let picture {
             guard let jpeg = await picture.jpegForUpload(side: 1600) else {
                 messages.removeAll { $0.id == id || $0.id == mine.id }
-                input = text
+                if resend == nil || input.isEmpty { input = text }
                 error = L10n.tr("Fotku se nepodařilo připravit. Zkus jinou.")
                 return
             }
@@ -655,6 +668,12 @@ struct CoachView: View {
                         for i in messages.indices { for a in messages[i].actions where a.draftId.map(ids.contains) == true { messages[i].decided[a.draftId!] = L10n.tr("Hotovo.") } }
                         Task { await model.refreshTraining(); await model.refresh() }
                     }
+                    // "Vrať to" took back a phone setting: it goes back here too, as after Vrátit (audit K10).
+                    if let undone = result.undoneSettings, !undone.isEmpty {
+                        let ids = Set(undone.compactMap(\.draftId))
+                        for i in messages.indices { for a in messages[i].actions where a.draftId.map(ids.contains) == true { messages[i].undo[a.draftId!] = nil; messages[i].decided[a.draftId!] = L10n.tr("Vráceno") } }
+                        Task { for a in undone { await restorePhoneSetting(a) } }
+                    }
                     // "Vrať to" took back a workout the coach logged: its Apple Health copy goes too.
                     if let keys = result.removedWorkouts, !keys.isEmpty { Task { for key in keys { await AppleHealthExport.shared.removeWorkout(key: key) } } }
                     // A sport turned off: Training and Aktivita dne without it.
@@ -684,7 +703,7 @@ struct CoachView: View {
         } catch APIError.coachAllowanceUsed(_, let a) {
             // The question stays in the field for next week.
             messages.removeAll { $0.id == id || $0.id == mine.id }
-            input = text
+            if resend == nil || input.isEmpty { input = text }
             photo = picture
             if let a { allowance = a }
             usedUp = true
@@ -711,7 +730,8 @@ struct CoachView: View {
                     : (error as? URLError)?.code == .timedOut ? L10n.tr("Odpověď trvala moc dlouho. Zkus to znovu.")
                     : reason ?? L10n.tr("Odpověď se nepodařilo získat.") }
             } else {
-                self.error = error.localizedDescription
+                // Cut off halfway: a plain sentence, not the system's error or a bare "502" (audit K2).
+                self.error = L10n.tr("Odpověď se přerušila. Zkus to znovu.")
             }
         }
     }
@@ -726,10 +746,10 @@ struct CoachView: View {
     /// Try again under a message that got no answer: it goes out once more.
     private func retry(_ bubble: Bubble) {
         guard bubble.mine, bubble.failed != nil, !sending else { return }
-        input = bubble.text
         photo = failedPhoto
         failedPhoto = nil
-        Task { await send() }
+        // The failed text goes out as it was; a draft typed meanwhile stays in the field (audit K1).
+        Task { await send(resend: bubble.text) }
     }
 
     /// Under the line about the lost connection: the answer from the chat once the server saved it.
@@ -889,24 +909,33 @@ struct CoachView: View {
     /// "Vrátit" under a confirmed change of a done activity.
     private func undo(_ action: CoachAction, in bubble: UUID) async {
         guard let draftId = action.draftId, let token = messages.first(where: { $0.id == bubble })?.undo[draftId] else { return }
+        // The button goes at the first tap, so a second tap can't take back an older change (audit K15).
+        edit(bubble) { $0.undo[draftId] = nil }
         do {
             if let key = try await model.api.undoActivityChange(token: token) { await AppleHealthExport.shared.removeWorkout(key: key) }
-            edit(bubble) { $0.undo[draftId] = nil; $0.decided[draftId] = L10n.tr("Vráceno") }
+            edit(bubble) { $0.decided[draftId] = L10n.tr("Vráceno") }
             if action.changesSleep { await syncSleep() }
-            if restoreSetting(action) {
-                if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
-                if action.notifyKind != nil, let today = model.today { await Reminders.reschedule(from: today) }
-                if action.setting?.hasPrefix("units_") == true { WidgetBridge.reload() }
-                if action.setting?.hasPrefix("language_") == true { WidgetBridge.reload(); await model.refreshAll() }
-            } else {
-                if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
-                if action.type == "app_setting" { await applySetting(action, undo: true) }
-            }
+            await restorePhoneSetting(action)
             await model.refreshTraining(); await model.refresh()
             if action.changesFood { await model.refreshFood() }
             if action.changesCycle { await model.loadCycle() }
         } catch {
+            edit(bubble) { $0.undo[draftId] = token }
             self.error = error.localizedDescription
+        }
+    }
+
+    /// A phone setting (units, language, a notification) a card changed goes back
+    /// on this phone: the value from before, else the opposite switch.
+    private func restorePhoneSetting(_ action: CoachAction) async {
+        if restoreSetting(action) {
+            if action.notifyKind == "morning" || action.notifyKind == "water" { await PushRegistration.refresh(api: model.api) }
+            if action.notifyKind != nil, let today = model.today { await Reminders.reschedule(from: today) }
+            if action.setting?.hasPrefix("units_") == true { WidgetBridge.reload() }
+            if action.setting?.hasPrefix("language_") == true { WidgetBridge.reload(); await model.refreshAll() }
+        } else {
+            if action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: true) }
+            if action.type == "app_setting" { await applySetting(action, undo: true) }
         }
     }
 
@@ -972,9 +1001,13 @@ struct CoachView: View {
         case "notify_on":
             guard let kind = action.notifyKind else { return }
             if !undo {
+                // Switched on only with iOS's permission, else it would look on and never ring (audit K8).
                 let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-                if status == .notDetermined { _ = await Reminders.requestPermission() }
-                else if status == .denied, let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+                if status == .notDetermined, await Reminders.requestPermission() == false { return }
+                if status == .denied {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+                    return
+                }
             }
             await setNotification(kind, on: !undo)
         default: break
@@ -1105,6 +1138,7 @@ struct CoachView: View {
         topic = nil
         filled = nil
         // A new conversation gets no extra messages.
+        runningChat = false
         usedUp = allowance?.usedUp == true
     }
 
@@ -1148,7 +1182,11 @@ struct CoachView: View {
     private func show(_ chat: ChatDetail) {
         chatId = chat.id
         if aboutSubject { keepChat(chat.id) }
-        usedUp = allowance?.usedUp == true
+        // A conversation written in the last 30 minutes may still go on with the week used up
+        // (src/coach-allowance.js checkCoachMessage): the field stays open and the server
+        // decides; a refused message stays in the field (audit K14).
+        runningChat = chat.messages.compactMap { ChatsPanel.date($0.createdAt) }.max().map { Date().timeIntervalSince($0) < 30 * 60 } ?? false
+        usedUp = allowance?.usedUp == true && !runningChat
         // The proposals stay under the answer they came with, decided or still open.
         let actions = chat.actions ?? []
         messages = chat.messages.map { m in
@@ -1161,6 +1199,7 @@ struct CoachView: View {
                     for a in bubble.actions {
                         guard let draft = a.draftId, let state = a.draftStatus, state != "draft" else { continue }
                         bubble.decided[draft] = state == "confirmed" ? L10n.tr("Potvrzeno.") : state == "rejected" ? L10n.tr("Zamítnuto.") : L10n.tr("Návrh už neplatí.")
+                        if state == "confirmed", let token = a.undo { bubble.undo[draft] = token }
                     }
                 }
                 return bubble
@@ -1394,11 +1433,15 @@ struct ActionCard: View {
     /// "Plan around your knee?": the sports ticked to rest, all of them at first.
     @State private var resting: Set<String>?
 
-    /// A card for today and one day only: a typed yes confirms it too (AI-4);
-    /// a card over more days or one that deletes needs the tap.
+    /// A card for today and one day only: a typed yes confirms it too (AI-4).
+    /// Only the kinds the server takes a yes for (src/coach-chat-confirm.js
+    /// confirmableToday): for any other card the hint would spend a message
+    /// and change nothing (audit K12).
     static func yesConfirms(_ a: CoachAction, today: String = AppModel.localDate(Date())) -> Bool {
         guard a.draftId != nil, a.date == today else { return false }
-        return !["rest", "activity_delete", "activity_merge", "food_delete", "fluid_delete", "activity_log", "feeling", "effort", "week_sport_remove", "sport_on", "weight", "journal", "sleep_wake", "activity_type", "plan_stop", "race_move", "equipment_add", "notify_off", "environment", "cycle_start", "pill_log", "pill_clear", "threshold", "wahoo_send", "app_setting", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
+        guard ["gym_swap", "gym_add", "gym_remove", "workout", "move"].contains(a.type) else { return false }
+        // A move from or to another day needs the tap.
+        return a.type != "move" || a.eventSnapshot?.date == nil || a.eventSnapshot?.date == today
     }
 
     private var health: Bool { action.type == "status" || action.type == "plan_around" }
@@ -1808,6 +1851,8 @@ struct ChatsPanel: View {
     @State private var query = ""
     /// nil while nothing is searched (fewer than 2 letters) or the search is on its way.
     @State private var results: [ChatSearchResult]?
+    @State private var searchFailed = false
+    @State private var searchTry = 0
     @State private var showSettings = false
     @State private var confirmDeleteAll = false
     @State private var deleteFailed: String?
@@ -1877,9 +1922,17 @@ struct ChatsPanel: View {
                                 Section {
                                     ForEach(chats) { chat in row(chat) }
                                         .onDelete { offsets in
-                                            let ids = offsets.map { chats[$0].id }
+                                            let ids = offsets.map { chats[$0].id }, before = chats
                                             chats.removeAll { ids.contains($0.id) }
-                                            Task { for id in ids { try? await model.api.deleteChat(id: id) } }
+                                            // A chat the server kept comes back with a note (audit K4).
+                                            Task {
+                                                var kept: [Int] = []
+                                                for id in ids { do { try await model.api.deleteChat(id: id) } catch { kept.append(id) } }
+                                                guard !kept.isEmpty else { return }
+                                                let now = Set(chats.map(\.id))
+                                                chats = before.filter { now.contains($0.id) || kept.contains($0.id) }
+                                                deleteFailed = L10n.tr("Konverzace se nepodařilo smazat. Zkus to znovu, až budeš online.")
+                                            }
                                         }
                                 } header: {
                                     Text(verbatim: L10n.tr("Konverzace"))
@@ -1962,13 +2015,17 @@ struct ChatsPanel: View {
             if let fresh = try? await model.api.chats() { chats = fresh }
         }
         // Searched once the typing stops for a moment, so not every letter reads the chats.
-        .task(id: searchText) {
+        .task(id: [searchText, String(searchTry)]) {
             results = nil
+            searchFailed = false
             let text = searchText
             guard text.count >= 2, !model.demo else { return }
             try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled, let found = try? await model.api.searchChats(text), !Task.isCancelled else { return }
-            results = found
+            guard !Task.isCancelled else { return }
+            let found = try? await model.api.searchChats(text)
+            guard !Task.isCancelled else { return }
+            // A failed search says so with Try again, not a spinner for ever (audit K6).
+            if let found { results = found } else { searchFailed = true }
         }
     }
 
@@ -2024,6 +2081,15 @@ struct ChatsPanel: View {
             } header: {
                 if !results.isEmpty { SectionLabel(text: L10n.plural("%lld konverzací", results.count)) }
             }
+        } else if searchFailed {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Hledání se nepodařilo.").font(Typo.small).foregroundStyle(Palette.muted)
+                Button { searchTry += 1 } label: {
+                    Text("Zkusit znovu").font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            .listRowBackground(Color.clear)
         } else {
             ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
         }
@@ -2253,6 +2319,8 @@ struct CoachSettingsSheet: View {
     @AppStorage("coach.stepsOpen") private var stepsOpen = false
     @AppStorage("coach.followUpsOn") private var followUpsOn = true
     @State private var status: SubscriptionStatus?
+    /// The subscription didn't load: the weekly card says so, not "no limit" (audit K7).
+    @State private var usageFailed = false
     @State private var packs: CoachPacks?
     @State private var memoryOff = false
     @State private var memoryLoaded = false
@@ -2478,6 +2546,8 @@ struct CoachSettingsSheet: View {
         let trailing: String = isPro && allowance != nil ? L10n.f("%lld %% využito", percent) : ""
         let subtitle: String = {
             guard isPro else { return L10n.tr("Dostupné s Aurin Pro") }
+            // Only a loaded status without an allowance is no limit; before it loads, nothing yet.
+            guard status != nil else { return usageFailed ? L10n.tr("Limit se nepodařilo načíst. Zkus to znovu později.") : " " }
             guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
             return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
         }()
@@ -2604,7 +2674,7 @@ struct CoachSettingsSheet: View {
 
     private func loadUsage() async {
         guard !model.demo else { return }
-        if let s = try? await model.api.subscription() { status = s }
+        if let s = try? await model.api.subscription() { status = s; usageFailed = false } else if status == nil { usageFailed = true }
         if isPro { packs = try? await model.api.coachPacks() }
     }
 

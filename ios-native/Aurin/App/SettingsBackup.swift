@@ -76,10 +76,19 @@ enum SettingsBackup {
         } catch {}
     }
 
-    /// Signing out: the next account looks for its own settings.
-    static func forget() {
-        UserDefaults.standard.removeObject(forKey: checkedKey)
-        UserDefaults.standard.removeObject(forKey: sentKey)
+    /// Signing out: the settings were this account's. They go, so the next account on
+    /// this phone neither inherits them (language, units, reminders, the followed
+    /// location) nor sends them up as its own; it looks for its own kept settings
+    /// (app review 2026-12-18, N6, N5, T9). The account still has them on the server.
+    static func forget(_ defaults: UserDefaults = .standard) {
+        for key in current(defaults).keys { defaults.removeObject(forKey: key) }
+        guard defaults == .standard else { return }
+        defaults.removeObject(forKey: checkedKey)
+        defaults.removeObject(forKey: sentKey)
+        // Kept in the App Group as well, for the widgets.
+        Units.forget()
+        L10n.forget()
+        DeviceLocation.forget()
     }
 }
 

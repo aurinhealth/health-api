@@ -263,10 +263,10 @@ struct TodayDials: View {
     }
 
     /// The night against its need: "of 7 h needed", green at the need, neutral
-    /// down to 85 % of it, amber below, red under three quarters (as on the watch).
-    /// 85 % is where the server names "Short sleep" under the readiness
-    /// (day-verdict.js numbersOff): an amber 89 % night beside "in your usual
-    /// range or better" read as a contradiction (App Store check 2026-11-28).
+    /// down to 90 % of it, amber below, red under three quarters (as on the watch).
+    /// 90 % is where the server names the sleep under the readiness line
+    /// (day-verdict.js sleepBelowUsual) and Readiness starts to take points, so
+    /// the dial and the line never disagree between 85 and 89 % (audit T3).
     var sleep: Cell {
         let minutes = sleepFailed ? nil : today.sleep?.minutes
         guard let minutes else { return Cell(value: nil, scale: 0...480, number: "–") }
@@ -286,7 +286,7 @@ struct TodayDials: View {
             : gap < 0 ? L10n.f("o %@ víc než %@", Fmt.duration(-gap), needText)
             : L10n.f("přesně %@", needText)
         return Cell(value: minutes, scale: 0...max(n * 1.3, minutes), band: n...(n + 60), number: dial.number, unit: dial.unit,
-                    note: gap > 0 ? L10n.f("z potřebných %@", needText) : gapText, color: minutes >= n ? Palette.green : minutes >= n * 0.85 ? Palette.muted : minutes >= n * 0.75 ? Palette.amber : Palette.red,
+                    note: gap > 0 ? L10n.f("z potřebných %@", needText) : gapText, color: minutes >= n ? Palette.green : minutes >= n * 0.9 ? Palette.muted : minutes >= n * 0.75 ? Palette.amber : Palette.red,
                     spokenValue: spoken, spokenNote: gapText)
     }
 
