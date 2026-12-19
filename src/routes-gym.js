@@ -151,7 +151,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     // The day's own load: the swapped-out exercise's planned weight against
     // its estimate without the day (a yellow day or a deload plans it lighter).
     const own=(plan?.values||[]).slice(7).find(r=>r?.[1]===exercise&&String(r?.[0]).toUpperCase()==='WORK'),planned=Number(String(own?.[3]||'').replace(',','.'));
-    const usual=planned>0?gymLoadEstimate(exercise,recent,date)?.kg:null,dayFactor=usual>0&&planned/usual<.97?Math.max(.6,planned/usual):1;
+    const usual=planned>0&&EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)]?.loadUnit!=='assistance_kg'?gymLoadEstimate(exercise,recent,date)?.kg:null,dayFactor=usual>0&&planned/usual<.97?Math.max(.6,planned/usual):1;
     const start={sex,experience,goal,dayFactor};
     // The plan being built is sent along (not saved yet); else the saved day's.
     let sent=[];try{sent=JSON.parse(url.searchParams.get('inPlan')||'[]');}catch{/* none */}

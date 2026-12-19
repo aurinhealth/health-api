@@ -402,7 +402,9 @@ export function gymAlternatives(exercise,history=[],exclude=[],taste={},fits=()=
     // a yellow day or a deload) and whether it is an isolation exercise, the only
     // kind a drop set or a set to failure stays on.
     const factor=start.dayFactor>0&&start.dayFactor<1?start.dayFactor:1,raw=estimate.kg??null;
-    const kg=raw!=null&&factor<1?resolveLoad(a.name,raw*factor):raw,known=kg!=null&&!['catalogue-default','no-reference'].includes(estimate.source);
+    const assisted=EXERCISE_INTELLIGENCE[a.name]?.loadUnit==='assistance_kg';
+    // An assisted machine's kg helps: less of it would be harder, so it keeps it.
+    const kg=raw!=null&&factor<1&&!assisted?resolveLoad(a.name,raw*factor):raw,known=kg!=null&&!['catalogue-default','no-reference'].includes(estimate.source);
     const rest=restFor(def,start.goal),isolation=def.fatigue<=.5&&!def.warmup&&def.pattern!=='jump';
     return {name:a.name,muscle:muscleLabel(def.muscle),sets:def.sets,reps:goalReps(def,start.goal,start.experience)||def.reps,kg,source:estimate.source,note:`${def.note||''} [Pauza ${rest} s]`.trim(),rest,isolation,station:stationLabel(a.name)||'',warmup:Boolean(def.warmup),
       weight:known?'suggested':'start-light',...(def.warmup&&kg>0?{warmupSet:{kg:resolveLoad(a.name,Math.max(2,kg*0.65)),reps:5}}:{})};

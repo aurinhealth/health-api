@@ -43,3 +43,4 @@ test('the route works out the goal and the day from the plan', () => {
   assert.match(route, /recommendedGoal\(/);
   assert.match(route, /dayFactor/);
 });
+
