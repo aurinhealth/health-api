@@ -3140,6 +3140,13 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const proposal=plan.proposal||(await planProposal(env,ctx))?.raw;
             if(!proposal)throw new Error(L('Plán se mezitím změnil.', 'The plan changed in the meantime.'));
             const choice=String(body.choice||'keep');
+            // The answer belongs to the card it was given on: another type of
+            // proposal pending now, or a choice that card didn't offer, changes
+            // nothing (a "lighter" sent to "Ease off today" moved the plan's start;
+            // training review 2026-12-18, point 10). An older app sends no type.
+            const shown=proposalView(proposal,plan,today);
+            if((body.type!=null&&String(body.type)!==shown?.type)||!['keep','pick',...(shown?.options||[]).map(o=>o.id)].includes(choice))
+              return Response.json({message:L('Plán se mezitím změnil.', 'The plan changed in the meantime.')},{status:409});
             await savePlanState(env.DB,planChoice(plan,proposal,choice==='pick'?'move':choice,{today,date:body.date?String(body.date):null}));
           }
         }
