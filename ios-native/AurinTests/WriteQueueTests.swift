@@ -196,19 +196,19 @@ final class WriteQueueTests: XCTestCase {
         XCTAssertEqual(ScriptedServer.bodies.count, 2)
     }
 
-    /// The set being saved is refused while Dokončit waits: the finished sheet
-    /// goes to the queue, which may send it at once, so the screen keeps it
-    /// finished (the queue is marked) instead of bringing the sets back.
-    func testAFinishedSheetHandedToTheQueueStaysFinished() async {
+    /// The set being saved is refused while Dokončit waits: that refusal is
+    /// the older sheet's. The finished sheet goes to the queue, which may send
+    /// it at once, so Dokončit ends without an error and the day is marked queued.
+    func testAFinishedSheetHandedToTheQueueStaysFinished() async throws {
         ScriptedServer.script = [.status(422), .status(200)]
         let date = "2026-12-20"
         let first = Task { try await queue.saveGym(GymDay(date: date, values: [], cancelled: nil), date: date) }
         while !queue.gymSaving.contains(date) { await Task.yield() }
-        do {
-            try await queue.saveGym(GymDay(date: date, values: [[.string("x")]], cancelled: nil), date: date, wait: true)
-        } catch {}
+        try await queue.saveGym(GymDay(date: date, values: [[.string("x")]], cancelled: nil), date: date, wait: true)
         _ = try? await first.value
-        XCTAssertTrue(queue.gymQueued.contains(date))
+        // Sent from the queue (or as the next save): both sheets reached the server.
+        for _ in 0..<50 where ScriptedServer.bodies.count < 2 { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(ScriptedServer.bodies.count, 2)
     }
 
     func testSignOutForgetsTheRunningGymWorkout() throws {

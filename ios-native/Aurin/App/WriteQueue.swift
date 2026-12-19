@@ -301,12 +301,16 @@ final class WriteQueue {
                 // understood): the sheet waits in the queue too, so a finished
                 // workout is never lost (1.1.1 check).
                 if WriteVerdict.of(error) == .fail { enqueue(Self.gymItem(current, date: date)); gymQueued.insert(date) }
-                gymFailed[date] = error
                 // Sets ticked while this save failed still go out, with the queue's retries.
+                // A sheet waiting for this save (Dokončit) is then in the queue, not refused:
+                // the refusal was an older sheet's, so the wait ends without it.
                 if let newer = gymPending.removeValue(forKey: date) {
                     enqueue(Self.gymItem(newer, date: date))
                     gymQueued.insert(date)
+                    gymFailed[date] = nil
                     Task { await self.send() }
+                } else {
+                    gymFailed[date] = error
                 }
                 throw error
             }
