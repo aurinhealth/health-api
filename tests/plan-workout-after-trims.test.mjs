@@ -21,3 +21,14 @@ test("the week targets pick the workouts after all cuts", () => {
   const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
   assert.match(src, /return planWorkoutsFit\(capWeekTargets\(capRunVolume\(/);
 });
+
+test("a ride made shorter indoors, or by a few minutes, also gets a workout of its length", () => {
+  const family = CYCLING_WORKOUTS.find(w => w.family && CYCLING_WORKOUTS.filter(v => v.family === w.family).length > 2).family;
+  const long = planWorkoutId("ride", { family }, 120), len = Number(/~(\d+)$/.exec(long)?.[1]) || CYCLING_WORKOUTS.find(w => w.id === long).duration_minutes;
+  // Indoors: no planMinutes, no cappedFrom.
+  const indoor = planWorkoutsFit({ items: [{ date: "2026-12-21", sport: "ride", minutes: 85, environment: "indoor", plan: { family, workoutId: long } }] });
+  assert.equal(indoor.items[0].plan.workoutId, planWorkoutId("ride", { family }, 85));
+  // A session as long as its workout keeps it.
+  const same = planWorkoutsFit({ items: [{ date: "2026-12-21", sport: "ride", minutes: len, plan: { family, workoutId: long } }] });
+  assert.equal(same.items[0].plan.workoutId, long);
+});

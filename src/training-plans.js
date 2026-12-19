@@ -592,7 +592,11 @@ const lengthOf = (sport, w, swimCss) => {
 // metres and pace, so it keeps its workout.
 export function planWorkoutsFit(targets) {
   if (!Array.isArray(targets?.items)) return targets;
-  return { ...targets, items: targets.items.map(x => x.plan?.workoutId && x.plan.family && x.sport !== "swim" && (x.planMinutes || x.cappedFrom)
+  // Any trim (free time, the running cap, indoors, a few minutes less): the workout no longer as long as the day's session.
+  // A fitted workout carries its length in its id ("…~75"), a catalogue one in the catalogue.
+  const minutesOf = x => Number(/~(\d+)$/.exec(String(x.plan.workoutId))?.[1]) || Number(CATALOGUE[x.sport]?.find(w => w.id === x.plan.workoutId)?.duration_minutes) || null;
+  const off = x => { const m = minutesOf(x); return m != null && Math.abs(m - Number(x.minutes)) > 5; };
+  return { ...targets, items: targets.items.map(x => x.plan?.workoutId && x.plan.family && x.sport !== "swim" && off(x)
     ? { ...x, plan: { ...x.plan, workoutId: planWorkoutId(x.sport, x.plan, x.minutes, x.plan.shiftBy || 0) || x.plan.workoutId } } : x) };
 }
 
