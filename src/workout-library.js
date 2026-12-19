@@ -741,7 +741,10 @@ export async function scheduleWorkoutInIntervals(env, db, { workoutId, date, con
   const thresholds = await athleteThresholds(env).catch(() => null);
   event = buildIntervalsEvent(workout, date, environmentOf(environment), { thresholds, startTime, experience });
   const rendered=renderForEnvironment(workout,environmentOf(environment),{poolLength:thresholds?.poolLength});
-  event.moving_time=Math.round(rendered.duration_minutes*60);event.icu_training_load=event.load_target;
+  // A swim lasts as long at the athlete's CSS as its detail shows (the catalogue's minutes are at 2:00/100 m).
+  let minutes=rendered.duration_minutes;
+  if(sportOf(workout.sport)==='swim'&&Number(thresholds?.swimCss)>0){try{minutes=swimMinutesAt(JSON.parse(rendered.structure_json||'[]'),thresholds.swimCss)||minutes;}catch{}}
+  event.moving_time=Math.round(minutes*60);event.icu_training_load=event.load_target;
   // A plan's race leg: the watch shows the race day as one card (stays in the app, local-workouts.js).
   if(workout.family==='race')event.race=true;
   const local=await storeLocalEvent(db,event);
