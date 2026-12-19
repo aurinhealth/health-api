@@ -275,6 +275,7 @@ final class WriteQueue {
             overlay.id = id
         }
         settled(item.id, overlay)
+        for more in item.then ?? [] { settled(item.id, more) }
     }
 
     // MARK: - The gym sheet
