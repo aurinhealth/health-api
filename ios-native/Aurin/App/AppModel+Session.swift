@@ -223,6 +223,14 @@ extension AppModel {
         clearScreens()
         AppleHealth.shared.pause()
         forgetAccountData()
+        forgetAlarmAndCalendar()
+    }
+
+    /// The alarms and the calendar's workouts were the last account's: they
+    /// stop ringing and leave the calendar (signing out, deleting, another account).
+    private func forgetAlarmAndCalendar() {
+        SystemAlarm.forget()
+        CalendarTime.shared.forget()
     }
 
     /// The tabs' data of the account that left.
@@ -364,6 +372,7 @@ extension AppModel {
             // Apple Health was allowed for this account, not the next one.
             AppleHealth.shared.pause()
             forgetAccountData()
+            forgetAlarmAndCalendar()
             forgetGymDay()
             // The next account looks for its own kept settings.
             SettingsBackup.forget()
