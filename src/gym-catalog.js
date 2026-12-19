@@ -361,9 +361,10 @@ export function gymExerciseCatalog(){
 // today: the day the load is for, so a break holds the weight (14 days) or
 // takes it down (more than 21 days) as in a generated plan.
 // loadFactor under 0.9 (a red or ill day) keeps a load that would go up.
-export function gymLoadEstimate(exercise,history=[],today=null,loadFactor=1){
+// targetReps: the reps it is planned for, when not the catalogue's (the goal's).
+export function gymLoadEstimate(exercise,history=[],today=null,loadFactor=1,targetReps=null){
   const name=normalizeExerciseName(exercise),def=EXERCISES[name];if(!def)return null;
-  const estimate=estimateStartingLoad({exercise:name,history,targetReps:def.reps,fallbackKg:null,today,loadFactor});
+  const estimate=estimateStartingLoad({exercise:name,history,targetReps:targetReps||def.reps,fallbackKg:null,today,loadFactor});
   if(estimate.kg==null)return null;
   // From another exercise never more than twice the catalogue's start, as the
   // generator (Revize 2026-10-16, nález 21: a 150 kg back squat gave a 135 kg pendulum squat).
@@ -390,7 +391,8 @@ export function gymAlternatives(exercise,history=[],exclude=[],taste={},fits=()=
   const found=findExerciseAlternatives(name,history).filter(a=>EXERCISES[a.name]&&availableAt(a.name)&&!skip.has(a.name)&&fits(a.name));
   const ranked=withoutDisliked(found,taste.disliked,a=>a.name).map((a,i)=>({a,i})).sort((x,y)=>(x.i-(liked.has(x.a.name)?1.5:0))-(y.i-(liked.has(y.a.name)?1.5:0))).map(x=>x.a);
   return ranked.slice(0,8).map(a=>{
-    const def=EXERCISES[a.name],estimate=gymLoadEstimate(a.name,history,today)||catalogueStartLoad(a.name,start,history)||{kg:null,source:'no-reference'};
+    const def=EXERCISES[a.name],reps=goalReps(def,start.goal,start.experience)||def.reps;
+    const estimate=gymLoadEstimate(a.name,history,today,1,reps)||catalogueStartLoad(a.name,start,history)||{kg:null,source:'no-reference'};
     // The weight is only suggested, never carried over 1:1 from another
     // exercise (strength coach S1, 2026-11-16): "suggested" with a reference in
     // the history, "start-light" with only the catalogue's start load or none.
@@ -406,7 +408,7 @@ export function gymAlternatives(exercise,history=[],exclude=[],taste={},fits=()=
     // An assisted machine's kg helps: less of it would be harder, so it keeps it.
     const kg=raw!=null&&factor<1&&!assisted?resolveLoad(a.name,raw*factor):raw,known=kg!=null&&!['catalogue-default','no-reference'].includes(estimate.source);
     const rest=restFor(def,start.goal),isolation=def.fatigue<=.5&&!def.warmup&&def.pattern!=='jump';
-    return {name:a.name,muscle:muscleLabel(def.muscle),sets:def.sets,reps:goalReps(def,start.goal,start.experience)||def.reps,kg,source:estimate.source,note:`${def.note||''} [Pauza ${rest} s]`.trim(),rest,isolation,station:stationLabel(a.name)||'',warmup:Boolean(def.warmup),
+    return {name:a.name,muscle:muscleLabel(def.muscle),sets:def.sets,reps,kg,source:estimate.source,note:`${def.note||''} [Pauza ${rest} s]`.trim(),rest,isolation,station:stationLabel(a.name)||'',warmup:Boolean(def.warmup),
       weight:known?'suggested':'start-light',...(def.warmup&&kg>0?{warmupSet:{kg:resolveLoad(a.name,Math.max(2,kg*0.65)),reps:5}}:{})};
   });
 }

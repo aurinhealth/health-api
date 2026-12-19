@@ -149,10 +149,15 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     // An alternative never done before starts at the generator's catalogue load.
     const experience=setup?.experience||'',goal=setup?.goal&&setup.goal!=='auto'?setup.goal:recommendedGoal(await mainSportOf(env,setup||{}),experience);
     // The day's own load: the swapped-out exercise's planned weight against
-    // its estimate without the day (a yellow day or a deload plans it lighter).
-    const own=(plan?.values||[]).slice(7).find(r=>r?.[1]===exercise&&String(r?.[0]).toUpperCase()==='WORK'),planned=Number(String(own?.[3]||'').replace(',','.'));
-    const usual=planned>0&&EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)]?.loadUnit!=='assistance_kg'?gymLoadEstimate(exercise,recent,date)?.kg:null,dayFactor=usual>0&&planned/usual<.97?Math.max(.6,planned/usual):1;
-    const start={sex,experience,goal,dayFactor};
+    // its estimate for the same reps without the day (a yellow day or a deload
+    // plans it lighter). Per exercise, also for the watch's list.
+    const dayFactorOf=name=>{
+      const own=(plan?.values||[]).slice(7).find(r=>r?.[1]===name&&String(r?.[0]).toUpperCase()==='WORK'),planned=Number(String(own?.[3]||'').replace(',','.'));
+      if(!(planned>0)||EXERCISE_INTELLIGENCE[normalizeExerciseName(name)]?.loadUnit==='assistance_kg')return 1;
+      const usual=gymLoadEstimate(name,recent,date,1,String(own?.[4]||'')||null)?.kg;
+      return usual>0&&planned/usual<.97?Math.max(.6,planned/usual):1;
+    };
+    const start={sex,experience,goal,dayFactor:dayFactorOf(exercise)};
     // The plan being built is sent along (not saved yet); else the saved day's.
     let sent=[];try{sent=JSON.parse(url.searchParams.get('inPlan')||'[]');}catch{/* none */}
     const inPlan=[...new Set([...(plan?.values||[]).slice(7).map(r=>r?.[1]),...(Array.isArray(sent)?sent:[])].filter(Boolean).map(String))];
@@ -171,7 +176,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     // swap works without the iPhone and offline. The same reads as one swap.
     if(Array.isArray(many)){
       const names=[...new Set(many.filter(n=>typeof n==='string'&&n).map(n=>n.slice(0,120)))].slice(0,20);
-      const byExercise=Object.fromEntries(names.map(name=>[name,gymAlternatives(name,history,inPlan,taste,fits,start,date).slice(0,3)
+      const byExercise=Object.fromEntries(names.map(name=>[name,gymAlternatives(name,history,inPlan,taste,fits,{...start,dayFactor:dayFactorOf(name)},date).slice(0,3)
         .map(a=>({name:a.name,sets:a.sets??null,reps:a.reps??null,kg:a.kg??null}))]));
       return Response.json({status:'ok',byExercise},{headers:{'Cache-Control':'no-store'}});
     }

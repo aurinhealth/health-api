@@ -44,3 +44,10 @@ test('the route works out the goal and the day from the plan', () => {
   assert.match(route, /dayFactor/);
 });
 
+
+test('the swap load is estimated for the goal reps', () => {
+  const history = [1, 2, 3].map(n => ({ ...row('Barbell front squat', 80, n), actual_reps: 8, planned_reps: '6–8' }));
+  const strength = alt('Barbell back squat', 'Barbell front squat', { goal: 'strength' }, history).kg;
+  const fitness = alt('Barbell back squat', 'Barbell front squat', { goal: 'fitness' }, history).kg;
+  assert.ok(fitness < strength, `${fitness} vs ${strength}`);
+});
