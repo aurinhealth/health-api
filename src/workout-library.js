@@ -261,8 +261,11 @@ export async function generateWorkout(db, { sport = "ride", environment = "indoo
   const css = sport === "swim" && Number(thresholds?.swimCss) >= 60 && Number(thresholds?.swimCss) <= 240 ? Number(thresholds.swimCss) : null;
   const searchMinutes = css ? Math.round(minutes * 120 / css) : minutes;
   const familyFilter = sport === "ride" && wanted === "openers" ? "openers" : sport === "ride" && wanted === "race" ? "race-warmup" : null;
-  let result = await searchWorkoutLibrary(db, { sport, environment, system: kind, ...(familyFilter ? { family: familyFilter } : {}), durationMinutes: searchMinutes, durationTolerance: 15, limit: 12 }, context);
-  if (!result.workouts.length) result = await searchWorkoutLibrary(db, { sport, environment, system: kind, durationMinutes: searchMinutes, durationTolerance: 45, limit: 12 }, context);
+  // Pre-race openers (efforts over FTP) and race warm-ups only the day before or of a race, never as an easy
+  // ride (prověrka tréninků 2026-12-18, bod 12).
+  const fits = r => ({ ...r, workouts: r.workouts.filter(w => familyFilter ? true : !["openers", "race-warmup"].includes(w.family)) });
+  let result = fits(await searchWorkoutLibrary(db, { sport, environment, system: kind, ...(familyFilter ? { family: familyFilter } : {}), durationMinutes: searchMinutes, durationTolerance: 15, limit: 12 }, context));
+  if (!result.workouts.length) result = fits(await searchWorkoutLibrary(db, { sport, environment, system: kind, durationMinutes: searchMinutes, durationTolerance: 45, limit: 12 }, context));
   if (!result.workouts.length) return { status: "empty", message: L("Pro tento den jsem nenašel vhodný workout. Zkus jinou délku.", "I couldn't find a suitable workout for this day. Try a different duration."), system: kind, durationMinutes: minutes };
   // Prefer distinct families among the alternatives so "another option" is really different.
   const seen = new Set(), distinct = [];
@@ -272,7 +275,9 @@ export async function generateWorkout(db, { sport = "ride", environment = "indoo
   // A beginning runner starts with run/walk when the session is easy, a
   // beginning swimmer with first lengths and technique.
   if (sport === "run" && coach.constraints?.novice && ["endurance", "recovery"].includes(kind)) distinct.sort((a, b) => (b.family === "run-walk") - (a.family === "run-walk"));
-  if (sport === "swim" && coach.constraints?.novice && ["endurance", "recovery"].includes(kind)) distinct.sort((a, b) => (/^swim-(first|technique)$/.test(b.family) ? 1 : 0) - (/^swim-(first|technique)$/.test(a.family) ? 1 : 0));
+  // First lengths before technique: a beginner's first swims are short (bod 12).
+  const firstSwim = w => w.family === "swim-first" ? 2 : w.family === "swim-technique" ? 1 : 0;
+  if (sport === "swim" && coach.constraints?.novice && ["endurance", "recovery"].includes(kind)) distinct.sort((a, b) => firstSwim(b) - firstSwim(a));
   const pool = distinct.slice(0, 5), pick = pool[Math.abs(Math.trunc(n(variant, 0))) % pool.length];
   const plannedToday = coach.constraints?.plannedToday;
   const planned = plannedToday?.system ? { name: plannedToday.name, minutes: plannedToday.minutes, system: plannedToday.system, intensityFactor: plannedToday.intensityFactor, structure: plannedToday.structure } : null;
