@@ -1436,9 +1436,12 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false}={}){
   const build=p=>{
     const roles=planWeekRoles(prefs.days,{...p.roles,...roleTime(prefs,start)});
     const make=asOf=>{
-      const t=weekTargets({roles,ctl,lastWeekLoad,weekLoads:weekLoadsBefore(wellness,start),hrvDown,rampRate:[...wellness].reverse().find(r=>Number.isFinite(Number(r.rampRate)))?.rampRate??null,days,today:asOf,weekStart:start,plan:p.load,eventDate,taperDays});
+      // The week's past days as planned (planWholeWeek): a session still in the
+      // calendar or one done there does not hide the plan's own one.
+      const of=asOf<today?days.map(d=>d.date<today?{...d,sports:[]}:d):days;
+      const t=weekTargets({roles,ctl,lastWeekLoad,weekLoads:weekLoadsBefore(wellness,start),hrvDown,rampRate:[...wellness].reverse().find(r=>Number.isFinite(Number(r.rampRate)))?.rampRate??null,days:of,today:asOf,weekStart:start,plan:p.load,eventDate,taperDays});
       // A plan needs its sessions even before there is a fitness history.
-      return plan.plan&&t.status!=='ok'?estimatedTargets(roles,start,asOf,days,history):t;
+      return plan.plan&&t.status!=='ok'?estimatedTargets(roles,start,asOf,of,history):t;
     };
     const {targets,past}=plan.plan?planWholeWeek(make,p.apply,start,today):{targets:p.apply(make(today)),past:[]};
     const out=capWeekTargets(capRunVolume(targets,runCap,runCommitted),prefs,[],weather);
