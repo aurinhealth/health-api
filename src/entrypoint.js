@@ -2859,8 +2859,6 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const recalc=buildWeekRecalc({weekStart:start,today,days:inputs.week?.days||[],gymPlans,prefs,readiness,runCap});
       if(!recalc)throw new Error(L('Týden není potřeba přepočítávat.','The week does not need recalculating.'));
       const {strengthContext,taste}=await fitGyms(recalc,today,Boolean(readiness?.zone&&readiness.zone!=='green'));
-      // Only what the offer showed is saved: the week built (and fitted) again must show the same (an app that sends no signature is older).
-      if(body.signature!=null&&String(body.signature)!==recalc.signature)return Response.json({status:'changed',recalc,message:L('Týden se mezitím změnil. Podívej se na nový návrh.','The week changed in the meantime. Have a look at the new offer.')},{status:409,...noStore});
       const mode=body.mode==='rethink'?'rethink':'volume';
       const selectedDates=new Set(Array.isArray(body.dates)?body.dates.filter(d=>validTrainingDay(d)&&d>=today):[]);
       const dayPlans=(recalc.modes[mode]?.days||[]).filter(d=>selectedDates.has(d.date));
