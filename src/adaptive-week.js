@@ -322,7 +322,9 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
   if (!primary) return { ...prefs, days };
   const selected={ride:0,run:0,swim:0,gym:0};
   // A triathlete: the split's counts; the brick's run is added after, on a ride day.
-  const wanted = split ? { ...split.sessions, run: Math.max(0, (split.sessions.run || 0) - (split.brick ? 1 : 0)), gym: frequency.gym > 0 && count >= 8 ? 1 : 0 } : null;
+  // The gym they do gets the day the brick frees (7 a week: 6 endurance days + gym).
+  const endurance = split ? { ...split.sessions, run: Math.max(0, (split.sessions.run || 0) - (split.brick ? 1 : 0)) } : null;
+  const wanted = split ? { ...endurance, gym: frequency.gym > 0 && (count >= 8 || endurance.ride + endurance.run + endurance.swim < count) ? 1 : 0 } : null;
   const tri = wanted ? Object.values(wanted).reduce((a, b) => a + b, 0) : 0;
   // A match day stays the match's (week-planner.js sanitizeEvents).
   const candidates = [0, 1, 2, 3, 4, 5, 6].filter(i => shift(start, i) >= today && prefs.availability[i].minutes >= 20 && !sessionsOn((week.days || []).find(d => d.date === shift(start, i))).length && !prefs.events?.[i]?.some(e => e.kind === 'match'));
