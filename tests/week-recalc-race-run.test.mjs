@@ -44,3 +44,13 @@ test("Apply goes on only when the week still shows the offer the app showed", ()
   assert.ok(check > route.indexOf("body.decision!=='apply'") && check < route.indexOf("for(const dp of dayPlans)"));
   assert.match(route, /status:409/);
 });
+
+test("a longer gym session offered makes a new signature", () => {
+  const days = [...missedTwo, day(d(5), [{ id: "planned:g", type: "WeightTraining", name: "Upper", minutes: 60 }])];
+  const prefs = minutes => ({ availability: Array.from({ length: 7 }, () => ({ minutes, window: "", preferredSports: [] })) });
+  const a = buildWeekRecalc({ weekStart: WEEK, today: d(3), days, prefs: prefs(65) });
+  const b = buildWeekRecalc({ weekStart: WEEK, today: d(3), days, prefs: prefs(110) });
+  const gym = r => r.modes.volume.days.find(x => x.date === d(5)).to.minutes;
+  assert.notEqual(gym(a), gym(b));
+  assert.notEqual(a.signature, b.signature);
+});

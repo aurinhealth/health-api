@@ -19,7 +19,7 @@ const keptAsIs = (w, title) => w?.race === true || /^RACE/i.test(String(w?.categ
 // What the offer shows, short: Apply builds the week again and goes on only
 // when it still shows the same (the app sends the signature it showed).
 const viewOf = modes => {
-  const text = Object.entries(modes).map(([mode, { days }]) => mode + ":" + days.map(d => [d.date, d.to.sport, d.to.kind, d.to.title, d.to.sport === "gym" ? "" : d.to.minutes, d.alt ? d.alt.sport + d.alt.minutes : ""].join("/")).join(",")).join(";");
+  const text = Object.entries(modes).map(([mode, { days }]) => mode + ":" + days.map(d => [d.date, d.to.sport, d.to.kind, d.to.title, d.to.minutes, d.alt ? d.alt.sport + d.alt.minutes : ""].join("/")).join(",")).join(";");
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
   return h.toString(36);
