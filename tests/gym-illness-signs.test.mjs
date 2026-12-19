@@ -62,3 +62,10 @@ test("a deload never lifts the reps far above last time's, and says the sets cha
   assert.ok(Number(rows[0][4]) <= 5, String(rows[0][4]));
   assert.doesNotMatch(plan.rationale, /sets and reps stay|série a opakování zůstaly/);
 });
+
+test("after a break the rationale doesn't say the weights went lighter", () => {
+  const recentCompletedSets = [{ workout_date: "2026-11-01", exercise: "Pivot leg press", weight_kg: 100, reps: 10 }];
+  const plan = templateStrengthPlan({ date: "2026-12-18", athleteState: {}, strength: { recentCompletedSets } }, legs);
+  assert.ok(plan.deload);
+  assert.doesNotMatch(plan.rationale, /weights are lighter|váhy jsou tento týden lehčí/);
+});
