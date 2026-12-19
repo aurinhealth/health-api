@@ -322,7 +322,9 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
   if (!primary) return { ...prefs, days };
   const selected={ride:0,run:0,swim:0,gym:0};
   // A triathlete: the split's counts; the brick's run is added after, on a ride day.
-  const wanted = split ? { ...split.sessions, run: Math.max(0, (split.sessions.run || 0) - (split.brick ? 1 : 0)), gym: frequency.gym > 0 && count >= 8 ? 1 : 0 } : null;
+  // The gym they do takes one of the week's activities from 7 a week (weekProposal
+  // gives the split one endurance session less then).
+  const wanted = split ? { ...split.sessions, run: Math.max(0, (split.sessions.run || 0) - (split.brick ? 1 : 0)), gym: frequency.gym > 0 && count >= 7 ? 1 : 0 } : null;
   const tri = wanted ? Object.values(wanted).reduce((a, b) => a + b, 0) : 0;
   // A match day stays the match's (week-planner.js sanitizeEvents).
   const candidates = [0, 1, 2, 3, 4, 5, 6].filter(i => shift(start, i) >= today && prefs.availability[i].minutes >= 20 && !sessionsOn((week.days || []).find(d => d.date === shift(start, i))).length && !prefs.events?.[i]?.some(e => e.kind === 'match'));
@@ -377,7 +379,12 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
 // openWater: the swim setting (training profile: off, races or season).
 export function weekProposal({ prefs, start, today, week = {}, fitness = {}, state = {}, weather = {}, focus = null, history = null, plan = null, health = null, strain = null, triathlon = null, openWater = null }) {
   const historyEstimate=activityHistoryEstimate(history||week.days||[],today<start?today:start,focus?.weeklyHours);
-  const split = focus?.sport === 'triathlon' ? triathlonSplit({ ...(triathlon || {}), sessions: prefs.weeklyActivities ?? historyEstimate.count, minutes: (prefs.availability || []).reduce((n, d) => n + (Number(d?.minutes) || 0), 0) || null, daysToRace: focus.event?.daysLeft ?? null }) : null;
+  // A triathlete who does gym keeps it from 7 activities a week: the endurance split gets one less
+  // (their own days: when they have a gym day; else the gym in the same 21 days proposeEmptyDays reads).
+  const count = prefs.weeklyActivities ?? historyEstimate.count, reference = today < start ? today : start;
+  const gym = count >= 7 && ((prefs.days || []).some(d => d.length) ? prefs.days.some(d => d.includes('gym'))
+    : (history || week.days || []).some(d => d.date < reference && d.date >= shift(reference, -21) && (d.daily?.training?.completed || []).some(a => sportOf(a) === 'gym')));
+  const split = focus?.sport === 'triathlon' ? triathlonSplit({ ...(triathlon || {}), sessions: count - (gym ? 1 : 0), minutes: (prefs.availability || []).reduce((n, d) => n + (Number(d?.minutes) || 0), 0) || null, daysToRace: focus.event?.daysLeft ?? null }) : null;
   const planOn = plan?.plan ? planSports(plan.plan) : [];
   const proposedPrefs = proposeEmptyDays({ prefs, start, today, week, focus, history, split, planSports: planOn });
   const warnings = [], existing = (week.days || []).filter(d => d.date >= start && d.date <= shift(start, 6));
