@@ -63,6 +63,8 @@ struct CoachView: View {
     @State private var allowance: CoachAllowance?
     /// Used up and this conversation can't go on: the card and a dimmed field.
     @State private var usedUp = false
+    /// The open chat was written in the last 30 minutes: it may go on with the week used up (audit K14).
+    @State private var runningChat = false
     /// Packs of extra messages can be bought (the App Store is set up on the server).
     @State private var packsOnSale = false
     @State private var morePacks = false
@@ -340,7 +342,7 @@ struct CoachView: View {
         hasPro = status.hasAI || status.mode == "pilot"
         allowance = status.coachAllowance
         packsOnSale = status.packsBuyable == true
-        if allowance?.usedUp == true { usedUp = true } else if unlock { usedUp = false }
+        if allowance?.usedUp == true, !runningChat { usedUp = true } else if unlock { usedUp = false }
     }
 
     /// What holds in a temporary chat, above its messages.
@@ -615,7 +617,7 @@ struct CoachView: View {
         if let picture {
             guard let jpeg = await picture.jpegForUpload(side: 1600) else {
                 messages.removeAll { $0.id == id || $0.id == mine.id }
-                input = text
+                if resend == nil || input.isEmpty { input = text }
                 error = L10n.tr("Fotku se nepodařilo připravit. Zkus jinou.")
                 return
             }
@@ -701,7 +703,7 @@ struct CoachView: View {
         } catch APIError.coachAllowanceUsed(_, let a) {
             // The question stays in the field for next week.
             messages.removeAll { $0.id == id || $0.id == mine.id }
-            input = text
+            if resend == nil || input.isEmpty { input = text }
             photo = picture
             if let a { allowance = a }
             usedUp = true
@@ -1136,6 +1138,7 @@ struct CoachView: View {
         topic = nil
         filled = nil
         // A new conversation gets no extra messages.
+        runningChat = false
         usedUp = allowance?.usedUp == true
     }
 
@@ -1182,8 +1185,8 @@ struct CoachView: View {
         // A conversation written in the last 30 minutes may still go on with the week used up
         // (src/coach-allowance.js checkCoachMessage): the field stays open and the server
         // decides; a refused message stays in the field (audit K14).
-        let running = chat.messages.compactMap { ChatsPanel.date($0.createdAt) }.max().map { Date().timeIntervalSince($0) < 30 * 60 } ?? false
-        usedUp = allowance?.usedUp == true && !running
+        runningChat = chat.messages.compactMap { ChatsPanel.date($0.createdAt) }.max().map { Date().timeIntervalSince($0) < 30 * 60 } ?? false
+        usedUp = allowance?.usedUp == true && !runningChat
         // The proposals stay under the answer they came with, decided or still open.
         let actions = chat.actions ?? []
         messages = chat.messages.map { m in
