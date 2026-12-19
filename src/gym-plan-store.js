@@ -161,7 +161,8 @@ async function storedPlanValues(db, body) {
   const all = Array.isArray(body.rows) ? splitSides(body.rows, { columns: GYM_PLAN_COLUMNS.length, weaker, choice: lastSideChoice(history), catalog: EXERCISES }) : null;
   // Cut at MAX_ROWS without leaving a left side whose right side fell off.
   const split = all ? all.slice(0, MAX_ROWS) : body.rows;
-  while (all && all.length > MAX_ROWS && split.length && split.at(-1)?.[13] === 'L') split.pop();
+  const cut = all?.[MAX_ROWS], pairOf = r => r?.[13] === 'L' && cut?.[13] === 'P' && r[1] === cut[1] && String(r[2]) === String(cut[2]);
+  while (all && split.length && pairOf(split.at(-1))) split.pop();
   // Kladka: the cable ratio the planned kg are in, the exercise's newest
   // known one (strength-history.js cableUnits gave the weights in it).
   const units = new Map(history.filter(r => r.cable_units).map(r => [r.exercise, r.cable_units]));
