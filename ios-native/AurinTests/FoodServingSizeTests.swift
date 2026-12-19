@@ -16,6 +16,12 @@ final class FoodServingSizeTests: XCTestCase {
         XCTAssertEqual(size("140"), 140)
     }
 
+    /// Catalogue data often has a no-break space between the number and the unit (Gemini review).
+    func testNoBreakSpaceBeforeTheUnit() {
+        XCTAssertEqual(size("1\u{00A0}kg"), 1000)
+        XCTAssertEqual(size("33\u{202F}cl"), 330)
+    }
+
     func testCountOrImperialBeforeTheMetricSize() {
         XCTAssertEqual(size("2 cookies (30 g)"), 30)
         XCTAssertEqual(size("12 fl oz (355 ml)"), 355)

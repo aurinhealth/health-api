@@ -285,7 +285,7 @@ struct FoodProduct: Codable, Equatable, Identifiable {
             guard let range = text.range(of: #"(\d+(?:\.\d+)?)\s*("# + pattern + #")(?![a-z])"#, options: .regularExpression) else { continue }
             let match = String(text[range])
             let number = Double(match.prefix { $0.isNumber || $0 == "." }) ?? 0
-            let suffix = match.drop { $0.isNumber || $0 == "." || $0 == " " }
+            let suffix = match.drop { $0.isNumber || $0 == "." || $0.isWhitespace }
             guard number > 0 else { return nil }
             let factor = factors.first { suffix.range(of: "^(" + $0.0 + ")$", options: .regularExpression) != nil }?.1 ?? 1
             return number * factor
