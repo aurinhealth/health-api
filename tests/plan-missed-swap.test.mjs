@@ -55,3 +55,10 @@ test("a session the plan puts on a past day is past, never a chip", () => {
   assert.deepEqual(week.targets.items.map(x => x.date), [shift(start, 4)]);
   assert.deepEqual(week.past.map(x => x.date), [shift(start, 1)]);
 });
+
+test("a session moved from a past day onto a day ahead is a chip, not past", () => {
+  const today = shift(start, 3);
+  const week = planWholeWeek(() => ({ status: "ok", items: [] }), t => ({ ...t, items: [...t.items, { date: shift(start, 4), sport: "run", past: true, plan: { movedFrom: shift(start, 1) } }] }), start, today);
+  assert.deepEqual(week.targets.items.map(x => x.date), [shift(start, 4)]);
+  assert.deepEqual(week.past, []);
+});

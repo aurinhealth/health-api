@@ -1118,8 +1118,9 @@ export function planSessionsLeft(targets, plan, today, doneDates = []) {
 export function planWholeWeek(make, apply, start, today) {
   let targets = make(today);
   if (today > start && Array.isArray(targets.items)) targets = { ...targets, items: [...(make(start).items || []).filter(x => x.date < today).map(x => ({ ...x, past: true })), ...targets.items] };
-  // A session the plan moved onto an empty past day is past too.
-  const applied = apply(targets), isPast = x => x.past || x.date < today, past = (applied.items || []).filter(isPast);
+  // Past by its date: a session the plan moved onto an empty past day is past
+  // too, one moved from a past day onto a day ahead is not.
+  const applied = apply(targets), isPast = x => x.date < today, past = (applied.items || []).filter(isPast);
   return { targets: { ...applied, items: (applied.items || []).filter(x => !isPast(x)) }, past };
 }
 
