@@ -179,6 +179,55 @@ final class WriteQueueTests: XCTestCase {
         XCTAssertTrue(model.calendar.isEmpty)
     }
 
+    /// Dokončit while a set is still being saved: it waits for its own sheet
+    /// and gets the server's refusal of it (prověrka tréninků bod 30.2).
+    func testAWaitingGymSaveGetsItsRefusal() async {
+        ScriptedServer.script = [.status(200), .status(422)]
+        let date = "2026-12-19"
+        let first = Task { try await queue.saveGym(GymDay(date: date, values: [], cancelled: nil), date: date) }
+        while !queue.gymSaving.contains(date) { await Task.yield() }
+        do {
+            try await queue.saveGym(GymDay(date: date, values: [[.string("x")]], cancelled: nil), date: date, wait: true)
+            XCTFail("no refusal")
+        } catch {
+            guard case .rejected? = error as? OutboxRefusal else { return XCTFail("not rejected: \(error)") }
+        }
+        _ = try? await first.value
+        XCTAssertEqual(ScriptedServer.bodies.count, 2)
+    }
+
+    /// The set being saved is refused while Dokončit waits: that refusal is
+    /// the older sheet's. The finished sheet goes to the queue, which may send
+    /// it at once, so Dokončit ends without an error and the day is marked queued.
+    func testAFinishedSheetHandedToTheQueueStaysFinished() async throws {
+        ScriptedServer.script = [.status(422), .status(200)]
+        let date = "2026-12-20"
+        let first = Task { try await queue.saveGym(GymDay(date: date, values: [], cancelled: nil), date: date) }
+        while !queue.gymSaving.contains(date) { await Task.yield() }
+        try await queue.saveGym(GymDay(date: date, values: [[.string("x")]], cancelled: nil), date: date, wait: true)
+        _ = try? await first.value
+        // Sent from the queue (or as the next save): both sheets reached the server.
+        for _ in 0..<50 where ScriptedServer.bodies.count < 2 { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(ScriptedServer.bodies.count, 2)
+    }
+
+    /// The older sheet and then the queued finished sheet are both refused:
+    /// Dokončit waits for the queue's answer and gets the refusal of its own sheet.
+    func testAFinishedSheetRefusedFromTheQueueIsRefusedToTheWait() async {
+        ScriptedServer.script = [.status(422), .status(422)]
+        let date = "2026-12-21"
+        let first = Task { try await queue.saveGym(GymDay(date: date, values: [], cancelled: nil), date: date) }
+        while !queue.gymSaving.contains(date) { await Task.yield() }
+        do {
+            try await queue.saveGym(GymDay(date: date, values: [[.string("x")]], cancelled: nil), date: date, wait: true)
+            XCTFail("no refusal")
+        } catch {
+            guard case .rejected? = error as? OutboxRefusal else { return XCTFail("not rejected: \(error)") }
+        }
+        _ = try? await first.value
+        XCTAssertFalse(queue.gymQueued.contains(date))
+    }
+
     func testSignOutForgetsTheRunningGymWorkout() throws {
         let point = LiveWorkout.Checkpoint(start: Date(), at: Date(), paused: 0, kcal: 0, hrSum: 0, hrCount: 0, maxHr: nil, trail: [], beats: [])
         UserDefaults.standard.set(try JSONEncoder().encode(point), forKey: LiveWorkout.Checkpoint.key)

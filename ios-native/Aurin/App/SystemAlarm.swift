@@ -130,6 +130,20 @@ enum SystemAlarm {
         UserDefaults.standard.removeObject(forKey: onceKey)
     }
 
+    /// Signing out or deleting the account: its alarms and the watch's backup
+    /// stop ringing, and "Wake me on iPhone" waits for the next account to turn it on.
+    static func forget() {
+        cancel()
+        #if canImport(AlarmKit)
+        if #available(iOS 26, *), let text = UserDefaults.standard.string(forKey: backupKey), let id = UUID(uuidString: text) {
+            try? AlarmManager.shared.cancel(id: id)
+        }
+        #endif
+        for key in [backupKey, backupKey + "Time", "systemAlarmBackupSnoozed", "systemAlarm", "systemAlarmOnWatch"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
     private static let backupKey = "systemAlarmBackup"
 
     /// When the iPhone's backup for the watch's alarm rings, if set.
