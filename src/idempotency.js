@@ -6,7 +6,7 @@ import { L } from "./lang.js";
 // drink or the weigh-in a second time. Such a write carries the client's
 // requestId (a UUID); the first answer is kept per user and returned again for
 // a repeated id instead of running the write once more.
-const ROUTES = new Set(["/app/api/food/log", "/app/api/fluids", "/app/api/weight"]);
+const ROUTES = new Set(["/app/api/food/log", "/app/api/food/entry", "/app/api/fluids", "/app/api/weight"]);
 const VALID_ID = /^[A-Za-z0-9_-]{10,80}$/;
 // Kept long enough for a phone that was offline for a week or two.
 const KEEP_DAYS = 30;
