@@ -171,20 +171,30 @@ struct GymDay: Decodable, Equatable {
     /// warmup (the new exercise needs none) its warm-ups go. Its sets still to
     /// do count from 1 again, so a half-done exercise shows no "3/2"
     /// (training review 2026-12-18, point 23).
+    /// Returns the rows taken out, so row-keyed state can follow (as after a set swiped away).
+    @discardableResult
     mutating func replace(exercise: String, with name: String, kg: String? = nil, note: String? = nil, reps: String? = nil,
-                          isolation: Bool? = nil, warmup: Bool? = nil) {
+                          isolation: Bool? = nil, warmup: Bool? = nil) -> [Int] {
         var before = kg ?? ""
-        let isOpen = { (i: Int) in i >= Self.firstSetRow && self.values[i].count > 1 && self.values[i][1].string == exercise
-            && !(self.values[i].count > 8 && Self.isDone(self.values[i][8].string)) }
-        let dropped = values.indices.filter { isOpen($0) && ((isolation == false && Self.rowType(values[$0]) == "DROP")
-            || (warmup == false && Self.isWarmupRow(values[$0]))) }
-        for index in dropped.reversed() { values.remove(at: index) }
-        let open = values.indices.filter(isOpen)
+        func isOpen(_ rows: [[JSONValue]], _ i: Int) -> Bool {
+            i >= Self.firstSetRow && rows[i].count > 1 && rows[i][1].string == exercise
+                && !(rows[i].count > 8 && Self.isDone(rows[i][8].string))
+        }
+        let rows = values
+        let gone = rows.indices.filter { isOpen(rows, $0) && ((isolation == false && Self.rowType(rows[$0]) == "DROP")
+            || (warmup == false && Self.isWarmupRow(rows[$0]))) }
+        for index in gone.reversed() { values.remove(at: index) }
+        let kept = values
+        let open = kept.indices.filter { isOpen(kept, $0) }
+        // One number per set: both sides of a set by sides share it.
         var number = 0
         for index in open where !Self.isWarmupRow(values[index]) {
-            if Self.rowType(values[index]) == "WORK" { number += 1 }
+            if Self.rowType(values[index]) == "WORK", cell(values[index], 13) != "P" { number += 1 }
             set(row: index, column: 2, String(max(number, 1)))
-            if isolation == false, values[index].count > 11 { set(row: index, column: 11, "FALSE") }
+            guard isolation == false else { continue }
+            if values[index].count > 11 { set(row: index, column: 11, "FALSE") }
+            // The plan's letter too: F (to failure) or D would bring them back when the set is done.
+            if let letter = cell(values[index], 14), ["F", "D"].contains(letter.uppercased()) { set(row: index, column: 14, "") }
         }
         let warmups = Set(open.filter { Self.isWarmupRow(values[$0]) }.map { cell(values[$0], 2) ?? "" }).count
         for index in open {
@@ -205,6 +215,7 @@ struct GymDay: Decodable, Equatable {
                 set(row: index, column: 9, note + day)
             }
         }
+        return gone
     }
 
     /// A warm-up's weight from the work weight, as the generator ramps it

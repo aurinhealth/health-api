@@ -79,6 +79,23 @@ final class GymSwapTests: XCTestCase {
         XCTAssertEqual(work[11].string, "FALSE")
     }
 
+    func testAPlanLetterToFailureGoesToo() {
+        var last = row("WORK", "Cable fly", "1", "20")
+        last[14] = .string("F")
+        var d = day([last])
+        d.replace(exercise: "Cable fly", with: "Barbell bench press", kg: "60", isolation: false, warmup: true)
+        XCTAssertEqual(d.values.first { $0.count > 14 && $0[1].string == "Barbell bench press" }?[14].string, "")
+    }
+
+    func testBothSidesOfASetKeepOneNumber() {
+        func side(_ r: [JSONValue], _ s: String) -> [JSONValue] { var r = r; r[13] = .string(s); return r }
+        var d = day([side(row("WORK", "DB lunge", "1", "10"), "L"), side(row("WORK", "DB lunge", "1", "10"), "P"),
+                     side(row("WORK", "DB lunge", "2", "10"), "L"), side(row("WORK", "DB lunge", "2", "10"), "P")])
+        let gone = d.replace(exercise: "DB lunge", with: "Bulgarian split squat", kg: "12", isolation: false, warmup: false)
+        XCTAssertEqual(gone, [])
+        XCTAssertEqual(d.exercises[0].sets.map(\.number), ["1", "1", "2", "2"])
+    }
+
     func testAnIsolationExerciseKeepsItsDropSet() {
         var d = day([row("WORK", "Cable fly", "1", "20"), row("DROP", "Cable fly", "1", "16")])
         d.replace(exercise: "Cable fly", with: "Pec deck", kg: "40", isolation: true, warmup: false)

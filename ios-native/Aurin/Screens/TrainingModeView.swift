@@ -2700,10 +2700,12 @@ struct TrainingModeView: View {
     private func swapExercise(_ name: String, for alt: GymAlternative) async {
         guard var next = day else { return }
         let before = next, swapsBefore = swaps, indexBefore = index
-        let rows = Set(next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row))
+        let open = next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row)
         let onScreen = next.exercises[safe: index]?.name == name
-        next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string,
+        let gone = next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string,
             isolation: alt.isolation, warmup: alt.warmup)
+        rowsGone(gone)
+        let rows = Set(open.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
         if GymSides.splitsItself(alt.name), let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }),
            let swapped = next.exercises[safe: at], !swapped.bySides, !swapped.sets.contains(where: \.done) {
             next.setSides(at: at, true)
@@ -2715,7 +2717,8 @@ struct TrainingModeView: View {
         swaps = GymSwaps.list(date)
         // The timer goes back only when it moved and the new exercise had no time of its own before.
         lastSwap = SwapUndo(from: name, to: alt.name, day: before, after: next, swaps: swapsBefore, index: indexBefore,
-                            renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }))
+                            renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }),
+                            gone: gone)
         swapToast = alt.name
         // The exercise on screen stays on screen, now as the alternative.
         if onScreen, let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }) {
@@ -2739,6 +2742,7 @@ struct TrainingModeView: View {
         guard let undo = lastSwap, Self.canUndo(undo, in: day) else { lastSwap = nil; return }
         lastSwap = nil
         if undo.renamed { live.rename(undo.to, to: undo.from) }
+        rowsBack(undo.gone)
         day = undo.day
         swaps = undo.swaps
         GymSwaps.save(undo.swaps, date: date)
@@ -3157,16 +3161,34 @@ struct TrainingModeView: View {
         }
     }
 
+    /// Rows taken out of the day (a set swiped away, a swap's drop sets or
+    /// warm-ups): what is kept by row follows the rows after them.
+    private func rowsGone(_ gone: [Int]) {
+        guard !gone.isEmpty else { return }
+        let move: (Int) -> Int? = { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
+        picked = Set(picked.compactMap(move))
+        planLetters = Self.moved(planLetters, move)
+        kept = Set(kept.compactMap(move))
+        typed.move(move)
+        moveRests(move)
+    }
+
+    /// The other way, when Undo puts the rows back.
+    private func rowsBack(_ gone: [Int]) {
+        guard !gone.isEmpty else { return }
+        let move: (Int) -> Int? = { row in gone.sorted().reduce(row) { at, back in back <= at ? at + 1 : at } }
+        picked = Set(picked.compactMap(move))
+        planLetters = Self.moved(planLetters, move)
+        kept = Set(kept.compactMap(move))
+        typed.move(move)
+        moveRests(move)
+    }
+
     /// A set swiped away (with its drop sets). The fields follow
     /// the set now at hand.
     private func deleteSet(_ set: GymSet) async {
         guard var next = day else { return }
-        let gone = next.deleteSet(row: set.row)
-        picked = Set(picked.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
-        planLetters = Self.moved(planLetters) { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
-        kept = Set(kept.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
-        typed.move { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
-        moveRests { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
+        rowsGone(next.deleteSet(row: set.row))
         // As after Set done: the next exercise with sets left, else the stretching
         // or cardio after the exercises, never back to the first one (Petr 2026-11-28).
         var part: GymDayPart?
@@ -3485,6 +3507,8 @@ struct SwapUndo: Equatable {
     let index: Int
     /// The old exercise left the day, so the watch's time went with it.
     let renamed: Bool
+    /// Rows the swap took out (drop sets, warm-ups): Undo puts the rows after them back.
+    var gone: [Int] = []
 }
 
 /// The yes for "Odebrat tento cvik", apart from the screen's long chain of modifiers.
