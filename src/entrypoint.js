@@ -1323,7 +1323,9 @@ async function generateReplacement(env, ctx, c) {
 async function replacePlannedSession(env, c, onScheduled = null) {
   const id = String(c.eventId).replace(/^planned:/, ''), event = await env.DB.prepare("SELECT start_time FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND external_id=?").bind(env.USER_ID, 'planned:' + id).first();
   if (!event || String(event.start_time).slice(0, 10) !== c.date) return null;
-  const scheduled = await scheduleWorkoutInIntervals(env, env.DB, { workoutId: c.to.workoutId, date: c.date, confirm: true, environment: c.environment });
+  // The new session keeps the time of day the old one had.
+  const time = String(event.start_time).slice(11, 16);
+  const scheduled = await scheduleWorkoutInIntervals(env, env.DB, { workoutId: c.to.workoutId, date: c.date, confirm: true, environment: c.environment, startTime: /^\d\d:\d\d$/.test(time) && time !== '00:00' ? time : null });
   onScheduled?.(scheduled);
   // The same workout already on that day is that event itself: it stays.
   if (String(scheduled.intervalsEventId || '') !== id) await deletePlannedEvent(env, { eventId: id });
@@ -1336,15 +1338,20 @@ async function replacePlannedSession(env, c, onScheduled = null) {
 // is replaced by the plan's new one, or deleted when the day has none now.
 // Anything else on the day stays, and so does a day with nothing scheduled
 // (prověrka tréninků 2026-12-18, bod 5). `before` is the plan's sessions
-// (planSessionsOn) read before the change.
+// (planSessionsOn) read before the change: all of them, also those already in
+// the calendar (calendar:true), or null when a week could not be read, and
+// then nothing is touched.
 const planDaysAhead=today=>Array.from({length:14},(_,i)=>shiftDate(today,i));
 async function planSessionsOn(env,ctx,dates){
   const weeks=[...new Set(dates.map(mondayOfDate))];
-  return (await Promise.all(weeks.map(w=>computeWeekTargets(env,ctx,w).catch(()=>null)))).flatMap(t=>(t?.items||[]).filter(x=>x.plan?.workoutId&&dates.includes(x.date)));
+  const targets=await Promise.all(weeks.map(w=>computeWeekTargets(env,ctx,w,null,{calendar:true}).catch(()=>null)));
+  if(targets.some(t=>!t))return null;
+  return targets.flatMap(t=>(t.items||[]).filter(x=>x.plan?.workoutId&&dates.includes(x.date)));
 }
 async function syncPlanEvents(env,ctx,plan,dates,before){
   const sports=planSports(plan);
   const after=await planSessionsOn(env,ctx,dates);
+  if(!before||!after)return 1;
   const at=(list,date,sport)=>list.find(x=>x.date===date&&x.sport===sport&&(x.slot||0)===0)?.plan?.workoutId||null;
   let failed=0;
   const sorted=[...dates].sort();
@@ -1443,7 +1450,7 @@ function intervalsSleep(env,ctx,data,start,end){
 }
 
 // original: also the same week of the plan as it was made (targets.original, its items), for planChanges.
-async function computeWeekTargets(env,ctx,start,prefs,{original=false}={}){
+async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=false}={}){
   // Without prefs (the plan's week, the plan proposal) the saved week plan decides.
   prefs=prefs||await getWeekPlan(env.DB,start);
   const end=shiftDate(start,7),today=localToday();
@@ -1460,7 +1467,8 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false}={}){
     const sport=sportOfType((r.source_family==='google-wearables'||r.source_family==='apple-health')?{WEIGHTLIFTING:'weight',WEIGHTS:'weight',STRENGTH_TRAINING:'weight',RUNNING:'run',BIKING:'ride'}[p.exercise?.exerciseType]:p.type);
     if(r.data_type==='planned-workout'&&!/nutrition/i.test(String(p.name||'')+' '+String(p.category||''))){d.planned+=Number(p.icu_training_load)||0;}
     if(sport==='run'){const m=runOn[d.date]||={planned:0,done:0};if(r.data_type==='planned-workout')m.planned+=(Number(p.moving_time)||0)/60;else m.done+=activityFromRow(r)?.minutes||0;}
-    if(sport&&!/nutrition/i.test(String(p.name||'')))d.sports.push(sport);}
+    // calendar: the plan's sessions also where the calendar already has one (syncPlanEvents).
+    if(sport&&!/nutrition/i.test(String(p.name||''))&&!(calendar&&r.data_type==='planned-workout'))d.sports.push(sport);}
   for(const d of days)if(gymDays.has(d.date))d.sports.push('gym');
   const runCommitted=days.reduce((n,d)=>n+committedRunMinutes(d.date,today,runOn[d.date]?.planned,runOn[d.date]?.done),0);
   // The forecast decides outdoor or indoor (and so the length) unless the athlete chose.
@@ -1479,7 +1487,7 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false}={}){
   if(plan.plan&&start===mondayOfDate(today)&&!(plan.plan.trendChecked>=start)){
     const rows=hrvSourceRows(wellness,(await googleHealthFor(env,ctx,today).catch(()=>({})))?.wellness,start);
     const changed=await planTrendCheck(env,plan.plan,start,{hrvDown,hrv:hrvDown?hrvTrend(rows,start,wellness):null,thresholdPace:plan.thresholdPace}).catch(()=>null);
-    if(changed)return computeWeekTargets(env,ctx,start,prefs,{original});
+    if(changed)return computeWeekTargets(env,ctx,start,prefs,{original,calendar});
   }
   const targets=build(plan);
   return original&&plan.original?{...targets,original:build(plan.original).items}:targets;

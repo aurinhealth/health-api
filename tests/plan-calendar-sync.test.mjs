@@ -50,3 +50,28 @@ test('a change or its Undo looks at two weeks ahead, not only the days the reque
   assert.equal((route.match(/changed=planDaysAhead\(today\)/g) || []).length, 2);
   assert.match(source, /const planDaysAhead=today=>Array\.from\(\{length:14\}/);
 });
+
+test('a week that cannot be read touches nothing, and the plan is read with its calendar sessions', async () => {
+  const calls = [];
+  const opts = [];
+  const context = vm.createContext({
+    console, mondayOfDate: () => '2026-12-21', planSports: () => ['run'],
+    computeWeekTargets: async (_e, _c, _w, _p, o) => { opts.push(o); throw new Error('Intervals down'); },
+    replacePlannedSession: async () => { calls.push('replace'); },
+    deletePlannedEvent: async () => { calls.push('delete'); }
+  });
+  vm.runInContext(slice(source, 'async function planSessionsOn(', '\n// "Kontrola týdne"'), context);
+  const env = { USER_ID: 1, DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: [{ sport: 'run', workout_id: 'run-thr-1', environment: 'outdoor', intervals_event_id: 'local-a', scheduled_date: '2026-12-21' }] }) }) }) } };
+  const before = [{ date: '2026-12-21', sport: 'run', slot: 0, plan: { workoutId: 'run-thr-1' } }];
+  assert.equal(await context.syncPlanEvents(env, {}, {}, ['2026-12-21'], before), 1);
+  assert.deepEqual(calls, []);
+  assert.equal(await context.planSessionsOn(env, {}, ['2026-12-21']), null);
+  assert.equal(JSON.stringify(opts[0]), '{"calendar":true}');
+  // calendar:true keeps a planned calendar session from covering the plan's own one.
+  assert.match(source, /!\(calendar&&r\.data_type==='planned-workout'\)\)d\.sports\.push\(sport\)/);
+});
+
+test('a replaced session keeps its time of day', () => {
+  const fn = slice(source, 'async function replacePlannedSession(', '\n// A confirmed change of the plan');
+  assert.match(fn, /startTime: \/\^\\d\\d:\\d\\d\$\/\.test\(time\) && time !== '00:00' \? time : null/);
+});
