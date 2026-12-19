@@ -997,11 +997,14 @@ function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, sh
   const options = sport => key[sport] ? freeOf(sport).filter(x => x !== longs[sport]) : [], orNone = list => list.length ? list : [null];
   const far = (sport, x) => x ? Math.abs(daysBetween(x.date, longs[sport]?.date || x.date)) : 0;
   const near = x => x ? longDates.filter(d => apart(d, x.date) < 2).length : 0;
-  const bad = ([r, u]) => (r && u && apart(r.date, u.date) < 2 ? 10 : 0) + near(r) * 3 + near(u) * 3;
+  // Three hard days on the legs in a row (a key, the long ride, the long run) is the worst;
+  // two keys back to back is better than that (training review 2026-12-18, B13).
+  const threeInARow = list => { const on = new Set(list.filter(Boolean).map(x => weekdayOf(x.date ?? x))); return [0, 1, 2, 3, 4, 5, 6].some(i => on.has(i) && on.has((i + 1) % 7) && on.has((i + 2) % 7)); };
+  const bad = ([r, u]) => (threeInARow([...longDates, r, u]) ? 20 : 0) + (r && u && apart(r.date, u.date) < 2 ? 4 : 0) + near(r) * 3 + near(u) * 3;
   const total = (f, [r, u]) => f("ride", r) + f("run", u), minutes = (_, x) => x?.minutes || 0;
   const [ride, run] = orNone(options("ride")).flatMap(r => orNone(options("run")).map(u => [r, u])).sort((a, b) => bad(a) - bad(b) || total(far, b) - total(far, a) || total(minutes, b) - total(minutes, a))[0];
-  // Next to each other whatever the days: one of them, by turns week by week.
-  const dropped = ride && run && apart(ride.date, run.date) < 2 ? (pw.week % 2 ? run : ride) : null;
+  // Three hard leg days in a row whatever the days: one of the keys, by turns week by week.
+  const dropped = ride && run && threeInARow([...longDates, ride, run]) ? (pw.week % 2 ? run : ride) : null;
   const hard = [...longDates, ...[ride, run].filter(x => x && x !== dropped).map(x => x.date)];
   const swim = options("swim").sort((a, b) => Number(hard.includes(a.date)) - Number(hard.includes(b.date)) || far("swim", b) - far("swim", a) || b.minutes - a.minutes)[0];
   for (const [sport, x] of [["ride", ride], ["run", run], ["swim", swim]]) if (x && x !== dropped) x.key = key[sport];
