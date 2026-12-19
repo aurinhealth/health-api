@@ -28,3 +28,22 @@ test('a gym change confirmed from the chat is written to Intervals.icu at its ti
   assert.match(part, /writeStrengthPlanToIntervals\(env,\{date:a\.date,rows:values\.slice\(7\)/);
   assert.ok(part.indexOf('writeStrengthPlanToIntervals(') > part.indexOf("saved.meta?.changes!==1"));
 });
+
+test('the rest card stays when its new workout could not be made', async () => {
+  const { confirmInChat } = await import('../src/coach-chat-confirm.js');
+  const workout = { draftId: 1, action: { type: 'workout', date: '2026-12-19', sport: 'ride', minutes: 45 } };
+  const rest = { draftId: 2, action: { type: 'rest', eventId: 'planned:9', date: '2026-12-19', sport: 'ride' } };
+  const tapped = [];
+  const done = await confirmInChat([workout, rest], async id => { tapped.push(id); return id === 1 ? { ok: false, message: 'No workout' } : { ok: true }; });
+  assert.deepEqual(tapped, [1]);
+  assert.deepEqual(done.map(d => d.done), [false, false]);
+  const ok = await confirmInChat([workout, rest], async () => ({ ok: true }));
+  assert.deepEqual(ok.map(d => d.done), [true, true]);
+});
+
+test('Undo of a chat gym change puts the calendar event back too', () => {
+  const src = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
+  const part = src.slice(src.indexOf("else if(['gym_swap','gym_add','gym_remove'].includes(a.type)){"), src.indexOf("else if(a.type==='other_event'){"));
+  assert.match(part, /gymUndo\(env,draft,latest\.values,values,row\.id,oldEvent\?\{event:JSON\.parse\(oldEvent\.event_json\)\}:\{\}\)/);
+  assert.ok(part.indexOf("event_key=?") < part.indexOf('writeStrengthPlanToIntervals('));
+});

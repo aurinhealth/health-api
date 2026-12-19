@@ -71,10 +71,13 @@ export const answerAsks = conversation => {
 // Each card confirmed through `confirm(draftId)` (the card's own endpoint);
 // what the coach is told: the change and done or why it failed.
 export async function confirmInChat(drafts, confirm) {
-  const out = [];
+  const out = [], failed = new Set();
   for (const d of drafts) {
-    const proposal = actionSummary(d.action);
-    try { const r = await confirm(d.draftId); out.push(r.ok ? { proposal, done: true, draftId: d.draftId, action: d.action } : { proposal, done: false, reason: r.message || '' }); }
+    const proposal = actionSummary(d.action), day = d.action?.date + '|' + d.action?.sport;
+    // The old session leaves only once its new workout is in.
+    if (d.action?.type === 'rest' && failed.has(day)) { out.push({ proposal, done: false, reason: '' }); continue; }
+    if (d.action?.type === 'workout') failed.add(day);
+    try { const r = await confirm(d.draftId); if (r.ok && d.action?.type === 'workout') failed.delete(day); out.push(r.ok ? { proposal, done: true, draftId: d.draftId, action: d.action } : { proposal, done: false, reason: r.message || '' }); }
     catch (error) { out.push({ proposal, done: false, reason: error.message }); }
   }
   return out;
