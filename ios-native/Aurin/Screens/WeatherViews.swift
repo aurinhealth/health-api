@@ -687,8 +687,10 @@ enum DeviceLocation {
         guard status == .authorizedWhenInUse || status == .authorizedAlways else { return }
         let last = UserDefaults.standard.double(forKey: checkedKey)
         guard Date().timeIntervalSince1970 - last > 2 * 3600 else { return }
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: checkedKey)
+        // Counted only once the place is known: after a GPS or network failure it tries
+        // again at the next refresh, not two hours later (audit T10).
         guard let place = try? await self.place() else { return }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: checkedKey)
         let saved = UserDefaults.standard.array(forKey: savedKey) as? [Double] ?? []
         if saved.count == 2 {
             let moved = CLLocation(latitude: saved[0], longitude: saved[1]).distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude))

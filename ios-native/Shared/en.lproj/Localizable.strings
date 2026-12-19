@@ -5900,3 +5900,8 @@
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
 "Nákup proběhl. Aurin Pro se odemkne, jakmile ho potvrdí náš server." = "Purchase complete. Aurin Pro unlocks as soon as our server confirms it.";
+"Změnu jen na zítřek se nepodařilo uložit. Zkus to znovu." = "Couldn't save the change for tomorrow only. Try again.";
+"Odpověď se přerušila. Zkus to znovu." = "The answer was cut off. Try again.";
+"Limit se nepodařilo načíst. Zkus to znovu později." = "Couldn't load the limit. Try again later.";
+"Hledání se nepodařilo." = "The search didn't work.";
+"Kouče se teď nepodařilo načíst" = "The coach couldn’t load right now";
