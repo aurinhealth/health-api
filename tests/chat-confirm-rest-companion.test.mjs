@@ -25,7 +25,8 @@ test('the old session\'s rest card goes with the new workout, a lone rest card s
 test('a gym change confirmed from the chat is written to Intervals.icu at its time', () => {
   const src = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
   const part = src.slice(src.indexOf("else if(['gym_swap','gym_add','gym_remove'].includes(a.type)){"), src.indexOf("else if(a.type==='other_event'){"));
-  assert.match(part, /writeStrengthPlanToIntervals\(env,\{date:a\.date,rows:values\.slice\(7\)/);
+  assert.match(part, /gymOf=v=>\(\{date:a\.date,rows:v\.slice\(7\)/);
+  assert.match(part, /writeStrengthPlanToIntervals\(env,gymOf\(values\)/);
   assert.ok(part.indexOf('writeStrengthPlanToIntervals(') > part.indexOf("saved.meta?.changes!==1"));
 });
 
@@ -44,6 +45,6 @@ test('the rest card stays when its new workout could not be made', async () => {
 test('Undo of a chat gym change puts the calendar event back too', () => {
   const src = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
   const part = src.slice(src.indexOf("else if(['gym_swap','gym_add','gym_remove'].includes(a.type)){"), src.indexOf("else if(a.type==='other_event'){"));
-  assert.match(part, /gymUndo\(env,draft,latest\.values,values,row\.id,oldEvent\?\{event:JSON\.parse\(oldEvent\.event_json\)\}:\{\}\)/);
+  assert.match(part, /gymUndo\(env,draft,latest\.values,values,row\.id,\{event:oldEvent\?JSON\.parse\(oldEvent\.event_json\):strengthPlanToIntervalsEvent\(gymOf\(latest\.values\),\{durationMinutes:gymPlanMinutes\(latest\.values\)\|\|60,startTime\}\)\}\)/);
   assert.ok(part.indexOf("event_key=?") < part.indexOf('writeStrengthPlanToIntervals('));
 });

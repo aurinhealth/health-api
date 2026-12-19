@@ -52,7 +52,7 @@ test('the gym plan goes back only while it is as the change left it, once', asyn
 test('the confirm keeps the undo only with Chat v1, and the chat undoes before the coach reads the plan', () => {
   const src = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
   assert.match(src, /async function gymUndo\(env,draft,before,after,draftId,extra=\{\}\)\{\n\s*if\(!chatV1On\(env\)\)return \{\};/);
-  assert.match(src, /result=\{status:'ok',date:a\.date,values,\.\.\.await gymUndo\(env,draft,latest\.values,values,row\.id,oldEvent\?\{event:JSON\.parse\(oldEvent\.event_json\)\}:\{\}\)\}/);
+  assert.match(src, /result=\{status:'ok',date:a\.date,values,\.\.\.await gymUndo\(env,draft,latest\.values,values,row\.id,\{event:oldEvent\?JSON\.parse\(oldEvent\.event_json\):strengthPlanToIntervalsEvent\(gymOf\(latest\.values\)/);
   assert.match(src, /preview,\.\.\.await gymUndo\(env,draft,a\.trim\.source,a\.trim\.values,row\.id\)\}/);
   const undo = src.indexOf('const undoAsked=!ghost&&!body.pushReply&&chatV1On(env)&&chatUndo(message)'), reads = src.indexOf("onProgress(L('Kouč čte tvoje data…'");
   assert.ok(undo > 0 && undo < reads);
