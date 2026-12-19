@@ -785,7 +785,9 @@ export function planWeek(plan, date) {
   const softenLong = l => {
     if (!l) return l;
     const fam = l.family === "run-long-progressive" || l.family === "run-long-mp" ? "run-long" : l.family;
-    const mins = returnWeekIdx === 0 && l.minutes ? Math.max(30, Math.round(l.minutes * .7 / 5) * 5) : l.minutes;
+    // The second week back the long session grows to 85 %, not straight to the full length (training review 2026-12-18, point 13).
+    const share = returnWeekIdx === 0 ? .7 : returnWeekIdx >= 1 ? .85 : 1;
+    const mins = share < 1 && l.minutes ? Math.max(30, Math.round(l.minutes * share / 5) * 5) : l.minutes;
     return { ...l, ...(fam ? { family: fam } : {}), ...(mins ? { minutes: mins } : {}) };
   };
   const softenSports = sports => sports && Object.fromEntries(Object.entries(sports).map(([s, v]) => [s, {
