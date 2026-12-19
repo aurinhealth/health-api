@@ -173,3 +173,9 @@ test("a gym day with a stored plan keeps its other strength events for Undo", ()
   assert.match(swap, /gymRows\.map\(r=>planEvent&&r\.external_id==='planned:'\+planEvent\.id\?null:oldSession\(r\.external_id\)\)/);
   assert.doesNotMatch(swap, /const olds=oldGymValues\?\[\]/);
 });
+
+test("a new gym day whose send to Intervals.icu failed is still deleted by Undo", () => {
+  // The local calendar entry is found by its key when the send threw.
+  assert.match(route, /if\(!oldGymValues\)\{const local=iv\?\.eventId\?\{id:iv\.eventId\}:await env\.DB\.prepare\('SELECT id FROM local_workouts WHERE user_id=\? AND event_key=\?'\)\.bind\(env\.USER_ID,'health-strength-'\+dp\.date\)/);
+  assert.match(route, /if\(local\?\.id\)backup\.newEventId='planned:'\+local\.id;/);
+});
