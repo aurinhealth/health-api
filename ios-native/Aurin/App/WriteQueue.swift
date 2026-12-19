@@ -290,10 +290,12 @@ final class WriteQueue {
             gymPending[date] = day
             guard wait else { return }
             gymFailed[date] = nil
+            gymRefused[date] = nil
             // A cancelled wait stops here (the sheet still goes out with the save under way).
             while gymSaving.contains(date) { try await Task.sleep(nanoseconds: 100_000_000) }
             if let error = gymFailed.removeValue(forKey: date) { throw error }
             // Its sheet went to the queue: while the queue sends it now (up to 10 s), wait for its answer.
+            // A sheet still waiting after that is kept as any queued write is (sent later, a refusal noted then).
             var waited = 0
             while gymQueued.contains(date), items.contains(where: { $0.key == "gym:" + date }), canSend(), waited < 100 {
                 try await Task.sleep(nanoseconds: 100_000_000)
