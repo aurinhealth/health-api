@@ -242,6 +242,8 @@ struct AddFoodSheet: View {
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self), let image = await UIImage.photo(data) {
                     read(image, mode: "portion")
+                } else {
+                    message = L10n.tr("Fotku se nepodařilo otevřít. Zkus jinou.")
                 }
                 galleryItem = nil
             }
