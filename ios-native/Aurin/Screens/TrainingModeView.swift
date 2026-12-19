@@ -1083,8 +1083,8 @@ struct TrainingModeView: View {
             guard let day, let after = Self.nextUndone(day.exercises, after: offset), after > offset else { return nil }
             return GymRestSettingsView.before(day.exercises[safe: after], setting: restExercises)
         }
-        if next.drop { return 0 }
-        if s.side == "L" && next.side == "P" { return s.plannedSideRest ?? 0 }
+        if next.drop && next.side == s.side { return 0 }
+        if s.side == "L" && next.side == "P" && next.number == s.number { return s.plannedSideRest ?? 0 }
         return s.warmup ? 60 : GymRestSettingsView.between(s, setting: restSets)
     }
 
@@ -3361,7 +3361,8 @@ struct TrainingModeView: View {
         var rest = set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
         let otherSide = set.side == "L" && next.exercises[safe: index]?.sets.contains { $0.number == set.number && $0.side == "P" && !$0.done } == true
         // A drop set after it: straight on with the lighter weight.
-        let intoDrop = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })?.drop == true
+        let upcomingSet = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })
+        let intoDrop = upcomingSet?.drop == true && upcomingSet?.side == set.side
         if intoDrop {
             rest = 0
         } else if otherSide {
