@@ -84,7 +84,9 @@ final class GymSwapTests: XCTestCase {
         last[14] = .string("F")
         var d = day([last])
         d.replace(exercise: "Cable fly", with: "Barbell bench press", kg: "60", isolation: false, warmup: true)
-        XCTAssertEqual(d.values.first { $0.count > 14 && $0[1].string == "Barbell bench press" }?[14].string, "")
+        // The cell is emptied (an empty cell reads as nil).
+        let work = d.values.first { $0.count > 14 && $0[1].string == "Barbell bench press" }!
+        XCTAssertNil(work[14].string)
     }
 
     func testBothSidesOfASetKeepOneNumber() {
