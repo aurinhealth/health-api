@@ -188,6 +188,19 @@ test("The day before a long ride: the extra carbs go to dinner and lunch, the ot
   assert.ok(Math.abs(sum("kcal") - 3000) <= 30, String(sum("kcal")));
 });
 
+test("the evening carbs come out of what is left, never on top of a reached target (audit F7)", () => {
+  const nutrition = { calorieTarget: 3000, macros: { protein_g: 140, carbs_g: 500, fat_g: 70 }, calorieBreakdown: { eveningCarbsG: 200 } };
+  const full = { entries: [entry(1, "Oběd", DATE + "T12:30:00", 3000, { mealType: "lunch" })], totals: { kcal: 3000, protein_g: 140, carbs_g: 500, fat_g: 70 } };
+  const dinner = buildFood({ date: DATE, hour: 18, food: full, daily: { nutrition } }).meals.find(m => m.type === "dinner");
+  assert.equal(dinner.suggestion.kcal, 0);
+  assert.equal(dinner.suggestion.carbs, 0);
+  // Half the reserve left: dinner gets no more than that.
+  const half = { entries: [entry(1, "Oběd", DATE + "T12:30:00", 2600, { mealType: "lunch" })], totals: { kcal: 2600, protein_g: 140, carbs_g: 400, fat_g: 70 } };
+  const some = buildFood({ date: DATE, hour: 18, food: half, daily: { nutrition } }).meals.find(m => m.type === "dinner");
+  assert.ok(some.suggestion.kcal <= 400, String(some.suggestion.kcal));
+  assert.ok(some.suggestion.carbs <= 100, String(some.suggestion.carbs));
+});
+
 test("an unlogged dinner stays open until 22:00, after an evening workout too", () => {
   const empty = { ...input, food: { entries: [], totals: {} } };
   const dinner = hour => buildFood({ ...empty, hour }).meals.find(m => m.type === "dinner")?.suggestion;
