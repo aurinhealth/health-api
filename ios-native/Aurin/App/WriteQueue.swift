@@ -71,8 +71,10 @@ final class WriteQueue {
     /// id), so "Vrátit" or a delete right after the save finds it.
     @ObservationIgnored private var sentIds: [Int: Int] = [:]
     /// One save of a gym day at a time, and the newest sheet ticked meanwhile.
-    @ObservationIgnored private var gymSaving: Set<String> = []
+    @ObservationIgnored private(set) var gymSaving: Set<String> = []
     @ObservationIgnored private var gymPending: [String: GymDay] = [:]
+    /// The last refusal of a day's save, for a caller that waits (saveGym wait:).
+    @ObservationIgnored private var gymFailed: [String: Error] = [:]
 
     init(api: APIClient, load: Bool) {
         self.api = api
@@ -268,10 +270,19 @@ final class WriteQueue {
 
     /// Saves a day's gym sheet; one save of a day at a time, and sets ticked
     /// meanwhile go out after it, only the newest sheet, so an older sheet can
-    /// never land last. Throws the server's refusal.
-    func saveGym(_ day: GymDay, date: String) async throws {
+    /// never land last. Throws the server's refusal. wait: while another save
+    /// of the day runs, wait for it to send this sheet too and throw its
+    /// refusal (Dokončit, prověrka tréninků bod 30.2).
+    func saveGym(_ day: GymDay, date: String, wait: Bool = false) async throws {
         GymDayCache.save(day, date: date)
-        if gymSaving.contains(date) { gymPending[date] = day; return }
+        if gymSaving.contains(date) {
+            gymPending[date] = day
+            guard wait else { return }
+            gymFailed[date] = nil
+            while gymSaving.contains(date) { try? await Task.sleep(nanoseconds: 100_000_000) }
+            if let error = gymFailed.removeValue(forKey: date) { throw error }
+            return
+        }
         gymSaving.insert(date)
         defer { gymSaving.remove(date) }
         var next: GymDay? = day
@@ -284,6 +295,7 @@ final class WriteQueue {
                 // understood): the sheet waits in the queue too, so a finished
                 // workout is never lost (1.1.1 check).
                 if WriteVerdict.of(error) == .fail { enqueue(Self.gymItem(current, date: date)) }
+                gymFailed[date] = error
                 // Sets ticked while this save failed still go out, with the queue's retries.
                 if let newer = gymPending.removeValue(forKey: date) {
                     enqueue(Self.gymItem(newer, date: date))
