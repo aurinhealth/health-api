@@ -21,4 +21,10 @@ final class FoodPhotoOwnMatchTests: XCTestCase {
         XCTAssertEqual(match("Crackers rice").product.calories_100g, 390)
         XCTAssertTrue(match("ovesna kase").mine)
     }
+
+    func testAWordThatOnlyStartsTheSameIsAnotherFood() {
+        let peanut = FoodProduct(name: "Peanut", calories_100g: 590)
+        XCTAssertFalse(AddFoodSheet.ownFood(PhotoItem(product: FoodProduct(name: "pea", calories_100g: 80), amount: 80), saved: [peanut]).mine)
+        XCTAssertTrue(AddFoodSheet.ownFood(PhotoItem(product: FoodProduct(name: "peanuts", calories_100g: 80), amount: 30), saved: [peanut]).mine)
+    }
 }
