@@ -319,17 +319,28 @@ struct CoachView: View {
             if let openChat, chatId == nil { await open(openChat) }
             if let ask, messages.isEmpty || messages.allSatisfy({ !$0.mine }) { input = ask; await send() }
             home = try? await model.api.coaches(date: AppModel.localDate(Date()))
-            let status = try? await model.api.subscription()
-            if let status { hasPro = status.hasAI || status.mode == "pilot" }
-            allowance = status?.coachAllowance
-            packsOnSale = status?.packsBuyable == true
-            if allowance?.usedUp == true { usedUp = true }
+            await loadAllowance()
+        }
+        // Back from the message packs: a bought pack opens the field again (audit K13).
+        .onChange(of: morePacks) { _, open in
+            guard !open, !model.demo else { return }
+            Task { await loadAllowance(unlock: true) }
         }
         .task { await openPosted() }
         // The message field sits right on the keyboard, without the keyboard-down bar.
         .onAppear { KeyboardDismiss.noHideBar = true }
         // Closing the coach leaves a temporary chat too.
         .onDisappear { leaveGhost(); KeyboardDismiss.noHideBar = false }
+    }
+
+    /// Pro, the message allowance and the packs on sale (GET /app/api/subscription).
+    /// With unlock, an allowance no longer used up opens the field again.
+    private func loadAllowance(unlock: Bool = false) async {
+        guard let status = try? await model.api.subscription() else { return }
+        hasPro = status.hasAI || status.mode == "pilot"
+        allowance = status.coachAllowance
+        packsOnSale = status.packsBuyable == true
+        if allowance?.usedUp == true { usedUp = true } else if unlock { usedUp = false }
     }
 
     /// What holds in a temporary chat, above its messages.
@@ -1394,11 +1405,13 @@ struct ActionCard: View {
     /// "Plan around your knee?": the sports ticked to rest, all of them at first.
     @State private var resting: Set<String>?
 
-    /// A card for today and one day only: a typed yes confirms it too (AI-4);
-    /// a card over more days or one that deletes needs the tap.
+    /// A card for today and one day only: a typed yes confirms it too (AI-4).
+    /// Only the kinds the server takes a yes for (src/coach-chat-confirm.js
+    /// confirmableToday): for any other card the hint would spend a message
+    /// and change nothing (audit K12).
     static func yesConfirms(_ a: CoachAction, today: String = AppModel.localDate(Date())) -> Bool {
         guard a.draftId != nil, a.date == today else { return false }
-        return !["rest", "activity_delete", "activity_merge", "food_delete", "fluid_delete", "activity_log", "feeling", "effort", "week_sport_remove", "sport_on", "weight", "journal", "sleep_wake", "activity_type", "plan_stop", "race_move", "equipment_add", "notify_off", "environment", "cycle_start", "pill_log", "pill_clear", "threshold", "wahoo_send", "app_setting", "plan", "week_sport", "other_event", "status", "plan_around"].contains(a.type)
+        return ["gym_swap", "gym_add", "gym_remove", "workout", "move"].contains(a.type)
     }
 
     private var health: Bool { action.type == "status" || action.type == "plan_around" }
