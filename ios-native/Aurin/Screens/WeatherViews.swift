@@ -697,6 +697,11 @@ enum DeviceLocation {
         try? await WeatherPlaceStore.save(place, source: "device", model: model)
     }
 
+    /// Signing out: following, the last place and when it was read were this account's.
+    static func forget() {
+        for key in [followKey, checkedKey, savedKey] { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
     static func remember(_ place: GeoPlace?, following follow: Bool) {
         UserDefaults.standard.set(follow, forKey: followKey)
         if let place, follow {
