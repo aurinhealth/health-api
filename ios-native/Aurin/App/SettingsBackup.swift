@@ -49,6 +49,7 @@ enum SettingsBackup {
         if let text = saved.data, let data = Data(base64Encoded: text),
            let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
             apply(values)
+            AppleHealthExport.shared.reloadPrefs()
         }
         UserDefaults.standard.set(account, forKey: checkedKey)
     }

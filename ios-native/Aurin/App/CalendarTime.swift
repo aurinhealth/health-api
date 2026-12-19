@@ -245,7 +245,9 @@ final class CalendarTime {
                          link: URL(string: a.sport == "strength" ? "aurin://open/gym/" + a.date : "aurin://open/training"))
         }
         // A workout done today keeps its place in the calendar.
-        let done = Set(calendar.days.flatMap(\.activities).compactMap(\.plannedId))
+        var done = Set(calendar.days.flatMap(\.activities).compactMap(\.plannedId))
+        // The plans did not load: the race days already in the calendar stay.
+        if plans == nil { done.formUnion(mirrored.keys.filter { $0.hasPrefix("race|") }) }
         for plan in [plans?.active, plans?.activeGym].compactMap({ $0 }) {
             guard let race = plan.raceDate, race >= today else { continue }
             entries.append(Entry(key: "race|" + plan.templateId, date: race, title: L10n.f("Závod: %@", plan.name), minutes: nil, time: nil,
