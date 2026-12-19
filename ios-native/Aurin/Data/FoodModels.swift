@@ -19,6 +19,10 @@ struct FoodSnapshot: Decodable, Equatable {
     /// The day's target in its parts: base, workouts done and planned
     /// (targetParts in src/app-food.js). None with an own calorie goal.
     var targetParts: TargetParts? = nil
+    /// Without a target: what the profile is missing (src/app-food.js missingText).
+    var missingText: String? = nil
+    /// From 10 h of sport a week: why the losing goal goes slower (app-food.js heavyTraining).
+    var heavyTraining: String? = nil
 
     struct TargetParts: Decodable, Equatable {
         let base: Double
