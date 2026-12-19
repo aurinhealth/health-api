@@ -123,7 +123,7 @@ import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restor
 import { trimGymPlan } from "./gym-trim.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
-import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, clearWeekRecalcState, appendWeekRecalcApplied } from './week-recalc.js';
+import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, appendWeekRecalcApplied, settleWeekRecalcUndo } from './week-recalc.js';
 import { undoRecalcBackups } from './week-recalc-undo.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
@@ -1322,6 +1322,11 @@ async function generateReplacement(env, ctx, c) {
 // c.to.workoutId on c.date in place of the planned session c.eventId: the new
 // event, or null when that session is no longer on that day.
 // A local workout deleted in the app (its sync to Intervals.icu may still have failed).
+// A local workout there and not deleted (Undo put it back on an earlier tap).
+async function localWorkoutBack(env, id) {
+  const row = await env.DB.prepare('SELECT status FROM local_workouts WHERE user_id=? AND id=?').bind(env.USER_ID, String(id).replace(/^planned:/, '')).first().catch(() => null);
+  return Boolean(row) && row.status !== 'deleted';
+}
 async function localWorkoutGone(env, id) {
   return (await env.DB.prepare('SELECT status FROM local_workouts WHERE user_id=? AND id=?').bind(env.USER_ID, String(id).replace(/^planned:/, '')).first().catch(() => null))?.status === 'deleted';
 }
@@ -2823,7 +2828,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             // Already deleted in the app on an earlier tap whose sync failed: that step is done.
             deletePlannedEvent:c=>deletePlannedEvent(env,c).catch(async error=>{if(String(c.eventId).includes('local-')&&await localWorkoutGone(env,c.eventId))return;throw error;}),
             cancelGymPlan:date=>cancelGymPlan(env.DB,date),
-            restoreLocalWorkout:(id,link)=>restoreLocalWorkout(env,id,link),
+            // Put back already on an earlier tap whose sync failed: that step is done.
+            restoreLocalWorkout:(id,link)=>restoreLocalWorkout(env,id,link).catch(async error=>{if(await localWorkoutBack(env,id))return;throw error;}),
             restoreEvent:async(event,oldId)=>{const local=await storeLocalEvent(env.DB,event,{key:'recalc-restore:'+oldId});await syncLocalWorkout(env,local.id).catch(()=>{});},
             // The calendar entry is saved in the app first and synced after (a failed sync is retried there),
             // so a failure here means the entry is missing: the item stays for the next tap.
@@ -2834,11 +2840,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             }
           });
           await bumpCacheVersion(env.DB);
-          if(left.length){
-            await saveWeekRecalcState(env.DB,{weekStart:start,signature:stored.signature,status:'applied',payload:{...stored.payload,backups:left}});
-            throw new Error(L('Část týdne se nepodařilo vrátit, zkus to za chvíli znovu.','Part of the week could not be put back, try again in a moment.'));
-          }
-          await clearWeekRecalcState(env.DB,start);
+          // An Apply that ran meanwhile keeps its own backups (settleWeekRecalcUndo).
+          await settleWeekRecalcUndo(env.DB,{weekStart:start,read:stored,left});
+          if(left.length)throw new Error(L('Část týdne se nepodařilo vrátit, zkus to za chvíli znovu.','Part of the week could not be put back, try again in a moment.'));
         }
         return Response.json({status:'ok',undone:true},noStore);
       }

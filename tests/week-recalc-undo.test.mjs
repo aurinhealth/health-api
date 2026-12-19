@@ -58,7 +58,7 @@ test("the route restores with the env, says when part could not go back, and kee
   assert.doesNotMatch(route, /restoreLocalWorkout\(env\.DB/);
   // A gym whose calendar entry could not be saved again stays for the next tap.
   assert.doesNotMatch(route, /startTime:time\}:\{\}\)\}\)\.catch/);
-  assert.match(route, /if\(left\.length\)\{\s*await saveWeekRecalcState\([^;]*backups:left/);
+  assert.match(route, /await settleWeekRecalcUndo\(env\.DB,\{weekStart:start,read:stored,left\}\);\s*if\(left\.length\)throw/);
 });
 
 test("apply saves the new session before the gym goes, and keeps the backups when a day fails", () => {
@@ -120,4 +120,28 @@ test("two Applies of one week keep both's backups, in order; a state put back is
   await appendWeekRecalcApplied(db, { weekStart: "2026-12-14", signature: "c", mode: "volume", applied: [], backups: [{ date: "2026-12-18" }] });
   state = await readWeekRecalcState(db, "2026-12-14");
   assert.deepEqual(state.payload.backups, [{ date: "2026-12-18" }]);
+});
+
+test("an Apply during Undo keeps its own backups", async () => {
+  const { createD1 } = await import("./helpers/d1.mjs");
+  const { scopedDb } = await import("../src/tenancy.js");
+  const { appendWeekRecalcApplied, readWeekRecalcState, settleWeekRecalcUndo } = await import("../src/week-recalc.js");
+  const db = scopedDb(createD1(), 1), week = "2026-12-14";
+  await appendWeekRecalcApplied(db, { weekStart: week, signature: "a", mode: "volume", applied: [{ date: "2026-12-16" }], backups: [{ date: "2026-12-16", newEventId: "planned:local-a" }] });
+  const read = await readWeekRecalcState(db, week);
+  // Undo is under way; another Apply appends Tuesday's.
+  await appendWeekRecalcApplied(db, { weekStart: week, signature: "b", mode: "volume", applied: [{ date: "2026-12-17" }], backups: [{ date: "2026-12-17", newEventId: "planned:local-b" }] });
+  await settleWeekRecalcUndo(db, { weekStart: week, read, left: [] });
+  const state = await readWeekRecalcState(db, week);
+  assert.equal(state?.status, "applied");
+  assert.deepEqual(state.payload.backups.map(b => b.newEventId), ["planned:local-b"]);
+  // Nothing added meanwhile: the week's state goes.
+  await settleWeekRecalcUndo(db, { weekStart: week, read: state, left: [] });
+  assert.equal(await readWeekRecalcState(db, week), null);
+});
+
+test("Undo counts a workout already put back on an earlier tap as done", () => {
+  const route = src.slice(src.lastIndexOf("body.decision==='undo'"), src.lastIndexOf("body.decision==='undo'") + 3000);
+  assert.match(route, /restoreLocalWorkout\(env,id,link\)\.catch\(async error=>\{if\(await localWorkoutBack\(env,id\)\)return;throw error;\}\)/);
+  assert.match(route, /settleWeekRecalcUndo\(env\.DB,\{weekStart:start,read:stored,left\}\)/);
 });
