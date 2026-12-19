@@ -586,6 +586,16 @@ const lengthOf = (sport, w, swimCss) => {
 // the wanted level's shortest, shortened. Another length is the
 // "<id>~<minutes>" resize of workout-library.js. Never a harder level.
 // A swim is picked by its length at the athlete's CSS.
+// After every cut of the week (free time, the run caps): a plan session that
+// came out shorter gets the plan's workout of that length, so the week and the
+// workout say the same (prověrka tréninků bod 16). A swim's length goes by its
+// metres and pace, so it keeps its workout.
+export function planWorkoutsFit(targets) {
+  if (!Array.isArray(targets?.items)) return targets;
+  return { ...targets, items: targets.items.map(x => x.plan?.workoutId && x.plan.family && x.sport !== "swim" && (x.planMinutes || x.cappedFrom)
+    ? { ...x, plan: { ...x.plan, workoutId: planWorkoutId(x.sport, x.plan, x.minutes, x.plan.shiftBy || 0) || x.plan.workoutId } } : x) };
+}
+
 export function planWorkoutId(sport, { family, level = null }, minutes, shiftBy = 0, swimCss = null) {
   const pool = CATALOGUE[sport].filter(w => w.family === family).map(w => sport === "swim" ? { ...w, duration_minutes: lengthOf(sport, w, swimCss) } : w);
   if (!pool.length) return null;
