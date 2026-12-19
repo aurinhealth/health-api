@@ -785,7 +785,9 @@ export function planWeek(plan, date) {
   const softenLong = l => {
     if (!l) return l;
     const fam = l.family === "run-long-progressive" || l.family === "run-long-mp" ? "run-long" : l.family;
-    const mins = returnWeekIdx === 0 && l.minutes ? Math.max(30, Math.round(l.minutes * .7 / 5) * 5) : l.minutes;
+    // The second week back the long session grows to 85 %, not straight to the full length (training review 2026-12-18, point 13).
+    const share = returnWeekIdx === 0 ? .7 : returnWeekIdx >= 1 ? .85 : 1;
+    const mins = share < 1 && l.minutes ? Math.max(30, Math.round(l.minutes * share / 5) * 5) : l.minutes;
     return { ...l, ...(fam ? { family: fam } : {}), ...(mins ? { minutes: mins } : {}) };
   };
   const softenSports = sports => sports && Object.fromEntries(Object.entries(sports).map(([s, v]) => [s, {
@@ -1110,6 +1112,20 @@ export function planSessionsLeft(targets, plan, today, doneDates = []) {
     && (x.date > today || (x.date === today && !doneToday))).length;
 }
 
+// The plan laid out over the whole week, not only today and later: the days
+// already past go in too, so a session swapped from a past day stays swapped
+// (an eased day's swap the next morning) and a missed key session can be found
+// (prověrka tréninků 2026-12-18, body 3 a 4). They come back apart, as `past`,
+// and are never offered as chips. `make(asOf)` gives the week's targets from that day.
+export function planWholeWeek(make, apply, start, today) {
+  let targets = make(today);
+  if (today > start && Array.isArray(targets.items)) targets = { ...targets, items: [...(make(start).items || []).filter(x => x.date < today).map(x => ({ ...x, past: true })), ...targets.items] };
+  // Past by its date: a session the plan moved onto an empty past day is past
+  // too, one moved from a past day onto a day ahead is not.
+  const applied = apply(targets), isPast = x => x.date < today, past = (applied.items || []).filter(isPast);
+  return { targets: { ...applied, items: (applied.items || []).filter(x => !isPast(x)) }, past };
+}
+
 const KEY_KINDS = ["quality", "test", "long"];
 // A key session of this week (intervals, a test, the long one) on a past day
 // with no session of the sport, not yet decided on: the latest one, with the
@@ -1119,14 +1135,16 @@ export function missedSession(targets, plan, weekStart, today, doneDates = []) {
   const sport = getTemplate(plan?.templateId)?.sport;
   if (!sport || sport === "gym" || sport === "triathlon" || !targets?.items) return null;
   const done = new Set(doneDates), decided = new Set((plan.moves || []).map(m => m.from));
-  const own = targets.items.filter(x => x.sport === sport && (x.slot || 0) === 0 && x.plan);
+  // The week's past days come apart (`past`, entrypoint computeWeekTargets).
+  const own = [...(targets.past || []), ...targets.items].filter(x => x.sport === sport && (x.slot || 0) === 0 && x.plan);
   const missed = own.filter(x => x.date < today && x.date >= weekStart && KEY_KINDS.includes(x.plan.kind) && !x.plan.movedFrom && !done.has(x.date) && !decided.has(x.date)).at(-1);
   if (!missed) return null;
   const days = Array.from({ length: 7 }, (_, i) => shift(weekStart, i)).filter(d => d >= today);
   if (!days.length) return null;
   const keyDays = own.filter(x => x.date >= today && KEY_KINDS.includes(x.plan.kind)).map(x => x.date);
   const race = own.find(x => x.plan.kind === "race")?.date;
-  const suggest = own.find(x => x.date >= today && !KEY_KINDS.includes(x.plan.kind) && x.plan.kind !== "race" && !(race && daysBetween(x.date, race) <= 2) && keyDays.every(d => Math.abs(daysBetween(d, x.date)) >= 2))?.date || null;
+  // Not today: whether today can take a key session is the morning's call (planEase), not this offer's.
+  const suggest = own.find(x => x.date > today && !KEY_KINDS.includes(x.plan.kind) && x.plan.kind !== "race" && !(race && daysBetween(x.date, race) <= 2) && keyDays.every(d => Math.abs(daysBetween(d, x.date)) >= 2))?.date || null;
   return { type: "missed", date: missed.date, label: missed.label, kind: missed.plan.kind, workoutId: missed.plan.workoutId, suggest, days };
 }
 
