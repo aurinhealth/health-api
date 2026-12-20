@@ -852,7 +852,7 @@ private struct MobilitySetup: View {
                         if !days.insert(day).inserted { days.remove(day) }
                     } label: {
                         HStack {
-                            Text(verbatim: day).foregroundStyle(Palette.ink)
+                            Text(verbatim: Fmt.dayShort(day, today: dates[0])).foregroundStyle(Palette.ink)
                             Spacer()
                             Image(systemName: days.contains(day) ? "checkmark.circle.fill" : "circle")
                         }
