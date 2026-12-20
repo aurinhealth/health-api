@@ -52,7 +52,7 @@ builds the app; none of it runs inside the app (the in-app AI coach is one model
   push, and `main` takes only pull requests with green `scripts-check` and `test-guard`. The production deploy
   waits for the owner's approval in the GitHub `production` environment. A session that loads no project
   settings (a cloud project with more than one repository) is still held by the branch rules and by the
-  owner's "mergni" and "vydej".
+  rule that every release is tested first.
 
 ## Teams, departments and leads
 The owner approved this structure on 2026-11-10.
@@ -79,7 +79,7 @@ The owner approved this structure on 2026-11-10.
 - **Decides alone inside its area**: which specialists the task needs (usually 2 at most; a week plan
   across sports takes the coach of each sport it touches plus `triathlon-coach`; the PM starts them), how their advice becomes the proposal, the wording within the rules. It goes to the PM only for
   a conflict with another team or a priority, and to the owner only for what is already his: the
-  "ano" to build, "mergni", "vydej", prices and the pick of mockups.
+  "ano" to build, prices and the pick of mockups.
 - **Objection once, then commit.** A specialist may object once; the lead decides and the team goes
   with it. The objection goes into the decision record word for word, so the owner sees it.
 - **Stop rights (not a veto over the owner).** A reproduced finding of Kontrola (a security hole, a
@@ -162,7 +162,7 @@ design, Sonnet 5.5 for roles that mostly read and summarise.
 
 | Trigger in the diff | Check |
 |---|---|
-| Server change a TestFlight build will use | TestFlight talks to production: it works only after "vydej", so the notes say so |
+| Server change a TestFlight build will use | TestFlight talks to production: it works only after Vydat, so the notes say so |
 | New or renamed field in an API answer, or a model the app decodes | An app version already in users' hands still works without it (optional, default) |
 | `migrations/` or a shard schema | Only adds; runs on staging and on every user database; old rows without the column still read |
 | `Localizable.strings` | No other open thread changes it; every new UI text in English and Czech |
