@@ -326,6 +326,9 @@ final class AppModel {
             if phase == .signedOut, let host = api.baseURL.host(), SessionKeychain.ranOut(host) {
                 signOut(expired: true)
             }
+            // A sign-out that had no signal ends its session on the server now.
+            let client = api
+            Task { await client.endLeftSession() }
         }
     }
 

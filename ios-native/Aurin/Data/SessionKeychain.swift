@@ -81,6 +81,40 @@ enum SessionKeychain {
         return ranOut.contains(host)
     }
 
+    // MARK: A sign-out without signal (app review O3)
+
+    /// The session of a sign-out the server did not hear of, so it ends at the
+    /// next signal (APIClient.endLeftSession). Its own Keychain item, never a cookie.
+    private static let leftService = "health.aurin.session.left"
+
+    static func endLater(_ value: String, host: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let attributes: [String: Any] = [kSecValueData as String: Data(value.utf8),
+                                         kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let item = query(host, service: leftService)
+        if SecItemUpdate(item as CFDictionary, attributes as CFDictionary) == errSecItemNotFound {
+            SecItemAdd(item.merging(attributes) { $1 } as CFDictionary, nil)
+        }
+    }
+
+    static func leftToEnd(_ host: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        var item = query(host, service: leftService)
+        item[kSecReturnData as String] = true
+        item[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func forgetLeft(_ host: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        SecItemDelete(query(host, service: leftService) as CFDictionary)
+    }
+
     /// Signing out: the Keychain copy goes with the cookie.
     static func delete(_ host: String) {
         lock.lock()
@@ -133,7 +167,7 @@ enum SessionKeychain {
         ])
     }
 
-    private static func query(_ host: String) -> [String: Any] {
+    private static func query(_ host: String, service: String = service) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
          kSecAttrAccount as String: host]

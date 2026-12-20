@@ -105,6 +105,7 @@ extension AppModel {
 
     /// The network came back: send what waited and load the screens again.
     func networkBack() async {
+        if !demo { await api.endLeftSession() }
         guard !demo, phase == .signedIn, offline || !outbox.isEmpty else { return }
         await refresh()
         if food != nil { await refreshFood() }
