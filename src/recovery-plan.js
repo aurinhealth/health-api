@@ -128,11 +128,16 @@ export async function addRecovery(db, { date, sport = null, focus = "", note = "
   if (source === "manual" && !done) {
     await db.prepare("DELETE FROM recovery_sessions WHERE user_id=? AND date=? AND kind=? AND done_at IS NULL").bind(...key).run();
   }
-  // Atomic even if a phone retries after losing the response. A distinct
-  // manual mobility session uses its own client token.
-  const guard = done ? " AND done_at IS NOT NULL AND COALESCE(json_extract(items_json,'$.token'),'')=?" : "";
-  await db.prepare("INSERT INTO recovery_sessions(user_id,date,kind,items_json,done_at) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM recovery_sessions WHERE user_id=? AND date=? AND kind=?" + guard + ")")
-    .bind(...key, payload, timestamp, ...key, ...(done ? [token] : [])).run();
+  // Atomic even if a phone retries after losing the response: a finished session
+  // with a client token is saved once per token. Without a token (older apps, a
+  // second stretch the same day) every finished session is its own row.
+  if (done && !token) {
+    await db.prepare("INSERT INTO recovery_sessions(user_id,date,kind,items_json,done_at) VALUES(?,?,?,?,?)").bind(...key, payload, timestamp).run();
+  } else {
+    const guard = done ? " AND done_at IS NOT NULL AND json_extract(items_json,'$.token')=?" : "";
+    await db.prepare("INSERT INTO recovery_sessions(user_id,date,kind,items_json,done_at) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM recovery_sessions WHERE user_id=? AND date=? AND kind=?" + guard + ")")
+      .bind(...key, payload, timestamp, ...key, ...(done ? [token] : [])).run();
+  }
   if (done && !token) {
     await db.prepare("DELETE FROM recovery_sessions WHERE user_id=? AND date=? AND kind=? AND done_at IS NULL AND (json_extract(items_json,'$.source')='coach' OR json_extract(items_json,'$.items')=?)").bind(...key, JSON.stringify(routine.items)).run();
   }

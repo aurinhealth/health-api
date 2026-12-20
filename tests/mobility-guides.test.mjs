@@ -68,8 +68,9 @@ test('scheduled mobility works without prior training, completion and retries re
   await updateRecovery(db, r.id, { done: true });
   assert.equal(recoveryToday({ date, saved: await list(db) }), null);
   for (const token of ['session1', 'session1', 'session2']) await addRecovery(db, { date, mobility, done: true, token });
+  // Without a token (older apps) two finished stretches are two, never one lost.
   for (let i=0;i<2;i++) await addRecovery(db, { date, sport: 'gym', done: true });
-  assert.equal((await list(db)).length, 4);
+  assert.equal((await list(db)).length, 5);
   assert.deepEqual(await list(other), []);
 });
 
