@@ -110,6 +110,7 @@ export const FEEL_EN = {
   "Assisted dip": ["Triceps and lower chest.", "The front of your shoulder doesn't hurt; keep your shoulders down, away from your ears."],
   "Kettlebell swing": ["Glutes and hamstrings – the swing comes from driving your hips forward.", "Your lower back doesn't hurt; your arms only guide the kettlebell, they don't lift it."],
   "EZ bar curl": ["Biceps along their whole length.", "Elbows stay at your sides and you don't lean back; wrists don't hurt."],
+  "EZ bar 21s": ["Biceps burning by the last full reps.", "Elbows stay at your sides and you don't lean back; every half stops at the same point."],
   "EZ bar skull crusher": ["Triceps, mainly the long head.", "Elbows don't hurt and point at the ceiling; lower the bar slowly and under control."],
   "Preacher curl": ["Biceps, most in the bottom half of the movement.", "Elbows don't hurt; don't snap or lock your arms straight at the bottom."],
   "Band pull-apart": ["Rear delts and the muscles between your shoulder blades.", "Traps and neck relaxed; shoulders stay away from your ears."],

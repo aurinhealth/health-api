@@ -51,7 +51,14 @@ export async function openDraftsOfLastAnswer(db, chatId, since, today = null) {
   if (!last) return [];
   await ensureCoachInboxTable(db);
   const rows = (await db.prepare("SELECT id,draft_json FROM coach_inbox WHERE user_id=? AND status='draft' AND created_at>=? AND draft_json LIKE ? ORDER BY id").bind(db.userId, since, '%"chatId":' + Number(chatId) + ',"messageId":' + last.id + '%').all()).results || [];
-  return rows.map(r => { try { const d = JSON.parse(r.draft_json); return d.kind === 'coach_action' && d.chatId === Number(chatId) && d.messageId === last.id && !d.ghost && CHAT_CONFIRMABLE.has(d.action?.type) && (!today || confirmableToday(d.action, today)) ? { draftId: r.id, action: d.action } : null; } catch { return null; } }).filter(Boolean);
+  const drafts = rows.map(r => { try { const d = JSON.parse(r.draft_json); return d.kind === 'coach_action' && d.chatId === Number(chatId) && d.messageId === last.id && !d.ghost ? { draftId: r.id, action: d.action } : null; } catch { return null; } }).filter(Boolean);
+  const cards = drafts.filter(d => CHAT_CONFIRMABLE.has(d.action?.type) && (!today || confirmableToday(d.action, today)));
+  // The rest card that goes with a new workout of the day and sport (the old
+  // session off the plan) is confirmed with it, after it, so the day never
+  // keeps both (prověrka tréninků bod 7).
+  const companions = drafts.filter(d => d.action?.type === 'rest' && (!today || d.action.date === today)
+    && cards.some(c => c.action.type === 'workout' && c.action.date === d.action.date && c.action.sport === d.action.sport));
+  return [...cards, ...companions];
 }
 
 // Does the coach's last answer end its text with a question ("Mám ti dát i lehké vyjetí?")?
@@ -64,10 +71,13 @@ export const answerAsks = conversation => {
 // Each card confirmed through `confirm(draftId)` (the card's own endpoint);
 // what the coach is told: the change and done or why it failed.
 export async function confirmInChat(drafts, confirm) {
-  const out = [];
+  const out = [], failed = new Set();
   for (const d of drafts) {
-    const proposal = actionSummary(d.action);
-    try { const r = await confirm(d.draftId); out.push(r.ok ? { proposal, done: true, draftId: d.draftId, action: d.action } : { proposal, done: false, reason: r.message || '' }); }
+    const proposal = actionSummary(d.action), day = d.action?.date + '|' + d.action?.sport;
+    // The old session leaves only once its new workout is in.
+    if (d.action?.type === 'rest' && failed.has(day)) { out.push({ proposal, done: false, reason: '' }); continue; }
+    if (d.action?.type === 'workout') failed.add(day);
+    try { const r = await confirm(d.draftId); if (r.ok && d.action?.type === 'workout') failed.delete(day); out.push(r.ok ? { proposal, done: true, draftId: d.draftId, action: d.action } : { proposal, done: false, reason: r.message || '' }); }
     catch (error) { out.push({ proposal, done: false, reason: error.message }); }
   }
   return out;

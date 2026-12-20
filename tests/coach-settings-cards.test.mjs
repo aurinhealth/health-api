@@ -85,4 +85,18 @@ test("units, language and a notification are switched by the app; the server kee
   const done = await applyAppSetting(env, { setting: "language_en" }, meta);
   const back = await undoActivityChange(env, done.undo);
   assert.deepEqual([back.kind, back.setting], ["app_setting", "language_en"]);
+  // The card's draft goes back too, so the app finds the value from before (audit K10).
+  assert.equal(back.draftId, meta.draftId ?? null);
+  assert.match(readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8"), /undoneSettings:undoneInChat\.settings/);
+});
+
+test("the settings cards keep the coach's zones, LTHR and max heart rate (audit K9)", async () => {
+  const { withSettings } = await import("../src/coach-settings-cards.js");
+  const full = { ftp: 250, lthr: 168, maxHr: 190, powerZones: [{ name: "Z1" }], hrZones: [{ bpmHigh: 130 }] };
+  const ctx = withSettings({ thresholds: { ...full } }, { cycleOn: false, thresholds: { ftp: 250, runThresholdPace: null, swimCss: 95 }, connected: { intervals: true } });
+  assert.deepEqual(ctx.thresholds, { swimCss: 95, ...full });
+  assert.equal(ctx.cycleOn, false);
+  assert.deepEqual(ctx.connected, { intervals: true });
+  assert.equal(withSettings({ thresholds: null }, { thresholds: { ftp: null } }).thresholds, null);
+  assert.deepEqual(withSettings({}, { thresholds: { ftp: 240 } }).thresholds, { ftp: 240 });
 });

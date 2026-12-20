@@ -40,6 +40,7 @@ const PHOTOS = {
   'Smith machine shrug': 'Smith_Machine_Behind_the_Back_Shrug', 'Cable upright row': 'Upright_Cable_Row', 'Barbell good morning': 'Good_Morning',
   'Pull-up': 'Pullups', 'Chin-up': 'Chin-Up', 'Assisted pull-up': 'Band_Assisted_Pull-Up', 'Hanging leg raise': 'Hanging_Leg_Raise',
   'Dips': 'Dips_-_Chest_Version', 'Assisted dip': 'Dip_Machine', 'Kettlebell swing': 'One-Arm_Kettlebell_Swings', 'EZ bar curl': 'EZ-Bar_Curl',
+  'EZ bar 21s': 'EZ-Bar_Curl',
   'EZ bar skull crusher': 'EZ-Bar_Skullcrusher', 'Preacher curl': 'Preacher_Curl', 'Band pull-apart': 'Band_Pull_Apart',
   'Hack squat': 'Hack_Squat', 'Seated leg curl': 'Seated_Leg_Curl', 'Glute kickback machine': 'Glute_Kickback', 'Seated calf raise': 'Seated_Calf_Raise',
   'T-bar row': 'T-Bar_Row_with_Handle', 'Chest-supported row': 'Lying_T-Bar_Row', 'TRX row': 'Suspended_Row',

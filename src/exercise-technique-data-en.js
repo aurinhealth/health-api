@@ -1703,6 +1703,24 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
+ "EZ bar 21s": {
+  setup: [
+   "Grab the EZ bar underhand on the inner bends.",
+   "Stand tall, elbows at your sides, shoulders down.",
+   "Take about a third less weight than for a normal curl."
+  ],
+  steps: [
+   "7 bottom halves: from straight arms only up to a right angle at the elbow and back.",
+   "7 top halves: from the right angle up to your shoulders and back to the right angle.",
+   "7 full reps from straight arms to your shoulders, no break between the parts."
+  ],
+  mistakes: [
+   "Leaning back and swinging your torso when you tire.",
+   "Elbows drifting forward.",
+   "Halves that don't stop at the right angle."
+  ],
+  breathing: "Exhale as you curl, inhale as you lower."
+ },
  "EZ bar skull crusher": {
   setup: [
    "Lie on a flat bench, feet on the floor.",

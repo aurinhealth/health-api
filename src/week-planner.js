@@ -18,7 +18,7 @@ export const LOCATION_SOURCES = ["device", "search"];
 const OLD_DEFAULT = { latitude: 49.9484, longitude: 15.2682 };
 
 // Relative load of a role; the client multiplies the shares by the weekly target.
-const SHARE = { long: 1.5, quality: 1.2, endurance: 1, recovery: .5, gym_upper: .4, gym_full: .5 };
+export const SHARE = { long: 1.5, quality: 1.2, endurance: 1, recovery: .5, gym_upper: .4, gym_full: .5 };
 // A support sport's session takes this part of an endurance session's share.
 const SUPPORT_SHARE = .7;
 const shareOf = (role, support) => SHARE[role] * (support ? SUPPORT_SHARE : 1);
@@ -324,9 +324,9 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r] });
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
-      // Legs stay fresh for ride/run intervals and long sessions (not swim, which loads shoulders).
+      // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
       const legDay = idx => (days[idx] || []).some(s => s === "ride" || s === "run");
-      const hardSoon = (["quality", "long"].includes(role[i]) && legDay(i)) || (role[(i + 1) % 7] === "quality" && legDay((i + 1) % 7)) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
+      const hardSoon = (["quality", "long"].includes(role[i]) && legDay(i)) || (["quality", "long"].includes(role[(i + 1) % 7]) && legDay((i + 1) % 7)) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
       const r = hardSoon ? "gym_upper" : "gym_full";
       items.push({ sport: "gym", slot: slot("gym"), role: r, label: ROLE_LABELS[r], share: SHARE[r], focus: null });
     }
@@ -453,6 +453,8 @@ const RUN_IF = { recovery: .7, endurance: .78, long: .78, quality: .9 };
 // Swimming IF is pace against CSS (sTSS cubes it, here squared like the rest
 // so a swim's minutes stay close to a run's); a swim stays within 75 min.
 const SWIM_IF = { recovery: .8, endurance: .88, long: .88, quality: .95 };
+// The load of a session of this role and length (TSS = h × IF² × 100).
+export const roleTss = (sport, role, minutes) => { const f = ((sport === "run" ? RUN_IF : sport === "swim" ? SWIM_IF : ROLE_IF)[role] || .68); return Math.round(minutes / 60 * f * f * 100); };
 const ROLE_RANGE = { recovery: [.35, .6], endurance: [.8, 1.6], long: [1.4, 2.6], quality: [1, 1.5] };
 const GYM_TSS = { gym_full: 35, gym_upper: 25 };
 const SPORT_MINUTES = { ride: [30, 300], run: [20, 150], swim: [20, 75] };
@@ -476,7 +478,11 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
   const fitness = Number(ctl) > 0 ? Number(ctl) : null;
   if (!fitness) return { status: "no_fitness", items: [] };
   const base = Math.round(fitness * 7);
-  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown }), recovery = rule.recovery || Boolean(plan?.light);
+  // A beginner's load is always well above a CTL still catching up: the load rule would make every week a
+  // recovery week, so it does not count under CTL 15, as in the daily coach (training review 2026-12-18, point 13).
+  // A falling HRV still counts: it is the body, not the load.
+  const raw = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown });
+  const rule = raw.recovery && (fitness >= 15 || raw.reason === "hrv_trend") ? raw : { recovery: false, reason: null }, recovery = rule.recovery || Boolean(plan?.light);
   // +5 % raises CTL by about CTL/120 a week, well under the 5–8 a week Friel
   // (TrainingPeaks) calls sustainable; a ramp already above 8 only holds, and
   // so does a strained athlete (week-check.js strainOf).
@@ -571,11 +577,17 @@ export function capRunVolume(targets, runCap, committed = 0) {
   const runs = targets.items.filter(x => x.sport === "run"), proposed = runs.reduce((n, x) => n + x.minutes, 0), room = runCap.cap == null ? Infinity : Math.max(0, runCap.cap - committed);
   const info = { ...runCap, committed: Math.round(committed), proposed, limited: false };
   if (!runs.length || proposed <= room) return { ...targets, runCap: info };
+  // A race's run is never shortened or left out (a triathlon's run leg too): the other runs share what it leaves.
+  const race = runs.filter(x => x.role === "race"), left = Math.max(0, room - race.reduce((n, x) => n + x.minutes, 0));
   // Rounded to 5 min, or down when rounding would pass the room.
-  const share = list => { const total = list.reduce((n, x) => n + x.minutes, 0), near = list.map(x => round5(x.minutes * room / total)); return near.reduce((a, b) => a + b, 0) <= room ? near : list.map(x => Math.floor(x.minutes * room / total / 5) * 5); };
-  let kept = runs, shares = share(kept);
+  // Never over the longest single run, also after a run left out made the others' share bigger.
+  const single = runCap.single ? Math.floor(runCap.single / 5) * 5 : Infinity;
+  const share = list => { const total = list.reduce((n, x) => n + x.minutes, 0), near = list.map(x => round5(x.minutes * left / total)); return (near.reduce((a, b) => a + b, 0) <= left ? near : list.map(x => Math.floor(x.minutes * left / total / 5) * 5)).map(m => Math.min(m, single)); };
+  let kept = runs.filter(x => x.role !== "race"), shares = share(kept);
+  // Only races: nothing to share, nothing limited.
+  if (!kept.length) return { ...targets, runCap: info };
   while (kept.length && Math.min(...shares) < 20) { const out = shares.indexOf(Math.min(...shares)); kept = kept.filter((_, i) => i !== out); shares = kept.length ? share(kept) : []; }
-  const items = targets.items.filter(x => x.sport !== "run" || kept.includes(x)).map(x => { if (x.sport !== "run") return x; const minutes = shares[kept.indexOf(x)], intensity = x.intensity || RUN_IF[x.role] || .78; return { ...x, minutes, tss: Math.round(minutes / 60 * intensity * intensity * 100), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }; });
+  const items = targets.items.filter(x => x.sport !== "run" || x.role === "race" || kept.includes(x)).map(x => { if (x.sport !== "run" || x.role === "race") return x; const minutes = shares[kept.indexOf(x)], intensity = x.intensity || RUN_IF[x.role] || .78; return { ...x, minutes, tss: Math.round(minutes / 60 * intensity * intensity * 100), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }; });
   return { ...targets, items, runCap: { ...info, proposed: items.filter(x => x.sport === "run").reduce((n, x) => n + x.minutes, 0), limited: true } };
 }
 // Running minutes a day adds to the week: the done runs before today, the

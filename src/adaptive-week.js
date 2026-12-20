@@ -1,12 +1,13 @@
 import { L, isImperial, num, plural } from './lang.js';
 import { availabilityOn, parseTimeWindow } from './training-availability.js';
-import { planWeekRoles, roleTime, weekTargets, weekLoadsBefore, weeklyRunCap, capRunVolume, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
+import { planWeekRoles, roleTime, weekTargets, roleTss, ROLE_LABELS, ROLE_FOCUS, SHARE, weekLoadsBefore, weeklyRunCap, capRunVolume, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
 import { timeZone } from "./user-time.js";
 import { weatherKitConfigured, weatherKitWeek, weatherKitHours } from "./weatherkit.js";
 import { triathlonSplit } from "./triathlon-split.js";
 import { planSports } from "./training-plans.js";
 import { pausedSports } from "./athlete-state.js";
 import { isHardSession } from "./session-intensity.js";
+import { returnDay, easyDaysAfterIllness, LONG_ILLNESS_EASY_DAYS, FIRST_DAY_MINUTES, EASY_DAY_MINUTES } from "./illness-return.js";
 
 const shift = (date, n) => new Date(Date.parse(date + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 export const sportOf = a => /ride|bike|cycl/i.test(a.type || '') ? 'ride' : /run/i.test(a.type || '') ? 'run' : /swim/i.test(a.type || '') ? 'swim' : /weight|strength|gym/i.test(a.type || '') ? 'gym' : null;
@@ -321,7 +322,9 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
   if (!primary) return { ...prefs, days };
   const selected={ride:0,run:0,swim:0,gym:0};
   // A triathlete: the split's counts; the brick's run is added after, on a ride day.
-  const wanted = split ? { ...split.sessions, run: Math.max(0, (split.sessions.run || 0) - (split.brick ? 1 : 0)), gym: frequency.gym > 0 && count >= 8 ? 1 : 0 } : null;
+  // The gym they do takes one of the week's activities from 7 a week (weekProposal
+  // gives the split one endurance session less then).
+  const wanted = split ? { ...split.sessions, run: Math.max(0, (split.sessions.run || 0) - (split.brick ? 1 : 0)), gym: frequency.gym > 0 && count >= 7 ? 1 : 0 } : null;
   const tri = wanted ? Object.values(wanted).reduce((a, b) => a + b, 0) : 0;
   // A match day stays the match's (week-planner.js sanitizeEvents).
   const candidates = [0, 1, 2, 3, 4, 5, 6].filter(i => shift(start, i) >= today && prefs.availability[i].minutes >= 20 && !sessionsOn((week.days || []).find(d => d.date === shift(start, i))).length && !prefs.events?.[i]?.some(e => e.kind === 'match'));
@@ -376,7 +379,12 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
 // openWater: the swim setting (training profile: off, races or season).
 export function weekProposal({ prefs, start, today, week = {}, fitness = {}, state = {}, weather = {}, focus = null, history = null, plan = null, health = null, strain = null, triathlon = null, openWater = null }) {
   const historyEstimate=activityHistoryEstimate(history||week.days||[],today<start?today:start,focus?.weeklyHours);
-  const split = focus?.sport === 'triathlon' ? triathlonSplit({ ...(triathlon || {}), sessions: prefs.weeklyActivities ?? historyEstimate.count, minutes: (prefs.availability || []).reduce((n, d) => n + (Number(d?.minutes) || 0), 0) || null, daysToRace: focus.event?.daysLeft ?? null }) : null;
+  // A triathlete who does gym keeps it from 7 activities a week: the endurance split gets one less
+  // (their own days: when they have a gym day; else the gym in the same 21 days proposeEmptyDays reads).
+  const count = prefs.weeklyActivities ?? historyEstimate.count, reference = today < start ? today : start;
+  const gym = count >= 7 && ((prefs.days || []).some(d => d.length) ? prefs.days.some(d => d.includes('gym'))
+    : (history || week.days || []).some(d => d.date < reference && d.date >= shift(reference, -21) && (d.daily?.training?.completed || []).some(a => sportOf(a) === 'gym')));
+  const split = focus?.sport === 'triathlon' ? triathlonSplit({ ...(triathlon || {}), sessions: count - (gym ? 1 : 0), minutes: (prefs.availability || []).reduce((n, d) => n + (Number(d?.minutes) || 0), 0) || null, daysToRace: focus.event?.daysLeft ?? null }) : null;
   const planOn = plan?.plan ? planSports(plan.plan) : [];
   const proposedPrefs = proposeEmptyDays({ prefs, start, today, week, focus, history, split, planSports: planOn });
   const warnings = [], existing = (week.days || []).filter(d => d.date >= start && d.date <= shift(start, 6));
@@ -396,13 +404,28 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   // session, below −30 (high risk) none. It is today's form, so it speaks for
   // this week only: a later week has the strain one step lower (entrypoint).
   const tsb = start <= today && wellness?.tsb != null && Number.isFinite(Number(wellness.tsb)) ? Math.round(Number(wellness.tsb)) : null;
-  const readiness = (tsb != null && tsb < -30) || level >= 2 ? 'red' : (tsb != null && tsb < -20) || level >= 1 ? 'yellow' : 'green';
+  const formReadiness = (tsb != null && tsb < -30) || level >= 2 ? 'red' : (tsb != null && tsb < -20) || level >= 1 ? 'yellow' : 'green';
+  // The daily coach's rules hold for the week too (training review 2026-12-18, point 13):
+  // the easy days back after being ill (illness-return.js) have no key session and
+  // a capped length, and after a long illness the week after them has at most one;
+  // a beginner (fitness under 15 or not known yet) gets no intervals, as the coach gives none.
+  const weekDates = Array.from({ length: 7 }, (_, i) => shift(start, i));
+  const backOn = weekDates.map(d => d >= today ? returnDay(state, d) : null);
+  const backWeek = backOn.some(b => b != null);
+  const longIllness = state?.recoveredAt && easyDaysAfterIllness(state) === LONG_ILLNESS_EASY_DAYS;
+  const afterLongIllness = !backWeek && longIllness && start < shift(String(state.recoveredAt).slice(0, 10), LONG_ILLNESS_EASY_DAYS + 7);
+  const doneBefore = (history || week.days || []).filter(d => d?.date < start && d.date >= shift(start, -28)).reduce((n, d) => n + (d.daily?.training?.completed || []).length, 0);
+  const novice = ctl ? ctl < 15 : doneBefore < 4;
+  const readiness = backWeek || novice ? 'red' : afterLongIllness && formReadiness === 'green' ? 'yellow' : formReadiness;
   const roleOptions = { ...(split?.weak ? { avoid: split.learning, prefer: split.strong } : {}), ...(plan?.roles || {}), ...roleTime(proposedPrefs, start) };
   const roles = planWeekRoles(proposedPrefs.days, { readiness, ...roleOptions });
+  // An easy day back has no long session either: day 1 is recovery, the others endurance.
+  // A gym session keeps its own role (its length is capped below); the label and the load share follow the new role.
+  weekDates.forEach((d, i) => { if (backOn[i] != null) for (const item of roles[i]?.items || []) if (item.sport !== 'gym' && (['long', 'quality'].includes(item.role) || backOn[i] === 0)) { const role = backOn[i] === 0 ? 'recovery' : 'endurance'; Object.assign(item, { share: item.share != null && SHARE[item.role] ? item.share * SHARE[role] / SHARE[item.role] : SHARE[role], role, focus: role, label: ROLE_LABELS[role] }); } });
   // One line when the state takes key sessions the week would have had.
   const keyCount = list => list.reduce((n, d) => n + d.items.filter(x => x.role === 'quality').length, 0);
   if (readiness !== 'green' && keyCount(planWeekRoles(proposedPrefs.days, { ...roleOptions, readiness: 'green' })) > keyCount(roles)) {
-    const why = tsb != null && tsb < -20 ? L('Forma ', 'Form ') + String(tsb).replace('-', '−') : L('Poslední dny je tělo unavené', 'Your body has been tired the last few days');
+    const why = backWeek || afterLongIllness ? L('Návrat po nemoci', 'Back after being ill') : novice && formReadiness === 'green' ? L('Začínáš', 'You are starting out') : tsb != null && tsb < -20 ? L('Forma ', 'Form ') + String(tsb).replace('-', '−') : L('Poslední dny je tělo unavené', 'Your body has been tired the last few days');
     warnings.push({ text: why + (readiness === 'yellow' ? L(': tento týden jen jeden klíčový trénink.', ': just one key session this week.') : L(': tento týden žádný klíčový trénink, jen lehké.', ': no key sessions this week, only easy ones.')) });
   }
   const withPlan = t => plan?.apply ? plan.apply(t) : t;
@@ -418,6 +441,25 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   if (split) targets = { ...targets, items: (targets.items || []).map(x => own(x) ? splitItem(x, split, proposedPrefs.days[(Date.parse(x.date + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / 86400000] || []) : x) };
   if (proposedPrefs.bricks?.length) targets = { ...targets, items: (targets.items || []).map(x => own(x) ? ownBrick(x, proposedPrefs.bricks, start, split) : x) };
   targets = capWeekTargets(targets, proposedPrefs, existing, weather);
+  // A plan's own sessions follow too (a ride plan's long ride on an easy day, a triathlon plan's key
+  // sessions): no key session in a back or beginner's week, no long one on an easy day back, and a
+  // capped length takes its load down with it.
+  // The week after a long illness's easy days keeps one key session, the first.
+  let keysLeft = backWeek || novice ? 0 : afterLongIllness ? 1 : Infinity;
+  // The same limits hold for the AI's week (week-ai.js keepBackLimits).
+  const limits = keysLeft === Infinity ? null : { dates: weekDates, caps: backOn.map(b => b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0]), first: backOn.map(b => b === 0), keys: keysLeft };
+  if (keysLeft !== Infinity) targets = { ...targets, items: targets.items.map(x => {
+    const b = backOn[weekDates.indexOf(x.date)], cap = b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0];
+    let key = ['quality', 'test'].includes(x.plan?.kind) || x.role === 'quality';
+    if (key && keysLeft > 0) { keysLeft--; key = false; }
+    const long = b != null && (x.plan?.kind === 'long' || x.role === 'long');
+    // A shorter gym session has its load cut with it.
+    if (x.sport === 'gym') return cap != null && Number(x.minutes) > cap ? { ...x, minutes: cap, ...(Number(x.tss) > 0 ? { tss: Math.round(Number(x.tss) * cap / Number(x.minutes)) } : {}) } : x;
+    if (x.brick || (!key && !long && !(cap != null && Number(x.minutes) > cap))) return x;
+    const role = key || long ? (b === 0 ? 'recovery' : 'endurance') : x.role, minutes = cap != null ? Math.min(Number(x.minutes) || cap, cap) : x.minutes;
+    const { plan: _plan, ...rest } = x;
+    return { ...(key || long ? rest : x), role, minutes, tss: roleTss(x.sport, role, minutes), ...(key || long ? { label: ROLE_LABELS[role], focus: ROLE_FOCUS[role] } : {}) };
+  }) };
   for (const x of targets.items) if (x.outdoorMinutes) warnings.push({ date: x.date, text: indoorCut(x.sport, x.minutes, x.outdoorMinutes) });
   // The race: the athlete's main event, or the race of a running plan (an open-water race, an aquabike).
   const planRace = plan?.plan?.raceDate ? Math.round((Date.parse(plan.plan.raceDate + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / 86400000) : null;
@@ -428,5 +470,5 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
     targets = { ...targets, items: targets.items.filter(x => !paused.includes(x.sport)) };
     warnings.push({ text: L('Kvůli bolesti teď vynecháváš: ', 'Resting for the pain: ') + pausedSports(state).map(s => L({ ride: 'kolo', run: 'běh', swim: 'plavání', gym: 'posilovna' }[s], s)).join(', ') + '.' });
   }
-  return { prefs: proposedPrefs, items: targets.items, targets, warnings, ...(split ? { split } : {}), mode: existing.some(d => sessionsOn(d).length) ? 'review_and_fill' : 'fill', missingAvailability: !proposedPrefs.days.some(d => d.length) && !prefs.availability.some(d => d.minutes > 0) };
+  return { prefs: proposedPrefs, items: targets.items, targets, warnings, limits, ...(split ? { split } : {}), mode: existing.some(d => sessionsOn(d).length) ? 'review_and_fill' : 'fill', missingAvailability: !proposedPrefs.days.some(d => d.length) && !prefs.availability.some(d => d.minutes > 0) };
 }
