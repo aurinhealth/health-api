@@ -93,7 +93,7 @@ struct SettingsChoiceList: View {
 }
 
 struct UnitsSettingsView: View {
-    @AppStorage(Units.key) private var units = "metric"
+    @AppStorage(Units.key) private var units = Units.defaultSystem
 
     static func label(_ value: String) -> String {
         value == "imperial" ? "imperiální" : "metrické"

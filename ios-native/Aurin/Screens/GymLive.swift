@@ -542,6 +542,7 @@ struct LiveGymView: View {
     /// shows the session done.
     private func finish() async {
         guard var next = day else { return }
+        let before = next
         saving = true
         defer { saving = false }
         saveTask?.cancel()
@@ -553,10 +554,18 @@ struct LiveGymView: View {
         day = next
         if !model.demo {
             do {
-                try await model.saveGym(next, date: date)
+                // Waits for a set still being saved, so a refusal shows here (bod 30.2).
+                try await model.saveGym(next, date: date, wait: true)
                 error = nil
             } catch {
                 self.error = L10n.f("Trénink se nepodařilo uložit: %@", error.localizedDescription)
+                // Not saved and not waiting in the queue either: the sets not done
+                // yet come back, on screen and in the day's copy (bod 30.3). A
+                // finished sheet the queue sends later stays finished here too.
+                if !model.writes.gymQueued.contains(date) && !model.writes.items.contains(where: { $0.key == "gym:" + date }) {
+                    day = before
+                    GymDayCache.save(before, date: date)
+                }
                 return
             }
             // A session with sets goes to the apps chosen in Zdroje dat (Aurin posílá).

@@ -14,6 +14,10 @@ struct FoodDraftCard: View {
     @State private var amounts: [Double] = []
     @State private var meal = ""
     @State private var sending = false
+    /// Foods taken off the draft before "Zapsat" (audit F19).
+    @State private var removed: Set<Int> = []
+
+    private var kept: [Int] { draft.items.indices.filter { !removed.contains($0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -23,7 +27,7 @@ struct FoodDraftCard: View {
                 mealChip
             }
             .padding(.bottom, 10)
-            ForEach(draft.items.indices, id: \.self) { i in row(i) }
+            ForEach(kept, id: \.self) { i in row(i) }
             HStack {
                 Text("Celkem").font(.subheadline.weight(.bold))
                 Spacer()
@@ -46,7 +50,7 @@ struct FoodDraftCard: View {
                         Text("Zapsat").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
                             .frame(maxWidth: .infinity).frame(height: 40).background(Palette.button, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .disabled(sending || !draft.items.contains { $0.product != nil })
+                    .disabled(sending || !kept.contains { draft.items[$0].product != nil })
                     Button { log(nil, meal) } label: {
                         Text("Ne").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                             .frame(maxWidth: .infinity).frame(height: 40).background(Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -115,6 +119,13 @@ struct FoodDraftCard: View {
             } else {
                 Text("bez hodnot").font(.footnote).foregroundStyle(Palette.muted)
             }
+            if logged == nil {
+                Button { removed.insert(i) } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.faint).frame(width: 22, height: 22).tapTarget(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.f("Odebrat %@", item.product?.name ?? item.name))
+            }
         }
         .padding(.vertical, 9)
         .overlay(alignment: .top) { Divider() }
@@ -165,7 +176,7 @@ struct FoodDraftCard: View {
     }
 
     private func total(_ key: KeyPath<FoodProduct, Double?>) -> Double {
-        draft.items.indices.reduce(0) { sum, i in
+        kept.reduce(0) { sum, i in
             guard let product = draft.items[i].product else { return sum }
             let amount = i < amounts.count ? amounts[i] : draft.items[i].startAmount
             return sum + (product.grams(product[keyPath: key], for: amount) ?? 0)
@@ -174,7 +185,7 @@ struct FoodDraftCard: View {
 
     private func confirm() {
         sending = true
-        let items = draft.items.indices.compactMap { i -> (product: FoodProduct, amount: Double, meal: String)? in
+        let items = kept.compactMap { i -> (product: FoodProduct, amount: Double, meal: String)? in
             guard let product = draft.items[i].product else { return nil }
             return (product, i < amounts.count ? amounts[i] : draft.items[i].startAmount, meal)
         }

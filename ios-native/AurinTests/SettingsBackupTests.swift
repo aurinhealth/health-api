@@ -44,4 +44,19 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertEqual(to.data(forKey: "appleHealth.export"), Data([1, 2, 3]))
         XCTAssertNil(to.string(forKey: "push.sentToken"))
     }
+
+    /// Signing out: the next account on this phone starts without them (app review 2026-12-18, N6).
+    func testSigningOutForgetsTheSettings() throws {
+        let suite = "SettingsBackupTests.forget"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("dark", forKey: "appearance")
+        defaults.set(true, forKey: "remind.water.on")
+        defaults.set(true, forKey: DeviceLocation.followKey)
+        defaults.set("token", forKey: "push.sentToken")
+        SettingsBackup.forget(defaults)
+        XCTAssertTrue(SettingsBackup.current(defaults).isEmpty)
+        XCTAssertEqual(defaults.string(forKey: "push.sentToken"), "token")
+    }
 }

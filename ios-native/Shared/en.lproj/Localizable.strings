@@ -469,6 +469,8 @@
 "Výživa" = "Nutrition";
 "Všechno, co pro tebe Aurin uchovává, zmizí a nejde to obnovit." = "Everything Aurin keeps for you goes and can't be restored.";
 "Zaniknou i koupené zprávy koučovi, které jsi ještě nevyužil." = "Coach messages you bought and haven't used yet go too.";
+"Zaniknou i koupené zprávy koučovi, pokud nějaké máš." = "Any coach messages you bought and haven't used go too.";
+"Souhlas s AI se nepodařilo načíst. Zkus to za chvíli znovu." = "Couldn't load your AI consent. Try again in a moment.";
 "Smazat účet Aurin" = "Delete your Aurin account";
 "Probrat" = "Discuss";
 "Probuzení" = "Woke up";
@@ -626,6 +628,13 @@
 "RPE je uložené i v Intervals.icu." = "RPE is saved, in Intervals.icu too.";
 "RPE je uložené, zápis do Intervals.icu selhal: %@" = "RPE is saved; write to Intervals.icu failed: %@";
 "Recept se nepodařilo smazat: %@" = "Couldn't delete the recipe: %@";
+"Upravit recept" = "Edit recipe";
+"Některé suroviny nemají všechny hodnoty, součet je jen přibližný." = "Some ingredients lack values, so the total is approximate.";
+"neúplné hodnoty" = "incomplete values";
+"Bez internetu kód %@ nedohledám." = "Can't look up code %@ without internet.";
+"Až budeš online, zkus to znovu." = "Try again once you're online.";
+"Fotku se nepodařilo otevřít. Zkus jinou." = "Couldn't open that photo. Try another one.";
+"Recepty se nepodařilo načíst." = "Couldn't load your recipes.";
 "Recept složíš ze surovin a pak ho přidáš jedním klepnutím, po porcích." = "Build a recipe from ingredients, then add it one serving at a time with a tap.";
 "Recepty" = "Recipes";
 "Regenerace" = "Recovery";
@@ -1729,7 +1738,7 @@
 "Přístupový klíč se nepodařilo vytvořit." = "The passkey couldn't be created.";
 "Tenhle přístupový klíč patří k účtu, který už neexistuje. Přihlas se jinak, iPhone ho přestane nabízet." = "This passkey belongs to an account that no longer exists. Sign in another way; your iPhone will stop offering it.";
 "Připoj svoje data" = "Connect your data";
-"Hodinky už posílají spánek, tep a tréninky do Apple Health. Aurin je čte, aby ti naplánoval den. Bez zeptání nic nezapisuje." = "Your watch already sends sleep, heart rate and workouts to Apple Health. Aurin reads them to plan your day. It writes nothing without asking.";
+"Do Apple Health posílají spánek, tep a tréninky hodinky, prsten i iPhone. Aurin je čte, aby ti naplánoval den. Bez zeptání nic nezapisuje." = "Your watch, ring and iPhone send sleep, heart rate and workouts to Apple Health. Aurin reads them to plan your day. It writes nothing without asking.";
 "Tep a HRV" = "Heart rate & HRV";
 "Připojit Apple Health" = "Connect Apple Health";
 "Další zdroje" = "Other sources";
@@ -4818,7 +4827,8 @@
 "Nalezeno %@" = "%@ found";
 "Hledám tvoje noci…" = "Looking for your nights…";
 "Spánek a tep" = "Sleep and heart rate";
-"Povol Spánek a Tep v Nastavení iPhonu → Zdraví → Přístup k datům → Aurin, nebo si na noc nech hodinky." = "Allow Sleep and Heart Rate in iPhone Settings → Health → Data Access → Aurin, or wear your watch at night.";
+"Povol Spánek a Tep v Nastavení iPhonu → Zdraví → Přístup k datům → Aurin. Noci zapisují hodinky nebo prsten nošené přes noc." = "Allow Sleep and Heart Rate in iPhone Settings → Health → Data Access → Aurin. Nights come from a watch or ring worn overnight.";
+"Zatím žádné noci" = "No nights yet";
 "Spočítám hned" = "Ready to score";
 "Aurin se učí, co je u tebe obvyklé" = "Aurin is learning what's usual for you";
 "Den %@ ze 14." = "Day %@ of 14.";
@@ -5996,6 +6006,12 @@
 "Skóre připravenosti přijde, až bude dost nocí. Dnes ukáže, jak daleko jsi." = "Your readiness score arrives once there are enough nights. Today shows how far along you are.";
 "Připojit další zdroj" = "Connect another source";
 "Skóre připravenosti potřebuje hodinky nebo prsten. Přidat je můžeš kdykoli." = "A readiness score needs a watch or ring. You can add one any time.";
+/* Share usage data (SettingsPrivacy, SetupFlowView consent page, RootView notice; src/usage-stats.js) */
+"Statistika používání" = "Usage statistics";
+"Sdílet data o používání" = "Share usage data";
+"Aurin každý den počítá, které části aplikace se používají, z požadavků, které aplikace stejně posílá. Ukládají se jen denní součty, nikdy tvoje zdravotní data. Když to vypneš, přestaneme tě počítat." = "Aurin counts which parts of the app are used each day, from requests the app already sends. Only daily totals are kept, never your health data. Turn this off and we stop counting you.";
+"Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data." = "Daily totals of which parts of Aurin you use, never your health data. Turn it off here or later in Settings → Privacy & data.";
+"Aurin teď počítá, které části aplikace se používají, jako denní součty, nikdy zdravotní data. Vypneš to v Nastavení → Soukromí a data." = "Aurin now counts which parts of the app are used, as daily totals, never health data. You can turn it off in Settings → Privacy & data.";
 /* Your training grid (TrainingGridView.swift, year grid 1.1.2) */
 "Tvoje tréninková mřížka" = "Your training grid";
 "Předchozí rok" = "Previous year";
@@ -6023,3 +6039,8 @@
 "Připravenost, tvůj denní průvodce, jak tvrdě trénovat, přijde kolem %@. První týdenní přehled přijde v neděli večer." = "Readiness, your daily guide to how hard to train, arrives around %@. Your first weekly review comes Sunday evening.";
 "Tvoje ranní odpověď jde i kouči. První týdenní přehled přijde v neděli večer." = "Your morning answer goes to the coach too. Your first weekly review comes Sunday evening.";
 "Nákup proběhl. Aurin Pro se odemkne, jakmile ho potvrdí náš server." = "Purchase complete. Aurin Pro unlocks as soon as our server confirms it.";
+"Změnu jen na zítřek se nepodařilo uložit. Zkus to znovu." = "Couldn't save the change for tomorrow only. Try again.";
+"Odpověď se přerušila. Zkus to znovu." = "The answer was cut off. Try again.";
+"Limit se nepodařilo načíst. Zkus to znovu později." = "Couldn't load the limit. Try again later.";
+"Hledání se nepodařilo." = "The search didn't work.";
+"Kouče se teď nepodařilo načíst" = "The coach couldn’t load right now";
