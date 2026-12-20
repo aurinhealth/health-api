@@ -152,7 +152,7 @@ final class SmokeTests: XCTestCase {
             let titles = english ? ["Sick", "Injured", "Rest", "Active"] : ["Nemoc", "Zranění", "Pauza", "Aktivní"]
             let files = ["nemoc", "zraneni", "pauza", "aktivni"]
             let save = english ? "Save" : "Uložit"
-            app.launchArguments = ["-demo", "-language", language, "-AppleLanguages", "(\(language))", "-AppleLocale", english ? "en_US" : "cs_CZ"]
+            app.launchArguments = ["-demo", "-language", language, "-AppleLanguages", "(\(language))", "-AppleLocale", english ? "en_US" : "cs_CZ", "-units", "metric"]
             app.launch()
             let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", english ? "Athlete status" : "Stav sportovce"))
             XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 20), "the status row is missing (\(language))")
@@ -478,7 +478,7 @@ final class SmokeTests: XCTestCase {
     /// or dark when CI takes the website's dark shots (SITE_APPEARANCE=dark).
     private func english(_ arguments: String...) {
         let appearance = ProcessInfo.processInfo.environment["SITE_APPEARANCE"] ?? "light"
-        app.launchArguments = ["-demo"] + arguments + ["-language", "en", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-appearance", appearance]
+        app.launchArguments = ["-demo"] + arguments + ["-language", "en", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-units", "metric", "-appearance", appearance]
         app.launch()
     }
 

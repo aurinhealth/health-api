@@ -16,9 +16,14 @@ struct DayTimeline: View {
     var body: some View {
         // Redesign D: "DAY" above the card as Food and Activity have it, the
         // day drawn in ink; colour for the readiness and the workouts' sports.
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Den").padding(.leading, 4)
-            Card { timeline }
+        // A past day with nothing recorded draws no empty card (audit T5).
+        let now = Date()
+        if !DayTimelineRows.make(today, now: nowMinutes(now), stepsTime: stepsTime(now),
+                                 past: !model.demo && day < AppModel.localDate(now)).isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionLabel(text: "Den").padding(.leading, 4)
+                Card { timeline }
+            }
         }
     }
 

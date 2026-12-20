@@ -388,9 +388,14 @@ struct TodayContent: View {
                     .padding(.top, 12)
             }
 
+            // The coach's part failed: why and Try again, not an empty card (audit T7).
+            if coachShown, today.unavailable?.contains("coach") == true {
+                PartUnavailableNote(text: "Kouče se teď nepodařilo načíst")
+            }
+
             // "Did you play?": yesterday's practice or match nothing recorded (other sports).
             // Its own card when the coach card holds something else or is off.
-            if !model.demo, let played = today.played, !coachShown || firstWords != nil || today.missedWorkout != nil {
+            if !model.demo, let played = today.played, !coachShown || firstWords != nil || today.tiredCheck != nil || today.illnessReturn != nil || today.missedWorkout != nil {
                 PlayedCard(played: played).id(played.date + played.type).padding(.top, 12)
             }
 
