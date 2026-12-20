@@ -289,6 +289,7 @@ struct MusclesView: View {
         .padding(.top, 20)
 
         // "Last 7 days": Muscle load and, from C1, Hard sets per muscle group.
+        // Under 21 days of gym history the server sends no text: "Learning, 20 more days", not "Shows after your first gym workout".
         let load = model.training?.muscleLoad, hard = model.training?.hardSets
         if load != nil || hard != nil {
             VStack(alignment: .leading, spacing: 0) {
@@ -296,7 +297,7 @@ struct MusclesView: View {
                     .padding(.horizontal, 18).padding(.top, 14)
                 if let load {
                     Button { model.push(.load(LoadKind.muscle.rawValue)) } label: {
-                        lastWeekRow(title: "Zátěž svalů", note: nil, text: load.text ?? LoadWords.level(load.level) ?? LoadKind.muscle.missing, chevron: true)
+                        lastWeekRow(title: "Zátěž svalů", note: nil, text: load.text ?? LoadWords.level(load.level) ?? (load.state == "learning" ? LoadWords.learning(load) : LoadKind.muscle.missing), chevron: true)
                     }
                     .buttonStyle(.plain)
                 }
