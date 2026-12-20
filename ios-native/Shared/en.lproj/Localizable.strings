@@ -384,6 +384,7 @@
 "Odhlásit se" = "Sign out";
 "Odhlásit se?" = "Sign out?";
 "Data zůstanou v účtu. Přihlásíš se znovu stejně jako dosud." = "Your data stays in your account. Sign in again the same way as before.";
+"Některé změny se ještě neodeslaly. Bez připojení je odhlášení z telefonu smaže." = "Some changes haven't been sent yet. Signing out without a connection deletes them from this phone.";
 "Odkaz na připojení je neplatný." = "The connection link is invalid.";
 "Odkaz vypršel. Zkus to znovu." = "The link has expired. Try again.";
 "Odkud" = "From";
@@ -686,7 +687,8 @@
 "Snímek obrazovky" = "Screenshot";
 "Souhlas" = "Consent";
 "Souhlasím, aby Aurin takto používal moje data z Google Health." = "I agree to Aurin using my Google Health data this way.";
-"Souhlasím, aby Aurin zpracovával moje údaje o zdraví, jak je popsáno výše." = "I agree that Aurin processes my health data as described above.";
+"Klepnutím na Souhlasím a pokračovat souhlasíš, aby Aurin zpracovával tvoje údaje o zdraví, jak je popsáno výše." = "By tapping Agree and continue, you agree that Aurin processes your health data as described above.";
+"Souhlasím a pokračovat" = "Agree and continue";
 "Soukromí a data" = "Privacy & data";
 "Spodní záda" = "Lower back";
 "Sport" = "Sport";
@@ -761,6 +763,7 @@
 "Tréninky týdne" = "This week's workouts";
 "Tuky" = "Fat";
 "Tvoje data o zdraví" = "Your health data";
+"Aurin z nich plánuje tvůj týden. Zůstávají tvoje." = "Aurin reads it to plan your week. It stays yours.";
 "Tvůj účet Intervals.icu, když ho připojíš. OpenAI, když použiješ AI funkce, a to jen data potřebná pro odpověď. Nikomu dalšímu je nedáváme, neprodáváme je a nepoužíváme k reklamě." = "Your Intervals.icu account, if you connect it. OpenAI, if you use AI features, and only the data needed for an answer. We don't share it with anyone else, sell it, or use it for ads.";
 "Typ" = "Type";
 "Týden" = "Week";
@@ -777,7 +780,7 @@
 "Ukázat celý měsíc" = "Show full month";
 "Ukázat další nápoje" = "Show more drinks";
 "Ukáže obvyklá množství, podržením ho přidáš do oblíbených nebo odebereš" = "Shows the usual amounts. Touch and hold to add to or remove from favorites.";
-"Ukáže se, až hodinky nahrají dnešní spánek. Předchozí den najdeš šipkou vlevo nahoře." = "It appears once your watch syncs last night's sleep. Use the arrow at the top left to see the previous day.";
+"Ukáže se, až hodinky nahrají dnešní spánek. Předchozí den uvidíš, když přejedeš doprava nebo klepneš na den v týdnu nahoře." = "It appears once your watch syncs last night's sleep. To see the previous day, swipe right or tap a day in the week above.";
 "Uloženo" = "Saved";
 "Uloženo do plánu i do Intervals.icu." = "Saved to your plan and to Intervals.icu.";
 "Uloženo. Cíle jídel se přepočítaly." = "Saved. Meal targets were recalculated.";
@@ -1414,7 +1417,6 @@
 "přes Intervals" = "via Intervals";
 "propojeno" = "connected";
 "propojeno, data starší než 12 h" = "connected, data over 12 hours old";
-"poslední noc dorazila" = "last night arrived";
 "spánek, tréninky, srdce, pohyb" = "sleep, workouts, heart, movement";
 "tréninky, plán, zóny" = "workouts, plan, zones";
 "spánek, tep, kroky" = "sleep, heart rate, steps";
@@ -1591,6 +1593,8 @@
 "Naposledy" = "Recent";
 "v tréninku" = "in workout";
 "Nic se nenašlo." = "Nothing found.";
+"Mimo vybavení tohoto místa" = "Not in this place's equipment";
+"Vybavení: %@" = "Equipment: %@";
 "Tenhle cvik zatím nemá žádnou historii. Po prvním tréninku tu uvidíš váhy a vývoj." = "No history for this exercise yet. After the first workout you'll see the weights and progress here.";
 "Odhad 1RM" = "Est. 1RM";
 "Příště" = "Next time";
@@ -1730,7 +1734,6 @@
 "Přístupový klíč se nepodařilo ověřit. Zkus to znovu." = "The passkey couldn't be verified. Try again.";
 "Přístupový klíč se nepodařilo vytvořit." = "The passkey couldn't be created.";
 "Tenhle přístupový klíč patří k účtu, který už neexistuje. Přihlas se jinak, iPhone ho přestane nabízet." = "This passkey belongs to an account that no longer exists. Sign in another way; your iPhone will stop offering it.";
-"Odkud brát data" = "Where to take data from";
 "Připoj svoje data" = "Connect your data";
 "Hodinky už posílají spánek, tep a tréninky do Apple Health. Aurin je čte, aby ti naplánoval den. Bez zeptání nic nezapisuje." = "Your watch already sends sleep, heart rate and workouts to Apple Health. Aurin reads them to plan your day. It writes nothing without asking.";
 "Tep a HRV" = "Heart rate & HRV";
@@ -1744,6 +1747,7 @@
 "Narození" = "Born";
 "Aurin potřebuje věk, výšku a váhu, aby spočítal kalorie, námahu a zotavení." = "Aurin needs your age, height and weight to work out calories, strain and recovery.";
 "Rok" = "Year";
+"Rok narození" = "Year of birth";
 
 /* Training: the focus card and sheet (FocusSheet) */
 "Nastav si zaměření a cíle" = "Set your focus and goals";
@@ -1785,9 +1789,10 @@
 "Apple Health dovolí změnu jen v aplikaci, která trénink zapsala." = "Apple Health only allows the change in the app that recorded the workout.";
 "Uloženo do Apple Health" = "Saved to Apple Health";
 "Snímač tepu" = "Heart rate sensor";
-"Spárováno" = "Paired";
-"spárováno" = "paired";
 "Zapomenout snímač" = "Forget sensor";
+"Měří tep" = "Heart rate from";
+"AirPods nebo Apple Watch" = "AirPods or Apple Watch";
+"AirPods s měřením tepu a Apple Watch měří přes Apple Health, párovat je tu nemusíš. Hrudní pás nebo náramek se spáruje níž." = "AirPods with heart rate sensing and Apple Watch measure through Apple Health, no pairing needed. Pair a chest strap or a band below.";
 "V okolí" = "Nearby";
 "Bluetooth je vypnutý nebo nepovolený" = "Bluetooth is off or not allowed";
 "Hrudní pás nebo náramek, který vysílá tep, například Whoop, Polar nebo Garmin." = "A chest strap or a band that broadcasts heart rate, such as Whoop, Polar or Garmin.";
@@ -2134,11 +2139,12 @@
 "Rozcvička hotová" = "Warm-up done";
 "Cvič" = "Go";
 "Rozcvička" = "Warm-up";
-"+%@ min navíc" = "+%@ min extra";
+"%@ min z tréninku" = "%@ min of the session";
 "Celkem %@ min" = "%@ min in total";
 "%@ + %@ navíc" = "%@ + %@ extra";
-"+ %@ min rozcvička" = "+%@ min warm-up";
-"+ %@ min protažení" = "+%@ min stretching";
+"%@ min rozcvička" = "%@ min warm-up";
+"Z toho" = "Includes";
+"%@ min protažení" = "%@ min stretching";
 "Posilování" = "Lifting";
 
 "Ultrahuman je připojený, noci z prstenu se začínají stahovat." = "Ultrahuman is connected; the ring's nights are starting to download.";
@@ -2156,11 +2162,30 @@
 "Opravit návrh" = "Fix the proposal";
 "Třeba: v sobotu chci posilovnu, ne běh" = "E.g. gym on Saturday, not a run";
 "Opravuji…" = "Fixing…";
-/* Zdroje dat: Odkud brát data */
+/* Zdroje dat: Dnešní data jsou z */
 "Spánek a noc" = "Sleep and night";
 "Pohyb přes den" = "Movement during the day";
 "Automaticky" = "Automatic";
 "Automaticky bere zdroj s nejúplnějšími a nejstabilnějšími daty." = "Automatic takes the source with the most complete and steady data.";
+"Dnešní data jsou z" = "Today's data comes from";
+"Noc" = "Night";
+"Spánek, HRV" = "Sleep, HRV";
+"Kroky, aktivní energie" = "Steps, active energy";
+"%@, automaticky" = "%@, automatic";
+"Zdroj si vybereš klepnutím na Noc nebo Den." = "Tap Night or Day to choose one yourself.";
+"Zdroj si vybereš klepnutím na Noc." = "Tap Night to choose one yourself.";
+"Zdroj si vybereš klepnutím na Den." = "Tap Day to choose one yourself.";
+"%@ minulou noc nic neposlal, noc je proto z %@." = "%@ sent nothing last night, so the night comes from %@.";
+"Teď nefunguje žádný zdroj" = "No source is working right now";
+"Funguje jeden zdroj" = "One source is working";
+"Fungují %d zdroje" = "%d sources are working";
+"Funguje %d zdrojů" = "%d sources are working";
+"Aurin ztratil přístup k %@" = "Aurin lost access to %@";
+"%@ nedává Aurinu všechna oprávnění" = "%@ doesn't give Aurin all its permissions";
+"Od %@ nic nedorazilo." = "Nothing has arrived since %@.";
+"Po novém připojení ti historie zůstane." = "Reconnecting keeps your history.";
+"včera %@" = "yesterday, %@";
+"Dnešní noc (spánek, HRV) je z %@." = "Today's night (sleep, HRV) comes from %@.";
 
 /* A done activity: Upravit kalorie, Smazat aktivitu (ActivityEditing.swift) */
 "Upravit kalorie" = "Edit calories";
@@ -2360,7 +2385,7 @@
 "Odemkneš ji, až uplaveš celkem %@." = "Unlocks once you've swum %@ in total.";
 "Odemkneš ji po %@ multisportovních trénincích (triatlon, duatlon nebo brick)." = "Unlocks after %@ multisport workouts (triathlon, duathlon or brick).";
 "Odemkneš ji po %@ trénincích v posilovně." = "Unlocks after %@ gym workouts.";
-"Odemkneš ji, když budeš trénovat %@ dní v řadě." = "Unlocks when you train %@ days in a row.";
+"Odemkneš ji, když budeš trénovat %@ týdnů v řadě (stačí jeden trénink týdně)." = "Unlocks when you train %@ weeks in a row (one workout a week is enough).";
 "Dá se vybrat jen v tomto ročním období." = "Can only be picked during its season.";
 
 /* Training plans: preview, start, the running plan, the result */
@@ -2576,6 +2601,7 @@
 "dny v řadě" = "days in a row";
 "dní v řadě" = "days in a row";
 "Dny v řadě" = "Days in a row";
+"Týdny v řadě" = "Weeks in a row";
 "na kole" = "on the bike";
 "naběháno" = "run";
 "uplaváno" = "swum";
@@ -2761,6 +2787,7 @@
 "Po měřeních" = "By measurement";
 "Zatím žádné měření." = "No measurement yet.";
 "Ostrý" = "Live";
+"Projít úvod znovu" = "Go through setup again";
 "Testovací" = "Test";
 "Testování" = "Testing";
 "Testovací server" = "Test server";
@@ -2839,7 +2866,6 @@
 "Tep se měří" = "Heart rate measured";
 "Tep se neměří" = "No heart rate";
 "připojeno, zatím neposílá tep" = "connected, no heart rate yet";
-"Teď měří" = "Measuring now";
 "snímač tepu" = "heart rate sensor";
 "přes Apple Health" = "via Apple Health";
 "Skrýt trénink" = "Hide workout";
@@ -2878,6 +2904,7 @@
 "Přidat posilovnu" = "Add a gym";
 "Velké fitko" = "Big gym";
 "Malé fitko" = "Small gym";
+"Zkontroluješ a upravíš" = "Check and adjust it";
 "Doma" = "Home";
 "Přejmenovat" = "Rename";
 "Poznat automaticky" = "Recognise automatically";
@@ -2935,7 +2962,7 @@
 "%@ cvik" = "%@ exercise";
 "%@ cviky" = "%@ exercises";
 "%@ cviků" = "%@ exercises";
-"+ %@ min kardio" = "+%@ min cardio";
+"%@ min kardio" = "%@ min cardio";
 
 /* Weekly allowance of coach messages (CoachAllowance) */
 "zbývá %@ zpráva" = "%@ message left";
@@ -3363,6 +3390,8 @@
 "Tyč" = "Bar";
 "%@ na stranu + tyč %@ %@" = "%@ per side + %@ %@ bar";
 "%@ na stranu, stroj se nepočítá" = "%@ per side, machine not counted";
+"%@, stroj se nepočítá" = "%@, machine not counted";
+"Kotouče: %@" = "Plates: %@";
 "Olympijská osa" = "Barbell";
 "Dámská osa" = "Women's barbell";
 "EZ osa" = "EZ bar";
@@ -3417,7 +3446,7 @@
 "Každé ráno víš, kolik tělo dnes zvládne." = "Know every morning how much your body can take today.";
 "Tréninky podle únavy, svalů a vybavení, které máš." = "Workouts built around your fatigue, muscles and equipment.";
 "Zeptej se na cokoli. Zná tvůj spánek, trénink i jídlo." = "Ask anything. It knows your sleep, training and food.";
-"Dobrá noc, třetí den. " = "Good night, third day in a row. ";
+"Třetí dobrá noc v řadě. " = "Third solid night in a row. ";
 "Dnes klidně naplno do síly." = "Go all in on strength today.";
 "Dřep" = "Squat";
 "Minulá noc" = "Last night";
@@ -3441,7 +3470,6 @@
 "Tento účet nemá do Aurinu pozvánku. Aurin je teď jen pro pozvané." = "This account has no invite to Aurin. Aurin is invite-only for now.";
 "Tento Google účet nemá do Aurinu pozvánku. Aurin je teď jen pro pozvané." = "This Google account has no invite to Aurin. Aurin is invite-only for now.";
 "Přidat se na čekací listinu" = "Join the waitlist";
-"Zaškrtni první políčko, ať můžeš pokračovat." = "Tick the first box to continue.";
 "Později" = "Later";
 "Tvůj AI kouč" = "Your AI coach";
 "Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí." = "The coach, its daily summary on Today, Training and Food, its memory after a chat day, food recognition from a photo and workout and week reviews send the data they need, incl. health data and photos you send, to OpenAI (USA). OpenAI does not use it to train its models. Cycle and sensitive journal items only after you turn them on.";
@@ -3468,9 +3496,8 @@
 "S historií z hodinek budou čísla hotová zítra. Bez ní potřebuje připravenost asi 14 nocí, než se ustálí." = "With your watch’s history the numbers are ready tomorrow. Without it, readiness needs about 14 nights to settle.";
 /* An iPhone without a watch or ring (audit 14.2–14.6). */
 "Bez hodinek nebo prstenu" = "No watch or ring";
-"Připravenost počítají hodinky nebo prsten z HRV, klidového tepu a spánku. Bez nich ti radím podle tréninku a zátěže. Připojíš je v Nastavení → Zdroje dat." = "A watch or ring works out readiness from HRV, resting heart rate and sleep. Without one, I base my advice on your training and load. Connect one in Settings → Data sources.";
+"Hodinky nebo prsten počítají připravenost z HRV, klidového tepu a spánku. Bez nich kouč plánuje podle tvého tréninku a zátěže." = "A watch or ring works out readiness from HRV, resting heart rate and sleep. Without one, the coach plans from your training and load.";
 "měří hodinky" = "needs a watch";
-"Připravenost počítají hodinky nebo prsten. Bez nich ti radím podle tréninku a zátěže." = "Readiness comes from a watch or ring. Without one, I base my advice on your training and load.";
 "Bez hodinek nebo prstenu spánek neměřím." = "Without a watch or ring, I can’t measure your sleep.";
 "Kouč, když je potřeba změnit plán, a kdy jít spát." = "The coach when your plan needs to change, and when to go to bed.";
 "Včera byl těžký trénink. Dnešní intervaly jsem posunul na čtvrtek." = "Yesterday was a hard session. I moved today’s intervals to Thursday.";
@@ -3893,7 +3920,7 @@
 "klidový tep" = "resting HR";
 "zátěž" = "strain";
 "Začít 7denní zkoušku zdarma" = "Start 7-day free trial";
-"Povolit AI a začít týden zdarma" = "Allow AI and start free week";
+"Povolit AI a začít 7denní zkoušku zdarma" = "Allow AI and start 7-day free trial";
 "Aurin Pro potřebuje AI" = "Aurin Pro needs AI";
 "Týden zdarma začal. AI se nepodařilo zapnout, zapneš ji v Nastavení → Soukromí a data." = "Your free week has started. AI could not be turned on; turn it on in Settings → Privacy & data.";
 "Kouč, jídlo z fotky a hodnocení pošlou potřebné údaje, včetně zdravotních a fotek, které pošleš, společnosti OpenAI v USA, a to i každý den kvůli shrnutí kouče a v noci kvůli jeho paměti. Vypneš to kdykoli v Nastavení → Soukromí a data." = "The coach, food from a photo and ratings send the data they need, including health data and photos you send, to OpenAI in the USA, also daily for the coach's summary and at night for its memory. Turn it off anytime in Settings → Privacy & data.";
@@ -3978,11 +4005,11 @@
 "Délka odložení" = "Snooze Duration";
 
 /* Settings → Aurin Pro: what Aurin has for free and what Pro adds; the offer's coach and plan */
-"Aurin Intelligence" = "Aurin Intelligence";
+"Aurin Coach" = "Aurin Coach";
 "Všechno je odemčené." = "Everything is unlocked.";
 "Během pilotu je všechno zdarma." = "Everything is free during the pilot.";
 "v Aurin Pro" = "in Aurin Pro";
-"7 dní zdarma na 12měsíčním tarifu" = "7 days free on the 12-month plan";
+"7denní zkouška zdarma na 12měsíčním tarifu" = "7-day free trial on the 12-month plan";
 "Podle tvé regenerace a pokroku." = "Shaped by your recovery and progress.";
 "Vyfoť talíř a hodnoty se doplní." = "Snap your plate and the values fill in.";
 
@@ -4542,7 +4569,8 @@
 "Z čeho byl cíl dne" = "Where the day's target came from";
 "co tělo spálí v klidu" = "what your body uses at rest";
 "kroky a běžný den" = "steps and a normal day";
-"Tréninky se počítají ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku." = "Workouts count at %@%% of what they burn. Resting energy is estimated from your weight, height and age.";
+"Tréninky se počítají nejvýš ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku." = "Workouts count at up to %@%% of what they burn. Resting energy is estimated from your weight, height and age.";
+"Tréninky se počítají celé, tak jak je spálíš. Klidový výdej se odhaduje z tvé váhy, výšky a věku." = "Workouts count in full, as you burn them. Resting energy is estimated from your weight, height and age.";
 "Tento měsíc zatím bez zapsaného jídla." = "No food logged this month yet.";
 "bez zapsaného jídla" = "no food logged";
 "Snězeno: %@" = "Eaten on %@";
@@ -4596,6 +4624,18 @@
 "Tréninky %@ až %@ se nahradí novými, i s tvými úpravami. Sporty dnů a hotové tréninky zůstanou." = "Workouts %1$@ to %2$@ are replaced with new ones, your own changes too. Your sports per day and finished workouts stay.";
 "Přepočítat" = "Recalculate";
 "Nechat, jak je" = "Keep as is";
+"Přestavět tento a příští týden?" = "Rebuild this week and next?";
+"Tvůj cíl je teď %@ %@." = "Your goal is now %@ on %@.";
+"Tvůj cíl je teď závod %@." = "Your goal is now a race on %@.";
+"Tvůj cíl je teď zlepšit kondici." = "Your goal is now to get fitter.";
+"Tvůj cíl je teď zhubnout." = "Your goal is now to lose weight.";
+"Tvůj cíl je teď síla a svaly." = "Your goal is now strength and muscle.";
+"Tréninky před tebou byly naplánované pro předchozí cíl." = "The sessions ahead were planned for your previous goal.";
+"%@, nahradí tvůj taper" = "%@, replaces your taper";
+"Hotové tréninky zůstanou. Naplánované se postaví znovu, i s tvými úpravami." = "Done workouts stay. Planned sessions are rebuilt, your own edits to them too.";
+"Přestavění se nepovedlo. Zkus to znovu." = "The rebuild failed. Try again.";
+"Přestavuji…" = "Rebuilding…";
+"Přestavět" = "Rebuild";
 "Přepočítat plán?" = "Recalculate the plan?";
 "Zatím bez plánu" = "No plan yet";
 "Zatím žádné naplánované tréninky" = "No workouts planned yet";
@@ -4696,6 +4736,7 @@
 "Začít sérii %@" = "Start set %@";
 "Úsilí" = "Effort";
 "Včetně %@ kcal za dnešní trénink" = "Includes %@ kcal for today's training";
+"Včetně %@ kcal za trénink toho dne" = "Includes %@ kcal for that day's training";
 "z %@ kroků" = "of %@ steps";
 "Týden se teď nepodařilo načíst." = "Couldn't load the week right now.";
 "Načítám týden…" = "Loading the week…";
@@ -4881,7 +4922,7 @@
 "Vyber dva nebo víc" = "Pick two or more";
 "Spojit %@ do supersérie" = "Pair %@ as superset";
 "Zrušit supersérii %@" = "Unpair Superset %@";
-"Vyzkoušej Aurin Pro 7 dní zdarma" = "Try Aurin Pro free for 7 days";
+"Začni 7denní zkoušku Aurin Pro zdarma" = "Start your 7-day free trial of Aurin Pro";
 "Získej Aurin Pro" = "Get Aurin Pro";
 "Kouč, Aurin age, tréninkové plány a další" = "Coach, Aurin Age, training plans and more";
 "Skrýt nabídku Aurin Pro" = "Hide the Aurin Pro offer";
@@ -4992,7 +5033,7 @@
 "Trénuj s koučem, který tě zná" = "Train with a coach that knows you";
 "Ukázka rozhovoru s koučem" = "Sample coach conversation";
 "Zobrazit všechny tarify" = "See all plans";
-"Vyzkoušet 7 dní zdarma" = "Try 7 days free";
+"Promo kód" = "Promo code";
 "Seznam se s koučem, který zná tvoje data." = "Meet the coach that knows your data.";
 "Řiď se plánem postaveným kolem tvých cílů." = "Follow a plan built around your goals.";
 "Zapiš jídlo z jedné fotky." = "Log a meal from one photo.";
@@ -5801,8 +5842,8 @@
 "%lld %% využito" = "%lld%% used";
 "Zbývá %lld %% týdenního limitu" = "%lld%% of weekly limit left";
 "Bez týdenního limitu" = "No weekly limit";
-"%lld %% zbývá (%lld / %lld)" = "%lld%% left (%lld / %lld)";
-"Z koupených balíčků, celkem %lld zpráv" = "From your packs, %lld messages in total";
+"Zbývá %lld %% zpráv navíc" = "%lld%% of extra messages left";
+"Nepropadají." = "They never expire.";
 "Zatím žádné zprávy navíc" = "No extra messages yet";
 "Chytrý průvodce pro tvůj denní trénink, spánek, výživu a cíle." = "A smart guide for your daily training, sleep, nutrition and goals.";
 "Aurin není zdravotnický prostředek a nediagnostikuje, neléčí ani nepředchází nemocem. Při potížích se vždy poraď s lékařem." = "Aurin is not a medical device and does not diagnose, treat or prevent any disease. Always consult a doctor if you have health concerns.";
@@ -5847,6 +5888,19 @@
 "540 kcal" = "540 kcal";
 "Jak poznám, že plán funguje?" = "How do I know the plan is working?";
 "Sleduj svůj Aurin Age. Dnes je %@, odhad z kondice, spánku a regenerace. Pravidelný trénink ho postupně snižuje." = "Watch your Aurin Age. It is %@ today, an estimate from your fitness, sleep and recovery. Steady training can bring it down.";
+"Budování" = "Build";
+"Vrchol" = "Peak";
+"Ladění" = "Taper";
+"Galerie" = "Gallery";
+"Den závodu" = "Goal day";
+"Termíny a cíl" = "Dates and goal";
+"Doběhni s rezervou, nebo zaběhni čas" = "Finish strong or beat a time";
+"68 tréninků, konec %@" = "68 workouts, ends %@";
+"%@ kcal, ve tvém zápisu jídla" = "%@ kcal, in your food log";
+"Kuřecí prsa, grilovaná" = "Chicken breast, grilled";
+"Rýže, vařená" = "Rice, cooked";
+"Dušená zelenina" = "Steamed vegetables";
+"Dej celý talíř do záběru" = "Fit the whole plate in the frame";
 "Zkontrolovat vybavení" = "Review equipment";
 "Najít jinou posilovnu" = "Find another gym";
 "Podle názvu, webu nebo fotek" = "By name, website or photos";
@@ -5886,6 +5940,76 @@
 "Trénink zatím není uložený na serveru. Zůstává v telefonu." = "The workout isn't saved to the server yet. It stays on your phone.";
 "Trénink není uložený" = "Workout not saved";
 "Série zůstávají v telefonu, ale na serveru ani v týdnu trénink zatím není." = "The sets stay on your phone, but the workout isn't on the server or in your week yet.";
+"Poslední synchronizace %@" = "Last sync %@";
+"Bez nich Aurin některá data nedostane. Co už má, zůstane." = "Without them Aurin misses some data. What it already has stays.";
+
+/* Hard sets (MuscleViews.swift, HardSetsView.swift, C1) */
+"Těžké série" = "Hard sets";
+"Na sval, odhad" = "Per muscle, an estimate";
+"Tvůj obvyklý rozsah, poslední 4 týdny" = "Your usual range, last 4 weeks";
+"Tlaky a přítahy se částečně počítají ramenům a pažím." = "Presses and rows count partly for shoulders and arms.";
+"Odhad ze sérií a úsilí, které jsi zapsal, zaokrouhlený na celé série. Šedé pásmo jsou tvoje vlastní poslední 4 týdny." = "Estimated from the sets and effort you logged, rounded to whole sets. The shaded range is your own last 4 weeks.";
+"Každá pracovní série se počítá jednou pro hlavní sval cviku při úsilí 8 z 10, méně když byla lehčí, až jedna a půl když byla těžší, a jednou bez zapsaného úsilí. Svaly, které pomáhají, třeba ramena a paže při tlacích a přítazích, dostanou část série." = "Each work set counts once for the exercise's main muscle at effort 8 of 10, less when it was easier, up to one and a half when harder, and once with no effort logged. Muscles that help, like shoulders and arms in presses and rows, get part of a set.";
+"Obvyklé" = "Usual";
+"Pod obvyklým" = "Below";
+"Nad obvyklým" = "Above";
+"Žádné série za 4 týdny" = "No sets in 4 weeks";
+"%d těžkých sérií" = "%d hard sets";
+"obvykle %d až %d" = "usually %d to %d";
+"Tento stroj má" = "This machine uses";
+"Závaží s pinem" = "Weight stack";
+"Kotouče" = "Plates";
+"Klepni na plotnu nebo posuň pin" = "Tap a weight or drag the pin";
+"Krok mezi plotnami" = "Step size";
+"Malé přídavné závaží" = "Small add-on weight";
+"Stroj je v" = "Machine units";
+"Přídavné závaží" = "Add-on weight";
+"Bez přídavného" = "No add-on";
+"Horní plotna" = "Top plate";
+
+/* Swim sets (SwimSetsSection.swift, b36) */
+"Stejné tempo a záběry jako minule, kromě označených" = "Same pace and strokes as last time, except where marked";
+"Stejné tempo jako minule, kromě označených" = "Same pace as last time, except where marked";
+"Až tyhle série zaplaveš příště, Aurin porovná tempo a záběry s dneškem." = "Next time you swim these sets, Aurin compares pace and strokes with today.";
+"Tempo plavání" = "Swim pace";
+"bez odpočinku" = "rest excluded";
+"%@ s odpočinek" = "%@ s rest";
+"Zavře opakování" = "Closes the reps";
+"Ukáže každé opakování" = "Shows each rep";
+"Každých %@" = "Each %@";
+"Záběry na %@ dlouhou délku, jeden záběr = obě paže" = "Strokes per %@ length, one stroke = both arms";
+"Počet záběrů" = "Stroke count";
+"Ukázat záběry na délku u každé série" = "Show strokes per length for each set";
+"Aurin si od Apple Health vyžádá počet záběrů, aby u každé série ukázal záběry na délku. Bez něj dál uvidíš čas a tempo každé série." = "Aurin asks Apple Health for your stroke count so it can show strokes per length for each set. Without it you still see time and pace for each set.";
+"%@ záběrů na délku" = "%@ strokes per length";
+"O %@ s na 100 m rychleji než %@" = "%@ s faster per 100 m than %@";
+"O %@ s na 100 m pomaleji než %@" = "%@ s slower per 100 m than %@";
+"O %@ záběry na délku méně než %@" = "%@ fewer strokes per length than %@";
+"O %@ záběry na délku více než %@" = "%@ more strokes per length than %@";
+"Vyšší = rychlejší" = "Taller = faster";
+"Čas plavání" = "Swimming";
+
+/* Planned swim as sets (SwimPlanSets.swift, b24) */
+"Hlavní série" = "Main set";
+"Dril" = "Drill";
+"%@ m drilu v každém, volně" = "%@ m of drill each, easy";
+"Jak na to" = "How to swim it";
+"Zavře návod" = "Closes the steps";
+"Ukáže návod" = "Shows the steps";
+"Pocit:" = "Feel:";
+"Dril, bez cílového tempa" = "Drill, no pace target";
+"Zaměření tohoto plavání" = "Focus of this swim";
+"Cílové tempo série" = "Target pace";
+"Tento stroj má" = "This machine uses";
+"Závaží s pinem" = "Weight stack";
+"Kotouče" = "Plates";
+"Klepni na plotnu nebo posuň pin" = "Tap a weight or drag the pin";
+"Krok mezi plotnami" = "Step size";
+"Malé přídavné závaží" = "Small add-on weight";
+"Stroj je v" = "Machine units";
+"Přídavné závaží" = "Add-on weight";
+"Bez přídavného" = "No add-on";
+"Horní plotna" = "Top plate";
 
 /* Next workout large widget (WidgetFaces.swift NextWorkoutLargeFace) */
 "Dnes volno" = "Rest day today";
@@ -5903,3 +6027,63 @@
 /* Tempo cue in the live gym workout (LiveModeParts.swift GymCue) */
 "Dolů 2–3 s, nahoru výbušně" = "Lower in 2–3 s, explode up";
 "Dolů 2 s, nahoru 1 s" = "Lower in 2 s, up in 1 s";
+/* Coach chat: the gym proposal card opens the planned detail (1.1.2). */
+"Otevře celý trénink" = "Opens the whole workout";
+/* A2 weekly review + Sunday summary in the coach chat (1.1.2) */
+"Otevřít" = "Open";
+"CO VYČNÍVALO" = "WHAT STOOD OUT";
+"%@, vynecháno" = "%@, missed";
+"TÝDEN OD %@" = "WEEK OF %@";
+"1 trénink" = "1 session";
+"%d tréninků" = "%d sessions";
+"%d tréninky" = "%d sessions";
+"Uložit do Tréninku" = "Save to Training";
+"Otevřít Trénink" = "Open Training";
+"Vrátit dá zpátky plán, který jsi měl předtím." = "Undo puts back the plan you had before.";
+"Vráceno. Plán je jako předtím." = "Undone. Your plan is back as it was.";
+"tréninků hotovo, %@" = "sessions done, %@";
+"zaznamenaných tréninků, %@" = "sessions logged, %@";
+"Průměrný spánek" = "Average sleep";
+"Průměrný spánek, jako obvykle" = "Average sleep, the same as usual";
+"Průměrný spánek, o %@ víc než obvykle" = "Average sleep, %@ more than usual";
+"Průměrný spánek, o %@ méně než obvykle" = "Average sleep, %@ less than usual";
+"%@, vynecháno." = "%@, missed.";
+"Naplánovat příští týden s koučem" = "Plan next week with the coach";
+"JEDEN FOKUS NA PŘÍŠTÍ TÝDEN" = "ONE FOCUS FOR NEXT WEEK";
+"Klepnutím jeden uložíš. Během týdne ho můžeš změnit." = "Tap one to save it. You can change it any time next week.";
+"Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
+"Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
+
+/* Share usage data (SettingsPrivacy, SetupFlowView consent page, RootView notice; src/usage-stats.js) */
+"Statistika používání" = "Usage statistics";
+"Sdílet data o používání" = "Share usage data";
+"Aurin každý den počítá, které části aplikace se používají, z požadavků, které aplikace stejně posílá. Ukládají se jen denní součty, nikdy tvoje zdravotní data. Když to vypneš, přestaneme tě počítat." = "Aurin counts which parts of the app are used each day, from requests the app already sends. Only daily totals are kept, never your health data. Turn this off and we stop counting you.";
+"Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data." = "Daily totals of which parts of Aurin you use, never your health data. Turn it off here or later in Settings → Privacy & data.";
+"Aurin teď počítá, které části aplikace se používají, jako denní součty, nikdy zdravotní data. Vypneš to v Nastavení → Soukromí a data." = "Aurin now counts which parts of the app are used, as daily totals, never health data. You can turn it off in Settings → Privacy & data.";
+/* Your training grid (TrainingGridView.swift, year grid 1.1.2) */
+"Tvoje tréninková mřížka" = "Your training grid";
+"Předchozí rok" = "Previous year";
+"Další rok" = "Next year";
+"bez tréninku" = "no workout";
+"%@, bez tréninku" = "%@, no workouts";
+"Týdny s tréninkem" = "Weeks with training";
+"Mřížku se nepodařilo načíst. Zkusit znovu" = "The grid couldn't load. Try again";
+"Každý den má barvu sportu, kterému jsi dal nejvíc času. Šedá je den bez tréninku. Chůze se nepočítá." = "Each day shows the sport you spent the most time on. Grey is a day with no workout. Walks don't count.";
+"Dny s víc sporty (%@) se do součtu počítají jednou." = "Days with several sports (%@) count once in the total.";
+"Měsíce" = "Months";
+"Tvůj rok %@" = "Your %@";
+"Dny s víc sporty se počítají jednou." = "Days with several sports count once.";
+"Sdílet rok" = "Share the year";
+/* Today: the Sunday summary in the coach card (SundayWeekToday.swift) */
+"%@ z %@ tréninků tohoto týdne hotovo." = "%1$@ of %2$@ sessions done this week.";
+"1 trénink tento týden." = "1 workout this week.";
+"%@ tréninků tento týden." = "%@ workouts this week.";
+"Otevři svůj týden a vyber si jeden cíl." = "Open your week and pick one focus.";
+
+/* Today: the First days card as a calibration journey (A1 part b, FirstDaysCard.swift) */
+"1 noc hotová, %@ zbývá" = "1 night done, %@ to go";
+"%@ nocí hotovo, %@ zbývá" = "%1$@ nights done, %2$@ to go";
+"Připravenost, tvůj denní průvodce, jak tvrdě trénovat, přijde zítra ráno. První týdenní přehled přijde v neděli večer." = "Readiness, your daily guide to how hard to train, arrives tomorrow morning. Your first weekly review comes Sunday evening.";
+"Připravenost, tvůj denní průvodce, jak tvrdě trénovat, přijde kolem %@. První týdenní přehled přijde v neděli večer." = "Readiness, your daily guide to how hard to train, arrives around %@. Your first weekly review comes Sunday evening.";
+"Tvoje ranní odpověď jde i kouči. První týdenní přehled přijde v neděli večer." = "Your morning answer goes to the coach too. Your first weekly review comes Sunday evening.";
+"Nákup proběhl. Aurin Pro se odemkne, jakmile ho potvrdí náš server." = "Purchase complete. Aurin Pro unlocks as soon as our server confirms it.";

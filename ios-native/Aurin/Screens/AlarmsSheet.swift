@@ -20,6 +20,10 @@ struct AlarmsSheet: View {
     @State private var saving = false
     /// Snooze as the sheet opened: a change sets the watch's backup again too.
     @State private var snooze: [Int] = []
+    /// "Budit mě v iPhonu" as the sheet opened, and whether Hotovo saved: closed
+    /// with the cross, the toggles go back, so they never say what AlarmKit doesn't do (Astra check of 677).
+    @State private var ringAtOpen = false
+    @State private var saved = false
     @AppStorage("systemAlarm") private var systemAlarm = false
     @AppStorage(SystemAlarm.snoozeKey) private var snoozeOn = true
     @AppStorage(SystemAlarm.snoozeMinutesKey) private var snoozeMinutes = 5
@@ -67,6 +71,12 @@ struct AlarmsSheet: View {
         }
         .glassSheetBackground()
         .onAppear(perform: fill)
+        .onDisappear {
+            guard !saved, snooze.count == 2 else { return }
+            systemAlarm = ringAtOpen
+            snoozeOn = snooze[0] == 1
+            snoozeMinutes = snooze[1]
+        }
         // A day added to one alarm leaves the others, unless it was their last.
         .onChange(of: alarms.map(\.days)) { old, new in
             guard old.count == new.count, let i = new.indices.first(where: { new[$0] != old[$0] }) else { return }
@@ -330,6 +340,7 @@ struct AlarmsSheet: View {
             Item(id: "other-\(i)", kind: .other, on: true, time: SleepSettingsForm.clock(a.time), days: a.days, goal: a.goal ?? 0)
         }
         snooze = [snoozeOn ? 1 : 0, snoozeMinutes]
+        ringAtOpen = systemAlarm
         once = tonight?.wakeOnce == true ? tonight?.wake.flatMap(Reminders.minutes).map { SleepSettingsForm.clock(SleepSettingsForm.text(minutes: $0)) } : nil
         onceChanged = false
     }
@@ -383,6 +394,7 @@ struct AlarmsSheet: View {
             SystemAlarm.cancel()
         }
         if snooze != [snoozeOn ? 1 : 0, snoozeMinutes] { await SystemAlarm.reschedule() }
+        saved = true
         await model.refreshHealth()
         await model.refresh()
         dismiss()

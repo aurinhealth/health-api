@@ -415,7 +415,7 @@ enum SiriAnswer {
     static func readiness(score: Int?, zone: String?, advice: String?, noWearable: Bool = false) -> String {
         guard let score else {
             // Without a watch or ring no number is coming (audit 14.2).
-            if noWearable { return L10n.tr("Připravenost počítají hodinky nebo prsten. Bez nich ti radím podle tréninku a zátěže.") }
+            if noWearable { return L10n.tr("Hodinky nebo prsten počítají připravenost z HRV, klidového tepu a spánku. Bez nich kouč plánuje podle tvého tréninku a zátěže.") }
             return L10n.tr("Dnešní připravenost zatím není. Ukáže se, až hodinky nahrají dnešní spánek.")
         }
         // The same words as the label by the number on Today (ReadinessText.pill).

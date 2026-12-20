@@ -86,7 +86,7 @@ struct ThresholdCheck: Decodable, Equatable {
 
 extension APIClient {
     func thresholdCheck() async throws -> ThresholdCheck {
-        try await get("/app/api/threshold-check")
+        try await get("/app/api/threshold-check", cacheKey: CoachThings.key("threshold"))
     }
 
     func thresholdAction(_ body: JSONObject) async throws {

@@ -85,7 +85,7 @@ Zdroje byly ověřené přes abstrakty, bibliografické záznamy a primární do
 ### 2.2 Spánkový index, potřeba spánku a spánkový dluh
 
 - **Výpočet:** `sleepNeedMinutes`, `sleepIndexScore`, `sleepDebtMinutes` v `src/recovery-model.js`.
-  - Potřeba spánku (`sleepNeedFor`): 8 h (od 65 let 7,5 h); po zátěži dne ≥ 14 o 15 min a po ≥ 18 o 30 min víc; při nízkém HRV statusu (7denní lnRMSSD pod baseline o víc než SWC) o 15 min; se spánkovým dluhem 7 nocí o dluh, nejvýš 30 min (do 2026-11-06 nejvýš 60 min, audit 5.4). Zdřímnutí (označené zařízením jako `nap`, nebo spánek pod 3 h začatý mezi 9:00 a 20:00 místního času) potřebu sníží; krátká noc není zdřímnutí, zvýší dluh. Výsledek vždy 7–9 h.
+  - Potřeba spánku (`sleepNeedFor`): 8 h (od 65 let 7,5 h, pod 18 let 9 h a výsledek 8–10 h); po zátěži dne ≥ 14 o 15 min a po ≥ 18 o 30 min víc; při nízkém HRV statusu (7denní lnRMSSD pod baseline o víc než SWC) o 15 min; se spánkovým dluhem 7 nocí o dluh, nejvýš 30 min (do 2026-11-06 nejvýš 60 min, audit 5.4). Zdřímnutí (označené zařízením jako `nap`, nebo spánek pod 3 h začatý mezi 9:00 a 20:00 místního času) potřebu sníží; krátká noc není zdřímnutí, zvýší dluh. Výsledek vždy 7–9 h.
   - Index: délka proti potřebě (50 bodů; nula při polovině potřeby, plný počet při splněné potřebě); kvalita (35): když zařízení hlásí dobu usnutí a bdění, pak efektivita od 85 % (20), usnutí do 30 min (7,5) a bdění po usnutí do 20 min (7,5), jinak jen efektivita (35); podíl hlubokého spánku ≥ 13 % a REM ≥ 20 % (15). Bez fází se přepočítá.
   - Dluh: součet nedospání za 7 dní včetně zdřímnutí; delší den spánku splatí nejvýš hodinu.
   - Noc z Intervals.icu nemá čas v posteli, takže vlastní index spočítat nejde; pak se ukáže skóre spánku ze zařízení (`sleepScore`), pokud ho Intervals.icu má (`sleepIndexFor`).
@@ -93,6 +93,7 @@ Zdroje byly ověřené přes abstrakty, bibliografické záznamy a primární do
 - **Zdroje:**
   - Hirshkowitz M et al. Sleep Health 2015;1:40–43, [PMID 29073412](https://pubmed.ncbi.nlm.nih.gov/29073412/): 7–9 h pro 18–64 let, 7–8 h od 65.
   - Watson NF et al. (AASM/SRS) Sleep 2015;38:843–844: dospělí ≥ 7 h.
+  - Paruthi S et al. (AASM) J Clin Sleep Med 2016;12:785–786, doi:10.5664/jcsm.5866: 13–18 let 8–10 h.
   - Ohayon M et al. Sleep Health 2017;3:6–19: znaky dobré kvality spánku jsou efektivita ≥ 85 %, usnutí do 30 min, bdění po usnutí do 20 min a nejvýš 1 probuzení delší než 5 min (u starších lidí mírnější hranice bdění).
   - Carskadon MA, Dement WC. *Normal Human Sleep: An Overview* (Principles and Practice of Sleep Medicine): u mladých dospělých je hluboký spánek 13–23 % a REM 20–25 %. Naše prahy 13 % a 20 % jsou dolní hranice těchto rozmezí.
   - Ohayon MM et al. Sleep 2004;27:1255–1273 (65 studií, 3 577 lidí): podíl hlubokého spánku a REM s věkem klesá, po 60 letech už klesá jen efektivita. Přesná čísla podle věku z tabulek studie zatím nemáme, proto prahy nepřizpůsobujeme věku.
@@ -180,7 +181,7 @@ Zdroje byly ověřené přes abstrakty, bibliografické záznamy a primární do
   - Korekce je podle energetické bilance: (skutečné − cílové tempo) × 7700 kcal/kg / 7, z toho polovina, nejvýš ±250 kcal, zaokrouhleno na 25 kcal. Uplatní se, když je tempo mimo pásmo cíle (`trendAdjustment`, `d1WeightTrend`).
   - Úbytek nejvýš 1 % hmotnosti týdně, od 10 h sportu týdně 0,5 %, pod BMI 18,5 bez deficitu (`weeklyGoalKg`).
   - Verze s jídlem (`deficit-guard.js`, odhad): příjem po odečtení plánovaného tréninku nikdy pod 30 kcal na kg beztukové hmoty. Beztuková hmota = referenční hmotnost pro bílkoviny × 0,85 (muži) nebo × 0,75 (ženy); nikdy pod klidový metabolismus a 1 500 / 1 200 kcal. Platí i pro vlastní cíl kalorií.
-  - Verze s jídlem plánuje udržování místo deficitu: pod 18 let, při těhotenství v paměti kouče, při „Skip this week“, 14 dní před hlavním závodem a 7 dní po něm, při úbytku nad 1 % hmotnosti týdně (aspoň 4 vážení) a když 3 z posledních 7 dní se zapsaným jídlem mají pod 50 % spodní meze.
+  - Pod 18 let (věk se ukládá od 16) se cíl hubnutí plánuje jako udržování, i bez verze s jídlem. Verze s jídlem plánuje udržování místo deficitu: pod 18 let, při těhotenství v paměti kouče, při „Skip this week“, 14 dní před hlavním závodem a 7 dní po něm, při úbytku nad 1 % hmotnosti týdně (aspoň 4 vážení) a když 3 z posledních 7 dní se zapsaným jídlem mají pod 50 % spodní meze.
 - **Zdroje:**
   - Loucks AB, Thuma JR. J Clin Endocrinol Metab 2003;88:297–311 a Mountjoy M et al. Br J Sports Med 2018;52:687–697 / 2023;57:1073–1097 (REDs): pod 30 kcal/kg beztukové hmoty začíná nízká dostupnost energie.
   - Racette SB et al. Am J Physiol Endocrinol Metab 2012;302:E441–E448: příjem = výdej + změna zásob; regrese denních vážení je nejspolehlivější odhad změny zásob.
@@ -203,6 +204,7 @@ Zdroje byly ověřené přes abstrakty, bibliografické záznamy a primární do
 - **Pas:** nad 94 cm (muži) / 80 cm (ženy) 1,11 na 10 cm (Jayedi A et al., BMJ 2020, doi:10.1136/bmj.m3324), strop +2. **Jen obvod pasu zadaný uživatelem:** BMI nerozezná svaly od tuku a domácí váhy tuk na břiše podceňují (rozhodnutí 2026-11-11).
 - **Celek ±8 let.** Potřebuje VO2max a aspoň dvě ze skupin spánek, posilovna, pas; jinak se nezobrazí.
 - **Co zlepšit:** ke každému návyku výpočet vrací, o kolik let by se věk snížil při dosažení cíle (7 h pravidelného spánku, posilovna týdně, 300 minut aktivity, plató kroků, pas na hranici). Aplikace ukazuje největší příležitosti.
+- **Věk:** Aurin age, věk podle kondice a klidový odhad VO2max jen od 20 let; normy i studie stojí na dospělých.
 - **Texty:** „Aurin age, estimate from your fitness and habits“. Nikdy „biological age“ (neměříme krev ani DNA), nikdy riziko, úmrtnost, nemoc ani délka života, ani na webu a v textech kouče.
 - **Limity:** jde o souvislosti z kohort, ne o příčiny ani osobní předpověď. Sčítání vlivů z různých studií předpokládá nezávislost, shluk kondice to řeší jen zčásti. Hodinky měří jinak než studie. Půlení a stropy jsou naše volba. Výpočet není ověřený proti výsledkům.
 

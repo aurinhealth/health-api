@@ -447,8 +447,16 @@ struct GymBuilderView: View {
             HStack(spacing: 14) {
                 MuscleFigurePair(colors: data.figureColors, spacing: 2).frame(height: 96)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: L10n.tr(data.readyTitle == nil ? "Dnes" : "Dnes připravené")).font(Typo.caption).foregroundStyle(Palette.muted)
-                    Text(verbatim: data.headline).font(Typo.heading(22)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    // A part picked above: the card says how that part is today, not
+                    // what else is ready (TF 671: Upper picked, card "Ready today: Full body").
+                    if focus == "upper" || focus == "lower" {
+                        let ready = data.readyToday == "full" || data.readyToday == focus
+                        Text(verbatim: L10n.tr(ready ? "Dnes připravené" : "Zotavuje se")).font(Typo.caption).foregroundStyle(ready ? Palette.muted : Palette.rust)
+                        Text(verbatim: GymLength.focusTitle(focus)).font(Typo.heading(22)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    } else {
+                        Text(verbatim: L10n.tr(data.readyTitle == nil ? "Dnes" : "Dnes připravené")).font(Typo.caption).foregroundStyle(Palette.muted)
+                        Text(verbatim: data.headline).font(Typo.heading(22)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.8)
+                    }
                     if let most = data.tired.first {
                         // Under "ready", the tired muscle reads as tired: "Ještě unavené: hýždě, odpočaté za 2 dny".
                         Text(verbatim: L10n.f("Ještě unavené: %@, odpočaté %@", L10n.tr(most.label).lowercased(with: Fmt.locale), most.readyText(today: data.date)))
@@ -1029,7 +1037,7 @@ struct EquipmentView: View {
     static let homeDefault: Set<String> = ["dumbbells", "adjustable_bench", "floor_mats"]
     static let maxPlaces = 10
     /// The usual dumbbells, kg per hand.
-    static let weightOptions: [Double] = [1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 22.5, 24, 25, 26, 27.5, 28, 30, 32, 32.5, 34, 35, 36, 38, 40, 42, 44, 45, 46, 48, 50]
+    static let weightOptions: [Double] = [1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 22.5, 24, 25, 26, 27.5, 28, 30, 32, 32.5, 34, 35, 36, 37.5, 38, 40, 42, 42.5, 44, 45, 46, 47.5, 48, 50]
     static let smallGym: [String] = ["dumbbells", "adjustable_bench", "barbells", "squat_rack", "cables", "lat_pulldown_low_row",
                                      "pivot_leg_press", "pullup_bar", "weight_plates", "kettlebells", "resistance_bands", "floor_mats", "treadmill"]
     static let homeGym: [String] = ["dumbbells", "adjustable_bench", "resistance_bands", "floor_mats"]
@@ -1082,9 +1090,11 @@ struct EquipmentView: View {
     private func placeRow(_ place: GymPlace) -> some View {
         let on = place.id == active
         return HStack(spacing: 12) {
+            // A tap picks the place for the workouts (it stays on this screen, the
+            // tick shows it); its equipment opens from the chevron (TF 671: a tap
+            // opened the equipment and the pick only showed after Back).
             Button {
-                active = place.id
-                open = place.id
+                withMotion(.snappy) { active = place.id }
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: Self.icon(place))
@@ -1093,9 +1103,10 @@ struct EquipmentView: View {
                         .background(Palette.track, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(place.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
-                        Text(Self.countLine(place)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text(Self.countLine(place, stations: data?.stations ?? [], sections: data?.pickerSections ?? [])).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     Spacer(minLength: 8)
+                    if on { Image(systemName: "checkmark").scaledFont(15, weight: .semibold).foregroundStyle(Palette.green) }
                 }
                 .contentShape(Rectangle())
             }
@@ -1108,6 +1119,12 @@ struct EquipmentView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr("Oblíbené"))
             .accessibilityAddTraits(place.favorite == true ? .isSelected : [])
+            Button { open = place.id } label: {
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+                    .frame(width: 40, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.f("Vybavení: %@", place.name))
         }
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 10)
         .cardSurface(cornerRadius: 18)
@@ -1121,10 +1138,20 @@ struct EquipmentView: View {
     }
 
     /// "45 věcí", or "Bez vybavení" for the floor only.
-    static func countLine(_ place: GymPlace) -> String {
+    static func countLine(_ place: GymPlace, stations: [GymEquipment.Station], sections: [GymEquipment.Section]) -> String {
         if place.bodyweightOnly { return L10n.tr("Bez vybavení") }
-        let n = place.stations.count
-        return L10n.plural("%lld věcí", n)
+        return L10n.plural("%lld věcí", itemCount(place.stations, stations: stations, sections: sections))
+    }
+
+    /// What a place has, counted as its equipment screen ticks it: only the
+    /// stations listed under a kind (the mats and the like ride along unlisted),
+    /// so the row, the screen's header and its "Ticked" chip say one number
+    /// (TF 675: 69, 67 and 68 for the same gym). Without the list, all but the mats.
+    static func itemCount(_ ids: [String], stations: [GymEquipment.Station], sections: [GymEquipment.Section]) -> Int {
+        guard !stations.isEmpty else { return Set(ids).subtracting(["floor_mats"]).count }
+        let kinds = Set(sections.map(\.id))
+        let listed = Set(stations.filter { !kinds.isDisjoint(with: $0.sectionIds) }.map(\.id))
+        return Set(ids).intersection(listed).count
     }
 
     private func binding(_ id: String) -> Binding<GymPlace> {
@@ -1414,7 +1441,8 @@ enum LiftWeight {
         let exact = Units.kg(pounds)
         let quarter = (exact * 4).rounded() / 4
         let kg = abs(exact - quarter) < 0.03 ? quarter : (exact * 100).rounded() / 100
-        return kg.rounded() == kg ? String(Int(kg)) : String(kg)
+        // Int(exactly:): a pasted 1e20 never traps (Astra check of 677).
+        return kg.rounded() == kg ? Int(exactly: kg).map(String.init) ?? String(kg) : String(kg)
     }
 
     static func number(_ text: String) -> Double? {
@@ -1443,6 +1471,10 @@ extension Binding where Value == String {
 /// (the watch gets it with the day's plan). The sheet keeps kilos.
 enum LiftUnits {
     static let key = "liftUnitsPounds"
+    /// Stations shared by free weights, plates and cables: switching one
+    /// exercise there to pounds leaves the others as they are.
+    static let notMachines: Set<String> = ["dumbbells", "adjustable_bench", "bench_press", "barbells", "squat_rack", "smith_machine",
+                                           "floor_mats", "weight_plates", "cables", "abs_bench", "roman_chair", "treadmill", "stairmaster"]
 
     /// The exercises in pounds.
     static var all: Set<String> {

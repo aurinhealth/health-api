@@ -103,8 +103,9 @@ export async function swapGymPlans(db, a, b) {
   }
   if (loggedRows(first.values)) return { swapped: false, reason: "logged" };
   if (loggedRows(second.values)) return { swapped: false, reason: "target_logged" };
-  await saveGymPlan(db, b, redated(first.values, a, b));
-  await saveGymPlan(db, a, redated(second.values, b, a));
+  // One batch: a failed second write must not leave both days with the same plan.
+  const save = (date, values) => db.prepare("INSERT INTO gym_plans(user_id,workout_date,values_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET values_json=excluded.values_json,updated_at=CURRENT_TIMESTAMP").bind(db.userId, date, JSON.stringify(values));
+  await db.batch([save(b, redated(first.values, a, b)), save(a, redated(second.values, b, a))]);
   return { swapped: true };
 }
 

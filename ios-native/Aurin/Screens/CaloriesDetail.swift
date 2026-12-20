@@ -5,6 +5,9 @@ import SwiftUI
 /// kept target, oldest first.
 struct FoodHistory: Decodable, Equatable {
     let today: String
+    /// The server's today, never past the phone's: a server a day ahead (its
+    /// time zone) drew "Nov 14 to Dec 13" on Dec 12 (TF 680 check).
+    var shownToday: String { min(today, AppModel.localDate(Date())) }
     let days: Int
     let daysLogged: Int
     var average: Totals? = nil
@@ -223,7 +226,7 @@ struct CaloriesDetailContent: View {
             // The same days as "against target": finished logged days with a kept
             // target. A target of a day without food said "Average target" beside
             // "No data yet" (device test of build 636).
-            let targets = history.list.suffix(30).filter { $0.logged && $0.date < history.today }.compactMap { value.target($0) }.filter { $0 > 0 }
+            let targets = history.list.suffix(30).filter { $0.logged && $0.date < history.shownToday }.compactMap { value.target($0) }.filter { $0 > 0 }
             if !targets.isEmpty {
                 rows.append(("Průměrný cíl", Fmt.int(targets.reduce(0, +) / Double(targets.count)) + " " + value.unit))
             }
@@ -300,7 +303,7 @@ struct CaloriesDetailContent: View {
     /// the chart, the days against the target and the trend (the dial shows it).
     private func points(_ history: FoodHistory) -> [ChartPoint] {
         history.list.compactMap { day in
-            guard day.logged, day.date < history.today, let eaten = value.eaten(day) else { return nil }
+            guard day.logged, day.date < history.shownToday, let eaten = value.eaten(day) else { return nil }
             return ChartPoint(date: day.date, value: eaten)
         }
     }
@@ -308,12 +311,12 @@ struct CaloriesDetailContent: View {
     @ViewBuilder private func historySections(_ history: FoodHistory) -> some View {
         let list = points(history)
         Card {
-            DetailChart(points: list, today: history.today, period: $period, unit: value.unit,
+            DetailChart(points: list, today: history.shownToday, period: $period, unit: value.unit,
                         color: value == .calories ? Palette.green : value.color,
                         note: "Každá tečka je jeden zapsaný den. Mezera je den bez zápisu. Dnešek přibude, až skončí.")
         }
 
-        let count = TargetDays.count(history.list.suffix(FoodHistory.days(for: period)).filter { $0.date < history.today }, value: value)
+        let count = TargetDays.count(history.list.suffix(FoodHistory.days(for: period)).filter { $0.date < history.shownToday }, value: value)
         if count.total > 0 {
             VStack(alignment: .leading, spacing: 10) {
                 SectionLabel(text: L10n.f("Proti cíli, %@", L10n.plural("%lld zapsaných dní", count.total)))
@@ -336,7 +339,7 @@ struct CaloriesDetailContent: View {
                 : "Tvoje zapsané dny jsou starší než uložené cíle. Počítat se začnou dny, které zapíšeš teď, až skončí.")) }
         }
 
-        let rows = TrendMath.rows(list, today: history.today, lags: period == .days30 ? TrendLags.month : TrendLags.year)
+        let rows = TrendMath.rows(list, today: history.shownToday, lags: period == .days30 ? TrendLags.month : TrendLags.year)
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionLabel(text: "Analýza trendu")
@@ -396,7 +399,11 @@ struct TargetSourceCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text(verbatim: L10n.f("Tréninky se počítají ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku.", Fmt.int((parts.coverage ?? 0.7) * 100)))
+            // "Up to": a day held at the safe minimum counts less (app-food.js dayCalories).
+            // Without a weight-loss goal (index.js ruleCoverage 1) workouts count in full.
+            Text(verbatim: (parts.coverage ?? 0.7) >= 1
+                 ? L10n.tr("Tréninky se počítají celé, tak jak je spálíš. Klidový výdej se odhaduje z tvé váhy, výšky a věku.")
+                 : L10n.f("Tréninky se počítají nejvýš ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku.", Fmt.int((parts.coverage ?? 0.7) * 100)))
                 .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -415,6 +422,18 @@ struct TargetSourceCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A workout without its own name comes as its raw type ("WeightTraining"
+    /// from Apple Health, TF 682): the sport's name as the rest of the app says it.
+    static func workoutName(_ item: FoodSnapshot.TargetParts.Item, planned: Bool) -> String {
+        let name = item.name?.trimmingCharacters(in: .whitespaces) ?? ""
+        let raw = name.isEmpty || name.caseInsensitiveCompare(item.type ?? "") == .orderedSame
+        guard raw else { return name }
+        let key = (item.type ?? name).lowercased()
+        let sport: String? = ["weighttraining": "Posilovna", "strength": "Posilovna", "gym": "Posilovna",
+                              "run": "Běh", "ride": "Kolo", "swim": "Plavání", "walk": "Chůze"][key]
+        return L10n.tr(sport ?? (planned ? "Plánovaný trénink" : "Odcvičený trénink"))
+    }
+
     private func workout(_ item: FoodSnapshot.TargetParts.Item) -> some View {
         let planned = item.kind == "planned"
         let kcal = planned ? L10n.f("asi %@ kcal", Fmt.int(item.kcal)) : Fmt.int(item.kcal) + " kcal"
@@ -422,7 +441,7 @@ struct TargetSourceCard: View {
         return HStack(alignment: .center, spacing: 10) {
             Circle().fill(Palette.Sport.color(item.type ?? "")).frame(width: 10, height: 10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name ?? L10n.tr(planned ? "Plánovaný trénink" : "Odcvičený trénink"))
+                Text(verbatim: Self.workoutName(item, planned: planned))
                     .font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
                 Text(verbatim: detail.joined(separator: ", ")).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
             }

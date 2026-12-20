@@ -217,7 +217,7 @@ private struct WelcomeReadiness: View {
                         .font(Typo.number(96)).monospacedDigit().foregroundStyle(Palette.ink)
                         .frame(width: 108, alignment: .leading)
                         .animation(.easeOut(duration: 1.3).delay(0.2), value: play.shown)
-                    (Text("Dobrá noc, třetí den. ")
+                    (Text("Třetí dobrá noc v řadě. ")
                      + Text("Dnes klidně naplno do síly.").font(Typo.sentenceItalic(17)).foregroundColor(Palette.green))
                         .font(Typo.sentence(17)).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -230,8 +230,8 @@ private struct WelcomeReadiness: View {
             .rises(play, delay: 0)
 
             HStack(spacing: 12) {
-                tile(title: "Spánek", value: "7 h 12", unit: "min", bar: RangeBar(value: play.shown ? 432 : 380, low: 473, high: 551, color: Palette.amberBar),
-                     note: L10n.f("%d %% potřeby", 89), tone: Palette.amberBar)
+                tile(title: "Spánek", value: "8 h 05", unit: "min", bar: RangeBar(value: play.shown ? 485 : 420, low: 473, high: 551, color: Palette.green),
+                     note: L10n.f("%d %% potřeby", 95), tone: Palette.green)
                     .rises(play, delay: 0.25)
                 tile(title: "HRV", value: "64", unit: "ms", bar: RangeBar(value: play.shown ? 64 : 49, low: 55, high: 61, color: Palette.green),
                      note: RangeBar.usualWord(64, 55, 61), tone: Palette.green)

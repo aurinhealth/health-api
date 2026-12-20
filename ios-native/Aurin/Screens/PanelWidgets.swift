@@ -650,7 +650,8 @@ struct PanelWidget: View {
                 let nutrition = t.nutrition.with(model.goals(on: t.date))
                 // Redesign D: the concept's FOOD card on Today; the gallery sizes elsewhere.
                 if data.panel == .today && item.size == .medium {
-                    TodayFoodCard(nutrition: nutrition, waterFailed: t.unavailable?.contains("fluids") == true, foodFailed: t.unavailable?.contains("food") == true)
+                    TodayFoodCard(nutrition: nutrition, waterFailed: t.unavailable?.contains("fluids") == true, foodFailed: t.unavailable?.contains("food") == true,
+                                  past: !model.demo && t.date < AppModel.localDate(Date()))
                 } else {
                     FoodWidget(nutrition: nutrition, size: item.size, waterFailed: t.unavailable?.contains("fluids") == true, foodFailed: t.unavailable?.contains("food") == true)
                 }

@@ -29,6 +29,8 @@ struct GoalsSettingsView: View {
     /// The usual week's own minutes per weekday (-1 not set), from the week plan.
     @State private var freeTime: [Int]?
     @State private var planSettings = false
+    /// A changed goal with sessions planned ahead: the offer to plan them again.
+    @State private var rebuild: GoalRebuild?
 
     var body: some View {
         SettingsPage(title: "Cíle", hero: SettingsHero(text: "Tvoje cíle pro spánek, jídlo, váhu a trénink.", art: AnyView(GoalsHeroArt()))) {
@@ -151,6 +153,7 @@ struct GoalsSettingsView: View {
                 }
             }
         }
+        .sheet(item: $rebuild) { GoalRebuildSheet(offer: $0) }
         // A changed goal shows on Today and in the rows above.
         .onChange(of: store.profile) { old, new in
             if ["kcalGoal", "waterMode", "waterGoal", "waterStart", "waterStep"].contains(where: { old[$0] != new[$0] }) {
@@ -376,6 +379,12 @@ struct GoalsSettingsView: View {
     }
 
     private func save() async {
-        if await store.saveProfile(changes) { fill() }
+        let before = original, saved = changes
+        guard await store.saveProfile(saved) else { return }
+        fill()
+        guard GoalRebuild.changed(from: before, to: saved), !model.demo else { return }
+        let monday = WeekPlanView.monday(), today = APIClient.localToday()
+        await model.loadCalendar(from: today, to: ISODay.shift(monday, 13), force: true)
+        rebuild = GoalRebuild.offer(from: before, to: saved, calendar: model.calendar, today: today, monday: monday)
     }
 }

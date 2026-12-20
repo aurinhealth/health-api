@@ -101,7 +101,8 @@ struct WeekSessionsList: View {
             GymPlanActionsSheet(date: s.date, title: s.title, eventId: s.eventId)
         }
         .sheet(item: $moving) { s in
-            MovePlannedSheet(session: s, today: today, onSwapped: { other, note in swapped(s, with: other, note: note) }) { date, note in moved(s, to: date, note: note) }
+            MovePlannedSheet(session: s, today: today, onSwapped: { other, note in swapped(s, with: other, note: note) },
+                             onShifted: { date, note, other, freeDay in moved(s, to: date, note: note, shifted: (other, freeDay)) }) { date, note in moved(s, to: date, note: note) }
         }
         .sheet(item: $joining) { s in
             if let p = PlanLinks.pair(of: s, in: sessions) {
@@ -153,7 +154,8 @@ struct WeekSessionsList: View {
     }
 
     /// Moved: the toast says where, "Zpět" moves it back.
-    private func moved(_ s: WeekSession, to date: String, note: String?) {
+    /// shifted: the day's other session that went to a free day; Undo brings it back after this one.
+    private func moved(_ s: WeekSession, to date: String, note: String?, shifted: (WeekSession, String)? = nil) {
         // The undo may run after this screen is gone: the model is taken now.
         let model: AppModel = self.model
         Task { await reload() }
@@ -164,6 +166,9 @@ struct WeekSessionsList: View {
             undo: {
                 do {
                     try await PlanSessionActions.moveBack(model, session: s, from: date)
+                    if let shifted {
+                        try await PlanSessionActions.moveBack(model, session: shifted.0, from: shifted.1)
+                    }
                     error = nil
                 } catch {
                     self.error = error.localizedDescription
@@ -349,6 +354,8 @@ struct ActivityDetailView: View {
     @State private var basicOnly = false
     /// An Apple Health workout's route, read on the iPhone.
     @State private var localRoute: [ActivityDetail.StreamPoint] = []
+    /// A pool swim's sets from Apple Health, read on the iPhone (b36).
+    @State private var swimSets: SwimSets?
     @State private var sharing = false
     @Environment(\.dismiss) private var dismiss
 
@@ -369,7 +376,9 @@ struct ActivityDetailView: View {
                     ActivityDetailContent(detail: detail, kcal: countedKcal, kcalNote: kcalNote,
                                           compliance: session.plannedId == nil ? nil : AnyView(ActivityComplianceSection(session: session)),
                                           rating: model.demo ? nil : AnyView(FeedbackRow(session: session, reload: feedbackClosed) { feedback = true }),
-                                          comparison: comparisonSection)
+                                          comparison: comparisonSection,
+                                          swimSets: swimSets.map { sets in AnyView(SwimSetsSection(sets: sets) { await loadSwimSets() }) },
+                                          swimPace: swimSets.map(\.secondsPer100))
                     // Device calories that look like a measurement error (src/activity-energy-check.js).
                     if !model.demo { KcalCheck(session: model.liveSession(session), date: session.date) }
                 } else if basicOnly {
@@ -502,6 +511,12 @@ struct ActivityDetailView: View {
         }
         // Apple Health is the route's source when it has one (it stays on the iPhone).
         if let uuid = detail?.watch?.appleUUID { localRoute = await AppleWorkoutRoute.points(workout: uuid) }
+        await loadSwimSets()
+    }
+
+    private func loadSwimSets() async {
+        guard session.sport == "swim", let uuid = detail?.watch?.appleUUID else { return }
+        swimSets = await SwimSets.load(workout: uuid)
     }
 
     private func fetch() async throws -> ActivityDetail? {
@@ -569,6 +584,10 @@ struct ActivityDetailContent: View {
     var rating: AnyView?
     /// "Minule vs dnes" under them: the same workout done before.
     var comparison: AnyView?
+    /// A pool swim's sets (b36), in place of the lap table.
+    var swimSets: AnyView?
+    /// Its pace without the rests, seconds per 100 m, for the numbers on top.
+    var swimPace: Double?
     /// The minute the finger is on, shared by the power and heart-rate charts.
     @State private var cursor: Double?
     /// The charts' points, made once: dragging the cursor redraws the body every frame.
@@ -577,7 +596,10 @@ struct ActivityDetailContent: View {
     /// The lowest and highest heart rate of every point, not of the averaged chart points.
     private let hrRange: (min: Double, max: Double)?
 
-    init(detail: ActivityDetail, kcal: Double? = nil, kcalNote: String? = nil, compliance: AnyView? = nil, rating: AnyView? = nil, comparison: AnyView? = nil) {
+    init(detail: ActivityDetail, kcal: Double? = nil, kcalNote: String? = nil, compliance: AnyView? = nil, rating: AnyView? = nil, comparison: AnyView? = nil,
+         swimSets: AnyView? = nil, swimPace: Double? = nil) {
+        self.swimSets = swimSets
+        self.swimPace = swimPace
         self.detail = detail
         self.kcal = kcal
         self.kcalNote = kcalNote
@@ -634,7 +656,8 @@ struct ActivityDetailContent: View {
                 Card { ZoneGrid(rows: zoneRows(zones, unit: nil).filter { $0.seconds >= 30 }, rangeTitle: nil) }.padding(.top, 10)
             }
 
-            if let laps = detail.intervals, !laps.isEmpty {
+            if let swimSets { swimSets }
+            if swimSets == nil, let laps = detail.intervals, !laps.isEmpty {
                 let hasWatts = laps.contains { $0.watts != nil }, hasHr = laps.contains { $0.hr != nil }
                 let showPace = !hasWatts && (isRun || isSwim) && laps.contains { ($0.speed ?? 0) > 0 }
                 HStack(spacing: 0) {
@@ -703,7 +726,10 @@ struct ActivityDetailContent: View {
             let (value, unit) = Self.split(isSwim ? Units.swimDistanceText(d) : Units.distanceText(d / 1000))
             cells.append(.init(label: "Vzdálenost", value: value, unit: unit))
         }
-        if let text = pace(a.average_speed) {
+        if let swimPace, swimPace > 0 {
+            // The swim's pace without the rests in the wall (b36).
+            cells.append(.init(label: "Tempo plavání", value: SwimSetsSection.clock(Units.swimPace(swimPace)), unit: Units.swimPaceUnit, note: L10n.tr("bez odpočinku")))
+        } else if let text = pace(a.average_speed) {
             let (value, unit) = Self.split(text)
             cells.append(.init(label: "Prům. tempo", value: value, unit: unit))
         } else if let v = a.average_speed, v > 0 {
@@ -1076,6 +1102,10 @@ struct PlannedWorkoutView: View {
     @State private var pickingTime = false
 
     private var libraryId: String? { plan?.source == "library" ? plan?.workout.id?.string : nil }
+    /// A pool swim in metres (open water goes by time): drawn as sets (b24).
+    private var poolSwim: Bool {
+        session.sport == "swim" && !SwimPlanSets.rows(plan?.workout.steps ?? []).isEmpty && plan?.workout.environment != "outdoor"
+    }
 
     /// Today's or a past session can be rated: it may be done without being paired yet.
     /// Not one missed: nothing was done to ask about (611 retest, point 4).
@@ -1112,7 +1142,10 @@ struct PlannedWorkoutView: View {
                 if ratable {
                     FeedbackRow(session: session, workoutId: libraryId, reload: ratingClosed) { rating = true }.padding(.top, 16)
                 }
-                if !missed, let blocks = plan?.workout.steps, !WorkoutProfile.segments(blocks).isEmpty, Self.endurance(session.sport) {
+                if !missed, poolSwim, let blocks = plan?.workout.steps {
+                    // A pool swim: its swimming, rests and main set on top, as the swim's summary afterwards (b24).
+                    SwimPlanSets(blocks: blocks, part: .overview).padding(.top, 16)
+                } else if !missed, let blocks = plan?.workout.steps, !WorkoutProfile.segments(blocks).isEmpty, Self.endurance(session.sport) {
                     Card { WorkoutProfile(blocks: blocks, sport: session.sport) }.padding(.top, 16)
                 } else if !missed, plan == nil, session.eventId != nil, Self.endurance(session.sport), !model.demo {
                     // Loading: the chart's place kept, so nothing under it jumps.
@@ -1125,17 +1158,31 @@ struct PlannedWorkoutView: View {
                     (Text("Tenhle trénink nebyl splněn.").font(Typo.coach(20)).foregroundStyle(Palette.ink) + Text(verbatim: " ")
                      + Text("Přesuň ho na jiný den, nebo ho smaž z plánu.").font(Typo.sentenceItalic(20)).foregroundStyle(Palette.green))
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 16)
+                } else if poolSwim, let blocks = plan?.workout.steps, let drill = SwimPlanSets.drill(blocks) {
+                    // The swim's one drill says what it is for, instead of the general text (b24).
+                    SwimFocusCard(drill: drill).padding(.top, 16)
                 } else if let description = plan?.workout.description, !description.isEmpty {
                     Text(description).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 }
                 if !missed, let blocks = plan?.workout.steps, !blocks.isEmpty {
-                    SectionLabel(text: "Průběh").padding(.top, 26)
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                            StepBlockRow(block: block)
+                    if poolSwim {
+                        HStack(alignment: .firstTextBaseline) {
+                            SectionLabel(text: "Průběh")
+                            Spacer()
+                            let metres = SwimPlanSets.rows(blocks).reduce(0) { $0 + $1.metres * Double($1.repeats) }
+                            Text(verbatim: Fmt.int(metres) + " m").font(Typo.caption).foregroundStyle(Palette.muted)
                         }
+                        .padding(.top, 26)
+                        SwimPlanSets(blocks: blocks, part: .rows).padding(.top, 10)
+                    } else {
+                        SectionLabel(text: "Průběh").padding(.top, 26)
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                                StepBlockRow(block: block)
+                            }
+                        }
+                        .padding(.top, 10)
                     }
-                    .padding(.top, 10)
                     if let workout = plan?.workout, Self.endurance(session.sport), !model.demo {
                         SendToButton(workout: workout, session: session).padding(.top, 18)
                     }

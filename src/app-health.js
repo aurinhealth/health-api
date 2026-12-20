@@ -145,7 +145,8 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
   });
   // The week's debt as Today counts it (naps too), up to last night.
   const debt = weekSleepDebt(sessions, date, { age, goal: sleepSet.goal, goalOn });
-  const week = Array.from({ length: 7 }, (_, i) => shift(date, i - 6)).map(d => ({ date: d, value: round(num(nights.get(d)?.durationMin)) })).filter(p => p.value != null);
+  // Each night with its own need (weekday and weekend goals differ): the widget counts reached nights by it (Astra check of 677).
+  const week = Array.from({ length: 7 }, (_, i) => shift(date, i - 6)).map(d => ({ date: d, value: round(num(nights.get(d)?.durationMin)) })).filter(p => p.value != null).map(p => ({ ...p, need: p.date === date ? needToday.need : needOn(p.date).need }));
   // The sleep index of the last 14 nights with its average and the user's
   // usual range (the middle half of them, from 7 nights). No database reads:
   // the 30 days of nights are loaded already. A past night's need is the one
