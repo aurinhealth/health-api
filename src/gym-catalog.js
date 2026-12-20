@@ -421,6 +421,11 @@ export function gymAlternatives(exercise,history=[],exclude=[],taste={},fits=nam
   if (start.experience === 'beginner' && !history.length && Object.hasOwn(easier, name)) {
     const rank = a => easier[name].includes(a.name) ? easier[name].indexOf(a.name) : Infinity;
     ranked.sort((a,b) => rank(a) - rank(b));
+  } else if (start.experience !== 'beginner') {
+    // The easier body-weight versions are for beginners: anyone else gets the gym's
+    // own swaps first (a regular lifter's DB bench is not swapped for a wall push-up).
+    const easy = new Set(['Wall Push-Up', 'Close-Grip Wall Push-Up', 'Bodyweight Knee Push Ups', 'Prone Lat Pulldown', 'Bodyweight Split Squat', 'Hamstring Bridge', 'Self-Resisted Biceps Curl']);
+    ranked.sort((a,b) => easy.has(a.name) - easy.has(b.name));
   }
   return ranked.slice(0,8).map(a=>{
     const def=EXERCISES[a.name],reps=goalReps(def,start.goal,start.experience)||def.reps;
