@@ -448,7 +448,7 @@ struct SetupFlowView: View {
                     Label("připojeno", systemImage: "checkmark").font(Typo.small).foregroundStyle(Palette.green)
                 }
             }
-            Text("Hodinky už posílají spánek, tep a tréninky do Apple Health. Aurin je čte, aby ti naplánoval den. Bez zeptání nic nezapisuje.")
+            Text("Do Apple Health posílají spánek, tep a tréninky hodinky, prsten i iPhone. Aurin je čte, aby ti naplánoval den. Bez zeptání nic nezapisuje.")
                 .font(Typo.small).foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
@@ -609,7 +609,10 @@ struct SetupFlowView: View {
                     Image(systemName: "moon.zzz.fill").scaledFont(18, weight: .semibold).foregroundStyle(Palette.indigo)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        if let nights = health.nightsFound {
+                        if health.nightsFound == 0 {
+                            // Denied access reads as no data in HealthKit: not "0 nights found" (app review O5).
+                            Text("Zatím žádné noci").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        } else if let nights = health.nightsFound {
                             Text(L10n.f("Nalezeno %@", L10n.plural("%lld nocí", nights))).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         } else {
                             Text("Hledám tvoje noci…").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
@@ -617,7 +620,7 @@ struct SetupFlowView: View {
                         if health.nightsFound == 0 {
                             // None found (access to sleep turned off, or nothing worn at night):
                             // where to turn it on, not a bare 0 (launch check 650, point 5).
-                            Text("Povol Spánek a Tep v Nastavení iPhonu → Zdraví → Přístup k datům → Aurin, nebo si na noc nech hodinky.")
+                            Text("Povol Spánek a Tep v Nastavení iPhonu → Zdraví → Přístup k datům → Aurin. Noci zapisují hodinky nebo prsten nošené přes noc.")
                                 .font(Typo.caption).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {

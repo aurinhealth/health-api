@@ -10,12 +10,16 @@ struct SleepDetailView: View {
     let health: HealthSnapshot
     @State private var detail: NightDetail?
     @State private var failed = false
+    /// The night the arrows show (nil = last night): the coach asks about that one (audit K5).
+    @State private var shown: String?
 
     var body: some View {
         DetailScreen(glow: Palette.Glow.today, title: "Spánek",
-                     coach: .sleep(line: health.sleep.night?.minutes.map { L10n.f("Dnes %@", Fmt.duration(Int($0))) }, date: health.date)) {
+                     coach: .sleep(line: shown == nil ? health.sleep.night?.minutes.map { L10n.f("Dnes %@", Fmt.duration(Int($0))) } : nil,
+                                   date: shown ?? health.date)) {
             SleepDetailContent(health: health, detail: detail, failed: failed, retry: { await load() },
-                               loadNight: model.demo ? nil : { date in try await model.api.night(date: date) })
+                               loadNight: model.demo ? nil : { date in try await model.api.night(date: date) },
+                               onPick: { shown = $0 })
         }
         .task {
             guard detail == nil, health.sleep.night != nil else { return }
@@ -37,6 +41,8 @@ struct SleepDetailContent: View {
     var retry: () async -> Void = {}
     /// An earlier night for the arrows; nil keeps the page on last night.
     var loadNight: ((String) async throws -> NightDetail)? = nil
+    /// The night picked with the arrows, nil for last night.
+    var onPick: (String?) -> Void = { _ in }
 
     /// The night shown, the morning's date; nil is last night.
     @State private var picked: String?
@@ -165,6 +171,7 @@ struct SleepDetailContent: View {
         Button {
             guard let night else { return }
             picked = night == health.date ? nil : night
+            onPick(picked)
             guard night != health.date, earlier[night] == nil else { return }
             Task { await fetch(night) }
         } label: {

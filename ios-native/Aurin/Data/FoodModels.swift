@@ -19,6 +19,10 @@ struct FoodSnapshot: Decodable, Equatable {
     /// The day's target in its parts: base, workouts done and planned
     /// (targetParts in src/app-food.js). None with an own calorie goal.
     var targetParts: TargetParts? = nil
+    /// Without a target: what the profile is missing (src/app-food.js missingText).
+    var missingText: String? = nil
+    /// From 10 h of sport a week: why the losing goal goes slower (app-food.js heavyTraining).
+    var heavyTraining: String? = nil
 
     struct TargetParts: Decodable, Equatable {
         let base: Double
@@ -269,16 +273,28 @@ struct FoodProduct: Codable, Equatable, Identifiable {
     }
 
     /// A size in the food's own unit: 1000 from "1 kg", 500 from "0,5 l",
-    /// 330 from "33 cl". nil for "2 x 125 g", where the first number is a count.
+    /// 330 from "33 cl", 30 from "2 cookies (30 g)", 355 from "12 fl oz (355 ml)".
+    /// The number goes with its unit, not the first number in the text (app audit F15).
+    /// nil for "2 x 125 g", where the first number is a count.
     static func size(_ value: JSONValue?, unit: String) -> Double? {
-        guard let n = leadingNumber(value), n > 0 else { return nil }
-        guard case .string(let s) = value else { return n }
-        let text = s.lowercased()
-        if text.contains("x") || text.contains("×") { return nil }
+        guard case .string(let raw) = value else { return leadingNumber(value).flatMap { $0 > 0 ? $0 : nil } }
+        let text = raw.lowercased().replacingOccurrences(of: ",", with: ".")
+        if text.contains(" x ") || text.contains("×") || text.range(of: #"^\d+\s*x"#, options: .regularExpression) != nil { return nil }
         // g and ml are taken as 1:1, so a drink counted per 100 g in "1 l" is 1000.
-        if text.range(of: #"\d\s*(kg|l)\b"#, options: .regularExpression) != nil { return n * 1000 }
-        if text.range(of: #"\d\s*dl\b"#, options: .regularExpression) != nil { return n * 100 }
-        if text.range(of: #"\d\s*cl\b"#, options: .regularExpression) != nil { return n * 10 }
+        let factors: [(String, Double)] = [("kg", 1000), ("g", 1), ("ml", 1), ("cl", 10), ("dl", 100), ("l", 1000),
+                                           ("fl\\.? ?oz", 29.5735), ("oz", 28.3495)]
+        let metric = factors.prefix(6).map(\.0).joined(separator: "|")
+        // A metric size wins over an imperial or a count before it ("12 fl oz (355 ml)").
+        for pattern in [metric, factors.suffix(2).map(\.0).joined(separator: "|")] {
+            guard let range = text.range(of: #"(\d+(?:\.\d+)?)\s*("# + pattern + #")(?![a-z])"#, options: .regularExpression) else { continue }
+            let match = String(text[range])
+            let number = Double(match.prefix { $0.isNumber || $0 == "." }) ?? 0
+            let suffix = match.drop { $0.isNumber || $0 == "." || $0.isWhitespace }
+            guard number > 0 else { return nil }
+            let factor = factors.first { suffix.range(of: "^(" + $0.0 + ")$", options: .regularExpression) != nil }?.1 ?? 1
+            return number * factor
+        }
+        guard let n = leadingNumber(value), n > 0 else { return nil }
         return n
     }
 
@@ -392,12 +408,35 @@ struct FoodRecipe: Decodable, Equatable, Identifiable {
     let ingredients: [Ingredient]?
     let portion: FoodProduct?
     let calories: Double?
+    /// Some ingredient lacked values, so the sums are not exact (audit F11).
+    var incomplete: Bool? = nil
 
+    /// Its values for the amount used.
     struct Ingredient: Decodable, Equatable {
         let name: String
         let quantity: Double?
         let unit: String?
         let calories: Double?
+        var protein_g: Double? = nil
+        var carbs_g: Double? = nil
+        var fat_g: Double? = nil
+        var sugar_g: Double? = nil
+        var fiber_g: Double? = nil
+        var salt_g: Double? = nil
+        var incomplete: Bool? = nil
+
+        /// The food it was made from, per 100 g (or ml, or one piece), to change the recipe (audit F17).
+        var product: FoodProduct? {
+            guard let quantity, quantity > 0 else { return nil }
+            let piece = unit == "piece", per = piece ? 1 / quantity : 100 / quantity
+            var p = FoodProduct(name: name, calories_100g: calories.map { $0 * per }, protein_100g: protein_g.map { $0 * per },
+                                carbs_100g: carbs_g.map { $0 * per }, fat_100g: fat_g.map { $0 * per },
+                                nutrition_basis: piece ? "portion" : unit == "ml" ? "ml" : "g")
+            p.sugars_100g = sugar_g.map { $0 * per }
+            p.fiber_100g = fiber_g.map { $0 * per }
+            p.salt_100g = salt_g.map { $0 * per }
+            return p
+        }
     }
 
     /// One portion to log, named as the recipe.
