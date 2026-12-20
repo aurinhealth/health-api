@@ -18,6 +18,25 @@ final class CoachThings {
     /// The check-in, the review and the week check still on their way: the
     /// threshold check, the least urgent, asks after them.
     var asking = 3
+    /// Shown from the phone's copy of today until the server answers: read
+    /// only, its buttons wait for the fresh answer, so a thing decided
+    /// elsewhere can't be applied again (Petr 2026-12-10: nothing waits).
+    var stale: Set<String> = []
+
+    /// Today's answer of a thing on the phone: "things-week-check-2026-12-10".
+    nonisolated static func key(_ thing: String) -> String { SnapshotCache.dayKey("things-" + thing, AppModel.localDate(Date())) }
+    nonisolated static func saved<T: Decodable>(_ type: T.Type, _ thing: String) -> T? { SnapshotCache.load(type, key: key(thing))?.value }
+
+    /// The phone's copies at once, each marked stale until its answer comes.
+    func showSaved() {
+        if advice == nil, let r = Self.saved(CoachCheckIn.self, "check-in")?.advice { advice = r; stale.insert("check-in") }
+        if revision == nil, let r = Self.saved(WeekRevisionResponse.self, "revision")?.revision, r.status != "applied" { revision = r; stale.insert("revision") }
+        if check == nil, let r = Self.saved(WeekCheckResponse.self, "week-check")?.check, r.status != "applied" { check = r; stale.insert("week-check") }
+        if threshold == nil, let r = Self.saved(ThresholdCheck.self, "threshold") {
+            threshold = r
+            for entry in ThresholdCheckCard.entries(r) { stale.insert("threshold." + entry.sport) }
+        }
+    }
 
     /// How long an answered thing shows its confirmation ("Upraveno i v
     /// kalendáři") before it goes and the next one moves up.
@@ -99,23 +118,32 @@ struct CoachThingsCard: View {
         // once Today has come: they all read one database and would queue behind it.
         .task {
             guard !model.demo else { things.advice = DemoData.easierDay; return }
+            things.showSaved()
             await model.afterTodayLoads()
-            things.advice = try? await model.api.coachCheckIn()
+            // A failed call keeps the phone's copy, still read only.
+            do { things.advice = try await model.api.coachCheckIn(); things.stale.remove("check-in") }
+            catch { if !things.stale.contains("check-in") { things.advice = nil } }
             things.asking -= 1
         }
         .task {
             guard !model.demo else { return }
             await model.afterTodayLoads()
             // One decided earlier showed its confirmation then; only an open one comes back.
-            let revision = try? await model.api.weekRevision()
-            things.revision = revision?.status == "applied" ? nil : revision
+            do {
+                let revision = try await model.api.weekRevision()
+                things.revision = revision?.status == "applied" ? nil : revision
+                things.stale.remove("revision")
+            } catch {}
             things.asking -= 1
         }
         .task {
             guard !model.demo else { return }
             await model.afterTodayLoads()
-            let check = try? await model.api.weekCheck()
-            things.check = check?.status == "applied" ? nil : check
+            do {
+                let check = try await model.api.weekCheck()
+                things.check = check?.status == "applied" ? nil : check
+                things.stale.remove("week-check")
+            } catch {}
             things.asking -= 1
         }
         .task {
@@ -125,16 +153,21 @@ struct CoachThingsCard: View {
         }
         .task {
             guard !model.demo else { return }
-            if let kept = ThresholdCheckMemory.kept, Date().timeIntervalSince(kept.at) < 15 * 60 { things.threshold = kept.check; return }
+            if let kept = ThresholdCheckMemory.kept, Date().timeIntervalSince(kept.at) < 15 * 60 {
+                things.threshold = kept.check
+                things.stale = things.stale.filter { !$0.hasPrefix("threshold.") }
+                return
+            }
             await model.afterTodayLoads()
             // After the other three, but not more than 10 s after them.
             for _ in 0..<40 where things.asking > 0 {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
             }
-            let fresh = try? await model.api.thresholdCheck()
+            guard let fresh = try? await model.api.thresholdCheck() else { return }
             things.threshold = fresh
-            if fresh != nil { ThresholdCheckMemory.kept = (fresh, Date()) }
+            things.stale = things.stale.filter { !$0.hasPrefix("threshold.") }
+            ThresholdCheckMemory.kept = (fresh, Date())
         }
     }
 
@@ -145,15 +178,15 @@ struct CoachThingsCard: View {
         if things.advice != nil {
             let summary = things.advice?.headline ?? things.advice?.message ?? things.advice?.reasons?.first ?? ""
             out.append(Item(id: "check-in", label: L10n.tr("Kouč se ptá"), summary: summary,
-                            content: AnyView(CoachCheckInCard(things: things, openCoach: openCoach))))
+                            content: live("check-in", CoachCheckInCard(things: things, openCoach: openCoach))))
         }
         if let revision = things.revision, let summary = revision.summary {
             out.append(Item(id: "revision", label: L10n.tr("Po tréninku"), summary: summary,
-                            content: AnyView(WeekRevisionCard(things: things))))
+                            content: live("revision", WeekRevisionCard(things: things))))
         }
         if let check = things.check, !(check.changes ?? []).isEmpty {
             out.append(Item(id: "week-check", label: L10n.tr("Tento týden"), summary: check.summary ?? L10n.tr("Kontrola týdne"),
-                            content: AnyView(WeekCheckCard(things: things))))
+                            content: live("week-check", WeekCheckCard(things: things))))
         }
         if let recalc = model.weekRecalc {
             out.append(Item(id: "week-recalc", label: L10n.tr("Vynechané tréninky"), summary: recalc.headline,
@@ -165,13 +198,18 @@ struct CoachThingsCard: View {
             // A result with no value has nothing to save (the card showed nothing for it).
             guard !summary.isEmpty else { continue }
             // By sport: an opened FTP stays open from the offer to the planned test and its result.
-            out.append(Item(id: "threshold." + entry.sport, label: card.label, summary: summary, content: AnyView(card)))
+            out.append(Item(id: "threshold." + entry.sport, label: card.label, summary: summary, content: live("threshold." + entry.sport, card)))
         }
         if let proposal {
             out.append(Item(id: "plan", label: L10n.tr("Plán"), summary: proposal.text,
                             content: AnyView(PlanProposalCard(proposal: proposal, plain: true).id(proposal.type + proposal.text))))
         }
         return out
+    }
+
+    /// A thing from the phone's copy: shown, its buttons off until the fresh answer.
+    private func live(_ id: String, _ view: some View) -> AnyView {
+        AnyView(view.disabled(things.stale.contains(id)))
     }
 
     private func header(count: Int) -> some View {

@@ -50,7 +50,8 @@ struct SettingsProfileCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(name).font(Typo.number(28)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
                     if let details {
-                        Text(verbatim: details).font(.footnote).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
+                        // Wraps rather than cutting the weight off at large text sizes (Astra check of 677).
+                        Text(verbatim: details).font(.footnote).foregroundStyle(Palette.muted).lineLimit(3).minimumScaleFactor(0.8)
                     }
                 }
                 Spacer(minLength: 8)

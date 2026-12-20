@@ -42,14 +42,8 @@ struct TodayView: View {
                     Spacer(minLength: 0)
                     HeaderCapsule(share: { sharing = true }, coach: openCoach, settings: openSettings)
                 }
-            } else if let message = model.errorMessage {
-                VStack(spacing: 16) {
-                    Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                    Button("Zkusit znovu") { Task { await model.refresh() } }.font(Typo.bodyStrong)
-                }
-                .padding(32)
             } else {
-                ProgressView()
+                TabWaiting(message: model.errorMessage, week: true, coach: openCoach, settings: openSettings) { await model.refresh() }
             }
         }
         .task {
@@ -124,6 +118,14 @@ struct TodayContent: View {
     @AppStorage(FinishSetup.goalKey) private var setupGoalSet = false
     @AppStorage(FirstDays.sinceKey) private var setupSince: Double = 0
     @AppStorage(FirstDays.firstScoreKey) private var firstScoreDay = ""
+    /// Sunday 19:00 to Monday 12:00: the week's numbers for the coach card (SundayWeek).
+    @State private var sundayWeek: WeekSummary?
+    @AppStorage(SundayWeek.openedKey) private var weekOpened = ""
+    private var weekShown: (WeekSummary, String)? {
+        guard selectedDate == nil, page == nil, !model.demo, let week = sundayWeek, week.start == SundayWeek.start(),
+              weekOpened != week.start, let text = SundayWeek.text(week) else { return nil }
+        return (week, text)
+    }
 
     /// Part O (zadani/O.md 2 and 4): the coach's fixed first words for a new
     /// athlete, today only: without a number yet while the goal is not set,
@@ -163,6 +165,10 @@ struct TodayContent: View {
                 .daySwipe(date: today.date, enabled: !editing) { page in page.today.map { AnyView(TodayContent(today: $0)) } }
         }
         .sheet(isPresented: $showMonth) { MonthCalendarSheet(date: today.date) }
+        .task(id: page == nil && !model.demo ? SundayWeek.start() : nil) {
+            guard page == nil, !model.demo, let start = SundayWeek.start(), weekOpened != start else { return }
+            sundayWeek = try? await model.api.weekSummary(start: start)
+        }
     }
 
     /// The day under the week: what a swipe moves.
@@ -208,14 +214,13 @@ struct TodayContent: View {
         if selectedDate == nil && !model.demo {
             DataAgePill()
             ConnectionProblemCard()
-            ProBanner()
         }
     }
 
     /// Readiness and, in the first two weeks, what fills Today.
     @ViewBuilder private var readiness: some View {
         RouteLink(route: .readiness) {
-            ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: today.steps.hour != nil, noWearable: model.noWearable)
+            ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: today.steps.hour != nil, noWearable: model.noWearable, learningInCard: journey)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -238,6 +243,11 @@ struct TodayContent: View {
         }
         // Close under the week strip, as Food's "Eaten today" (Petr, 611: the gap was too big).
         .padding(.top, 24)
+
+        // Readiness still learning: the First days card counts the nights in the headline's place (A1 part b).
+        if journey {
+            FirstDaysCard(today: today, openCoach: openCoach).padding(.top, 12)
+        }
 
         // No watch or ring: one way to add one (D-DNES-1, "Connect a device").
         if selectedDate == nil && model.noWearable && today.readiness.score == nil && !model.demo {
@@ -273,10 +283,13 @@ struct TodayContent: View {
         }
 
         // The first two weeks after the setup: what fills Today (FirstDaysCard).
-        if selectedDate == nil && !model.demo {
+        if selectedDate == nil && !model.demo && !journey {
             FirstDaysCard(today: today, openCoach: openCoach).padding(.top, 20)
         }
     }
+
+    /// Today with readiness still learning: the First days card replaces the headline.
+    private var journey: Bool { selectedDate == nil && !model.demo && FirstDaysCard.journey(today, noWearable: model.noWearable) }
 
     /// The key numbers, then the coach with today's workout (the activity of
     /// the day) and the weather, then what the coach asks. In a wide window they
@@ -324,6 +337,19 @@ struct TodayContent: View {
                                   coachThings(plain: true)
                               }), pinned: (L10n.tr("Postupný návrat"), back.text))
                     .padding(.top, 12)
+            } else if coachShown, let shown = weekShown {
+                // Sunday evening to Monday noon: how the week went, Open leads to the chat's summary.
+                let (week, text) = shown, advice = L10n.tr("Otevři svůj týden a vyber si jeden cíl.")
+                CoachTextCard(screen: "today", fallbackText: text, fallbackAdvice: advice,
+                              tip: AnyView(VStack(alignment: .leading, spacing: 0) {
+                                  SundayWeekRow(summary: week) { weekOpened = week.start; openCoach() }
+                                  if !TodayCoachAction.planned(today).isEmpty {
+                                      Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
+                                      TodayCoachAction(today: today)
+                                  }
+                                  coachThings(plain: true)
+                              }), pinned: (text, advice))
+                    .padding(.top, 12)
             } else if coachShown, let missed = today.missedWorkout {
                 // A key workout missed this week: the card proposes its day (Petr 2026-11-21).
                 CoachTextCard(screen: "today", fallbackText: TodayCoachWords.split(today.summary).text, fallbackAdvice: TodayCoachWords.split(today.summary).advice,
@@ -367,6 +393,10 @@ struct TodayContent: View {
             if !model.demo, let played = today.played, !coachShown || firstWords != nil || today.missedWorkout != nil {
                 PlayedCard(played: played).id(played.date + played.type).padding(.top, 12)
             }
+
+            // Aurin Pro under the coach, so a late answer never pushes the
+            // readiness down (UX review 2026-12-10, point 11).
+            if !model.demo { ProBanner() }
 
             // Day 1 with a number (screen 02-todayh): what the setup left, after the coach.
             if !model.demo && FinishSetup.showing(finishingSetup) && setupCardAfterCoach {
@@ -841,6 +871,9 @@ struct HeaderCapsule<Extra: View>: View {
         .frame(height: TabChrome.height)
         .chromeGlass(in: Capsule())
         .chromeShadow(0.08, radius: 6, y: 2)
+        // Sized first in the pinned bar: the day beside it takes what is left (DayCapsule).
+        .fixedSize()
+        .layoutPriority(1)
     }
 }
 
@@ -939,6 +972,21 @@ struct DayCapsule: View {
     let showToday: () -> Void
 
     var body: some View {
+        // The bar must fit beside the header capsule on every day, date length
+        // and text size (Petr 2026-12-11: "Yesterday, Thu, Dec 10" and Today
+        // pushed the profile off the screen): the longest version that fits.
+        ViewThatFits(in: .horizontal) {
+            bar(Fmt.dayShort(date, today: today), todayText: true)
+            bar(Fmt.dayShort(date, today: today, word: false), todayText: true)
+            bar(date == today ? L10n.tr("Dnes") : Fmt.dayMonthShort(date), todayText: true)
+            // The largest text sizes: the date shrinks rather than push the profile out.
+            bar(date == today ? L10n.tr("Dnes") : Fmt.dayMonthShort(date), todayText: false, fixed: false)
+        }
+        // While the sync pill shows (RootView), it takes the day's place.
+        .opacity(model.syncStatus == nil ? 1 : 0)
+    }
+
+    private func bar(_ label: String, todayText: Bool, fixed: Bool = true) -> some View {
         ChromeGlassGroup(spacing: 4) {
             HStack(spacing: 8) {
                 HStack(spacing: 0) {
@@ -946,12 +994,14 @@ struct DayCapsule: View {
                         Image(systemName: "chevron.left").frame(width: 30, height: TabChrome.height).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Předchozí den")
-                    // Never "Thu, O…" beside the Today button (review 2026-11-25).
-                    Text(verbatim: Fmt.dayShort(date, today: today))
+                    // Never "Thu, O…" beside the Today button (review 2026-11-25):
+                    // a shorter version is picked instead.
+                    Text(verbatim: label)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
-                        .fixedSize()
+                        .minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: fixed, vertical: false)
                     Button { move(1) } label: {
                         Image(systemName: "chevron.right").frame(width: 30, height: TabChrome.height).contentShape(Rectangle())
                     }
@@ -967,12 +1017,10 @@ struct DayCapsule: View {
                 .chromeGlass(in: Capsule())
                 .chromeShadow(0.08, radius: 6, y: 2)
                 if date != today {
-                    ChromeButton(systemImage: "calendar", label: "Dnes", text: "Dnes", height: TabChrome.height, action: showToday)
+                    ChromeButton(systemImage: "calendar", label: "Dnes", text: todayText ? "Dnes" : nil, height: TabChrome.height, action: showToday)
                 }
             }
         }
-        // While the sync pill shows (RootView), it takes the day's place.
-        .opacity(model.syncStatus == nil ? 1 : 0)
     }
 }
 
@@ -984,6 +1032,8 @@ struct ReadinessHero: View {
     var isToday = true
     /// No watch or ring (audit 14.2): say where readiness comes from instead of waiting for a night.
     var noWearable = false
+    /// The First days card under it counts the nights (A1 part b): no learning headline here.
+    var learningInCard = false
     /// The setup on this phone (FirstDays) and the day the first number showed:
     /// a new athlete's first Readiness says where it comes from (part O).
     @AppStorage(FirstDays.sinceKey) private var setupSince: Double = 0
@@ -1036,7 +1086,7 @@ struct ReadinessHero: View {
                         .font(Typo.small).foregroundStyle(Palette.muted)
                 }
             } else if let days = readiness.learningDays {
-                ReadinessLearning(days: days)
+                if !learningInCard { ReadinessLearning(days: days) }
             } else if noWearable {
                 NoWearableText()
             } else if readiness.flags?.contains("no_night") == true && (!isToday || Calendar.current.component(.hour, from: Date()) >= 12) {
@@ -1053,7 +1103,7 @@ struct ReadinessHero: View {
                     .foregroundStyle(Palette.ink)
                     .padding(.top, 8)
                 Text(nightMissing && isToday
-                     ? "Ukáže se, až hodinky nahrají dnešní spánek. Předchozí den najdeš šipkou vlevo nahoře."
+                     ? "Ukáže se, až hodinky nahrají dnešní spánek. Předchozí den uvidíš, když přejedeš doprava nebo klepneš na den v týdnu nahoře."
                      : "Připravenost potřebuje aspoň 14 dní HRV nebo klidového tepu.")
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }
@@ -1085,7 +1135,8 @@ struct NoWearableText: View {
                 .font(title)
                 .foregroundStyle(Palette.ink)
                 .padding(.top, 8)
-            Text("Připravenost počítají hodinky nebo prsten z HRV, klidového tepu a spánku. Bez nich ti radím podle tréninku a zátěže. Připojíš je v Nastavení → Zdroje dat.")
+            // One voice (A1 part b): the coach plans; the Connect a device button sits under it.
+            Text("Hodinky nebo prsten počítají připravenost z HRV, klidového tepu a spánku. Bez nich kouč plánuje podle tvého tréninku a zátěže.")
                 .font(Typo.small).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1324,5 +1375,45 @@ struct ConnectionProblemCard: View {
     /// The service's connect screen (ServiceConnectSheet), the same as in Zdroje dat.
     private func start(_ provider: String) {
         connecting = ConnectTarget(id: provider)
+    }
+}
+
+/// A tab before its first data (UX review 2026-12-10, point 3): the header
+/// (and on Today the week) at once, quiet placeholders where the cards come,
+/// or the error as a card with "Zkusit znovu". Never a bare spinner, and the
+/// coach and Settings stay a tap away.
+struct TabWaiting: View {
+    @Environment(AppModel.self) private var model
+    let message: String?
+    var week = false
+    var coach: () -> Void
+    var settings: () -> Void
+    var retry: () async -> Void
+
+    var body: some View {
+        PageScroll {
+            VStack(alignment: .leading, spacing: 0) {
+                TabHeader(date: model.shownDay, coach: coach, settings: settings)
+                if week { WeekStrip(date: model.shownDay).padding(.top, 14) }
+                if let message {
+                    Card { RetryRow(message: message, retry: retry) }
+                        .padding(.top, 24)
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(0..<3, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(Palette.card.opacity(0.6))
+                                .frame(height: i == 0 ? 180 : 120)
+                        }
+                    }
+                    .padding(.top, 24)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: L10n.tr("Načítám…")))
+                }
+            }
+            .padding(.horizontal, PageGrid.margin)
+            .padding(.top, 16)
+            .padding(.bottom, PageGrid.tabBottom)
+        }
     }
 }

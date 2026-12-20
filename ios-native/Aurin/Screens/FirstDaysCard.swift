@@ -9,6 +9,8 @@ enum FirstDays {
     static let coachKey = "firstDays.coach"
     /// The day Today first showed a Readiness after the setup (ReadinessHero).
     static let firstScoreKey = "firstDays.firstScore"
+    /// Closed with its ✕ (UX review 2026-12-10, point 9): gone until the next setup.
+    static let hiddenKey = "firstDays.hidden"
     /// How long the card may show: readiness needs 14 nights of its own.
     static let days = 14
 
@@ -19,6 +21,7 @@ enum FirstDays {
         defaults.removeObject(forKey: mealKey)
         defaults.removeObject(forKey: coachKey)
         defaults.removeObject(forKey: firstScoreKey)
+        defaults.removeObject(forKey: hiddenKey)
     }
 
     /// A meal logged (APIClient.logFood) or a question to the coach (APIClient.askCoach).
@@ -28,7 +31,7 @@ enum FirstDays {
 
     /// Signed out: the next account starts from its own setup.
     static func forget() {
-        for key in [sinceKey, mealKey, coachKey, firstScoreKey] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in [sinceKey, mealKey, coachKey, firstScoreKey, hiddenKey] { UserDefaults.standard.removeObject(forKey: key) }
     }
 }
 
@@ -42,6 +45,7 @@ struct FirstDaysCard: View {
     @AppStorage(FirstDays.sinceKey) private var since: Double = 0
     @AppStorage(FirstDays.mealKey) private var meal = false
     @AppStorage(FirstDays.coachKey) private var coach = false
+    @AppStorage(FirstDays.hiddenKey) private var hidden = false
     /// "Dokonči nastavení" comes first (FinishSetupCard): one setup card at a time.
     @AppStorage(FinishSetup.sinceKey) private var finishing: Double = 0
 
@@ -58,18 +62,51 @@ struct FirstDaysCard: View {
 
     /// Within two weeks of the setup and not everything done yet.
     private var showing: Bool {
-        guard since > 0, !FinishSetup.showing(finishing) else { return false }
+        guard since > 0, !hidden, !FinishSetup.showing(finishing) else { return false }
         let age = Date().timeIntervalSince1970 - since
         return age < Double(FirstDays.days) * 86_400 && doneCount < steps.count
     }
 
+    /// Readiness still learning the athlete's usual range (A1 part b, Petr
+    /// 2026-11-26): the card counts the nights in place of Today's headline and
+    /// stays until the score comes; the tasks left are its rows.
+    static func journey(_ today: TodaySnapshot, noWearable: Bool) -> Bool {
+        today.readiness.score == nil && today.readiness.learningDays != nil && !noWearable
+    }
+
+    /// Nights measured and nights to go: today counts, so the score comes with
+    /// the 15th (src/recovery-model.js needs 14 nights before the day).
+    static func nights(_ learningDays: Int) -> (done: Int, toGo: Int) {
+        let done = min(14, max(0, learningDays))
+        return (done, max(1, 15 - max(1, done)))
+    }
+
     var body: some View {
-        if showing {
+        if Self.journey(today, noWearable: model.noWearable) {
+            journey(Self.nights(today.readiness.learningDays ?? 0))
+        } else if showing {
             Card {
-                HStack {
-                    Text("První dny").font(Typo.bodyStrong).foregroundStyle(Palette.green)
-                    Spacer()
-                    Text(L10n.f(history ? "%@ ze 2" : "%@ ze 3", String(doneCount))).font(Typo.caption).foregroundStyle(Palette.muted)
+                // As "Dokonči nastavení": ink title, the count and an ✕.
+                HStack(spacing: 8) {
+                    HStack {
+                        Text("První dny").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Text(L10n.f(history ? "%@ ze 2" : "%@ ze 3", String(doneCount))).font(Typo.caption).foregroundStyle(Palette.muted)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    Button { withMotion { hidden = true } } label: {
+                        Image(systemName: "xmark").scaledFont(12, weight: .semibold).foregroundStyle(Palette.muted)
+                            .tapTarget(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("Skrýt kartu"))
+                }
+                if model.noWearable {
+                    // Without a watch no countdown: what the coach works from and when the review comes.
+                    Text("Tvoje ranní odpověď jde i kouči. První týdenní přehled přijde v neděli večer.")
+                        .font(Typo.small).foregroundStyle(Palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(spacing: 0) {
                     if !history {
@@ -91,6 +128,46 @@ struct FirstDaysCard: View {
                 }
             }
         }
+    }
+
+    /// "4 nights done, 11 to go", the nights as segments, what readiness is and
+    /// when it comes, then the tasks not done yet (a done one leaves the card).
+    private func journey(_ n: (done: Int, toGo: Int)) -> some View {
+        let tasks = since > 0 && Date().timeIntervalSince1970 - since < Double(FirstDays.days) * 86_400
+        return Card {
+            Text("První dny").font(Typo.bodyStrong).foregroundStyle(Palette.green)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: n.done == 1 ? L10n.f("1 noc hotová, %@ zbývá", String(n.toGo)) : L10n.f("%@ nocí hotovo, %@ zbývá", String(n.done), String(n.toGo)))
+                    .font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 4) {
+                    ForEach(0..<15, id: \.self) { i in
+                        Capsule().fill(i < n.done ? Palette.ink : Palette.track).frame(height: 6)
+                    }
+                }
+                .accessibilityHidden(true)
+                Text(verbatim: n.toGo == 1
+                     ? L10n.tr("Připravenost, tvůj denní průvodce, jak tvrdě trénovat, přijde zítra ráno. První týdenní přehled přijde v neděli večer.")
+                     : L10n.f("Připravenost, tvůj denní průvodce, jak tvrdě trénovat, přijde kolem %@. První týdenní přehled přijde v neděli večer.", Fmt.dayMonthShort(AppModel.localDate(Calendar.current.date(byAdding: .day, value: n.toGo, to: Date()) ?? Date()))))
+                    .font(Typo.small).foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            if tasks && (!meal || !coach) {
+                VStack(spacing: 0) {
+                    if !meal {
+                        Button { model.tab = .food } label: { row("Zapiš jídlo", "Vyfoť talíř nebo naskenuj kód.", done: false) }
+                            .buttonStyle(PressableCardStyle())
+                    }
+                    if !meal && !coach { Divider().overlay(Palette.hairline) }
+                    if !coach {
+                        Button(action: openCoach) { row("Zeptej se kouče", "Zná tvůj spánek, trénink i jídlo.", done: false) }
+                            .buttonStyle(PressableCardStyle())
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("today.first-days-journey")
     }
 
     private func row(_ title: LocalizedStringKey, _ note: LocalizedStringKey, done: Bool) -> some View {

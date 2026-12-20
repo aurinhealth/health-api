@@ -410,9 +410,22 @@ struct PlannedWorkout: Decodable, Equatable {
         /// A swim: the length in metres (paces are then per 100 m), or a rest at the wall.
         var meters: Double? = nil
         var rest: Bool? = nil
+        /// A swim drill: no pace target, and how to swim it (src/swimming-workouts.js SWIM_DRILLS, b24).
+        var drill: Bool? = nil
+        var how: DrillHow? = nil
+
+        struct DrillHow: Decodable, Equatable {
+            let name: String
+            let focus: String
+            /// "One drill for rotation, then the main set to use it."
+            let line: String?
+            let steps: [String]
+            let feel: String?
+            let tip: String?
+        }
 
         enum CodingKeys: String, CodingKey {
-            case durationSeconds, percentLow, percentHigh, wattsLow, wattsHigh, paceSlow, paceFast, cadence, note, hrLow, hrHigh, intensity, meters, rest
+            case durationSeconds, percentLow, percentHigh, wattsLow, wattsHigh, paceSlow, paceFast, cadence, note, hrLow, hrHigh, intensity, meters, rest, drill, how
         }
 
         /// Lenient: the library sends paces as "4:35" text, the plan as seconds.
@@ -440,6 +453,8 @@ struct PlannedWorkout: Decodable, Equatable {
             intensity = value(.intensity)?.string
             meters = value(.meters)?.number
             if case .bool(let b)? = value(.rest) { rest = b }
+            if case .bool(let b)? = value(.drill) { drill = b }
+            how = try? c.decodeIfPresent(DrillHow.self, forKey: .how)
         }
     }
 

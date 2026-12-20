@@ -298,7 +298,7 @@ extension APIClient {
     }
 
     func journalCatalog() async throws -> JournalCatalog {
-        let catalog: JournalCatalog = try await get("/app/api/journal/catalog")
+        let catalog: JournalCatalog = try await get("/app/api/journal/catalog", cacheKey: "journal-catalog")
         JournalSwitch.remember(appleSex: catalog.appleSex ?? false)
         return catalog
     }
