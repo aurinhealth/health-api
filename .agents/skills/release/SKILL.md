@@ -5,10 +5,11 @@ description: Checklist for a TestFlight upload, a "Vydat" release and an App Sto
 
 # Release checklist
 
-Releases go out only after the owner's "vydej". Details of the workflows: `docs/test-server-and-releases.md`.
+The team releases on its own once the release is tested (owner decision 2026-12-20, no "vydej" needed). Details of the workflows: `docs/test-server-and-releases.md`.
 
-## Before "vydej"
-1. List the pull requests in the release in Czech for the owner (title, what changes for a user).
+## Before a release
+1. List the pull requests in the release in Czech for the owner (title, what changes for a user), and check
+   that what already worked still works (staging, Grok simulator, TestFlight on the phone).
 2. A server change a TestFlight build needs: TestFlight builds talk to production, so the server part
    must be on main and deployed (Vydat) before testers can see it. A server change merged only into a
    feature branch (for example `redesign`) does nothing for testers until it is on main.
@@ -26,7 +27,7 @@ Releases go out only after the owner's "vydej". Details of the workflows: `docs/
 - A pull request's TestFlight run waiting for approval blocks main uploads (same concurrency group).
 - Vydat runs the server tests again with today's date: tests with fixed dates break; write them
   relative to now.
-- The production deploy waits for the `production` environment approval. After the owner's "vydej" the
+- The production deploy waits for the `production` environment approval. The releasing
   thread approves it in the owner's signed-in Chrome (run page → Review deployments → production →
   Approve and deploy); if Chrome is offline, the owner clicks.
 - Do not leave a Vydat waiting for approval over Saturday night: it blocks the database backup.
