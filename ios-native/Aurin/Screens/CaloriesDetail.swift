@@ -196,7 +196,7 @@ struct CaloriesDetailContent: View {
             dial
 
             if value == .calories, let parts = food.targetParts {
-                TargetSourceCard(parts: parts, target: food.target ?? parts.base + parts.workouts + parts.planned, isToday: isToday)
+                TargetSourceCard(parts: parts, target: food.target ?? parts.base + parts.workouts + parts.planned, isToday: isToday, heavyTraining: food.heavyTraining)
             }
 
             if let history = shown {
@@ -369,6 +369,7 @@ struct TargetSourceCard: View {
     let parts: FoodSnapshot.TargetParts
     let target: Double
     let isToday: Bool
+    var heavyTraining: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -405,6 +406,9 @@ struct TargetSourceCard: View {
                  ? L10n.tr("Tréninky se počítají celé, tak jak je spálíš. Klidový výdej se odhaduje z tvé váhy, výšky a věku.")
                  : L10n.f("Tréninky se počítají nejvýš ze %@ %% toho, co spálí. Klidový výdej se odhaduje z tvé váhy, výšky a věku.", Fmt.int((parts.coverage ?? 0.7) * 100)))
                 .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            if let heavyTraining {
+                Text(verbatim: heavyTraining).font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

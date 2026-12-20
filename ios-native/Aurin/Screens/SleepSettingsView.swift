@@ -136,6 +136,7 @@ struct SleepSettingsForm: View {
             }
             if let error = store.errorMessage {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                if SystemAlarm.denied { OpenSettingsLink() }
             }
         }
         .modifier(SleepSaveChrome(route: route, enabled: changes != original, saving: store.saving) { Task { await save() } })

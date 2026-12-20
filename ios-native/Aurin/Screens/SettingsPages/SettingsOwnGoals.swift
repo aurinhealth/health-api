@@ -214,7 +214,8 @@ struct WaterGoalSheet: View {
         mode = ["custom", "build"].contains(saved) ? saved : "auto"
         let auto = water?.autoTarget ?? 2000
         custom = p["waterGoal"]?.number ?? (auto / 100).rounded() * 100
-        start = p["waterStart"]?.number ?? max(1000, ((auto * 0.65) / 100).rounded() * 100)
+        // Build-up runs from at least 1,000 ml: an older start under it shows as used (audit F21).
+        start = max(1000, p["waterStart"]?.number ?? ((auto * 0.65) / 100).rounded() * 100)
     }
 }
 
