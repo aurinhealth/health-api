@@ -126,6 +126,19 @@ struct ExerciseSegments: View {
     }
 }
 
+/// The tempo cue the plan writes into the set note of an endurance athlete's
+/// loaded leg exercises (strength-generator.js tempoCue), in the app's
+/// language: nobody opens the note, so the live workout shows it before the
+/// warm-up and at the end of each rest (Petr 2026-12-10).
+enum GymCue {
+    static func tempo(_ note: String?) -> String? {
+        guard let note = note?.lowercased() else { return nil }
+        if note.contains("nahoru výbušně") || note.contains("explode up") { return L10n.tr("Dolů 2–3 s, nahoru výbušně") }
+        if note.contains("dolů 2 s, nahoru 1 s") || note.contains("lower in 2 s, up in 1 s") { return L10n.tr("Dolů 2 s, nahoru 1 s") }
+        return nil
+    }
+}
+
 /// What the rest's cell says (set screen v13): the next set's target the
 /// biggest, or the next exercise with what to load, and a line to compare.
 struct LiveRestInfo: Equatable {
@@ -138,6 +151,10 @@ struct LiveRestInfo: Equatable {
     /// "Keep 27,5 kg": goes on with the weight of the set before.
     var keep: String? = nil
     var lines: [String] = []
+    /// "Lower in 2–3 s, explode up" (GymCue), shown for the rest's last
+    /// seconds; cueSeconds nil: for the whole rest (before an exercise).
+    var cue: String? = nil
+    var cueSeconds: Int? = 10
 
     /// "−2,5" or "+5" between two weights as shown; nil when they are the same or no numbers.
     static func delta(from: String?, to: String?) -> String? {
@@ -193,9 +210,14 @@ struct LiveRestCell: View {
                         .tapTarget(width: 60, height: 30)
                     }
                 }
-                if !info.lines.isEmpty {
+                let cue: String? = (info.cueSeconds.map { left <= $0 } ?? true) ? info.cue : nil
+                if cue != nil || !info.lines.isEmpty {
                     Rectangle().fill(Palette.hairline).frame(height: 1)
                     VStack(alignment: .leading, spacing: 2) {
+                        if let cue {
+                            Text(verbatim: cue).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         ForEach(info.lines, id: \.self) { line in
                             Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
