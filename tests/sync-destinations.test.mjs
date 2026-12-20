@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
 import {
   readSyncPrefs, forwardSince, saveSyncPrefs, normalizeSyncPrefs, allowedWellness, syncOverview, sendActivity, retrySend, activitySends,
-  normalizeActivity, googleExercise, googleMissingScopes, retrySyncSends, sentByAurin
+  normalizeActivity, googleExercise, googleMissingScopes, retrySyncSends, sentByAurin, stopForwarding, stopForwardingTo
 } from "../src/sync-destinations.js";
 import { EXTRA_SCOPES, HEALTH_SCOPES } from "../src/google-scopes.js";
 import { storeLocalEvent, syncLocalWorkout } from "../src/local-workouts.js";
@@ -22,6 +22,36 @@ function recorder(reply) {
   const fetchImpl = async (url, opts = {}) => { calls.push({ url: String(url), method: opts.method || "GET", body: opts.body ? (typeof opts.body === "string" ? JSON.parse(opts.body) : String(opts.body)) : null }); return reply(String(url), opts, calls.length); };
   return { calls, fetchImpl };
 }
+
+test("a save after a failed read of the preferences fails instead of storing the defaults", async () => {
+  // D1 "internal error" (prod 2026-12-15 and 12-17): the save built on the defaults and
+  // stored them over the user's choices; a plain read still gives the defaults.
+  const d = db();
+  await saveSyncPrefs(d, 7, "intervals", { pushPlanned: false, pushActivities: false, pullActivities: true, health: [] });
+  const broken = { prepare: () => ({ bind: () => ({ first: async () => { throw new Error("D1_ERROR: internal error; reference = x"); } }) }) };
+  assert.equal((await readSyncPrefs(broken, 7, "intervals")).stored, false);
+  await assert.rejects(readSyncPrefs(broken, 7, "intervals", { strict: true }), error => error.status === 503 && !/D1_ERROR/.test(error.message));
+  await assert.rejects(saveSyncPrefs({ ...broken, prepare: sql => /^CREATE/.test(sql) ? d.prepare(sql) : broken.prepare(sql) }, 7, "intervals", { pushActivities: true }), { status: 503 });
+  // The second read (where each forwarded app's workouts start) fails the save too.
+  await saveSyncPrefs(d, 7, "intervals", { forward: ["wahoo"] });
+  const before = (await d.prepare("SELECT health_json FROM sync_preferences WHERE user_id = 7 AND destination = 'intervals'").first()).health_json;
+  const second = { prepare: sql => /^SELECT health_json/.test(sql) ? broken.prepare(sql) : d.prepare(sql) };
+  await assert.rejects(saveSyncPrefs(second, 7, "intervals", { pushActivities: true }, { now: Date.now() + 86400000 }), { status: 503 });
+  assert.equal((await d.prepare("SELECT health_json FROM sync_preferences WHERE user_id = 7 AND destination = 'intervals'").first()).health_json, before);
+  assert.equal((await readSyncPrefs(d, 7, "intervals")).pushPlanned, false);
+});
+
+test("disconnecting an app deletes what of it has not gone even when saving the preferences fails", async () => {
+  const d = db();
+  await saveSyncPrefs(d, 7, "intervals", { forward: ["wahoo"] });
+  await saveSyncPrefs(d, 7, "google", { forward: ["wahoo"] });
+  await d.prepare("INSERT INTO sync_sends (user_id, activity_key, destination, status) VALUES (7, 'wahoo:1', 'google', 'pending')").run();
+  const fail = new Error("D1_ERROR: internal error; reference = y");
+  const flaky = { prepare: sql => /^SELECT health_json/.test(sql) ? { bind: () => ({ first: async () => { throw fail; } }) } : d.prepare(sql) };
+  await assert.rejects(stopForwarding(flaky, 7, "wahoo"), { status: 503 });
+  assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM sync_sends WHERE user_id = 7").first()).n, 0);
+  await assert.rejects(stopForwardingTo(flaky, 7, "google"), { status: 503 });
+});
 
 test("without a choice the plan and activities keep going; health data to Intervals.icu waits for a yes", async () => {
   const d = db({ migrate: false });

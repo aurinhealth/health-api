@@ -65,8 +65,10 @@ export function groupBrakes(env) {
 }
 
 // Accounts by group now: the subscriptions with Pro, and the accounts without a
-// purchase older than NEW_ACCOUNT_DAYS ("free"; the new ones get a fixed brake,
-// so they are not counted). The owner is in a group of its own and is left out.
+// purchase, older than NEW_ACCOUNT_DAYS ("free") or younger ("new": its brake
+// grows with them up to its max, so a launch day's sign-ups never stop each
+// other's AI, and accounts made in bulk stop at that max). The owner is in a
+// group of its own and is left out.
 // Throws when a read fails.
 async function accountsByGroup(db, env, now = Date.now()) {
   try { return await countAccounts(db, env, now); } catch (error) {
@@ -81,11 +83,12 @@ async function countAccounts(db, env, now) {
   const until = new Date(now).toISOString(), owner = String(env?.OWNER_EMAIL || "").trim().toLowerCase();
   const [subs, free] = await Promise.all([
     db.prepare(`SELECT s.plan, s.valid_until, s.store_environment, s.free_trial, s.offer_type, s.testflight FROM subscriptions s WHERE ${GROUPED} AND s.user_id NOT IN (SELECT id FROM users WHERE lower(email) = ?)`).bind(until, owner).all().then(r => r.results || []),
-    db.prepare(`SELECT COUNT(*) AS n FROM users u WHERE u.disabled = 0 AND u.created_at <= ? AND lower(u.email) IS NOT ? AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND ${GROUPED})`).bind(newAccountSince(now), owner, until).first()
+    db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(u.created_at > ?), 0) AS young FROM users u WHERE u.disabled = 0 AND lower(u.email) IS NOT ? AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND ${GROUPED})`).bind(newAccountSince(now), owner, until).first()
   ]);
   const counts = Object.fromEntries(AI_GROUPS.map(group => [group, 0]));
   for (const row of subs) counts[groupOfSubscription(row, now)]++;
-  counts.free = Number(free?.n) || 0;
+  counts.new = Number(free?.young) || 0;
+  counts.free = Math.max(0, (Number(free?.n) || 0) - counts.new);
   return counts;
 }
 

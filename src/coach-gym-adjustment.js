@@ -81,7 +81,7 @@ function newExerciseRows(name,gym){
   const video='https://www.youtube.com/results?search_query='+encodeURIComponent(name+' exercise technique'),rows=[];
   if(def.warmup)for(const [i,factor,reps] of [[1,.4,'8'],[2,.65,'5'],[3,.8,'3']])rows.push(['WARMUP',name,String(i),kg===''?'':String(resolveLoad(name,kg*factor)),reps,'','','','FALSE','[WARMUP]',video,'FALSE','','','']);
   for(let i=0;i<addSets(name);i++)rows.push(['WORK',name,String(i+1),String(kg),def.reps,'','','','FALSE','',video,'FALSE','','','']);
-  return {estimate,rows:splitSides(rows,{columns:15})};
+  return {estimate,rows:splitSides(rows,{columns:15,catalog:EXERCISES})};
 }
 
 const EXTEND_ORDER=['hips','side_delts','biceps','triceps','rear_delts','calves','abs','front_delts','chest','upper_back','lats','quads','hamstrings'];
@@ -238,7 +238,7 @@ export function prepareGymSwap(gym,fromExercise,toExercise,reason,memories=[],br
     for(const d of dropsAfter(set)){const share=d.plannedKg>0&&set.plannedKg>0?Math.min(1,d.plannedKg/set.plannedKg):.75;rows.push(['DROP',toExercise,String(i+1),kg===''?'':String(resolveLoad(toExercise,kg*share)),d.plannedReps||'max','','','','FALSE',d.note,'','FALSE','','',d.intensity||'D']);}
   }
   // A one-sided replacement goes left and right, as the generator writes it.
-  const replacementRows=splitSides(rows,{columns:15});
+  const replacementRows=splitSides(rows,{columns:15,catalog:EXERCISES});
   return {type:'gym_swap',date:parsed.date,fromExercise,toExercise,reason,sets:work.length,reps:def.reps,kg:estimate.kg,
     sourceSnapshot:source.map(r=>gym.values[r.planRow-1]),replacementRows};
 }

@@ -11,6 +11,8 @@ test("only the app's offline-replayable writes with a valid requestId count", ()
   assert.equal(idempotentRoute(post("/app/api/fluids", {}), new URL("https://app.test/app/api/fluids")), true);
   assert.equal(idempotentRoute(new Request("https://app.test/app/api/fluids"), new URL("https://app.test/app/api/fluids")), false);
   assert.equal(idempotentRoute(post("/app/api/gym", {}), new URL("https://app.test/app/api/gym")), false);
+  // A food copied to another day waits offline too (audit F2); its change (PATCH) may simply run again.
+  assert.equal(idempotentRoute(post("/app/api/food/entry", {}), new URL("https://app.test/app/api/food/entry")), true);
   assert.equal(requestIdOf({ requestId: "6F9619FF-8B86-D011-B42D-00C04FC964FF" }), "6F9619FF-8B86-D011-B42D-00C04FC964FF");
   assert.equal(requestIdOf({ requestId: "short" }), null);
   assert.equal(requestIdOf({ requestId: "a b c d e f g h" }), null);

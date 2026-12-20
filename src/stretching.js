@@ -556,6 +556,8 @@ export function routineSize(minutes) {
   // Half an hour: one stretch, so two exercises still fit (strength coach 2026-12-10).
   if (minutes <= 30) return { warmup: { count: 2, cardioSeconds: 60 }, stretching: { count: 1, doubled: 0 }, cardio: { start: 5, end: 5 } };
   if (minutes <= 45) return { warmup: { count: 2, cardioSeconds: 120 }, stretching: { count: 2, doubled: 0 }, cardio: { start: 5, end: 10 } };
+  // Up to an hour: 5 min of cardio before, so the lifting keeps 3 sets of the main lifts (training review 2026-12-18, point 22).
+  if (minutes <= 60) return { warmup: { count: 3, cardioSeconds: 180 }, stretching: { count: 3, doubled: 1 }, cardio: { start: 5, end: 10 } };
   if (minutes <= 75) return { warmup: { count: 3, cardioSeconds: 180 }, stretching: { count: 3, doubled: 1 }, cardio: { start: 10, end: 10 } };
   return { warmup: {}, stretching: {}, cardio: { start: 10, end: 15 } };
 }

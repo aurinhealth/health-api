@@ -140,13 +140,22 @@ function splitHealth(stored) {
   return { health: rest.includes('all') ? 'all' : rest, since, consent, others };
 }
 
-async function forwardEntries(db, userId, destination = 'intervals') {
+// A save's failed read (strict): a retryable error for the app, not D1's text.
+const readFailed = error => {
+  console.error('Sync preferences read failed', error.message);
+  return Object.assign(new Error(L('Nastavení se teď nepodařilo načíst. Zkus to prosím znovu.', "The settings couldn't be read just now. Please try again.")), { status: 503 });
+};
+
+async function forwardEntries(db, userId, destination = 'intervals', { strict = false } = {}) {
   try {
     const row = await db.prepare("SELECT health_json FROM sync_preferences WHERE user_id = ? AND destination = ?").bind(userId, destination).first();
     let stored = [];
     try { stored = JSON.parse(row?.health_json || '[]'); } catch { stored = []; }
     return splitHealth(stored);
-  } catch { return { since: {}, consent: {}, others: {} }; }
+  } catch (error) {
+    if (strict && !/no such table/i.test(error.message)) throw readFailed(error);
+    return { since: {}, consent: {}, others: {} };
+  }
 }
 
 // Where Apple Health's data from other apps starts (apple-health-forward.js); null before the user's yes.
@@ -178,8 +187,11 @@ const fromRow = (destination, row) => {
 };
 
 // One destination's preferences; the defaults when there is no row (or no
-// table yet, e.g. before the migration ran).
-export async function readSyncPrefs(db, userId, destination) {
+// table yet, e.g. before the migration ran), and after a failed read, so a sync
+// goes on through a D1 blip. strict: a failed read throws instead; a save builds
+// on what it reads, and on the defaults it stored them over the user's choices
+// (D1 "internal error", prod 2026-12-15 and 12-17).
+export async function readSyncPrefs(db, userId, destination, { strict = false } = {}) {
   try {
     const row = await db.prepare('SELECT push_planned, push_activities, pull_activities, health_json, updated_at FROM sync_preferences WHERE user_id = ? AND destination = ?').bind(userId, destination).first();
     if (!row) return { ...defaultSyncPrefs(destination), stored: false };
@@ -188,7 +200,10 @@ export async function readSyncPrefs(db, userId, destination) {
     if (FORWARD_TO[destination]) Object.defineProperty(out, 'since', { value: since, enumerable: false });
     return out;
   } catch (error) {
-    if (!/no such table/i.test(error.message)) console.error('Sync preferences read failed', error.message);
+    if (!/no such table/i.test(error.message)) {
+      if (strict) throw readFailed(error);
+      console.error('Sync preferences read failed', error.message);
+    }
     return { ...defaultSyncPrefs(destination), stored: false };
   }
 }
@@ -196,14 +211,14 @@ export async function readSyncPrefs(db, userId, destination) {
 export async function saveSyncPrefs(db, userId, destination, input, { now = Date.now() } = {}) {
   if (!DESTINATIONS.includes(destination)) throw Object.assign(new Error(L('Neznámá aplikace.', 'Unknown app.')), { status: 404 });
   await ensureSyncTables(db);
-  const { stored, ...current } = await readSyncPrefs(db, userId, destination); void stored;
+  const { stored, ...current } = await readSyncPrefs(db, userId, destination, { strict: true }); void stored;
   const next = normalizeSyncPrefs(destination, input, current);
   // A source kept on keeps its start; one turned on now starts now, or
   // BACKFILL_DAYS before when the user also wanted the last two weeks.
   let health = next.health, started = [], stopped = [];
   if (destination === 'google' && health === 'all') health = [...HEALTH_TYPES.google];
   if (FORWARD_TO[destination]) {
-    const { since: before, consent } = await forwardEntries(db, userId, destination);
+    const { since: before, consent } = await forwardEntries(db, userId, destination, { strict: true });
     const at = new Date(now).toISOString(), from = new Date(now - (input?.backfill === true ? BACKFILL_DAYS * 86400000 : 0)).toISOString();
     started = next.forward.filter(source => !before[source]);
     stopped = Object.keys(before).filter(source => !next.forward.includes(source));
@@ -212,7 +227,7 @@ export async function saveSyncPrefs(db, userId, destination, input, { now = Date
     // Health data from other apps (Apple Health only): kept while any of its types is on,
     // given anew only with the app's yes (consent: true), so an older app's "All" sends nothing.
     if (destination === 'apple' && OTHER_TYPES.some(type => healthAllowed(next, type))) {
-      const { others } = await forwardEntries(db, userId, destination);
+      const { others } = await forwardEntries(db, userId, destination, { strict: true });
       if (others.consent) entries.push('from:health@' + (others.from || others.consent), 'consent:health@' + others.consent);
       else if (input?.consent === true) entries.push('from:health@' + from, 'consent:health@' + at);
     }
@@ -233,12 +248,16 @@ export async function saveSyncPrefs(db, userId, destination, input, { now = Date
 // the workout ids as personal data, Google's Limited Use wants the data gone.
 // A reconnect does not send twice: the next pass finds the ones already there
 // (by our external_id at Intervals.icu, by their time elsewhere; watch-forward.js).
+// A save that fails (D1 blip) does not keep the rest from going: each
+// destination on its own, the record deleted anyway, then the first failure.
 export async function stopForwarding(db, userId, source) {
+  let failed = null;
   for (const destination of Object.keys(FORWARD_TO)) {
     const prefs = await readSyncPrefs(db, userId, destination);
-    if (prefs.forward?.includes(source)) await saveSyncPrefs(db, userId, destination, { forward: prefs.forward.filter(s => s !== source) });
+    if (prefs.forward?.includes(source)) await saveSyncPrefs(db, userId, destination, { forward: prefs.forward.filter(s => s !== source) }).catch(error => { failed ||= error; });
   }
   await db.prepare("DELETE FROM sync_sends WHERE user_id = ? AND destination IN ('intervals', 'google', 'apple') AND activity_key LIKE ?").bind(userId, FORWARD_KEY[source] + '%').run().catch(error => { if (!/no such table/i.test(error.message)) throw error; });
+  if (failed) throw failed;
 }
 
 // Disconnecting a destination (Google Health, Intervals.icu) ends what other
@@ -246,8 +265,9 @@ export async function stopForwarding(db, userId, source) {
 // went is deleted, as it has no use any more.
 export async function stopForwardingTo(db, userId, destination) {
   const prefs = await readSyncPrefs(db, userId, destination);
-  if (prefs.forward?.length) await saveSyncPrefs(db, userId, destination, { forward: [] });
+  const failed = prefs.forward?.length ? await saveSyncPrefs(db, userId, destination, { forward: [] }).then(() => null, error => error) : null;
   await db.prepare("DELETE FROM sync_sends WHERE user_id = ? AND destination = ? AND (activity_key LIKE 'wahoo:%' OR activity_key LIKE 'google:%')").bind(userId, destination).run().catch(error => { if (!/no such table/i.test(error.message)) throw error; });
+  if (failed) throw failed;
 }
 
 export const healthAllowed = (prefs, type) => prefs?.health === 'all' || (Array.isArray(prefs?.health) && prefs.health.includes(type));

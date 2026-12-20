@@ -17,3 +17,15 @@ test('a recipe without sugar values has no sugar in its portion', () => {
   const r = normalizeRecipe({name: 'Rýže', servings: 1, ingredients: [{name: 'Rýže', quantity: 100, calories: 350, protein_g: 7, carbs_g: 78, fat_g: 1}]});
   assert.equal(r.portion.sugars_100g, undefined);
 });
+
+// Audit F11: a recipe whose sums miss some values must not look like an exact total.
+test('a recipe is marked incomplete when an ingredient lacked values or the extras cover only some', () => {
+  const full = {name: 'Rýže', quantity: 100, calories: 350, protein_g: 7, carbs_g: 78, fat_g: 1};
+  assert.equal(normalizeRecipe({name: 'Rýže', servings: 1, ingredients: [full]}).incomplete, undefined);
+  const missing = normalizeRecipe({name: 'Rýže s omáčkou', servings: 1, ingredients: [full, {name: 'Omáčka', quantity: 50, calories: 80, protein_g: 0, carbs_g: 0, fat_g: 0, incomplete: true}]});
+  assert.equal(missing.incomplete, true);
+  assert.equal(missing.portion.incomplete, true);
+  assert.equal(missing.ingredients[1].incomplete, true);
+  const salt = normalizeRecipe({name: 'Rýže', servings: 1, ingredients: [{...full, salt_g: 1}, {...full, name: 'Hrách'}]});
+  assert.equal(salt.incomplete, true);
+});

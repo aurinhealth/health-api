@@ -4,7 +4,7 @@ import { MAX_CALORIE_TARGET } from './energy-profile.js';
 
 export function energyBudget(daily,profile,health){
   const weight=Number(daily.weight?.current??daily.nutrition?.currentWeight),age=Number(profile.age),height=Number(profile.height),active=health?.today?.activeCalories;
-  if(!(weight>0&&age>=18&&age<=100&&height>=100&&height<=230&&['male','female'].includes(profile.sex))||active==null||!(active>=0))return null;
+  if(!(weight>0&&age>=16&&age<=100&&height>=100&&height<=230&&['male','female'].includes(profile.sex))||active==null||!(active>=0))return null;
   // The watch's calories the user chose not to count (Kalorie k ověření →
   // odhad) never raise the target either, as in the day's active energy.
   const counted=Math.max(0,active-deviceEnergyExtra(daily.training?.completed));

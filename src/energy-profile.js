@@ -210,7 +210,8 @@ export function normalizeProfile(p = {}) {
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),
     waterMode: ["custom", "build"].includes(p.waterMode) ? p.waterMode : "",
     waterGoal: inRange(p.waterGoal, 500, 6000),
-    waterStart: inRange(p.waterStart, 500, 6000),
+    // Build-up runs from at least 1,000 ml (water-goal.js MIN_ML): saved as used (audit F21).
+    waterStart: inRange(p.waterStart, 500, 6000) && Math.max(1000, inRange(p.waterStart, 500, 6000)),
     waterFrom: /^\d{4}-\d{2}-\d{2}$/.test(String(p.waterFrom || "")) ? String(p.waterFrom) : "",
     // Food version: "Skip this week" (deficit-guard.js), the Monday of the week planned at maintenance.
     ...(p.mobility ? { mobility: mobilityPreferences(p.mobility) } : {}),
