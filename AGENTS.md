@@ -25,8 +25,9 @@ IDs `eu.petrfitnessdata.*` cannot change and are never shown as a name.
 - One exact step at a time. Do clicks and settings yourself where you can; the owner hates manual steps.
 - Sport order everywhere: Ride, Run, Swim, Gym. Design rules: `DESIGN.md`.
 - Several small pull requests beat one big one.
-- Merge only after the owner writes "mergni" (or the PR is a bug fix or work he already approved); deploy or
-  release only after "vydej". Never press "Release This Version" in App Store Connect.
+- The team merges and releases on its own: no "mergni" or "vydej" needed (owner decision 2026-12-20). Before a
+  release, test it (staging, Grok simulator, TestFlight on the phone): an update must keep everything that worked
+  and add the new things. Never press "Release This Version" in App Store Connect.
 - Tests and attacks only on staging.aurin.health or local `wrangler dev`, never on aurin.health.
 - No secrets, keys or anyone's health data in files, commits, pull requests, prompts or the shared home. Users'
   health data never goes to Gemini or Codex; only the owner's own data may, and only when he says so.
@@ -42,7 +43,7 @@ pull request, reads the reviews and fixes them, and merges when this file allows
 the task as in progress in the roadmap (`ODKAZY.md` in the shared home links it); if another agent already
 holds it, take another task, so two agents never do the same work. What differs is only what no agent may
 have, whoever it is: keys and secrets (the owner enters them himself, agents never read or type them),
-production changes without "vydej", and users' health data (never to Codex or Gemini). The private prompts
+production changes without testing them first, and users' health data (never to Codex or Gemini). The private prompts
 repository (`aurin-prompts`) is open to Codex too, and every agent may write to the shared home's `pamet/` and
 the roadmap (owner decision 2026-12-13); check the latest version first so two agents do not overwrite each other.
 
