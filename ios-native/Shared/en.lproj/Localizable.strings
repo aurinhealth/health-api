@@ -4871,7 +4871,7 @@
 "opak." = "reps";
 "před dalším cvikem" = "before the next exercise";
 "Série hotová: %@, %@" = "Set done: %1$@, %2$@";
-"%@ na tomto cviku" = "%@ on this exercise";
+"Tento cvik: %@" = "This exercise: %@";
 "Trénink se ukončil sám, 30 minut po poslední sérii." = "The workout ended by itself, 30 minutes after the last set.";
 "Upravit rozcvičku" = "Edit warm-up";
 "Upravit protažení" = "Edit stretching";
@@ -6022,6 +6022,15 @@
 "Kolíky" = "Pegs";
 "Jeden kolík" = "One peg";
 "Dva kolíky" = "Two pegs";
+/* Set and rest screen v13 (LiveModeParts.swift LiveRestCell, LiveSetCard) */
+"Odpočinek %@" = "Rest %@";
+"Další série" = "Next set";
+"+ Série" = "+ Set";
+"Nachystej: %@ na každou stranu." = "Set up: %@ per side.";
+"Nachystej: %@." = "Set up: %@.";
+"Nachystej: tyč %@ a %@ na každou stranu." = "Set up: %@ bar and %@ per side.";
+"%@: %@ opak. na %@, minule %@." = "%@: %@ reps at %@, last time %@.";
+"%@: %@ opak. na %@." = "%@: %@ reps at %@.";
 /* Coach chat: the gym proposal card opens the planned detail (1.1.2). */
 "Otevře celý trénink" = "Opens the whole workout";
 /* A2 weekly review + Sunday summary in the coach chat (1.1.2) */
