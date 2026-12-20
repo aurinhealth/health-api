@@ -678,6 +678,8 @@ enum DeviceLocation {
     private static let savedKey = "weather.deviceSaved"
 
     static var following: Bool { UserDefaults.standard.bool(forKey: followKey) }
+    /// Turned off in iOS Settings: only iOS Settings turns it on again.
+    static var denied: Bool { [.denied, .restricted].contains(manager.authorizationStatus) }
 
     /// While following, at most every two hours and only with access already
     /// granted: a move of more than 10 km saves the new place.
@@ -687,14 +689,21 @@ enum DeviceLocation {
         guard status == .authorizedWhenInUse || status == .authorizedAlways else { return }
         let last = UserDefaults.standard.double(forKey: checkedKey)
         guard Date().timeIntervalSince1970 - last > 2 * 3600 else { return }
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: checkedKey)
+        // Counted only once the place is known: after a GPS or network failure it tries
+        // again at the next refresh, not two hours later (audit T10).
         guard let place = try? await self.place() else { return }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: checkedKey)
         let saved = UserDefaults.standard.array(forKey: savedKey) as? [Double] ?? []
         if saved.count == 2 {
             let moved = CLLocation(latitude: saved[0], longitude: saved[1]).distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude))
             if moved < 10_000 { return }
         }
         try? await WeatherPlaceStore.save(place, source: "device", model: model)
+    }
+
+    /// Signing out: following, the last place and when it was read were this account's.
+    static func forget() {
+        for key in [followKey, checkedKey, savedKey] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     static func remember(_ place: GeoPlace?, following follow: Bool) {
@@ -806,6 +815,7 @@ struct WeatherPlaceView: View {
 
             if let error {
                 Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                if DeviceLocation.denied { OpenSettingsLink() }
             }
 
             // Recent places while nothing is searched (concept Weather), the current one left out.

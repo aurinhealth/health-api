@@ -56,6 +56,14 @@ struct SetupFlowView: View {
     @State private var connecting: ConnectTarget?
     @State private var syncRun = 0
     @State private var syncState: String?
+    /// What the import brought, shown on this step once it ends (SetupFoundView, A1 part a).
+    @State private var found: SetupFoundData?
+    @State private var showFound = false
+    /// Shown once per setup: a later sync (observer, second service) never puts it back
+    /// over the list after "Upravit zdroje".
+    @State private var foundShown = false
+    /// iOS was asked about Apple Health on this step: the step stays for what comes in.
+    @State private var appleAsked = false
     // What the server's suggestions (Google Health) filled in, as shown in the
     // field; left alone it goes back empty so it keeps following the service.
     @State private var suggested: [String: String] = [:]
@@ -155,6 +163,11 @@ struct SetupFlowView: View {
         }
         .task { await load() }
         .task(id: syncRun) { if syncRun > 0 { await followSync() } }
+        .onChange(of: syncShown) { old, new in
+            // Only a finished import: a partial or failed one keeps its warning line on the list.
+            let finished = new == "done" || (new == nil && syncState == nil && health.message == nil)
+            if old == "running" && finished && !foundShown { Task { await loadFound() } }
+        }
         .task(id: index) {
             if page == .about {
                 // The saved sports first (one quick request), so a tick is never made over them unseen.
@@ -374,8 +387,27 @@ struct SetupFlowView: View {
 
     @ViewBuilder
     private var sourcesPage: some View {
-        title("Připoj svoje data")
-        sourceGroups
+        if showFound, let found {
+            SetupFoundView(found: found, source: foundSource.name, sourceID: foundSource.id) { withMotion { showFound = false } }
+        } else {
+            title("Připoj svoje data")
+            sourceGroups
+        }
+    }
+
+    /// Where the history came from: Apple Health, else the first connected service.
+    private var foundSource: (name: String, id: String) {
+        if health.enabled { return ("Apple Health", "apple") }
+        let p = providers.first { $0.connected == true }
+        return (p?.name ?? p?.id ?? "Apple Health", p?.id ?? "apple")
+    }
+
+    /// The import ended while this step is open: what came in (an older server says nothing).
+    private func loadFound() async {
+        guard !model.demo, page == .sources, let data = try? await model.api.setupFound() else { return }
+        found = data
+        foundShown = true
+        withMotion { showFound = true }
     }
 
     /// Apple Health on top as the one main step (release 1.0.1 point 3), the
@@ -428,7 +460,7 @@ struct SetupFlowView: View {
                     Label("připojeno", systemImage: "checkmark").font(Typo.small).foregroundStyle(Palette.green)
                 }
             }
-            Text("Hodinky už posílají spánek, tep a tréninky do Apple Health. Aurin je čte, aby ti naplánoval den. Bez zeptání nic nezapisuje.")
+            Text("Do Apple Health posílají spánek, tep a tréninky hodinky, prsten i iPhone. Aurin je čte, aby ti naplánoval den. Bez zeptání nic nezapisuje.")
                 .font(Typo.small).foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
@@ -589,7 +621,10 @@ struct SetupFlowView: View {
                     Image(systemName: "moon.zzz.fill").scaledFont(18, weight: .semibold).foregroundStyle(Palette.indigo)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        if let nights = health.nightsFound {
+                        if health.nightsFound == 0 {
+                            // Denied access reads as no data in HealthKit: not "0 nights found" (app review O5).
+                            Text("Zatím žádné noci").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        } else if let nights = health.nightsFound {
                             Text(L10n.f("Nalezeno %@", L10n.plural("%lld nocí", nights))).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         } else {
                             Text("Hledám tvoje noci…").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
@@ -597,7 +632,7 @@ struct SetupFlowView: View {
                         if health.nightsFound == 0 {
                             // None found (access to sleep turned off, or nothing worn at night):
                             // where to turn it on, not a bare 0 (launch check 650, point 5).
-                            Text("Povol Spánek a Tep v Nastavení iPhonu → Zdraví → Přístup k datům → Aurin, nebo si na noc nech hodinky.")
+                            Text("Povol Spánek a Tep v Nastavení iPhonu → Zdraví → Přístup k datům → Aurin. Noci zapisují hodinky nebo prsten nošené přes noc.")
                                 .font(Typo.caption).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
@@ -709,8 +744,17 @@ struct SetupFlowView: View {
         case .consent:
             if await giveConsent(), !consentOnly { step() }
         case .sources:
-            // iOS asks; allowing or not is answered there, the setup goes on either way.
-            if appleOffered { await connectApple() }
+            // iOS asks; allowing or not is answered there. The step then stays
+            // for what the import brings (SetupFoundView); "Pokračovat" goes on anytime.
+            // A failed ask (health.message) is asked again on the next tap, as App Review
+            // 5.1.1(iv) wants; one that went through waits here for its import once.
+            if appleOffered && (!appleAsked || health.message != nil) {
+                health.message = nil
+                await connectApple()
+                if health.message != nil { return }
+                appleAsked = true
+                return
+            }
             step()
         case .about:
             // The sports first, then the profile that marks the setup done: an app closed

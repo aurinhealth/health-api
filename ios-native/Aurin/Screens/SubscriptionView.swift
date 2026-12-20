@@ -10,47 +10,6 @@ import UIKit
 // buys with Apple's test purchases. The server decides who has AI
 // (src/subscription.js, src/app-store.js).
 
-/// The plans of the offer. The prices come from the App Store (ProStore), in
-/// the currency of the buyer's country; until it answers, the Czech ones with
-/// VAT that App Store Connect starts from.
-enum ProPlans {
-    struct Plan: Identifiable, Equatable {
-        let id: String
-        let title: String
-        let price: String?
-        let note: String?
-        var best = false
-        /// The App Store product.
-        var product: String { id == "annual" ? ProStore.yearlyID : ProStore.monthlyID }
-    }
-
-    static let main: [Plan] = [
-        Plan(id: "annual", title: "Ročně", price: "1 490 Kč / rok", note: "124 Kč měsíčně", best: true),
-        Plan(id: "monthly", title: "Měsíčně", price: "199 Kč / měsíc", note: "placeno měsíčně")
-    ]
-    static let all: [Plan] = main
-
-    /// The plans with the App Store's prices where it has them.
-    @MainActor
-    static func priced(_ store: ProStore) -> [Plan] {
-        main.map { plan in
-            guard let price = store.price(plan.product) else { return plan }
-            if plan.id == "annual" {
-                return Plan(id: plan.id, title: plan.title, price: L10n.f("%@ / rok", price),
-                            note: store.perMonth(plan.product).map { L10n.f("%@ měsíčně", $0) } ?? plan.note, best: plan.best)
-            }
-            return Plan(id: plan.id, title: plan.title, price: L10n.f("%@ / měsíc", price), note: plan.note, best: plan.best)
-        }
-    }
-
-    /// "1 490 Kč" for the renewal line under the button.
-    @MainActor
-    static func price(_ plan: String, _ store: ProStore) -> String {
-        let product = plan == "annual" ? ProStore.yearlyID : ProStore.monthlyID
-        return store.price(product) ?? L10n.tr(plan == "annual" ? "1 490 Kč" : "199 Kč")
-    }
-}
-
 /// Settings → the first row: the logo and "Aurin Pro", a gold "Aktivní"
 /// once it is bought, and the extra coach messages when there are any.
 struct ProSettingsRow: View {

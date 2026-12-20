@@ -847,6 +847,14 @@ struct TrainingModeView: View {
     private func card(_ exercise: GymExercise, offset: Int, running: Bool) -> some View {
         let named = !running
         return VStack(alignment: .leading, spacing: 8) {
+            // Before the first set, the warm-up too: how to move (without a rest its cell is not there to say it).
+            if running, restEnd == nil, !exercise.sets.contains(where: \.done), let cue = cue(exercise) {
+                HStack(spacing: 8) {
+                    TwoLights(size: 14).accessibilityHidden(true)
+                    Text(verbatim: cue).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
+                }
+                .padding(.horizontal, 8)
+            }
             LiveSetCard(title: named ? exercise.name : nil,
                         onFold: running ? nil : { withMotion(.snappy) { viewing = nil } },
                         onHistory: { historyFor = exercise.name },
@@ -1046,6 +1054,7 @@ struct TrainingModeView: View {
         } else if let before = GymSessionMath.lastTime(set, in: exercise, last: last) {
             info.lines = [L10n.f("Minule %@", before)]
         }
+        info.cue = cue(exercise)
         return info
     }
 
@@ -1057,6 +1066,8 @@ struct TrainingModeView: View {
         let weight = exercise.sets.first { !$0.done }.map { restKg($0, in: exercise) } ?? ""
         var info = LiveRestInfo(label: L10n.tr("Další cvik"),
                                 title: weight.isEmpty ? exercise.name : exercise.name + " " + weight + " " + LiftWeight.unit(machineLb: pounds))
+        info.cue = cue(exercise)
+        info.cueSeconds = nil
         if let setup = setupText(exercise, weight) { info.lines.append(setup) }
         // Only an exercise that is over: in a superset its sets so far would be compared with all of last time's.
         if let done = day.exercises.first(where: { $0.sets.contains { $0.row == restAfter } }), done.sets.allSatisfy(\.done),
@@ -1068,6 +1079,11 @@ struct TrainingModeView: View {
                               : L10n.f("%@: %@ opak. na %@.", done.name, reps, kg))
         }
         return info
+    }
+
+    /// "Lower in 2–3 s, explode up": the tempo the plan gives the exercise's work sets (GymCue).
+    private func cue(_ exercise: GymExercise) -> String? {
+        GymCue.tempo(exercise.sets.first { $0.work }?.note)
     }
 
     /// "Set up: 20 kg bar and 20 + 5 kg per side." for a lift done with plates, at a weight as shown.
@@ -2791,12 +2807,17 @@ struct TrainingModeView: View {
     private func swapExercise(_ name: String, for alt: GymAlternative) async {
         guard var next = day else { return }
         let before = next, swapsBefore = swaps, indexBefore = index
-        let rows = Set(next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row))
+        let open = next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row)
         let onScreen = next.exercises[safe: index]?.name == name
-        next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
+        let gone = next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string,
+            isolation: alt.isolation, warmup: alt.warmup)
+        rowsGone(gone)
+        var added: [Int] = []
+        let rows = Set(open.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
         if GymSides.splitsItself(alt.name), let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }),
            let swapped = next.exercises[safe: at], !swapped.bySides, !swapped.sets.contains(where: \.done) {
-            next.setSides(at: at, true)
+            added = next.setSides(at: at, true)
+            rowsBack(added)
         }
         // Swapped before a set was done: its time so far goes with it (the watch keeps it by the row).
         if !next.exercises.contains(where: { $0.name == name }) { live.rename(name, to: alt.name) }
@@ -2805,7 +2826,8 @@ struct TrainingModeView: View {
         swaps = GymSwaps.list(date)
         // The timer goes back only when it moved and the new exercise had no time of its own before.
         lastSwap = SwapUndo(from: name, to: alt.name, day: before, after: next, swaps: swapsBefore, index: indexBefore,
-                            renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }))
+                            renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }),
+                            gone: gone, added: added)
         swapToast = alt.name
         // The exercise on screen stays on screen, now as the alternative.
         if onScreen, let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }) {
@@ -2829,6 +2851,8 @@ struct TrainingModeView: View {
         guard let undo = lastSwap, Self.canUndo(undo, in: day) else { lastSwap = nil; return }
         lastSwap = nil
         if undo.renamed { live.rename(undo.to, to: undo.from) }
+        rowsGone(undo.added)
+        rowsBack(undo.gone)
         day = undo.day
         swaps = undo.swaps
         GymSwaps.save(undo.swaps, date: date)
@@ -3249,16 +3273,34 @@ struct TrainingModeView: View {
         }
     }
 
+    /// Rows taken out of the day (a set swiped away, a swap's drop sets or
+    /// warm-ups, Undo of a swap's side rows): what is kept by row follows the rows after them.
+    private func rowsGone(_ gone: [Int]) {
+        guard !gone.isEmpty else { return }
+        let move: (Int) -> Int? = { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
+        picked = Set(picked.compactMap(move))
+        planLetters = Self.moved(planLetters, move)
+        kept = Set(kept.compactMap(move))
+        typed.move(move)
+        moveRests(move)
+    }
+
+    /// The other way, when rows come in (Undo puts them back, a swap's side rows).
+    private func rowsBack(_ gone: [Int]) {
+        guard !gone.isEmpty else { return }
+        let move: (Int) -> Int? = { row in gone.sorted().reduce(row) { at, back in back <= at ? at + 1 : at } }
+        picked = Set(picked.compactMap(move))
+        planLetters = Self.moved(planLetters, move)
+        kept = Set(kept.compactMap(move))
+        typed.move(move)
+        moveRests(move)
+    }
+
     /// A set swiped away (with its drop sets). The fields follow
     /// the set now at hand.
     private func deleteSet(_ set: GymSet) async {
         guard var next = day else { return }
-        let gone = next.deleteSet(row: set.row)
-        picked = Set(picked.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
-        planLetters = Self.moved(planLetters) { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
-        kept = Set(kept.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
-        typed.move { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
-        moveRests { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
+        rowsGone(next.deleteSet(row: set.row))
         // As after Set done: the next exercise with sets left, else the stretching
         // or cardio after the exercises, never back to the first one (Petr 2026-11-28).
         var part: GymDayPart?
@@ -3577,6 +3619,10 @@ struct SwapUndo: Equatable {
     let index: Int
     /// The old exercise left the day, so the watch's time went with it.
     let renamed: Bool
+    /// Rows the swap took out (drop sets, warm-ups): Undo puts the rows after them back.
+    var gone: [Int] = []
+    /// Rows it put in (the P rows of an exercise done by sides): Undo takes them out first.
+    var added: [Int] = []
 }
 
 /// The yes for "Odebrat tento cvik", apart from the screen's long chain of modifiers.

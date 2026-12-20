@@ -38,8 +38,10 @@ struct FoodEntryEditSheet: View {
         return fluid ? Units.ml(v) : v
     }
 
+    /// Only a typed change counts: 250 ml shows as 8.5 fl oz, which is 251 ml
+    /// back, and saving that would change the drink by itself (app audit F18).
     private var amountChanged: Bool {
-        guard let logged, let typed = typedAmount else { return false }
+        guard let logged, let typed = typedAmount, amountText != Self.text(fluid ? Units.volume(logged.value) : logged.value) else { return false }
         return abs(typed - logged.value) >= 0.05
     }
 
@@ -143,7 +145,7 @@ struct FoodEntryEditSheet: View {
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
                 // A meal still waiting for signal (negative id) can only be deleted.
                 if entry.id >= 0 {
-                PrimaryButton(title: working ? "Ukládám…" : "Uložit", busy: working) { Task { await save() } }
+                PrimaryButton(title: "Uložit", busy: working) { save() }
                     .disabled(working || !changed || (logged != nil && typedAmount == nil) || valuesInvalid)
 
                 if copying {
@@ -152,7 +154,7 @@ struct FoodEntryEditSheet: View {
                             .environment(\.locale, Fmt.locale)
                             .padding(.horizontal, 16).frame(minHeight: 50)
                     }
-                    PrimaryButton(title: "Kopírovat", systemImage: "doc.on.doc") { Task { await copy() } }
+                    PrimaryButton(title: "Kopírovat", systemImage: "doc.on.doc") { copy() }
                         .disabled(working)
                 } else {
                     SecondaryButton(title: "Kopírovat na jiný den", systemImage: "doc.on.doc") { copying = true }
@@ -182,32 +184,19 @@ struct FoodEntryEditSheet: View {
 
     // MARK: Changes
 
-    private func run(_ work: () async throws -> Void) async {
-        if model.demo { dismiss(); return }
-        working = true
-        error = nil
-        defer { working = false }
-        do {
-            try await work()
-            await model.refreshFood()
-            await model.refresh()
-            dismiss()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func save() async {
+    /// Goes through the queue like adding and deleting, so it works without
+    /// signal too (audit F2); the screens show the change at once.
+    private func save() {
         let newDay = AppModel.localDate(day)
-        await run {
-            try await model.api.updateFoodEntry(id: entry.id, amount: amountChanged ? typedAmount.map(Self.rounded) : nil,
-                                                mealType: meal != entry.meal ? meal : nil, date: newDay != date ? newDay : nil, values: editedValues)
-        }
+        let amount = amountChanged ? typedAmount.map(Self.rounded) : nil
+        model.editFood(entry, day: date, to: newDay, meal: meal, amount: amount, values: editedValues,
+                       kcal: scaled("kcal"), protein: scaled("protein_g"), carbs: scaled("carbs_g"), fat: scaled("fat_g"))
+        dismiss()
     }
 
-    private func copy() async {
-        let target = AppModel.localDate(copyDay)
-        await run { try await model.api.copyFoodEntry(id: entry.id, to: target) }
+    private func copy() {
+        model.copyFood(entry, to: AppModel.localDate(copyDay))
+        dismiss()
     }
 
     private func delete() async {
