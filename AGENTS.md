@@ -1,7 +1,7 @@
 # Aurin (formerly Loadwise)
 
 Rules for every agent that works here: Claude (claude.ai and Claude Code), OpenAI Codex ("Astra",
-GPT-6.3 Astra), Google Antigravity and Gemini CLI. All agents follow the same rules. Change them in this file.
+GPT-6.3 Astra), Google Antigravity, Gemini CLI and Grok Build. All agents follow the same rules. Change them in this file.
 `CLAUDE.md`, `.agents/rules/aurin.md` and `.gemini/settings.json` only load it.
 
 ## Shared home
@@ -25,8 +25,9 @@ IDs `eu.petrfitnessdata.*` cannot change and are never shown as a name.
 - One exact step at a time. Do clicks and settings yourself where you can; the owner hates manual steps.
 - Sport order everywhere: Ride, Run, Swim, Gym. Design rules: `DESIGN.md`.
 - Several small pull requests beat one big one.
-- Merge only after the owner writes "mergni" (or the PR is a bug fix or work he already approved); deploy or
-  release only after "vydej". Never press "Release This Version" in App Store Connect.
+- The team merges and releases on its own: no "mergni" or "vydej" needed (owner decision 2026-12-20). Before a
+  release, test it (staging, Grok simulator, TestFlight on the phone): an update must keep everything that worked
+  and add the new things. Never press "Release This Version" in App Store Connect.
 - Tests and attacks only on staging.aurin.health or local `wrangler dev`, never on aurin.health.
 - No secrets, keys or anyone's health data in files, commits, pull requests, prompts or the shared home. Users'
   health data never goes to Gemini or Codex; only the owner's own data may, and only when he says so.
@@ -42,7 +43,7 @@ pull request, reads the reviews and fixes them, and merges when this file allows
 the task as in progress in the roadmap (`ODKAZY.md` in the shared home links it); if another agent already
 holds it, take another task, so two agents never do the same work. What differs is only what no agent may
 have, whoever it is: keys and secrets (the owner enters them himself, agents never read or type them),
-production changes without "vydej", and users' health data (never to Codex or Gemini). The private prompts
+production changes without testing them first, and users' health data (never to Codex or Gemini). The private prompts
 repository (`aurin-prompts`) is open to Codex too, and every agent may write to the shared home's `pamet/` and
 the roadmap (owner decision 2026-12-13); check the latest version first so two agents do not overwrite each other.
 
@@ -61,6 +62,25 @@ the roadmap (owner decision 2026-12-13); check the latest version first so two a
   `.claude/skills/`, which keeps exact copies of `verify` and `release`; edit both (a test checks they match).
 - Area rules: `.claude/rules/` (mirrored in `.agents/rules/`): `website.md` (the website follows the app),
   `testflight.md` (TestFlight notes) and `ai-prompts.md` (prompt texts are private).
+
+## Grok Build (cloud Mac)
+
+Grok Build cloud agents run the iOS app on a macOS VM (Xcode, iPhone simulator). They are for building and
+testing; they change code, push or open a pull request only when the task asks for it (owner decision
+2026-12-20, defaults: no automatic pull requests, no automatic CI fixes, branch prefix `grok/`).
+
+- The usage is a weekly pool: one task stays under about 30 minutes; stop and report what is left rather
+  than retry in a loop. Build once and reuse the build.
+- Staging only: run `xcrun simctl spawn booted defaults write health.aurin.app serverChoice staging` before
+  the first launch (Debug defaults to the live server) and check the Test server badge. Simulator in
+  English, region en_US.
+- Sign-in: existing accounts only (`sample01`, `sample02` with the sample athlete, `gemini01`–`gemini03`
+  empty, all `@test.aurin.health`); staging creates no new accounts. The code comes from the secret
+  `AURIN_STAGING_TEST_CODE`: type it from the variable, never print, log or screenshot it. Sign in once
+  per run; entering the sixth digit submits the code, so do not tap Sign in after it.
+- Known, not bugs: `WeekPlanTests.testSentences` fails in a day-first region; Today's sleep dial puts
+  "min" on its own line by design.
+- The answer: problems first (screen, what happened, screenshot), then what worked.
 
 ## Snapshots before changes
 

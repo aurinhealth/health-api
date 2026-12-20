@@ -50,7 +50,7 @@ check whether it changed.
 - **Says what to do, with the reason.** A rule with its reason and scope works better than a bare
   "never". Write "ask the owner before you merge" instead of "never merge" when there is an exception.
 - **Names the steps that need no approval** (research, tests on staging or local, draft pull requests,
-  rerunning CI) and the few that do ("mergni", "vydej", anything on production, a public post or a
+  rerunning CI) and the few that do (an untested production change, a public post or a
   message to users). Keep this list narrow: the guide found that a broad rule such as "messages
   outside this conversation need approval" made the model hold back about half of its routine
   requests. Vague caution makes the model stop and ask for nothing.
