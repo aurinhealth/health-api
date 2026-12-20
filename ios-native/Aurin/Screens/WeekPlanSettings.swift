@@ -744,6 +744,9 @@ enum WeekPlanGenerator {
                                             environment: sport == "gym" ? nil : item.environment ?? "outdoor",
                                             label: item.label, reason: item.reason, role: item.role)
                 }
+                // A day whose gym is already done or under way keeps it: the server takes one gym plan a day
+                // (gym/confirm answers 409), so a second gym there failed the whole rebuild (Grok test 1.1.4).
+                drafts.removeAll { gymTaken($0, calendar: calendar) }
                 for i in drafts.indices where drafts[i].sport == "run" && bricks.contains(ISODay.weekdayIndex(drafts[i].date)) {
                     let date = drafts[i].date
                     let ride = drafts.contains { $0.sport == "ride" && $0.date == date }
@@ -769,6 +772,11 @@ enum WeekPlanGenerator {
             }
         }
         return result
+    }
+
+    /// A gym draft for a day whose gym is already done or under way.
+    static func gymTaken(_ draft: WeekSessionDraft, calendar: [String: CalendarDay]) -> Bool {
+        draft.sport == "gym" && (calendar[draft.date]?.activities ?? []).contains { $0.sport == "strength" && $0.status != "planned" }
     }
 
     /// The days' planned workouts go; the finished ones stay.
