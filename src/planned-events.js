@@ -38,7 +38,9 @@ async function plannedRow(db, eventId) {
 // A move keeps the time of day, unless the app sends one: "HH:MM", or null
 // for the day without a time (midnight, as Intervals.icu shows it). A joined
 // pair (planned-links.js) moves together; links: false is that second move.
-export async function movePlannedEvent(env, { eventId, date, time, overwrite = false }, fetchImpl = intervalsReads(env), { links = true } = {}) {
+// gymPlan: false when the caller already moved the plans (a gym swap): moved
+// again, a lone plan went back to its old day (Astra check of 677).
+export async function movePlannedEvent(env, { eventId, date, time, overwrite = false }, fetchImpl = intervalsReads(env), { links = true, gymPlan = true } = {}) {
   const id = eventIdOf(eventId);
   if (!id) throw new Error(L("Neplatný plánovaný trénink.", "Invalid planned workout."));
   if (!validDate(date)) throw new Error(L("Neplatné datum.", "Invalid date."));
@@ -65,7 +67,7 @@ export async function movePlannedEvent(env, { eventId, date, time, overwrite = f
       if (gym.moved) await restoreGymPlan(env.DB, date);
     }
     const result=await editLocalWorkout(env,id,{start_date_local:start,end_date_local:null},fetchImpl);
-    if (isStrengthEvent(payload) && overwrite !== true) gym = await moveGymPlan(env.DB,eventDate(payload),date);
+    if (isStrengthEvent(payload) && overwrite !== true && gymPlan) gym = await moveGymPlan(env.DB,eventDate(payload),date);
     const linked=links&&(payload.after||payload.next)?await followMove(env,id,payload,{...payload,start_date_local:start},(other,d,t)=>movePlannedEvent(env,{eventId:other,date:d,time:t},fetchImpl,{links:false})):null;
     return {...result,date,gymPlanMoved:gym.moved,...(linked||{})};
   }
@@ -88,7 +90,7 @@ export async function movePlannedEvent(env, { eventId, date, time, overwrite = f
   // A moved gym session keeps its exercises.
   if (isStrengthEvent(payload)) {
     if (overwrite === true) { if (gym.moved) await restoreGymPlan(env.DB, date); }
-    else gym = await moveGymPlan(env.DB, from, date).catch(() => ({ moved: false }));
+    else if (gymPlan) gym = await moveGymPlan(env.DB, from, date).catch(() => ({ moved: false }));
   }
   return { status: "ok", eventId: id, date, name: event.name || null, gymPlanMoved: gym.moved };
 }

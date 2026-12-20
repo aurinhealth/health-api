@@ -9,6 +9,8 @@ struct PrivacySettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var ai = false
     @State private var aiLoaded = false
+    @State private var usage = true
+    @State private var usageLoaded = false
     @State private var exportURL: URL?
     @State private var exporting = false
     @State private var confirmDelete = false
@@ -31,6 +33,11 @@ struct PrivacySettingsView: View {
                     Text(consentError).font(Typo.small).foregroundStyle(Palette.rust)
                         .onAppear { AccessibilityNotification.Announcement(consentError).post() }
                 }
+            }
+            // Usage statistics (src/usage-stats.js): counted on the server from the
+            // app's own requests; off = objection, counting stops at once.
+            SettingsGroup(title: "Statistika používání", footer: "Aurin každý den počítá, které části aplikace se používají, z požadavků, které aplikace stejně posílá. Ukládají se jen denní součty, nikdy tvoje zdravotní data. Když to vypneš, přestaneme tě počítat.") {
+                SettingsToggle(title: "Sdílet data o používání", isOn: Binding(get: { usage }, set: { setUsage($0) }), disabled: !usageLoaded || model.demo)
             }
             // What happens to the data, in three lines (the policy says it in full).
             SettingsGroup(title: "Tvoje data") {
@@ -91,6 +98,11 @@ struct PrivacySettingsView: View {
             aiLoaded = true
             model.setAIOff(!allowed)
         }
+        .task {
+            guard !model.demo, let choice = try? await model.api.usageSharing() else { return }
+            usage = choice ?? true
+            usageLoaded = true
+        }
         // Shared or not, the export does not stay on the phone after the page.
         .onDisappear {
             guard exportURL != nil else { return }
@@ -134,6 +146,15 @@ struct PrivacySettingsView: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .accessibilityElement(children: .combine)
+    }
+
+    private func setUsage(_ on: Bool) {
+        let before = usage
+        usage = on
+        Task {
+            do { try await model.api.setUsageSharing(on); error = nil }
+            catch { usage = before; self.error = L10n.f("Změna se neuložila: %@", error.localizedDescription) }
+        }
     }
 
     private func export() async {

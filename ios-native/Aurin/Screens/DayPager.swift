@@ -66,9 +66,15 @@ extension View {
 /// seen, so the system moves the page (Petr, 2026-11-11: the swipe drawn by
 /// SwiftUI frame by frame ran at about 30 frames a second). A day picked
 /// another way (the week, the arrows) slides in from its side.
+/// A day pager put its day back in the middle (first layout, a new width).
+enum DaySwipeHome {
+    static let name = Notification.Name("aurin.daySwipeHome")
+}
+
 private struct DaySwipe: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.dayPage) private var drawnAsNeighbour
+    @Environment(\.tabShown) private var tabShown
     let date: String
     var ahead: Bool
     var enabled: Bool
@@ -260,6 +266,10 @@ private struct DaySwipe: ViewModifier {
             withTransaction(instant) {
                 proxy.scrollTo(1, anchor: .center)
                 position = 1
+            }
+            // The tabs fade in after the setup only once the day stands in the middle (RootView).
+            if tabShown {
+                NotificationCenter.default.post(name: DaySwipeHome.name, object: nil)
             }
         }
     }

@@ -178,6 +178,17 @@ final class WriteQueueTests: XCTestCase {
         XCTAssertNil(model.food)
         XCTAssertTrue(model.calendar.isEmpty)
     }
+
+    func testSignOutForgetsTheRunningGymWorkout() throws {
+        let point = LiveWorkout.Checkpoint(start: Date(), at: Date(), paused: 0, kcal: 0, hrSum: 0, hrCount: 0, maxHr: nil, trail: [], beats: [])
+        UserDefaults.standard.set(try JSONEncoder().encode(point), forKey: LiveWorkout.Checkpoint.key)
+        XCTAssertTrue(LiveWorkout.resumable)
+        let model = AppModel(api: api, demo: true)
+        model.signOut()
+        XCTAssertNil(model.minimizedGym)
+        XCTAssertNil(LiveWorkout.Checkpoint.load())
+        XCTAssertFalse(LiveWorkout.resumable)
+    }
 }
 
 /// Answers the requests in turn from the script and keeps their JSON bodies.

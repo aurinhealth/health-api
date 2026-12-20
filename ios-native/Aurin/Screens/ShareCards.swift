@@ -15,6 +15,7 @@ struct ShareCard: View {
     var food: ShareFood?
     var week: ShareWeek?
     var milestones: ShareMilestones?
+    var year: ShareYear?
     var width: CGFloat = ShareCard.width
     /// The user's photo behind the numbers.
     var photo: UIImage? = nil
@@ -73,6 +74,7 @@ struct ShareCard: View {
         case (.week, _): return .indigo
         case (.milestone, 2): return .warm
         case (.milestone, _): return .rust
+        case (.year, _): return .indigo
         }
     }
 
@@ -88,6 +90,8 @@ struct ShareCard: View {
             if let week { ShareWeekCard(week: week, options: options, s: s) }
         case .milestone:
             if let milestones { ShareMilestoneCard(milestones: milestones, options: options, s: s) }
+        case .year:
+            if let year { ShareYearCard(year: year, options: options, s: s) }
         }
     }
 }
@@ -801,7 +805,7 @@ struct ShareActivityCard: View {
     /// B: the power (or heart rate) through the workout and its zones.
     private var graph: some View {
         let u = s.u
-        let sub = [workout.value("Vzdálenost").map { $0.value + " " + $0.unit }, workout.value("Čas").map { $0.value + " h" }]
+        let sub = [workout.value("Vzdálenost").map { $0.value + " " + $0.unit }, workout.value("Čas").map { $0.value + " " + $0.unit }]
             .compactMap { $0 }.joined(separator: ", ")
         let zoneColors = Palette.Zone.all.indices.map(s.t.zone)
         let list = Array(stats.prefix(3))

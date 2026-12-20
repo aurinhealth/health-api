@@ -120,6 +120,19 @@ extension GymDay {
         set(row: GymStretching.row, column: 1, text)
     }
 
+    /// Keeps how long the warm-up and the stretching really ran (seconds, "took"),
+    /// so the server can tell how long Free time usually takes (1.1.4).
+    mutating func setPartsTook(warmup: Int, stretching: Int) {
+        let took = ["warmup": warmup, "stretching": stretching].filter { $0.value > 0 }
+        guard !took.isEmpty, var object = routinesObject else { return }
+        // A resumed workout keeps the time a part took before when it did not run again.
+        var kept: [String: JSONValue] = [:]
+        if case let .object(old)? = object["took"] { kept = old }
+        object["took"] = .object(kept.merging(took.mapValues { .number(Double($0)) }) { $1 })
+        guard let json = try? JSONEncoder().encode(JSONValue.object(object)), let text = String(data: json, encoding: .utf8) else { return }
+        set(row: GymStretching.row, column: 1, text)
+    }
+
     /// Row 5's JSON as an object, nil without the routines (a plan without warm-up, stretching or cardio).
     private var routinesObject: [String: JSONValue]? {
         guard values.count > GymStretching.row, values[GymStretching.row].count > 1,

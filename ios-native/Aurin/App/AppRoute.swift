@@ -59,6 +59,8 @@ enum AppRoute: Hashable {
     case muscle(String)
     /// Svaly → a group with more muscles (Shoulders, Arms…): its FreshnessGroup id.
     case muscleGroup(String)
+    /// Svaly → Hard sets: every muscle group's hard sets of the last 7 days (C1).
+    case hardSets
     /// The exercise catalogue on one muscle chip (BodyFigure id).
     case exercises(String)
     /// Cycle tracking's calendar (Health → Cyklus).
@@ -227,6 +229,7 @@ struct RouteScreen: View {
         case .muscles: MusclesView()
         case .muscle(let id): MuscleDetailView(id: id)
         case .muscleGroup(let id): MuscleGroupView(id: id)
+        case .hardSets: HardSetsView()
         case .exercises(let muscle): ExerciseLibraryView(muscle: muscle)
         case .cycle: CycleCalendarView()
         case .coachPick(let all): CoachPickView(all: all)

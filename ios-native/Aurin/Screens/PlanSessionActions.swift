@@ -216,8 +216,7 @@ enum PlanSessionActions {
             let change: PlannedChange = try await model.api.reschedulePlanned(eventId: eventId, to: date, time: time, overwrite: overwrite)
             return change.note
         }
-        try await model.api.moveGym(from: session.date, to: date, overwrite: overwrite)
-        return nil
+        return try await model.api.moveGym(from: session.date, to: date, overwrite: overwrite)
     }
 
     /// A session moved onto a day with another one: the two trade days. Two
@@ -226,8 +225,7 @@ enum PlanSessionActions {
     @MainActor
     static func swap(_ model: AppModel, session: WeekSession, with other: WeekSession, time: String?) async throws -> String? {
         if strength(session) && strength(other) {
-            try await model.api.swapGym(from: session.date, to: other.date)
-            return nil
+            return try await model.api.swapGym(from: session.date, to: other.date)
         }
         _ = try await move(model, session: other, to: session.date, time: other.time)
         do {
@@ -360,6 +358,8 @@ struct MovePlannedSheet: View {
     /// After a swap went through: the session it traded days with and the
     /// server's note. Without it the sheet offers no swap.
     var onSwapped: ((WeekSession, String?) -> Void)? = nil
+    /// Moved here and the day's other session to a free day: Undo returns both (Astra check of 677).
+    var onShifted: ((String, String?, WeekSession, String) -> Void)? = nil
     /// After the move went through: the new day and the server's note.
     let onMoved: (String, String?) -> Void
 
@@ -709,7 +709,13 @@ struct MovePlannedSheet: View {
                 try await PlanSessionActions.cancel(model, session: other)
             } else {
                 try await PlanSessionActions.cancel(model, session: other)
-                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+                do {
+                    note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+                } catch {
+                    // The move failed: a cancelled gym day comes back (Astra check of 677).
+                    if other.eventId == nil { try? await model.api.uncancelGym(date: other.date) }
+                    throw error
+                }
             }
             error = nil
             dismiss()
@@ -726,10 +732,17 @@ struct MovePlannedSheet: View {
         defer { working = false }
         do {
             _ = try await PlanSessionActions.move(model, session: other, to: freeDay, time: other.time)
-            let note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            let note: String?
+            do {
+                note = try await PlanSessionActions.move(model, session: session, to: target, time: newTime, overwrite: true)
+            } catch {
+                // This one didn't move: the other goes back to its day, never half done.
+                try? await PlanSessionActions.moveBack(model, session: other, from: freeDay)
+                throw error
+            }
             error = nil
             dismiss()
-            onMoved(target, note)
+            if let onShifted { onShifted(target, note, other, freeDay) } else { onMoved(target, note) }
         } catch {
             self.error = error.localizedDescription
         }
