@@ -72,6 +72,8 @@ final class WatchBridge: NSObject {
     }
 
     func clear() {
+        // A load still under way belonged to the account that left (loadHealthIfNeeded).
+        account += 1
         profile = nil
         today = nil
         health = nil
@@ -86,6 +88,8 @@ final class WatchBridge: NSObject {
     }
 
     private var clearPending = false
+    /// Counts sign-outs: what a load brings back after one is the last account's.
+    private var account = 0
 
     private var watchReady: Bool {
         guard let session, session.activationState == .activated else { return false }
@@ -108,6 +112,7 @@ final class WatchBridge: NSObject {
         let fresh = healthLoaded.map { Date().timeIntervalSince($0) < 3600 } ?? false
         if let health, health.date == date, background || fresh { return }
         loadingHealth = true
+        let started = account
         Task { @MainActor in
             defer { loadingHealth = false }
             let api = AppModel.live?.api ?? APIClient()
@@ -116,9 +121,14 @@ final class WatchBridge: NSObject {
             // yet), the wake times and health: at once, not one after another.
             async let profileLoad = api.profile()
             async let healthLoad = api.health()
-            if training == nil, let week = try? await api.training() { training = week }
-            if let loaded = try? await profileLoad { profile = loaded }
-            guard let loaded = try? await healthLoad else { send(); return }
+            let week = training == nil ? try? await api.training() : nil
+            let loadedProfile = try? await profileLoad
+            let loaded = try? await healthLoad
+            // Signed out meanwhile: nothing of that account goes to the watch or the widgets.
+            guard started == account, api.hasSession else { return }
+            if let week { training = week }
+            if let loadedProfile { profile = loadedProfile }
+            guard let loaded else { send(); return }
             update(loaded)
         }
     }
@@ -390,6 +400,12 @@ extension WatchBridge: WCSessionDelegate {
     /// The watch app opened and asks for the newest data, the day's gym
     /// plan, or sends a set it finished.
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        // Written on the watch for another account than the one signed in now
+        // (a drink, a set): it goes nowhere, as the queued way (didReceiveUserInfo).
+        if let owner = message[WatchSession.accountKey] as? Int, let current = Outbox.account, owner != current {
+            replyHandler(["ok": false])
+            return
+        }
         let gymDate = message[WatchGym.requestKey] as? String
         let done = (message[WatchGym.doneKey] as? Data).flatMap(WatchGym.Done.decode)
         let rated = (message[WatchGym.ratedKey] as? Data).flatMap(WatchGym.Rated.decode)

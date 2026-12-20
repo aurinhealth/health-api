@@ -48,6 +48,8 @@ final class CalendarTime {
     private(set) var reading: [String: Day] = [:]
 
     static var authorized: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+    /// Turned off in iOS Settings: only iOS Settings turns it on again.
+    static var denied: Bool { [.denied, .restricted].contains(EKEventStore.authorizationStatus(for: .event)) }
     var reads: Bool { defaults.bool(forKey: Self.readKey) && Self.authorized }
     var writes: Bool { reads && defaults.bool(forKey: Self.writeKey) }
 
@@ -245,12 +247,16 @@ final class CalendarTime {
                          link: URL(string: a.sport == "strength" ? "aurin://open/gym/" + a.date : "aurin://open/training"))
         }
         // A workout done today keeps its place in the calendar.
-        let done = Set(calendar.days.flatMap(\.activities).compactMap(\.plannedId))
+        var done = Set(calendar.days.flatMap(\.activities).compactMap(\.plannedId))
+        // The plans did not load: the race days already in the calendar stay.
+        if plans == nil { done.formUnion(mirrored.keys.filter { $0.hasPrefix("race|") }) }
         for plan in [plans?.active, plans?.activeGym].compactMap({ $0 }) {
             guard let race = plan.raceDate, race >= today else { continue }
             entries.append(Entry(key: "race|" + plan.templateId, date: race, title: L10n.f("Závod: %@", plan.name), minutes: nil, time: nil,
                                  notes: plan.raceKm.map { raceDistance($0) } ?? "", link: URL(string: "aurin://open/training")))
         }
+        // Signed out while loading: nothing of that account goes into the calendar.
+        guard writes, api.hasSession else { return }
         _ = read()
         do {
             try apply(entries, keep: done, today: today)
@@ -321,6 +327,15 @@ final class CalendarTime {
         }
         try? store.commit()
         mirrored = known
+    }
+
+    /// Signing out or deleting the account: its workouts from today on leave
+    /// the calendar, and the next account turns reading and writing on itself.
+    func forget() {
+        removeMirrored()
+        for key in [Self.readKey, Self.writeKey, Self.sentKey, Self.eventsKey] { defaults.removeObject(forKey: key) }
+        reading = [:]
+        mirroredAt = .distantPast
     }
 
     /// "18:30" → 1110.

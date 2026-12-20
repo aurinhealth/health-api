@@ -33,7 +33,7 @@ final class ProStore {
     /// The day-5 reminder of the free week (Reminders keeps its own prefix).
     nonisolated static let trialReminderID = "aurin-trial-day5"
 
-    /// By product id, once the App Store answered; empty means the fixed prices (ProPlans).
+    /// By product id, once the App Store answered.
     private(set) var products: [String: Product] = [:]
     /// The yearly plan starts with the free week for this Apple ID.
     private(set) var trialEligible = false
@@ -196,8 +196,8 @@ final class ProStore {
     private(set) var pricesFailed = false
 
     func load() async {
-        // Both plans, not just any product: a half answer loads again (Astra check of 677).
-        guard Self.ids.contains(where: { products[$0] == nil }) else { return }
+        // Both plans and the packs, not just any product: a half answer loads again (Astra check of 677, app review O9).
+        guard (Self.ids + Self.packIDs).contains(where: { products[$0] == nil }) else { return }
         do {
             let found = try await Product.products(for: Self.ids + Self.packIDs)
             // Merged: a second, partial answer keeps what the first one brought.
@@ -475,6 +475,10 @@ final class ProStore {
     private func handle(_ result: VerificationResult<Transaction>) async {
         guard case .verified(let transaction) = result else { return }
         if Self.packs[transaction.productID] != nil {
+            // Another account's pack (its token, not this one's) is not sent from here:
+            // it stays for that account's next sign-in on this phone. Not known yet
+            // whose it is (offline, nobody signed in): it comes again.
+            if let token = transaction.appAccountToken, await accountUUID() != token { return }
             var sent = transaction.environment == .xcode
             if !sent { sent = await sendPack(result) != nil }
             if sent { await transaction.finish() }
