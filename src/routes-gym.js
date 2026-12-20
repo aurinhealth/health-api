@@ -4,7 +4,7 @@ import { trainingSetup, updateTrainingSetup } from "./onboarding.js";
 import { fitsEquipment, EXERCISES, recommendedGoal, gymDayFacts, painfulExercises, gymDayWarning } from "./strength-generator.js";
 import { trainingStatus } from "./training-status.js";
 import { buildStrengthContext } from "./strength-context.js";
-import { cardioFavourites, cardioFor, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
+import { ROUTINES_ROW, cardioFavourites, cardioFor, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
 import app from "./strength-gateway.js";
 import { bumpCacheVersion } from "./api-cache.js";
 import { exercisePreferences, recentWorkoutRatings, exerciseLiked } from "./exercise-feedback.js";
@@ -16,6 +16,7 @@ import { equipmentCatalog, detectGymEquipment } from "./gym-equipment-ai.js";
 import { reviewFormSet } from "./form-review.js";
 import { internalTester } from "./staging.js";
 import { getStrengthHistory, withHistoryOf, strengthSessions, importStrengthHistory, removeManualSets } from "./strength-history.js";
+import { painAreas } from "./pain-words.js";
 import { assertTrainingAllowed, getAthleteState, usedMemories, brokenStations } from "./athlete-state.js";
 import { isStrengthEvent, deletePlannedEvent, movePlannedEvent } from "./planned-events.js";
 import { exerciseMuscles } from "./fitness-insights.js";
@@ -71,11 +72,11 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
   if(url.pathname==='/app/api/gym/routine'&&request.method==='GET'){
     const date=String(url.searchParams.get('date')||''),kind=url.searchParams.get('kind');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!['warmup','stretching'].includes(kind))return Response.json({message:L('Neplatný požadavek.', 'Invalid request.')},{status:400});
-    const [plan,setup]=await Promise.all([readGymPlan(env.DB,date),trainingSetup(env.DB).then(t=>withFreeTook(env.DB,t,date)).catch(()=>({}))]);
+    const [plan,setup,state]=await Promise.all([readGymPlan(env.DB,date),trainingSetup(env.DB).then(t=>withFreeTook(env.DB,t,date)).catch(()=>({})),getAthleteState(env.DB)]);
     if(!plan.stored)return Response.json({message:L('Na tento den není gym plán.', 'There is no gym plan for this day.')},{status:404});
     const values=withRoutines(plan.values,setup,name=>EXERCISES[name]?.muscle),minutes=Number(values[4]?.[1])>0?Number(values[4][1]):60;
     const choice={length:url.searchParams.get('length')||'auto',routine:url.searchParams.get('routine')||'auto'};
-    const all=routinesFor(values.slice(7).filter(r=>r?.[1]),name=>EXERCISES[name]?.muscle,setup,minutes,{date,sport:await mainSportOf(env,setup),override:{[kind]:choice}});
+    const all=routinesFor(values.slice(7).filter(r=>r?.[1]),name=>EXERCISES[name]?.muscle,setup,minutes,{date,sport:await mainSportOf(env,setup),pain:painAreas(usedMemories(state)).map(a=>a.id),override:{[kind]:choice}});
     return all[kind]?Response.json({status:'ok',kind,routine:all[kind]},{headers:{'Cache-Control':'no-store'}}):Response.json({message:L('Plán nemá žádný cvik.', 'The plan has no exercise.')},{status:404});
   }
   // Trénink na míru (Nastavení → Posilovna): the goal, the experience (auto
@@ -306,7 +307,11 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       // The athlete's equipment, so the coach swaps exercises only for ones it allows.
       const setup=await trainingSetup(env.DB).catch(()=>null),equipment=setup?{equipment:setup.equipment||null,stations:setup.stations||[]}:null;
       // An older plan without its warm-up, cardio and stretching gets them from Posilovna.
-      if(data.stored)data.values=withRoutines(data.values,setup,name=>EXERCISES[name]?.muscle);
+      if(data.stored){
+        const missing=!data.values?.[ROUTINES_ROW]?.length;
+        const pain=missing?painAreas(usedMemories(await getAthleteState(env.DB))).map(a=>a.id):[];
+        data.values=withRoutines(data.values,setup,name=>EXERCISES[name]?.muscle,{date,pain});
+      }
       return Response.json({...data,history,muscles,equipment,storage:"d1"},{headers:{"Cache-Control":"no-store"}});
     }
     if (request.method === "POST") {
@@ -441,7 +446,8 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     try{
-      assertTrainingAllowed(await getAthleteState(env.DB));
+      const state=await getAthleteState(env.DB);
+      assertTrainingAllowed(state);
       const body=await request.json();await ensureCoachInboxTable(env.DB);
       const row=await env.DB.prepare('SELECT * FROM coach_inbox WHERE user_id=? AND id=?').bind(env.USER_ID,Number(body.draftId)).first();
       if(!row)throw new Error(L('Návrh už neexistuje.', 'The proposal no longer exists.'));
@@ -455,8 +461,8 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       // With the size and the cardio choice the proposal had, not the defaults.
       if(Array.isArray(body.rows)){
         const size=routineSize(Number(draft.minutes)||60),setup=await trainingSetup(env.DB).catch(()=>null);
-        const all=routinesFor(plan.rows,muscleOf,setup||{},Number(draft.minutes)||60,{date:plan.date,sport:await mainSportOf(env,setup)});
-        if(plan.warmup)plan.warmup=all.warmup||plan.warmup;
+        const all=routinesFor(plan.rows,muscleOf,setup||{},Number(draft.minutes)||60,{date:plan.date,sport:await mainSportOf(env,setup),pain:painAreas(usedMemories(state)).map(a=>a.id)});
+        if(plan.warmup)plan.warmup=all.warmup;
         if(plan.stretching)plan.stretching=all.stretching||plan.stretching;
         if(plan.spare)plan.spare={warmup:plan.spare.warmup?all.warmup:null,stretching:plan.spare.stretching?all.stretching:null};
         if(setup)plan.cardio=cardioFor(setup,size.cardio);
