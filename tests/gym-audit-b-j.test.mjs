@@ -74,8 +74,8 @@ test('H: a leg day ends with lying breathing, an upper day with the child\'s pos
 });
 
 test('I: the warm-up goes from the floor to kneeling to standing', () => {
-  const FLOOR = ['worlds_greatest', 'bridge', 'cat_cow', 'hip_switch_90_90', 'frog_rock_back', 'open_book', 'quadruped_rotation', 'spiderman'];
-  const rank = id => FLOOR.includes(id) ? 0 : id === 'hip_flexor_rock' ? 1 : 2;
+  const FLOOR = ['active_hamstring', 'hip_fallout', 'thread_needle', 'scapular_knees', 'prone_w_y', 'worlds_greatest', 'bridge', 'cat_cow', 'hip_switch_90_90', 'frog_rock_back', 'open_book', 'quadruped_rotation', 'spiderman'];
+  const rank = id => FLOOR.includes(id) ? 0 : ['hip_flexor_rock', 'ankle_rocks'].includes(id) ? 1 : 2;
   const legs = [...Array(4).fill(['WORK', 'quads']), ...Array(3).fill(['WORK', 'glutes']), ...Array(3).fill(['WORK', 'back'])];
   for (let d = 1; d <= 20; d++) {
     const ids = warmupFor(legs, muscleOf, { minutes: 8, date: '2026-11-' + String(d).padStart(2, '0'), sport: 'cycling' }).items.map(i => i.id);

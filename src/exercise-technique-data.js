@@ -2,6 +2,24 @@
 // by web search (YouTube id and its title) and a search query as a fallback.
 // Generated 2026-10-05; see exercise-technique.js.
 export const TECHNIQUE = {
+  "Wall Push-Up": {"setup": ["Opři dlaně o zeď ve výšce hrudníku."], "steps": ["Ustup o krok a zpevni trup.", "Pokrč lokty a přibliž hrudník ke zdi.", "Odtlač se zpět. Blíž ke zdi je cvik snazší."], "mistakes": ["Nevystrkuj bradu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Wall Push-Up exercise form", "video": {"id": "6Wj8dhnmqGo", "title": "Wall Push-Up: 5 Form Cues to Get It Right ✅"}},
+  "Prone W Raise": {"setup": ["Lehni si na břicho a pokrč paže do tvaru W."], "steps": ["Dívej se do podložky.", "Lehce zvedni lokty i ruce a přibliž lopatky.", "Na chvíli zastav a polož ruce zpět."], "mistakes": ["Nezakláněj hlavu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Prone W Raise exercise form", "video": {"id": "q-qFjjKl1Ko", "title": "Prone W Raise – Fix Your Posture & Strengthen Your Upper Back"}},
+  "Prone Lat Pulldown": {"setup": ["Lehni si na břicho a vzpaž."], "steps": ["Zvedni ruce těsně nad podložku.", "Přitáhni lokty k bokům.", "Pomalu natáhni paže před sebe."], "mistakes": ["Neprohýbej se v bedrech."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Prone Lat Pulldown exercise form", "video": {"id": "UoYyhyCHYvg", "title": "Back School: Prone Lat Pulldown"}},
+  "Reverse Snow Angels": {"setup": ["Lehni si na břicho s pažemi podél těla."], "steps": ["Nadzvedni dlaně.", "Veď paže obloukem nad hlavu jen do pohodlné polohy.", "Stejnou cestou se vrať."], "mistakes": ["Nezvedej hrudník švihem."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Reverse Snow Angels exercise form", "video": {"id": "5ayqrZbyuZU", "title": "HOW TO: Reverse Snow Angels"}},
+  "Bent-Knee Pike Push-Up": {"setup": ["Opři dlaně o zem na šířku ramen, pokrč kolena a zvedni boky."], "steps": ["Zatlač dlaněmi do země.", "Pomalu pokrč lokty a přibliž hlavu k místu před dlaněmi.", "Odtlač se zpět, boky nech vysoko."], "mistakes": ["Nepřenášej váhu na hlavu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Bent-Knee Pike Push-Up exercise form", "video": {"id": "k_Ml_O3BxH0", "title": "How to Perform Pike Push-up (Bent Knee) ?"}},
+  "Self-Resisted Biceps Curl": {"setup": ["Připaž, otoč dlaň vzhůru a druhou ruku polož na předloktí."], "steps": ["Pokrč loket proti mírnému tlaku druhé ruky.", "Pomalu spouštěj předloktí a drž stejný odpor.", "Po sérii vystřídej ruce."], "mistakes": ["Neohýbej zápěstí."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Self-Resisted Biceps Curl exercise form", "video": {"id": "xvNEdLVDV1w", "title": "Self Resisted Biceps Curls - TUTORIAL"}},
+  "Close-Grip Wall Push-Up": {"setup": ["Opři ruce o zeď o něco blíž než na šířku ramen."], "steps": ["Zpevni tělo.", "S lokty u boků se přibliž ke zdi.", "Plynule se vytlač zpět."], "mistakes": ["Neroztahuj lokty do stran."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Close-Grip Wall Push-Up exercise form", "video": {"id": "3F9heAZCSX0", "title": "Strong Back, Strong Triceps Start Here: Wall Pilates Tricep Push Up"}},
+  "Hamstring Bridge": {"setup": ["Lehni si na záda. Paty polož dál od hýždí než u běžného mostu."], "steps": ["Zatlač paty do země.", "Zvedni pánev a krátce ji podrž.", "Pomalu ji polož zpět."], "mistakes": ["Nezvedej pánev prohnutím zad."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Hamstring Bridge exercise form", "video": {"id": "iHun-DVOzNI", "title": "Hamstring Bridge | Olympic Weightlifting Exercise Library"}},
+  "Hamstring Bridge Walkout": {"setup": ["Lehni si na záda s pokrčenými koleny."], "steps": ["Zvedni pánev do mostu.", "Po malých krůčcích posouvej paty od těla, dokud udržíš pánev nahoře.", "Vrať se stejnou cestou. Tam a zpět je jedno opakování."], "mistakes": ["Nenech pánev klesat na jednu stranu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Hamstring Bridge Walkout exercise form", "video": {"id": "7Ni46OtElu8", "title": "Hamstring Bridge Walkout | Hamstring Strength Exercise"}},
+  "Bodyweight Hip Hinge": {"setup": ["Postav se na šířku boků a mírně pokrč kolena."], "steps": ["Posuň boky dozadu.", "Předkloň trup, až ucítíš mírný tah vzadu na stehnech.", "Zatlač chodidly do země a narovnej se."], "mistakes": ["Nezakulacuj záda."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Bodyweight Hip Hinge exercise form", "video": {"id": "vauqqYoLKvw", "title": "Bodyweight Hip Hinge – Master the Foundation of Strength"}},
+  "Bodyweight Reverse Lunge": {"setup": ["Stůj s chodidly na šířku boků."], "steps": ["Jednou nohou ustup dozadu.", "Pokrč obě kolena a přední chodidlo nech celé na zemi.", "Vrať se přes přední nohu do stoje a po sérii vyměň strany."], "mistakes": ["Přední koleno nenech padat dovnitř."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Bodyweight Reverse Lunge exercise form", "video": {"id": "0SHCQLa-gms", "title": "How to Do a Bodyweight Reverse Lunge"}},
+  "Squat to Calf Raise": {"setup": ["Stůj s chodidly na šířku ramen."], "steps": ["Klesni do dřepu s patami na zemi.", "Narovnej se a pak se zvedni na špičky.", "Pomalu vrať paty na zem."], "mistakes": ["Neodrážej se do výskoku."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Squat to Calf Raise exercise form", "video": {"id": "1W0DlNuJbsc", "title": "Squat to Calf Raise Tutorial - Proper Form and Technique"}},
+  "Dead Bug Heel Taps": {"setup": ["Lehni si na záda. Zvedni nohy a pokrč kyčle i kolena do pravého úhlu."], "steps": ["Zpevni břicho.", "Pomalu spusť jednu patu k zemi.", "Vrať ji a vystřídej nohy. Počítej opakování na každou stranu."], "mistakes": ["Nenech bedra odlepit od podložky."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Dead Bug Heel Taps exercise form", "video": {"id": "DuDlxncwIFk", "title": "Dead Bug - heel taps"}},
+  "Quadruped Shoulder Taps": {"setup": ["Začni na všech čtyřech, dlaně pod rameny a kolena pod boky."], "steps": ["Přenes váhu na jednu dlaň.", "Volnou rukou se dotkni opačného ramene.", "Vrať dlaň na zem a střídej ruce. Opakování počítej na stranu."], "mistakes": ["Neotáčej pánev."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Quadruped Shoulder Taps exercise form", "video": {"id": "xBnchU4B3nk", "title": "Quadruped Shoulder Taps"}},
+  "Bodyweight Split Squat": {"setup": ["Stůj s jednou nohou vpředu a druhou vzadu, chodidla na šířku boků."], "steps": ["Pokrč obě kolena a klesni rovně dolů.", "Přední chodidlo nech na zemi a zvedni se do výchozí polohy.", "Nohy vyměň po sérii."], "mistakes": ["Přední koleno směřuj za špičkou."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Bodyweight Split Squat exercise form", "video": {"id": "2xklZsB6bcI", "title": "Bodyweight Split Squat / Stationary Lunges"}},
+  "Prone Y Raise": {"setup": ["Lehni si na břicho a natáhni paže šikmo vpřed do Y."], "steps": ["Otoč palce vzhůru.", "Zvedni paže kousek od země, ramena nech daleko od uší.", "Zvolna polož paže zpět."], "mistakes": ["Nezakláněj hlavu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Prone Y Raise exercise form", "video": {"id": "E5Mj7LCvmmE", "title": "Prone Y Raise"}},
+  "Side-Lying Shoulder Abduction": {"setup": ["Lehni si na bok a podepři hlavu spodní paží."], "steps": ["Horní ruku polož na stehno.", "Zvedej ji plynule do strany ke stropu.", "Pomalu ji vrať. Po sérii se otoč na druhý bok."], "mistakes": ["Nepřetáčej trup dozadu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Side-Lying Shoulder Abduction exercise form", "video": {"id": "v3vjfbARCJQ", "title": "Side Lying Shoulder Abduction"}},
+  "Quadruped Palm Lifts": {"setup": ["Na všech čtyřech rozlož prsty na podložce. Váhu nech hlavně na kolenou."], "steps": ["Nech prsty celé na zemi.", "Pomalu zvedni zápěstí a spodní část dlaní.", "Vrať dlaně na zem."], "mistakes": ["Nepřenášej celou váhu na konečky prstů."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Quadruped Palm Lifts exercise form", "video": {"id": "BFo3LdHfSfI", "title": "Palm Lifts | Wrist Exercise"}},
  'Push-up': {setup:['Dlaně pod rameny, tělo v jedné linii.'],steps:['Zpevni břicho a hýždě.','Kontrolovaně pokrč lokty a přibliž hrudník k podlaze.','S výdechem se vytlač zpět; lehčí varianta má ruce na vyšší opoře.'],mistakes:['Prohnutí beder nebo bolest ramen.'],breathing:'Nádech dolů, výdech nahoru.',searchQuery:'push up proper technique'},
  'Bodyweight squat': {setup:['Chodidla přibližně na šíři ramen.'],steps:['Pokrč kyčle a kolena a klesej kontrolovaně.','Kolena veď ve směru špiček a paty nech na podlaze.','S výdechem se vrať do stoje v nebolestivém rozsahu.'],mistakes:['Kolena padají dovnitř nebo se zvedají paty.'],breathing:'Nádech dolů, výdech nahoru.',searchQuery:'bodyweight squat proper technique'},
  'Glute bridge': {setup:['Leh na zádech, kolena pokrčená, chodidla na podlaze.'],steps:['Zpevni břicho a přitlač chodidla.','Zvedni pánev stažením hýždí bez prohnutí zad.','Kontrolovaně polož pánev zpět.'],mistakes:['Pohyb vede prohnutí beder.'],breathing:'Výdech při zvednutí.',searchQuery:'glute bridge proper technique'},
@@ -2567,6 +2585,7 @@ export const TECHNIQUE = {
   "query": "smith machine calf raise"
  },
  "Smith machine reverse lunge": {
+  "video": {"id": "0BrBP3HWwHY", "title": "Smith Machine Reverse Lunges (Tutorial + Tips) | Team Evolve"},
   "setup": [
    "Osu Smithu nastav těsně pod výšku ramen a zarážky pod spodní polohu.",
    "Postav se pod osu, polož ji na horní část zad a chodidla dej na šířku boků přímo pod osu."
@@ -2586,6 +2605,7 @@ export const TECHNIQUE = {
   "query": "smith machine reverse lunge"
  },
  "Smith machine Romanian deadlift": {
+  "video": {"id": "97ngxaTmzUc", "title": "How to Do Smith Machine Romanian Deadlift"},
   "setup": [
    "Osu Smithu nastav do výšky stehen a zarážky pod úroveň kolen.",
    "Stoupni si těsně k ose, chodidla na šířku boků, úchop nadhmatem na šířku ramen."
@@ -2605,6 +2625,7 @@ export const TECHNIQUE = {
   "query": "smith machine romanian deadlift"
  },
  "Barbell reverse lunge": {
+  "video": {"id": "R-g5yPNYv2k", "title": "Barbell Reverse Lunge | Exercise Database"},
   "setup": [
    "Osu nastav v kleci těsně pod výšku ramen a bezpečnostní zarážky pod spodní polohu.",
    "Polož osu na horní část zad, sundej ji a odstup jeden dva kroky."
@@ -2624,6 +2645,7 @@ export const TECHNIQUE = {
   "query": "barbell reverse lunge"
  },
  "Landmine squat": {
+  "video": {"id": "YxaXaZxVcDU", "title": "How To Do A Landmine Squat"},
   "setup": [
    "Osu zasuň do landmine a na volný konec dej kotouče.",
    "Konec osy drž oběma rukama u hrudi, chodidla trochu šíř než boky."
@@ -2643,6 +2665,7 @@ export const TECHNIQUE = {
   "query": "landmine squat"
  },
  "Landmine reverse lunge": {
+  "video": {"id": "XHnCZNT0d3U", "title": "Landmine reverse lunge"},
   "setup": [
    "Osu zasuň do landmine a na volný konec dej kotouče.",
    "Konec osy drž oběma rukama u hrudi a postav se čelem k landmine."
@@ -2662,6 +2685,7 @@ export const TECHNIQUE = {
   "query": "landmine reverse lunge"
  },
  "Landmine rotation": {
+  "video": {"id": "cS2HSQgBMhc", "title": "This Landmine Rotation Builds REAL Athletic Power | Judd Lienhard"},
   "setup": [
    "Osu zasuň do landmine, na volný konec dej malý kotouč nebo nic.",
    "Konec osy drž oběma rukama nataženýma před hrudníkem, chodidla na šířku ramen."
@@ -2681,6 +2705,7 @@ export const TECHNIQUE = {
   "query": "landmine rotation"
  },
  "Trap bar shrug": {
+  "video": {"id": "1JC7QdeUa-0", "title": "How to do the Trap Bar Shrug | 2 Minute Tutorials"},
   "setup": [
    "Postav se doprostřed trap baru, chodidla na šířku boků.",
    "Zvedni ho do stoje jako mrtvý tah s rovnými zády, ruce visí podél těla."
@@ -2700,6 +2725,7 @@ export const TECHNIQUE = {
   "query": "trap bar shrug"
  },
  "Trap bar Romanian deadlift": {
+  "video": {"id": "ius-FoEy3nk", "title": "Trap Bar RDL (Romanian Deadlift)"},
   "setup": [
    "Postav se doprostřed trap baru, chodidla na šířku boků.",
    "Zvedni ho do stoje jako mrtvý tah."
@@ -2719,6 +2745,7 @@ export const TECHNIQUE = {
   "query": "trap bar romanian deadlift"
  },
  "Kettlebell Goblet Squat": {
+  "video": {"id": "sIX71MwChNg", "title": "How to Do a Kettlebell Goblet Squat | Step-by-Step Tutorial for Beginners"},
   "setup": [
    "Kettlebell drž za rohy madla u hrudi, lokty dolů.",
    "Chodidla trochu šíř než boky, špičky mírně ven."
@@ -7129,6 +7156,7 @@ export const TECHNIQUE = {
   "query": "squat jump proper form"
  },
  "Pogo Hops": {
+  "video": {"id": "PdhY2bCMJgQ", "title": "Pogo Hops | Exercise Demo (Form and Technique)"},
   "setup": [
    "Stoj na šířku boků, váha na přední části chodidel.",
    "Kolena jen lehce pokrčená.",

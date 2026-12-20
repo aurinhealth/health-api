@@ -94,12 +94,12 @@ test('the goal follows the main sport while it is automatic', () => {
   assert.equal(chosen.goal, 'fitness');
 });
 
-test('each stretch has steps, two photos and two rounds for the muscles worked most', () => {
+test('each stretch has steps, a visual guide and two rounds for the muscles worked most', () => {
   const plan = generateStrengthPlan(context(), { durationMinutes: 90, focus: 'lower' });
   for (const item of plan.stretching.items) {
     assert.ok(item.steps.length >= 2);
-    // The lying breathing that ends a leg day has a video instead.
-    if (item.id === 'breathing_90_90') { assert.ok(item.video); continue; }
+    if (item.video) assert.match(item.video, /^[a-zA-Z0-9_-]{11}$/);
+    if (item.video && !item.photos.length) continue;
     assert.equal(item.photos.length, 2);
     assert.match(item.photos[0], /^https:\/\/raw\.githubusercontent\.com\/yuhonas\/free-exercise-db\/main\/exercises\/\w/);
   }
@@ -121,9 +121,11 @@ test('the warm-up moves fit the session and the cardio is its own part', () => {
   // An hour starts with 5 min on the bike: 10 left 42 min of lifting and 2 sets of everything (training review 2026-12-18, point 22).
   assert.deepEqual(upper.cardio, { type: 'exercise_bike', start: 5, end: null, length: 0 });
   assert.equal(generateStrengthPlan(context({ warmupCardio: false }), { durationMinutes: 60, focus: 'upper' }).cardio, null);
-  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 90 }).cardio, { type: 'treadmill', start: 10, end: 8, length: 0 });
-  // The lifting keeps two thirds of an hour: the cardio at the end gives way (to 5 min).
-  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 60 }).cardio, { type: 'treadmill', start: 5, end: 5, length: 0 });
+  const long = generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 90 });
+  const remaining = 30 - long.warmup.minutes - long.stretching.minutes - 10;
+  assert.deepEqual(long.cardio, { type: 'treadmill', start: 10, end: Math.min(15, remaining), length: 0 });
+  // The lifting keeps two thirds of an hour: both cardio parts give way (start to 5 min, the end to what is left).
+  assert.deepEqual(generateStrengthPlan(context({ cardio: 'both', cardioType: 'treadmill', stations: ['treadmill'] }), { durationMinutes: 60 }).cardio, { type: 'treadmill', start: 5, end: 7, length: 0 });
   assert.equal(normalizeTraining({ warmupCardio: false }).cardio, 'none');
   assert.equal(normalizeTraining({}).cardio, 'start');
   assert.equal(normalizeTraining({ cardio: 'end' }).warmupCardio, false);
