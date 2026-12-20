@@ -9,11 +9,14 @@ struct PrivacySettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var ai = false
     @State private var aiLoaded = false
+    @State private var usage = true
+    @State private var usageLoaded = false
     @State private var exportURL: URL?
     @State private var exporting = false
     @State private var confirmDelete = false
     /// Bought coach messages still left: they end with the account (security audit 2026-11-24, point 3).
-    @State private var packsLeft = 0
+    /// nil: the balance did not load, so the warning stays general.
+    @State private var packsLeft: Int?
     @State private var pausing = false
     @State private var stepUp: StepUpRequest?
     @State private var error: String?
@@ -31,6 +34,11 @@ struct PrivacySettingsView: View {
                     Text(consentError).font(Typo.small).foregroundStyle(Palette.rust)
                         .onAppear { AccessibilityNotification.Announcement(consentError).post() }
                 }
+            }
+            // Usage statistics (src/usage-stats.js): counted on the server from the
+            // app's own requests; off = objection, counting stops at once.
+            SettingsGroup(title: "Statistika používání", footer: "Aurin každý den počítá, které části aplikace se používají, z požadavků, které aplikace stejně posílá. Ukládají se jen denní součty, nikdy tvoje zdravotní data. Když to vypneš, přestaneme tě počítat.") {
+                SettingsToggle(title: "Sdílet data o používání", isOn: Binding(get: { usage }, set: { setUsage($0) }), disabled: !usageLoaded || model.demo)
             }
             // What happens to the data, in three lines (the policy says it in full).
             SettingsGroup(title: "Tvoje data") {
@@ -84,12 +92,23 @@ struct PrivacySettingsView: View {
         .sheet(isPresented: $pausing) { HealthPauseSheet { dismiss() } }
         .task {
             guard !model.demo else { return }
-            packsLeft = (try? await model.api.coachPacks().left) ?? 0
+            packsLeft = try? await model.api.coachPacks().left
             guard !model.healthPaused else { return }
-            guard let allowed = try? await model.api.aiAllowed() else { return }
+            // Until it loads the switch shows what this phone last knew; a failed load says so
+            // instead of leaving the switch looking off.
+            ai = !model.aiOff
+            guard let allowed = try? await model.api.aiAllowed() else {
+                consentError = L10n.tr("Souhlas s AI se nepodařilo načíst. Zkus to za chvíli znovu.")
+                return
+            }
             ai = allowed
             aiLoaded = true
             model.setAIOff(!allowed)
+        }
+        .task {
+            guard !model.demo, let choice = try? await model.api.usageSharing() else { return }
+            usage = choice ?? true
+            usageLoaded = true
         }
         // Shared or not, the export does not stay on the phone after the page.
         .onDisappear {
@@ -106,9 +125,15 @@ struct PrivacySettingsView: View {
             Text(verbatim: (ProStore.shared.entitled
                  ? L10n.tr("Všechno, co pro tebe Aurin uchovává, zmizí a nejde to obnovit. Předplatné Aurin Pro se tím nezruší, zrušíš ho v App Store.")
                  : L10n.tr("Všechno, co pro tebe Aurin uchovává, zmizí a nejde to obnovit."))
-                 + (packsLeft > 0 ? " " + L10n.tr("Zaniknou i koupené zprávy koučovi, které jsi ještě nevyužil.") : ""))
+                 + packsNote)
         }
         .stepUpSheet($stepUp)
+    }
+
+    /// Bought coach messages go with the account; unknown (not loaded, the demo) gets the general line.
+    private var packsNote: String {
+        guard let packsLeft else { return model.demo ? "" : " " + L10n.tr("Zaniknou i koupené zprávy koučovi, pokud nějaké máš.") }
+        return packsLeft > 0 ? " " + L10n.tr("Zaniknou i koupené zprávy koučovi, které jsi ještě nevyužil.") : ""
     }
 
     /// A fact with its symbol in a small square tile (the concept's 40 pt tile
@@ -134,6 +159,15 @@ struct PrivacySettingsView: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .accessibilityElement(children: .combine)
+    }
+
+    private func setUsage(_ on: Bool) {
+        let before = usage
+        usage = on
+        Task {
+            do { try await model.api.setUsageSharing(on); error = nil }
+            catch { usage = before; self.error = L10n.f("Změna se neuložila: %@", error.localizedDescription) }
+        }
     }
 
     private func export() async {
