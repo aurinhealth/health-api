@@ -186,6 +186,10 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
   const split = num(breakdown.eveningCarbsG) > 0 && target != null ? mealSplit(active.map(m => m.type)) : {};
   const extra = Object.keys(split).length ? num(breakdown.eveningCarbsG) : 0;
   const extraLeft = extra * open.reduce((sum, m) => sum + (split[m.type] || 0), 0);
+  // The evening's part comes out of what is left, never on top of a reached
+  // target (app audit F7): with less left, each meal's part shrinks alike.
+  const reserveKcal = extraLeft > 0 && left != null ? Math.max(0, Math.min(1, left / (extraLeft * 4))) : 1;
+  const reserveCarbs = extraLeft > 0 && carbsLeft != null ? Math.max(0, Math.min(1, carbsLeft / extraLeft)) : 1;
   // add: the meal's part of the extra, in the value's unit.
   const slice = (value, m, step, add = 0) => value != null ? Math.round((value * m.share / shares + add) / step) * step : null;
   // The meal's part of the whole day's target: what to aim for at that meal.
@@ -211,12 +215,12 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
       // share of the day (617 #7: in the evening dinner got all 2,410 kcal
       // left, unlike its row): the sentence, the chip and the coach say the row's kcal.
       suggestion: isOpen && left != null && shares > 0 ? {
-        kcal: capped(slice(less(left, extraLeft * 4), m, 10, extra * 4 * (split[m.type] || 0)), part(target - extra * 4, m, 10, extra * 4 * (split[m.type] || 0))),
+        kcal: capped(slice(less(left, extraLeft * 4), m, 10, extra * 4 * (split[m.type] || 0) * reserveKcal), part(target - extra * 4, m, 10, extra * 4 * (split[m.type] || 0))),
         // The macros catch up too, but like the kcal never past the meal's own
         // share of the day: with nothing logged all day, dinner got the whole
         // day's 440 g carbs on an 810 kcal target (Petr 2026-11-29).
         protein: capped(slice(proteinLeft, m, 5), part(num(macros.protein_g), m, 5)),
-        carbs: capped(slice(less(carbsLeft, extraLeft), m, 5, extra * (split[m.type] || 0)), part(less(num(macros.carbs_g), extra), m, 5, extra * (split[m.type] || 0))),
+        carbs: capped(slice(less(carbsLeft, extraLeft), m, 5, extra * (split[m.type] || 0) * reserveCarbs), part(less(num(macros.carbs_g), extra), m, 5, extra * (split[m.type] || 0))),
         fat: capped(slice(fatLeft, m, 5), part(num(macros.fat_g), m, 1))
       } : null
     };

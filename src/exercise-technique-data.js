@@ -2051,6 +2051,25 @@ export const TECHNIQUE = {
   "breathing": "Výdech při zvedání, nádech při spouštění.",
   "query": "ez bar curl proper form"
  },
+ "EZ bar 21s": {
+  "setup": [
+   "Chyť EZ osu podhmatem na vnitřních zalomeních.",
+   "Stoupni si vzpřímeně, lokty u těla, ramena dole.",
+   "Vezmi zhruba o třetinu menší váhu než na běžný zdvih."
+  ],
+  "steps": [
+   "7× spodní polovina: z propnutých paží jen do lokte v pravém úhlu a zpět.",
+   "7× horní polovina: z pravého úhlu k ramenům a zpět do pravého úhlu.",
+   "7× celý pohyb od propnutých paží k ramenům, bez pauzy mezi částmi."
+  ],
+  "mistakes": [
+   "Záklon a švih trupem, když dojde síla.",
+   "Lokty jdou dopředu.",
+   "Poloviny, které nekončí v pravém úhlu."
+  ],
+  "breathing": "Výdech při zvedání, nádech při spouštění.",
+  "query": "ez bar 21s biceps curl"
+ },
  "EZ bar skull crusher": {
   "setup": [
    "Lehni si na rovnou lavici, chodidla na zemi.",

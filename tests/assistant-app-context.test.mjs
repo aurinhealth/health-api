@@ -109,6 +109,8 @@ test("the coach's pill card: a pill of the last week logged or taken back, then 
   await undoActivityChange(env,done.undo);
   assert.equal((await listCycleDays(env.DB,today,today))[0].pill,'00:40');
   await assert.rejects(undoActivityChange(env,done.undo));
+  // Kept as undone, so the chat's "vrať to" stops there and never goes one change further back (audit K15).
+  assert.equal(JSON.parse((await raw.prepare('SELECT change_json FROM activity_undo WHERE token=?').bind(done.undo).first()).change_json).undone,true);
   // An earlier day logged without a time; changed in the app since, its undo is refused; else undone.
   const logged=await setPillByCoach(env,'2026-10-04',true);
   assert.equal(logged.pill,'taken');

@@ -123,8 +123,9 @@
     // Each card also needs the app's API level (5 to 12), so the live 1.0.x app (level 2)
     // gets none; on for the redesign build (Petr 2026-11-29).
     "CHAT_V1": "true",
-    // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans): on with the 1.1.0 redesign app.
-    "PLAN_EASE": "true",
+    // The morning no longer eases today's plans by itself (src/entrypoint.js easeTodayPlans): the morning card
+    // offers it with Apply and Keep (training review 2026-12-18, point 6: a change is proposed, never made alone).
+    "PLAN_EASE": "false",
     // The account the deploy smoke test acts as: its own, empty and disabled, never the
     // owner's (src/tenancy.js smokeUser; security audit 2026-11, SEC-010). Nobody receives mail there.
     "SMOKE_USER_EMAIL": "deploy-check@aurin.health",
@@ -147,8 +148,9 @@
     // Each group of accounts has its own daily brake, so one never stops another's AI
     // (src/ai-total.js): per account in the group (paying ones and coach messages paid
     // with a bought pack 0.5 USD, the free week
-    // half, TestFlight 75 % up to 20, accounts without a purchase older than a week half,
-    // up to 15) or fixed where accounts cost nothing to make (new accounts, the server).
+    // half, TestFlight 75 % up to 20, accounts without a purchase half, up to 15 for those
+    // older than a week and up to 15 for the new ones, so a launch day's sign-ups never
+    // stop each other and accounts made in bulk stop there) or fixed for the server.
     // A full group stops only its accounts past perAccount today; the rest go on up to
     // twice the brake. A fixed brake stops the whole group.
     // The owner's own account is a group of its own, apart from the testers.
@@ -161,7 +163,7 @@
       "testflight": { "perAccount": 0.375, "min": 5, "max": 20 },
       "free": { "perAccount": 0.25, "min": 5, "max": 15 },
       "owner": { "usd": 5 },
-      "new": { "usd": 5 },
+      "new": { "perAccount": 0.25, "min": 5, "max": 15 },
       "system": { "usd": 5 }
     },
     // The weekly allowance of messages to the coach (src/coach-allowance.js): per week,
@@ -237,8 +239,8 @@
         "ACCESS_AUD": "",
         // Chat v1 (src/coach-actions.js chatV1On), as on the live server (an env does not inherit vars).
         "CHAT_V1": "true",
-        // Today's eased plans also in Wahoo and Intervals.icu, with "Vrátit původní" (src/entrypoint.js easeTodayPlans).
-        "PLAN_EASE": "true",
+        // Off as in production: the morning card offers the easing (training review point 6).
+        "PLAN_EASE": "false",
         // "2 easy days" on the morning week check (src/week-check.js overloadOf): here only until the 1.1.2 app ships.
         "EASY_DAYS": "true",
         // The week check also reads a load spike and a monotonous week (src/week-check.js withLoadSigns): here only until the 1.1.2 app ships.

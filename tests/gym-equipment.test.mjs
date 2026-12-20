@@ -19,7 +19,9 @@ const OTHER_GYM_EXERCISES = ["Pull-up", "Chin-up", "Assisted pull-up", "Hanging 
   // Runners' jumps (2026-10-28).
   "Box Jump",
   // Missing variants for landmine, trap bar and kettlebells (2026-12-11).
-  "Landmine squat", "Landmine reverse lunge", "Landmine rotation", "Trap bar shrug", "Trap bar Romanian deadlift", "Kettlebell Goblet Squat"];
+  "Landmine squat", "Landmine reverse lunge", "Landmine rotation", "Trap bar shrug", "Trap bar Romanian deadlift", "Kettlebell Goblet Squat",
+  // Biceps 21s with an EZ bar (2026-12-17).
+  "EZ bar 21s"];
 
 test("every catalog exercise needs only known stations; the original ones are all at METAGYM Kutná Hora", () => {
   assert.equal(METAGYM_KUTNA_HORA.url, "https://metagym.cz/kutnahora");
@@ -49,7 +51,8 @@ test("other gyms' equipment is listed and its exercises are complete", () => {
     for (const part of ["setup", "steps", "mistakes"]) assert.equal(TECHNIQUE_EN[name]?.[part]?.length, TECHNIQUE[name][part].length, name + " " + part + " in English");
     assert.equal(FEEL[name]?.length, 2, name + " feel");
     assert.equal(FEEL_EN[name]?.length, 2, name + " feel in English");
-    assert.ok(Object.values(FOCUS_GROUPS).some(g => g.exercises.includes(EXERCISES[name].variantOf ?? name)), name + " has a muscle group");
+    // EZ bar 21s is a finisher the athlete adds on purpose, never generated (exercise-catalog-21s.test.mjs).
+    if (name !== "EZ bar 21s") assert.ok(Object.values(FOCUS_GROUPS).some(g => g.exercises.includes(EXERCISES[name].variantOf ?? name)), name + " has a muscle group");
     assert.ok(Object.keys(exerciseMuscles(name)).length, name + " loads a muscle");
     assert.ok(stationLabel(name), name + " station name");
   }

@@ -37,7 +37,8 @@ first, then its own skill.
 - **If a 429 still blocks a step after the one wait:** do not wait for the limit to pass. Run that step
   locally with the same code (verified 2026-12-10: sign-in, `/app/api/today` and the sample data work):
   1. `npm run migrate:local` (builds the empty local database from `staging/schema.sql`, then the migrations).
-  2. Create `.dev.vars` (gitignored, never commit it) with: `ENVIRONMENT=staging`, `STAGING_TEST_CODE=246810`,
+  2. Write `.dev.vars` (gitignored, never commit it; Claude Code may not read it, so write it whole with a
+     shell heredoc, which also replaces an old one) with: `ENVIRONMENT=staging`, `STAGING_TEST_CODE=246810`,
      `APP_ORIGIN=http://localhost:8787`, `OWNER_EMAIL=owner@local.invalid`,
      `SESSION_SECRET=<any 32 characters>`, `CONNECTION_KEY=<any 32 characters>`.
   3. `npm run dev` (http://localhost:8787); wait for "Ready". Every `/auth/*` and `/app/api/*` call needs the

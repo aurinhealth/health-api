@@ -17,10 +17,10 @@ test("the weekly planner spreads long, quality and easy days over the chosen day
   assert.equal(roleOf(roles, 1, "ride"), "quality");
   assert.equal(roleOf(roles, 3, "ride"), "quality");
   assert.equal(roleOf(roles, 5, "ride"), "endurance");
-  // Gym the day before intervals is upper body; Saturday gym before a long easy ride may train legs.
+  // Gym the day before intervals or the long ride is upper body (training review 2026-12-18, B15).
   assert.equal(roleOf(roles, 0, "gym"), "gym_upper");
   assert.equal(roleOf(roles, 2, "gym"), "gym_upper");
-  assert.equal(roleOf(roles, 5, "gym"), "gym_full");
+  assert.equal(roleOf(roles, 5, "gym"), "gym_upper");
   assert.deepEqual(roles[4].items, []);
 });
 
