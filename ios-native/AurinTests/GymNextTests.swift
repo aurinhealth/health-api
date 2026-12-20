@@ -35,4 +35,21 @@ final class GymNextTests: XCTestCase {
         XCTAssertTrue(sore.pain("Back Squat"))
         XCTAssertNotEqual(sore.adjust("Back Squat", local).line, "Skip the gym today and rest.")
     }
+
+    /// Leg extension, 32 kg work (Petr 2026-12-18): half is 16, which the stack
+    /// doesn't have. A weight done before within a quarter wins; a machine
+    /// without one leaves the warm-up's kg empty; free weights keep 2.5 kg steps.
+    func testWarmupsTakeWeightsTheExerciseHad() {
+        XCTAssertEqual(GymCoach.warmups(for: 32, known: [32, 30, 18], machine: true).map(\.kg), [18])
+        XCTAssertEqual(GymCoach.warmups(for: 32, known: [32, 30], machine: true).map(\.kg), [nil])
+        XCTAssertEqual(GymCoach.warmups(for: 32, known: [32, 30], machine: false).map(\.kg), [15])
+        XCTAssertEqual(GymCoach.warmups(for: 60, known: [60, 40, 30], machine: true).map(\.kg), [30, 40])
+    }
+
+    func testServerLoadWarmupsKeepTheKnownWeights() {
+        var mine = local
+        mine.known = [100, 45]
+        mine.machine = true
+        XCTAssertEqual(next(kg: 90).adjust("Back Squat", mine).warmups.map(\.kg), [45, nil])
+    }
 }
