@@ -1090,8 +1090,12 @@ struct TrainingModeView: View {
     private func setupText(_ exercise: GymExercise, _ weight: String) -> String? {
         guard let usual = usualBar(exercise), let shown = LiftWeight.number(weight) else { return nil }
         let bar = PlateBar.saved(exercise.name) ?? usual
-        guard shown > bar.weight, let plates = PlateLoad.perSide(shown, bar: bar.weight, sizes: PlateLoad.sizes) else { return nil }
         let unit = LiftWeight.unit()
+        // One sleeve (a T-bar row): the plates are the weight, counted once, like platesText.
+        if bar == .machine, PlateBar.onePeg(exercise.name, stations: catalog.first(where: { $0.name == exercise.name })?.stations ?? []) {
+            return PlateLoad.perSide(shown * 2, bar: 0, sizes: PlateLoad.sizes).map { L10n.f("Nachystej: %@.", $0 + " " + unit) }
+        }
+        guard shown > bar.weight, let plates = PlateLoad.perSide(shown, bar: bar.weight, sizes: PlateLoad.sizes) else { return nil }
         guard bar.weight > 0 else { return L10n.f("Nachystej: %@ na každou stranu.", plates + " " + unit) }
         return L10n.f("Nachystej: tyč %@ a %@ na každou stranu.", PlateLoad.text(bar.weight) + " " + unit, plates + " " + unit)
     }
@@ -1379,7 +1383,7 @@ struct TrainingModeView: View {
         guard let usual = usualBar(exercise) ?? (stack || (machine && !lb(exercise.name)) ? .machine : nil) else { return nil }
         return PlateTarget(id: set.row, exercise: exercise.name, title: set.warmup ? exercise.name : L10n.f("%@, série %@", exercise.name, set.number),
                            kg: LiftWeight.number(LiftWeight.kgText(shown, machineLb: lb(exercise.name))), usual: usual, stack: machine ? stack : nil,
-                           oneSide: !PlateBar.oneSided.isDisjoint(with: stations))
+                           oneSide: PlateBar.onePeg(exercise.name, stations: stations))
     }
 
     /// The bar loaded: the set at hand takes the weight, and so do the work
@@ -1404,7 +1408,7 @@ struct TrainingModeView: View {
         guard let usual = usualBar(exercise), let shown = LiftWeight.number(weight) else { return nil }
         let bar = PlateBar.saved(exercise.name) ?? usual
         // One sleeve (a T-bar row): the plates are the weight, counted once.
-        if bar == .machine, !PlateBar.oneSided.isDisjoint(with: catalog.first(where: { $0.name == exercise.name })?.stations ?? []) {
+        if bar == .machine, PlateBar.onePeg(exercise.name, stations: catalog.first(where: { $0.name == exercise.name })?.stations ?? []) {
             return PlateLoad.perSide(shown * 2, bar: 0, sizes: PlateLoad.sizes).map { L10n.f("Kotouče: %@", $0) }
         }
         guard shown > bar.weight, let plates = PlateLoad.perSide(shown, bar: bar.weight, sizes: PlateLoad.sizes) else { return nil }
