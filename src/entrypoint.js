@@ -121,6 +121,8 @@ import { withRecoveryTime, todayRecovery } from "./recovery-time.js";
 import { saveDayDecision, readDayDecision, intensityCap } from "./day-decision.js";
 import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
+import { mobilityPreferences } from "./mobility-preferences.js";
+import { mobilityPlan } from "./stretching.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
 import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, appendWeekRecalcApplied, settleWeekRecalcUndo } from './week-recalc.js';
@@ -3089,6 +3091,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/sports'&&request.method==='POST'){const body=await request.json().catch(()=>({}));if(!SPORT_KINDS.includes(body.sport)||typeof body.suggest!=='boolean')return Response.json({message:L('Neznámý sport.', 'Unknown sport.')},{status:400});return Response.json({status:'ok',...await saveSportChoice(env.DB,env.USER_ID,body.sport,body.suggest)},{headers:{'Cache-Control':'no-store'}});}
   if(url.pathname==='/app/api/profile'){await env.DB.prepare("CREATE TABLE IF NOT EXISTS dashboard_profile (user_id INTEGER NOT NULL,id INTEGER NOT NULL,profile_json TEXT NOT NULL,PRIMARY KEY (user_id,id))").run();if(request.method==='POST'){const sent=await request.json().catch(()=>({}));let profile=normalizeProfile(sent);
     const before=await env.DB.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(env.USER_ID).first().then(r=>r?JSON.parse(r.profile_json):{}).catch(()=>({}));
+    // Mobility is edited through its own route, including on older clients.
+    delete profile.mobility;
+    if(before.mobilitySkip)profile.mobilitySkip=before.mobilitySkip;
+    if(before.mobility)profile.mobility=mobilityPreferences(before.mobility);
     profile.otherSports=keptOtherSports(sent,before).filter(isOtherSport);
     // "Skip this week" has its own route (food-skip-week): the app's Settings never send it.
     if(!Object.hasOwn(sent||{},'deficitSkipWeek'))profile.deficitSkipWeek=normalizeProfile(before).deficitSkipWeek;
@@ -3132,12 +3138,42 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     const day=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))&&!Number.isNaN(Date.parse(v+'T12:00:00Z'));
     try{
+      if(url.searchParams.has('preferences') && ['GET','PUT'].includes(request.method)){
+        if(request.method==='PUT'){
+          if(request.headers.get('Origin')!==url.origin)return Response.json({message:'Invalid origin'},{status:403});
+          const input=await request.json().catch(()=>null);
+          if(input?.skip===localToday()){
+            await env.DB.prepare("UPDATE dashboard_profile SET profile_json=json_set(profile_json,'$.mobilitySkip',?) WHERE user_id=? AND id=1").bind(input.skip,env.USER_ID).run();
+            return Response.json({status:'ok'});
+          }
+          const prefs=mobilityPreferences(input);
+          if(!input||prefs.mode!==input.mode||prefs.minutes!==input.minutes||!Array.isArray(input.days)||prefs.days.length!==input.days.length)
+            return Response.json({message:L('Zkontroluj dny a délku mobility.','Check your days and mobility duration.')},{status:400});
+          await env.DB.prepare("UPDATE dashboard_profile SET profile_json=json_set(profile_json,'$.mobility',json(?)) WHERE user_id=? AND id=1").bind(JSON.stringify(prefs),env.USER_ID).run();
+        }
+        const row=await env.DB.prepare("SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1").bind(env.USER_ID).first();
+        if(!row)return Response.json({message:L('Nejdřív dokonči nastavení profilu.','Finish setting up your profile first.')},{status:409});
+        return Response.json(mobilityPreferences(JSON.parse(row.profile_json).mobility),{headers:{'Cache-Control':'no-store'}});
+      }
+      if(request.method==='GET' && url.searchParams.has('mobility')){
+        const area=url.searchParams.get('mobility'),minutes=Number(url.searchParams.get('minutes'));
+        if(!['full','upper','lower','back'].includes(area)||![5,10,15,20,30].includes(minutes))return Response.json({message:'Invalid mobility options'},{status:400});
+        const routine=describeRecovery(mobilityPlan(area,minutes));
+        return Response.json({kind:'mobility',title:routine.title,routine},{headers:{'Cache-Control':'no-store'}});
+      }
       if(request.method==='GET'){const from=day(url.searchParams.get('from'))?url.searchParams.get('from'):shiftDate(localToday(),-7),to=day(url.searchParams.get('to'))?url.searchParams.get('to'):shiftDate(localToday(),14);
         return Response.json({status:'ok',sessions:await listRecovery(env.DB,{from,to})},{headers:{'Cache-Control':'no-store'}});}
       if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
       const body=await request.json().catch(()=>({}));
       if(request.method==='POST'){
         if(!day(body.date)||body.date<shiftDate(localToday(),-1)||body.date>shiftDate(localToday(),14))return Response.json({message:L('Vyber den od včerejška do dvou týdnů dopředu.', 'Choose a day from yesterday up to two weeks ahead.')},{status:400});
+        if(body.kind==='mobility'){
+          const {area,minutes,token}=body;
+          if(!['full','upper','lower','back'].includes(area)||![5,10,15,20,30].includes(minutes)||!/^[-a-zA-Z0-9]{8,64}$/.test(String(token||'')))return Response.json({message:'Invalid mobility options'},{status:400});
+          const mobility=mobilityPlan(area,minutes);
+          const session=await addRecovery(env.DB,{date:body.date,mobility,token,done:body.done===true,source:body.done===true?'manual':'schedule'});
+          return Response.json({status:'ok',session},{headers:{'Cache-Control':'no-store'}});
+        }
         const sport=['ride','run','swim','gym'].includes(body.sport)?body.sport:null,kind=body.kind==='sauna'?'sauna':'stretch';
         return Response.json({status:'ok',session:await addRecovery(env.DB,{date:body.date,sport,kind,done:body.done===true,focus:String(body.focus||'').slice(0,200),note:String(body.note||'').slice(0,1000)})},{headers:{'Cache-Control':'no-store'}});
       }

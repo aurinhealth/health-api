@@ -368,16 +368,16 @@ const WARMUPS = [
     stepsEn: ["Place a mini band above your knees and bend them slightly.", "Take a few small steps sideways and the same number back. Keep tension on the band."] },
   { id: 'shoulder_rolls', photo: 'Shoulder_Circles', muscles: ['traps', 'shoulders', 'side_delts'], seconds: 25, sides: false,
     cs: "Kroužení rameny", en: "Shoulder rolls",
-    stepsCs: ["Nech paže volně podél těla.", "Pomalu kruž rameny dozadu. V polovině změň směr."],
-    stepsEn: ["Let your arms hang at your sides.", "Roll your shoulders backwards slowly. Reverse direction halfway through."] },
+    stepsCs: ["Nech paže volně podél těla.", "Zvedni ramena k uším, posuň je dozadu a spusť. V polovině obrať směr."],
+    stepsEn: ["Let your arms hang at your sides.", "Lift your shoulders, roll them back and lower them. Reverse the circle halfway through."] },
   { id: 'elbow_circles', photo: 'Elbow_Circles', muscles: ['shoulders', 'side_delts', 'triceps', 'biceps'], seconds: 25, sides: false,
     cs: "Kroužení lokty", en: "Elbow circles",
     stepsCs: ["Polož prsty na ramena a lokty namiř před sebe.", "Opisuj lokty malé kruhy a postupně je zvětšuj. V polovině změň směr."],
     stepsEn: ["Rest your fingertips on your shoulders with your elbows pointing forwards.", "Start with small circles and gradually widen them. Reverse halfway through."] },
   { id: 'forearm_turns', video: 'VV7zsl6LafM', muscles: ['forearms', 'biceps'], seconds: 25, sides: false,
     cs: "Otáčení předloktí", en: "Forearm rotations",
-    stepsCs: ["Přitáhni lokty k bokům a ohni je do pravého úhlu.", "Pomalu otáčej dlaně vzhůru a dolů. Lokty nech na místě."],
-    stepsEn: ["Keep your elbows at your sides, bent to 90 degrees.", "Slowly turn your palms up and down without moving your elbows."] },
+    stepsCs: ["Cvič bez činky. Lokty přitáhni k bokům a ohni je do pravého úhlu.", "Pomalu otáčej dlaně vzhůru a dolů. Lokty nech na místě."],
+    stepsEn: ["Use empty hands. Keep your elbows at your sides, bent to 90 degrees.", "Slowly turn your palms up and down without moving your elbows."] },
   { id: 'thread_needle', video: 'rmPP1bVn5XM', muscles: ['back', 'rear_delts'], seconds: 25, sides: true,
     cs: "Provlékání paže na všech čtyřech", en: "Thread the needle",
     stepsCs: ["Začni na všech čtyřech, dlaně pod rameny.", "Provlékni jednu paži pod druhou, otoč hrudník a plynule se vrať."],
@@ -864,4 +864,36 @@ export function typicalExtraMinutes({ warmup = true, warmupCardio = true, cardio
     const fitted = fitCardio(parts, minutes, warm + stretch);
     return [minutes, { warmup: warm, cardio: (fitted?.start || 0) + (fitted?.end || 0), stretching: stretch }];
   }));
+}
+
+// Share the exact gym variation, including its bilingual instructions.
+export function movementGuide(id) {
+  const s = WARMUPS.find(m => m.id === id) || catalogOf('stretching').find(m => m.id === id);
+  if (!s) return null;
+  const { name, steps, photos, video, sides } = routine([{ ...s, rounds: 1 }]).items[0];
+  return { name, steps, photos, ...(video ? { video } : {}), sides };
+}
+
+const MOBILITY = {
+  upper: ['shoulder_rolls', 'arm_circles', 'chest_openers', 'wall_slides', 'wrist_circles', 'elbow_circles', 'forearm_turns', 'wall_angels'],
+  lower: ['march_in_place', 'hip_circles', 'walking_knee_hugs', 'ankle_circles', 'hip_hinge_drill', 'hip_switch_90_90', 'active_hamstring', 'hip_fallout'],
+  back: ['pelvic_tilt', 'cat_cow', 'open_book', 'quadruped_rotation', 'thread_needle']
+};
+
+// Slots include both sides. A repeat gets a distinct key so checking off one
+// round doesn't finish later rounds. Persist the sequence, not translated text.
+export function mobilityPlan(area, minutes, pain = []) {
+  if (!['full', ...Object.keys(MOBILITY)].includes(area) || ![5, 10, 15, 20, 30].includes(minutes)) throw new RangeError('Invalid mobility options');
+  const ids = area === 'full' ? ['march_in_place', 'shoulder_rolls', 'hip_circles', 'arm_circles', 'hip_hinge_drill', 'cat_cow', 'open_book', 'hip_switch_90_90', 'hip_fallout', 'pelvic_tilt'] : MOBILITY[area];
+  const moves = painSafe(ids.map(id => WARMUPS.find(s => s.id === id)), pain);
+  if (moves.length < 3) throw new RangeError('Too few movements');
+  let left = minutes * 60;
+  const items = [];
+  while (left > 0) {
+    const s = moves[items.length % moves.length];
+    const duration = Math.min(left, s.sides ? 60 : 30);
+    items.push({ id: s.id, duration });
+    left -= duration;
+  }
+  return { kind: 'mobility', items };
 }

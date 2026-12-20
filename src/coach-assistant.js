@@ -252,10 +252,10 @@ export function strengthDay(engine,{availabilityMinutes=null,dayMinutes=null,wee
   const given=[availabilityMinutes,engine.constraints?.autoLength===false?engine.constraints.availableMinutes:null,dayMinutes].find(v=>v!=null&&Number.isFinite(Number(v)));
   const time=given==null?null:Math.max(0,Number(given));
   const status=engine.readiness?.status,legs=legsTired(engine,week,date||engine.date);
-  const focus=status==='red'?'mobility':legs?'upper':'full';
+  const focus=status==='red'?null:legs?'upper':'full';
   const fit=(usual,max)=>Math.min(time??usual,max);
-  const session=time===0?{kind:'rest',name:L('Dnes bez tréninku','No training today'),durationMinutes:0,focus:null,intensity:null}
-    :status==='red'?{kind:'gym_recovery',name:L('Mobilita a lehká síla','Mobility and light strength'),durationMinutes:fit(30,30),focus,intensity:'RPE <= 5'}
+  const session=(time===0||(status==='red'&&time!=null&&time<5))?{kind:'rest',name:L('Dnes bez tréninku','No training today'),durationMinutes:0,focus:null,intensity:null}
+    :status==='red'?{kind:'gym_recovery',name:L('Volitelná mobilita v Regeneraci','Optional mobility in Recovery'),durationMinutes:5,focus,intensity:'RPE <= 5'}
     :status==='yellow'||engine.readiness?.awaitingNight?{kind:'gym',name:L('Silový trénink, lehčí','Strength training, lighter'),durationMinutes:fit(45,60),focus,intensity:'RPE <= 7, no sets to failure'}
     :{kind:'gym',name:L('Silový trénink','Strength training'),durationMinutes:fit(60,90),focus,intensity:'RPE 7-9'};
   const endurance=engine.recommendation?.session;
