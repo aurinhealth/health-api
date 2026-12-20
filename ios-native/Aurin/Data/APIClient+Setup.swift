@@ -58,9 +58,12 @@ extension APIClient {
     /// (legal review 2026-11-05, point 4).
     /// A new account's choice of product news by e-mail goes with it (soft opt-in, ticked
     /// unless refused); nil when the page did not offer it.
-    func giveHealthConsent(ai: Bool, productEmails: Bool? = nil) async throws {
+    /// "Share usage data" as left on that page: saved either way, so the server
+    /// knows the account was told (src/usage-stats.js).
+    func giveHealthConsent(ai: Bool, productEmails: Bool? = nil, usage: Bool? = nil) async throws {
         var body: [String: JSONValue] = ["health": .bool(true), "ai": .bool(ai)]
         if let productEmails { body["productEmails"] = .bool(productEmails) }
+        if let usage { body["usage"] = .bool(usage) }
         let _: JSONValue = try await send("/app/api/consent", method: "POST", body: body)
     }
 }

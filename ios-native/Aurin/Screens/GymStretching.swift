@@ -110,7 +110,7 @@ struct StretchingCard: View {
                     if let log = cardioLog {
                         ExtraMinutesPill(text: log.summary, color: kind.color)
                     } else {
-                        ExtraMinutesPill(text: stretching.minutes > 0 ? L10n.f("+%@ min navíc", String(stretching.minutes)) : L10n.tr("Bez limitu"), color: kind.color)
+                        ExtraMinutesPill(text: stretching.minutes > 0 ? L10n.f("%@ min z tréninku", String(stretching.minutes)) : L10n.tr("Bez limitu"), color: kind.color)
                     }
                 }
                 Spacer()
@@ -809,6 +809,7 @@ struct GymGoalSheet: View {
                                 Spacer(minLength: 8)
                                 if let numbers = Self.numbers[item.0] {
                                     Text(L10n.f("%@ opakování, %@", numbers.reps, numbers.rest)).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(1)
+                                        .minimumScaleFactor(0.75).layoutPriority(1)
                                 }
                                 check(item.0)
                             }
@@ -845,7 +846,7 @@ struct GymGoalSheet: View {
     }
 }
 
-/// "+6 min navíc": time that comes on top of the chosen length.
+/// "6 min z tréninku": time a routine takes out of the chosen length.
 struct ExtraMinutesPill: View {
     let text: String
     let color: Color

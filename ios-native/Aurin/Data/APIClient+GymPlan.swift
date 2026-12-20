@@ -24,17 +24,28 @@ extension APIClient {
 
     /// To today or later; the server refuses (409) a plan with logged sets or a day that has its own plan unless overwrite is true.
     /// back: the undo of a missed session's move, to its past day.
-    func moveGym(from: String, to: String, overwrite: Bool = false, back: Bool = false) async throws {
+    /// Returns the server's note when the Intervals.icu calendar kept the old day (stayed), else nil.
+    @discardableResult
+    func moveGym(from: String, to: String, overwrite: Bool = false, back: Bool = false) async throws -> String? {
         var body: JSONObject = ["date": JSONValue.string(from), "action": .string("move"), "to": .string(to)]
         if overwrite { body["overwrite"] = .bool(true) }
         if back { body["back"] = .bool(true) }
-        let _: JSONValue = try await send("/app/api/gym", method: "POST", body: body)
+        let answer: JSONValue = try await send("/app/api/gym", method: "POST", body: body)
+        return Self.calendarNote(answer)
     }
 
     /// Two gym days trade their plans and strength events (src/routes-gym.js action "swap").
-    func swapGym(from: String, to: String) async throws {
+    @discardableResult
+    func swapGym(from: String, to: String) async throws -> String? {
         let body: JSONObject = ["date": .string(from), "action": .string("swap"), "to": .string(to)]
-        let _: JSONValue = try await send("/app/api/gym", method: "POST", body: body)
+        let answer: JSONValue = try await send("/app/api/gym", method: "POST", body: body)
+        return Self.calendarNote(answer)
+    }
+
+    /// The server's message only when the move missed the Intervals.icu calendar (Astra check of 677).
+    static func calendarNote(_ answer: JSONValue) -> String? {
+        guard case .object(let o) = answer, case .bool(true)? = o["stayed"] else { return nil }
+        return o["message"]?.string
     }
 }
 
@@ -58,6 +69,7 @@ extension APIClient {
             return JSONValue.object(["exercise": JSONValue.string(item.exercise), "liked": liked])
         }
         let _: JSONValue = try await send("/app/api/feedback/exercise", method: "POST", body: ["items": JSONValue.array(list)])
+        Self.forgetGymLists()
     }
 
     func rateWorkout(date: String, sessionId: String, sport: String, rating: String, text: String) async throws {

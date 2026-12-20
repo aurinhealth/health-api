@@ -16,15 +16,21 @@ struct DayTimeline: View {
     var body: some View {
         // Redesign D: "DAY" above the card as Food and Activity have it, the
         // day drawn in ink; colour for the readiness and the workouts' sports.
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Den").padding(.leading, 4)
-            Card { timeline }
+        // A past day with nothing recorded draws no empty card (audit T5).
+        let now = Date()
+        if !DayTimelineRows.make(today, now: nowMinutes(now), stepsTime: stepsTime(now),
+                                 past: !model.demo && day < AppModel.localDate(now)).isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionLabel(text: "Den").padding(.leading, 4)
+                Card { timeline }
+            }
         }
     }
 
     private var timeline: some View {
             TimelineView(.periodic(from: .now, by: 60)) { context in
-                let rows = DayTimelineRows.make(today, now: nowMinutes(context.date), stepsTime: stepsTime(context.date))
+                let rows = DayTimelineRows.make(today, now: nowMinutes(context.date), stepsTime: stepsTime(context.date),
+                                                past: !model.demo && day < AppModel.localDate(context.date))
                 // Bedtime is ahead only below "now" (or on a day still to come):
                 // a 21:00 already past is drawn as done, not dashed (636 check).
                 let nowIndex = rows.firstIndex { $0.id == "now" }
@@ -393,7 +399,11 @@ enum DayTimelineRows {
     /// what is still planned, bedtime last, with "teď" on today in its place on
     /// the clock (src/app-today.js
     /// orders the plan the same way).
-    static func make(_ today: TodaySnapshot, now: Int?, stepsTime: String? = nil) -> [Entry] {
+    /// past: a day gone by shows what happened, not the bedtime it planned
+    /// (TF 671: "In bed by 9:15 PM, alarm at 6:00 AM" under Thursday on Friday).
+    static func make(_ today: TodaySnapshot, now: Int?, stepsTime: String? = nil, past: Bool = false) -> [Entry] {
+        var today = today
+        if past { today.plan.removeAll { $0.kind == "bedtime" } }
         var rows: [Entry] = []
         if let sleep = today.sleep, sleep.minutes != nil { rows.append(.sleep(sleep)) }
         if let score = today.readiness.score { rows.append(.readiness(score, today.readiness.zone)) }
@@ -413,7 +423,13 @@ enum DayTimelineRows {
             default: return a.offset < b.offset
             }
         }.map(\.element)
-        let open = today.plan.filter { !$0.done && !missed($0) }
+        // A bedtime already past this evening (21:05 at 22:35) goes above the
+        // steps synced since, not below them (TF 671 T04: steps 22:34, then
+        // Bedtime 21:05). One after midnight (00:30) is still ahead.
+        let bedPast = { (item: TodaySnapshot.PlanItem) in
+            item.kind == "bedtime" && !item.done && now.map { now in time(item).map { $0 >= 12 * 60 && $0 <= now } ?? false } ?? false
+        }
+        let open = today.plan.filter { !$0.done && !missed($0) && !bedPast($0) }
         for item in done { rows.append(item.kind == "workout" ? .workout(item) : .item(item)) }
 
         // The strain right after the last done workout, with what they added.
@@ -441,6 +457,7 @@ enum DayTimelineRows {
             rows.insert(.nap(nap), at: after ?? rows.count)
         }
 
+        for item in today.plan where bedPast(item) { rows.append(.item(item)) }
         if let steps = today.steps.today, steps > 0 { rows.append(.steps(steps, stepsTime)) }
         // Planned with a time in the order of the clock; bedtime stays last.
         let timed = open.filter { $0.kind != "bedtime" }

@@ -164,6 +164,9 @@ final class AppModel {
     /// Aurin Pro (subscription status, read with the Pro banner on Today).
     /// Subpages then show "Unlock with Pro" instead of the coach (Pro concept).
     var coachLocked = false
+    /// The Pro banner shows on Today: the coach card then leaves out its own
+    /// "Personal coach advice is in Aurin Pro" (UX review 2026-12-10, point 11).
+    var proBannerShown = false
     /// After the first sign-in: the profile setup has not been done yet.
     var needsSetup = false
     /// checkSetup has answered since this sign-in: until then the tabs wait
@@ -317,6 +320,15 @@ final class AppModel {
             Self.live = self
             // Water from Siri, Shortcuts or the Voda control goes out now, not on the next refresh.
             PendingDrinks.sendNow = { [weak self] in _ = await self?.writes.send(reloadToday: true) }
+            // The sign-in ran out while the app was closed (SessionKeychain drops
+            // an expired one at launch): the widgets, the watch and the lock screen
+            // still show that account, so the same clean-up as an expiry in use runs.
+            if phase == .signedOut, let host = api.baseURL.host(), SessionKeychain.ranOut(host) {
+                signOut(expired: true)
+            }
+            // A sign-out that had no signal ends its session on the server now.
+            let client = api
+            Task { await client.endLeftSession() }
         }
     }
 

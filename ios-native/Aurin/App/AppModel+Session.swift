@@ -9,10 +9,16 @@ extension AppModel {
     /// Whether the profile setup (GET /app/api/onboarding) still waits; asked
     /// once per sign-in, remembered after it is done.
     func checkSetup() async {
-        defer { setupChecked = true }
-        guard !demo, phase == .signedIn else { return }
+        guard !demo, phase == .signedIn else { setupChecked = true; return }
+        // An answer for an account signed out meanwhile changes nothing (the Gemini review).
+        let account = scope
+        defer { if stillSignedIn(account) { setupChecked = true } }
         // An account set up before the health-data consent still has to give it.
+        // A new account asks both at once (one wait instead of two).
+        let fresh = !UserDefaults.standard.bool(forKey: Self.setupDoneKey)
+        async let completed: Bool? = fresh ? (try? await api.onboardingCompleted()) : nil
         let state = try? await api.healthConsentState()
+        guard stillSignedIn(account) else { return }
         // Paused on the server (here or on another device): the paused screen instead.
         if let state { notePaused(state.paused) }
         if let state { Self.healthConsentGiven = !state.needed && !state.paused }
@@ -22,7 +28,7 @@ extension AppModel {
             if consent { needsSetup = true }
             return
         }
-        if let done = try? await api.onboardingCompleted() {
+        if let done = await completed, stillSignedIn(account) {
             needsSetup = !done || consent
             if done { UserDefaults.standard.set(true, forKey: Self.setupDoneKey) }
         }
@@ -31,11 +37,19 @@ extension AppModel {
     /// loaded: Today was loaded under the setup's last animation (SetupBuildToday).
     func finishSetup(loaded: Bool = false) async {
         UserDefaults.standard.set(true, forKey: Self.setupDoneKey)
-        // After the setup's animation its card has landed where Today's is:
-        // Today comes without the cover sliding away.
-        var cut = Transaction()
-        cut.disablesAnimations = loaded
-        withTransaction(cut) { needsSetup = false }
+        // After the setup's animation everything but the background has gone:
+        // the cover goes without sliding (a transaction alone still slid it,
+        // Petr's recording 2026-12-10) and Today fades in (RootView).
+        if loaded { UIView.setAnimationsEnabled(false) }
+        // The setup always ends on Today, also when gone through again from Settings (TF 676).
+        if loaded { tab = .today }
+        needsSetup = false
+        if loaded {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                UIView.setAnimationsEnabled(true)
+            }
+        }
         if resumingHealth { healthResumed() }
         if !loaded || today == nil { await refresh() }
         await refreshFood()
@@ -166,6 +180,9 @@ extension AppModel {
         let account = try? await api.account()
         if let account { checkAccount(account) }
         phase = .signedIn
+        // Whether the setup and its consent are owed, asked at once: the setup's first
+        // page waited for the photo and the kept settings before (Petr, TF 675).
+        async let setup: Void = checkSetup()
         await loadAccountInitial(account)
         // The settings this account kept (a new install, another account before).
         await SettingsBackup.restore(api: api)
@@ -173,7 +190,7 @@ extension AppModel {
         if !Self.accountUnconfirmed {
             await AppleHealth.shared.resume(account: defaults.string(forKey: AvatarStore.emailKey), api: api)
         }
-        await checkSetup()
+        await setup
         // The morning readiness push for this account (PushRegistration.swift).
         await PushRegistration.refresh(api: api)
         // A TestFlight build or the App Store one, for this account's AI limits (ProStore.swift).
@@ -206,6 +223,14 @@ extension AppModel {
         clearScreens()
         AppleHealth.shared.pause()
         forgetAccountData()
+        forgetAlarmAndCalendar()
+    }
+
+    /// The alarms and the calendar's workouts were the last account's: they
+    /// stop ringing and leave the calendar (signing out, deleting, another account).
+    private func forgetAlarmAndCalendar() {
+        SystemAlarm.forget()
+        CalendarTime.shared.forget()
     }
 
     /// The tabs' data of the account that left.
@@ -227,6 +252,9 @@ extension AppModel {
         cycleConsentAsked = false
         Reminders.forgetPill()
         AppleHealthExport.shared.reset()
+        // "Nahlásit problém" sends only this account's errors and requests (Astra check of 677).
+        ErrorLog.clear()
+        RequestTrail.clear()
     }
 
     /// Someone else than the account this phone kept things for: neither the
@@ -243,6 +271,9 @@ extension AppModel {
     /// Settings → "Odhlásit se": ends the session on the server as well.
     func logout() async {
         if !demo {
+            // Writes still waiting (a meal saved offline) go out while the
+            // session works; signOut() drops what is left (Astra check of 677).
+            await writes.send()
             // While the session still works: no more pushes to this phone.
             if !(await PushRegistration.unregister(api: api)) { PushRegistration.leavePushService() }
             await api.logout()
@@ -316,7 +347,11 @@ extension AppModel {
     /// signs in again mid-workout.
     private func forgetGymDay() {
         GymKeptProposal.clear()
-        for key in ["gym.swaps", GymDayParts.storageKey, StretchingCard.doneKey, GymCardioLog.storageKey, GeoPlace.recentKey] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["gym.swaps", TrainingModeView.spotKey, GymDayParts.storageKey, StretchingCard.doneKey, GymCardioLog.storageKey, GeoPlace.recentKey] { UserDefaults.standard.removeObject(forKey: key) }
+        // The workout bar and the running workout (its checkpoint) were this
+        // account's: the next one on this phone must not see or resume them.
+        minimizedGym = nil
+        LiveWorkout.shared.reset()
     }
 
     private func clearLocal(expired: Bool) {
@@ -324,6 +359,7 @@ extension AppModel {
 
         // The next account's purchases carry its own appAccountToken.
         ProStore.shared.forgetAccount()
+        ProSettingsStatus.last = nil
         if expired {
             // The writes wait for the next sign-in, which shows whether it is the same account.
             writes.forgetSent()
@@ -336,9 +372,8 @@ extension AppModel {
             // Apple Health was allowed for this account, not the next one.
             AppleHealth.shared.pause()
             forgetAccountData()
+            forgetAlarmAndCalendar()
             forgetGymDay()
-            ErrorLog.clear()
-            RequestTrail.clear()
             // The next account looks for its own kept settings.
             SettingsBackup.forget()
             for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey,

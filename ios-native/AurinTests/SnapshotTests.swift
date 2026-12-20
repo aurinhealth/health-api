@@ -180,8 +180,11 @@ final class SnapshotTests: XCTestCase {
             XCTFail("the strain follows the workout")
         }
         XCTAssertFalse(DayTimelineRows.make(today, now: nil).contains { $0.id == "now" })
-        // Past bedtime (22:10) "teď" comes after it, not above it (build 611).
-        XCTAssertEqual(DayTimelineRows.make(today, now: 23 * 60 + 36).suffix(2).map(\.id), [today.plan[2].id, "now"])
+        // A day gone by keeps no planned bedtime (TF 671: Thursday's "In bed by 9:15 PM" on Friday).
+        XCTAssertFalse(DayTimelineRows.make(today, now: nil, past: true).contains { $0.id == today.plan[2].id })
+        // Past bedtime (22:10) "teď" comes after it, not above it (build 611),
+        // and so do the steps synced since (TF 671 T04).
+        XCTAssertEqual(DayTimelineRows.make(today, now: 23 * 60 + 36).suffix(3).map(\.id), [today.plan[2].id, "steps", "now"])
         // A session whose time has passed stays in the order of the day, above "teď" (636 check).
         XCTAssertEqual(DayTimelineRows.make(today, now: 18 * 60).map(\.id), ["sleep", "readiness", today.plan[0].id, "strain", today.plan[1].id, "steps", "now", today.plan[2].id])
         // A bedtime after midnight is still ahead at 23:00.
@@ -607,7 +610,10 @@ final class SnapshotTests: XCTestCase {
         XCTAssertTrue(CoachChangeRow.rows(actions[2]).isEmpty)
         // A move to the same day changes nothing worth a row.
         XCTAssertTrue(CoachChangeRow.rows(actions[3]).isEmpty)
-        XCTAssertTrue(ActionCard.yesConfirms(actions[1], today: "2026-10-10"))
+        XCTAssertTrue(ActionCard.yesConfirms(actions[3], today: "2026-10-10"))
+        XCTAssertFalse(ActionCard.yesConfirms(actions[1], today: "2026-10-10"), "the server takes no typed yes for an activity's time (audit K12)")
+        let fromYesterday = try JSONDecoder().decode(CoachAction.self, from: Data(#"{"type":"move","date":"2026-10-10","draftId":6,"reason":"","eventSnapshot":{"name":"Ride","date":"2026-10-09"}}"#.utf8))
+        XCTAssertFalse(ActionCard.yesConfirms(fromYesterday, today: "2026-10-10"), "a move from another day needs the tap")
         XCTAssertFalse(ActionCard.yesConfirms(actions[0], today: "2026-10-10"))
         XCTAssertFalse(ActionCard.yesConfirms(actions[2], today: "2026-10-10"), "a delete needs the tap")
         let event = try JSONDecoder().decode(CoachAction.self, from: Data(#"{"type":"other_event","date":"2026-10-10","draftId":5,"reason":"","otherType":"tennis","otherName":"Tennis","eventKind":"match","minutes":90}"#.utf8))
@@ -1534,17 +1540,27 @@ final class SnapshotTests: XCTestCase {
     /// The offer (part Pro): the demo with the coach first, then the offer with
     /// the plans, with and without the free week, and with the AI note of the setup.
     func testPaywallTour() throws {
-        // Three separate coach conversations in a loop with slide-in screens between.
-        XCTAssertEqual(ProScreen.at(0.5).screen, .planPrompt)
-        XCTAssertEqual(ProScreen.at(2.5).screen, .planAnswer)
-        XCTAssertEqual(ProScreen.at(5.5).screen, .planStart)
-        XCTAssertEqual(ProScreen.at(11.5).screen, .foodAnswer)
-        XCTAssertEqual(ProScreen.at(14.5).screen, .foodCamera)
-        XCTAssertEqual(ProScreen.at(16.5).screen, .foodPhoto)
-        XCTAssertEqual(ProScreen.at(25.5).screen, .age)
-        XCTAssertEqual(ProScreen.at(ProScreen.script.reduce(0) { $0 + $1.seconds } + 0.5).screen, .planPrompt)
-        for time in [0.5, 2.5, 5.5, 14.5, 16.5, 25.5] {
-            try render("paywall-\(Int(time * 10))", height: 844) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
+        // One conversation with the coach in three scenes (Pro concept v29), each sliding in over the one before.
+        XCTAssertEqual(ProDemo.moment(0.5).scene, 0)
+        XCTAssertNil(ProDemo.moment(0.2).before)
+        let second = ProDemo.moment(ProDemo.length(0) + 0.2)
+        XCTAssertEqual(second.scene, 1)
+        XCTAssertEqual(second.before?.scene, 0)
+        XCTAssertEqual(ProDemo.moment(ProDemo.length(0) + ProDemo.length(1) + 0.5).scene, 2)
+        let again = ProDemo.moment(ProDemo.loop + 0.2)
+        XCTAssertEqual(again.scene, 0)
+        XCTAssertEqual(again.before?.scene, 2)
+        XCTAssertEqual(DemoCurve.slide(0), 0)
+        XCTAssertEqual(DemoCurve.slide(1), 1)
+        XCTAssertEqual(DemoCurve.linear(0.5), 0.5, accuracy: 0.001)
+        let one = ProDemo.length(0), two = one + ProDemo.length(1)
+        let moments: [(String, Double)] = [
+            ("opening", 0.5), ("answer", ProDemo.key(0) + 0.5), ("start", ProDemo.key(0) + 2.0), ("plan", ProDemo.key(0) + 4.5),
+            ("training", ProDemo.key(0) + 6.5), ("food-question", one + ProDemo.key(1) - 0.3), ("camera", one + ProDemo.key(1) + 1.0),
+            ("photo", one + ProDemo.key(1) + 2.5), ("food", one + ProDemo.key(1) + 5.5), ("age", two + ProDemo.key(2) + 2.5)
+        ]
+        for (name, time) in moments {
+            try render("paywall-\(name)", height: 844, window: true) { PaywallView(close: {}, frozenTime: time, store: ProStore()) }
         }
         try render("paywall-plans", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
         try render("paywall-plans-trial", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true)) }
@@ -1894,13 +1910,13 @@ final class SnapshotTests: XCTestCase {
         try render("plan-start-multisport", height: 1700) { StartPlanSheet(template: multi, initial: multiPreview).environment(model).environment(\.locale, L10n.locale) }
         try render("plan-sports", height: 420) { PlanSportsSheet(initial: ["ride", "swim"]).environment(model) }
         // A gym plan with its strength tests, and its result with the lifts before and after.
-        let testKeys = "\"Dřep, bench, mrtvý tah: odhad maxima\",\"3× týdně\"", workKeys = "\"3× týdně\",\"5 × 5\",\"RPE 8\""
+        let testKeys = "\"Dřep, bench, mrtvý tah: odhad maxima\"", workKeys = "\"5 × 5\",\"RPE 8\""
         let strengthWeeks = (1...12).map { (i: Int) -> String in
             let test = i == 1 || i == 12
             let phase = test ? "test" : i == 4 || i == 8 ? "recovery" : "build", label = test ? "Test síly" : "Síla", keys = test ? testKeys : workKeys
             return #"{"week":\#(i),"phase":"\#(phase)","phaseLabel":"\#(label)","load":1,"keys":[\#(keys)],"longMinutes":null,"race":false}"#
         }.joined(separator: ",")
-        let strength = try decoder.decode(TrainingPlans.Template.self, from: Data(#"{"id":"gym-strength","sport":"gym","name":"Síla","goal":"Těžší dřep, bench a mrtvý tah","description":"12 týdnů, tři tréninky týdně.","level":"intermediate","weeksCount":12,"days":[3,4],"race":null,"tests":true,"weeks":[\#(strengthWeeks)]}"#.utf8))
+        let strength = try decoder.decode(TrainingPlans.Template.self, from: Data(#"{"id":"gym-strength","sport":"gym","name":"Síla","goal":"Těžší dřep, bench a mrtvý tah","description":"12 týdnů, obvykle tři tréninky týdně.","level":"intermediate","weeksCount":12,"days":[3,4],"race":null,"tests":true,"weeks":[\#(strengthWeeks)]}"#.utf8))
         try render("plan-gym-strength", height: 1500) {
             NavigationStack { PlanDetailView(template: strength, active: nil, days: [0, 2, 4]) }.environment(model)
         }

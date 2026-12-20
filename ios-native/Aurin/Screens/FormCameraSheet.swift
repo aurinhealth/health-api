@@ -54,11 +54,13 @@ struct FormCameraSheet: View {
                 }
                 .padding(32)
             }
-            edge.ignoresSafeArea().allowsHitTesting(false)
+            // Without the camera only the message and the close button: no frame, no
+            // card saying the recording starts by itself (app review O14).
+            if cameraAllowed != false { edge.ignoresSafeArea().allowsHitTesting(false) }
             VStack(spacing: 0) {
                 top
                 Spacer()
-                card
+                if cameraAllowed != false { card }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
@@ -324,10 +326,21 @@ struct FormEntry: ViewModifier {
             }
             .task {
                 // 1.1.1: only in TestFlight and Xcode builds, never the App Store one (Petr 2026-12-07, E).
-                guard !model.demo, case .verified(let app)? = try? await AppTransaction.shared,
+                // In TestFlight only the food version N.2 (build "N.2") has it, with the recipes;
+                // N and N.1 stay the same app (Petr 2026-12-10).
+                guard !model.demo, FormEntry.formBuild, case .verified(let app)? = try? await AppTransaction.shared,
                       app.environment != .production,
                       let roles = try? await model.api.roles() else { return }
                 on = roles.internalTester || roles.owner
             }
+    }
+
+    /// N.2 from TestFlight (CFBundleVersion "665.2", ios-testflight.yml food_track), or any Xcode build.
+    static var formBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "").hasSuffix(".2")
+        #endif
     }
 }

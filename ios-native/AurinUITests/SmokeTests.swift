@@ -67,8 +67,31 @@ final class SmokeTests: XCTestCase {
             shot(file)
         }
 
+        // Food scrolled: the collapsed bar's two buttons over the meals (TF 681).
+        tab("Jídlo").tap()
+        pause()
+        app.swipeUp()
+        pause()
+        shot("jidlo-sbaleny-pruh")
+        if !tab("Zdraví").exists, app.buttons["Rozbalit menu"].exists { app.buttons["Rozbalit menu"].tap(); pause(0.5) }
+        tab("Zdraví").tap()
+        pause()
+
         // Zdraví → Připravenost.
         open("readiness", "pripravenost")
+
+        // Zdraví → a Health monitor dial opens its detail, as Today's dials do (TF 671).
+        launch("-demo")
+        _ = tab("Zdraví").waitForExistence(timeout: 20)
+        tab("Zdraví").tap()
+        pause()
+        let dials = app.descendants(matching: .any).matching(identifier: "monitor.restingHR")
+        XCTAssertTrue(dials.firstMatch.waitForExistence(timeout: 8), "the Health monitor is missing")
+        var dial = hittable(dials)
+        for _ in 0..<3 where !dial.isHittable { app.swipeUp(); dial = hittable(dials) }
+        dial.tap()
+        pause(2)
+        XCTAssertFalse(dial.isHittable, "the Health monitor dial did not open")
 
         // Dnes → Spánek and Námaha.
         launch("-demo")
@@ -129,7 +152,7 @@ final class SmokeTests: XCTestCase {
             let titles = english ? ["Sick", "Injured", "Rest", "Active"] : ["Nemoc", "Zranění", "Pauza", "Aktivní"]
             let files = ["nemoc", "zraneni", "pauza", "aktivni"]
             let save = english ? "Save" : "Uložit"
-            app.launchArguments = ["-demo", "-language", language, "-AppleLanguages", "(\(language))", "-AppleLocale", english ? "en_US" : "cs_CZ"]
+            app.launchArguments = ["-demo", "-language", language, "-AppleLanguages", "(\(language))", "-AppleLocale", english ? "en_US" : "cs_CZ", "-units", "metric"]
             app.launch()
             let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", english ? "Athlete status" : "Stav sportovce"))
             XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 20), "the status row is missing (\(language))")
@@ -455,7 +478,7 @@ final class SmokeTests: XCTestCase {
     /// or dark when CI takes the website's dark shots (SITE_APPEARANCE=dark).
     private func english(_ arguments: String...) {
         let appearance = ProcessInfo.processInfo.environment["SITE_APPEARANCE"] ?? "light"
-        app.launchArguments = ["-demo"] + arguments + ["-language", "en", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-appearance", appearance]
+        app.launchArguments = ["-demo"] + arguments + ["-language", "en", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-units", "metric", "-appearance", appearance]
         app.launch()
     }
 

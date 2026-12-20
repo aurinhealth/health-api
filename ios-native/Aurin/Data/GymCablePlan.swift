@@ -24,10 +24,10 @@ extension GymCable {
     }
 
     /// A past session in the numbers of today's cable; a set without a
-    /// ratio counts as on `units` (the history's newest known one), else today's.
-    static func shown(_ session: GymHistory.Session, today: Double, units: Double?, step: Double) -> GymHistory.Session {
+    /// ratio stays as typed (picking 2:1 doubled Last time, Petr 2026-12-10).
+    static func shown(_ session: GymHistory.Session, today: Double, step: Double) -> GymHistory.Session {
         let sets = session.sets.map { l in
-            GymHistory.Lift(kg: l.kg.map { convert($0, from: l.ratio ?? units ?? today, to: today, step: step) },
+            GymHistory.Lift(kg: l.kg.map { convert($0, from: l.ratio ?? today, to: today, step: step) },
                             reps: l.reps, target: l.target, rpe: l.rpe, top: l.top, ratio: today)
         }
         return GymHistory.Session(date: session.date, sets: sets)
@@ -52,5 +52,22 @@ extension GymCable {
     static func ratio(_ name: String, at place: GymPlace?) -> Double? {
         if let own = place?.cableOwn?[name] { return own == 0 ? nil : Double(own) }
         return place?.cableRatio.map(Double.init)
+    }
+}
+
+extension GymDay {
+    /// The chip's pick on all of today's sets of the exercise. The kg are
+    /// converted only from a ratio that is known: the day's, else the last
+    /// session's own. Not known (never labelled): the pick only labels them.
+    /// Not sure puts the kg back in the last session's ratio, the one a day
+    /// without a label counts in, so a pick after it converts once, not twice.
+    /// history: the exercise's sessions before today.
+    mutating func pickCable(_ name: String, _ ratio: Double?, history: GymHistory.Exercise?, step: Double) {
+        let base = history?.sessions.first?.sets.compactMap(\.ratio).first
+        let was = cableRatio(name) ?? base
+        setCable(name, ratio) { kg, work in
+            guard let was, let to = ratio ?? base else { return kg }
+            return GymCable.plan(kg, from: was, to: to, history: history, step: step, work: work)
+        }
     }
 }

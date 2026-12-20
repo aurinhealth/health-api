@@ -104,4 +104,15 @@ final class ChartBucketTests: XCTestCase {
         XCTAssertEqual(MetricState(state: "far", side: "below"), .far(above: false))
         XCTAssertNil(MetricState(state: nil, side: nil))
     }
+
+    /// Resting HR (TF 678, TF 680): one usual band under the whole line, the
+    /// newest point's, so neither a block at the right edge nor a step.
+    func testUsualBandIsTheNewestOne() {
+        let points = [ChartPoint(date: "2026-12-01", value: 52),
+                      ChartPoint(date: "2026-12-03", value: 51, low: 50, high: 55),
+                      ChartPoint(date: "2026-12-05", value: 52, low: 51, high: 56),
+                      ChartPoint(date: "2026-12-06", value: 53)]
+        XCTAssertEqual(DetailChart.band(points), 51...56)
+        XCTAssertNil(DetailChart.band([ChartPoint(date: "2026-12-01", value: 52)]))
+    }
 }

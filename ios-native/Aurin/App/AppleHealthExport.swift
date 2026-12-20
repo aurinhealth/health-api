@@ -30,6 +30,12 @@ final class AppleHealthExport {
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var askingNutrients = false
     private static let prefsKey = "appleHealth.export"
+    /// The water of Aurin's own drinks: each by its share of water (hydrationMl),
+    /// not plain water alone, which wrote 0 ml for tea or juice (app audit F16).
+    static func waterOf(_ drinks: [FoodSnapshot.Drink]) -> Double {
+        drinks.filter { $0.app == nil }.reduce(0.0) { $0 + ($1.hydrationMl ?? ($1.kind == "water" ? $1.ml ?? 0 : 0)) }
+    }
+
     private static let writtenKey = "appleHealth.written"
     private static let viaGoogleKey = "appleHealth.viaGoogle"
 
@@ -49,12 +55,18 @@ final class AppleHealthExport {
     private func forwards(_ prefs: SyncPrefs) -> Bool { Self.forwards(prefs) }
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.prefsKey), let saved = try? JSONDecoder().decode(SyncPrefs.self, from: data) {
-            prefs = saved
-        } else {
-            prefs = .off
-        }
+        prefs = Self.savedPrefs()
         viaGoogle = Set(UserDefaults.standard.stringArray(forKey: Self.viaGoogleKey) ?? [])
+    }
+
+    private static func savedPrefs() -> SyncPrefs {
+        guard let data = UserDefaults.standard.data(forKey: prefsKey), let saved = try? JSONDecoder().decode(SyncPrefs.self, from: data) else { return .off }
+        return saved
+    }
+
+    /// The account's kept settings came back (SettingsBackup.restore): the app writes by them at once.
+    func reloadPrefs() {
+        prefs = Self.savedPrefs()
     }
 
     func setPrefs(_ next: SyncPrefs) {
@@ -536,7 +548,10 @@ final class AppleHealthExport {
     /// day's only workout of its type.
     private func workout(of session: WeekSession) async -> HKWorkout? {
         let day = Self.dayStart(session.date)
-        let predicate = HKQuery.predicateForSamples(withStart: day, end: day.addingTimeInterval(86400), options: .strictStartDate)
+        // By the calendar, not 24 h: the days the clocks change are 23 or 25 h long (Astra check of 677).
+        let calendar = Calendar.current
+        let end = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+        let predicate = HKQuery.predicateForSamples(withStart: day, end: end, options: .strictStartDate)
         let list: [HKWorkout] = await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: .workoutType(), predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
                 continuation.resume(returning: (samples ?? []).compactMap { $0 as? HKWorkout })
@@ -545,7 +560,7 @@ final class AppleHealthExport {
         }
         let parts = (session.time ?? "").split(separator: ":").compactMap { Int($0) }
         if parts.count == 2 {
-            let start = day.addingTimeInterval(TimeInterval(parts[0] * 3600 + parts[1] * 60))
+            let start = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) ?? day.addingTimeInterval(TimeInterval(parts[0] * 3600 + parts[1] * 60))
             return list.filter { abs($0.startDate.timeIntervalSince(start)) <= 30 * 60 }
                 .min { abs($0.startDate.timeIntervalSince(start)) < abs($1.startDate.timeIntervalSince(start)) }
         }
@@ -657,7 +672,7 @@ final class AppleHealthExport {
         }
         if prefs.health.allows("water") {
             let drinks = food.water.drinks ?? []
-            let water = viaGoogle.contains("water") ? 0 : drinks.isEmpty ? (food.water.ml ?? 0) : drinks.filter { $0.kind == "water" && $0.app == nil }.reduce(0.0) { $0 + ($1.ml ?? 0) }
+            let water = viaGoogle.contains("water") ? 0 : drinks.isEmpty ? (food.water.ml ?? 0) : Self.waterOf(drinks)
             totals.append(("water", .dietaryWater, .literUnit(with: .milli), water))
         }
         var written = UserDefaults.standard.dictionary(forKey: Self.writtenKey) as? [String: Double] ?? [:]

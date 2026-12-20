@@ -232,6 +232,10 @@ struct GymAlternative: Decodable, Equatable, Identifiable {
     let station: String?
     /// The load estimated from the athlete's history (kg), when there is one.
     var kg: Double? = nil
+    /// Whether it is an isolation exercise (drop sets and a set to failure stay)
+    /// and whether it is warmed up; nil from an older server.
+    var isolation: Bool? = nil
+    var warmup: Bool? = nil
     var id: String { name }
 }
 

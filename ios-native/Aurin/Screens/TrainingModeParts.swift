@@ -19,13 +19,13 @@ enum GymSessionMath {
     /// kept the weight (keep: the rows of the sets whose change was declined).
     /// A set with its own plan keeps it: a weight or reps typed in ahead
     /// (typed), or a plan that differs from the set before's.
-    /// On a first try (no history, the plan's weight is a guess) the sets
-    /// before the first work set follow a warm-up done well off its plan,
-    /// the warm-ups still to come included.
+    /// The sets before the first work set follow a warm-up done well off its
+    /// plan, the warm-ups still to come included, also with history (Petr
+    /// 2026-12-11: a plan weight that is plainly wrong).
     static func carried(_ set: GymSet, in exercise: GymExercise, keep: Set<Int> = [], typed: Typed = Typed(),
-                        firstTry: Bool = false, step: Double = GymCoach.step) -> (kg: String?, reps: String?)? {
+                        step: Double = GymCoach.step) -> (kg: String?, reps: String?)? {
         guard let before = previous(set, in: exercise) else {
-            return firstTry && !typed.kg.contains(set.row) ? fromWarmup(set, in: exercise, step: step).map { ($0, nil) } : nil
+            return !typed.kg.contains(set.row) ? fromWarmup(set, in: exercise, step: step).map { ($0, nil) } : nil
         }
         let sameKg = !typed.kg.contains(set.row) && set.plannedKg.flatMap(LiftWeight.number) == before.plannedKg.flatMap(LiftWeight.number)
         let sameReps = !typed.reps.contains(set.row)
@@ -44,7 +44,8 @@ enum GymSessionMath {
               let done = warmup.kg.flatMap(LiftWeight.number), done > 0,
               let planned = warmup.plannedKg.flatMap(LiftWeight.number), planned > 0 else { return nil }
         let ratio = min(2, max(0.5, done / planned))
-        guard abs(ratio - 1) >= 0.15 else { return nil }
+        // Off by 15 % and by two steps: one plate less on a light warm-up is no sign.
+        guard abs(ratio - 1) >= 0.15, abs(done - planned) >= 2 * step else { return nil }
         let kg = round(plan * ratio, to: step)
         return kg > 0 ? GymCoach.kgText(kg) : nil
     }
@@ -288,12 +289,14 @@ struct GymSetTableHeader: View {
             // One line: "SETS" and "SÉRIE" are a little wider than the set numbers below.
             // In the live table "SÉRIE" may be wider than the set numbers: it takes what it needs.
             Text("Série").lineLimit(1).fixedSize().frame(minWidth: labelWidth, alignment: .leading)
-            Text("Minule").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
+            // English "Last time" was cut to "LAST TI…" in the live table: "Last" fits.
+            Text(verbatim: L10n.isEnglish ? "Last" : L10n.tr("Minule")).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
             if !noWeight { unit.frame(width: kgWidth) }
             Text("Opak.").lineLimit(1).fixedSize().frame(width: repsWidth)
             if effort {
                 Text("Úsilí").lineLimit(1).fixedSize().frame(width: 52)
-                Color.clear.frame(width: 44, height: 1)
+                // The tick's column has its own header (set screen v13).
+                Image(systemName: "checkmark").frame(width: 44).accessibilityHidden(true)
             } else if !planOnly {
                 Color.clear.frame(width: 40, height: 1)
                 Color.clear.frame(width: 34, height: 1)
@@ -426,8 +429,15 @@ struct GymSetRow: View {
             field(reps, repsText, keyboard: .numberPad, edit: $editReps, field: .reps, hint: repsHint).frame(width: repsWidth)
             if let onIntensity {
                 Button(action: onIntensity) {
-                    IntensityPill(letter: intensity, planned: planned, large: large)
-                        .opacity(state == .next ? 0.75 : 1)
+                    Group {
+                        // Live: only the set at hand shows the empty oval, the others a dash (set screen v13).
+                        if large, intensity == nil, state != .current {
+                            Text(verbatim: "—").font(.footnote).foregroundStyle(Palette.faint)
+                        } else {
+                            IntensityPill(letter: intensity, planned: planned, large: large)
+                                .opacity(state == .next ? 0.75 : 1)
+                        }
+                    }
                         .frame(width: large ? 52 : 40, height: large ? 44 : 40)
                         .tapTarget(width: 40, height: 40)
                 }
@@ -440,11 +450,12 @@ struct GymSetRow: View {
                 Group {
                     if state == .done {
                         Image(systemName: "checkmark").scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(Palette.onAccent)
-                            .frame(width: large ? 38 : 30, height: large ? 38 : 30).background(Palette.green, in: RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous))
+                            .frame(width: large ? 44 : 30, height: 30).background(Palette.green, in: RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous))
                     } else {
-                        RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous)
+                        // Live: a capsule as wide as the effort's oval (set screen v13).
+                        RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous)
                             .stroke(state == .current ? Palette.amber : large ? Palette.faint : Palette.hairline, lineWidth: large ? 2 : 1.5)
-                            .frame(width: large ? 38 : 30, height: large ? 38 : 30)
+                            .frame(width: large ? 42 : 30, height: 30)
                     }
                 }
                 .frame(width: large ? 44 : 34, height: large ? 44 : 40)
