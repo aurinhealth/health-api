@@ -23,6 +23,7 @@ import { connectionEnvironment, saveConnectionSecret, deleteConnectionSecret, mi
 import { withIntervalsSleep, intervalsWellness } from './intervals-sleep.js';
 import { dayVerdict } from './day-verdict.js';
 import { relocalizeGymPlans } from "./gym-language.js";
+import { markGymForMorning } from "./gym-morning.js";
 import { buildStrengthContext } from './strength-context.js';
 import { cached, cachedOnly, keepCached, forgetCached, bumpCacheVersion, cacheVersion, FOOD_WRITE, UNCHANGED_HEADER, closedDay, CLOSED_DAY_TTL_SECONDS } from './api-cache.js';
 import { manualPairs } from './manual-pairs.js';
@@ -46,12 +47,12 @@ import {buildHealthSeries,SERIES_METRICS,SERIES_RANGES} from './health-series.js
 import {seriesRows} from './health-series-store.js';
 import {historyFacts,asksHistory} from './coach-history.js';
 import {translateMemories} from './memory-translate.js';
-import {vo2maxView,aurinAgeView,estimateSeries,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
+import {vo2maxView,aurinAgeView,estimatePoints,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
 import {buildDays,DAYS_MAX} from './app-days.js';
 import {buildFood, entryTime, mealOf} from './app-food.js';
 import {topicHistory} from './today-topic.js';
 import {buildFoodWeek} from './app-food-week.js';
-import {normalizeProfile,effectiveProfile,keptOtherSports} from './energy-profile.js';
+import {normalizeProfile,effectiveProfile,keptOtherSports,withBirthYear,withCurrentAge} from './energy-profile.js';
 import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
 import {withoutProDiet, cleanAvoid, avoidedIn, dietSummary} from './diet.js';
 import {athleteFocus,racePhase,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
@@ -2435,6 +2436,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==item.date),...builtGyms]}};
           const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,likedExercises:taste.liked,dislikedExercises:taste.disliked});
           await writeStrengthPlanToDb(env.DB,plan);
+          await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=prefs?parseTimeWindow(availabilityOn(prefs,item.date).window)?.start||'00:00':'00:00';
           const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:item.minutes||45,startTime}).catch(()=>null);
           builtGyms.push(plannedSessionFromRows(item.date,plan.rows));
@@ -2968,6 +2970,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const backup={date:dp.date,oldGymValues,oldGymTime,newGym:!oldGymValues,newEventId:null};
           backups.push(backup);
           await writeStrengthPlanToDb(env.DB,plan);
+          await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=parseTimeWindow(availabilityOn(prefs,dp.date).window)?.start||'00:00';
           // The length this day really got (it is built after the days before it, so it can differ from the offer).
           const asked=target.asked||target.minutes,real=Number(plan.timing?.sessionMinutes)||0,minutes=real>0&&real<asked-10?Math.ceil(real/5)*5:asked;
@@ -3092,6 +3095,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/sports'&&request.method==='POST'){const body=await request.json().catch(()=>({}));if(!SPORT_KINDS.includes(body.sport)||typeof body.suggest!=='boolean')return Response.json({message:L('Neznámý sport.', 'Unknown sport.')},{status:400});return Response.json({status:'ok',...await saveSportChoice(env.DB,env.USER_ID,body.sport,body.suggest)},{headers:{'Cache-Control':'no-store'}});}
   if(url.pathname==='/app/api/profile'){await env.DB.prepare("CREATE TABLE IF NOT EXISTS dashboard_profile (user_id INTEGER NOT NULL,id INTEGER NOT NULL,profile_json TEXT NOT NULL,PRIMARY KEY (user_id,id))").run();if(request.method==='POST'){const sent=await request.json().catch(()=>({}));let profile=normalizeProfile(sent);
     const before=await env.DB.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(env.USER_ID).first().then(r=>r?JSON.parse(r.profile_json):{}).catch(()=>({}));
+    profile=withBirthYear(profile,before);
     // Mobility is edited through its own route, including on older clients.
     delete profile.mobility;
     if(before.mobilitySkip)profile.mobilitySkip=before.mobilitySkip;
@@ -3104,7 +3108,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     // The main goal as a key (athlete-focus.js withGoalType): leaving Lose weight resets an unchanged losing calorie goal to maintain.
     profile=withGoalType(profile,before,sent?.goalType);
     // Custom macros, own protein and own nutrient targets are Aurin Pro (diet.js); checked only when one is set.
-    if(profile.dietStyle==='custom'||profile.proteinPerKg!=null||Object.keys(profile.nutrientTargets).length){const pro=await subscriptionStatus(env).then(s=>s.plan==='ai').catch(()=>null);if(pro===false)profile=withoutProDiet(profile);else if(pro===null){const saved=await dashboardProfile(env).catch(()=>null);if(saved)profile={...profile,dietStyle:profile.dietStyle==='custom'&&saved.dietStyle!=='custom'?'balanced':profile.dietStyle,proteinPerKg:saved.proteinPerKg??null,nutrientTargets:saved.nutrientTargets||{}};}}if(profile.waterMode==='build'&&!profile.waterFrom)profile.waterFrom=localToday();await env.DB.prepare('INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json').bind(env.USER_ID,JSON.stringify(profile)).run();return Response.json({status:'ok',profile});}const r=await env.DB.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(env.USER_ID).first();const suggestions=await refreshSuggestions(env,{googleToken}).catch(error=>{console.error('Profile suggestions failed',error.message);return null;});const profile=r?JSON.parse(r.profile_json):null;
+    if(profile.dietStyle==='custom'||profile.proteinPerKg!=null||Object.keys(profile.nutrientTargets).length){const pro=await subscriptionStatus(env).then(s=>s.plan==='ai').catch(()=>null);if(pro===false)profile=withoutProDiet(profile);else if(pro===null){const saved=await dashboardProfile(env).catch(()=>null);if(saved)profile={...profile,dietStyle:profile.dietStyle==='custom'&&saved.dietStyle!=='custom'?'balanced':profile.dietStyle,proteinPerKg:saved.proteinPerKg??null,nutrientTargets:saved.nutrientTargets||{}};}}if(profile.waterMode==='build'&&!profile.waterFrom)profile.waterFrom=localToday();await env.DB.prepare('INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json').bind(env.USER_ID,JSON.stringify(profile)).run();return Response.json({status:'ok',profile});}const r=await env.DB.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(env.USER_ID).first();const suggestions=await refreshSuggestions(env,{googleToken}).catch(error=>{console.error('Profile suggestions failed',error.message);return null;});const profile=r?withCurrentAge(JSON.parse(r.profile_json)):null;
     // What "auto" resolves to with the saved goal and race (Settings shows it next to "automaticky").
     if(suggestions)suggestions.autoMainSport=effectiveProfile({...(profile||{}),mainSport:'auto'},suggestions).mainSport;
     return Response.json({profile,suggestions:suggestions&&{...suggestions,triathlonSplit:await profileTriathlonSplit(env,profile,suggestions.trainingHistory).catch(()=>null)}});}
@@ -4214,7 +4218,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     if (request.headers.get('Origin') !== url.origin) return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     const body=await request.json().catch(()=>({}));
     if (request.method === 'DELETE') {
-      if(body.provider==='apple'){await disconnectAppleHealth(env.DB,env.USER_ID);return Response.json({status:'ok',message:L('Připojení je odebrané.', 'The connection has been removed.')},{headers:{'Cache-Control':'no-store'}});}
+      if(body.provider==='apple'){await disconnectAppleHealth(env.DB,env.USER_ID);await bumpCacheVersion(env.DB);return Response.json({status:'ok',message:L('Připojení je odebrané.', 'The connection has been removed.')},{headers:{'Cache-Control':'no-store'}});}
       if(body.provider==='wahoo'){await disconnectWahoo(env);await bumpCacheVersion(env.DB);return Response.json({status:'ok',message:L('Připojení je odebrané a aktivity z Wahoo smazané.', 'The connection has been removed and the Wahoo activities deleted.')},{headers:{'Cache-Control':'no-store'}});}
       if(body.provider==='whoop'){await disconnectWhoop(env);await bumpCacheVersion(env.DB);return Response.json({status:'ok',message:L('Připojení je odebrané a data z WHOOPu smazaná.', 'The connection has been removed and the WHOOP data deleted.')},{headers:{'Cache-Control':'no-store'}});}
       if(body.provider==='ultrahuman'){await disconnectUltrahuman(env);await bumpCacheVersion(env.DB);return Response.json({status:'ok',message:L('Připojení je odebrané a data z prstenu smazaná.', 'The connection has been removed and the ring\'s data deleted.')},{headers:{'Cache-Control':'no-store'}});}
@@ -4241,7 +4245,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     // What was done while it was not connected goes there too (intervals-catchup.js).
     await scheduleIntervalsCatchUp(env).catch(error=>console.error('Intervals.icu catch-up schedule failed',error.message));
     await initialImport(await connectionEnvironment(env),ctx);
-    return Response.json({status:'ok',athleteId:athlete.id||null,message:'Intervals.icu je připojené'+(athlete.name?' ('+athlete.name+')':'')+'.'},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({status:'ok',athleteId:athlete.id||null,message:L('Intervals.icu je připojené', 'Intervals.icu is connected')+(athlete.name?' ('+athlete.name+')':'')+'.'},{headers:{'Cache-Control':'no-store'}});
   }
   if(url.pathname==='/app/api/activity-detail'&&request.method==='GET'){
     const id=url.searchParams.get('id');
@@ -4313,7 +4317,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const from=shiftDate(date,-30),to=shiftDate(date,1),isToday=date===localToday();
       // The active training plan, today's plan proposal and the connection check start with the rest.
       const syncing=syncedPlans(env).catch(()=>({}));
-      // The coach's morning edit of a gym day no longer rewrites it unasked (training audit 2026-12-18 point 6); it comes back as a suggestion to apply or keep (gym-morning.js).
+      // The coach's morning edit of a gym day no longer rewrites it unasked (training audit 2026-12-18 point 6); the app asks for it as a suggestion to apply or keep (GET /app/api/gym/morning, gym-morning.js).
       // Days to come written in another language are rebuilt in this one (gym-language.js).
       if(isToday&&ctx?.waitUntil)ctx.waitUntil(relocalizeGymPlans(env,{build:buildStrengthContext}).then(r=>{if(r.rebuilt){console.log(JSON.stringify({gym_relocalized:r.rebuilt}));return Promise.all([...SCREEN_PATHS].map(path=>forgetCached(env,'screen:'+path)));}}).catch(error=>console.error('Gym relocalize failed',error.message)));
       const planWeekLeft={};
@@ -4619,11 +4623,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(!SERIES_RANGES[range]||!(SERIES_METRICS[metric]||metric==='vo2max'||metric==='aurinAge'))return Response.json({message:'Unknown metric or range'},{status:400});
       const result=await cached(env,ctx,'health-series:'+metric+':'+range+':'+date,async()=>{
         if(metric==='vo2max'||metric==='aurinAge'){
-          const [stored,profile]=await Promise.all([fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-Math.max(SERIES_RANGES[range],97)-1)),dashboardProfile(env).catch(()=>null)]);
+          const [stored,profile]=await Promise.all([fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-Math.max(SERIES_RANGES[range]+13,97)-1)),dashboardProfile(env).catch(()=>null)]);
           const norm=fitnessNormOf(profile),rows=withNorm(stored,norm);
           const view=metric==='vo2max'?vo2maxView({rows,age:profileAge(profile,date),sex:profile?.sex}):aurinAgeView({rows,age:profileAge(profile,date),norm});
           const {series,...rest}=view||{};
-          return {status:'ok',metric,range,...(view?rest:{}),date,...(view?{estimateDate:view.date}:{}),weekly:SERIES_RANGES[range]>=91,points:estimateSeries({rows,key:metric==='vo2max'?'vo2max':'compositeAge',days:SERIES_RANGES[range],date})};
+          return {status:'ok',metric,range,...(view?rest:{}),date,...(view?{estimateDate:view.date}:{}),weekly:SERIES_RANGES[range]>=91,...estimatePoints({rows,key:metric==='vo2max'?'vo2max':'compositeAge',days:SERIES_RANGES[range],date})};
         }
         const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
         // Intervals.icu wellness reaches 90 days back (the cached read Health shares); a failed read is not kept.
@@ -4976,7 +4980,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // Only running totals: the screen kept for the coach's text stays (fetch below).
         return Response.json(result,{headers:{'Cache-Control':'no-store',...(result.meaningful||result.foodChanged?{}:{[UNCHANGED_HEADER]:'1'})}});
       }
-      if(request.method==='PUT'){const result=await connectAppleHealth(env.DB,env.USER_ID);return Response.json(result,{headers:{'Cache-Control':'no-store'}});}
+      if(request.method==='PUT'){const result=await connectAppleHealth(env.DB,env.USER_ID);await bumpCacheVersion(env.DB);return Response.json(result,{headers:{'Cache-Control':'no-store'}});}
       if(request.method==='DELETE'){const result=await disconnectAppleHealth(env.DB,env.USER_ID);await bumpCacheVersion(env.DB);return Response.json(result,{headers:{'Cache-Control':'no-store'}});}
       return Response.json({message:'Method not allowed'},{status:405});
     }catch(error){console.error('Apple Health',error);return Response.json({message:error.message},{status:500});}

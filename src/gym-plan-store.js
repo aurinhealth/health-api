@@ -165,7 +165,7 @@ export function planValues(body = {}) {
   return [...header, ...sets];
 }
 
-async function storedPlanValues(db, body) {
+export async function storedPlanValues(db, body) {
   // One-sided exercises go L and P, the lagging side one set more (gym-sides.js).
   const history = await getStrengthHistory(db, 500).catch(() => []);
   const weaker = Object.fromEntries(sideBalance(history).filter(b => b.weaker).map(b => [b.exercise, b.weaker]));

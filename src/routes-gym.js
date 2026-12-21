@@ -4,7 +4,7 @@ import { trainingSetup, updateTrainingSetup } from "./onboarding.js";
 import { fitsEquipment, EXERCISES, recommendedGoal, gymDayFacts, painfulExercises, gymDayWarning } from "./strength-generator.js";
 import { trainingStatus } from "./training-status.js";
 import { buildStrengthContext } from "./strength-context.js";
-import { ROUTINES_ROW, cardioFavourites, cardioFor, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
+import { ROUTINES_ROW, cardioFavourites, cardioFor, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, readRoutines, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
 import app from "./strength-gateway.js";
 import { bumpCacheVersion } from "./api-cache.js";
 import { exercisePreferences, recentWorkoutRatings, exerciseLiked } from "./exercise-feedback.js";
@@ -30,10 +30,12 @@ import { L } from "./lang.js";
 import { effortScale } from "./gym-intensity.js";
 import { sideBalance, lastSideChoice } from "./gym-sides.js";
 import { localToday } from "./user-time.js";
+import { morningGym, decideMorningGym } from "./gym-morning.js";
 import { shiftDate } from "./dashboard-shared.js";
 import { ensureCoachInboxTable } from "./coach-inbox.js";
 import { syncGymActivity, removeGymActivity } from "./gym-session-activity.js";
 import { planStarted } from "./coach-gym-adjustment.js";
+import { gymPlanMinutes } from "./plan-context.js";
 import { matchActivities } from "./index.js";
 
 // The main sport: the profile's, else the one the training history shows.
@@ -91,7 +93,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
       const body=await request.json().catch(()=>({})),input={};
       if(body.goal!=null)input.goal=String(body.goal);
       if(body.experience!=null)input.experience=String(body.experience);
-      if(body.experienceBySport&&typeof body.experienceBySport==='object')input.experienceBySport=Object.fromEntries(['strength','ride','run','swim'].filter(k=>body.experienceBySport[k]!=null).map(k=>[k,String(body.experienceBySport[k])]));
+      if(body.experienceBySport&&typeof body.experienceBySport==='object')input.experienceBySport=Object.fromEntries(['ride','run','swim','strength'].filter(k=>body.experienceBySport[k]!=null).map(k=>[k,String(body.experienceBySport[k])]));
       if(typeof body.stretching==='boolean')input.stretching=body.stretching;
       if(typeof body.warmup==='boolean')input.warmup=body.warmup;
       if(typeof body.warmupCardio==='boolean'){input.warmupCardio=body.warmupCardio;if(body.cardio==null)input.cardio=body.warmupCardio?'start':'none';}
@@ -440,6 +442,32 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       }
     }
     return Response.json({status:"error",message:"Method not allowed"},{status:405});
+  }
+
+  // The coach's morning changes to today's gym on Today's card: GET offers them, POST applies, keeps the plan or undoes (gym-morning.js).
+  if(url.pathname==='/app/api/gym/morning'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    const headers={'Cache-Control':'no-store'};
+    if(request.method==='GET'){
+      // Finished even when the app stops waiting: the next ask finds the suggestion.
+      const date=localToday(),work=morningGym(env,{build:buildStrengthContext,date}).catch(error=>{console.error('Gym morning read failed',error.message);return {state:'none'};});
+      ctx?.waitUntil?.(work);
+      return Response.json({date,...await work},{headers});
+    }
+    if(request.method!=='POST')return Response.json({message:'Method not allowed'},{status:405});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    try{
+      const body=await request.json(),date=localToday();
+      if(body?.date&&body.date!==date)throw new Error(L('Úprava už není k dispozici.', 'These changes are no longer available.'));
+      // The day's own calendar event gets the changed exercises at its time; a day without one gets none.
+      const sync=async values=>{
+        const event=JSON.parse((await env.DB.prepare('SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=? AND status=\'scheduled\'').bind(env.USER_ID,'health-strength-'+date).first().catch(()=>null))?.event_json||'null');
+        if(!event||String(event.start_date_local||'').slice(0,10)!==date)return;
+        const parts=readRoutines(values),on=k=>parts.off?.includes(k)?null:parts[k];
+        await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||'Gym',rationale:values[3]?.[1]||'',warmup:on('warmup'),stretching:on('stretching')},{durationMinutes:gymPlanMinutes(values)||60,startTime:String(event.start_date_local).slice(11,16)||'00:00'});
+      };
+      return Response.json({date,...await decideMorningGym(env,String(body?.action||''),{date,sync})},{headers});
+    }catch(error){return Response.json({message:error.message},{status:409})}
   }
 
   if(url.pathname==='/app/api/gym/confirm'&&request.method==='POST'){

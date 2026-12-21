@@ -14,6 +14,7 @@
 // source is the device worn longest over the 30 days (hours with heart rate).
 // The user can name the source for either part instead; it then wins wherever
 // it has data, and the automatic rule fills the rest.
+import { zoneOffsetMs } from './user-time.js';
 import { wearFromSummary, rebuildHourSummary } from './hour-summary.js';
 
 const PRIORITY = 'source_priority';
@@ -38,11 +39,14 @@ const WEAR_TYPE = 'daily-wear-hours';
 export const MANAGED_TYPES = [...NIGHT, ...DAY_HOURLY, ...DAY_DAILY].flat();
 const PART = Object.fromEntries([...NIGHT.flat().map(t => [t, 'night']), ...[...DAY_HOURLY, ...DAY_DAILY].flat().map(t => [t, 'day'])]);
 
-const DAY_OF = "substr(COALESCE(sample_time,end_time,start_time),1,10)";
+const TIME_OF = "COALESCE(sample_time,end_time,start_time)", DAY_OF = `substr(${TIME_OF},1,10)`;
+// A night belongs to the user's day it ended, as everywhere in the app: by the UTC day two devices'
+// copies of one night could fall on two days and both count.
+const localNightDay = now => { const seconds = Math.round(zoneOffsetMs(now) / 1000); return `COALESCE(CASE WHEN length(${TIME_OF}) > 10 THEN date(${TIME_OF}, '${seconds < 0 ? '-' : '+'}${Math.abs(seconds)} seconds') END, ${DAY_OF})`; };
 // A nap competes only with naps of the same day, not with the night: the
 // device that measured the night often was not worn for an evening nap, and
 // keyed together the other device's nap was set aside with its night.
-const SLEEP_KEY = `${DAY_OF} || CASE WHEN json_valid(payload_json) THEN CASE WHEN json_extract(payload_json, '$.sleep.metadata.nap') THEN '|nap' ELSE '' END ELSE '' END`;
+const sleepKey = day => `${day} || CASE WHEN json_valid(payload_json) THEN CASE WHEN json_extract(payload_json, '$.sleep.metadata.nap') THEN '|nap' ELSE '' END ELSE '' END`;
 const HOUR_OF = 'substr(start_time,1,13)';
 // Steps of a family in the hour (Google's rows carry them in the payload), and
 // the share of the other device's steps under which the home device gives the hour away.
@@ -98,21 +102,22 @@ export async function saveSourcePriority(db, userId, input = {}, { now = Date.no
 // A night starts at most a day before it ends: the start bounds the index read
 // (by the end alone every night of the user was read).
 const dayBefore = d => new Date(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
-async function history(db, userId, from, to) {
+async function history(db, userId, from, to, nightDay, withWear = true) {
   const [nights, worn, zones] = await Promise.all([
-    db.prepare(`SELECT source_family f, ${DAY_OF} d FROM health_datapoints WHERE user_id = ? AND data_type = 'sleep' AND source_family IN ${FAMILY_SQL}
+    db.prepare(`SELECT source_family f, ${nightDay} d FROM health_datapoints WHERE user_id = ? AND data_type = 'sleep' AND source_family IN ${FAMILY_SQL}
       AND start_time >= ? AND end_time >= ? AND end_time < ? AND (julianday(end_time) - julianday(start_time)) * 24 >= 3 GROUP BY 1, 2`).bind(userId, dayBefore(from), from, to).all(),
+    // The nights alone need no wear time (the zone minutes are the many rows here).
     // Hours with heart rate: Apple Watch's from the phone, Google's from its zone minutes (every minute worn),
     // counted by their length: Google's zone rows carry no value.
-    db.prepare(`SELECT source_family f, sample_time d, MAX(value_numeric) h FROM health_datapoints WHERE user_id = ? AND data_type = '${WEAR_TYPE}' AND sample_time >= ? AND sample_time < ? GROUP BY 1, 2`).bind(userId, from, to).all(),
+    withWear ? db.prepare(`SELECT source_family f, sample_time d, MAX(value_numeric) h FROM health_datapoints WHERE user_id = ? AND data_type = '${WEAR_TYPE}' AND sample_time >= ? AND sample_time < ? GROUP BY 1, 2`).bind(userId, from, to).all() : null,
     // From the hourly summary once it reaches back far enough (~60 k zone minutes a month otherwise).
-    wearFromSummary(db, userId, from, to).catch(() => null).then(rows => rows ? { results: rows } : db.prepare(`SELECT source_family f, substr(start_time,1,10) d, SUM(MIN(1440, MAX(0, ROUND((julianday(end_time) - julianday(start_time)) * 86400) / 60.0))) / 60.0 h FROM health_datapoints WHERE user_id = ? AND source_family = 'google-wearables' AND data_type = 'time-in-heart-rate-zone'
-      AND start_time >= ? AND start_time < ? GROUP BY 1, 2`).bind(userId, from, to).all())
+    withWear ? wearFromSummary(db, userId, from, to).catch(() => null).then(rows => rows ? { results: rows } : db.prepare(`SELECT source_family f, substr(start_time,1,10) d, SUM(MIN(1440, MAX(0, ROUND((julianday(end_time) - julianday(start_time)) * 86400) / 60.0))) / 60.0 h FROM health_datapoints WHERE user_id = ? AND source_family = 'google-wearables' AND data_type = 'time-in-heart-rate-zone'
+      AND start_time >= ? AND start_time < ? GROUP BY 1, 2`).bind(userId, from, to).all()) : null
   ]);
   const night = new Map(), wear = new Map();
   const add = (map, f, d, v) => { if (!map.has(f)) map.set(f, new Map()); map.get(f).set(d, Math.min(24, (map.get(f).get(d) || 0) + v)); };
   for (const r of nights.results || []) add(night, r.f, r.d, 1);
-  for (const r of [...(worn.results || []), ...(zones.results || [])]) add(wear, r.f, r.d, Number(r.h) || 0);
+  for (const r of [...(worn?.results || []), ...(zones?.results || [])]) add(wear, r.f, r.d, Number(r.h) || 0);
   return { night, wear };
 }
 
@@ -121,10 +126,10 @@ async function history(db, userId, from, to) {
 // rows each time, and an hour's new minutes hardly move a 30-day total.
 const HISTORY_TTL = 60 * 60 * 1000;
 const histories = new Map();
-async function cachedHistory(db, userId, from, to, now) {
+async function cachedHistory(db, userId, from, to, now, nightDay) {
   const hit = histories.get(userId);
   if (hit && now - hit.at < HISTORY_TTL && hit.from <= from && hit.to >= to) return hit.value;
-  const value = await history(db, userId, from, to);
+  const value = await history(db, userId, from, to, nightDay);
   histories.set(userId, { at: now, from, to, value });
   if (histories.size > 500) histories.delete(histories.keys().next().value);
   return value;
@@ -160,11 +165,12 @@ export async function resolveSources(db, userId, { part, types, since, now = Dat
   if (!night.length && !hourly.length && !daily.length) return 0;
   const today = new Date(now).toISOString().slice(0, 10);
   const from = String(since || addDays(today, -35)).slice(0, 10);
+  const nightDay = localNightDay(now);
   const priority = await readSourcePriority(db, userId);
   // Read only when a key has rows from two sources and the user named none of them.
   let hist = null;
   const histFrom = addDays(from, -WINDOW_DAYS), histTo = addDays(today, 2);
-  const loadHistory = () => hist ||= cacheHistory ? cachedHistory(db, userId, histFrom, histTo, now) : history(db, userId, histFrom, histTo);
+  const loadHistory = () => hist ||= cacheHistory ? cachedHistory(db, userId, histFrom, histTo, now, nightDay) : history(db, userId, histFrom, histTo, nightDay, hourly.length + daily.length > 0);
   const chosen = { night: PROVIDER_FAMILY[priority.night], day: PROVIDER_FAMILY[priority.day] };
   const apple = await db.prepare("SELECT status FROM sync_status WHERE user_id = ? AND sync_name = 'apple_health'").bind(userId).first().catch(() => null);
   const off = new Set(apple?.status === 'disconnected' ? ['apple-health'] : []);
@@ -174,12 +180,14 @@ export async function resolveSources(db, userId, { part, types, since, now = Dat
   const hourWinner = new Map();
   const apply = async (group, keyExpr, partName, homeOf) => {
     const names = group.map(t => `'${t}'`).join(',');
+    // A night of the user's day `from` can end the UTC day before: read from there, so both copies are seen.
+    const start = group[0] === 'sleep' ? addDays(from, -1) : from;
     // Every key with the families that have a row for it, the ones set aside by these rules included.
     const keys = (await db.prepare(`SELECT ${keyExpr} k, source_family f, MAX(record_role = 'primary') kept, MAX(record_role = 'duplicate') aside,
       ${group[0] === 'sleep' ? ASLEEP_MIN : '0'} mins, ${group[0] === 'steps' ? STEPS_SUM : '0'} total FROM health_datapoints WHERE user_id = ? AND data_type IN (${names}) AND source_family IN ${FAMILY_SQL}
-      AND COALESCE(sample_time,end_time,start_time) >= ? AND (record_role = 'primary' OR (record_role = 'duplicate' AND matched_activity_id IN ${OURS})) GROUP BY 1, 2`).bind(userId, from).all()).results || [];
+      AND COALESCE(sample_time,end_time,start_time) >= ? AND (record_role = 'primary' OR (record_role = 'duplicate' AND matched_activity_id IN ${OURS})) GROUP BY 1, 2`).bind(userId, start).all()).results || [];
     const byKey = new Map();
-    for (const r of keys) { if (!r.k) continue; if (!byKey.has(r.k)) byKey.set(r.k, new Map()); byKey.get(r.k).set(r.f, r); }
+    for (const r of keys) { if (!r.k || r.k.slice(0, 10) < from) continue; if (!byKey.has(r.k)) byKey.set(r.k, new Map()); byKey.get(r.k).set(r.f, r); }
     // Only the keys whose rows change: a winner with rows set aside, a loser with rows still counted.
     const keep = new Map(FAMILIES.map(f => [f, []])), drop = new Map(FAMILIES.map(f => [f, []]));
     for (const [key, families] of byKey) {
@@ -213,12 +221,12 @@ export async function resolveSources(db, userId, { part, types, since, now = Dat
     }
     for (const f of FAMILIES) {
       if (drop.get(f).length) statements.push(db.prepare(`UPDATE health_datapoints SET record_role = 'duplicate', matched_activity_id = '${MARK}', match_confidence = 0, updated_at = CURRENT_TIMESTAMP
-        WHERE user_id = ? AND source_family = ? AND data_type IN (${names}) AND record_role = 'primary' AND COALESCE(sample_time,end_time,start_time) >= ? AND ${keyExpr} IN (SELECT value FROM json_each(?))`).bind(userId, f, from, JSON.stringify(drop.get(f))));
+        WHERE user_id = ? AND source_family = ? AND data_type IN (${names}) AND record_role = 'primary' AND COALESCE(sample_time,end_time,start_time) >= ? AND ${keyExpr} IN (SELECT value FROM json_each(?))`).bind(userId, f, start, JSON.stringify(drop.get(f))));
       if (keep.get(f).length) statements.push(db.prepare(`UPDATE health_datapoints SET record_role = 'primary', matched_activity_id = NULL, match_confidence = NULL, updated_at = CURRENT_TIMESTAMP
-        WHERE user_id = ? AND source_family = ? AND data_type IN (${names}) AND record_role = 'duplicate' AND matched_activity_id IN ${OURS} AND COALESCE(sample_time,end_time,start_time) >= ? AND ${keyExpr} IN (SELECT value FROM json_each(?))`).bind(userId, f, from, JSON.stringify(keep.get(f))));
+        WHERE user_id = ? AND source_family = ? AND data_type IN (${names}) AND record_role = 'duplicate' AND matched_activity_id IN ${OURS} AND COALESCE(sample_time,end_time,start_time) >= ? AND ${keyExpr} IN (SELECT value FROM json_each(?))`).bind(userId, f, start, JSON.stringify(keep.get(f))));
     }
   };
-  for (const g of night) await apply(g, g[0] === 'sleep' ? SLEEP_KEY : DAY_OF, 'night', (h, d) => home(h.night, d));
+  for (const g of night) await apply(g, g[0] === 'sleep' ? sleepKey(nightDay) : DAY_OF, 'night', (h, d) => home(h.night, d));
   for (const g of hourly) await apply(g, HOUR_OF, 'day', (h, d) => home(h.wear, d));
   for (const g of daily) await apply(g, DAY_OF, 'day', (h, d) => home(h.wear, d));
   let changed = 0;

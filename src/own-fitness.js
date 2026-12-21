@@ -44,7 +44,7 @@ export async function loadAthlete(env,to,ctx=null){
   const [thresholds,profile,rest]=await Promise.all([
     ctx?cached(env,ctx,'thresholds',()=>athleteThresholds(env)):athleteThresholds(env),
     dashboardProfile(env),
-    rowsOf(env.DB.prepare("SELECT value_numeric FROM health_datapoints WHERE user_id=? AND data_type='daily-resting-heart-rate' AND sample_time>=? AND value_numeric>0").bind(env.USER_ID,shiftDate(to,-30)).all()).then(r=>r.map(x=>Number(x.value_numeric)).sort((a,b)=>a-b))
+    rowsOf(env.DB.prepare("SELECT value_numeric FROM health_datapoints WHERE user_id=? AND data_type='daily-resting-heart-rate' AND sample_time>=? AND value_numeric>0 AND (record_role IS NULL OR record_role!='duplicate')").bind(env.USER_ID,shiftDate(to,-30)).all()).then(r=>r.map(x=>Number(x.value_numeric)).sort((a,b)=>a-b))
   ]);
   const age=Number(profile?.age)||null;
   return {ftp:thresholds.ftp,lthr:thresholds.lthr,maxHr:thresholds.maxHr||Number(profile?.hrmax)||(age?Math.round(208-0.7*age):null),restHr:thresholds.restHr||Number(profile?.rhr)||(rest.length?rest[Math.floor(rest.length/2)]:null),sex:profile?.sex||null};

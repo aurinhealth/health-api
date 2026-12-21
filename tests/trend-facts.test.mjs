@@ -149,3 +149,8 @@ test("sleep debt is measured against the athlete's own sleep goal", async () => 
   assert.equal(trendFacts({ date: "2026-10-14", sessions, sleepGoal: 420 }).sleepDebt7d.hours, 0);
   assert.ok(trendFacts({ date: "2026-10-14", sessions })?.sleepDebt7d?.hours > 0);
 });
+
+test("the coach's sleep debt counts naps as Today does", () => {
+  const nap = { date: shift(DATE, -1), durationMin: 60, nap: true };
+  assert.equal(trendFacts({ date: DATE, sessions: [...sleep, nap], need: 480 }).sleepDebt7d.hours, 5);
+});

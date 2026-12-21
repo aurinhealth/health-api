@@ -222,3 +222,21 @@ test('a water Build-up start is saved within the range it runs in', () => {
   assert.equal(normalizeProfile({ waterStart: 1500 }).waterStart, 1500);
   assert.equal(normalizeProfile({ waterStart: 200 }).waterStart, null);
 });
+
+test("an age without a birth date is kept as a year of birth and grows with the years", async () => {
+  const { withBirthYear, withCurrentAge, effectiveProfile } = await import("../src/energy-profile.js");
+  const at = year => new Date(year + "-06-01T12:00:00Z");
+  const saved = withBirthYear(normalizeProfile({ age: 38 }), {}, at(2026));
+  assert.equal(saved.birthYear, 1988);
+  assert.equal(withCurrentAge(saved, at(2028)).age, 40);
+  // An app that posts back the age it was shown, old or current, keeps the year; a changed age replaces it.
+  for (const age of [38, 40]) assert.deepEqual([withBirthYear(normalizeProfile({ age }), saved, at(2028))].map(p => [p.birthYear, p.age]), [[1988, 40]]);
+  assert.equal(withBirthYear(normalizeProfile({ age: 35 }), saved, at(2028)).birthYear, 1993);
+  // A birth date wins, and an age taken away takes the year with it.
+  assert.equal(withBirthYear(normalizeProfile({ birthDate: "1990-03-02", age: 38 }), saved, at(2028)).birthYear, undefined);
+  const none = withBirthYear(normalizeProfile({ birthYear: 1988 }), saved, at(2028));
+  assert.deepEqual([none.birthYear, none.age], [undefined, null]);
+  assert.equal(normalizeProfile(saved).birthYear, 1988, "a saved profile cleaned again keeps it");
+  const year = new Date().getUTCFullYear();
+  assert.equal(effectiveProfile({ age: 30, birthYear: year - 33 }, {}).age, 33);
+});

@@ -192,3 +192,34 @@ test("the daily estimate stores both norms, FRIEND in the columns", () => {
   assert.equal(e.compositeAge, e.details.ages.friend.compositeAge);
   assert.ok(e.details.ages.friend.fitnessAge < e.details.ages.hunt.fitnessAge);
 });
+
+test("the usual range of breathing and oxygen is the same on the card and in the chart, oxygen at most 100 %", async () => {
+  const { buildHealth } = await import("../src/app-health.js");
+  const wellness = rows.map((r, i) => ({ ...r, spO2: i % 2 ? 100 : 98 })).slice(-60);
+  const h = buildHealth({ date: DATE, health: { wellness } });
+  for (const metric of ["respiration", "oxygen"]) {
+    const point = buildHealthSeries({ metric, range: "30d", date: DATE, rows: wellness }).points.at(-1);
+    assert.ok(point.low < point.high, metric);
+    assert.deepEqual([h[metric].low, h[metric].high], [point.low, point.high], metric);
+  }
+  assert.equal(h.oxygen.high, 100);
+  const young = buildHealth({ date: DATE, health: { wellness: wellness.slice(-5) } }).respiration;
+  assert.deepEqual([young.low, young.high], [null, null]);
+});
+
+test("the week before the range comes apart from the points, for the trend table's oldest row", async () => {
+  const { estimatePoints } = await import("../src/health-estimates.js");
+  const month = buildHealthSeries({ metric: "restingHR", range: "30d", date: DATE, rows });
+  assert.equal(month.points.length, 30);
+  assert.deepEqual(month.before.map(p => p.date), [-36, -35, -34, -33, -32, -31, -30].map(day));
+  const quarter = buildHealthSeries({ metric: "restingHR", range: "3m", date: DATE, rows });
+  assert.ok(quarter.before.length <= 1 && quarter.before.every(p => p.date < quarter.points[0].date));
+  // A Sunday: the range starts on a Monday, so only the week before reaches 91 days back.
+  const toSunday = (7 - new Date(DATE + "T12:00:00Z").getUTCDay()) % 7, sunday = day(toSunday), at = r => new Date(Date.parse(r.id + "T12:00:00Z") + toSunday * 86400000).toISOString().slice(0, 10);
+  const s = buildHealthSeries({ metric: "restingHR", range: "3m", date: sunday, rows: rows.map(r => ({ ...r, id: at(r) })) });
+  assert.equal(new Date(sunday + "T12:00:00Z").getUTCDay(), 0);
+  assert.deepEqual(s.before.map(p => p.date), [day(toSunday - 97)]);
+  const e = estimatePoints({ rows: estimates, key: "vo2max", days: 30, date: DATE });
+  assert.equal(e.points.length, 30);
+  assert.deepEqual(e.before.map(p => p.date), [-36, -35, -34, -33, -32, -31, -30].map(day));
+});
