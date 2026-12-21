@@ -66,6 +66,25 @@ struct WeekProposalResponse: Decodable {
         let items: [Item]?
         let warnings: [Warning]?
         let missingAvailability: Bool?
+        /// The chosen days and sports that got no workout (an older server leaves it out).
+        var open: [OpenDay]? = nil
+    }
+
+    /// A day and sport the athlete chose that ends without a workout: why, and
+    /// what works instead (src/week-open-days.js).
+    struct OpenDay: Codable, Equatable, Identifiable {
+        let date: String
+        let sport: String
+        let kind: String
+        let reason: String
+        var shorter: Shorter? = nil
+        var move: Move? = nil
+        /// The n-th workout of the sport that day.
+        var slot: Int? = nil
+        var id: String { date + "|" + sport + "|" + String(slot ?? 0) }
+
+        struct Shorter: Codable, Equatable { let minutes: Int; var environment: String? = nil }
+        struct Move: Codable, Equatable { let date: String; let minutes: Int; var environment: String? = nil }
     }
 
     struct Item: Decodable, Identifiable, Hashable {

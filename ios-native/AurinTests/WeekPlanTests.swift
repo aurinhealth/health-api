@@ -86,6 +86,40 @@ final class WeekPlanTests: XCTestCase {
         XCTAssertEqual(days([mon: empty, next: empty], usualNow: longerSaturday), ["2026-11-28", "2026-12-05"], "a weekday's time: both weeks")
     }
 
+    /// A chosen day without a workout stays with its reason until it gets one or the choice changes.
+    func testOpenDays() throws {
+        let json = #"""
+        {"items":[],"open":[{"date":"2026-10-07","sport":"ride","slot":0,"kind":"time","reason":"Only 20 min free, a ride needs at least 30.",
+          "shorter":{"minutes":30},"move":{"date":"2026-10-08","minutes":60}},
+         {"date":"2026-10-09","sport":"gym","slot":0,"kind":"off","reason":"Gym is off in Settings."}]}
+        """#
+        let open = try XCTUnwrap(JSONDecoder().decode(WeekProposalResponse.Proposal.self, from: Data(json.utf8)).open)
+        XCTAssertEqual(open.map(\.shorter?.minutes), [30, nil])
+        XCTAssertEqual(open.first?.move?.date, "2026-10-08")
+        XCTAssertNil(try JSONDecoder().decode(WeekProposalResponse.Proposal.self, from: Data(#"{"items":[]}"#.utf8)).open)
+
+        func shown(_ date: String, chosen: [String], sessions: [String] = [], today: String = "2026-10-05") -> Int {
+            WeekOpenDays.shown(open, on: date, today: today, chosen: chosen, sessions: sessions).count
+        }
+        XCTAssertEqual(shown("2026-10-07", chosen: ["ride"]), 1)
+        XCTAssertEqual(shown("2026-10-07", chosen: ["ride"], sessions: ["ride"]), 0, "it has a workout now")
+        XCTAssertEqual(shown("2026-10-07", chosen: ["run"]), 0, "the choice changed")
+        XCTAssertEqual(shown("2026-10-07", chosen: ["ride"], today: "2026-10-08"), 0, "the day passed")
+        XCTAssertEqual(shown("2026-10-09", chosen: ["gym"], sessions: ["strength"]), 0)
+
+        // Planned again: only those days change, the past ones go.
+        XCTAssertEqual(WeekOpenDays.merged(open, with: [], on: ["2026-10-07"], today: "2026-10-05").map(\.date), ["2026-10-09"])
+        XCTAssertEqual(WeekOpenDays.merged(open, with: [], on: [], today: "2026-10-08").map(\.date), ["2026-10-09"])
+        // An old offer: the day is a rest day, has the sport, or no longer the time.
+        XCTAssertTrue(WeekOpenDays.fits("ride", minutes: 60, chosen: ["gym"], available: 120, used: 60))
+        XCTAssertTrue(WeekOpenDays.fits("ride", minutes: 60, chosen: [], available: -1, used: 0))
+        XCTAssertFalse(WeekOpenDays.fits("ride", minutes: 60, chosen: [], available: 0, used: 0))
+        XCTAssertFalse(WeekOpenDays.fits("ride", minutes: 60, chosen: ["ride"], available: 120, used: 0))
+        XCTAssertFalse(WeekOpenDays.fits("ride", minutes: 60, chosen: ["gym"], available: 120, used: 90))
+        XCTAssertEqual(shown("2026-10-07", chosen: ["ride", "ride"], sessions: ["ride"]), 1, "the second one is still open")
+        XCTAssertEqual(WeekOpenDays.moved([["ride"], [], ["run"]], sport: "ride", from: 0, to: 2), [[], [], ["run", "ride"]])
+    }
+
     func testDayChoices() {
         var choice = WeekPlanChoice(days: Array(repeating: [], count: 7), rest: [6])
         choice.toggle("ride", day: 0)
