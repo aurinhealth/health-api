@@ -17,6 +17,7 @@ import { coachGymSession } from '../src/gym-compose.js';
 import { markGymForMorning } from '../src/gym-morning.js';
 import { readGymPlan, writeStrengthPlanToDb } from '../src/gym-plan-store.js';
 import { routineMinutes } from '../src/stretching.js';
+import { parseRenamed } from '../src/strength-normalization.js';
 import { writeStrengthPlanToIntervals } from '../src/intervals-strength.js';
 import { exerciseMuscles } from '../src/fitness-insights.js';
 import { internalHeaders } from '../src/internal-auth.js';
@@ -51,7 +52,7 @@ async function api(minutes) {
     getAthleteState, assertTrainingAllowed, environmentFor, indoorMinutes, MANUAL_SPORTS, manualWorkoutType,
     buildCyclingCoachV2, FOCUS_OF, kindOfSystem, isHardKind, generateWorkout, getCapabilities, capabilitiesWithLevel, getWorkout, scheduleWorkoutInIntervals,
     storeLocalEvent, syncLocalWorkout, completeLocalWorkout, generateStrengthPlan, coachGymSession, markGymForMorning, plannedSessionFromRows, weeklyGymDays,
-    readGymPlan, writeStrengthPlanToDb, writeStrengthPlanToIntervals, exerciseMuscles, exercisePreferences,
+    readGymPlan, parseRenamed, writeStrengthPlanToDb, writeStrengthPlanToIntervals, exerciseMuscles, exercisePreferences,
     weekForecast: async () => ({}), computeWeekTargets: async () => ({ items: [] }), planForWeek: async () => ({ plan: null, pw: null, roles: {}, load: null, apply: t => t }), activePlan: async () => null, gymPhaseFor: () => null,
     cached: async (_env, _ctx, _key, load) => load(), athleteThresholds: async () => ({ ftp: 250 }),
     loadCoachInputs: async (_env, _ctx, _auth, date) => ({

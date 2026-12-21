@@ -1,5 +1,5 @@
 import { intensityRpe } from './gym-intensity.js';
-import { normalizeExerciseName } from "./strength-normalization.js";
+import { normalizeExerciseName, placeholders, storedNames } from "./strength-normalization.js";
 import { strengthSetOptions, strengthOptionNote } from './gym-set-options.js';
 import { progressionDecision } from './strength-intelligence.js';
 
@@ -292,21 +292,23 @@ export async function getStrengthHistory(db, limit = 100, { drops = false } = {}
 // to bench press). Read through the (user_id, exercise, workout_date) index,
 // only when the window was full and only the days before it.
 export async function withHistoryOf(db, history, names, limit = 200) {
-  const list = [...new Set((names || []).filter(Boolean).map(String))].slice(0, 80);
+  const list = [...new Set((names || []).filter(Boolean).map(String))].slice(0, 80).flatMap(storedNames);
   if (!list.length || history.length < 500) return history;
   const oldest = history.reduce((a, r) => String(r.workout_date) < a ? String(r.workout_date) : a, String(history[0].workout_date));
-  const result = await db.prepare(`
+  // D1 takes 100 bound values: a long list with the old names goes in more reads.
+  const parts = Array.from({ length: Math.ceil(list.length / 90) }, (_, i) => list.slice(i * 90, i * 90 + 90));
+  const found = (await Promise.all(parts.map(part => db.prepare(`
     SELECT workout_date, plan_row, type, exercise, set_no, planned_kg, planned_reps,
            actual_kg, actual_reps, rpe, completed, note, replacement, execution,
            source, updated_at, cable_ratio
     FROM strength_sets
-    WHERE user_id = ? AND completed = 1 AND type = 'WORK' AND exercise IN (${list.map(() => "?").join(",")}) AND workout_date <= ?
+    WHERE user_id = ? AND completed = 1 AND type = 'WORK' AND exercise IN (${placeholders(part)}) AND workout_date <= ?
     ORDER BY workout_date DESC, plan_row ASC
     LIMIT ?
-  `).bind(db.userId, ...list, oldest, limit).all().catch(() => ({ results: [] }));
+  `).bind(db.userId, ...part, oldest, limit).all().catch(() => ({ results: [] }))))).flatMap(r => r.results || []);
   const key = r => [r.workout_date, r.plan_row, normalizeExerciseName(r.exercise), r.set_no].join("|");
   const seen = new Set(history.map(key));
-  const older = (result.results || []).filter(r => !seen.has(key(r)))
+  const older = found.filter(r => !seen.has(key(r)))
     .map(row => ({ ...row, ...strengthSetOptions(row), exercise: normalizeExerciseName(row.exercise) }));
   return older.length ? cableUnits([...history, ...older]) : history;
 }

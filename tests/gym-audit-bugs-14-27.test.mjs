@@ -35,9 +35,9 @@ test('27: a one-sided exercise stored as L and P rows counts once', () => {
 });
 
 test('14b, 25, 26: names of exercises and workouts do not make a sore muscle; a swim and a leg day get their own stretches', () => {
-  assert.equal(recoveryRoutine({ sport: 'gym', focus: 'Standing calf raise, Lat pulldown, Barbell back squat' }).items.some(i => i.gentle), false);
-  assert.equal(recoveryRoutine({ sport: 'gym', focus: 'Barbell deadlift, Hip thrust, Forward Lunge' }).items[0].key, 'hip_flexor');
-  assert.equal(recoveryRoutine({ sport: 'gym', focus: 'Hanging leg raise, Lat pulldown, Barbell bench press' }).items[0].key, 'chest');
+  assert.equal(recoveryRoutine({ sport: 'gym', focus: 'Standing Calf Raise, Lat Pulldown, Barbell Back Squat' }).items.some(i => i.gentle), false);
+  assert.equal(recoveryRoutine({ sport: 'gym', focus: 'Barbell deadlift, Hip Thrust Machine, Forward Lunge' }).items[0].key, 'hip_flexor');
+  assert.equal(recoveryRoutine({ sport: 'gym', focus: 'Hanging Leg Raise, Lat Pulldown, Barbell Bench Press' }).items[0].key, 'chest');
   const swim = recoveryRoutine({ sport: 'swim', focus: 'Backstroke 1500' }).items;
   assert.deepEqual(swim.slice(0, 2).map(i => i.key), ['lats', 'shoulder']);
   assert.ok(!swim.some(i => i.gentle));
@@ -56,19 +56,19 @@ test('23, 24: a bodyweight pull-up warms up without added weight; English warm-u
   assert.deepEqual(none.map(r => r[3]), ['0']);
   assert.equal(warmupRows('Wide-Grip Pull-Up', 5)[0][3], '0');
   assert.deepEqual(warmupRows('Neutral-Grip Pull-Up', 20).map(r => Number(String(r[3]).replace(',', '.'))), [7.5, 12.5, 15]);
-  const en = withLang('en', () => warmupRows('Lat pulldown', 47.5));
+  const en = withLang('en', () => warmupRows('Lat Pulldown', 47.5));
   assert.ok(en.every(r => !String(r[3]).includes(',')), en.map(r => r[3]).join());
-  const cs = withLang('cs', () => warmupRows('Lat pulldown', 47.5));
+  const cs = withLang('cs', () => warmupRows('Lat Pulldown', 47.5));
   assert.ok(cs.some(r => String(r[3]).includes(',')), cs.map(r => r[3]).join());
 });
 
 test('19: a swap keeps the drop sets after their sets, as much lighter', () => {
   const date = '2026-11-30';
-  const work = n => ['WORK', 'Cable triceps extension', String(n), '30', '8–12', '', '', '', 'FALSE', '', '', 'FALSE', '', '', 'M'];
-  const drop = n => ['DROP', 'Cable triceps extension', String(n), '22.5', 'max', '', '', '', 'FALSE', 'dropset', '', 'FALSE', '', '', 'D'];
+  const work = n => ['WORK', 'Rope Triceps Pushdown', String(n), '30', '8–12', '', '', '', 'FALSE', '', '', 'FALSE', '', '', 'M'];
+  const drop = n => ['DROP', 'Rope Triceps Pushdown', String(n), '22.5', 'max', '', '', '', 'FALSE', 'dropset', '', 'FALSE', '', '', 'D'];
   const values = planValues({ date, rows: [work(1), work(2), work(3), drop(3)] });
-  const history = [1, 2, 3].map(n => ({ workout_date: '2026-11-20', plan_row: 10 + n, type: 'WORK', exercise: 'Cable overhead triceps extension', set_no: n, actual_kg: 25, actual_reps: 12, rpe: 8, completed: 1 }));
-  const action = prepareGymSwap({ values, history }, 'Cable triceps extension', 'Cable overhead triceps extension', 'r');
+  const history = [1, 2, 3].map(n => ({ workout_date: '2026-11-20', plan_row: 10 + n, type: 'WORK', exercise: 'Overhead Cable Triceps Extension', set_no: n, actual_kg: 25, actual_reps: 12, rpe: 8, completed: 1 }));
+  const action = prepareGymSwap({ values, history }, 'Rope Triceps Pushdown', 'Overhead Cable Triceps Extension', 'r');
   const types = action.replacementRows.map(r => r[0]);
   assert.deepEqual(types.filter(t => t !== 'WARMUP'), ['WORK', 'WORK', 'WORK', 'DROP']);
   const rows = action.replacementRows, last = rows.at(-1);

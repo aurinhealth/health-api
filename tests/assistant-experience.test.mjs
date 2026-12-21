@@ -14,7 +14,7 @@ import { partialCoachAnswer,readOpenAIStream,assistantStreamResponse } from '../
 import { startDashboardSync,dashboardSyncStatus } from '../src/dashboard-sync.js';
 const date='2026-10-04';
 const make=(exercise,done=false)=>['WORK',exercise,'1','10','8–12','','','',done?'TRUE':'FALSE','Poznámka','','TRUE','A'];
-const gym={values:planValues({date,rows:[make('DB Arnold press'),make('Low row',true)]}),history:[]};
+const gym={values:planValues({date,rows:[make('Arnold Press'),make('Seated Cable Row',true)]}),history:[]};
 test('status expires on the chosen Prague calendar day without losing preferences',async()=>{
   const db=scopedDb(createD1(),1);
   await updateAthleteState(db,{memory:'Nemám rád masáže'},{date});
@@ -30,33 +30,33 @@ test('status expires on the chosen Prague calendar day without losing preference
 });
 test('gym context includes actual planned sets and usable replacements',()=>{
   const context=todayGymContext(gym,date),arnold=context.exercises[0];
-  assert.equal(arnold.name,'DB Arnold press');assert.equal(arnold.sets[0].kg,10);assert.equal(arnold.sets[0].toFailure,true);
-  assert.ok(arnold.alternatives.some(a=>a.name==='DB shoulder press'));
+  assert.equal(arnold.name,'Arnold Press');assert.equal(arnold.sets[0].kg,10);assert.equal(arnold.sets[0].toFailure,true);
+  assert.ok(arnold.alternatives.some(a=>a.name==='Seated Dumbbell Shoulder Press'));
   assert.equal(todayGymContext(gym,'2026-10-05'),null);
   // Alternatives and swaps follow the athlete's own equipment, not the default gym.
   const home={...gym,equipment:{equipment:'bodyweight',stations:[]}};
-  assert.ok(!todayGymContext(home,date).exercises[0].alternatives.some(a=>a.name==='DB shoulder press'));
-  assert.throws(()=>prepareGymSwap(home,'DB Arnold press','DB shoulder press','Náhrada'),/katalogu/);
+  assert.ok(!todayGymContext(home,date).exercises[0].alternatives.some(a=>a.name==='Seated Dumbbell Shoulder Press'));
+  assert.throws(()=>prepareGymSwap(home,'Arnold Press','Seated Dumbbell Shoulder Press','Náhrada'),/katalogu/);
 });
 test('confirmed exercise swap preserves logged sets, options and unrelated edits',()=>{
-  const action=prepareGymSwap(gym,'DB Arnold press','DB shoulder press','Jednodušší tlak.'),changed=structuredClone(gym.values);
+  const action=prepareGymSwap(gym,'Arnold Press','Seated Dumbbell Shoulder Press','Jednodušší tlak.'),changed=structuredClone(gym.values);
   changed.at(-1)[5]='45';changed.at(-1)[6]='8';
   const values=applyGymSwap(changed,action),context=todayGymContext({values},date);
   assert.deepEqual(values.at(-1),changed.at(-1));assert.deepEqual(values.slice(0,7),changed.slice(0,7));
-  assert.equal(context.exercises[0].name,'DB shoulder press');assert.equal(context.exercises[0].sets[0].superset,'A');assert.equal(context.exercises[0].sets[0].toFailure,true);
+  assert.equal(context.exercises[0].name,'Seated Dumbbell Shoulder Press');assert.equal(context.exercises[0].sets[0].superset,'A');assert.equal(context.exercises[0].sets[0].toFailure,true);
   // Nothing done before that relates to it: no guessed weight.
   assert.equal(context.exercises[0].sets[0].kg,null);assert.equal(action.kg,null);
   changed[7][8]='TRUE';assert.throws(()=>applyGymSwap(changed,action),/mezitím/);
-  assert.throws(()=>prepareGymSwap(gym,'Low row','Lat pulldown','Náhrada'),/Rozcvičený/);
-  assert.throws(()=>prepareGymSwap(gym,'DB Arnold press','Pivot leg press','Náhrada'),/partii/);
+  assert.throws(()=>prepareGymSwap(gym,'Seated Cable Row','Lat Pulldown','Náhrada'),/Rozcvičený/);
+  assert.throws(()=>prepareGymSwap(gym,'Arnold Press','Leg Press','Náhrada'),/partii/);
   // A remembered shoulder pain refuses an overhead press and hides it from the alternatives (Revize 2026-10-16, nález 24).
-  assert.throws(()=>prepareGymSwap(gym,'DB Arnold press','DB shoulder press','Náhrada',['Bolí mě rameno']),/bolí|hurts/);
+  assert.throws(()=>prepareGymSwap(gym,'Arnold Press','Seated Dumbbell Shoulder Press','Náhrada',['Bolí mě rameno']),/bolí|hurts/);
   assert.ok(!todayGymContext(gym,date,['Bolí mě rameno']).exercises[0].alternatives.some(a=>/press/i.test(a.name)));
   assert.ok(todayGymContext(gym,date).exercises[0].alternatives.some(a=>/press/i.test(a.name)));
 });
 test('adjustment requests offer a swap and do not default to cancelling gym',()=>{
   const context={athleteState:'active',userMessage:'Upravil bys dnešní cvičení?',gymPlan:gym,week:[{date,planned:[{id:'planned:gym',name:'Gym'}]}]};
-  const actions=[{type:'rest',eventId:'planned:gym',reason:'Včera jsi jel kolo.'},{type:'gym_swap',date,fromExercise:'DB Arnold press',toExercise:'DB shoulder press',reason:'Jednodušší tlak.'}];
+  const actions=[{type:'rest',eventId:'planned:gym',reason:'Včera jsi jel kolo.'},{type:'gym_swap',date,fromExercise:'Arnold Press',toExercise:'Seated Dumbbell Shoulder Press',reason:'Jednodušší tlak.'}];
   assert.deepEqual(validateCoachActions(actions,context,date).map(a=>a.type),['gym_swap']);
   assert.equal(validateCoachActions(actions,{...context,userMessage:'Bolí mě rameno, uprav dnešní cvičení'},date)[0].type,'rest');
   assert.deepEqual(validateCoachActions([actions[1]],{...context,athleteState:'sick'},date),[]);
@@ -64,13 +64,13 @@ test('adjustment requests offer a swap and do not default to cancelling gym',()=
 test('a short exercise adjustment uses Sol with low reasoning and the current plan',async()=>{
   const original=globalThis.fetch,calls=[];globalThis.fetch=async(_,options)=>{calls.push(JSON.parse(options.body));return Response.json({output_text:'Odpověď'});};
   try{await askCoach({OPENAI_API_KEY:'test'},'Změnil bys něco na dnešním cvičení?',{todayGym:todayGymContext(gym,date)});
-    assert.equal(assistantTask('Uprav dnešní cvičení'),'adjustment');assert.equal(calls[0].model,'gpt-6.2-sol');assert.equal(calls[0].reasoning.effort,'low');assert.match(JSON.stringify(calls[0].input),/DB Arnold press/);
+    assert.equal(assistantTask('Uprav dnešní cvičení'),'adjustment');assert.equal(calls[0].model,'gpt-6.2-sol');assert.equal(calls[0].reasoning.effort,'low');assert.match(JSON.stringify(calls[0].input),/Arnold Press/);
   }finally{globalThis.fetch=original;}
 });
 test('council hides empty nutrition and boilerplate, and follows the athlete sport',()=>{
   assert.deepEqual(buildCoachCouncil({date,daily:{training:{},nutrition:{calorieTarget:2400,foodLog:{totals:{kcal:0}}}}}).coaches,[]);
   const r=buildCoachCouncil({date,focus:{sportLabel:'běh'},gym,daily:{training:{planned:[{name:'Gym',type:'WeightTraining'}]}}});
-  assert.equal(r.coaches[0].title,'Silový trenér (běh)');assert.match(r.coaches[0].actions[0],/DB Arnold press/);assert.equal(r.coaches[0].evidence,undefined);
+  assert.equal(r.coaches[0].title,'Silový trenér (běh)');assert.match(r.coaches[0].actions[0],/Arnold Press/);assert.equal(r.coaches[0].evidence,undefined);
 });
 test('morning summary combines fresh sleep, yesterday load and current form without inventing missing data',()=>{
   const r=buildCoachCouncil({date,sleepSessions:[{date,durationMin:330}],fitness:{tsb:-28},yesterday:{training:{completed:[{name:'Ride',durationHours:3,tss:180}]}}});
@@ -106,7 +106,7 @@ test('morning summary counts a workout already done today instead of saying noth
   const both=buildCoachCouncil({date,sleepSessions:[{date,durationMin:470}],fitness:{tsb:-5},daily:{training:{planned:[{id:3,name:'Full body',type:'WeightTraining'},{id:4,name:'Endurance',type:'Ride'}],completed:[{id:'g',type:'WeightTraining',durationHours:1}]}}}).morningSummary;
   assert.match(both.text,/Dnes hotovo: Posilovna, 1 h\. Ještě v plánu: Endurance\./);
   // A gym session logged in the app without a watch workout counts too.
-  const finished={values:planValues({date,rows:[make('DB Arnold press',true),make('Low row',true)]}),history:[]};
+  const finished={values:planValues({date,rows:[make('Arnold Press',true),make('Seated Cable Row',true)]}),history:[]};
   const app=buildCoachCouncil({date,sleepSessions:[{date,durationMin:470}],fitness:{tsb:-5},gym:finished}).morningSummary;
   assert.match(app.text,/Dnes hotovo: Posilovna\./);assert.match(app.recommendation,/^Dnešní trénink \(Posilovna\) máš za sebou\. Zbytek dne patří regeneraci/);
 });
@@ -168,17 +168,17 @@ test('failed streamed work never publishes a completed reply or proposed actions
 });
 
 test('a one-leg press replacing the leg press takes no weight from it (Coach evaluation run 26, S19)',()=>{
-  const date='2026-10-16',history=[-14,-10,-7,-3].flatMap(d=>[1,2,3].map(n=>({workout_date:new Date(Date.parse(date+'T12:00:00Z')+d*86400000).toISOString().slice(0,10),exercise:'Pivot leg press',set_no:n,actual_kg:150,actual_reps:10,rpe:8,completed:1,type:'WORK'})));
-  const values=planValues({date,planName:'Celé tělo',rows:[1,2,3].map(n=>['WORK','Pivot leg press',String(n),'150','8-12','','','','FALSE','[Pauza 120 s]','','FALSE','',''])});
-  const swap=prepareGymSwap({values,history},'Pivot leg press','Single-Leg Press','Leg press je obsazený.');
+  const date='2026-10-16',history=[-14,-10,-7,-3].flatMap(d=>[1,2,3].map(n=>({workout_date:new Date(Date.parse(date+'T12:00:00Z')+d*86400000).toISOString().slice(0,10),exercise:'Leg Press',set_no:n,actual_kg:150,actual_reps:10,rpe:8,completed:1,type:'WORK'})));
+  const values=planValues({date,planName:'Celé tělo',rows:[1,2,3].map(n=>['WORK','Leg Press',String(n),'150','8-12','','','','FALSE','[Pauza 120 s]','','FALSE','',''])});
+  const swap=prepareGymSwap({values,history},'Leg Press','Single-Leg Press','Leg press je obsazený.');
   assert.equal(swap.kg,null);assert.ok(swap.replacementRows.filter(r=>r[0]==='WORK').every(r=>r[3]===''),JSON.stringify(swap.replacementRows));
 });
-// Petr 2026-11-14: One Arm Dumbbell Bench Press (3 sets, each left and right)
-// swapped for DB bench press gave 6 work sets and lost the intensity labels.
+// Petr 2026-11-14: Single-Arm Dumbbell Bench Press (3 sets, each left and right)
+// swapped for Dumbbell Bench Press gave 6 work sets and lost the intensity labels.
 test('a swap keeps the sets of a one-sided exercise and their labels',()=>{
-  const row=(n,side,intensity)=>['WORK','One Arm Dumbbell Bench Press',String(n),'16','8–12','','','','FALSE','','','FALSE','',side,intensity];
+  const row=(n,side,intensity)=>['WORK','Single-Arm Dumbbell Bench Press',String(n),'16','8–12','','','','FALSE','','','FALSE','',side,intensity];
   const values=planValues({date,rows:[1,2,3].flatMap(n=>[row(n,'L',n===3?'H':'M'),row(n,'P',n===3?'H':'M')]).concat([row(4,'L','H')])});
-  const action=prepareGymSwap({values,history:[]},'One Arm Dumbbell Bench Press','DB bench press','Oboustranný tlak.');
+  const action=prepareGymSwap({values,history:[]},'Single-Arm Dumbbell Bench Press','Dumbbell Bench Press','Oboustranný tlak.');
   // The weaker side's extra set stays with the one-sided exercise.
   assert.equal(action.sets,3);
   const work=todayGymContext({values:applyGymSwap(values,action)},date).exercises[0].sets;
@@ -186,8 +186,8 @@ test('a swap keeps the sets of a one-sided exercise and their labels',()=>{
   const parsed=applyGymSwap(values,action).filter(r=>r[0]==='WORK');
   assert.deepEqual(parsed.map(r=>r[14]),['M','M','H']);assert.ok(parsed.every(r=>r[13]===''));
   // Back to one-sided: each set left and right again.
-  const two=planValues({date,rows:[1,2,3].map(n=>['WORK','DB bench press',String(n),'20','6–10','','','','FALSE','','','FALSE','','','M'])});
-  const back=prepareGymSwap({values:two,history:[]},'DB bench press','One Arm Dumbbell Bench Press','Jednoruč.');
+  const two=planValues({date,rows:[1,2,3].map(n=>['WORK','Dumbbell Bench Press',String(n),'20','6–10','','','','FALSE','','','FALSE','','','M'])});
+  const back=prepareGymSwap({values:two,history:[]},'Dumbbell Bench Press','Single-Arm Dumbbell Bench Press','Jednoruč.');
   assert.equal(back.sets,3);assert.deepEqual(back.replacementRows.filter(r=>r[0]==='WORK').map(r=>r[13]),['L','P','L','P','L','P']);
 });
 
@@ -197,55 +197,55 @@ test('the coach adds and removes an exercise, and the plan keeps a sensible orde
   const { prepareGymAdd,applyGymAdd,prepareGymRemove,applyGymRemove,placeExercise,applyGymChange }=await import('../src/coach-gym-adjustment.js');
   const work=(name,n=3,kg='20')=>Array.from({length:n},(_,i)=>['WORK',name,String(i+1),kg,'8–12','','','','FALSE','','','FALSE','','','']);
   const warm=name=>[1,2,3].map(i=>['WARMUP',name,String(i),'10',['8','5','3'][i-1],'','','','FALSE','[WARMUP]','','FALSE','','','']);
-  const values=planValues({date,rows:[...warm('Low row'),...work('Low row'),...work('Cable triceps extension'),...work('Lat pulldown')]});
+  const values=planValues({date,rows:[...warm('Seated Cable Row'),...work('Seated Cable Row'),...work('Rope Triceps Pushdown'),...work('Lat Pulldown')]});
   const plan={values,history:[]};
   const context=todayGymContext(plan,date,[],[],['biceps']);
-  assert.ok(context.addable.biceps.some(a=>a.name==='DB curl'));
-  const add=prepareGymAdd(plan,'DB curl','Biceps navíc.');
+  assert.ok(context.addable.biceps.some(a=>a.name==='Dumbbell Curl'));
+  const add=prepareGymAdd(plan,'Dumbbell Curl','Biceps navíc.');
   assert.equal(add.sets,3);assert.deepEqual([add.position,add.of],[4,4]);
   const added=applyGymChange(values,add),names=rows=>[...new Set(parseStrengthPlan(rows).rows.map(r=>r.exercise))];
   // The others keep their order; the curl goes behind them, with the small muscles.
-  assert.deepEqual(names(added),['Low row','Cable triceps extension','Lat pulldown','DB curl']);
-  assert.equal(parseStrengthPlan(added).rows.filter(r=>r.exercise==='DB curl').length,3);
+  assert.deepEqual(names(added),['Seated Cable Row','Rope Triceps Pushdown','Lat Pulldown','Dumbbell Curl']);
+  assert.equal(parseStrengthPlan(added).rows.filter(r=>r.exercise==='Dumbbell Curl').length,3);
   // A one-sided exercise goes left and right, as the generator writes it.
   assert.deepEqual(parseStrengthPlan(applyGymChange(values,prepareGymAdd(plan,'Dumbbell Concentration Curl','r'))).rows.filter(r=>r.exercise==='Dumbbell Concentration Curl').map(r=>r.side),['L','P','L','P','L','P']);
   assert.throws(()=>applyGymAdd(added,add),/změnil|changed/);
-  assert.throws(()=>prepareGymAdd(plan,'Low row','r'),/už v plánu|already/);
-  assert.throws(()=>prepareGymAdd(plan,'DB curl','r',['Bolí mě loket']),/bolí|hurts/);
-  const remove=prepareGymRemove(plan,'Cable triceps extension','Bez tricepsu.');
-  assert.deepEqual(names(applyGymRemove(values,remove)),['Low row','Lat pulldown']);
-  assert.throws(()=>prepareGymRemove({values:applyGymRemove(values,remove)},'Lat pulldown','r'),/dva|two/);
+  assert.throws(()=>prepareGymAdd(plan,'Seated Cable Row','r'),/už v plánu|already/);
+  assert.throws(()=>prepareGymAdd(plan,'Dumbbell Curl','r',['Bolí mě loket']),/bolí|hurts/);
+  const remove=prepareGymRemove(plan,'Rope Triceps Pushdown','Bez tricepsu.');
+  assert.deepEqual(names(applyGymRemove(values,remove)),['Seated Cable Row','Lat Pulldown']);
+  assert.throws(()=>prepareGymRemove({values:applyGymRemove(values,remove)},'Lat Pulldown','r'),/dva|two/);
   const logged=structuredClone(values);logged[7+3][8]='TRUE';
-  assert.throws(()=>prepareGymRemove({values:logged},'Low row','r'),/Rozcvičený|warmed/);
+  assert.throws(()=>prepareGymRemove({values:logged},'Seated Cable Row','r'),/Rozcvičený|warmed/);
   // Only the changed exercise moves; the rest stays row for row (review of #1087).
-  const two=planValues({date,rows:[...warm('Low row'),...work('Low row'),...work('Cable triceps extension'),...warm('Lat pulldown'),...work('Lat pulldown')]});
-  const moved=placeExercise(two,'Lat pulldown'),rows=parseStrengthPlan(moved).rows;
-  assert.deepEqual([...new Set(rows.map(r=>r.exercise))],['Low row','Lat pulldown','Cable triceps extension']);
-  // Behind Low row the second main lift keeps one warm-up set; Low row keeps its three.
-  assert.deepEqual(rows.filter(r=>r.type==='WARMUP').map(r=>r.exercise+r.setNo),['Low row1','Low row2','Low row3','Lat pulldown1']);
+  const two=planValues({date,rows:[...warm('Seated Cable Row'),...work('Seated Cable Row'),...work('Rope Triceps Pushdown'),...warm('Lat Pulldown'),...work('Lat Pulldown')]});
+  const moved=placeExercise(two,'Lat Pulldown'),rows=parseStrengthPlan(moved).rows;
+  assert.deepEqual([...new Set(rows.map(r=>r.exercise))],['Seated Cable Row','Lat Pulldown','Rope Triceps Pushdown']);
+  // Behind Seated Cable Row the second main lift keeps one warm-up set; Seated Cable Row keeps its three.
+  assert.deepEqual(rows.filter(r=>r.type==='WARMUP').map(r=>r.exercise+r.setNo),['Seated Cable Row1','Seated Cable Row2','Seated Cable Row3','Lat Pulldown1']);
   // A swap of an unrelated exercise leaves the others' rows as they were.
-  const swapPlan={values:two,history:[]},swap=prepareGymSwap(swapPlan,'Cable triceps extension','Cable overhead triceps extension','r');
-  const swapped=applyGymSwap(two,swap),keep=v=>v.filter(r=>['Low row','Lat pulldown'].includes(r[1]));
+  const swapPlan={values:two,history:[]},swap=prepareGymSwap(swapPlan,'Rope Triceps Pushdown','Overhead Cable Triceps Extension','r');
+  const swapped=applyGymSwap(two,swap),keep=v=>v.filter(r=>['Seated Cable Row','Lat Pulldown'].includes(r[1]));
   assert.deepEqual(keep(swapped),keep(two));
   // A started exercise stays first.
-  const startedFirst=planValues({date,rows:[...work('Cable triceps extension'),...warm('Lat pulldown'),...work('Lat pulldown')]});startedFirst[7][8]='TRUE';
-  assert.equal(parseStrengthPlan(placeExercise(startedFirst,'Lat pulldown')).rows[0].exercise,'Cable triceps extension');
+  const startedFirst=planValues({date,rows:[...work('Rope Triceps Pushdown'),...warm('Lat Pulldown'),...work('Lat Pulldown')]});startedFirst[7][8]='TRUE';
+  assert.equal(parseStrengthPlan(placeExercise(startedFirst,'Lat Pulldown')).rows[0].exercise,'Rope Triceps Pushdown');
   // Supersets with warm-ups and drop sets are not taken apart; nothing goes into the middle of one.
   const sup=(type,name,n,letter)=>[type,name,String(n),'20','8–12','','','','FALSE','','','FALSE',letter,'',''];
-  const withSuper=planValues({date,rows:[...work('Cable triceps extension'),...warm('Lat pulldown'),sup('WORK','Lat pulldown',1,'A'),sup('WORK','Cable curl',1,'A'),sup('WORK','Lat pulldown',2,'A'),sup('DROP','Lat pulldown',3,''),sup('WORK','Cable curl',2,'A')]});
-  assert.deepEqual(placeExercise(withSuper,'Lat pulldown'),withSuper);
-  const intoSuper=applyGymAdd(withSuper,prepareGymAdd({values:withSuper,history:[]},'Low row','r'));
-  assert.deepEqual(intoSuper.filter(r=>r[1]!=='Low row'),withSuper);
-  assert.equal(intoSuper.findIndex(r=>r[1]==='Low row'),7);
+  const withSuper=planValues({date,rows:[...work('Rope Triceps Pushdown'),...warm('Lat Pulldown'),sup('WORK','Lat Pulldown',1,'A'),sup('WORK','Cable Curl',1,'A'),sup('WORK','Lat Pulldown',2,'A'),sup('DROP','Lat Pulldown',3,''),sup('WORK','Cable Curl',2,'A')]});
+  assert.deepEqual(placeExercise(withSuper,'Lat Pulldown'),withSuper);
+  const intoSuper=applyGymAdd(withSuper,prepareGymAdd({values:withSuper,history:[]},'Seated Cable Row','r'));
+  assert.deepEqual(intoSuper.filter(r=>r[1]!=='Seated Cable Row'),withSuper);
+  assert.equal(intoSuper.findIndex(r=>r[1]==='Seated Cable Row'),7);
   // Removing one half of a superset leaves the other as a normal exercise.
-  const alone=applyGymRemove(withSuper,prepareGymRemove({values:withSuper},'Cable curl','r'));
-  assert.ok(alone.filter(r=>r[1]==='Lat pulldown').every(r=>r[12]===''));
+  const alone=applyGymRemove(withSuper,prepareGymRemove({values:withSuper},'Cable Curl','r'));
+  assert.ok(alone.filter(r=>r[1]==='Lat Pulldown').every(r=>r[12]===''));
 });
 
 test('add and remove cards pass the checks, an app before API 2 gets none',()=>{
-  const values=planValues({date,rows:[['WORK','Low row','1','20','8–12','','','','FALSE','','','FALSE','','',''],['WORK','Lat pulldown','1','40','8–12','','','','FALSE','','','FALSE','','',''],['WORK','Cable triceps extension','1','15','8–12','','','','FALSE','','','FALSE','','','']]});
+  const values=planValues({date,rows:[['WORK','Seated Cable Row','1','20','8–12','','','','FALSE','','','FALSE','','',''],['WORK','Lat Pulldown','1','40','8–12','','','','FALSE','','','FALSE','','',''],['WORK','Rope Triceps Pushdown','1','15','8–12','','','','FALSE','','','FALSE','','','']]});
   const context={athleteState:'active',userMessage:'Přidej tam biceps a vynech triceps',gymPlan:{values,history:[]},week:[]};
-  const actions=[{type:'gym_add',date,toExercise:'DB curl',reason:'Biceps navíc.'},{type:'gym_remove',date,fromExercise:'Cable triceps extension',reason:'Bez tricepsu.'},{type:'gym_add',date,toExercise:'DB curl',reason:'Znovu.'}];
+  const actions=[{type:'gym_add',date,toExercise:'Dumbbell Curl',reason:'Biceps navíc.'},{type:'gym_remove',date,fromExercise:'Rope Triceps Pushdown',reason:'Bez tricepsu.'},{type:'gym_add',date,toExercise:'Dumbbell Curl',reason:'Znovu.'}];
   assert.deepEqual(validateCoachActions(actions,context,date).map(a=>a.type),['gym_add','gym_remove']);
   assert.deepEqual(validateCoachActions(actions,{...context,oldAppCards:true},date),[]);
 });

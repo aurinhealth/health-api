@@ -6,15 +6,15 @@ import { techniqueFor } from "../src/exercise-technique.js";
 
 // Photo review of 28 Oct 2026: wrong photos swapped or removed.
 const SWAPPED = {
-  "Abs bench crunch": "Ab_Crunch_Machine", "Dumbbell Windmill": "Kettlebell_Windmill", "Barbell Split Squat": "Barbell_Lunge",
-  "Band Pull-Through": "Pull_Through", "DB rear delt fly": "Dumbbell_Lying_Rear_Lateral_Raise",
+  "Machine Crunch": "Ab_Crunch_Machine", "Dumbbell Windmill": "Kettlebell_Windmill", "Barbell Split Squat": "Barbell_Lunge",
+  "Band Pull-Through": "Pull_Through", "Dumbbell Rear Delt Fly": "Dumbbell_Lying_Rear_Lateral_Raise",
   "Incline Machine Chest Press": "Leverage_Incline_Chest_Press",
-  "Decline Machine Chest Press": "Leverage_Decline_Chest_Press", "Glute bridge": "Butt_Lift_Bridge", "Box step-up": "Dumbbell_Step_Ups",
-  "Medicine ball slam": "Overhead_Slam", "Single-Arm Cable Fly": "Single-Arm_Cable_Crossover",
+  "Decline Machine Chest Press": "Leverage_Decline_Chest_Press", "Glute Bridge": "Butt_Lift_Bridge", "Box Step-Up": "Dumbbell_Step_Ups",
+  "Medicine Ball Slam": "Overhead_Slam", "Single-Arm Cable Fly": "Single-Arm_Cable_Crossover",
 };
-const REMOVED = ["Dumbbell Goblet Split Squat", "Dumbbell Deadlift", "Cable triceps kickback", "Dumbbell Push Press", "Dumbbell Overhead Squat",
-  "Kettlebell Clean & Press (Double)", "Smith machine hip thrust", "Bodyweight Box Squat", "Eccentric Calf Lowers",
-  "DB single-leg Romanian deadlift", "Single-Leg Press", "Single-leg calf raise", "Cable Standing Single Arm Chest Press"];
+const REMOVED = ["Goblet Split Squat", "Dumbbell Deadlift", "Cable Triceps Kickback", "Dumbbell Push Press", "Dumbbell Overhead Squat",
+  "Double Kettlebell Clean and Press", "Smith Machine Hip Thrust", "Bodyweight Box Squat", "Eccentric Heel Drop",
+  "Single-Leg Dumbbell Romanian Deadlift", "Single-Leg Press", "Single-Leg Calf Raise", "Standing Single-Arm Cable Chest Press"];
 
 test("swapped exercises show the new Free Exercise DB photos", () => {
   for (const [name, id] of Object.entries(SWAPPED)) {
@@ -44,8 +44,8 @@ test("exercises without a Free Exercise DB photo show RepDB drawings, square", (
     assert.equal(t.photoAspect, 1, name);
   }
   // A Romanian deadlift starts standing; RepDB stores the hinge first.
-  assert.match(exercisePhotos("DB single-leg Romanian deadlift")[0], /single-leg-romanian-deadlift-peak\.webp$/);
-  assert.equal(techniqueFor("Low row").photoAspect, 1.5);
+  assert.match(exercisePhotos("Single-Leg Dumbbell Romanian Deadlift")[0], /single-leg-romanian-deadlift-peak\.webp$/);
+  assert.equal(techniqueFor("Seated Cable Row").photoAspect, 1.5);
 });
 
 // Frames picked from the technique video, 29 Oct 2026: only where neither source has the exercise.
@@ -65,6 +65,6 @@ test("exercises without any photo show frames from their own video, credited, 16
     assert.equal(t.photoCredit, channel, name);
   }
   assert.deepEqual(techniqueFor("Bulgarian Split Squat").photos, ["/exercise-frames/bulgarian-split-squat-start.webp", "/exercise-frames/bulgarian-split-squat-end.webp"]);
-  assert.equal(techniqueFor("Low row").photoCredit, null);
-  assert.equal(techniqueFor("Landmine press").photoCredit, null);
+  assert.equal(techniqueFor("Seated Cable Row").photoCredit, null);
+  assert.equal(techniqueFor("Landmine Press").photoCredit, null);
 });

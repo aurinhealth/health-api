@@ -15,6 +15,8 @@
 // - Time moves an activity typed into Aurin (Zapsat trénink) to another start
 //   the same day; a watch's record keeps the time the watch measured.
 import { L } from './lang.js';
+import { readGymPlan } from './gym-plan-store.js';
+import { parseRenamed } from './strength-normalization.js';
 import { localDateTime } from './user-time.js';
 import { googleExerciseActivity } from './index.js';
 import { DELETED, deleteActivity } from './activity-edits.js';
@@ -166,6 +168,9 @@ export async function undoActivityChange(env, token) {
   // A change of the day's gym plan from the coach (Chat v1): the plan as it
   // was, only while it is still as the change left it.
   if (change.kind === 'gym_plan') {
+    // Stored before the exercises were renamed: both plans, and the day's own row, under today's names.
+    Object.assign(change, parseRenamed(stored.change_json));
+    await readGymPlan(env.DB, change.date, { includeCancelled: true });
     // As the confirm: not on a cancelled day, not while the status holds training.
     const { assertTrainingAllowed, getAthleteState } = await import('./athlete-state.js');
     assertTrainingAllowed(await getAthleteState(env.DB));

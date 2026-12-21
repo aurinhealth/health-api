@@ -12,8 +12,8 @@ import { EXERCISES, FOCUS_GROUPS } from '../src/strength-generator.js';
 // focus from the chat, only where the server has CHAT_V1 on.
 const date = '2026-11-14';
 const sets = (name, kg, reps) => [1, 2, 3].map(n => ['WORK', name, String(n), String(kg), reps, '', '', '', 'FALSE', '[Pauza 120 s]', '', 'FALSE', '', '', '']);
-const full = planValues({ date, planName: 'Celé tělo', timing: { requestedMinutes: 45, estimatedMinutes: 40 }, rows: [...sets('Pivot leg press', 150, '8-12'), ...sets('DB bench press', 26, '8-12'), ...sets('Lat pulldown', 55, '8-12'), ...sets('Seated leg curl', 40, '10-12')] });
-const upper = planValues({ date, planName: 'Horní polovina', rows: [...sets('DB bench press', 26, '8-12'), ...sets('Lat pulldown', 55, '8-12'), ...sets('DB shoulder press', 18, '8-12')] });
+const full = planValues({ date, planName: 'Celé tělo', timing: { requestedMinutes: 45, estimatedMinutes: 40 }, rows: [...sets('Leg Press', 150, '8-12'), ...sets('Dumbbell Bench Press', 26, '8-12'), ...sets('Lat Pulldown', 55, '8-12'), ...sets('Seated Leg Curl', 40, '10-12')] });
+const upper = planValues({ date, planName: 'Horní polovina', rows: [...sets('Dumbbell Bench Press', 26, '8-12'), ...sets('Lat Pulldown', 55, '8-12'), ...sets('Seated Dumbbell Shoulder Press', 18, '8-12')] });
 const LEGS = ['quads', 'hamstrings', 'hips', 'calves'];
 const legWork = values => values.slice(7).some(r => r[0] === 'WORK' && LEGS.some(g => FOCUS_GROUPS[g].exercises.includes(r[1])));
 const minutesOf = values => estimateStrengthTiming(values.slice(7).filter(r => r?.[1]), EXERCISES, 90).estimatedMinutes;
@@ -45,30 +45,30 @@ test('a longer session adds exercises for the halves the plan trains, the rest s
 test('a plan cut to two sets gets its usual sets back before any new exercise', () => {
   // Petr 2026-12-10: Upper Body lengthened to 75 min kept 2 sets on each of 8 exercises.
   const two = (name, kg) => sets(name, kg, '8-12').slice(0, 2);
-  const cut = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [...two('DB bench press', 26), ...two('Lat pulldown', 55), ...two('DB shoulder press', 18)] });
+  const cut = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [...two('Dumbbell Bench Press', 26), ...two('Lat Pulldown', 55), ...two('Seated Dumbbell Shoulder Press', 18)] });
   const setsOf = (values, name) => values.slice(7).filter(r => r[0] === 'WORK' && r[1] === name).map(r => r[2]);
   const longer = extendGymPlan({ values: cut, history: [] }, 75);
-  assert.deepEqual(longer.raised, ['DB bench press', 'Lat pulldown', 'DB shoulder press']);
+  assert.deepEqual(longer.raised, ['Dumbbell Bench Press', 'Lat Pulldown', 'Seated Dumbbell Shoulder Press']);
   for (const name of longer.raised) assert.deepEqual(setsOf(longer.values, name), ['1', '2', '3'], name);
   assert.ok(longer.estimatedMinutes <= 75);
   // The weights stay: every row of a raised exercise has the plan's weight.
   for (const r of longer.values.slice(7).filter(r => r[0] === 'WORK' && longer.raised.includes(r[1]))) assert.equal(r[3], cut.find(c => c[1] === r[1])[3], r[1]);
   // A one-sided exercise that ends on one side gets no half set.
-  const side = (n, s) => ['WORK', 'One-arm DB row', String(n), '20', '8-12', '', '', '', 'FALSE', '', '', 'FALSE', '', s, ''];
-  const odd = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [side(1, 'L'), side(1, 'P'), side(2, 'L'), ...two('Lat pulldown', 55)] });
-  assert.ok(!extendGymPlan({ values: odd, history: [] }, 75).raised.includes('One-arm DB row'));
+  const side = (n, s) => ['WORK', 'Single-Arm Dumbbell Row', String(n), '20', '8-12', '', '', '', 'FALSE', '', '', 'FALSE', '', s, ''];
+  const odd = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [side(1, 'L'), side(1, 'P'), side(2, 'L'), ...two('Lat Pulldown', 55)] });
+  assert.ok(!extendGymPlan({ values: odd, history: [] }, 75).raised.includes('Single-Arm Dumbbell Row'));
   assert.equal(quickOptions({ type: 'workout', sport: 'gym', date, minutes: 75, trim: { values: longer.values, source: cut, removed: [], added: [], raised: longer.raised } }, { today: date, days: [] }).shorter, false, 'no Shorter chip on a card of more sets');
   // A deload week or a return after illness or a break keeps its cut.
   for (const suffix of [', deload week', ', po nemoci', ', after a break']) {
-    const kept = extendGymPlan({ values: planValues({ date, planName: 'Upper Body' + suffix, timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [...two('DB bench press', 26), ...two('Lat pulldown', 55), ...two('DB shoulder press', 18)] }), history: [] }, 75);
+    const kept = extendGymPlan({ values: planValues({ date, planName: 'Upper Body' + suffix, timing: { requestedMinutes: 75, estimatedMinutes: 20 }, rows: [...two('Dumbbell Bench Press', 26), ...two('Lat Pulldown', 55), ...two('Seated Dumbbell Shoulder Press', 18)] }), history: [] }, 75);
     assert.deepEqual(kept?.raised || [], [], suffix);
   }
   // Only the sets fit: no new exercise, and the card still comes.
   const tight = extendGymPlan({ values: cut, history: [] }, minutesOf(cut) + 8);
   assert.ok(tight.raised.length && !tight.added.length, JSON.stringify([tight.raised, tight.added]));
   // An exercise already begun keeps its sets.
-  const begun = cut.map(r => r[1] === 'DB bench press' && r[2] === '1' ? [...r.slice(0, 5), '26', '10', '', 'TRUE', ...r.slice(9)] : r);
-  assert.ok(!extendGymPlan({ values: begun, history: [] }, 75).raised.includes('DB bench press'));
+  const begun = cut.map(r => r[1] === 'Dumbbell Bench Press' && r[2] === '1' ? [...r.slice(0, 5), '26', '10', '', 'TRUE', ...r.slice(9)] : r);
+  assert.ok(!extendGymPlan({ values: begun, history: [] }, 75).raised.includes('Dumbbell Bench Press'));
 });
 
 test('an upper-body day stays without legs and a plan that fills the time gets nothing', () => {
@@ -80,7 +80,7 @@ test('an upper-body day stays without legs and a plan that fills the time gets n
 
 test("a plan whose exercises fall short of its own length is filled up to it", () => {
   // TF 669: Upper Body 1 h 15 min in the calendar, 37 min of exercises, "Chci dnešní trénink na 75 minut".
-  const short = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: minutesOf(upper) }, rows: [...sets('DB bench press', 26, '8-12'), ...sets('Lat pulldown', 55, '8-12'), ...sets('DB shoulder press', 18, '8-12')] });
+  const short = planValues({ date, planName: 'Upper Body', timing: { requestedMinutes: 75, estimatedMinutes: minutesOf(upper) }, rows: [...sets('Dumbbell Bench Press', 26, '8-12'), ...sets('Lat Pulldown', 55, '8-12'), ...sets('Seated Dumbbell Shoulder Press', 18, '8-12')] });
   assert.ok(minutesOf(short) < 70, String(minutesOf(short)));
   const longer = extendGymPlan({ values: short, history: [] }, 75);
   assert.ok(longer?.added.length, 'filled');
@@ -89,7 +89,7 @@ test("a plan whose exercises fall short of its own length is filled up to it", (
 
 test('exercises on a sore part or a broken machine are not added', () => {
   const plain = extendGymPlan({ values: full, history: [] }, 90).added;
-  assert.ok(plain.includes('Hip thrust') && plain.some(n => /cable/i.test(n)), plain.join(', '));
+  assert.ok(plain.includes('Hip Thrust Machine') && plain.some(n => /cable/i.test(n)), plain.join(', '));
   const longer = extendGymPlan({ values: full, history: [] }, 90, ['Bolí mě kyčel'], ['cables']);
   assert.ok(!longer.added.some(n => /hip thrust|glute bridge|abduction|adduction|cable/i.test(n)), longer.added.join(', '));
 });
@@ -102,7 +102,7 @@ test('another focus is a change only when the plan does not have it yet', () => 
   assert.equal(focusChanges(full, { muscles: ['biceps', 'chest'] }), true);
   assert.equal(focusChanges(full, {}), false);
   // A core-only plan changes with either half.
-  const core = planValues({ date, planName: 'Břicho', rows: [...sets('Crunches', '', '15'), ...sets('Plank', '', '60')] });
+  const core = planValues({ date, planName: 'Břicho', rows: [...sets('Crunch', '', '15'), ...sets('Plank', '', '60')] });
   assert.equal(focusChanges(core, { focus: 'lower' }), true);
   assert.equal(focusChanges(core, { focus: 'upper' }), true);
 });
@@ -149,7 +149,7 @@ test('with Chat v1 another focus replaces a plan not started; a started one keep
   assert.deepEqual(kept.replace.source, full);
   assert.ok(!kept.trim);
   assert.match(actionSummary(kept), /místo dosavadního plánu/);
-  const started = full.map(r => r.slice()), i = started.findIndex(r => r[1] === 'Pivot leg press');
+  const started = full.map(r => r.slice()), i = started.findIndex(r => r[1] === 'Leg Press');
   started[i][5] = '150'; started[i][6] = '10'; started[i][8] = 'TRUE';
   assert.equal(planStarted(started), true);
   assert.deepEqual(validateCoachActions([gymAction({ minutes: 60, gymFocus: 'upper' })], { ...ctx, gymPlan: { values: started } }, date, { userInitiated: true }), []);
@@ -175,7 +175,7 @@ test('the replacement is one conditional write: a plan changed meanwhile stays',
     if (/^UPDATE gym_plans/.test(sql)) { const ok = args[3] === stored.json; if (ok) stored.json = args[0]; return { meta: { changes: ok ? 1 : 0 } }; }
     return { meta: {} };
   }, all: async () => ({ results: [] }), first: async () => null }) }) };
-  const plan = { date, planName: 'Horní polovina', rows: sets('DB bench press', 26, '8-12') };
+  const plan = { date, planName: 'Horní polovina', rows: sets('Dumbbell Bench Press', 26, '8-12') };
   const logged = full.map(r => r.slice()); logged[8][8] = 'TRUE';
   assert.equal(await replaceStrengthPlanInDb(db, plan, logged), false);
   assert.equal(stored.json, JSON.stringify(full));
@@ -189,13 +189,13 @@ test('lighter or heavier weights of the plan, done sets kept, only with Chat v1'
   assert.deepEqual(['Dneska to dej lehčí', 'Dej mi těžší váhy', 'Zkrať to a dej lehčí', 'Make it heavier', 'Je to těžké?', 'Uber váhy', 'Víc váhy, cítím se silný', 'lighter weights please', 'Ubrat váhu'].map(gymLoadAsked), [-1, 1, 0, 1, 0, -1, 1, -1, -1]);
   // Not about the session's weights (review of #1091).
   assert.deepEqual(['Mám dneska těžší den', 'Včera byl těžší trénink, jak dnes?', 'Lehčí den by se hodil', 'Dej mi těžší trénink zítra', 'I had a harder day', 'Měl jsem těžkou noc', 'Dej mi po tréninku lehčí jídlo'].map(gymLoadAsked), [0, 0, 0, 0, 0, 0, 0]);
-  const done = full.map(r => r.slice()), i = done.findIndex(r => r[1] === 'Pivot leg press');
+  const done = full.map(r => r.slice()), i = done.findIndex(r => r[1] === 'Leg Press');
   done[i][5] = '150'; done[i][6] = '10'; done[i][8] = 'TRUE';
-  const ticked = done.findIndex((r, j) => j > i && r[1] === 'Pivot leg press'); done[ticked][8] = 'Yes';
+  const ticked = done.findIndex((r, j) => j > i && r[1] === 'Leg Press'); done[ticked][8] = 'Yes';
   const lighter = scalePlanLoads(done, -1);
   assert.equal(lighter[i][3], '150', 'a done set keeps its load');
   assert.equal(lighter[ticked][3], '150', 'a set ticked Yes keeps its load');
-  assert.equal(lighter.find(r => r[1] === 'DB bench press' && r[0] === 'WORK')[3], '22.5');
+  assert.equal(lighter.find(r => r[1] === 'Dumbbell Bench Press' && r[0] === 'WORK')[3], '22.5');
   const ctx = { ...base, gymPlan: { values: full }, userMessage: 'Dneska to v posilovně dej lehčí, cviky nech.' };
   assert.equal(validateCoachActions([gymAction({ minutes: 45 })], ctx, date, { userInitiated: true }).some(a => a.loadStep), false);
   const [kept] = validateCoachActions([gymAction({ minutes: 45 })], { ...ctx, chatV1: true }, date, { userInitiated: true });
@@ -207,10 +207,10 @@ test('lighter or heavier weights of the plan, done sets kept, only with Chat v1'
 
 test('the weight chips always scale the unscaled plan and never logged sets', async () => {
   const { quickChange } = await import('../src/coach-quick-change.js');
-  const logged = full.map(r => r.slice()), i = logged.findIndex(r => r[1] === 'Pivot leg press');
+  const logged = full.map(r => r.slice()), i = logged.findIndex(r => r[1] === 'Leg Press');
   logged[i][5] = '150'; logged[i][6] = '10'; logged[i][8] = 'TRUE';
   const [card] = validateCoachActions([gymAction({ minutes: 45 })], { ...base, chatV1: true, gymPlan: { values: logged }, userMessage: 'Dej mi dneska lehčí váhy.' }, date, { userInitiated: true });
-  const quick = { today: date, budget: {}, planned: [], days: [] }, bench = v => v.find(r => r[1] === 'DB bench press' && r[0] === 'WORK')[3];
+  const quick = { today: date, budget: {}, planned: [], days: [] }, bench = v => v.find(r => r[1] === 'Dumbbell Bench Press' && r[0] === 'WORK')[3];
   const harder = quickChange(card, 'harder', quick).action;
   assert.equal(harder.loadStep, 0);
   assert.deepEqual(harder.trim.values, logged, 'lighter then heavier is the plan again');
@@ -242,7 +242,7 @@ test('persona run 77: "swap upper for lower" replaces the plan, a card at anothe
 test('a length asked in the chat is the whole session: the warm-up, stretching and cardio keep their minutes', () => {
   // Petr 2026-12-10: "pak vůbec neřeší warmupy". 75 min with 8 min of warm-up and 6 of stretching leaves 61 for the exercises.
   const routine = minutes => ({ minutes, items: [{ id: 'x', name: 'x', seconds: minutes * 60 }] });
-  const rows = [...sets('DB bench press', 26, '8-12'), ...sets('Lat pulldown', 55, '8-12'), ...sets('DB shoulder press', 18, '8-12')];
+  const rows = [...sets('Dumbbell Bench Press', 26, '8-12'), ...sets('Lat Pulldown', 55, '8-12'), ...sets('Seated Dumbbell Shoulder Press', 18, '8-12')];
   const timing = { requestedMinutes: 75, estimatedMinutes: minutesOf(upper) };
   const bare = extendGymPlan({ values: planValues({ date, planName: 'Upper Body', timing, rows }), history: [] }, 75);
   const withParts = extendGymPlan({ values: planValues({ date, planName: 'Upper Body', timing, rows, warmup: routine(8), stretching: routine(6) }), history: [] }, 75);

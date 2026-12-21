@@ -38,11 +38,11 @@ test("which sports each sore part holds back", () => {
 
 test("the gym knows the ankle, hip, wrist and elbow and neck too", () => {
   const avoid = text => painfulExercises([text]).avoid;
-  for (const name of ["Standing calf raise", "Box Jump", "Pogo Hops", "Tibialis Raise", "Walking Lunge"]) assert.ok(avoid("Bolí mě kotník").has(name), name);
-  for (const name of ["Hip thrust", "Adduction machine", "Abduction machine", "Sumo Deadlift", "Banded Clamshell"]) assert.ok(avoid("Bolí mě tříslo").has(name), name);
-  for (const name of ["DB curl", "Cable triceps extension", "Push-up", "DB wrist curl", "Dips"]) assert.ok(avoid("Bolí mě zápěstí").has(name), name);
-  for (const name of ["DB shrug", "Cable upright row", "Barbell overhead press"]) assert.ok(avoid("Bolí mě krk").has(name), name);
-  assert.ok(!avoid("Bolí mě kotník").has("Leg extension Prime"));
+  for (const name of ["Standing Calf Raise", "Box Jump", "Pogo Hop", "Tibialis Raise", "Walking Lunge"]) assert.ok(avoid("Bolí mě kotník").has(name), name);
+  for (const name of ["Hip Thrust Machine", "Hip Adduction Machine", "Hip Abduction Machine", "Sumo Deadlift", "Banded Clamshell"]) assert.ok(avoid("Bolí mě tříslo").has(name), name);
+  for (const name of ["Dumbbell Curl", "Rope Triceps Pushdown", "Push-Up", "Dumbbell Wrist Curl", "Dip"]) assert.ok(avoid("Bolí mě zápěstí").has(name), name);
+  for (const name of ["Dumbbell Shrug", "Cable Upright Row", "Barbell Overhead Press"]) assert.ok(avoid("Bolí mě krk").has(name), name);
+  assert.ok(!avoid("Bolí mě kotník").has("Leg Extension"));
   assert.equal(avoid("Kotník už nebolí").size, 0);
 });
 

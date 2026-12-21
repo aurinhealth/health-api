@@ -16,7 +16,7 @@ test("the leaning cable lateral raise shows its own leaning video, not an uprigh
 });
 
 test("the cable lateral raise starts with the arm down", () => {
-  assert.equal(PHOTO_IDS["Cable lateral raise"], undefined);
-  assert.deepEqual(techniqueFor("Cable lateral raise").photos, ["start", "peak"].map(end =>
+  assert.equal(PHOTO_IDS["Cable Lateral Raise"], undefined);
+  assert.deepEqual(techniqueFor("Cable Lateral Raise").photos, ["start", "peak"].map(end =>
     `https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/cable-lateral-raise-${end}.webp`));
 });

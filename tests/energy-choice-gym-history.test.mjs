@@ -54,12 +54,12 @@ test("choices are validated and stored per activity", async () => {
 
 test("gym history groups the work sets by exercise and day, newest first", () => {
   const list = groupStrengthSessions([
-    { workout_date: "2026-10-05", plan_row: 8, exercise: "Barbell bench press", actual_kg: 80, actual_reps: 8, planned_reps: "8-10" },
-    { workout_date: "2026-10-05", plan_row: 9, exercise: "Barbell bench press", actual_kg: 82.5, actual_reps: 6, planned_reps: "6" },
-    { workout_date: "2026-10-01", plan_row: 8, exercise: "Barbell bench press", actual_kg: 80, actual_reps: 7, planned_reps: "" },
-    { workout_date: "2026-09-28", plan_row: 8, exercise: "Lat pulldown", actual_kg: 60, actual_reps: 10, planned_reps: null }
+    { workout_date: "2026-10-05", plan_row: 8, exercise: "Barbell Bench Press", actual_kg: 80, actual_reps: 8, planned_reps: "8-10" },
+    { workout_date: "2026-10-05", plan_row: 9, exercise: "Barbell Bench Press", actual_kg: 82.5, actual_reps: 6, planned_reps: "6" },
+    { workout_date: "2026-10-01", plan_row: 8, exercise: "Barbell Bench Press", actual_kg: 80, actual_reps: 7, planned_reps: "" },
+    { workout_date: "2026-09-28", plan_row: 8, exercise: "Lat Pulldown", actual_kg: 60, actual_reps: 10, planned_reps: null }
   ]);
-  assert.deepEqual(list.map(e => e.name), ["Barbell bench press", "Lat pulldown"]);
+  assert.deepEqual(list.map(e => e.name), ["Barbell Bench Press", "Lat Pulldown"]);
   assert.deepEqual(list[0].sessions.map(s => s.date), ["2026-10-05", "2026-10-01"]);
   assert.deepEqual(list[0].sessions[0].sets[0], { kg: 80, reps: 8, target: 8, rpe: null, top: 10 });
   assert.equal(list[0].sessions[1].sets[0].target, null);

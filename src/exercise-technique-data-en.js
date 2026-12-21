@@ -2,8 +2,8 @@
 export const TECHNIQUE_EN = {
   "Wall Push-Up": {"setup": ["Place your palms on a wall at chest height."], "steps": ["Step back and brace your trunk.", "Bend your elbows and bring your chest towards the wall.", "Press away. Step closer for less resistance."], "mistakes": ["Keep your chin tucked."], "breathing": "Exhale on effort and inhale as you return."},
   "Prone W Raise": {"setup": ["Lie face down with your arms bent into a W."], "steps": ["Look at the floor.", "Lift your hands and elbows slightly and draw your shoulder blades together.", "Pause, then lower your arms."], "mistakes": ["Keep your neck long."], "breathing": "Exhale on effort and inhale as you return."},
-  "Prone Lat Pulldown": {"setup": ["Lie face down with both arms overhead."], "steps": ["Lift your hands just off the floor.", "Draw your elbows down towards your ribs.", "Slowly reach overhead again."], "mistakes": ["Avoid arching your lower back."], "breathing": "Exhale on effort and inhale as you return."},
-  "Reverse Snow Angels": {"setup": ["Lie face down with your arms at your sides."], "steps": ["Lift your hands slightly.", "Sweep your arms overhead as far as feels comfortable.", "Reverse the arc slowly."], "mistakes": ["Keep your chest still."], "breathing": "Exhale on effort and inhale as you return."},
+  "Prone Lat Pull": {"setup": ["Lie face down with both arms overhead."], "steps": ["Lift your hands just off the floor.", "Draw your elbows down towards your ribs.", "Slowly reach overhead again."], "mistakes": ["Avoid arching your lower back."], "breathing": "Exhale on effort and inhale as you return."},
+  "Reverse Snow Angel": {"setup": ["Lie face down with your arms at your sides."], "steps": ["Lift your hands slightly.", "Sweep your arms overhead as far as feels comfortable.", "Reverse the arc slowly."], "mistakes": ["Keep your chest still."], "breathing": "Exhale on effort and inhale as you return."},
   "Bent-Knee Pike Push-Up": {"setup": ["Set your hands shoulder-width apart on the floor, bend your knees and raise your hips."], "steps": ["Press through your palms.", "Bend your elbows and lower your head towards a point in front of your hands.", "Press back up with your hips high."], "mistakes": ["Keep your weight off your head."], "breathing": "Exhale on effort and inhale as you return."},
   "Self-Resisted Biceps Curl": {"setup": ["Keep your elbow at your side, palm up. Rest your other hand on your forearm."], "steps": ["Curl against gentle pressure from your other hand.", "Lower slowly against the same resistance.", "Switch arms after the set."], "mistakes": ["Keep your wrist straight."], "breathing": "Exhale on effort and inhale as you return."},
   "Close-Grip Wall Push-Up": {"setup": ["Put your hands on a wall slightly narrower than shoulder width."], "steps": ["Brace your body.", "Bend your arms close to your sides and move towards the wall.", "Press back smoothly."], "mistakes": ["Avoid flaring your elbows."], "breathing": "Exhale on effort and inhale as you return."},
@@ -12,13 +12,13 @@ export const TECHNIQUE_EN = {
   "Bodyweight Hip Hinge": {"setup": ["Stand with feet hip-width apart and knees soft."], "steps": ["Send your hips back.", "Tip forwards until you feel a gentle stretch in your hamstrings.", "Press through your feet to stand tall."], "mistakes": ["Keep your spine neutral."], "breathing": "Exhale on effort and inhale as you return."},
   "Bodyweight Reverse Lunge": {"setup": ["Stand with feet hip-width apart."], "steps": ["Step back with one foot.", "Bend both knees, keeping your front foot flat.", "Push through your front foot to stand. Switch sides after the set."], "mistakes": ["Keep your front knee in line with your toes."], "breathing": "Exhale on effort and inhale as you return."},
   "Squat to Calf Raise": {"setup": ["Stand with your feet shoulder-width apart."], "steps": ["Squat with your heels down.", "Stand tall before rising onto your toes.", "Lower your heels slowly."], "mistakes": ["Keep your toes on the floor."], "breathing": "Exhale on effort and inhale as you return."},
-  "Dead Bug Heel Taps": {"setup": ["Lie on your back with hips and knees bent to 90 degrees."], "steps": ["Brace your abdomen.", "Lower one heel towards the floor.", "Return and alternate legs. Count reps per side."], "mistakes": ["Keep your lower back against the floor."], "breathing": "Exhale on effort and inhale as you return."},
-  "Quadruped Shoulder Taps": {"setup": ["Start on all fours, hands under shoulders and knees under hips."], "steps": ["Shift your weight onto one hand.", "Tap the opposite shoulder with your free hand.", "Replace your hand and alternate sides. Count reps per side."], "mistakes": ["Keep your pelvis still."], "breathing": "Exhale on effort and inhale as you return."},
+  "Dead Bug Heel Tap": {"setup": ["Lie on your back with hips and knees bent to 90 degrees."], "steps": ["Brace your abdomen.", "Lower one heel towards the floor.", "Return and alternate legs. Count reps per side."], "mistakes": ["Keep your lower back against the floor."], "breathing": "Exhale on effort and inhale as you return."},
+  "Quadruped Shoulder Tap": {"setup": ["Start on all fours, hands under shoulders and knees under hips."], "steps": ["Shift your weight onto one hand.", "Tap the opposite shoulder with your free hand.", "Replace your hand and alternate sides. Count reps per side."], "mistakes": ["Keep your pelvis still."], "breathing": "Exhale on effort and inhale as you return."},
   "Bodyweight Split Squat": {"setup": ["Take a split stance with feet hip-width apart."], "steps": ["Bend both knees and lower straight down.", "Keep your front foot flat as you stand back up.", "Switch feet after your set."], "mistakes": ["Keep your front knee in line with your toes."], "breathing": "Exhale on effort and inhale as you return."},
   "Prone Y Raise": {"setup": ["Lie face down with your arms reaching diagonally forwards in a Y."], "steps": ["Turn your thumbs up.", "Lift your arms slightly with your shoulders away from your ears.", "Lower slowly."], "mistakes": ["Keep your neck neutral."], "breathing": "Exhale on effort and inhale as you return."},
   "Side-Lying Shoulder Abduction": {"setup": ["Lie on your side with your head on your lower arm."], "steps": ["Rest your top arm along your thigh.", "Raise it out to the side towards the ceiling.", "Lower slowly and change sides after the set."], "mistakes": ["Avoid rolling backwards."], "breathing": "Exhale on effort and inhale as you return."},
-  "Quadruped Palm Lifts": {"setup": ["Start on all fours with fingers spread. Keep most of your weight on your knees."], "steps": ["Keep your fingers flat.", "Slowly lift your wrists and the heels of your hands.", "Set your palms back down."], "mistakes": ["Avoid rolling up onto your fingertips."], "breathing": "Exhale on effort and inhale as you return."},
- "Push-up": {
+  "Quadruped Palm Lift": {"setup": ["Start on all fours with fingers spread. Keep most of your weight on your knees."], "steps": ["Keep your fingers flat.", "Slowly lift your wrists and the heels of your hands.", "Set your palms back down."], "mistakes": ["Avoid rolling up onto your fingertips."], "breathing": "Exhale on effort and inhale as you return."},
+ "Push-Up": {
   setup: ["Hands under your shoulders, body in one straight line."],
   steps: [
    "Brace your abs and glutes.",
@@ -28,7 +28,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Arching your lower back or shoulder pain."],
   breathing: "Inhale on the way down, exhale on the way up."
  },
- "Bodyweight squat": {
+ "Bodyweight Squat": {
   setup: ["Feet about shoulder-width apart."],
   steps: [
    "Bend your hips and knees and lower yourself under control.",
@@ -38,7 +38,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Knees caving in or heels lifting."],
   breathing: "Inhale on the way down, exhale on the way up."
  },
- "Glute bridge": {
+ "Glute Bridge": {
   setup: ["Lie on your back, knees bent, feet flat on the floor."],
   steps: [
    "Brace your abs and press your feet into the floor.",
@@ -48,7 +48,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Driving the movement by arching your lower back."],
   breathing: "Exhale as you lift."
  },
- "Dead bug": {
+ "Dead Bug": {
   setup: ["Lie on your back, arms pointing up, knees over your hips."],
   steps: [
    "Brace your abs and keep your lower back on the mat.",
@@ -58,7 +58,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Lower back losing contact with the mat."],
   breathing: "Exhale smoothly as you extend."
  },
- "DB bench press": {
+ "Dumbbell Bench Press": {
   setup: [
    "Sit on the end of a flat bench with the dumbbells on your thighs, then exhale and use your knees to help kick them up as you lie back.",
    "Squeeze your shoulder blades together and down, feet planted on the floor, chest slightly up.",
@@ -77,7 +77,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you press up."
  },
- "Low row": {
+ "Seated Cable Row": {
   setup: [
    "Set the seat so the handles are level with your lower chest or belly button.",
    "Rest your chest on the pad (if the machine has one), feet planted on the footrests.",
@@ -96,7 +96,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you release."
  },
- "DB shoulder press": {
+ "Seated Dumbbell Shoulder Press": {
   setup: [
    "Set the adjustable bench backrest almost upright (about 80–85°).",
    "Rest the dumbbells on your thighs and lift them to your shoulders, palms facing forward or slightly in.",
@@ -115,7 +115,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale at the bottom, exhale as you press up."
  },
- "Pivot leg press": {
+ "Leg Press": {
   setup: [
    "Set the backrest so your knees reach roughly 90° at the bottom and your hips stay on the seat.",
    "Feet on the platform shoulder-width apart, toes slightly out, whole foot in contact.",
@@ -134,7 +134,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you push."
  },
- "Prone leg curl Prime": {
+ "Lying Leg Curl": {
   setup: [
    "Lie face down with your knee joint lined up with the machine's pivot, knees just past the edge of the pad.",
    "Set the roller just above your heels / on your lower calves.",
@@ -153,7 +153,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "Cable curl": {
+ "Cable Curl": {
   setup: [
    "Set the pulley all the way down and attach a straight or EZ bar.",
    "Take a shoulder-width underhand grip and step one step back from the machine so the cable is taut.",
@@ -172,7 +172,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "DB curl": {
+ "Dumbbell Curl": {
   setup: [
    "Stand with feet hip-width apart, dumbbells at your sides.",
    "Pull your shoulders back and down and brace your abs.",
@@ -191,7 +191,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "Hammer curl": {
+ "Hammer Curl": {
   setup: [
    "Stand with feet shoulder-width apart, dumbbells at your sides in a neutral grip (palms facing each other).",
    "Shoulders down and back, elbows at your sides.",
@@ -210,7 +210,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "Cable triceps extension": {
+ "Rope Triceps Pushdown": {
   setup: [
    "Set the pulley high and attach a rope or straight bar.",
    "Stand facing the machine, knees soft, torso leaning slightly forward.",
@@ -229,7 +229,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press down, inhale on the way back."
  },
- "Abs bench crunch": {
+ "Machine Crunch": {
   setup: [
    "Set the seat so the machine's pivot is roughly level with your lower ribs/belly button.",
    "Rest your shoulders against the pads and grab the handles or rest your arms on the pads.",
@@ -248,7 +248,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you crunch, inhale on the way back."
  },
- "Chest flat press Prime": {
+ "Machine Chest Press": {
   setup: [
    "Set the seat so the handles are level with your mid-chest.",
    "Keep your whole back on the backrest, shoulder blades pulled back and down, feet on the floor.",
@@ -267,7 +267,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale on the way back."
  },
- "Shoulder press Prime": {
+ "Machine Shoulder Press": {
   setup: [
    "Set the seat so the handles are at shoulder level or slightly below.",
    "Back on the backrest, feet planted on the floor, abs braced.",
@@ -286,7 +286,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale as you lower."
  },
- "Lat pulldown": {
+ "Lat Pulldown": {
   setup: [
    "Set the pad so it holds your thighs firmly.",
    "Overhand grip slightly wider than your shoulders.",
@@ -305,7 +305,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull down, inhale as you release."
  },
- "Standing rowing machine": {
+ "Standing Machine Row": {
   setup: [
    "Set the pad/footplates so the handles are level with your lower chest.",
    "Stand in a stable position, knees slightly bent, chest against the pad (if the machine has one).",
@@ -324,7 +324,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you release."
  },
- "Pendulum squat": {
+ "Pendulum Squat": {
   setup: [
    "Set the shoulder pads firmly on your traps, with your whole back on the backrest.",
    "Feet on the platform shoulder-width apart, toes slightly out, whole foot down.",
@@ -343,7 +343,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace before you lower, exhale as you push up."
  },
- "Leg extension Prime": {
+ "Leg Extension": {
   setup: [
    "Set the backrest so your knee joint lines up with the machine's pivot.",
    "Place the roller on your lower shins just above your ankles.",
@@ -362,7 +362,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you extend, inhale as you lower."
  },
- "Hip thrust": {
+ "Hip Thrust Machine": {
   setup: [
    "Rest your upper back (lower edges of your shoulder blades) on the bench and place the padded bar in the crease of your hips.",
    "Feet hip-width apart, far enough out that your shins are vertical at the top.",
@@ -381,7 +381,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale at the bottom, exhale as you lift."
  },
- "DB Romanian deadlift": {
+ "Dumbbell Romanian Deadlift": {
   setup: [
    "Stand hip-width apart, dumbbells in front of your thighs.",
    "Knees slightly bent, shoulders back and down.",
@@ -400,7 +400,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace at the top, exhale as you come up."
  },
- "Barbell Romanian deadlift": {
+ "Barbell Romanian Deadlift": {
   setup: [
    "Unrack the bar at thigh height with a shoulder-width overhand grip.",
    "Stand hip-width apart, knees slightly bent.",
@@ -419,7 +419,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace at the top, exhale as you come up."
  },
- "DB Bulgarian split squat": {
+ "Dumbbell Bulgarian Split Squat": {
   setup: [
    "Stand a big step (about 60–80 cm) in front of a bench and rest the top of your back foot on it.",
    "Hold the dumbbells at your sides.",
@@ -438,7 +438,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you push up."
  },
- "Adduction machine": {
+ "Hip Adduction Machine": {
   setup: [
    "Sit with your back on the backrest, knees at roughly 90°.",
    "Pads on the inside of your thighs near the knees.",
@@ -457,7 +457,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you squeeze in, inhale as you open."
  },
- "Abduction machine": {
+ "Hip Abduction Machine": {
   setup: [
    "Sit with your knees at roughly 90°, feet on the footrests.",
    "Pads on the outside of your thighs just above the knees.",
@@ -476,7 +476,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you push out, inhale on the way back."
  },
- "Pec deck": {
+ "Pec Deck": {
   setup: [
    "Set the seat so the handles are level with your mid-chest.",
    "Back on the backrest, shoulder blades pulled back and down.",
@@ -495,7 +495,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you bring your hands together, inhale on the way back."
  },
- "Rear delt pec deck": {
+ "Reverse Pec Deck": {
   setup: [
    "Sit facing the backrest with your chest against it.",
    "Set the seat so the handles are at shoulder level or slightly below.",
@@ -514,7 +514,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you open your arms, inhale on the way back."
  },
- "Cable lateral raise": {
+ "Cable Lateral Raise": {
   setup: [
    "Set the pulley low (or at hip height) and attach a D-handle or ankle cuff.",
    "Stand side-on to the machine and hold the handle in your far hand, with the cable running in front of your body.",
@@ -533,7 +533,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you raise, inhale as you lower."
  },
- "Cable pullover": {
+ "Cable Pullover": {
   setup: [
    "Set the pulley high (above your head) and attach a straight bar or rope.",
    "Step back 1–2 steps, hinge slightly at the hips, knees soft.",
@@ -552,7 +552,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull down, inhale on the way back."
  },
- "Cable rear delt fly": {
+ "Cable Rear Delt Fly": {
   setup: [
    "Set the pulley at shoulder height; with no handle, grab the cable by the ball stopper, or use a D-handle.",
    "Stand facing or side-on to the machine and grab the cable with your opposite hand.",
@@ -571,7 +571,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you open your arm, inhale on the way back."
  },
- "Pallof press": {
+ "Pallof Press": {
   setup: [
    "Set the pulley at chest height and attach a D-handle.",
    "Stand side-on to the machine and step out until the cable is taut.",
@@ -590,7 +590,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press out, breathe calmly during the hold, inhale on the way back."
  },
- "Cable woodchop": {
+ "Cable Woodchop": {
   setup: [
    "Set the pulley high (high-to-low) or low (low-to-high) and attach a D-handle.",
    "Stand side-on to the machine, feet shoulder-width apart.",
@@ -609,7 +609,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you rotate, inhale on the way back."
  },
- "Hyperextension": {
+ "Back Extension": {
   setup: [
    "Set the pad below the crease of your hips so you can hinge freely.",
    "Hook your heels under the rollers, body in a straight line.",
@@ -628,7 +628,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you come up."
  },
- "Standing calf raise": {
+ "Standing Calf Raise": {
   setup: [
    "Set the shoulder pads so you fit under them with your knees slightly bent.",
    "Balls of your feet on the edge of the step, heels hanging free.",
@@ -647,7 +647,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you rise, inhale as you lower."
  },
- "Cable crunch": {
+ "Cable Crunch": {
   setup: [
    "Set the pulley high and attach a rope.",
    "Kneel facing the machine, about one step away from it.",
@@ -666,7 +666,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you crunch, inhale on the way back."
  },
- "Barbell bench press": {
+ "Barbell Bench Press": {
   setup: [
    "Lie down with your eyes under the bar. Grip slightly wider than your shoulders.",
    "Pull your shoulder blades back and down, keep a slight arch in your upper back, feet planted on the floor.",
@@ -685,7 +685,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace before you lower, exhale once you're past the sticking point."
  },
- "DB incline press": {
+ "Incline Dumbbell Press": {
   setup: [
    "Set the backrest to 30°.",
    "Rest the dumbbells on your thighs and kick them up as you lie back.",
@@ -704,7 +704,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you press."
  },
- "One-arm DB row": {
+ "Single-Arm Dumbbell Row": {
   setup: [
    "Rest the knee and hand of the same side on the bench, other foot planted on the floor.",
    "Back flat, almost parallel to the floor.",
@@ -723,7 +723,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you lower."
  },
- "Standing multi flight": {
+ "Standing Machine Lateral Raise": {
   setup: [
    "Set the handles/pads so your elbows line up with the machine's pivot.",
    "Stand in the middle of the machine, knees soft, torso braced.",
@@ -742,7 +742,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you raise, inhale as you lower."
  },
- "Face pull": {
+ "Face Pull": {
   setup: [
    "Set the pulley at face height or slightly higher and attach a rope.",
    "Grab the rope with an overhand grip (thumbs toward each other) and step back one step.",
@@ -761,7 +761,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Cable overhead triceps extension": {
+ "Overhead Cable Triceps Extension": {
   setup: [
    "Set the pulley at chest height or lower and attach a rope.",
    "Turn your back to the machine, bring the rope behind your head and take a staggered stance.",
@@ -780,7 +780,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you extend, inhale on the way back."
  },
- "Goblet squat": {
+ "Goblet Squat": {
   setup: [
    "Hold the dumbbell vertically by the top plate against your chest, elbows under it.",
    "Feet shoulder-width apart or slightly wider, toes slightly out.",
@@ -799,7 +799,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you push up."
  },
- "Cable glute kickback": {
+ "Cable Glute Kickback": {
   setup: [
    "Set the pulley all the way down and attach the cuff to your ankle.",
    "Stand facing the machine, hold the frame, lean slightly forward with a flat back.",
@@ -818,7 +818,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you kick back, inhale on the way back."
  },
- "Cable pull-through": {
+ "Cable Pull-Through": {
   setup: [
    "Set the pulley all the way down and attach a rope.",
    "Stand with your back to the pulley, run the rope between your legs and grab it with both hands.",
@@ -837,7 +837,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace at the bottom, exhale as you drive your hips forward."
  },
- "Cable hip abduction": {
+ "Cable Hip Abduction": {
   setup: [
    "Set the pulley all the way down and attach the cuff to your outside ankle.",
    "Stand side-on to the pulley and hold the machine with your near hand.",
@@ -856,7 +856,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you raise your leg, inhale on the way back."
  },
- "Barbell hip thrust": {
+ "Barbell Hip Thrust": {
   setup: [
    "Rest your shoulder blades on the edge of an adjustable bench and place the padded bar in the crease of your hips.",
    "Feet hip-width apart, far enough out that your shins are vertical at the top.",
@@ -875,7 +875,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace at the bottom, exhale as you lift your hips."
  },
- "DB reverse lunge": {
+ "Dumbbell Reverse Lunge": {
   setup: [
    "Hold the dumbbells at your sides (kg = one dumbbell).",
    "Stand tall, feet hip-width apart.",
@@ -894,7 +894,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you step back, exhale as you stand up."
  },
- "DB step-up": {
+ "Dumbbell Step-Up": {
   setup: [
    "Set the adjustable bench flat so it's stable.",
    "Hold the dumbbells at your sides (kg = one dumbbell).",
@@ -913,7 +913,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you step up, inhale as you step down."
  },
- "DB single-leg Romanian deadlift": {
+ "Single-Leg Dumbbell Romanian Deadlift": {
   setup: [
    "Hold the dumbbells in front of your thighs (kg = one dumbbell); you can hold onto something with your free hand for balance.",
    "Stand on one leg, knee slightly bent.",
@@ -932,7 +932,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you hinge forward, exhale as you come back up."
  },
- "DB sumo squat": {
+ "Dumbbell Sumo Squat": {
   setup: [
    "Wide stance, toes turned out about 30–45°.",
    "Hold one dumbbell with both hands by the top plate, hanging between your legs.",
@@ -951,7 +951,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale as you stand up."
  },
- "Leg press high feet": {
+ "High-Foot Leg Press": {
   setup: [
    "Set the backrest so your lower back and hips sit firmly in the seat.",
    "Place your feet high on the platform, wider than your shoulders, toes slightly out.",
@@ -970,7 +970,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you push up."
  },
- "Abduction machine forward lean": {
+ "Forward-Leaning Hip Abduction Machine": {
   setup: [
    "Sit on the front edge of the seat, pads on the outside of your knees.",
    "Hinge forward at the hips about 20–30°, back flat.",
@@ -989,7 +989,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you push out, inhale on the way back."
  },
- "Glute hyperextension": {
+ "Glute-Focused Back Extension": {
   setup: [
    "Set the pad so its top edge is below your hips (pelvis above the pad).",
    "Feet turned slightly out, arms crossed over your chest or holding a plate.",
@@ -1008,7 +1008,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale at the bottom, exhale as you come up."
  },
- "Cable fly": {
+ "Cable Fly": {
   setup: [
    "Set both pulleys at shoulder height and attach handles (kg = one side).",
    "Stand in the middle and step one foot forward.",
@@ -1027,7 +1027,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you bring your hands together, inhale as you open your arms."
  },
- "Low-to-high cable fly": {
+ "Low-to-High Cable Fly": {
   setup: [
    "Set both pulleys all the way down and attach handles (kg = one side).",
    "Stand in the middle in a slight split stance, chest up.",
@@ -1046,7 +1046,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull up, inhale as you lower."
  },
- "Single-arm cable row": {
+ "Single-Arm Cable Row": {
   setup: [
    "Set the pulley at chest or waist height and attach a single handle.",
    "Sit or stand facing the pulley, feet planted on the floor.",
@@ -1065,7 +1065,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you release."
  },
- "Close-grip lat pulldown": {
+ "Close-Grip Lat Pulldown": {
   setup: [
    "Attach a close neutral-grip handle (V-handle), palms facing each other.",
    "Knees firmly under the pads, feet on the floor.",
@@ -1084,7 +1084,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you release."
  },
- "Wide-grip low row": {
+ "Wide-Grip Seated Cable Row": {
   setup: [
    "Attach a long bar and take a wide overhand grip.",
    "Feet on the footrests, knees slightly bent.",
@@ -1103,7 +1103,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you release."
  },
- "Barbell row": {
+ "Barbell Row": {
   setup: [
    "Feet hip-width apart, grab the bar with a shoulder-width overhand grip (kg = total bar weight).",
    "Hinge forward at the hips to about 45°, knees slightly bent.",
@@ -1122,7 +1122,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace before you pull, exhale at the top."
  },
- "DB lateral raise": {
+ "Dumbbell Lateral Raise": {
   setup: [
    "Hold the dumbbells at your sides (kg = one dumbbell).",
    "Knees slightly bent, lean slightly forward.",
@@ -1141,7 +1141,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you raise, inhale as you lower."
  },
- "DB Arnold press": {
+ "Arnold Press": {
   setup: [
    "Set the adjustable bench backrest almost upright and sit with your back against it.",
    "Hold the dumbbells in front of your shoulders, palms facing you (kg = one dumbbell).",
@@ -1160,7 +1160,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press up, inhale as you lower."
  },
- "DB rear delt fly": {
+ "Dumbbell Rear Delt Fly": {
   setup: [
    "Set the bench to 30–45° and lie chest-down on it.",
    "Let the dumbbells hang down, palms facing each other (kg = one dumbbell).",
@@ -1179,7 +1179,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you raise your arms, inhale as you lower."
  },
- "DB incline curl": {
+ "Incline Dumbbell Curl": {
   setup: [
    "Set the bench to 45–60° and rest your back and head against it.",
    "Let the dumbbells hang straight down, palms facing forward (kg = one dumbbell).",
@@ -1198,7 +1198,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "Cable rope hammer curl": {
+ "Cable Rope Hammer Curl": {
   setup: [
    "Set the pulley all the way down and attach a rope.",
    "Grab the rope ends with a neutral grip, palms facing each other.",
@@ -1217,7 +1217,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "Cable triceps kickback": {
+ "Cable Triceps Kickback": {
   setup: [
    "Set the pulley low and attach a handle or just use the bare cable.",
    "Grab it with one hand, step back and hinge forward with a flat back.",
@@ -1236,7 +1236,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you extend, inhale on the way back."
  },
- "DB overhead triceps extension": {
+ "Overhead Dumbbell Triceps Extension": {
   setup: [
    "Sit on a bench with back support or stand, abs braced.",
    "Hold one dumbbell with both hands under the top plate.",
@@ -1255,7 +1255,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you extend."
  },
- "Single-leg calf raise": {
+ "Single-Leg Calf Raise": {
   setup: [
    "Stand with the ball of your foot on a raised edge (step, plate), heel hanging.",
    "Hold a dumbbell in the hand on the side of your working leg.",
@@ -1274,7 +1274,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you rise, inhale as you lower."
  },
- "Barbell back squat": {
+ "Barbell Back Squat": {
   setup: [
    "Set the bar in the rack at armpit height and the safeties just below your bottom position.",
    "Place the bar on your traps, grip a bit wider than your shoulders (kg = total bar weight).",
@@ -1293,7 +1293,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and hold your breath on the way down, exhale once you're past the sticking point."
  },
- "Barbell front squat": {
+ "Barbell Front Squat": {
   setup: [
    "Set the bar in the rack at shoulder height and the safeties below your bottom position.",
    "Rest the bar on your front delts close to your neck, elbows high (kg = total bar weight).",
@@ -1312,7 +1312,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and hold your breath on the way down, exhale at the top."
  },
- "Smith machine squat": {
+ "Smith Machine Squat": {
   setup: [
    "Set the Smith bar just below shoulder height and the stops below your bottom position.",
    "Place the bar on your traps and unrack it by rotating your wrists (kg = plates + bar).",
@@ -1331,7 +1331,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale as you push up."
  },
- "Smith machine split squat": {
+ "Smith Machine Split Squat": {
   setup: [
    "Put a bench behind the Smith machine and set the bar at shoulder height (kg = plates + bar).",
    "Place the bar on your traps and rest the top of your back foot on the bench.",
@@ -1350,7 +1350,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale on the way up."
  },
- "Smith machine hip thrust": {
+ "Smith Machine Hip Thrust": {
   setup: [
    "Place a bench crosswise behind the Smith machine and rest the lower part of your shoulder blades on it.",
    "Place the padded bar in the crease of your hips (kg = plates + bar).",
@@ -1369,7 +1369,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale at the bottom, exhale as you lift your hips."
  },
- "Smith machine incline press": {
+ "Incline Smith Machine Press": {
   setup: [
    "Set a bench at 30–45° under the Smith machine so the bar comes down to your upper chest.",
    "Grip a bit wider than your shoulders (kg = plates + bar).",
@@ -1388,7 +1388,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you press."
  },
- "Barbell overhead press": {
+ "Barbell Overhead Press": {
   setup: [
    "Set the bar in the rack at shoulder height and grip it a bit wider than your shoulders (kg = total bar weight).",
    "The bar rests on your front delts, wrists over elbows, elbows slightly in front of the bar.",
@@ -1407,7 +1407,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace at the bottom, exhale at the top."
  },
- "DB wrist curl": {
+ "Dumbbell Wrist Curl": {
   setup: [
    "Kneel or sit at a bench and rest your forearm on it.",
    "Wrist over the edge, palm up (kg = one dumbbell).",
@@ -1426,7 +1426,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "DB reverse wrist curl": {
+ "Dumbbell Reverse Wrist Curl": {
   setup: [
    "Rest your forearm on the bench with your wrist over the edge.",
    "Palm down, hold the dumbbell with an overhand grip (kg = one dumbbell).",
@@ -1445,7 +1445,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you raise, inhale as you lower."
  },
- "Cable reverse curl": {
+ "Cable Reverse Curl": {
   setup: [
    "Set the pulley all the way down and attach a straight bar.",
    "Grab it with a shoulder-width overhand grip.",
@@ -1464,7 +1464,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "DB shrug": {
+ "Dumbbell Shrug": {
   setup: [
    "Hold the dumbbells at your sides, palms facing in (kg = one dumbbell).",
    "Stand shoulder-width apart, knees slightly bent.",
@@ -1483,7 +1483,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you shrug up, inhale as you lower."
  },
- "Barbell shrug": {
+ "Barbell Shrug": {
   setup: [
    "Set the bar in the rack at thigh height (kg = total bar weight).",
    "Grab it with an overhand grip a bit wider than your shoulders and step back one step.",
@@ -1502,7 +1502,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you shrug up, inhale as you lower."
  },
- "Smith machine shrug": {
+ "Smith Machine Shrug": {
   setup: [
    "Set the Smith bar at thigh height (kg = plates + bar).",
    "Grab it with an overhand grip a bit wider than your shoulders and unrack it.",
@@ -1521,7 +1521,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you shrug up, inhale as you lower."
  },
- "Cable upright row": {
+ "Cable Upright Row": {
   setup: [
    "Set the pulley all the way down and attach a straight bar.",
    "Grab it with an overhand grip about shoulder-width apart (a wider grip is easier on your shoulders).",
@@ -1540,7 +1540,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull up, inhale as you lower."
  },
- "Barbell good morning": {
+ "Barbell Good Morning": {
   setup: [
    "Set the bar in the rack at armpit height and the safeties low (kg = total bar weight).",
    "Place the bar on your traps as for a squat and pin it firmly with your hands.",
@@ -1559,7 +1559,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and hold your breath on the way down, exhale at the top."
  },
- "Pull-up": {
+ "Pull-Up": {
   setup: [
    "Grab the bar with an overhand grip slightly wider than your shoulders.",
    "Hang with straight arms, pull your shoulders slightly down away from your ears.",
@@ -1577,7 +1577,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull up, inhale as you lower."
  },
- "Chin-up": {
+ "Chin-Up": {
   setup: [
    "Grab the bar with an underhand grip, shoulder-width apart.",
    "Hang with straight arms, shoulders slightly down.",
@@ -1595,7 +1595,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull up, inhale as you lower."
  },
- "Assisted pull-up": {
+ "Assisted Pull-Up": {
   setup: [
    "Set the counterweight (kg = the machine's help, more kg is easier).",
    "Kneel or stand on the platform and grab the handles overhand.",
@@ -1613,7 +1613,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you lower."
  },
- "Hanging leg raise": {
+ "Hanging Leg Raise": {
   setup: [
    "Grab the bar overhand at shoulder width and hang.",
    "Pull your shoulders slightly down so you don't hang only in the joints.",
@@ -1631,7 +1631,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you raise, inhale as you lower."
  },
- "Dips": {
+ "Dip": {
   setup: [
    "Support yourself on the bars with straight arms, shoulders down away from your ears.",
    "Bend or cross your legs, brace your abs.",
@@ -1649,7 +1649,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you press up."
  },
- "Assisted dip": {
+ "Assisted Dip": {
   setup: [
    "Set the counterweight (more kg is easier).",
    "Kneel or stand on the platform, grab the handles and straighten your arms.",
@@ -1667,7 +1667,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you press up."
  },
- "Kettlebell swing": {
+ "Kettlebell Swing": {
   setup: [
    "Place the kettlebell about 30 cm in front of you, feet slightly wider than your hips.",
    "Hips back, flat back, grab the handle with both hands.",
@@ -1685,7 +1685,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you drive the hips forward, inhale as you hike back."
  },
- "EZ bar curl": {
+ "EZ Bar Curl": {
   setup: [
    "Grab the EZ bar underhand on the inner bends.",
    "Stand tall, feet hip-width apart.",
@@ -1703,7 +1703,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "EZ bar 21s": {
+ "EZ Bar 21s": {
   setup: [
    "Grab the EZ bar underhand on the inner bends.",
    "Stand tall, elbows at your sides, shoulders down.",
@@ -1721,7 +1721,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "EZ bar skull crusher": {
+ "EZ Bar Skull Crusher": {
   setup: [
    "Lie on a flat bench, feet on the floor.",
    "Hold the EZ bar overhand on the narrow bends above your chest, arms straight.",
@@ -1739,7 +1739,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you straighten."
  },
- "Preacher curl": {
+ "Preacher Curl": {
   setup: [
    "Set the seat so your armpits rest on the top edge of the pad.",
    "Lay the backs of your arms on the pad.",
@@ -1757,7 +1757,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },
- "Band pull-apart": {
+ "Band Pull-Apart": {
   setup: [
    "Stand tall, hold the band overhand at shoulder width.",
    "Arms straight in front of your chest at shoulder height.",
@@ -1775,7 +1775,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull apart, inhale as you return."
  },
- "Hack squat": {
+ "Hack Squat": {
   setup: [
    "Rest your back and shoulders against the pads, feet hip-width on the platform.",
    "Release the safeties and straighten your knees (not locked).",
@@ -1793,7 +1793,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you drive up."
  },
- "Seated leg curl": {
+ "Seated Leg Curl": {
   setup: [
    "Set the back pad so your knees line up with the machine's pivot.",
    "Lower roller above your heels, upper pad firmly across your thighs.",
@@ -1811,7 +1811,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale as you return."
  },
- "Glute kickback machine": {
+ "Glute Kickback Machine": {
   setup: [
    "Lean on the chest pad or handles, depending on the machine.",
    "Put the foot of the working leg on the plate or behind the roller.",
@@ -1829,7 +1829,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you kick back, inhale as you return."
  },
- "Seated calf raise": {
+ "Seated Calf Raise": {
   setup: [
    "Sit down and put the balls of your feet on the edge of the platform.",
    "Set the pad snugly on your knees.",
@@ -1847,7 +1847,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you rise, inhale as you lower."
  },
- "T-bar row": {
+ "T-Bar Row": {
   setup: [
    "Stand over the bar or on the machine's platform, feet hip-width apart.",
    "Hinge at the hips, knees slightly bent, flat back.",
@@ -1865,7 +1865,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you lower."
  },
- "Chest-supported row": {
+ "Chest-Supported Machine Row": {
   setup: [
    "Set the seat so the handles are at the height of your lower chest.",
    "Rest your chest on the pad.",
@@ -1883,7 +1883,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you return."
  },
- "TRX row": {
+ "TRX Row": {
   setup: [
    "Shorten the straps, grab the handles and lean back with straight arms.",
    "Keep your body in one line from head to heels.",
@@ -1901,7 +1901,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale as you lower."
  },
- "Barbell incline bench press": {
+ "Incline Barbell Bench Press": {
   setup: [
    "Lie on the incline bench, eyes under the bar, feet planted on the floor.",
    "Grip slightly wider than your shoulders, shoulder blades pinched and down.",
@@ -1919,7 +1919,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale as you lower, exhale as you press up."
  },
- "Trap bar deadlift": {
+ "Trap Bar Deadlift": {
   setup: [
    "Stand in the middle of the trap bar, feet hip-width apart.",
    "Hips back, knees bent, grab the handles, flat back.",
@@ -1937,7 +1937,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale and brace at the bottom, exhale at the top."
  },
- "Landmine press": {
+ "Landmine Press": {
   setup: [
    "Put one end of the bar into the landmine and load plates on the other (kg = plates).",
    "Face the bar in a slight split stance, holding its end at your shoulder with one hand.",
@@ -1955,7 +1955,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale as you lower."
  },
- "Medicine ball slam": {
+ "Medicine Ball Slam": {
   setup: [
    "Use a non-bouncing medicine ball (slam ball).",
    "Stand shoulder-width apart, holding the ball at your chest with both hands.",
@@ -1973,7 +1973,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale at the top, exhale sharply as you slam."
  },
- "Box step-up": {
+ "Box Step-Up": {
   setup: [
    "Set up a stable box at about knee height.",
    "Face the box and put your whole foot of one leg on it.",
@@ -2007,7 +2007,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale as you press."
  },
- "Smith Machine Decline Bench Press": {
+ "Decline Smith Machine Bench Press": {
   setup: [
    "Set the bench slightly head-down and hook your feet under the pads.",
    "Bar over your lower chest, shoulder blades pulled back."
@@ -2071,7 +2071,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale at the bottom, exhale as you press."
  },
- "Smith Machine Seated Overhead Press": {
+ "Seated Smith Machine Overhead Press": {
   setup: [
    "Set the bench almost upright and move it so the bar comes down in front of your face.",
    "Sit with your back on the pad, grip slightly wider than shoulders."
@@ -2087,7 +2087,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale on the way down."
  },
- "Smith Machine Close Grip Bench Press": {
+ "Close-Grip Smith Machine Bench Press": {
   setup: [
    "Flat bench under the Smith bar, bar over your lower chest.",
    "Grip at shoulder width, shoulder blades pulled back."
@@ -2151,7 +2151,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale on the way up, inhale on the way down."
  },
- "Smith machine reverse lunge": {
+ "Smith Machine Reverse Lunge": {
   setup: [
    "Set the Smith bar just below shoulder height and the stops below your bottom position.",
    "Step under the bar, rest it on your upper back and stand with your feet hip-width apart right under it."
@@ -2169,7 +2169,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale as you come back up."
  },
- "Smith machine Romanian deadlift": {
+ "Smith Machine Romanian Deadlift": {
   setup: [
    "Set the Smith bar at thigh height and the stops below your knees.",
    "Stand close to the bar, feet hip-width apart, overhand grip at shoulder width."
@@ -2187,7 +2187,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale before you lower, exhale as you come back up."
  },
- "Barbell reverse lunge": {
+ "Barbell Reverse Lunge": {
   setup: [
    "Set the bar in the rack just below shoulder height and the safeties below your bottom position.",
    "Rest the bar on your upper back, lift it off and step back a step or two."
@@ -2205,7 +2205,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale as you come back up."
  },
- "Landmine squat": {
+ "Landmine Squat": {
   setup: [
    "Put the bar into the landmine and load plates on the free end.",
    "Hold the end of the bar with both hands at your chest, feet a little wider than your hips."
@@ -2223,7 +2223,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale on the way up."
  },
- "Landmine reverse lunge": {
+ "Landmine Reverse Lunge": {
   setup: [
    "Put the bar into the landmine and load plates on the free end.",
    "Hold the end of the bar with both hands at your chest, facing the landmine."
@@ -2241,7 +2241,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale as you come back up."
  },
- "Landmine rotation": {
+ "Landmine Rotation": {
   setup: [
    "Put the bar into the landmine, with a small plate on the free end or none.",
    "Hold the end of the bar in both hands, arms straight in front of your chest, feet shoulder-width apart."
@@ -2259,7 +2259,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you rotate out, inhale through the middle."
  },
- "Trap bar shrug": {
+ "Trap Bar Shrug": {
   setup: [
    "Stand in the middle of the trap bar, feet hip-width apart.",
    "Lift it to standing like a deadlift with a flat back, arms hanging at your sides."
@@ -2277,7 +2277,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale on the way up, inhale on the way down."
  },
- "Trap bar Romanian deadlift": {
+ "Trap Bar Romanian Deadlift": {
   setup: [
    "Stand in the middle of the trap bar, feet hip-width apart.",
    "Lift it to standing like a deadlift."
@@ -2313,7 +2313,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale on the way up."
  },
- "Cable Bench Chest Fly": {
+ "Flat-Bench Cable Fly": {
   setup: [
    "Put the bench between two low pulleys with handles attached.",
    "Lie down holding the handles over your chest, elbows slightly bent."
@@ -2345,7 +2345,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale on the way back."
  },
- "Cable Chest Press": {
+ "Standing Cable Chest Press": {
   setup: [
    "Set the pulleys at chest height, take the handles and step forward.",
    "Stand in a split stance, handles by your chest, abs braced."
@@ -2361,7 +2361,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale on the way back."
  },
- "Cable Decline Bench Press": {
+ "Decline Cable Bench Press": {
   setup: [
    "Set the bench slightly head-down between the low pulleys.",
    "Lie down with the handles by your lower chest, shoulder blades back."
@@ -2377,7 +2377,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale on the way down."
  },
- "Cable High-to-Low Fly": {
+ "High-to-Low Cable Fly": {
   setup: [
    "Set both pulleys high, take the handles and step forward.",
    "Lean forward slightly, elbows slightly bent."
@@ -2393,7 +2393,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Cable Incline Bench Press": {
+ "Incline Cable Bench Press": {
   setup: [
    "Set the bench at 30° between the low pulleys with handles attached.",
    "Lie back with the handles by your upper chest."
@@ -2409,7 +2409,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale on the way down."
  },
- "Cable Standing Single Arm Chest Press": {
+ "Standing Single-Arm Cable Chest Press": {
   setup: [
    "Set the pulley at chest height, face away and take the handle in one hand.",
    "Step forward with the opposite foot, abs braced."
@@ -2441,7 +2441,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Cable Row Bar Standing Row": {
+ "Standing Straight-Bar Cable Row": {
   setup: [
    "Set the pulley at waist height with a straight bar.",
    "Grip it overhand, step back and bend your knees slightly, torso upright."
@@ -2457,7 +2457,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Cable Supinating Row": {
+ "Supinating Cable Row": {
   setup: [
    "Set the pulley at chest height or lower, handle in one hand.",
    "Palm faces down at the start, torso firm."
@@ -2489,7 +2489,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull down, inhale on the way up."
  },
- "Straight Arm Rope Pulldown (Light)": {
+ "Straight-Arm Rope Pulldown": {
   setup: [
    "High pulley with a rope, hold its ends.",
    "Step back and hinge slightly at the hips."
@@ -2553,7 +2553,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you press, inhale on the way down."
  },
- "Cable Single Arm Rear Delt Row": {
+ "Single-Arm Cable Rear Delt Row": {
   setup: [
    "Set the pulley at shoulder height, handle in one hand.",
    "Face the machine, arm stretched out in front of you."
@@ -2585,7 +2585,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you raise, inhale on the way down."
  },
- "Cable Bar Pushdown": {
+ "Straight-Bar Triceps Pushdown": {
   setup: [
    "High pulley with a straight bar, grip it overhand at shoulder width.",
    "Press your elbows to your sides, lean forward slightly."
@@ -2601,7 +2601,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you push down, inhale on the way up."
  },
- "Cable Overhead Straight Bar Extensions": {
+ "Overhead Straight-Bar Cable Triceps Extension": {
   setup: [
    "Low or mid pulley with a straight bar, turn your back to the machine.",
    "Bar behind your head, elbows by your head pointing forward, split stance."
@@ -2617,7 +2617,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you extend, inhale on the way back."
  },
- "Cross-Body Cable Tricep Extension": {
+ "Cross-Body Cable Triceps Extension": {
   setup: [
    "Set the pulley at shoulder height and take the cable or a handle in the far hand.",
    "Stand side-on, elbow bent in front of your body."
@@ -2633,7 +2633,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you extend, inhale on the way back."
  },
- "Reverse-Grip Tricep Pushdown": {
+ "Reverse-Grip Triceps Pushdown": {
   setup: [
    "High pulley with a straight or EZ bar, grip it underhand.",
    "Elbows at your sides, torso upright."
@@ -2649,7 +2649,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale on the way down, inhale on the way up."
  },
- "Single-Arm Overhead Cable Extension": {
+ "Single-Arm Overhead Cable Triceps Extension": {
   setup: [
    "Low pulley with a handle, stand with your back to the machine.",
    "Hold the handle behind your head, elbow pointing up."
@@ -2681,7 +2681,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you straighten, inhale as you bend."
  },
- "Cable Single Arm Rope Pushdown": {
+ "Single-Arm Rope Triceps Pushdown": {
   setup: [
    "High pulley with a rope, hold one end of it.",
    "Elbow at your side, lean forward slightly."
@@ -2697,7 +2697,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale on the way down, inhale on the way up."
  },
- "Machine Cable V Bar Push Downs": {
+ "V-Bar Triceps Pushdown": {
   setup: [
    "High pulley with a V-bar, hold it with both hands.",
    "Elbows at your sides, torso upright."
@@ -2713,7 +2713,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale on the way down, inhale on the way up."
  },
- "Cable Standing Low To High Wood Chopper": {
+ "Low-to-High Cable Woodchop": {
   setup: [
    "Low pulley with a handle; stand side-on and hold it with both hands by your ankle.",
    "Feet wider than hips, knees bent."
@@ -2729,7 +2729,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull up, inhale on the way down."
  },
- "Cable Bench Straight Leg Kickback": {
+ "Bench-Supported Straight-Leg Cable Kickback": {
   setup: [
    "Put a bench in front of the low pulley and the cuff on your ankle.",
    "Rest your torso or forearms on the bench, working leg straight."
@@ -2745,7 +2745,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you kick back, inhale on the way back."
  },
- "Cable 30 Degree Shrug": {
+ "30-Degree Cable Shrug": {
   setup: [
    "Both low pulleys with handles, stand between them.",
    "Arms down, slightly out to the sides at about 30°."
@@ -2777,7 +2777,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Breathe steadily."
  },
- "Cable Bar Face Pull": {
+ "Straight-Bar Cable Face Pull": {
   setup: [
    "Set the pulley at face height with a straight bar.",
    "Grip it overhand wider than your shoulders and step back."
@@ -2793,7 +2793,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Cable Rope Kneeling Face Pull": {
+ "Kneeling Rope Face Pull": {
   setup: [
    "Set the pulley above head height for kneeling, rope attached.",
    "Kneel facing the machine, torso upright, glutes braced."
@@ -2809,7 +2809,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Cable Seated Rope Face Pull": {
+ "Seated Rope Face Pull": {
   setup: [
    "Put a bench in front of the pulley set at seated face height.",
    "Sit down and take the rope, arms straight."
@@ -2825,7 +2825,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Cable Single Leg Laying Leg Curl": {
+ "Single-Leg Lying Cable Leg Curl": {
   setup: [
    "Put the bench a little in front of the low pulley and the cuff on your ankle.",
    "Lie face down with your knees past the end of the bench."
@@ -2841,7 +2841,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you curl, inhale on the way back."
  },
- "Cable Single Arm Underhand Grip Row": {
+ "Single-Arm Underhand Cable Row": {
   setup: [
    "Pulley at waist height, take the handle underhand.",
    "Stand or sit facing the machine, torso firm."
@@ -2857,7 +2857,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Straight Bar Bench Mid Rows": {
+ "Seated Straight-Bar Cable Row": {
   setup: [
    "Put a bench in front of the low pulley with a straight bar.",
    "Sit with your feet braced and grip the bar overhand."
@@ -2969,7 +2969,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull down, inhale on the way up."
  },
- "Calf Press": {
+ "Leg Press Calf Raise": {
   setup: [
    "Sit in the leg press with the balls of your feet on the bottom edge of the platform, heels free.",
    "Legs almost straight, knees soft; keep the safeties locked if the machine allows."
@@ -3017,7 +3017,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale on the way up."
  },
- "Machine Underhand Row": {
+ "Underhand Machine Row": {
   setup: [
    "Set the seat so the handles are at lower chest height.",
    "Chest on the pad, take the handles underhand."
@@ -3033,7 +3033,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way back."
  },
- "Hammer Strength High Row": {
+ "Machine High Row": {
   setup: [
    "Set the seat so the handles are overhead within reach of straight arms.",
    "Thighs under the pad, chest slightly up."
@@ -3049,7 +3049,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale as you pull, inhale on the way up."
  },
- "Hammer Strength Iso-Lateral Row": {
+ "Iso-Lateral Machine Row": {
   setup: [
    "Set the seat so the handles are at shoulder height or lower.",
    "Chest on the pad, take the handles."
@@ -3129,7 +3129,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale on the way up, inhale on the way down."
  },
- "Machine Tricep Extension": {
+ "Machine Triceps Extension": {
   setup: [
    "Set the seat so your elbows rest on the pad level with the pivot.",
    "Take the handles, back on the pad."
@@ -3161,22 +3161,6 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale on the way down, exhale on the way up."
  },
- "Machine Crunch": {
-  setup: [
-   "Set the seat so the pads sit on your upper chest or the handles by your head.",
-   "Hook your feet, back on the pad."
-  ],
-  steps: [
-   "Curl your torso down as if bringing your ribs to your pelvis.",
-   "Hold briefly at the bottom.",
-   "Return slowly."
-  ],
-  mistakes: [
-   "Pulling with the arms instead of the abs.",
-   "Fast rocking."
-  ],
-  breathing: "Exhale as you crunch, inhale on the way back."
- },
  "Captain's Chair Knee Raise": {
   setup: [
    "Forearms on the pads, hands on the grips, back on the pad.",
@@ -3193,7 +3177,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Exhale on the way up, inhale on the way down."
  },
- "Selectorized Torso Rotation Machine": {
+ "Torso Rotation Machine": {
   setup: [
    "Adjust the seat and set the range of rotation to a comfortable amount.",
    "Sit with your feet hooked, chest to the pad or the handles by your chest."
@@ -3215,13 +3199,13 @@ export const TECHNIQUE_EN = {
   mistakes: ["Straightening or bending the elbows during the rep (the fly turns into a press).","Lowering the arms far below the bench."],
   breathing: "Inhale on the way down, exhale as you bring the arms together."
  },
- "Dumbbell Incline Chest Fly": {
+ "Incline Dumbbell Chest Fly": {
   setup: ["Set the back rest to 30–45° and hold the dumbbells over your upper chest.","Shoulder blades pulled back, hips on the seat."],
   steps: ["Bend your elbows slightly and lock that angle.","Lower your arms in an arc out to the sides into a mild stretch.","Bring them back over your chest as if hugging a barrel."],
   mistakes: ["A bench that is too steep, so the shoulders take over.","Knocking the dumbbells together at the top and losing tension."],
   breathing: "Inhale down, exhale up."
  },
- "Dumbbell Neutral High Incline Bench Press": {
+ "Neutral-Grip High-Incline Dumbbell Press": {
   setup: ["Set the back rest to 45–60° and hold the dumbbells at your shoulders, palms facing.","Shoulder blades down and back."],
   steps: ["Press the dumbbells up over your chin, elbows close to your body.","Let them come only slightly together at the top.","Lower slowly back to your shoulders."],
   mistakes: ["Elbows flared out to the sides.","Lifting your hips off the seat."],
@@ -3233,7 +3217,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Elbows straight out to the sides.","Bouncing the dumbbells off your chest."],
   breathing: "Inhale down, exhale as you press."
  },
- "One Arm Dumbbell Bench Press": {
+ "Single-Arm Dumbbell Bench Press": {
   setup: ["Lie on a flat bench with one dumbbell over your chest.","Hold the bench with your free hand, feet wide on the floor."],
   steps: ["Brace your abs so the torso doesn't tilt towards the dumbbell.","Lower the dumbbell to your chest, elbow about 45° from your body.","Press it up and switch arms after the set."],
   mistakes: ["Rolling the torso after the dumbbell.","Dropping the weight without control."],
@@ -3269,7 +3253,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Leaning back and swinging.","Raising above eye level."],
   breathing: "Exhale up, inhale down."
  },
- "Dumbbell Incline Front Raise": {
+ "Incline Dumbbell Front Raise": {
   setup: ["Set the back rest to about 45° and lean back on it.","Dumbbells hang by your sides, palms down."],
   steps: ["Raise your arms in front of you to shoulder height.","Elbows only slightly bent.","Lower slowly back into the stretch."],
   mistakes: ["Lifting your back off the pad.","A weight too heavy, jerked up."],
@@ -3281,13 +3265,13 @@ export const TECHNIQUE_EN = {
   mistakes: ["A deep squat instead of a short dip.","Arching the lower back at the top."],
   breathing: "Inhale before the dip, exhale as you press."
  },
- "Dumbbell Seated Lateral Raises": {
+ "Seated Dumbbell Lateral Raise": {
   setup: ["Sit on a bench with an upright back rest, dumbbells by your sides.","Elbows slightly bent."],
   steps: ["Raise your arms out to the sides to shoulder height.","Lead with the elbows, little finger slightly higher than the thumb.","Lower slowly."],
   mistakes: ["Shrugging towards your ears.","Raising above shoulder height."],
   breathing: "Exhale up, inhale down."
  },
- "Dumbbell Seated Rear Delt Fly": {
+ "Seated Dumbbell Rear Delt Fly": {
   setup: ["Sit on the end of a bench and lean forward, chest over your thighs.","Dumbbells hang below your knees, palms facing."],
   steps: ["Raise your arms out to the sides in an arc, elbows slightly bent.","Hold briefly at the top.","Lower slowly."],
   mistakes: ["Sitting up during the rep.","Squeezing the shoulder blades instead of using the rear delts."],
@@ -3311,19 +3295,19 @@ export const TECHNIQUE_EN = {
   mistakes: ["Leaning to the opposite side.","Arching the lower back."],
   breathing: "Exhale as you press, inhale down."
  },
- "Standing Dumbbell Press": {
+ "Standing Dumbbell Shoulder Press": {
   setup: ["Stand hip-width apart with the dumbbells at your shoulders.","Brace your abs and glutes, ribs down."],
   steps: ["Press the dumbbells overhead, palms forward or facing.","At the top they sit over your shoulders, not in front of your head.","Lower them slowly to your shoulders."],
   mistakes: ["Arching the lower back to get the weight up.","Using a knee dip to help."],
   breathing: "Exhale as you press, inhale down."
  },
- "Bayesian Curl": {
+ "Bayesian Cable Curl": {
   setup: ["Set the pulley low with a single handle, stand facing away and step forward.","The arm is straight and slightly behind your body, palm forward."],
   steps: ["Bend the elbow and curl the handle to your shoulder.","The elbow stays put, behind your body.","Straighten the arm slowly back into the stretch."],
   mistakes: ["The elbow drifting forward, turning it into a plain curl.","Leaning the torso forward."],
   breathing: "Exhale as you curl, inhale down."
  },
- "Close-Grip Push-Up off a Dumbbell": {
+ "Close-Grip Push-Up on a Dumbbell": {
   setup: ["Lay a dumbbell on the floor and put both palms on its ends.","Body in one line from head to heels."],
   steps: ["Lower your chest to the dumbbell, elbows tight to your body.","At the bottom your chest nearly touches it.","Push back up."],
   mistakes: ["Elbows flared out.","Hips sagging or piked."],
@@ -3347,13 +3331,13 @@ export const TECHNIQUE_EN = {
   mistakes: ["Dropping fast and bouncing at the bottom.","Lifting the elbows off the pad."],
   breathing: "Exhale up, inhale down."
  },
- "Dumbbell Skullcrusher": {
+ "Dumbbell Skull Crusher": {
   setup: ["Lie on a flat bench with the dumbbells over your shoulders, palms facing.","Arms vertical, shoulder blades on the bench."],
   steps: ["Bend your elbows and lower the dumbbells beside your head.","The upper arms stay still.","Straighten your elbows back up."],
   mistakes: ["Elbows drifting out.","Moving at the shoulders instead of the elbows."],
   breathing: "Inhale down, exhale up."
  },
- "Dumbbell Tricep Kickback": {
+ "Dumbbell Triceps Kickback": {
   setup: ["Put one hand and knee on the bench, back flat.","Hold the upper arm with the dumbbell at your side, parallel to the floor."],
   steps: ["Straighten the elbow, moving the dumbbell back.","Hold briefly at the top.","Bend the elbow slowly; switch arms after the set."],
   mistakes: ["Swinging the arm from the shoulder.","The upper arm dropping."],
@@ -3371,7 +3355,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Lifting the heel of the bent leg.","Rounding your back and letting the chest fall forward."],
   breathing: "Inhale down, exhale up."
  },
- "Dumbbell Cross Body Romanian Deadlift": {
+ "Cross-Body Dumbbell Romanian Deadlift": {
   setup: ["Stand on one leg, knee slightly bent.","Hold the dumbbell in the hand on the side of the raised leg."],
   steps: ["Hinge at the hip as the free leg goes back.","Take the dumbbell down across your body towards the standing foot.","Drive through the heel to stand; switch legs after the set."],
   mistakes: ["Hips opening to the side.","Rounding the back instead of hinging."],
@@ -3383,7 +3367,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["A rounded back as you lift.","Jerking instead of a smooth pull."],
   breathing: "Inhale and brace at the bottom, exhale at the top."
  },
- "Dumbbell Feet Elevated Glute Bridge": {
+ "Feet-Elevated Dumbbell Glute Bridge": {
   setup: ["Lie on your back with your heels on a bench.","Hold the dumbbell with both hands on your hips."],
   steps: ["Drive your heels into the bench and lift your hips.","Squeeze your glutes at the top, body in line from shoulders to knees.","Lower your hips slowly almost to the floor."],
   mistakes: ["Arching the lower back instead of using the glutes.","Bouncing the hips off the floor."],
@@ -3395,19 +3379,19 @@ export const TECHNIQUE_EN = {
   mistakes: ["Elbows dropping so the dumbbells slide forward.","Knees caving in."],
   breathing: "Inhale down, exhale up."
  },
- "Dumbbell Goblet Alternating Curtsy Lunge": {
+ "Alternating Goblet Curtsy Lunge": {
   setup: ["Stand tall holding a dumbbell upright at your chest.","Feet hip-width apart."],
   steps: ["Step one leg diagonally back behind the other.","Lower until the front thigh is nearly parallel to the floor.","Push back up and alternate legs."],
   mistakes: ["Twisting the hips to the side.","The front knee caving in."],
   breathing: "Inhale down, exhale up."
  },
- "Dumbbell Goblet Bulgarian Split Squat": {
+ "Goblet Bulgarian Split Squat": {
   setup: ["Put the top of your back foot on a bench, front foot well ahead.","Hold a dumbbell upright at your chest."],
   steps: ["Lower straight down, back knee towards the floor.","At the bottom the front thigh is about parallel to the floor.","Push through the front leg back up; switch legs after the set."],
   mistakes: ["Front foot too close to the bench.","Pushing off with the back leg."],
   breathing: "Inhale down, exhale up."
  },
- "Dumbbell Goblet Split Squat": {
+ "Goblet Split Squat": {
   setup: ["Take a long stride, back heel lifted.","Hold a dumbbell upright at your chest."],
   steps: ["Lower straight down until the back knee almost touches the floor.","The front knee follows your toes.","Push up through the front leg; switch legs after the set."],
   mistakes: ["A stride too short, so the knee travels far past the toes.","Leaning the torso forward."],
@@ -3425,7 +3409,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["The arm drifting forward.","A dumbbell that is too heavy."],
   breathing: "Inhale down, exhale up."
  },
- "Dumbbell Single Leg Hip Thrust": {
+ "Single-Leg Dumbbell Hip Thrust": {
   setup: ["Rest your shoulder blades on the edge of a bench, one foot down, the other leg up.","Hold the dumbbell on your hip on the planted side."],
   steps: ["Drive through the heel and lift your hips level.","Squeeze your glutes at the top.","Lower slowly; switch legs after the set."],
   mistakes: ["The pelvis tipping towards the raised leg.","Throwing the head and lower back back."],
@@ -3449,13 +3433,13 @@ export const TECHNIQUE_EN = {
   mistakes: ["A loose dumbbell that could fall.","A small range with a jerk."],
   breathing: "Exhale up, inhale down."
  },
- "Dumbbell Walking Lunges": {
+ "Dumbbell Walking Lunge": {
   setup: ["Stand tall with the dumbbells by your sides.","Have clear space in front of you."],
   steps: ["Take a long step forward and lower, back knee above the floor.","Push off the front leg and bring the back leg forward into the next lunge.","Keep alternating, the same count per leg."],
   mistakes: ["Short steps with the knee far past the toes.","Leaning the torso forward."],
   breathing: "Inhale down, exhale as you rise."
  },
- "Heel Elevated Dumbbell Front Squat": {
+ "Heels-Elevated Dumbbell Front Squat": {
   setup: ["Put your heels on a plate or wedge with the dumbbells on your shoulders.","Feet hip-width apart."],
   steps: ["Lower into a deep squat with an upright torso.","The knees may travel past the toes.","Push the floor away and stand up."],
   mistakes: ["A support that is too high, so you lose balance.","Elbows dropping."],
@@ -3473,7 +3457,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Leaning forward or twisting.","Dumbbells in both hands (they cancel out)."],
   breathing: "Inhale down, exhale up."
  },
- "Dumbbell Single Arm Clean And Press": {
+ "Single-Arm Dumbbell Clean and Press": {
   setup: ["Put the dumbbell between your feet, stance hip-width.","Bend your knees and grip it with one hand, back flat."],
   steps: ["Snap your hips forward and clean the dumbbell to your shoulder, elbow under it.","Press it overhead from the shoulder.","Lower it to the shoulder, then under control to the floor; switch hands after the set."],
   mistakes: ["Pulling with the arm only, no hip drive.","A rounded back at the bottom."],
@@ -3491,7 +3475,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Bending the dumbbell elbow.","Rounding the back instead of hinging at the hip."],
   breathing: "Inhale down, exhale up."
  },
- "Bench Dips": {
+ "Bench Dip": {
   setup: ["Sit on the edge of a bench, hands beside your hips, fingers forward.","Slide your hips off the bench, legs bent or straight."],
   steps: ["Bend your elbows and lower until the upper arms are about level.","Elbows point back, not out.","Straighten your elbows and push up."],
   mistakes: ["Going so deep that the shoulder is strained.","Shoulders dropping to the ears."],
@@ -3515,7 +3499,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["A bar too heavy and bending the elbows.","Arching the lower back."],
   breathing: "Inhale as you lower, exhale as you pull."
  },
- "Barbell Rack Pull": {
+ "Rack Pull": {
   setup: ["Set the rack safeties just above or below your knees and rest the bar on them.","Stand at the bar, grip shoulder-width, back flat."],
   steps: ["Brace and pull the bar up along your thighs.","Lock out your hips and squeeze your shoulder blades at the top.","Return the bar to the safeties under control."],
   mistakes: ["Leaning back at the top.","Dropping the bar onto the safeties."],
@@ -3545,7 +3529,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["A narrow grip and pulling to the chin.","Swinging the torso."],
   breathing: "Exhale up, inhale down."
  },
- "Seated Barbell Military Press": {
+ "Seated Barbell Overhead Press": {
   setup: ["Put a bench with an upright back in the rack, hooks at chin height.","Grip a little wider than your shoulders."],
   steps: ["Unrack the bar and hold it at your upper chest.","Press it overhead, moving your head back slightly and then under the bar.","Lower it slowly to your chest."],
   mistakes: ["Leaning back off the back rest.","Lowering behind your head."],
@@ -3563,13 +3547,13 @@ export const TECHNIQUE_EN = {
   mistakes: ["The bar moving away from your body.","Shrugging."],
   breathing: "Exhale up, inhale down."
  },
- "Barbell Skullcrusher": {
+ "Barbell Skull Crusher": {
   setup: ["Lie on a flat bench with the bar held in a narrow overhand grip over your shoulders.","Arms vertical."],
   steps: ["Bend your elbows and lower the bar to your forehead or just behind your head.","The upper arms stay still.","Straighten your elbows back up."],
   mistakes: ["Elbows flaring out.","Dropping the bar fast towards your face."],
   breathing: "Inhale down, exhale up."
  },
- "Reverse Grip Barbell Curl": {
+ "Reverse-Grip Barbell Curl": {
   setup: ["Stand tall, holding the bar overhand at shoulder width.","Elbows at your sides."],
   steps: ["Curl the bar to your shoulders with straight wrists.","Hold briefly at the top.","Lower the bar slowly."],
   mistakes: ["Wrists bending down.","A bar too heavy and swinging."],
@@ -3581,7 +3565,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Swinging the upper arms forward.","Lifting your chest off the bench."],
   breathing: "Exhale up, inhale down."
  },
- "Barbell Banded Back Squat": {
+ "Banded Barbell Back Squat": {
   setup: ["Tie the bands to the bottom of the rack and loop them over the bar ends.","Put the bar on your upper back and step out of the hooks."],
   steps: ["Sit into the squat under control.","Drive up fast from the bottom against the growing resistance.","Lock out your hips at the top and continue."],
   mistakes: ["Bands stretched unevenly on the two sides.","Knees caving in."],
@@ -3629,19 +3613,19 @@ export const TECHNIQUE_EN = {
   mistakes: ["The torso twisting with the pull.","A rounded back."],
   breathing: "Exhale as you row, inhale as you set down."
  },
- "Kettlebell Renegade Rows": {
+ "Kettlebell Renegade Row": {
   setup: ["Set two kettlebells shoulder-width apart and hold them in a plank.","Feet wide for stability."],
   steps: ["Row one kettlebell to your hip while pushing the other into the floor.","Set it down under control.","Alternate sides, hips still."],
   mistakes: ["Twisting the hips.","Feet together so you lose balance."],
   breathing: "Exhale as you row, inhale at the bottom."
  },
- "Kettlebell Single Arm Row": {
+ "Single-Arm Kettlebell Row": {
   setup: ["Put one hand and knee on the bench, back flat.","Hold the kettlebell in the other hand under your shoulder."],
   steps: ["Row the kettlebell to your hip, elbow going back.","Squeeze the shoulder blade at the top.","Lower slowly; switch arms after the set."],
   mistakes: ["Twisting the torso.","Pulling with the forearm only."],
   breathing: "Exhale as you row, inhale down."
  },
- "Kettlebell Clean & Press (Double)": {
+ "Double Kettlebell Clean and Press": {
   setup: ["Put two kettlebells between your feet, stance hip-width.","Hinge over with a flat back and grip them."],
   steps: ["Swing them back between your legs and snap your hips to clean them to your shoulders, wrists straight.","Press them overhead from the shoulders.","Lower to the shoulders, then swing down into the next rep."],
   mistakes: ["Kettlebells flipping and banging your forearms.","Leaning back on the press."],
@@ -3653,13 +3637,13 @@ export const TECHNIQUE_EN = {
   mistakes: ["A deep squat instead of a dip.","Leaning back at the top."],
   breathing: "Inhale before the dip, exhale as you press."
  },
- "One-Arm Kettlebell Military Press To Side": {
+ "Single-Arm Kettlebell Overhead Press": {
   setup: ["Hold the kettlebell at your shoulder, elbow in.","Stance hip-width, free arm out to the side."],
   steps: ["Lean slightly away from the kettlebell.","Press it over your shoulder, palm forward.","Lower it to the shoulder and stand tall; switch arms after the set."],
   mistakes: ["Leaning too far and losing the brace.","Arching the lower back."],
   breathing: "Exhale as you press, inhale down."
  },
- "Two-Arm Kettlebell Military Press": {
+ "Double Kettlebell Overhead Press": {
   setup: ["Hold the kettlebells at your shoulders, elbows in, wrists straight.","Brace your abs and glutes."],
   steps: ["Press the kettlebells overhead as your palms turn forward.","At the top they sit over your shoulders.","Lower them slowly to your shoulders."],
   mistakes: ["Arching the lower back.","Bent wrists."],
@@ -3701,7 +3685,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Rushing and skipping steps.","The kettlebell arm drifting to the side."],
   breathing: "Breathe steadily, exhale on each rise."
  },
- "Band Kneeling Pulldown": {
+ "Kneeling Band Pulldown": {
   setup: ["Anchor a band high (pull-up bar, door anchor) and kneel under it.","Hold the band ends, arms stretched up."],
   steps: ["Pull your shoulder blades down and drive your elbows to your sides.","Squeeze your back at the bottom.","Let your arms return up slowly."],
   mistakes: ["Leaning the torso back.","Pulling only with the hands."],
@@ -3719,13 +3703,13 @@ export const TECHNIQUE_EN = {
   mistakes: ["Leaning back instead of pulling with the back.","Shrugging."],
   breathing: "Exhale as you row, inhale back."
  },
- "Band Seated Pulldown": {
+ "Seated Band Pulldown": {
   setup: ["Anchor a band high and sit under it on a bench or the floor.","Hold the band ends, arms up."],
   steps: ["Drive your elbows down to your sides.","Squeeze your back at the bottom.","Let your arms return up slowly."],
   mistakes: ["Leaning back.","A jerky pull."],
   breathing: "Exhale down, inhale up."
  },
- "Band Straight Arm Pulldown": {
+ "Straight-Arm Band Pulldown": {
   setup: ["Anchor a band high, stand facing it with a slight lean.","Hold the band with straight arms."],
   steps: ["Pull your arms down to your thighs.","Hold and squeeze your lats at the bottom.","Let your arms return to eye level slowly."],
   mistakes: ["Bending the elbows.","Leaning and pulling with the torso."],
@@ -3755,7 +3739,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Arching the lower back.","The band slipping under your feet."],
   breathing: "Exhale up, inhale down."
  },
- "Band Single Arm Lateral Raise": {
+ "Single-Arm Band Lateral Raise": {
   setup: ["Stand on one end of the band and hold the other in the opposite hand.","Free hand on your hip."],
   steps: ["Raise your arm to the side to shoulder height.","Hold briefly.","Lower it slowly; switch sides after the set."],
   mistakes: ["Leaning the torso.","Shrugging."],
@@ -3767,7 +3751,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Elbows moving forward.","Leaning back."],
   breathing: "Exhale up, inhale down."
  },
- "Band Tricep Kickbacks": {
+ "Band Triceps Kickback": {
   setup: ["Stand on the band and hinge over with a flat back.","Upper arms at your sides, elbows bent."],
   steps: ["Straighten your elbows back.","Hold briefly.","Bend your elbows back slowly."],
   mistakes: ["Swinging from the shoulders.","The upper arms dropping."],
@@ -3869,49 +3853,49 @@ export const TECHNIQUE_EN = {
   mistakes: ["Pulling with the arms.","Knees caving in."],
   breathing: "Inhale down, exhale up."
  },
- "Bodyweight Knee Push Ups": {
+ "Kneeling Push-Up": {
   setup: ["Kneel with your hands a little wider than your shoulders.","Body in a line from knees to head."],
   steps: ["Lower your chest to the floor, elbows about 45° from your body.","At the bottom your chest nearly touches the floor.","Push back up."],
   mistakes: ["Hips piked up.","Elbows straight out to the sides."],
   breathing: "Inhale down, exhale up."
  },
- "Decline Push Up": {
+ "Decline Push-Up": {
   setup: ["Put your feet on a bench and your hands on the floor a little wider than your shoulders.","Body in a line, abs braced."],
   steps: ["Lower your chest to the floor.","Elbows about 45° from your body.","Push back up."],
   mistakes: ["A sagging lower back.","The head dropping forward."],
   breathing: "Inhale down, exhale up."
  },
- "Incline Push Up": {
+ "Incline Push-Up": {
   setup: ["Put your hands on the edge of a bench a little wider than your shoulders.","Walk your feet back, body in a line."],
   steps: ["Lower your chest to the bench.","Elbows about 45° from your body.","Push back up."],
   mistakes: ["Sagging hips.","A short range."],
   breathing: "Inhale down, exhale up."
  },
- "B-stance Back Extension": {
+ "B-Stance Back Extension": {
   setup: ["Pad under your hips, one foot forward on the platform, the other back on its toes only.","Hands on your chest."],
   steps: ["Hinge at the hips with a flat back.","Raise your torso level by squeezing the front-leg glute.","Lower slowly; switch legs after the set."],
   mistakes: ["Leaning back beyond level.","Pushing off the back leg."],
   breathing: "Exhale up, inhale down."
  },
- "Prone Y-T Raises": {
+ "Prone Y-T Raise": {
   setup: ["Lie face down on a mat or an incline bench.","Arms straight, thumbs up."],
   steps: ["Lift your arms overhead into a Y and hold 2 s.","Lower them, then lift them out to the sides into a T and hold 2 s.","One Y and one T make one rep."],
   mistakes: ["Throwing the head back.","Swinging instead of control."],
   breathing: "Exhale up, inhale down."
  },
- "Diamond Push Ups": {
+ "Diamond Push-Up": {
   setup: ["Put your hands under your chest, thumbs and index fingers forming a diamond.","Body in a line."],
   steps: ["Lower your chest to your hands, elbows tight.","At the bottom your chest nearly touches your hands.","Push back up."],
   mistakes: ["Elbows flared.","Sagging hips."],
   breathing: "Inhale down, exhale up."
  },
- "Bent-Knee Soleus Raise": {
+ "Bent-Knee Calf Raise": {
   setup: ["Stand on one leg by a wall, knee bent about 30°.","Rest a hand lightly on the wall."],
   steps: ["Rise onto your toes with the knee staying bent.","Hold at the top.","Lower the heel slowly; switch legs after the set."],
   mistakes: ["Straightening the knee.","Bouncing fast."],
   breathing: "Exhale up, inhale down."
  },
- "Bodyweight Alternating Lateral Lunge": {
+ "Alternating Lateral Lunge": {
   setup: ["Stand tall, feet together.","Hands in front of your chest."],
   steps: ["Step wide to the side and sit onto that leg.","The other leg stays straight.","Return to standing and go to the other side."],
   mistakes: ["The knee caving in.","A rounded back."],
@@ -3923,7 +3907,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Sitting down fully and rocking.","Knees caving in."],
   breathing: "Inhale down, exhale up."
  },
- "Bodyweight Hip Abduction": {
+ "Side-Lying Hip Abduction": {
   setup: ["Lie on your side, bottom leg bent, top leg straight.","Head on your arm."],
   steps: ["Lift the top leg about 30–40°.","Hold briefly at the top.","Lower it slowly; switch sides after the set."],
   mistakes: ["Rolling the pelvis back.","Swinging the leg."],
@@ -3941,13 +3925,13 @@ export const TECHNIQUE_EN = {
   mistakes: ["A lifted heel.","A rounded back."],
   breathing: "Inhale down, exhale up."
  },
- "Eccentric Calf Lowers": {
+ "Eccentric Heel Drop": {
   setup: ["Stand with the balls of your feet on a step, heels hanging off.","Hold the rail."],
   steps: ["Rise onto your toes on both feet.","Lift one foot and lower the other heel below the step over 3–4 s.","Come back up on both; switch legs after the set."],
   mistakes: ["Lowering fast.","Bouncing from the knee."],
   breathing: "Exhale up, inhale as you lower."
  },
- "Fire Hydrants": {
+ "Fire Hydrant": {
   setup: ["Kneel on all fours, hands under shoulders, knees under hips.","Back flat."],
   steps: ["Lift a bent leg to the side to hip height.","Hold briefly.","Lower it slowly; switch sides after the set."],
   mistakes: ["Shifting your weight and tilting the torso.","An arched lower back."],
@@ -3977,7 +3961,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Breaking at the hips.","Falling fast without braking."],
   breathing: "Inhale at the top, exhale on the way down."
  },
- "Single Leg Glute Bridge": {
+ "Single-Leg Glute Bridge": {
   setup: ["Lie on your back, one foot on the floor, the other leg raised.","Arms by your sides."],
   steps: ["Drive through your heel and lift your hips.","Squeeze your glutes at the top.","Lower slowly; switch legs after the set."],
   mistakes: ["The pelvis dropping towards the raised leg.","Arching the lower back."],
@@ -4001,7 +3985,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Short steps.","Leaning forward."],
   breathing: "Inhale down, exhale up."
  },
- "Bicycle Crunches": {
+ "Bicycle Crunch": {
   setup: ["Lie on your back, hands lightly behind your head.","Lift your legs, knees over hips."],
   steps: ["Pull one knee in and turn the opposite elbow to it as the other leg straightens.","Switch sides in a smooth motion.","Count reps per side."],
   mistakes: ["Pulling on your head.","Fast flapping without turning the torso."],
@@ -4013,7 +3997,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Lifting the leg above hip height.","Twisting the pelvis."],
   breathing: "Exhale as you reach, inhale back."
  },
- "Crunches": {
+ "Crunch": {
   setup: ["Lie on your back, knees bent, feet on the floor.","Hands on your chest or lightly at your temples."],
   steps: ["Curl your upper back off the floor, ribs towards your pelvis.","Hold briefly at the top.","Lower slowly."],
   mistakes: ["Pulling on your head.","Swinging the whole torso."],
@@ -4031,7 +4015,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Swinging the legs.","Pushing off with the hands."],
   breathing: "Exhale up, inhale down."
  },
- "Supermans": {
+ "Superman": {
   setup: ["Lie face down with your arms stretched in front of you.","Eyes on the mat."],
   steps: ["Lift your arms, chest and legs a little off the floor.","Hold 1–2 s at the top.","Lower slowly."],
   mistakes: ["Throwing the head back.","Swinging."],
@@ -4055,7 +4039,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["The feet shooting away.","Sagging hips."],
   breathing: "Inhale as you straighten, exhale as you pull in."
  },
- "Barbell Close Grip Bench Press": {
+ "Close-Grip Barbell Bench Press": {
   setup: ["Lie on the bench and grip the bar at shoulder width.","Shoulder blades pulled back, feet on the floor."],
   steps: ["Unrack the bar and lower it to your lower chest, elbows tucked.","Touch your chest lightly.","Press the bar up to lockout."],
   mistakes: ["A grip too narrow, straining the wrists.","Elbows flaring out."],
@@ -4073,7 +4057,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["A grip so wide the shoulders hurt.","Bouncing the bar off your chest."],
   breathing: "Inhale down, exhale as you press."
  },
- "Barbell High Incline Bench Press": {
+ "High-Incline Barbell Bench Press": {
   setup: ["Set the back rest to 45–60° and grip the bar a little wider than your shoulders.","Shoulder blades pulled back."],
   steps: ["Lower the bar to your upper chest below the collarbones.","Touch your chest lightly.","Press the bar up over your chin."],
   mistakes: ["Lifting your hips off the seat.","Elbows straight out to the sides."],
@@ -4085,7 +4069,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["The bar travelling to the breastbone or neck.","Training without a spotter."],
   breathing: "Inhale down, exhale as you press."
  },
- "Dumbbell Decline Bench Press": {
+ "Decline Dumbbell Bench Press": {
   setup: ["Hook your legs on the decline bench with the dumbbells on your thighs.","Lie back carefully and bring the dumbbells over your chest."],
   steps: ["Lower the dumbbells to your lower chest.","Elbows about 45° from your body.","Press them up."],
   mistakes: ["Elbows straight out to the sides.","Dropping the dumbbells to the floor while lying down."],
@@ -4103,7 +4087,7 @@ export const TECHNIQUE_EN = {
   mistakes: ["Swinging.","Not going all the way down."],
   breathing: "Exhale up, inhale down."
  },
- "Weighted Pull Ups": {
+ "Weighted Pull-Up": {
   setup: ["Clip the weight to a belt or hold a dumbbell between your feet.","Grip the bar overhand a bit wider than your shoulders."],
   steps: ["Pull up until your chin is over the bar.","Hold briefly at the top.","Lower slowly to straight arms."],
   mistakes: ["The weight swinging.","Adding weight before you can do 10 clean pull-ups."],
@@ -4151,7 +4135,7 @@ export const TECHNIQUE_EN = {
   ],
   breathing: "Inhale in the squat, exhale as you jump."
  },
- "Pogo Hops": {
+ "Pogo Hop": {
   setup: [
    "Stand hip-width apart, weight on the balls of your feet.",
    "Knees only slightly bent.",

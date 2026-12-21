@@ -8,33 +8,33 @@ const set = (date, exercise, kg, reps) => ({ workout_date: date, exercise, actua
 
 test("the muscle's main exercise shows whether it is getting stronger", () => {
   const sets = [
-    set("2026-08-25", "Barbell back squat", 80, 5), set("2026-08-25", "Barbell back squat", 85, 5),
-    set("2026-09-15", "Barbell back squat", 90, 5),
-    set("2026-10-14", "Barbell back squat", 95, 5), set("2026-10-14", "Leg extension Prime", 50, 12),
-    set("2026-10-14", "DB bench press", 30, 10)
+    set("2026-08-25", "Barbell Back Squat", 80, 5), set("2026-08-25", "Barbell Back Squat", 85, 5),
+    set("2026-09-15", "Barbell Back Squat", 90, 5),
+    set("2026-10-14", "Barbell Back Squat", 95, 5), set("2026-10-14", "Leg Extension", 50, 12),
+    set("2026-10-14", "Dumbbell Bench Press", 30, 10)
   ];
   const r = muscleDetail({ sets, muscle: "quads", today });
-  assert.equal(r.strength.exercise, "Barbell back squat");
+  assert.equal(r.strength.exercise, "Barbell Back Squat");
   assert.deepEqual(r.strength.points.map(p => p.week), ["2026-08-24", "2026-09-14", "2026-10-12"]);
   // 85×5 → 99.2 kg, 95×5 → 110.8 kg.
   assert.equal(r.strength.points[0].kg, 99.2);
   assert.equal(r.strength.change, 0.117);
-  assert.equal(r.best.exercise, "Barbell back squat");
+  assert.equal(r.best.exercise, "Barbell Back Squat");
   assert.equal(r.best.kg, 95);
   // The last exercises for the thighs, not the chest.
-  assert.deepEqual(r.recent.slice(0, 2).map(x => x.exercise).sort(), ["Barbell back squat", "Leg extension Prime"]);
+  assert.deepEqual(r.recent.slice(0, 2).map(x => x.exercise).sort(), ["Barbell Back Squat", "Leg Extension"]);
   assert.equal(r.recent.length, 3);
   assert.equal(r.recent[0].day, "včera");
 });
 
 test("how often: the days of the last 4 weeks and the average per finished week", () => {
   const sets = [
-    set("2026-09-21", "Barbell back squat", 80, 5), set("2026-09-25", "Barbell back squat", 80, 5),
-    set("2026-10-01", "Barbell back squat", 80, 5),
-    set("2026-10-06", "Barbell back squat", 80, 5), set("2026-10-11", "Barbell back squat", 80, 5),
-    set("2026-10-14", "Barbell back squat", 80, 5),
+    set("2026-09-21", "Barbell Back Squat", 80, 5), set("2026-09-25", "Barbell Back Squat", 80, 5),
+    set("2026-10-01", "Barbell Back Squat", 80, 5),
+    set("2026-10-06", "Barbell Back Squat", 80, 5), set("2026-10-11", "Barbell Back Squat", 80, 5),
+    set("2026-10-14", "Barbell Back Squat", 80, 5),
     // Half a set's worth for the thighs is not a day of training.
-    set("2026-10-03", "DB Romanian deadlift", 20, 10)
+    set("2026-10-03", "Dumbbell Romanian Deadlift", 20, 10)
   ];
   const r = muscleDetail({ sets, muscle: "quads", today });
   assert.equal(r.calendar.from, "2026-09-21");
@@ -55,8 +55,8 @@ test("no sets: nothing to show, no crash", () => {
 
 test("body parts: as rested as their most tired muscle, what today is good for", () => {
   const now = Date.parse("2026-10-15T08:00:00Z");
-  const legDay = Array.from({ length: 5 }, () => set("2026-10-14", "Barbell back squat", 90, 5));
-  const r = muscleFatigue({ sets: legDay, history: [...legDay, set("2026-10-08", "Low row", 50, 10)], now, today });
+  const legDay = Array.from({ length: 5 }, () => set("2026-10-14", "Barbell Back Squat", 90, 5));
+  const r = muscleFatigue({ sets: legDay, history: [...legDay, set("2026-10-08", "Seated Cable Row", 50, 10)], now, today });
   const legs = r.groups.find(g => g.id === "legs"), back = r.groups.find(g => g.id === "back");
   assert.equal(legs.state, "fatigued");
   assert.ok(legs.percent < 60 && legs.readyDate > today, JSON.stringify(legs));

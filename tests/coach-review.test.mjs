@@ -13,12 +13,12 @@ const week = { days: [
 test("the review input has the day, the days around, form, sleep and feedback", () => {
   const input = buildReviewInput({ date: "2026-10-04", today: "2026-10-03", week,
     fitness: { wellness: [{ id: "2026-10-03", ctl: 70, atl: 92, hrv: 70 }] }, health: { sleep: [{ date: "2026-10-03", durationMin: 380 }] },
-    gymRows: [{ type: "WARMUP", exercise: "Leg press" }, { type: "WORK", exercise: "Hip thrust", plannedKg: 60, plannedReps: "8–12" }, { type: "WORK", exercise: "Hip thrust", plannedKg: 60, plannedReps: "8–12" }],
+    gymRows: [{ type: "WARMUP", exercise: "Leg press" }, { type: "WORK", exercise: "Hip Thrust Machine", plannedKg: 60, plannedReps: "8–12" }, { type: "WORK", exercise: "Hip Thrust Machine", plannedKg: 60, plannedReps: "8–12" }],
     roles: [{}, {}, {}, {}, {}, {}, { items: [{ label: "Dlouhá jízda" }] }], feedback: [{ date: "2026-10-02", rpe: 8, notes: "těžké nohy" }] });
   assert.equal(input.day.weekday, "neděle");
   assert.deepEqual(input.day.planned.map(p => p.name), ["Endurance 240 min"]); // nutrition events are left out
   assert.deepEqual(input.day.role, ["Dlouhá jízda"]);
-  assert.deepEqual(input.day.gymPlan, [{ exercise: "Hip thrust", sets: 2, kg: 60, reps: "8–12" }]);
+  assert.deepEqual(input.day.gymPlan, [{ exercise: "Hip Thrust Machine", sets: 2, kg: 60, reps: "8–12" }]);
   assert.equal(input.around.find(d => d.date === "2026-10-03").done[0].name, "Leg day");
   assert.equal(input.form[0].tsb, -22);
   assert.equal(input.sleep[0].minutes, 380);

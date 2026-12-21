@@ -9,7 +9,7 @@ const context = (date, sets = []) => ({ date, cycling: { recentActivities: [], p
 const muscles = plan => new Set(plan.rows.filter(r => r[0] === 'WORK').map(r => EXERCISES[r[1]]?.muscle));
 
 test('Upper Body from 60 minutes has a biceps and a triceps exercise, also after curls of the athlete', () => {
-  const curls = [0, 1, 2].map(() => ({ workout_date: '2026-10-12', exercise: 'DB curl', type: 'WORK', weight_kg: 10, reps: 10, rpe: 8 }));
+  const curls = [0, 1, 2].map(() => ({ workout_date: '2026-10-12', exercise: 'Dumbbell Curl', type: 'WORK', weight_kg: 10, reps: 10, rpe: 8 }));
   let checked = 0;
   for (const sets of [[], curls]) for (const durationMinutes of [60, 75, 90]) {
     for (const plan of [generateStrengthPlan(context('2026-10-14', sets), { focus: 'upper', durationMinutes }), generateStrengthPlan(context('2026-10-14', sets), { durationMinutes, weeklyGymDays: 4 })]) {

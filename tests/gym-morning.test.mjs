@@ -14,7 +14,7 @@ import { scopedDb } from "../src/tenancy.js";
 const date = new Date(Date.parse(localToday() + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
 const shift = n => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const shiftToday = n => new Date(Date.parse(localToday() + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-const history = [-16, -13, -10, -7, -5, -3].map(shift).flatMap(d => ["DB bench press", "Low row", "Pivot leg press", "Cable curl"].map(exercise => ({ workout_date: d, exercise, actual_kg: 20, actual_reps: 8, set_no: 1 })));
+const history = [-16, -13, -10, -7, -5, -3].map(shift).flatMap(d => ["Dumbbell Bench Press", "Seated Cable Row", "Leg Press", "Cable Curl"].map(exercise => ({ workout_date: d, exercise, actual_kg: 20, actual_reps: 8, set_no: 1 })));
 const context = () => ({ status: "ok", date, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: history, plannedSessions: [] }, athleteState: { status: "active", memories: [] }, trainingSetup: { experience: "regular", warmup: false, stretching: false, cardio: "none" } });
 const setup = async () => {
   const env = { DB: scopedDb(createD1(), 1), USER_ID: 1, USER_IS_OWNER: true, OPENAI_API_KEY: "test", COACH_FIRST_GYM: "true" };
@@ -175,15 +175,15 @@ const row = (exercise, set, kg, reps = "8") => ["WORK", exercise, String(set), S
 const values = rows => planValues({ date, planName: "Legs", rows });
 
 test("the card names each kind of change", () => {
-  const before = values([row("Pivot leg press", 1, 50), row("Pivot leg press", 2, 50), row("Low row", 1, 40), row("Cable curl", 1, 15)]);
+  const before = values([row("Leg Press", 1, 50), row("Leg Press", 2, 50), row("Seated Cable Row", 1, 40), row("Cable Curl", 1, 15)]);
   assert.deepEqual(gymChanges(before, before), []);
-  assert.deepEqual(gymChanges(before, values([row("Pivot leg press", 1, 52.5, "10"), row("Low row", 1, 40), row("Cable curl", 1, 15)])), [
-    { kind: "weight", exercise: "Pivot leg press", from: 50, to: 52.5 },
-    { kind: "sets", exercise: "Pivot leg press", from: 2, to: 1 },
-    { kind: "reps", exercise: "Pivot leg press", fromReps: "8", toReps: "10" }
+  assert.deepEqual(gymChanges(before, values([row("Leg Press", 1, 52.5, "10"), row("Seated Cable Row", 1, 40), row("Cable Curl", 1, 15)])), [
+    { kind: "weight", exercise: "Leg Press", from: 50, to: 52.5 },
+    { kind: "sets", exercise: "Leg Press", from: 2, to: 1 },
+    { kind: "reps", exercise: "Leg Press", fromReps: "8", toReps: "10" }
   ]);
-  assert.deepEqual(gymChanges(before, values([row("Pivot leg press", 1, 50), row("Pivot leg press", 2, 50), row("Low row", 1, 40)])), [{ kind: "removed", exercise: "Cable curl" }]);
-  const reordered = values([row("Low row", 1, 40), row("Pivot leg press", 1, 50), row("Pivot leg press", 2, 50), row("Cable curl", 1, 15)]);
+  assert.deepEqual(gymChanges(before, values([row("Leg Press", 1, 50), row("Leg Press", 2, 50), row("Seated Cable Row", 1, 40)])), [{ kind: "removed", exercise: "Cable Curl" }]);
+  const reordered = values([row("Seated Cable Row", 1, 40), row("Leg Press", 1, 50), row("Leg Press", 2, 50), row("Cable Curl", 1, 15)]);
   assert.deepEqual(gymChanges(before, reordered), [], "the order alone is not offered");
 });
 
@@ -191,10 +191,10 @@ test("sides, pulleys and set details do not pose as other changes", () => {
   const side = (n, s, kg = 10) => { const r = row("DB row", n, kg); r[13] = s; return r; };
   const pair = [side(1, "L"), side(1, "P"), side(2, "L"), side(2, "P")];
   assert.deepEqual(gymChanges(values(pair), values([...pair, side(3, "L")])), [], "one more for the weaker side");
-  const cable = (kg, ratio) => { const r = row("Cable curl", 1, kg); r[15] = ratio; return r; };
+  const cable = (kg, ratio) => { const r = row("Cable Curl", 1, kg); r[15] = ratio; return r; };
   assert.deepEqual(gymChanges(values([cable(32.5, "1")]), values([cable(65, "2")])), []);
-  const superset = row("Low row", 1, 40); superset[12] = "A";
-  assert.deepEqual(gymChanges(values([row("Low row", 1, 40), row("Cable curl", 1, 15)]), values([superset, row("Cable curl", 1, 17.5)])).map(c => c.kind), ["weight", "details"]);
+  const superset = row("Seated Cable Row", 1, 40); superset[12] = "A";
+  assert.deepEqual(gymChanges(values([row("Seated Cable Row", 1, 40), row("Cable Curl", 1, 15)]), values([superset, row("Cable Curl", 1, 17.5)])).map(c => c.kind), ["weight", "details"]);
 });
 
 test("the reason is at most two sentences", () => {

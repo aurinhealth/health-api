@@ -9,6 +9,7 @@ import { splitSides, sideBalance, lastSideChoice } from './gym-sides.js';
 import { routinesRow, freeTimeTook, FREE_ROUTINE } from './stretching.js';
 import { estimateStrengthTiming } from './strength-timing.js';
 import { EXERCISES } from './strength-generator.js';
+import { renamedPlan } from './strength-normalization.js';
 
 export const GYM_PLAN_COLUMNS = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video", "Do selhání", "Supersérie", "Strana", "Intenzita", "Kladka"];
 const MAX_ROWS = 100;
@@ -30,6 +31,16 @@ export async function readGymPlan(db, date, { includeCancelled = false } = {}) {
     db.prepare("SELECT event_json FROM gym_plan_cancellations WHERE user_id=? AND workout_date=?").bind(db.userId, date).first()]);
   let values = null;
   try { values = row?.values_json ? JSON.parse(row.values_json) : null; } catch { values = null; }
+  // A plan saved before the exercises were renamed gets the new names once, in
+  // the row too: later edits write only while the stored plan is what they read.
+  const renamed = renamedPlan(values);
+  if (renamed !== values) {
+    const json = JSON.stringify(renamed);
+    await db.prepare("UPDATE gym_plans SET values_json=? WHERE user_id=? AND workout_date=? AND values_json=?").bind(json, db.userId, date, row.values_json).run().catch(error => console.error("Gym plan rename failed", error.message));
+    // The morning coach's mark follows the plan (gym-morning.js); the table may not be there yet.
+    await db.prepare("UPDATE gym_coach_pending SET source_json=? WHERE user_id=? AND workout_date=? AND source_json=?").bind(json, db.userId, date, row.values_json).run().catch(() => {});
+    values = renamed;
+  }
   const visible = !cancellation || includeCancelled;
   return { date, values: visible && Array.isArray(values) && values.length ? values : emptyPlanValues(date), stored: visible && Boolean(values), cancelled: Boolean(cancellation), recoverable: Boolean(cancellation && values), cancelledEvent: includeCancelled && cancellation?.event_json ? JSON.parse(cancellation.event_json) : null };
 }
@@ -217,7 +228,7 @@ export async function appGymPlanWorkout(db, userId, date) {
     db.prepare("SELECT 1 AS x FROM gym_plan_cancellations WHERE user_id=? AND workout_date=?").bind(userId, date).first()]);
   if (!row?.values_json || cancellation) return null;
   let values = null;
-  try { values = JSON.parse(row.values_json); } catch { return null; }
+  try { values = renamedPlan(JSON.parse(row.values_json)); } catch { return null; }
   const rows = Array.isArray(values) ? values.slice(7).filter(r => r?.[1]) : [];
   if (!rows.length) return null;
   const minutes = estimateStrengthTiming(rows, EXERCISES, 90).estimatedMinutes;

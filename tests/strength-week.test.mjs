@@ -48,9 +48,9 @@ test("an upper-body day has no leg exercises and only one full warm-up", () => {
 });
 
 test("exercises done in the last two days are left out", () => {
-  const done = [{ workout_date: "2026-10-02", exercise: "DB bench press", type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }];
+  const done = [{ workout_date: "2026-10-02", exercise: "Dumbbell Bench Press", type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }];
   const plan = generateStrengthPlan(context("2026-10-03", [], done), { focus: "upper", durationMinutes: 60 });
-  assert.ok(!workExercises(plan).includes("DB bench press"));
+  assert.ok(!workExercises(plan).includes("Dumbbell Bench Press"));
 });
 
 test("planned gym sessions around a date come from D1, without done sets or the date itself", async () => {
@@ -59,12 +59,12 @@ test("planned gym sessions around a date come from D1, without done sets or the 
   const save = async (userId, date, rows) => raw.sqlite.prepare("INSERT INTO gym_plans(user_id,workout_date,values_json) VALUES(?,?,?)").run(userId, date, JSON.stringify(planValues({ date, rows })));
   await plannedGymSessions({ DB: db, USER_ID: 1 }, "2026-10-04"); // creates the table
   const row = (ex, done = "FALSE") => ["WORK", ex, "1", "10", "8", "", "", "", done, "", "", "", "BILATERAL"];
-  await save(1, "2026-10-02", [row("DB curl"), row("Low row", "TRUE")]);
-  await save(1, "2026-10-04", [row("Pec deck")]);
-  await save(1, "2026-09-20", [row("Lat pulldown")]);
-  await save(2, "2026-10-03", [row("Face pull")]);
+  await save(1, "2026-10-02", [row("Dumbbell Curl"), row("Seated Cable Row", "TRUE")]);
+  await save(1, "2026-10-04", [row("Pec Deck")]);
+  await save(1, "2026-09-20", [row("Lat Pulldown")]);
+  await save(2, "2026-10-03", [row("Face Pull")]);
   const sessions = await plannedGymSessions({ DB: db, USER_ID: 1 }, "2026-10-04");
-  assert.deepEqual(sessions, [{ date: "2026-10-02", exercises: ["DB curl"], sets: { "DB curl": 1 }, loads: { "DB curl": { kg: 10, reps: "8" } } }]);
+  assert.deepEqual(sessions, [{ date: "2026-10-02", exercises: ["Dumbbell Curl"], sets: { "Dumbbell Curl": 1 }, loads: { "Dumbbell Curl": { kg: 10, reps: "8" } } }]);
 });
 
 // Petr 2026-10-21: Friday to Sunday in the gym got three near-identical full
@@ -116,7 +116,7 @@ test("four gym days a week alternate upper and lower body, five and more push, p
   assert.deepEqual(buildBlock(["2026-10-23", "2026-10-24", "2026-10-25"], { weeklyGymDays: 5 }).map(p => p.planName), ["Push: prsa, ramena, triceps", "Pull: záda, biceps", "Nohy"]);
   assert.deepEqual(buildBlock(["2026-10-23", "2026-10-24", "2026-10-25"], { weeklyGymDays: 4 }).map(p => p.planName), ["Upper Body", "Lower Body", "Upper Body"]);
   // Generated one by one: the part trained longest ago comes next.
-  const done = ["Low row", "Lat pulldown", "DB curl", "Rear delt pec deck"].map(exercise => ({ workout_date: "2026-10-22", exercise, type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }));
+  const done = ["Seated Cable Row", "Lat Pulldown", "Dumbbell Curl", "Reverse Pec Deck"].map(exercise => ({ workout_date: "2026-10-22", exercise, type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }));
   const next = generateStrengthPlan(context("2026-10-23", [], done), { durationMinutes: 60, weeklyGymDays: 5 });
   assert.equal(next.planName, "Push: prsa, ramena, triceps");
   assert.ok(workExercises(next).every(x => !["back", "biceps", "rear_delts"].includes(EXERCISES[x].muscle)));
@@ -126,10 +126,10 @@ test("four gym days a week alternate upper and lower body, five and more push, p
 // was all variants of the main exercises (Single-Leg Press for the leg press…),
 // which the split did not count as legs, so Friday was legs again.
 test("a leg day of exercise variants still counts as legs: the next day is upper body, no exercise repeated", () => {
-  const thursday = { date: "2026-11-05", exercises: ["Single-Leg Press", "Bulgarian Split Squat", "Cable Single Leg Laying Leg Curl", "Smith Machine Calf Raise", "Decline Sit-Up"] };
+  const thursday = { date: "2026-11-05", exercises: ["Single-Leg Press", "Bulgarian Split Squat", "Single-Leg Lying Cable Leg Curl", "Smith Machine Calf Raise", "Decline Sit-Up"] };
   assert.ok(thursday.exercises.slice(0, 4).every(x => EXERCISES[x].variantOf), "variants");
   // Upper body done on Tuesday.
-  const done = ["Low row", "Lat pulldown", "DB bench press", "DB shoulder press"].map(exercise => ({ workout_date: "2026-11-03", exercise, type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }));
+  const done = ["Seated Cable Row", "Lat Pulldown", "Dumbbell Bench Press", "Seated Dumbbell Shoulder Press"].map(exercise => ({ workout_date: "2026-11-03", exercise, type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }));
   const friday = generateStrengthPlan(context("2026-11-06", [thursday], done), { durationMinutes: 70, blockDates: ["2026-11-07", "2026-11-08"], weeklyGymDays: 4 });
   assert.equal(friday.planName, "Upper Body");
   const block = generateStrengthPlan(context("2026-11-06", [thursday], done), { durationMinutes: 70, blockDates: ["2026-11-07"] });
@@ -142,10 +142,10 @@ test("the week's gym days count the week plan and the sessions that week", () =>
   assert.equal(weeklyGymDays("2026-10-23", [], ["2026-10-24", "2026-10-25", "2026-10-26"]), 3);
 });
 
-// 1.1.1 check: a staging Pull day had only Bicycle Crunches. The equipment
+// 1.1.1 check: a staging Pull day had only Bicycle Crunch. The equipment
 // had a pull, the picks left none (all left out here): the day is another part.
 test("a split day whose main movements the picks cannot fill is another part, never core alone", () => {
-  const done = ["DB bench press", "DB shoulder press", "Cable triceps extension"].map(exercise => ({ workout_date: "2026-10-22", exercise, type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }));
+  const done = ["Dumbbell Bench Press", "Seated Dumbbell Shoulder Press", "Rope Triceps Pushdown"].map(exercise => ({ workout_date: "2026-10-22", exercise, type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 }));
   const pulls = Object.keys(EXERCISES).filter(x => ["back", "lats"].includes(EXERCISES[x].muscle) || /row|pull|chin/i.test(x));
   const plan = generateStrengthPlan(context("2026-10-23", [], done), { durationMinutes: 60, weeklyGymDays: 5, excludeExercises: pulls });
   assert.notEqual(plan.planName, "Pull: záda, biceps");

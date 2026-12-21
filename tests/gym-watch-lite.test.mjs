@@ -65,13 +65,13 @@ test("the watch keeps three swaps for each exercise of the day, from one request
   // A full gym, so each has three that fit.
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_setup (user_id INTEGER PRIMARY KEY,completed_at TEXT,training_json TEXT NOT NULL DEFAULT '{}')").run();
   await env.DB.prepare("INSERT OR REPLACE INTO user_setup(user_id,training_json) VALUES(1,?)").bind(JSON.stringify({ equipment: "gym" })).run();
-  const names = JSON.stringify(["Barbell bench press", "Back Squat", "No such exercise"]);
+  const names = JSON.stringify(["Barbell Bench Press", "Back Squat", "No such exercise"]);
   const url = new URL(ORIGIN + "/app/api/gym/alternatives?date=" + today + "&exercises=" + encodeURIComponent(names));
   const response = await handleGymToolsApi(new Request(url), env, {}, url, { signedIn: true }, {});
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.deepEqual(Object.keys(body.byExercise).sort(), ["Back Squat", "Barbell bench press", "No such exercise"]);
-  for (const name of ["Barbell bench press", "Back Squat"]) {
+  assert.deepEqual(Object.keys(body.byExercise).sort(), ["Back Squat", "Barbell Bench Press", "No such exercise"]);
+  for (const name of ["Barbell Bench Press", "Back Squat"]) {
     const list = body.byExercise[name];
     assert.equal(list.length, 3, name);
     assert.ok(list.every(a => a.name && a.name !== name && "kg" in a && "sets" in a && a.muscle === undefined), name);
@@ -83,11 +83,11 @@ test("a small home gym still gets three swaps that fit it", async () => {
   const { env } = setup(), today = localToday();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_setup (user_id INTEGER PRIMARY KEY,completed_at TEXT,training_json TEXT NOT NULL DEFAULT '{}')").run();
   await env.DB.prepare("INSERT OR REPLACE INTO user_setup(user_id,training_json) VALUES(1,?)").bind(JSON.stringify({ equipment: "dumbbells" })).run();
-  const names = JSON.stringify(["Barbell bench press"]);
+  const names = JSON.stringify(["Barbell Bench Press"]);
   const url = new URL(ORIGIN + "/app/api/gym/alternatives?date=" + today + "&exercises=" + encodeURIComponent(names));
   const body = await (await handleGymToolsApi(new Request(url), env, {}, url, { signedIn: true }, {})).json();
-  assert.equal(body.byExercise["Barbell bench press"].length, 3);
-  assert.ok(body.byExercise["Barbell bench press"].every(a => !/barbell|smith|cable|machine/i.test(a.name)));
+  assert.equal(body.byExercise["Barbell Bench Press"].length, 3);
+  assert.ok(body.byExercise["Barbell Bench Press"].every(a => !/barbell|smith|cable|machine/i.test(a.name)));
 });
 
 test("a remembered pain keeps its exercises out of the watch's search and marks them in the list (load ramp-back review C3)", async () => {
@@ -99,6 +99,6 @@ test("a remembered pain keeps its exercises out of the watch's search and marks 
   assert.ok(!found.some(e => /squat/i.test(e.name)), found.map(e => e.name).join(", "));
   const all = new URL(ORIGIN + "/app/api/gym/exercises");
   const list = (await (await handleGymToolsApi(new Request(all), env, {}, all, { signedIn: true }, {})).json()).exercises;
-  assert.equal(list.find(e => e.name === "Barbell back squat")?.pain, true);
-  assert.equal(list.find(e => e.name === "Barbell bench press")?.pain, false);
+  assert.equal(list.find(e => e.name === "Barbell Back Squat")?.pain, true);
+  assert.equal(list.find(e => e.name === "Barbell Bench Press")?.pain, false);
 });

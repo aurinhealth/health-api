@@ -7,7 +7,7 @@ const row = (name, n, type = "WORK") => [type, name, String(n), "16", "10", "", 
 
 test("one-sided exercises are known by name, two-sided ones are not", () => {
   for (const name of ["Bulharský dřep", "Jednoruční přítah", "Single-arm row", "Iso-lateral chest press", "Výpady"]) assert.ok(oneSided(name), name);
-  for (const name of ["Bench press", "Lat pulldown", "Předkopy"]) assert.ok(!oneSided(name), name);
+  for (const name of ["Bench press", "Lat Pulldown", "Předkopy"]) assert.ok(!oneSided(name), name);
 });
 
 test("their sets go L and P, warm-ups too, two-sided ones stay; the lagging side gets a set more", () => {

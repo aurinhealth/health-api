@@ -34,12 +34,12 @@ test('only the open cards under the last answer of this chat are confirmed',asyn
   await ensureCoachInboxTable(db);
   const swap=(from,to)=>({type:'gym_swap',date:'2026-11-14',fromExercise:from,toExercise:to,reason:'r'});
   const add=async(messageId,action,status='draft')=>(await db.prepare('INSERT INTO coach_inbox(user_id,channel,message,draft_json,status) VALUES(?,?,?,?,?)').bind(1,'cycling','m',JSON.stringify({kind:'coach_action',action,chatId:first.chatId,messageId}),status).run()).meta.last_row_id;
-  await add(first.messageId,swap('Low row','Standing rowing machine'));
-  const a=await add(second.messageId,swap('Low row','Standing rowing machine')),b=await add(second.messageId,swap('One Arm Dumbbell Bench Press','DB bench press'));
-  await add(second.messageId,swap('Lat pulldown','Seated cable row'),'rejected');
+  await add(first.messageId,swap('Seated Cable Row','Standing Machine Row'));
+  const a=await add(second.messageId,swap('Seated Cable Row','Standing Machine Row')),b=await add(second.messageId,swap('Single-Arm Dumbbell Bench Press','Dumbbell Bench Press'));
+  await add(second.messageId,swap('Lat Pulldown','Seated cable row'),'rejected');
   // A rest or a status still needs the tap; a card from an earlier day is left.
   await add(second.messageId,{type:'rest',eventId:'planned:1',date:'2026-11-14',reason:'r'});
-  await db.prepare("UPDATE coach_inbox SET created_at='2019-01-01 10:00:00' WHERE user_id=1 AND id=?").bind(await add(second.messageId,swap('Hack squat','Leg press'))).run();
+  await db.prepare("UPDATE coach_inbox SET created_at='2019-01-01 10:00:00' WHERE user_id=1 AND id=?").bind(await add(second.messageId,swap('Hack Squat','Leg press'))).run();
   const open=await openDraftsOfLastAnswer(db,first.chatId,'2020-01-01 00:00:00');
   assert.deepEqual(open.map(d=>d.draftId),[a,b]);
   assert.deepEqual(await openDraftsOfLastAnswer(db,999,'2026-11-14 00:00:00'),[]);

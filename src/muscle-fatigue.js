@@ -93,13 +93,13 @@ export const SECONDARY = {
 };
 // Exercises that work differently from their pattern.
 const SECONDARY_OF = {
-  "Leg extension Prime": {},
-  "Cable pullover": { triceps: .2 },
-  "Dips": { chest: .5, shoulders: .3 },
-  "Assisted dip": { chest: .5, shoulders: .3 },
-  "Smith machine incline press": { triceps: .5, shoulders: .4 },
-  "Glute bridge": { hamstrings: .3 },
-  "Trap bar deadlift": { quads: .5, hamstrings: .5, lower_back: .4 }
+  "Leg Extension": {},
+  "Cable Pullover": { triceps: .2 },
+  "Dip": { chest: .5, shoulders: .3 },
+  "Assisted Dip": { chest: .5, shoulders: .3 },
+  "Incline Smith Machine Press": { triceps: .5, shoulders: .4 },
+  "Glute Bridge": { hamstrings: .3 },
+  "Trap Bar Deadlift": { quads: .5, hamstrings: .5, lower_back: .4 }
 };
 
 // The muscles one set of an exercise works, primary 1 and the helpers their share.
@@ -143,7 +143,7 @@ export function fatigueDoses({ sets = [], activities = [], now }) {
     if (!sources.has(key)) sources.set(key, { key, kind: "gym", date, at, muscles: {} });
     const source = sources.get(key);
     for (const [muscle, share] of Object.entries(muscles)) {
-      doses.push({ at, muscle, dose: share * effort, failure, estimated: false, source: key, exercise: s.exercise });
+      doses.push({ at, muscle, dose: share * effort, failure, estimated: false, source: key, exercise: normalizeExerciseName(s.exercise) });
       source.muscles[muscle] = (source.muscles[muscle] || 0) + share * effort;
     }
   }

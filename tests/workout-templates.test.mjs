@@ -25,10 +25,10 @@ function png(width = 1200, height = 630, tail = Buffer.alloc(0)) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", Buffer.from("pixels")), chunk("IEND", Buffer.alloc(0)), tail]).toString("base64");
 }
-const legs = { sport: "gym", name: "Nohy", minutes: 60, exercises: [{ name: "Pivot leg press", sets: 4, reps: "8-12" }, { name: "Prone leg curl Prime", sets: 3, reps: "10" }] };
+const legs = { sport: "gym", name: "Nohy", minutes: 60, exercises: [{ name: "Leg Press", sets: 4, reps: "8-12" }, { name: "Lying Leg Curl", sets: 3, reps: "10" }] };
 
 test("a workout is checked before it is saved", () => {
-  assert.deepEqual(cleanTemplate(legs).exercises[0], { name: "Pivot leg press", sets: 4, reps: "8–12" });
+  assert.deepEqual(cleanTemplate(legs).exercises[0], { name: "Leg Press", sets: 4, reps: "8–12" });
   assert.throws(() => cleanTemplate({ ...legs, name: " " }), /Pojmenuj/);
   assert.throws(() => cleanTemplate({ ...legs, exercises: [] }), /aspoň jeden/);
   assert.throws(() => cleanTemplate({ ...legs, exercises: [{ name: "Dřep", sets: 0, reps: "8" }] }), /sérií/);
@@ -38,9 +38,9 @@ test("a workout is checked before it is saved", () => {
 
 test("a saved gym day becomes a workout of its work sets", () => {
   const t = templateFromRows([
-    ["WARMUP", "Pivot leg press", "1", "40", "8"], ["WORK", "Pivot leg press", "1", "80", "10"], ["WORK", "Pivot leg press", "2", "80", "10"], ["WORK", "Cable curl", "1", "20", "12"]
+    ["WARMUP", "Leg Press", "1", "40", "8"], ["WORK", "Leg Press", "1", "80", "10"], ["WORK", "Leg Press", "2", "80", "10"], ["WORK", "Cable Curl", "1", "20", "12"]
   ], "Dnešní trénink", 55);
-  assert.deepEqual(t.exercises, [{ name: "Pivot leg press", sets: 2, reps: "10" }, { name: "Cable curl", sets: 1, reps: "12" }]);
+  assert.deepEqual(t.exercises, [{ name: "Leg Press", sets: 2, reps: "10" }, { name: "Cable Curl", sets: 1, reps: "12" }]);
   assert.equal(t.minutes, 55);
 });
 
@@ -149,8 +149,8 @@ test("a link keeps only the app's preview PNG, and a day's links are limited", a
 test("planned for the athlete, a shared workout keeps its exercises and sets but not anyone's weights", () => {
   const plan = templateStrengthPlan({ date: "2026-10-13", athleteState: {}, strength: { recentCompletedSets: [] } }, cleanTemplate({ ...legs, exercises: [...legs.exercises, { name: "Můj vlastní cvik", sets: 2, reps: "12" }] }), { fromName: "Petr" });
   const work = plan.rows.filter(r => r[0] === "WORK");
-  assert.deepEqual(work.filter(r => r[1] === "Pivot leg press").map(r => r[4]), ["8–12", "8–12", "8–12", "8–12"]);
-  assert.equal(work.filter(r => r[1] === "Prone leg curl Prime").length, 3);
+  assert.deepEqual(work.filter(r => r[1] === "Leg Press").map(r => r[4]), ["8–12", "8–12", "8–12", "8–12"]);
+  assert.equal(work.filter(r => r[1] === "Lying Leg Curl").length, 3);
   assert.deepEqual(work.filter(r => r[1] === "Můj vlastní cvik").map(r => r[3]), ["", ""]);
   // Unknown to the app: the first set is a test set the rest follow.
   assert.match(work.find(r => r[1] === "Můj vlastní cvik")[9], /^zkušební série/);

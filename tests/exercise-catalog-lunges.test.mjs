@@ -10,10 +10,10 @@ import { FEEL_EN } from "../src/exercise-feel-en.js";
 import { normalizeExerciseName } from "../src/strength-normalization.js";
 
 // Common variants missing for equipment we list (Petr 2026-12-11: no Smith machine lunges).
-const ADDED = { "Smith machine reverse lunge": "DB reverse lunge", "Smith machine Romanian deadlift": "Barbell Romanian deadlift",
-  "Barbell reverse lunge": "DB reverse lunge", "Landmine squat": "Goblet squat", "Landmine reverse lunge": "DB reverse lunge",
-  "Landmine rotation": "Cable woodchop", "Trap bar shrug": "Barbell shrug", "Trap bar Romanian deadlift": "Barbell Romanian deadlift",
-  "Kettlebell Goblet Squat": "Goblet squat" };
+const ADDED = { "Smith Machine Reverse Lunge": "Dumbbell Reverse Lunge", "Smith Machine Romanian Deadlift": "Barbell Romanian Deadlift",
+  "Barbell Reverse Lunge": "Dumbbell Reverse Lunge", "Landmine Squat": "Goblet Squat", "Landmine Reverse Lunge": "Dumbbell Reverse Lunge",
+  "Landmine Rotation": "Cable Woodchop", "Trap Bar Shrug": "Barbell Shrug", "Trap Bar Romanian Deadlift": "Barbell Romanian Deadlift",
+  "Kettlebell Goblet Squat": "Goblet Squat" };
 
 test("the added variants are complete and take turns with their main exercise", () => {
   const lower = Object.keys(EXERCISES).map(n => n.toLowerCase());
@@ -37,12 +37,12 @@ test("the added variants are complete and take turns with their main exercise", 
 test("a Smith-only gym gets the Smith lunge in the reverse lunge's turn", () => {
   const smith = n => (EXERCISE_STATIONS[n] || []).every(s => s === "smith_machine");
   const days = Array.from({ length: 40 }, (_, w) => new Date(Date.UTC(2027, 0, 4 + w * 7)).toISOString().slice(0, 10));
-  assert.ok(days.some(d => variantFor("DB reverse lunge", d, smith) === "Smith machine reverse lunge"));
+  assert.ok(days.some(d => variantFor("Dumbbell Reverse Lunge", d, smith) === "Smith Machine Reverse Lunge"));
 });
 
 test("names from other apps find the new exercises", () => {
-  assert.equal(normalizeExerciseName("Smith Machine Lunges"), "Smith machine reverse lunge");
-  assert.equal(normalizeExerciseName("Hex bar shrug"), "Trap bar shrug");
-  assert.equal(normalizeExerciseName("Smith RDL"), "Smith machine Romanian deadlift");
-  assert.equal(normalizeExerciseName("Landmine rainbow"), "Landmine rotation");
+  assert.equal(normalizeExerciseName("Smith Machine Lunges"), "Smith Machine Reverse Lunge");
+  assert.equal(normalizeExerciseName("Hex bar shrug"), "Trap Bar Shrug");
+  assert.equal(normalizeExerciseName("Smith RDL"), "Smith Machine Romanian Deadlift");
+  assert.equal(normalizeExerciseName("Landmine rainbow"), "Landmine Rotation");
 });

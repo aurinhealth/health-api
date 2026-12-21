@@ -50,27 +50,27 @@ export const checkDays = text => heartSymptom(text) ? null : !PASSING_WORDS.test
 // insisting does not lift it; the coach asks after a while whether it still holds.
 export const PAIN_AREAS = [
   { id: 'knee', part: /kolen|knee/i, sports: ['run', 'ride'], label: ['kolena', 'knee'],
-    exercises: /squat|lunge|leg press|step-up|step-down|leg extension|thruster|jump|pogo/i },
+    exercises: /squat|lunge|leg press(?! calf)|step-up|step-down|leg extension|thruster|jump|pogo/i },
   { id: 'ankle', part: /kotník|kotnik|achil|lýtk|lytk|chodidl|plosk|nárt|nart|holen|ankle|calf|calves|foot|feet|shin/i, sports: ['run'], label: ['kotníku a lýtka', 'ankle and calf'],
-    exercises: /calf|soleus|tibialis|lunge|step-up|step-down|cossack|jump|pogo/i },
-  { id: 'hip', part: /kyčl|kycl|kyčel|kycel|třísl|trisl|(?<!\p{L})hip(?!\s*thrust)|groin/iu, sports: ['run', 'ride'], label: ['kyčle', 'hip'],
+    exercises: /calf|heel drop|soleus|tibialis|lunge|step-up|step-down|cossack|jump|pogo/i },
+  { id: 'hip', part: /kyčl|kycl|kyčel|kycel|třísl|trisl|(?<!\p{L})hip(?!\s*(?:thrust|adduction|abduction))|groin/iu, sports: ['run', 'ride'], label: ['kyčle', 'hip'],
     exercises: /hip thrust|glute bridge|adduction|abduction|lunge|split squat|sumo|cossack|fire hydrant|clamshell|frog pump/i },
-  { id: 'back', part: /z[aá]d(?:a|ech|ou)(?!\p{L})|bedr|k[řr][íi][žz]|p[áa]te[řr]|plot[ée]nk|(?<!\p{L})back(?!\p{L})|lumbar/iu, sports: ['run'], label: ['zad', 'lower back'],
+  { id: 'back', part: /z[aá]d(?:a|ech|ou)(?!\p{L})|bedr|k[řr][íi][žz]|p[áa]te[řr]|plot[ée]nk|(?<!\p{L})back(?!\p{L}|\s+extension)|lumbar/iu, sports: ['run'], label: ['zad', 'lower back'],
     exercises: /hip hinge|deadlift|good morning|back squat|front squat|smith machine squat|overhead squat|pause squat|barbell row|bent-?over|hyperextension|back extension|kettlebell swing|superman|crunch|sit-?up|v-?up|russian twist|wood ?chop|torso rotation|overhead press|military press|push press|thruster|rack pull|clean/i },
   { id: 'shoulder', part: /ramen|shoulder/i, sports: ['swim'], label: ['ramene', 'shoulder'],
-    exercises: /prone [wy] raise|palm lifts|shoulder abduction|reverse snow angels|shoulder taps|shoulder press|overhead press|military press|push press|arnold|landmine press|bench press|incline press|floor press|chest flat press|chest press|standing dumbbell press|clean (?:&|and) press|cuban press|thruster|^dips$|assisted dip|bench dips|pec deck|chest fly|cable fly|dumbbell fly|upright row|front raise|lateral raise|push-?up|pull-?up|chin-?up|pulldown|pullover/i },
+    exercises: /prone [wy] raise|palm lift|shoulder abduction|reverse snow angel|shoulder tap|shoulder press|overhead press|military press|push press|arnold|landmine press|bench press|incline (?:dumbbell |smith machine )?press|floor press|chest press|clean (?:&|and) press|cuban press|thruster|^dip$|assisted dip|bench dip|pec deck|chest fly|cable fly|dumbbell fly|upright row|front raise|lateral raise|push-?up|pull-?up|chin-?up|pulldown|lat pull|pullover/i },
   { id: 'arm', part: /zápěst|zapest|(?<!\p{L})lok(?:et|t)|předlok|predlok|wrist|elbow|forearm/iu, sports: [], label: ['zápěstí a lokte', 'wrist and elbow'],
-    exercises: /palm lifts|shoulder taps|curl|tricep|pushdown|push down|skull|^dips$|assisted dip|bench dips|push-up|push up|wrist/i },
+    exercises: /palm lift|shoulder tap|curl|tricep|pushdown|skull|^dip$|assisted dip|bench dip|push-up|push up|wrist/i },
   // The thigh, the back of the thigh, the glutes and the ribs (load ramp-back
   // review 2026-11-25, C8): before, no part matched and nothing was held back.
   { id: 'thigh', part: /stehn|stehen|thigh|(?<!\p{L})quad(?:s|riceps)?(?!\p{L})|čtyřhlav|ctyrhlav/iu, sports: ['run', 'ride'], label: ['stehna', 'thigh'],
-    exercises: /squat|lunge|leg press|step-up|step-down|leg extension|leg curl|thruster|jump|romanian|deadlift|good morning|nordic|pull-through|swing|rack pull/i },
+    exercises: /squat|lunge|leg press(?! calf)|step-up|step-down|leg extension|leg curl|thruster|jump|romanian|deadlift|good morning|nordic|pull-through|swing|rack pull/i },
   { id: 'hamstring', part: /hamstr|podkolen/iu, sports: ['run', 'ride'], label: ['zadního stehna', 'hamstring'],
     exercises: /hip hinge|leg curl|romanian|deadlift|good morning|nordic|pull-through|swing|rack pull|hyperextension|back extension|bridge|hip thrust/i },
   { id: 'glute', part: /hýžď|hýžd|hyzd|(?<!\p{L})zad(?:ek|ku)(?!\p{L})|(?<!\p{L})glute|buttock|piriform/iu, sports: ['run', 'ride'], label: ['hýždí', 'glute'],
     exercises: /hip thrust|glute|bridge|kickback|abduction|deadlift|romanian|good morning|swing|pull-through|squat|lunge|step-up|hyperextension|back extension|cossack|clamshell|fire hydrant|frog pump/i },
   { id: 'ribs', part: /(?<!\p{L})(?:žebr|zebr|mezižebr|ribs?(?!\p{L}))/iu, sports: ['run', 'swim'], label: ['žeber', 'ribs'],
-    exercises: /bench press|chest press|floor press|incline press|overhead press|military press|shoulder press|push press|clean|push-up|push up|pull-up|pull up|chin-up|pulldown|pullover|row|crunch|sit-up|twist|wood ?chop|rotation|leg raise|knee raise|dips|plank|v-up|pallof|renegade/i },
+    exercises: /bench press|chest press|floor press|incline (?:dumbbell |smith machine )?press|overhead press|military press|shoulder press|push press|clean|push-up|push up|pull-up|pull up|chin-up|pulldown|lat pull|pullover|row|crunch|sit-up|twist|wood ?chop|rotation|leg raise|knee raise|\bdip\b|plank|v-up|pallof|renegade/i },
   { id: 'neck', part: /(?<!\p{L})kr[kč]|šíj|(?<!\p{L})sij|neck/iu, sports: ['swim'], label: ['krku', 'neck'],
     exercises: /shrug|upright row|overhead press|military press|push press/i }
 ];

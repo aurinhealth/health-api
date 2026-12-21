@@ -20,16 +20,16 @@ test('45 minute strength proposals fit including equipment time, both sides, res
 });
 
 test('coach pairs compatible accessory equipment, prescribes one failure set only when recovered and exports the instructions',()=>{
-  const rows=[row('Cable curl',1),row('Cable curl',2),row('Cable triceps extension',1),row('Cable triceps extension',2),row('Pivot leg press',1)];
+  const rows=[row('Cable Curl',1),row('Cable Curl',2),row('Rope Triceps Pushdown',1),row('Rope Triceps Pushdown',2),row('Leg Press',1)];
   configureStrengthCoaching(rows,EXERCISES);assert.equal(rows[0][12],'A');assert.equal(rows[2][12],'A');assert.equal(rows.filter(r=>r[11]==='TRUE').length,1);assert.equal(rows.at(-1)[11],'FALSE');
   const event=strengthPlanToIntervalsEvent({date:'2026-10-04',rows},{durationMinutes:45});assert.match(event.description,/supersérie A/);assert.match(event.description,/technického selhání/);assert.match(event.description,/pauza 75 s/);
   configureStrengthCoaching(rows,EXERCISES,{factor:.9});assert.equal(rows.filter(r=>r[11]==='TRUE').length,0);
 });
 
 test('a jump is never the set to failure; the next isolation exercise takes it (audit 2026-11-06, 6.5)',()=>{
-  const rows=[row('Pogo Hops',1),row('Pogo Hops',2),row('Standing calf raise',1),row('Standing calf raise',2)];
+  const rows=[row('Pogo Hop',1),row('Pogo Hop',2),row('Standing Calf Raise',1),row('Standing Calf Raise',2)];
   configureStrengthCoaching(rows,EXERCISES);
-  assert.deepEqual(rows.filter(r=>r[11]==='TRUE').map(r=>r[1]+' '+r[2]),['Standing calf raise 2']);
+  assert.deepEqual(rows.filter(r=>r[11]==='TRUE').map(r=>r[1]+' '+r[2]),['Standing Calf Raise 2']);
 });
 
 test('a 30 minute strength session still fits with warm-up, rests and a buffer',()=>{

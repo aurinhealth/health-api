@@ -42,7 +42,7 @@ test('legs are protected only when a key ride is close, not because of the usual
 });
 test('sports do not count as completed strength coverage; future and warmup sets do not count either',()=>{
   const context=base();context.sports={recentActivities:[{date:'2026-10-03',type:'Ride',durationHours:3}]};
-  context.strength.recentCompletedSets=[{exercise:'Pivot leg press',workout_date:'2026-10-03',type:'WARMUP'},{exercise:'Pivot leg press',workout_date:'2026-10-05',type:'WORK'},{exercise:'Lat pulldown',workout_date:'2026-10-02',type:'WORK',completed:true}];
+  context.strength.recentCompletedSets=[{exercise:'Leg Press',workout_date:'2026-10-03',type:'WARMUP'},{exercise:'Leg Press',workout_date:'2026-10-05',type:'WORK'},{exercise:'Lat Pulldown',workout_date:'2026-10-02',type:'WORK',completed:true}];
   const coverage=strengthCoverage(context,EXERCISES);
   assert.equal(coverage.lastStrengthDateByMuscle.quads,undefined);assert.ok(coverage.undertrainedMuscles.includes('quads'));
   assert.equal(coverage.setsLast7Days.back,1);
@@ -68,7 +68,7 @@ test('AI instructions distinguish sport load from strength coverage',()=>{
   assert.match(coachInstructions,/lezení záda a paže/);assert.match(coachInstructions,/nikdy není trvalým filtrem partií/);
 });
 test('AI sees recent completed strength sets instead of the oldest tail of descending history',()=>{
-  const history=[{workout_date:'2026-10-03',exercise:'Pivot leg press',type:'WORK',completed:1},...Array.from({length:20},()=>({workout_date:'2026-08-01',exercise:'DB bench press',type:'WORK',completed:1}))];
+  const history=[{workout_date:'2026-10-03',exercise:'Leg Press',type:'WORK',completed:1},...Array.from({length:20},()=>({workout_date:'2026-08-01',exercise:'Dumbbell Bench Press',type:'WORK',completed:1}))];
   const context=coachContext({date:'2026-10-04',gym:{history}});
   assert.equal(context.gym.length,1);assert.equal(context.strengthCoverage.setsLast7Days.quads,1);assert.equal(context.strengthCoverage.setsLast7Days.chest,undefined);
 });
@@ -93,19 +93,19 @@ test('a 90-minute walk loads the legs far less than a run (Revize 2026-10-16, n�
 test('a split day names the date its part was last trained, never "N days ago" (606)',()=>{
   const at=(date,list)=>list.map(exercise=>({workout_date:date,exercise,actual_kg:40,actual_reps:10,set_type:'WORK'}));
   const context=base();context.date='2026-11-21';
-  context.strength={recentCompletedSets:[...at('2026-11-15',['Pivot leg press','Leg extension Prime','Prone leg curl Prime']),...at('2026-11-19',['DB bench press','Lat pulldown','DB shoulder press'])]};
+  context.strength={recentCompletedSets:[...at('2026-11-15',['Leg Press','Leg Extension','Lying Leg Curl']),...at('2026-11-19',['Dumbbell Bench Press','Lat Pulldown','Seated Dumbbell Shoulder Press'])]};
   const plan=generateStrengthPlan(context,{durationMinutes:60,weeklyGymDays:4});
   assert.match(plan.rationale,/naposledy ne 15\. 11\. Cviky/);assert.doesNotMatch(plan.rationale,/před \d+ dny/);
   // The same part planned ahead is no "last trained" (667 check: a future date in the sentence).
-  context.strength.plannedSessions=[{date:'2026-11-24',exercises:['Pivot leg press','Leg extension Prime']}];
+  context.strength.plannedSessions=[{date:'2026-11-24',exercises:['Leg Press','Leg Extension']}];
   const ahead=generateStrengthPlan(context,{durationMinutes:60,weeklyGymDays:4});
   assert.doesNotMatch(ahead.rationale,/naposledy \S+ 2[2-9]\. 11\./);
 });
 test('a split day never names a planned day later in the week as last trained (655: "Sun 13 Dec" on a Tuesday)',()=>{
   const at=(date,list)=>list.map(exercise=>({workout_date:date,exercise,actual_kg:40,actual_reps:10,set_type:'WORK'}));
   const context=base();context.date='2026-11-21';
-  context.strength={recentCompletedSets:[...at('2026-11-15',['Pivot leg press','Leg extension Prime','Prone leg curl Prime']),...at('2026-11-19',['DB bench press','Lat pulldown','DB shoulder press'])],
-    plannedSessions:[{date:'2026-11-25',exercises:['Pivot leg press','Leg extension Prime','Prone leg curl Prime']}]};
+  context.strength={recentCompletedSets:[...at('2026-11-15',['Leg Press','Leg Extension','Lying Leg Curl']),...at('2026-11-19',['Dumbbell Bench Press','Lat Pulldown','Seated Dumbbell Shoulder Press'])],
+    plannedSessions:[{date:'2026-11-25',exercises:['Leg Press','Leg Extension','Lying Leg Curl']}]};
   const plan=generateStrengthPlan(context,{durationMinutes:60,weeklyGymDays:4});
   assert.match(plan.rationale,/naposledy ne 15\. 11\./);assert.doesNotMatch(plan.rationale,/naposledy st 25\. 11\./);
 });

@@ -213,9 +213,9 @@ const RIDE_CLIMB = [
 // strength. Load by RPE (how many repetitions are left in reserve), the
 // sets waving 2 → 3 → 2 within a phase. Each exercise slot lists
 // alternatives; the athlete's equipment picks the first that fits.
-const STABILITY = [["Goblet squat", "Bodyweight squat"], ["DB step-up", "Box step-up"], ["DB single-leg Romanian deadlift", "Glute bridge"], ["Glute bridge", "Hip thrust"], ["One-arm DB row", "Single-arm cable row", "TRX row"], ["Dead bug"], ["Pallof press"]];
-const BUILD = [["DB Bulgarian split squat", "Smith machine split squat", "DB reverse lunge"], ["Goblet squat", "Smith machine squat", "Pivot leg press"], ["DB Romanian deadlift", "Barbell Romanian deadlift"], ["Hip thrust", "Barbell hip thrust", "Smith machine hip thrust", "Glute bridge"], ["Single-arm cable row", "One-arm DB row", "Chest-supported row"], ["Lat pulldown", "Assisted pull-up", "Pull-up"], ["Pallof press", "Cable woodchop"]];
-const STRENGTH = [["Trap bar deadlift", "Barbell Romanian deadlift", "DB Romanian deadlift"], ["Barbell back squat", "Smith machine squat", "Pivot leg press", "Goblet squat"], ["DB Bulgarian split squat", "Smith machine split squat", "DB reverse lunge"], ["DB single-leg Romanian deadlift"], ["Single-arm cable row", "One-arm DB row"], ["Lat pulldown", "Pull-up", "Assisted pull-up"], ["Hanging leg raise", "Dead bug"], ["Pallof press"]];
+const STABILITY = [["Goblet Squat", "Bodyweight Squat"], ["Dumbbell Step-Up", "Box Step-Up"], ["Single-Leg Dumbbell Romanian Deadlift", "Glute Bridge"], ["Glute Bridge", "Hip Thrust Machine"], ["Single-Arm Dumbbell Row", "Single-Arm Cable Row", "TRX Row"], ["Dead Bug"], ["Pallof Press"]];
+const BUILD = [["Dumbbell Bulgarian Split Squat", "Smith Machine Split Squat", "Dumbbell Reverse Lunge"], ["Goblet Squat", "Smith Machine Squat", "Leg Press"], ["Dumbbell Romanian Deadlift", "Barbell Romanian Deadlift"], ["Hip Thrust Machine", "Barbell Hip Thrust", "Smith Machine Hip Thrust", "Glute Bridge"], ["Single-Arm Cable Row", "Single-Arm Dumbbell Row", "Chest-Supported Machine Row"], ["Lat Pulldown", "Assisted Pull-Up", "Pull-Up"], ["Pallof Press", "Cable Woodchop"]];
+const STRENGTH = [["Trap Bar Deadlift", "Barbell Romanian Deadlift", "Dumbbell Romanian Deadlift"], ["Barbell Back Squat", "Smith Machine Squat", "Leg Press", "Goblet Squat"], ["Dumbbell Bulgarian Split Squat", "Smith Machine Split Squat", "Dumbbell Reverse Lunge"], ["Single-Leg Dumbbell Romanian Deadlift"], ["Single-Arm Cable Row", "Single-Arm Dumbbell Row"], ["Lat Pulldown", "Pull-Up", "Assisted Pull-Up"], ["Hanging Leg Raise", "Dead Bug"], ["Pallof Press"]];
 const G = (phase, name, sets, reps, rpe, exercises, sessions = 2, more = {}) => ({ phase, gym: { name, sets, reps, rpe, exercises, sessions, ...more }, load: sessions < 2 || phase === "recovery" ? .6 : 1, q: [] });
 const phaseWeeks = (phase, name, reps, rpe, exercises, sets) => sets.map(n => G(phase, name, n, reps, rpe, exercises));
 const GYM_CYCLING = () => [
@@ -233,43 +233,43 @@ const GYM_CYCLING = () => [
 // with a lighter week every fourth or so (Helms 2014; Schoenfeld 2017 for
 // 10–20 sets a muscle a week in the muscle plan).
 // Svaly: three full-body sessions, 8–12 repetitions, sets growing.
-const MUSCLE = [["Barbell back squat", "Hack squat", "Pivot leg press", "Smith machine squat", "Goblet squat", "Bodyweight squat"],
-  ["Barbell bench press", "Chest flat press Prime", "DB bench press", "Push-up"],
-  ["Lat pulldown", "Pull-up", "Assisted pull-up", "One-arm DB row", "TRX row"],
-  ["Barbell Romanian deadlift", "DB Romanian deadlift", "Single Leg Glute Bridge"],
-  ["Low row", "Chest-supported row", "Single-arm cable row", "One-arm DB row"],
-  ["DB shoulder press", "Shoulder press Prime", "Barbell overhead press", "Push-up"],
-  ["Cable lateral raise", "DB lateral raise"],
-  ["Cable curl", "DB curl", "Hammer curl"],
-  ["Cable triceps extension", "DB overhead triceps extension", "Diamond Push Ups"]];
+const MUSCLE = [["Barbell Back Squat", "Hack Squat", "Leg Press", "Smith Machine Squat", "Goblet Squat", "Bodyweight Squat"],
+  ["Barbell Bench Press", "Machine Chest Press", "Dumbbell Bench Press", "Push-Up"],
+  ["Lat Pulldown", "Pull-Up", "Assisted Pull-Up", "Single-Arm Dumbbell Row", "TRX Row"],
+  ["Barbell Romanian Deadlift", "Dumbbell Romanian Deadlift", "Single-Leg Glute Bridge"],
+  ["Seated Cable Row", "Chest-Supported Machine Row", "Single-Arm Cable Row", "Single-Arm Dumbbell Row"],
+  ["Seated Dumbbell Shoulder Press", "Machine Shoulder Press", "Barbell Overhead Press", "Push-Up"],
+  ["Cable Lateral Raise", "Dumbbell Lateral Raise"],
+  ["Cable Curl", "Dumbbell Curl", "Hammer Curl"],
+  ["Rope Triceps Pushdown", "Overhead Dumbbell Triceps Extension", "Diamond Push-Up"]];
 // Síla: the three lifts heavy, with a strength test at the start and the end.
-const LIFTS = [["Barbell back squat", "Smith machine squat", "Goblet squat", "Bodyweight squat"],
-  ["Barbell bench press", "Smith Machine Bench Press", "DB bench press", "Push-up"],
-  ["Barbell Deadlift", "Trap bar deadlift", "Barbell Romanian deadlift", "DB Romanian deadlift", "Single Leg Glute Bridge"]];
-const STRONG = [...LIFTS, ["Barbell row", "Chest-supported row", "One-arm DB row", "TRX row"], ["Barbell overhead press", "DB shoulder press", "Push-up"], ["Pull-up", "Assisted pull-up", "Lat pulldown", "One-arm DB row"], ["Hanging leg raise", "Dead bug"]];
+const LIFTS = [["Barbell Back Squat", "Smith Machine Squat", "Goblet Squat", "Bodyweight Squat"],
+  ["Barbell Bench Press", "Smith Machine Bench Press", "Dumbbell Bench Press", "Push-Up"],
+  ["Barbell Deadlift", "Trap Bar Deadlift", "Barbell Romanian Deadlift", "Dumbbell Romanian Deadlift", "Single-Leg Glute Bridge"]];
+const STRONG = [...LIFTS, ["Barbell Row", "Chest-Supported Machine Row", "Single-Arm Dumbbell Row", "TRX Row"], ["Barbell Overhead Press", "Seated Dumbbell Shoulder Press", "Push-Up"], ["Pull-Up", "Assisted Pull-Up", "Lat Pulldown", "Single-Arm Dumbbell Row"], ["Hanging Leg Raise", "Dead Bug"]];
 // Posilovna k běhu: one leg at a time, calves and the trunk; two sessions.
-const RUNNER = [["DB Bulgarian split squat", "Smith machine split squat", "Bulgarian Split Squat", "Forward Lunge"],
-  ["DB step-up", "Box step-up", "Walking Lunge"],
-  ["DB single-leg Romanian deadlift", "Barbell Romanian deadlift", "Single Leg Glute Bridge"],
-  ["Hip thrust", "Barbell hip thrust", "Glute bridge"],
-  ["Single-leg calf raise", "Standing calf raise", "Eccentric Calf Lowers"],
-  ["Nordic Hamstring Curl", "Seated leg curl", "Prone leg curl Prime", "Single Leg Glute Bridge"],
-  ["Pallof press", "Dead bug"], ["Dead bug", "Bird Dog"]];
+const RUNNER = [["Dumbbell Bulgarian Split Squat", "Smith Machine Split Squat", "Bulgarian Split Squat", "Forward Lunge"],
+  ["Dumbbell Step-Up", "Box Step-Up", "Walking Lunge"],
+  ["Single-Leg Dumbbell Romanian Deadlift", "Barbell Romanian Deadlift", "Single-Leg Glute Bridge"],
+  ["Hip Thrust Machine", "Barbell Hip Thrust", "Glute Bridge"],
+  ["Single-Leg Calf Raise", "Standing Calf Raise", "Eccentric Heel Drop"],
+  ["Nordic Hamstring Curl", "Seated Leg Curl", "Lying Leg Curl", "Single-Leg Glute Bridge"],
+  ["Pallof Press", "Dead Bug"], ["Dead Bug", "Bird Dog"]];
 // Posilovna pro plavce: pulling, the rotator cuff, the shoulder blades, the
 // trunk and the legs' push-off; little pressing. Water plus dry-land
 // resistance training improves swimming most (network meta-analysis of 36
 // RCTs, 2025); weak shoulders and trunk raise the risk of shoulder pain.
-const SWIMMER = [["Lat pulldown", "Pull-up", "Assisted pull-up", "Inverted Row", "One-arm DB row"],
-  ["Straight-Arm Lat Pulldown", "Cable pullover", "Dumbbell Pullover"],
-  ["Single-arm cable row", "One-arm DB row", "TRX row"],
-  ["Cable External Rotation", "Band External Rotation", "Prone Y-T Raises"],
-  ["Face pull", "Band pull-apart", "DB rear delt fly", "Prone Y-T Raises"],
-  ["Goblet squat", "Bodyweight squat"],
+const SWIMMER = [["Lat Pulldown", "Pull-Up", "Assisted Pull-Up", "Inverted Row", "Single-Arm Dumbbell Row"],
+  ["Straight-Arm Lat Pulldown", "Cable Pullover", "Dumbbell Pullover"],
+  ["Single-Arm Cable Row", "Single-Arm Dumbbell Row", "TRX Row"],
+  ["Cable External Rotation", "Band External Rotation", "Prone Y-T Raise"],
+  ["Face Pull", "Band Pull-Apart", "Dumbbell Rear Delt Fly", "Prone Y-T Raise"],
+  ["Goblet Squat", "Bodyweight Squat"],
   ["Squat Jump", "Box Jump"],
-  ["Pallof press", "Dead bug"], ["Dead bug", "Bird Dog"]];
+  ["Pallof Press", "Dead Bug"], ["Dead Bug", "Bird Dog"]];
 // Doma bez vybavení: body weight only, whatever the athlete has at home.
-const HOME = [["Bodyweight squat"], ["Push-up", "Bodyweight Knee Push Ups"], ["Forward Lunge", "Walking Lunge"], ["Single Leg Glute Bridge", "Glute bridge"],
-  ["Supermans"], ["Diamond Push Ups", "Bodyweight Knee Push Ups"], ["Cossack Squat", "Bodyweight Alternating Lateral Lunge"], ["Eccentric Calf Lowers", "Bent-Knee Soleus Raise"], ["Dead bug"], ["Bicycle Crunches", "Reverse Crunch"]];
+const HOME = [["Bodyweight Squat"], ["Push-Up", "Kneeling Push-Up"], ["Forward Lunge", "Walking Lunge"], ["Single-Leg Glute Bridge", "Glute Bridge"],
+  ["Superman"], ["Diamond Push-Up", "Kneeling Push-Up"], ["Cossack Squat", "Alternating Lateral Lunge"], ["Eccentric Heel Drop", "Bent-Knee Calf Raise"], ["Dead Bug"], ["Bicycle Crunch", "Reverse Crunch"]];
 const TEST_KEYS = () => L("Dřep, bench, mrtvý tah: odhad maxima", "Squat, bench, deadlift: estimated max");
 const GYM_MUSCLE = () => [
   ...[3, 3, 4].map(n => G("build", L("Objem 1", "Volume 1"), n, "10–12", "7", MUSCLE, 3)),
@@ -1244,22 +1244,22 @@ export function gymSets(g, sessions, phase, part = null) {
   return clamp(Math.round(g.sets * (phase || sessions) / Math.max(1, sessions)), 2, 6);
 }
 const CORE = /dead bug|pallof|plank|crunch|leg raise|bird dog|superman|woodchop/i;
-const LEGS = /squat|lunge|step-up|deadlift|thrust|glute|calf|leg curl|leg press|nordic|soleus|cossack/i;
-const PULL = /row|pull|chin|curl/i;
+const LEGS = /squat|lunge|step-up|deadlift|thrust|glute|calf|heel drop|leg curl|leg press|nordic|soleus|cossack/i;
+const PULL = /row|pull|\bchin|curl/i;
 const slotPart = slot => { const name = [].concat(slot)[0] || ""; return CORE.test(name) ? "core" : LEGS.test(name) ? "legs" : PULL.test(name) ? "pull" : "push"; };
 const EXTRA = {
-  legs: [["DB Bulgarian split squat", "Smith machine split squat", "DB reverse lunge", "Forward Lunge"], ["Seated leg curl", "Prone leg curl Prime", "Single Leg Glute Bridge"], ["Standing calf raise", "Single-leg calf raise", "Eccentric Calf Lowers"], ["Hip thrust", "Glute bridge"]],
-  pull: [["Low row", "Chest-supported row", "Single-arm cable row", "One-arm DB row"], ["Cable curl", "DB curl", "Hammer curl"]],
-  push: [["DB shoulder press", "Shoulder press Prime", "Push-up"], ["Cable lateral raise", "DB lateral raise"], ["Cable triceps extension", "DB overhead triceps extension", "Diamond Push Ups"]]
+  legs: [["Dumbbell Bulgarian Split Squat", "Smith Machine Split Squat", "Dumbbell Reverse Lunge", "Forward Lunge"], ["Seated Leg Curl", "Lying Leg Curl", "Single-Leg Glute Bridge"], ["Standing Calf Raise", "Single-Leg Calf Raise", "Eccentric Heel Drop"], ["Hip Thrust Machine", "Glute Bridge"]],
+  pull: [["Seated Cable Row", "Chest-Supported Machine Row", "Single-Arm Cable Row", "Single-Arm Dumbbell Row"], ["Cable Curl", "Dumbbell Curl", "Hammer Curl"]],
+  push: [["Seated Dumbbell Shoulder Press", "Machine Shoulder Press", "Push-Up"], ["Cable Lateral Raise", "Dumbbell Lateral Raise"], ["Rope Triceps Pushdown", "Overhead Dumbbell Triceps Extension", "Diamond Push-Up"]]
 };
 // The bodyweight plan's own fill-ups: nothing a home without equipment lacks
 // (a table or a low bar for the inverted row, a chair for the dips).
 const EXTRA_HOME = {
-  legs: [["Forward Lunge", "Walking Lunge"], ["Single Leg Glute Bridge", "Glute bridge"], ["Eccentric Calf Lowers", "Bent-Knee Soleus Raise"], ["Cossack Squat", "Bodyweight Alternating Lateral Lunge"]],
-  pull: [["Inverted Row", "Prone Y-T Raises"], ["Prone Y-T Raises", "Supermans"]],
-  push: [["Push-up", "Bodyweight Knee Push Ups"], ["Bench Dips", "Diamond Push Ups"], ["Diamond Push Ups", "Bodyweight Knee Push Ups"]]
+  legs: [["Forward Lunge", "Walking Lunge"], ["Single-Leg Glute Bridge", "Glute Bridge"], ["Eccentric Heel Drop", "Bent-Knee Calf Raise"], ["Cossack Squat", "Alternating Lateral Lunge"]],
+  pull: [["Inverted Row", "Prone Y-T Raise"], ["Prone Y-T Raise", "Superman"]],
+  push: [["Push-Up", "Kneeling Push-Up"], ["Bench Dip", "Diamond Push-Up"], ["Diamond Push-Up", "Kneeling Push-Up"]]
 };
-const MOBILITY = [["Cossack Squat", "Bodyweight Alternating Lateral Lunge"], ["Bird Dog"], ["Dead bug"], ["Glute bridge", "Single Leg Glute Bridge"], ["Pallof press"]];
+const MOBILITY = [["Cossack Squat", "Alternating Lateral Lunge"], ["Bird Dog"], ["Dead Bug"], ["Glute Bridge", "Single-Leg Glute Bridge"], ["Pallof Press"]];
 // A split day's exercises: the phase's slots of that part (the trunk on leg
 // days), filled up to four with more of the same part.
 export function gymPartSlots(slots, part, equipment = null) {

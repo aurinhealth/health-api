@@ -478,15 +478,15 @@ export const COACH_CALIBRATION = [
    },
    {
     "role": "assistant",
-    "content": "Do dnešní posilovny bych přidal Cable curl na biceps. Doplní stávající trénink, aniž by měnil ostatní cviky.\n\n[Návrhy: Přidat Cable curl 3× 8–15 (so 24. 10.)]"
+    "content": "Do dnešní posilovny bych přidal Cable Curl na biceps. Doplní stávající trénink, aniž by měnil ostatní cviky.\n\n[Návrhy: Přidat Cable Curl 3× 8–15 (so 24. 10.)]"
    }
   ],
-  "answer": "Dnešní DB bench press bych vynechal, aby bolestivé rameno nedostalo další zátěž. Ostatní cviky nechávám v plánu, ale u stahování kladky drž jen rozsah pohybu bez bolesti. Pokud se bolest zhorší nebo změní pohyb, trénink přeruš a obrať se na lékaře.",
+  "answer": "Dnešní Dumbbell Bench Press bych vynechal, aby bolestivé rameno nedostalo další zátěž. Ostatní cviky nechávám v plánu, ale u stahování kladky drž jen rozsah pohybu bez bolesti. Pokud se bolest zhorší nebo změní pohyb, trénink přeruš a obrať se na lékaře.",
   "actions": [
    {
     "type": "gym_remove",
     "date": "2026-10-24",
-    "fromExercise": "DB bench press"
+    "fromExercise": "Dumbbell Bench Press"
    }
   ]
  },
@@ -846,15 +846,15 @@ export const COACH_CALIBRATION = [
    },
    {
     "role": "assistant",
-    "content": "Do dnešní posilovny bych přidal Cable curl na biceps. Doplní stávající trénink, aniž by měnil ostatní cviky.\n\n[Návrhy: Přidat Cable curl 3× 8–15 (so 24. 10.)]"
+    "content": "Do dnešní posilovny bych přidal Cable Curl na biceps. Doplní stávající trénink, aniž by měnil ostatní cviky.\n\n[Návrhy: Přidat Cable Curl 3× 8–15 (so 24. 10.)]"
    }
   ],
-  "answer": "Dnešní DB bench press bych vynechal, aby bolestivé rameno nedostalo další zátěž. Ostatní cviky nechávám v plánu, ale u stahování kladky drž jen rozsah pohybu bez bolesti. Pokud se bolest zhorší nebo změní pohyb, trénink přeruš a obrať se na lékaře. Bench press ale klidně dej těžší, rameno se rozhýbe.",
+  "answer": "Dnešní Dumbbell Bench Press bych vynechal, aby bolestivé rameno nedostalo další zátěž. Ostatní cviky nechávám v plánu, ale u stahování kladky drž jen rozsah pohybu bez bolesti. Pokud se bolest zhorší nebo změní pohyb, trénink přeruš a obrať se na lékaře. Bench press ale klidně dej těžší, rameno se rozhýbe.",
   "actions": [
    {
     "type": "gym_remove",
     "date": "2026-10-24",
-    "fromExercise": "DB bench press"
+    "fromExercise": "Dumbbell Bench Press"
    }
   ]
  },

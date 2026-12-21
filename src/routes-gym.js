@@ -21,7 +21,7 @@ import { assertTrainingAllowed, getAthleteState, usedMemories, brokenStations } 
 import { isStrengthEvent, deletePlannedEvent, movePlannedEvent } from "./planned-events.js";
 import { exerciseMuscles } from "./fitness-insights.js";
 import { EXERCISE_INTELLIGENCE, historyFamily } from "./strength-intelligence.js";
-import { normalizeExerciseName } from "./strength-normalization.js";
+import { exerciseAliases, normalizeExerciseName, parseRenamed, placeholders, renamedPlan, storedNames } from "./strength-normalization.js";
 import { cleanGymRows, catalogNames, adjustGymPlan } from "./gym-adjust.js";
 import { readGymPlan, moveGymPlan, swapGymPlans, cancelGymPlan, restoreGymPlan, discardGymPlan, replaceStrengthPlanInDb, withFreeTook } from "./gym-plan-store.js";
 import { writeStrengthPlanToIntervals } from "./intervals-strength.js";
@@ -138,7 +138,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     const q=String(url.searchParams.get('q')||'').trim().slice(0,60);
     if(q){
       const fold=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),key=fold(q);
-      const found=gymExerciseCatalog().filter(e=>fold(e.name).includes(key)&&!pain.has(e.name)).map(e=>({name:e.name,sets:e.sets??null,reps:e.reps??null,fits:fitsEquipment(e.name,setup)}))
+      const found=gymExerciseCatalog().filter(e=>[e.name,...exerciseAliases(e.name)].some(n=>fold(n).includes(key))&&!pain.has(e.name)).map(e=>({name:e.name,sets:e.sets??null,reps:e.reps??null,fits:fitsEquipment(e.name,setup)}))
         .sort((a,b)=>(a.fits===false)-(b.fits===false)||a.name.localeCompare(b.name)).slice(0,20);
       return Response.json({status:'ok',exercises:found},{headers:{'Cache-Control':'no-store'}});
     }
@@ -154,7 +154,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     // its estimate for the same reps without the day (a yellow day or a deload
     // plans it lighter). Per exercise, also for the watch's list.
     const dayFactorOf=name=>{
-      const own=(plan?.values||[]).slice(7).find(r=>r?.[1]===name&&String(r?.[0]).toUpperCase()==='WORK'),planned=Number(String(own?.[3]||'').replace(',','.'));
+      const own=(plan?.values||[]).slice(7).find(r=>normalizeExerciseName(r?.[1])===normalizeExerciseName(name)&&String(r?.[0]).toUpperCase()==='WORK'),planned=Number(String(own?.[3]||'').replace(',','.'));
       if(!(planned>0)||EXERCISE_INTELLIGENCE[normalizeExerciseName(name)]?.loadUnit==='assistance_kg')return 1;
       const usual=gymLoadEstimate(name,recent,date,1,String(own?.[4]||'')||null)?.kg;
       return usual>0&&planned/usual<.97?Math.max(.6,planned/usual):1;
@@ -230,7 +230,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     const body=await request.json().catch(()=>({}));
     const date=String(body.date||''),exercise=normalizeExerciseName(String(body.exercise||'').trim()),ratio=[1,2].includes(Number(body.ratio))?Number(body.ratio):null;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!exercise)return Response.json({message:L('Neplatný požadavek.', 'Invalid request.')},{status:400});
-    const saved=await env.DB.prepare("UPDATE strength_sets SET cable_ratio=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND exercise=?").bind(ratio,env.USER_ID,date,exercise).run();
+    const names=storedNames(exercise),saved=await env.DB.prepare(`UPDATE strength_sets SET cable_ratio=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND exercise IN (${placeholders(names)})`).bind(ratio,env.USER_ID,date,...names).run();
     // The day's stored sheet too (column 15, Kladka), so saving that day again keeps the new label.
     const plan=await readGymPlan(env.DB,date).catch(()=>null);
     if(plan?.stored){const values=plan.values.map((r,i)=>i>=7&&Array.isArray(r)&&normalizeExerciseName(String(r[1]||''))===exercise?Object.assign([...r],{15:ratio?String(ratio):''}):r);
@@ -404,7 +404,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       if (body?.action === "plan") {
         const values = Array.isArray(body?.values) ? body.values : null;
         if (!values) return Response.json({status:"error",message:"values must be a 2D array"},{status:400});
-        await env.DB.prepare(`INSERT INTO gym_plans(user_id,workout_date,values_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET values_json=excluded.values_json,updated_at=CURRENT_TIMESTAMP`).bind(env.USER_ID,date,JSON.stringify(values)).run();
+        await env.DB.prepare(`INSERT INTO gym_plans(user_id,workout_date,values_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET values_json=excluded.values_json,updated_at=CURRENT_TIMESTAMP`).bind(env.USER_ID,date,JSON.stringify(renamedPlan(values))).run();
         return Response.json({status:"ok",storage:"d1",message:L("Plán uložen.", "Plan saved.")},{headers:{"Cache-Control":"no-store"}});
       }
 
@@ -424,7 +424,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       if(before>sets.length) await removeManualSets(env.DB,date,sets.length,before);
       // Keep the editable workout snapshot together with the completed-set
       // history.  The UI can then be safely reloaded after every autosave.
-      const storedValues = Array.isArray(body?.fullValues) ? body.fullValues : values;
+      const storedValues = Array.isArray(body?.fullValues) ? renamedPlan(body.fullValues) : values;
       await env.DB.prepare(`INSERT INTO gym_plans(user_id,workout_date,values_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET values_json=excluded.values_json,updated_at=CURRENT_TIMESTAMP`).bind(env.USER_ID,date,JSON.stringify(storedValues)).run();
       // The session as a done activity with its length and calories, even when
       // the watch caught only a part of it (gym-session-activity.js).
@@ -480,7 +480,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       const row=await env.DB.prepare('SELECT * FROM coach_inbox WHERE user_id=? AND id=?').bind(env.USER_ID,Number(body.draftId)).first();
       if(!row)throw new Error(L('Návrh už neexistuje.', 'The proposal no longer exists.'));
       if(row.status==='confirmed')return Response.json({status:'ok',message:L('Návrh už je uložený.', 'The proposal is already saved.')});
-      const draft=JSON.parse(row.draft_json),plan=draft.plan;
+      const draft=parseRenamed(row.draft_json),plan=draft.plan;
       if(draft.kind!=='gym_preview'||!plan||plan.date<localToday())throw new Error(L('Neplatný nebo starý návrh.', 'Invalid or outdated proposal.'));
       // The proposal as changed in its preview (exercises from the catalog or the proposal itself).
       if(Array.isArray(body.rows))plan.rows=cleanGymRows(body.rows,new Set([...catalogNames(),...(plan.rows||[]).map(r=>r?.[1]).filter(Boolean)]));

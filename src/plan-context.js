@@ -23,6 +23,7 @@ import { gymCompliance } from "./plan-compliance.js";
 import { setMuscles } from "./muscle-fatigue.js";
 import { muscleLabel } from "./gym-catalog.js";
 import { planNameIn } from "./gym-language.js";
+import { renamedPlan } from "./strength-normalization.js";
 import { lang } from "./lang.js";
 
 // The athlete's weight in kg from a stored weight row, or null.
@@ -290,7 +291,7 @@ export async function trainingGymPlans(env,from,to,{summary=false}={}){
   const skip=new Set((cancelled.results||[]).map(r=>r.workout_date)),out={};
   for(const r of plans.results||[]){
     if(skip.has(r.workout_date))continue;
-    let v=[];try{v=JSON.parse(r.values_json);}catch{}
+    let v=[];try{v=renamedPlan(JSON.parse(r.values_json));}catch{}
     const rows=(Array.isArray(v)?v.slice(7):[]).filter(x=>x?.[1]);
     // done: sets per exercise that were ticked off (Hotovo) or have reps written in.
     const isDone=gymRowDone,running=gymRunning(v),count=list=>list.reduce((m,x)=>{const n=String(x[1]).slice(0,80);m[n]=(m[n]||0)+1;return m;},{});

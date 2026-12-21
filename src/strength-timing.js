@@ -1,6 +1,7 @@
 import { L } from './lang.js';
 import { EXERCISE_INTELLIGENCE, resolveLoad } from './strength-intelligence.js';
 import { bySides, bothSidesTime } from './gym-sides.js';
+import { EXERCISE_STATIONS } from './gym-equipment.js';
 
 // The rest between the left and the right side of one set (prověrka tréninků
 // bod 24): heavy work longer, a light isolation none, a beginner at least 30 s;
@@ -60,7 +61,7 @@ export function configureStrengthCoaching(rows, catalog, { factor = 1, muscleLoa
     r[9] = String(r[9] || '').replace(/\s*\[(?:Pauza|Strany) \d+ s\]/g, '').replace(/; (?:poslední série do technického selhání, jen při čistém provedení|last set to technical failure, only with clean technique)/g, '') + ' [Pauza ' + rest + ' s]' + (!warm && bySides(r[1], catalog) ? ' [Strany ' + sideRestFor(def, r[4], { beginner: firstSession }) + ' s]' : '');
   }
   const names = [...new Set(rows.filter(r => r[0] === 'WORK').map(r => r[1]))];
-  const station = name => /^Cable |^Single-arm cable |^Low-to-high cable /.test(name) ? 'cable' : /^DB |^Hammer curl/.test(name) ? 'dumbbells' : '';
+  const station = name => { const at = (EXERCISE_STATIONS[name] || []).filter(id => id !== 'adjustable_bench' && id !== 'floor_mats'); return at.length === 1 && (at[0] === 'cables' || at[0] === 'dumbbells') ? at[0] : ''; };
   const accessories = names.filter(name => !catalog[name]?.warmup && catalog[name]?.fatigue <= .6 && station(name));
   const overlap = [['chest','triceps'],['chest','shoulders'],['chest','side_delts'],['back','biceps'],['back','rear_delts'],['shoulders','triceps']];
   const compatible = (a,b) => a !== b && !overlap.some(pair => pair.includes(a) && pair.includes(b));

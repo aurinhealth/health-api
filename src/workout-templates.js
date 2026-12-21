@@ -12,6 +12,7 @@
 import { L, lang } from "./lang.js";
 import { scriptPolicy } from "./web-security.js";
 import { exerciseMuscles } from "./fitness-insights.js";
+import { currentName } from "./strength-normalization.js";
 import { buildStrengthContext } from "./strength-context.js";
 import { templateStrengthPlan } from "./strength-generator.js";
 import { ensureCoachInboxTable } from "./coach-inbox.js";
@@ -49,13 +50,16 @@ const text = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, ma
 
 // The workout as sent by the app, checked: a known sport, a name, 1–30
 // exercises with 1–10 sets and repetitions such as "8", "8–12" or "30 s".
+// A template saved before the exercises were renamed, with today's names.
+const renamedTemplate = t => Array.isArray(t?.exercises) ? { ...t, exercises: t.exercises.map(e => ({ ...e, name: currentName(e?.name ?? "") })) } : t;
+
 export function cleanTemplate(input = {}) {
   if (ENDURANCE_SPORTS.includes(input.sport)) return cleanEnduranceTemplate(input);
   const sport = "gym";
   const name = text(input.name, 80);
   if (!name) throw new Error(L("Pojmenuj trénink.", "Name the workout."));
   const exercises = (Array.isArray(input.exercises) ? input.exercises : []).slice(0, MAX_EXERCISES + 1).map(e => ({
-    name: text(e?.name, 120),
+    name: currentName(text(e?.name, 120)),
     sets: Math.round(Number(e?.sets)),
     reps: text(e?.reps, 12).replace(/-/g, "–")
   }));
@@ -132,7 +136,7 @@ function workoutFields(template, thresholds = null) {
 
 function view(row, thresholds = null) {
   let template = {};
-  try { template = JSON.parse(row.template_json); } catch { /* broken row */ }
+  try { template = renamedTemplate(JSON.parse(row.template_json)); } catch { /* broken row */ }
   return {
     id: row.id, sport: row.sport, name: row.name, source: row.source, fromName: row.from_name || null, shareId: row.share_id || null,
     date: row.plan_date || null, seen: row.seen !== 0, ...workoutFields({ ...template, sport: row.sport }, thresholds), createdAt: row.created_at
@@ -311,7 +315,7 @@ export async function handleWorkoutTemplatesApi(request, env, url, session = {},
     if (shared && request.method === "GET") {
       const share = await readShare(env.RAW_DB || env.DB, shared[1]);
       if (!share) return json({ message: L("Odkaz už neplatí.", "The link is no longer valid.") }, 404);
-      const template = JSON.parse(share.template_json);
+      const template = renamedTemplate(JSON.parse(share.template_json));
       const thresholds = ENDURANCE_SPORTS.includes(share.sport) ? await thresholdsOf(env) : null;
       return json({ status: "ok", share: { id: share.id, sport: share.sport, name: share.name, fromName: share.from_name || null, date: share.plan_date || null, own: Number(share.user_id) === Number(env.USER_ID), ...workoutFields({ ...template, sport: share.sport }, thresholds) } });
     }
@@ -460,7 +464,7 @@ export async function publicSharePage(request, db, url, env = {}) {
   const en = siteLang(request) === "en", t = (cs, enText) => en ? enText : cs;
   if (!share) return new Response(page({ en, title: t("Odkaz už neplatí", "Link no longer valid"), body: `<h1>${t("Odkaz už neplatí", "This link is no longer valid")}</h1><p class="sub">${t("Trénink byl smazán nebo odkaz nikdy neexistoval.", "The workout was deleted or the link never existed.")}</p>` }), { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   let template = {};
-  try { template = JSON.parse(share.template_json); } catch { /* broken row */ }
+  try { template = renamedTemplate(JSON.parse(share.template_json)); } catch { /* broken row */ }
   const exercises = template.exercises || [];
   const endurance = ENDURANCE_SPORTS.includes(share.sport);
   const sport = (SPORT_LABEL[share.sport] || SPORT_LABEL.gym)[en ? 1 : 0];

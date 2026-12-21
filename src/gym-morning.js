@@ -16,6 +16,7 @@ import { planStarted } from "./coach-gym-adjustment.js";
 import { gymRunning } from "./plan-context.js";
 import { exercisePreferences } from "./exercise-feedback.js";
 import { parseStrengthPlan } from "./strength-history.js";
+import { renamedPlan } from "./strength-normalization.js";
 import { assertTrainingAllowed, getAthleteState } from "./athlete-state.js";
 import { localToday } from "./user-time.js";
 import { routineMinutes } from "./stretching.js";
@@ -39,7 +40,7 @@ export async function markGymForMorning(env, date) {
 }
 
 // The planned sets alone: opening the workout may add its times to the header, which is no edit.
-const plannedSets = values => JSON.stringify((values || []).slice(7).filter(r => r?.[1]).map(r => [0, 1, 2, 3, 4, 11, 12, 13, 14, 15].map(i => String(r[i] ?? ""))));
+const plannedSets = values => JSON.stringify((renamedPlan(values) || []).slice(7).filter(r => r?.[1]).map(r => [0, 1, 2, 3, 4, 11, 12, 13, 14, 15].map(i => String(r[i] ?? ""))));
 const sameSets = (a, b) => plannedSets(a) === plannedSets(b);
 
 // Logged sets, or the workout open in the app with none logged yet.
@@ -173,7 +174,7 @@ export async function morningGym(env, { build, ask, date = localToday() } = {}) 
     env.DB.prepare("DELETE FROM gym_coach_pending WHERE user_id=? AND workout_date<?").bind(env.USER_ID, date),
     env.DB.prepare("DELETE FROM gym_morning_changes WHERE user_id=? AND workout_date<?").bind(env.USER_ID, date)
   ]);
-  const source = JSON.parse(mark.source_json), current = await readGymPlan(env.DB, date);
+  const source = renamedPlan(JSON.parse(mark.source_json)), current = await readGymPlan(env.DB, date);
   if (!current.stored || started(current.values) || !sameSets(current.values, source)) return { state: "none" };
   await setRow(env, date, "writing");
   const result = await compose(env, { build, ask, date, source }).catch(error => { console.error("Gym morning failed", error.message); return "error"; });
@@ -201,7 +202,7 @@ export async function decideMorningGym(env, action, { date = localToday(), sync 
   const plan = await readGymPlan(env.DB, date);
   if (!plan.stored || started(plan.values)) throw new Error(L("Trénink už začal, plán zůstal beze změny.", "The workout has already started, so the plan stays as it is."));
   if (!sameSets(plan.values, JSON.parse(old))) return shown(env, row, date);
-  const values = keepParts(JSON.parse(next), plan.values), now = JSON.stringify(plan.values), then = JSON.stringify(values);
+  const values = keepParts(renamedPlan(JSON.parse(next)), plan.values), now = JSON.stringify(plan.values), then = JSON.stringify(values);
   // The plan and the card's state in one transaction, each only when the other fits.
   const [saved] = await env.DB.batch([
     env.DB.prepare("UPDATE gym_plans SET values_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND values_json=? AND EXISTS (SELECT 1 FROM gym_morning_changes c WHERE c.user_id=? AND c.workout_date=? AND c.status=?)").bind(then, env.USER_ID, date, now, env.USER_ID, date, from),

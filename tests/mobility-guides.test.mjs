@@ -20,7 +20,7 @@ test('recovery and mobility have instructions, a demo and exact time for both si
   for (const lang of ['cs', 'en']) withLang(lang, () => {
     const seen = new Set();
     for (const sport of ['ride','run','swim','gym',null]) {
-      const row = describeRecovery(recoveryRoutine({ sport, focus: 'Push-up' }));
+      const row = describeRecovery(recoveryRoutine({ sport, focus: 'Push-Up' }));
       for (const item of row.items) {
         guide(item);
         seen.add(item.key);
@@ -81,7 +81,7 @@ import { normalizeProfile } from '../src/energy-profile.js';
 
 const mobility = { mode: 'auto', days: [3], minutes: 20 };
 const base = { date, mobility, today: [{ status: 'done', sport: 'gym', date, title: 'Legs' }],
-  gym: { [date]: { done: { 'Push-up': 5, 'Bodyweight squat': 2 }, exercises: ['Bodyweight squat'] } } };
+  gym: { [date]: { done: { 'Push-Up': 5, 'Bodyweight Squat': 2 }, exercises: ['Bodyweight Squat'] } } };
 
 test('actual sets override the planned body part, fatigue and all upcoming sessions cap the duration', () => {
   assert.equal(mobilityChoice(base).area, 'upper');

@@ -9,18 +9,18 @@ const today = "2026-10-01", ago = d => new Date(Date.parse(today + "T12:00:00Z")
 const sets = (date, exercise, kg, reps = 10, rpe = 8) => [1, 2, 3].map(() => ({ workout_date: date, exercise, actual_kg: kg, actual_reps: reps, rpe }));
 
 test("exercises load their primary and secondary muscle groups", () => {
-  assert.deepEqual(exerciseMuscles("DB bench press"), { chest: 1, triceps: .5, front_delts: .4 });
-  assert.equal(exerciseMuscles("Pivot leg press").quads, 1);
-  assert.ok(exerciseMuscles("Pivot leg press").hips > 0);
+  assert.deepEqual(exerciseMuscles("Dumbbell Bench Press"), { chest: 1, triceps: .5, front_delts: .4 });
+  assert.equal(exerciseMuscles("Leg Press").quads, 1);
+  assert.ok(exerciseMuscles("Leg Press").hips > 0);
 });
 
 test("freshness drops after training, recovers with time and needs three training days", () => {
-  const history = [21, 14, 7].flatMap(d => sets(ago(d), "Pivot leg press", 140));
+  const history = [21, 14, 7].flatMap(d => sets(ago(d), "Leg Press", 140));
   const rested = muscleFreshness(muscleEvents({ sets: history }), today).quads;
   assert.equal(rested.status, "recovered");
-  const fresh = muscleFreshness(muscleEvents({ sets: [...history, ...sets(today, "Pivot leg press", 140)] }), today).quads;
+  const fresh = muscleFreshness(muscleEvents({ sets: [...history, ...sets(today, "Leg Press", 140)] }), today).quads;
   assert.ok(fresh.freshness < 75 && fresh.freshness < rested.freshness, String(fresh.freshness));
-  assert.equal(muscleFreshness(muscleEvents({ sets: sets(today, "DB bench press", 20) }), today).chest.status, "calibrating");
+  assert.equal(muscleFreshness(muscleEvents({ sets: sets(today, "Dumbbell Bench Press", 20) }), today).chest.status, "calibrating");
   // A run tires the legs and leaves the upper body alone.
   const runs = [9, 6, 3, 0].map(d => ({ type: "Run", date: ago(d), tss: 70 }));
   const afterRun = muscleFreshness(muscleEvents({ activities: runs }), today);
@@ -50,8 +50,8 @@ test("cardio focus weights zone time by intensity", () => {
 });
 
 test("strength and cardio records", () => {
-  const r = strengthRecords([...sets(ago(30), "Lat pulldown", 40), ...sets(ago(3), "Lat pulldown", 45, 8), { workout_date: ago(3), exercise: "Lat pulldown", actual_kg: 30, actual_reps: 20 }], today);
-  const lat = r.find(x => x.exercise === "Lat pulldown");
+  const r = strengthRecords([...sets(ago(30), "Lat Pulldown", 40), ...sets(ago(3), "Lat Pulldown", 45, 8), { workout_date: ago(3), exercise: "Lat Pulldown", actual_kg: 30, actual_reps: 20 }], today);
+  const lat = r.find(x => x.exercise === "Lat Pulldown");
   assert.equal(lat.heaviest.value, 45);
   assert.equal(lat.e1rm.value, 57); // 45 × (1 + 8/30); the 20-rep set is not used for 1RM
   assert.equal(lat.setReps.value, 20);
@@ -66,7 +66,7 @@ test("insights load from the user's own rows only", async () => {
   const raw = createD1();
   raw.sqlite.exec(`CREATE TABLE strength_sets (user_id INTEGER, workout_date TEXT, exercise TEXT, actual_kg REAL, actual_reps REAL, rpe REAL, completed INTEGER, type TEXT);
     CREATE TABLE health_datapoints (user_id INTEGER, source_family TEXT, data_type TEXT, start_time TEXT, payload_json TEXT, record_role TEXT);`);
-  for (const [u, kg] of [[1, 50], [2, 99]]) raw.sqlite.prepare("INSERT INTO strength_sets VALUES(?,?,?,?,?,?,1,'WORK')").run(u, ago(2), "Lat pulldown", kg, 10, 8);
+  for (const [u, kg] of [[1, 50], [2, 99]]) raw.sqlite.prepare("INSERT INTO strength_sets VALUES(?,?,?,?,?,?,1,'WORK')").run(u, ago(2), "Lat Pulldown", kg, 10, 8);
   raw.sqlite.prepare("INSERT INTO health_datapoints VALUES(1,'intervals','activity',?,?,NULL)").run(ago(1) + "T10:00:00", JSON.stringify({ type: "Ride", start_date_local: ago(1) + "T10:00:00", icu_training_load: 90, distance: 50000, moving_time: 6000, icu_hr_zone_times: [1200, 2400, 1200, 600, 0] }));
   const r = await loadFitnessInsights(scopedDb(raw, 1), today);
   assert.equal(r.records.strength[0].heaviest.value, 50);
@@ -87,7 +87,7 @@ test("heart rate recovery and intervals from Intervals.icu data", () => {
 
 test("record trends: best in the period against the best before it, or the first session", async () => {
   const { recordTrends } = await import("../src/fitness-insights.js");
-  const set = (d, kg, reps = 8) => ({ workout_date: ago(d), exercise: "Lat pulldown", actual_kg: kg, actual_reps: reps });
+  const set = (d, kg, reps = 8) => ({ workout_date: ago(d), exercise: "Lat Pulldown", actual_kg: kg, actual_reps: reps });
   const t = recordTrends({ today, sets: [set(400, 35), set(200, 40), set(60, 42.5), set(10, 47.5), set(3, 45)], activities: [
     { type: "Ride", date: ago(300), icu_ftp: 240, distance: 40000, icu_weighted_avg_watts: 200 }, { type: "Ride", date: ago(100), icu_ftp: 250, distance: 90000 }, { type: "Ride", date: ago(5), icu_ftp: 262, distance: 60000 },
     { type: "Run", date: ago(150), distance: 5000, moving_time: 1500 }, { type: "Run", date: ago(20), distance: 10000, moving_time: 2800 }, { type: "Run", date: ago(8), distance: 3000, moving_time: 700 }] });

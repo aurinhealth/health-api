@@ -22,8 +22,8 @@ test('beginners can swap demanding movements and Nordic curls require foot suppo
   assert.equal(fitsEquipment('Nordic Hamstring Curl', 'bodyweight'), false);
   assert.ok(fitsEquipment('Nordic Hamstring Curl', { equipment: 'custom', stations: ['nordic_anchor'] }));
   for (const [from, to] of [
-    ['Pull-up', 'Prone Lat Pulldown'], ['DB Bulgarian Split Squat', 'Bodyweight Split Squat'],
-    ['Push-up', 'Wall Push-Up'], ['Dips', 'Close-Grip Wall Push-Up'], ['Nordic Hamstring Curl', 'Hamstring Bridge']
+    ['Pull-Up', 'Prone Lat Pull'], ['DB Bulgarian Split Squat', 'Bodyweight Split Squat'],
+    ['Push-Up', 'Wall Push-Up'], ['Dip', 'Close-Grip Wall Push-Up'], ['Nordic Hamstring Curl', 'Hamstring Bridge']
   ]) {
     const options = gymAlternatives(from, [], [], {}, n => fitsEquipment(n, 'bodyweight'), { experience: 'beginner' });
     assert.equal(options[0]?.name, to, from);

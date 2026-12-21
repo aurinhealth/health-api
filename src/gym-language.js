@@ -9,6 +9,7 @@ import { localToday } from "./user-time.js";
 import { generateStrengthPlan } from "./strength-generator.js";
 import { sessionOf } from "./gym-compose.js";
 import { routineMinutes } from "./stretching.js";
+import { renamedPlan } from "./strength-normalization.js";
 
 // The fixed parts of plan names (strength-generator.js), Czech and English.
 const NAME_PARTS = [
@@ -54,7 +55,7 @@ export async function relocalizeGymPlans(env, { build, language = lang(), from =
   let rebuilt = 0, failed = false;
   for (const row of results) {
     try {
-      const values = JSON.parse(row.values_json);
+      const values = renamedPlan(JSON.parse(row.values_json));
       if (!Array.isArray(values) || values.length < 8 || logged(values)) continue;
       const written = planLanguage(values);
       if (!written || written === language) continue;

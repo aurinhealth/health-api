@@ -4,8 +4,8 @@
 export const TECHNIQUE = {
   "Wall Push-Up": {"setup": ["Opři dlaně o zeď ve výšce hrudníku."], "steps": ["Ustup o krok a zpevni trup.", "Pokrč lokty a přibliž hrudník ke zdi.", "Odtlač se zpět. Blíž ke zdi je cvik snazší."], "mistakes": ["Nevystrkuj bradu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Wall Push-Up exercise form", "video": {"id": "6Wj8dhnmqGo", "title": "Wall Push-Up: 5 Form Cues to Get It Right ✅"}},
   "Prone W Raise": {"setup": ["Lehni si na břicho a pokrč paže do tvaru W."], "steps": ["Dívej se do podložky.", "Lehce zvedni lokty i ruce a přibliž lopatky.", "Na chvíli zastav a polož ruce zpět."], "mistakes": ["Nezakláněj hlavu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Prone W Raise exercise form", "video": {"id": "q-qFjjKl1Ko", "title": "Prone W Raise – Fix Your Posture & Strengthen Your Upper Back"}},
-  "Prone Lat Pulldown": {"setup": ["Lehni si na břicho a vzpaž."], "steps": ["Zvedni ruce těsně nad podložku.", "Přitáhni lokty k bokům.", "Pomalu natáhni paže před sebe."], "mistakes": ["Neprohýbej se v bedrech."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Prone Lat Pulldown exercise form", "video": {"id": "UoYyhyCHYvg", "title": "Back School: Prone Lat Pulldown"}},
-  "Reverse Snow Angels": {"setup": ["Lehni si na břicho s pažemi podél těla."], "steps": ["Nadzvedni dlaně.", "Veď paže obloukem nad hlavu jen do pohodlné polohy.", "Stejnou cestou se vrať."], "mistakes": ["Nezvedej hrudník švihem."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Reverse Snow Angels exercise form", "video": {"id": "5ayqrZbyuZU", "title": "HOW TO: Reverse Snow Angels"}},
+  "Prone Lat Pull": {"setup": ["Lehni si na břicho a vzpaž."], "steps": ["Zvedni ruce těsně nad podložku.", "Přitáhni lokty k bokům.", "Pomalu natáhni paže před sebe."], "mistakes": ["Neprohýbej se v bedrech."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Prone Lat Pulldown exercise form", "video": {"id": "UoYyhyCHYvg", "title": "Back School: Prone Lat Pulldown"}},
+  "Reverse Snow Angel": {"setup": ["Lehni si na břicho s pažemi podél těla."], "steps": ["Nadzvedni dlaně.", "Veď paže obloukem nad hlavu jen do pohodlné polohy.", "Stejnou cestou se vrať."], "mistakes": ["Nezvedej hrudník švihem."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Reverse Snow Angels exercise form", "video": {"id": "5ayqrZbyuZU", "title": "HOW TO: Reverse Snow Angels"}},
   "Bent-Knee Pike Push-Up": {"setup": ["Opři dlaně o zem na šířku ramen, pokrč kolena a zvedni boky."], "steps": ["Zatlač dlaněmi do země.", "Pomalu pokrč lokty a přibliž hlavu k místu před dlaněmi.", "Odtlač se zpět, boky nech vysoko."], "mistakes": ["Nepřenášej váhu na hlavu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Bent-Knee Pike Push-Up exercise form", "video": {"id": "k_Ml_O3BxH0", "title": "How to Perform Pike Push-up (Bent Knee) ?"}},
   "Self-Resisted Biceps Curl": {"setup": ["Připaž, otoč dlaň vzhůru a druhou ruku polož na předloktí."], "steps": ["Pokrč loket proti mírnému tlaku druhé ruky.", "Pomalu spouštěj předloktí a drž stejný odpor.", "Po sérii vystřídej ruce."], "mistakes": ["Neohýbej zápěstí."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Self-Resisted Biceps Curl exercise form", "video": {"id": "xvNEdLVDV1w", "title": "Self Resisted Biceps Curls - TUTORIAL"}},
   "Close-Grip Wall Push-Up": {"setup": ["Opři ruce o zeď o něco blíž než na šířku ramen."], "steps": ["Zpevni tělo.", "S lokty u boků se přibliž ke zdi.", "Plynule se vytlač zpět."], "mistakes": ["Neroztahuj lokty do stran."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Close-Grip Wall Push-Up exercise form", "video": {"id": "3F9heAZCSX0", "title": "Strong Back, Strong Triceps Start Here: Wall Pilates Tricep Push Up"}},
@@ -14,17 +14,17 @@ export const TECHNIQUE = {
   "Bodyweight Hip Hinge": {"setup": ["Postav se na šířku boků a mírně pokrč kolena."], "steps": ["Posuň boky dozadu.", "Předkloň trup, až ucítíš mírný tah vzadu na stehnech.", "Zatlač chodidly do země a narovnej se."], "mistakes": ["Nezakulacuj záda."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Bodyweight Hip Hinge exercise form", "video": {"id": "vauqqYoLKvw", "title": "Bodyweight Hip Hinge – Master the Foundation of Strength"}},
   "Bodyweight Reverse Lunge": {"setup": ["Stůj s chodidly na šířku boků."], "steps": ["Jednou nohou ustup dozadu.", "Pokrč obě kolena a přední chodidlo nech celé na zemi.", "Vrať se přes přední nohu do stoje a po sérii vyměň strany."], "mistakes": ["Přední koleno nenech padat dovnitř."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Bodyweight Reverse Lunge exercise form", "video": {"id": "0SHCQLa-gms", "title": "How to Do a Bodyweight Reverse Lunge"}},
   "Squat to Calf Raise": {"setup": ["Stůj s chodidly na šířku ramen."], "steps": ["Klesni do dřepu s patami na zemi.", "Narovnej se a pak se zvedni na špičky.", "Pomalu vrať paty na zem."], "mistakes": ["Neodrážej se do výskoku."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Squat to Calf Raise exercise form", "video": {"id": "1W0DlNuJbsc", "title": "Squat to Calf Raise Tutorial - Proper Form and Technique"}},
-  "Dead Bug Heel Taps": {"setup": ["Lehni si na záda. Zvedni nohy a pokrč kyčle i kolena do pravého úhlu."], "steps": ["Zpevni břicho.", "Pomalu spusť jednu patu k zemi.", "Vrať ji a vystřídej nohy. Počítej opakování na každou stranu."], "mistakes": ["Nenech bedra odlepit od podložky."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Dead Bug Heel Taps exercise form", "video": {"id": "DuDlxncwIFk", "title": "Dead Bug - heel taps"}},
-  "Quadruped Shoulder Taps": {"setup": ["Začni na všech čtyřech, dlaně pod rameny a kolena pod boky."], "steps": ["Přenes váhu na jednu dlaň.", "Volnou rukou se dotkni opačného ramene.", "Vrať dlaň na zem a střídej ruce. Opakování počítej na stranu."], "mistakes": ["Neotáčej pánev."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Quadruped Shoulder Taps exercise form", "video": {"id": "xBnchU4B3nk", "title": "Quadruped Shoulder Taps"}},
+  "Dead Bug Heel Tap": {"setup": ["Lehni si na záda. Zvedni nohy a pokrč kyčle i kolena do pravého úhlu."], "steps": ["Zpevni břicho.", "Pomalu spusť jednu patu k zemi.", "Vrať ji a vystřídej nohy. Počítej opakování na každou stranu."], "mistakes": ["Nenech bedra odlepit od podložky."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Dead Bug Heel Taps exercise form", "video": {"id": "DuDlxncwIFk", "title": "Dead Bug - heel taps"}},
+  "Quadruped Shoulder Tap": {"setup": ["Začni na všech čtyřech, dlaně pod rameny a kolena pod boky."], "steps": ["Přenes váhu na jednu dlaň.", "Volnou rukou se dotkni opačného ramene.", "Vrať dlaň na zem a střídej ruce. Opakování počítej na stranu."], "mistakes": ["Neotáčej pánev."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Quadruped Shoulder Taps exercise form", "video": {"id": "xBnchU4B3nk", "title": "Quadruped Shoulder Taps"}},
   "Bodyweight Split Squat": {"setup": ["Stůj s jednou nohou vpředu a druhou vzadu, chodidla na šířku boků."], "steps": ["Pokrč obě kolena a klesni rovně dolů.", "Přední chodidlo nech na zemi a zvedni se do výchozí polohy.", "Nohy vyměň po sérii."], "mistakes": ["Přední koleno směřuj za špičkou."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Bodyweight Split Squat exercise form", "video": {"id": "2xklZsB6bcI", "title": "Bodyweight Split Squat / Stationary Lunges"}},
   "Prone Y Raise": {"setup": ["Lehni si na břicho a natáhni paže šikmo vpřed do Y."], "steps": ["Otoč palce vzhůru.", "Zvedni paže kousek od země, ramena nech daleko od uší.", "Zvolna polož paže zpět."], "mistakes": ["Nezakláněj hlavu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Prone Y Raise exercise form", "video": {"id": "E5Mj7LCvmmE", "title": "Prone Y Raise"}},
   "Side-Lying Shoulder Abduction": {"setup": ["Lehni si na bok a podepři hlavu spodní paží."], "steps": ["Horní ruku polož na stehno.", "Zvedej ji plynule do strany ke stropu.", "Pomalu ji vrať. Po sérii se otoč na druhý bok."], "mistakes": ["Nepřetáčej trup dozadu."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Side-Lying Shoulder Abduction exercise form", "video": {"id": "v3vjfbARCJQ", "title": "Side Lying Shoulder Abduction"}},
-  "Quadruped Palm Lifts": {"setup": ["Na všech čtyřech rozlož prsty na podložce. Váhu nech hlavně na kolenou."], "steps": ["Nech prsty celé na zemi.", "Pomalu zvedni zápěstí a spodní část dlaní.", "Vrať dlaně na zem."], "mistakes": ["Nepřenášej celou váhu na konečky prstů."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Quadruped Palm Lifts exercise form", "video": {"id": "BFo3LdHfSfI", "title": "Palm Lifts | Wrist Exercise"}},
- 'Push-up': {setup:['Dlaně pod rameny, tělo v jedné linii.'],steps:['Zpevni břicho a hýždě.','Kontrolovaně pokrč lokty a přibliž hrudník k podlaze.','S výdechem se vytlač zpět; lehčí varianta má ruce na vyšší opoře.'],mistakes:['Prohnutí beder nebo bolest ramen.'],breathing:'Nádech dolů, výdech nahoru.',searchQuery:'push up proper technique'},
- 'Bodyweight squat': {setup:['Chodidla přibližně na šíři ramen.'],steps:['Pokrč kyčle a kolena a klesej kontrolovaně.','Kolena veď ve směru špiček a paty nech na podlaze.','S výdechem se vrať do stoje v nebolestivém rozsahu.'],mistakes:['Kolena padají dovnitř nebo se zvedají paty.'],breathing:'Nádech dolů, výdech nahoru.',searchQuery:'bodyweight squat proper technique'},
- 'Glute bridge': {setup:['Leh na zádech, kolena pokrčená, chodidla na podlaze.'],steps:['Zpevni břicho a přitlač chodidla.','Zvedni pánev stažením hýždí bez prohnutí zad.','Kontrolovaně polož pánev zpět.'],mistakes:['Pohyb vede prohnutí beder.'],breathing:'Výdech při zvednutí.',searchQuery:'glute bridge proper technique'},
- 'Dead bug': {setup:['Leh na zádech, ruce vzhůru, kolena nad kyčlemi.'],steps:['Zpevni břicho a drž bedra u podložky.','Pomalu natahuj opačnou ruku a nohu do pohodlného rozsahu.','Vrať se a vystřídej strany bez zvednutí beder.'],mistakes:['Ztráta kontaktu beder s podložkou.'],breathing:'Plynulý výdech při natažení.',searchQuery:'dead bug proper technique'},
- "DB bench press": {
+  "Quadruped Palm Lift": {"setup": ["Na všech čtyřech rozlož prsty na podložce. Váhu nech hlavně na kolenou."], "steps": ["Nech prsty celé na zemi.", "Pomalu zvedni zápěstí a spodní část dlaní.", "Vrať dlaně na zem."], "mistakes": ["Nepřenášej celou váhu na konečky prstů."], "breathing": "Při námaze vydechuj, při návratu se nadechni.", "query": "Quadruped Palm Lifts exercise form", "video": {"id": "BFo3LdHfSfI", "title": "Palm Lifts | Wrist Exercise"}},
+ 'Push-Up': {setup:['Dlaně pod rameny, tělo v jedné linii.'],steps:['Zpevni břicho a hýždě.','Kontrolovaně pokrč lokty a přibliž hrudník k podlaze.','S výdechem se vytlač zpět; lehčí varianta má ruce na vyšší opoře.'],mistakes:['Prohnutí beder nebo bolest ramen.'],breathing:'Nádech dolů, výdech nahoru.',searchQuery:'push up proper technique'},
+ 'Bodyweight Squat': {setup:['Chodidla přibližně na šíři ramen.'],steps:['Pokrč kyčle a kolena a klesej kontrolovaně.','Kolena veď ve směru špiček a paty nech na podlaze.','S výdechem se vrať do stoje v nebolestivém rozsahu.'],mistakes:['Kolena padají dovnitř nebo se zvedají paty.'],breathing:'Nádech dolů, výdech nahoru.',searchQuery:'bodyweight squat proper technique'},
+ 'Glute Bridge': {setup:['Leh na zádech, kolena pokrčená, chodidla na podlaze.'],steps:['Zpevni břicho a přitlač chodidla.','Zvedni pánev stažením hýždí bez prohnutí zad.','Kontrolovaně polož pánev zpět.'],mistakes:['Pohyb vede prohnutí beder.'],breathing:'Výdech při zvednutí.',searchQuery:'glute bridge proper technique'},
+ 'Dead Bug': {setup:['Leh na zádech, ruce vzhůru, kolena nad kyčlemi.'],steps:['Zpevni břicho a drž bedra u podložky.','Pomalu natahuj opačnou ruku a nohu do pohodlného rozsahu.','Vrať se a vystřídej strany bez zvednutí beder.'],mistakes:['Ztráta kontaktu beder s podložkou.'],breathing:'Plynulý výdech při natažení.',searchQuery:'dead bug proper technique'},
+ "Dumbbell Bench Press": {
   "setup": [
    "Sedni si na kraj rovné lavice, jednoručky opři o stehna a s výdechem se s pomocí kolen „odvez“ do lehu.",
    "Lopatky stáhni k sobě a dolů, chodidla pevně na zemi, hrudník lehce nahoru.",
@@ -48,7 +48,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell bench press proper form"
  },
- "Low row": {
+ "Seated Cable Row": {
   "setup": [
    "Nastav sedák tak, aby rukojeti byly ve výšce spodní části hrudníku nebo pupku.",
    "Hrudník opři o opěrku (pokud ji stroj má), chodidla pevně na stupačkách.",
@@ -72,7 +72,7 @@ export const TECHNIQUE = {
   },
   "query": "low row machine proper form"
  },
- "DB shoulder press": {
+ "Seated Dumbbell Shoulder Press": {
   "setup": [
    "Opěradlo polohovací lavice nastav skoro kolmo (cca 80–85°).",
    "Jednoručky opři o stehna a zvedni je k ramenům, dlaně dopředu nebo lehce dovnitř.",
@@ -96,7 +96,7 @@ export const TECHNIQUE = {
   },
   "query": "seated dumbbell shoulder press proper form"
  },
- "Pivot leg press": {
+ "Leg Press": {
   "setup": [
    "Opěradlo nastav tak, abys dole měl kolena zhruba v 90° a pánev zůstala na sedáku.",
    "Chodidla na plošinu na šíři ramen, špičky lehce ven, celé chodidlo v kontaktu.",
@@ -120,7 +120,7 @@ export const TECHNIQUE = {
   },
   "query": "pivot leg press machine form"
  },
- "Prone leg curl Prime": {
+ "Lying Leg Curl": {
   "setup": [
    "Lehni si na břicho, osa kolene v ose otáčení stroje, kolena těsně za hranou polštáře.",
    "Váleček nastav těsně nad paty / na spodní část lýtek.",
@@ -144,7 +144,7 @@ export const TECHNIQUE = {
   },
   "query": "lying leg curl machine proper form"
  },
- "Cable curl": {
+ "Cable Curl": {
   "setup": [
    "Kladku nastav úplně dolů, připni rovnou nebo EZ tyč.",
    "Chyť podhmatem na šíři ramen, odstup krok od stroje, aby lano bylo napnuté.",
@@ -168,7 +168,7 @@ export const TECHNIQUE = {
   },
   "query": "cable bicep curl proper form"
  },
- "DB curl": {
+ "Dumbbell Curl": {
   "setup": [
    "Stůj na šíři boků, jednoručky v rukou podél těla.",
    "Ramena stáhni dozadu a dolů, zpevni břicho.",
@@ -192,7 +192,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell bicep curl proper form"
  },
- "Hammer curl": {
+ "Hammer Curl": {
   "setup": [
    "Stůj na šíři ramen, jednoručky podél těla neutrálním úchopem (dlaně k sobě).",
    "Ramena dolů a dozadu, lokty u boků.",
@@ -216,7 +216,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell hammer curl proper form"
  },
- "Cable triceps extension": {
+ "Rope Triceps Pushdown": {
   "setup": [
    "Kladku nastav nahoru, připni lano nebo rovnou tyč.",
    "Stůj čelem ke stroji, kolena lehce povolená, trup mírně v předklonu.",
@@ -240,7 +240,7 @@ export const TECHNIQUE = {
   },
   "query": "cable triceps pushdown proper form"
  },
- "Abs bench crunch": {
+ "Machine Crunch": {
   "setup": [
    "Nastav sedák tak, aby osa otáčení stroje byla zhruba ve výšce spodních žeber/pupku.",
    "Ramena opři o opěrku, chyť madla nebo opři paže o polštáře.",
@@ -264,7 +264,7 @@ export const TECHNIQUE = {
   },
   "query": "ab crunch machine proper form"
  },
- "Chest flat press Prime": {
+ "Machine Chest Press": {
   "setup": [
    "Sedák nastav tak, aby rukojeti byly ve výšce středu hrudníku.",
    "Záda celá na opěradle, lopatky stažené dozadu a dolů, chodidla na zemi.",
@@ -288,7 +288,7 @@ export const TECHNIQUE = {
   },
   "query": "machine chest press proper form"
  },
- "Shoulder press Prime": {
+ "Machine Shoulder Press": {
   "setup": [
    "Sedák nastav tak, aby rukojeti byly v úrovni ramen nebo lehce pod nimi.",
    "Záda na opěradle, chodidla pevně na zemi, zpevni břicho.",
@@ -312,7 +312,7 @@ export const TECHNIQUE = {
   },
   "query": "machine shoulder press proper form"
  },
- "Lat pulldown": {
+ "Lat Pulldown": {
   "setup": [
    "Polštář nastav tak, aby pevně přidržel stehna.",
    "Úchop nadhmatem lehce širší než ramena.",
@@ -336,7 +336,7 @@ export const TECHNIQUE = {
   },
   "query": "lat pulldown proper form"
  },
- "Standing rowing machine": {
+ "Standing Machine Row": {
   "setup": [
    "Opěrku/stupačky nastav tak, aby rukojeti byly v úrovni spodní části hrudníku.",
    "Postav se stabilně, kolena lehce pokrčená, hrudník opřený o opěrku (pokud ji stroj má).",
@@ -357,7 +357,7 @@ export const TECHNIQUE = {
   "video": null,
   "query": "standing row machine back proper form"
  },
- "Pendulum squat": {
+ "Pendulum Squat": {
   "setup": [
    "Opěrky ramen si dej pevně na trapézy, záda celá na opěradle.",
    "Chodidla na plošinu na šíři ramen, špičky lehce ven, celé chodidlo dole.",
@@ -381,7 +381,7 @@ export const TECHNIQUE = {
   },
   "query": "pendulum squat proper form"
  },
- "Leg extension Prime": {
+ "Leg Extension": {
   "setup": [
    "Opěradlo nastav tak, aby osa kolene byla v ose otáčení stroje.",
    "Váleček na spodní část holeně těsně nad kotník.",
@@ -405,7 +405,7 @@ export const TECHNIQUE = {
   },
   "query": "leg extension machine proper form"
  },
- "Hip thrust": {
+ "Hip Thrust Machine": {
   "setup": [
    "Opři horní část zad (spodní hrany lopatek) o lavici, osu s podložkou dej do záhybu kyčlí.",
    "Chodidla na šíři boků, tak daleko, aby holeně byly nahoře svislé.",
@@ -429,7 +429,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell hip thrust proper form"
  },
- "DB Romanian deadlift": {
+ "Dumbbell Romanian Deadlift": {
   "setup": [
    "Stůj na šíři boků, jednoručky před stehny.",
    "Kolena lehce pokrčená, ramena dozadu a dolů.",
@@ -453,7 +453,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell romanian deadlift proper form"
  },
- "Barbell Romanian deadlift": {
+ "Barbell Romanian Deadlift": {
   "setup": [
    "Osu sundej ze stojanu ve výšce stehen, úchop nadhmatem na šíři ramen.",
    "Stůj na šíři boků, kolena lehce pokrčená.",
@@ -477,7 +477,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell romanian deadlift proper form"
  },
- "DB Bulgarian split squat": {
+ "Dumbbell Bulgarian Split Squat": {
   "setup": [
    "Postav se velký krok (cca 60–80 cm) před lavici, nárt zadní nohy polož na lavici.",
    "Jednoručky drž podél těla.",
@@ -501,7 +501,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell bulgarian split squat proper form"
  },
- "Adduction machine": {
+ "Hip Adduction Machine": {
   "setup": [
    "Sedni si, záda na opěradle, kolena zhruba v 90°.",
    "Polštáře na vnitřní stranu stehen u kolen.",
@@ -525,7 +525,7 @@ export const TECHNIQUE = {
   },
   "query": "hip adduction machine proper form"
  },
- "Abduction machine": {
+ "Hip Abduction Machine": {
   "setup": [
    "Sedni si, kolena zhruba v 90°, chodidla na stupačkách.",
    "Polštáře na vnější stranu stehen těsně nad koleny.",
@@ -549,7 +549,7 @@ export const TECHNIQUE = {
   },
   "query": "hip abduction machine proper form"
  },
- "Pec deck": {
+ "Pec Deck": {
   "setup": [
    "Sedák nastav tak, aby rukojeti byly ve výšce středu hrudníku.",
    "Záda na opěradle, lopatky stažené dozadu a dolů.",
@@ -573,7 +573,7 @@ export const TECHNIQUE = {
   },
   "query": "pec deck machine fly proper form"
  },
- "Rear delt pec deck": {
+ "Reverse Pec Deck": {
   "setup": [
    "Sedni si čelem k opěradlu, hrudník opřený.",
    "Sedák nastav tak, aby rukojeti byly v úrovni ramen nebo lehce pod nimi.",
@@ -597,7 +597,7 @@ export const TECHNIQUE = {
   },
   "query": "reverse pec deck rear delt fly proper form"
  },
- "Cable lateral raise": {
+ "Cable Lateral Raise": {
   "setup": [
    "Kladku nastav dolů (nebo na úroveň boků), připni D-rukojeť nebo manžetu.",
    "Postav se bokem ke stroji, rukojeť drž vzdálenější rukou, lano jde před tělem.",
@@ -621,7 +621,7 @@ export const TECHNIQUE = {
   },
   "query": "single arm cable lateral raise proper form"
  },
- "Cable pullover": {
+ "Cable Pullover": {
   "setup": [
    "Kladku nastav nahoru (nad hlavu), připni rovnou tyč nebo lano.",
    "Odstup 1–2 kroky, mírný předklon v kyčlích, kolena lehce povolená.",
@@ -645,7 +645,7 @@ export const TECHNIQUE = {
   },
   "query": "cable straight arm pullover lats proper form"
  },
- "Cable rear delt fly": {
+ "Cable Rear Delt Fly": {
   "setup": [
    "Kladku nastav do výšky ramen, bez rukojeti chyť lano za kuličku nebo použij D-rukojeť.",
    "Postav se čelem/bokem ke stroji, kabel chyť protější rukou.",
@@ -669,7 +669,7 @@ export const TECHNIQUE = {
   },
   "query": "single arm cable rear delt fly proper form"
  },
- "Pallof press": {
+ "Pallof Press": {
   "setup": [
    "Kladku nastav do výšky hrudníku, připni D-rukojeť.",
    "Postav se bokem ke stroji, odstup tak, aby lano bylo napnuté.",
@@ -693,7 +693,7 @@ export const TECHNIQUE = {
   },
   "query": "cable pallof press proper form"
  },
- "Cable woodchop": {
+ "Cable Woodchop": {
   "setup": [
    "Kladku nastav nahoru (high-to-low) nebo dolů (low-to-high), připni D-rukojeť.",
    "Postav se bokem ke stroji, chodidla na šíři ramen.",
@@ -717,7 +717,7 @@ export const TECHNIQUE = {
   },
   "query": "cable woodchop proper form"
  },
- "Hyperextension": {
+ "Back Extension": {
   "setup": [
    "Polštář nastav pod záhyb kyčlí, aby se mohly volně ohýbat.",
    "Paty zaklesni pod válce, tělo v rovné linii.",
@@ -741,7 +741,7 @@ export const TECHNIQUE = {
   },
   "query": "roman chair back extension proper form"
  },
- "Standing calf raise": {
+ "Standing Calf Raise": {
   "setup": [
    "Výšku opěrek nastav tak, aby ses pod ně vešel s lehce pokrčenými koleny.",
    "Bříška chodidel na hranu stupátka, paty volně dolů.",
@@ -765,7 +765,7 @@ export const TECHNIQUE = {
   },
   "query": "standing calf raise machine proper form"
  },
- "Cable crunch": {
+ "Cable Crunch": {
   "setup": [
    "Kladku nastav nahoru, připni lano.",
    "Klekni si čelem ke stroji, cca 1 krok od něj.",
@@ -789,7 +789,7 @@ export const TECHNIQUE = {
   },
   "query": "kneeling cable crunch proper form"
  },
- "Barbell bench press": {
+ "Barbell Bench Press": {
   "setup": [
    "Lehni si tak, aby oči byly pod osou. Úchop lehce širší než ramena.",
    "Lopatky stáhni dozadu a dolů, mírný oblouk v hrudní páteři, chodidla pevně na zemi.",
@@ -813,7 +813,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell bench press proper form"
  },
- "DB incline press": {
+ "Incline Dumbbell Press": {
   "setup": [
    "Opěradlo nastav na 30°.",
    "Jednoručky opři o stehna a „odvez“ je do lehu.",
@@ -837,7 +837,7 @@ export const TECHNIQUE = {
   },
   "query": "incline dumbbell press proper form"
  },
- "One-arm DB row": {
+ "Single-Arm Dumbbell Row": {
   "setup": [
    "Koleno a ruku stejné strany opři o lavici, druhá noha pevně na zemi.",
    "Záda rovně, skoro rovnoběžně se zemí.",
@@ -861,7 +861,7 @@ export const TECHNIQUE = {
   },
   "query": "one arm dumbbell row proper form"
  },
- "Standing multi flight": {
+ "Standing Machine Lateral Raise": {
   "setup": [
    "Nastav rukojeti/polštáře tak, aby lokty byly v ose otáčení stroje.",
    "Postav se doprostřed stroje, kolena lehce povolená, trup zpevněný.",
@@ -885,7 +885,7 @@ export const TECHNIQUE = {
   },
   "query": "standing lateral raise machine proper form"
  },
- "Face pull": {
+ "Face Pull": {
   "setup": [
    "Kladku nastav do výšky obličeje nebo lehce výš, připni lano.",
    "Chyť lano nadhmatem (palce k sobě), odstup krok dozadu.",
@@ -909,7 +909,7 @@ export const TECHNIQUE = {
   },
   "query": "cable face pull proper form"
  },
- "Cable overhead triceps extension": {
+ "Overhead Cable Triceps Extension": {
   "setup": [
    "Kladku nastav do výšky hrudníku nebo níž, připni lano.",
    "Otoč se zády ke stroji, lano přenes za hlavu, nohy do vykročení.",
@@ -933,7 +933,7 @@ export const TECHNIQUE = {
   },
   "query": "cable overhead triceps extension rope proper form"
  },
- "Goblet squat": {
+ "Goblet Squat": {
   "setup": [
    "Jednoručku drž svisle za horní kotouč u hrudníku, lokty pod ní.",
    "Chodidla na šíři ramen nebo lehce víc, špičky mírně ven.",
@@ -957,7 +957,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell goblet squat proper form"
  },
- "Cable glute kickback": {
+ "Cable Glute Kickback": {
   "setup": [
    "Kladku nastav úplně dolů, manžetu připni na kotník.",
    "Postav se čelem ke stroji, chyť se rámu, mírný předklon s rovnými zády.",
@@ -981,7 +981,7 @@ export const TECHNIQUE = {
   },
   "query": "cable glute kickback ankle strap proper form"
  },
- "Cable pull-through": {
+ "Cable Pull-Through": {
   "setup": [
    "Kladku dej úplně dolů, nasaď lano.",
    "Stoupni si zády ke kladce, lano protáhni mezi nohama a chyť ho oběma rukama.",
@@ -1005,7 +1005,7 @@ export const TECHNIQUE = {
   },
   "query": "cable pull through proper form"
  },
- "Cable hip abduction": {
+ "Cable Hip Abduction": {
   "setup": [
    "Kladku dej úplně dolů, manžetu připni na kotník vnější nohy.",
    "Stoupni si bokem ke kladce, bližší rukou se drž stroje.",
@@ -1029,7 +1029,7 @@ export const TECHNIQUE = {
   },
   "query": "standing cable hip abduction proper form"
  },
- "Barbell hip thrust": {
+ "Barbell Hip Thrust": {
   "setup": [
    "Opři se lopatkami o hranu polohovací lavice, osu s podložkou polož do přehybu kyčlí.",
    "Chodidla na šířku boků, tak daleko, aby holeně byly nahoře svisle.",
@@ -1053,7 +1053,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell hip thrust proper form"
  },
- "DB reverse lunge": {
+ "Dumbbell Reverse Lunge": {
   "setup": [
    "Jednoručky drž podél těla (kg = 1 jednoručka).",
    "Stoupni si rovně, chodidla na šířku boků.",
@@ -1077,7 +1077,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell reverse lunge proper form"
  },
- "DB step-up": {
+ "Dumbbell Step-Up": {
   "setup": [
    "Polohovací lavici dej do vodorovné polohy, ať je stabilní.",
    "Jednoručky drž podél těla (kg = 1 jednoručka).",
@@ -1101,7 +1101,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell step up proper form"
  },
- "DB single-leg Romanian deadlift": {
+ "Single-Leg Dumbbell Romanian Deadlift": {
   "setup": [
    "Jednoručky drž před stehny (kg = 1 jednoručka); pro rovnováhu se můžeš volnou rukou přidržet.",
    "Stoj na jedné noze, koleno lehce pokrčené.",
@@ -1125,7 +1125,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell single leg romanian deadlift proper form"
  },
- "DB sumo squat": {
+ "Dumbbell Sumo Squat": {
   "setup": [
    "Široký postoj, špičky vytočené ven asi 30–45°.",
    "Jednu jednoručku drž oběma rukama za horní kotouč, visí mezi nohama.",
@@ -1149,7 +1149,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell sumo squat proper form"
  },
- "Leg press high feet": {
+ "High-Foot Leg Press": {
   "setup": [
    "Opěrku dej tak, aby bedra a pánev pevně ležely v sedáku.",
    "Chodidla polož vysoko na plošinu, šířeji než ramena, špičky lehce ven.",
@@ -1173,7 +1173,7 @@ export const TECHNIQUE = {
   },
   "query": "high foot leg press glutes form"
  },
- "Abduction machine forward lean": {
+ "Forward-Leaning Hip Abduction Machine": {
   "setup": [
    "Sedni si na přední kraj sedáku, polštáře na vnější straně kolen.",
    "Předkloň se z kyčlí asi o 20–30°, záda rovná.",
@@ -1197,7 +1197,7 @@ export const TECHNIQUE = {
   },
   "query": "hip abduction machine lean forward glutes"
  },
- "Glute hyperextension": {
+ "Glute-Focused Back Extension": {
   "setup": [
    "Opěrku nastav tak, aby horní hrana byla pod kyčlemi (pánev nad opěrkou).",
    "Chodidla mírně vytočená ven, ruce zkřížené na hrudi nebo s kotoučem.",
@@ -1221,7 +1221,7 @@ export const TECHNIQUE = {
   },
   "query": "glute focused hyperextension rounded back"
  },
- "Cable fly": {
+ "Cable Fly": {
   "setup": [
    "Obě kladky nastav do výšky ramen, nasaď madla (kg = jedna strana).",
    "Stoupni si doprostřed, jednu nohu vykroč dopředu.",
@@ -1245,7 +1245,7 @@ export const TECHNIQUE = {
   },
   "query": "standing cable fly proper form"
  },
- "Low-to-high cable fly": {
+ "Low-to-High Cable Fly": {
   "setup": [
    "Obě kladky dej úplně dolů, nasaď madla (kg = jedna strana).",
    "Stoupni si doprostřed v mírném výkroku, hrudník nahoru.",
@@ -1269,7 +1269,7 @@ export const TECHNIQUE = {
   },
   "query": "low to high cable fly proper form"
  },
- "Single-arm cable row": {
+ "Single-Arm Cable Row": {
   "setup": [
    "Kladku nastav do výšky hrudníku nebo pasu, nasaď jedno madlo.",
    "Sedni nebo stoupni si čelem ke kladce, chodidla pevně na zemi.",
@@ -1293,7 +1293,7 @@ export const TECHNIQUE = {
   },
   "query": "single arm cable row proper form"
  },
- "Close-grip lat pulldown": {
+ "Close-Grip Lat Pulldown": {
   "setup": [
    "Nasaď úzké neutrální madlo (V-madlo), dlaně proti sobě.",
    "Kolena pevně pod válce, chodidla na zemi.",
@@ -1317,7 +1317,7 @@ export const TECHNIQUE = {
   },
   "query": "close grip neutral lat pulldown proper form"
  },
- "Wide-grip low row": {
+ "Wide-Grip Seated Cable Row": {
   "setup": [
    "Nasaď dlouhou tyč, úchop široký nadhmatem.",
    "Chodidla na stupačky, kolena lehce pokrčená.",
@@ -1341,7 +1341,7 @@ export const TECHNIQUE = {
   },
   "query": "wide grip seated cable row proper form"
  },
- "Barbell row": {
+ "Barbell Row": {
   "setup": [
    "Chodidla na šířku boků, osu chyť nadhmatem na šířku ramen (kg = celá osa).",
    "Předkloň se z kyčlí asi na 45°, kolena lehce pokrčená.",
@@ -1365,7 +1365,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell bent over row proper form"
  },
- "DB lateral raise": {
+ "Dumbbell Lateral Raise": {
   "setup": [
    "Jednoručky drž podél těla (kg = 1 jednoručka).",
    "Kolena lehce pokrčená, mírný předklon.",
@@ -1389,7 +1389,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell lateral raise proper form"
  },
- "DB Arnold press": {
+ "Arnold Press": {
   "setup": [
    "Opěrku polohovací lavice nastav skoro kolmo, sedni si zády k ní.",
    "Jednoručky drž před rameny, dlaně k obličeji (kg = 1 jednoručka).",
@@ -1413,7 +1413,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell arnold press proper form"
  },
- "DB rear delt fly": {
+ "Dumbbell Rear Delt Fly": {
   "setup": [
    "Lavici nastav na 30–45°, lehni si na ni hrudníkem.",
    "Jednoručky visí dolů, dlaně proti sobě (kg = 1 jednoručka).",
@@ -1437,7 +1437,7 @@ export const TECHNIQUE = {
   },
   "query": "chest supported dumbbell rear delt fly"
  },
- "DB incline curl": {
+ "Incline Dumbbell Curl": {
   "setup": [
    "Lavici nastav na 45–60°, opři se zády i hlavou.",
    "Jednoručky visí kolmo dolů, dlaně dopředu (kg = 1 jednoručka).",
@@ -1461,7 +1461,7 @@ export const TECHNIQUE = {
   },
   "query": "incline dumbbell curl proper form"
  },
- "Cable rope hammer curl": {
+ "Cable Rope Hammer Curl": {
   "setup": [
    "Kladku dej úplně dolů, nasaď lano.",
    "Chyť konce lana neutrálním úchopem, dlaně proti sobě.",
@@ -1485,7 +1485,7 @@ export const TECHNIQUE = {
   },
   "query": "cable rope hammer curl proper form"
  },
- "Cable triceps kickback": {
+ "Cable Triceps Kickback": {
   "setup": [
    "Kladku dej dolů, nasaď madlo nebo jen lanko.",
    "Chyť jednou rukou, ukroč dozadu, předkloň se s rovnými zády.",
@@ -1509,7 +1509,7 @@ export const TECHNIQUE = {
   },
   "query": "single arm cable tricep kickback proper form"
  },
- "DB overhead triceps extension": {
+ "Overhead Dumbbell Triceps Extension": {
   "setup": [
    "Sedni si na lavici s opěrkou nebo stoupni, břicho zpevněné.",
    "Jednu jednoručku chyť oběma rukama pod horním kotoučem.",
@@ -1533,7 +1533,7 @@ export const TECHNIQUE = {
   },
   "query": "two hand dumbbell overhead tricep extension proper form"
  },
- "Single-leg calf raise": {
+ "Single-Leg Calf Raise": {
   "setup": [
    "Postav se špičkou na vyvýšenou hranu (stupínek, kotouč), pata visí.",
    "Jednoručku drž v ruce na straně pracovní nohy.",
@@ -1557,7 +1557,7 @@ export const TECHNIQUE = {
   },
   "query": "single leg dumbbell calf raise proper form"
  },
- "Barbell back squat": {
+ "Barbell Back Squat": {
   "setup": [
    "Osu v kleci nastav do výšky podpaží, pojistky těsně pod dolní pozici.",
    "Osu polož na trapézy, úchop o něco širší než ramena (kg = celá osa).",
@@ -1581,7 +1581,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell back squat proper form"
  },
- "Barbell front squat": {
+ "Barbell Front Squat": {
   "setup": [
    "Osu v kleci nastav na výšku ramen, pojistky pod dolní pozici.",
    "Osu polož na přední ramena u krku, lokty vysoko (kg = celá osa).",
@@ -1605,7 +1605,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell front squat proper form"
  },
- "Smith machine squat": {
+ "Smith Machine Squat": {
   "setup": [
    "Osu Smithu nastav těsně pod výšku ramen, dorazy pod dolní pozici.",
    "Osu polož na trapézy, odjisti otočením zápěstí (kg = kotouče + osa).",
@@ -1629,7 +1629,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine squat proper form"
  },
- "Smith machine split squat": {
+ "Smith Machine Split Squat": {
   "setup": [
    "Lavici dej za Smith, osu nastav na výšku ramen (kg = kotouče + osa).",
    "Osu polož na trapézy, zadní nohu nártem na lavici.",
@@ -1653,7 +1653,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine bulgarian split squat proper form"
  },
- "Smith machine hip thrust": {
+ "Smith Machine Hip Thrust": {
   "setup": [
    "Lavici dej napříč za Smith, opři se o ni spodní částí lopatek.",
    "Osu s podložkou dej do přehybu kyčlí (kg = kotouče + osa).",
@@ -1677,7 +1677,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine hip thrust proper form"
  },
- "Smith machine incline press": {
+ "Incline Smith Machine Press": {
   "setup": [
    "Lavici nastav na 30–45° pod Smith tak, aby osa šla na horní hrudník.",
    "Úchop o něco širší než ramena (kg = kotouče + osa).",
@@ -1701,7 +1701,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine incline bench press proper form"
  },
- "Barbell overhead press": {
+ "Barbell Overhead Press": {
   "setup": [
    "Osu v kleci nastav do výšky ramen, chyť ji o něco šířeji než ramena (kg = celá osa).",
    "Osa leží na předních ramenou, zápěstí nad lokty, lokty lehce před osou.",
@@ -1725,7 +1725,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell overhead press proper form"
  },
- "DB wrist curl": {
+ "Dumbbell Wrist Curl": {
   "setup": [
    "Klekni si nebo sedni k lavici, předloktí polož na lavici.",
    "Zápěstí přesahuje hranu, dlaně nahoru (kg = 1 jednoručka).",
@@ -1749,7 +1749,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell wrist curl over bench proper form"
  },
- "DB reverse wrist curl": {
+ "Dumbbell Reverse Wrist Curl": {
   "setup": [
    "Předloktí polož na lavici, zápěstí přesahuje hranu.",
    "Dlaně dolů, jednoručku drž nadhmatem (kg = 1 jednoručka).",
@@ -1773,7 +1773,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell reverse wrist curl proper form"
  },
- "Cable reverse curl": {
+ "Cable Reverse Curl": {
   "setup": [
    "Kladku dej úplně dolů, nasaď rovnou tyč.",
    "Chyť ji nadhmatem na šířku ramen.",
@@ -1797,7 +1797,7 @@ export const TECHNIQUE = {
   },
   "query": "cable reverse curl straight bar proper form"
  },
- "DB shrug": {
+ "Dumbbell Shrug": {
   "setup": [
    "Jednoručky drž podél těla, dlaně k sobě (kg = 1 jednoručka).",
    "Stoj na šířku ramen, kolena lehce pokrčená.",
@@ -1821,7 +1821,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell shrug proper form"
  },
- "Barbell shrug": {
+ "Barbell Shrug": {
   "setup": [
    "Osu v kleci nastav do výšky stehen (kg = celá osa).",
    "Chyť ji nadhmatem o něco šířeji než ramena, odstup krok dozadu.",
@@ -1845,7 +1845,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell shrug proper form"
  },
- "Smith machine shrug": {
+ "Smith Machine Shrug": {
   "setup": [
    "Osu Smithu nastav do výšky stehen (kg = kotouče + osa).",
    "Chyť ji nadhmatem o něco šířeji než ramena, odjisti.",
@@ -1869,7 +1869,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine shrug proper form"
  },
- "Cable upright row": {
+ "Cable Upright Row": {
   "setup": [
    "Kladku dej úplně dolů, nasaď rovnou tyč.",
    "Chyť ji nadhmatem asi na šířku ramen (širší úchop šetří ramena).",
@@ -1893,7 +1893,7 @@ export const TECHNIQUE = {
   },
   "query": "cable upright row proper form"
  },
- "Barbell good morning": {
+ "Barbell Good Morning": {
   "setup": [
    "Osu v kleci nastav do výšky podpaží, pojistky nastav nízko (kg = celá osa).",
    "Osu polož na trapézy jako na dřep, pevně ji přitiskni rukama.",
@@ -1917,7 +1917,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell good morning proper form"
  },
- "Pull-up": {
+ "Pull-Up": {
   "setup": [
    "Chyť hrazdu nadhmatem o něco šířeji než ramena.",
    "Vis s propnutými pažemi, ramena stáhni lehce dolů od uší.",
@@ -1936,7 +1936,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při tahu nahoru, nádech při spouštění.",
   "query": "pull up proper form"
  },
- "Chin-up": {
+ "Chin-Up": {
   "setup": [
    "Chyť hrazdu podhmatem na šířku ramen.",
    "Vis s propnutými pažemi, ramena lehce dolů.",
@@ -1955,7 +1955,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při tahu nahoru, nádech při spouštění.",
   "query": "chin up proper form"
  },
- "Assisted pull-up": {
+ "Assisted Pull-Up": {
   "setup": [
    "Nastav protizávaží (kg = pomoc stroje, víc kg je lehčí).",
    "Klekni nebo stoupni na plošinu a chyť madla nadhmatem.",
@@ -1974,7 +1974,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při tahu, nádech při spouštění.",
   "query": "assisted pull up machine proper form"
  },
- "Hanging leg raise": {
+ "Hanging Leg Raise": {
   "setup": [
    "Chyť hrazdu nadhmatem na šířku ramen a zavěs se.",
    "Ramena lehce stáhni dolů, ať nevisíš jen v kloubech.",
@@ -1993,7 +1993,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při zvedání, nádech při spouštění.",
   "query": "hanging leg raise proper form"
  },
- "Dips": {
+ "Dip": {
   "setup": [
    "Opři se o bradla s propnutými pažemi, ramena dolů od uší.",
    "Nohy pokrč nebo zkřiž, břicho zpevni.",
@@ -2012,7 +2012,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech při spouštění, výdech při vytlačení.",
   "query": "parallel bar dips proper form"
  },
- "Assisted dip": {
+ "Assisted Dip": {
   "setup": [
    "Nastav protizávaží (víc kg je lehčí).",
    "Klekni nebo stoupni na plošinu, chyť madla a propni paže.",
@@ -2031,7 +2031,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech při spouštění, výdech při vytlačení.",
   "query": "assisted dip machine proper form"
  },
- "Kettlebell swing": {
+ "Kettlebell Swing": {
   "setup": [
    "Kettlebell polož asi 30 cm před sebe, chodidla o něco šířeji než boky.",
    "Pánev dozadu, záda rovná, chyť madlo oběma rukama.",
@@ -2050,7 +2050,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při vytlačení pánve, nádech při zhoupnutí dozadu.",
   "query": "kettlebell swing proper form"
  },
- "EZ bar curl": {
+ "EZ Bar Curl": {
   "setup": [
    "Chyť EZ osu podhmatem na vnitřních zalomeních.",
    "Stoupni si vzpřímeně, chodidla na šířku boků.",
@@ -2069,7 +2069,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při zvedání, nádech při spouštění.",
   "query": "ez bar curl proper form"
  },
- "EZ bar 21s": {
+ "EZ Bar 21s": {
   "setup": [
    "Chyť EZ osu podhmatem na vnitřních zalomeních.",
    "Stoupni si vzpřímeně, lokty u těla, ramena dole.",
@@ -2088,7 +2088,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při zvedání, nádech při spouštění.",
   "query": "ez bar 21s biceps curl"
  },
- "EZ bar skull crusher": {
+ "EZ Bar Skull Crusher": {
   "setup": [
    "Lehni si na rovnou lavici, chodidla na zemi.",
    "EZ osu drž nadhmatem na úzkých zalomeních nad hrudníkem, paže propnuté.",
@@ -2107,7 +2107,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech při spouštění, výdech při propnutí.",
   "query": "ez bar skull crusher proper form"
  },
- "Preacher curl": {
+ "Preacher Curl": {
   "setup": [
    "Nastav sedák tak, aby podpaží bylo na horní hraně opěrky.",
    "Zadní stranu paží polož na opěrku.",
@@ -2126,7 +2126,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při zvedání, nádech při spouštění.",
   "query": "ez bar preacher curl proper form"
  },
- "Band pull-apart": {
+ "Band Pull-Apart": {
   "setup": [
    "Stoupni si vzpřímeně, gumu drž nadhmatem na šířku ramen.",
    "Paže natažené před hrudníkem ve výšce ramen.",
@@ -2145,7 +2145,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při roztažení, nádech při návratu.",
   "query": "band pull apart proper form"
  },
- "Hack squat": {
+ "Hack Squat": {
   "setup": [
    "Záda a ramena opři o opěrky, chodidla na plošinu na šířku boků.",
    "Odjisti pojistky a propni kolena (ne do zámku).",
@@ -2164,7 +2164,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech při spouštění, výdech při vytlačení.",
   "query": "hack squat machine proper form"
  },
- "Seated leg curl": {
+ "Seated Leg Curl": {
   "setup": [
    "Nastav opěrku zad tak, aby kolena byla v ose otáčení stroje.",
    "Spodní váleček měj nad patami, horní pevně přes stehna.",
@@ -2183,7 +2183,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při zakopnutí, nádech při návratu.",
   "query": "seated leg curl proper form"
  },
- "Glute kickback machine": {
+ "Glute Kickback Machine": {
   "setup": [
    "Opři se o hrudní opěrku nebo madla podle stroje.",
    "Chodidlo pracující nohy dej na plotnu nebo za váleček.",
@@ -2202,7 +2202,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při zanožení, nádech při návratu.",
   "query": "glute kickback machine proper form"
  },
- "Seated calf raise": {
+ "Seated Calf Raise": {
   "setup": [
    "Sedni si, přední část chodidel dej na hranu plošiny.",
    "Opěrku nastav těsně na kolena.",
@@ -2221,7 +2221,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při zvednutí, nádech při spouštění.",
   "query": "seated calf raise proper form"
  },
- "T-bar row": {
+ "T-Bar Row": {
   "setup": [
    "Stoupni si nad osu nebo na plošinu stroje, chodidla na šířku boků.",
    "Předklon z kyčlí, kolena lehce pokrčená, záda rovná.",
@@ -2240,7 +2240,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při přítahu, nádech při spouštění.",
   "query": "t bar row proper form"
  },
- "Chest-supported row": {
+ "Chest-Supported Machine Row": {
   "setup": [
    "Nastav sedák tak, aby madla byla ve výšce spodní části hrudníku.",
    "Hrudník opři o opěrku.",
@@ -2259,7 +2259,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při přítahu, nádech při návratu.",
   "query": "chest supported row machine proper form"
  },
- "TRX row": {
+ "TRX Row": {
   "setup": [
    "Popruhy zkrať, chyť madla a zakloň se s propnutými pažemi.",
    "Tělo drž v jedné linii od hlavy k patám.",
@@ -2278,7 +2278,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při přítahu, nádech při spouštění.",
   "query": "trx row proper form"
  },
- "Barbell incline bench press": {
+ "Incline Barbell Bench Press": {
   "setup": [
    "Lehni si na šikmou lavici, oči pod osou, chodidla pevně na zemi.",
    "Úchop o něco širší než ramena, lopatky stáhni k sobě a dolů.",
@@ -2297,7 +2297,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech při spouštění, výdech při tlaku nahoru.",
   "query": "barbell incline bench press proper form"
  },
- "Trap bar deadlift": {
+ "Trap Bar Deadlift": {
   "setup": [
    "Stoupni si doprostřed trap baru, chodidla na šířku boků.",
    "Pánev dozadu, kolena pokrč a chyť madla, záda rovná.",
@@ -2316,7 +2316,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech a zpevnění dole, výdech nahoře.",
   "query": "trap bar deadlift proper form"
  },
- "Landmine press": {
+ "Landmine Press": {
   "setup": [
    "Jeden konec osy zasuň do landmine, na druhý nasaď kotouče (kg = kotouče).",
    "Stoupni si čelem k ose v mírném výpadu, konec osy drž jednou rukou u ramene.",
@@ -2335,7 +2335,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při tlaku, nádech při spouštění.",
   "query": "landmine press proper form"
  },
- "Medicine ball slam": {
+ "Medicine Ball Slam": {
   "setup": [
    "Použij medicinbal, který neskáče (slam ball).",
    "Stoupni si na šířku ramen, míč drž oběma rukama u hrudníku.",
@@ -2354,7 +2354,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech nahoře, prudký výdech při hodu.",
   "query": "medicine ball slam proper form"
  },
- "Box step-up": {
+ "Box Step-Up": {
   "setup": [
    "Bednu postav stabilně, výška zhruba ke kolenu.",
    "Stoupni si čelem k bedně, celé chodidlo jedné nohy polož na ni.",
@@ -2394,7 +2394,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine bench press form"
  },
- "Smith Machine Decline Bench Press": {
+ "Decline Smith Machine Bench Press": {
   "setup": [
    "Lavici nastav mírně hlavou dolů a nohy zaklesni pod opěrky.",
    "Osa nad spodní částí hrudníku, lopatky stažené."
@@ -2478,7 +2478,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine overhead press standing"
  },
- "Smith Machine Seated Overhead Press": {
+ "Seated Smith Machine Overhead Press": {
   "setup": [
    "Lavici nastav skoro kolmo a posuň ji tak, aby osa klesala před obličejem.",
    "Sedni si, záda opřená, úchop o něco širší než ramena."
@@ -2499,7 +2499,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine seated overhead press"
  },
- "Smith Machine Close Grip Bench Press": {
+ "Close-Grip Smith Machine Bench Press": {
   "setup": [
    "Rovná lavice pod osou Smithu, osa nad spodní částí hrudníku.",
    "Úchop na šíři ramen, lopatky stažené."
@@ -2584,7 +2584,7 @@ export const TECHNIQUE = {
   },
   "query": "smith machine calf raise"
  },
- "Smith machine reverse lunge": {
+ "Smith Machine Reverse Lunge": {
   "video": {"id": "0BrBP3HWwHY", "title": "Smith Machine Reverse Lunges (Tutorial + Tips) | Team Evolve"},
   "setup": [
    "Osu Smithu nastav těsně pod výšku ramen a zarážky pod spodní polohu.",
@@ -2604,7 +2604,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech dolů, výdech při návratu nahoru.",
   "query": "smith machine reverse lunge"
  },
- "Smith machine Romanian deadlift": {
+ "Smith Machine Romanian Deadlift": {
   "video": {"id": "97ngxaTmzUc", "title": "How to Do Smith Machine Romanian Deadlift"},
   "setup": [
    "Osu Smithu nastav do výšky stehen a zarážky pod úroveň kolen.",
@@ -2624,7 +2624,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech před spuštěním, výdech při návratu nahoru.",
   "query": "smith machine romanian deadlift"
  },
- "Barbell reverse lunge": {
+ "Barbell Reverse Lunge": {
   "video": {"id": "R-g5yPNYv2k", "title": "Barbell Reverse Lunge | Exercise Database"},
   "setup": [
    "Osu nastav v kleci těsně pod výšku ramen a bezpečnostní zarážky pod spodní polohu.",
@@ -2644,7 +2644,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech dolů, výdech při návratu nahoru.",
   "query": "barbell reverse lunge"
  },
- "Landmine squat": {
+ "Landmine Squat": {
   "video": {"id": "YxaXaZxVcDU", "title": "How To Do A Landmine Squat"},
   "setup": [
    "Osu zasuň do landmine a na volný konec dej kotouče.",
@@ -2664,7 +2664,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech dolů, výdech nahoru.",
   "query": "landmine squat"
  },
- "Landmine reverse lunge": {
+ "Landmine Reverse Lunge": {
   "video": {"id": "XHnCZNT0d3U", "title": "Landmine reverse lunge"},
   "setup": [
    "Osu zasuň do landmine a na volný konec dej kotouče.",
@@ -2684,7 +2684,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech dolů, výdech při návratu nahoru.",
   "query": "landmine reverse lunge"
  },
- "Landmine rotation": {
+ "Landmine Rotation": {
   "video": {"id": "cS2HSQgBMhc", "title": "This Landmine Rotation Builds REAL Athletic Power | Judd Lienhard"},
   "setup": [
    "Osu zasuň do landmine, na volný konec dej malý kotouč nebo nic.",
@@ -2704,7 +2704,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech při pohybu do strany, nádech ve středu.",
   "query": "landmine rotation"
  },
- "Trap bar shrug": {
+ "Trap Bar Shrug": {
   "video": {"id": "1JC7QdeUa-0", "title": "How to do the Trap Bar Shrug | 2 Minute Tutorials"},
   "setup": [
    "Postav se doprostřed trap baru, chodidla na šířku boků.",
@@ -2724,7 +2724,7 @@ export const TECHNIQUE = {
   "breathing": "Výdech nahoru, nádech dolů.",
   "query": "trap bar shrug"
  },
- "Trap bar Romanian deadlift": {
+ "Trap Bar Romanian Deadlift": {
   "video": {"id": "ius-FoEy3nk", "title": "Trap Bar RDL (Romanian Deadlift)"},
   "setup": [
    "Postav se doprostřed trap baru, chodidla na šířku boků.",
@@ -2764,7 +2764,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech dolů, výdech nahoru.",
   "query": "kettlebell goblet squat"
  },
- "Cable Bench Chest Fly": {
+ "Flat-Bench Cable Fly": {
   "setup": [
    "Lavici postav mezi dvě spodní kladky, připni madla.",
    "Lehni si, madla drž nad hrudníkem, lokty lehce pokrčené."
@@ -2806,7 +2806,7 @@ export const TECHNIQUE = {
   },
   "query": "cable bench press"
  },
- "Cable Chest Press": {
+ "Standing Cable Chest Press": {
   "setup": [
    "Kladky nastav do výšky hrudníku, chyť madla a vykroč krok dopředu.",
    "Stůj ve výpadovém postoji, madla u hrudníku, břicho zpevněné."
@@ -2827,7 +2827,7 @@ export const TECHNIQUE = {
   },
   "query": "standing cable chest press"
  },
- "Cable Decline Bench Press": {
+ "Decline Cable Bench Press": {
   "setup": [
    "Lavici nastav mírně hlavou dolů mezi spodní kladky.",
    "Lehni si s madly u spodní části hrudníku, lopatky stažené."
@@ -2848,7 +2848,7 @@ export const TECHNIQUE = {
   },
   "query": "cable decline bench press"
  },
- "Cable High-to-Low Fly": {
+ "High-to-Low Cable Fly": {
   "setup": [
    "Obě kladky nastav nahoru, chyť madla a vykroč dopředu.",
    "Mírný předklon, lokty lehce pokrčené."
@@ -2869,7 +2869,7 @@ export const TECHNIQUE = {
   },
   "query": "cable high to low fly"
  },
- "Cable Incline Bench Press": {
+ "Incline Cable Bench Press": {
   "setup": [
    "Lavici nastav na 30° mezi spodní kladky, připni madla.",
    "Lehni si, madla u horní části hrudníku."
@@ -2890,7 +2890,7 @@ export const TECHNIQUE = {
   },
   "query": "cable incline bench press"
  },
- "Cable Standing Single Arm Chest Press": {
+ "Standing Single-Arm Cable Chest Press": {
   "setup": [
    "Kladku nastav do výšky hrudníku, otoč se k ní zády a chyť madlo jednou rukou.",
    "Vykroč, opačná noha vpředu, břicho zpevněné."
@@ -2932,7 +2932,7 @@ export const TECHNIQUE = {
   },
   "query": "single arm cable fly"
  },
- "Cable Row Bar Standing Row": {
+ "Standing Straight-Bar Cable Row": {
   "setup": [
    "Kladku nastav do výšky pasu, připni rovnou tyč.",
    "Chyť ji nadhmatem, odstup a lehce pokrč kolena, trup vzpřímený."
@@ -2953,7 +2953,7 @@ export const TECHNIQUE = {
   },
   "query": "standing cable row straight bar"
  },
- "Cable Supinating Row": {
+ "Supinating Cable Row": {
   "setup": [
    "Kladku nastav do výšky hrudníku nebo níž, madlo do jedné ruky.",
    "Dlaň na začátku směřuje dolů, trup pevně."
@@ -2996,7 +2996,7 @@ export const TECHNIQUE = {
   },
   "query": "straight arm lat pulldown"
  },
- "Straight Arm Rope Pulldown (Light)": {
+ "Straight-Arm Rope Pulldown": {
   "setup": [
    "Horní kladka s lanem, chyť konce lana.",
    "Odstup a mírně se předkloň v kyčlích."
@@ -3080,7 +3080,7 @@ export const TECHNIQUE = {
   },
   "query": "cable overhead press"
  },
- "Cable Single Arm Rear Delt Row": {
+ "Single-Arm Cable Rear Delt Row": {
   "setup": [
    "Kladku nastav do výšky ramen, madlo do jedné ruky.",
    "Postav se čelem ke stroji, paže natažená před tebou."
@@ -3122,7 +3122,7 @@ export const TECHNIQUE = {
   },
   "query": "leaning cable lateral raise"
  },
- "Cable Bar Pushdown": {
+ "Straight-Bar Triceps Pushdown": {
   "setup": [
    "Horní kladka s rovnou tyčí, chyť ji nadhmatem na šíři ramen.",
    "Lokty přitiskni k bokům, mírný předklon."
@@ -3143,7 +3143,7 @@ export const TECHNIQUE = {
   },
   "query": "straight bar cable pushdown"
  },
- "Cable Overhead Straight Bar Extensions": {
+ "Overhead Straight-Bar Cable Triceps Extension": {
   "setup": [
    "Spodní nebo střední kladka s rovnou tyčí, otoč se zády ke stroji.",
    "Tyč za hlavou, lokty u hlavy směřují dopředu, vykročení."
@@ -3164,7 +3164,7 @@ export const TECHNIQUE = {
   },
   "query": "cable overhead straight bar triceps extension"
  },
- "Cross-Body Cable Tricep Extension": {
+ "Cross-Body Cable Triceps Extension": {
   "setup": [
    "Kladku nastav do výšky ramen, bez madla chyť přímo lanko nebo madlo vzdálenější rukou.",
    "Postav se bokem, loket pokrčený před tělem."
@@ -3185,7 +3185,7 @@ export const TECHNIQUE = {
   },
   "query": "cross body cable triceps extension"
  },
- "Reverse-Grip Tricep Pushdown": {
+ "Reverse-Grip Triceps Pushdown": {
   "setup": [
    "Horní kladka s rovnou tyčí nebo EZ tyčí, chyť ji podhmatem.",
    "Lokty u boků, trup vzpřímený."
@@ -3206,7 +3206,7 @@ export const TECHNIQUE = {
   },
   "query": "reverse grip triceps pushdown"
  },
- "Single-Arm Overhead Cable Extension": {
+ "Single-Arm Overhead Cable Triceps Extension": {
   "setup": [
    "Spodní kladka s madlem, postav se zády ke stroji.",
    "Madlo drž za hlavou, loket míří nahoru."
@@ -3248,7 +3248,7 @@ export const TECHNIQUE = {
   },
   "query": "cable side bend"
  },
- "Cable Single Arm Rope Pushdown": {
+ "Single-Arm Rope Triceps Pushdown": {
   "setup": [
    "Horní kladka s lanem, chyť jeden konec lana.",
    "Loket u boku, mírný předklon."
@@ -3269,7 +3269,7 @@ export const TECHNIQUE = {
   },
   "query": "single arm rope pushdown"
  },
- "Machine Cable V Bar Push Downs": {
+ "V-Bar Triceps Pushdown": {
   "setup": [
    "Horní kladka s V-tyčí, chyť ji oběma rukama.",
    "Lokty u boků, trup vzpřímený."
@@ -3290,7 +3290,7 @@ export const TECHNIQUE = {
   },
   "query": "v bar triceps pushdown"
  },
- "Cable Standing Low To High Wood Chopper": {
+ "Low-to-High Cable Woodchop": {
   "setup": [
    "Spodní kladka s madlem, postav se bokem a chyť madlo oběma rukama u kotníku.",
    "Chodidla šíře než boky, kolena pokrčená."
@@ -3311,7 +3311,7 @@ export const TECHNIQUE = {
   },
   "query": "low to high cable wood chop"
  },
- "Cable Bench Straight Leg Kickback": {
+ "Bench-Supported Straight-Leg Cable Kickback": {
   "setup": [
    "Lavici postav před spodní kladku, manžetu dej na kotník.",
    "Opři se trupem nebo předloktími o lavici, pracující noha napnutá."
@@ -3332,7 +3332,7 @@ export const TECHNIQUE = {
   },
   "query": "cable straight leg kickback bench"
  },
- "Cable 30 Degree Shrug": {
+ "30-Degree Cable Shrug": {
   "setup": [
    "Obě spodní kladky s madly, postav se mezi ně.",
    "Paže dole, mírně do stran asi o 30°."
@@ -3375,7 +3375,7 @@ export const TECHNIQUE = {
   },
   "query": "cable wrist curl"
  },
- "Cable Bar Face Pull": {
+ "Straight-Bar Cable Face Pull": {
   "setup": [
    "Kladku nastav do výšky obličeje s rovnou tyčí.",
    "Chyť ji nadhmatem šíř než ramena, odstup."
@@ -3396,7 +3396,7 @@ export const TECHNIQUE = {
   },
   "query": "cable bar face pull"
  },
- "Cable Rope Kneeling Face Pull": {
+ "Kneeling Rope Face Pull": {
   "setup": [
    "Kladku nastav nad úroveň hlavy v kleku, připni lano.",
    "Klekni čelem ke stroji, trup vzpřímený, hýždě zpevněné."
@@ -3417,7 +3417,7 @@ export const TECHNIQUE = {
   },
   "query": "kneeling rope face pull"
  },
- "Cable Seated Rope Face Pull": {
+ "Seated Rope Face Pull": {
   "setup": [
    "Lavici postav před kladku, kladku nastav do výšky obličeje vsedě.",
    "Sedni si, chyť lano, paže natažené."
@@ -3438,7 +3438,7 @@ export const TECHNIQUE = {
   },
   "query": "seated rope face pull"
  },
- "Cable Single Leg Laying Leg Curl": {
+ "Single-Leg Lying Cable Leg Curl": {
   "setup": [
    "Lavici postav kousek před spodní kladku, manžetu dej na kotník.",
    "Lehni si na břicho, kolena za okraj lavice."
@@ -3460,7 +3460,7 @@ export const TECHNIQUE = {
   },
   "query": "cable lying leg curl single leg"
  },
- "Cable Single Arm Underhand Grip Row": {
+ "Single-Arm Underhand Cable Row": {
   "setup": [
    "Kladka ve výšce pasu, madlo chyť podhmatem.",
    "Postav se nebo sedni čelem ke stroji, trup pevně."
@@ -3481,7 +3481,7 @@ export const TECHNIQUE = {
   },
   "query": "single arm underhand cable row"
  },
- "Straight Bar Bench Mid Rows": {
+ "Seated Straight-Bar Cable Row": {
   "setup": [
    "Lavici postav před spodní kladku s rovnou tyčí.",
    "Sedni si, chodidla opřená, chyť tyč nadhmatem."
@@ -3625,7 +3625,7 @@ export const TECHNIQUE = {
   },
   "query": "wide grip lat pulldown"
  },
- "Calf Press": {
+ "Leg Press Calf Raise": {
   "setup": [
    "Sedni si do leg pressu, špičky dej na spodní okraj plošiny, paty volně.",
    "Nohy skoro natažené, kolena lehce povolená, pojistky nech zajištěné, pokud to stroj dovolí."
@@ -3688,7 +3688,7 @@ export const TECHNIQUE = {
   },
   "query": "reverse hack squat"
  },
- "Machine Underhand Row": {
+ "Underhand Machine Row": {
   "setup": [
    "Sedák nastav tak, aby madla byla ve výšce spodní části hrudníku.",
    "Hrudník opři o opěrku, madla chyť podhmatem."
@@ -3710,7 +3710,7 @@ export const TECHNIQUE = {
   },
   "query": "machine underhand row"
  },
- "Hammer Strength High Row": {
+ "Machine High Row": {
   "setup": [
    "Sedák nastav tak, aby madla byla nad hlavou na dosah natažených paží.",
    "Stehna pod opěrkou, hrudník lehce nahoru."
@@ -3731,7 +3731,7 @@ export const TECHNIQUE = {
   },
   "query": "hammer strength high row"
  },
- "Hammer Strength Iso-Lateral Row": {
+ "Iso-Lateral Machine Row": {
   "setup": [
    "Sedák nastav tak, aby madla byla ve výšce ramen nebo níž.",
    "Hrudník opři o opěrku, chyť madla."
@@ -3836,7 +3836,7 @@ export const TECHNIQUE = {
   },
   "query": "machine preacher curl"
  },
- "Machine Tricep Extension": {
+ "Machine Triceps Extension": {
   "setup": [
    "Sedák nastav tak, aby lokty ležely na opěrce v úrovni osy stroje.",
    "Chyť madla, záda opřená."
@@ -3878,27 +3878,6 @@ export const TECHNIQUE = {
   },
   "query": "belt squat machine"
  },
- "Machine Crunch": {
-  "setup": [
-   "Sedák nastav tak, aby polštáře byly na horní části hrudníku nebo madla u hlavy.",
-   "Nohy zaklesni, záda opřená."
-  ],
-  "steps": [
-   "Zakulať trup dolů, jako bys přibližoval žebra k pánvi.",
-   "Dole krátce vydrž.",
-   "Pomalu se vrať."
-  ],
-  "mistakes": [
-   "Tah rukama místo břichem.",
-   "Rychlé houpání."
-  ],
-  "breathing": "Výdech při sklapnutí, nádech zpět.",
-  "video": {
-   "id": "0kLWho-pEdQ",
-   "title": "Machine Ab Crunch: How To"
-  },
-  "query": "ab crunch machine"
- },
  "Captain's Chair Knee Raise": {
   "setup": [
    "Předloktí opři o polstrování, chyť madla, záda opřená.",
@@ -3920,7 +3899,7 @@ export const TECHNIQUE = {
   },
   "query": "captains chair knee raise"
  },
- "Selectorized Torso Rotation Machine": {
+ "Torso Rotation Machine": {
   "setup": [
    "Sedák nastav a rozsah otáčení nastav na pohodlnou míru.",
    "Sedni si, nohy zaklesni, hrudník k opěrce nebo madla u hrudníku."
@@ -3962,7 +3941,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell chest fly"
  },
- "Dumbbell Incline Chest Fly": {
+ "Incline Dumbbell Chest Fly": {
   "setup": [
    "Opěradlo nastav na 30–45°, jednoručky drž nad horním hrudníkem.",
    "Lopatky stažené, hýždě na sedáku."
@@ -3983,7 +3962,7 @@ export const TECHNIQUE = {
   },
   "query": "incline dumbbell fly"
  },
- "Dumbbell Neutral High Incline Bench Press": {
+ "Neutral-Grip High-Incline Dumbbell Press": {
   "setup": [
    "Opěradlo nastav na 45–60°, jednoručky drž u ramen dlaněmi k sobě.",
    "Lopatky stáhni dolů a k sobě."
@@ -4026,7 +4005,7 @@ export const TECHNIQUE = {
   },
   "query": "neutral grip dumbbell bench press"
  },
- "One Arm Dumbbell Bench Press": {
+ "Single-Arm Dumbbell Bench Press": {
   "setup": [
    "Lehni si na rovnou lavici s jednou jednoručkou nad hrudníkem.",
    "Volnou rukou se chyť lavice, chodidla široce na zemi."
@@ -4152,7 +4131,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell front raise"
  },
- "Dumbbell Incline Front Raise": {
+ "Incline Dumbbell Front Raise": {
   "setup": [
    "Opěradlo nastav asi na 45°, opři se o něj zády.",
    "Jednoručky visí podél těla dlaněmi dolů."
@@ -4194,7 +4173,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell push press"
  },
- "Dumbbell Seated Lateral Raises": {
+ "Seated Dumbbell Lateral Raise": {
   "setup": [
    "Sedni si na lavici se vzpřímeným opěradlem, jednoručky drž podél těla.",
    "Lokty lehce pokrčené."
@@ -4215,7 +4194,7 @@ export const TECHNIQUE = {
   },
   "query": "seated dumbbell lateral raise"
  },
- "Dumbbell Seated Rear Delt Fly": {
+ "Seated Dumbbell Rear Delt Fly": {
   "setup": [
    "Sedni si na kraj lavice a předkloň se, hrudník nad stehny.",
    "Jednoručky visí pod koleny dlaněmi k sobě."
@@ -4299,7 +4278,7 @@ export const TECHNIQUE = {
   },
   "query": "single arm dumbbell overhead press"
  },
- "Standing Dumbbell Press": {
+ "Standing Dumbbell Shoulder Press": {
   "setup": [
    "Stůj na šíři boků, jednoručky drž u ramen.",
    "Zpevni břicho a hýždě, žebra dolů."
@@ -4320,7 +4299,7 @@ export const TECHNIQUE = {
   },
   "query": "standing dumbbell shoulder press"
  },
- "Bayesian Curl": {
+ "Bayesian Cable Curl": {
   "setup": [
    "Kladku nastav dolů s jedním madlem, postav se zády ke kladce a udělej krok vpřed.",
    "Paže je natažená mírně za tělem, dlaň dopředu."
@@ -4341,7 +4320,7 @@ export const TECHNIQUE = {
   },
   "query": "bayesian cable curl"
  },
- "Close-Grip Push-Up off a Dumbbell": {
+ "Close-Grip Push-Up on a Dumbbell": {
   "setup": [
    "Polož jednoručku na zem a obě dlaně dej na její konce.",
    "Tělo v jedné přímce od hlavy k patám."
@@ -4425,7 +4404,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell preacher curl"
  },
- "Dumbbell Skullcrusher": {
+ "Dumbbell Skull Crusher": {
   "setup": [
    "Lehni si na rovnou lavici, jednoručky drž nad rameny dlaněmi k sobě.",
    "Paže svisle, lopatky na lavici."
@@ -4446,7 +4425,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell skull crusher"
  },
- "Dumbbell Tricep Kickback": {
+ "Dumbbell Triceps Kickback": {
   "setup": [
    "Jednu ruku a koleno opři o lavici, záda rovná.",
    "Nadloktí s jednoručkou drž u těla rovnoběžně se zemí."
@@ -4509,7 +4488,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell cossack squat"
  },
- "Dumbbell Cross Body Romanian Deadlift": {
+ "Cross-Body Dumbbell Romanian Deadlift": {
   "setup": [
    "Stůj na jedné noze, koleno lehce pokrčené.",
    "Jednoručku drž v ruce na straně zvednuté nohy."
@@ -4551,7 +4530,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell deadlift"
  },
- "Dumbbell Feet Elevated Glute Bridge": {
+ "Feet-Elevated Dumbbell Glute Bridge": {
   "setup": [
    "Lehni si na záda, paty polož na lavici.",
    "Jednoručku drž oběma rukama na pánvi."
@@ -4593,7 +4572,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell front squat"
  },
- "Dumbbell Goblet Alternating Curtsy Lunge": {
+ "Alternating Goblet Curtsy Lunge": {
   "setup": [
    "Stůj rovně, jednoručku drž svisle u hrudníku.",
    "Chodidla na šíři boků."
@@ -4614,7 +4593,7 @@ export const TECHNIQUE = {
   },
   "query": "goblet curtsy lunge"
  },
- "Dumbbell Goblet Bulgarian Split Squat": {
+ "Goblet Bulgarian Split Squat": {
   "setup": [
    "Zadní nohu polož nártem na lavici, přední chodidlo dost vpředu.",
    "Jednoručku drž svisle u hrudníku."
@@ -4635,7 +4614,7 @@ export const TECHNIQUE = {
   },
   "query": "goblet bulgarian split squat"
  },
- "Dumbbell Goblet Split Squat": {
+ "Goblet Split Squat": {
   "setup": [
    "Udělej dlouhý krok, zadní pata zvednutá.",
    "Jednoručku drž svisle u hrudníku."
@@ -4698,7 +4677,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell overhead squat"
  },
- "Dumbbell Single Leg Hip Thrust": {
+ "Single-Leg Dumbbell Hip Thrust": {
   "setup": [
    "Opři lopatky o kraj lavice, jedno chodidlo na zemi, druhá noha zvednutá.",
    "Jednoručku drž na pánvi na straně stojné nohy."
@@ -4782,7 +4761,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell tibialis raise"
  },
- "Dumbbell Walking Lunges": {
+ "Dumbbell Walking Lunge": {
   "setup": [
    "Stůj rovně s jednoručkami podél těla.",
    "Před sebou měj volný prostor na kroky."
@@ -4803,7 +4782,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell walking lunge"
  },
- "Heel Elevated Dumbbell Front Squat": {
+ "Heels-Elevated Dumbbell Front Squat": {
   "setup": [
    "Postav paty na kotouč nebo klín, jednoručky opři o ramena.",
    "Chodidla na šíři boků."
@@ -4866,7 +4845,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell side bend"
  },
- "Dumbbell Single Arm Clean And Press": {
+ "Single-Arm Dumbbell Clean and Press": {
   "setup": [
    "Jednoručku polož mezi chodidla, stoj na šíři boků.",
    "Pokrč kolena a chyť ji jednou rukou, záda rovná."
@@ -4929,7 +4908,7 @@ export const TECHNIQUE = {
   },
   "query": "dumbbell windmill"
  },
- "Bench Dips": {
+ "Bench Dip": {
   "setup": [
    "Sedni si na kraj lavice, dlaně vedle boků, prsty dopředu.",
    "Sjeď hýžděmi z lavice, nohy pokrčené nebo natažené."
@@ -5013,7 +4992,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell pullover"
  },
- "Barbell Rack Pull": {
+ "Rack Pull": {
   "setup": [
    "Pojistky v kleci nastav těsně nad nebo pod kolena, osu na ně polož.",
    "Postav se k ose, úchop na šíři ramen, záda rovná."
@@ -5118,7 +5097,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell upright row"
  },
- "Seated Barbell Military Press": {
+ "Seated Barbell Overhead Press": {
   "setup": [
    "Lavici se svislým opěradlem dej do klece, háky ve výšce brady.",
    "Úchop o něco širší než ramena."
@@ -5181,7 +5160,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell drag curl"
  },
- "Barbell Skullcrusher": {
+ "Barbell Skull Crusher": {
   "setup": [
    "Lehni si na rovnou lavici, osu drž úzkým nadhmatem nad rameny.",
    "Paže svisle."
@@ -5202,7 +5181,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell skull crusher"
  },
- "Reverse Grip Barbell Curl": {
+ "Reverse-Grip Barbell Curl": {
   "setup": [
    "Stůj rovně, osu drž nadhmatem na šíři ramen.",
    "Lokty u boků."
@@ -5244,7 +5223,7 @@ export const TECHNIQUE = {
   },
   "query": "barbell spider curl"
  },
- "Barbell Banded Back Squat": {
+ "Banded Barbell Back Squat": {
   "setup": [
    "Gumy uvaž k dolní části klece a navlékni na konce osy.",
    "Osu dej na horní záda, krok z háků."
@@ -5412,7 +5391,7 @@ export const TECHNIQUE = {
   },
   "query": "kettlebell gorilla row"
  },
- "Kettlebell Renegade Rows": {
+ "Kettlebell Renegade Row": {
   "setup": [
    "Dva kettlebelly polož na šíři ramen a opři se o ně ve vzporu.",
    "Chodidla široce pro stabilitu."
@@ -5433,7 +5412,7 @@ export const TECHNIQUE = {
   },
   "query": "kettlebell renegade row"
  },
- "Kettlebell Single Arm Row": {
+ "Single-Arm Kettlebell Row": {
   "setup": [
    "Jednu ruku a koleno opři o lavici, záda rovná.",
    "Kettlebell drž v druhé ruce pod ramenem."
@@ -5454,7 +5433,7 @@ export const TECHNIQUE = {
   },
   "query": "kettlebell single arm row"
  },
- "Kettlebell Clean & Press (Double)": {
+ "Double Kettlebell Clean and Press": {
   "setup": [
    "Dva kettlebelly polož mezi chodidla, stoj na šíři boků.",
    "Předkloň se s rovnými zády a chyť je."
@@ -5496,7 +5475,7 @@ export const TECHNIQUE = {
   },
   "query": "double kettlebell push press"
  },
- "One-Arm Kettlebell Military Press To Side": {
+ "Single-Arm Kettlebell Overhead Press": {
   "setup": [
    "Kettlebell drž na rameni, loket u těla.",
    "Stoj na šíři boků, volná paže do strany."
@@ -5518,7 +5497,7 @@ export const TECHNIQUE = {
   },
   "query": "one arm kettlebell military press to the side"
  },
- "Two-Arm Kettlebell Military Press": {
+ "Double Kettlebell Overhead Press": {
   "setup": [
    "Kettlebelly drž na ramenou, lokty u těla, zápěstí rovná.",
    "Zpevni břicho a hýždě."
@@ -5665,7 +5644,7 @@ export const TECHNIQUE = {
   },
   "query": "kettlebell turkish get up"
  },
- "Band Kneeling Pulldown": {
+ "Kneeling Band Pulldown": {
   "setup": [
    "Gumu ukotvi vysoko (hrazda, kotva ve dveřích), klekni si pod ni.",
    "Chyť konce gumy, paže natažené nahoru."
@@ -5728,7 +5707,7 @@ export const TECHNIQUE = {
   },
   "query": "resistance band row"
  },
- "Band Seated Pulldown": {
+ "Seated Band Pulldown": {
   "setup": [
    "Gumu ukotvi vysoko, sedni si pod ni na lavici nebo zem.",
    "Chyť konce gumy, paže nahoře."
@@ -5749,7 +5728,7 @@ export const TECHNIQUE = {
   },
   "query": "band seated lat pulldown"
  },
- "Band Straight Arm Pulldown": {
+ "Straight-Arm Band Pulldown": {
   "setup": [
    "Gumu ukotvi vysoko, postav se čelem k ní, lehký předklon.",
    "Chyť gumu nataženými pažemi."
@@ -5854,7 +5833,7 @@ export const TECHNIQUE = {
   },
   "query": "band overhead press"
  },
- "Band Single Arm Lateral Raise": {
+ "Single-Arm Band Lateral Raise": {
   "setup": [
    "Stoupni si na konec gumy, druhý konec drž v opačné ruce.",
    "Volnou ruku dej v bok."
@@ -5896,7 +5875,7 @@ export const TECHNIQUE = {
   },
   "query": "resistance band curl"
  },
- "Band Tricep Kickbacks": {
+ "Band Triceps Kickback": {
   "setup": [
    "Stoupni si na gumu, předkloň se s rovnými zády.",
    "Nadloktí drž u těla, lokty pokrčené."
@@ -6254,7 +6233,7 @@ export const TECHNIQUE = {
   },
   "query": "trx squat"
  },
- "Bodyweight Knee Push Ups": {
+ "Kneeling Push-Up": {
   "setup": [
    "Klekni si, dlaně o něco šířeji než ramena.",
    "Tělo v přímce od kolen k hlavě."
@@ -6275,7 +6254,7 @@ export const TECHNIQUE = {
   },
   "query": "knee push up"
  },
- "Decline Push Up": {
+ "Decline Push-Up": {
   "setup": [
    "Chodidla dej na lavici, dlaně na zem o něco šířeji než ramena.",
    "Tělo v přímce, břicho zpevněné."
@@ -6296,7 +6275,7 @@ export const TECHNIQUE = {
   },
   "query": "decline push up"
  },
- "Incline Push Up": {
+ "Incline Push-Up": {
   "setup": [
    "Dlaně dej na kraj lavice o něco šířeji než ramena.",
    "Ustup nohama, tělo v přímce."
@@ -6317,7 +6296,7 @@ export const TECHNIQUE = {
   },
   "query": "incline push up"
  },
- "B-stance Back Extension": {
+ "B-Stance Back Extension": {
   "setup": [
    "Polštář pod kyčle, jedno chodidlo vpředu na plošině, druhé posunuté dozadu jen na špičce.",
    "Ruce na hrudníku."
@@ -6339,7 +6318,7 @@ export const TECHNIQUE = {
   },
   "query": "b stance back extension"
  },
- "Prone Y-T Raises": {
+ "Prone Y-T Raise": {
   "setup": [
    "Lehni si na břicho na podložku nebo šikmou lavici.",
    "Paže natažené, palce nahoru."
@@ -6361,7 +6340,7 @@ export const TECHNIQUE = {
   },
   "query": "prone y t raise"
  },
- "Diamond Push Ups": {
+ "Diamond Push-Up": {
   "setup": [
    "Dlaně dej pod hrudník, palce a ukazováčky tvoří kosočtverec.",
    "Tělo v přímce."
@@ -6382,7 +6361,7 @@ export const TECHNIQUE = {
   },
   "query": "diamond push up"
  },
- "Bent-Knee Soleus Raise": {
+ "Bent-Knee Calf Raise": {
   "setup": [
    "Stůj na jedné noze u zdi, koleno pokrčené asi 30°.",
    "Rukou se lehce opři o zeď."
@@ -6403,7 +6382,7 @@ export const TECHNIQUE = {
   },
   "query": "bent knee soleus raise"
  },
- "Bodyweight Alternating Lateral Lunge": {
+ "Alternating Lateral Lunge": {
   "setup": [
    "Stůj rovně, chodidla u sebe.",
    "Ruce před hrudníkem."
@@ -6445,7 +6424,7 @@ export const TECHNIQUE = {
   },
   "query": "bodyweight box squat"
  },
- "Bodyweight Hip Abduction": {
+ "Side-Lying Hip Abduction": {
   "setup": [
    "Lehni si na bok, spodní noha pokrčená, horní natažená.",
    "Hlava na paži."
@@ -6508,7 +6487,7 @@ export const TECHNIQUE = {
   },
   "query": "cossack squat"
  },
- "Eccentric Calf Lowers": {
+ "Eccentric Heel Drop": {
   "setup": [
    "Stoupni si špičkami na schod, paty přesahují.",
    "Rukou se drž zábradlí."
@@ -6529,7 +6508,7 @@ export const TECHNIQUE = {
   },
   "query": "eccentric calf raise"
  },
- "Fire Hydrants": {
+ "Fire Hydrant": {
   "setup": [
    "Klekni si do vzporu, ruce pod rameny, kolena pod kyčlemi.",
    "Záda rovná."
@@ -6634,7 +6613,7 @@ export const TECHNIQUE = {
   },
   "query": "nordic hamstring curl"
  },
- "Single Leg Glute Bridge": {
+ "Single-Leg Glute Bridge": {
   "setup": [
    "Lehni si na záda, jedno chodidlo na zemi, druhou nohu zvedni.",
    "Ruce podél těla."
@@ -6718,7 +6697,7 @@ export const TECHNIQUE = {
   },
   "query": "bodyweight walking lunge"
  },
- "Bicycle Crunches": {
+ "Bicycle Crunch": {
   "setup": [
    "Lehni si na záda, ruce lehce za hlavou.",
    "Nohy zvedni, kolena nad kyčlemi."
@@ -6760,7 +6739,7 @@ export const TECHNIQUE = {
   },
   "query": "bird dog exercise"
  },
- "Crunches": {
+ "Crunch": {
   "setup": [
    "Lehni si na záda, kolena pokrčená, chodidla na zemi.",
    "Ruce na hrudníku nebo lehce u spánků."
@@ -6823,7 +6802,7 @@ export const TECHNIQUE = {
   },
   "query": "reverse crunch"
  },
- "Supermans": {
+ "Superman": {
   "setup": [
    "Lehni si na břicho, paže natažené před sebou.",
    "Pohled do podložky."
@@ -6907,7 +6886,7 @@ export const TECHNIQUE = {
   },
   "query": "slider hamstring curl"
  },
- "Barbell Close Grip Bench Press": {
+ "Close-Grip Barbell Bench Press": {
   "setup": [
    "Lehni si na lavici, osu chyť na šíři ramen.",
    "Lopatky stažené, chodidla na zemi."
@@ -6970,7 +6949,7 @@ export const TECHNIQUE = {
   },
   "query": "wide grip bench press"
  },
- "Barbell High Incline Bench Press": {
+ "High-Incline Barbell Bench Press": {
   "setup": [
    "Opěradlo nastav na 45–60°, osu chyť o něco šířeji než ramena.",
    "Lopatky stažené."
@@ -7012,7 +6991,7 @@ export const TECHNIQUE = {
   },
   "query": "decline barbell bench press"
  },
- "Dumbbell Decline Bench Press": {
+ "Decline Dumbbell Bench Press": {
   "setup": [
    "Nohy zaklesni na negativní lavici, jednoručky drž na stehnech.",
    "Opatrně si lehni a jednoručky dej nad hrudník."
@@ -7075,7 +7054,7 @@ export const TECHNIQUE = {
   },
   "query": "neutral grip pull up"
  },
- "Weighted Pull Ups": {
+ "Weighted Pull-Up": {
   "setup": [
    "Zátěž připni na opasek nebo sevři jednoručku mezi chodidly.",
    "Chyť hrazdu nadhmatem o něco šířeji než ramena."
@@ -7155,7 +7134,7 @@ export const TECHNIQUE = {
   "breathing": "Nádech v podřepu, výdech při výskoku.",
   "query": "squat jump proper form"
  },
- "Pogo Hops": {
+ "Pogo Hop": {
   "video": {"id": "PdhY2bCMJgQ", "title": "Pogo Hops | Exercise Demo (Form and Technique)"},
   "setup": [
    "Stoj na šířku boků, váha na přední části chodidel.",

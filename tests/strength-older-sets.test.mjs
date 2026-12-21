@@ -5,19 +5,19 @@ import { scopedDb } from '../src/tenancy.js';
 import { importStrengthHistory, lastSessionsBefore } from '../src/strength-history.js';
 import { EXERCISES, generateStrengthPlan } from '../src/strength-generator.js';
 
-// Petr 2026-12-11: Pivot leg press planned at 115 kg (the catalogue's guess)
+// Petr 2026-12-11: Leg Press planned at 115 kg (the catalogue's guess)
 // after 230 × 8 seven weeks earlier, outside the newest 500 sets.
 
 test('lastSessionsBefore keeps the last three sessions of each exercise before a date', async () => {
   const db = scopedDb(createD1(), 1);
   const set = (exercise, kg) => ({ type: 'WORK', exercise, actualKg: kg, actualReps: 8, completed: true });
   for (const [date, kg] of [['2026-09-17', 185], ['2026-10-04', 210], ['2026-10-16', 230], ['2026-10-24', 230], ['2026-11-20', 240]]) {
-    await importStrengthHistory(db, { date, sets: [set('Pivot leg press', kg), set('Pivot leg press', kg)] });
+    await importStrengthHistory(db, { date, sets: [set('Leg Press', kg), set('Leg Press', kg)] });
   }
-  await importStrengthHistory(db, { date: '2026-10-20', sets: [set('Lat pulldown', 50)] });
+  await importStrengthHistory(db, { date: '2026-10-20', sets: [set('Lat Pulldown', 50)] });
   const rows = await lastSessionsBefore(db, '2026-11-20');
-  assert.deepEqual([...new Set(rows.filter(r => r.exercise === 'Pivot leg press').map(r => r.workout_date))], ['2026-10-24', '2026-10-16', '2026-10-04']);
-  assert.equal(rows.filter(r => r.exercise === 'Lat pulldown').length, 1);
+  assert.deepEqual([...new Set(rows.filter(r => r.exercise === 'Leg Press').map(r => r.workout_date))], ['2026-10-24', '2026-10-16', '2026-10-04']);
+  assert.equal(rows.filter(r => r.exercise === 'Lat Pulldown').length, 1);
   assert.equal((await lastSessionsBefore(scopedDb(createD1(), 2), '2026-11-20')).length, 0);
 });
 

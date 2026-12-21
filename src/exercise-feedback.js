@@ -2,7 +2,7 @@
 // (the gym generator leaves out the disliked ones and prefers the liked ones
 // a little) and, for any sport, how well a generated workout fitted.
 import { L } from './lang.js';
-import { normalizeExerciseName } from './strength-normalization.js';
+import { byCurrentName, normalizeExerciseName, placeholders, storedNames } from './strength-normalization.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SPORTS = new Set(['ride', 'run', 'strength', 'swim', 'walk', 'other']);
@@ -38,7 +38,8 @@ export async function saveExerciseFeedback(db, body) {
   await ensurePreferences(db);
   const now = new Date().toISOString();
   for (const { exercise, liked } of items) {
-    if (liked == null) await db.prepare("DELETE FROM exercise_preferences WHERE user_id=? AND exercise=?").bind(db.userId, exercise).run();
+    const names = storedNames(exercise);
+    if (liked == null) await db.prepare(`DELETE FROM exercise_preferences WHERE user_id=? AND exercise IN (${placeholders(names)})`).bind(db.userId, ...names).run();
     else await db.prepare("INSERT INTO exercise_preferences(user_id,exercise,liked,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id,exercise) DO UPDATE SET liked=excluded.liked,updated_at=excluded.updated_at").bind(db.userId, exercise, liked ? 1 : 0, now).run();
   }
   return { status: 'ok', items };
@@ -47,7 +48,7 @@ export async function saveExerciseFeedback(db, body) {
 // The liked and disliked exercises; empty before the first rating.
 export async function exercisePreferences(db) {
   try {
-    const rows = (await db.prepare("SELECT exercise, liked FROM exercise_preferences WHERE user_id=?").bind(db.userId).all()).results || [];
+    const rows = byCurrentName((await db.prepare("SELECT exercise, liked FROM exercise_preferences WHERE user_id=?").bind(db.userId).all()).results || []);
     return { liked: rows.filter(r => Number(r.liked) === 1).map(r => String(r.exercise)), disliked: rows.filter(r => Number(r.liked) === 0).map(r => String(r.exercise)) };
   } catch (error) {
     if (!missingTable(error)) console.error('Exercise preferences read failed', error.message);
@@ -55,12 +56,13 @@ export async function exercisePreferences(db) {
   }
 }
 
-// One exercise's thumb (the "i" sheet): true, false or null. One row by its key.
+// One exercise's thumb (the "i" sheet): true, false or null. One row by its key (the new name's before an old one's).
 export async function exerciseLiked(db, exercise) {
   const name = normalizeExerciseName(String(exercise || '').slice(0, 120));
   if (!name) return null;
   try {
-    const row = await db.prepare("SELECT liked FROM exercise_preferences WHERE user_id=? AND exercise=?").bind(db.userId, name).first();
+    const names = storedNames(name);
+    const row = await db.prepare(`SELECT liked FROM exercise_preferences WHERE user_id=? AND exercise IN (${placeholders(names)}) ORDER BY exercise=? DESC LIMIT 1`).bind(db.userId, ...names, name).first();
     return row ? Number(row.liked) === 1 : null;
   } catch (error) {
     if (!missingTable(error)) console.error('Exercise preference read failed', error.message);
