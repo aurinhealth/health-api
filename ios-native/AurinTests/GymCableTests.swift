@@ -46,6 +46,9 @@ final class GymCableTests: XCTestCase {
         let name = "Cable Single Arm Rope Pushdown test"
         XCTAssertTrue(GymSides.splitsItself(name))
         XCTAssertFalse(GymSides.splitsItself("Cable curl"))
+        XCTAssertTrue(GymSides.oneSided("Leaning Cable Lateral Raise"))
+        XCTAssertTrue(GymSides.oneSided("Cable triceps kickback"))
+        XCTAssertFalse(GymSides.oneSided("DB curl"))
         GymSides.pickedBoth(name, true)
         XCTAssertFalse(GymSides.splitsItself(name))
         GymSides.pickedBoth(name, false)
