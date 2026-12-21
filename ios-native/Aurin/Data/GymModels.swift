@@ -130,6 +130,8 @@ struct GymCatalogExercise: Decodable, Equatable, Identifiable, Hashable {
     var fatigue: Double? = nil
     /// The athlete's thumb up (true) or down (false) after a workout, nil without one.
     var liked: Bool? = nil
+    /// Other words that find it: its name before 1.1.2, usual other names, the machine.
+    var search: String? = nil
     var id: String { name }
 
     /// The same exercise in the same state: a thumb that changes is a change,

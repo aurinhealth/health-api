@@ -66,6 +66,13 @@ final class SwapSheetTests: XCTestCase {
         XCTAssertTrue(sections.last?.names.contains("Bench press") == true)
     }
 
+    func testTheOldNameFindsTheRenamedExercise() throws {
+        let press = try JSONDecoder().decode(GymCatalogExercise.self, from: Data(#"{"name":"Leg Press","stations":["leg_press"],"muscles":{"quads":1},"search":"legpress pivot leg press"}"#.utf8))
+        let sections = ReplaceList(exercise: "Back squat", catalog: catalog + [press], recommended: [], doneBefore: [], used: [], fromPlan: nil)
+            .sections(query: "pivot leg", muscle: nil, equipment: nil)
+        XCTAssertEqual(sections.flatMap(\.names), ["Leg Press"])
+    }
+
     func testOpenedAgainThePlansExerciseIsFirst() {
         let sections = ReplaceList(exercise: "Front squat", catalog: catalog, recommended: [], doneBefore: [], used: [], fromPlan: "Back squat")
             .sections(query: "", muscle: nil, equipment: nil)
