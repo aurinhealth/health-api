@@ -7,9 +7,25 @@ enum GymSides {
         pattern: "bulhar|bulgarian|split squat|jednoru[čc]|jednono[žz]|jedn[ée]\\s*(ruk|noh)|single[- ]?(arm|leg)|one[- ]?(arm|leg)|unilateral|iso[- ]?lateral|výpad|vypad|lunge|step[- ]?up|výstup|vystup|pistol|koncentrova|concentration|suitcase|copenhagen|kozákov|cossack",
         options: [.caseInsensitive])
 
-    /// An exercise done one side at a time by its name (the server's list).
+    /// Catalogue exercises the server splits by sides by their flag (src/gym-sides.js
+    /// bySides, #1767) though the name doesn't say so: a leaning cable lateral raise,
+    /// a cable kickback. Without them the live workout had no Each side (Petr 2026-12-21).
+    static let catalogOneSided: Set<String> = [
+        "Self-Resisted Biceps Curl", "Side-Lying Shoulder Abduction", "Leg extension Prime", "Cable lateral raise",
+        "Cable rear delt fly", "Pallof press", "Cable woodchop", "Cable glute kickback", "Cable hip abduction",
+        "Cable triceps kickback", "Glute kickback machine", "Landmine press", "Cable Supinating Row",
+        "Cable External Rotation", "Leaning Cable Lateral Raise", "Cross-Body Cable Tricep Extension",
+        "Cable Side Bend", "Cable Standing Low To High Wood Chopper", "Cable Bench Straight Leg Kickback",
+        "Selectorized Torso Rotation Machine", "Side Plank Lateral Raise", "Bayesian Curl",
+        "Dumbbell Tricep Kickback", "Dumbbell Cross Body Romanian Deadlift", "Dumbbell Side Bend",
+        "Dumbbell Windmill", "Kettlebell Windmill", "Turkish Get-Up", "Band External Rotation", "Banded Clamshell",
+        "Meadows Row", "B-stance Back Extension", "Bodyweight Hip Abduction", "Fire Hydrants"
+    ]
+
+    /// An exercise done one side at a time: by its name, or the catalogue's flag.
     static func oneSided(_ name: String) -> Bool {
-        oneSidedPattern.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
+        catalogOneSided.contains(name)
+            || oneSidedPattern.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     }
 
     /// One-sided by its name and not switched to Both sides by hand: the
