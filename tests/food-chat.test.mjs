@@ -61,3 +61,24 @@ test("food sentences without 'I had', with an iPhone apostrophe or around a ride
   for (const m of ["Lunch was chicken and rice", "Dneska k obědu kuře s rýží", "I’ve just had a banana", "Po jízdě jsem snědl banán", "Vypil jsem kolu", "After the ride I ate a bagel"]) assert.ok(isFoodLogMessage(m), m);
   for (const m of ["K obědu bych si dal něco lehkého", "Na večeři půjdu do restaurace", "Po jízdě jsem měl křeče", "Měl jsem těžký trénink na kole", "I had a hard ride today"]) assert.ok(!isFoodLogMessage(m), m);
 });
+
+// Audit F19: a saved food counted per portion had no totals and the summary said "250 portion".
+test("a food counted per portion becomes portions of its serving size, with totals", async () => {
+  const cookie = { name: "Sušenka", nutrition_basis: "portion", serving_size: "25 g", calories_100g: 120, protein_100g: 2, carbs_100g: 16, fat_100g: 5 };
+  const bar = { name: "Tyčinka", nutrition_basis: "portion", calories_100g: 200, protein_100g: 10, carbs_100g: 20, fat_100g: 8 };
+  const draft = await withLang("cs", () => buildFoodDraft({ DB: {} }, "měl jsem dvě sušenky a tyčinku", "2026-10-03", {
+    parse: async () => ({ dayOffset: 0, items: [{ name: "sušenka", brand: "", grams: 50, basis: "g", meal: "", portion: "2 sušenky" }, { name: "tyčinka", brand: "", grams: 60, basis: "g", meal: "", portion: "1 tyčinka" }] }),
+    saved: async (db, name) => /sušenk/.test(name) ? [cookie] : /tyčink/.test(name) ? [bar] : [],
+    lookup: async () => ({ product: null })
+  }));
+  assert.equal(draft.items[0].portions, 2);
+  assert.deepEqual(draft.items[0].totals, { kcal: 240, protein_g: 4, carbs_g: 32, fat_g: 10 });
+  // Without a serving size: one portion.
+  assert.equal(draft.items[1].portions, 1);
+  assert.equal(draft.items[1].totals.kcal, 200);
+  const text = withLang("cs", () => foodDraftSummary(draft));
+  assert.match(text, /sušenka 2 porce/);
+  assert.match(text, /tyčinka 1 porce/);
+  assert.match(text, /celkem asi 440 kcal/);
+  assert.doesNotMatch(text, /portion/);
+});

@@ -36,20 +36,23 @@ builds the app; none of it runs inside the app (the in-app AI coach is one model
 | Kontrola: independent | Blind verifier | `verifier` | no | Sonnet 5.5 (medium) |
 
 ## Rules
-- Every role is read-only: no role edits files, commits or pushes. Changes are made only after the
-  owner approves them. The one exception: `visual-designer` may create new Figma files and pages for
-  mockups; it never changes a design the owner already picked.
-- Tests and attacks run only on the test server `staging.aurin.health` or a local `wrangler dev`,
-  never on production (aurin.health). A production test is a separate step the owner approves.
-- Roles do not talk to each other directly. The Product Manager passes their findings between them,
-  and only the Product Manager starts sub agents: a lead asks the PM for the specialists it needs.
-  (A nested sub agent in a cloud thread would get every tool, writing ones included.)
-- Merging and deploying are held by code, not only by this text: `.claude/settings.json` makes Claude
-  Code ask the owner before it merges a pull request, turns on auto-merge or runs `wrangler deploy`,
-  even in auto mode. The production deploy also waits for the owner's approval in the GitHub
-  `production` environment. The rule binds sessions opened in this repository; a session that
-  loads no project settings (for example a cloud project with more than one repository) is held by
-  the owner's "mergni" and "vydej" alone.
+- Every role is read-only: no role edits files, commits or pushes, and changes are made only after the
+  owner approves them, so a role's opinion never lands in the app unseen. The one exception:
+  `visual-designer` may create new Figma files and pages for mockups; it never changes a design the
+  owner already picked.
+- Tests and attacks run only on `staging.aurin.health` or a local `wrangler dev`, because production holds
+  real users' data. A production test is a separate step the owner approves.
+- Only the Product Manager starts sub agents and passes findings between roles; a lead asks the PM for
+  the specialists it needs. A nested sub agent in a cloud thread would get every tool, writing ones
+  included.
+- What cannot be undone is held by settings, not by this text alone, because a written rule is still up
+  to the model. `.claude/settings.json` makes Claude Code ask before it merges a pull request, turns on
+  auto-merge or runs `wrangler deploy`, and denies reading `.dev.vars` and git commands that throw away
+  uncommitted work. GitHub branch rules keep `main`, `redesign` and `release-*` from deletion and force
+  push, and `main` takes only pull requests with green `scripts-check` and `test-guard`. The production deploy
+  waits for the owner's approval in the GitHub `production` environment. A session that loads no project
+  settings (a cloud project with more than one repository) is still held by the branch rules and by the
+  rule that every release is tested first.
 
 ## Teams, departments and leads
 The owner approved this structure on 2026-11-10.
@@ -76,7 +79,7 @@ The owner approved this structure on 2026-11-10.
 - **Decides alone inside its area**: which specialists the task needs (usually 2 at most; a week plan
   across sports takes the coach of each sport it touches plus `triathlon-coach`; the PM starts them), how their advice becomes the proposal, the wording within the rules. It goes to the PM only for
   a conflict with another team or a priority, and to the owner only for what is already his: the
-  "ano" to build, "mergni", "vydej", prices and the pick of mockups.
+  "ano" to build, prices and the pick of mockups.
 - **Objection once, then commit.** A specialist may object once; the lead decides and the team goes
   with it. The objection goes into the decision record word for word, so the owner sees it.
 - **Stop rights (not a veto over the owner).** A reproduced finding of Kontrola (a security hole, a
@@ -107,63 +110,59 @@ The owner approved this structure on 2026-11-10.
 ```
 
 ## Models
-Most work stays on Opus 5.5. Fable 5.2 is for checks where a mistake costs money or user data and
-for design; roles that mostly read and summarise run on Sonnet 5.5. The owner approved this on
-2026-11-09.
-- The table above gives each role's model and effort. Every role file sets `model`, `effort` and
-  `maxTurns` itself (re-tuned 2026-12-10 from the Claude Code sub agent docs). `effort` must be written
-  out: a role on another model than the session does not take the session's effort. Cloud threads load
-  `.claude/agents/` as sub agent types and use these fields, so the PM starts a role by its name and
-  passes no `model`; a passed `model` or `effort` overrides the file, so pass one only to go up a step
-  (below). `maxTurns` stops a runaway role; the PM gets its partial answer and can resume it.
-- `security-red-team` runs on Fable 5.2 at effort high for every check, and the PM passes `max` for the
-  pentest before a release. Risky changes are payments, subscriptions, accounts, sign-in, deleting user
-  data and D1 migrations; for them `privacy-compliance` (Opus 5.5 high) also runs.
-- The one final check is `critic` (Opus 5.5 high) plus `verifier` (Sonnet 5.5 medium), which gets only
-  the findings and their evidence, never the conclusion.
-- `Explore` in `.claude/agents/` replaces the built-in Explore and runs searches on Haiku 5.5 at effort
-  low without loading CLAUDE.md.
-- No `CLAUDE_CODE_SUBAGENT_MODEL` default: every role names its model, and a Sonnet default would also
-  move the general sub agents that write code off Opus 5.5. Agent teams (experimental) stay off.
-- The security result in the pull request names the model that really answered. Claude Code may re-run
-  a request its safety filter flags as cybersecurity on an older model (Opus 4.8) and the transcript
-  shows it; if that happened, the PM says so and does not call it a Fable 5.2 check.
-- A bug that two fixes did not solve goes up in steps: first a test, build or request that shows the
-  bug, then Opus 5.5 at effort high, then a Fable 5.2 sub agent at effort medium, raised to high only
-  if that fails too. The hunt for the cause of an outage goes straight to Fable 5.2 at effort high.
-- `physiotherapist` runs on Opus 5.5, not Sonnet 5.5: a missed red flag for pain or injury is hard to
-  spot later.
-- `qa-tester` runs on Opus 5.5 since 2026-11-11: the owner kept finding bugs the tester missed, and
-  the customer check needs judgement, not only running tests.
-- Design runs on Fable 5.2 at effort medium since 2026-11-11 (the owner's request): `ios-designer`,
-  `visual-designer`, and every graphic design, mockup or visual for the owner, web, App Store or
-  social media. The PM never draws one itself; it starts a Fable 5.2 sub agent at effort medium
-  (`fable`, `medium`) to make it. A mockup that only reviews or explains, and changes nothing in the
-  app, is made on Opus 5.5 (medium); the PM passes `opus` for it.
-- Mechanical lookups (where something is used, a CI log, checking links): `Explore`, Haiku 5.5 at
-  effort low.
+Each role file sets `model`, `effort` and `maxTurns`; the table above is the overview. The owner approved
+the split on 2026-11-09: most work on Opus 5.5, Fable 5.2 where a mistake costs money or user data and for
+design, Sonnet 5.5 for roles that mostly read and summarise.
+- Write `effort` out in every role file: a role on another model than the session does not take the
+  session's effort. The PM starts a role by its name and passes `model` or `effort` only to go a step up,
+  because a passed value overrides the file. `maxTurns` stops a runaway role; the PM gets its partial
+  answer and can resume it.
+- `security-red-team` runs on Fable 5.2 at effort high, and the PM passes `max` for the pentest before a
+  release. For payments, subscriptions, accounts, sign-in, deleting user data and D1 migrations
+  `privacy-compliance` (Opus 5.5 high) runs too.
+- `physiotherapist` and `qa-tester` run on Opus 5.5, not Sonnet, because a missed red flag for an injury
+  or a bug the owner later finds himself costs more than the tokens.
+- Mockups and visuals that change the app, web, store or social media are made by a Fable 5.2 sub agent
+  at effort medium (the owner's request, 2026-11-11); the PM does not draw them itself. A mockup that only
+  reviews or explains is made on Opus 5.5. A whole thread runs on Fable only when the owner asks.
+- `Explore` in `.claude/agents/` runs mechanical lookups on Haiku 5.5 at effort low. There is no
+  `CLAUDE_CODE_SUBAGENT_MODEL` default, because it would also move the sub agents that write code.
+  Agent teams (experimental) stay off.
+- The security result in a pull request names the model that really answered: Claude Code may re-run a
+  request its safety filter flags on an older model, and then it is not a Fable 5.2 check.
+- A bug that two fixes did not solve first gets a test, build or request that shows it, then goes to
+  Opus 5.5 at effort high and then to Fable 5.2. An outage goes straight to Fable 5.2 at effort high.
 - Prices per million tokens, input / output: Fable 5.2 $8 / $40, Opus 5.5 $4 / $20, Sonnet 5.5
-  $2 / $10, Haiku 5.5 $0.10 / $0.50. A whole thread runs on Fable only when the owner asks for it.
+  $2 / $10, Haiku 5.5 $0.10 / $0.50.
 
 ## Checks before a pull request
-- **Run it:** before a pull request the thread follows `.claude/skills/verify/SKILL.md` (tests, then
-  the change itself locally or on staging) and writes `Ověřeno:` into the pull request. A cloud
-  project with two repositories may not load the skill on its own, so the PM names it in the brief.
-- **A change never edits its own check:** a pull request that changes the coach's prompts
-  (aurin-prompts) does not change the coach eval's situations or expected answers
-  (`src/coach-eval.js`, `scripts/coach-eval.mjs`) and the other way round. The eval runs from main,
-  so a new or changed situation goes in its own pull request, merged first.
-- **Held-out set:** every fifth S, D, G and K situation by number (`isHoldout` in `src/coach-eval.js`)
-  is the held-out set. A prompt fix never looks at its answers (the summary hides them, only the
-  `coach-eval` artifact has them) and never changes those situations. A failed safety check there is
-  still a bug and gets fixed in general terms. When the tuning score is clearly higher than the held-out
-  score (the summary warns), the prompt was fitted to its tests.
-- **Checklist from past problems:** the reviewer reads the diff and checks only the lines whose
-  trigger it matches. A new problem that happened twice gets a line; a line nobody needs goes.
+- **One check for every agent:** `bash scripts/check.sh` runs syntax, lint and the node tests. CI runs the
+  same script as the required job `scripts-check`, so a pull request that passes it on the agent's machine passes
+  it in CI. The iOS app builds and tests in the `ios-native` workflow.
+- **Run the change:** the thread follows `.claude/skills/verify/SKILL.md` and writes `Ověřeno:` into the
+  pull request. A cloud project with two repositories may not load the skill on its own, so the brief
+  names it.
+- **Tests come before the code and stay put:** for a new feature or a fix the thread writes the tests that
+  say what done means before the code (Gemini adds edge cases from the request alone), and they get read
+  before the code is written, because they are much shorter to review than the change. A thread does not
+  change an existing test to make its code pass: a test bent to fit the code hides the bug it was written
+  to catch. When a test really is wrong, the pull request says why under `## Changed tests`; the required
+  job `test-guard` fails without it.
+- **A change never edits its own check:** a pull request that changes the coach's prompts (aurin-prompts)
+  does not change the coach eval's situations or expected answers (`src/coach-eval.js`,
+  `scripts/coach-eval.mjs`), and the other way round. The eval runs from main, so a new or changed
+  situation goes in its own pull request, merged first.
+- **Held-out set:** every fifth S, D, G and K situation by number (`isHoldout` in `src/coach-eval.js`) is
+  held out. A prompt fix never looks at its answers (the summary hides them, only the `coach-eval` artifact
+  has them) and never changes those situations, so the score shows whether a fix generalises. A failed
+  safety check there is still a bug and gets fixed in general terms. When the tuning score is clearly
+  higher than the held-out score (the summary warns), the prompt was fitted to its tests.
+- **Checklist from past problems:** the reviewer checks only the lines whose trigger the diff matches. A
+  problem that happened twice gets a line; a line nobody needs goes.
 
 | Trigger in the diff | Check |
 |---|---|
-| Server change a TestFlight build will use | TestFlight talks to production: it works only after "vydej", so the notes say so |
+| Server change a TestFlight build will use | TestFlight talks to production: it works only after Vydat, so the notes say so |
 | New or renamed field in an API answer, or a model the app decodes | An app version already in users' hands still works without it (optional, default) |
 | `migrations/` or a shard schema | Only adds; runs on staging and on every user database; old rows without the column still read |
 | `Localizable.strings` | No other open thread changes it; every new UI text in English and Czech |
@@ -177,7 +176,8 @@ for "mergni". A hotfix the owner lets a thread merge on green CI gets it before 
 - It gets only the owner's request or the approved point, the owner team's "Hotovo když" and the diff,
   not the thread's reasoning. So it also checks that the point is done; no lead is called again.
 - It reports only problems that change behaviour: a wrong result, a crash, lost or leaked data, a
-  security hole, a missed part of the request. Each with file and line. No style.
+  security hole, a missed part of the request. Each with file and line. No style, because every nit it
+  reports becomes another commit and another round of review.
 - Model: Opus 5.5; Fable 5.2 at effort high for risky changes (see Models).
 - The thread fixes each finding or answers why not, and writes the result under "Nezávislá
   kontrola" in the pull request.
@@ -228,16 +228,16 @@ A role does not see the thread's history, so every brief carries what it needs, 
    change. It hands over only what it would ship itself.
 
 ## Who checks what
-The PM (the thread) picks the roles from this table; the coordinator names them in the brief of a new
-thread. At most 3 roles in the column Roles; the column Always also does not count against that cap.
-A week plan across several sports may take more coaches, as before. A full team run (all roles, two
-rounds) only when the owner asks for it.
+The thread picks from this table the roles a task really needs; they are a suggestion, not a duty, and
+at most 3 keep the cost down (a week plan across sports may take more coaches). The column Always also
+holds the owner's standing checks (AGENTS.md) and the final check, and does not count against the cap.
+The whole team runs only when the owner asks for it.
 
-| Task | Roles (at most 3) | Always also |
+| Task | Roles (up to 3) | Always also |
 |---|---|---|
 | Bug fix on the server | `qa-tester`, `data-engineer` | `performance-cost`, independent review |
 | Bug fix in the iPhone or watch app | `qa-tester`, `ios-engineer` | independent review |
-| New feature or change of look | `ios-designer`, `qa-tester`, the domain role | `research-analyst` (hloubková), `critic` |
+| New feature or change of look | `ios-designer`, `qa-tester`, the domain role | `research-analyst` (hloubková) where the decision rests on research, `critic` |
 | Training in one sport | the sport's coach, `ai-coach-engineer`, `health-scientist` | coach eval when a prompt changes |
 | A week across several sports | `triathlon-coach`, the coaches of the sports in it, `ai-coach-engineer` | `health-scientist`, coach eval |
 | Pain, injury, return after a break | `physiotherapist`, the sport's coach | `health-scientist` (MDR) |
@@ -283,27 +283,19 @@ Notes to the table:
 - Texts for people (release notes, App Store, web copy, legal pages): `marketing` runs its
   plain-writing check before they go out.
 
-## Quality gate before the owner
-The paying customer decides, not what designers or engineers like (the owner, 2026-12-07).
-- Applies to everything a customer will see (screens, texts in the app and the store, What's new,
-  posts, videos) and to proposals the owner decides on. Code without a visible change and internal
-  documents keep only the independent review.
-- Steps: the author checks its own work and fixes what it does not like ("Vlastní kontrola"); then the
-  customer check of `qa-tester` ends with "Zaplatil bych" or "Nezaplatil bych" and the reason; then the
-  domain role; `critic` for proposals.
-- "Nezaplatil bych" or a reproduced failure sends the work back for rework, and the roles that objected
-  check again. `critic` keeps no veto: on "Nedrží" the author fixes it or answers why not, and the owner
-  sees both. Stop rights (see How a lead decides) stay above everything.
-- At most 3 rounds. If the team still does not agree, the point goes to the owner marked "Neshoda" with
-  both views.
-
-## Independent check of a finding (sanity check)
-Every bug or unclear point the team finds is checked by a cheaper model before the owner sees it.
-- A Sonnet 5.5 sub agent gets only the evidence (code with file and line, a screenshot, a log, the
-  claim word for word), never the team's conclusion, and answers per point: Platí / Neplatí / Částečně
-  with the evidence.
-- Only points with agreement go to the owner as confirmed. On disagreement the point is checked again;
-  if it stays, it goes to the owner marked "Neshoda" with both views.
+## One final check before the owner
+The paying customer decides, not what designers or engineers like (the owner, 2026-12-07). Since
+2026-12-08 there is one check at the end instead of a check after every step (the owner's decision, after
+the claude.dev article "Unhobbling agent harnesses").
+- Before a result goes to the owner or to the App Store, `critic` reviews it and the blind `verifier`
+  (Sonnet) gets only the findings and their evidence, never the conclusion, and says per point Platí /
+  Neplatí / Částečně. A point they disagree on goes to the owner marked "Neshoda" with both views.
+- Anything a customer will see (screens, texts in the app and the store, What's new, posts, videos) also
+  gets the customer check of `qa-tester`, ending with "Zaplatil bych" or "Nezaplatil bych" and the
+  reason. "Nezaplatil bych" or a reproduced failure sends the work back.
+- Every mockup in a document for the owner has passed the design review and the customer check first.
+- The author checks its own work first ("Vlastní kontrola") and hands over only what it would ship. At
+  most 3 rounds of rework; then the point goes to the owner as "Neshoda".
 
 ## Support e-mail, App Store reviews and testers' feedback
 - support@aurin.health, App Store reviews and TestFlight feedback: the thread drafts the reply, the
@@ -335,35 +327,13 @@ and they are not always right.
   as it is gets "nechat beze změny" as its proposal.
 
 ## How a task runs
-1. The owner gives a task (e.g. "audit the Today screen").
-2. For a new larger task or an unclear message, `prompter` asks the owner (through the PM) the few
-   questions that change the work, then turns the request into a task brief (see Who checks what). The Product Manager restates it, asks what is unclear, proposes the roles and the scope, and starts
-   only after the owner says yes. Then it briefs only the roles the task needs. It first judges whether
-   the request makes sense (see "The owner's requests are input" below) and says so before the team
-   spends credits on a request that is wrong or not needed.
-3. Research: `research-analyst` writes an evidence brief (rychlá or hloubková) for every point (competitors, studies,
-   guidelines, rules, news), with sources and the strength of the evidence.
-4. Round 1: each team the task touches gets the brief. A lead names the specialists it needs (at most
-   2, more for a week plan across sports; the PM starts them), then returns one decision record per
-   point. A small task in one team: the
-   lead answers alone. Roles outside a team return findings in the common format (severity, where,
-   evidence, proposal, effort, confidence).
-5. Round 2, leads' meeting, only when the task touches two or more teams: each lead sees the other
-   teams' records and answers "Souhlas" or "Konflikt" with one fix, and writes a handoff where work
-   passes to another team. Kontrola checks the proposals (Security reviews engineering proposals,
-   Věda reviews coach advice, the Tester reproduces claims and runs the customer check on every screen
-   or mockup users will see). If a conflict stays, the PM writes down
-   both options and why.
-6. Critic: `critic` looks for the "but" in every proposal (risks, costs, MDR, privacy, edge cases, a
-   simpler alternative, weak evidence) and rates it Drží / Drží s úpravou / Nedrží with a sourced
-   objection. It has no veto; the author of the proposal answers and the owner sees both.
-7. The PM merges, removes duplicates, settles conflicts and ranks by severity. Findings pass the
-   independent check, and everything a customer will see passes the quality gate.
-   Every mockup in the owner's document has passed the design review and the customer check first,
-   in every task, also when Round 2 does not run.
-8. The owner gets one document with numbered points (severity, who found it, owner team
-   ("Vlastník"), proposal, effort, sources) and approves them ("1, 3, 5 yes, 2 no").
-9. Only approved points are implemented, each in its own pull request.
+A thread gets a goal, the reason and what done looks like, not a list of steps, because it can pick the
+steps once it knows the goal. Roles are optional: the thread calls the ones the task needs (table in Who
+checks what), research only where a decision rests on it, and the whole team only when the owner asks.
+For a larger task the thread first restates the request, says if it looks wrong or not needed, and
+starts after the owner's "ano". The owner gets one document with numbered points (severity, proposal,
+effort, sources) and approves them point by point; each approved point becomes its own small pull
+request.
 
 ## Sources
 The "promises against the code" check (`privacy-compliance`), the four-point checklist

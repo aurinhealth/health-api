@@ -1,5 +1,6 @@
-import {EXERCISES,CATALOGUE_SCALE,FIRST_SESSION_LOAD,startingLoadScale} from './strength-generator.js';
-import {EXERCISE_INTELLIGENCE,findExerciseAlternatives,estimateStartingLoad,resolveLoad} from './strength-intelligence.js';
+import {EXERCISES,CATALOGUE_SCALE,FIRST_SESSION_LOAD,startingLoadScale,goalReps} from './strength-generator.js';
+import {restFor} from './strength-timing.js';
+import {EXERCISE_INTELLIGENCE,LOAD_UNITS,cableStackFloor,findExerciseAlternatives,estimateStartingLoad,resolveLoad} from './strength-intelligence.js';
 import {L} from './lang.js';
 import {normalizeExerciseName} from './strength-normalization.js';
 import {availableAt,hasKnownStations,stationLabel} from './gym-equipment.js';
@@ -9,6 +10,24 @@ const MUSCLES_CS={chest:'Hrudník',back:'Záda',shoulders:'Ramena',quads:'Předn
 const MUSCLES_EN={chest:'Chest',back:'Back',shoulders:'Shoulders',quads:'Quads',hamstrings:'Hamstrings',glutes:'Glutes',biceps:'Biceps',triceps:'Triceps',core:'Core',adductors:'Adductors',abductors:'Abductors',rear_delts:'Rear shoulders',side_delts:'Side shoulders',calves:'Calves',forearms:'Forearms',traps:'Traps',lower_back:'Lower back'};
 export const muscleLabel=id=>L(MUSCLES_CS,MUSCLES_EN)[id]||id;
 const searchTerms={
+  "Wall Push-Up": "klik o zeď",
+  "Prone W Raise": "zvedání paží do w vleže na břiše",
+  "Prone Lat Pulldown": "stahování loktů vleže na břiše",
+  "Reverse Snow Angels": "obrácený anděl vleže na břiše",
+  "Bent-Knee Pike Push-Up": "klik s boky nahoře a pokrčenými koleny",
+  "Self-Resisted Biceps Curl": "bicepsový zdvih proti odporu druhé ruky",
+  "Close-Grip Wall Push-Up": "úzký klik o zeď",
+  "Hamstring Bridge": "most s oporou o paty",
+  "Hamstring Bridge Walkout": "kroky patami v mostu",
+  "Bodyweight Hip Hinge": "předklon z kyčlí bez zátěže",
+  "Bodyweight Reverse Lunge": "výpad vzad bez zátěže",
+  "Squat to Calf Raise": "dřep s výponem",
+  "Dead Bug Heel Taps": "střídavé doteky patou vleže",
+  "Quadruped Shoulder Taps": "doteky ramen na všech čtyřech",
+  "Bodyweight Split Squat": "dřep ve výpadu bez zátěže",
+  "Prone Y Raise": "zvedání paží do y vleže na břiše",
+  "Side-Lying Shoulder Abduction": "upažování vleže na boku bez zátěže",
+  "Quadruped Palm Lifts": "zvedání dlaní na všech čtyřech",
   'DB bench press':'bench tlaky jednoručky prsa',
   'Low row':'veslování přítahy záda',
   'DB shoulder press':'tlaky ramena jednoručky',
@@ -96,6 +115,7 @@ const searchTerms={
   'Assisted dip':'asistované kliky na bradlech dipy stroj protizávaží triceps',
   'Kettlebell swing':'kettlebell švihy swing hýždě kyčle',
   'EZ bar curl':'biceps ez osa bicepsový zdvih',
+  'EZ bar 21s':'biceps ez osa bicepsový zdvih jednadvacítky 21 polovina',
   'EZ bar skull crusher':'triceps francouzský tlak vleže ez osa lebka',
   'Preacher curl':'biceps scottova lavice ez osa',
   'Band pull-apart':'roztahování gumy zadní ramena lopatky guma',
@@ -359,14 +379,15 @@ export function gymExerciseCatalog(){
 // today: the day the load is for, so a break holds the weight (14 days) or
 // takes it down (more than 21 days) as in a generated plan.
 // loadFactor under 0.9 (a red or ill day) keeps a load that would go up.
-export function gymLoadEstimate(exercise,history=[],today=null,loadFactor=1){
+// targetReps: the reps it is planned for, when not the catalogue's (the goal's).
+export function gymLoadEstimate(exercise,history=[],today=null,loadFactor=1,targetReps=null){
   const name=normalizeExerciseName(exercise),def=EXERCISES[name];if(!def)return null;
-  const estimate=estimateStartingLoad({exercise:name,history,targetReps:def.reps,fallbackKg:null,today,loadFactor});
+  const estimate=estimateStartingLoad({exercise:name,history,targetReps:targetReps||def.reps,fallbackKg:null,today,loadFactor});
   if(estimate.kg==null)return null;
   // From another exercise never more than twice the catalogue's start, as the
   // generator (Revize 2026-10-16, nález 21: a 150 kg back squat gave a 135 kg pendulum squat).
   const kg=estimate.source==='cross-exercise-estimate'&&def.baseKg>0?Math.min(estimate.kg,resolveLoad(name,def.baseKg*2)):estimate.kg;
-  return {kg,source:estimate.source,reference:estimate.referenceExercise||null};
+  return {kg:Math.max(kg,estimate.floorKg||0),source:estimate.source,reference:estimate.referenceExercise||null};
 }
 // An exercise with no own or similar history starts where the generator
 // starts it: the catalogue's load, lighter for a woman and below the
@@ -375,27 +396,58 @@ export function gymLoadEstimate(exercise,history=[],today=null,loadFactor=1){
 export function catalogueStartLoad(exercise,{sex='',experience=''}={},history=[]){
   const name=normalizeExerciseName(exercise),def=EXERCISES[name];if(!(def?.baseKg>0))return null;
   const scale=history.length?CATALOGUE_SCALE[experience]??CATALOGUE_SCALE.regular:FIRST_SESSION_LOAD;
-  return {kg:resolveLoad(name,def.baseKg*startingLoadScale(def.muscle,sex)*scale),source:'catalogue-default',reference:null};
+  // A cable stack's start holds here too.
+  const floor=EXERCISE_INTELLIGENCE[name]?.loadUnit===LOAD_UNITS.CABLE_STACK_KG?cableStackFloor(history):0;
+  return {kg:Math.max(resolveLoad(name,def.baseKg*startingLoadScale(def.muscle,sex)*scale),floor),source:'catalogue-default',reference:null};
 }
 // Exercises the athlete gave a thumbs down (taste.disliked) are offered only
 // when nothing else fits; liked ones come first among equally similar ones.
 // fits: what the athlete's gym has, kept before the 8 are cut (a small home
 // gym still gets its 8 from further down, not what is left of the first 8).
-export function gymAlternatives(exercise,history=[],exclude=[],taste={},fits=()=>true,start={},today=null){
+export function gymAlternatives(exercise,history=[],exclude=[],taste={},fits=name=>availableAt(name),start={},today=null){
+  // A first swap should offer a manageable version of the same movement.
+  const easier = {
+    'Push-up': ['Wall Push-Up', 'Bodyweight Knee Push Ups'],
+    'Diamond Push Ups': ['Close-Grip Wall Push-Up'],
+    'Pull-up': ['Assisted pull-up', 'Band Assisted Pull-Up', 'Lat pulldown', 'Prone Lat Pulldown'],
+    'Dips': ['Close-Grip Wall Push-Up', 'Cable triceps extension'],
+    'DB Bulgarian split squat': ['Bodyweight Split Squat', 'Bodyweight squat'],
+    'Nordic Hamstring Curl': ['Hamstring Bridge'],
+    'Hamstring Bridge Walkout': ['Hamstring Bridge']
+  };
   const name=normalizeExerciseName(exercise),skip=new Set([name,...exclude.map(normalizeExerciseName)]);
   if(!EXERCISE_INTELLIGENCE[name])return [];
   const liked=new Set((taste.liked||[]).map(normalizeExerciseName));
-  const found=findExerciseAlternatives(name,history).filter(a=>EXERCISES[a.name]&&availableAt(a.name)&&!skip.has(a.name)&&fits(a.name));
+  const found=findExerciseAlternatives(name,history).filter(a=>EXERCISES[a.name]&&hasKnownStations(a.name)&&!skip.has(a.name)&&fits(a.name));
   const ranked=withoutDisliked(found,taste.disliked,a=>a.name).map((a,i)=>({a,i})).sort((x,y)=>(x.i-(liked.has(x.a.name)?1.5:0))-(y.i-(liked.has(y.a.name)?1.5:0))).map(x=>x.a);
+  if (start.experience === 'beginner' && !history.length && Object.hasOwn(easier, name)) {
+    const rank = a => easier[name].includes(a.name) ? easier[name].indexOf(a.name) : Infinity;
+    ranked.sort((a,b) => rank(a) - rank(b));
+  } else if (start.experience !== 'beginner') {
+    // The easier body-weight versions are for beginners: anyone else gets the gym's
+    // own swaps first (a regular lifter's DB bench is not swapped for a wall push-up).
+    const easy = new Set(['Wall Push-Up', 'Close-Grip Wall Push-Up', 'Bodyweight Knee Push Ups', 'Prone Lat Pulldown', 'Bodyweight Split Squat', 'Hamstring Bridge', 'Self-Resisted Biceps Curl']);
+    ranked.sort((a,b) => easy.has(a.name) - easy.has(b.name));
+  }
   return ranked.slice(0,8).map(a=>{
-    const def=EXERCISES[a.name],estimate=gymLoadEstimate(a.name,history,today)||catalogueStartLoad(a.name,start,history)||{kg:null,source:'no-reference'};
+    const def=EXERCISES[a.name],reps=goalReps(def,start.goal,start.experience)||def.reps;
+    const estimate=gymLoadEstimate(a.name,history,today,1,reps)||catalogueStartLoad(a.name,start,history)||{kg:null,source:'no-reference'};
     // The weight is only suggested, never carried over 1:1 from another
     // exercise (strength coach S1, 2026-11-16): "suggested" with a reference in
     // the history, "start-light" with only the catalogue's start load or none.
     // A main lift swapped in gets one warm-up set first, at 65 % for 5 as the
     // generator ramps a later main lift (strength-generator.js warmupRows).
-    const kg=estimate.kg??null,known=kg!=null&&!['catalogue-default','no-reference'].includes(estimate.source);
-    return {name:a.name,muscle:muscleLabel(def.muscle),sets:def.sets,reps:def.reps,kg,source:estimate.source,note:def.note||'',station:stationLabel(a.name)||'',warmup:Boolean(def.warmup),
+    // As the generator plans the swapped-in exercise (point 23 of the training
+    // review 2026-12-18): the goal's reps, its own rest in the note ("[Pauza
+    // N s]", which the app's timer reads), the day's lighter load (start.dayFactor,
+    // a yellow day or a deload) and whether it is an isolation exercise, the only
+    // kind a drop set or a set to failure stays on.
+    const factor=start.dayFactor>0&&start.dayFactor<1?start.dayFactor:1,raw=estimate.kg??null;
+    const assisted=EXERCISE_INTELLIGENCE[a.name]?.loadUnit==='assistance_kg';
+    // An assisted machine's kg helps: less of it would be harder, so it keeps it.
+    const kg=raw!=null&&factor<1&&!assisted?resolveLoad(a.name,raw*factor):raw,known=kg!=null&&!['catalogue-default','no-reference'].includes(estimate.source);
+    const rest=restFor(def,start.goal),isolation=def.fatigue<=.5&&!def.warmup&&def.pattern!=='jump';
+    return {name:a.name,muscle:muscleLabel(def.muscle),sets:def.sets,reps,kg,source:estimate.source,note:`${def.note||''} [Pauza ${rest} s]`.trim(),rest,isolation,station:stationLabel(a.name)||'',warmup:Boolean(def.warmup),
       weight:known?'suggested':'start-light',...(def.warmup&&kg>0?{warmupSet:{kg:resolveLoad(a.name,Math.max(2,kg*0.65)),reps:5}}:{})};
   });
 }

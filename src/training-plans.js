@@ -586,6 +586,20 @@ const lengthOf = (sport, w, swimCss) => {
 // the wanted level's shortest, shortened. Another length is the
 // "<id>~<minutes>" resize of workout-library.js. Never a harder level.
 // A swim is picked by its length at the athlete's CSS.
+// After every cut of the week (free time, the run caps): a plan session that
+// came out shorter gets the plan's workout of that length, so the week and the
+// workout say the same (prověrka tréninků bod 16). A swim's length goes by its
+// metres and pace, so it keeps its workout.
+export function planWorkoutsFit(targets) {
+  if (!Array.isArray(targets?.items)) return targets;
+  // Any trim (free time, the running cap, indoors): the workout picked again for the day's length.
+  // A fitted workout carries its length in its id ("…~75"), a catalogue one in the catalogue.
+  const minutesOf = x => Number(/~(\d+)$/.exec(String(x.plan.workoutId))?.[1]) || Number(CATALOGUE[x.sport]?.find(w => w.id === x.plan.workoutId)?.duration_minutes) || null;
+  const off = x => { if (x.planMinutes || x.cappedFrom) return true; const m = minutesOf(x); return m != null && Math.round(m) !== Math.round(Number(x.minutes)); };
+  return { ...targets, items: targets.items.map(x => x.plan?.workoutId && x.plan.family && x.sport !== "swim" && off(x)
+    ? { ...x, plan: { ...x.plan, workoutId: planWorkoutId(x.sport, x.plan, x.minutes, x.plan.shiftBy || 0) || x.plan.workoutId } } : x) };
+}
+
 export function planWorkoutId(sport, { family, level = null }, minutes, shiftBy = 0, swimCss = null) {
   const pool = CATALOGUE[sport].filter(w => w.family === family).map(w => sport === "swim" ? { ...w, duration_minutes: lengthOf(sport, w, swimCss) } : w);
   if (!pool.length) return null;
@@ -785,7 +799,9 @@ export function planWeek(plan, date) {
   const softenLong = l => {
     if (!l) return l;
     const fam = l.family === "run-long-progressive" || l.family === "run-long-mp" ? "run-long" : l.family;
-    const mins = returnWeekIdx === 0 && l.minutes ? Math.max(30, Math.round(l.minutes * .7 / 5) * 5) : l.minutes;
+    // The second week back the long session grows to 85 %, not straight to the full length (training review 2026-12-18, point 13).
+    const share = returnWeekIdx === 0 ? .7 : returnWeekIdx >= 1 ? .85 : 1;
+    const mins = share < 1 && l.minutes ? Math.max(30, Math.round(l.minutes * share / 5) * 5) : l.minutes;
     return { ...l, ...(fam ? { family: fam } : {}), ...(mins ? { minutes: mins } : {}) };
   };
   const softenSports = sports => sports && Object.fromEntries(Object.entries(sports).map(([s, v]) => [s, {
@@ -981,11 +997,21 @@ function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, sh
   const options = sport => key[sport] ? freeOf(sport).filter(x => x !== longs[sport]) : [], orNone = list => list.length ? list : [null];
   const far = (sport, x) => x ? Math.abs(daysBetween(x.date, longs[sport]?.date || x.date)) : 0;
   const near = x => x ? longDates.filter(d => apart(d, x.date) < 2).length : 0;
-  const bad = ([r, u]) => (r && u && apart(r.date, u.date) < 2 ? 10 : 0) + near(r) * 3 + near(u) * 3;
+  // Three hard days on the legs in a row (a key, the long ride, the long run) is the worst;
+  // two keys back to back is better than that (training review 2026-12-18, B13).
+  const threeInARow = list => { const on = new Set(list.filter(Boolean).map(x => weekdayOf(x.date ?? x))); return [0, 1, 2, 3, 4, 5, 6].some(i => on.has(i) && on.has((i + 1) % 7) && on.has((i + 2) % 7)); };
+  const bad = ([r, u]) => (threeInARow([...longDates, r, u]) ? 20 : 0) + (r && u && apart(r.date, u.date) < 2 ? 4 : 0) + near(r) * 3 + near(u) * 3;
   const total = (f, [r, u]) => f("ride", r) + f("run", u), minutes = (_, x) => x?.minutes || 0;
   const [ride, run] = orNone(options("ride")).flatMap(r => orNone(options("run")).map(u => [r, u])).sort((a, b) => bad(a) - bad(b) || total(far, b) - total(far, a) || total(minutes, b) - total(minutes, a))[0];
-  // Next to each other whatever the days: one of them, by turns week by week.
-  const dropped = ride && run && apart(ride.date, run.date) < 2 ? (pw.week % 2 ? run : ride) : null;
+  // Three hard leg days in a row whatever the days: every other week without the key that makes
+  // them (the athlete's days leave it no other place), so each sport keeps its key every other
+  // week; the weeks it stays, the other key goes only when it would make the row longer.
+  const keys = [ride, run].filter(Boolean), row = threeInARow([...longDates, ...keys]);
+  const makers = row ? keys.filter(k => !threeInARow([...longDates, ...keys.filter(x => x !== k)])) : [];
+  const other = makers.length === 1 ? keys.find(k => k !== makers[0]) : null;
+  // Both keys make it (or only together): one of them every week, by turns.
+  const dropped = !row ? null : makers.length !== 1 ? (pw.week % 2 ? run : ride) : pw.week % 2 ? makers[0]
+    : other && [...longDates, makers[0].date].some(d => apart(d, other.date) < 2) ? other : null;
   const hard = [...longDates, ...[ride, run].filter(x => x && x !== dropped).map(x => x.date)];
   const swim = options("swim").sort((a, b) => Number(hard.includes(a.date)) - Number(hard.includes(b.date)) || far("swim", b) - far("swim", a) || b.minutes - a.minutes)[0];
   for (const [sport, x] of [["ride", ride], ["run", run], ["swim", swim]]) if (x && x !== dropped) x.key = key[sport];
@@ -1110,6 +1136,20 @@ export function planSessionsLeft(targets, plan, today, doneDates = []) {
     && (x.date > today || (x.date === today && !doneToday))).length;
 }
 
+// The plan laid out over the whole week, not only today and later: the days
+// already past go in too, so a session swapped from a past day stays swapped
+// (an eased day's swap the next morning) and a missed key session can be found
+// (prověrka tréninků 2026-12-18, body 3 a 4). They come back apart, as `past`,
+// and are never offered as chips. `make(asOf)` gives the week's targets from that day.
+export function planWholeWeek(make, apply, start, today) {
+  let targets = make(today);
+  if (today > start && Array.isArray(targets.items)) targets = { ...targets, items: [...(make(start).items || []).filter(x => x.date < today).map(x => ({ ...x, past: true })), ...targets.items] };
+  // Past by its date: a session the plan moved onto an empty past day is past
+  // too, one moved from a past day onto a day ahead is not.
+  const applied = apply(targets), isPast = x => x.date < today, past = (applied.items || []).filter(isPast);
+  return { targets: { ...applied, items: (applied.items || []).filter(x => !isPast(x)) }, past };
+}
+
 const KEY_KINDS = ["quality", "test", "long"];
 // A key session of this week (intervals, a test, the long one) on a past day
 // with no session of the sport, not yet decided on: the latest one, with the
@@ -1119,14 +1159,16 @@ export function missedSession(targets, plan, weekStart, today, doneDates = []) {
   const sport = getTemplate(plan?.templateId)?.sport;
   if (!sport || sport === "gym" || sport === "triathlon" || !targets?.items) return null;
   const done = new Set(doneDates), decided = new Set((plan.moves || []).map(m => m.from));
-  const own = targets.items.filter(x => x.sport === sport && (x.slot || 0) === 0 && x.plan);
+  // The week's past days come apart (`past`, entrypoint computeWeekTargets).
+  const own = [...(targets.past || []), ...targets.items].filter(x => x.sport === sport && (x.slot || 0) === 0 && x.plan);
   const missed = own.filter(x => x.date < today && x.date >= weekStart && KEY_KINDS.includes(x.plan.kind) && !x.plan.movedFrom && !done.has(x.date) && !decided.has(x.date)).at(-1);
   if (!missed) return null;
   const days = Array.from({ length: 7 }, (_, i) => shift(weekStart, i)).filter(d => d >= today);
   if (!days.length) return null;
   const keyDays = own.filter(x => x.date >= today && KEY_KINDS.includes(x.plan.kind)).map(x => x.date);
   const race = own.find(x => x.plan.kind === "race")?.date;
-  const suggest = own.find(x => x.date >= today && !KEY_KINDS.includes(x.plan.kind) && x.plan.kind !== "race" && !(race && daysBetween(x.date, race) <= 2) && keyDays.every(d => Math.abs(daysBetween(d, x.date)) >= 2))?.date || null;
+  // Not today: whether today can take a key session is the morning's call (planEase), not this offer's.
+  const suggest = own.find(x => x.date > today && !KEY_KINDS.includes(x.plan.kind) && x.plan.kind !== "race" && !(race && daysBetween(x.date, race) <= 2) && keyDays.every(d => Math.abs(daysBetween(d, x.date)) >= 2))?.date || null;
   return { type: "missed", date: missed.date, label: missed.label, kind: missed.plan.kind, workoutId: missed.plan.workoutId, suggest, days };
 }
 
@@ -1380,7 +1422,7 @@ export function planReview(plan, weekStart, { keyDates = [], doneDates = [] } = 
 // - Every key session of the last three weeks done (`keysDone`), felt easy
 //   (`rpe`: the athletes' ratings, at least three, 6.5 or less on average)
 //   and HRV steady: one level up from next Monday, at most two, three weeks apart.
-// The plan applies it at once and says so; "keep" (planChoice) puts it back.
+// The plan proposes it; "Apply" makes it and "Keep" leaves the plan as it is (planChoice).
 const EASY_PHASES = ["recovery", "taper", "race", "test"];
 export function trendProposal(plan, monday, { hrvDown = false, hrv = null, keysDone = false, rpe = [] } = {}) {
   const template = getTemplate(plan?.templateId), pw = planWeek(plan, monday);
@@ -1401,20 +1443,26 @@ export function trendProposal(plan, monday, { hrvDown = false, hrv = null, keysD
   if (!keysDone || ratings.length < 2 || median > 6.5 || by > 2 || easy(next) || (plan.stepUp && daysBetween(plan.stepUp.from, monday) < 21)) return null;
   return { type: "harder", applied: true, weekStart: monday, from: shift(monday, 7), by };
 }
-// The Monday's check on the plan (trendProposal): the plan with the change
-// applied and the proposal saying so, or the plan only marked as checked.
+// The Monday's check on the plan (trendProposal): the plan with the proposal
+// waiting for an answer, or the plan only marked as checked.
 // `estimate` (a running race's estimate now, seconds) and `thresholdPace` are
 // kept for the race goal card (race-estimate.js goalCheck): the week's estimate
 // and the threshold pace before and now.
+const TREND = ["lighter", "harder", "back"];
 export function planTrend(plan, monday, data = {}) {
-  // A step up whose key sessions now feel very hard (median RPE over 8.5 from
-  // at least two) is taken back: the plan goes on at its own level.
-  const hard = (data.rpe || []).map(Number).filter(v => v >= 1 && v <= 10).sort((a, b) => a - b);
-  if (plan?.stepUp && hard.length >= 2 && hard[Math.floor((hard.length - 1) / 2)] > 8.5 && hard[Math.ceil((hard.length - 1) / 2)] > 8.5) plan = { ...plan, stepUp: null };
+  // Last week's proposal not answered is gone: this Monday looks again.
+  if (TREND.includes(plan?.proposal?.type) && !plan.proposal.applied && plan.proposal.weekStart < monday) plan = { ...plan, proposal: null };
   const record = data.estimate > 0 ? { estimates: { ...(plan.estimates || {}), [monday]: Math.round(data.estimate) } } : {};
   if (Number(data.thresholdPace) > 0) record.threshold = { before: plan.threshold?.now ?? null, now: Math.round(Number(data.thresholdPace)), at: monday };
-  const checked = { ...plan, trendChecked: monday, ...record }, proposal = trendProposal(checked, monday, data);
-  return proposal ? { ...planChoice(checked, { ...proposal, applied: false }, "ok", { today: monday }), proposal } : checked;
+  const checked = { ...plan, trendChecked: monday, ...record };
+  // A step up whose key sessions now feel very hard (median RPE over 8.5 from
+  // at least two) is offered back: the plan at its own level.
+  const hard = (data.rpe || []).map(Number).filter(v => v >= 1 && v <= 10).sort((a, b) => a - b);
+  // Only after a week at the harder level, so the ratings that earned the step do not take it back.
+  const back = plan?.stepUp && !plan.proposal && plan.stepUp.from && daysBetween(plan.stepUp.from, monday) >= 7 && hard.length >= 2 && (hard[Math.floor((hard.length - 1) / 2)] + hard[Math.ceil((hard.length - 1) / 2)]) / 2 > 8.5;
+  const proposal = back ? { type: "back", weekStart: monday } : trendProposal(checked, monday, data);
+  // Proposed, not made: the plan changes on "Apply" (planChoice; a change is proposed, never made alone, Petr 2026-12-09).
+  return proposal ? { ...checked, proposal: { ...proposal, applied: false } } : checked;
 }
 
 // A yellow or red morning (readiness.js zone) with a hard session of the plan
@@ -1450,6 +1498,8 @@ export function planEase(plan, targets, today, zone, numbers = {}) {
 export function planChoice(plan, proposal, choice, { today, date = null } = {}) {
   // A change the plan made already (trendProposal): OK keeps it, "keep" puts the plan back.
   if (proposal.applied) return choice === "keep" ? { ...planUndo(plan), proposal: null } : { ...plan, proposal: null };
+  // A lighter week sooner or a level up not taken: the plan stays as it is.
+  if (TREND.includes(proposal.type) && choice === "keep") return { ...plan, proposal: null };
   // Easing the day (planEase): kept as it is, the offer is gone for the day.
   if (proposal.type === "ease") {
     if (proposal.date !== today || plan.edits?.[today]) throw new Error(L("Plán se mezitím změnil.", "The plan changed in the meantime."));
@@ -1475,6 +1525,8 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
     out.pulled = { at: proposal.weekStart, from: proposal.from, to: proposal.to, until: shift(proposal.weekStart, 7 * proposal.weeks), below: proposal.hrv?.below ?? null, sleep: proposal.hrv?.sleep ?? null };
   } else if (proposal.type === "harder" && choice === "ok") {
     out.stepUp = { from: proposal.from, by: proposal.by };
+  } else if (proposal.type === "back" && choice === "ok") {
+    out.stepUp = null;
   }
   return out;
 }
@@ -1731,16 +1783,24 @@ export function proposalView(proposal, plan, today) {
       ...(proposal.options.includes("shift") ? [{ id: "shift", label: L("Posunout plán o ", "Move the plan by ") + weeks + " " + plural(weeks, "týden", "týdny", "týdnů", "week", "weeks") }] : []),
       { id: "continue", label: L("Pokračovat beze změny", "Go on unchanged") }] };
   }
-  // A change the plan made already (trendProposal): OK, or keep the plan as it was.
+  // A change the plan proposes (trendProposal): Apply, or keep the plan as it is. An older one made already: OK, or put it back.
   if (proposal.type === "lighter") {
     const h = proposal.hrv || {}, sleep = h.sleep ? L(` a spal jsi v průměru ${hours(h.sleep)}`, ` and you slept ${hours(h.sleep)} on average`) : "";
     const why = h.below ? L(`Tvoje HRV bylo ${h.below} ${plural(h.below, "den", "dny", "dní", "day", "days")} z posledních 7 pod tvým obvyklým rozmezím${sleep}.`, `Your HRV has been below your usual range on ${h.below} of the last 7 days${sleep}.`) : L("Tvoje HRV je poslední týden pod tvým obvyklým rozmezím.", "Your HRV has been below your usual range over the last week.");
-    return { type: "lighter", title: L("Plán upraven", "Plan adapted"), headline: L("Tento týden je lehčí", "This week is lighter"), text: why + L(` Odpočinkový týden se posouvá z ${proposal.recoveryWeek}. týdne na teď.`, ` The recovery week moves forward from week ${proposal.recoveryWeek} to now.`),
+    if (proposal.applied) return { type: "lighter", title: L("Plán upraven", "Plan adapted"), headline: L("Tento týden je lehčí", "This week is lighter"), text: why + L(` Odpočinkový týden se posouvá z ${proposal.recoveryWeek}. týdne na teď.`, ` The recovery week moves forward from week ${proposal.recoveryWeek} to now.`),
       options: [{ id: "ok", label: "OK", recommended: true }], button: "OK", keep: L("Nechat plán", "Keep the plan"), ...(h.values ? { chart: { values: h.values, low: h.low, high: h.high } } : {}) };
+    return { type: "lighter", title: L("Návrh plánu", "Plan suggestion"), headline: L("Lehčí týden už teď?", "A lighter week now?"), text: why + L(` Odpočinkový týden z ${proposal.recoveryWeek}. týdne můžu posunout na teď.`, ` I can move the recovery week from week ${proposal.recoveryWeek} to now.`),
+      options: [{ id: "ok", label: L("Použít", "Apply"), recommended: true }], button: L("Použít", "Apply"), keep: L("Nechat", "Keep"), ...(h.values ? { chart: { values: h.values, low: h.low, high: h.high } } : {}) };
+  }
+  if (proposal.type === "back") {
+    return { type: "back", title: L("Návrh plánu", "Plan suggestion"), headline: L("Zpátky na úroveň plánu?", "Back to the plan's level?"), text: L("Klíčové tréninky ti po zvýšení šly hodně těžce. Můžu je vrátit na úroveň plánu.", "Your key sessions felt very hard since the step up. I can take them back to the plan's level."),
+      options: [{ id: "ok", label: L("Použít", "Apply"), recommended: true }], button: L("Použít", "Apply"), keep: L("Nechat", "Keep") };
   }
   if (proposal.type === "harder") {
-    return { type: "harder", title: L("Plán upraven", "Plan adapted"), headline: L("Zlepšuješ se rychle", "You are adapting fast"), text: L("Všechny klíčové tréninky posledních 3 týdnů máš hotové a šly ti lehčeji, než plán čekal. HRV je stabilní. Od příštího týdne jsou klíčové tréninky o úroveň těžší a týden o 5 % delší.", "You finished every key session of the last 3 weeks and they felt easier than planned. HRV is steady. From next week the key sessions are one level harder and the week 5 % longer."),
+    if (proposal.applied) return { type: "harder", title: L("Plán upraven", "Plan adapted"), headline: L("Zlepšuješ se rychle", "You are adapting fast"), text: L("Všechny klíčové tréninky posledních 3 týdnů máš hotové a šly ti lehčeji, než plán čekal. HRV je stabilní. Od příštího týdne jsou klíčové tréninky o úroveň těžší a týden o 5 % delší.", "You finished every key session of the last 3 weeks and they felt easier than planned. HRV is steady. From next week the key sessions are one level harder and the week 5 % longer."),
       options: [{ id: "ok", label: "OK", recommended: true }], button: "OK", keep: L("Nechat jak bylo", "Keep it as it was") };
+    return { type: "harder", title: L("Návrh plánu", "Plan suggestion"), headline: L("Zlepšuješ se rychle", "You are adapting fast"), text: L("Všechny klíčové tréninky posledních 3 týdnů máš hotové a šly ti lehčeji, než plán čekal. HRV je stabilní. Od příštího týdne můžou být klíčové tréninky o úroveň těžší a týden o 5 % delší.", "You finished every key session of the last 3 weeks and they felt easier than planned. HRV is steady. From next week the key sessions can be one level harder and the week 5 % longer."),
+      options: [{ id: "ok", label: L("Použít", "Apply"), recommended: true }], button: L("Použít", "Apply"), keep: L("Nechat", "Keep") };
   }
   return null;
 }

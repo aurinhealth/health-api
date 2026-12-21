@@ -18,6 +18,24 @@ export const LOAD_UNITS = {
 };
 
 export const EXERCISE_INTELLIGENCE = {
+  "Wall Push-Up": {"muscle": "chest", "pattern": "horizontal_push", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.25, "variants": []},
+  "Prone W Raise": {"muscle": "back", "pattern": "horizontal_pull", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.25, "variants": []},
+  "Prone Lat Pulldown": {"muscle": "back", "pattern": "vertical_pull", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.3, "variants": []},
+  "Reverse Snow Angels": {"muscle": "back", "pattern": "horizontal_abduction", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.3, "variants": []},
+  "Bent-Knee Pike Push-Up": {"muscle": "shoulders", "pattern": "vertical_push", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.65, "variants": []},
+  "Self-Resisted Biceps Curl": {"muscle": "biceps", "pattern": "elbow_flexion", "equipment": "bodyweight", "unilateral": true, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.3, "variants": []},
+  "Close-Grip Wall Push-Up": {"muscle": "triceps", "pattern": "elbow_extension", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.25, "variants": []},
+  "Hamstring Bridge": {"muscle": "hamstrings", "pattern": "hip_extension", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.4, "variants": []},
+  "Hamstring Bridge Walkout": {"muscle": "hamstrings", "pattern": "knee_flexion", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.55, "variants": []},
+  "Bodyweight Hip Hinge": {"muscle": "hamstrings", "pattern": "hinge", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.25, "variants": []},
+  "Bodyweight Reverse Lunge": {"muscle": "glutes", "pattern": "lunge", "equipment": "bodyweight", "unilateral": true, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.5, "variants": []},
+  "Squat to Calf Raise": {"muscle": "quads", "pattern": "squat", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.45, "variants": []},
+  "Dead Bug Heel Taps": {"muscle": "core", "pattern": "trunk", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.25, "variants": []},
+  "Quadruped Shoulder Taps": {"muscle": "core", "pattern": "trunk", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.3, "variants": []},
+  "Bodyweight Split Squat": {"muscle": "quads", "pattern": "unilateral_knee_dominant", "equipment": "bodyweight", "unilateral": true, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.45, "variants": []},
+  "Prone Y Raise": {"muscle": "traps", "pattern": "horizontal_abduction", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.25, "variants": []},
+  "Side-Lying Shoulder Abduction": {"muscle": "side_delts", "pattern": "lateral_raise", "equipment": "bodyweight", "unilateral": true, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.25, "variants": []},
+  "Quadruped Palm Lifts": {"muscle": "forearms", "pattern": "wrist_flexion", "equipment": "bodyweight", "unilateral": false, "loadUnit": LOAD_UNITS.BODYWEIGHT, "fatigue": 0.25, "variants": []},
   'Push-up': {muscle:'chest',pattern:'horizontal_push',equipment:'bodyweight',unilateral:false,loadUnit:LOAD_UNITS.BODYWEIGHT,fatigue:.6,variants:[]},
   'Bodyweight squat': {muscle:'quads',pattern:'squat',equipment:'bodyweight',unilateral:false,loadUnit:LOAD_UNITS.BODYWEIGHT,fatigue:.6,variants:[]},
   'Glute bridge': {muscle:'glutes',pattern:'hinge',equipment:'bodyweight',unilateral:false,loadUnit:LOAD_UNITS.BODYWEIGHT,fatigue:.5,variants:[]},
@@ -112,6 +130,7 @@ export const EXERCISE_INTELLIGENCE = {
   "Assisted dip": { muscle: "triceps", pattern: "dip", equipment: "assisted_machine", unilateral: false, loadUnit: LOAD_UNITS.ASSISTANCE_KG, fatigue: 0.7, variants: ["Dips", "Cable triceps extension"] },
   "Kettlebell swing": { muscle: "glutes", pattern: "kettlebell_swing", equipment: "kettlebell", unilateral: false, loadUnit: LOAD_UNITS.KETTLEBELL_KG, fatigue: 0.7, variants: ["Cable pull-through", "DB Romanian deadlift"] },
   "EZ bar curl": { muscle: "biceps", pattern: "elbow_flexion", equipment: "ez_bar", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 0.5, variants: ["Preacher curl", "Cable curl", "DB curl"] },
+  "EZ bar 21s": { muscle: "biceps", pattern: "elbow_flexion", equipment: "ez_bar", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 0.55, variants: ["EZ bar curl", "Barbell Curl", "Preacher curl"] },
   "EZ bar skull crusher": { muscle: "triceps", pattern: "elbow_extension", equipment: "ez_bar", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 0.5, variants: [] },
   "Preacher curl": { muscle: "biceps", pattern: "elbow_flexion", equipment: "ez_bar", unilateral: false, loadUnit: LOAD_UNITS.BARBELL_KG, fatigue: 0.45, variants: ["EZ bar curl", "Cable curl"] },
   "Band pull-apart": { muscle: "rear_delts", pattern: "horizontal_abduction", equipment: "band", unilateral: false, loadUnit: LOAD_UNITS.BODYWEIGHT, fatigue: 0.25, variants: ["Face pull", "Cable rear delt fly"] },
@@ -692,7 +711,33 @@ function oneArmOf(from, to) {
     && (b.variantOf === from || (b.variants || []).includes(from) || (a.variants || []).includes(to)));
 }
 
-export function estimateStartingLoad({ exercise, history = [], targetReps = "8–15", fallbackKg = null, loadFactor = 1, today = null, phaseRpe = null }) {
+// A cable stack starts at its lightest plate (Petr 2026-12-21: 7.5 kg planned
+// on a stack that starts at 10 kg). Once a cable set was planned below the
+// lightest weight the athlete ever logged on a cable and he logged that weight
+// instead, it is the stack's start: no cable exercise is planned lighter. The
+// lightest weight alone says nothing (one heavy pushdown is no stack minimum).
+const MAX_STACK_START_KG = 10;
+export function estimateStartingLoad(args) {
+  const estimate = estimateLoad(args);
+  const def = EXERCISE_INTELLIGENCE[normalizeExerciseName(args.exercise)];
+  if (def?.loadUnit !== LOAD_UNITS.CABLE_STACK_KG || !(estimate.kg > 0)) return estimate;
+  const floor = cableStackFloor(args.history);
+  return floor ? { ...estimate, kg: Math.max(estimate.kg, floor), floorKg: floor } : estimate;
+}
+// The cable stack's start in kg, or 0 when the history shows none.
+// The stack's own numbers (before a pulley ratio rescales them), and a stack starts at 10 kg at most:
+// one heavy face pull logged above its plan is no stack start for a lateral raise.
+export function cableStackFloor(history) {
+  const cable = (history || []).filter(r => EXERCISE_INTELLIGENCE[normalizeExerciseName(r.exercise)]?.loadUnit === LOAD_UNITS.CABLE_STACK_KG
+    && String(r.type || "WORK").toUpperCase() === "WORK" && Number(r.completed) === 1 && n((r.cable_raw || r).actual_kg) > 0)
+    .map(r => ({ planned: n((r.cable_raw || r).planned_kg), actual: n((r.cable_raw || r).actual_kg) }));
+  if (!cable.length) return 0;
+  const lightest = Math.min(...cable.map(r => r.actual));
+  if (lightest > MAX_STACK_START_KG) return 0;
+  return cable.some(r => r.planned > 0 && r.planned < lightest - 1e-9 && Math.abs(r.actual - lightest) < 1e-9) ? lightest : 0;
+}
+
+function estimateLoad({ exercise, history = [], targetReps = "8–15", fallbackKg = null, loadFactor = 1, today = null, phaseRpe = null }) {
   exercise = normalizeExerciseName(exercise);
   const def = EXERCISE_INTELLIGENCE[exercise];
   if (!def) return { kg: fallbackKg, source: fallbackKg == null ? "unknown" : "fallback", confidence: fallbackKg == null ? 0 : 0.2 };

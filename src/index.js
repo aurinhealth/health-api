@@ -2055,6 +2055,12 @@ async function loggedKcalBefore(env, date, n) {
   return (rows.results || []).map(r => Number(r.k) || 0);
 }
 
+// The two reads the deficit stops need, side by side.
+async function stopInputs(env, date) {
+  const [memories, loggedKcal] = await Promise.all([coachMemories(env), loggedKcalBefore(env, date, 7)]);
+  return { memories, loggedKcal };
+}
+
 async function nearbyRideContext(env, date) {
   const start = dateDaysFromDate(date, 1);
   const end = dateDaysFromDate(date, 3);
@@ -2293,14 +2299,18 @@ async function energyForDate(env, date) {
   const fuel = around ? fuelDay(todaySessions, around.tomorrow, around) : null;
   const weightTrend = baseline.ready && !isCompleteDay ? await d1WeightTrend(env, date) : null;
   const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
-  // The food version's floor follows lean mass (deficit-guard.js), and a
-  // losing goal stops for a reason it names (young, pregnant, skipped week,
-  // race, fast loss, little logged).
-  const restFloor = fuel && baseline.ready ? planFloor(baseline.floor, weight ? Number(weight.value_numeric) : null, profile?.sex, profile?.height, ageFrom(profile?.birthDate) ?? profile?.age) : baseline.floor;
-  const deficitStopped = baseline.ready && baseline.young && weeklyGoalKg(profile?.goal) < 0 ? 'young' : fuel && baseline.ready && baseline.deficit > 0 ? deficitStop({
-    date, age: profile?.age, memories: await coachMemories(env), skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
-    weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric,
-    loggedKcal: await loggedKcalBefore(env, date, 7), floor: restFloor
+  // The floor follows lean mass (deficit-guard.js), and a losing goal stops
+  // for a reason it names (young, pregnant, skipped week, race, fast loss,
+  // little logged). These guards hold for everyone, not only with the recipes
+  // (app audit 2026-12-18 F5); the carbohydrate by training above stays with them.
+  // Lean mass x 30 kcal is energy availability for someone who trains; a
+  // sedentary or heavy person keeps the resting floor, or the floor would sit
+  // near maintenance and cancel the deficit (sports-nutritionist review).
+  const leanFloor = fuel || (Number(baseline.weeklyHours) >= 1 && !(weight && profile?.height && Number(weight.value_numeric) / (profile.height / 100) ** 2 >= 30));
+  const restFloor = baseline.ready && leanFloor ? planFloor(baseline.floor, weight ? Number(weight.value_numeric) : null, profile?.sex, profile?.height, ageFrom(profile?.birthDate) ?? profile?.age) : baseline.floor;
+  const deficitStopped = baseline.ready && baseline.young && weeklyGoalKg(profile?.goal) < 0 ? 'young' : baseline.ready && baseline.deficit > 0 ? deficitStop({
+    date, age: profile?.age, ...await stopInputs(env, date), skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
+    weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric, floor: restFloor
   }) : null;
   const deficit = baseline.ready && !fuel?.noDeficit && !deficitStopped ? baseline.deficit : 0;
   // Today and ahead, the weight trend corrects the estimate by energy balance

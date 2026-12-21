@@ -87,6 +87,21 @@ export function itemTotals(product, grams) {
   return { kcal: v("calories_100g"), protein_g: v("protein_100g"), carbs_g: v("carbs_100g"), fat_g: v("fat_100g") };
 }
 
+// Grams (or ml) of one serving of a food counted per portion ("25 g"), or null.
+function servingGrams(product) {
+  for (const v of [product?.serving_size, product?.quantity]) {
+    const m = String(v ?? "").match(/(\d+(?:[.,]\d+)?)\s*(?:g|ml)\b/i);
+    if (m && Number(m[1].replace(",", ".")) > 0) return Number(m[1].replace(",", "."));
+  }
+  return null;
+}
+
+// How many portions the amount read from the sentence is: by the serving size, else one (audit F19).
+export function portionsOf(product, grams) {
+  const size = servingGrams(product);
+  return size ? Math.max(0.5, Math.round(Number(grams) / size * 2) / 2) : 1;
+}
+
 const shift = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 
 // The draft the assistant shows: each item with its product (saved or AI) or
@@ -102,7 +117,11 @@ export async function buildFoodDraft(env, message, today, { parse = parseFoodSen
     if (product) product = { ...product, source: "personal" };
     else if (lookups < MAX_LOOKUPS) { lookups++; try { product = (await lookup(env, { name: query })).product; } catch (error) { console.error("Food lookup failed", error.message); } }
     const basis = product?.nutrition_basis === "ml" ? "ml" : product?.nutrition_basis === "portion" ? "portion" : item.basis;
-    items.push({ ...item, basis, product, totals: product && basis !== "portion" ? itemTotals(product, item.grams) : null });
+    if (basis === "portion" && product) {
+      // Values per portion: itemTotals of 100 "grams" is one portion.
+      const portions = portionsOf(product, item.grams);
+      items.push({ ...item, basis, product, portions, totals: itemTotals(product, portions * 100) });
+    } else items.push({ ...item, basis, product, totals: product ? itemTotals(product, item.grams) : null });
   }
   return { date: shift(today, parsed.dayOffset), items };
 }
@@ -111,7 +130,7 @@ export function foodDraftSummary(draft) {
   if (!draft.items.length) return L("Ve zprávě jsem nenašel žádné jídlo k zápisu.", "I didn't find any food to log in the message.");
   const found = draft.items.filter(i => i.totals), missing = draft.items.filter(i => !i.totals);
   const kcal = Math.round(found.reduce((s, i) => s + (i.totals.kcal || 0), 0));
-  return L("Připravil jsem zápis: ", "I've prepared an entry: ") + draft.items.map(i => i.name + " " + i.grams + " " + i.basis).join(", ") + (found.length ? L(`, celkem asi ${kcal} kcal.`, `, about ${kcal} kcal.`) : ".")
+  return L("Připravil jsem zápis: ", "I've prepared an entry: ") + draft.items.map(i => i.name + " " + (i.portions ? i.portions + " " + L("porce", i.portions === 1 ? "portion" : "portions") : i.grams + " " + i.basis)).join(", ") + (found.length ? L(`, celkem asi ${kcal} kcal.`, `, about ${kcal} kcal.`) : ".")
     + (missing.length ? L(" U „", " I didn't find values for “") + missing.map(i => i.name).join(L("“, „", "”, “")) + L("“ jsem hodnoty nenašel; zadej je ve Výživě z etikety.", "”; enter them in Nutrition from the label.") : "")
     + L(" Zkontroluj množství a potvrď.", " Check the amounts and confirm.");
 }

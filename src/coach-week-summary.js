@@ -6,13 +6,15 @@
 // arrives the same when the USD brake is used up ("arrive as usual", page 6).
 // Activity names from other services stay out of text that goes to a model
 // (summaryText), and the load stays in words only, never the numeric ratio.
-import { L } from './lang.js';
+import { L, isImperial, M_PER_MILE } from './lang.js';
 import { shiftDate } from './dashboard-shared.js';
 import { sportOf } from './adaptive-week.js';
 import { compactActivity } from './coach-assistant.js';
 import { isNap } from './sleep-sessions.js';
 import { ensureAssistantChats } from './assistant-chats.js';
 import { updateAthleteState } from './athlete-state.js';
+// A distance and a pace gain in the reader's units (Training shows miles to an imperial reader too).
+const distText = km => isImperial() ? `${Math.round(km / (M_PER_MILE / 1000) * 10) / 10} mi` : `${Math.round(km * 10) / 10} km`;
 import { loadLevelLabel } from './workload-ratio.js';
 
 export const SUMMARY_SPORTS = ['ride', 'run', 'swim', 'gym'];
@@ -134,16 +136,16 @@ function buildStoodOut({ start, today, week, historyDays = [], missed = [], pref
   if (topRun) {
     const km = topRun.compact.distanceKm || 0, hr = topRun.compact.averageHeartRate || null;
     const pace = km > 1 && topRun.minutes > 10 ? (topRun.minutes * 60) / km : null;
-    let detail = [km ? `${Math.round(km * 10) / 10} km` : null, topRun.minutes ? hm(topRun.minutes) : null].filter(Boolean).join(', ');
+    let detail = [km ? distText(km) : null, topRun.minutes ? hm(topRun.minutes) : null].filter(Boolean).join(', ');
     if (pace && hr) {
       const match = priorRuns.find(p => Math.abs(p.hr - hr) <= 5 && p.km >= 4);
       if (match) {
-        const diffSec = Math.round(match.pace - pace);
+        const diffSec = Math.round((match.pace - pace) * (isImperial() ? M_PER_MILE / 1000 : 1));
         if (diffSec >= 3) {
           const weeksAgo = Math.max(1, Math.round((Date.parse(topRun.date + 'T12:00:00Z') - Date.parse(match.date + 'T12:00:00Z')) / (7 * MS_DAY)));
-          detail = `${Math.round(km * 10) / 10} km, ` + (weeksAgo === 1
-            ? L(`o ${diffSec} s/km rychlejší než minulý týden při stejném tepu`, `${diffSec} s per km faster than last week at the same heart rate`)
-            : L(`o ${diffSec} s/km rychlejší než před ${weeksAgo} týdny při stejném tepu`, `${diffSec} s per km faster than ${weeksAgo} weeks ago at the same heart rate`));
+          detail = `${distText(km)}, ` + (weeksAgo === 1
+            ? L(`o ${diffSec} s/km rychlejší než minulý týden při stejném tepu`, `${diffSec} s per ${isImperial() ? 'mile' : 'km'} faster than last week at the same heart rate`)
+            : L(`o ${diffSec} s/km rychlejší než před ${weeksAgo} týdny při stejném tepu`, `${diffSec} s per ${isImperial() ? 'mile' : 'km'} faster than ${weeksAgo} weeks ago at the same heart rate`));
         }
       }
     }
@@ -159,7 +161,7 @@ function buildStoodOut({ start, today, week, historyDays = [], missed = [], pref
   const topEndurance = ridesAndSwims[0];
   if (topEndurance) {
     const km = topEndurance.compact.distanceKm || 0, dec = topEndurance.compact.decouplingPercent;
-    const parts = [topEndurance.minutes ? hm(topEndurance.minutes) : null, km ? `${Math.round(km * 10) / 10} km` : null].filter(Boolean);
+    const parts = [topEndurance.minutes ? hm(topEndurance.minutes) : null, km ? distText(km) : null].filter(Boolean);
     let detail = parts.join(', ');
     if (dec != null && Number.isFinite(Number(dec)) && Number(dec) <= 5 && topEndurance.minutes >= 60) {
       detail = `${hm(topEndurance.minutes)}, ` + L('druhá polovina stejně silná jako první', 'the last half as strong as the first');

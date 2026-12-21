@@ -27,7 +27,7 @@ Mark each ✅ / ❌ / ⚠️ with evidence:
 - App: follow each state through the SwiftUI code and strings in `ios-native/Aurin/` (English UI, Czech
   strings where they exist); look at the screenshots from the `ios-native` workflow run of that pull
   request when available. Say what only a phone test can confirm.
-- Run `npm run check`, `npm run lint` (after `npm run lint:install`) and `npm test`; report real counts.
+- Run `bash scripts/check.sh` (syntax, lint and tests, as in CI); report real counts.
 
 ## 4. Edge cases (every feature)
 New user without history; one data source only or none; source disconnected; data late or from

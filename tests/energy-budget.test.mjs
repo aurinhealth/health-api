@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyEnergyBudget } from "../src/energy-budget.js";
+import { energyBudget } from "../src/energy-budget.js";
 
 const profile = { age: 30, height: 180, sex: "male" };
 const day = () => ({
@@ -70,4 +71,11 @@ test("the evening budget uses the morning's rules: the same training share, weig
   assert.equal(applyEnergyBudget(keep, profile, { today: { activeCalories: 2000 } }).nutrition.calorieTarget, 4000);
   // One ceiling morning and evening.
   assert.equal(applyEnergyBudget(day(), profile, { today: { activeCalories: 9000 } }).nutrition.calorieTarget, 6000);
+});
+
+// Audit F21: the running budget starts at 16 like the morning target (energy-profile.js ageFrom), not 18.
+test('a 17-year-old gets the running energy budget too', () => {
+  const daily = { weight: { current: 65 }, nutrition: { calorieBreakdown: {} } };
+  assert.notEqual(energyBudget(daily, { age: 17, height: 175, sex: 'male' }, { today: { activeCalories: 600 } }), null);
+  assert.equal(energyBudget(daily, { age: 15, height: 175, sex: 'male' }, { today: { activeCalories: 600 } }), null);
 });

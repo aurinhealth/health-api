@@ -37,6 +37,12 @@ export function signsAdvice() {
     "Your temperature or breathing in sleep is above your usual range. Heat, alcohol, a late meal, stress or hard training can do this. No intensity today, easy training only.");
 }
 
+// A planned session that works the legs: anything but a swim or an
+// upper-body gym day (strength-generator.js names them "Push: …", "Pull: …",
+// "Upper Body…").
+const UPPER_GYM = /^\s*(push|pull|upper body)\b/i;
+export const loadsLegs = s => Boolean(s) && s.sport !== "swim" && !(s.sport === "strength" && UPPER_GYM.test(String(s.title || "")));
+
 // The verdict from the readiness and what the morning weighs beside it
 // (morning-advice.js): `planned` are today's sessions still to do, from the
 // same list Today shows (app-today.js todayWorkouts). Null without a score.
@@ -54,7 +60,10 @@ export function dayVerdict({ score = null, zone = null, flags = [], missing = []
   // however many there are: it warns once and still lets the athlete train,
   // red comes only from the body (audit 2026-11-06, 4.3, Petr's answer to O4).
   const level = zone === "green" && signals.length >= 2 ? "yellow" : zone;
-  const legs = level === "yellow" && signals.some(s => s.legs);
+  // Tired legs only change the advice when today's plan works them: on a push,
+  // pull or upper-body gym day or a swim "Give your legs a break" says nothing
+  // the plan doesn't already do (Petr's push 2026-12-21: legs on a Push day).
+  const legs = level === "yellow" && signals.some(s => s.legs) && (!sessions.length || sessions.some(loadsLegs));
   const saveFor = weighed && level === "green" && !signals.length && !sessions.some(isHardSession) ? (tomorrow || []).filter(s => s && s.title).find(isHardSession) || null : null;
   const key = rest ? "rest" : signs ? "no_intensity" : legs ? "legs" : saveFor ? "easy"
     : level === "green" ? (signals.length || injury ? "steady" : "hard")

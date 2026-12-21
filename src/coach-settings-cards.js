@@ -29,6 +29,15 @@ export async function settingsContext(env, thresholds = async () => null) {
   };
 }
 
+// Puts settingsContext into the coach's context without losing the full
+// thresholds (zones, LTHR, max heart rate) the context already has: its
+// three numbers only fill what is missing (audit K9).
+export function withSettings(ctx, settings = {}) {
+  const own = Object.fromEntries(Object.entries(settings.thresholds || {}).filter(([, v]) => v != null));
+  const thresholds = ctx.thresholds || Object.keys(own).length ? { ...own, ...(ctx.thresholds || {}) } : ctx.thresholds;
+  return Object.assign(ctx, settings, { thresholds });
+}
+
 // ---- Začátek menstruace ----
 
 // Today or yesterday only: a date further back the coach asks about.
