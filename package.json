@@ -15,7 +15,8 @@
     "tail": "npx --yes wrangler@4.147.0 tail health-api",
     "lint": "eslint src scripts tests && node scripts/lint-probe.mjs",
     "lint:install": "npm install --no-save --no-package-lock eslint@9.39.5 globals@15.15.0",
-    "l10n": "node localization/catalog.mjs"
+    "l10n": "node localization/catalog.mjs",
+    "l10n:build": "python3 localization/build.py src"
   },
   "devDependencies": {
     "acorn": "8.19.2"

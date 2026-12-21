@@ -8,11 +8,11 @@ import { progressionDecision, priorMuscleSets, historyFamily, EXERCISE_INTELLIGE
 import { normalizeExerciseName } from './strength-normalization.js';
 import { strengthSetOptions } from './gym-set-options.js';
 import { recoverySignals } from './ride-review.js';
-import { L as t, isEnglish, isImperial, kgToLb } from './lang.js';
+import { L as t, isEnglish, isImperial, kgToLb, textLang } from './lang.js';
 
 const n = v => v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
 // A number in the app language; a load (kg in the data) in the athlete's units, "45 kg" or "99.2 lb".
-const numText = v => { const s = String(Math.round(v * 10) / 10); return isEnglish() ? s : s.replace('.', ','); };
+const numText = v => { const s = String(Math.round(v * 10) / 10); return textLang() === 'en' ? s : s.replace('.', ','); };
 const loadNum = kg => numText(isImperial() ? kgToLb(kg) : kg);
 const unit = () => isImperial() ? ' lb' : ' kg';
 const kgText = kg => loadNum(kg) + unit();
@@ -24,7 +24,7 @@ function repRange(text) {
 }
 const MUSCLES = { chest: ['hrudník', 'chest'], back: ['záda', 'back'], lats: ['široký sval zádový', 'lats'], shoulders: ['ramena', 'shoulders'], side_delts: ['boční ramena', 'side delts'], rear_delts: ['zadní ramena', 'rear delts'], biceps: ['biceps', 'biceps'], triceps: ['triceps', 'triceps'], quads: ['stehna (přední)', 'quads'], hamstrings: ['hamstringy', 'hamstrings'], glutes: ['hýždě', 'glutes'], calves: ['lýtka', 'calves'], core: ['střed těla', 'core'] };
 const muscleName = m => MUSCLES[m] ? t(...MUSCLES[m]) : m;
-const fmtDate = d => { const [, m, day] = String(d).split('-'); return isEnglish() ? Number(m) + '/' + Number(day) : Number(day) + '. ' + Number(m) + '.'; };
+const fmtDate = d => { const [, m, day] = String(d).split('-'); return { cs: Number(day) + '. ' + Number(m) + '.', en: Number(m) + '/' + Number(day), de: Number(day) + '.' + Number(m) + '.' }[textLang()] || Number(day) + '/' + Number(m); };
 
 export function buildGymReview({ values = null, history = [], date, wellness = [], fitness = {} } = {}) {
   let parsed = null;
@@ -98,7 +98,7 @@ export function buildGymReview({ values = null, history = [], date, wellness = [
   const tonnage = exercises.reduce((a, e) => a + e.sets.filter(s => s.status !== 'missing').reduce((x, s) => x + s.kg * s.reps, 0), 0);
   const groups = new Map();
   for (const e of exercises) if (e.muscle && e.doneSets) groups.set(e.muscle, (groups.get(e.muscle) || 0) + e.doneSets);
-  const tonnageText = Math.round(isImperial() ? kgToLb(tonnage) : tonnage).toLocaleString(isEnglish() ? 'en-US' : 'cs-CZ') + unit();
+  const tonnageText = Math.round(isImperial() ? kgToLb(tonnage) : tonnage).toLocaleString(textLang() === 'cs' ? 'cs-CZ' : textLang()) + unit();
   if (tonnage > 0) load.push(t('Objem ' + tonnageText + ' (váha × opakování)', 'Volume ' + tonnageText + ' (load × reps)') + (groups.size ? t(', série podle partií: ', ', sets by muscle group: ') + [...groups].sort((a, b) => b[1] - a[1]).map(([m, c]) => muscleName(m) + ' ' + c).join(', ') : '') + '.');
   const rec = recoverySignals(wellness, date), flags = [rec.hrv?.drop, rec.rhr?.high, rec.sleep?.nights >= 3].filter(Boolean).length;
   if (rec.hrv?.drop) load.push(t('Ranní HRV ' + Math.round(rec.hrv.value) + ' je pod tvým běžným rozsahem (' + Math.round(rec.hrv.low) + '–' + Math.round(rec.hrv.high) + ').', 'Morning HRV ' + Math.round(rec.hrv.value) + ' is below your usual range (' + Math.round(rec.hrv.low) + '–' + Math.round(rec.hrv.high) + ').'));

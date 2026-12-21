@@ -8,7 +8,7 @@
 import { cached } from "./api-cache.js";
 import { rideIntervals } from "./activity-detail.js";
 import { activityKindOf } from "./activity-match.js";
-import { L, lang } from "./lang.js";
+import { L, textLang } from "./lang.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const parse = text => { try { return JSON.parse(text || "{}"); } catch { return {}; } };
@@ -126,7 +126,7 @@ export async function activityCompareRoute(env, ctx, url) {
   const row = await env.DB.prepare("SELECT start_time, payload_json FROM health_datapoints WHERE user_id=? AND source_family='intervals' AND data_type='activity' AND external_id=? LIMIT 1").bind(env.USER_ID, "activity:" + id).first();
   const payload = parse(row?.payload_json), sport = activityKindOf(payload.type || payload.name);
   if (!row || !env.INTERVALS_API_KEY || !["ride", "run"].includes(sport)) return Response.json({ status: "ok", comparison: null }, { headers });
-  const comparison = await cached(env, ctx, "activity-compare:" + lang() + ":" + id, async () => {
+  const comparison = await cached(env, ctx, "activity-compare:" + textLang() + ":" + id, async () => {
     const intervals = id => cached(env, ctx, "ride-intervals:" + id, () => rideIntervals(env, id), { ttl: 21600 });
     const now = await intervals(id);
     const efforts = workIntervals(now?.intervals);

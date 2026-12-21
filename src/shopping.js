@@ -3,7 +3,7 @@
 // with the pantry staples (salt, oil, spices) apart and water left out.
 // GET /app/api/recipes/shopping?items=<id>:<servings>[:<carb servings>],…
 // The carb side has its own servings: a batch weighs it per day (NAVRH.md §2).
-import { lang } from './lang.js';
+import { L, lang } from './lang.js';
 import { recipeDetail } from './recipes.js';
 
 export const MAX_ITEMS = 20, MAX_SERVINGS = 64;
@@ -35,8 +35,7 @@ export const roundGrams = g => Math.max(1, g < 20 ? Math.round(g) : g < 100 ? Ma
 export function tins(grams, tin) {
   if (!tin?.size || !(grams > 0)) return null;
   const n = Math.ceil(grams / (tin.size * (tin.drained ? DRAINED : 1)) - 1e-9), size = `${tin.size} ${tin.unit}`;
-  if (lang() === 'en') return `${n} ${n === 1 ? 'tin' : 'tins'} of ${size}`;
-  return `${n} ${n === 1 ? 'plechovka' : n <= 4 ? 'plechovky' : 'plechovek'} po ${size}`;
+  return L(`${n} ${n === 1 ? 'plechovka' : n <= 4 ? 'plechovky' : 'plechovek'} po ${size}`, n === 1 ? `1 tin of ${size}` : `${n} tins of ${size}`);
 }
 
 // "a1:6,b2:6:7" → [{ id, servings, carb }]; null when it is not that.
@@ -76,7 +75,7 @@ export async function shoppingList(bucket, index, items) {
   const staple = r => PANTRY.test(r.en) && !/\bin oil\b/i.test(r.en);
   const pantry = rows.filter(staple).map(({ k, name }) => ({ k, name }));
   const sections = Object.keys(TITLES).map(key => ({
-    key, title: TITLES[key][lang() === 'en' ? 1 : 0],
+    key, title: L(...TITLES[key]),
     items: rows.filter(r => !staple(r) && sectionOf(r.en) === key && r.grams > 0).map(r => {
       const packs = tins(r.grams, index.names.get(r.k)?.tin);
       return { k: r.k, name: r.name, grams: roundGrams(r.grams), ...(packs ? { packs } : {}) };

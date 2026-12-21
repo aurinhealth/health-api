@@ -15,7 +15,7 @@
 // - The range shows once 4 weeks of gym history are on record; before that
 //   only the bars ("learning").
 // Reads nothing: GET /app/api/training already has 98 days of work sets.
-import { L } from "./lang.js";
+import { L, previewLang } from "./lang.js";
 import { setMuscles } from "./muscle-fatigue.js";
 import { setEffort } from "./fitness-insights.js";
 import { USUAL_BAND } from "./workload-ratio.js";
@@ -87,6 +87,8 @@ export function hardSets(sets, date, since = null) {
 
 function belowText(below) {
   if (below.length > 3) return L(`${below.length} svalových partií je pod obvyklým rozsahem.`, `${below.length} muscle groups are below your usual.`);
+  // English joins the names into the sentence; the other languages list them after a colon.
+  if (previewLang()) return L("", `Below your usual: ${below.map(g => L(g.cs, g.en)).join(", ")}.`);
   const many = i => below.length > 1 || below[0].many[i];
   const cs = capital(join(below.map(g => g.cs.toLowerCase()), "a")), en = capital(join(below.map(g => g.en.toLowerCase()), "and"));
   return L(`${cs} ${many(0) ? "jsou" : "je"} pod obvyklým rozsahem.`, `${en} ${many(1) ? "are" : "is"} below your usual.`);
@@ -96,6 +98,7 @@ function belowText(below) {
 function advice(below, groups) {
   if (!below.length || below.length > 3) return null;
   const missing = below.map(g => ({ g, n: groups.find(x => x.id === g.id).low - groups.find(x => x.id === g.id).week }));
+  if (previewLang()) return L("", `Sets missing to your usual: ${missing.map(({ g, n }) => `${L(g.cs, g.en)} (${n})`).join(", ")}.`);
   const en = capital(join(missing.map(({ g, n }) => `${word(n)} ${g.set[1]} set${n === 1 ? "" : "s"}`), "and"));
   const one = missing.length === 1, single = one && missing[0].n === 1;
   const cs = join(missing.map(({ g, n }) => `${n} ${czSets(n)} na ${g.set[0]}`), "a");

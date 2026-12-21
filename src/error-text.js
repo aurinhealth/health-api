@@ -14,7 +14,7 @@ export function technicalText(text) {
 const plain = request => {
   const language = String(request.headers.get("X-Interface-Language") || "").slice(0, 2).toLowerCase()
     || /(?:^|;\s*)lw-lang=(cs|en)/.exec(request.headers.get("cookie") || "")?.[1] || "cs";
-  return language === "en" ? "Something went wrong. Try again in a moment." : "Něco se pokazilo. Zkus to za chvíli znovu.";
+  return language !== "cs" ? "Something went wrong. Try again in a moment." : "Něco se pokazilo. Zkus to za chvíli znovu.";
 };
 
 export async function withPlainErrors(request, response) {

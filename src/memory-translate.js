@@ -4,7 +4,7 @@
 // one call and the translations are kept with them (athlete-state.js tr).
 import { callOpenAI, lightModel } from './coach-assistant.js';
 import { updateAthleteState, untranslatedMemories } from './athlete-state.js';
-import { lang } from './lang.js';
+import { textLang } from './lang.js';
 import { memoryTranslateInstructions } from './private/memory-translate.js';
 
 export const MEMORY_TRANSLATE_SCHEMA = {
@@ -15,7 +15,7 @@ export const MEMORY_TRANSLATE_SCHEMA = {
 // The state with the translations added, or as it was when there is nothing to
 // translate, no AI access or the call fails (the list then shows the saved words).
 export async function translateMemories(env, db, state, { ask = callOpenAI } = {}) {
-  const lng = lang(), texts = untranslatedMemories(state, lng);
+  const lng = textLang(), texts = untranslatedMemories(state, lng);
   if (!texts.length || !env.OPENAI_API_KEY) return state;
   try {
     const r = await ask(env, { feature: 'memory-translate', model: lightModel(env), instructions: memoryTranslateInstructions(), input: JSON.stringify({ items: texts }),

@@ -9,7 +9,7 @@
 // (central database; its owner's id stays there for the account deletion).
 // The link opens the iPhone app (universal link /t/<id>) or, without it, the
 // page below; /t/<id>/og.png is the preview image the app drew when sharing.
-import { L, lang } from "./lang.js";
+import { L, lang, textLang } from "./lang.js";
 import { scriptPolicy } from "./web-security.js";
 import { exerciseMuscles } from "./fitness-insights.js";
 import { currentName } from "./strength-normalization.js";
@@ -369,12 +369,12 @@ const DESCRIBE_SCHEMA = describeSchema(STEP_SCHEMA), SWIM_DESCRIBE_SCHEMA = desc
 export function describeInput(sport, words, thresholds) {
   if (sport === "swim") {
     const css = Number(thresholds?.swimCss) > 0 ? Math.round(thresholds.swimCss) : null;
-    return JSON.stringify({ sport, language: lang(), threshold: css ? { css: Math.floor(css / 60) + ":" + String(css % 60).padStart(2, "0") + "/100m", cssSeconds: css } : null, poolLengthMeters: Number(thresholds?.poolLength) || 25, description: words });
+    return JSON.stringify({ sport, language: textLang(), threshold: css ? { css: Math.floor(css / 60) + ":" + String(css % 60).padStart(2, "0") + "/100m", cssSeconds: css } : null, poolLengthMeters: Number(thresholds?.poolLength) || 25, description: words });
   }
   const pace = Number(thresholds?.runThresholdPace) > 0 ? Math.round(thresholds.runThresholdPace) : null;
   const threshold = sport === "run" ? (pace ? { thresholdPace: Math.floor(pace / 60) + ":" + String(pace % 60).padStart(2, "0") + "/km", thresholdPaceSeconds: pace } : null)
     : Number(thresholds?.ftp) > 0 ? { ftpWatts: Math.round(thresholds.ftp) } : null;
-  return JSON.stringify({ sport, language: lang(), threshold, description: words });
+  return JSON.stringify({ sport, language: textLang(), threshold, description: words });
 }
 
 async function describeWorkout(env, sport, words, thresholds = null) {
