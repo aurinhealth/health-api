@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurin 1.2 — Před startem | Aurin 1.2</title>
+<style>
+*{box-sizing:border-box}
+:root{--font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;--ink:#0c2824;--green:#00694f;--muted:#47635a;--hair:#1248341a;--soft:#d9f4e9}
+body{margin:0;background:linear-gradient(112deg,#eeeae2,#e3ece5 48%,#dfe5e2);min-height:100vh;color:var(--ink);font:15px var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+main{max-width:1340px;margin:auto;padding:28px 18px 46px}
+header,.row,.top,.status,.dock,.caption{display:flex;align-items:center}
+header,.row,.top,.status,.caption{justify-content:space-between}
+header{margin:0 6px 16px;flex-wrap:wrap;gap:12px}
+h1,h2,h3,h4,p{margin:0}
+h1{font:36px/1.1 "New York",Georgia,serif;letter-spacing:-.045em}
+h1 i{color:#246249}
+header p,.copy{color:#42554b;font-size:14px;line-height:1.55}
+.deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 15px}
+article{min-width:0}
+.caption{margin:0 6px 6px;font-weight:600;font-size:17px;letter-spacing:-.035em}
+.caption span{color:#397760;margin-right:9px;font-size:13px;letter-spacing:.04em}
+.copy{margin:19px 7px 0}
+.phone{isolation:isolate;container-type:inline-size;display:flex;flex-direction:column;position:relative;overflow:hidden;height:868px;border-radius:56px;border:7px solid #141614;box-shadow:0 0 0 2px #8e928b,0 0 0 3px #353934,0 21px 38px -20px #342e2859;background:radial-gradient(ellipse 105% 45% at 92% 10%,#a7f5d6,transparent),linear-gradient(151deg,#f7fcfc,#d2eee9 47%,#eff6fa 70%,#caf3e7)}
+.phone:after{content:"";position:absolute;bottom:7px;background:currentColor;border-radius:8px;width:119px;height:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none}
+.silk{position:absolute;z-index:-1;top:0;right:0;width:100%;pointer-events:none}
+.status{padding:0 29px;height:49px;flex:none;font-weight:600}
+.status:before{content:"";position:absolute;top:11px;width:104px;height:30px;background:#070807;border-radius:30px;left:50%;transform:translateX(-50%)}
+.top{margin:0 18px;min-height:46px}
+.orb{border-radius:100%;background:radial-gradient(at 33% 24%,white,transparent 23%),radial-gradient(at 70% 70%,#1d674d,transparent 54%),conic-gradient(#62ceab,#d2f6d8,#419e80,#aff7de,#62ceab);box-shadow:inset 1px 2px 3px #ffffffbe,inset -2px -3px 6px #164c4066,0 0 0 3px #ffffff6e,0 4px 10px #103d3230;width:37px;height:37px;display:block;margin:auto}
+.glass,.card{background:linear-gradient(120deg,#ffffffb8,#ffffff63);box-shadow:inset 0 1px 1.5px #fff,inset 0 -1px 2px #ffffffd9,0 6px 16px #10483809;backdrop-filter:saturate(140%) blur(17px);border-radius:26px}
+.anatomy{display:flex;justify-content:center;align-items:center;gap:3px}
+.anatomy svg{height:100%;width:auto;display:block}
+.anatomy .target{filter:drop-shadow(0 1px 2px #b4532f40)}
+.heroMap{position:absolute;right:14px;top:6px;height:84px;width:35%;border-radius:26px;background:linear-gradient(140deg,#ffffff92,#ffffff57);box-shadow:inset 0 1px 2px #fff,0 3px 8px #1831280a;display:grid;place-items:center}
+.phone{--violet:#6544ad;--pad:clamp(10px,4cqw,17px);--size:clamp(15px,4.35cqw,17px);--small:clamp(12px,3.52cqw,14px)}
+.top>div:last-child{width:44px;height:44px;display:grid}
+.tag{padding:9px 14px;font-weight:600;background:#ffffff65;border-radius:26px;box-shadow:inset 0 1px 1px white,0 3px 10px #12382c0c}
+.hero{position:relative;padding:0 20px;height:103px;display:flex;flex-direction:column;justify-content:center}
+.heroMap{height:90px;top:4px;width:32%}
+.anatomy{height:95%;position:absolute}
+h2{font-size:clamp(32px,10.6cqw,43px);letter-spacing:-.055em}
+.hero p{font-size:clamp(12px,3.75cqw,15px);margin-top:5px}
+.hero p span{border-left:1px solid #44625750;padding-left:9px;margin-left:9px}
+nav{margin:0 var(--pad);padding:4px;display:flex;text-align:center;font-size:14px;font-weight:600}
+nav div{flex:1;display:grid;align-content:center;min-height:44px}
+nav small{font-size:12px;margin-top:1px;font-weight:500}
+nav .selected{background:#ffffffdf;border-radius:32px;color:var(--green);box-shadow:0 2px 6px #1e3a2815}
+h3{margin:2px calc(var(--pad) + 6px) 0;height:46px;font-size:19px;letter-spacing:-.04em}
+h3 span{color:var(--green);font-size:15px;letter-spacing:-.02em;min-width:44px;line-height:44px;text-align:right}
+.list{margin:0 var(--pad);overflow:hidden;background:#ffffffbf}
+.pair{position:relative;background:linear-gradient(112deg,#ebe6ff,#f6f3ff 85%);border-radius:18px}
+.band{height:22px;padding:7px 0 0 19px;font-weight:700;font-size:12px;color:var(--violet)}
+.pair:before{content:"";position:absolute;left:8px;top:48px;height:54px;width:5px;border:2px solid #9877db;border-right:none;border-radius:6px 0 0 6px}
+.ring{height:48px;width:48px;position:relative;display:grid;place-content:center;text-align:center;flex:none;line-height:1;letter-spacing:-.04em;font-size:17px}
+.ring svg{position:absolute;inset:0;width:100%;height:100%}
+footer{margin:auto var(--pad) 24px;text-align:center;line-height:53px;font-size:18px;color:white;font-weight:600;letter-spacing:-.03em;border-radius:34px;background:linear-gradient(112deg,#064837,#008367);box-shadow:inset 0 1px 2px #ffffff93,0 6px 12px #146a5533}
+.deck{gap:34px 22px}
+.phone{--size:clamp(15px,4.4cqw,18px);--small:clamp(12px,3.55cqw,14px)}
+.heroMap{height:94px}
+.lift{position:relative;display:flex;align-items:center;height:56px;padding:0 16px 0 19px;gap:12px}
+.lift+.lift:before{content:"";position:absolute;inset:0 17px auto 77px;height:1px;background:var(--hair)}
+.ring{font-size:20px;letter-spacing:-.055em;font-weight:650;width:46px;height:46px}
+.ring path{stroke-width:4.2;stroke-linecap:round;fill:none;stroke-dasharray:1;animation:draw .44s cubic-bezier(.18,.65,.32,1) var(--delay) backwards}
+@keyframes draw{from{stroke-dashoffset:1;opacity:0}to{stroke-dashoffset:0;opacity:1}}
+@keyframes appear{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.ring path{animation:appear .24s backwards}}
+h4{letter-spacing:-.036em;font-size:var(--size);font-weight:650}
+.sub{margin-top:3px;font-size:var(--small);color:var(--muted);white-space:nowrap}
+.sub strong{font-weight:600;color:var(--green)}
+.band{letter-spacing:0;padding-left:77px}
+.pair:before{height:55px;top:49px;left:7px}
+.list{border-radius:29px}
+.bw .ring{color:var(--muted)}
+.bw .ring path{stroke:currentColor}
+.v1{background:radial-gradient(ellipse at 87% 14%,#8df3c5,transparent 41%),linear-gradient(145deg,#f6fcf9,#b6e5db 50%,#f4fcff 85%,#a7e8d2)}
+.v1 .heroMap,.v2 .heroMap{border-radius:48px;box-shadow:inset 0 1px 2px #fff,inset 0 -2px 6px #ffffff90,0 6px 20px #03594120;background:radial-gradient(ellipse at 45% 37%,#fffffffa,#edfff982)}
+.v1 .list{background:linear-gradient(110deg,#fffe,#ffffffa3);box-shadow:inset 0 1px 2px white,inset 0 -1px 2px white,0 10px 24px #0e644916}
+.v1 .ring{background:linear-gradient(140deg,#fff,#e3f7ef);border-radius:50%;box-shadow:0 2px 4px #164c4224}
+.v1 .pair .ring{background:linear-gradient(145deg,#fff,#f1ebff)}
+.v1 h2{font:normal clamp(38px,11.5cqw,49px)/1.07 "New York",Georgia,serif}
+.v1 .pair{background:linear-gradient(120deg,#ede7fd,#f6f3ffb0);border-radius:24px}
+.load{margin-left:auto;font-size:clamp(12px,3.45cqw,14px);color:var(--green);font-weight:600;white-space:nowrap;letter-spacing:-.025em;background:#d9f4e9a1;padding:6px 9px;border-radius:20px}
+.pair .load{background:#e8e0fd;color:#593a93}
+.bw .load{background:#e4eeed;color:#36564d}
+.v2{color:var(--ink);--ink:#f4fffa;--muted:#bdd5cf;--green:#80f4cb;--hair:#d1fff51b;--violet:#d6c1ff;background:radial-gradient(ellipse 96% 47% at 91% 12%,#147662,transparent),linear-gradient(170deg,#082b2b,#061a1a 56%,#10322d)}
+.v2 .silk{opacity:.34;mix-blend-mode:luminosity;mask-image:linear-gradient(transparent,#000 44%,transparent 93%)}
+.v2 .tag,.v2 .glass{background:#f4fffa12;box-shadow:inset 0 1px 1px #fff4,inset 0 -1px 1px #fff2,0 6px 16px #001c1830}
+.v2 .selected{color:#073a2a;background:#baf7dd}
+.v2 .hero p span{border-color:#ffffff55}
+.v2 .heroMap{background:linear-gradient(135deg,#f5fffbe8,#c7ffe6a3)}
+.v2 .list{background:linear-gradient(140deg,#153f38ca,#09231fed 70%);box-shadow:inset 0 1px 1px #ffffff63,0 0 0 1px #ceffdd24}
+.v2 .pair{background:linear-gradient(105deg,#382c54,#2c2743)}
+.v2 .ring path{filter:drop-shadow(0 0 1.3px #68ffc74d)}
+.v2 footer{color:#003a2f;background:linear-gradient(110deg,#b7f9db,#61eabf)}
+.v2 .ring{font-size:21px}
+.v2 h2{font-size:clamp(34px,11.3cqw,47px)}
+.v2 .sub strong{font-weight:550}
+.v2 .pair strong{color:var(--violet)}
+.v2 .orb{box-shadow:0 0 0 3px #eefff73d,0 0 24px #89ffdbaa}
+@media(max-width:1119px){main{max-width:900px}.deck{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:753px){main{max-width:445px;padding:20px 10px}.deck{grid-template-columns:1fr}}
+@container(max-width:355px){
+ .lift{gap:8px;padding-right:10px}
+ .band{padding-left:73px}
+ .load{padding:5px 6px}
+ .hero{padding-left:14px}
+ .status{padding:0 17px}
+}
+@container(max-width:320px){
+ h4{font-size:14px}
+ .sub,.load{font-size:11.5px}
+ .lift{gap:6px;padding-right:7px;padding-left:16px}
+ .ring{height:43px;width:43px}
+ .band{padding-left:65px}
+ .heroMap{right:10px}
+}
+
+</style>
+<main>
+<header><h1>Před startem <i>ve třech provedeních</i></h1><p>Aurin 1.2 &nbsp; / &nbsp; 8 cviků &nbsp; / &nbsp; 25 pracovních sérií</p></header>
+<div class="deck"></div>
+</main>
+<script>
+const silk=type=>`<svg class="silk" viewBox="0 0 396 425" aria-hidden="true">
+ <defs>
+  <linearGradient id="mint${type}" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#006858"/><stop offset=".52" stop-color="#16af89"/><stop offset="1" stop-color="#64ecc1"/></linearGradient>
+  <linearGradient id="wave${type}" x1=".2" y1=".1" x2=".8" y2=".8">
+   <stop stop-color="#f8ffff"/><stop offset=".34" stop-color="#acf2dd"/><stop offset=".6" stop-color="#49d6aa"/><stop offset=".74" stop-color="#0baf8a"/><stop offset="1" stop-color="#a1edf8"/>
+  </linearGradient>
+  <linearGradient id="veil${type}" x2=".1" y2="1"><stop stop-color="white" stop-opacity=".85"/><stop offset=".7" stop-color="#c5f5ee" stop-opacity="0"/></linearGradient>
+ </defs>
+ <path d="M-50 270 C210 265 183 70 320 37 Q385 19 450 77 L437 230 Q208 117 -50 310" fill="url(#wave${type})"/>
+ <path d="M-20 232 C239 72 237 259 440 48 V440 H-20Z" fill="url(#veil${type})" stroke="#ffffff70"/>
+ <path d="M-20 283 Q68 168 208 173 T432 114 V382 H-20Z" fill="url(#veil${type})"/>
+</svg>`
+const statusBar=`<div class="status">17:30<svg width="66" height="15" viewBox="0 0 66 15" fill="currentColor" aria-hidden="true"><path d="M0 13v-4h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V2h3v11zM22 5q8-8 16 0l-2 2q-6-6-12 0zm3 3q5-5 10 0l-2 2q-3-3-6 0zm3 3q2-2 4 0l-2 2z"/><rect x="42" y="2" width="21" height="11" rx="3" stroke="currentColor" fill="none"/><rect x="44" y="4" width="17" height="7" rx="1"/><path d="M65 6h1v3h-1z"/></svg></div>
+   `
+const paths={"front":[["traps","M89 58 C82 63 73 66 64 69 L73 73.5 C81 70 87 67 91 64 Z"],["side_delts","M60 70 C48 71 40 80 39 94 C38 104 39 112 41 118 C44 108 48 98 52 90 C55 82 57 76 60 70 Z"],["shoulders","M63 70 C58 78 54 88 51 98 C49 106 47 112 45 118 C52 112 59 103 63 95 C66 88 69 80 72 75 Z"],["chest","M74 75 C83 72 92 72 98.5 76 L98.5 111 C90 118 78 118 69 111 C64 106 62 99 63 92 C66 85 69 80 74 75 Z"],["biceps","M44 121 C40 133 40 149 43.5 162 C48 166 54 164 56 158 C58 143 58 129 55 117 C51 116 47 117 44 121 Z"],["forearms","M42 170 C36 188 32 205 30.5 226 C33 230 37 231 40 229 C44 210 50 192 55 172 C51 167 46 167 42 170 Z"],["core","M67 117 C65 134 66 154 70 172 C73 184 79 192 86 199 L86 123 C80 121 73 119 67 117 Z"],["core","M92 118 L94.5 118 C96.71 118 98.5 119.79 98.5 122 L98.5 131.5 C98.5 133.71 96.71 135.5 94.5 135.5 L92 135.5 C89.79 135.5 88 133.71 88 131.5 L88 122 C88 119.79 89.79 118 92 118 Z"],["core","M92 138 L94.5 138 C96.71 138 98.5 139.79 98.5 142 L98.5 151.5 C98.5 153.71 96.71 155.5 94.5 155.5 L92 155.5 C89.79 155.5 88 153.71 88 151.5 L88 142 C88 139.79 89.79 138 92 138 Z"],["core","M92 158 L94.5 158 C96.71 158 98.5 159.79 98.5 162 L98.5 171.5 C98.5 173.71 96.71 175.5 94.5 175.5 L92 175.5 C89.79 175.5 88 173.71 88 171.5 L88 162 C88 159.79 89.79 158 92 158 Z"],["core","M88 179 L98.5 179 L98.5 207 C94 205 90 199 88 191 Z"],["abductors","M66 192 C62 202 61 214 62 226 C66 218 70 210 72 202 C70 198 68 195 66 192 Z"],["quads","M70.5 203 C63 222 62 254 68 284 C71 291 74 295 77 296 C75 270 74 240 75.5 210 C74 206 72 204 70.5 203 Z"],["quads","M77 207 C75 236 76 266 79 292 C81 294 83 293 84 290 C85 276 86.5 262 88 250 C89.5 236 90 222 89 214 C85 209 81 207 77 207 Z"],["quads","M89.5 250 C95.5 260 97 277 93 291 C91 298 86 300 82.5 297 C84.5 293 85.5 287 86 280 C87 268 88 258 89.5 250 Z"],["adductors","M91 211 C95 212 98.5 216 98.5 221 C98.5 232 97.5 242 95.5 249 C93.5 247 92 244 91 240 C90.5 230 90.5 220 91 211 Z"],["shins","M68.5 318 C66 334 67 352 72 370 C74 378 76 384 78 386 C80 386 81 383 80.5 378 C79.5 356 79 336 79.5 316 C76 315 72 316 68.5 318 Z"],["calves","M81.5 315 C90 322 94.5 344 90 368 C87 376 84 380 82 380 C81.5 356 81 334 81.5 315 Z"]],"back":[["traps","M100 47 L92 51 C90 59 80 64 64 69 C74 76 83 86 89 98 C93 108 97 119 100 129 Z"],["side_delts","M60 70 C48 71 40 80 39 94 C38 104 39 112 41 118 C44 108 48 98 52 90 C55 82 57 76 60 70 Z"],["rear_delts","M63 70 C58 78 54 88 51 98 C49 106 47 112 45 118 C52 112 59 103 63 95 C66 88 68 81 70 76 Z"],["back","M71 80 C79 85 85 93 88 103 C84 109 77 111 70 108 C66 100 66 90 71 80 Z"],["back","M65 112 C74 117 84 117 90 113 C91 128 91.5 146 91 168 C89 176 85 182 80 185.5 C73 177 68 160 66 140 C65 130 64.5 120 65 112 Z"],["lower_back","M93.5 131 C96 132.5 98.5 134 98.5 136 L98.5 188 C95 188 90 186.5 86.5 184.5 C90 180 92.5 175 93 168 C93.5 156 93.5 142 93.5 131 Z"],["triceps","M44 121 C40 135 40 150 43.5 163 C48 166 54 163 56 157 C58 143 58 129 55 117 C51 116 47 117 44 121 Z"],["forearms","M42 170 C36 188 32 205 30.5 226 C33 230 37 231 40 229 C44 210 50 192 55 172 C51 167 46 167 42 170 Z"],["abductors","M65.5 199 C68 191 77 186.5 88 185.5 C82 190 76 196 71.5 204 C69 208 66.5 209 65.5 205 Z"],["glutes","M98.5 193 C90 192.5 80 196 73.5 205 C66 213 63 226 66 237 C69 246 75 250 82 251 C90 252 98.5 246 98.5 238 Z"],["hamstrings","M67 253 C64 270 66 289 72 302 L80 302 C80 285 81.5 268 83.5 254 C78 255 72 254 67 253 Z"],["hamstrings","M86 254 C84 271 84 289 84 302 L91 302 C95 287 97 268 96.5 252 C93 254 89 254 86 254 Z"],["calves","M68 318 C63 334 64 350 72 366 C78 360 80 344 80 318 Z"],["calves","M82 316 C82 340 84 358 90 366 C95 350 95 330 90 316 Z"]],"skin":"M100 46 L91 46 C91 53 90 58 87 61 C79 65 70 67 61 69 C47 71 39 81 38 96 C37 110 38 124 39 136 C39 148 38 160 37 168 C34 184 31 204 29 226 C26 236 24 250 27 262 C29 270 37 271 40 264 C42 256 42 244 41 234 C45 214 51 194 56 172 C58 158 59 140 60 124 C61 118 62 114 64 112 C64 130 65 150 68 168 C69 178 67 188 64 198 C61 214 61 236 63 256 C65 272 68 286 71 298 C71 308 69 316 67 326 C64 340 65 356 70 372 C72 380 73 388 73 394 C70 402 68 410 70 415 C76 420 86 420 90 415 C90 407 88 400 87 394 C87 386 88 378 89 370 C93 354 94 336 91 320 C90 312 92 306 93 298 C96 284 98 264 98.5 244 C99 232 99.5 222 100 216 Z"}
+// exerciseMuscles for Barbell bench press, Low row, DB shoulder press,
+// Lat pulldown, DB lateral raise, Suspension curl and Push-up, mapped to figure IDs.
+const loads=[
+ {chest:1,triceps:.5,shoulders:.4},{back:1,biceps:.45,rear_delts:.4},
+ {shoulders:1,triceps:.4,side_delts:.3},{back:1,biceps:.4},
+ {side_delts:1},{biceps:1},{chest:1,triceps:.5,shoulders:.4},
+ {triceps:1},{back:1,biceps:.45,rear_delts:.4},{rear_delts:1}
+]
+const names={quads:'Quads',glutes:'Glutes',adductors:'Inner thighs',abductors:'Outer hips',chest:'Chest',back:'Back',shoulders:'Shoulders',side_delts:'Shoulders',rear_delts:'Shoulders',biceps:'Biceps',triceps:'Triceps'}
+function targets(list){
+ const load={}
+ for(const e of list)for(const [id,w] of Object.entries(loads[e.id]))load[id]=Math.max(load[id]||0,w)
+ const level=id=>load[id]>=.7?'main':load[id]>=.3?'help':'idle'
+ const labels=group=>[...new Set(Object.keys(names).filter(id=>level(id)===group).map(id=>names[id]))]
+ const primary=labels('main'),assist=labels('help').filter(name=>!primary.includes(name))
+ return {level,primary:primary.join(', '),assist:assist.join(', ')}
+}
+function anatomy(map,key,crop=false){
+ const defs=[['idle','#1B1A17',.2],['main','#B4532F',1],['help','#C4782A',.76]].map(([id,color,opacity])=>
+  `<linearGradient id="${key}-${id}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity="${opacity}"/><stop offset="1" stop-color="${color}" stop-opacity="${opacity*.78}"/></linearGradient>`).join('')
+ const body=(side,index)=>{
+  const reflect=d=>`<path d="${d}"/><path transform="translate(200 0) scale(-1 1)" d="${d}"/>`
+  return `<svg viewBox="${crop?'21 1 158 202':'0 0 200 430'}" aria-hidden="true">
+   ${index?'':'<defs>'+defs+'</defs>'}
+   <g fill="#1b1a17" opacity=".09"><ellipse cx="100" cy="26" rx="15.5" ry="19.5"/>${reflect(paths.skin)}</g>
+   ${paths[side].map(([id,d])=>`<g class="${map.level(id)==='idle'?'':'target'}" fill="url(#${key}-${map.level(id)})" stroke="#fbfaf7" stroke-width=".9">${reflect(d)}</g>`).join('')}
+  </svg>`
+ }
+ return `<span class="anatomy">${['front','back'].map(body).join('')}</span>`
+}
+loads[10]={quads:1,glutes:.6,adductors:.6,abductors:.6,hamstrings:.2}
+const plan=[
+ [0,'Bench press',65,4,8],
+ [3,'Lat pulldown',40,5,12],
+ [1,'Seated row',45,3,10],
+ [2,'Shoulder press',16,3,10,true],
+ [8,'One-arm row',18,3,10,false,'Per arm'],
+ [10,'Bulgarian split squat',16,3,8,true,'Per leg'],
+ [4,'Lateral raise',8,2,15,true],
+ [5,'Suspension curl',null,2,10]
+].map(([id,name,kg,sets,reps,each=false,side=''])=>({id,name,kg,sets,reps,each,side}))
+const captions=[
+ ['Čistý přehled','V kruhu zůstává jen číslo. Pod názvem přečteš série, opakování i váhu v jednom řádku.'],
+ ['Váha vpravo','Když vybíráš činky, stačí sledovat pravý okraj. Počet opakování na každou ruku nebo nohu zůstává přímo u cviku.'],
+ ['Večerní režim','Světlé oblouky na tmavém skle zvýrazňují počet sérií. U cviku s vlastní vahou se barva kruhu ztlumí.']
+]
+const total=plan.reduce((sum,e)=>sum+e.sets,0)
+function ring(v,e,index){
+ // The round caps take up about 11 degrees. Leave another 12 degrees clear.
+ const point=angle=>[24+21*Math.sin(angle),24-21*Math.cos(angle)].join(' ')
+ const step=2*Math.PI/e.sets
+ const arcs=Array.from({length:e.sets},(_,j)=>{
+  const d=`M${point(j*step+.2)} A21 21 0 0 1 ${point((j+1)*step-.2)}`
+  return `<path d="${d}" pathLength="1" stroke="url(#arc${v})" style="--delay:${index*75+j*35}ms"/>`
+ })
+ return `<div class="ring" aria-hidden="true">${e.kg??e.sets}<svg viewBox="0 0 48 48">${arcs.join('')}</svg></div>`
+}
+function lift(v,e,i){
+ const weight=e.kg?`${e.kg} kg${e.each?' each':''}`:'Bodyweight'
+ const count=`${e.sets} sets × ${e.reps} reps${e.side?' '+e.side.toLowerCase():''}`
+ const sub=[`${count}, <strong>${weight}</strong>`,count,`<strong>${weight}</strong> &nbsp; ${count}`][v]
+ return `<div class="lift${e.kg?'':' bw'}">${ring(v,e,i)}<div><h4>${e.name}</h4><div class="sub">${sub}</div></div>${v===1?`<span class="load">${weight}</span>`:''}</div>`
+}
+document.querySelector('.deck').innerHTML=captions.map(([title,copy],v)=>{
+ const rows=plan.map((e,i)=>lift(v,e,i))
+ const colors=[['#00765e','#1bb790'],['#005f54','#30d7a2'],['#35d9ac','#c3ffcf']][v]
+ return `<article><div class="caption"><div><span>0${v+1}</span>${title}</div></div>
+ <section class="phone v${v}" lang="en">
+ <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <linearGradient id="arc${v}" gradientUnits="userSpaceOnUse" x1="5" y1="39" x2="42" y2="7"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient>
+ </defs></svg>
+ ${silk(v)}${statusBar}
+ <div class="top"><div class="tag">Before the start</div><div aria-label="Coach"><span class="orb"></span></div></div>
+ <div class="hero"><h2>Full body</h2><p>68 min<span>Done by 18:38</span></p>
+ <div class="heroMap" role="img" aria-label="Muscles worked: ${targets(plan).primary}">${anatomy(targets(plan),'body'+v)}</div></div>
+ <nav class="glass"><div>Warm-up<small>8 min</small></div><div class="selected">Exercises<small>55 min</small></div><div>Stretching<small>5 min</small></div></nav>
+ <h3 class="row">${total} working sets<span>Edit</span></h3>
+ <div class="glass list">
+ ${rows.slice(0,2).join('')}
+ <div class="pair"><div class="band">Superset A</div>${rows.slice(2,4).join('')}</div>
+ ${rows.slice(4).join('')}
+ </div>
+ <footer>Start workout</footer>
+ </section><p class="copy">${copy}</p></article>`
+}).join('')
+</script>
+</html>
