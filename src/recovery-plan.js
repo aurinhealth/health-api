@@ -130,8 +130,9 @@ export async function addRecovery(db, { date, sport = null, focus = "", note = "
   }
   // Atomic even if a phone retries after losing the response: a finished session
   // with a client token is saved once per token. Without a token (older apps, a
-  // second stretch the same day) every finished session is its own row.
-  if (done && !token) {
+  // second stretch the same day) every finished session is its own row, and one planned
+  // by hand is added next to a finished one; the pending one was just deleted above.
+  if (source === "manual" && !token) {
     await db.prepare("INSERT INTO recovery_sessions(user_id,date,kind,items_json,done_at) VALUES(?,?,?,?,?)").bind(...key, payload, timestamp).run();
   } else {
     const guard = done ? " AND done_at IS NOT NULL AND json_extract(items_json,'$.token')=?" : "";
