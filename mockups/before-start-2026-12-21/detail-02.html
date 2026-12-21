@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurin 1.2 — Detail cviku</title>
+<style>
+*{box-sizing:border-box}
+:root{--font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;--ink:#0c2824;--green:#00694f;--muted:#47635a;--hair:#1248341a;--soft:#d9f4e9}
+body{margin:0;background:linear-gradient(112deg,#eeeae2,#e3ece5 48%,#dfe5e2);min-height:100vh;color:var(--ink);font:15px var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+main{max-width:1340px;margin:auto;padding:28px 18px 46px}
+header,.row,.top,.status,.dock,.caption{display:flex;align-items:center}
+header,.row,.top,.status,.caption{justify-content:space-between}
+header{margin:0 6px 16px;flex-wrap:wrap;gap:12px}
+h1,h2,h3,h4,p{margin:0}
+h1{font:36px/1.1 "New York",Georgia,serif;letter-spacing:-.045em}
+h1 i{color:#246249}
+header p,.copy{color:#42554b;font-size:14px;line-height:1.55}
+.deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 15px}
+article{min-width:0}
+.caption{margin:0 6px 6px;font-weight:600;font-size:17px;letter-spacing:-.035em}
+.caption span{color:#397760;margin-right:9px;font-size:13px;letter-spacing:.04em}
+.copy{margin:19px 7px 0}
+.phone{isolation:isolate;container-type:inline-size;display:flex;flex-direction:column;position:relative;overflow:hidden;height:868px;border-radius:56px;border:7px solid #141614;box-shadow:0 0 0 2px #8e928b,0 0 0 3px #353934,0 21px 38px -20px #342e2859;background:radial-gradient(ellipse 105% 45% at 92% 10%,#a7f5d6,transparent),linear-gradient(151deg,#f7fcfc,#d2eee9 47%,#eff6fa 70%,#caf3e7)}
+.phone:after{content:"";position:absolute;bottom:7px;background:currentColor;border-radius:8px;width:119px;height:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none}
+.silk{position:absolute;z-index:-1;top:0;right:0;width:100%;pointer-events:none}
+.status{padding:0 29px;height:49px;flex:none;font-weight:600}
+.status:before{content:"";position:absolute;top:11px;width:104px;height:30px;background:#070807;border-radius:30px;left:50%;transform:translateX(-50%)}
+.top{margin:0 18px;min-height:46px}
+.orb{border-radius:100%;background:radial-gradient(at 33% 24%,white,transparent 23%),radial-gradient(at 70% 70%,#1d674d,transparent 54%),conic-gradient(#62ceab,#d2f6d8,#419e80,#aff7de,#62ceab);box-shadow:inset 1px 2px 3px #ffffffbe,inset -2px -3px 6px #164c4066,0 0 0 3px #ffffff6e,0 4px 10px #103d3230;width:37px;height:37px;display:block;margin:auto}
+.glass,.card{background:linear-gradient(120deg,#ffffffb8,#ffffff63);box-shadow:inset 0 1px 1.5px #fff,inset 0 -1px 2px #ffffffd9,0 6px 16px #10483809;backdrop-filter:saturate(140%) blur(17px);border-radius:26px}
+main{max-width:1340px}
+header{margin-bottom:24px}
+h2{font:normal 30px Georgia,serif;letter-spacing:-.04em}
+h3{font-size:18px;letter-spacing:-.035em}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit;text-align:center;border:0;background:none;padding:0;min-width:44px;min-height:44px;font-weight:600}
+button,select{cursor:pointer}
+button:active{opacity:.68}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #008567;outline-offset:-2px}
+.phone{--pad:clamp(10px,4cqw,17px);--purple:#6643a6;--amber:#9a5200;--light:#fff1d2;font-size:clamp(13px,3.8cqw,15px)}
+.phone>*{flex-shrink:0}
+.sheet{position:relative;margin:0 var(--pad)}
+.head{display:flex;align-items:center;gap:8px;margin:0 var(--pad);min-height:66px}
+.head>div:first-child{flex:1}
+.head h2{font-size:clamp(26px,8cqw,35px);line-height:1.04}
+.head p{margin-top:5px;font-size:13px;color:#23483f}
+.coach{display:grid;place-items:center;min-width:44px;min-height:44px}
+.pill{padding:0 16px;color:var(--green);border-radius:26px;font-weight:600}
+.card{background:linear-gradient(125deg,#fffffff0,#ffffffb8);box-shadow:inset 0 1px 2px white,inset 0 -1px 2px white,0 6px 16px #1048380a}
+.bar{margin:auto var(--pad) 24px;display:flex;gap:8px}
+.primary{min-height:54px;color:white;font-size:17px;border-radius:32px;background:linear-gradient(115deg,#075344,#008467);box-shadow:inset 0 1px 2px #ffffff90,0 6px 14px #16634b30;flex:1}
+.rowset{display:grid;align-items:center;text-align:center;min-height:49px;position:relative;border-radius:15px;letter-spacing:-.025em}
+.labels{font-size:10px;font-weight:650;letter-spacing:.045em;text-transform:uppercase;min-height:29px;color:var(--muted)}
+.rowset:not(.labels)+.rowset:not(.now):not(.labels):before{content:"";position:absolute;inset:0 9px auto;height:1px;background:var(--hair)}
+.muted,.last{color:var(--muted);font-size:clamp(12px,3.45cqw,14px)}
+.now{background:linear-gradient(110deg,#ffebc1,#fff6e3);box-shadow:inset 0 0 0 1px #e1a1504d}
+.now .id{color:var(--amber);font-weight:750}
+.tick{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;box-shadow:inset 0 0 0 1.5px #58887a55;margin:auto}
+.done .tick{background:#08775e;color:white}
+.now .tick{background:#fffcf6;box-shadow:inset 0 0 0 2px #cc8526;color:#ae6304}
+.done .id{color:var(--green)}
+.ring{display:grid;position:relative;place-items:center;font-size:19px;font-weight:650;letter-spacing:-.05em;width:46px;height:46px;flex-shrink:0}
+.ring svg{position:absolute;inset:0}
+.ringrow{display:flex;align-items:center;gap:12px}
+.ringrow p{font-size:13px;color:var(--muted);margin-top:4px}
+.ringrow strong{color:var(--green)}
+.violet{color:var(--purple)}
+.deck{gap:32px 22px}
+.copy{max-width:47ch}
+@media(max-width:1140px){main{max-width:900px}.deck{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:770px){main{max-width:454px;padding:20px 10px}.deck{grid-template-columns:1fr}}
+@container(max-width:340px){.status{padding:0 17px}.head{gap:3px}.head h2{font-size:24px}.pill{padding:0 10px}}
+main{max-width:925px}
+.deck{grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 26px}
+.caption{margin:0 6px 12px}
+.subhead{margin:8px var(--pad) 13px;border-radius:22px;padding:13px 15px}
+.subhead .ring{width:53px;height:53px;font-size:22px}
+.subhead .ringrow h3{font-size:20px}
+.subhead .ringrow p{font-size:clamp(12px,3.55cqw,15px)}
+.head{justify-content:space-between;min-height:50px}
+.head .coach{flex:none}
+.head .back{color:var(--green);font-size:15px}
+.head h2{flex:1}
+.table{padding:5px 9px 9px}
+.rowset{grid-template-columns:15% 29% 29% 27%;min-height:52px}
+.rowset b{font-size:15px}
+.rowset .last{font-size:14px}
+.rowset.labels{min-height:27px}
+.rowset input,.val{background:#e8f4ef;border:1px solid #fff;width:calc(100% - 6px);height:44px;margin:auto;border-radius:13px;font-size:17px;font-weight:650}
+.rowset input:focus{background:white}
+.rowset input.changed,.changed{color:var(--green);background:#c2f4e3}
+.light input{background:#eff4f4}
+.group{margin:0 calc(var(--pad) + 6px);min-height:45px}
+.group button{color:var(--green);font-size:14px}
+.group h3{font-size:17px}
+.group .muted{font-size:13px}
+.bar{margin-bottom:23px}
+.bar .glass{width:32%;color:var(--green)}
+.summary{padding:0 9px;min-height:43px;color:var(--muted);font-size:13px}
+.summary b{color:var(--ink)}
+.mode1 .subhead{margin-top:5px;margin-bottom:8px;background:#ffffffed;box-shadow:0 5px 14px #08433012,inset 0 1px 2px white}
+.mode1 .table{padding:0 8px 4px;box-shadow:inset 0 1px 1px white;overflow:hidden}
+.mode1 .rowset{min-height:44px;grid-template-columns:17% 31% 26% 26%}
+.mode1 .labels{min-height:25px}
+.mode1 .group{min-height:25px;font-size:13px;font-weight:650;color:var(--muted);margin:0 4px 0 10px}
+.mode1 .val{background:none;border:none}
+.mode1 .selected{background:linear-gradient(110deg,#cdf7e9,#e7fbf4);color:#006149}
+.mode1 .val.picked{background:#06644e;color:white;border:2px solid #c8f1e2;border-radius:14px}
+.mode1 .light{color:#455d55}
+.builder{padding:12px 15px 11px;margin-top:8px;background:linear-gradient(120deg,#fffe,#ffffff9c);border-radius:26px}
+.builder h3{font-size:16px}
+.builder strong{font-size:19px;color:var(--green);letter-spacing:-.04em}
+.builder p{font-size:13px;color:var(--muted);margin:5px 0 9px}
+.plates{display:flex;gap:4px}
+.plates button{flex:1;border-radius:14px;background:#dcf4ea;color:#075b48;font-size:15px}
+.plates button:last-child{background:#edf1f0;color:var(--ink)}
+.builder .rep{min-height:44px}
+.rep input{background:#e1f4ec;width:60px;border-radius:15px}
+.mode1 .head h2{font-size:25px}
+.mode1 .bar{margin-top:auto}
+.mode1 .bar button{min-height:49px}
+.result{position:absolute;inset:auto 10px 12px;box-shadow:0 0 0 950px #08221e50;padding:20px;z-index:3;background:white}
+.result p{margin:15px 0}
+.result button{width:100%}
+@container(max-width:350px){
+ .head h2,.mode1 .head h2{font-size:22px}
+ .subhead{padding:12px 10px}
+ .subhead .ringrow{gap:7px}
+ .rowset .last{font-size:12px}
+ .builder{padding:12px 8px}
+ .builder p{font-size:12px}
+ .plates{gap:2px}
+ .plates button{font-size:13px}
+ .mode1 .group{font-size:12px}
+ .group .muted{font-size:11px}
+}
+@media(max-width:770px){.deck{grid-template-columns:1fr}}
+@container(max-width:315px){
+ .builder{padding:10px 5px}
+ .builder .plates{gap:1px}
+ .plates button{font-size:12px}
+ .builder h3{font-size:14px}
+ .mode1 .builder{margin-left:2px;margin-right:2px}
+}
+</style>
+<main><header><h1>Aurin <i>Detail cviku</i></h1><p>Aurin 1.2 &nbsp; / &nbsp; Čistý přehled</p></header><div id="board"></div></main>
+<script>
+const silk=type=>`<svg class="silk" viewBox="0 0 396 425" aria-hidden="true">
+ <defs>
+  <linearGradient id="mint${type}" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#006858"/><stop offset=".52" stop-color="#16af89"/><stop offset="1" stop-color="#64ecc1"/></linearGradient>
+  <linearGradient id="wave${type}" x1=".2" y1=".1" x2=".8" y2=".8">
+   <stop stop-color="#f8ffff"/><stop offset=".34" stop-color="#acf2dd"/><stop offset=".6" stop-color="#49d6aa"/><stop offset=".74" stop-color="#0baf8a"/><stop offset="1" stop-color="#a1edf8"/>
+  </linearGradient>
+  <linearGradient id="veil${type}" x2=".1" y2="1"><stop stop-color="white" stop-opacity=".85"/><stop offset=".7" stop-color="#c5f5ee" stop-opacity="0"/></linearGradient>
+ </defs>
+ <path d="M-50 270 C210 265 183 70 320 37 Q385 19 450 77 L437 230 Q208 117 -50 310" fill="url(#wave${type})"/>
+ <path d="M-20 232 C239 72 237 259 440 48 V440 H-20Z" fill="url(#veil${type})" stroke="#ffffff70"/>
+ <path d="M-20 283 Q68 168 208 173 T432 114 V382 H-20Z" fill="url(#veil${type})"/>
+</svg>`
+const statusBar=`<div class="status">17:30<svg width="66" height="15" viewBox="0 0 66 15" fill="currentColor" aria-hidden="true"><path d="M0 13v-4h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V2h3v11zM22 5q8-8 16 0l-2 2q-6-6-12 0zm3 3q5-5 10 0l-2 2q-3-3-6 0zm3 3q2-2 4 0l-2 2z"/><rect x="42" y="2" width="21" height="11" rx="3" stroke="currentColor" fill="none"/><rect x="44" y="4" width="17" height="7" rx="1"/><path d="M65 6h1v3h-1z"/></svg></div>
+   `
+const board=document.querySelector('#board')
+const coach='<div class="coach" aria-label="Coach"><span class="orb"></span></div>'
+const tick='<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8l3.2 3.2L13 4.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>'
+function ring(n,val,key){
+ return `<span class="ring">${val}<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="url(#mint${key})" stroke-width="4" stroke-linecap="round" transform="rotate(-79 24 24)" pathLength="100" stroke-dasharray="${100/n-6.2} 6.2"/></svg></span>`
+}
+const original=[[20,10],[40,5],[55,3],[65,8],[65,8],[65,8],[65,8]]
+const previous=[[20,10],[40,5],[55,3],[62.5,8],[62.5,8],[62.5,8],[62.5,8]]
+const directions=[
+ ['Přímý zápis','Klepni do tabulky a přepiš váhu nebo počet opakování. Přes Use last time převezmeš hodnoty z minula pro všechny čtyři pracovní série.'],
+ ['Kotouče na každou stranu','Vyber v tabulce váhu. Dole přidáš kotouč na obě strany osy najednou. Klepnutím na počet opakování přepneš stejný panel na jeho úpravu.']
+]
+board.className='deck'
+function make(v){
+ const a=document.createElement('article')
+ a.innerHTML=`<div class="caption"><div><span>0${v+1}</span>${directions[v][0]}</div></div><div class="phone mode${v}" lang="en"></div><p class="copy">${directions[v][1]}</p>`
+ board.append(a)
+ const root=a.children[1],key='d'+v
+ let rows=structuredClone(original),selected=3,col=0,saved=structuredClone(original),undo=null
+ function summary(){
+  const work=rows.slice(3),kg=work.map(x=>x[0]),reps=work.map(x=>x[1])
+  const range=a=>Math.min(...a)===Math.max(...a)?String(a[0]):Math.min(...a)+'–'+Math.max(...a)
+  const data=`${work.length} sets × ${range(reps)} reps, <strong>${range(kg)} kg</strong>`
+  return `<div class="ringrow">${ring(work.length,kg[0],key)}<div><h3>Bench press</h3><p>${data}</p></div></div>`
+ }
+ function table(start,end){
+  return `<div class="rowset labels"><span>Sets</span><span>Last</span><span>kg</span><span>Reps</span></div>`+rows.slice(start,end).map((r,i)=>{
+   const n=i+start,id=n<3?'W'+(n+1):n-2
+   return `<div class="rowset ${n<3?'light':''} ${v&&selected===n?'selected':''}"><b>${id}</b><span class="last">${previous[n][0]} × ${previous[n][1]}</span>
+   ${r.map((x,j)=>{
+    const attrs=`aria-label="${n<3?'Warm-up ':'Set '}${id} ${j?'reps':'kg'}" data-n="${n}" data-col="${j}"`
+    return v?`<button ${attrs} class="val ${selected===n&&col===j?'picked':''}">${x}</button>`:`<input ${attrs} inputmode="${j?'numeric':'decimal'}" class="${x===original[n][j]?'':'changed'}" value="${x}">`
+   }).join('')}</div>`
+  }).join('')
+ }
+ function builder(){
+  const [kg,reps]=rows[selected],name=selected<3?'Warm-up '+(selected+1):'Set '+(selected-2)
+  let left=(kg-20)/2
+  const plates=[]
+  for(const size of [20,15,10,5,2.5,1.25])while(left>=size){plates.push(size);left-=size}
+  const choice=col?[6,8,10,12,15]:[1.25,2.5,5,10,20]
+  return `<div class="sheet card builder">
+  <div class="row"><h3>${name} &nbsp; ${col?'Reps':'Weight'}</h3><strong>${kg} kg × ${reps}</strong></div>
+  ${col?`<div class="row rep"><span>Enter reps</span><input aria-label="Custom reps" inputmode="numeric" value="${reps}"></div>`:
+  `<p>20 kg bar${plates.length?' + '+plates.join(' + ')+' kg per side':' only'}</p>`}
+  <div class="plates">${choice.map(x=>`<button data-plate="${x}" aria-label="${col?x+' reps':'Add '+x+' kg per side'}">${col?'':'+'}${x}</button>`).join('')}<button data-action="remove" aria-label="${col?'One fewer rep':'Remove smallest plate from each side'}">−</button></div></div>`
+ }
+ function draw(){
+  root.innerHTML=silk(key)+statusBar+`
+  <div class="head"><h2>${v?'Before the start':'Edit sets'}</h2><button class="back" data-action="reset">Reset</button>${coach}</div>
+  <div class="card sheet subhead">${summary()}</div>
+  ${v?`<div class="card sheet table">
+  <div class="row group"><span>Warm-up sets</span><span>20 kg bar</span></div>${table(0,3)}
+  <div class="row group"><span>Working sets</span><span>Rest 2:30</span></div>${table(3,7)}</div>${builder()}`:
+  `<div class="row group"><h3>Warm-up sets</h3><span class="muted">20 kg bar</span></div>
+  <div class="card sheet table">${table(0,3)}</div>
+  <div class="row group"><h3>Working sets</h3><button data-action="last">${undo?'Undo':'Use last time'}</button></div>
+  <div class="card sheet table">${table(3,7)}</div>
+  <div class="sheet row summary"><span>Rest <b>2:30</b></span><span>Working volume <b id="volume"></b></span></div>`}
+  <div class="bar"><button class="glass" data-action="cancel">Cancel</button><button class="primary" data-action="save">Done</button></div>`
+  update()
+ }
+ function update(){
+  root.querySelector('.subhead').innerHTML=summary()
+  if(!v)root.querySelector('#volume').textContent=rows.slice(3).reduce((sum,[kg,reps])=>sum+kg*reps,0).toLocaleString('en-US')+' kg'
+ }
+ root.onfocusin=e=>{if(e.target.matches('input'))e.target.select()}
+ root.onchange=e=>{
+  const t=e.target,x=Number(t.value.replace(',','.')),n=v?selected:+t.dataset.n,j=v?1:+t.dataset.col
+  if(x>0&&x<=(j?99:500)&&(!j||Number.isInteger(x)))rows[n][j]=x
+  t.value=rows[n][j]
+  if(v){root.querySelector('.picked').textContent=t.value;root.querySelector('.builder strong').textContent=rows[n][0]+' kg × '+t.value}
+  else t.classList.toggle('changed',Number(t.value)!==original[n][j])
+  update()
+ }
+ root.onclick=e=>{
+  const b=e.target.closest('button')
+  if(!b)return
+  const {n,plate,action}=b.dataset
+  if(n!==undefined){selected=+n;col=+b.dataset.col}
+  if(plate){rows[selected][col]=col?+plate:Math.min(500,rows[selected][0]+2*Number(plate))}
+  if(action==='remove'){
+   if(col)rows[selected][1]=Math.max(1,rows[selected][1]-1)
+   else{
+    let x=(rows[selected][0]-20)/2,small=0
+    for(const z of [20,15,10,5,2.5,1.25])while(x>=z){small=z;x-=z}
+    rows[selected][0]-=2*small
+   }
+  }
+  if(action==='last'){
+   if(undo){rows.splice(3,4,...undo);undo=null}
+   else {undo=rows.slice(3);rows.splice(3,4,...structuredClone(previous.slice(3)))}
+  }
+  if(action==='reset'){rows=structuredClone(original);undo=null;selected=3;col=0}
+  if(action==='save'||action==='cancel'){
+   if(action==='save')saved=structuredClone(rows)
+   else rows=structuredClone(saved)
+   undo=null
+   draw()
+   const box=document.createElement('div')
+   box.className='card result'
+   box.innerHTML='<h3>'+(action==='save'?'Sets saved':'Changes discarded')+'</h3><p>'+rows.slice(3).map(([kg,reps])=>kg+' kg × '+reps).join(', ')+'</p><button class="primary">Back to sets</button>'
+   root.append(box);return
+  }
+  draw()
+ }
+ draw()
+}
+make(0)
+make(1)
+</script>
+</html>
