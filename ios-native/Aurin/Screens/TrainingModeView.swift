@@ -1076,14 +1076,15 @@ struct TrainingModeView: View {
     }
 
     /// The rest the app gives after a set (as Set done starts it): none into a
-    /// drop set or the other side, a minute after a warm-up, the longer one
+    /// drop set, the plan's switch into the other side, a minute after a warm-up, the longer one
     /// before the next exercise after the last set.
     private func plannedRest(after s: GymSet, next: GymSet?, offset: Int) -> Int? {
         guard let next else {
             guard let day, let after = Self.nextUndone(day.exercises, after: offset), after > offset else { return nil }
             return GymRestSettingsView.before(day.exercises[safe: after], setting: restExercises)
         }
-        if next.drop || (s.side == "L" && next.side == "P") { return 0 }
+        if next.drop && next.side == s.side { return 0 }
+        if s.side == "L" && next.side == "P" && next.number == s.number && next.warmup == s.warmup && next.drop == s.drop { return s.plannedSideRest ?? 0 }
         return s.warmup ? 60 : GymRestSettingsView.between(s, setting: restSets)
     }
 
@@ -3386,14 +3387,16 @@ struct TrainingModeView: View {
         if !started { Task { await start() } }
         // The last set of the exercise: on to the next one after a longer rest.
         var rest = set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
-        let otherSide = set.side == "L" && next.exercises[safe: index]?.sets.contains { $0.number == set.number && $0.side == "P" && !$0.done } == true
         // A drop set after it: straight on with the lighter weight.
-        let intoDrop = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })?.drop == true
+        let upcomingSet = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })
+        let intoDrop = upcomingSet?.drop == true && upcomingSet?.side == set.side
+        // The same set's right side next (as the rest preview and the gym live screen check it).
+        let otherSide = set.side == "L" && upcomingSet?.side == "P" && upcomingSet?.number == set.number && upcomingSet?.warmup == set.warmup && upcomingSet?.drop == set.drop
         if intoDrop {
             rest = 0
         } else if otherSide {
-            // Left done: the right side straight after, no rest.
-            rest = 0
+            // Left done: the right side after the plan's short switch (none without it).
+            rest = set.plannedSideRest ?? 0
         } else if !set.warmup, let turn = Self.supersetTurn(next.exercises, from: index) {
             // A superset: A1, B1, A2, B2…, the rest only after each round.
             index = turn.index
