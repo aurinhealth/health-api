@@ -497,7 +497,7 @@ main{max-width:1360px}
 .fpair,.picked{position:relative;background:linear-gradient(112deg,#ebe6ff,#f6f3ff 85%);border-radius:18px}
 .pairtitle{font-size:13px;color:var(--purple);font-weight:650;min-height:23px;padding:3px 14px 0 76px}
 .wire{position:absolute;left:7px;top:calc(100% - 85px);height:57px;width:6px;border:2px solid #9473d8;border-right:none;border-radius:7px 0 0 7px;transform-origin:top}
-.p-edit .frow{padding-inline:1px}.p-edit .fpair .frow{padding-left:9px}
+.p-edit .frow{padding-inline:1px}.p-edit .wire{left:3px}
 .minus{font-size:23px;color:var(--muted)}
 .handle{font-size:23px;touch-action:none;cursor:grab;color:#627969}
 .p-edit .ftext small{font-size:12px}
@@ -800,7 +800,7 @@ main{max-width:1360px}
 .journal>*:first-child{color:var(--muted);font-size:12px;text-transform:uppercase}
 .journal button span:last-child{color:var(--green)}
 .p-card .numbers div:first-child{flex:1.25}
-.p-card .numbers div:first-child b{font-size:19px}
+.p-card .numbers{align-items:baseline}
 .outside{height:100%;background:radial-gradient(ellipse at 75% 26%,#3c9279,transparent 58%),linear-gradient(140deg,#193c39,#122529 70%);display:flex;flex-direction:column;align-items:center;color:#fff;text-align:center;position:relative;overflow:auto}
 .outside:before{content:'';position:absolute;inset:30% -52% -10%;border-radius:50%;box-shadow:0 -36px 80px #73d6b43b,inset 0 12px 48px #69e3bf38;transform:rotate(-28deg);pointer-events:none}
 .outside>.status{width:100%}
@@ -1253,7 +1253,10 @@ main{max-width:1360px}
 .phone.bigger .workScroll .rowset:not(.labels){min-height:56px}
 .phone.bigger .workScroll .rowset.now{min-height:68px}
 .phone .workScroll .table .rowset.labels{font-size:11px}
-.phone.bigger .workScroll .table .rowset.labels{font-size:13px}
+.phone.bigger .workScroll .table .rowset.labels{font-size:15px;letter-spacing:0}
+.phone.bigger .stats .source{font-size:16px}
+.phone.bigger .stats .zones i{height:6px}
+.phone.bigger .rirTarget{display:block;margin-left:0}
 .phone .workScroll .table .actions{padding-bottom:2px}
 .phone .workScroll .table .actions button{min-width:50px}
 .phone .compactIsland i{flex:none}
@@ -1280,6 +1283,11 @@ main{max-width:1360px}
 .phone .short .sectionOpt button.minus{font-size:22px}
 .phone.bigger .table .rowset .last{font-size:16px}
 
+.phone .picker.short .liftActions{position:sticky;bottom:0;background:inherit;border-radius:22px}
+.phone .picker.short:has(.liftActions) .demo{max-width:276px}
+@media(max-height:710px){
+ .live .phone .picker.short:has(.liftActions) .demo{max-width:232px;margin-block:3px}
+}
 </style>
 <main>
 <div id="board"></div></main><script>
@@ -1411,11 +1419,19 @@ function adjust(e,finished,next){
  const direction=down?-1:finished.rir===4?1:0
  if(!direction||next.kind==='band'||next.kg==null&&next.kind!=='bw')return keep
  if(next.kind==='bw')return {...keep,reps:Math.max(1,Math.min(limit,goal+direction)),why}
- const kg=shifted(next,direction)
- if(!possible(next,kg))return {...keep,why:why||'At the equipment limit.'}
- if(down)return {kg,reps:base,why}
+ // Move one equipment step from the logged load, respecting a more conservative
+ // decrease or a larger increase the lifter already scheduled.
+ const kg=shifted(finished,direction)
+ const silent={...keep,silent:true}
+ if(!possible(next,kg))return silent
+ if(down)return next.kg<=kg?silent:{kg,reps:base,why}
+ if(next.kg>=kg)return silent
  const reached=Math.max(goal,finished.reps)
- if(kg>next.kg*1.07&&reached<limit)return {...keep,reps:Math.min(limit,reached+2)}
+ if(kg>finished.kg*1.07&&reached<limit){
+  if(next.kg>finished.kg)return silent
+  const reps=Math.min(limit,reached+2)
+  return next.kg===finished.kg&&keep.reps>=reps?silent:{kg:finished.kg,reps}
+ }
  return {kg,reps:base}
 }
 function recommendation(e,rows,days=7){
@@ -1431,9 +1447,9 @@ function recommendation(e,rows,days=7){
  if(days>=14)return keep
  if(last.rir===0||last.reps<keep.reps)return adjust(e,last,last)
  // A change already made in this workout isn't a second automatic increase.
- if(last.rir==null&&done.some(r=>r.kg!==last.kg||r.target!==last.target))return keep
+ if(last.rir!==4&&done.some(r=>r.kg!==last.kg||r.target!==last.target))return keep
  if(done.some(r=>r.reps<(r.target??e.reps)||r.rir===0)||done.filter(r=>r.rir===1).length>=2)return keep
- return adjust(e,{...last,rir:last.rir??4},last)
+ return adjust(e,{...last,rir:4},last)
 }
 function trimmed(list,minutes,overhead){
  const copy=structuredClone(list)
@@ -3065,7 +3081,7 @@ function setup(el,preset,uid){
   if((r.rir==null&&r.reps>=(r.target??e.reps))||!eligible(r)||page==='end'||!futureRows(e).length)return null
   const next=futureRows(e)[0]
   if(!next||next.kg==null&&next.kind!=='bw')return null
-  if(breakDays>=14&&r.rir===4&&r.reps>=(r.target??e.reps))return {kg:next.kg,reps:next.reps}
+  if(breakDays>=14&&r.rir===4&&r.reps>=(r.target??e.reps))return null
   return adjust(e,r,next)
  }
  function adviceLine(e,r,i,compact){
@@ -3076,6 +3092,7 @@ function setup(el,preset,uid){
   const target=(tip.why?tip.why+' ':'')+(r.kind==='bw'?'Aim for '+tip.reps+' reps':tip.kg!==next.kg?'Next set '+weight+(tip.reps!==next.reps?' × '+tip.reps:''):reps?'Keep '+weight+', aim for '+tip.reps:'Keep '+weight)
   const apply=tip.kg!==next.kg||tip.reps!==next.reps
   const applied=change?.changes.filter(c=>!c.row.done)
+  if(tip.silent&&!applied?.length)return ''
   if(compact){
    const load=applied?.[0]?.row||tip
    const goal=(r.kind==='bw'?'':displayLoad(r,load.kg)+' × ')+load.reps+(r.kind==='bw'?' reps':'')
@@ -3149,7 +3166,7 @@ function setup(el,preset,uid){
    ${collapsed?B('expand',expandWarm?'Hide warm-up sets':plural(e.rows.filter(r=>r.warm).length,'warm-up set')+' completed','showWarm','aria-expanded="'+expandWarm+'"'):''}
    ${rowHTML}
    ${!pre&&(still||!noteClosed)&&!waiting()&&!now().r.warm?'<div class="rirHelp">RIR is how many more reps you could do.'+B('explain','×','','aria-label="Dismiss RIR explanation"')+'</div>':''}
-   ${!waiting()?`<div class="actions row"><span>${pre?(pair&&pair[0]===e?'No rest before '+e.pair+'2':'Rest '+clock(e.rest)):''}</span>${exerciseActions(e)}${B('plus:'+e.id,'+ Set')}</div>`:''}</div>`
+   ${!waiting()?`<div class="actions row"><span>${pre?(pair&&pair[0]===e?'No rest':'Rest '+clock(e.rest)):''}</span>${exerciseActions(e)}${B('plus:'+e.id,'+ Set')}</div>`:''}</div>`
  }
  function details(){
   return bg()+header('Sets','cancelDetail','Cancel')+`<div class="exerciseHead">${rr(current)}<div><h2>${current.name}</h2><p>${line(current)}</p></div></div>
@@ -3176,10 +3193,10 @@ function setup(el,preset,uid){
   const load=displayLoad(r)+(r.each?' each':'')+' × '+r.reps
   const hint=(r.warm?'Warm-up '+r.label:'Set '+r.label+' of '+work(e).length)+(r.side==='L'?', left':r.side==='R'?', right':'')
   const controls=rest?B('more','+15 s','glass cap')+B('skip','Start set','primary'):r.kg==null&&r.kind!=='bw'?B('toApp','Choose weight','primary'):B('log','Set done','primary')
-  const progress='<i style="--pct:'+100*(rest&&surface==='minimal'?(remaining?Math.min(.95,1-remaining/duration):1):r.warm?0:r.label/work(e).length)+'%"></i>'
+  const progress='<i style="--pct:'+100*(rest?(remaining?Math.min(.95,1-remaining/duration):1):r.warm?0:r.label/work(e).length)+'%"></i>'
   const compact=B('island',progress+(surface==='minimal'?'':'<span class="'+(rest?'islandTime':'')+'">'+(rest?restTime():displayLoad(r))+'</span>'),'compactIsland','aria-label="Set progress"')
   const panel=`<section class="activityPanel">
-   <div class="row"><b>${rest?'Rest / Next, '+hint:hint}</b><span>${noWatch?'':pulse()+' bpm　'}Total <span class="totalClock">${clock(elapsed())}</span></span></div>
+   <div class="row"><b>${rest?(remaining?'Rest, next ':'Rest over, ')+hint.toLowerCase():hint}</b><span>${noWatch?'':pulse()+' bpm　'}Total <span class="totalClock">${clock(elapsed())}</span></span></div>
    <div class="row activityInfo"><div><h3>${e.name}</h3><b>${load}</b></div>${rest?'<strong class="islandTime">'+restTime()+'</strong>':''}</div>
    <div class="sides">${controls}</div></section>`
   return `<div class="outside ${surface}">${lock?statusBar+'<p>Monday, December 21</p><div class="wallClock">'+clock(1050+Math.floor(elapsed()/60))+'</div>'+panel:surface==='wide'?panel:compact}</div>`
@@ -3206,7 +3223,7 @@ function setup(el,preset,uid){
   <div class="tools">${workoutTools(focus,r)}<div class="glass">${B('info:'+focus.id,'Technique')}${B('history:'+focus.id,'History')}</div>${B('menu','•••','glass moreBtn','aria-label="Edit workout"')}</div>
   ${!waiting()&&r.kg==null&&r.kind!=='bw'?'<div class="sheet glass notice row">Pick a weight you could lift about '+(e.reps+4)+' times. Stop at '+e.reps+'.</div>':''}
   ${!waiting()&&tempo(e)&&r===e.rows[0]?'<div class="sheet notice glass row">'+tempo(e)+'</div>':''}
-  ${breakDays>=14&&!undoChange?'<div class="sheet notice glass row">'+changeText+'</div>':''}${undoChange?'<div class="sheet notice glass row">'+changeText+B('undoChange','Undo')+'</div>':''}
+  ${breakDays>=14&&!waiting()&&!undoChange?'<div class="sheet notice glass row">'+changeText+'</div>':''}${undoChange?'<div class="sheet notice glass row">'+changeText+B('undoChange','Undo')+'</div>':''}
   ${between||paired?`<div class="table card sheet bridge">
    ${paired?finishedRound(now()):B('finished:'+e.id,'<span class="tick">'+tick+'</span><div><b>'+e.name+'</b><small>'+plural(work(e).length,'set')+', '+summary+'</small></div><span>›</span>','receipt')}
    ${rest()}</div>`:table(e)}
@@ -3381,7 +3398,7 @@ function setup(el,preset,uid){
  function launchWorkout(){queue=sequence(plan);at=0;locked=false;startTime=exerciseTime=Date.now();return runPart(order.find(n=>enabled[n]))}
  function workoutTools(e,r){
   const next=after(),sec=plannedRest(now())
-  const title=!sec&&next?.r.side==='R'?'Switch sides':!sec&&next?.r.drop?'No rest':!sec&&e.pair?'No rest before '+e.pair+(1+plan.filter(t=>t.pair===e.pair).indexOf(next?.e)):!sec?'No rest':'Rest '+clock(sec)
+  const title=!sec&&next?.r.side==='R'?'Switch sides':!sec?'No rest':'Rest '+clock(sec)
   return B('restSetup',waiting()?'Rest '+clock(duration):title,'liftRest glass')
  }
  function exerciseActions(e){
@@ -3513,8 +3530,8 @@ function setup(el,preset,uid){
   `${demo(x.name)}${safeLift(x)?'<p class="safety">'+safety+'</p>':''}<div class="insight"><div class="techMap"><div><b>${muscles[x.muscle]}</b><p>${x.machine}</p></div>${anatomy(target,'tech'+key)}</div><p>${cues[id]||x.tip||'Set up in a stable position. Use a comfortable range of motion and control the return.'}</p></div>
   <div class="sides">${instructions[x.name]?B('form:'+id,'Check form','glass'):''}${guide?B('tips:'+id,'Step by step','glass'):''}<a class="glass" href="${url}" target="_blank" rel="noopener noreferrer">${guide?.video?'Video on YouTube':'Find a video'}</a></div>
   <div class="sides">${B('like:'+id,'Like',x.vote>0?'chosen':'glass')}${B('avoid:'+id,'Avoid in plans',x.vote<0?'chosen':'glass')}</div>`}
-  ${B('note:'+id,note?'Edit note':'Add a note','glass cap')}
-  ${active?'<div class="sides">'+B('replace:'+id,'Swap','glass')+B('removeAsk:'+id,'Remove','glass')+'</div>':''}`)
+  <div class="sides liftActions">${B('note:'+id,note?'Edit note':'Add a note','glass cap')}
+  ${active?B('replace:'+id,'Swap','glass')+B('removeAsk:'+id,'Remove','glass'):''}</div>`)
 
  }
  function finishEarly(){
@@ -3530,7 +3547,7 @@ function setup(el,preset,uid){
   const best=improved.length?{e:improved[0].e,r:improved[0].done.find(r=>r.kg===improved[0].top)}:null
   const targets4=results.filter(t=>t.done.length).map(({e,full,done})=>{
    const r=done.at(-1),pending=futureRows(e)[0]
-   const tip=first?{kg:(pending||r).kg,reps:(pending||r).target??e.reps}:full?recommendation(e,done):{kg:r.kg,reps:r.target??e.reps}
+   const tip=first&&!full?adjust(e,r,pending||r):full?recommendation(e,done):{kg:r.kg,reps:r.target??e.reps}
    return '<span class="target"><span>'+e.name+'</span><b>'+(r.kind==='bw'?tip.reps+' reps':displayLoad(r,tip.kg)+(r.each?' each':'')+' × '+tip.reps)+'</b></span>'
   })
   const next=targets4.length?targets4.slice(0,2).join('')+(targets4.length>2?'<details><summary>Show '+(targets4.length-2)+' more</summary>'+targets4.slice(2).join('')+'</details>':''):'Start with your planned sets.'
@@ -3621,7 +3638,9 @@ function setup(el,preset,uid){
   const changed=el.querySelector('.scopeRow')
   if(changed&&table&&!waiting()&&changed.offsetTop+changed.offsetHeight>table.clientHeight)table.scrollTop=changed.getBoundingClientRect().bottom-table.getBoundingClientRect().bottom+18
   if(row&&table){
-   const target=changed&&!waiting()?changed:row
+   const following=row.nextElementSibling
+   const fitLast=waiting()&&following?.matches('.rowset:last-child')&&following.getBoundingClientRect().bottom-row.getBoundingClientRect().top+24<=table.clientHeight
+   const target=fitLast?following:changed&&!waiting()?changed:row
    const bottom=table.getBoundingClientRect().bottom-16.5
    const delta=target.getBoundingClientRect().bottom-bottom
    if(delta>0){
@@ -3705,6 +3724,7 @@ function setup(el,preset,uid){
    if(result){
     const starting=r.kg==null&&!r.warm&&!e.rows.some(t=>t.warm)
     if(result.kg!==r.kg){
+     delete result.change
      for(const y of e.rows)delete y.change
      const pending=futureRows(e)
      if(!r.done&&eligible(r))propagate(e,starting?pending:pending.slice(pending.indexOf(r)),{kg:result.kg,parts:result.parts,typed:true})
@@ -3810,8 +3830,9 @@ function setup(el,preset,uid){
   if(editingLive&&page==='edit'&&['cancel','save'].includes(a)){
    editingLive=false
    if(a==='cancel'){({plan,queue,at,page}=liveBackup);return show()}
-   if(liveBackup.page==='pause'&&plan.includes(now().e)&&now().e.rows.includes(now().r)){
+   if(liveBackup.page==='pause'&&now().r.done&&plan.includes(now().e)&&now().e.rows.includes(now().r)){
     queue=queue.filter(t=>t.r.done&&plan.includes(t.e)).concat(sequence(plan).filter(t=>!t.r.done))
+    at=queue.filter(t=>t.r.done).length-1
     if(after())return go('pause')
    }
    return rebuild()
@@ -4051,6 +4072,7 @@ function setup(el,preset,uid){
   if(a==='saveNote'){catalog[id].note=el.querySelector('textarea').value;return technique(id,false)}
   if(a==='info'||a==='history')return technique(id,a==='history')
   if(a==='close'){if(page==='add'){el.querySelector('.results').innerHTML=results()}if(page!=='add')editingRest=false;el.querySelector('.popup')?.remove();if(page==='guide'||page==='stretch')due=Date.now()+left*1000;return}
+  if(a==='finished'||(a==='sets'&&editingLive&&e.rows.every(t=>t.done)))return modal('<h2>'+e.name+'</h2><p>Tap a check mark to undo a set.</p><div>'+e.rows.map((r,i)=>r.done?doneRow({e,r,i},r.warm?'Warm-up '+r.label:'Set '+r.label):'').join('')+'</div>')
   if(a==='sets'){scope=null;detailSnapshot=structuredClone(e);current=e;info=page;return go('detail')}
   if(a==='cancelDetail'&&detailSnapshot&&detailSnapshot.id===current.id){
    Object.assign(current,detailSnapshot)
@@ -4087,7 +4109,7 @@ function setup(el,preset,uid){
   }
   if(a==='finish')return finishEarly()
   if(a==='end')return go('end')
-  if(a==='finished')return modal('<h2>'+e.name+'</h2><p>Tap a check mark to undo a set.</p><div>'+e.rows.map((r,i)=>r.done?doneRow({e,r,i},r.warm?'Warm-up '+r.label:'Set '+r.label):'').join('')+'</div>')
+
   if(a==='logbook')return book(e)
   if(a==='rir'){
    editRir={e,r,i:+j}
@@ -4119,7 +4141,7 @@ function setup(el,preset,uid){
   if(statsBox&&statsBox.dataset.sec!==String(elapsed()))statsBox.outerHTML=stats()
   el.querySelectorAll('.totalClock').forEach(t=>t.textContent=clock(elapsed()))
   if(!waiting())return
-  if(surface==='minimal')el.querySelector('.compactIsland i')?.style.setProperty('--pct',(remaining?Math.min(95,100*(1-remaining/duration)):100)+'%')
+  if(surface==='minimal'||surface==='compact')el.querySelector('.compactIsland i')?.style.setProperty('--pct',(remaining?Math.min(95,100*(1-remaining/duration)):100)+'%')
   const was=remaining
   remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000))
   if(was&&!remaining)expired=true
@@ -4273,6 +4295,16 @@ function setup(el,preset,uid){
    if(/^[1-9]\d?$/.test(x.value)){
     const row=find(id).rows[i]
     row.reps=+x.value
+    if(waiting()&&row.done&&eligible(row)&&row===now().r){
+     const feedback=el.querySelector('.rest .qbox')
+     if(feedback){
+      if(row.change&&after().e===find(id)){
+       revert(row)
+       el.querySelector('.rest .editpair').outerHTML=restFields(after())
+      }
+      feedback.outerHTML=questions(now())
+     }
+    }
     if(!row.done&&(page==='detail'||row!==now()?.r))row.target=row.reps
    }
   }
