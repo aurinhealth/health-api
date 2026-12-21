@@ -4407,7 +4407,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // "Unavený" in the morning: the coach asks again before the session (coach-push.js tiredCheck).
       if(isToday){const tired=tiredCheck({date,feeling,tired:morning?.tired,eased:morning?.eased,sessions:body.plan,now:localNow().slice(11,16),zone:body.readiness?.zone,target:body.strain?.target,history:fitness?.activities||[]});if(tired)body.tiredCheck=tired;}
       // The short warm-up before and stretching after a ride, run or swim (sport-routines.js).
-      if(isToday){const routines=await todayRoutines(env.DB,{plan:body.plan,state:morning?.stateRow,checkin});if(Object.keys(routines).length)body.sportRoutines=routines;}
+      if(isToday){const routines=await todayRoutines(env.DB,{plan:body.plan,state:morning?.stateRow,checkin});if(!routines)body.routinesUnread=true;else if(Object.keys(routines).length)body.sportRoutines=routines;}
       // Back from Sick: "Easing back in" and, after today's session, how it felt (illness-return.js).
       if(isToday){const back=illnessReturn(morning?.stateRow,date,{trained:(body.plan||[]).some(i=>i.kind==='workout'&&i.done)});if(back)body.illnessReturn=back;}
       const missedRead=await missedReading;

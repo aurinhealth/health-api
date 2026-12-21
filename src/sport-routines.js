@@ -57,11 +57,12 @@ export function sportRoutines({ plan = [], sports, pain = [] }) {
   return out;
 }
 
-/** The routines of today's answer: none on a sick or paused day, nor when the
+/** The routines of today's answer: none on a sick or paused day, null when the
  * athlete's state (its pains with it) or the choice could not be read. */
 export async function todayRoutines(db, { plan, state, checkin }) {
-  if (!state || checkin === "sick" || (state.status || "active") !== "active") return {};
   if (!(plan || []).some(i => i.kind === "workout" && ROUTINE_SPORTS.includes(i.sport))) return {};
+  if (!state) return null;
+  if (checkin === "sick" || (state.status || "active") !== "active") return {};
   const sports = await savedRoutineSports(db).catch(error => { console.warn("Routine sports not read", error?.message); return null; });
-  return sportRoutines({ plan, sports, pain: painAreas(usedMemories(state)).map(a => a.id) });
+  return sports && sportRoutines({ plan, sports, pain: painAreas(usedMemories(state)).map(a => a.id) });
 }

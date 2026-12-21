@@ -68,14 +68,15 @@ test("Today has them only for a healthy, active athlete whose pains are known", 
   const db = createD1(); db.userId = 1;
   const state = (more = {}) => ({ status: "active", memories: [], ...more });
   const today = (options = {}) => todayRoutines(db, { plan: every, state: state(), checkin: null, ...options });
-  // Before the setup's table exists, and with nothing chosen: the defaults.
-  assert.deepEqual(await today(), {});
+  // Not read is not the same as turned off.
+  assert.equal(await today(), null);
+  assert.equal(await today({ state: null }), null);
   await updateTrainingSetup(db, { goal: "strength" });
   assert.deepEqual(Object.keys(await today()), ["ride", "run"]);
   await updateTrainingSetup(db, { routineSports: { warmup: { ride: false, run: false }, stretching: { run: false, swim: true } } });
   const chosen = await today();
   assert.deepEqual([Object.keys(chosen.ride), Object.keys(chosen.swim), chosen.run], [["stretching"], ["stretching"], undefined]);
-  for (const options of [{ checkin: "sick" }, { state: null }, { state: state({ status: "injured" }) }, { state: state({ status: "sick" }) }, { plan: [planned("strength")] }]) assert.deepEqual(await today(options), {});
+  for (const options of [{ checkin: "sick" }, { state: null, plan: [planned("strength")] }, { state: state({ status: "injured" }) }, { state: state({ status: "sick" }) }, { plan: [planned("strength")] }]) assert.deepEqual(await today(options), {});
   const sore = await today({ state: state({ memories: ["Bolí mě koleno"] }) });
   assert.ok(sore.ride.stretching.items.length >= 3);
 }));

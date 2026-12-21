@@ -82,7 +82,7 @@ export async function stretchPush(db, { state, date, now, allowed, today, send }
   if (!(await allowed())) return { sent: 0, reason: "no-pro" };
   const answer = await today().catch(() => null);
   // Today, or its training, not read: a later run tries again.
-  if (!answer || (answer.unavailable || []).some(part => part === "training")) { await release(seen); return { sent: 0, reason: "no-today" }; }
+  if (!answer || answer.routinesUnread || (answer.unavailable || []).some(part => part === "training")) { await release(seen); return { sent: 0, reason: "no-today" }; }
   const nudge = stretchNudge(activity, answer);
   if (!nudge) return { sent: 0, reason: "nothing-to-offer" };
   if (!(await claim(STRETCH_PUSH))) return { sent: 0, reason: "already-sent" };

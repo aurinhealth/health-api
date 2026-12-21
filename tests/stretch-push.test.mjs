@@ -108,6 +108,7 @@ test("not delivered or Today not read: a later run tries again", async () => {
   const { sent, go } = await setup();
   assert.equal((await go({ today: async () => { throw new Error("down"); } })).reason, "no-today");
   assert.equal((await go({ today: async () => ({ plan: [], unavailable: ["training"] }) })).reason, "no-today");
+  assert.equal((await go({ today: async () => ({ plan: [], routinesUnread: true }) })).reason, "no-today");
   assert.equal((await go({ send: async () => 0 })).sent, 0);
   assert.equal((await go()).sent, 1);
   assert.equal(sent.length, 1);
