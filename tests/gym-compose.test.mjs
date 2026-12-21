@@ -7,7 +7,7 @@ import { scopedDb } from "../src/tenancy.js";
 
 const date = "2026-11-20";
 const shift = n => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-const history = (dates, names = ["DB bench press", "Low row", "Pivot leg press", "Cable curl"]) => dates.flatMap(d => names.map(exercise => ({ workout_date: d, exercise, actual_kg: 20, actual_reps: 8, set_no: 1 })));
+const history = (dates, names = ["Dumbbell Bench Press", "Seated Cable Row", "Leg Press", "Cable Curl"]) => dates.flatMap(d => names.map(exercise => ({ workout_date: d, exercise, actual_kg: 20, actual_reps: 8, set_no: 1 })));
 const context = (extra = {}) => ({ date, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: history([-16, -13, -10, -7, -5, -3].map(shift)), plannedSessions: [] }, athleteState: { status: "active", memories: [] }, trainingSetup: { experience: "regular" }, ...extra });
 const env = () => ({ DB: scopedDb(createD1(), 1), USER_ID: 1, USER_IS_OWNER: true, OPENAI_API_KEY: "test", COACH_FIRST_GYM: "true" });
 const answer = session => async () => ({ text: JSON.stringify(session) });
@@ -16,10 +16,10 @@ const options = { durationMinutes: 60 };
 test("the coach steps aside for a plan, a chosen focus, a deload, beginners, pain, few sessions and a long break", () => {
   const ctx = context(), plan = generateStrengthPlan(ctx, options);
   assert.equal(gymHeld({ context: ctx, options, plan }), null);
-  assert.equal(gymHeld({ context: ctx, options: { ...options, planPhase: { exercises: ["Low row"] } }, plan }), "plan");
+  assert.equal(gymHeld({ context: ctx, options: { ...options, planPhase: { exercises: ["Seated Cable Row"] } }, plan }), "plan");
   assert.equal(gymHeld({ context: ctx, options: { ...options, focusMuscles: ["back"] }, plan }), "chosen");
   assert.equal(gymHeld({ context: ctx, options: { ...options, focus: "upper", focusSource: "week" }, plan }), null, "the week's upper day is still the coach's");
-  assert.equal(gymHeld({ context: ctx, options: { ...options, avoidExercises: ["Low row"] }, plan }), "variant");
+  assert.equal(gymHeld({ context: ctx, options: { ...options, avoidExercises: ["Seated Cable Row"] }, plan }), "variant");
   assert.equal(gymHeld({ context: ctx, options, plan: { ...plan, deload: { reason: "x" } } }), "deload");
   assert.equal(gymHeld({ context: context({ trainingSetup: { experience: "beginner" } }), options, plan }), "beginner");
   assert.equal(gymHeld({ context: context({ athleteState: { status: "active", memories: ["Bolí mě koleno při dřepech"] } }), options, plan }), "pain");
@@ -42,11 +42,11 @@ test("the coach's session keeps to the rules' exercises, swaps, order, volume an
   assert.deepEqual(gymComposeFaults({ session: { exercises: rules.map(e => ({ ...e, sets: 5 })) }, plan }), ["sets"]);
   assert.ok(gymComposeFaults({ session: { exercises: rules.slice(0, 1) }, plan }).includes("count"));
   // A main lift after an isolation exercise of the same muscle.
-  const fake = { rows: [["WORK", "Cable curl", "1"], ["WORK", "DB bench press", "1"], ["WORK", "Cable fly", "1"], ["WORK", "Low row", "1"]], swaps: {} };
-  assert.ok(gymComposeFaults({ session: { exercises: [{ name: "Cable fly", sets: 1 }, { name: "DB bench press", sets: 1 }, { name: "Low row", sets: 1 }] }, plan: fake }).includes("order"));
+  const fake = { rows: [["WORK", "Cable Curl", "1"], ["WORK", "Dumbbell Bench Press", "1"], ["WORK", "Cable Fly", "1"], ["WORK", "Seated Cable Row", "1"]], swaps: {} };
+  assert.ok(gymComposeFaults({ session: { exercises: [{ name: "Cable Fly", sets: 1 }, { name: "Dumbbell Bench Press", sets: 1 }, { name: "Seated Cable Row", sets: 1 }] }, plan: fake }).includes("order"));
   // Spared legs: no leg exercise the rules did not put there.
-  const upper = { rows: [["WORK", "DB bench press", "1"], ["WORK", "Low row", "1"], ["WORK", "Cable curl", "1"]], swaps: { back: ["Barbell good morning"] }, protectedLegs: true };
-  assert.ok(gymComposeFaults({ session: { exercises: [{ name: "DB bench press", sets: 1 }, { name: "Barbell good morning", sets: 1 }, { name: "Cable curl", sets: 1 }] }, plan: upper, history: [{ exercise: "Barbell good morning" }] }).includes("legs"));
+  const upper = { rows: [["WORK", "Dumbbell Bench Press", "1"], ["WORK", "Seated Cable Row", "1"], ["WORK", "Cable Curl", "1"]], swaps: { back: ["Barbell Good Morning"] }, protectedLegs: true };
+  assert.ok(gymComposeFaults({ session: { exercises: [{ name: "Dumbbell Bench Press", sets: 1 }, { name: "Barbell Good Morning", sets: 1 }, { name: "Cable Curl", sets: 1 }] }, plan: upper, history: [{ exercise: "Barbell Good Morning" }] }).includes("legs"));
 });
 
 test("the coach's session is built by the rules: its order, its fewer sets, never more sets or its own weights", async () => {
@@ -88,9 +88,9 @@ test("review: no muscle gets more exercises or sets than the rules gave it, swap
   const piled = [...keep, ...plan.swaps[m].slice(0, rules.length - keep.length).map(name => ({ name, sets: 3 }))];
   assert.ok(gymComposeFaults({ session: { exercises: piled }, plan, history: plan.swaps[m].map(exercise => ({ exercise })) }).includes("muscle"));
   // A swap more tiring than every rules exercise of its muscle.
-  const fake = { rows: [["WORK", "Cable curl", "1"], ["WORK", "Cable curl", "2"], ["WORK", "DB bench press", "1"], ["WORK", "Low row", "1"]], swaps: { biceps: ["Hammer curl"], back: ["Barbell good morning"] } };
-  const heavy = Object.keys(EXERCISES).find(n => EXERCISES[n].muscle === "back" && EXERCISES[n].fatigue > EXERCISES["Low row"].fatigue);
-  if (heavy) { fake.swaps.back = [heavy]; assert.ok(gymComposeFaults({ session: { exercises: [{ name: "DB bench press", sets: 1 }, { name: heavy, sets: 1 }, { name: "Cable curl", sets: 2 }] }, plan: fake, history: [{ exercise: heavy }] }).includes("fatigue")); }
+  const fake = { rows: [["WORK", "Cable Curl", "1"], ["WORK", "Cable Curl", "2"], ["WORK", "Dumbbell Bench Press", "1"], ["WORK", "Seated Cable Row", "1"]], swaps: { biceps: ["Hammer Curl"], back: ["Barbell Good Morning"] } };
+  const heavy = Object.keys(EXERCISES).find(n => EXERCISES[n].muscle === "back" && EXERCISES[n].fatigue > EXERCISES["Seated Cable Row"].fatigue);
+  if (heavy) { fake.swaps.back = [heavy]; assert.ok(gymComposeFaults({ session: { exercises: [{ name: "Dumbbell Bench Press", sets: 1 }, { name: heavy, sets: 1 }, { name: "Cable Curl", sets: 2 }] }, plan: fake, history: [{ exercise: heavy }] }).includes("fatigue")); }
   const own = await coachGymSession(env(), { context: ctx, options, plan, ask: answer({ name: "Rehab: šetříme koleno", exercises: rules, why: "Back first." }), log: false });
   assert.doesNotMatch(own.planName, /Rehab/);
   assert.match(own.rationale, /^Back first\./);

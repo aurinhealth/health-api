@@ -51,8 +51,8 @@ test("parseFormReview normalizes, trims and caps counts and lengths", () => {
 
 test("reviewFormSet validates input count and exercise", async () => {
   await assert.rejects(() => reviewFormSet({}, { exercise: "", frames: [{ image: TINY_JPEG }, { image: TINY_JPEG }] }), /cvik|Exercise/i);
-  await assert.rejects(() => reviewFormSet({}, { exercise: "Low row", frames: [{ image: TINY_JPEG }] }), /2/);
-  await assert.rejects(() => reviewFormSet({}, { exercise: "Low row", frames: Array(7).fill({ image: TINY_JPEG }) }), /6/);
+  await assert.rejects(() => reviewFormSet({}, { exercise: "Seated Cable Row", frames: [{ image: TINY_JPEG }] }), /2/);
+  await assert.rejects(() => reviewFormSet({}, { exercise: "Seated Cable Row", frames: Array(7).fill({ image: TINY_JPEG }) }), /6/);
 });
 
 test("reviewFormSet uses zero D1 reads, injects catalog context and caps high-detail frames to 2", async () => {
@@ -65,7 +65,7 @@ test("reviewFormSet uses zero D1 reads, injects catalog context and caps high-de
     { label: "late_end", image: TINY_JPEG }
   ];
   const res = await withLang("cs", () => reviewFormSet(env, {
-    exercise: "Low row",
+    exercise: "Seated Cable Row",
     setLine: "Série 2, 50 kg × 10",
     view: "side",
     reps: 10,
@@ -93,7 +93,7 @@ test("reviewFormSet uses zero D1 reads, injects catalog context and caps high-de
   assert.equal(captured.model, "gpt-6-luna");
   assert.equal(captured.maxOutputTokens, 700);
   const content = captured.input[0].content;
-  assert.match(content[0].text, /Low row/);
+  assert.match(content[0].text, /Seated Cable Row/);
   assert.match(content[0].text, /Katalog – nastavení/);
   assert.match(content[0].text, /1:setup, 2:early_peak, 3:late_peak, 4:late_end/);
   assert.deepEqual(content.slice(1).map(p => p.detail), ["high", "high", "low", "low"]);

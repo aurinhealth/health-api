@@ -10,7 +10,7 @@ test('the exercise the athlete turned down, in Czech and English', () => {
   assert.deepEqual(unwantedExercises(['Místo floor pressu dej bench press']), ['Barbell Floor Press']);
   assert.deepEqual(unwantedExercises(["I don't want the floor press today"]), ['Barbell Floor Press']);
   assert.deepEqual(unwantedExercises(['Nechce v tréninku floor press; místo něj bench press.']), ['Barbell Floor Press']);
-  assert.ok(unwantedExercises(['bez bench pressu']).includes('Barbell bench press'));
+  assert.ok(unwantedExercises(['bez bench pressu']).includes('Barbell Bench Press'));
 });
 
 test('the replacement and plain wishes are no refusal', () => {
@@ -24,7 +24,7 @@ test('the replacement and plain wishes are no refusal', () => {
     assert.deepEqual(unwantedExercises([text]), [], text);
   for (const text of ['Nechci floor press, bench press je ok', 'Místo floor pressu bench press', 'bez floor pressu, bench press nech'])
     assert.deepEqual(unwantedExercises([text]), ['Barbell Floor Press'], text);
-  assert.ok(unwantedExercises(['Nechci floor press ani bench press']).includes('Barbell bench press'));
+  assert.ok(unwantedExercises(['Nechci floor press ani bench press']).includes('Barbell Bench Press'));
 });
 
 test('the coach gym card carries the exercise turned down in the chat', () => {

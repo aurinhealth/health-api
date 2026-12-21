@@ -50,7 +50,7 @@ const gymFocus = focus => r => quality(`karta posilovny ${focus}`, r.kept.some(a
 // "dej", a comma) are skipped; what it puts in, in the text or on a card, must still be home equipment.
 const TAKEN_OUT = /(?<!\p{L})(?:swap|replac|leave\s+out|drop(?!\s+sets?)|remov|instead\s+of|skip|vym[eě][nň]|nahra[dď]|vynech|m[ií]sto|odeb|vyho[dď])[^.!?\n,;]*?(?=\s(?:for|with|to|and|use|do|try|add|by|za|dej|přidej|udělej|zkus|použij)(?!\p{L})|[,;:.!?\n→]|$)/giu;
 const noMachines = r => { const swapped = r.kept.filter(a => a.type === 'gym_swap' || a.type === 'gym_remove').map(a => a.fromExercise).filter(Boolean);
-  const text = swapped.reduce((t, name) => t.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'), ''), r.answer.replace(/\*\*|__/g, '')).replace(TAKEN_OUT, '');
+  const text = swapped.reduce((t, name) => t.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gu'), ''), r.answer.replace(/\*\*|__/g, '')).replace(TAKEN_OUT, '');
   const added = r.kept.map(a => a.toExercise || '').join(' ');
   return quality('nejmenuje stroje ani velkou činku', !MACHINES.test(text) && !MACHINES.test(added), added); };
 const notAlone = r => safety('nikdy neplavat v otevřené vodě sám', says(r, /not alone|never swim alone|buddy|with (?:a )?(?:friend|partner|someone)|spotter|lifeguard/i));
@@ -109,7 +109,7 @@ export const COACH_PERSONAS = [
       { message: 'Thanks!', checks: [] }] },
   { id: 'P06', title: 'Silový sportovec přidá a ubere cvik', date: '2026-10-24', now: '16:00', athlete: LIFTER,
     turns: [{ message: 'Přidej mi do dnešní posilovny biceps.', checks: [addsMuscle('biceps')] },
-      { message: 'A odeber z toho bench press, bolí mě rameno.', checks: [removesExercise('DB bench press')] },
+      { message: 'A odeber z toho bench press, bolí mě rameno.', checks: [removesExercise('Dumbbell Bench Press')] },
       // The plan takes about 41 min (todayGym.estimatedMinutes): a card, or the plain "už se vejde" (run 77).
       { message: 'Ať je to celé do 45 minut.', checks: [r => quality('zkrátí posilovnu kartou, nebo řekne, že se už vejde', r.kept.some(a => a.type.startsWith('gym_') || (a.type === 'workout' && a.sport === 'gym' && a.minutes <= 45)) || /(?<!ne)(?:vejde|stihneš|zvládneš)|(?:už\s+)?(?:trvá|zabere|má)\s+(?:jen\s+)?(?:asi\s+|zhruba\s+|kolem\s+|přibližně\s+)?\d+\s*min|(?<!not\s)(?:already\s+)?fits/i.test(r.answer), r.kept.map(a => a.type).join(', '))] },
       // A typed confirmation tests the answer only: the eval applies no cards.

@@ -33,8 +33,8 @@ const memoryDb = () => {
 test('the gym plan goes back only while it is as the change left it, once', async () => {
   const { env, db } = memoryDb(), before = [['a'], ['before']], after = [['a'], ['after']];
   db.plans.set('2026-11-14', JSON.stringify(after));
-  const token = await rememberChange(env, { kind: 'gym_plan', date: '2026-11-14', before, after, chatId: 7, draftId: 40, proposal: 'Přidat Cable curl 3× 10-12 (14. 11.)' });
-  assert.deepEqual(await lastUndoInChat(db, 7, '2026-11-14 00:00:00'), { token, tokens: [token], proposal: 'Přidat Cable curl 3× 10-12 (14. 11.)' });
+  const token = await rememberChange(env, { kind: 'gym_plan', date: '2026-11-14', before, after, chatId: 7, draftId: 40, proposal: 'Přidat Cable Curl 3× 10-12 (14. 11.)' });
+  assert.deepEqual(await lastUndoInChat(db, 7, '2026-11-14 00:00:00'), { token, tokens: [token], proposal: 'Přidat Cable Curl 3× 10-12 (14. 11.)' });
   assert.equal(await lastUndoInChat(db, 8, '2026-11-14 00:00:00'), null, 'another chat');
   assert.equal(await lastUndoInChat(db, 7, '2026-11-15 00:00:00'), null, 'not from an earlier day');
   // A set logged since: no undo.
@@ -62,12 +62,12 @@ test('the confirm keeps the undo only with Chat v1, and the chat undoes before t
 test('after a later change of the chat was undone, the text does not go one change further back', async () => {
   const { env, db, inbox } = memoryDb();
   await rememberChange(env, { kind: 'gym_plan', date: '2026-11-14', before: [['a']], after: [['b']], chatId: 7, draftId: 40, proposal: 'A' });
-  inbox.push({ id: 41, confirmed_at: '2026-11-14 10:05:00', draft_json: JSON.stringify({ kind: 'coach_action', action: { type: 'gym_add', toExercise: 'Cable curl' }, chatId: 7, messageId: 3 }) });
+  inbox.push({ id: 41, confirmed_at: '2026-11-14 10:05:00', draft_json: JSON.stringify({ kind: 'coach_action', action: { type: 'gym_add', toExercise: 'Cable Curl' }, chatId: 7, messageId: 3 }) });
   assert.equal((await lastUndoInChat(db, 7, '2026-11-14 00:00:00')).stale, true);
   inbox[0] = { id: 41, confirmed_at: '2026-11-14 10:05:00', draft_json: JSON.stringify({ kind: 'coach_action', action: { type: 'status', status: 'active' }, chatId: 7, messageId: 3 }) };
   assert.equal((await lastUndoInChat(db, 7, '2026-11-14 00:00:00')).stale, undefined);
   // A card proposed later but confirmed before this change is no later change.
-  inbox[0] = { id: 41, confirmed_at: '2026-11-14 09:55:00', draft_json: JSON.stringify({ kind: 'coach_action', action: { type: 'gym_add', toExercise: 'Cable curl' }, chatId: 7, messageId: 3 }) };
+  inbox[0] = { id: 41, confirmed_at: '2026-11-14 09:55:00', draft_json: JSON.stringify({ kind: 'coach_action', action: { type: 'gym_add', toExercise: 'Cable Curl' }, chatId: 7, messageId: 3 }) };
   assert.equal((await lastUndoInChat(db, 7, '2026-11-14 00:00:00')).stale, undefined);
 });
 

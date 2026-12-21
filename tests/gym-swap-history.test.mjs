@@ -13,12 +13,14 @@ const fakeDb = rows => {
 };
 
 test('a swap reaches an exercise done before the recent window', async () => {
-  const db = fakeDb([row('2026-07-01', 'Barbell bench press', 60, 1), row('2026-07-01', 'Barbell bench press', 60, 2)]);
-  const history = await withHistoryOf(db, recent, ['Barbell bench press']);
+  const db = fakeDb([row('2026-07-01', 'Barbell Bench Press', 60, 1), row('2026-07-01', 'Barbell Bench Press', 60, 2)]);
+  const history = await withHistoryOf(db, recent, ['Barbell Bench Press']);
   assert.equal(history.length, 502);
-  assert.match(db.calls[0].sql, /exercise IN \(\?\) AND workout_date <= \?/);
+  assert.match(db.calls[0].sql, /exercise IN \(\?,\?\) AND workout_date <= \?/);
+  // The sets saved before the exercise was renamed too.
+  assert.deepEqual(db.calls[0].args.slice(1, 3), ['Barbell Bench Press', 'Barbell bench press']);
   assert.equal(db.calls[0].args.at(-2), '2026-10-01');
-  const bench = gymAlternatives('Barbell Floor Press', history).find(a => a.name === 'Barbell bench press');
+  const bench = gymAlternatives('Barbell Floor Press', history).find(a => a.name === 'Barbell Bench Press');
   assert.equal(bench.source, 'own-history');
   assert.ok(bench.kg >= 60);
 });
@@ -26,7 +28,7 @@ test('a swap reaches an exercise done before the recent window', async () => {
 test('no extra read when the recent window holds everything', async () => {
   const db = fakeDb([]);
   const few = recent.slice(0, 20);
-  assert.equal(await withHistoryOf(db, few, ['Barbell bench press']), few);
+  assert.equal(await withHistoryOf(db, few, ['Barbell Bench Press']), few);
   assert.equal(db.calls.length, 0);
 });
 

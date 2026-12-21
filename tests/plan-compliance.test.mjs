@@ -49,13 +49,13 @@ test("one exercise counts at most 150 % of its sets", () => {
   // 2026-10-23: the pushdown planned at 5 kg, done at 20 and 15 kg with two sets
   // more, made a session with a skipped exercise 143 %.
   const out = gymCompliance([
-    set("Low row", 52.5, "5–8", 52.5, 8), set("Low row", 52.5, "5–8", 52.5, 8),
-    set("Cable Single Arm Rope Pushdown", 5, "8–12", 20, 7), set("Cable Single Arm Rope Pushdown", 5, "8–12", 20, 7),
-    { type: "WORK", exercise: "Cable Single Arm Rope Pushdown", actualKg: 15, actualReps: 10, completed: true },
+    set("Seated Cable Row", 52.5, "5–8", 52.5, 8), set("Seated Cable Row", 52.5, "5–8", 52.5, 8),
+    set("Single-Arm Rope Triceps Pushdown", 5, "8–12", 20, 7), set("Single-Arm Rope Triceps Pushdown", 5, "8–12", 20, 7),
+    { type: "WORK", exercise: "Single-Arm Rope Triceps Pushdown", actualKg: 15, actualReps: 10, completed: true },
     set("Dumbbell Cossack Squat", 10, "8–12", null, null), set("Dumbbell Cossack Squat", 10, "8–12", null, null)
   ].map(r => r.exercise === "Dumbbell Cossack Squat" ? { ...r, completed: false } : r));
   const by = Object.fromEntries(out.exercises.map(e => [e.name, e.percent]));
-  assert.equal(by["Cable Single Arm Rope Pushdown"], 150);
+  assert.equal(by["Single-Arm Rope Triceps Pushdown"], 150);
   assert.equal(out.percent, Math.round((2 + 3 + 0) / 6 * 100));
 });
 

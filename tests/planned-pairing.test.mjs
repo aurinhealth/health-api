@@ -85,7 +85,7 @@ test("the gym plan saved in the app counts toward the day's energy, not as a sec
   const d = db();
   d.sqlite.exec("CREATE TABLE gym_plans (user_id INTEGER NOT NULL, workout_date TEXT NOT NULL, values_json TEXT NOT NULL, updated_at TEXT, PRIMARY KEY (user_id, workout_date)); CREATE TABLE gym_plan_cancellations (user_id INTEGER NOT NULL, workout_date TEXT NOT NULL, event_json TEXT, cancelled_at TEXT, PRIMARY KEY (user_id, workout_date));");
   const head = [["ADAPTIVNÍ SILOVÝ TRÉNINK"], [""], ["Datum", DATE, "", "Pull: back, biceps"], [], [], [], ["Typ", "Cvik", "Série", "Plán kg", "Plán reps"]];
-  const sets = Array.from({ length: 12 }, (_, i) => ["WORK", i < 6 ? "Lat pulldown" : "Barbell curl", (i % 6) + 1, 40, "8-10"]);
+  const sets = Array.from({ length: 12 }, (_, i) => ["WORK", i < 6 ? "Lat Pulldown" : "Barbell curl", (i % 6) + 1, 40, "8-10"]);
   d.sqlite.prepare("INSERT INTO gym_plans (user_id, workout_date, values_json) VALUES (7, ?, ?)").run(DATE, JSON.stringify([...head, ...sets]));
   // The app's own Intervals.icu copy without a length is replaced by the plan's estimate.
   plan(d, "local-gym", { name: "Pull: back, biceps", type: "WeightTraining", moving_time: 0 }, "local");
@@ -106,7 +106,7 @@ test("the gym plan counts once when its copy is paired with a watch workout", as
   const d = db();
   d.sqlite.exec("CREATE TABLE gym_plans (user_id INTEGER NOT NULL, workout_date TEXT NOT NULL, values_json TEXT NOT NULL, updated_at TEXT, PRIMARY KEY (user_id, workout_date)); CREATE TABLE gym_plan_cancellations (user_id INTEGER NOT NULL, workout_date TEXT NOT NULL, event_json TEXT, cancelled_at TEXT, PRIMARY KEY (user_id, workout_date));");
   const head = [["ADAPTIVNÍ SILOVÝ TRÉNINK"], [""], ["Datum", DATE], [], [], [], ["Typ", "Cvik", "Série", "Plán kg", "Plán reps"]];
-  d.sqlite.prepare("INSERT INTO gym_plans (user_id, workout_date, values_json) VALUES (7, ?, ?)").run(DATE, JSON.stringify([...head, ["WORK", "Lat pulldown", 1, 40, "8"]]));
+  d.sqlite.prepare("INSERT INTO gym_plans (user_id, workout_date, values_json) VALUES (7, ?, ?)").run(DATE, JSON.stringify([...head, ["WORK", "Lat Pulldown", 1, 40, "8"]]));
   plan(d, "9100", { name: "Pull", type: "WeightTraining", moving_time: 0 });
   activity(d, "i9", { name: "Evening session", type: "Workout", moving_time: 3600, calories: 300, paired_event_id: 9100 });
   const res = await (await legacy.fetch(new Request("https://internal/analysis/daily?date=" + DATE), { DB: d, USER_ID: 7, CONNECTED_PROVIDERS: ["intervals"] }, ctx)).json();

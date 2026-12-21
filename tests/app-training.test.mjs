@@ -75,16 +75,16 @@ test("After today's ride the next session is the one planned for Saturday", () =
 
 test("A gym plan's rows: work sets per exercise, reps, the heaviest weight and the main muscles", () => {
   const rows = [
-    ["WARMUP", "Standing Dumbbell Press", "1", "8", "8"],
-    ["WORK", "Standing Dumbbell Press", "1", "14", "8–10"], ["WORK", "Standing Dumbbell Press", "2", "16", "8–10"],
-    ["DROP", "Standing Dumbbell Press", "3", "10", "12"],
-    ["WORK", "Close-grip lat pulldown", "1", "", "10"],
+    ["WARMUP", "Standing Dumbbell Shoulder Press", "1", "8", "8"],
+    ["WORK", "Standing Dumbbell Shoulder Press", "1", "14", "8–10"], ["WORK", "Standing Dumbbell Shoulder Press", "2", "16", "8–10"],
+    ["DROP", "Standing Dumbbell Shoulder Press", "3", "10", "12"],
+    ["WORK", "Close-Grip Lat Pulldown", "1", "", "10"],
     ["WORK", "Dumbbell lunge", "1", "12", "10", "", "", "", "", "", "", "", "", "L"], ["WORK", "Dumbbell lunge", "1", "12", "10", "", "", "", "", "", "", "", "", "P"]
   ];
   const { lines, muscles } = gymPlanSummary(rows);
   assert.deepEqual(lines, [
-    { name: "Standing Dumbbell Press", sets: 2, done: 0, reps: "8–10", kg: 16 },
-    { name: "Close-grip lat pulldown", sets: 1, done: 0, reps: "10", kg: null },
+    { name: "Standing Dumbbell Shoulder Press", sets: 2, done: 0, reps: "8–10", kg: 16 },
+    { name: "Close-Grip Lat Pulldown", sets: 1, done: 0, reps: "10", kg: null },
     { name: "Dumbbell lunge", sets: 1, done: 0, reps: "10", kg: 12 }
   ]);
   // A pyramid shows the heaviest set with its own reps; sets done count once per set (L and P together).
@@ -333,7 +333,7 @@ test("A missed ride stays on a past day where only a walk was done; a ride done 
 test("A gym plan done in the app leaves today's sessions, with the app's own copy of it", () => {
   const copy = { id: "planned:local-7", name: "Strength — Lower Body", type: "WeightTraining", start: DATE + "T00:00:00", durationHours: 1.25 };
   const today = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [copy], completed: [], matched: [] } } } : d);
-  const gym = { [DATE]: { name: "Lower Body", exercises: ["Pendulum squat"], sets: 12, logged: 0 } };
+  const gym = { [DATE]: { name: "Lower Body", exercises: ["Pendulum Squat"], sets: 12, logged: 0 } };
   assert.equal(buildTraining({ ...input, days: today, gym }).todaySessions[0].title, "Lower Body", "ahead while nothing is logged, named by the gym plan");
   // Its length is the plan's, as the week's list shows it, not the copy's 1 h 15 min (TF 671).
   assert.equal(buildTraining({ ...input, days: today, gym: { [DATE]: { ...gym[DATE], minutes: 55 } } }).todaySessions[0].minutes, 55);
@@ -372,7 +372,7 @@ test("a training plan's race leg tells the watch it is a race", () => {
 test("today's gym card takes the gym plan's name, not an older calendar event's (602 test: Push card opened Legs)", () => {
   const stale = { id: "planned:local-p1", name: "Strength — Push: chest, shoulders, triceps", type: "WeightTraining", start: DATE + "T00:00:00", durationHours: 1 };
   const withEvent = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [stale], completed: [], matched: [] } } } : d);
-  const gym = { [DATE]: { name: "Legs", exercises: ["Barbell back squat"], sets: 12, logged: 0 } };
+  const gym = { [DATE]: { name: "Legs", exercises: ["Barbell Back Squat"], sets: 12, logged: 0 } };
   const out = buildTraining({ ...input, days: withEvent, gym });
   assert.equal(out.todaySessions[0].title, "Legs");
   assert.equal(out.todaySessions[0].sport, "strength");
@@ -382,7 +382,7 @@ test("a strength plan paired with today's gym session leaves today's cards, also
   const plan = { id: "planned:991", name: "Strength — Push: chest, shoulders, triceps", type: "WeightTraining", start: DATE + "T00:00:00", durationHours: 1 };
   const aurin = { id: "aurin-gym:" + DATE, source: "local", type: "WeightTraining", name: "Upper Body", durationHours: 1, start: DATE + "T11:00:00" };
   const today = days.map(d => d.date === DATE ? { ...d, daily: { training: { planned: [plan], completed: [aurin], matched: [] } } } : d);
-  const gym = { [DATE]: { name: "Upper Body", exercises: ["DB bench press"], sets: 12, logged: 12 } };
+  const gym = { [DATE]: { name: "Upper Body", exercises: ["Dumbbell Bench Press"], sets: 12, logged: 12 } };
   const out = buildTraining({ ...input, days: today, gym });
   assert.deepEqual(out.todaySessions, []);
 });
@@ -429,7 +429,7 @@ test("a short extra session today does not do a longer plan of its sport", () =>
 
 test("a gym workout still running counts no logged sets; finished or left for hours it does", async () => {
   const { gymSheetLogged } = await import("../src/plan-context.js");
-  const now = Date.parse("2026-12-09T18:45:00Z"), row = (type, done) => [type, "DB shoulder press", 2, 10, 20, "", "", "", done ? "TRUE" : ""];
+  const now = Date.parse("2026-12-09T18:45:00Z"), row = (type, done) => [type, "Seated Dumbbell Shoulder Press", 2, 10, 20, "", "", "", done ? "TRUE" : ""];
   const sheet = (times, rows) => [[], [], [], [], [], times, [], ...rows];
   const rows = [row("WARMUP", true), row("WORK", false), row("WORK", false)];
   // Started a minute ago, not finished: the day is not done.

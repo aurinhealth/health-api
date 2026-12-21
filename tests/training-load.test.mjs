@@ -70,7 +70,7 @@ test("a gym session's load follows its RPE and length from the logged sets, not 
     set("2026-10-06", "Squat", 0, 40, 10, null, "WARMUP"),
     ...[1, 2, 3, 4].map(i => set("2026-10-06", "Squat", i, 100, 5, 9)),
     ...[1, 2, 3].map(i => set("2026-10-06", "Bench press", i, 80, 6, 8)),
-    ...[1, 2].map(i => set("2026-10-08", "Push-up", i, 0, 15, 5)),
+    ...[1, 2].map(i => set("2026-10-08", "Push-Up", i, 0, 15, 5)),
     ...[1, 2, 3].map(i => set("2026-10-10", "Row", i, 60, 10, null))
   ];
   const [hard, light, noRpe] = gymSessions(sets);

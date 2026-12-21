@@ -32,10 +32,10 @@ test('ride, run and swim: advanced after 12 months with about three sessions a w
 test('estimated 1RM against body weight raises the gym level',()=>{
   assert.equal(Math.round(epley1rm(100,5)),117);
   const set=(exercise,kg,reps)=>({workout_date:'2026-10-01',exercise,actual_kg:kg,actual_reps:reps});
-  assert.equal(sportExperience({strengthSets:[set('Barbell back squat',70,5)],weightKg:80}).strength,'regular');
-  assert.equal(sportExperience({strengthSets:[set('Barbell bench press',75,8)],weightKg:80}).strength,'experienced');
-  assert.equal(sportExperience({strengthSets:[set('Trap bar deadlift',130,5)],weightKg:80}).strength,'experienced');
-  assert.equal(sportExperience({strengthSets:[set('Barbell back squat',70,5)]}).strength,'beginner','no body weight, no ratio');
+  assert.equal(sportExperience({strengthSets:[set('Barbell Back Squat',70,5)],weightKg:80}).strength,'regular');
+  assert.equal(sportExperience({strengthSets:[set('Barbell Bench Press',75,8)],weightKg:80}).strength,'experienced');
+  assert.equal(sportExperience({strengthSets:[set('Trap Bar Deadlift',130,5)],weightKg:80}).strength,'experienced');
+  assert.equal(sportExperience({strengthSets:[set('Barbell Back Squat',70,5)]}).strength,'beginner','no body weight, no ratio');
 });
 test('FTP in W/kg, threshold pace and running volume',()=>{
   assert.equal(sportExperience({ftp:290,weightKg:80}).ride,'experienced');

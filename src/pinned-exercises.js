@@ -2,7 +2,7 @@
 // most five, in the order they were pinned. Only a view preference; the
 // generator's thumbs live in exercise-feedback.js.
 import { L } from './lang.js';
-import { normalizeExerciseName } from './strength-normalization.js';
+import { currentName, normalizeExerciseName } from './strength-normalization.js';
 
 export const MAX_PINNED = 5;
 const missingTable = error => /no such table/i.test(String(error?.message || error));
@@ -22,7 +22,7 @@ export function parsePinned(body = {}) {
 export async function pinnedExercises(db) {
   try {
     const rows = (await db.prepare("SELECT exercise FROM pinned_exercises WHERE user_id=? ORDER BY position").bind(db.userId).all()).results || [];
-    return rows.map(r => String(r.exercise));
+    return [...new Set(rows.map(r => currentName(r.exercise)))];
   } catch (error) {
     if (!missingTable(error)) console.error('Pinned exercises read failed', error.message);
     return [];

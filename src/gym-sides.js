@@ -7,9 +7,9 @@ export const oneSided = name => ONE_SIDED.test(String(name || ''));
 
 // Marked one-sided in the catalogue (kg per side) but done with both arms or
 // legs at once: one row, no L and P, timed once.
-const BOTH_AT_ONCE = new Set(['DB curl', 'Hammer curl', 'Dumbbell Overhead Squat', 'Eccentric Calf Lowers', 'Bent-Knee Soleus Raise', 'Band Leg Curl', 'Banded Eccentric Tibialis Raise']);
+const BOTH_AT_ONCE = new Set(['Dumbbell Curl', 'Hammer Curl', 'Dumbbell Overhead Squat', 'Eccentric Heel Drop', 'Bent-Knee Calf Raise', 'Band Leg Curl', 'Banded Eccentric Tibialis Raise']);
 // Alternating sides within a set: one row, timed for both sides.
-const ALTERNATING = new Set(['Cross-Body Hammer Curl', 'Kettlebell Renegade Rows', 'Kettlebell Gorilla Row', 'Bird Dog', 'Landmine rotation']);
+const ALTERNATING = new Set(['Cross-Body Hammer Curl', 'Kettlebell Renegade Row', 'Kettlebell Gorilla Row', 'Bird Dog', 'Landmine Rotation']);
 // Done one side at a time: by the catalogue's flag, else by the name.
 export const bySides = (name, catalog = {}) => !BOTH_AT_ONCE.has(name) && !ALTERNATING.has(name) && (catalog[name] && 'unilateral' in catalog[name] ? Boolean(catalog[name].unilateral) : oneSided(name));
 // The time of both sides in one unsplit row.

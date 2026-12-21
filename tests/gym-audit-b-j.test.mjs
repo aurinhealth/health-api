@@ -29,34 +29,34 @@ test('C: a one-leg exercise is required on a leg day only for runners and triath
 });
 
 test('D: the cable single-leg curl starts at a realistic weight', () => {
-  assert.equal(EXERCISES['Cable Single Leg Laying Leg Curl'].baseKg, 12.5);
+  assert.equal(EXERCISES['Single-Leg Lying Cable Leg Curl'].baseKg, 12.5);
 });
 
 test('F: the underhand lat pulldown is a grip of the lat pulldown with texts and photos', () => {
   const def = EXERCISES['Underhand Lat Pulldown'];
-  assert.equal(def.variantOf, 'Lat pulldown');
+  assert.equal(def.variantOf, 'Lat Pulldown');
   assert.ok(def.grip && def.warmup);
   assert.equal(exercisePhotos('Underhand Lat Pulldown').length, 2);
 });
 
 test('G: a short tempo cue by goal and level, none for core', () => {
-  const bench = EXERCISES['DB bench press'];
+  const bench = EXERCISES['Dumbbell Bench Press'];
   assert.match(tempoCue(bench, 'strength_muscle', 'regular'), /spouštěcí fáze 2–3 s, zvedací fáze s důrazem/);
   assert.match(tempoCue(bench, 'muscle', 'regular'), /3 s/);
   assert.match(tempoCue(bench, 'muscle', 'beginner'), /bez odrazu/);
-  assert.equal(tempoCue(EXERCISES['Cable crunch'], 'muscle', 'regular'), '');
+  assert.equal(tempoCue(EXERCISES['Cable Crunch'], 'muscle', 'regular'), '');
   // An endurance athlete lifts the loaded leg exercises with intent; a beginner or after a break in a steady rhythm.
-  const squat = EXERCISES['Barbell back squat'];
-  for (const name of ['Barbell back squat', 'Pivot leg press', 'DB reverse lunge', 'DB step-up', 'Hip thrust']) {
+  const squat = EXERCISES['Barbell Back Squat'];
+  for (const name of ['Barbell Back Squat', 'Leg Press', 'Dumbbell Reverse Lunge', 'Dumbbell Step-Up', 'Hip Thrust Machine']) {
     assert.equal(tempoCue(EXERCISES[name], 'strength_muscle', 'regular', false, 'cycling', name), 'tempo: dolů 2–3 s, nahoru výbušně', name);
   }
   assert.equal(tempoCue(squat, 'muscle_fitness', 'beginner', false, 'running'), 'tempo: dolů 2 s, nahoru 1 s');
   assert.equal(tempoCue(squat, 'muscle_fitness', 'regular', true, 'triathlon'), 'tempo: dolů 2 s, nahoru 1 s');
   assert.match(tempoCue(squat, 'strength_muscle', 'regular', false, 'strength'), /zvedací fáze s důrazem/);
   assert.match(tempoCue(bench, 'strength_muscle', 'regular', false, 'cycling'), /zvedací fáze s důrazem/);
-  assert.equal(tempoCue(EXERCISES['Bodyweight squat'], 'muscle_fitness', 'regular', false, 'running').includes('výbušně'), false);
+  assert.equal(tempoCue(EXERCISES['Bodyweight Squat'], 'muscle_fitness', 'regular', false, 'running').includes('výbušně'), false);
   assert.equal(tempoCue(EXERCISES['Pause Squat'], 'strength_muscle', 'regular', false, 'cycling'), '');
-  for (const name of ['Leg extension Prime', 'Glute hyperextension', 'Reverse Hyperextension', 'Dumbbell Overhead Squat', 'Dumbbell Lateral Lunge', 'Dumbbell Goblet Alternating Curtsy Lunge', 'Dumbbell Cossack Squat', 'Dumbbell Thruster']) {
+  for (const name of ['Leg Extension', 'Glute-Focused Back Extension', 'Reverse Hyperextension', 'Dumbbell Overhead Squat', 'Dumbbell Lateral Lunge', 'Alternating Goblet Curtsy Lunge', 'Dumbbell Cossack Squat', 'Dumbbell Thruster']) {
     assert.ok(EXERCISES[name], name);
     assert.equal(tempoCue(EXERCISES[name], 'strength_muscle', 'regular', false, 'cycling', name).includes('výbušně'), false, name);
   }

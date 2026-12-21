@@ -112,7 +112,7 @@ test("every gym plan exercise exists and every slot ends with something for home
 });
 
 test("a plan exercise the equipment does not allow is replaced, not dropped", () => {
-  const phase = { name: "Test", phaseName: "Test", sets: 3, reps: "8", rpe: "7", rationale: "", exercises: [["Leg extension Prime"], ["Barbell bench press"]] };
+  const phase = { name: "Test", phaseName: "Test", sets: 3, reps: "8", rpe: "7", rationale: "", exercises: [["Leg Extension"], ["Barbell Bench Press"]] };
   const context = { date: monday, profile: { sex: "male" }, trainingSetup: { equipment: "bodyweight" }, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: [], plannedSessions: [] } };
   const plan = generateStrengthPlan(context, { planPhase: phase, durationMinutes: 60 });
   const work = [...new Set(plan.rows.filter(r => r[0] === "WORK").map(r => r[1]))];

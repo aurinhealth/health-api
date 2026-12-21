@@ -1,5 +1,5 @@
 import { intensityRpe } from './gym-intensity.js';
-import { normalizeExerciseName } from "./strength-normalization.js";
+import { normalizeExerciseName, placeholders, storedNames } from "./strength-normalization.js";
 import { strengthSetOptions, strengthOptionNote } from './gym-set-options.js';
 import { progressionDecision } from './strength-intelligence.js';
 
@@ -292,7 +292,7 @@ export async function getStrengthHistory(db, limit = 100, { drops = false } = {}
 // to bench press). Read through the (user_id, exercise, workout_date) index,
 // only when the window was full and only the days before it.
 export async function withHistoryOf(db, history, names, limit = 200) {
-  const list = [...new Set((names || []).filter(Boolean).map(String))].slice(0, 80);
+  const list = [...new Set((names || []).filter(Boolean).map(String))].slice(0, 80).flatMap(storedNames).slice(0, 90);
   if (!list.length || history.length < 500) return history;
   const oldest = history.reduce((a, r) => String(r.workout_date) < a ? String(r.workout_date) : a, String(history[0].workout_date));
   const result = await db.prepare(`
@@ -300,7 +300,7 @@ export async function withHistoryOf(db, history, names, limit = 200) {
            actual_kg, actual_reps, rpe, completed, note, replacement, execution,
            source, updated_at, cable_ratio
     FROM strength_sets
-    WHERE user_id = ? AND completed = 1 AND type = 'WORK' AND exercise IN (${list.map(() => "?").join(",")}) AND workout_date <= ?
+    WHERE user_id = ? AND completed = 1 AND type = 'WORK' AND exercise IN (${placeholders(list)}) AND workout_date <= ?
     ORDER BY workout_date DESC, plan_row ASC
     LIMIT ?
   `).bind(db.userId, ...list, oldest, limit).all().catch(() => ({ results: [] }));

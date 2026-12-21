@@ -11,7 +11,7 @@ import { L, lang } from './lang.js';
 import { callOpenAI, lightModel } from './coach-assistant.js';
 import { EXERCISES, FOCUS_GROUPS } from './strength-generator.js';
 import { stationLabel } from './gym-equipment.js';
-import { normalizeExerciseName } from './strength-normalization.js';
+import { normalizeExerciseName, placeholders, storedNames } from './strength-normalization.js';
 import { exercisePhotos, exercisePhotoAspect, exercisePhotoCredit } from './exercise-photos.js';
 import { techniqueInstructions } from './private/exercise-technique.js';
 import { exerciseMuscles } from './fitness-insights.js';
@@ -63,7 +63,8 @@ async function ensureExerciseVideos(db) {
 
 export async function ownExerciseVideo(db, exercise) {
   await ensureExerciseVideos(db);
-  return db.prepare('SELECT url FROM exercise_videos WHERE user_id=? AND exercise=?').bind(db.userId, normalizeExerciseName(exercise)).first();
+  const names = storedNames(exercise);
+  return db.prepare(`SELECT url FROM exercise_videos WHERE user_id=? AND exercise IN (${placeholders(names)}) ORDER BY exercise=? DESC LIMIT 1`).bind(db.userId, ...names, names[0]).first();
 }
 
 // An empty link removes the own video; anything else must be an http(s) link.
@@ -71,7 +72,7 @@ export async function saveOwnExerciseVideo(db, exercise, url) {
   const name = normalizeExerciseName(exercise), link = String(url || '').trim();
   if (!EXERCISES[name]) throw new Error(L('Neznámý cvik.', 'Unknown exercise.'));
   await ensureExerciseVideos(db);
-  if (!link) { await db.prepare('DELETE FROM exercise_videos WHERE user_id=? AND exercise=?').bind(db.userId, name).run(); return null; }
+  if (!link) { const names = storedNames(name); await db.prepare(`DELETE FROM exercise_videos WHERE user_id=? AND exercise IN (${placeholders(names)})`).bind(db.userId, ...names).run(); return null; }
   const invalid = () => new Error(L('Vlož celý odkaz na video (https://…).', 'Paste the full video link (https://…).'));
   let parsed; try { parsed = new URL(link); } catch { throw invalid(); }
   if (!/^https?:$/.test(parsed.protocol) || link.length > 500) throw invalid();

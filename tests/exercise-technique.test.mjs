@@ -22,9 +22,9 @@ test('every catalog exercise has a technique card with steps and a valid video o
 
 test('every catalog exercise names its primary muscles, variants included, and secondary ones apart',()=>{
   for(const name of Object.keys(EXERCISES))assert.ok(techniqueFor(name).primaryMuscles.length,name+' has no primary muscles');
-  const pushdown=techniqueFor('Machine Cable V Bar Push Downs');
+  const pushdown=techniqueFor('V-Bar Triceps Pushdown');
   assert.deepEqual([pushdown.primaryMuscles,pushdown.secondaryMuscles],[['triceps'],[]]);
-  const row=techniqueFor('Barbell row');
+  const row=techniqueFor('Barbell Row');
   assert.deepEqual([row.primaryMuscles,row.secondaryMuscles],[['upper_back'],['biceps','rear_delts']]);
   assert.equal(row.muscles.length,3);
 });
@@ -36,16 +36,16 @@ test('YouTube links of every shape give the video id; other links do not',()=>{
 
 test('an own video replaces the library video for that athlete only',async()=>{
   const raw=createD1(),db=scopedDb(raw,1),other=scopedDb(raw,2);
-  await saveOwnExerciseVideo(db,'DB shrug','https://youtu.be/abcdefghijk');
-  const own=techniqueFor('DB shrug',await ownExerciseVideo(db,'DB shrug'));
+  await saveOwnExerciseVideo(db,'Dumbbell Shrug','https://youtu.be/abcdefghijk');
+  const own=techniqueFor('Dumbbell Shrug',await ownExerciseVideo(db,'Dumbbell Shrug'));
   assert.deepEqual([own.video.id,own.video.source,own.ownUrl],['abcdefghijk','own','https://youtu.be/abcdefghijk']);
-  assert.equal(await ownExerciseVideo(other,'DB shrug'),null);
-  await saveOwnExerciseVideo(db,'DB shrug','https://example.com/shrug.mp4');
-  const link=techniqueFor('DB shrug',await ownExerciseVideo(db,'DB shrug'));
+  assert.equal(await ownExerciseVideo(other,'Dumbbell Shrug'),null);
+  await saveOwnExerciseVideo(db,'Dumbbell Shrug','https://example.com/shrug.mp4');
+  const link=techniqueFor('Dumbbell Shrug',await ownExerciseVideo(db,'Dumbbell Shrug'));
   assert.equal(link.ownUrl,'https://example.com/shrug.mp4');assert.notEqual(link.video?.source,'own');
-  await saveOwnExerciseVideo(db,'DB shrug','');
-  assert.equal(await ownExerciseVideo(db,'DB shrug'),null);
-  await assert.rejects(saveOwnExerciseVideo(db,'DB shrug','javascript:alert(1)'));
+  await saveOwnExerciseVideo(db,'Dumbbell Shrug','');
+  assert.equal(await ownExerciseVideo(db,'Dumbbell Shrug'),null);
+  await assert.rejects(saveOwnExerciseVideo(db,'Dumbbell Shrug','javascript:alert(1)'));
   await assert.rejects(saveOwnExerciseVideo(db,'Nic','https://youtu.be/abcdefghijk'));
 });
 
@@ -91,11 +91,11 @@ test('an exercise outside the catalog gets its card written once by AI, stored a
 });
 
 test('catalog exercises carry start and end photos from the open exercise database',()=>{
-  const low=techniqueFor('Low row');
+  const low=techniqueFor('Seated Cable Row');
   assert.deepEqual(low.photos,[
     'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Seated_Cable_Rows/0.jpg',
     'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Seated_Cable_Rows/1.jpg']);
   const withPhotos=Object.keys(EXERCISES).filter(n=>techniqueFor(n).photos.length===2);
   assert.ok(withPhotos.length>=90,'only '+withPhotos.length+' exercises have photos');
-  assert.deepEqual(techniqueFor('Pendulum squat').photos,[]);
+  assert.deepEqual(techniqueFor('Pendulum Squat').photos,[]);
 });

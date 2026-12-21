@@ -11,16 +11,16 @@ import { PHOTO_IDS, REPDB_IDS, FRAME_CREDITS } from "../src/exercise-photos.js";
 import { techniqueFor } from "../src/exercise-technique.js";
 
 // Machines and cables from the MoveKit audit (2026-10-17), part 1.
-const ADDED = ["Smith Machine Bench Press", "Smith Machine Decline Bench Press", "Inverted Row", "Smith Machine Bent-Over Row", "Smith Machine Overhead Press", "Smith Machine Seated Overhead Press", "Smith Machine Close Grip Bench Press", "Smith Machine Front Squat", "Smith Machine Sumo Romanian Deadlift", "Smith Machine Calf Raise",
-  "Cable Bench Chest Fly", "Cable Bench Press", "Cable Chest Press", "Cable Decline Bench Press", "Cable High-to-Low Fly", "Cable Incline Bench Press", "Cable Standing Single Arm Chest Press", "Single-Arm Cable Fly",
-  "Cable Row Bar Standing Row", "Cable Supinating Row", "Straight-Arm Lat Pulldown", "Straight Arm Rope Pulldown (Light)", "Cable External Rotation", "Cable Front Raise", "Cable Overhead Press", "Cable Single Arm Rear Delt Row", "Leaning Cable Lateral Raise",
-  "Cable Bar Pushdown", "Cable Overhead Straight Bar Extensions", "Cross-Body Cable Tricep Extension", "Reverse-Grip Tricep Pushdown", "Single-Arm Overhead Cable Extension", "Cable Side Bend",
-  "Cable Single Arm Rope Pushdown", "Machine Cable V Bar Push Downs", "Cable Standing Low To High Wood Chopper", "Cable Bench Straight Leg Kickback", "Cable 30 Degree Shrug", "Cable Wrist Curl", "Cable Bar Face Pull", "Cable Rope Kneeling Face Pull", "Cable Seated Rope Face Pull", "Cable Single Leg Laying Leg Curl", "Cable Single Arm Underhand Grip Row", "Straight Bar Bench Mid Rows",
-  "Decline Machine Chest Press", "Incline Machine Chest Press", "Neutral-Grip Lat Pulldown", "Single-Arm Lat Pulldown", "Wide-Grip Lat Pulldown", "Calf Press", "Single-Leg Press", "Reverse Hack Squat",
-  "Machine Underhand Row", "Hammer Strength High Row", "Hammer Strength Iso-Lateral Row", "Machine Lat Pullover", "Machine Back Extension", "Reverse Hyperextension", "Machine Preacher Curl", "Machine Tricep Extension", "Belt Squat", "Machine Crunch", "Captain's Chair Knee Raise", "Selectorized Torso Rotation Machine"];
+const ADDED = ["Smith Machine Bench Press", "Decline Smith Machine Bench Press", "Inverted Row", "Smith Machine Bent-Over Row", "Smith Machine Overhead Press", "Seated Smith Machine Overhead Press", "Close-Grip Smith Machine Bench Press", "Smith Machine Front Squat", "Smith Machine Sumo Romanian Deadlift", "Smith Machine Calf Raise",
+  "Flat-Bench Cable Fly", "Cable Bench Press", "Standing Cable Chest Press", "Decline Cable Bench Press", "High-to-Low Cable Fly", "Incline Cable Bench Press", "Standing Single-Arm Cable Chest Press", "Single-Arm Cable Fly",
+  "Standing Straight-Bar Cable Row", "Supinating Cable Row", "Straight-Arm Lat Pulldown", "Straight-Arm Rope Pulldown", "Cable External Rotation", "Cable Front Raise", "Cable Overhead Press", "Single-Arm Cable Rear Delt Row", "Leaning Cable Lateral Raise",
+  "Straight-Bar Triceps Pushdown", "Overhead Straight-Bar Cable Triceps Extension", "Cross-Body Cable Triceps Extension", "Reverse-Grip Triceps Pushdown", "Single-Arm Overhead Cable Triceps Extension", "Cable Side Bend",
+  "Single-Arm Rope Triceps Pushdown", "V-Bar Triceps Pushdown", "Low-to-High Cable Woodchop", "Bench-Supported Straight-Leg Cable Kickback", "30-Degree Cable Shrug", "Cable Wrist Curl", "Straight-Bar Cable Face Pull", "Kneeling Rope Face Pull", "Seated Rope Face Pull", "Single-Leg Lying Cable Leg Curl", "Single-Arm Underhand Cable Row", "Seated Straight-Bar Cable Row",
+  "Decline Machine Chest Press", "Incline Machine Chest Press", "Neutral-Grip Lat Pulldown", "Single-Arm Lat Pulldown", "Wide-Grip Lat Pulldown", "Leg Press Calf Raise", "Single-Leg Press", "Reverse Hack Squat",
+  "Underhand Machine Row", "Machine High Row", "Iso-Lateral Machine Row", "Machine Lat Pullover", "Machine Back Extension", "Reverse Hyperextension", "Machine Preacher Curl", "Machine Triceps Extension", "Belt Squat", "Machine Crunch", "Captain's Chair Knee Raise", "Torso Rotation Machine"];
 const NEW_STATIONS = ["plate_loaded_row", "pullover_machine", "back_extension_machine", "reverse_hyper", "biceps_curl_machine", "triceps_machine", "belt_squat", "ab_crunch_machine", "captains_chair", "torso_rotation_machine", "incline_chest_press_machine", "decline_chest_press_machine"];
 // The catalog before these were added: names stay, so stored history keeps its exercise.
-const EXISTING = ["Dead bug", "Push-up", "DB bench press", "Low row", "Pivot leg press", "Lat pulldown", "Cable triceps extension", "Face pull", "Single-arm cable row", "Standing calf raise", "DB shrug", "Prone leg curl Prime", "Cable woodchop", "Cable glute kickback", "DB wrist curl", "Box step-up"];
+const EXISTING = ["Dead Bug", "Push-Up", "Dumbbell Bench Press", "Seated Cable Row", "Leg Press", "Lat Pulldown", "Rope Triceps Pushdown", "Face Pull", "Single-Arm Cable Row", "Standing Calf Raise", "Dumbbell Shrug", "Lying Leg Curl", "Cable Woodchop", "Cable Glute Kickback", "Dumbbell Wrist Curl", "Box Step-Up"];
 const PATTERNS = new Set(Object.entries(EXERCISES).filter(([n]) => !ADDED.includes(n)).map(([, d]) => d.pattern));
 const MUSCLES = new Set(Object.entries(EXERCISES).filter(([n]) => !ADDED.includes(n)).map(([, d]) => d.muscle));
 
@@ -70,27 +70,27 @@ test("existing exercises and station ids are unchanged", () => {
 
 test("a variant shares the weight history of its main exercise", () => {
   const row = (exercise, kg) => [1, 2, 3].map(n => ({ exercise, workout_date: "2026-10-10", type: "WORK", completed: 1, actual_kg: kg, actual_reps: 12, rpe: 7, set_no: n }));
-  assert.deepEqual(historyFamily("Cable Bar Face Pull").sort(), ["Cable Bar Face Pull", "Cable Rope Kneeling Face Pull", "Cable Seated Rope Face Pull", "Face pull"].sort());
-  const fromParent = estimateStartingLoad({ exercise: "Cable Bar Face Pull", history: row("Face pull", 20), targetReps: "12–15", fallbackKg: 20, today: "2026-10-17" });
+  assert.deepEqual(historyFamily("Straight-Bar Cable Face Pull").sort(), ["Straight-Bar Cable Face Pull", "Kneeling Rope Face Pull", "Seated Rope Face Pull", "Face Pull"].sort());
+  const fromParent = estimateStartingLoad({ exercise: "Straight-Bar Cable Face Pull", history: row("Face Pull", 20), targetReps: "12–15", fallbackKg: 20, today: "2026-10-17" });
   assert.equal(fromParent.source, "own-history");
-  const fromVariant = estimateStartingLoad({ exercise: "Face pull", history: row("Cable Rope Kneeling Face Pull", 15), targetReps: "12–15", fallbackKg: 20, today: "2026-10-17" });
+  const fromVariant = estimateStartingLoad({ exercise: "Face Pull", history: row("Kneeling Rope Face Pull", 15), targetReps: "12–15", fallbackKg: 20, today: "2026-10-17" });
   assert.equal(fromVariant.source, "own-history");
   // Another way of measuring the load is not one history (a cable shrug is no dumbbell shrug).
-  assert.deepEqual(historyFamily("Cable 30 Degree Shrug"), ["Cable 30 Degree Shrug"]);
+  assert.deepEqual(historyFamily("30-Degree Cable Shrug"), ["30-Degree Cable Shrug"]);
 });
 
 test("the generator keeps one variant for five weeks, then moves on", () => {
-  const family = ["Face pull", ...variantsOf("Face pull")];
+  const family = ["Face Pull", ...variantsOf("Face Pull")];
   const weeks = Array.from({ length: 20 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + 7 * i)).toISOString().slice(0, 10));
-  const picks = weeks.map(d => variantFor("Face pull", d));
+  const picks = weeks.map(d => variantFor("Face Pull", d));
   for (const p of picks) assert.ok(family.includes(p));
   const runs = [];
   for (const p of picks) if (runs.length && runs.at(-1).p === p) runs.at(-1).n++; else runs.push({ p, n: 1 });
   for (const r of runs.slice(1, -1)) assert.equal(r.n, 5, "a variant stays five weeks");
   assert.ok(new Set(picks).size > 1, "variants take turns");
-  assert.equal(variantFor("Face pull", "2026-10-18", () => false), "Face pull", "a variant that does not fit is skipped");
+  assert.equal(variantFor("Face Pull", "2026-10-18", () => false), "Face Pull", "a variant that does not fit is skipped");
   // Grips of one machine take turns every three weeks.
-  const grips = weeks.map(d => variantFor("Lat pulldown", d)), gripRuns = [];
+  const grips = weeks.map(d => variantFor("Lat Pulldown", d)), gripRuns = [];
   for (const p of grips) if (gripRuns.length && gripRuns.at(-1).p === p) gripRuns.at(-1).n++; else gripRuns.push({ p, n: 1 });
   for (const r of gripRuns.slice(1, -1)) assert.equal(r.n, 3, "a grip stays three weeks");
   assert.equal(new Set(grips).size, 5);
@@ -112,6 +112,6 @@ test("every new machine and cable exercise has a video; photos only from the Fre
 });
 
 test("near-variant videos are marked as a similar exercise", () => {
-  const SIMILAR = ["Cable 30 Degree Shrug", "Smith Machine Sumo Romanian Deadlift", "Straight Bar Bench Mid Rows", "Machine Underhand Row", "Cable Single Leg Laying Leg Curl", "Cable Supinating Row"];
+  const SIMILAR = ["30-Degree Cable Shrug", "Smith Machine Sumo Romanian Deadlift", "Seated Straight-Bar Cable Row", "Underhand Machine Row", "Single-Leg Lying Cable Leg Curl", "Supinating Cable Row"];
   for (const name of ADDED) assert.equal(techniqueFor(name).video.similar, SIMILAR.includes(name), name);
 });

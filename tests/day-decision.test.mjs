@@ -39,7 +39,7 @@ test("a green morning the recovery time holds back is a steady day, and says whe
 }));
 
 test("legs planned on hamstrings that are not rested ask for a lighter version", () => withLang("en", () => {
-  const gym = todayRecovery({ sets: [], history: [], activities: [] }, { now, today: DATE, gym: { "2026-10-09": { exercises: ["Barbell Romanian deadlift", "Back squat"] } } }).gymMuscles;
+  const gym = todayRecovery({ sets: [], history: [], activities: [] }, { now, today: DATE, gym: { "2026-10-09": { exercises: ["Barbell Romanian Deadlift", "Back squat"] } } }).gymMuscles;
   const d = dayDecision({ date: DATE, verdict: "hard", zone: "green", muscles: [tired("hamstrings", "2026-10-10")],
     open: [{ title: "Intervals 6×3 min", sport: "run" }, { title: "Easy spin", sport: "ride" }], tomorrow: [{ title: "Legs", sport: "strength" }], gym, now });
   assert.equal(d.sessions[0].fits, false);

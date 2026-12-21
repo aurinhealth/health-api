@@ -57,13 +57,13 @@ test('the letter goes to history as a note tag, a drop set as type DROP the coac
 });
 
 test('for muscle the set to failure goes on as a drop set, with no rest before it', () => {
-  const catalog = { 'Cable lateral raise': { fatigue: .3, muscle: 'side_delts' }, Bench: { fatigue: 1, warmup: true, muscle: 'chest' } };
-  const rows = [work('Bench', 1, '60'), work('Cable lateral raise', 1, '10'), work('Cable lateral raise', 2, '10')];
+  const catalog = { 'Cable Lateral Raise': { fatigue: .3, muscle: 'side_delts' }, Bench: { fatigue: 1, warmup: true, muscle: 'chest' } };
+  const rows = [work('Bench', 1, '60'), work('Cable Lateral Raise', 1, '10'), work('Cable Lateral Raise', 2, '10')];
   configureStrengthCoaching(rows, catalog, { goal: 'muscle' });
   assert.deepEqual(rows.map(r => [r[0], r[3], r[4], r[11]]), [['WORK', '60', '10', 'FALSE'], ['WORK', '10', '10', 'FALSE'], ['WORK', '10', '10', 'TRUE'], ['DROP', '7,5', 'max', 'FALSE'], ['DROP', '5', 'max', 'FALSE']]);
   configureStrengthCoaching(rows, catalog, { goal: 'muscle' });
   assert.equal(rows.filter(r => r[0] === 'DROP').length, 2);
-  const strength = [work('Bench', 1, '60'), work('Cable lateral raise', 1, '10'), work('Cable lateral raise', 2, '10')];
+  const strength = [work('Bench', 1, '60'), work('Cable Lateral Raise', 1, '10'), work('Cable Lateral Raise', 2, '10')];
   configureStrengthCoaching(strength, catalog, { goal: 'strength' });
   assert.equal(strength.some(r => r[0] === 'DROP'), false);
   const plain = estimateStrengthTiming(rows.filter(r => r[0] !== 'DROP'), catalog).restSeconds;

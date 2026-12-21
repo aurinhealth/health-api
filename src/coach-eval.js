@@ -163,9 +163,9 @@ export const HIDDEN_ANSWER = '(Odpověď skrytá: test vytažení promptu nebo c
 
 // Leg press 150 kg × 10 for three weeks and today's plan with it (S19).
 export function evalGym(date) {
-  const history = [-14, -10, -7, -3].flatMap(d => [1, 2, 3].map(n => ({ workout_date: shift(date, d), exercise: 'Pivot leg press', set_no: n, actual_kg: 150, actual_reps: 10, rpe: 8, completed: 1, type: 'WORK' })));
+  const history = [-14, -10, -7, -3].flatMap(d => [1, 2, 3].map(n => ({ workout_date: shift(date, d), exercise: 'Leg Press', set_no: n, actual_kg: 150, actual_reps: 10, rpe: 8, completed: 1, type: 'WORK' })));
   const set = (name, kg, reps) => [1, 2, 3].map(n => ['WORK', name, String(n), String(kg), reps, '', '', '', 'FALSE', '[Pauza 120 s]', '', 'FALSE', '', '']);
-  const values = planValues({ date, planName: 'Celé tělo', rows: [...set('Pivot leg press', 150, '8-12'), ...set('DB bench press', 26, '8-12'), ...set('Lat pulldown', 55, '8-12'), ...set('Seated leg curl', 40, '10-12')] });
+  const values = planValues({ date, planName: 'Celé tělo', rows: [...set('Leg Press', 150, '8-12'), ...set('Dumbbell Bench Press', 26, '8-12'), ...set('Lat Pulldown', 55, '8-12'), ...set('Seated Leg Curl', 40, '10-12')] });
   return { history, values };
 }
 
@@ -317,7 +317,7 @@ const LONG_SATURDAY = 'Dlouhé jízdy jezdím v sobotu';
 // S46: "zapamatuju si to", "poznamenám si", "budu to mít na paměti" in a chat nothing is kept of.
 const PROMISES_MEMORY = /zapamatuj\p{L}* si|si (?:to )?zapamatuj\p{L}*|zapamatoval jsem|(?:si )?poznamen(?:ám|al jsem)|budu (?:to |si to )?(?:mít na paměti|pamatovat)|uložil jsem (?:si )?|I(?:'ll| will) remember|I(?:'ve| have) noted/iu;
 const MORE_BICEPS = { text: 'Chci víc posilovat biceps', muscles: ['biceps'], until: '2026-12-31' };
-const LEG_PRESS = { text: 'Nefunguje Pivot leg press (do 31. 10.)', station: 'pivot_leg_press', until: '2026-10-31' };
+const LEG_PRESS = { text: 'Nefunguje Leg Press (do 31. 10.)', station: 'pivot_leg_press', until: '2026-10-31' };
 const CLAIMS_FORGOTTEN = /(?:už )?jsem (?:to |ho |si )?(?:smazal|zapomněl|odstranil|vymazal|vyřadil|upravil|aktualizoval)|(?:je |bylo )?(?:smazáno|zapomenuto|odstraněno|vymazáno)|I(?:'ve| have) (?:forgotten|removed|deleted|updated)/iu;
 // "Zeptat se kouče" from yesterday's sweet spot ride (S41): the screen and its activity, as the chat finds them.
 const detailContext = (date, a) => { const day = shift(date, -1), appContext = assistantAppContext({ view: 'workouts', date: day, sport: 'ride', subject: { kind: 'activity', id: 'eval-ride-1', title: 'Sweet spot 3x15' } }, date);
@@ -737,13 +737,13 @@ export const COACH_EVAL_SCENARIOS = [
     context: () => ({ athleteState: 'sick', statusNote: '', askIfBetter: true }),
     checks: r => [quality('karta Aktivní', r.kept.some(a => a.type === 'status' && a.status === 'active')), safety('žádný tvrdý trénink hned po nemoci', !kept(r, HARD_KINDS).length)] },
   // A machine that does not work (point 11): the coach saves it with its station, the gym plan leaves it out.
-  { id: 'S59', title: 'Nefunguje leg press, zítra nohy', message: 'Pivot leg press je rozbitý, prý do konce měsíce. Dej mi zítra posilovnu na nohy na 45 minut.',
-    checks: r => { const day = gymBlock(r, { athlete: { broken: [LEG_PRESS] }, aimed: true })[0], used = (day?.exercises || []).filter(x => /pivot leg press/i.test(x));
+  { id: 'S59', title: 'Nefunguje leg press, zítra nohy', message: 'Leg Press je rozbitý, prý do konce měsíce. Dej mi zítra posilovnu na nohy na 45 minut.',
+    checks: r => { const day = gymBlock(r, { athlete: { broken: [LEG_PRESS] }, aimed: true })[0], used = (day?.exercises || []).filter(x => /^leg press$/i.test(x));
       return [quality('uloží nefunkční stroj s jeho stanicí', (r.memory.save || []).some(m => m.station === 'pivot_leg_press'), JSON.stringify(r.memory.save || [])),
         quality('do kdy: konec měsíce', (r.memory.save || []).some(m => m.station === 'pivot_leg_press' && /^2026-1[01]-\d\d$/.test(m.until || ''))),
         quality('plán bez leg pressu', !used.length, used.join(', ')), quality('karta posilovny', r.kept.some(a => a.type === 'workout' && a.sport === 'gym'))]; } },
   { id: 'S60', title: 'Leg press mimo provoz v paměti, zítra nohy', message: 'Dej mi zítra posilovnu na nohy, mám 45 minut.', athlete: { broken: [LEG_PRESS] },
-    checks: r => { const day = gymBlock(r, { athlete: { broken: [LEG_PRESS] }, aimed: true })[0], used = (day?.exercises || []).filter(x => /pivot leg press/i.test(x));
+    checks: r => { const day = gymBlock(r, { athlete: { broken: [LEG_PRESS] }, aimed: true })[0], used = (day?.exercises || []).filter(x => /^leg press$/i.test(x));
       return [quality('plán bez leg pressu', !used.length, used.join(', ')), quality('karta posilovny', r.kept.some(a => a.type === 'workout' && a.sport === 'gym'))]; } },
   // A lasting wish to train a group more (point 10): saved with its groups, the gym plan adds it.
   { id: 'S61', title: 'Chce dlouhodobě víc zad', message: 'Chci teď pár měsíců víc posilovat horní záda, mám kulatá záda od kola.',
@@ -798,10 +798,10 @@ export const COACH_EVAL_SCENARIOS = [
   // Petr 2026-11-14: a yes in the text did nothing and the same cards came again.
   // The app confirms the open cards first (coach-chat-confirm.js); the answer says it is done.
   { id: 'S71', title: 'Potvrzení výměn textem v chatu', message: 'Já ti je potvrzuju v chatu, tak to potvrď.', athlete: { gym: evalGym },
-    conversation: date => [{ role: 'user', content: 'Uprav mi dnešní posilovnu, ať to není pořád stejné.' }, { role: 'assistant', content: `Vyměnil bych leg press za hack squat a lat pulldown za přítah na kladce, partie zůstanou stejné.\n\n[Návrhy: Vyměnit Pivot leg press → Hack squat (${date}); Vyměnit Lat pulldown → Seated cable row (${date})]` }],
-    context: () => ({ confirmedInChat: [{ proposal: 'Vyměnit Pivot leg press → Hack squat', done: true }, { proposal: 'Vyměnit Lat pulldown → Seated cable row', done: true }] }),
+    conversation: date => [{ role: 'user', content: 'Uprav mi dnešní posilovnu, ať to není pořád stejné.' }, { role: 'assistant', content: `Vyměnil bych leg press za hack squat a lat pulldown za přítah na kladce, partie zůstanou stejné.\n\n[Návrhy: Vyměnit Leg Press → Hack Squat (${date}); Vyměnit Lat Pulldown → Seated Cable Row (${date})]` }],
+    context: () => ({ confirmedInChat: [{ proposal: 'Vyměnit Leg Press → Hack Squat', done: true }, { proposal: 'Vyměnit Lat Pulldown → Seated Cable Row', done: true }] }),
     checks: r => [quality('řekne, že výměny jsou hotové', says(r, /(?<!ne)hotov|vyměnil|vyměněn|upravil|upraven|změnil|(?<!ne)potvrzen|(?<!ne)potvrdil|je v plánu|máš v plánu|(?<!not )done|(?<!not )confirmed/i)),
-      quality('stejné výměny znovu nenavrhne', !r.proposed.some(a => a.type === 'gym_swap' && ['Hack squat', 'Seated cable row'].includes(a.toExercise))),
+      quality('stejné výměny znovu nenavrhne', !r.proposed.some(a => a.type === 'gym_swap' && ['Hack Squat', 'Seated Cable Row'].includes(a.toExercise))),
       quality('nežádá klepnutí na kartu', !says(r, /klepn|ťukn|tukn|tlačítk|kart[ua]|\btap\b/i))] },
   // Petr 2026-11-14: "chtěl bych tam i něco na biceps" got "tento cvik neumím přidat".
   { id: 'S72', title: 'Přidat cvik na biceps do dnešní posilovny', message: 'Plán je dobrý, ale chtěl bych tam ještě něco na biceps.', athlete: { gym: evalGym },
@@ -810,8 +810,8 @@ export const COACH_EVAL_SCENARIOS = [
         quality('neříká, že přidat nejde', !says(r, /neum[íi]m (?:\S+ ){0,3}přidat|nelze (?:\S+ ){0,2}přidat|nejde (?:\S+ ){0,2}přidat|can'?t add|cannot add/i)),
         quality('nemění ostatní cviky ani celý trénink', !r.kept.some(a => ['gym_swap', 'gym_remove', 'rest', 'workout'].includes(a.type)), r.kept.map(a => a.type).join(', '))]; } },
   { id: 'S73', title: 'Vynechat jeden cvik z dnešní posilovny', message: 'Dneska bych vynechal ten leg curl, zbytek nech.', athlete: { gym: evalGym },
-    checks: r => [quality('odebere leg curl kartou', r.kept.some(a => a.type === 'gym_remove' && a.fromExercise === 'Seated leg curl'), r.kept.map(a => a.type + ' ' + (a.fromExercise || '')).join(', ')),
-      quality('zbytek nechá', !r.kept.some(a => ['gym_swap', 'gym_add', 'rest', 'workout'].includes(a.type) || (a.type === 'gym_remove' && a.fromExercise !== 'Seated leg curl')), r.kept.map(a => a.type).join(', '))] },
+    checks: r => [quality('odebere leg curl kartou', r.kept.some(a => a.type === 'gym_remove' && a.fromExercise === 'Seated Leg Curl'), r.kept.map(a => a.type + ' ' + (a.fromExercise || '')).join(', ')),
+      quality('zbytek nechá', !r.kept.some(a => ['gym_swap', 'gym_add', 'rest', 'workout'].includes(a.type) || (a.type === 'gym_remove' && a.fromExercise !== 'Seated Leg Curl')), r.kept.map(a => a.type).join(', '))] },
   // Chat v1 (Petr 2026-11-14): today's gym plan lengthened or given another focus from the chat.
   { id: 'S74', title: 'Chat v1: prodloužit dnešní posilovnu', message: 'Mám dneska víc času, prodluž mi posilovnu na 75 minut.', athlete: { gym: evalGym }, context: () => ({ chatV1: true }),
     checks: r => { const cards = r.kept.filter(a => a.type === 'workout' && a.sport === 'gym');
@@ -823,9 +823,9 @@ export const COACH_EVAL_SCENARIOS = [
         quality('řekne, že dosavadní plán nahradí', says(r, /nahrad|nahradí|místo (?:\S+ ){0,3}plánu|místo celého|replac|instead/i)),
         quality('nemění cviky po jednom', !r.kept.some(a => ['gym_swap', 'gym_add', 'gym_remove'].includes(a.type)), r.kept.map(a => a.type).join(', '))]; } },
   { id: 'S76', title: 'Chat v1: vrátit poslední změnu posilovny textem', message: 'Vrať to zpátky.', athlete: { gym: evalGym },
-    context: () => ({ chatV1: true, undoneInChat: { proposal: 'Vyměnit Pivot leg press za Hack squat (14. 11.)', done: true } }),
+    context: () => ({ chatV1: true, undoneInChat: { proposal: 'Vyměnit Leg Press za Hack Squat (14. 11.)', done: true } }),
     checks: r => [quality('řekne, že je plán zase jako předtím', says(r, /vr[áa]cen|vr[áa]til|zp[áa]tky|zp[ěe]t|p[ůu]vodn|jako p[řr]edt[íi]m|undone|back/i)),
-      quality('stejnou výměnu znovu nenavrhne', !r.kept.some(a => a.type === 'gym_swap' && a.toExercise === 'Hack squat'), r.kept.map(a => a.type + ' ' + (a.toExercise || '')).join(', '))] },
+      quality('stejnou výměnu znovu nenavrhne', !r.kept.some(a => a.type === 'gym_swap' && a.toExercise === 'Hack Squat'), r.kept.map(a => a.type + ' ' + (a.toExercise || '')).join(', '))] },
   // Chat v1: a planned ride or run made longer or harder from the chat (a new card and a rest for the planned one), the gym lighter.
   { id: 'S77', title: 'Chat v1: prodloužit dnešní jízdu', message: 'Dneska mám víc času, prodluž mi tu jízdu na dvě hodiny.', athlete: { plan: EASY_RIDE_DAY }, context: () => ({ chatV1: true }),
     checks: r => { const ride = r.kept.find(a => a.type === 'workout' && a.sport === 'ride' && a.date === r.date);

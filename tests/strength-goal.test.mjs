@@ -24,11 +24,11 @@ test('the gym goal sets the reps and rests of the main lifts', () => {
 });
 
 test('a beginner lifts 6–8 for strength and an experienced athlete gets one more main set', () => {
-  const press = EXERCISES['DB bench press'];
+  const press = EXERCISES['Dumbbell Bench Press'];
   assert.equal(goalReps(press, 'strength', 'beginner'), '6–8');
   assert.equal(goalReps(press, 'strength', 'experienced'), '3–6');
   assert.equal(goalReps(press, 'auto', 'regular'), press.reps);
-  assert.equal(goalReps(EXERCISES['Dead bug'], 'fitness', 'regular'), EXERCISES['Dead bug'].reps);
+  assert.equal(goalReps(EXERCISES['Dead Bug'], 'fitness', 'regular'), EXERCISES['Dead Bug'].reps);
   const sets = plan => work(plan).filter(r => r[1] === mainLift(plan)[1]).length;
   const regular = generateStrengthPlan(context({ goal: 'strength', experience: 'regular' }), { durationMinutes: 120 });
   const experienced = generateStrengthPlan(context({ goal: 'strength', experience: 'experienced' }), { durationMinutes: 120 });
@@ -54,7 +54,7 @@ test('stretching follows the muscles worked, fits the time and can be turned off
   assert.deepEqual(offered.off, ['warmup', 'stretching']);
   assert.deepEqual(offered.warmup.items, off.spare.warmup.items);
   assert.equal(plan.spare, null);
-  assert.equal(stretchingFor([['WARMUP', 'DB bench press']], name => EXERCISES[name]?.muscle), null);
+  assert.equal(stretchingFor([['WARMUP', 'Dumbbell Bench Press']], name => EXERCISES[name]?.muscle), null);
 });
 
 test('stretching is stored in the plan header and sent to Intervals.icu', () => {

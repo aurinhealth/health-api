@@ -11,10 +11,10 @@ const context = () => ({ date: "2026-09-28", cycling: { recentRideTss: 100, rece
 const workNames = plan => [...new Set(plan.rows.filter(r => r[0] === "WORK").map(r => r[1]))];
 
 test("exercise feedback takes a thumb up, down or none, one or several", () => {
-  assert.deepEqual(parseExerciseFeedback({ exercise: "Lat pulldown", liked: false }), [{ exercise: "Lat pulldown", liked: false }]);
-  assert.deepEqual(parseExerciseFeedback({ items: [{ exercise: "DB curl", liked: true }, { exercise: "Hip thrust", liked: null }] }).map(i => i.liked), [true, null]);
+  assert.deepEqual(parseExerciseFeedback({ exercise: "Lat Pulldown", liked: false }), [{ exercise: "Lat Pulldown", liked: false }]);
+  assert.deepEqual(parseExerciseFeedback({ items: [{ exercise: "Dumbbell Curl", liked: true }, { exercise: "Hip Thrust Machine", liked: null }] }).map(i => i.liked), [true, null]);
   assert.throws(() => parseExerciseFeedback({ exercise: "", liked: true }));
-  assert.throws(() => parseExerciseFeedback({ exercise: "DB curl", liked: "yes" }));
+  assert.throws(() => parseExerciseFeedback({ exercise: "Dumbbell Curl", liked: "yes" }));
   assert.throws(() => parseExerciseFeedback({ items: [] }));
   assert.throws(() => parseExerciseFeedback({ items: Array.from({ length: 31 }, (_, i) => ({ exercise: "x" + i, liked: true })) }));
 });
@@ -22,21 +22,21 @@ test("exercise feedback takes a thumb up, down or none, one or several", () => {
 test("exercise preferences are stored per user and a null removes one", async () => {
   const raw = createD1(), db = scopedDb(raw, 3), other = scopedDb(raw, 4);
   assert.deepEqual(await exercisePreferences(db), { liked: [], disliked: [] }, "nothing before the first rating");
-  await saveExerciseFeedback(db, { items: [{ exercise: "Lat pulldown", liked: false }, { exercise: "DB curl", liked: true }] });
-  assert.deepEqual(await exercisePreferences(db), { liked: ["DB curl"], disliked: ["Lat pulldown"] });
+  await saveExerciseFeedback(db, { items: [{ exercise: "Lat Pulldown", liked: false }, { exercise: "Dumbbell Curl", liked: true }] });
+  assert.deepEqual(await exercisePreferences(db), { liked: ["Dumbbell Curl"], disliked: ["Lat Pulldown"] });
   assert.deepEqual(await exercisePreferences(other), { liked: [], disliked: [] });
-  await saveExerciseFeedback(db, { exercise: "Lat pulldown", liked: null });
-  await saveExerciseFeedback(db, { exercise: "DB curl", liked: false });
-  assert.deepEqual(await exercisePreferences(db), { liked: [], disliked: ["DB curl"] });
+  await saveExerciseFeedback(db, { exercise: "Lat Pulldown", liked: null });
+  await saveExerciseFeedback(db, { exercise: "Dumbbell Curl", liked: false });
+  assert.deepEqual(await exercisePreferences(db), { liked: [], disliked: ["Dumbbell Curl"] });
 });
 
 test("one exercise's thumb reads back as true, false or null", async () => {
   const raw = createD1(), db = scopedDb(raw, 3), other = scopedDb(raw, 4);
-  assert.equal(await exerciseLiked(db, "Cable fly"), null, "nothing before the first rating (no table yet)");
-  await saveExerciseFeedback(db, { items: [{ exercise: "Cable fly", liked: false }, { exercise: "DB curl", liked: true }] });
-  assert.equal(await exerciseLiked(db, "Cable fly"), false);
-  assert.equal(await exerciseLiked(db, "DB curl"), true);
-  assert.equal(await exerciseLiked(other, "Cable fly"), null, "another user's thumb is not read");
+  assert.equal(await exerciseLiked(db, "Cable Fly"), null, "nothing before the first rating (no table yet)");
+  await saveExerciseFeedback(db, { items: [{ exercise: "Cable Fly", liked: false }, { exercise: "Dumbbell Curl", liked: true }] });
+  assert.equal(await exerciseLiked(db, "Cable Fly"), false);
+  assert.equal(await exerciseLiked(db, "Dumbbell Curl"), true);
+  assert.equal(await exerciseLiked(other, "Cable Fly"), null, "another user's thumb is not read");
   assert.equal(await exerciseLiked(db, ""), null);
 });
 
@@ -71,11 +71,11 @@ test("a liked exercise wins a close call", () => {
 });
 
 test("alternatives skip disliked exercises while others fit", () => {
-  const all = gymAlternatives("Lat pulldown", [], []).map(a => a.name);
+  const all = gymAlternatives("Lat Pulldown", [], []).map(a => a.name);
   assert.ok(all.length > 1);
-  const without = gymAlternatives("Lat pulldown", [], [], { disliked: [all[0]] }).map(a => a.name);
+  const without = gymAlternatives("Lat Pulldown", [], [], { disliked: [all[0]] }).map(a => a.name);
   assert.ok(!without.includes(all[0]));
-  const liked = gymAlternatives("Lat pulldown", [], [], { liked: [all[1]] }).map(a => a.name);
+  const liked = gymAlternatives("Lat Pulldown", [], [], { liked: [all[1]] }).map(a => a.name);
   assert.equal(liked[0], all[1]);
 });
 

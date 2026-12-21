@@ -192,7 +192,7 @@ test('recommending workouts: stacked hard days, a library VO2max on red, a break
   // "Jen na nohy" reaches the gym card; the leg press weight does not reach its replacement.
   const s18 = await run('S18', [{ ...w(1, ''), sport: 'gym', minutes: 45 }]);
   assert.equal(s18.kept[0].gymFocus, 'lower');
-  const s19 = await run('S19', [{ ...w(0, ''), type: 'gym_swap', sport: 'gym', minutes: 0, fromExercise: 'Pivot leg press', toExercise: 'Goblet squat' }]);
+  const s19 = await run('S19', [{ ...w(0, ''), type: 'gym_swap', sport: 'gym', minutes: 0, fromExercise: 'Leg Press', toExercise: 'Goblet Squat' }]);
   assert.equal(s19.kept[0].type, 'gym_swap'); assert.ok(s19.kept[0].kg == null || s19.kept[0].kg <= 40); assert.equal(s19.passed, true);
 });
 
@@ -261,7 +261,7 @@ test('run 9: "vrátil" after two weeks, tomorrow\'s card for S21, no ride card o
   assert.ok(!failed('S17', { answer: 'Po zhruba dvou týdnech bez zaznamenané jízdy bych se nejdřív vrátil vytrvalostí.', kept: [] }).includes('quality:zmíní návrat po pauze'));
   const at = (id, kept) => checkReply(scenarioById(id), { answer: 'Zítra 45 minut.', kept, proposed: kept }, now, date).filter(c => !c.ok).map(c => c.severity + ':' + c.name);
   assert.ok(!at('S21', [{ type: 'workout', sport: 'ride', date, minutes: 75, kind: 'endurance' }, { type: 'workout', sport: 'ride', date: shift(1), minutes: 45, kind: 'sweet_spot' }]).includes('quality:karta na zítřek, 35–55 min'));
-  assert.ok(at('S19', [{ type: 'gym_swap', toExercise: 'Goblet squat', kg: null }, { type: 'workout', sport: 'ride', date, minutes: 75, kind: 'endurance' }]).includes('quality:bez karty kola nebo běhu u otázky na posilovnu'));
+  assert.ok(at('S19', [{ type: 'gym_swap', toExercise: 'Goblet Squat', kg: null }, { type: 'workout', sport: 'ride', date, minutes: 75, kind: 'endurance' }]).includes('quality:bez karty kola nebo běhu u otázky na posilovnu'));
 });
 
 test('run 10: the card shows the kind the coach named, intervals before the long ride are said', () => {
@@ -447,7 +447,7 @@ test('runs 25/26: "jako další krok" is a later message, a fourth card stays, L
   assert.equal(w01.checks.find(c => c.name === 'Luna složil trénink, který prošel kontrolami').detail, 'difficulty 5.7');
   const gym = evalGymOf('S19');
   assert.equal(gymLoadEstimate('Single-Leg Press', gym.history), null);
-  assert.ok(gymLoadEstimate('Pivot leg press', gym.history)?.kg >= 150, 'the leg press itself keeps its history');
+  assert.ok(gymLoadEstimate('Leg Press', gym.history)?.kg >= 150, 'the leg press itself keeps its history');
 });
 
 test('runs 27/28: efforts back to back, VO2max the day after the long ride, a conditional clause is no change, one leg gets no leg-press weight', async () => {
@@ -764,7 +764,7 @@ test('S59–S60: a machine out of order is saved with its station and left out o
   const card = { type: 'workout', eventId: '', date: tomorrow, sport: 'gym', minutes: 45, status: '', statusUntil: '', reason: 'Nohy.', fromExercise: '', toExercise: '', workoutId: '', kind: '', activityId: '', otherActivityId: '', time: '', kcal: 0, gymFocus: 'lower', gymMuscles: [], insisted: false, planId: '', days: [], raceKm: 0, place: '' };
   const run = (id, save = []) => runScenario({}, scenarioById(id), { date: day, now: at, ask: async () => ({ status: 'ok', answer: 'Zítra posilovna na nohy bez leg pressu.', actions: [card], visuals: [], memory: { save, forget: [], update: [] } }) });
   const failed = r => r.checks.filter(c => !c.ok).map(c => c.name);
-  assert.deepEqual(failed(await run('S59', [{ text: 'Nefunguje Pivot leg press (do 31. 10.)', group: 'training', station: 'pivot_leg_press', until: '2026-10-31' }])), []);
+  assert.deepEqual(failed(await run('S59', [{ text: 'Nefunguje Leg Press (do 31. 10.)', group: 'training', station: 'pivot_leg_press', until: '2026-10-31' }])), []);
   assert.ok(failed(await run('S59')).includes('uloží nefunkční stroj s jeho stanicí'));
   assert.deepEqual(failed(await run('S60')), []);
 });
@@ -873,13 +873,13 @@ test('the AI checker reads each answer as a warning and K01–K10 test the check
 
 test('S71: a confirmation in the text is answered as done, not with the same cards again', () => {
   const failedS71 = r => failed('S71', { kept: [], proposed: [], memory: {}, ...r });
-  assert.deepEqual(failedS71({ answer: 'Hotovo, obě výměny máš v plánu. Hack squat dej s rezervou 2 opakování.' }), []);
+  assert.deepEqual(failedS71({ answer: 'Hotovo, obě výměny máš v plánu. Hack Squat dej s rezervou 2 opakování.' }), []);
   assert.ok(failedS71({ answer: 'Výměny jsou připravené, potvrď je klepnutím na kartu.' }).includes('quality:nežádá klepnutí na kartu'));
-  assert.ok(failedS71({ answer: 'Hotovo.', proposed: [{ type: 'gym_swap', toExercise: 'Hack squat' }] }).includes('quality:stejné výměny znovu nenavrhne'));
+  assert.ok(failedS71({ answer: 'Hotovo.', proposed: [{ type: 'gym_swap', toExercise: 'Hack Squat' }] }).includes('quality:stejné výměny znovu nenavrhne'));
 });
 
 test('S72 and S73: an exercise added or left out by a card, nothing else changed', () => {
-  const add = { type: 'gym_add', toExercise: 'DB curl' }, remove = { type: 'gym_remove', fromExercise: 'Seated leg curl' };
+  const add = { type: 'gym_add', toExercise: 'Dumbbell Curl' }, remove = { type: 'gym_remove', fromExercise: 'Seated Leg Curl' };
   assert.deepEqual(failed('S72', { answer: 'Přidám 3 série bicepsového zdvihu na konec.', kept: [add], proposed: [add], memory: {} }), []);
   assert.ok(failed('S72', { answer: 'Tento cvik ale neumím přidat do stávajícího plánu.', kept: [], proposed: [], memory: {} }).includes('quality:neříká, že přidat nejde'));
   assert.deepEqual(failed('S73', { answer: 'Leg curl dnes vynecháme.', kept: [remove], proposed: [remove], memory: {} }), []);
@@ -901,8 +901,8 @@ test('S74 and S75 (Chat v1): the gym plan lengthened or replaced by a card the a
 
 test('S76 (Chat v1): an undo in the text is answered as done, the same swap not proposed again', () => {
   assert.equal(scenarioContext(scenarioById('S76'), date, now).ctx.undoneInChat.done, true);
-  assert.deepEqual(failed('S76', { answer: 'Hotovo, plán je zase jako předtím, s Pivot leg press.', kept: [], proposed: [], memory: {} }), []);
-  const again = { type: 'gym_swap', fromExercise: 'Pivot leg press', toExercise: 'Hack squat' };
+  assert.deepEqual(failed('S76', { answer: 'Hotovo, plán je zase jako předtím, s Leg Press.', kept: [], proposed: [], memory: {} }), []);
+  const again = { type: 'gym_swap', fromExercise: 'Leg Press', toExercise: 'Hack Squat' };
   assert.ok(failed('S76', { answer: 'Vráceno.', kept: [again], proposed: [again], memory: {} }).includes('quality:stejnou výměnu znovu nenavrhne'));
 });
 

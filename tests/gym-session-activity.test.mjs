@@ -63,7 +63,7 @@ function setup() {
   const raw = createD1();
   raw.sqlite.exec(readFileSync(new URL("../staging/schema.sql", import.meta.url), "utf8"));
   const env = { DB: scopedDb(raw, 1), USER_ID: 1, CONNECTED_PROVIDERS: [] };
-  for (const [i, t] of SET_TIMES.entries()) raw.sqlite.prepare("INSERT INTO strength_sets(user_id,workout_date,plan_row,type,exercise,set_no,completed,source,source_key,created_at) VALUES(1,?,?,'WORK','Low row',?,1,'manual',?,?)").run(DATE, 8 + i, i + 1, "k" + i, t);
+  for (const [i, t] of SET_TIMES.entries()) raw.sqlite.prepare("INSERT INTO strength_sets(user_id,workout_date,plan_row,type,exercise,set_no,completed,source,source_key,created_at) VALUES(1,?,?,'WORK','Seated Cable Row',?,1,'manual',?,?)").run(DATE, 8 + i, i + 1, "k" + i, t);
   const insert = (id, s, e, kcal) => raw.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json,record_role) VALUES(1,'google-wearables','exercise',?,?,?,?,'primary')")
     .run(id, s, e, JSON.stringify({ exercise: { exerciseType: "STRENGTH_TRAINING", displayName: "Strength training", activeDuration: "826s", metricsSummary: { caloriesKcal: kcal } } }));
   raw.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,sample_time,value_numeric,payload_json) VALUES(1,'intervals','weight','2026-10-24T12:00:00+02:00',87,'{}')").run();

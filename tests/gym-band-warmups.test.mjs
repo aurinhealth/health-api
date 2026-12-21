@@ -56,8 +56,8 @@ test('a saved routine keeps its order and the press switches sides', () => {
 
 test('a pull-up bar outside the default gym unlocks pull-up swaps', () => {
   const fits = name => fitsEquipment(name, { equipment: 'custom', stations: ['pullup_bar'] });
-  const result = gymAlternatives('Pull-up', [], [], {}, fits);
-  assert.ok(result.some(a => a.name === 'Chin-up'));
+  const result = gymAlternatives('Pull-Up', [], [], {}, fits);
+  assert.ok(result.some(a => a.name === 'Chin-Up'));
   assert.ok(result.every(a => fits(a.name)));
 });
 

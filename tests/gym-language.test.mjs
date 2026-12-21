@@ -11,7 +11,7 @@ import { scopedDb } from "../src/tenancy.js";
 
 const date = new Date(Date.parse(localToday() + "T12:00:00Z") + 2 * 864e5).toISOString().slice(0, 10);
 const shift = n => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-const history = [-16, -13, -10, -7, -5, -3].map(shift).flatMap(d => ["DB bench press", "Low row", "Pivot leg press", "Cable curl"].map(exercise => ({ workout_date: d, exercise, actual_kg: 20, actual_reps: 8, set_no: 1 })));
+const history = [-16, -13, -10, -7, -5, -3].map(shift).flatMap(d => ["Dumbbell Bench Press", "Seated Cable Row", "Leg Press", "Cable Curl"].map(exercise => ({ workout_date: d, exercise, actual_kg: 20, actual_reps: 8, set_no: 1 })));
 const context = () => ({ status: "ok", date, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: history, plannedSessions: [] }, athleteState: { status: "active", memories: [] }, trainingSetup: { experience: "regular" } });
 
 test("plan names and the language a plan was written in", () => {

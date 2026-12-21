@@ -10,13 +10,13 @@ const work = plan => plan.rows.filter(r => r[0] === "WORK" && r[2] === "1").map(
 const muscles = plan => work(plan).map(ex => EXERCISES[ex].muscle);
 
 test("METAGYM variations: glute work on cables, dumbbells and machines", () => {
-  for (const name of ["Cable glute kickback", "Cable pull-through", "Barbell hip thrust", "Leg press high feet", "Abduction machine forward lean", "Cable fly", "DB lateral raise", "Cable triceps kickback"]) {
+  for (const name of ["Cable Glute Kickback", "Cable Pull-Through", "Barbell Hip Thrust", "High-Foot Leg Press", "Forward-Leaning Hip Abduction Machine", "Cable Fly", "Dumbbell Lateral Raise", "Cable Triceps Kickback"]) {
     assert.ok(EXERCISES[name] && availableAt(name), name);
   }
   assert.ok(FOCUS_GROUPS.hips.exercises.length >= 10);
-  assert.ok(findGymExercises("kickback").some(x => x.name === "Cable glute kickback"));
-  assert.equal(normalizeExerciseName("cable kickback"), "Cable glute kickback");
-  assert.equal(normalizeExerciseName("back squat"), "Barbell back squat");
+  assert.ok(findGymExercises("kickback").some(x => x.name === "Cable Glute Kickback"));
+  assert.equal(normalizeExerciseName("cable kickback"), "Cable Glute Kickback");
+  assert.equal(normalizeExerciseName("back squat"), "Barbell Back Squat");
 });
 
 test("sex does not reorder muscle groups: the same session structure for everyone", () => {
@@ -32,7 +32,7 @@ test("sex does not reorder muscle groups: the same session structure for everyon
 test("for a woman a close call between variants leans to the glute-biased one", () => {
   const male = work(generateStrengthPlan(context("male"), { durationMinutes: 75 }));
   const female = work(generateStrengthPlan(context("female"), { durationMinutes: 75 }));
-  assert.ok(male.includes("DB Romanian deadlift") && female.includes("Hip thrust"));
+  assert.ok(male.includes("Dumbbell Romanian Deadlift") && female.includes("Hip Thrust Machine"));
   assert.match(generateStrengthPlan(context("female"), {}).rationale, /zohledňují profil \(žena\)/);
   assert.doesNotMatch(generateStrengthPlan(context("male"), {}).rationale, /profil/);
 });
@@ -49,8 +49,8 @@ test("without history a woman starts lighter than the catalogue default", () => 
   assert.ok(startingLoadScale("chest", "female") < startingLoadScale("quads", "female"));
   const kg = sex => {
     const plan = generateStrengthPlan(context(sex), { focus: "upper", durationMinutes: 60 });
-    // Low row or the grip of its three weeks (variantFor).
-    return Number(plan.rows.find(r => r[0] === "WORK" && (r[1] === "Low row" || EXERCISES[r[1]]?.variantOf === "Low row"))[3].replace(",", "."));
+    // Seated Cable Row or the grip of its three weeks (variantFor).
+    return Number(plan.rows.find(r => r[0] === "WORK" && (r[1] === "Seated Cable Row" || EXERCISES[r[1]]?.variantOf === "Seated Cable Row"))[3].replace(",", "."));
   };
   assert.ok(kg("female") < kg("male"));
 });
@@ -65,7 +65,7 @@ test("a first session without any strength history starts carefully and never to
   assert.ok(kg <= EXERCISES[name].baseKg * startingLoadScale(EXERCISES[name].muscle, "female") * FIRST_SESSION_LOAD + 2.5, name + " " + kg);
   // Once there is any history, the plan follows it and drops the first-session caution.
   const later = context("female");
-  later.strength.recentCompletedSets = [{ workout_date: "2026-09-30", exercise: "Low row", set_no: 1, actual_kg: 30, actual_reps: 10, rpe: 7 }];
+  later.strength.recentCompletedSets = [{ workout_date: "2026-09-30", exercise: "Seated Cable Row", set_no: 1, actual_kg: 30, actual_reps: 10, rpe: 7 }];
   const next = generateStrengthPlan(later, { durationMinutes: 60 });
   assert.doesNotMatch(next.rationale, /První trénink/);
   assert.ok(next.rows.every(r => !/první trénink/.test(r[9])));

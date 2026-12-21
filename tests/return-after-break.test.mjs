@@ -125,14 +125,14 @@ test("a threshold test comes 7–21 days after a break, and when the value is 8 
 
 test("the first gym session after Nemoc holds the weights with a set less, then training goes on", async () => {
   const { generateStrengthPlan } = await import("../src/strength-generator.js");
-  const session = when => Array.from({ length: 4 }, (_, i) => ({ workout_date: when, exercise: "DB bench press", type: "WORK", completed: 1, set_no: i + 1, actual_kg: 20, actual_reps: 12, rpe: 6 }));
+  const session = when => Array.from({ length: 4 }, (_, i) => ({ workout_date: when, exercise: "Dumbbell Bench Press", type: "WORK", completed: 1, set_no: i + 1, actual_kg: 20, actual_reps: 12, rpe: 6 }));
   const base = { date, cycling: { recentRideHours: 0, recentRideTss: 0, recentActivities: [], plannedWorkouts: [], nextRide: null }, recovery: {}, strength: { recentCompletedSets: session(day(-9)) }, recoveryWeek: { recovery: false, known: true } };
   const plan = extra => withLang("cs", () => generateStrengthPlan({ ...base, ...extra }, { durationMinutes: 60 }));
   const back = plan({ athleteState: { status: "active", recoveredAt: day(-2), memories: [] } });
   assert.match(back.planName, /, po nemoci$/);
   assert.match(back.rationale, /První trénink po nemoci: váhy se drží/);
   assert.ok(back.loadEstimates.every(x => x.sets <= 3));
-  const bench = back.loadEstimates.find(x => x.exercise === "DB bench press");
+  const bench = back.loadEstimates.find(x => x.exercise === "Dumbbell Bench Press");
   if (bench) assert.equal(bench.kg, 20);
   // Once a gym session is done after it, or two weeks later, as usual.
   assert.doesNotMatch(plan({ athleteState: { status: "active", recoveredAt: day(-10), memories: [] } }).planName, /po nemoci/);
@@ -182,7 +182,7 @@ test("R7: a sore shoulder in the pool: no paddles or pull buoy, a pause offered,
 test("R4 gym: after more than 21 days the first 2 sessions held, after more than 56 the first 4, weights 10 or 20 % lighter", async () => {
   const { generateStrengthPlan } = await import("../src/strength-generator.js");
   const { progressionDecision: decide } = await import("../src/strength-intelligence.js");
-  const session = when => Array.from({ length: 3 }, (_, i) => ({ workout_date: when, exercise: "DB bench press", type: "WORK", completed: 1, set_no: i + 1, actual_kg: 30, actual_reps: 10, rpe: 7 }));
+  const session = when => Array.from({ length: 3 }, (_, i) => ({ workout_date: when, exercise: "Dumbbell Bench Press", type: "WORK", completed: 1, set_no: i + 1, actual_kg: 30, actual_reps: 10, rpe: 7 }));
   const plan = days => withLang("cs", () => generateStrengthPlan({ date, cycling: { recentRideHours: 0, recentRideTss: 0, recentActivities: [], plannedWorkouts: [], nextRide: null }, recovery: {}, strength: { recentCompletedSets: days.flatMap(d => session(day(d))) }, recoveryWeek: { recovery: false, known: true } }, { durationMinutes: 60 }));
   assert.match(plan([-30]).planName, /, po pauze$/);
   assert.match(plan([-30]).rationale, /Návrat do posilovny po 30 dnech/);
@@ -191,7 +191,7 @@ test("R4 gym: after more than 21 days the first 2 sessions held, after more than
   assert.match(plan([-80, -7, -5, -3]).planName, /, po pauze$/, "after 56 days: 4 sessions");
   assert.doesNotMatch(plan([-80, -9, -7, -5, -3]).planName, /po pauze/);
   assert.doesNotMatch(plan([-20, -10]).planName, /po pauze/, "21 days or less: as usual");
-  const kg = d => decide(session(day(d)), "DB bench press", 10, 1, date).kg;
+  const kg = d => decide(session(day(d)), "Dumbbell Bench Press", 10, 1, date).kg;
   assert.equal(kg(-30), 25, "27 kg rounded down to the 2.5 kg step");
   assert.equal(kg(-70), 22.5, "24 kg rounded down");
 });

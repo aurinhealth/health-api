@@ -82,10 +82,10 @@ test('From memory keeps only items the server sent, word for word, at most two (
 });
 
 test('the cards an answer prepared are its own steps; a follow-up leaves out the repeated inputs', () => {
-  const [card] = withLang('en', () => cardSteps([{ type: 'workout', sport: 'gym', minutes: 75, trim: { added: ['Lateral raise', 'Face pull'], removed: [] } }], () => 'Upper Body, 75 min'));
+  const [card] = withLang('en', () => cardSteps([{ type: 'workout', sport: 'gym', minutes: 75, trim: { added: ['Lateral raise', 'Face Pull'], removed: [] } }], () => 'Upper Body, 75 min'));
   assert.equal(card.id, 'card1');
   assert.equal(card.title, 'Preparing a card');
-  assert.equal(card.text, 'Upper Body, 75 min Added: Lateral raise, Face pull.');
+  assert.equal(card.text, 'Upper Body, 75 min Added: Lateral raise, Face Pull.');
   for (const id of ['sleep', 'hrv', 'today', 'notes']) assert.ok(REPEATED_STEPS.has(id), id);
   assert.ok(!REPEATED_STEPS.has('card1') && !REPEATED_STEPS.has('writing'));
 });

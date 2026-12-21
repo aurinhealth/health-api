@@ -9,11 +9,11 @@ import { serverSource } from "./helpers/server-source.mjs";
 const date = "2026-10-02";
 const columns = ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video"];
 const sets = [
-  { exercise: "DB curl", setNo: 1, plannedKg: "12,5", plannedReps: " 10 ", actualKg: null, actualReps: null },
-  { exercise: "DB curl", setNo: 2, plannedKg: 12.5, plannedReps: "8–12", actualKg: "", actualReps: "" },
-  { exercise: "DB curl", setNo: 3, plannedKg: 12.5, plannedReps: "10", actualKg: 15, actualReps: 9 },
-  { exercise: "DB curl", setNo: 4, plannedKg: 12.5, plannedReps: "10", actualKg: 0, actualReps: 0 },
-  { exercise: "DB curl", setNo: 5, plannedKg: 0, plannedReps: "12", actualKg: " ", actualReps: " " }
+  { exercise: "Dumbbell Curl", setNo: 1, plannedKg: "12,5", plannedReps: " 10 ", actualKg: null, actualReps: null },
+  { exercise: "Dumbbell Curl", setNo: 2, plannedKg: 12.5, plannedReps: "8–12", actualKg: "", actualReps: "" },
+  { exercise: "Dumbbell Curl", setNo: 3, plannedKg: 12.5, plannedReps: "10", actualKg: 15, actualReps: 9 },
+  { exercise: "Dumbbell Curl", setNo: 4, plannedKg: 12.5, plannedReps: "10", actualKg: 0, actualReps: 0 },
+  { exercise: "Dumbbell Curl", setNo: 5, plannedKg: 0, plannedReps: "12", actualKg: " ", actualReps: " " }
 ];
 
 test("only a single positive integer target supplies missing actual reps", () => {
@@ -39,7 +39,7 @@ test("one-time repair is limited to the owner's completed workout and preserves 
   try {
     await ensureStrengthTable(db);
     raw.sqlite.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT); INSERT INTO users VALUES (1, 'owner@example.com'), (2, 'other@example.com')");
-    const insert = raw.sqlite.prepare("INSERT INTO strength_sets(user_id,workout_date,plan_row,type,exercise,planned_kg,planned_reps,actual_kg,actual_reps,completed,source_key) VALUES (?,?,?,?, 'DB curl', 12.5,?,?,?,?,?)");
+    const insert = raw.sqlite.prepare("INSERT INTO strength_sets(user_id,workout_date,plan_row,type,exercise,planned_kg,planned_reps,actual_kg,actual_reps,completed,source_key) VALUES (?,?,?,?, 'Dumbbell Curl', 12.5,?,?,?,?,?)");
     for (const [i, args] of [
       [1, date, "WORK", "10", null, null, 1],
       [1, date, "WARMUP", "12", null, null, 1],
@@ -73,13 +73,13 @@ test('a saved set taken out of the day leaves the history too', async () => {
   const { getStrengthHistory, removeManualSets } = await import('../src/strength-history.js');
   const db = scopedDb(createD1(), 1);
   const set = (exercise, kg) => ({ type: 'WORK', exercise, actualKg: kg, actualReps: 8, completed: true });
-  await importStrengthHistory(db, { date: '2026-10-04', sets: [set('Lat pulldown', 50), set('Lat pulldown', 50), set('Low row', 40)] });
-  await importStrengthHistory(db, { date: '2026-10-03', sets: [set('Lat pulldown', 47.5)] });
+  await importStrengthHistory(db, { date: '2026-10-04', sets: [set('Lat Pulldown', 50), set('Lat Pulldown', 50), set('Seated Cable Row', 40)] });
+  await importStrengthHistory(db, { date: '2026-10-03', sets: [set('Lat Pulldown', 47.5)] });
   // The day saved again without the second pulldown set.
-  await importStrengthHistory(db, { date: '2026-10-04', sets: [set('Lat pulldown', 50), set('Low row', 40)] });
+  await importStrengthHistory(db, { date: '2026-10-04', sets: [set('Lat Pulldown', 50), set('Seated Cable Row', 40)] });
   assert.equal(await removeManualSets(db, '2026-10-04', 2, 3), 1);
   const rows = await getStrengthHistory(db);
-  assert.deepEqual(rows.filter(r => r.workout_date === '2026-10-04').map(r => r.exercise + ':' + r.actual_kg), ['Lat pulldown:50', 'Low row:40']);
+  assert.deepEqual(rows.filter(r => r.workout_date === '2026-10-04').map(r => r.exercise + ':' + r.actual_kg), ['Lat Pulldown:50', 'Seated Cable Row:40']);
   assert.equal(rows.filter(r => r.workout_date === '2026-10-03').length, 1);
   const entry = serverSource();
   assert.match(entry, /const before = storedPlan\.stored \? completedSets\(storedPlan\.values\.slice\(7\)\)\.length : 0;\s*if\(before>sets\.length\) await removeManualSets\(env\.DB,date,sets\.length,before\);/);

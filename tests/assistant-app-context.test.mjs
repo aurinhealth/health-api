@@ -10,7 +10,7 @@ import {createD1} from './helpers/d1.mjs';
 import {scopedDb} from '../src/tenancy.js';
 
 const today='2026-10-05',sunday='2026-10-11';
-const gym=date=>({values:planValues({date,rows:[['WORK','DB Arnold press','1','10','8–12','','','','FALSE','','','FALSE','']]}),history:[]});
+const gym=date=>({values:planValues({date,rows:[['WORK','Arnold Press','1','10','8–12','','','','FALSE','','','FALSE','']]}),history:[]});
 
 test('screen context ignores supplied training results and invalid dates',()=>{
   const c=assistantAppContext({view:'unknown',date:'2026-02-30',weekStart:'invalid',sport:'swim',exercise:1,values:[['injected']]},today);
@@ -18,11 +18,11 @@ test('screen context ignores supplied training results and invalid dates',()=>{
 });
 
 test('selected future gym is loaded from storage while recovery date stays today',async()=>{
-  const c=assistantAppContext({view:'workouts',date:sunday,sport:'gym',exercise:'DB Arnold press'},today),loaded=[];
+  const c=assistantAppContext({view:'workouts',date:sunday,sport:'gym',exercise:'Arnold Press'},today),loaded=[];
   const inputs={date:today,gym:gym(today),week:{days:[{date:today},{date:sunday,daily:{training:{planned:[{name:'Ride'}]}}}]}};
   const result=await selectedAssistantContext(c,inputs,{loadGym:async d=>{loaded.push(d);return gym(d);},loadWeek:()=>assert.fail('Existing week must be reused'),loadPrefs:async()=>({days:[[],[],[],[],[],[],['ride']],availability:[]})});
-  assert.deepEqual(loaded,[sunday]);assert.equal(inputs.date,today);assert.equal(result.selectedGym.date,sunday);assert.equal(result.appContext.exercise,'DB Arnold press');assert.equal(result.selectedDay.planned[0].name,'Ride');
-  const actions=validateCoachActions([{type:'gym_swap',date:sunday,fromExercise:'DB Arnold press',toExercise:'DB shoulder press',reason:'Jednodušší tlak.'}],{gymPlan:result.gymPlan,athleteState:'active'},today);
+  assert.deepEqual(loaded,[sunday]);assert.equal(inputs.date,today);assert.equal(result.selectedGym.date,sunday);assert.equal(result.appContext.exercise,'Arnold Press');assert.equal(result.selectedDay.planned[0].name,'Ride');
+  const actions=validateCoachActions([{type:'gym_swap',date:sunday,fromExercise:'Arnold Press',toExercise:'Seated Dumbbell Shoulder Press',reason:'Jednodušší tlak.'}],{gymPlan:result.gymPlan,athleteState:'active'},today);
   assert.equal(actions[0].date,sunday);assert.equal(validateCoachActions([{...actions[0],date:today}],{gymPlan:result.gymPlan},today).length,0);
 });
 
@@ -71,11 +71,11 @@ test('assistant progress appears before readable reply and validated actions',as
 });
 
 test('Training mode tells where in the workout the athlete is, and nothing else',()=>{
-  const c=assistantAppContext({view:'workouts',date:today,sport:'gym',exercise:'DB curl',subject:{kind:'workout',title:'Upper Body, 12 of 19 sets'},
-    live:{phase:'restBeforeExercise',exercise:'DB curl',set:1,restSeconds:120,previousExercise:'Lat pulldown',sets:[{kg:999}]}},today);
+  const c=assistantAppContext({view:'workouts',date:today,sport:'gym',exercise:'Dumbbell Curl',subject:{kind:'workout',title:'Upper Body, 12 of 19 sets'},
+    live:{phase:'restBeforeExercise',exercise:'Dumbbell Curl',set:1,restSeconds:120,previousExercise:'Lat Pulldown',sets:[{kg:999}]}},today);
   assert.deepEqual(c.subject,{kind:'workout',id:null,title:'Upper Body, 12 of 19 sets',metric:null});
-  assert.deepEqual(c.live,{phase:'restBeforeExercise',exercise:'DB curl',set:1,restSeconds:120,previousExercise:'Lat pulldown'});
-  assert.deepEqual(assistantAppContext({live:{phase:'resting',exercise:'DB curl'}},today).live,undefined);
+  assert.deepEqual(c.live,{phase:'restBeforeExercise',exercise:'Dumbbell Curl',set:1,restSeconds:120,previousExercise:'Lat Pulldown'});
+  assert.deepEqual(assistantAppContext({live:{phase:'resting',exercise:'Dumbbell Curl'}},today).live,undefined);
   assert.deepEqual(assistantAppContext({live:{phase:'rest',set:-2,restSeconds:99999}},today).live,{phase:'rest'});
 });
 

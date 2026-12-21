@@ -20,7 +20,7 @@ import { gymAlternatives } from "../src/gym-catalog.js";
 const date = "2026-11-16";
 const shift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const days = (n, load, from = 0) => Array.from({ length: n }, (_, i) => ({ id: shift(date, from - n + 1 + i), load: typeof load === "function" ? load(i) : load }));
-const squats = (day, rpe = 8) => Array.from({ length: 5 }, (_, k) => ({ workout_date: day, type: "WORK", exercise: "Barbell back squat", set_no: k + 1, actual_kg: 80, actual_reps: 8, rpe }));
+const squats = (day, rpe = 8) => Array.from({ length: 5 }, (_, k) => ({ workout_date: day, type: "WORK", exercise: "Barbell Back Squat", set_no: k + 1, actual_kg: 80, actual_reps: 8, rpe }));
 const numbersIn = view => JSON.stringify({ ...view, series: undefined, band: undefined, historyDays: undefined, needsDays: undefined }).match(/\d+\.\d+/g);
 
 test("Load balance is words, the usual band and a 30-day series, never a ratio as text", () => {
@@ -227,7 +227,7 @@ test("a run without a threshold pace gets effort words and no paces", () => {
 });
 
 test("a swapped-in exercise's weight is only suggested and a main lift gets one warm-up set", () => {
-  const alternatives = gymAlternatives("Barbell back squat", [], [], {}, () => true, { sex: "male", experience: "intermediate" });
+  const alternatives = gymAlternatives("Barbell Back Squat", [], [], {}, () => true, { sex: "male", experience: "intermediate" });
   assert.ok(alternatives.length);
   for (const a of alternatives) assert.ok(["suggested", "start-light"].includes(a.weight));
   // Without any history every weight is a start-light one.

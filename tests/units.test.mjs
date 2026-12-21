@@ -87,26 +87,26 @@ test("the run review talks in pace per mile for an imperial athlete; the data st
 test("the gym review shows loads in pounds for an imperial athlete", () => {
   const date = "2026-10-07";
   const set = (exercise, no, pkg, preps, kg, reps, rpe) => ["WORK", exercise, no, pkg, preps, kg, reps, rpe, "TRUE", "", "", "FALSE", ""];
-  const values = [["PLAN"], [""], ["Datum", date, "", "Upper A"], [], [], [], GYM_PLAN_COLUMNS, set("DB bench press", 1, 24, "8-10", 24, 10, 7), set("DB bench press", 2, 24, "8-10", 24, 10, 7.5), set("DB bench press", 3, 24, "8-10", 24, 10, 8)];
-  const history = [{ workout_date: "2026-10-03", exercise: "DB bench press", actual_kg: 22, actual_reps: 10, rpe: 8 }];
+  const values = [["PLAN"], [""], ["Datum", date, "", "Upper A"], [], [], [], GYM_PLAN_COLUMNS, set("Dumbbell Bench Press", 1, 24, "8-10", 24, 10, 7), set("Dumbbell Bench Press", 2, 24, "8-10", 24, 10, 7.5), set("Dumbbell Bench Press", 3, 24, "8-10", 24, 10, 8)];
+  const history = [{ workout_date: "2026-10-03", exercise: "Dumbbell Bench Press", actual_kg: 22, actual_reps: 10, rpe: 8 }];
   const r = withLang("en", () => withUnits("imperial", () => buildGymReview({ values, history, date }))), text = JSON.stringify(r);
-  assert.deepEqual(r.table.rows[0], ["DB bench press", "3× 52.9 lb × 8-10", "52.9×10, 52.9×10, 52.9×10", "8"]);
+  assert.deepEqual(r.table.rows[0], ["Dumbbell Bench Press", "3× 52.9 lb × 8-10", "52.9×10, 52.9×10, 52.9×10", "8"]);
   assert.match(text, /estimated max 70\.5 lb, 5\.9 lb more than on 10\/3/);
-  assert.match(text, /DB bench press 60\.6 lb \(\+7\.7\)/);
+  assert.match(text, /Dumbbell Bench Press 60\.6 lb \(\+7\.7\)/);
   assert.match(text, /Volume 1,587 lb/);
   assert.doesNotMatch(text, / kg/);
   // RPE is never converted.
   assert.equal(r.table.rows[0][3], "8");
   const metric = withLang("en", () => buildGymReview({ values, history, date }));
-  assert.deepEqual(metric.table.rows[0], ["DB bench press", "3× 24 kg × 8-10", "24×10, 24×10, 24×10", "8"]);
+  assert.deepEqual(metric.table.rows[0], ["Dumbbell Bench Press", "3× 24 kg × 8-10", "24×10, 24×10, 24×10", "8"]);
 });
 
 test("an imperial athlete's progression note is in lb (Revize 2026-10-16, nález 28)", async () => {
   const { generateStrengthPlan } = await import("../src/strength-generator.js");
-  // A week of the plain Lat pulldown, not one of its grips (variantFor).
-  const history = [1, 2, 3].map(n => ({ exercise: "Lat pulldown", workout_date: "2026-08-24", type: "WORK", set_no: n, actual_kg: 45, actual_reps: 12, rpe: 7, completed: 1 }));
+  // A week of the plain Lat Pulldown, not one of its grips (variantFor).
+  const history = [1, 2, 3].map(n => ({ exercise: "Lat Pulldown", workout_date: "2026-08-24", type: "WORK", set_no: n, actual_kg: 45, actual_reps: 12, rpe: 7, completed: 1 }));
   const context = { date: "2026-09-01", cycling: { recentRideTss: 100, recentRideHours: 2, recentActivities: [], nextRide: null }, recovery: {}, strength: { recentCompletedSets: history } };
-  const note = () => generateStrengthPlan(context, { focusMuscles: ["lats"], durationMinutes: 30 }).rows.find(r => r[0] === "WORK" && r[1] === "Lat pulldown")?.[9] || "";
+  const note = () => generateStrengthPlan(context, { focusMuscles: ["lats"], durationMinutes: 30 }).rows.find(r => r[0] === "WORK" && r[1] === "Lat Pulldown")?.[9] || "";
   const imperial = withLang("en", () => withUnits("imperial", note)), metric = withLang("en", note);
   assert.match(imperial, /last time 3× 12 reps @ 99\.2 lb, RPE 7 → \+5\.5 lb/);
   assert.doesNotMatch(imperial, / kg/);

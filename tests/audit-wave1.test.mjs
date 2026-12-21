@@ -138,11 +138,11 @@ test("TRI-3: withOpenWater skips pool CSS intervals and outdoor adaptStructure p
 
 test("GYM-1: back and shoulder pain exclude lumbar flexion/axial and shoulder impingement exercises", () => {
   const back = painfulExercises(["Bolí mě spodní záda / bedra"]);
-  for (const ex of ["Barbell back squat", "Hyperextension", "Abs bench crunch", "Dumbbell Russian Twist", "Kettlebell swing", "Barbell overhead press"]) {
+  for (const ex of ["Barbell Back Squat", "Back Extension", "Machine Crunch", "Dumbbell Russian Twist", "Kettlebell Swing", "Barbell Overhead Press"]) {
     assert.ok(back.avoid.has(ex), `${ex} should be excluded for back pain`);
   }
   const shoulder = painfulExercises(["Bolí mě levé rameno při tlacích"]);
-  for (const ex of ["Pec deck", "Cable upright row", "Dumbbell Front Raise", "Push-up", "Pull-up", "Lat pulldown"]) {
+  for (const ex of ["Pec Deck", "Cable Upright Row", "Dumbbell Front Raise", "Push-Up", "Pull-Up", "Lat Pulldown"]) {
     assert.ok(shoulder.avoid.has(ex), `${ex} should be excluded for shoulder pain`);
   }
 });

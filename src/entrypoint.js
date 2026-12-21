@@ -128,6 +128,7 @@ import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overload
 import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, appendWeekRecalcApplied, settleWeekRecalcUndo } from './week-recalc.js';
 import { undoRecalcBackups } from './week-recalc-undo.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
+import { normalizeExerciseName } from './strength-normalization.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
 import { screenText, SCREENS, markScreenTextsStale } from "./screen-texts.js";
 import { nightDetail } from "./night-detail.js";
@@ -1587,7 +1588,7 @@ async function gymPlanResult(env,today){
     env.DB.prepare("SELECT workout_date,exercise,actual_kg,actual_reps FROM strength_sets WHERE user_id=? AND completed=1 AND type='WORK' AND workout_date>=? AND workout_date<?").bind(env.USER_ID,shiftDate(plan.startDate,-56),end).all().then(r=>r.results||[]).catch(()=>[]),
     getWeekPlan(env.DB).catch(()=>({}))
   ]);
-  const sets=rows.map(r=>({date:String(r.workout_date||'').slice(0,10),exercise:String(r.exercise||'').trim(),kg:Number(r.actual_kg),reps:Number(r.actual_reps)})).filter(r=>r.exercise&&r.date);
+  const sets=rows.map(r=>({date:String(r.workout_date||'').slice(0,10),exercise:normalizeExerciseName(r.exercise),kg:Number(r.actual_kg),reps:Number(r.actual_reps)})).filter(r=>r.exercise&&r.date);
   const e1rm=r=>r.kg>0&&r.reps>=1&&r.reps<=12?r.kg*(1+(r.reps===1?0:r.reps/30)):0;
   const inPlan=sets.filter(r=>r.date>=plan.startDate),doneDates=[...new Set(inPlan.map(r=>r.date))];
   const count=new Map();for(const r of inPlan)count.set(r.exercise,(count.get(r.exercise)||0)+1);
@@ -1891,7 +1892,7 @@ async function reflectionData(env,ctx,internalAuth,date,workoutId=null){
     workout:workout?{id:workout.id,name:workout.name,system:workout.primary_system,sport:workout.sport,durationMinutes:workout.duration_minutes}:null,
     activities:dedupeActivities(activityRows.map(activityFromRow)),
     wellness,sleep:[...nights.values()],food,recentFeedback,nextDays,focus:athleteFocus(profile,date),athleteState:await getAthleteState(env.DB),
-    readiness,saunaOff,gym:gymSets.map(r=>({exercise:r.exercise,set:Number(r.set_no)||null,kg:r.actual_kg,reps:r.actual_reps,rpe:r.rpe}))
+    readiness,saunaOff,gym:gymSets.map(r=>({exercise:normalizeExerciseName(r.exercise),set:Number(r.set_no)||null,kg:r.actual_kg,reps:r.actual_reps,rpe:r.rpe}))
   };
 }
 

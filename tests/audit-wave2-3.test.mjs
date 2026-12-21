@@ -127,8 +127,8 @@ test("TRI-5 & TRI-6 & TRI-7 & TRI-9 & TRI-12: triathlon red morning, double-day 
 });
 
 test("GYM-4 & GYM-5 & GYM-7: home back pulls, yellow readiness volume drop, and compound->isolation->core ordering", () => {
-  assert.equal(fitsEquipment("One-arm DB row", { stations: ["dumbbells", "floor_mats"] }), true);
-  assert.equal(fitsEquipment("Prone Y-T Raises", { stations: ["floor_mats"] }), true);
+  assert.equal(fitsEquipment("Single-Arm Dumbbell Row", { stations: ["dumbbells", "floor_mats"] }), true);
+  assert.equal(fitsEquipment("Prone Y-T Raise", { stations: ["floor_mats"] }), true);
 
   const baseCtx = (score, volMod) => ({
     date: "2026-06-15",

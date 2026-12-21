@@ -63,8 +63,8 @@ test("gym 2–7 a week: full body, upper and lower, push pull legs, a light seve
 });
 
 test("a split day's exercises are of that part, at least four", () => {
-  const slots = [["Barbell back squat"], ["Barbell bench press"], ["Lat pulldown"], ["Barbell Romanian deadlift"], ["Low row"], ["DB shoulder press"], ["Cable curl"]];
-  assert.deepEqual(gymPartSlots(slots, "pull").map(s => s[0]), ["Lat pulldown", "Low row", "Cable curl"].concat(gymPartSlots(slots, "pull").slice(3).map(s => s[0])));
+  const slots = [["Barbell Back Squat"], ["Barbell Bench Press"], ["Lat Pulldown"], ["Barbell Romanian Deadlift"], ["Seated Cable Row"], ["Seated Dumbbell Shoulder Press"], ["Cable Curl"]];
+  assert.deepEqual(gymPartSlots(slots, "pull").map(s => s[0]), ["Lat Pulldown", "Seated Cable Row", "Cable Curl"].concat(gymPartSlots(slots, "pull").slice(3).map(s => s[0])));
   assert.ok(gymPartSlots(slots, "push").length >= 4);
   assert.ok(gymPartSlots(slots, "upper").every(s => !/squat|deadlift/i.test(s[0])));
 });
@@ -129,8 +129,8 @@ test("review fixes: a lighter gym phase stays lighter, the home plan stays bodyw
   const days = [["gym"], [], ["gym"], [], ["gym"], [], []];
   const phase = gymPhaseFor({ templateId: "gym-muscle", startDate: start, perWeek: 3 }, date, days);
   assert.equal(phase.sets, muscle.weeks[recovery].gym.sets, "recovery sets unchanged");
-  const pull = gymPartSlots([["Bodyweight squat"], ["Push-up"]], "pull", "bodyweight").flat();
-  assert.ok(pull.length && !pull.some(n => /cable|DB|machine|Low row/i.test(n)), "no equipment: " + pull);
+  const pull = gymPartSlots([["Bodyweight Squat"], ["Push-Up"]], "pull", "bodyweight").flat();
+  assert.ok(pull.length && !pull.some(n => /cable|DB|machine|Seated Cable Row/i.test(n)), "no equipment: " + pull);
   const gym = planPreview(getTemplate("gym-muscle"), { days: [0, 2, 4], startDate: start, availability: time([0, 60, 60, 60, 60, 60, 60]) });
   assert.equal(gym.gym.days[0].minutes, 0);
   assert.equal(gym.gym.short, true);
