@@ -23,6 +23,7 @@ import { connectionEnvironment, saveConnectionSecret, deleteConnectionSecret, mi
 import { withIntervalsSleep, intervalsWellness } from './intervals-sleep.js';
 import { dayVerdict } from './day-verdict.js';
 import { relocalizeGymPlans } from "./gym-language.js";
+import { markGymForMorning } from "./gym-morning.js";
 import { buildStrengthContext } from './strength-context.js';
 import { cached, cachedOnly, keepCached, forgetCached, bumpCacheVersion, cacheVersion, FOOD_WRITE, UNCHANGED_HEADER, closedDay, CLOSED_DAY_TTL_SECONDS } from './api-cache.js';
 import { manualPairs } from './manual-pairs.js';
@@ -2434,6 +2435,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==item.date),...builtGyms]}};
           const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,likedExercises:taste.liked,dislikedExercises:taste.disliked});
           await writeStrengthPlanToDb(env.DB,plan);
+          await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=prefs?parseTimeWindow(availabilityOn(prefs,item.date).window)?.start||'00:00':'00:00';
           const iv=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:item.minutes||45,startTime}).catch(()=>null);
           builtGyms.push(plannedSessionFromRows(item.date,plan.rows));
@@ -2967,6 +2969,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const backup={date:dp.date,oldGymValues,oldGymTime,newGym:!oldGymValues,newEventId:null};
           backups.push(backup);
           await writeStrengthPlanToDb(env.DB,plan);
+          await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=parseTimeWindow(availabilityOn(prefs,dp.date).window)?.start||'00:00';
           // The length this day really got (it is built after the days before it, so it can differ from the offer).
           const asked=target.asked||target.minutes,real=Number(plan.timing?.sessionMinutes)||0,minutes=real>0&&real<asked-10?Math.ceil(real/5)*5:asked;
@@ -4312,7 +4315,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const from=shiftDate(date,-30),to=shiftDate(date,1),isToday=date===localToday();
       // The active training plan, today's plan proposal and the connection check start with the rest.
       const syncing=syncedPlans(env).catch(()=>({}));
-      // The coach's morning edit of a gym day no longer rewrites it unasked (training audit 2026-12-18 point 6); it comes back as a suggestion to apply or keep (gym-morning.js).
+      // The coach's morning edit of a gym day no longer rewrites it unasked (training audit 2026-12-18 point 6); the app asks for it as a suggestion to apply or keep (GET /app/api/gym/morning, gym-morning.js).
       // Days to come written in another language are rebuilt in this one (gym-language.js).
       if(isToday&&ctx?.waitUntil)ctx.waitUntil(relocalizeGymPlans(env,{build:buildStrengthContext}).then(r=>{if(r.rebuilt){console.log(JSON.stringify({gym_relocalized:r.rebuilt}));return Promise.all([...SCREEN_PATHS].map(path=>forgetCached(env,'screen:'+path)));}}).catch(error=>console.error('Gym relocalize failed',error.message)));
       const planWeekLeft={};
