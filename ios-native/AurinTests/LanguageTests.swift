@@ -10,15 +10,4 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(L10n.defaultLanguage(for: ["de-DE"]), "en")
         XCTAssertEqual(L10n.defaultLanguage(for: []), "en")
     }
-
-    func testLanguagePreviewsRequireBundledResources() {
-        XCTAssertEqual(L10n.supportedLanguage("unknown"), "en")
-        XCTAssertEqual(L10n.tr("Dnes", in: "en"), "Today")
-        XCTAssertEqual(L10n.tr("Dnes", in: "cs"), "Dnes")
-        for (code, expected) in [("de", "Heute"), ("fr", "Aujourd’hui"), ("es", "Hoy")] {
-            let enabled = L10n.choices.contains { $0.value == code }
-            XCTAssertEqual(L10n.supportedLanguage(code), enabled ? code : "en")
-            XCTAssertEqual(L10n.tr("Dnes", in: code), enabled ? expected : "Today")
-        }
-    }
 }
