@@ -91,6 +91,20 @@ final class WatchGymSheetTests: XCTestCase {
         XCTAssertFalse(merged.exercises[1].sets[0].done)
     }
 
+    /// The watch went alone with a sheet from before the renaming of 1.1.2.
+    func testASetTickedMeanwhileIsKeptWhenTheWatchHasTheOldName() {
+        let watch = day()
+        var phone = day()
+        let set = phone.exercises[1].sets[0].row
+        XCTAssertEqual(phone.exercises[1].name, "Seated Cable Row")
+        phone.complete(row: set, kg: "50", reps: "10", rpe: "")
+        var values = watch.values
+        values[set][1] = .string("Low row")
+        let merged = GymDay(date: "2026-11-01", values: GymDay.merged(values, keepingDoneFrom: phone.values), cancelled: nil)
+        XCTAssertEqual(merged.values[set][1].string, "Seated Cable Row")
+        XCTAssertTrue(merged.exercises[1].sets[0].done)
+    }
+
     func testANameFromTheCatalogReadsAsASentence() {
         XCTAssertEqual(ExerciseName.shown("Single-Arm Cable Rear Delt Row"), "Single-Arm Cable Rear Delt Row")
         XCTAssertEqual(ExerciseName.shown("Face Pull"), "Face Pull")

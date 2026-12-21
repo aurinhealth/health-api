@@ -117,7 +117,7 @@ struct GymSidesView: View {
         let top = max(item.left, item.right, 1)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: item.exercise).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
+                Text(verbatim: item.exercise).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(2)
                 Spacer(minLength: 6)
                 Text(item.weaker.map { L10n.f($0 == "L" ? "L o %@ %% slabší" : "P o %@ %% slabší", String(item.gap)) } ?? L10n.tr("vyrovnané"))
                     .font(Typo.caption).foregroundStyle(Palette.muted)

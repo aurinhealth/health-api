@@ -499,7 +499,8 @@ struct GymDay: Decodable, Equatable {
         var out = watch
         for row in out.indices where row >= firstSetRow && row < phone.count {
             let mine = phone[row], theirs = out[row]
-            guard mine.count > 8, theirs.count > 1, rowType(mine) == rowType(theirs), mine[1] == theirs[1],
+            guard mine.count > 8, theirs.count > 1, rowType(mine) == rowType(theirs),
+                  mine[1].string.map(ExerciseName.current) == theirs[1].string.map(ExerciseName.current),
                   isDone(mine[8].string), !(theirs.count > 8 && isDone(theirs[8].string)) else { continue }
             out[row] = mine
         }

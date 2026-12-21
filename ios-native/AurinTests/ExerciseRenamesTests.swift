@@ -1,0 +1,48 @@
+import XCTest
+@testable import Aurin
+
+/// The choices an older app kept for each exercise go on under the new names (1.1.2).
+final class ExerciseRenamesTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private let suite = "ExerciseRenamesTests"
+
+    override func setUpWithError() throws {
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testPoundsSidesAndNotSureMoveToTheNewNames() {
+        defaults.set(["Low row", "Pivot leg press", "My own lift"], forKey: "liftUnitsPounds")
+        defaults.set(["DB curl"], forKey: "sidesBoth")
+        defaults.set(["Low row|2026-12-10", "Low row|2026-12-14"], forKey: "cableNotSure")
+        ExerciseName.moveKeptChoices(defaults)
+        XCTAssertEqual(defaults.stringArray(forKey: "liftUnitsPounds"), ["Seated Cable Row", "Leg Press", "My own lift"])
+        XCTAssertEqual(defaults.stringArray(forKey: "sidesBoth"), ["Dumbbell Curl"])
+        XCTAssertEqual(defaults.stringArray(forKey: "cableNotSure"), ["Seated Cable Row|2026-12-10", "Seated Cable Row|2026-12-14"])
+    }
+
+    func testTheBarMovesAndTheOnePickedUnderTheNewNameWins() {
+        defaults.set(["Pivot leg press": "machine", "Low row": "none", "Seated Cable Row": "machine", "My own lift": "ez"], forKey: "plateBars")
+        ExerciseName.moveKeptChoices(defaults)
+        XCTAssertEqual(defaults.dictionary(forKey: "plateBars") as? [String: String],
+                       ["Leg Press": "machine", "Seated Cable Row": "machine", "My own lift": "ez"])
+    }
+
+    func testTheNextStartChangesNothing() {
+        defaults.set(["Low row", "Seated Cable Row"], forKey: "liftUnitsPounds")
+        ExerciseName.moveKeptChoices(defaults)
+        XCTAssertEqual(defaults.stringArray(forKey: "liftUnitsPounds"), ["Seated Cable Row"])
+        ExerciseName.moveKeptChoices(defaults)
+        XCTAssertEqual(defaults.stringArray(forKey: "liftUnitsPounds"), ["Seated Cable Row"])
+        XCTAssertNil(defaults.object(forKey: "plateBars"))
+    }
+
+    func testANewNameIsNeverRenamedAgain() {
+        for name in ["Leg Press", "Seated Cable Row", "Machine Crunch", "My own lift"] { XCTAssertEqual(ExerciseName.current(name), name) }
+        XCTAssertEqual(ExerciseName.current("Abs bench crunch"), "Machine Crunch")
+    }
+}

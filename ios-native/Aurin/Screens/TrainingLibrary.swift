@@ -1779,7 +1779,7 @@ struct ExerciseCatalog: View {
     private var filtered: [GymCatalogExercise] {
         let words = Self.fold(query).split(separator: " ")
         return exercises.filter { ex in
-            let text = Self.fold([ex.name, ex.muscle ?? "", ex.station ?? "", ex.note ?? ""].joined(separator: " "))
+            let text = Self.fold([ex.name, ex.muscle ?? "", ex.station ?? "", ex.note ?? "", ex.search ?? ""].joined(separator: " "))
             guard words.allSatisfy({ text.contains($0) }) else { return false }
             if let muscle, !Self.works(ex, muscle) { return false }
             if mine, !EquipmentView.fits(ex, place ?? equipment) { return false }
