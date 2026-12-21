@@ -2,7 +2,6 @@
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 from offline import extras, same_tokens
@@ -52,4 +51,3 @@ if __name__ == '__main__':
     (root / 'inventory.json').write_bytes(data)
     for code in ('de','fr','es'):
         build(root, json.loads(data), code)
-    shutil.copyfile('localization/server-preview.mjs', root / 'preview/src/language-preview.js')

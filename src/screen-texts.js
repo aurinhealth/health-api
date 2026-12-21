@@ -6,7 +6,7 @@
 // session done, a meal logged), at most MAX_PER_DAY times. Without the AI
 // consent, the AI subscription or a key the screen keeps its rule-based text
 // (coach-engine.js morningSummary, app-food.js sentence) and the answer says so.
-import { L, lang } from "./lang.js";
+import { L, textLang } from "./lang.js";
 import { localToday, localDateTime, localHour } from "./user-time.js";
 import { consentStatus } from "./consent.js";
 import { paywallOn, plansUnlocked } from "./subscription.js";
@@ -51,7 +51,7 @@ export const FOREGROUND_WAIT_MS = 1500;
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
-const decimal = (v, d = 1) => (v == null ? null : (lang() === "en" ? String(round(v, d)) : String(round(v, d)).replace(".", ",")));
+const decimal = (v, d = 1) => (v == null ? null : (textLang() === "en" ? String(round(v, d)) : String(round(v, d)).replace(".", ",")));
 // "4 h 23 min", "45 min": the one way a length is written (Petr 2026-11-23).
 const hm = minutes => {
   if (minutes == null) return null;
@@ -378,7 +378,7 @@ export async function screenText(env, { screen, load, ask = callOpenAI, now = Da
   if (paywallOn(env) && !(await plansUnlocked(env))) return answer("rules", { reason: "pro" });
 
   await ensureTable(env.DB);
-  const day = localToday(), language = lang();
+  const day = localToday(), language = textLang();
   const row = await env.DB.prepare("SELECT * FROM ai_screen_texts WHERE user_id=? AND day=? AND screen=? AND lang=?").bind(userId, day, screen, language).first();
   const kept = parseBasis(row?.basis_json);
   const cached = row?.text ? answer("ai", { text: row.text, advice: row.advice, chips: kept.chips, basis: kept.basis, createdAt: sqlTime(row.created_at) }) : null;

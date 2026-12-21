@@ -6,7 +6,7 @@
 // note.sugar_g, note.salt_g) and are the free part of the Živiny page. The
 // fiber_g column cannot be empty: a meal logged without a fibre value has 0
 // there and note.fiber_unknown (index.js foodLog), so it is not counted as known.
-import { L } from './lang.js';
+import { L, fromEnglish, previewLang } from './lang.js';
 
 // target: adult intake per day (EFSA population reference or adequate intake,
 // US RDA where EFSA has none), [men, women]; limit: an upper bound instead.
@@ -37,7 +37,7 @@ export const NUTRIENTS = [
 export const MICRO_KEYS = NUTRIENTS.filter(n => n.target).map(n => n.key);
 export const FREE_KEYS = ['fiber', 'sugar', 'salt'];
 const BY_KEY = new Map(NUTRIENTS.map(n => [n.key, n]));
-export const nutrientName = (key, language) => { const n = BY_KEY.get(key); return n ? (language === 'en' ? n.en : L(n.cs, n.en)) : key; };
+export const nutrientName = (key, language) => { const n = BY_KEY.get(key); return n ? (language === 'en' ? fromEnglish(n.en) : L(n.cs, n.en)) : key; };
 
 const round3 = v => { if (!(v > 0)) return 0; const d = Math.max(0, 2 - Math.floor(Math.log10(v))); return Number(v.toFixed(Math.min(d, 4))); };
 
@@ -165,6 +165,8 @@ export function nutrientCoach(items, { days = 1, loggedDays = days, partial = fa
   const low = items.filter(i => i.known && i.target && !i.limit && !['fiber'].includes(i.key) && i.percent != null && i.percent < 60 && FOODS_FOR[i.key])
     .sort((a, b) => a.percent - b.percent).slice(0, 2);
   if (!low.length) return null;
+  // English joins the names into the sentence; the other languages list them after a colon.
+  if (en && previewLang()) return L('', `Low so far: ${low.map(i => nutrientName(i.key, language)).join(', ')}. Good sources: ${fromEnglish(FOODS_FOR[low[0].key][1])}.`);
   const names = low.map(i => en ? BY_KEY.get(i.key).en.replace(/^[A-Z]/, c => c.toLowerCase()) : (GENITIVE[i.key] || i.name));
   const when = days <= 1 ? (en ? 'Today you have had' : 'Dnes máš')
     : loggedDays < days ? (en ? 'On the days you logged you have had' : 'V zapsaných dnech máš')
@@ -197,7 +199,7 @@ export function buildNutrientDetail({ key, today, week = [], profile = {}, kcalT
     weekPercent: avg != null && target ? Math.round(avg / target * 100) : null,
     weekDays,
     sources,
-    richTitle: language === 'en' ? `Rich in ${def.en.replace(/^[A-Z]/, c => c.toLowerCase())}` : `Hodně ${GENITIVE[key]} má`,
+    richTitle: language === 'en' ? previewLang() ? L('', `Good sources: ${nutrientName(key, language)}`) : `Rich in ${def.en.replace(/^[A-Z]/, c => c.toLowerCase())}` : `Hodně ${GENITIVE[key]} má`,
     rich: (Array.isArray(rich) ? rich : []).slice(0, 8).map(r => ({ name: String((language === 'en' ? r.en || r.n : r.cs || r.n) || '').slice(0, 120), per100: fmt(Number(r.v)) })).filter(r => r.name && r.per100 > 0)
   };
 }

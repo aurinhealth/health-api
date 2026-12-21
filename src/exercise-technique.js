@@ -7,7 +7,7 @@ import { TECHNIQUE } from './exercise-technique-data.js';
 import { FEEL } from './exercise-feel.js';
 import { TECHNIQUE_EN } from './exercise-technique-data-en.js';
 import { FEEL_EN } from './exercise-feel-en.js';
-import { L, lang } from './lang.js';
+import { L, textLang } from './lang.js';
 import { callOpenAI, lightModel } from './coach-assistant.js';
 import { EXERCISES, FOCUS_GROUPS } from './strength-generator.js';
 import { stationLabel } from './gym-equipment.js';
@@ -82,8 +82,8 @@ export async function saveOwnExerciseVideo(db, exercise, url) {
 
 // ---- Exercises outside the catalog ----------------------------------------
 // Shared by all athletes (an exercise's technique is not personal data). The
-// English card is stored under "<exercise>@en".
-const techniqueKey = name => lang() === 'en' ? name + '@en' : name;
+// cards in other languages than Czech are stored under "<exercise>@en", "@de"….
+const techniqueKey = name => textLang() === 'cs' ? name : name + '@' + textLang();
 async function ensureTechniques(db) {
   await db.prepare('CREATE TABLE IF NOT EXISTS exercise_techniques (exercise TEXT PRIMARY KEY, technique_json TEXT NOT NULL, model TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)').run();
 }

@@ -4,20 +4,20 @@
 // band, and the day's wellness (HRV, resting HR, sleep, form) is set beside the
 // load. Texts follow the app language of the request (src/lang.js).
 import { parseIntervalsDescription } from './planned-detail.js';
-import { L as tr, isEnglish } from './lang.js';
+import { L as tr, isEnglish, textLang } from './lang.js';
 
 const n = v => v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
 const round = v => Math.round(v);
 const TOL = 2; // % FTP either side of a band that still counts as in band
 
 export function reviewText() {
-  const en = isEnglish(), t = tr;
-  const dec = (v, d = 1) => { const s = (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace(/\.0+$/, ''); return en ? s : s.replace('.', ','); };
+  const en = isEnglish(), code = textLang(), t = tr;
+  const dec = (v, d = 1) => { const s = (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace(/\.0+$/, ''); return code === 'en' ? s : s.replace('.', ','); };
   const clock = s => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const span = s => s < 90 ? Math.round(s) + ' s' : Math.abs(s - Math.round(s / 60) * 60) <= 5 ? Math.round(s / 60) + ' min' : clock(s) + ' min';
   const range = (a, b) => a === b ? String(a) : a + '–' + b;
   const list = items => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + t(' a ', ' and ') + items.at(-1);
-  const ord = i => en ? ['1st', '2nd', '3rd'][i] || (i + 1) + 'th' : (i + 1) + '.';
+  const ord = i => code === 'es' ? (i + 1) + '.ª' : code === 'fr' ? (i ? i + 1 + 'e' : '1re') : code === 'en' ? ['1st', '2nd', '3rd'][i] || (i + 1) + 'th' : (i + 1) + '.';
   return { en, t, dec, clock, span, range, list, ord };
 }
 

@@ -27,7 +27,11 @@ def tokens(text, lang='en'):
     return sorted(words) + sorted(re.findall(r'\d+(?:[.:]\d+)*', bare))
 
 def same_tokens(text, value, lang='en'):
+    # "after 2 pm" is "nach 14 Uhr" where the clock runs to 24.
+    if lang != 'en' and not re.search(r'\bpm\b', value):
+        text = re.sub(r'\b(\d{1,2}) pm\b', lambda m: f'{int(m[1]) % 12 + 12} pm', text)
     return tokens(text) == tokens(value, lang) and PLAIN.findall(text) == PLAIN.findall(value)
+
 REVISIONS = {
     'es': '5bc4493d463cf000c1f0b50f8d56886a392ed4ab',
     'fr': 'dd7f6540a7a48a7f4db59e5c0b9c42c8eea67f18',

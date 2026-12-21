@@ -9,7 +9,7 @@
 // generators deep in the code can write L('česky', 'in English') without
 // passing it along.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { previewPacks } from './language-preview.js';
+import { packs } from './language-packs.js';
 import { aiLanguageNote } from './private/lang.js';
 export { aiLanguageNote };
 
@@ -19,24 +19,29 @@ const store = () => current.getStore() || {};
 
 export function normalizeLang(value) {
   const code = String(value || '').toLowerCase().split(/[-_]/, 1)[0];
-  if (previewPacks.has(code)) return code;
+  if (packs.has(code)) return code;
   return code.startsWith('en') ? 'en' : 'cs';
 }
+// German, French and Spanish (language-packs.js) are the English version with its
+// texts translated on the way out: lang() stays 'en' for them, so code that only
+// knows two languages and the private prompts keep working in English.
 export const lang = () => store().lang || 'cs';
-// The preview language (de, fr, es) behind lang() 'en', for AI-written texts.
-export const previewLang = () => store().preview || null;
+// de, fr or es behind lang() 'en', otherwise null.
+export const previewLang = () => store().pack?.code || null;
+// The language the user reads: for cache keys and stored texts, which must never mix languages.
+export const textLang = () => previewLang() || lang();
 export const isEnglish = () => lang() === 'en';
 // The text in the current language.
 export function L(cs, en) {
-  const context = store();
-  if (context.lang !== 'en') return cs;
-  if (!context.pack || typeof cs !== 'string' || typeof en !== 'string') return en;
-  return context.pack.get(JSON.stringify([cs, en])) ?? en;
+  const { lang: code, pack } = store();
+  if (code !== 'en') return cs;
+  return pack ? pack.translate(cs, en) : en;
 }
+// An English text out of a table with its own columns ({ cs, en }), in the language the user reads.
+export const fromEnglish = en => store().pack?.translate('', en) ?? en;
 export function withLang(value, fn) {
-  const code = normalizeLang(value), pack = previewPacks.get(code);
-  // Keep old bilingual branches and private prompts in English during preview.
-  return current.run({ ...store(), lang: pack ? 'en' : code, pack, preview: pack ? code : null }, fn);
+  const code = normalizeLang(value), pack = packs.get(code) || null;
+  return current.run({ ...store(), lang: pack ? 'en' : code, pack }, fn);
 }
 // Units follow the device (X-Units: metric|imperial) and are remembered per
 // user like the language. The data stays metric; texts for an imperial user convert.
@@ -56,15 +61,15 @@ export function paceText(secondsPerKm) {
 // Czech plural: 1 trénink, 2–4 tréninky, 5+ tréninků; English: 1 workout, 2 workouts.
 export function plural(count, cs1, cs2, cs5, en1, en2) {
   const n = Math.abs(Math.round(Number(count) || 0));
-  if (lang() === 'en') return n === 1 ? en1 : en2;
+  if (lang() === 'en') return fromEnglish(n === 1 ? en1 : en2);
   return n === 1 ? cs1 : n >= 2 && n <= 4 ? cs2 : cs5;
 }
-// A number in the current language: 1,5 in Czech, 1.5 in English.
+// A number in the current language: 1.5 in English, 1,5 in the others.
 export function num(value, digits = 0) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '';
   const s = String(Math.round(n * 10 ** digits) / 10 ** digits);
-  return lang() === 'en' ? s : s.replace('.', ',');
+  return textLang() === 'en' ? s : s.replace('.', ',');
 }
 
 // ---- The remembered language and units of each user ------------------------

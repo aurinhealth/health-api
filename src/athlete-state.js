@@ -2,7 +2,7 @@ import { reflectionSignals, fillWellness } from './coach-reflection.js';
 
 import { ATHLETE_STATUSES, PRO_LINE } from './training-status.js';
 import { validDay } from './training-availability.js';
-import { L, plural, lang } from './lang.js';
+import { L, plural, normalizeLang, textLang } from './lang.js';
 import { localToday } from "./user-time.js";
 import { PASSING_WORDS, PAIN_WORDS, checkDays, heartSymptom } from './pain-words.js';
 import { knownStation } from './gym-equipment.js';
@@ -121,7 +121,7 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
   }
   // The memory screen's translations (memory-translate.js), kept per language.
   const tr = patch.translations;
-  if ((tr?.lang === 'cs' || tr?.lang === 'en') && Array.isArray(tr.pairs)) for (const [text, to] of tr.pairs) {
+  if (tr?.lang && normalizeLang(tr.lang) === tr.lang && Array.isArray(tr.pairs)) for (const [text, to] of tr.pairs) {
     if (typeof to !== 'string' || !to) continue;
     if (state.memoryMeta[text]) state.memoryMeta[text].tr = { ...state.memoryMeta[text].tr, [tr.lang]: to };
     for (const p of state.pastMemories) if (p.text === text) p.tr = { ...p.tr, [tr.lang]: to };
@@ -137,7 +137,7 @@ const KEEP_DAYS = 14;
 const shiftDate = (day, days) => new Date(Date.parse(day + 'T12:00:00Z') + days * 864e5).toISOString().slice(0, 10);
 const PASSING = PASSING_WORDS;
 // lang: the language the memory was saved in, so the list translates it only for the other one.
-const memoryMeta = (text, date) => ({ at: date, check: checkDays(text) ? shiftDate(date, checkDays(text)) : null, lang: lang() });
+const memoryMeta = (text, date) => ({ at: date, check: checkDays(text) ? shiftDate(date, checkDays(text)) : null, lang: textLang() });
 // What the coach remembers, in four groups (the WHOOP-like sections of the list).
 export const MEMORY_GROUPS = ['goals', 'training', 'health', 'life'];
 const validGroup = group => MEMORY_GROUPS.includes(group) ? group : null;
@@ -175,9 +175,9 @@ export const memoryList = (state, date = localToday()) => (state.memories || [])
 // text stays the saved words, which edits and forgetting name.
 // A translation is the light model's words: marked as AI output (AI Act art. 50).
 // A line the model couldn't translate keeps its saved words (tr = text): shown as saved, no label.
-const shownIn = (meta, text, lng = lang()) => meta?.lang !== lng && meta?.tr?.[lng] && meta.tr[lng] !== text ? { shown: meta.tr[lng], aiGenerated: true } : {};
+const shownIn = (meta, text, lng = textLang()) => meta?.lang !== lng && meta?.tr?.[lng] && meta.tr[lng] !== text ? { shown: meta.tr[lng], aiGenerated: true } : {};
 // The lines with no translation into the app's language yet (old ones have no lang).
-export const untranslatedMemories = (state, lng = lang()) => [...new Set([
+export const untranslatedMemories = (state, lng = textLang()) => [...new Set([
   ...(state.memories || []).filter(text => { const meta = state.memoryMeta?.[text]; return meta?.lang !== lng && !meta?.tr?.[lng]; }),
   ...(state.pastMemories || []).filter(p => p.lang !== lng && !p.tr?.[lng]).map(p => p.text)])];
 // What no longer holds: a past pain or illness, newest first.

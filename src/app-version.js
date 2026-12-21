@@ -18,7 +18,7 @@ export function appUpdateRequired(request) {
   if (sent === null) return null;
   const level = /^\d+$/.test(sent.trim()) ? Number(sent.trim()) : 0;
   if (level >= MIN_APP_API) return null;
-  const english = String(request.headers.get("X-Interface-Language") || "").toLowerCase().startsWith("en");
+  const english = !/^(cs|sk|$)/i.test(request.headers.get("X-Interface-Language") || "");
   return Response.json({
     status: "update_required",
     minApi: MIN_APP_API,
