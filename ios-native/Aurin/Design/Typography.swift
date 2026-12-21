@@ -164,6 +164,21 @@ struct SectionLabel: View {
     }
 }
 
+/// The title of a section on a tab's own page, in the serif (1.2 concept:
+/// "Today", "Load"). Inside cards, sheets and details the small SectionLabel stays.
+struct SectionTitle: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: L10n.tr(text))
+            .font(Typo.heading(26, relativeTo: .title2))
+            .foregroundStyle(Palette.ink)
+            .lineLimit(2).minimumScaleFactor(0.8)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// A big serif number followed by a small unit, e.g. "82,4 kg".
 struct NumberText: View {
     let value: String

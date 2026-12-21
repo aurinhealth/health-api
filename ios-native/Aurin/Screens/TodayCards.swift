@@ -17,7 +17,7 @@ struct TodayFoodCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Jídlo").padding(.leading, 4)
+            SectionTitle(text: "Jídlo").padding(.leading, 4)
             Card {
                 if foodFailed {
                     PartUnavailableNote(text: "Jídlo se teď nepodařilo načíst").padding(.horizontal, -16).padding(.vertical, -6)
@@ -97,7 +97,7 @@ struct TodayStepsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Pohyb").padding(.leading, 4)
+            SectionTitle(text: "Pohyb").padding(.leading, 4)
             Card {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(verbatim: Fmt.int(steps.today)).font(Typo.number(34)).foregroundStyle(Palette.ink).layoutPriority(1)

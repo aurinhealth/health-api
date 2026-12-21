@@ -68,16 +68,29 @@ enum Palette {
     static let carbs = Color(light: 0xD98A06, dark: 0xFFC274)
     static let fat = Color(light: 0x7C5CE0, dark: 0xB3A1FF)
 
-    /// The soft tint at the top of a screen, one per section (redesign Z1,
-    /// Petr 2026-11-13): Today green, Training amber (its main page only),
-    /// Food rose, Health indigo. Subpages and sheets take their tab's tint;
+    /// Food's accent (1.2 concept).
+    static let burgundy = Color(light: 0xAD3658, dark: 0xFFADBC)
+
+    /// The open tab's name and icon, one colour per section (1.2 concept):
+    /// Today green, Training amber, Food burgundy, Health indigo. Burgundy is
+    /// an accent only (the open tab, a thin bar), never a background.
+    enum Tab {
+        static let today = Palette.green
+        static let training = Palette.amber
+        static let food = Palette.burgundy
+        static let health = Palette.indigo
+    }
+
+    /// The soft tint at the top of a screen, one per section (1.2 concept):
+    /// Today and Food mint (Food was rose until 1.2), Training sand, Health
+    /// lavender. Subpages and sheets take their tab's tint;
     /// live gym and the exercise swap take the Gym green (D-TMAVY-1). The dark
     /// tints are drawn weaker than the light ones.
     enum Glow {
         static let today = Color(light: 0xDCEBE2, dark: 0x24423A)
-        static let health = Color(light: 0xE3E6F3, dark: 0x2A2E4A)
-        static let training = Color(light: 0xF4DEBE, dark: 0x4A3216)
-        static let food = Color(light: 0xF6E1DF, dark: 0x4A2C30)
+        static let health = Color(light: 0xE5E3F2, dark: 0x2A2E4A)
+        static let training = Color(light: 0xF6E7CF, dark: 0x42291D)
+        static let food = Color(light: 0xD6E9E1, dark: 0x1B3735)
         /// Live gym and the exercise swap: the Gym sport's green.
         static let gym = today
         /// The coach's temporary chat (Dočasný chat), set apart from a normal one.
@@ -189,7 +202,9 @@ extension UIColor {
     }
 }
 
-/// Screen background: the paper colour with a section tint fading in from the top.
+/// Screen background: the paper colour with a section tint fading down from the
+/// top left (1.2 concept: gone at about 60 % of the screen on the left, sooner
+/// on the right).
 struct ScreenBackground: View {
     var glow: Color = Palette.Glow.today
 
@@ -199,9 +214,9 @@ struct ScreenBackground: View {
         // whole screen moved up under the status bar (IMG_0533).
         Palette.background
             .overlay(alignment: .top) {
-                RadialGradient(colors: [glow, glow.opacity(0)], center: .top, startRadius: 0, endRadius: 520)
-                    .frame(height: 620)
-                    .offset(y: -60)
+                LinearGradient(colors: [glow, glow.opacity(0)],
+                               startPoint: UnitPoint(x: 0.35, y: 0.08), endPoint: UnitPoint(x: 0.62, y: 0.92))
+                    .frame(height: 520)
             }
             .ignoresSafeArea()
     }

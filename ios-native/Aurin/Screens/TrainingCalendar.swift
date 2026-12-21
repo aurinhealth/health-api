@@ -100,7 +100,7 @@ struct DayCircle: View {
         let mark = Look(day: day, date: date, today: today, own: own)
         // The shared cell of every week strip (WeekDayCell, Petr 2026-11-22 variant B):
         // the sport's disc under the date, as tall as the strip on Dnes and Jídlo.
-        WeekDayCell(day: date, today: today, selected: selected) {
+        WeekDayCell(day: date, today: today, selected: selected, solid: true) {
             SportDisc(sport: mark.sport, type: mark.type, state: mark.state, size: 30)
                 .overlay(alignment: .bottomTrailing) {
                     if let second = mark.second {
