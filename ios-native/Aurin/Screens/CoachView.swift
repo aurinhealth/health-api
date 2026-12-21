@@ -422,7 +422,7 @@ struct CoachView: View {
         return topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
                              planned: (sessions ?? []).contains { $0.status != "done" },
                              sleeps: model.health.map(CoachTopic.enoughNights) ?? true,
-                             hrv: model.health.map { !$0.hrv.series.isEmpty || !$0.restingHR.series.isEmpty } ?? true,
+                             hrv: model.health.map { $0.hrv?.series.isEmpty == false || $0.restingHR?.series.isEmpty == false } ?? true,
                              trained: sessions.map { $0.contains { $0.status == "done" && $0.sport != "walk" } } ?? true)
     }
 
