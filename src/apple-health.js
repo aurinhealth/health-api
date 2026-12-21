@@ -526,18 +526,28 @@ export async function saveAppleHealth(db, userId, body = {}, { now = Date.now() 
   };
 }
 
+// The stored nights chosen again (source-priority.js): a disconnected source
+// only fills the nights no other one has, a connected one counts again. The
+// days' steps stay as they were counted.
+async function resolveNights(db, userId, now) {
+  await resolveSources(db, userId, { part: "night", since: new Date(now - 400 * 86400000).toISOString().slice(0, 10), now })
+    .catch(error => console.error("Apple Health night choice failed", error.message));
+}
+
 // Connecting (the user's Connect in the app): the account's record that it reads
 // Apple Health, before the first upload. One already connected stays as it is.
-export async function connectAppleHealth(db, userId) {
+export async function connectAppleHealth(db, userId, { now = Date.now() } = {}) {
   await db.prepare("CREATE TABLE IF NOT EXISTS sync_status (user_id INTEGER NOT NULL,sync_name TEXT NOT NULL,status TEXT,started_at TEXT,finished_at TEXT,details_json TEXT,updated_at TEXT,PRIMARY KEY(user_id,sync_name))").run();
-  await db.prepare("INSERT INTO sync_status(user_id,sync_name,status,details_json,updated_at) VALUES(?,?,'connected','{}',datetime('now')) ON CONFLICT(user_id,sync_name) DO UPDATE SET status='connected',finished_at=NULL,details_json='{}',updated_at=excluded.updated_at WHERE sync_status.status='disconnected'")
+  const result = await db.prepare("INSERT INTO sync_status(user_id,sync_name,status,details_json,updated_at) VALUES(?,?,'connected','{}',datetime('now')) ON CONFLICT(user_id,sync_name) DO UPDATE SET status='connected',finished_at=NULL,details_json='{}',updated_at=excluded.updated_at WHERE sync_status.status='disconnected'")
     .bind(userId, STATUS).run();
+  if (Number(result?.meta?.changes) > 0) await resolveNights(db, userId, now);
   return { status: "ok" };
 }
 
 // Disconnecting: like the other services, the data Aurin already has stays
-// (and keeps replacing the Google copies of those days); nothing new comes.
-export async function disconnectAppleHealth(db, userId) {
+// (and its steps keep replacing the Google copies of those days); nothing new comes.
+export async function disconnectAppleHealth(db, userId, { now = Date.now() } = {}) {
   await writeStatus(db, userId, "disconnected", {});
+  await resolveNights(db, userId, now);
   return { status: "ok" };
 }

@@ -39,11 +39,13 @@ function windows(rows, date, key, sourceKey) {
   return { now: mean(now), before: mean(before) };
 }
 
+const dayOf = s => s.date || String(s.endTime || "").slice(0, 10);
+
 // Each day's sleep (naps aside), in minutes.
 function nightsByDay(sessions) {
   const byDay = new Map();
   for (const s of sessions || []) {
-    const day = s && (s.date || String(s.endTime || "").slice(0, 10)), minutes = positive(s?.durationMin);
+    const day = s && dayOf(s), minutes = positive(s?.durationMin);
     if (!day || minutes == null || s.nap || minutes < 180) continue;
     byDay.set(day, (byDay.get(day) || 0) + minutes);
   }
@@ -68,7 +70,8 @@ export function trendFacts({ date, wellness = [], intervals = [], sessions = [],
   const nights = nightsByDay(sessions);
   const week = [...nights.keys()].filter(d => d > shift(date, -7) && d <= date);
   if (week.length >= 5) {
-    const debt = sleepDebtMinutes([...nights].map(([d, m]) => ({ date: d, durationMin: m })), date, want);
+    // All the sessions, naps too, as Today and Health count it (weekSleepDebt).
+    const debt = sleepDebtMinutes((sessions || []).filter(s => s && dayOf(s) <= date), date, want);
     if (debt) facts.sleepDebt7d = { hours: round(debt.minutes / 60, 1), nights: debt.nights, needMinutes: want };
   }
   // Last night is today's date (sleep ends in the morning); yesterday's when
