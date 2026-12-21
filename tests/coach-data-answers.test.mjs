@@ -137,3 +137,11 @@ test("the route answers before the coach's allowance and never calls the AI", ()
   const answers = readFileSync(new URL("../src/coach-data-answers.js", import.meta.url), "utf8");
   assert.doesNotMatch(answers, /openai|callOpenAI/i);
 });
+
+test("an answer without data offers no question for the coach (AI)", () => {
+  for (const a of [sleepAverageAnswer({ sessions: [], date: DAY }), hrvRhrAnswer({ hrv: {}, restingHR: {}, date: DAY }), trainingWeekAnswer({ training: {}, date: DAY }),
+    planComplianceAnswer({ training: {}, date: DAY }), weightAnswer({ weight: null, date: DAY }), nextWorkoutAnswer({ training: {}, date: DAY })]) {
+    assert.equal(a.empty, true, a.intent);
+    assert.equal(a.why, null, a.intent);
+  }
+});
