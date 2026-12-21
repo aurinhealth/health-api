@@ -162,6 +162,11 @@ test('a coach change stored before the renaming can still be confirmed and undon
   assert.deepEqual((await readGymPlan(d, date)).values, back.values);
 });
 
+test('a stored proposal is renamed only where it names an exercise', () => {
+  const action = { workoutName: 'Dips', eventSnapshot: { name: 'Dips' }, fromExercise: 'Dips', sourceSnapshot: [['WORK', 'Dips', '1', '', '8', '', '', '', 'FALSE', 'Dips']] };
+  assert.deepEqual(parseRenamed(JSON.stringify(action)), { ...action, fromExercise: 'Dip', sourceSnapshot: [['WORK', 'Dip', '1', '', '8', '', '', '', 'FALSE', 'Dips']] });
+});
+
 test('a long list of exercises still finds the older sets of every one', async () => {
   const names = Object.values(RENAMED_EXERCISES).filter((n, i, all) => all.indexOf(n) === i).slice(0, 80), asked = [];
   const d = { userId: 1, prepare: () => ({ bind: (...v) => { assert.ok(v.length <= 100); asked.push(...v); return { all: async () => ({ results: [] }) }; } }) };

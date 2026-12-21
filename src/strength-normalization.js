@@ -556,6 +556,12 @@ export function renamedPlan(values) {
 
 // A coach's proposal or an undo stored before the renaming, with today's names:
 // it is compared with the day's plan, which readGymPlan has renamed.
-export const parseRenamed = json => JSON.parse(json, (_, value) => typeof value === "string" ? currentName(value) : value);
+// Only the exercise fields: a workout named "Dips" keeps its name.
+const EXERCISE_FIELDS = new Set(["exercise", "fromExercise", "toExercise"]);
+export const parseRenamed = json => JSON.parse(json, (field, value) => {
+  if (EXERCISE_FIELDS.has(field) && typeof value === "string") return currentName(value);
+  const setRow = Array.isArray(value) && /^(WARMUP|WORK|DROP)$/i.test(value[0]) && typeof value[1] === "string";
+  return setRow && currentName(value[1]) !== value[1] ? Object.assign([...value], { 1: currentName(value[1]) }) : value;
+});
 
 export const EXERCISE_ALIASES = Object.fromEntries(ALIASES);
