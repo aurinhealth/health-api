@@ -103,7 +103,7 @@ final class MuscleTests: XCTestCase {
         XCTAssertEqual(sample.tired(body: "hips")?.id, "glutes")
         XCTAssertNil(sample.tired(body: "biceps"))
         let detail = try XCTUnwrap(DemoData.muscleDetail("quads"))
-        XCTAssertEqual(detail.strength?.exercise, "Barbell back squat")
+        XCTAssertEqual(detail.strength?.exercise, "Barbell Back Squat")
         XCTAssertGreaterThan(detail.strength?.points.count ?? 0, 4)
         XCTAssertEqual(detail.calendar?.target, 2)
         XCTAssertEqual(WidgetKind.musclesFigure.sizes, [.small, .medium, .large])

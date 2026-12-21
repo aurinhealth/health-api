@@ -10,17 +10,17 @@ final class GymAdjustmentTests: XCTestCase {
     }
 
     private func exercise(_ sets: [GymSet]) -> GymExercise {
-        GymExercise(name: "DB curl", superset: nil, sets: sets)
+        GymExercise(name: "Dumbbell Curl", superset: nil, sets: sets)
     }
 
-    /// Petr 2026-11-24 (DB Romanian deadlift): set 1 ticked at the plan's 30,
+    /// Petr 2026-11-24 (Dumbbell Romanian Deadlift): set 1 ticked at the plan's 30,
     /// fixed to 32.5 afterwards, set 2 done at 32.5 × 8 (M): set 3, planned H,
     /// starts from 32.5 on the screen and the lock screen, not the plan's 30.
     @MainActor
     func testAFixedWeightCarriesToTheSetsAfter() throws {
         var day = GymDay(date: "2026-11-24", values: [], cancelled: nil)
         day.ensureHeader(date: "2026-11-24")
-        day.appendExercise("DB Romanian deadlift", suggestion: GymSuggestion(
+        day.appendExercise("Dumbbell Romanian Deadlift", suggestion: GymSuggestion(
             warmups: [GymSuggestion.Planned(kg: 22.5, reps: 5), GymSuggestion.Planned(kg: 45, reps: 3)],
             work: [GymSuggestion.Planned(kg: 30, reps: 5), GymSuggestion.Planned(kg: 30, reps: 5), GymSuggestion.Planned(kg: 30, reps: 5)], line: ""))
         let rows = day.exercises[0].sets.map(\.row)
@@ -69,17 +69,17 @@ final class GymAdjustmentTests: XCTestCase {
                           rpe: nil, done: true, note: nil, intensity: "F")
         let next = GymSet(row: 2, warmup: false, number: "2", plannedKg: "40", plannedReps: "10–12", kg: nil, reps: nil,
                           rpe: nil, done: false, note: nil, intensity: "M")
-        let past = GymHistory.Exercise(name: "Lat pulldown", sessions: [
+        let past = GymHistory.Exercise(name: "Lat Pulldown", sessions: [
             GymHistory.Session(date: "2026-11-15", sets: [GymHistory.Lift(kg: 35, reps: 12, target: 10, rpe: nil)])])
-        let step = GymSessionMath.step(GymExercise(name: "Lat pulldown", superset: nil, sets: [done, next]), history: past)
+        let step = GymSessionMath.step(GymExercise(name: "Lat Pulldown", superset: nil, sets: [done, next]), history: past)
         XCTAssertEqual(step, 5)
         XCTAssertEqual(GymSessionMath.adjustment(next, after: done, step: step)?.kg, "35")
         // A 2.5 kg weight anywhere: the usual step.
-        let barbell = GymHistory.Exercise(name: "Lat pulldown", sessions: [
+        let barbell = GymHistory.Exercise(name: "Lat Pulldown", sessions: [
             GymHistory.Session(date: "2026-11-15", sets: [GymHistory.Lift(kg: 37.5, reps: 12, target: 10, rpe: nil)])])
-        XCTAssertEqual(GymSessionMath.step(GymExercise(name: "Lat pulldown", superset: nil, sets: [done, next]), history: barbell), 2.5)
+        XCTAssertEqual(GymSessionMath.step(GymExercise(name: "Lat Pulldown", superset: nil, sets: [done, next]), history: barbell), 2.5)
         // No history: no evidence, the usual step.
-        XCTAssertEqual(GymSessionMath.step(GymExercise(name: "Lat pulldown", superset: nil, sets: [done, next]), history: nil), 2.5)
+        XCTAssertEqual(GymSessionMath.step(GymExercise(name: "Lat Pulldown", superset: nil, sets: [done, next]), history: nil), 2.5)
     }
 
     func testKeptWeightIsCopied() {

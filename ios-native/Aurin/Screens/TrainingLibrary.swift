@@ -1819,7 +1819,7 @@ struct ExerciseCatalog: View {
         .contentShape(Rectangle())
     }
 
-    /// "Quads, leg press" without repeating the name ("Pivot leg press": only "Quads").
+    /// "Quads, leg press" without repeating the name ("Leg Press": only "Quads").
     static func equipmentLine(_ ex: GymCatalogExercise) -> String? {
         let name = fold(ex.name)
         let station = ex.station?.nilIfBlank.flatMap { name.contains(fold($0)) ? nil : $0 }

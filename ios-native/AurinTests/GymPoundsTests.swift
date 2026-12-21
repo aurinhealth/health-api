@@ -31,7 +31,7 @@ final class GymPoundsTests: XCTestCase {
 
     func testTheChoiceIsKeptPerExercise() throws {
         try XCTSkipIf(Units.imperial, "with imperial units every exercise is in pounds already")
-        let name = "Rear delt pec deck (test)"
+        let name = "Reverse Pec Deck (test)"
         defer { LiftUnits.set(name, pounds: false) }
         XCTAssertFalse(LiftUnits.pounds(name))
         LiftUnits.set(name, pounds: true)

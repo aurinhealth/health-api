@@ -19,7 +19,14 @@ enum GymSides {
         "Selectorized Torso Rotation Machine", "Side Plank Lateral Raise", "Bayesian Curl",
         "Dumbbell Tricep Kickback", "Dumbbell Cross Body Romanian Deadlift", "Dumbbell Side Bend",
         "Dumbbell Windmill", "Kettlebell Windmill", "Turkish Get-Up", "Band External Rotation", "Banded Clamshell",
-        "Meadows Row", "B-stance Back Extension", "Bodyweight Hip Abduction", "Fire Hydrants"
+        "Meadows Row", "B-stance Back Extension", "Bodyweight Hip Abduction", "Fire Hydrants",
+        // The same exercises under the names of 1.1.2; the ones above stay for plans kept on the phone.
+        "Lying Leg Curl", "Leg Extension", "Cable Lateral Raise", "Cable Rear Delt Fly", "Pallof Press",
+        "Cable Woodchop", "Cable Glute Kickback", "Cable Hip Abduction", "Cable Triceps Kickback",
+        "Glute Kickback Machine", "Landmine Press", "Supinating Cable Row", "Cross-Body Cable Triceps Extension",
+        "Low-to-High Cable Woodchop", "Bench-Supported Straight-Leg Cable Kickback", "Torso Rotation Machine",
+        "Bayesian Cable Curl", "Dumbbell Triceps Kickback", "Cross-Body Dumbbell Romanian Deadlift",
+        "B-Stance Back Extension", "Side-Lying Hip Abduction", "Fire Hydrant"
     ]
 
     /// An exercise done one side at a time: by its name, or the catalogue's flag.
