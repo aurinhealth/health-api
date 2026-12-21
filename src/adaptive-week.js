@@ -26,7 +26,7 @@ export const withoutPlannedOn = (week, dates) => { const on = new Set(dates); re
 // down by more than 35 % or up by more than 25 % (and by 60 min at least).
 // null when nothing fires; a beginner without a key workout gets no key rule.
 const minutesOf = a => Number(a.minutes) || (Number(a.durationHours) || 0) * 60;
-const heavyLegGym = a => sportOf(a) === 'gym' && /leg|lower|nohy|squat|drep|dřep|deadlift|mrtv/i.test(String(a.name || '')) && minutesOf(a) >= 45;
+const heavyLegGym = a => sportOf(a) === 'gym' && /leg|lower|nohy|beine|jambes|piernas|squat|drep|dřep|deadlift|mrtv/i.test(String(a.name || '')) && minutesOf(a) >= 45;
 const longSession = a => (sportOf(a) === 'ride' && minutesOf(a) >= 90) || (sportOf(a) === 'run' && minutesOf(a) >= 75);
 const keySession = a => isHardSession(a) || longSession(a);
 const keyItem = x => ['quality', 'long'].includes(x.role);

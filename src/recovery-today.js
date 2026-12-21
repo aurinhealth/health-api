@@ -13,7 +13,7 @@ import { normalizeExerciseName } from "./strength-normalization.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const sportOf = s => (s?.sport === "strength" ? "gym" : ["ride", "run", "swim", "gym"].includes(s?.sport) ? s.sport : null);
-const LOWER = /nohy|dřep|leg|squat|lower|spodn|výpad|lunge|deadlift|mrtv/i;
+const LOWER = /nohy|beine|jambes|piernas|dřep|leg|squat|lower|spodn|výpad|lunge|deadlift|mrtv/i;
 
 // A session that asks for recovery: any strength session, or 30 minutes or
 // 30 TSS of something else; the day before counts from 60 TSS (or strength,

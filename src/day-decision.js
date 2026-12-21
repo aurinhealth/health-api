@@ -22,7 +22,7 @@ const SPORT_MUSCLES = { run: ["hamstrings", "quads", "calves", "glutes"], ride: 
 export function sessionMuscles(session, gymMuscles = null) {
   if (!session) return [];
   // A gym session without its exercises (from Intervals.icu): the legs when its name says so.
-  if (session.sport === "strength") return Array.isArray(gymMuscles) && gymMuscles.length ? gymMuscles : /\b(legs?|lower)\b|nohy|dolní/i.test(String(session.title || "")) ? LEGS : [];
+  if (session.sport === "strength") return Array.isArray(gymMuscles) && gymMuscles.length ? gymMuscles : /\b(legs?|lower)\b|nohy|dolní|beine|jambes|piernas/i.test(String(session.title || "")) ? LEGS : [];
   return SPORT_MUSCLES[session.sport] || [];
 }
 

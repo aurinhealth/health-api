@@ -1749,7 +1749,7 @@ export default {"texts":[
 ["Cílený trénink: ","Targeted workout: ","Gezieltes Training: "],
 [", po nemoci",", after being ill",", nach Krankheit"],
 [", po pauze",", after a break",", nach einer Pause"],
-[", odlehčený týden",", deload week",", Entlastungswoche"],
+[", odlehčený týden",", deload week",", Deload-Woche"],
 ["; poslední série do technického selhání, jen při čistém provedení","; last set to technical failure, only with clean technique","; letzter Satz bis zum technischen Versagen, nur mit sauberer Technik"],
 ["Tento plán je součástí Aurin Pro.","This plan is part of Aurin Pro.","Dieser Plan ist Teil von Aurin Pro."],
 ["AI funkce potřebují tvůj souhlas. Zapneš je v Nastavení → Soukromí a data.","AI features need your consent. Turn them on in Settings → Privacy & data.","KI-Funktionen brauchen deine Zustimmung. Aktiviere sie in Einstellungen → Datenschutz & Daten."],
