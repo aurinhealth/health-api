@@ -36,7 +36,7 @@ final class SnapshotTests: XCTestCase {
             VStack(alignment: .leading, spacing: 28) {
                 ForEach(states.indices, id: \.self) { i in
                     let state = states[i]
-                    ReadinessHero(readiness: state.1, date: "2026-11-12", nightMissing: state.2, isToday: state.3, noWearable: state.4)
+                    ReadinessHero(readiness: state.1, date: "2026-11-12", nightMissing: state.2, isToday: state.3, noWearable: state.4, recovery: DemoData.today.recoveryTime, sample: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -46,12 +46,7 @@ final class SnapshotTests: XCTestCase {
         model.athleteStatus = AthleteStatus(status: "injured", note: "Left knee", statusUntil: nil)
         try render("today-hero-parts", height: 620) {
             VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    Text("Připravenost").font(Typo.body).foregroundStyle(Palette.muted)
-                    Spacer()
-                    AthleteStatusRow { WeatherCapsule(weather: DemoData.today.weather) }
-                }
-                .padding(.bottom, 24)
+                TodayGreeting(weather: DemoData.today.weather)
                 TodayMorningQuestion(date: "2026-11-12", feeling: nil)
                 TodayDials(today: DemoData.today)
             }

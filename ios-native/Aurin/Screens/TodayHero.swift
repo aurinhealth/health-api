@@ -1,5 +1,77 @@
 import SwiftUI
 
+/// The top of Today (1.2 concept): "Good morning, Petr." over the drawn
+/// landscape, the weather and the athlete's status on the right.
+struct TodayGreeting: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppModel.displayNameKey) private var shownName = ""
+    @AppStorage(AvatarStore.nameKey) private var accountName = ""
+    let weather: TodaySnapshot.Weather?
+    /// In half of a wide window the picture is a card, not the page's whole width.
+    var wide = false
+
+    /// The veil's colour is the sky's own, so the words read over the hills.
+    private static let sky = Color(light: 0xDFEFE7, dark: 0x162921)
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            content(hour: model.demo ? 9 : Calendar.current.component(.hour, from: context.date))
+        }
+    }
+
+    private func content(hour: Int) -> some View {
+        let name = model.demo ? "Alex" : Self.firstName(shownName.nilIfBlank ?? accountName)
+        return HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: -2) {
+                Text(verbatim: Self.greeting(hour: hour) + (name == nil ? "." : ","))
+                    .font(Typo.heading(38, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
+                    .lineLimit(2).minimumScaleFactor(0.7)
+                if let name {
+                    Text(verbatim: name + ".")
+                        .font(Typo.sentenceItalic(38, relativeTo: .largeTitle)).foregroundStyle(Self.nameColor)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            AthleteStatusRow { WeatherCapsule(weather: weather) }
+                .fixedSize(horizontal: true, vertical: false)
+                .dynamicTypeSize(...DynamicTypeSize.denseCap)
+        }
+        .padding(.top, 14)
+        .padding(.bottom, 34)
+        .frame(minHeight: 158, alignment: .top)
+        .background {
+            Landscape(tone: .mint, band: 62...235)
+                .overlay(LinearGradient(stops: [.init(color: Self.sky.opacity(0.62), location: 0), .init(color: Self.sky.opacity(0), location: 0.74)],
+                                        startPoint: .leading, endPoint: .trailing))
+                // Out of the page's own mint at the top, into its paper at the foot.
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3),
+                                             .init(color: .black, location: 0.76), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .padding(.horizontal, wide ? 0 : -PageGrid.margin)
+        }
+    }
+
+    /// A deeper green than the tab's: it stands on the green hills.
+    private static let nameColor = Color(light: 0x14543F, dark: 0x9BEBCD)
+
+    static func greeting(hour: Int) -> String {
+        switch hour {
+        case 4..<12: return L10n.tr("Dobré ráno")
+        case 12..<18: return L10n.tr("Dobré odpoledne")
+        default: return L10n.tr("Dobrý večer")
+        }
+    }
+
+    /// "Petr Novák" → "Petr"; nil without a name or with an e-mail in its place.
+    static func firstName(_ name: String) -> String? {
+        guard let first = name.split(whereSeparator: \.isWhitespace).first, !first.contains("@") else { return nil }
+        return String(first)
+    }
+}
+
 // The top of Today in the redesign (part D, concept 01-dnes a-hlavni): the
 // line under the readiness, the weather capsule at the right edge of the
 // readiness row, the morning question and the three dials.
@@ -39,17 +111,26 @@ extension ReadinessText {
         }
     }
 
-    /// The line under the number on Today: the zone's word in its colour, then
-    /// what the numbers say ("Good. In your usual range", "Good. Short sleep");
-    /// another day only the word (the numbers line is today's).
-    static func verdictLine(_ zone: String?, key: String?, off: [String]?) -> Text? {
-        let rest: String? = key == "hard" || key == "usual"
-            ? offLine(off ?? []) ?? L10n.tr("V obvyklém rozmezí")
-            : numbersLine(key, off: off)
-        guard let word = verdictWord(zone, key: key) else { return rest.map { Text($0) } }
-        let lead = Text(word.0).foregroundStyle(word.1)
-        guard let rest else { return lead }
-        return lead + Text(" " + rest)
+    /// What the numbers say ("Short sleep"); another day has none (the numbers line is today's).
+    private static func rest(_ key: String?, off: [String]?) -> String? {
+        key == "hard" || key == "usual" ? offLine(off ?? []) ?? L10n.tr("V obvyklém rozmezí") : numbersLine(key, off: off)
+    }
+
+    /// Everything as usual: said in the card's half, no line under it.
+    private static func plain(_ key: String?, off: [String]?) -> Bool {
+        (key == "hard" || key == "usual") && offLine(off ?? []) == nil
+    }
+
+    /// The few words under the number on Today's card: "In your usual range",
+    /// else the zone's word ("Lower than usual"); nil with signs or a pause.
+    static func shortWord(_ zone: String?, key: String?, off: [String]?) -> String? {
+        if plain(key, off: off), zone == "green" { return L10n.tr("V obvyklém rozmezí") }
+        return verdictWord(zone, key: key).map { $0.0.hasSuffix(".") ? String($0.0.dropLast()) : $0.0 }
+    }
+
+    /// What the numbers say, on the card's own line; nil on a usual day.
+    static func noteLine(_ key: String?, off: [String]?) -> String? {
+        plain(key, off: off) ? nil : rest(key, off: off)
     }
 
     /// A green, yellow or red line names what is off (p7, Petr 2026-11-23): "Short
@@ -96,12 +177,13 @@ struct WeatherCapsule: View {
                 }
             }
             .padding(.horizontal, 10)
-            .frame(minHeight: 30)
-            .background(Palette.track, in: Capsule())
+            .frame(minHeight: 34)
+            // It sits on the landscape (TodayGreeting).
+            .background(Palette.card.opacity(0.86), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .tapTarget(width: 30, height: 30)
+        .tapTarget(width: 34, height: 34)
         .accessibilityLabel(Text(verbatim: spoken))
         .accessibilityHint(Text(verbatim: L10n.tr(weather == nil ? "Vybere místo pro počasí" : "Otevře předpověď")))
         .accessibilityIdentifier("today-weather.capsule")
