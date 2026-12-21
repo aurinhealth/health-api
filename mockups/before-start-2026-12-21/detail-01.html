@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurin 1.2 — Výběr a detail cviku</title>
+<style>
+*{box-sizing:border-box}
+:root{--font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;--ink:#0c2824;--green:#00694f;--muted:#47635a;--hair:#1248341a;--soft:#d9f4e9}
+body{margin:0;background:linear-gradient(112deg,#eeeae2,#e3ece5 48%,#dfe5e2);min-height:100vh;color:var(--ink);font:15px var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+main{max-width:1750px;margin:auto;padding:28px 18px 46px}
+header,.row,.top,.status,.dock,.caption,.filters,.chips,.entry,.pick,.tools,.phases,.tiles,.plan,.timeline,.controls{display:flex;align-items:center}
+header,.row,.top,.status,.caption,.filters,.phases{justify-content:space-between}
+header{margin:0 6px 16px;flex-wrap:wrap;gap:12px}
+h1,h2,h3,h4,p{margin:0}
+h1{font:36px/1.1 "New York",Georgia,serif;letter-spacing:-.045em}
+h1 i{color:#246249}
+header p,.copy{color:#42554b;font-size:14px;line-height:1.55}
+.deck{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 15px}
+article{min-width:0}
+.caption{margin:0 6px 6px;font-weight:600;font-size:17px;letter-spacing:-.035em}
+.caption span{color:#397760;margin-right:9px;font-size:13px;letter-spacing:.04em}
+.copy{margin:19px 7px 0}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{border:none;background:none;min-height:44px;min-width:44px;font-weight:600;cursor:pointer;padding:0;transition:opacity .15s,transform .15s}
+button:active{transform:scale(.976);opacity:.8}
+button:focus-visible,input:focus-visible{outline:2px solid #00694f;outline-offset:-2px}
+button:disabled{opacity:.5;cursor:default}
+.reset{color:#35634e;font-size:14px;font-weight:500}
+.phone{isolation:isolate;container-type:inline-size;display:flex;flex-direction:column;position:relative;overflow:hidden;height:868px;border-radius:56px;border:7px solid #141614;box-shadow:0 0 0 2px #8e928b,0 0 0 3px #353934,0 21px 38px -20px #342e2859;background:radial-gradient(ellipse 105% 45% at 92% 10%,#a7f5d6,transparent),linear-gradient(151deg,#f7fcfc,#d2eee9 47%,#eff6fa 70%,#caf3e7)}
+.phone:after{content:"";position:absolute;bottom:7px;background:currentColor;border-radius:8px;width:119px;height:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none}
+.silk{position:absolute;z-index:-1;top:0;right:0;width:100%;pointer-events:none}
+.status{padding:0 29px;height:49px;flex:none;font-weight:600}
+.status:before{content:"";position:absolute;top:11px;width:104px;height:30px;background:#070807;border-radius:30px;left:50%;transform:translateX(-50%)}
+.top{margin:0 18px;min-height:46px}
+.orb{border-radius:100%;background:radial-gradient(at 33% 24%,white,transparent 23%),radial-gradient(at 70% 70%,#1d674d,transparent 54%),conic-gradient(#62ceab,#d2f6d8,#419e80,#aff7de,#62ceab);box-shadow:inset 1px 2px 3px #ffffffbe,inset -2px -3px 6px #164c4066,0 0 0 3px #ffffff6e,0 4px 10px #103d3230;width:37px;height:37px;display:block;margin:auto}
+.glass,.card,.tools,.chips button,.search,.tile,.action,.filters button,.controls button{background:linear-gradient(120deg,#ffffffb8,#ffffff63);box-shadow:inset 0 1px 1.5px #fff,inset 0 -1px 2px #ffffffd9,0 6px 16px #10483809;backdrop-filter:saturate(140%) blur(17px);border-radius:26px}
+.glass,.filters button{padding:0 15px;color:var(--green)}
+.card{background:#ffffffb8;overflow:hidden}
+h2{font-size:clamp(35px,10.7cqw,42px);line-height:1.09;letter-spacing:-.055em}
+.title{padding:15px 20px 16px}
+.title p{margin-top:7px;font-size:15px}
+.body{padding:0 16px 5px;flex:1;overflow:auto;scrollbar-width:none;min-height:0}
+small,.secondary{color:var(--muted);font-size:13px;font-weight:500;letter-spacing:-.005em}
+h3{font-size:18px;letter-spacing:-.035em}
+h4{font-size:15px;letter-spacing:-.025em}
+.label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.09em;font-weight:650}
+.dock{flex:none;padding:10px 17px 24px;gap:9px}
+.action{height:54px;font-size:16px;flex:1;color:#005740}
+.primary{border-radius:32px;background:linear-gradient(165deg,#057960,#005847);color:white;box-shadow:inset 0 2px 3px #ffffff70,0 5px 15px #0053422e,0 0 0 4px #ffffff8a;height:54px;min-width:92px;padding:0 18px;font-size:17px}
+.full{width:100%}
+.tools{padding:4px;gap:3px;margin:12px 0 0}
+.tools button{flex:1;color:var(--green);font-size:15px}
+.tools button+button{border-left:1px solid var(--hair)}
+.tools .toolsplit{height:22px;border-right:1px solid var(--hair)}
+.search{display:flex;align-items:center;gap:9px;padding:0 14px;min-height:46px;color:var(--muted);background:#ffffffb5}
+.search input{border:none;background:transparent;font-size:16px;min-width:0;flex:1;height:44px;color:var(--ink);outline:0}
+.search:focus-within{box-shadow:inset 0 0 0 2px var(--green)}
+.search input::placeholder{color:#536b63}
+.find{padding:0 16px 6px}
+.chips{gap:6px;overflow-x:auto;scrollbar-width:none;margin:8px -16px 2px;padding:3px 16px;mask-image:linear-gradient(to right,#000 94%,transparent)}
+.chips button{white-space:nowrap;flex:none;font-size:14px;padding:0 14px;font-weight:550;box-shadow:inset 0 1px 1px white}
+.chips button.on,.on{background:#075e49;color:white}
+.filters{gap:6px;margin-top:3px}
+.filters button{font-size:14px;flex:1;display:flex;align-items:center;justify-content:space-between;gap:5px}
+.filters button:after{content:"";width:6px;height:6px;border-bottom:1.7px solid currentColor;border-right:1.7px solid currentColor;transform:rotate(45deg);margin:0 3px 4px 5px}
+.filters .filtered{background:#13634d;color:white}
+.filters .resetFilter{flex:0;white-space:nowrap;min-width:58px;background:transparent;box-shadow:none;padding:0}
+.filters .resetFilter:after{display:none}
+.results{padding-bottom:30px;mask-image:linear-gradient(black calc(100% - 32px),transparent calc(100% - 6px))}
+.results h3{margin:13px 5px 8px}
+.entry{padding:6px 3px 6px 12px;min-height:80px}
+.entry+.entry,.line+.line{border-top:1px solid var(--hair)}
+.pick{flex:1;gap:11px;text-align:left;min-width:0}
+.pick .name{display:block;font-size:16px;letter-spacing:-.03em}
+.pick small{display:block;margin-top:3px}
+.pick .meta{font-size:12px;color:#226651;font-weight:600}
+.pick .tag{font-weight:550;font-size:11px;display:inline-block;background:#d3eee3;padding:3px 6px;border-radius:9px;margin-left:4px;vertical-align:2px}
+.info{flex:none;font-size:15px;display:grid;place-items:center}
+.info span{border:1.5px solid #26715a;color:var(--green);font-weight:600;border-radius:50%;width:21px;height:21px;line-height:19px;font-family:Georgia,serif}
+.thumb{vertical-align:-2px;margin-left:4px;color:var(--green)}
+.down{transform:rotate(180deg);color:var(--muted)}
+.ring{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;width:59px;height:59px;flex-shrink:0;line-height:1;font-size:21px;letter-spacing:-.05em;font-weight:650}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg);filter:drop-shadow(0 1px 1px #00765821)}
+.ring small{font-size:10px;color:var(--green);margin:1px 0 0}
+.ring.decimal{font-size:17px}
+.notice{line-height:1.4;margin:12px 6px;color:var(--muted);font-size:14px}
+.warm{padding:16px;margin-top:12px}
+.phases{margin-top:12px;gap:4px}
+.phases span{font-size:16px;font-weight:600;letter-spacing:-.035em;white-space:nowrap}
+.phases small{display:block;font-size:12px;margin-top:4px}
+.phases i{height:1px;flex:1;background:#7cac9a;max-width:26px}
+.hero{text-align:center;padding:16px 6px 14px}
+.hero h3{font-size:17px}
+.dial{width:222px;height:222px;position:relative;display:grid;place-items:center;margin:10px auto 4px}
+.dial>svg{position:absolute;inset:0;filter:drop-shadow(0 3px 3px #00674c17)}
+.dial button{position:absolute;width:50%;height:50%;border-radius:45%;background:none}
+.dial strong{font-size:57px;letter-spacing:-.065em;font-weight:600}
+.dial .center{line-height:1.08;pointer-events:none;z-index:1}
+.center b{font-size:21px}
+.center p{font-size:19px;margin-top:5px}
+.hero .note{font-size:14px;color:var(--muted)}
+.comparison{margin:12px 0 0;padding:14px 15px}
+.comparison b,.gain{font-size:14px;color:var(--green);background:#d6f3e7;border-radius:22px;padding:7px 9px;white-space:nowrap}
+.comparison p{margin-top:4px;font-size:16px;font-weight:600}
+.trend{padding:14px;position:relative}
+.trend .side{margin:10px 0 4px;align-items:flex-end}
+.trend .side div:last-child{text-align:right}
+.trend strong{display:block;font-size:34px;font-weight:550;line-height:1.1;letter-spacing:-.06em;margin:4px 0}
+.trend strong em{font-size:16px;font-weight:500;font-style:normal;letter-spacing:-.03em}
+.trend .side div:last-child strong{font-size:52px;color:var(--green)}
+.trend svg{display:block;width:100%;height:36px}
+.trend .old{color:var(--muted)}
+.subhead{margin:14px 4px 8px}
+.tiles{gap:6px}
+.tile{flex:1;min-width:0;padding:10px 0;border-radius:20px;display:grid;justify-items:center;gap:8px;background:#ffffffb8}
+.tile .ring{width:min(14.5cqw,58px);height:min(14.5cqw,58px);font-size:19px}
+.tile .ring.decimal{font-size:15px}
+.tile b{font-size:14px}
+.tile small{font-size:12px}
+.tile .ring small{font-size:10px}
+.timeline{padding:10px 16px;gap:13px}
+.timeline .ring{height:75px;width:75px;font-size:26px}
+.timeline p{margin-top:6px;font-size:14px;color:var(--muted)}
+.route{margin-top:10px;padding:13px 17px 4px}
+.route .row+h4{margin-top:10px}
+.route .row{margin-bottom:6px}
+.line{width:100%;display:grid;align-items:center;grid-template-columns:30px 1fr 1fr 16px;text-align:left;min-height:48px;font-size:17px;gap:7px}
+.line small{font-size:14px}
+.line .order{font-size:13px;display:grid;place-items:center;background:var(--soft);border-radius:50%;width:28px;height:28px;color:var(--green)}
+.line:after{content:"";width:7px;height:7px;border-top:1.6px solid #487062;border-right:1.6px solid #487062;transform:rotate(45deg);justify-self:end;margin-right:4px}
+.easy{color:#48635a;font-weight:500;font-size:15px;min-height:34px}
+.easy:after{display:none}
+.easy .order{background:#edf1ee;color:#4a665a}
+.route .work{padding-top:8px;margin-top:7px;border-top:1px solid var(--hair)}
+.layer{position:absolute;inset:0;background:#0d29273d;z-index:3;display:flex;align-items:flex-end}
+.sheet{max-height:88%;background:linear-gradient(155deg,#d9faeb,#f4fbf7 55%,#e0f6ef);border-radius:34px 34px 0 0;width:100%;padding:16px 16px 32px;overflow:auto;scrollbar-width:none;animation:open .24s ease-out}
+.sheet h3{font-size:23px}
+.sheet .row{gap:8px}
+.sheet p{line-height:1.5;margin:15px 2px}
+.sheet .card{padding:15px;margin-top:12px}
+.sheet .card .row+.row{margin-top:16px}
+.sheet .primary{margin-top:15px}
+.controls{gap:5px}
+.controls button{font-size:22px}
+.controls input{width:65px;font-size:20px;background:none;border:0;text-align:center}
+.sheet .option{width:100%;text-align:left;padding:4px 14px;display:flex;justify-content:space-between;align-items:center;min-height:52px}
+.option+.option{border-top:1px solid var(--hair)}
+@keyframes open{from{transform:translateY(16px);opacity:0}}
+@keyframes fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.sheet{animation:fade .2s}button:active{transform:none}button{transition:none}}
+@media(max-width:1359px){main{max-width:888px}.deck{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 18px}}
+@media(max-width:727px){main{max-width:440px;padding-inline:9px}.deck{grid-template-columns:1fr}}
+@container(max-width:367px){
+.status{padding-inline:24px}.status:before{width:92px}.status svg{width:58px}
+.body,.find{padding-inline:12px}.title{padding-inline:16px}
+.chips{margin-inline:-12px;padding-inline:12px}
+.pick{gap:8px}.pick .name{font-size:15px}.pick small{font-size:12px}
+.ring{width:54px;height:54px}
+.action,.primary{font-size:15px}
+.phases span{font-size:14px}
+.tile b{font-size:13px}.tile .ring.decimal{font-size:13px}
+.line{grid-template-columns:29px 1fr 1fr 12px}
+.entry{padding-left:9px}
+.caption{font-size:15px}
+}
+.dial .arc{border-radius:0;display:grid;place-items:center}
+.arc span{position:absolute;background:#ffffffed;border:1px solid #cae9de;border-radius:50%;box-shadow:0 2px 6px #1448352b;color:#064432;font-size:16px;width:34px;line-height:32px;top:calc(40% - 17px);left:calc(40% - 17px)}
+.arc[data-a=set0] span,.arc[data-a=set1] span{left:calc(60% - 17px)}
+.arc[data-a=set1] span,.arc[data-a=set2] span{top:calc(60% - 17px)}
+.dial .note{font-size:13px}
+.line span{white-space:nowrap}.tray .line{grid-template-columns:30px 1.4fr 1fr 16px;font-size:15px}
+@container(max-width:350px){.tray .line{font-size:14px}.pick .name{font-size:14px}.entry .thumb{width:13px}}
+</style>
+<main><header><h1>Aurin <i>1.2</i>　Výběr a detail cviku</h1><p>Vlevo vyzkoušej filtry. V detailech klepni na sérii a změň váhu nebo počet opakování.</p></header>
+<div class="deck"></div></main>
+<script>
+const silk=type=>`<svg class="silk" viewBox="0 0 396 425" aria-hidden="true">
+ <defs>
+  <linearGradient id="mint${type}" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#006858"/><stop offset=".52" stop-color="#16af89"/><stop offset="1" stop-color="#64ecc1"/></linearGradient>
+  <linearGradient id="wave${type}" x1=".2" y1=".1" x2=".8" y2=".8">
+   <stop stop-color="#f8ffff"/><stop offset=".34" stop-color="#acf2dd"/><stop offset=".6" stop-color="#49d6aa"/><stop offset=".74" stop-color="#0baf8a"/><stop offset="1" stop-color="#a1edf8"/>
+  </linearGradient>
+  <linearGradient id="veil${type}" x2=".1" y2="1"><stop stop-color="white" stop-opacity=".85"/><stop offset=".7" stop-color="#c5f5ee" stop-opacity="0"/></linearGradient>
+ </defs>
+ <path d="M-50 270 C210 265 183 70 320 37 Q385 19 450 77 L437 230 Q208 117 -50 310" fill="url(#wave${type})"/>
+ <path d="M-20 232 C239 72 237 259 440 48 V440 H-20Z" fill="url(#veil${type})" stroke="#ffffff70"/>
+ <path d="M-20 283 Q68 168 208 173 T432 114 V382 H-20Z" fill="url(#veil${type})"/>
+</svg>`
+const statusBar=`<div class="status">17:30<svg width="66" height="15" viewBox="0 0 66 15" fill="currentColor" aria-hidden="true"><path d="M0 13v-4h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V2h3v11zM22 5q8-8 16 0l-2 2q-6-6-12 0zm3 3q5-5 10 0l-2 2q-3-3-6 0zm3 3q2-2 4 0l-2 2z"/><rect x="42" y="2" width="21" height="11" rx="3" stroke="currentColor" fill="none"/><rect x="44" y="4" width="17" height="7" rx="1"/><path d="M65 6h1v3h-1z"/></svg></div>
+   `
+const captions=[
+ ['Výběr cviku','Filtruj podle svalu a vybavení. U nového cviku ukáže kruh počet sérií a váhu si zvolíš sám.'],
+ ['01　Kruh se sériemi','Každý oblouk patří jedné sérii. Klepnutím na číslo upravíš jen tuhle sérii.'],
+ ['02　Minule a dnes','Nahoře porovnáš váhu s minulem. Ve čtyřech kruzích pod ní vidíš, co máš v každé sérii zvednout.'],
+ ['03　V pořadí tréninku','Začni prázdnou osou a pokračuj po řádcích. Lehčí série jsou oddělené od čtyř pracovních.']
+]
+const muscles=['All','Chest','Upper back','Lats','Lower back','Traps','Shoulders','Biceps','Triceps','Forearms','Abs','Obliques','Glutes & hips','Quads','Hamstrings','Calves']
+const equipment=['Any','Barbell','Dumbbells','Kettlebell','Cable','Machine','Bodyweight']
+// Example picker data. Null means no recorded load. Bodyweight is an equipment type.
+const library=[
+ ['Incline press',1,2,null,3,10,'Adjustable bench','Set the bench to a slight incline. Lower the dumbbells beside your chest and press them up together.',1],
+ ['Triceps pushdown',8,4,20,3,12,'Cable tower','Keep your elbows by your sides. Press the handle down, then let it rise slowly.',1],
+ ['Biceps curl',7,2,10,3,10,'Dumbbell rack','Keep your upper arms still. Curl the weights without swinging your torso.',1],
+ ['Bench press',1,1,65,4,8,'Bench press rack','Plant both feet on the floor and keep your shoulder blades against the bench. Lower the bar to your chest under control, then press up. Use safeties or a spotter.'],
+ ['Push-up',1,6,null,3,12,'Floor mat','Keep your head, hips and heels in line. Lower your chest between your hands, then push the floor away.'],
+ ['Seated row',2,5,45,3,10,'Row machine','Keep your torso steady. Pull the handles towards your ribs and return slowly.'],
+ ['Shoulder press',6,2,16,3,10,'Adjustable bench','Start with the dumbbells at shoulder height. Press overhead without arching your lower back.'],
+ ['Lat pulldown',3,4,40,3,12,'High pulley','Pull the bar towards your upper chest and guide it back up.'],
+ ['Lateral raise',6,2,8,3,15,'Dumbbell rack','Keep a slight bend in your elbows. Raise your arms to shoulder height, then lower slowly.',-1],
+ ['Chest press',1,5,null,3,10,'Chest press machine','Adjust the seat so the handles are at chest height. Keep your back against the pad and press forward.'],
+ ['Dumbbell bench press',1,2,22,3,8,'Flat bench','Keep both feet planted. Lower the dumbbells beside your chest and press up together.'],
+ ['Back extension',4,6,null,3,10,'Roman chair','Hinge at the hips and come back up until your body is straight.'],
+ ['Shrug',5,2,null,3,12,'Dumbbell rack','Lift your shoulders straight towards your ears, pause and lower them.'],
+ ['Wrist curl',9,2,null,3,12,'Bench','Support your forearms on the bench, palms up. Bend and straighten your wrists slowly.'],
+ ['Cable crunch',10,4,null,3,12,'Cable tower','Kneel facing the pulley. Bring your ribs towards your hips and slowly return.'],
+ ['Side crunch',11,6,null,3,12,'Floor mat','Lie on your side with bent knees. Lift your upper ribs towards your hip.'],
+ ['Glute bridge',12,6,null,3,12,'Floor mat','Press through both feet and lift your hips until your torso and thighs form a straight line.'],
+ ['Goblet squat',13,3,null,3,10,'Kettlebell rack','Hold the kettlebell at your chest. Bend your hips and knees, keeping both heels down, then stand.'],
+ ['Leg curl',14,5,null,3,10,'Seated leg curl machine','Line up your knees with the pivot. Curl the pad down and return slowly.'],
+ ['Calf raise',15,5,null,3,15,'Calf machine','Press through the balls of your feet, pause at the top and lower your heels slowly.'],
+ ['Chest fly',1,4,7.5,3,12,'Cable crossover','Keep a slight bend in both elbows and bring your hands together in front of your chest.',-1]
+].map(([name,muscle,gear,kg,n,reps,machine,tip,vote=0],id)=>({name,muscle,gear,kg,n,reps,machine,tip,vote,id}))
+const button=(key,text,cl='',attrs='')=>`<button data-a="${key}" class="${cl}" ${attrs}>${text}</button>`
+const thumb=vote=>vote?`<svg role="img" aria-label="${vote===1?'Liked':'Disliked'}" class="thumb ${vote<0?'down':''}" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 10H3v11h4zm0 0c4-3 5-6 5-8 4 0 4 3 3 7h5q2 0 1.5 3l-2 7q-.5 2-3 2H7Z"/></svg>`:''
+const norm=s=>s.toLowerCase().replace(/[- ]/g,'')
+function setup([title,caption],uid){
+ const a=document.createElement('article')
+ a.innerHTML=`<div class="caption"><div>${title}</div>${button('reset','Obnovit','reset')}</div><div class="phone" lang="en"></div><p class="copy">${caption}</p>`
+ document.querySelector('.deck').append(a)
+ const phone=a.querySelector('.phone')
+ let current,sets,query,muscle,gear,used,picking,editing,value,added
+ function reset(){
+  added=new Map();current=library[3];sets=plan(current);query='';muscle=gear=0;used=new Set([3,5,6,7,8]);picking=!uid;render()
+ }
+ function plan(e){return Array.from({length:e.n},()=>({kg:e.kg,reps:e.reps}))}
+ function arcs(n,r=28,width=5.6,index=-1){
+  const step=100/n
+  return Array.from({length:n},(_,i)=>`<circle cx="32" cy="32" r="${r}" fill="none" stroke="url(#mint${uid})" stroke-opacity="${index<0||index===i?1:.22}" stroke-width="${width}" stroke-linecap="round" pathLength="100" stroke-dasharray="${step-5} 100" stroke-dashoffset="${-i*step-2.5}"/>`).join('')
+ }
+ function ring(n,number,unit,index=-1){
+  return `<span class="ring ${Number.isInteger(number)?'':'decimal'}"><svg viewBox="0 0 64 64" aria-hidden="true">${arcs(n,28,5.6,index)}</svg>${number}<small>${unit}</small></span>`
+ }
+ function catalogRow(e){
+  e=added.get(e.id)||e
+  const hint=e.gear===6?'Bodyweight':e.kg===null?'Choose weight':e.gear===2?'Dumbbells, per hand':equipment[e.gear]
+  const tag=used.has(e.id)?'<span class="tag">In plan</span>':''
+  const unit='kg'
+  const label=`${ring(e.n,e.kg??e.n,e.kg===null?'sets':unit)}<span><span class="name">${e.name}${thumb(e.vote)}</span><small>${e.n} sets × ${e.reps} reps${tag}</small><small class="meta">${hint}${e.kg===null&&e.gear!==6?' ('+equipment[e.gear].toLowerCase()+')':''}</small></span>`
+  return `<div class="entry">${button('pick'+e.id,label,'pick')}${button('info'+e.id,'<span>i</span>','info',`aria-label="How to do ${e.name}"`)}</div>`
+ }
+ function results(){
+  const words=query.trim().split(/\s+/).map(norm)
+  const found=library.filter(e=>(!gear||gear===e.gear)&&(!muscle||muscle===e.muscle)&&(!uid||(!used.has(e.id)&&e!==current))&&words.every(w=>norm([e.name,e.machine,muscles[e.muscle],equipment[e.gear]].join(' ')).includes(w)))
+  const buckets=[[],[],[],[]]
+  for(const e of found){
+   const same=uid?current.muscle===e.muscle:[1,2,3,5,6,7,8,9].includes(e.muscle)
+   const coach=uid?[0,9,10].includes(e.id):e.id<2
+   buckets[!same?3:coach?0:e.kg!==null?1:2].push(e)
+  }
+  const headings=['Coach recommends','Done before',uid?'More for '+muscles[current.muscle].toLowerCase():'More exercises','Other muscles']
+  return buckets.map((list,i)=>list.length?`<h3>${headings[i]}</h3><div class="card">${list.sort((a,b)=>b.vote-a.vote).map(catalogRow).join('')}</div>`:'').join('')||`<p class="notice">No matches. Try another exercise or clear the filters.</p>${button('clear','Clear filters','glass')}`
+ }
+ function picker(){
+  return `<div class="title"><h2>${uid?'Replace exercise':'Add exercise'}</h2>${uid?'<p>Instead of '+current.name+'</p>':''}</div>
+   <div class="find"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Search exercise or machine" placeholder="Search exercise or machine"></label>
+   <div class="chips" aria-label="Muscles">${muscles.map((m,i)=>button('muscle'+i,m,i===muscle?'on':'',`aria-pressed="${i===muscle}"`)).join('')}</div>
+   <div class="filters">${button('equipment','Equipment <b>'+equipment[gear]+'</b>',gear?'filtered':'')}${button('clear','Reset','resetFilter')}</div></div>
+   <div class="body results">${results()}</div>`
+ }
+ function dial(){
+  const equal=sets.every(s=>s.kg===sets[0].kg&&s.reps===sets[0].reps)
+  const n=sets.length
+  const labels=sets.map((s,i)=>{
+   const angle=(i+.5)*2*Math.PI/n
+   const x=50+42*Math.sin(angle),y=50-42*Math.cos(angle)
+   return button('set'+i,`<span>${i+1}</span>`,'arc',`style="left:${x<50?0:50}%;top:${y<50?0:50}%" aria-label="Edit set ${i+1}, ${s.kg} kg, ${s.reps} reps"`)
+  }).join('')
+  return `<div class="card hero"><h3>${n} working sets</h3><div class="dial"><svg viewBox="0 0 64 64" style="transform:rotate(-90deg)">${arcs(n,27,6.6)}</svg>
+   <div class="center"><strong>${equal?sets[0].kg:n}</strong><b>${equal?' kg':' sets'}</b><p>${equal?sets[0].reps+' reps':'Mixed sets'}</p></div>${labels}</div>
+   <div class="note">${equal?'Tap an arc to edit one set':sets.map(s=>s.kg+' × '+s.reps).join(' / ')}</div></div>`
+ }
+ function trend(){
+  const kg=sets[0].kg,delta=kg-62.5
+  const gain=delta===0?'Same weight':(delta>0?'+':'')+delta+' kg'
+  const y=delta===0?37:delta>0?10:48
+  return `<div class="card trend"><div class="row"><h3>First working set</h3><span class="gain">${gain}</span></div>
+   <div class="row side"><div class="old"><small>Last time</small><strong>62.5 <em>kg</em></strong>8 reps</div><div><small>Today</small><strong>${kg} <em>kg</em></strong>${sets[0].reps} reps</div></div>
+   <svg viewBox="0 0 300 56" aria-hidden="true"><defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#65deb2" stop-opacity=".55"/><stop offset="1" stop-color="#65deb2" stop-opacity="0"/></linearGradient></defs>
+   <path fill="url(#wash)" d="M10 37L290 ${y}V56H10Z"/><path stroke="#209878" stroke-width="3" d="M10 37L290 ${y}"/><circle cx="10" cy="37" r="5" fill="white" stroke="#209878" stroke-width="3"/><circle cx="290" cy="${y}" r="10" fill="#b5f1dc"/><circle cx="290" cy="${y}" r="5" fill="#00694f"/></svg></div>
+   <div class="row subhead"><h3>Working sets</h3><small>Tap a set to edit</small></div>
+   <div class="tiles">${sets.map((s,i)=>button('set'+i,`<small>Set ${i+1}</small>${ring(sets.length,s.kg,'kg',i)}<b>${s.reps} reps</b>`,'tile')).join('')}</div>`
+ }
+ const warm=`<div class="card warm"><div class="row"><h3>Warm-up sets</h3><small>Before set 1</small></div><div class="phases"><span>Bar only<small>10 reps</small></span><i></i><span>40 kg<small>5 reps</small></span><i></i><span>55 kg<small>3 reps</small></span></div></div>`
+ function lines(){
+  const row=(s,i)=>`<span class="order">${i+1}</span><span>${s.kg===null?'Bar only':s.kg+' kg'}</span><span>${s.reps} reps</span>`
+  return `<div class="card timeline">${ring(sets.length,sets[0].kg,'kg')}<div><h3>${sets.length} working sets</h3><p>Last time: 62.5 kg × 8 reps</p></div></div>
+  <div class="card route"><div class="row"><h3>Warm-up sets</h3><small>Start here</small></div>
+  ${[{kg:null,reps:10},{kg:40,reps:5},{kg:55,reps:3}].map((s,i)=>`<div class="line easy">${row(s,i)}</div>`).join('')}
+  <div class="row work"><h3>Working sets</h3><small>Tap to edit</small></div>${sets.map((s,i)=>button('set'+i,row(s,i),'line')).join('')}</div>`
+ }
+ function detail(){
+  const bench=current.id===3
+  const summary=bench?'Barbell, chest':equipment[current.gear]+', '+muscles[current.muscle].toLowerCase()
+  const comparison=`<div class="card comparison row"><div><small>Last time</small><p>62.5 kg × 8 reps</p></div>${button('history','History ›','glass')}</div>`
+  const content=bench?(uid===1?dial()+comparison+warm:uid===2?trend()+warm:lines()):`<div class="card route tray"><h3>Working sets</h3>${current.gear!==6&&sets.some(s=>s.kg===null)?'<p class="notice">Choose weight. Start lighter and adjust as you go.</p>':''}${sets.map((s,i)=>button('set'+i,`<span class="order">${i+1}</span><span>${s.kg===null?(current.gear===6?'Bodyweight':'Set weight'):s.kg+' kg'}</span><span>${s.reps} reps</span>`,'line')).join('')}</div>`
+  return `<div class="title"><h2>${current.name}</h2><p class="row">${summary}<b>${bench?'Rest 2:30':''}</b></p></div><div class="body">${content}
+   <div class="tools">${button('how','How to do it')}<div class="toolsplit"></div>${uid===1&&bench?button('all','Edit all sets'):button('history','History')}</div></div>
+   <div class="dock">${button('replace','Replace exercise','action')}${button('done','Done','primary')}</div>`
+ }
+ function render(){
+  const back=picking&&uid?'Cancel':picking?'My plan':'Upper body'
+  phone.innerHTML=silk(uid)+statusBar+`<div class="top">${button('back',back,'glass')}${button('coach','<span class="orb"></span>','','aria-label="Coach"')}</div>`+(picking?picker():detail())
+  if(picking){
+   phone.querySelector('input').value=query
+   const c=phone.querySelector('.chips'),chip=c.querySelector('.on')
+   c.scrollLeft=Math.max(0,chip.offsetLeft-c.clientWidth/2+chip.offsetWidth/2)
+  }
+ }
+ function close(){
+  phone.querySelector('.layer')?.remove()
+  for(const el of phone.children)el.inert=false
+ }
+ function sheet(title,content){
+  close()
+  for(const el of phone.children)el.inert=true
+  phone.insertAdjacentHTML('beforeend',`<div class="layer"><div class="sheet" role="dialog" aria-modal="true" aria-label="${title}"><div class="row"><h3>${title}</h3>${button('close','Close','glass')}</div>${content}</div></div>`)
+ }
+ function controls(key,label,v){
+  const k=key==='kg'
+  return `<div class="row"><b>${label}</b><div class="controls">${button(k?'minus':'less','−','','aria-label="Decrease '+label+'"')}<input type="number" aria-label="${label}" inputmode="${k?'decimal':'numeric'}" step="${k?'any':1}" min="${k?0.1:1}" data-key="${key}" placeholder="—" value="${v??''}">${button(k?'plus':'more','+','','aria-label="Increase '+label+'"')}</div></div>`
+ }
+ function editSet(index){
+  editing=index
+  const s=sets[Math.max(0,index)]
+  sheet(index===-1?'All working sets':'Set '+(index+1)+' of '+sets.length,`<p>${current.name}</p><div class="card">${current.gear===6?'Bodyweight':controls('kg','Weight (kg)',s.kg)}${controls('reps','Reps',s.reps)}</div>${button('save','Save changes','primary full')}`)
+ }
+ function showPlan(){
+  sheet('Upper body',`<p>${used.size} exercises</p><div class="card">${[...used].map(id=>{
+   const e=added.get(id)||library[id]
+   const load=e.gear===6?'Bodyweight':e.kg===null?'Choose weight':e.kg+(e.gear===2?' kg each':' kg')
+   return `<div class="row"><b>${e.name}</b><small>${load}<br>${e.n} sets × ${e.reps} reps</small></div>`
+  }).join('')}</div>${button('close','Back to exercises','primary full')}`)
+ }
+ function select(e){
+  value=e
+  const untried=e.kg===null&&e.gear!==6
+  const action=uid?'Replace exercise':'Add exercise'
+  sheet(e.name,`<p>${muscles[e.muscle]}, ${equipment[e.gear]}</p>
+   <div class="card"><h3>${e.n} sets × ${e.reps} reps</h3>${untried?`<p>Choose weight</p><p>Start lighter. Find a weight you can lift for ${e.reps} reps with good form.</p>${controls('kg','Weight (kg)',null)}`:`<p>${e.gear===6?'Bodyweight':e.kg+(e.gear===2?' kg each':' kg')}</p>`}</div>
+   ${button('confirm',untried?action+' without weight':action,'primary full')}`)
+ }
+ function checkValue(){
+  const input=phone.querySelector('[data-key=kg]')
+  if(input&&value&&value.kg===null&&phone.querySelector('[data-a=confirm]')){
+   phone.querySelector('[data-a=confirm]').textContent=(uid?'Replace exercise':'Add exercise')+(input.value?'':' without weight')
+  }
+ }
+ a.oninput=ev=>{
+  if(ev.target.type==='search'){
+   query=ev.target.value
+   const r=phone.querySelector('.results')
+   r.innerHTML=results();r.scrollTop=0
+  }else checkValue()
+ }
+ a.onkeydown=ev=>{if(ev.key==='Escape')close()}
+ a.onclick=ev=>{
+  const key=ev.target.closest('button')?.dataset.a
+  if(!key)return
+  const id=Number(key.match(/\d+$/)?.[0])
+  if(key==='reset')return reset()
+  if(key==='close')return close()
+  if(key==='equipment')return sheet('Equipment','<div class="card">'+equipment.map((eq,i)=>button('eq'+i,eq+(gear===i?'<span>✓</span>':''),'option')).join('')+'</div>')
+  if(key==='clear'){query='';muscle=gear=0;render();return}
+  if(key.startsWith('eq')){gear=id;render();return}
+  if(key.startsWith('muscle')){muscle=muscle===id?0:id;render();return}
+  if(key.startsWith('info')||key==='how'){
+   const e=key==='how'?current:library[id]
+   return sheet('How to do it',`<div class="card"><h3>${e.name}</h3><p>${e.tip}</p><small>${muscles[e.muscle]}, ${e.machine}</small></div>`)
+  }
+  if(key==='coach')return sheet('Coach','<p>For a new exercise, start with a light weight. Choose one you can control for every rep.</p>')
+  if(key.startsWith('pick'))return used.has(id)?showPlan():select(library[id])
+  if(key==='confirm'){
+   const input=phone.querySelector('[data-key=kg]')
+   if(input&&!input.reportValidity())return
+   if(input?.value)value={...value,kg:Number(input.value)}
+   if(uid){
+    used.delete(current.id);current=value;sets=plan(current);picking=false
+   }
+   added.set(value.id,value);used.add(value.id);render()
+   if(!uid)showPlan()
+   return
+  }
+  if(key==='history')return sheet('History',`<div class="card"><h3>${current.name}</h3><p>${current.id===3?'Last time: 62.5 kg × 8 reps':'No previous sets in this preview.'}</p></div>`)
+  if(key==='replace'){picking=true;query='';gear=muscle=0;render();return}
+  if(key==='back'||key==='done'){
+   if(picking&&uid){picking=false;render();return}
+   if(!uid)return showPlan()
+   const summary=sets.map((s,i)=>`<div class="row"><b>Set ${i+1}</b><span>${s.kg===null?(current.gear===6?'Bodyweight':'Set weight'):s.kg+' kg'} × ${s.reps} reps</span></div>`).join('')
+   return sheet('Upper body',`<p>${current.name}</p><div class="card">${summary}</div>${button('close','Back to exercise','primary full')}`)
+  }
+  if(key==='all'||key.startsWith('set'))return editSet(key==='all'?-1:id)
+  if(['minus','plus','more','less'].includes(key)){
+   const kg=key==='minus'||key==='plus'
+   const input=phone.querySelector(kg?'[data-key=kg]':'[data-key=reps]')
+   const delta=(key==='plus'||key==='more'?1:-1)*(kg?2.5:1)
+   if(!input.value&&delta<0)return
+   input.value=Number(Math.max(kg ? .5 : 1,(Number(input.value)||0)+delta).toFixed(2))
+   checkValue();return
+  }
+  if(key==='save'){
+   const kg=phone.querySelector('[data-key=kg]'),reps=phone.querySelector('[data-key=reps]')
+   reps.required=true
+   if(kg&&sets[Math.max(0,editing)].kg!==null)kg.required=true
+   if(!reps.reportValidity()||(kg&&!kg.reportValidity()))return
+   sets=sets.map((s,i)=>editing===-1||editing===i?{kg:kg?.value?Number(kg.value):null,reps:Number(reps.value)}:s)
+   render()
+  }
+ }
+ reset()
+}
+captions.forEach(setup)
+</script>
+</html>
