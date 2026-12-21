@@ -10,9 +10,9 @@ final class GoalRebuildTests: XCTestCase {
         super.tearDown()
     }
 
-    private func day(_ date: String, _ statuses: [String]) throws -> CalendarDay {
+    private func day(_ date: String, _ statuses: [String], sport: String = "run") throws -> CalendarDay {
         let acts = statuses.enumerated().map { i, s in
-            #"{"id":"\#(date)-\#(i)","sport":"run","status":"\#(s)","title":"Run","date":"\#(date)"}"#
+            #"{"id":"\#(date)-\#(i)","sport":"\#(sport)","status":"\#(s)","title":"Run","date":"\#(date)"}"#
         }.joined(separator: ",")
         let json = #"{"date":"\#(date)","primary":"run","count":0,"minutes":0,"kcal":0,"planned":0,"activities":[\#(acts)]}"#
         return try JSONDecoder().decode(CalendarDay.self, from: Data(json.utf8))
@@ -48,5 +48,20 @@ final class GoalRebuildTests: XCTestCase {
         var soon = race
         soon["eventDate"] = .string("2026-12-14")
         XCTAssertEqual(GoalRebuild.offer(from: soon, to: old, calendar: calendar, today: today, monday: monday)?.taper, true)
+    }
+
+    /// Grok test 1.1.4: a rebuild that put a second gym on a day whose gym was done got 409 from gym/confirm.
+    func testGymDraftOnDayWithGymDoneIsDropped() throws {
+        let calendar = [
+            "2026-12-20": try day("2026-12-20", ["done"], sport: "strength"),
+            "2026-12-21": try day("2026-12-21", ["planned"], sport: "strength"),
+        ]
+        func draft(_ date: String, _ sport: String) -> WeekSessionDraft {
+            WeekSessionDraft(date: date, sport: sport, minutes: 45, environment: nil)
+        }
+        XCTAssertTrue(WeekPlanGenerator.gymTaken(draft("2026-12-20", "gym"), calendar: calendar))
+        XCTAssertFalse(WeekPlanGenerator.gymTaken(draft("2026-12-21", "gym"), calendar: calendar))
+        XCTAssertFalse(WeekPlanGenerator.gymTaken(draft("2026-12-20", "run"), calendar: calendar))
+        XCTAssertFalse(WeekPlanGenerator.gymTaken(draft("2026-12-22", "gym"), calendar: calendar))
     }
 }

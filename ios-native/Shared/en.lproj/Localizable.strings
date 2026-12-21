@@ -3398,8 +3398,6 @@
 "Přidat kotouč %@ %@" = "Add a %@ %@ plate";
 "Tyč" = "Bar";
 "%@ na stranu + tyč %@ %@" = "%@ per side + %@ %@ bar";
-"%@ na stranu, stroj se nepočítá" = "%@ per side, machine not counted";
-"%@, stroj se nepočítá" = "%@, machine not counted";
 "Kotouče: %@" = "Plates: %@";
 "Olympijská osa" = "Barbell";
 "Dámská osa" = "Women's barbell";
@@ -4883,7 +4881,7 @@
 "opak." = "reps";
 "před dalším cvikem" = "before the next exercise";
 "Série hotová: %@, %@" = "Set done: %1$@, %2$@";
-"%@ na tomto cviku" = "%@ on this exercise";
+"Tento cvik: %@" = "This exercise: %@";
 "Trénink se ukončil sám, 30 minut po poslední sérii." = "The workout ended by itself, 30 minutes after the last set.";
 "Upravit rozcvičku" = "Edit warm-up";
 "Upravit protažení" = "Edit stretching";
@@ -6033,6 +6031,28 @@
 "Dnes volno" = "Rest day today";
 "Zítra v %@" = "Tomorrow at %@";
 
+/* Weight sheet A5 (PlateLoader.swift) */
+"Sundat vnější" = "Remove outer";
+"%@ na stranu, jen kotouče" = "%@ per side, plates only";
+"%@, jedna strana, jen kotouče" = "%@, one side, plates only";
+"Zadáno číslem, kotouče ho přesně nesloží" = "Typed in, the plates can't make it exactly";
+"Zadat váhu číslem" = "Type the weight in";
+"Kolíky" = "Pegs";
+"Jeden kolík" = "One peg";
+"Dva kolíky" = "Two pegs";
+/* Set and rest screen v13 (LiveModeParts.swift LiveRestCell, LiveSetCard) */
+"Odpočinek %@" = "Rest %@";
+"Další série" = "Next set";
+"+ Série" = "+ Set";
+"Nachystej: %@ na každou stranu." = "Set up: %@ per side.";
+"Nachystej: %@." = "Set up: %@.";
+"Nachystej: tyč %@ a %@ na každou stranu." = "Set up: %@ bar and %@ per side.";
+"%@: %@ opak. na %@, minule %@." = "%@: %@ reps at %@, last time %@.";
+"%@: %@ opak. na %@." = "%@: %@ reps at %@.";
+
+/* Tempo cue in the live gym workout (LiveModeParts.swift GymCue) */
+"Dolů 2–3 s, nahoru výbušně" = "Lower in 2–3 s, explode up";
+"Dolů 2 s, nahoru 1 s" = "Lower in 2 s, up in 1 s";
 /* Coach chat: the gym proposal card opens the planned detail (1.1.2). */
 "Otevře celý trénink" = "Opens the whole workout";
 /* A2 weekly review + Sunday summary in the coach chat (1.1.2) */
@@ -6060,6 +6080,36 @@
 "Uloženo. Kouč ti ho během týdne připomene." = "Saved. Your coach reminds you of it during the week.";
 "Teď se to nepovedlo. Zkus to prosím znovu." = "That didn't work just now. Please try again.";
 
+/* What Aurin found after the import (SetupFoundView, A1 part a; src/setup-found.js) */
+"Co Aurin našel" = "What Aurin found";
+"Za posledních %lld dní." = "From the last %lld days.";
+"Odhady z tvé historie. S každou nocí jsou přesnější." = "Estimates from your history. They get more exact with every night.";
+"Upravit zdroje" = "Edit sources";
+"Skóre připravenosti bude hotové, až dokončíš nastavení." = "Your readiness score is ready when you finish setup.";
+"Obvykle spíš %@" = "Your usual sleep is %@";
+"Nejčastěji trénuješ: %@" = "You train most on %@";
+"Klidový tep obvykle %lld až %lld tepů/min" = "Resting heart rate usually %lld to %lld bpm";
+"Začínáme dnes" = "We start today";
+"%@ má zatím %@ z hodinek nebo prstenu, na tvoje obvyklé hodnoty je to málo." = "%@ has %@ from your watch or ring so far, too few to show your usual numbers yet.";
+"%@ nemá žádný spánek ani tep z hodinek nebo prstenu." = "%@ has no sleep or heart data from a watch or ring.";
+"%@ nemá žádnou HRV ani klidový tep z hodinek nebo prstenu." = "%@ has no HRV or resting heart rate from a watch or ring.";
+"Vezmi si hodinky nebo prsten do postele" = "Wear your watch or ring to bed";
+"Zítra ráno" = "Tomorrow morning";
+"Tady bude tvoje další noc spánku" = "Your next night of sleep is here";
+"Každé ráno" = "Each morning";
+"Řekni kouči, jak se cítíš: Svěží, Normál nebo Unavený" = "Tell the coach how you feel: Fresh, Normal or Tired";
+"Tvůj plán" = "Your plan";
+"Postavený z tvých tréninků a zátěže" = "Built from your training and load";
+"Skóre připravenosti přijde kolem %@. Dnes ukáže, jak daleko jsi." = "Your readiness score arrives around %@. Today shows how far along you are.";
+"Skóre připravenosti přijde, až bude dost nocí. Dnes ukáže, jak daleko jsi." = "Your readiness score arrives once there are enough nights. Today shows how far along you are.";
+"Připojit další zdroj" = "Connect another source";
+"Skóre připravenosti potřebuje hodinky nebo prsten. Přidat je můžeš kdykoli." = "A readiness score needs a watch or ring. You can add one any time.";
+/* Share usage data (SettingsPrivacy, SetupFlowView consent page, RootView notice; src/usage-stats.js) */
+"Statistika používání" = "Usage statistics";
+"Sdílet data o používání" = "Share usage data";
+"Aurin každý den počítá, které části aplikace se používají, z požadavků, které aplikace stejně posílá. Ukládají se jen denní součty, nikdy tvoje zdravotní data. Když to vypneš, přestaneme tě počítat." = "Aurin counts which parts of the app are used each day, from requests the app already sends. Only daily totals are kept, never your health data. Turn this off and we stop counting you.";
+"Denní součty toho, které části Aurinu používáš, nikdy tvoje zdravotní data. Vypneš to tady nebo později v Nastavení → Soukromí a data." = "Daily totals of which parts of Aurin you use, never your health data. Turn it off here or later in Settings → Privacy & data.";
+"Aurin teď počítá, které části aplikace se používají, jako denní součty, nikdy zdravotní data. Vypneš to v Nastavení → Soukromí a data." = "Aurin now counts which parts of the app are used, as daily totals, never health data. You can turn it off in Settings → Privacy & data.";
 /* Your training grid (TrainingGridView.swift, year grid 1.1.2) */
 "Tvoje tréninková mřížka" = "Your training grid";
 "Předchozí rok" = "Previous year";
