@@ -1637,6 +1637,17 @@ final class SnapshotTests: XCTestCase {
     /// the year paid monthly at payment 3 of 12, extra messages, the week running
     /// low with none, and the packs page with purchases.
     @MainActor
+    /// The heart rate sheet with a paired band: AirPods or watch picked, then the band.
+    func testHeartRateSensor() throws {
+        let sensor = HeartRateSensor.shared
+        sensor.forget()
+        defer { sensor.forget() }
+        sensor.pair(HeartRateSensor.Found(id: UUID(), name: "Google Fitbit Air"))
+        try render("heart-rate-sensor-band", height: 800, window: true) { HeartRateSensorView() }
+        sensor.setEnabled(false)
+        try render("heart-rate-sensor-airpods", height: 800, window: true) { HeartRateSensorView() }
+    }
+
     func testProSettings() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Prague"))

@@ -11,6 +11,8 @@ struct ChartPoint: Decodable, Equatable {
     var high: Double? = nil
     var state: String? = nil
     var side: String? = nil
+    /// Weight only: the smoothed trend after this weigh-in (src/weight-trend.js).
+    var trend: Double? = nil
 
     /// Outside the usual band, as the server says.
     var isOff: Bool { state == "slightly" || state == "far" }
