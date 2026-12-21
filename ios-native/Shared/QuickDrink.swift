@@ -115,7 +115,8 @@ struct AddWaterIntent: AppIntent {
     }
 }
 
-/// Voda in Control Center and on the Lock Screen, also on an Apple Watch
+/// The Water widget's button on the Home Screen, and Voda in Control Center and
+/// on the Lock Screen, also on an Apple Watch
 /// (watchOS 26 shows the iPhone's controls): the user's glass, as
 /// AddWaterIntent. A Live Activity intent runs in the app's process (iOS
 /// starts it in the background), not in the widget extension, so the glass
@@ -126,8 +127,19 @@ struct WaterControlIntent: LiveActivityIntent {
     static let isDiscoverable = false
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
+    /// The amount the Water widget's button shows, so the tap logs exactly that;
+    /// nil in the control, which shows none.
+    @Parameter(title: "Množství")
+    var ml: Int?
+
+    init() {}
+
+    init(ml: Int) {
+        self.ml = ml
+    }
+
     func perform() async throws -> some IntentResult {
-        await PendingDrinks.record(PendingDrinks.glassMl)
+        await PendingDrinks.record(min(max(ml ?? PendingDrinks.glassMl, 1), 3000))
         return .result()
     }
 }
