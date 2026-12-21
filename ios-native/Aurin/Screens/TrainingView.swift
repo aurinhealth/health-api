@@ -155,7 +155,7 @@ struct TrainingContent: View {
             .onChange(of: jumpDay) { _, jump in monthJump = jump }
             .padding(.top, 14)
 
-        PlanSummaryCard(training: training)
+        PlanSummaryCard(training: training, workoutToday: upcoming.contains { $0.date == training.date })
             .padding(.top, 12)
     }
 
@@ -529,8 +529,8 @@ struct NextSession: View {
     private var sport: String { session.sport ?? "other" }
     private var isGym: Bool { sport == "strength" }
 
-    // Card A of the redesign (T): the sport's wash, the serif title, the numbers,
-    // the parts, Start workout as an ink pill.
+    // The 1.2 card: the sport's wash over the whole card, its disc with the time,
+    // the serif title, the numbers, where it takes the day's strain, Start workout.
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let route {
@@ -564,9 +564,12 @@ struct NextSession: View {
             }
             if isGym && session.date == today && !inCoachChat {
                 NavigationLink(value: AppRoute.trainingMode(session.date)) {
-                    Text(verbatim: L10n.tr("Začít trénink")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
-                        .frame(maxWidth: .infinity).frame(height: 52)
-                        .background(Palette.button, in: Capsule())
+                    Text(verbatim: L10n.tr("Začít trénink")).font(Typo.bodyStrong).foregroundStyle(Color(uiColor: UIColor(hex: 0xEFFFF8)))
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(LinearGradient(colors: [Color(uiColor: UIColor(hex: 0x244B40)), Color(uiColor: UIColor(hex: 0x172E2B))],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
+                        // On the dark card the green pill needs an edge.
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 // Start workout: it opens with 3, 2, 1 and starts (concept 08).
@@ -576,7 +579,7 @@ struct NextSession: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Palette.Sport.color(sport).opacity(0.16), .clear], startPoint: .topLeading, endPoint: .init(x: 0.6, y: 0.45)),
+        .background(LinearGradient(colors: [Palette.Sport.color(sport).opacity(0.22), Palette.Sport.color(sport).opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .cardSurface(cornerRadius: 22)
         .shadow(color: .black.opacity(0.05), radius: 15, y: 10)
@@ -643,34 +646,82 @@ struct NextSession: View {
 
     private var info: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Image(systemName: SportDisc.symbol(sport)).scaledFont(15, weight: .medium)
+                            .foregroundStyle(SportDisc.color(sport))
+                            .frame(width: 32, height: 32)
+                            .background(Palette.card, in: Circle())
+                            .accessibilityHidden(true)
+                        Text(verbatim: eyebrow).font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
+                            .foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(session.title)
-                        .font(Typo.heading(26, relativeTo: .title2))
+                        .font(Typo.heading(30, relativeTo: .title))
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: when).font(Typo.small).foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 4)
                 if route != nil {
-                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint).padding(.top, 8)
+                    Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(SportDisc.color(sport))
+                        .frame(width: 36, height: 36)
+                        .background(Palette.card, in: Circle())
+                        .accessibilityHidden(true)
                 }
             }
             WorkoutNumberRow(cells: numbers)
             if !parts.isEmpty { WorkoutPartsRow(parts: parts) } else if partsLoading { WorkoutPartsRow(parts: []).hidden() }
+            if let goal = strainGoal {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { strainText(goal); Spacer(minLength: 8); targetText(goal) }
+                    VStack(alignment: .leading, spacing: 2) { strainText(goal); targetText(goal) }
+                }
+                .font(Typo.small)
+                .accessibilityElement(children: .combine)
+            }
             // Why this workout is the coach's card under it (D-TRENINK-3), not a paragraph here.
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
-    /// Time, the sport's middle numbers, Strain est.
+    /// Today's strain with this workout against today's target, in whole numbers as on Today.
+    struct StrainGoal: Equatable {
+        let now: Double
+        let after: Double
+        let low: Int
+        let high: Int
+
+        /// Judged by the numbers on the screen: 13.3 against 10–13 is over.
+        var word: String {
+            after > Double(high) ? "Nad cílem" : after < Double(low) ? "Pod cílem" : "V cíli"
+        }
+    }
+
+    private var strainGoal: StrainGoal? {
+        guard session.date == today, let now = strainNow, let after = strainValue,
+              let snapshot = model?.today, snapshot.date == today, let target = snapshot.strain.target else { return nil }
+        return .init(now: now, after: after, low: Int(target.low.rounded()), high: Int(target.high.rounded()))
+    }
+
+    private func strainText(_ goal: StrainGoal) -> Text {
+        Text(verbatim: L10n.f("Námaha %@ → %@ odh.", Fmt.decimal(goal.now, digits: 1), Fmt.decimal(goal.after, digits: 1)) + ", ").foregroundStyle(Palette.secondary)
+            + Text(verbatim: L10n.tr(goal.word)).fontWeight(.semibold).foregroundStyle(Palette.ink)
+    }
+
+    private func targetText(_ goal: StrainGoal) -> some View {
+        Text(verbatim: Fmt.capitalized(L10n.f("cíl %@–%@", String(goal.low), String(goal.high)))).foregroundStyle(Palette.muted)
+    }
+
+    /// The planned time, the sport's middle numbers, Strain est. (today it has its own line).
     private var numbers: [WorkoutNumberRow.Cell] {
         var cells: [WorkoutNumberRow.Cell] = []
         // "1 h 18", the one length rule (Fmt.duration), "45 min" under an hour.
         if let m = session.minutes ?? gymMinutes {
             let clock = GymCoach.clock(m)
-            cells.append(.init(label: L10n.tr("Čas"), value: clock.value, unit: clock.unit))
+            cells.append(.init(label: L10n.tr("Naplánováno"), value: clock.value, unit: clock.unit))
         }
         if isGym, let lines = session.lines, !lines.isEmpty {
             cells.append(.init(label: L10n.tr("Cviky"), value: String(lines.count)))
@@ -685,7 +736,7 @@ struct NextSession: View {
             let work = WorkoutCardParts.workMinutes(blocks, sport: sport)
             if work > 0 { cells.append(.init(label: L10n.tr("Práce"), value: String(work), unit: "min")) }
         }
-        if let strain = strainValue { cells.append(.init(label: L10n.tr(session.date == today && strainNow != nil ? "Námaha dne" : "Námaha"), value: Fmt.decimal(strain, digits: 1), unit: L10n.tr("odh."))) }
+        if strainGoal == nil, let strain = strainValue { cells.append(.init(label: L10n.tr(session.date == today && strainNow != nil ? "Námaha dne" : "Námaha"), value: Fmt.decimal(strain, digits: 1), unit: L10n.tr("odh."))) }
         return cells
     }
 
@@ -750,12 +801,25 @@ struct NextSession: View {
         }
     }
 
-    /// "Today at 17:30", "Tomorrow", "Saturday at 8:00".
-    private var when: String {
-        let day = Fmt.capitalized(Fmt.relativeDay(session.date, today: today))
-        // A plan without its own hour comes at midnight ("00:00"): only the day then.
-        guard session.time != "00:00", let time = ClockText.format(optional: session.time) else { return day }
-        return L10n.f("%@ v %@", day, time)
+    /// "Gym, 17:30 – 18:15"; another day "Run, tomorrow, 8:00 – 9:00".
+    private var eyebrow: String {
+        var parts = [Self.sportName(sport)].compactMap { $0 }
+        if session.date != today { parts.append(Fmt.relativeDay(session.date, today: today)) }
+        if let hours = Self.hours(session.time, minutes: session.minutes ?? gymMinutes) { parts.append(hours) }
+        else if session.date == today { parts.append(Fmt.relativeDay(session.date, today: today)) }
+        return parts.joined(separator: ", ")
+    }
+
+    /// "17:30 – 18:15"; a plan without its own hour comes at midnight ("00:00"): nil then.
+    static func hours(_ time: String?, minutes: Int?) -> String? {
+        guard let time, time != "00:00", let start = ClockText.format(optional: time) else { return nil }
+        let clock = time.split(separator: ":").compactMap { Int($0) }
+        guard let minutes, minutes > 0, clock.count >= 2 else { return start }
+        return start + " – " + ClockText.format(minutes: clock[0] * 60 + clock[1] + minutes)
+    }
+
+    private static func sportName(_ sport: String) -> String? {
+        ["ride": "Kolo", "run": "Běh", "swim": "Plavání", "strength": "Posilovna"][sport].map { L10n.tr($0) }
     }
 
     /// Two strains on one day: the loads add up on the saturating 0–21 curve

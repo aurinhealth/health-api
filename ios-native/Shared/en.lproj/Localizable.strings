@@ -4524,7 +4524,6 @@
 "Mám tento týden přidat, nebo ubrat?" = "Should I do more or less this week?";
 "Jak rozložit zbytek týdne?" = "How should I spread the rest of the week?";
 "Žádný tréninkový plán" = "No training plan";
-"Plán, týden %@ z %@" = "Plan, week %@ of %@";
 "Plán od %@" = "Plan from %@";
 "závod dnes" = "race today";
 "do závodu" = "days to go";
@@ -6142,3 +6141,8 @@
 "Limit se nepodařilo načíst. Zkus to znovu později." = "Couldn't load the limit. Try again later.";
 "Hledání se nepodařilo." = "The search didn't work.";
 "Kouče se teď nepodařilo načíst" = "The coach couldn’t load right now";
+"Vlastním tempem" = "At your own pace";
+"Začni trénink, kdykoli chceš. Nepotřebuješ plán ani hodinky." = "Start a workout whenever you like. No plan or watch needed.";
+"Začít cvičit" = "Start a workout";
+"Pod cílem" = "Under target";
+"Námaha %@ → %@ odh." = "Strain %1$@ → %2$@ est.";
