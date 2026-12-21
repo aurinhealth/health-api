@@ -14,6 +14,16 @@ final class GymPoundsTests: XCTestCase {
         XCTAssertEqual(LiftWeight.kgText("70", machineLb: true), "31.75")
     }
 
+    /// The choice of pounds lost or changed: the same weight in kilos, never the same number.
+    func testAWeightTypedInPoundsShowsAsItsKilosWithoutTheChoice() throws {
+        try XCTSkipIf(Units.imperial, "kilos only")
+        let kept = LiftWeight.kgText("100", machineLb: true)
+        XCTAssertEqual(kept, "45.36")
+        XCTAssertEqual(LiftWeight.shown(kept).flatMap(LiftWeight.number), 45.36)
+        XCTAssertEqual(LiftWeight.shown(kept, machineLb: true).flatMap(LiftWeight.number), 100)
+        XCTAssertEqual(LiftWeight.kgText("45", machineLb: false), "45")
+    }
+
     func testThePlanShowsInTheMachinesSteps() {
         // Petr's rear delt pec deck: 35 kg planned (77.2 lb), drops 25.5 and 20.5 kg.
         XCTAssertEqual(LiftWeight.machinePounds(35), 75)
