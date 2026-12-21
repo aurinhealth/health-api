@@ -1348,7 +1348,7 @@
 "Nákupy se nepodařilo obnovit: %@" = "Couldn't restore purchases: %@";
 "Aurin Pro je obnovené a aktivní." = "Aurin Pro is restored and active.";
 "Na tomto Apple ID jsme žádné aktivní předplatné Aurin Pro nenašli." = "We found no active Aurin Pro subscription on this Apple ID.";
-"Týden zdarma končí za 2 dny" = "Your free week ends in 2 days";
+"Týden zdarma končí za 3 dny" = "Your free week ends in 3 days";
 "Pak začne roční předplatné Aurin Pro za %@. Zrušit ho můžeš v Nastavení → Aurin Pro." = "Then your yearly Aurin Pro plan starts at %@. You can cancel it in Settings → Aurin Pro.";
 "Domácí" = "Home";
 "Místo" = "Place";
@@ -3889,7 +3889,7 @@
 "Celé Aurin Pro zdarma do %@" = "All of Pro, free until %@";
 "DNES" = "TODAY";
 "Dnes se nic neúčtuje. Po 7 dnech " = "Nothing is charged today. After 7 days ";
-"Když máš zapnutá oznámení, připomeneme ti konec 2 dny předem." = "With notifications on, we remind you 2 days before it ends.";
+"Když máš zapnutá oznámení, připomeneme ti konec 3 dny předem." = "With notifications on, we remind you 3 days before it ends.";
 "Dnes zdarma, připomínka za 4 dny, první platba %@." = "Free today, a reminder in 4 days, first payment %@.";
 "Dobré ráno. Spal jsi 7:12 a HRV je nahoře. Dnes klidně naplno." = "Good morning. You slept 7:12 and your HRV is up. Go for full today.";
 "HRV ↑" = "HRV ↑";

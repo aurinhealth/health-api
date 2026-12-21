@@ -101,7 +101,7 @@ struct ProOffer: Identifiable, Equatable {
     @MainActor
     func terms(trialDays: Bool) -> String {
         guard priced else { return ProStore.shared.pricesFailed ? L10n.tr("Ceny z App Store se nenačetly. Zkontroluj připojení.") : L10n.tr("Načítám ceny z App Store…") }
-        let reminder = trialDays ? " " + L10n.tr("Když máš zapnutá oznámení, připomeneme ti konec 2 dny předem.") : ""
+        let reminder = trialDays ? " " + L10n.tr("Když máš zapnutá oznámení, připomeneme ti konec 3 dny předem.") : ""
         switch kind {
         case .yearMonthly:
             let start = trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : ""

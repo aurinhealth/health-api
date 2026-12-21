@@ -592,7 +592,7 @@ final class ProStore {
         return UserDefaults.standard.string(forKey: Self.accountTokenKey).flatMap(UUID.init(uuidString:))
     }
 
-    /// Day 5 of the free week at 10:00: it ends in two days. Asks for
+    /// Day 5 of the free week at 10:00: it ends in three days (bought on the 1st, reminded on the 5th, paid on the 8th). Asks for
     /// notifications now if nobody has yet, since the offer promised it;
     /// turned off, nothing is planned (planTrialReminder does it once they are on).
     static func remindTrialEnd(purchased: Date, body: String, asks: Bool = true) async {
@@ -603,7 +603,7 @@ final class ProStore {
         let calendar = Calendar.current
         guard let fire = trialReminderDate(purchased: purchased, calendar: calendar), fire > Date() else { return }
         let content = UNMutableNotificationContent()
-        content.title = L10n.tr("Týden zdarma končí za 2 dny")
+        content.title = L10n.tr("Týden zdarma končí za 3 dny")
         content.body = body
         content.sound = .default
         let trigger = UNCalendarNotificationTrigger(dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire), repeats: false)
