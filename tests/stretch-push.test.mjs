@@ -14,7 +14,7 @@ const ride = ({ id = "activity:1", type = "Run", start = "10:00", minutes = 52, 
   source_family: "intervals", data_type: "activity", external_id: id, start_time: DATE + "T" + start + ":00", end_time: iso(at(start) + minutes * 60000),
   payload_json: JSON.stringify({ type, start_date: DATE + "T" + start + ":00Z", start_date_local: DATE + "T" + start + ":00", moving_time: minutes * 60, elapsed_time: minutes * 60, ...(distance ? { distance } : {}) })
 });
-const todayWith = (sport = "run", item = {}, plan = []) => ({ plan, recovery: { basedOn: "today", items: [{ kind: "stretch", sport, done: false, title: "Stretch after the run", routine: { minutes: 6 }, ...item }] } });
+const todayWith = (sport = "run", plan = [], minutes = 6) => ({ plan: [{ kind: "workout", sport, status: "done" }, ...plan], sportRoutines: { [sport]: { stretching: { minutes, items: [] } } } });
 const run = { key: "intervals:activity:1", sport: "run", minutes: 52, meters: 10200 };
 const en = fn => withLang("en", () => withUnits("metric", () => withTimeZone("UTC", fn)));
 
@@ -47,8 +47,10 @@ test("the text names what was done and how long the stretch takes", () => {
   withLang("cs", () => assert.equal(stretchNudge(run, todayWith()).body, "10,2 km za 52 min. Dáš si 6 min protažení?"));
 });
 
-test("after a ride and a run the stretch Today offers is for the harder one", () => en(() => {
-  assert.deepEqual(stretchNudge(run, todayWith("ride", { title: "Stretch after the ride" })), { sport: "ride", title: "Stretching", body: "10.2 km in 52 min. Ready for a 6 min stretch?" });
+test("the stretch is the one after the workout that synced, as Today's row has it", () => en(() => {
+  const both = { plan: [], sportRoutines: { ride: { stretching: { minutes: 5 } }, run: { stretching: { minutes: 6 } } } };
+  assert.deepEqual(stretchNudge(run, both), { sport: "run", title: "Stretch after the run", body: "10.2 km in 52 min. Ready for a 6 min stretch?" });
+  assert.match(stretchNudge({ ...run, sport: "ride" }, both).body, /Ready for a 5 min stretch/);
 }));
 
 test("a plan ticked off before its planned time sends nothing at that time", () => en(() => {
@@ -57,13 +59,11 @@ test("a plan ticked off before its planned time sends nothing at that time", () 
   assert.equal(freshActivity([local(DATE + " 10:53:00")], at("11:00"))?.sport, "run");
 }));
 
-test("nothing when Today offers no stretch or more training is ahead", () => en(() => {
-  assert.equal(stretchNudge(run, todayWith("run", { done: true })), null);
-  assert.equal(stretchNudge(run, todayWith("gym")), null);
-  assert.equal(stretchNudge(run, { plan: [], recovery: null }), null);
-  assert.equal(stretchNudge(run, { ...todayWith(), recovery: { ...todayWith().recovery, basedOn: "yesterday" } }), null);
-  assert.equal(stretchNudge(run, todayWith("run", {}, [{ kind: "workout", status: "planned" }])), null);
-  assert.ok(stretchNudge(run, todayWith("run", {}, [{ kind: "workout", status: "done" }])));
+test("nothing when the sport's stretching is off or more training is ahead", () => en(() => {
+  assert.equal(stretchNudge(run, todayWith("ride")), null);
+  assert.equal(stretchNudge(run, { plan: [], sportRoutines: { run: { warmup: { minutes: 5 } } } }), null);
+  assert.equal(stretchNudge(run, { plan: [] }), null);
+  assert.equal(stretchNudge(run, todayWith("run", [{ kind: "workout", status: "planned" }])), null);
 }));
 
 async function setup(rows = [ride()]) {
@@ -87,7 +87,7 @@ test("sent once a day, and Today is read once per activity", async () => {
 
 test("an activity with nothing to offer leaves the day open for the next one", async () => {
   const { sent, reads, go } = await setup();
-  const later = { today: async () => { reads.push(1); return todayWith("run", {}, [{ kind: "workout", status: "planned" }]); } };
+  const later = { today: async () => { reads.push(1); return todayWith("run", [{ kind: "workout", status: "planned" }]); } };
   assert.equal((await go(later)).reason, "nothing-to-offer");
   assert.equal((await go(later)).reason, "seen");
   assert.equal(reads.length, 1); assert.equal(sent.length, 0);
@@ -107,7 +107,7 @@ test("off: no switch from the app, turned off, paused, no Pro, another user's or
 test("not delivered or Today not read: a later run tries again", async () => {
   const { sent, go } = await setup();
   assert.equal((await go({ today: async () => { throw new Error("down"); } })).reason, "no-today");
-  assert.equal((await go({ today: async () => ({ plan: [], recovery: null, unavailable: ["training"] }) })).reason, "no-today");
+  assert.equal((await go({ today: async () => ({ plan: [], unavailable: ["training"] }) })).reason, "no-today");
   assert.equal((await go({ send: async () => 0 })).sent, 0);
   assert.equal((await go()).sent, 1);
   assert.equal(sent.length, 1);

@@ -1,4 +1,5 @@
 import {METAGYM_KUTNA_HORA,OTHER_STATION_IDS} from './gym-equipment.js';
+import { mergeRoutineSports, routineSports } from './sport-routines.js';
 import {cardioFavourites as cardioFavouritesOf,cardioLength as cardioLengthOf,cardioMode,FREE_ROUTINE,normalizeMyRoutines,routineLength} from './stretching.js';
 import {normalizeProfile,energyBaseline,effectiveProfile,withBirthYear} from './energy-profile.js';
 import {readSuggestions} from './profile-suggestions.js';
@@ -122,7 +123,9 @@ export function normalizeTraining(input={}){
   const pick=kind=>input[kind+'Routine']===FREE_ROUTINE||myRoutines[kind].some(r=>r.id===input[kind+'Routine'])?input[kind+'Routine']:'auto';
   const length=v=>routineLength(v)||'auto';
   return {experience,experienceBySport,equipment:kind,limitations,availability,stations,gymName,gymUrl,dumbbellWeights,places,activePlace,goal,warmup,warmupCardio,cardio,cardioType,cardioLength,cardioFavourites,stretching,
-    myRoutines,warmupRoutine:pick('warmup'),stretchingRoutine:pick('stretching'),warmupLength:length(input.warmupLength),stretchingLength:length(input.stretchingLength)};
+    myRoutines,warmupRoutine:pick('warmup'),stretchingRoutine:pick('stretching'),warmupLength:length(input.warmupLength),stretchingLength:length(input.stretchingLength),
+    // The warm-up and the stretching around a ride, run or swim (sport-routines.js).
+    routineSports:routineSports(input.routineSports)};
 }
 export async function updateTrainingSetup(db,input={}){
   await ensureOnboarding(db);
@@ -130,7 +133,7 @@ export async function updateTrainingSetup(db,input={}){
   const old=JSON.parse(row?.training_json||'{}');
   // Saving places: the flat fields follow the active place. Saving the flat
   // fields (the setup, the web): they go into the active place too.
-  const merged={...old,...(Array.isArray(old.places)&&old.places.length?{}:legacyPlaces(old)),...input,...mergeExperience(old,input)};
+  const merged={...old,...(Array.isArray(old.places)&&old.places.length?{}:legacyPlaces(old)),...input,...mergeExperience(old,input),...(input.routineSports?{routineSports:mergeRoutineSports(old.routineSports,input.routineSports)}:{})};
   const usesPlaces=Array.isArray(input.places)||input.activePlace!=null;
   const training=normalizeTraining(usesPlaces?mirrorActivePlace(merged):intoActivePlace(merged));
   await db.prepare("INSERT INTO user_setup(user_id,training_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET training_json=excluded.training_json").bind(db.userId,JSON.stringify(training)).run();

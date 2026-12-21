@@ -124,6 +124,7 @@ import { saveDayDecision, readDayDecision, intensityCap } from "./day-decision.j
 import { readGymPlan, ensureGymPlans, saveGymPlan, writeStrengthPlanToDb, restoreGymPlan, cancelGymPlan } from "./gym-plan-store.js";
 import { trimGymPlan } from "./gym-trim.js";
 import { mobilityPreferences } from "./mobility-preferences.js";
+import { todayRoutines } from "./sport-routines.js";
 import { mobilityPlan } from "./stretching.js";
 import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRecovery } from "./recovery-plan.js";
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
@@ -4405,6 +4406,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         recovery:{yesterday:yesterday?.training||{},tomorrow:tomorrow?tomorrow.training||{}:null,gym,saved:savedRecovery,less:recoveryLess,risks},unavailable:todayUnavailable(failed),morning}),training,morning?.athleteState);
       // "Unavený" in the morning: the coach asks again before the session (coach-push.js tiredCheck).
       if(isToday){const tired=tiredCheck({date,feeling,tired:morning?.tired,eased:morning?.eased,sessions:body.plan,now:localNow().slice(11,16),zone:body.readiness?.zone,target:body.strain?.target,history:fitness?.activities||[]});if(tired)body.tiredCheck=tired;}
+      // The short warm-up before and stretching after a ride, run or swim (sport-routines.js).
+      if(isToday){const routines=await todayRoutines(env.DB,{plan:body.plan,state:morning?.stateRow,checkin});if(Object.keys(routines).length)body.sportRoutines=routines;}
       // Back from Sick: "Easing back in" and, after today's session, how it felt (illness-return.js).
       if(isToday){const back=illnessReturn(morning?.stateRow,date,{trained:(body.plan||[]).some(i=>i.kind==='workout'&&i.done)});if(back)body.illnessReturn=back;}
       const missedRead=await missedReading;

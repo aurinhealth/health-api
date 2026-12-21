@@ -1,11 +1,12 @@
 // The push after a workout (Petr 2026-12-10, point G): "10.2 km in 52 min.
 // Ready for a 6 min stretch?" for a ride, run or swim of 30 minutes or more
 // that synced within two hours of its end, at most once a day. The stretch is
-// the one Today offers (recovery-today.js); a tap opens it, Skip hides it for
+// the row under that workout on Today (sport-routines.js); a tap opens it, Skip hides it for
 // the day. A gym session has its stretch at the end of the live workout.
 import { sessionOf } from "./activity-match.js";
 import { activityFromRow } from "./coach-reflection.js";
 import { shiftDate } from "./dashboard-shared.js";
+import { stretchTitle } from "./recovery-today.js";
 import { L, isImperial, num, M_PER_MILE } from "./lang.js";
 
 export const STRETCH_PUSH = "stretch";
@@ -49,16 +50,15 @@ function distanceText(sport, meters) {
 const lengthText = minutes => minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + (minutes % 60) + " min" : "");
 
 // The push for `activity` from Today's answer (GET /app/api/today); null when
-// Today offers no stretch after it (done, skipped, recommended less, mobility
-// by hand) or another workout is still ahead today. After two workouts Today's
-// stretch is for the harder one; sport says whose it is, for the app to open.
+// the stretching after its sport is off (sport-routines.js) or another workout
+// is still ahead today.
 export function stretchNudge(activity, today) {
   if ((today?.plan || []).some(i => i.kind === "workout" && i.status === "planned")) return null;
-  const item = (today?.recovery?.items || []).find(i => i.kind === "stretch" && !i.done && SPORTS.includes(i.sport));
-  if (today?.recovery?.basedOn !== "today" || !(item?.routine?.minutes > 0)) return null;
-  const time = lengthText(activity.minutes), stretch = item.routine.minutes;
+  const stretch = today?.sportRoutines?.[activity.sport]?.stretching?.minutes;
+  if (!(stretch > 0)) return null;
+  const time = lengthText(activity.minutes);
   const what = activity.meters ? L(`${distanceText(activity.sport, activity.meters)} za ${time}.`, `${distanceText(activity.sport, activity.meters)} in ${time}.`) : L(`Hotovo za ${time}.`, `Done in ${time}.`);
-  return { sport: item.sport, title: item.sport === activity.sport ? item.title : L("Protažení", "Stretching"), body: what + " " + L(`Dáš si ${stretch} min protažení?`, `Ready for a ${stretch} min stretch?`) };
+  return { sport: activity.sport, title: stretchTitle(activity.sport), body: what + " " + L(`Dáš si ${stretch} min protažení?`, `Ready for a ${stretch} min stretch?`) };
 }
 
 // One user's check, every five minutes. Most runs end after one or two small
@@ -82,7 +82,7 @@ export async function stretchPush(db, { state, date, now, allowed, today, send }
   if (!(await allowed())) return { sent: 0, reason: "no-pro" };
   const answer = await today().catch(() => null);
   // Today, or its training, not read: a later run tries again.
-  if (!answer || (answer.unavailable || []).some(part => part === "training" || part === "recovery")) { await release(seen); return { sent: 0, reason: "no-today" }; }
+  if (!answer || (answer.unavailable || []).some(part => part === "training")) { await release(seen); return { sent: 0, reason: "no-today" }; }
   const nudge = stretchNudge(activity, answer);
   if (!nudge) return { sent: 0, reason: "nothing-to-offer" };
   if (!(await claim(STRETCH_PUSH))) return { sent: 0, reason: "already-sent" };

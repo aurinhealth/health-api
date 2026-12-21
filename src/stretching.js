@@ -551,6 +551,12 @@ function routine(items) {
   };
 }
 
+/** A fixed list of moves in one round, less the ones a remembered pain rules out (sport-routines.js). */
+export function fixedRoutine(kind, ids, pain = []) {
+  const catalog = kind === 'warmup' ? WARMUPS : STRETCHES;
+  return routine(painSafe(ids.map(id => catalog.find(s => s.id === id)), pain).map(s => ({ ...s, rounds: 1 })));
+}
+
 /** Shorter routines for a shorter session, so most of the time stays for the lifting. */
 export function routineSize(minutes) {
   // Half an hour: one stretch, so two exercises still fit (strength coach 2026-12-10).
