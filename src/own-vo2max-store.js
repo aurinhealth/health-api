@@ -52,11 +52,11 @@ export async function updateFitnessEstimate(env, { date = localToday(), refresh 
   const workouts = WORKOUT_PAIRS.map(([type, sources]) => rowsOf(db.prepare(`SELECT start_time, end_time, source_family, record_role, payload_json FROM health_datapoints WHERE user_id = ? AND source_family IN (${sources.map(() => "?").join(",")}) AND data_type = ? AND start_time >= ? AND start_time < ? AND (record_role IS NULL OR record_role != 'duplicate')`).bind(user, ...sources, type, start, until).all()));
   const [rideRows, watchRows, restRows, weightRows, fatRows, sleepRows, profiles] = await Promise.all([
     ...workouts,
-    rowsOf(db.prepare("SELECT data_type, source_family, value_numeric, sample_time FROM health_datapoints WHERE user_id = ? AND data_type = 'daily-resting-heart-rate' AND sample_time >= ? AND sample_time < ? AND value_numeric > 0").bind(user, shift(date, -29), end).all()),
+    rowsOf(db.prepare("SELECT data_type, source_family, value_numeric, sample_time FROM health_datapoints WHERE user_id = ? AND data_type = 'daily-resting-heart-rate' AND sample_time >= ? AND sample_time < ? AND value_numeric > 0 AND (record_role IS NULL OR record_role!='duplicate')").bind(user, shift(date, -29), end).all()),
     rowsOf(db.prepare("SELECT data_type, value_numeric, sample_time FROM health_datapoints WHERE user_id = ? AND data_type = 'weight' AND sample_time >= ? AND sample_time < ? AND value_numeric BETWEEN 30 AND 300 ORDER BY sample_time DESC LIMIT 3").bind(user, shift(date, -365), until).all()),
     rowsOf(db.prepare("SELECT data_type, value_numeric, sample_time FROM health_datapoints WHERE user_id = ? AND data_type = 'body-fat' AND sample_time >= ? AND sample_time < ? AND value_numeric BETWEEN 3 AND 60 ORDER BY sample_time DESC LIMIT 3").bind(user, shift(date, -180), until).all()),
     // WHOOP keeps no sample_time on a night: by its start, on the index with the source.
-    rowsOf(db.prepare(`SELECT external_id, source_family, start_time, end_time, payload_json FROM health_datapoints WHERE user_id = ? AND source_family IN (${SLEEP_SOURCES.map(() => "?").join(",")}) AND data_type = 'sleep' AND start_time >= ? AND start_time < ?`).bind(user, ...SLEEP_SOURCES, shift(date, -31), until).all()),
+    rowsOf(db.prepare(`SELECT external_id, source_family, start_time, end_time, payload_json FROM health_datapoints WHERE user_id = ? AND source_family IN (${SLEEP_SOURCES.map(() => "?").join(",")}) AND data_type = 'sleep' AND start_time >= ? AND start_time < ? AND (record_role IS NULL OR record_role!='duplicate')`).bind(user, ...SLEEP_SOURCES, shift(date, -31), until).all()),
     loadProfiles(db, user)
   ]);
   const activityRows = [...rideRows, ...watchRows];

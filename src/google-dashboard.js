@@ -2,18 +2,22 @@ import { localDate, localDateTime } from "./user-time.js";
 import { dashboardRowsFromSummary } from "./hour-summary.js";
 const finite=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
 const day=t=>{if(!t)return null;if(/^\d{4}-\d{2}-\d{2}$/.test(t))return t;const d=new Date(t);return Number.isFinite(+d)?localDate(d):null;};
+// Another device's value of the night, set aside by source-priority.js: only for
+// "<key>BySource" of a day that has its own value, never the day's value itself.
+const COMPARED=['daily-resting-heart-rate','daily-heart-rate-variability','daily-respiratory-rate'];
+export const COUNTED_OR_COMPARED=`(record_role='primary' OR (record_role='duplicate' AND data_type IN (${COMPARED.map(t=>`'${t}'`).join(',')})))`;
 export function googleHealthSummary(rows,today,zoneRows=[]){
-  const days=new Map(),coverage={};
+  const days=new Map(),coverage={},setAside=[];
   // Steps per local hour for the last 15 days: today's climb through the day
   // and the usual one to compare (the app's Pohyb widget).
   const stepsByHour={},hourFrom=new Date(Date.parse(today+'T12:00:00Z')-14*86400000).toISOString().slice(0,10);
-  for(const row of rows){let p;try{p=JSON.parse(row.payload_json||'{}');}catch{continue;}
+  for(const row of rows){const aside=row.record_role==='duplicate';if(aside&&!COMPARED.includes(row.data_type))continue;let p;try{p=JSON.parse(row.payload_json||'{}');}catch{continue;}
     // A daily value keeps its payload date. An interval (hourly steps and energy
     // buckets) belongs to the day it starts: the 23:00–24:00 bucket ends exactly
     // at midnight, which would put it on the next day while stepsByHour and the
     // Intervals.icu sync (wellness-sync.js) count it on the day it started.
     const camel=row.data_type.replace(/-([a-z])/g,(_,c)=>c.toUpperCase()),obj=p[camel]||p,date=obj.date?`${obj.date.year}-${String(obj.date.month).padStart(2,'0')}-${String(obj.date.day).padStart(2,'0')}`:day(row.start_time||obj.interval?.startTime||row.sample_time||row.end_time||obj.interval?.endTime);
-    if(!date)continue;coverage[row.data_type]=[coverage[row.data_type],date].filter(Boolean).sort().at(-1);
+    if(!date)continue;if(!aside)coverage[row.data_type]=[coverage[row.data_type],date].filter(Boolean).sort().at(-1);
     const item=days.get(date)||{id:date,source:'google-health'};let key,value;
     if(row.data_type==='daily-resting-heart-rate'){key='restingHR';value=finite(row.value_numeric)??finite(obj.beatsPerMinute);}
     if(row.data_type==='daily-heart-rate-variability'){key='hrv';value=finite(obj.averageHeartRateVariabilityMilliseconds)??finite(row.value_numeric)??finite(obj.rmssd);}
@@ -36,7 +40,9 @@ export function googleHealthSummary(rows,today,zoneRows=[]){
     if(row.data_type==='active-energy-burned'){key='activeCalories';value=finite(row.value_numeric)??finite(obj.kcal);}
     // Every source's HRV, resting HR and breathing of the day: the days two
     // sources share carry a new source's baseline over (recovery-model.js sourceBaseline).
-    if(['hrv','restingHR','respiration'].includes(key)&&value!=null&&row.source_family)(item[key+'BySource']||(item[key+'BySource']={}))[row.source_family+(key==='hrv'&&['rmssd','sdnn'].includes(obj.metric)?':'+obj.metric:'')]=value;
+    const source=row.source_family+(key==='hrv'&&['rmssd','sdnn'].includes(obj.metric)?':'+obj.metric:'');
+    if(aside){if(value!=null&&row.source_family)setAside.push({date,key,source,value});continue;}
+    if(['hrv','restingHR','respiration'].includes(key)&&value!=null&&row.source_family)(item[key+'BySource']||(item[key+'BySource']={}))[source]=value;
     // A day's Apple Health HRV wins over a Google copy of it (Google Health on the
     // iPhone imports Apple Health), so the day keeps the baseline of its source.
     if(key==='hrv'&&String(item.hrvSource||'').startsWith('apple-health')&&row.source_family!=='apple-health')continue;
@@ -63,6 +69,7 @@ export function googleHealthSummary(rows,today,zoneRows=[]){
     if(!date||!['light','moderate','vigorous','peak'].includes(key)||!(minutes>0&&minutes<=1440))continue;
     if(key==='light'&&z.source_family==='google-wearables')continue;
     const item=days.get(date)||{id:date,source:'google-health'},zones=item.hrZoneMinutes||(item.hrZoneMinutes={light:0,moderate:0,vigorous:0,peak:0});zones[key]=Math.round((zones[key]+minutes)*10)/10;days.set(date,item);coverage['time-in-heart-rate-zone']=[coverage['time-in-heart-rate-zone'],date].filter(Boolean).sort().at(-1);}
+  for(const a of setAside){const map=days.get(a.date)?.[a.key+'BySource'];if(map&&map[a.source]==null)map[a.source]=a.value;}
   // One source on a day has nothing to compare: only the days of two stay.
   for(const item of days.values())for(const k of ['hrvBySource','restingHRBySource','respirationBySource'])if(item[k]&&Object.keys(item[k]).length<2)delete item[k];
   return{status:'ok',source:'google-health',coverage,stepsByHour,wellness:[...days.values()].sort((a,b)=>a.id.localeCompare(b.id)),today:days.get(today)||{id:today,source:'google-health'}};
@@ -81,7 +88,7 @@ export async function googleDashboard(db,today){
   const recent='COALESCE(sample_time,end_time,start_time)';
   // The daily values and the sync state are read alongside the summary (two database trips instead of four in a row).
   const syncing=db.prepare("SELECT status,updated_at,details_json FROM sync_status WHERE user_id=? AND sync_name IN ('google','google_recent') ORDER BY updated_at DESC LIMIT 1").bind(db.userId).first();
-  const dailyLoading=db.prepare(`SELECT data_type,source_family,sample_time,start_time,end_time,value_numeric,payload_json FROM health_datapoints WHERE user_id = ? AND source_family IN ('google-wearables','apple-health','ultrahuman','whoop') AND data_type IN ('daily-resting-heart-rate','daily-heart-rate-variability','daily-respiratory-rate','daily-sleep-temperature-derivations','daily-skin-temperature-deviation','daily-vo2-max','daily-oxygen-saturation','daily-walking-heart-rate','daily-heart-rate-recovery','daily-wrist-temperature') AND record_role='primary' AND ${recent}>=? AND ${recent}<? ORDER BY id LIMIT 40000`).bind(db.userId,shift(-91),end).all();
+  const dailyLoading=db.prepare(`SELECT data_type,source_family,sample_time,start_time,end_time,value_numeric,payload_json,record_role FROM health_datapoints WHERE user_id = ? AND source_family IN ('google-wearables','apple-health','ultrahuman','whoop') AND data_type IN ('daily-resting-heart-rate','daily-heart-rate-variability','daily-respiratory-rate','daily-sleep-temperature-derivations','daily-skin-temperature-deviation','daily-vo2-max','daily-oxygen-saturation','daily-walking-heart-rate','daily-heart-rate-recovery','daily-wrist-temperature') AND ${COUNTED_OR_COMPARED} AND ${recent}>=? AND ${recent}<? ORDER BY id LIMIT 40000`).bind(db.userId,shift(-91),end).all();
   syncing.catch(()=>{});dailyLoading.catch(()=>{});
   // Steps, energy and zone minutes from the hourly summary once it reaches back a
   // month (hour-summary.js): ~700 rows instead of ~45,000 minutes and buckets.

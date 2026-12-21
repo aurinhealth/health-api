@@ -238,3 +238,24 @@ test("the daily job stores one row a day and is exported and deleted with the ac
   assert.ok(kept != null);
   assert.equal(db.sqlite.prepare("SELECT COUNT(*) n FROM fitness_estimates").get().n, 2);
 });
+
+test("the copy of a second device set aside does not count into the estimate", async () => {
+  const seeded = () => {
+    const db = createD1();
+    db.sqlite.exec("CREATE TABLE health_datapoints (id INTEGER PRIMARY KEY, user_id INTEGER, source_family TEXT, data_type TEXT, external_id TEXT, start_time TEXT, end_time TEXT, sample_time TEXT, value_numeric REAL, payload_json TEXT, record_role TEXT); CREATE TABLE dashboard_profile (user_id INTEGER, id INTEGER, profile_json TEXT, PRIMARY KEY (user_id, id));");
+    const insert = db.sqlite.prepare("INSERT INTO health_datapoints (user_id, source_family, data_type, start_time, sample_time, value_numeric, payload_json) VALUES (7, ?, ?, ?, ?, ?, ?)");
+    for (const r of rest) insert.run("apple-health", r.data_type, null, r.sample_time, r.value_numeric, null);
+    insert.run("apple-health", "weight", null, "2026-10-10T07:00:00Z", 80, null);
+    for (let i = 0; i < 6; i++) { const r = ride(shift(day, -i * 5), 200, 134); insert.run("intervals", "activity", r.start_time, null, null, r.payload_json); }
+    db.sqlite.prepare("INSERT INTO dashboard_profile VALUES (7, 1, ?)").run(JSON.stringify(profile));
+    return { DB: db, USER_ID: 7 };
+  };
+  const env = seeded();
+  const plain = await withTimeZone("Europe/Prague", () => updateFitnessEstimate(env, { date: day }));
+  const both = seeded();
+  for (const r of rest) both.DB.sqlite.prepare("INSERT INTO health_datapoints (user_id, source_family, data_type, sample_time, value_numeric, record_role) VALUES (7, 'google-wearables', 'daily-resting-heart-rate', ?, ?, 'duplicate')").run(r.sample_time, r.value_numeric + 12);
+  const again = await withTimeZone("Europe/Prague", () => updateFitnessEstimate(both, { date: day }));
+  assert.equal(again.estimate.details.restHr, plain.estimate.details.restHr);
+  assert.equal(again.estimate.vo2max, plain.estimate.vo2max);
+  assert.deepEqual(again.estimate.details.sources, plain.estimate.details.sources);
+});

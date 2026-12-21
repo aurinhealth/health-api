@@ -67,3 +67,12 @@ test('the nights before carry their average heart rate, oldest first, ending wit
   const d = await nightDetail(db, { date: '2026-10-08' });
   assert.deepEqual(d.night.hrNights, [{ date: '2026-10-07', avgHr: 54 }, { date: '2026-10-08', avgHr: 51 }]);
 });
+
+test('a night under 3 hours opens as Health counts it; an afternoon sleep does not', async () => {
+  const night = (startTime, endTime) => ({ external_id: startTime, start_time: startTime, end_time: endTime, payload_json: JSON.stringify({ sleep: { interval: { startTime, endTime, startUtcOffset: '7200s' }, stages: [] } }) });
+  const db = rows => ({ userId: 7, prepare(q) { return { bind: () => ({ all: async () => ({ results: /data_type='sleep'/.test(q) ? rows : [] }) }) }; } });
+  const short = await nightDetail(db([night('2026-10-08T01:00:00Z', '2026-10-08T03:20:00Z'), night('2026-10-06T20:30:00Z', '2026-10-07T04:30:00Z')]), { date: '2026-10-08' });
+  assert.equal(short.night?.asleepMin, 140);
+  assert.equal(short.history.length, 1);
+  assert.equal((await nightDetail(db([night('2026-10-08T12:00:00Z', '2026-10-08T14:20:00Z')]), { date: '2026-10-08' })).night, null);
+});

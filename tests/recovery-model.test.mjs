@@ -232,3 +232,10 @@ test('under 18 the sleep need is 9 h within 8-10 h (Paruthi 2016)', () => {
   assert.equal(sleepNeedMinutes({age:17,strain:18}),570);
   assert.equal(sleepNeedMinutes({age:18}),480);
 });
+test('a day with only a nap is not a missed night: the debt leaves it out, a short night still counts',()=>{
+  const nap={date:day(6),durationMin:40,nap:true};
+  assert.equal(sleepDebtMinutes([nap],day(6),480),null);
+  const debt=sleepDebtMinutes([nap,{date:day(5),durationMin:420}],day(6),480);
+  assert.deepEqual([debt.minutes,debt.nights,debt.average],[60,1,420]);
+  assert.equal(sleepDebtMinutes([{date:day(6),durationMin:120}],day(6),480).minutes,360);
+});

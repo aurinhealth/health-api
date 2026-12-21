@@ -4,6 +4,7 @@
 // only the signed-in user's rows.
 import { sleepSessionFromRow, joinSplitNights } from "./sleep-sessions.js";
 import { localDateTime } from "./user-time.js";
+import { shortNight } from "./readiness.js";
 import { pickBuckets, BUNDLE_QUERY, bundleFrom, bundleBuckets } from "./heart-rate-compaction.js";
 
 const n = v => v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
@@ -65,12 +66,13 @@ export async function nightDetail(db, { date }) {
     sessions.push({ ...s, payload: parsePayload(row) });
   }
   // The rest of a night after a wake-up in the morning belongs to it.
-  const nights = joinSplitNights(sessions).filter(s => !s.nap && n(s.durationMin) >= 180)
-    .map(s => ({ ...s, offset: offsetMin(s.payload.interval?.startUtcOffset) }));
+  const joined = joinSplitNights(sessions).map(s => ({ ...s, offset: offsetMin(s.payload.interval?.startUtcOffset) }));
+  const nights = joined.filter(s => !s.nap && n(s.durationMin) >= 180);
   // One main night per day: the longest.
   const byDay = new Map();
   for (const x of nights) if (!byDay.has(x.date) || x.durationMin > byDay.get(x.date).durationMin) byDay.set(x.date, x);
-  const last = byDay.get(date);
+  // A night under 3 hours is opened too: Health and readiness count it (readiness.js shortNight).
+  const last = byDay.get(date) || shortNight(joined, date);
   const history = [...byDay.values()].filter(x => x.date < date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7)
     .map(x => ({ date: x.date, asleepMin: x.durationMin, inBedMin: x.timeInBedMin, stages: x.stages, bedClock: clockMin(x.startTime, x.offset), wakeClock: clockMin(x.endTime, x.offset) }));
   if (!last) return { status: "ok", date, night: null, history };

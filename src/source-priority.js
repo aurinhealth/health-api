@@ -14,6 +14,7 @@
 // source is the device worn longest over the 30 days (hours with heart rate).
 // The user can name the source for either part instead; it then wins wherever
 // it has data, and the automatic rule fills the rest.
+import { zoneOffsetMs } from './user-time.js';
 import { wearFromSummary, rebuildHourSummary } from './hour-summary.js';
 
 const PRIORITY = 'source_priority';
@@ -38,11 +39,14 @@ const WEAR_TYPE = 'daily-wear-hours';
 export const MANAGED_TYPES = [...NIGHT, ...DAY_HOURLY, ...DAY_DAILY].flat();
 const PART = Object.fromEntries([...NIGHT.flat().map(t => [t, 'night']), ...[...DAY_HOURLY, ...DAY_DAILY].flat().map(t => [t, 'day'])]);
 
-const DAY_OF = "substr(COALESCE(sample_time,end_time,start_time),1,10)";
+const TIME_OF = "COALESCE(sample_time,end_time,start_time)", DAY_OF = `substr(${TIME_OF},1,10)`;
+// A night belongs to the user's day it ended, as everywhere in the app: by the UTC day two devices'
+// copies of one night could fall on two days and both count.
+const localNightDay = now => { const seconds = Math.round(zoneOffsetMs(now) / 1000); return `COALESCE(CASE WHEN length(${TIME_OF}) > 10 THEN date(${TIME_OF}, '${seconds < 0 ? '-' : '+'}${Math.abs(seconds)} seconds') END, ${DAY_OF})`; };
 // A nap competes only with naps of the same day, not with the night: the
 // device that measured the night often was not worn for an evening nap, and
 // keyed together the other device's nap was set aside with its night.
-const SLEEP_KEY = `${DAY_OF} || CASE WHEN json_valid(payload_json) THEN CASE WHEN json_extract(payload_json, '$.sleep.metadata.nap') THEN '|nap' ELSE '' END ELSE '' END`;
+const sleepKey = day => `${day} || CASE WHEN json_valid(payload_json) THEN CASE WHEN json_extract(payload_json, '$.sleep.metadata.nap') THEN '|nap' ELSE '' END ELSE '' END`;
 const HOUR_OF = 'substr(start_time,1,13)';
 // Steps of a family in the hour (Google's rows carry them in the payload), and
 // the share of the other device's steps under which the home device gives the hour away.
@@ -98,9 +102,9 @@ export async function saveSourcePriority(db, userId, input = {}, { now = Date.no
 // A night starts at most a day before it ends: the start bounds the index read
 // (by the end alone every night of the user was read).
 const dayBefore = d => new Date(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
-async function history(db, userId, from, to) {
+async function history(db, userId, from, to, nightDay) {
   const [nights, worn, zones] = await Promise.all([
-    db.prepare(`SELECT source_family f, ${DAY_OF} d FROM health_datapoints WHERE user_id = ? AND data_type = 'sleep' AND source_family IN ${FAMILY_SQL}
+    db.prepare(`SELECT source_family f, ${nightDay} d FROM health_datapoints WHERE user_id = ? AND data_type = 'sleep' AND source_family IN ${FAMILY_SQL}
       AND start_time >= ? AND end_time >= ? AND end_time < ? AND (julianday(end_time) - julianday(start_time)) * 24 >= 3 GROUP BY 1, 2`).bind(userId, dayBefore(from), from, to).all(),
     // Hours with heart rate: Apple Watch's from the phone, Google's from its zone minutes (every minute worn),
     // counted by their length: Google's zone rows carry no value.
@@ -121,10 +125,10 @@ async function history(db, userId, from, to) {
 // rows each time, and an hour's new minutes hardly move a 30-day total.
 const HISTORY_TTL = 60 * 60 * 1000;
 const histories = new Map();
-async function cachedHistory(db, userId, from, to, now) {
+async function cachedHistory(db, userId, from, to, now, nightDay) {
   const hit = histories.get(userId);
   if (hit && now - hit.at < HISTORY_TTL && hit.from <= from && hit.to >= to) return hit.value;
-  const value = await history(db, userId, from, to);
+  const value = await history(db, userId, from, to, nightDay);
   histories.set(userId, { at: now, from, to, value });
   if (histories.size > 500) histories.delete(histories.keys().next().value);
   return value;
@@ -160,11 +164,12 @@ export async function resolveSources(db, userId, { part, types, since, now = Dat
   if (!night.length && !hourly.length && !daily.length) return 0;
   const today = new Date(now).toISOString().slice(0, 10);
   const from = String(since || addDays(today, -35)).slice(0, 10);
+  const nightDay = localNightDay(now);
   const priority = await readSourcePriority(db, userId);
   // Read only when a key has rows from two sources and the user named none of them.
   let hist = null;
   const histFrom = addDays(from, -WINDOW_DAYS), histTo = addDays(today, 2);
-  const loadHistory = () => hist ||= cacheHistory ? cachedHistory(db, userId, histFrom, histTo, now) : history(db, userId, histFrom, histTo);
+  const loadHistory = () => hist ||= cacheHistory ? cachedHistory(db, userId, histFrom, histTo, now, nightDay) : history(db, userId, histFrom, histTo, nightDay);
   const chosen = { night: PROVIDER_FAMILY[priority.night], day: PROVIDER_FAMILY[priority.day] };
   const apple = await db.prepare("SELECT status FROM sync_status WHERE user_id = ? AND sync_name = 'apple_health'").bind(userId).first().catch(() => null);
   const off = new Set(apple?.status === 'disconnected' ? ['apple-health'] : []);
@@ -218,7 +223,7 @@ export async function resolveSources(db, userId, { part, types, since, now = Dat
         WHERE user_id = ? AND source_family = ? AND data_type IN (${names}) AND record_role = 'duplicate' AND matched_activity_id IN ${OURS} AND COALESCE(sample_time,end_time,start_time) >= ? AND ${keyExpr} IN (SELECT value FROM json_each(?))`).bind(userId, f, from, JSON.stringify(keep.get(f))));
     }
   };
-  for (const g of night) await apply(g, g[0] === 'sleep' ? SLEEP_KEY : DAY_OF, 'night', (h, d) => home(h.night, d));
+  for (const g of night) await apply(g, g[0] === 'sleep' ? sleepKey(nightDay) : DAY_OF, 'night', (h, d) => home(h.night, d));
   for (const g of hourly) await apply(g, HOUR_OF, 'day', (h, d) => home(h.wear, d));
   for (const g of daily) await apply(g, DAY_OF, 'day', (h, d) => home(h.wear, d));
   let changed = 0;

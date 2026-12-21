@@ -118,7 +118,8 @@ export function sleepDebtMinutes(nights, date, need) {
   for (const [d, entry] of deduped) {
     const age = (end - Date.parse(d + "T12:00:00Z")) / 86400000;
     const total = entry.main + entry.naps.reduce((t, n) => t + n.dur, 0);
-    if (age >= 0 && age <= 6 && total > 0) byDay.set(d, total);
+    // A day with only a nap has no measured night (the watch was off): it is left out, not a whole night of debt.
+    if (age >= 0 && age <= 6 && entry.main > 0) byDay.set(d, total);
   }
   if (!byDay.size) return null;
   const days = [...byDay.values()];

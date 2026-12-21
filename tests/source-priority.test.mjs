@@ -176,3 +176,48 @@ test("a night counts by its minutes asleep: 3:10 in bed with 40 minutes awake is
   assert.equal(role(raw, "apple-health", "as" + day(0)), "primary");
   assert.equal(role(raw, "google-wearables", "gs" + day(0)), "duplicate");
 });
+
+test("two copies of one night on both sides of UTC midnight are one night of the user's day", async () => {
+  const { withTimeZone } = await import("../src/user-time.js");
+  const { raw, db } = setup();
+  // Tokyo: UTC midnight is 9:00. The band ends the sleep at 8:50, the watch at 9:10.
+  for (let i = 1; i < 10; i++) insert(raw, "google-wearables", "sleep", "gs" + i, { start: day(i + 1) + "T15:00:00Z", end: day(i + 1) + "T22:00:00Z" });
+  insert(raw, "google-wearables", "sleep", "g", { start: day(1) + "T16:00:00Z", end: day(1) + "T23:50:00Z" });
+  insert(raw, "apple-health", "sleep", "a", { start: day(1) + "T16:00:00Z", end: day(0) + "T00:10:00Z" });
+  await withTimeZone("Asia/Tokyo", () => resolveSources(db, 1, { since: day(30), now: NOW }));
+  assert.equal(role(raw, "google-wearables", "g"), "primary");
+  assert.equal(role(raw, "apple-health", "a"), "duplicate");
+});
+
+test("disconnecting Apple Health gives the stored days to the other source, connecting again takes them back", async () => {
+  const { connectAppleHealth, disconnectAppleHealth } = await import("../src/apple-health.js");
+  const { raw, db } = setup();
+  await connectAppleHealth(db, 1, { now: NOW });
+  await saveSourcePriority(db, 1, { night: "apple" }, { now: NOW });
+  for (const [family, id, value] of [["google-wearables", "g", 50], ["apple-health", "a", 58]]) insert(raw, family, "daily-resting-heart-rate", id, { sample: day(60), value });
+  insert(raw, "apple-health", "daily-resting-heart-rate", "only", { sample: day(61), value: 57 });
+  await resolveSources(db, 1, { since: day(90), now: NOW });
+  assert.equal(role(raw, "apple-health", "a"), "primary");
+  await disconnectAppleHealth(db, 1, { now: NOW });
+  assert.deepEqual([role(raw, "google-wearables", "g"), role(raw, "apple-health", "a"), role(raw, "apple-health", "only")], ["primary", "duplicate", "primary"]);
+  await connectAppleHealth(db, 1, { now: NOW });
+  assert.deepEqual([role(raw, "google-wearables", "g"), role(raw, "apple-health", "a")], ["duplicate", "primary"]);
+});
+
+test("the value a source rule set aside only serves the comparison of two devices", async () => {
+  const { googleDashboard } = await import("../src/google-dashboard.js");
+  const { seriesRows } = await import("../src/health-series-store.js");
+  const { raw, db } = setup();
+  for (const [family, value] of [["google-wearables", 50], ["apple-health", 58]]) for (const n of [0, 1]) insert(raw, family, "daily-resting-heart-rate", family + n, { sample: day(n), value });
+  raw.sqlite.prepare("DELETE FROM health_datapoints WHERE external_id='google-wearables1'").run();
+  raw.sqlite.prepare("UPDATE health_datapoints SET record_role='duplicate', matched_activity_id='source-priority' WHERE source_family='apple-health'").run();
+  const check = rows => {
+    const row = rows.find(r => r.id === day(0));
+    assert.equal(row.restingHR, 50);
+    assert.equal(row.restingHRSource, "google-wearables");
+    assert.deepEqual(row.restingHRBySource, { "google-wearables": 50, "apple-health": 58 });
+    assert.equal(rows.find(r => r.id === day(1))?.restingHR, undefined, "a day with only a set-aside value stays empty");
+  };
+  check((await googleDashboard(db, day(0))).wellness);
+  check(await seriesRows(db, 1, { metric: "restingHR", range: "30d", date: day(0) }));
+});

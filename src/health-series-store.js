@@ -6,7 +6,7 @@
 // come from the hourly summary (hour-summary.js), up to 24 rows a day and
 // source: about 3,800 for 30 days, 10,200 for a year; only the days the
 // summary already covers (it fills back 40 days and then grows).
-import { googleHealthSummary } from "./google-dashboard.js";
+import { googleHealthSummary, COUNTED_OR_COMPARED } from "./google-dashboard.js";
 import { summaryFrom } from "./hour-summary.js";
 import { readinessRows } from "./readiness.js";
 import { SERIES_METRICS, loadDays } from "./health-series.js";
@@ -31,6 +31,6 @@ export async function seriesRows(db, userId, { metric, range, date, intervals = 
     const rows = hours.map(h => ({ data_type: "steps", source_family: h.source_family, sample_time: null, start_time: h.hour + ":00:00Z", end_time: null, value_numeric: Number(h.steps), payload_json: "{}" }));
     return googleHealthSummary(rows, date).wellness.filter(r => r.id >= start && r.id <= date && r.steps != null);
   }
-  const rows = (await db.prepare(`SELECT data_type,source_family,sample_time,start_time,end_time,value_numeric,payload_json FROM health_datapoints WHERE user_id = ? AND source_family IN (${DAILY_SOURCES.map(() => "?").join(",")}) AND data_type IN (${m.types.map(() => "?").join(",")}) AND record_role='primary' AND ${recent}>=? AND ${recent}<? ORDER BY id LIMIT 40000`).bind(userId, ...DAILY_SOURCES, ...m.types, from, end).all()).results || [];
+  const rows = (await db.prepare(`SELECT data_type,source_family,sample_time,start_time,end_time,value_numeric,payload_json,record_role FROM health_datapoints WHERE user_id = ? AND source_family IN (${DAILY_SOURCES.map(() => "?").join(",")}) AND data_type IN (${m.types.map(() => "?").join(",")}) AND ${COUNTED_OR_COMPARED} AND ${recent}>=? AND ${recent}<? ORDER BY id LIMIT 40000`).bind(userId, ...DAILY_SOURCES, ...m.types, from, end).all()).results || [];
   return readinessRows(googleHealthSummary(rows, date).wellness, (Array.isArray(intervals) ? intervals : []).filter(r => r && r.id >= from), date);
 }
