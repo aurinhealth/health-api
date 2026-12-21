@@ -21,6 +21,19 @@ test("the stretching routine follows the sport and puts a cramped muscle first, 
   assert.equal(en.items[0].name, "Wall calf stretch");
 });
 
+test("planning again after a finished session the same day adds a new one", async () => {
+  for (const kind of ["stretch", "sauna"]) {
+    const db = scopedDb(createD1(), 7), date = "2026-10-08";
+    const first = await addRecovery(db, { date, kind, done: true });
+    const planned = await addRecovery(db, { date, kind });
+    assert.notEqual(planned.id, first.id, kind);
+    assert.equal(planned.done, false, kind);
+    // Planning once more replaces only the pending one.
+    await addRecovery(db, { date, kind });
+    assert.deepEqual((await listRecovery(db, { from: date, to: date })).map(r => r.done), [true, false], kind);
+  }
+});
+
 test("a stretching session is stored per user and day, replaced, marked done and removed", async () => {
   const raw = createD1(), db = scopedDb(raw, 7), other = scopedDb(raw, 8);
   const a = await addRecovery(db, { date: "2026-10-08", sport: "run" });
