@@ -109,4 +109,15 @@ final class HealthAuditTests: XCTestCase {
         let plain = json.replacingOccurrences(of: "1250", with: "1000")
         XCTAssertNil(DrinkHistory.inMeals(try JSONDecoder().decode(FoodSnapshot.Water.self, from: Data(plain.utf8))))
     }
+
+    // Training: the way back of a half-done swap is tried again.
+    func testSwapsWayBackIsTriedAgain() async throws {
+        var calls = 0
+        try await PlanSessionActions.persist(pause: .zero) { calls += 1; if calls < 3 { throw URLError(.timedOut) } }
+        XCTAssertEqual(calls, 3)
+        do {
+            try await PlanSessionActions.persist(pause: .zero) { calls += 1; throw URLError(.timedOut) }
+            XCTFail("no error")
+        } catch { XCTAssertEqual(calls, 6) }
+    }
 }
