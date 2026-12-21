@@ -93,7 +93,7 @@ article:first-child .caption{color:var(--green)}
 .zones i{height:4px}
 .source{margin:0 5px}
 .source b{color:var(--green);margin-right:5px}
-.tools{margin:10px var(--pad);display:flex;align-items:center;justify-content:space-between;gap:4px}
+.tools{margin:7px var(--pad);display:flex;justify-content:flex-end}
 .tools div{display:flex;align-items:center;padding:0 6px}
 .tools div:before{content:"";height:16px;width:1px;background:var(--hair);order:1}
 .tools div button:last-child{order:2}
@@ -216,7 +216,6 @@ article:first-child .caption{color:var(--green)}
 .switch [aria-pressed=true]{background:white}
 .equipment{display:grid;grid-template-columns:37% 1fr 44px 44px;align-items:center;gap:4px;padding:5px 9px;margin-bottom:8px;min-height:74px;border-radius:20px;background:linear-gradient(115deg,#f9fffded,#ffffffa3)}
 .equipment button,.bump{font-size:21px;color:var(--green);border-radius:16px;background:#ffffffc9;box-shadow:0 1px 5px #0e4d3212,inset 0 0 0 1px #00594114}
-button:disabled[data-shift]{opacity:.4}
 .rig{position:relative;display:grid;place-items:center;overflow:hidden;min-height:56px;pointer-events:none}
 .gearinfo{text-align:left;line-height:1.15;padding-left:4px}
 .gearinfo small{display:block;color:var(--muted);font-size:11px;font-weight:500;letter-spacing:-.01em}
@@ -239,8 +238,6 @@ button:disabled[data-shift]{opacity:.4}
 .bell{display:flex;justify-content:space-between;align-items:center;position:relative;width:47%;max-width:60px}
 .bell b,.bell i{z-index:1;display:grid;place-items:center;background:linear-gradient(120deg,#596364,#142122 79%);height:var(--h);width:35%;color:white;font-size:11px;border-radius:5px;box-shadow:inset 1px 1px 2px #ffffff66,inset -2px -2px 1px #141618}
 .rirhelp{color:var(--muted);font-size:12px;padding:5px 8px 7px;text-align:center;border-top:1px solid var(--hair)}
-.tools{margin:7px var(--pad)}
-.tools .station{padding:0 13px;line-height:44px;font-weight:600;color:var(--green)}
 .steps{margin:5px 20px 8px}
 .upcoming{margin-top:7px;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:5px;flex-direction:row-reverse}
 .upcoming .row{margin:0;font-size:12px}
@@ -259,13 +256,10 @@ button:disabled[data-shift]{opacity:.4}
  .gearinfo small{font-size:10px}
  .iron{scale:.75;transform-origin:left center}
  .bell b{font-size:9px}
- .tools .station{padding:0 9px}
  .rirhelp{font-size:11px}
 }
 
-.tools .station:before{display:none}
 
-.phone .tools .station{white-space:nowrap}
 .equipment .rig{min-width:0}
 
 .phone.resting .actions,.phone.over .actions{margin-top:0}
@@ -510,12 +504,6 @@ function platePicture(kg){
 }
 const picture=e=>e.kind==='plate'?platePicture(e.kg):photos[e.kind].src
 const isPlates=e=>['bar','smith','pegs'].includes(e.kind)
-function barLabel(e){
- if(e.gear==='Landmine')return 'Landmine'
- if(e.kind==='pegs')return e.pegs===1?'One peg':'Two pegs'
- if(e.kind==='smith')return 'Smith, 15 kg base'
- return e.base===0?'No bar':(e.base===10?'EZ bar, 10 kg':(e.base??20)+' kg bar')
-}
 function bounds(e){
  const options=presets[e.kind]
  if(options)return [options[0],options[1]-options[0],options.at(-1)]
@@ -536,37 +524,10 @@ function discs(e){
  for(const n of sizes)while(left>=n&&out.length<=10){out.push(n);left-=n}
  return out
 }
-function rig(e,firstVisible){
- const {kind,kg}=e
- if(kind==='stack'){
+function stackPreview({kg},firstVisible){
   const first=firstVisible&&kg>=firstVisible&&kg<=firstVisible+10?firstVisible:Math.max(5,Math.min(110,kg-5))
   const slot=(kg-first)/5
-  return `<div class="stack" data-slot="${slot}">${[0,1,2].map(j=>`<div class="slab ${j===slot?'pinned':''}" style="top:${j*16+(j>slot?4:0)+2}px">${first+5*j}<i></i></div>`).join('')}<span class="pin" style="top:${5+16*slot}px"></span></div>`
- }
- if(handheld(e))return `<img class="miniWeight" alt="" src="${picture(e)}">`
- const plates=discs(e)
- const pitch=Math.min(9,33/Math.max(1,plates.length-1))
- return `<div class="iron ${kind}Rig ${e.pegs===1?'onepeg':''}"><div class="shaft"></div>${(e.pegs===1?[1]:[-1,1]).map(dir=>plates.map((n,j)=>{
-  const [height,color]=({25:[50,'#996247'],20:[47,'#758ab8'],15:[43,'#64858c'],10:[38,'#639581'],5:[34,'#aeb2b9'],2.5:[29,'#85817b'],1.25:[25,'#aba8a0']})[n]
-  return `<i class="disc" data-piece="${dir}:${j}:${n}" style="--dir:${dir};--tone:${color};width:${Math.min(8,pitch-0.4)}px;height:${height}px;left:calc(50% + ${dir*(24+pitch*j)-4}px)"></i>`
- }).join('')).join('')}</div>`
-}
-function equipment(e,firstVisible){
- if(presets[e.kind]){
-  return `<div class="rig ${e.kind}View" role="img" aria-label="${e.gear}">${rig(e)}</div>
-   <div class="gearinfo"><small>${e.gear}</small><b>${displayLoad(e)}</b></div>
-   ${[-1,1].map(dir=>{
-    const goal=shifted(e,dir)
-    return `<button data-shift="${dir}" aria-label="${goal?displayLoad(e,goal):dir<0?'Minimum':'Maximum'}" ${goal?'':'disabled'}>${dir<0?'−':'+'}</button>`
-   }).join('')}`
- }
- const step=bounds(e)[1]
- const stack=e.kind==='stack',db=e.kind==='db',smith=e.kind==='smith'
- const parts=stack?'Pin in '+e.kg+' kg slot':db?'Per hand':e.kind==='kb'?'One kettlebell':(discs(e).length?discs(e).join(' + ')+(e.pegs===1?' kg on one peg':' kg per side'):'No plates')
- const label=stack?'Weight stack':db?'Dumbbells':e.kind==='kb'?'Kettlebell':smith?'Smith, 15 kg base':barLabel(e)
- return `<div class="rig ${e.kind}View" role="img" aria-label="${label}, ${parts}, ${e.kg} kg${db?' each':''}">${rig(e,firstVisible)}</div>
- <div class="gearinfo" aria-live="polite"><small>${label}</small><b>${e.kg} kg${db?' each':''}</b><small>${parts}</small></div>
- ${(e.pegs===1?[1]:[-1,1]).map(dir=>`<button data-shift="${dir}" data-field="kg" aria-label="${dir<0?'Remove':'Add'} ${step} kg" ${possible(e,e.kg+dir*step)?'':'disabled'}>${dir<0?'−':'+'}</button>`).join('')}`
+  return `<div class="rig stackView" role="img" aria-label="Pin at ${kg} kg"><div class="stack" data-slot="${slot}">${[0,1,2].map(j=>`<div class="slab ${j===slot?'pinned':''}" style="top:${j*16+(j>slot?4:0)+2}px">${first+5*j}<i></i></div>`).join('')}<span class="pin" style="top:${5+16*slot}px"></span></div></div>`
 }
 function redrawGear(el,e,old){
  const box=el.querySelector('.equipment')
@@ -574,10 +535,10 @@ function redrawGear(el,e,old){
  const prev=box.querySelector('.rig')
  const oldPin=prev.querySelector('.pin')?.offsetTop
  const firstVisible=Number(prev.querySelector(".slab")?.textContent)
- box.innerHTML=equipment(e,firstVisible)
+ box.innerHTML=stackPreview(e,firstVisible)
  const fresh=box.querySelector('.rig')
  const options={duration:330,easing:'cubic-bezier(.15,.7,.25,1)'}
- if(matchMedia('(prefers-reduced-motion: reduce)').matches||handheld(e)){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){
   fresh.animate([{opacity:.25},{opacity:1}],options)
  }else if(e.kind==='stack'){
   const pin=fresh.querySelector('.pin')
@@ -586,17 +547,6 @@ function redrawGear(el,e,old){
   for(const slab of fresh.querySelectorAll('.slab'))slab.animate([{transform:'translateY('+gap+'px)'},{transform:'none'}],options)
   pin.animate([{transform:'translateY('+delta+'px)'},{transform:'none'}],options)
   for(const slab of fresh.querySelectorAll('.slab'))slab.animate([{opacity:.5},{opacity:1}],options)
- }else{
-  for(const piece of fresh.querySelectorAll('.disc')){
-   if(!prev.querySelector('[data-piece="'+piece.dataset.piece+'"]'))piece.animate([{translate:piece.style.getPropertyValue('--dir')*45+'px',opacity:0},{translate:'0px',opacity:1}],options)
-  }
-  for(const piece of prev.querySelectorAll('.disc')){
-   if(fresh.querySelector('[data-piece="'+piece.dataset.piece+'"]'))continue
-   const x=piece.style.getPropertyValue('--dir')*45
-   piece.removeAttribute('data-piece')
-   fresh.querySelector('.iron').append(piece)
-   piece.animate([{translate:'0px',opacity:1},{translate:x+'px',opacity:0}],options).onfinish=()=>piece.remove()
-  }
  }
 }
 const clock=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
@@ -659,7 +609,6 @@ function body(s){
  }).join('')
  const partner=side===1?lifts[2]:lifts[1]
  const controls=phase==='exit'?'<button class="primary" disabled>Set done</button>':rest?`<button class="glass" data-act="less">−15 s</button><button class="primary" data-act="skip">${s.left?'Skip rest':'Start set'}</button><button class="glass" data-act="more">+15 s</button>`:`<button class="primary" data-act="${end?'reset':'log'}">${end?'Restart demo':'Set done'}</button>`
- const gear=list[0].kind==='pegs'?barLabel(list[0]):list[0].dual?'Weight stack':ex.gear
  const metrics=[['Total',ss?'26:40':'10:52',''],['Heart rate',128,'bpm'],['Calories',ss?163:74,'kcal']]
  return silk(key)+statusBar+`
  <div class="head"><div><h2>${ex.name}</h2><p>This exercise 2:52 ${ss?'<span class="violet supertag">A'+side+'</span>':''}</p></div><button class="glass pill" data-act="finish">Finish</button>${coach}</div>
@@ -667,8 +616,7 @@ function body(s){
  <div class="stats sheet card"><div class="metrics">${metrics.map(([n,x,u])=>`<div><span>${n}</span><b>${x} <small>${u}</small></b></div>`).join('')}</div>
  <div class="zones"><i></i><i class="current"></i><i></i><i></i><i></i></div><div class="row source"><span><b>Zone 2</b>120–139 bpm</span><span>Apple Watch</span></div></div>
  ${end?'<div class="card sheet summary"><h2>Demo complete</h2><p>No workout data was saved.</p></div>':`
- <div class="tools"><div class="glass station">${gear}</div><div class="glass"><button data-act="tech">Technique</button><button data-act="history">History</button></div></div>
- <div class="sheet card equipment">${equipment(loadFor(s))}</div>
+ <div class="tools"><div class="glass"><button data-act="tech">Technique</button><button data-act="history">History</button></div></div>
  <div class="table card sheet${ex.kind==='band'?' bandTable':''}">
 
  <div class="rowset labels"><span>Sets</span><span>Last</span><span>${ex.kind==='band'?'Band':side===2?'kg each':'kg'}</span><span>Reps</span><span>RIR</span><span>${tick}</span></div>
@@ -684,15 +632,8 @@ function body(s){
 function render(el,s,animate=false){
  const rects=new Map([...el.querySelectorAll('.rowset,.upcoming,.actions,.rest')].map(e=>[e.dataset.num||e.classList[0],e.getBoundingClientRect()]))
  const from=el.querySelector('.rest,.now')?.getBoundingClientRect()
- const previous=el.querySelector('.equipment')
- const oldKg=Number.parseFloat(previous?.querySelector('.gearinfo b')?.textContent)
  el.className='phone '+(s.index?'static ':'')+'mode'+s.v+' '+(s.phase==='rest'?'resting':s.phase)
  el.innerHTML=body(s)
- const box=el.querySelector('.equipment')
- if(animate&&previous&&box&&previous.querySelector('.rig').className===box.querySelector('.rig').className&&oldKg!==loadFor(s).kg){
-  box.replaceWith(previous)
-  redrawGear(el,loadFor(s),oldKg)
- }
  if(s.index===0&&s.phase==='set'){
   const table=el.querySelector('.table'),row=el.querySelector('.now')
   if(row&&row.offsetTop+row.offsetHeight>table.clientHeight)table.scrollTop=row.offsetTop-48
@@ -1135,7 +1076,7 @@ function openWeight(el,s,index,mode,commit){
    drawSleeve(preview,d)
    preview.style.opacity=bad?.25:1
   }else if(mode===0){
-   if(!preview.firstChild)preview.innerHTML='<div class="equipment">'+equipment(d)+'</div>'
+   if(!preview.firstChild)preview.innerHTML='<div class="equipment">'+stackPreview(d)+'</div>'
    else if(old!==undefined)redrawGear(preview,d,old)
    preview.hidden=false
    preview.style.opacity=bad?.25:1
@@ -1321,8 +1262,8 @@ function start(){
   const btn=e.target.closest('button')
   if(['enter','exit'].includes(s.phase))return
   const idx=btn?.dataset.weight
-  if(idx!=null||e.target.closest('.equipment')&&!btn){
-   const original=s,index=idx==null?s.data[s.side].indexOf(loadFor(s)):+idx
+  if(idx!=null){
+   const original=s,index=+idx
    const x=s.data[s.side][index]
    if(s.phase==='over')stop()
    openWeight(el,s,index,1,changed=>{
@@ -1340,12 +1281,11 @@ function start(){
    })
    return
   }
-  if(btn?.dataset.shift||btn?.dataset.act==='apply'){
+  if(btn?.dataset.act==='apply'){
    const x=loadFor(s)
-   const apply=btn.dataset.act==='apply'
-   const n=apply?advice(s.data[s.side][s.k-1],lifts[s.side]):shifted(x,Number(btn.dataset.shift))
+   const n=advice(s.data[s.side][s.k-1],lifts[s.side])
    if(possible(x,n)){
-    Object.assign(x,{kg:n,parts:null,typed:true,applied:apply})
+    Object.assign(x,{kg:n,parts:null,typed:true,applied:true})
     render(el,s,true)
    }
    return
