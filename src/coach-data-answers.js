@@ -52,7 +52,9 @@ export function dataQuestion(intent, range = '30d') {
   }[intent];
 }
 
-const empty = (intent, why) => ({ intent, empty: true, value: null, sentence: L('Zatím na to není dost dat.', 'Not enough data yet.'), source: null, open: null, why: why || null });
+// No data, no "why": it is a question for the coach (AI, counted), and there is
+// nothing to explain yet (audit K17).
+const empty = intent => ({ intent, empty: true, value: null, sentence: L('Zatím na to není dost dat.', 'Not enough data yet.'), source: null, open: null, why: null });
 const WHY = {
   sleep_avg: ['Co by mi pomohlo spát víc?', 'What would help me sleep more?'],
   hrv_rhr: ['Co ovlivňuje moje HRV?', 'What affects my HRV?'],
@@ -74,7 +76,7 @@ export function sleepAverageAnswer({ sessions = [], date, range = '30d' }) {
   const now = inPeriod(date, days), before = inPeriod(shift(date, -days), days);
   const avg = mean(now.map(s => num(s.durationMin)).filter(v => v > 0));
   // Fewer than a third of the nights: not an average worth a number.
-  if (avg == null || now.length < Math.max(3, Math.ceil(days / 3))) return empty('sleep_avg', whyOf('sleep_avg'));
+  if (avg == null || now.length < Math.max(3, Math.ceil(days / 3))) return empty('sleep_avg');
   const prev = before.length >= Math.ceil(days / 2) ? mean(before.map(s => num(s.durationMin)).filter(v => v > 0)) : null;
   const diff = prev == null ? null : Math.round(avg - prev);
   const compare = diff == null ? '' : Math.abs(diff) < 5 ? L(', zhruba stejně jako ' + rangeWords(range, 1), ', about the same as ' + rangeWords(range, 1))
@@ -101,7 +103,7 @@ const stateWords = p => !p?.state ? null : p.state === 'within' ? L(...STATE.wit
 export function hrvRhrAnswer({ hrv, restingHR, date, range = '30d' }) {
   const values = s => (s?.points || []).map(p => num(p.value)).filter(v => v > 0);
   const h = values(hrv), r = values(restingHR);
-  if (!h.length && !r.length) return empty('hrv_rhr', whyOf('hrv_rhr'));
+  if (!h.length && !r.length) return empty('hrv_rhr');
   const hAvg = mean(h), rAvg = mean(r), weekly = (hrv || restingHR)?.weekly === true;
   const lead = h.length ? { name: 'HRV', value: Math.round(hAvg) + ' ms' } : { name: L('Klidový tep', 'Resting heart rate'), value: Math.round(rAvg) + ' bpm' };
   const parts = [L('Průměrné ' + (h.length ? 'HRV' : 'klidový tep') + ' za ' + rangeWords(range), 'Average ' + (h.length ? 'HRV' : 'resting heart rate') + ' over ' + rangeWords(range))
@@ -127,7 +129,7 @@ const workouts = n => L(n + (n === 1 ? ' trénink' : n >= 2 && n <= 4 ? ' tréni
 // training: /app/api/training, the week Monday to Sunday as Training shows it.
 export function trainingWeekAnswer({ training, date }) {
   const done = (training?.sessions || []).filter(s => s.status === 'done' && s.date <= date && s.sport !== 'walk');
-  if (!done.length) return { intent: 'training_week', empty: true, value: '0 min', sentence: L('Tento týden zatím žádný trénink.', 'No workouts this week yet.'), source: from(null, date, date), open: null, why: whyOf('training_week') };
+  if (!done.length) return { intent: 'training_week', empty: true, value: '0 min', sentence: L('Tento týden zatím žádný trénink.', 'No workouts this week yet.'), source: from(null, date, date), open: null, why: null };
   const minutes = done.reduce((a, s) => a + (num(s.minutes) || 0), 0), by = new Map();
   for (const s of done) by.set(s.sport, (by.get(s.sport) || 0) + (num(s.minutes) || 0));
   const split = [...by].filter(([, m]) => m > 0).sort((a, b) => b[1] - a[1]).map(([sport, m]) => (SPORT_WORDS[sport] ? L(...SPORT_WORDS[sport]) : L('ostatní', 'other')) + ' ' + hm(m));
@@ -148,7 +150,7 @@ export function planComplianceAnswer({ training, date }) {
   const off = list.filter(s => s.status === 'done' && s.adherence === 'off').length;
   const missed = list.filter(s => s.status === 'missed').length, ahead = list.filter(s => s.status === 'planned').length;
   const due = good + off + missed;
-  if (!due && !ahead) return { intent: 'plan_compliance', empty: true, value: null, sentence: L('Na tento týden nemáš naplánovaný žádný trénink.', 'You have no workouts planned this week.'), source: null, open: null, why: whyOf('plan_compliance') };
+  if (!due && !ahead) return { intent: 'plan_compliance', empty: true, value: null, sentence: L('Na tento týden nemáš naplánovaný žádný trénink.', 'You have no workouts planned this week.'), source: null, open: null, why: null };
   const parts = [good && L(good + ' podle plánu', good + ' as planned'), off && L(off + ' jinak než plán', off + ' done differently'), missed && L(missed + ' vynecháno', missed + ' missed'), ahead && L(ahead + ' ještě před tebou', ahead + ' still ahead')].filter(Boolean);
   return {
     intent: 'plan_compliance', value: L((good + off) + ' z ' + (due + ahead), (good + off) + ' of ' + (due + ahead)),
@@ -161,7 +163,7 @@ export function planComplianceAnswer({ training, date }) {
 
 // weight: /app/api/health's (latest, its date, the 7-day average and its change against a month ago).
 export function weightAnswer({ weight, date, imperial = isImperial() }) {
-  if (!(num(weight?.latest) > 0)) return empty('weight', whyOf('weight'));
+  if (!(num(weight?.latest) > 0)) return empty('weight');
   const unit = imperial ? ' lb' : ' kg', k = imperial ? 1 / 0.45359237 : 1, w = v => decimal(v * k) + unit;
   const parts = [];
   if (num(weight.average) > 0) parts.push(L('Průměr za 7 dní ', '7-day average ') + w(weight.average));
