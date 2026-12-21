@@ -25,7 +25,7 @@ export const SERIES_METRICS = {
   hrv: { key: "hrv", types: ["daily-heart-rate-variability"], digits: 0 },
   restingHR: { key: "restingHR", types: ["daily-resting-heart-rate"], digits: 0 },
   respiration: { key: "respiration", types: ["daily-respiratory-rate"], digits: 1, sdFloor: 0.3 },
-  oxygen: { key: "spO2", types: ["daily-oxygen-saturation"], digits: 1 },
+  oxygen: { key: "spO2", types: ["daily-oxygen-saturation"], digits: 1, sdFloor: 1, max: 100 },
   walkingHR: { key: "walkingHR", types: ["daily-walking-heart-rate"], digits: 0 },
   hrRecovery: { key: "hrRecovery", types: ["daily-heart-rate-recovery"], digits: 0 },
   steps: { key: "steps", steps: true, digits: 0 }
@@ -69,7 +69,7 @@ function pointOn(rows, d, metric) {
   const b = personalBaseline(rows, d, m.key);
   const sd = b.sd == null ? null : Math.max(b.sd, m.sdFloor || 0);
   if (b.mean == null || !(sd > 0)) return { date: d, value, low: null, high: null, z: null };
-  return { date: d, value, low: b.mean - sd, high: b.mean + sd, z: (value - b.mean) / sd };
+  return { date: d, value, low: b.mean - sd, high: Math.min(b.mean + sd, m.max ?? Infinity), z: (value - b.mean) / sd };
 }
 
 const shape = (p, digits) => ({
@@ -89,6 +89,18 @@ export function latestState(rows, date, metric) {
   const p = pointOn(list, last.id, metric);
   return p ? { date: p.date, state: bandState(p.z), ...(side(p.z) ? { side: side(p.z) } : {}) } : null;
 }
+
+// The usual range of that day as the chart draws it, for the card; null without one.
+export function latestBand(rows, date, metric) {
+  const m = SERIES_METRICS[metric];
+  const last = rows.filter(r => r.id <= date && num(r[m.key]) > 0).reduce((a, r) => (!a || r.id > a.id ? r : a), null);
+  const p = last && pointOn(rows, last.id, metric);
+  return p?.low == null ? null : { low: round(p.low, m.digits), high: round(p.high, m.digits) };
+}
+
+// Where the days before a range start: 7 days back (weekly: from that week's
+// Monday), so "30 days ago" has its 7-day average; the charts do not draw them.
+export const beforeStart = (start, weekly) => (weekly ? monday(shift(start, -7)) : shift(start, -7));
 
 // rows: merged wellness rows (readinessRows) reaching loadDays(range) back.
 export function buildHealthSeries({ metric, range, date, rows = [] }) {
@@ -111,29 +123,32 @@ export function buildHealthSeries({ metric, range, date, rows = [] }) {
   // band or state, and the latest state and the change come from finished days.
   const partial = m.steps ? date : null;
   const daily = dates.map(d => pointOn(list, d, metric)).filter(Boolean).map(p => (p.date === partial ? { ...p, low: null, high: null, z: null } : p));
-  let points;
-  if (days < WEEKLY_FROM_DAYS) points = daily.map(p => shape(p, m.digits));
-  else {
+  const pointsOf = daily => {
+    if (days < WEEKLY_FROM_DAYS) return daily.map(p => shape(p, m.digits));
     // Weekly: the average value, band and distance from the mean of the week's days.
     const weeks = new Map();
     for (const p of daily) { const w = monday(p.date); (weeks.get(w) || weeks.set(w, []).get(w)).push(p); }
-    points = [...weeks].map(([w, ps]) => {
+    return [...weeks].map(([w, ps]) => {
       const banded = ps.filter(p => p.z != null);
       return shape({ date: w, value: mean(ps.map(p => p.value)), low: banded.length ? mean(banded.map(p => p.low)) : null, high: banded.length ? mean(banded.map(p => p.high)) : null, z: banded.length ? mean(banded.map(p => p.z)) : null }, m.digits);
     });
-  }
+  };
+  const points = pointsOf(daily);
+  const before = pointsOf(list.map(r => r.id).filter(d => d >= beforeStart(dates[0], days >= WEEKLY_FROM_DAYS) && d < dates[0]).sort().map(d => pointOn(list, d, metric)).filter(Boolean)).filter(p => !points.some(x => x.date === p.date));
   // The change over 90 days: the last 7 days' average against the 7 days 90 days before (as weight's 30-day change).
   const valueOf = d => { const v = num(list.find(r => r.id === d)?.[m.key]); return v != null && (metric === "steps" ? v >= 0 : v > 0) ? v : null; };
   const week = to => mean(Array.from({ length: 7 }, (_, i) => valueOf(shift(to, -i))).filter(v => v != null));
   const last = partial ? shift(date, -1) : date;
-  const now = week(last), before = week(shift(last, -CHANGE_DAYS));
+  const now = week(last), then = week(shift(last, -CHANGE_DAYS));
   const latest = daily.filter(p => p.date !== partial).at(-1);
   return {
     status: "ok", metric, range, date,
     weekly: days >= WEEKLY_FROM_DAYS,
     latest: latest ? shape(latest, m.digits) : null,
-    change90: now != null && before != null ? round(now - before, m.digits) : null,
-    points,
+    change90: now != null && then != null ? round(now - then, m.digits) : null,
+    points, before,
+    // The device of the latest resting heart rate or breathing (HRV has its stretches in `sources`).
+    ...(latest && metric !== "hrv" && list.find(r => r.id === latest.date)?.[metric + "Source"] ? { source: list.find(r => r.id === latest.date)[metric + "Source"] } : {}),
     ...(sources ? { sources } : {})
   };
 }

@@ -108,8 +108,8 @@ export async function handleAccountApi(request,env,ctx,url,session,internalAuth)
   // Settings → Účet: unlinks the Apple ID, once the user confirmed it's them (step-up.js): a stolen
   // session must not take away a way to sign in (security review 2026-11-04, point 41).
   if (url.pathname === "/app/api/me/apple" && request.method === "DELETE") {
-    if (!session.signedIn) return Response.json({message:"Přihlas se do dashboardu."},{status:401});
-    if (request.headers.get("Origin") !== url.origin) return Response.json({message:"Neplatný původ požadavku."},{status:403});
+    if (!session.signedIn) return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if (request.headers.get("Origin") !== url.origin) return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     const unconfirmed=await stepUp();if(unconfirmed)return unconfirmed;
     await unlinkAppleIdentity(env.RAW_DB, session.user.id);
     // The app's Apple sign-in is given back too, when the app made one.
@@ -130,7 +130,7 @@ export async function handleAccountApi(request,env,ctx,url,session,internalAuth)
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     const body=await request.json().catch(()=>({}));
-    if(String(body.confirm||'').trim().toUpperCase()!=='SMAZAT')return Response.json({message:'Pro potvrzení napiš SMAZAT.'},{status:400});
+    if(String(body.confirm||'').trim().toUpperCase()!=='SMAZAT')return Response.json({message:L('Pro potvrzení napiš SMAZAT.', 'To confirm, type SMAZAT.')},{status:400});
     const unconfirmed=await stepUp();if(unconfirmed)return unconfirmed;
     try{
       const result=await deleteAccount(await connectionEnvironment(env),session.user);

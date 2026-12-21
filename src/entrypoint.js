@@ -46,7 +46,7 @@ import {buildHealthSeries,SERIES_METRICS,SERIES_RANGES} from './health-series.js
 import {seriesRows} from './health-series-store.js';
 import {historyFacts,asksHistory} from './coach-history.js';
 import {translateMemories} from './memory-translate.js';
-import {vo2maxView,aurinAgeView,estimateSeries,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
+import {vo2maxView,aurinAgeView,estimatePoints,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
 import {buildDays,DAYS_MAX} from './app-days.js';
 import {buildFood, entryTime, mealOf} from './app-food.js';
 import {topicHistory} from './today-topic.js';
@@ -4240,7 +4240,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     // What was done while it was not connected goes there too (intervals-catchup.js).
     await scheduleIntervalsCatchUp(env).catch(error=>console.error('Intervals.icu catch-up schedule failed',error.message));
     await initialImport(await connectionEnvironment(env),ctx);
-    return Response.json({status:'ok',athleteId:athlete.id||null,message:'Intervals.icu je připojené'+(athlete.name?' ('+athlete.name+')':'')+'.'},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({status:'ok',athleteId:athlete.id||null,message:L('Intervals.icu je připojené', 'Intervals.icu is connected')+(athlete.name?' ('+athlete.name+')':'')+'.'},{headers:{'Cache-Control':'no-store'}});
   }
   if(url.pathname==='/app/api/activity-detail'&&request.method==='GET'){
     const id=url.searchParams.get('id');
@@ -4618,11 +4618,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(!SERIES_RANGES[range]||!(SERIES_METRICS[metric]||metric==='vo2max'||metric==='aurinAge'))return Response.json({message:'Unknown metric or range'},{status:400});
       const result=await cached(env,ctx,'health-series:'+metric+':'+range+':'+date,async()=>{
         if(metric==='vo2max'||metric==='aurinAge'){
-          const [stored,profile]=await Promise.all([fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-Math.max(SERIES_RANGES[range],97)-1)),dashboardProfile(env).catch(()=>null)]);
+          const [stored,profile]=await Promise.all([fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-Math.max(SERIES_RANGES[range]+13,97)-1)),dashboardProfile(env).catch(()=>null)]);
           const norm=fitnessNormOf(profile),rows=withNorm(stored,norm);
           const view=metric==='vo2max'?vo2maxView({rows,age:profileAge(profile,date),sex:profile?.sex}):aurinAgeView({rows,age:profileAge(profile,date),norm});
           const {series,...rest}=view||{};
-          return {status:'ok',metric,range,...(view?rest:{}),date,...(view?{estimateDate:view.date}:{}),weekly:SERIES_RANGES[range]>=91,points:estimateSeries({rows,key:metric==='vo2max'?'vo2max':'compositeAge',days:SERIES_RANGES[range],date})};
+          return {status:'ok',metric,range,...(view?rest:{}),date,...(view?{estimateDate:view.date}:{}),weekly:SERIES_RANGES[range]>=91,...estimatePoints({rows,key:metric==='vo2max'?'vo2max':'compositeAge',days:SERIES_RANGES[range],date})};
         }
         const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
         // Intervals.icu wellness reaches 90 days back (the cached read Health shares); a failed read is not kept.

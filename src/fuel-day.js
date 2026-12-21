@@ -213,7 +213,7 @@ export function carbLoadPlan({ date, fuel, tomorrow = [], later = [], proteinKg 
   const wholeDay = phase === "two_before" || trigger === "race_mid" || trigger === "race_long" || eveningExtraGrams === 0;
 
   const title = totalDays === 2
-    ? L(`Carb loading · den ${dayNumber} ze 2`, `Carb loading · day ${dayNumber} of 2`)
+    ? L(`Carb loading, den ${dayNumber} ze 2`, `Carb loading, day ${dayNumber} of 2`)
     : L("Carb loading na zítra", "Carb loading for tomorrow");
   const when = phase === "day_before" ? L("Zítra", "Tomorrow") : L("Za dva dny", "In two days");
   const isRace = trigger.startsWith("race");

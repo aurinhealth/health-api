@@ -8,7 +8,7 @@ import { clockOf, minutesOf, dayStrain, dayStrainNow } from "./app-today.js";
 import { readinessFor, readinessRows, primaryNights, sleepIndexFor } from "./readiness.js";
 import { sleepSettings, sleepGoalOn, tonightChoice } from "./energy-profile.js";
 import { localDate } from "./user-time.js";
-import { latestState } from "./health-series.js";
+import { latestState, latestBand } from "./health-series.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
@@ -21,8 +21,6 @@ const clock = minutes => {
   return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 };
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-// The lowest and highest of earlier values, or the value itself both ways under 7 of them.
-const usualRange = (before, value) => (before.length >= 7 ? { low: Math.min(...before), high: Math.max(...before) } : { low: value, high: value });
 
 // Readiness = 70 (the personal normal) + each signal's weighted distance from
 // its normal; a raised breathing rate or skin temperature costs 10 each, a
@@ -277,11 +275,10 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
     hrv: c.hrv ? { value: round(c.hrv.value), baseline: round(c.hrv.baseline), low: round(c.hrv.low), high: round(c.hrv.high), trend: c.hrv.trend, week: round(mean(lastWeek)), metric: hrvMetric(today), series: hrvSeries } : hrvSeries.length ? { value: null, baseline: null, low: null, high: null, trend: null, week: round(mean(lastWeek)), metric: hrvMetric(today), series: hrvSeries } : null,
     // low and high: the usual range readiness weighs it against (recovery-model.js), the same on Today and the detail.
     restingHR: rhrSeries.length ? { value: c.restingHR ? round(c.restingHR.value) : round(num(today.restingHR)), baseline: c.restingHR ? round(c.restingHR.baseline, 1) : null, low: c.restingHR ? round(c.restingHR.low, 1) : null, high: c.restingHR ? round(c.restingHR.high, 1) : null, series: rhrSeries } : null,
-    respiration: respiration.length ? { value: c.respiration ? round(c.respiration.value, 1) : respiration.at(-1).value, baseline: c.respiration ? round(c.respiration.baseline, 1) : null, elevated: !!c.respiration?.elevated, series: respiration } : null,
+    respiration: respiration.length ? { value: c.respiration ? round(c.respiration.value, 1) : respiration.at(-1).value, baseline: c.respiration ? round(c.respiration.baseline, 1) : null, ...(latestBand(readiness.rows, date, "respiration") || { low: null, high: null }), elevated: !!c.respiration?.elevated, series: respiration } : null,
     skinTemp: skin.length ? { deviation: c.skinTemp ? round(c.skinTemp.deviation, 2) : skin.at(-1).value, elevated: !!c.skinTemp?.elevated, series: skin } : null,
-    // The usual range from the nights before the shown one (at least 7), so a low night can fall outside it;
-    // fewer nights send low = high = the value, which the app shows without a range.
-    oxygen: spo2.length ? { value: spo2.at(-1).value, ...usualRange(spo2.slice(0, -1).map(p => p.value), spo2.at(-1).value), series: spo2 } : null,
+    // The usual range the chart draws (health-series.js); without one low = high = the value, which the app shows without a range.
+    oxygen: spo2.length ? { value: spo2.at(-1).value, ...(latestBand(readiness.rows, date, "oxygen") || { low: spo2.at(-1).value, high: spo2.at(-1).value }), series: spo2 } : null,
     walkingHR: walkingHR.length ? { value: walkingHR.at(-1).value, series: walkingHR } : null,
     hrRecovery: hrRecovery.length ? { value: hrRecovery.at(-1).value, series: hrRecovery } : null,
     wristTemp: wristLast ? { value: round(wristLast.value, 2), deviation: wristLast.deviation, series: wrist, deviations: wristDeviations } : null,

@@ -3,6 +3,8 @@
 // load the rows. Only Aurin's estimate is shown, never a watch's VO2max (Petr
 // 2026-11-16, T-SCI-1).
 
+import { beforeStart, WEEKLY_FROM_DAYS } from "./health-series.js";
+
 // FRIEND registry, treadmill tests with measured VO2max, sex-specific
 // percentiles by age group (Kaminsky LA, Arena R, Myers J. Reference standards
 // for cardiorespiratory fitness measured with cardiopulmonary exercise
@@ -127,4 +129,12 @@ export function estimateSeries({ rows = [], key, days, date }) {
   const weeks = new Map();
   for (const r of list) { const d = new Date(Date.parse(r.date + "T12:00:00Z")), w = shift(r.date, -((d.getUTCDay() + 6) % 7)); (weeks.get(w) || weeks.set(w, []).get(w)).push(num(r[key])); }
   return [...weeks].map(([w, vs]) => ({ date: w, value: round1(mean(vs)) }));
+}
+
+// The points and the week before them (health-series.js beforeStart), for the trend table's oldest row.
+export function estimatePoints({ rows = [], key, days, date }) {
+  const points = estimateSeries({ rows, key, days, date });
+  const start = shift(date, -days + 1), from = beforeStart(start, days >= WEEKLY_FROM_DAYS);
+  const before = estimateSeries({ rows: rows.filter(r => r.date >= from && r.date < start), key, days: days + 14, date });
+  return { points, before: before.filter(p => !points.some(x => x.date === p.date)) };
 }
