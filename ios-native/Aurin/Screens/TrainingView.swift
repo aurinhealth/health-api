@@ -1319,6 +1319,8 @@ struct DialTileTitle: View {
         HStack(alignment: .firstTextBaseline) {
             Text(verbatim: L10n.tr(title).uppercased(with: Fmt.locale))
                 .font(.caption2.weight(.medium)).tracking(1.6).foregroundStyle(Palette.muted).lineLimit(1)
+                // "VO2MAX, ESTIMATE" is cut on a half-width tile; it shrinks a little instead, and "estimate" stays (MDR).
+                .allowsTightening(true).minimumScaleFactor(0.7)
             Spacer(minLength: 4)
             Image(systemName: "chevron.right").scaledFont(11, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
         }
