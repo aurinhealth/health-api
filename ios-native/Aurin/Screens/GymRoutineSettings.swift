@@ -17,11 +17,44 @@ extension GymPreferences.MyRoutine {
     }
 }
 
+/// Nastavení → Rozcvička a protažení: which sports have each; a row opens the
+/// same page as its row in Posilovna.
+struct RoutineSportsSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var prefs: GymPreferences?
+
+    var body: some View {
+        SettingsPage(title: "Rozcvička a protažení") {
+            SettingsGroup(title: "Sporty") {
+                link(.warmup)
+                SettingsDivider()
+                link(.stretching)
+            }
+        }
+        // Again on every return: the pages it opens change it.
+        .task {
+            guard !model.demo else { return }
+            if let fresh = try? await model.api.gymPreferences() { prefs = fresh }
+        }
+    }
+
+    private func link(_ kind: GymRoutineKind) -> some View {
+        NavigationLink { GymRoutineSettingsView(kind: kind) } label: {
+            SettingsRow(title: kind.title, value: prefs.map { prefs in GymRoutineKind.sportsValue { prefs.isOn(kind, sport: $0) } })
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct GymRoutineSettingsView: View {
     let kind: GymRoutineKind
     @Environment(AppModel.self) private var model
     @State private var prefs: GymPreferences?
     @State private var error: String?
+    /// The last change on its way: the next one waits for it, so two quick
+    /// taps cannot overwrite each other on the server.
+    @State private var saving: Task<Void, Never>?
+    @State private var changes = 0
 
     private var on: Bool { prefs?.isOn(kind) ?? true }
     private var current: String? { prefs?.routine(kind) }
@@ -29,54 +62,66 @@ struct GymRoutineSettingsView: View {
 
     var body: some View {
         SettingsPage(title: kind.title) {
-            SettingsGroup(title: "Ve výchozím stavu", footer: "Volný čas spustí hodiny a neukáže žádné cviky. Zastavíš je, až skončíš.") {
-                choice(L10n.tr("Auto"), selected: on && current == nil) {
-                    save([kind.id: .bool(true), kind.id + "Routine": .string("auto")])
-                }
-                ForEach(mine) { own in
-                    SettingsDivider()
-                    choice(own.name, value: own.minutes.map { "\($0) min" }, selected: on && current == own.id) {
-                        save([kind.id: .bool(true), kind.id + "Routine": .string(own.id)])
-                    }
-                }
-                SettingsDivider()
-                choice(L10n.tr("Volný čas"), selected: on && current == LivePartDraft.freeId) {
-                    save([kind.id: .bool(true), kind.id + "Routine": .string(LivePartDraft.freeId)])
-                }
-                SettingsDivider()
-                choice(L10n.tr("Vypnuto"), selected: !on) { save([kind.id: .bool(false)]) }
-            }
-            // Only Auto has a length: an own one and Free time take as long as they take.
-            if on && current == nil {
-                SettingsGroup(title: L10n.tr("Jak dlouho trvá Auto")) {
-                    RoutineLengthSlider(title: kind == .warmup ? "Auto rozcvička" : "Auto protažení", minutes: prefs?.length(kind) ?? 0) { value in
-                        save([kind.id + "Length": value == 0 ? .string("auto") : .number(Double(value))])
-                    }
-                    // Starts again from the saved length once it has loaded.
-                    .id(prefs?.length(kind) ?? -1)
-                    .padding(16)
+            SettingsGroup(title: kind == .warmup ? "Použít před" : "Použít po", footer: "Kolo, běh a plavání mají krátkou pevnou sestavu.") {
+                ForEach(Array(GymPreferences.routineSportNames.enumerated()), id: \.element.id) { index, sport in
+                    if index > 0 { SettingsDivider() }
+                    SettingsToggle(title: sport.name, isOn: Binding(get: { prefs?.isOn(kind, sport: sport.id) ?? (sport.id != "swim") }, set: { value in
+                        prefs?.turn(kind, sport: sport.id, value)
+                        save(GymPreferences.change(kind, sport: sport.id, value))
+                    }), disabled: prefs == nil && !model.demo)
                 }
             }
-            SettingsGroup(title: kind == .warmup ? "Moje rozcvičky" : "Moje protažení") {
-                ForEach(mine) { own in
-                    NavigationLink { editor(own) } label: {
-                        SettingsRow(title: own.name, value: own.minutes.map { "\($0) min" })
-                    }
-                    .buttonStyle(.plain)
-                    SettingsDivider()
-                }
-                NavigationLink { editor(nil) } label: {
-                    Label { Text(kind == .warmup ? "Nová rozcvička" : "Nové protažení") } icon: { Image(systemName: "plus") }
-                        .font(.body).foregroundStyle(Palette.green)
-                        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                        .padding(.horizontal, 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
+            if on { gym }
             if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
         }
         .task { await load() }
+    }
+
+    /// What a gym workout gets, only while the gym has one.
+    @ViewBuilder private var gym: some View {
+        SettingsGroup(title: "Posilovna: ve výchozím stavu", footer: "Volný čas spustí hodiny a neukáže žádné cviky. Zastavíš je, až skončíš.") {
+            choice(L10n.tr("Auto"), selected: current == nil) {
+                save([kind.id + "Routine": .string("auto")])
+            }
+            ForEach(mine) { own in
+                SettingsDivider()
+                choice(own.name, value: own.minutes.map { "\($0) min" }, selected: current == own.id) {
+                    save([kind.id + "Routine": .string(own.id)])
+                }
+            }
+            SettingsDivider()
+            choice(L10n.tr("Volný čas"), selected: current == LivePartDraft.freeId) {
+                save([kind.id + "Routine": .string(LivePartDraft.freeId)])
+            }
+        }
+        // Only Auto has a length: an own one and Free time take as long as they take.
+        if current == nil {
+            SettingsGroup(title: "Posilovna: jak dlouho trvá Auto") {
+                RoutineLengthSlider(title: kind == .warmup ? "Auto rozcvička" : "Auto protažení", minutes: prefs?.length(kind) ?? 0) { value in
+                    save([kind.id + "Length": value == 0 ? .string("auto") : .number(Double(value))])
+                }
+                // Starts again from the saved length once it has loaded.
+                .id(prefs?.length(kind) ?? -1)
+                .padding(16)
+            }
+        }
+        SettingsGroup(title: kind == .warmup ? "Posilovna: moje rozcvičky" : "Posilovna: moje protažení") {
+            ForEach(mine) { own in
+                NavigationLink { editor(own) } label: {
+                    SettingsRow(title: own.name, value: own.minutes.map { "\($0) min" })
+                }
+                .buttonStyle(.plain)
+                SettingsDivider()
+            }
+            NavigationLink { editor(nil) } label: {
+                Label { Text(kind == .warmup ? "Nová rozcvička" : "Nové protažení") } icon: { Image(systemName: "plus") }
+                    .font(.body).foregroundStyle(Palette.green)
+                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                    .padding(.horizontal, 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private func editor(_ routine: GymPreferences.MyRoutine?) -> some View {
@@ -96,8 +141,20 @@ struct GymRoutineSettingsView: View {
 
     private func save(_ change: JSONObject) {
         guard !model.demo else { return }
-        Task {
-            do { prefs = try await model.api.saveGymPreferences(change); error = nil } catch { self.error = error.localizedDescription }
+        changes += 1
+        let number = changes, before = saving
+        saving = Task {
+            await before?.value
+            do {
+                let saved = try await model.api.saveGymPreferences(change)
+                // An older answer would turn a newer tap back for a moment.
+                if number == changes { prefs = saved; error = nil }
+            } catch {
+                self.error = error.localizedDescription
+                if number == changes, let kept = try? await model.api.gymPreferences() { prefs = kept }
+            }
+            // The rows on Today follow the sports.
+            if number == changes, change["routineSports"] != nil { await model.reloadToday() }
         }
     }
 }

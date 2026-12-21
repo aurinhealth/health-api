@@ -237,6 +237,13 @@ struct SettingsSectionTiles: View {
 
     /// Two a row; one a row at the accessibility text sizes, where a name no longer fits half the width.
     var body: some View {
+        VStack(spacing: 12) {
+            grid
+            tile("Rozcvička a protažení", "figure.flexibility", Palette.green) { RoutineSportsSettingsView() }
+        }
+    }
+
+    private var grid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: textSize.isAccessibilitySize ? 1 : 2), alignment: .leading, spacing: 12) {
             tile("Spánek", "moon.fill", Palette.indigo) { SleepSettingsView(given: store) }
             tile("Posilovna", "dumbbell.fill", Palette.rust) { GymSettingsView() }

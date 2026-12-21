@@ -566,8 +566,10 @@ final class StretchPush {
         if let account = (stretch["account"] as? NSNumber)?.intValue, let current = Outbox.account, account != current { return }
         switch response.actionIdentifier {
         case skipAction:
-            // An open Today drops the stretch at once.
-            if (try? await api.skipMobility(date: date)) != nil { await AppModel.live?.reloadToday() }
+            // The row on Today says Skipped, with Undo.
+            if let sport = stretch["sport"] as? String, let today = try? await api.today(), today.date == date {
+                SportRoutineLog.skipStretching(sport: sport, in: today)
+            }
         // Yesterday's push opens the app as it is: its stretch is no longer offered.
         case UNNotificationDefaultActionIdentifier where date == AppModel.localDate(Date()): shared.sport = stretch["sport"] as? String
         default: break

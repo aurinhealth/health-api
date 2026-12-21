@@ -22,7 +22,15 @@ struct RecoveryTipRows: View {
     @State private var error: String?
 
     static func hasTip(_ today: TodaySnapshot, selectedDate: String?) -> Bool {
-        selectedDate == nil && (shownTime(today) != nil || !(today.recovery?.items.isEmpty ?? true))
+        selectedDate == nil && (shownTime(today) != nil || !shownItems(today).isEmpty)
+    }
+
+    /// Today's stretch after a ride, run or swim is a row of the day's timeline
+    /// (SportRoutines.swift), so it is not offered twice.
+    static func shownItems(_ today: TodaySnapshot) -> [RecoveryToday.Item] {
+        (today.recovery?.items ?? []).filter { item in
+            !(item.kind == "stretch" && today.recovery?.basedOn == "today" && item.sport.flatMap { today.sportRoutines?[$0]?.stretching } != nil)
+        }
     }
 
     /// Regenerace's row, unless hard training is fine already (RecoveryTime.readyNow).
@@ -32,7 +40,7 @@ struct RecoveryTipRows: View {
 
     var body: some View {
         if Self.hasTip(today, selectedDate: page.map(\.selectedDate) ?? model.selectedDate) {
-            let items = (today.recovery?.items ?? []).filter { !($0.kind == "stretch" && $0.sport == "gym" && cooldownDate == today.date) }
+            let items = Self.shownItems(today).filter { !($0.kind == "stretch" && $0.sport == "gym" && cooldownDate == today.date) }
             VStack(alignment: .leading, spacing: 0) {
                 // Regenerace first: when hard training is fine again.
                 if let time = Self.shownTime(today) {
@@ -215,39 +223,48 @@ struct RecoveryIcon: View {
 }
 
 /// Today's stretch opened from the push after a ride, run or swim (StretchPush):
-/// the routine Today offers after that sport. Today may have loaded before the
-/// activity synced, then it loads again. Done or skipped meanwhile: back to Today.
+/// the countdown of the timeline's row, as its Start opens it. Today is read
+/// first when it does not have the workout yet; without a stretch left it goes back.
 struct TodayStretchView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let sport: String
-    /// Kept once found, so ticking the last move does not take the page away.
-    @State private var item: RecoveryToday.Item?
+    @AppStorage(SportRoutineLog.key) private var log = ""
+    /// Kept once found, so its last move does not take the page away.
+    @State private var row: SportRoutine?
+    @State private var skip: Set<String> = []
 
-    static func item(in today: TodaySnapshot?, sport: String, date: String) -> RecoveryToday.Item? {
+    /// The sport's last done workout with a stretching still open.
+    static func row(in today: TodaySnapshot?, sport: String, date: String, log: String) -> SportRoutine? {
         guard let today, today.date == date else { return nil }
-        return today.recovery?.items.first { $0.kind == "stretch" && $0.sport == sport && !$0.isDone && $0.routine != nil }
+        return SportRoutine.stretching(in: today).last { $0.sport == sport && ![.done, .skipped].contains($0.state(log)) }
     }
 
     var body: some View {
         Group {
-            if let item {
-                RecoveryRoutineView(item: item, date: AppModel.localDate(Date()))
+            if let row {
+                StretchTimerView(stretching: row.routine, kind: .stretching, onItemDone: { log = SportRoutineLog.adding($0, to: row, in: log) }, skip: skip)
+                    .toolbar(.hidden, for: .navigationBar, .tabBar)
             } else {
                 DetailScreen(glow: Palette.Glow.today) { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
             }
         }
         .task {
-            guard item == nil else { return }
+            guard row == nil else { return }
             let date = AppModel.localDate(Date())
-            item = Self.item(in: model.today, sport: sport, date: date)
-            if item != nil { return }
+            if found(date) { return }
             // Another day chosen on Today: back to today first (it loads it too).
             if model.selectedDate != nil { await model.showToday() } else { await model.refresh() }
             guard !Task.isCancelled else { return }
-            item = Self.item(in: model.today, sport: sport, date: date)
-            if item == nil { dismiss() }
+            if !found(date) { dismiss() }
         }
+    }
+
+    private func found(_ date: String) -> Bool {
+        guard let open = Self.row(in: model.today, sport: sport, date: date, log: log) else { return false }
+        skip = open.done(log)
+        row = open
+        return true
     }
 }
 

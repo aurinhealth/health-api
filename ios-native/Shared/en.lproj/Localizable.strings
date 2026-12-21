@@ -3361,7 +3361,6 @@
 "AI poznává vybavení…" = "AI is recognising the equipment…";
 
 /* Warm-up and stretching: own routines, length, after the exercises */
-"Ve výchozím stavu" = "By default";
 "Moje rozcvičky" = "My warm-ups";
 "Moje protažení" = "My stretching";
 "Moje rozcvička" = "My warm-up";
@@ -3826,7 +3825,6 @@
 "Oblíbené časy" = "Favourite times";
 "Přidat čas" = "Add a time";
 "Volný čas spustí hodiny a neukáže žádné cviky. Zastavíš je, až skončíš." = "Free time starts a clock and shows no moves. You stop it when you are done.";
-"Jak dlouho trvá Auto" = "How long Auto lasts";
 "Auto rozcvička" = "Auto warm-up";
 "Auto protažení" = "Auto stretching";
 "Podle tréninku" = "Fits workout";
@@ -6155,3 +6153,21 @@
 "Trénink přidán" = "Workout added";
 "Týden se mezitím změnil. Vygeneruj ho znovu v Nastavení plánu." = "Your week has changed since. Generate it again in Plan settings.";
 "Trénink se nepodařilo vrátit. Smaž ho v plánu." = "Couldn't take the workout back. Remove it in the plan.";
+"Navázat" = "Resume";
+"Přeskočit rozcvičku" = "Skip warm-up";
+"Přeskočit protažení" = "Skip stretching";
+"Hotovo %@ z %@ cviků" = "%@ of %@ moves done";
+"Asi %@ min, před jízdou" = "About %@ min, before your ride";
+"Asi %@ min, před během" = "About %@ min, before your run";
+"Asi %@ min, před plaváním" = "About %@ min, before your swim";
+"Asi %@ min, po jízdě" = "About %@ min, after your ride";
+"Asi %@ min, po běhu" = "About %@ min, after your run";
+"Asi %@ min, po plavání" = "About %@ min, after your swim";
+"Rozcvička a protažení" = "Warm-up & Stretching";
+"Použít před" = "Use before";
+"Použít po" = "Use after";
+"Kolo, běh a plavání mají krátkou pevnou sestavu." = "Ride, Run and Swim get a short fixed routine.";
+"Posilovna: ve výchozím stavu" = "Gym: By default";
+"Posilovna: jak dlouho trvá Auto" = "Gym: How long Auto lasts";
+"Posilovna: moje rozcvičky" = "Gym: My warm-ups";
+"Posilovna: moje protažení" = "Gym: My stretching";

@@ -12,6 +12,10 @@ struct DayTimeline: View {
     let today: TodaySnapshot
     /// A pill or "vrátit" being saved.
     @State private var busy = false
+    /// The warm-up or stretching on the countdown.
+    @State private var running: SportRoutine?
+    @AppStorage(SportRoutineLog.key) private var routineLog = ""
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         // Redesign D: "DAY" above the card as Food and Activity have it, the
@@ -23,6 +27,11 @@ struct DayTimeline: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionLabel(text: "Den").padding(.leading, 4)
                 Card { timeline }
+            }
+            .fullScreenCover(item: $running) { row in
+                StretchTimerView(stretching: row.routine, kind: row.kind, onItemDone: { id in
+                    routineLog = SportRoutineLog.adding(id, to: row, in: routineLog)
+                }, skip: row.done(routineLog))
             }
         }
     }
@@ -127,7 +136,87 @@ struct DayTimeline: View {
             DayNowRow(time: ClockText.format(minutes: minutes), first: first, last: last)
         case .item(let item):
             itemRow(item, first: first, last: last, ahead: ahead).modifier(PlanRowMenu(item: item))
+        case .routine(let row):
+            routineRow(row, first: first, last: last)
         }
+    }
+
+    // MARK: Warm-up and stretching
+
+    /// The short warm-up above a planned ride, run or swim, or the stretching
+    /// after a done one: Start, Resume, a tick, or Skipped with Undo.
+    private func routineRow(_ row: SportRoutine, first: Bool, last: Bool) -> some View {
+        let state = row.state(routineLog)
+        return DayPointRow(color: row.kind == .warmup ? Palette.amber : Palette.green, time: row.start.map { ClockText.format(minutes: $0) },
+                           future: state != .done, first: first, last: last) {
+            withAction {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.kind.title).font(Typo.bodyStrong).foregroundStyle(state == .skipped ? Palette.muted : Palette.ink).lineLimit(2)
+                    Text(verbatim: Self.routineLine(row, state)).font(Typo.caption).foregroundStyle(Palette.muted)
+                }
+            } action: {
+                switch state {
+                case .open: Button { running = row } label: { startLabel("Začít") }.buttonStyle(.plain)
+                case .partly: Button { running = row } label: { startLabel("Navázat") }.buttonStyle(.plain)
+                case .skipped:
+                    Button { routineLog = SportRoutineLog.skipping(row, false, in: routineLog) } label: {
+                        Label("Vrátit", systemImage: "arrow.uturn.backward")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
+                            .padding(.horizontal, 12).frame(minHeight: 30)
+                            .background(Palette.ink.opacity(0.07), in: Capsule())
+                            .tapTarget(width: 44, height: 30)
+                    }
+                    .buttonStyle(.plain)
+                case .done:
+                    Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Palette.green)
+                        .accessibilityLabel("Hotovo")
+                }
+            }
+        }
+        .contextMenu {
+            switch state {
+            case .open, .partly:
+                Button { routineLog = SportRoutineLog.skipping(row, true, in: routineLog) } label: {
+                    Label(row.kind == .warmup ? "Přeskočit rozcvičku" : "Přeskočit protažení", systemImage: "forward.end")
+                }
+            case .done, .skipped: EmptyView()
+            }
+        }
+    }
+
+    static func routineLine(_ row: SportRoutine, _ state: SportRoutine.State) -> String {
+        let minutes = String(row.routine.minutes)
+        switch state {
+        case .done: return "\(minutes)\u{00A0}min"
+        case .skipped: return L10n.tr("Vynecháno")
+        case .partly(let count): return L10n.f("Hotovo %@ z %@ cviků", String(count), String(row.routine.items.count))
+        case .open:
+            switch (row.kind, row.sport) {
+            case (.warmup, "ride"): return L10n.f("Asi %@ min, před jízdou", minutes)
+            case (.warmup, "run"): return L10n.f("Asi %@ min, před během", minutes)
+            case (.warmup, _): return L10n.f("Asi %@ min, před plaváním", minutes)
+            case (_, "ride"): return L10n.f("Asi %@ min, po jízdě", minutes)
+            case (_, "run"): return L10n.f("Asi %@ min, po běhu", minutes)
+            default: return L10n.f("Asi %@ min, po plavání", minutes)
+            }
+        }
+    }
+
+    /// A row's text with its button beside it, under it at the accessibility text sizes.
+    @ViewBuilder
+    private func withAction(@ViewBuilder _ text: () -> some View, @ViewBuilder action: () -> some View) -> some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) { text(); action() }
+        } else {
+            HStack(alignment: .top, spacing: 8) { text(); Spacer(minLength: 8); action() }
+        }
+    }
+
+    private func startLabel(_ title: String) -> some View {
+        Text(L10n.tr(title)).font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
+            .padding(.horizontal, 14).frame(minHeight: 30)
+            .background(Palette.button, in: Capsule())
+            .tapTarget(width: 44, height: 30)
     }
 
     private func sleepContent(_ sleep: TodaySnapshot.Sleep) -> some View {
@@ -204,7 +293,7 @@ struct DayTimeline: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
+                withAction {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title).font(Typo.bodyStrong).foregroundStyle(item.status == "missed" ? Palette.muted : Palette.ink).lineLimit(2)
                         if let eased = item.eased {
@@ -213,9 +302,7 @@ struct DayTimeline: View {
                             Text(detail).font(Typo.caption).foregroundStyle(Palette.muted)
                         }
                     }
-                    Spacer(minLength: 8)
-                    workoutTrailing(item)
-                }
+                } action: { workoutTrailing(item) }
                 // Horko: a ride or run still ahead outdoors on a hot day (src/heat-advice.js).
                 if let heat = item.heat, item.eased == nil { HeatLine(text: heat, compact: true) }
             }
@@ -238,9 +325,7 @@ struct DayTimeline: View {
             Text("Nesplněno").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.rust)
         } else {
             // Only the gym starts here; a ride, run or swim opens its detail (WorkoutLink).
-            Text(item.sport == "strength" ? "Začít" : "Otevřít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
-                .padding(.horizontal, 14).frame(height: 30)
-                .background(Palette.button, in: Capsule())
+            startLabel(item.sport == "strength" ? "Začít" : "Otevřít")
         }
     }
 
@@ -383,6 +468,8 @@ enum DayTimelineRows {
         case steps(Double, String?)
         case now(Int)
         case item(TodaySnapshot.PlanItem)
+        /// The short warm-up or stretching of a ride, run or swim (SportRoutines.swift).
+        case routine(SportRoutine)
 
         var id: String {
             switch self {
@@ -393,6 +480,7 @@ enum DayTimelineRows {
             case .strain: return "strain"
             case .steps: return "steps"
             case .now: return "now"
+            case .routine(let row): return row.id
             }
         }
     }
@@ -501,7 +589,20 @@ enum DayTimelineRows {
             rows.append(item.kind == "workout" ? .workout(item) : .item(item))
         }
         if let now, nowAt == planned.count { rows.append(.now(now)) }
-        return rows
+        guard now != nil, !past else { return rows }
+        // The warm-up right above its workout, wherever that is; the stretching
+        // right below "teď" until bedtime (without one, until midnight).
+        return rows.flatMap { entry -> [Entry] in
+            switch entry {
+            case .workout(let item): 
+                guard let warmup = SportRoutine.warmup(for: item, in: today) else { return [entry] }
+                return [.routine(warmup), entry]
+            case .now: 
+                if today.plan.contains(where: bedPast) { return [entry] }
+                return [entry] + SportRoutine.stretching(in: today).map { Entry.routine($0) }
+            default: return [entry]
+            }
+        }
     }
 
     /// "17:30" → 1050.
