@@ -1891,8 +1891,9 @@ struct LengthControl: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 // Nothing recommended and nothing picked: every length (the search sends none).
+                // The rolling digits only for a length: on "Any length" they cut its first letter (simulator test 2026-12-20).
                 Text(verbatim: shown.map(Self.short) ?? L10n.tr("Libovolná délka")).font(Typo.number(30)).foregroundStyle(Palette.ink)
-                    .contentTransition(.numericText()).animation(.snappy, value: shown)
+                    .contentTransition(shown == nil ? .identity : .numericText()).animation(.snappy, value: shown)
                 Spacer(minLength: 8)
                 if let recommended {
                     Text(verbatim: L10n.f(usual ? "Obvykle %@" : "Kouč dnes doporučuje %@", Self.short(recommended)))
