@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurin 1.2 — Před tréninkem</title>
+<style>
+*{box-sizing:border-box}
+:root{--serif:"New York",Georgia,"Times New Roman",serif;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif}
+body{margin:0;color:#192921;background:radial-gradient(ellipse at 38% 30%,#e0efe6,transparent 58%),#eeeae3;font:15px var(--sans);font-variant-numeric:tabular-nums}
+main{max-width:1340px;margin:auto;padding:26px 18px 48px}
+header,.row,.bar,nav,footer,.steps,.status,.item,.cells,.editrow,.meter{display:flex;align-items:center}
+header,.row,.bar,.status,.item,.meter{justify-content:space-between}
+header{margin:0 12px 20px;gap:12px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}
+h1,h2,h3,.title{font:400 40px/1.05 var(--serif);letter-spacing:-.04em}
+h1{font-size:32px}h1 i{color:#246249}
+header p,.copy{font-size:14px;line-height:1.55;color:#42554b}
+.deck{display:flex;justify-content:space-evenly;flex-wrap:wrap;gap:28px 8px}
+article{width:min(410px,100%);min-width:0}
+.caption{margin:0 12px;font-size:17px;font-weight:600;letter-spacing:-.03em}
+.caption span{color:#387158;margin-right:10px;font-size:13px;letter-spacing:.08em}
+.copy{margin:18px 12px}
+button{color:inherit;background:none;border:none;padding:0;cursor:pointer;min-height:44px;min-width:44px;font:600 15px var(--sans);letter-spacing:-.02em;transition:transform .16s,opacity .16s}
+button:active{transform:scale(.975);opacity:.8}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible{outline:3px solid #358a70;outline-offset:-3px}
+.reset{color:#38634f;font-size:14px;font-weight:500}
+.phone{--ink:#172820;--muted:#54665c;--green:#136047;--paper:#f8f7f1;--card:#fffefaed;--soft:#dfefe6;--line:#1e46361c;--violet:#6544ad;--pair:#eee9fb;--now:#995211;--glass:#ffffff83;--bg:radial-gradient(ellipse 105% 35% at 90% 0,#a8e8ce,transparent),radial-gradient(ellipse 110% 42% at 0 0,#dcf4e9,transparent),var(--paper);height:868px;border-radius:56px;border:7px solid #141614;box-shadow:0 0 0 2px #8e928b,0 0 0 3px #353934,0 21px 38px -20px #342e2859;position:relative;overflow:hidden;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;letter-spacing:-.02em;container-type:inline-size}
+.phone:after{content:"";position:absolute;bottom:7px;background:currentColor;border-radius:8px;width:119px;height:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none}
+.b{--bg:radial-gradient(ellipse 110% 53% at 2% 5%,#a1e8c8,transparent),linear-gradient(153deg,#f7f6ec 30%,#d1ebde 77%,#f8f7f1);--card:#ffffffe0}
+.c{--ink:#f4f6ed;--paper:#141f1b;--green:#9fefce;--muted:#b3c5bb;--soft:#29473c;--card:#21312b;--line:#deffef25;--pair:#362d50;--violet:#cebbff;--glass:#ffffff12;--now:#ffc077;--bg:radial-gradient(ellipse 110% 41% at 82% -4%,#396952,transparent),linear-gradient(#1b3029,#101a17 65%)}
+.status{padding:0 32px;height:49px;flex:none;font-weight:600}
+.status:before{content:"";position:absolute;top:11px;width:108px;height:30px;background:#070807;border-radius:30px;left:50%;transform:translateX(-50%)}
+.bar{margin:0 19px;height:46px;flex:none}
+.orb{border-radius:100%;background:radial-gradient(at 33% 24%,white,transparent 23%),radial-gradient(at 70% 70%,#1d674d,transparent 54%),conic-gradient(#62ceab,#d2f6d8,#419e80,#aff7de,#62ceab);box-shadow:inset 0 0 0 1px #ffffff90,inset 0 -3px 6px #31725a66,0 2px 6px #23503928;width:37px;height:37px;display:block;margin:auto}
+small,.small{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
+.tag{font-size:11px;text-transform:uppercase;letter-spacing:.12em;font-weight:700;color:var(--muted)}
+.hero{padding:5px 21px 14px}
+h2{font-size:45px}
+.hero .row{align-items:baseline;margin-top:7px;font-size:15px}
+.hero strong{font-size:18px;font-weight:600}
+nav,.glass{background:var(--glass);border-radius:40px;box-shadow:inset 0 0 0 1px #ffffff60,0 3px 12px #1636210b;backdrop-filter:blur(20px)}
+nav{margin:0 16px;padding:4px;flex:none}
+nav button{flex:1;font-size:14px}
+nav small{display:block;font-size:12px;margin-top:2px}
+nav .selected{background:var(--card);border-radius:32px;color:var(--green);box-shadow:0 2px 6px #1e3a2815}
+.scroll{overflow:auto;scrollbar-width:none;flex:1;min-height:0;padding:0 16px 6px}
+.section{margin:4px 5px 1px;font-weight:600;font-size:17px}
+.link{color:var(--green)}
+.item{width:100%;text-align:left;gap:6px;position:relative}
+.name{font-weight:600;font-size:17px;letter-spacing:-.035em}
+.a .item,.tile,.panel,.editrow{border-radius:21px;background:var(--card);box-shadow:0 1px 3px #312f2509,inset 0 0 0 1px var(--line);padding:13px 15px}
+.a .item{display:block;margin-bottom:7px;padding:10px 15px}
+.weight{font-size:20px;letter-spacing:-.045em}
+.weight small{font-size:13px}
+.cells{gap:5px;margin-top:9px}
+.cell{flex:1;display:grid;place-items:center;min-height:29px;background:linear-gradient(115deg,#dbf3e7,#bfe9d5);border-radius:10px;color:#164e3c;font-size:15px;font-weight:600}
+.cell em{font-size:12px;font-style:normal;font-weight:500}
+.a .cell{display:flex;justify-content:center;gap:4px}
+.group{position:relative;color:var(--violet);border-radius:24px;background:var(--pair);padding:5px 4px 4px 20px;margin-bottom:8px}
+.group .item{color:var(--ink)}
+.group .item:last-child{margin:0}
+.ribbon{font-size:12px;font-weight:600;line-height:20px;padding:0 5px 3px;letter-spacing:.01em;color:var(--violet)}
+.wire{position:absolute;left:8px;top:34%;bottom:21%;width:11px;border:2px solid var(--violet);border-right:0;border-radius:9px 0 0 9px}
+.new .wire{animation:draw .65s ease-out both}
+@keyframes draw{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+footer{padding:9px 18px 23px;gap:10px;flex:none}
+.primary{border-radius:40px;background:var(--ink);color:var(--paper);height:55px;font-size:17px;width:100%;box-shadow:0 6px 12px #14281e14}
+.c .primary{background:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile,.summary{height:139px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:15px 13px;text-align:left}
+.summary{justify-content:center;padding-left:17px}
+.summary strong{font-size:55px;font-weight:500;line-height:1;letter-spacing:-.06em;color:var(--green)}
+.summary span{font:22px var(--serif);letter-spacing:-.04em}
+.tile .name{font-size:16px}
+.tile .meter{width:100%;justify-content:flex-start;gap:9px;font-size:14px}
+.ring{position:relative;display:grid;place-items:center;width:59px;height:59px;flex:none;font-size:24px;color:var(--green)}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.tile .weight{font-size:23px}
+.grid .group{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;padding:0;gap:8px;margin:0;background:none}
+.grid .ribbon{grid-column:span 2;text-align:center;padding:0;background:var(--pair);border-radius:12px;justify-self:center;width:106px}
+.grid .wire{top:10px;left:25%;width:50%;height:28px;border:2px solid var(--violet);border-bottom:none;border-radius:12px 12px 0 0;z-index:-1}
+.grid .group .tile{color:var(--ink);width:100%;box-shadow:inset 0 0 0 1.5px var(--violet)}
+.grid .group .tile{height:131px}
+.grid .group{isolation:isolate}
+.c .hero strong{color:var(--green)}
+.matrix{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,12%);gap:4px;align-items:center;width:100%;font-size:13px;color:var(--muted)}
+.matrix>span:not(:first-child){text-align:center}
+.c .item{height:78px;border-top:1px solid var(--line);color:var(--ink)}
+.c .weight{display:block;color:var(--green);font-size:17px;margin-top:4px}
+.c .cell{background:var(--soft);height:41px;border-radius:13px;color:var(--green);font-size:18px}
+.c .group{margin:0 -8px;padding:4px 8px;background:linear-gradient(90deg,var(--pair),transparent)}
+.c .group .wire{left:3px;width:7px}
+.c .group .name{padding-left:6px}
+.c .group .weight{margin-left:6px}
+.labels{padding:8px 0 12px}
+.c .name{font-size:16px}
+.shade,.count{position:absolute;inset:0;background:#08171255;z-index:3;display:flex;align-items:flex-end;animation:fade .22s}
+.sheet{width:100%;max-height:93%;overflow:auto;scrollbar-width:none;background:var(--bg);border-radius:34px 34px 0 0;padding:12px 17px 30px;animation:rise .32s ease-out}
+.sheet:before{content:"";display:block;width:40px;height:5px;border-radius:4px;background:var(--line);margin:auto}
+h3{font-size:33px;margin:6px 0 10px}
+.sheet p,.panel p{line-height:1.45;color:var(--muted);margin:7px 0 14px}
+.panel{margin:12px 0;padding:17px}
+.panel .row+.row{margin-top:13px}
+.steps{gap:10px}
+.steps button{border-radius:50%;background:var(--soft);color:var(--green);font-size:23px}
+.steps strong{min-width:50px;text-align:center;font-size:23px;font-weight:500;letter-spacing:-.04em}
+.editrow{gap:4px;padding:8px 4px;margin:6px 0;min-height:62px;width:100%;text-align:left;color:var(--ink);border-radius:16px}
+.editrow>div{flex:1}
+.editrow small{display:block;margin-top:3px}
+.editrow button{font-size:22px}
+.editrow b{font-size:16px}
+.editrow.picked{box-shadow:inset 0 0 0 2px var(--violet)}
+.editrow.picked span{color:var(--violet)}
+.editrow span{width:44px;text-align:center;font-size:22px}
+.editrow [data-a^=move]{touch-action:none;color:var(--muted)}
+.sheet .group{margin:6px 0;padding-top:0}
+.sheet .group .row{height:44px;padding:0 10px}
+.sheet .group .editrow{margin:0 0 4px}
+.sheet .group .wire{top:42%;bottom:18%}
+.sheet .primary{margin-top:12px}
+.count{background:var(--glass);backdrop-filter:blur(32px);align-items:center;justify-content:center;flex-direction:column;text-align:center}
+.count button:first-child{width:100%;height:84%;font-size:18px}
+.count strong{display:block;font:140px var(--serif);animation:pop .5s}
+.count small{display:block;margin-top:28px}
+.live{text-align:center;padding:24px 18px 0;flex:1;overflow:auto}
+.live h2{margin:16px 0 8px}
+.live .cells,.live .meter{margin:28px auto;justify-content:center;gap:8px}
+.live .cell{height:55px;font-size:19px;border-radius:16px}
+.now{color:var(--now)}
+.cell.now{background:var(--now);color:var(--paper)}
+.cell.finished{background:var(--green);color:var(--paper)}
+.live .ring{width:104px;height:104px;font-size:38px}
+.live .panel{padding:21px 14px}
+.live .steps{flex:1;justify-content:space-between}
+.live .steps strong{font-size:48px}
+.live .steps button{width:48px;height:48px}
+.live .tag{display:block;margin:10px}
+.live .panel hr{border:0;border-bottom:1px solid var(--line);margin:21px 0}
+.live p{margin:16px 0;color:var(--muted)}
+.clock{font-size:74px;letter-spacing:-.06em;font-weight:500}
+@keyframes rise{from{transform:translateY(25px);opacity:0}}
+@keyframes pop{from{transform:scale(.8);opacity:0}}
+@keyframes fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.count strong,.new .wire,.sheet,.shade,.count{animation:fade .2s!important}button:active{transform:none}}
+@media(max-width:450px){main{padding:15px 6px}.phone{height:880px}.copy{font-size:13px}}
+@container(max-width:365px){.name,.tile .name,.c .name{font-size:14px}.tile{padding:12px 8px}.ring{width:47px;height:47px}.scroll{padding-inline:11px}.weight{font-size:17px}.tile .meter{gap:4px;font-size:12px}.matrix{gap:2px}.editrow b{font-size:14px}.steps{gap:3px}}
+
+@media(min-width:1120px){article{width:min(410px,calc(33.33% - 9px))}}
+.b .live .meter{position:relative;margin:22px auto}
+.b .live .ring{width:min(218px,55cqw);height:min(218px,55cqw);font-size:70px;letter-spacing:-.06em;font-weight:500;padding-bottom:15px}
+.b .live .meter:after{content:"reps";position:absolute;top:66%;font-size:17px;color:var(--green)}
+.b .live .meter button{position:absolute;background:var(--glass);border-radius:50%;font-size:24px;width:46px}
+.b .live .meter button:first-child{left:0}
+.b .live .meter button:last-child{right:0}
+.b .live .panel{border-radius:34px}
+.log{margin:24px 0 12px}
+.logrow{display:grid;grid-template-columns:16% 42% 42%;align-items:center;text-align:center;border-bottom:1px solid var(--line);min-height:60px;font-size:19px;color:var(--muted)}
+.live .logrow.tag{display:grid;margin:0;font-size:12px;min-height:38px}
+.logrow.active{background:var(--soft);border-radius:20px;min-height:84px;color:var(--ink);border:1px solid var(--now)}
+.logrow .steps{gap:0;justify-content:space-evenly}
+.logrow .steps strong{font-size:22px;min-width:0}
+.logrow .steps button{font-size:20px}
+.logrow.past{color:var(--green)}
+@container(max-width:350px){.b .live .ring{width:185px;height:185px}.logrow{grid-template-columns:12% 46% 42%}.logrow .steps strong{font-size:17px}.live{padding-inline:10px}}
+</style>
+<main>
+<header><h1>Aurin <i>1.2</i>　Před tréninkem</h1><p>Klepni na cvik nebo zkus Edit a Make superset.<br>Start přeskočí rozcvičení a ukáže první pracovní sérii.</p></header>
+<div class="deck"></div>
+</main>
+<script>
+const concepts=[
+ ['Série vedle sebe','Každý štítek představuje jednu pracovní sérii.','U benche hned vidíš čtyři série po osmi.','Po startu se zvýrazní první štítek.'],
+ ['Kruhy v mřížce','Každý cvik má dlaždici s váhou a počtem sérií.','Uvnitř kruhu vidíš počet opakování na sérii.','Při cvičení ukáže tmavý dílek hotovou sérii.'],
+ ['Tréninkový deník','Každý řádek patří cviku, každý sloupec jedné sérii.','Čísla v polích říkají, kolik opakování tě čeká.','Po startu upravíš váhu přímo v řádku série.']
+]
+const catalog=[
+ ['Bench press',65,4,8],['Seated row',45,3,10,'A'],['Shoulder press',16,3,10,'A',true],
+ ['Lat pulldown',40,3,12],['Lateral raise',8,3,15,'',true],['Biceps curl',10,3,10,'',true],['Push-up',0,3,12]
+].map(([name,kg,n,reps,pair='',each=false],id)=>({name,kg,n,reps,pair,each,id}))
+const btn=(a,t,c='',extra='')=>`<button data-a="${a}" class="${c}" ${extra}>${t}</button>`
+const clock=s=>[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')
+const weight=e=>`<span class="weight">${e.kg} <small>kg${e.each?' each':''}</small></span>`
+const sum=list=>list.reduce((v,e)=>v+e.n,0)
+const copy=list=>list.map(e=>({...e}))
+function groups(list){
+ const result=[]
+ for(const e of list){
+  if(e.pair && result.at(-1)?.[0].pair===e.pair)result.at(-1).push(e)
+  else result.push([e])
+ }
+ return result
+}
+function ring(e,current=-1){
+ const length=100/e.n
+ return `<span class="ring"><svg viewBox="0 0 64 64" aria-hidden="true">${Array.from({length:e.n},(_,i)=>`<circle cx="32" cy="32" r="28" fill="none" stroke="var(--${i===current?'now':'green'})" opacity="${current>=0 && i>current ? .18 : 1}" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="${length-5} 100" stroke-dashoffset="${-i*length-2.5}"/>`).join('')}</svg>${e.reps}</span>`
+}
+function cells(e,type,current=-1){
+ return Array.from({length:type===2?4:e.n},(_,i)=>i>=e.n?'<span></span>':`<span class="cell ${i===current?'now':i<current?'finished':''}">${i<current?'✓':e.reps}${type===0?'<em>reps</em>':''}</span>`).join('')
+}
+function setup([title,...lines],type){
+ const article=document.createElement('article')
+ document.querySelector('.deck').append(article)
+ article.innerHTML=`<div class="caption row"><div><span>0${type+1}</span>${title}</div>${btn('reset','Obnovit','reset')}</div><div lang="en" class="phone ${'abc'[type]}"></div><div class="copy">${lines.join('<br>')}</div>`
+ const phone=article.querySelector('.phone')
+ let plan,draft,picks,mode,overlay,selected,linked,timer,turn,queue,startTime,restEnd,actual
+ function reset(){
+  clearInterval(timer)
+  plan=copy(catalog.slice(0,5));mode='plan';overlay='';linked='';render()
+ }
+ function exercise(e){
+  const name=`<span class="name">${e.name}</span>`
+  const contents=[
+   `<span class="row">${name}${weight(e)}</span><span class="cells">${cells(e,type)}</span>`,
+   `${name}${weight(e)}<span class="meter">${ring(e)}<span>${e.n} sets<br><small>${e.reps} reps each</small></span></span>`,
+   `<span>${name}${weight(e)}</span>${cells(e,type)}`
+  ]
+  return btn('detail'+e.id,contents[type],['item','tile','item matrix'][type],`aria-label="${e.name}, ${e.kg} kg${e.each?' each':''}, ${e.n} sets of ${e.reps} reps"`)
+ }
+ function grouped(list,editing=false){
+  return groups(list).map(g=>{
+   const letter=g[0].pair,rows=g.map(editing?editRow:exercise).join('')
+   if(!letter)return rows
+   const label=`<span class="ribbon">Superset ${letter}</span>`
+   return `<div class="group ${letter===linked?'new':''}"><span class="wire"></span>${editing?`<div class="row">${label}${btn('unpair'+letter,'Unpair')}</div>`:label}${rows}</div>`
+  }).join('')
+ }
+ function overview(){
+  return `<div class="hero"><h2>Upper body</h2><div class="row"><strong>53 min</strong><span>Done by <b>18:23</b></span></div></div>
+  <nav aria-label="Workout parts">${['Warm-up','Exercises','Stretching'].map((name,i)=>btn('part'+i,name+'<small>'+[8,40,5][i]+' min</small>',i===1?'selected':'')).join('')}</nav>
+  <div class="scroll"><div class="row section">${type===1?'Exercises':sum(plan)+' working sets'}${btn('edit','Edit','link')}</div>
+  ${type===2?'<div class="matrix labels"><span>Reps per set</span><span>Set 1</span><span>Set 2</span><span>Set 3</span><span>Set 4</span></div>':''}
+  <div class="${type===1?'grid':''}">${type===1?`<div class="summary"><strong>${sum(plan)}</strong><span>working sets</span></div>`:''}${grouped(plan)}</div></div>
+  <footer>${btn('start','Start workout','primary')}</footer>`
+ }
+ function step(key,value){
+  return `<div class="steps">${btn(key+'-', '−','',`aria-label="Decrease ${key}"`)}<strong>${value}</strong>${btn(key+'+','+','',`aria-label="Increase ${key}"`)}</div>`
+ }
+ function detail(){
+  const e=selected
+  return `<h3>${e.name}</h3>${e.id===0?'<p>Last time: 62.5 kg × 8 reps</p><div class="panel"><div class="row"><b>Lighter sets first</b><small>Before set 1</small></div><div class="row"><span>Bar × 10</span><span>40 kg × 5</span><span>55 kg × 3</span></div></div>':''}
+  <div class="panel"><div class="row"><b>${e.n} working sets</b>${e.id===0?'<small>Rest 2:30</small>':''}</div>
+  <div class="cells">${cells(e,0)}</div><br>
+  <div class="row">Kg${e.each?' each':''}${step('kg',e.kg)}</div><div class="row">Reps per set${step('reps',e.reps)}</div></div>${btn('apply','Save changes','primary')}`
+ }
+ function editRow(e){
+  const info=`<div><b>${e.name}</b><small>${e.n} × ${e.reps} reps, ${e.kg} kg${e.each?' each':''}</small></div>`
+  if(overlay==='pick')return btn('pick'+e.id,`<span>${picks.includes(e.id)?'✓':'○'}</span>${info}`,'editrow '+(picks.includes(e.id)?'picked':''),e.pair?'disabled':'')
+  return `<div class="editrow">${btn('remove'+e.id,'−','',draft.length===1?'disabled':`aria-label="Remove ${e.name}"`)}${info}${btn('move'+e.id,'≡','',`aria-label="Move ${e.name} up or drag"`)}</div>`
+ }
+ function editor(){
+  const picking=overlay==='pick'
+  return `<h3>${picking?'Make superset':'Edit exercises'}</h3><p>${picking?'Choose two exercises to alternate.':'Drag to reorder. Tap minus to remove.'}</p>
+  ${grouped(draft,true)}
+  ${picking?btn('join',picks.length===2?'Pair 2 exercises':'Select two exercises','primary',picks.length!==2?'disabled':''):`<div class="row">${btn('add','Add exercise','link',draft.length===catalog.length?'disabled':'')}${btn('pair','Make superset','link')}</div>`}`
+ }
+ function sheet(){
+  if(!overlay)return ''
+  if(overlay==='count')return `<div class="count">${btn('go',`Upper body starts in<strong aria-live="polite">3</strong>${plan[0].name}<small>Tap to start now</small>`)}${btn('cancel','Cancel','glass','style="width:120px"')}</div>`
+  let content
+  switch(overlay){
+   case 'detail':content=detail();break
+   case 'edit':case 'pick':content=editor();break
+   case 'add':content='<h3>Add exercise</h3>'+catalog.filter(e=>!draft.some(d=>d.id===e.id)).map(e=>btn('insert'+e.id,e.name,'editrow')).join('');break
+   case 'coach':content='<h3>Coach</h3><p>In a superset, alternate the two exercises. Finish one set of each before you rest.</p>';break
+   case 'upcoming':content='<h3>Upcoming sets</h3>'+queue.slice(turn+1).map(({e,i})=>`<div class="row panel">${e.name}<small>Set ${i+1} of ${e.n}</small></div>`).join('');break
+   case 'end':content='<h3>Leave workout?</h3><p>This returns you to the plan and clears your live sets.</p>'+btn('back','Return to plan','primary');break
+   default:content=['<h3>Warm-up</h3><p>8 minutes before your first exercise.</p>','<h3>Exercises</h3><p>40 minutes for '+plan.length+' exercises and '+sum(plan)+' working sets.</p>','<h3>Stretching</h3><p>5 minutes after your last set.</p>'][Number(overlay.at(-1))]
+  }
+  return `<div class="shade"><div class="sheet" role="dialog" aria-modal="true"><div class="row">${btn('close',['edit','pick','detail'].includes(overlay)?'Cancel':'Close','link')}${overlay==='edit'?btn('save','Done','link'):''}</div>${content}</div></div>`
+ }
+ function log(e,index){
+  const rows=queue.filter(q=>q.e===e).map(({i,logged})=>{
+   const values=logged||e
+   return i===index?
+    `<div class="logrow active"><b class="now">${i+1}</b>${step('kg',actual.kg)}${step('reps',actual.reps)}</div>`:
+    `<div class="logrow ${logged?'past':''}"><span>${logged?'✓':i+1}</span><span>${values.kg}</span><span>${values.reps}</span></div>`
+  })
+  return '<div class="log"><div class="logrow tag"><span>Set</span><span>Kg'+(e.each?' each':'')+'</span><span>Reps</span></div>'+rows.join('')+'</div>'
+ }
+ function live(){
+  if(turn===queue.length)return '<div class="live"><h2>Sets complete</h2><p>'+turn+' working sets</p><div class="panel">Up next: Stretching, 5 min</div></div><footer>'+btn('back','Return to plan','primary')+'</footer>'
+  const {e,i}=queue[turn],next=queue[turn+1]
+  const rest=mode==='rest'
+  const progress=type===2&&!rest?log(e,i):type===1?`<div class="meter">${rest?'':btn('reps-','−','','aria-label="Decrease reps"')}${ring(actual,i)}${rest?'':btn('reps+','+','','aria-label="Increase reps"')}</div>`:`<div class="cells">${cells(e,type,i)}</div>`
+  return `<div class="live"><span class="tag">${e.pair?`<span class="ribbon">Superset ${e.pair}</span>`:''}${rest?'Up next':'<span class="now">Now</span>'}　Set ${i+1} of ${e.n}</span>
+   <h2>${e.name}</h2><small>${e.id===0?'Last time: 62.5 kg × 8 reps':'Target: '+e.kg+' kg × '+e.reps+' reps'}</small>
+   ${progress}
+   ${rest?`<div class="panel"><div class="tag now">Rest</div><div class="clock">${clock(remaining())}</div><div class="row">${btn('less','−15 s')}${btn('more','+15 s')}</div></div>`:
+   type===2?'':`<div class="panel"><span class="tag">Weight in kg${e.each?' each':''}</span>${step('kg',actual.kg)}${type===0?`<hr><span class="tag">Reps</span>${step('reps',actual.reps)}`: ''}</div>`}
+   ${!rest&&e.id===0?'<p>Rest 2:30 after this set</p>':''}
+   ${next?btn('upcoming',`Up next: ${next.e.name}, set ${next.i+1}　›`,'link'):''}</div>
+   <footer>${btn(rest?'skip':'done',rest?'Skip rest':'Set done','primary')}</footer>`
+ }
+ function render(){
+  const oldSheet=phone.querySelector('.sheet')
+  const sameSheet=oldSheet?.dataset.screen===overlay
+  const scrollTop=sameSheet?oldSheet.scrollTop:0
+  const planning=mode==='plan'
+  phone.innerHTML=`<div class="status">17:30<svg width="66" height="15" viewBox="0 0 66 15" fill="currentColor" aria-hidden="true"><path d="M0 13v-4h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V2h3v11zM22 5q8-8 16 0l-2 2q-6-6-12 0zm3 3q5-5 10 0l-2 2q-3-3-6 0zm3 3q2-2 4 0l-2 2z"/><rect x="42" y="2" width="21" height="11" rx="3" stroke="currentColor" fill="none"/><rect x="44" y="4" width="17" height="7" rx="1"/><path d="M65 6h1v3h-1z"/></svg></div>
+   <div class="bar">${planning?'<span class="tag">Before the start</span>':btn('end','End','link')+'<b class="elapsed"></b>'}${btn('coach','<span class="orb"></span>','','aria-label="Coach"')}</div>
+   ${planning?overview():live()}${sheet()}`
+  const sheetNode=phone.querySelector('.sheet')
+  if(sheetNode){
+   sheetNode.dataset.screen=overlay
+   if(oldSheet){
+    sheetNode.parentNode.style.animation=sheetNode.style.animation='none'
+    sheetNode.scrollTop=scrollTop
+   }
+  }
+  if(overlay)for(const child of phone.children)child.inert=child!==phone.lastElementChild
+  linked=''
+  tick()
+ }
+ function remaining(){return Math.max(0,Math.ceil((restEnd-Date.now())/1000))}
+ function tick(){
+  const elapsed=phone.querySelector('.elapsed')
+  if(elapsed)elapsed.textContent=clock(Math.floor((Date.now()-startTime)/1000))
+  if(mode==='rest'){
+   if(!remaining()){mode='live';render()}
+   else phone.querySelector('.clock').textContent=clock(remaining())
+  }
+ }
+ function begin(){
+  clearInterval(timer);overlay='';mode='live';turn=0;startTime=Date.now()
+  queue=groups(plan).flatMap(g=>Array.from({length:Math.max(...g.map(e=>e.n))},(_,i)=>g.filter(e=>e.n>i).map(e=>({e,i}))).flat())
+  actual={...queue[0].e};timer=setInterval(tick,500);render()
+ }
+ function unpair(letter){draft.forEach(e=>{if(e.pair===letter)e.pair=''})}
+ function move(id,to){
+  const blocks=groups(draft),from=blocks.findIndex(g=>g.some(e=>e.id===id))
+  const dest=to===undefined?(from||blocks.length)-1:blocks.findIndex(g=>g.some(e=>e.id===to))
+  blocks.splice(dest,0,...blocks.splice(from,1));draft=blocks.flat()
+ }
+ let drag
+ article.onpointerdown=ev=>{
+  const handle=ev.target.closest('[data-a^=move]')
+  if(handle){drag={handle,y:ev.clientY};handle.setPointerCapture(ev.pointerId)}
+ }
+ article.onpointermove=ev=>{
+  if(!drag)return
+  const dy=ev.clientY-drag.y
+  const row=drag.handle.parentNode
+  Object.assign(row.style,{position:'relative',zIndex:4,transform:'translateY('+dy+'px)',pointerEvents:'none'})
+ }
+ article.onpointercancel=()=>{drag=null;render()}
+ article.onpointerup=ev=>{
+  if(!drag)return
+  const {handle,y}=drag;drag=null
+  if(Math.abs(ev.clientY-y)<6)return
+  const target=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.editrow')?.querySelector('[data-a^=move]')
+  if(target)move(+handle.dataset.a.slice(4),+target.dataset.a.slice(4))
+  render()
+ }
+ article.onclick=ev=>{
+  const a=ev.target.closest('button')?.dataset.a
+  if(!a)return
+  const id=Number(a.at(-1))
+  if(a==='reset')return reset()
+  if(a==='close')overlay=['pick','add'].includes(overlay)?'edit':''
+  else if(a==='edit'){draft=copy(plan);overlay='edit'}
+  else if(a==='save'){linked=draft.find(e=>e.pair&&plan.find(d=>d.id===e.id)?.pair!==e.pair)?.pair;plan=draft;overlay=''}
+  else if(a.startsWith('detail')){selected={...plan.find(e=>e.id===id)};overlay='detail'}
+  else if(a==='apply'){Object.assign(plan.find(e=>e.id===selected.id),selected);overlay=''}
+  else if(a==='pair'){overlay='pick';picks=[]}
+  else if(a.startsWith('pick')){
+   if(picks.includes(id))picks=picks.filter(i=>i!==id)
+   else if(picks.length<2)picks.push(id)
+  }
+  else if(a==='join'){
+   linked=['A','B','C'].find(l=>!draft.some(e=>e.pair===l))
+   const pair=draft.filter(e=>picks.includes(e.id)),at=draft.indexOf(pair[0])
+   pair.forEach(e=>e.pair=linked)
+   draft=draft.filter(e=>!pair.includes(e));draft.splice(at,0,...pair);overlay='edit'
+  }
+  else if(a.startsWith('unpair'))unpair(a.at(-1))
+  else if(a.startsWith('move'))move(id)
+  else if(a.startsWith('remove')){unpair(draft.find(e=>e.id===id).pair);draft=draft.filter(e=>e.id!==id)}
+  else if(a.startsWith('insert')){draft.push({...catalog[id],pair:''});overlay='edit'}
+  else if(a.startsWith('kg')||a.startsWith('reps')){
+   const e=overlay==='detail'?selected:actual,k=a.slice(0,-1)
+   e[k]=Math.max(k==='kg'?0:1,e[k]+(a.endsWith('+')?1:-1)*(k==='kg'&&!e.each?2.5:1))
+   if(type===1&&overlay!=='detail'&&k==='reps'){
+    phone.querySelector('.live .ring').outerHTML=ring(e,queue[turn].i)
+    return
+   }
+   const node=phone.querySelector('[data-a="'+a+'"]').parentNode.querySelector('strong')
+   node.textContent=e[k]
+   if(k==='reps'&&overlay==='detail')phone.querySelector('.sheet .cells').innerHTML=cells(e,0)
+   if(type===0&&overlay!=='detail'&&k==='reps')phone.querySelector('.cell.now').firstChild.textContent=e.reps
+   return
+  }
+  else if(a==='start'){
+   overlay='count';let n=3
+   timer=setInterval(()=>{
+    if(!--n)return begin()
+    phone.querySelector('.count strong').outerHTML='<strong>'+n+'</strong>'
+   },1000)
+  }
+  else if(a==='go')return begin()
+  else if(a==='cancel'){clearInterval(timer);overlay=''}
+  else if(a==='done'){
+   const prev=queue[turn];prev.logged=actual;turn++
+   if(turn<queue.length){
+    actual={...queue[turn].e}
+    if(prev.e.id===0&&actual.id===0){mode='rest';restEnd=Date.now()+150000}
+   }
+  }
+  else if(a==='skip')mode='live'
+  else if(a==='more'||a==='less'){restEnd+=a==='more'?15000:-15000;return tick()}
+  else if(a==='back'){clearInterval(timer);mode='plan';overlay=''}
+  else overlay=a
+  render()
+ }
+ reset()
+}
+concepts.forEach(setup)
+</script>
+</html>
