@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurin 1.2 — Čtyři podoby pauzy</title>
+<style>
+*{box-sizing:border-box}
+:root{--font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;--ink:#0c2824;--green:#00694f;--muted:#47635a;--hair:#1248341a;--soft:#d9f4e9}
+body{margin:0;background:linear-gradient(112deg,#eeeae2,#e3ece5 48%,#dfe5e2);min-height:100vh;color:var(--ink);font:15px var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+main{max-width:1340px;margin:auto;padding:28px 18px 46px}
+header,.row,.top,.status,.dock,.caption{display:flex;align-items:center}
+header,.row,.top,.status,.caption{justify-content:space-between}
+header{margin:0 6px 16px;flex-wrap:wrap;gap:12px}
+h1,h2,h3,h4,p{margin:0}
+h1{font:36px/1.1 "New York",Georgia,serif;letter-spacing:-.045em}
+h1 i{color:#246249}
+header p,.copy{color:#42554b;font-size:14px;line-height:1.55}
+.deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 15px}
+article{min-width:0}
+.caption{margin:0 6px 6px;font-weight:600;font-size:17px;letter-spacing:-.035em}
+.caption span{color:#397760;margin-right:9px;font-size:13px;letter-spacing:.04em}
+.copy{margin:19px 7px 0}
+.phone{isolation:isolate;container-type:inline-size;display:flex;flex-direction:column;position:relative;overflow:hidden;height:868px;border-radius:56px;border:7px solid #141614;box-shadow:0 0 0 2px #8e928b,0 0 0 3px #353934,0 21px 38px -20px #342e2859;background:radial-gradient(ellipse 105% 45% at 92% 10%,#a7f5d6,transparent),linear-gradient(151deg,#f7fcfc,#d2eee9 47%,#eff6fa 70%,#caf3e7)}
+.phone:after{content:"";position:absolute;bottom:7px;background:currentColor;border-radius:8px;width:119px;height:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none}
+.silk{position:absolute;z-index:-1;top:0;right:0;width:100%;pointer-events:none}
+.status{padding:0 29px;height:49px;flex:none;font-weight:600}
+.status:before{content:"";position:absolute;top:11px;width:104px;height:30px;background:#070807;border-radius:30px;left:50%;transform:translateX(-50%)}
+.top{margin:0 18px;min-height:46px}
+.orb{border-radius:100%;background:radial-gradient(at 33% 24%,white,transparent 23%),radial-gradient(at 70% 70%,#1d674d,transparent 54%),conic-gradient(#62ceab,#d2f6d8,#419e80,#aff7de,#62ceab);box-shadow:inset 1px 2px 3px #ffffffbe,inset -2px -3px 6px #164c4066,0 0 0 3px #ffffff6e,0 4px 10px #103d3230;width:37px;height:37px;display:block;margin:auto}
+.glass,.card{background:linear-gradient(120deg,#ffffffb8,#ffffff63);box-shadow:inset 0 1px 1.5px #fff,inset 0 -1px 2px #ffffffd9,0 6px 16px #10483809;backdrop-filter:saturate(140%) blur(17px);border-radius:26px}
+main{max-width:1340px}
+header{margin-bottom:24px}
+h2{font:normal 30px Georgia,serif;letter-spacing:-.04em}
+h3{font-size:18px;letter-spacing:-.035em}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit;text-align:center;border:0;background:none;padding:0;min-width:44px;min-height:44px;font-weight:600}
+button,select{cursor:pointer}
+button:active{opacity:.68}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #008567;outline-offset:-2px}
+.phone{--pad:clamp(10px,4cqw,17px);--purple:#6643a6;--amber:#9a5200;--light:#fff1d2;font-size:clamp(13px,3.8cqw,15px)}
+.phone>*{flex-shrink:0}
+.sheet{position:relative;margin:0 var(--pad)}
+.head{display:flex;align-items:center;gap:8px;margin:0 var(--pad);min-height:66px}
+.head>div:first-child{flex:1}
+.head h2{font-size:clamp(26px,8cqw,35px);line-height:1.04}
+.head p{margin-top:5px;font-size:13px;color:#23483f}
+.coach{display:grid;place-items:center;min-width:44px;min-height:44px}
+.pill{padding:0 16px;color:var(--green);border-radius:26px;font-weight:600}
+.card{background:linear-gradient(125deg,#fffffff0,#ffffffb8);box-shadow:inset 0 1px 2px white,inset 0 -1px 2px white,0 6px 16px #1048380a}
+.bar{margin:auto var(--pad) 24px;display:flex;gap:8px}
+.primary{min-height:54px;color:white;font-size:17px;border-radius:32px;background:linear-gradient(115deg,#075344,#008467);box-shadow:inset 0 1px 2px #ffffff90,0 6px 14px #16634b30;flex:1}
+.rowset{display:grid;align-items:center;text-align:center;min-height:49px;position:relative;border-radius:15px;letter-spacing:-.025em}
+.labels{font-size:10px;font-weight:650;letter-spacing:.045em;text-transform:uppercase;min-height:29px;color:var(--muted)}
+.rowset:not(.labels)+.rowset:not(.now):not(.labels):before{content:"";position:absolute;inset:0 9px auto;height:1px;background:var(--hair)}
+.muted,.last{color:var(--muted);font-size:clamp(12px,3.45cqw,14px)}
+.now{background:linear-gradient(110deg,#ffebc1,#fff6e3);box-shadow:inset 0 0 0 1px #e1a1504d}
+.now .id{color:var(--amber);font-weight:750}
+.tick{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;box-shadow:inset 0 0 0 1.5px #58887a55;margin:auto}
+.done .tick{background:#08775e;color:white}
+.now .tick{background:#fffcf6;box-shadow:inset 0 0 0 2px #cc8526;color:#ae6304}
+.done .id{color:var(--green)}
+.ring{display:grid;position:relative;place-items:center;font-size:19px;font-weight:650;letter-spacing:-.05em;width:46px;height:46px;flex-shrink:0}
+.ring svg{position:absolute;inset:0}
+.ringrow{display:flex;align-items:center;gap:12px}
+.ringrow p{font-size:13px;color:var(--muted);margin-top:4px}
+.ringrow strong{color:var(--green)}
+.violet{color:var(--purple)}
+.deck{gap:32px 22px}
+.copy{max-width:47ch}
+@media(max-width:1140px){main{max-width:900px}.deck{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:770px){main{max-width:454px;padding:20px 10px}.deck{grid-template-columns:1fr}}
+@container(max-width:340px){.status{padding:0 17px}.head{gap:3px}.head h2{font-size:24px}.pill{padding:0 10px}}
+.intro{margin:28px 5px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.intro p{color:#405f56;margin-top:6px;max-width:68ch;line-height:1.4}
+.switch{display:flex;padding:4px;gap:2px;background:#d3e2da;border-radius:40px}
+.switch button{padding:0 15px;border-radius:32px;font-size:14px}
+.switch [aria-pressed=true]{background:white;color:var(--green);box-shadow:0 2px 6px #153c2920}
+section+section{border-top:1px solid #23493933;margin-top:36px}
+.caption{margin:0 5px 11px;min-height:32px}
+.caption button{font-size:14px;color:var(--green);min-height:44px;margin:-6px 0}
+article:first-child .caption{color:var(--green)}
+.steps,.zones{display:flex;gap:4px}
+.steps{margin:10px calc(var(--pad) + 4px) 13px}
+.steps i,.zones i{height:5px;border-radius:6px;background:#0f523520;flex:1}
+.steps .active{background:#d48716}
+.steps .past,.zones .current{background:#027b60}
+.stats{padding:13px 10px 10px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+.metrics div+div{border-left:1px solid var(--hair)}
+.metrics span,.source{font-size:clamp(11px,3.15cqw,13px);color:var(--muted)}
+.metrics b{display:block;font-size:clamp(16px,4.7cqw,21px);letter-spacing:-.05em;margin-top:3px}
+.metrics small{font-size:11px;font-weight:500;letter-spacing:-.02em}
+.zones{margin:11px 5px 7px}
+.zones i{height:4px}
+.source{margin:0 5px}
+.source b{color:var(--green);margin-right:5px}
+.tools{margin:10px var(--pad);display:flex;align-items:center;justify-content:space-between;gap:4px}
+.tools div{display:flex;align-items:center;padding:0 6px}
+.tools div:before{content:"";height:16px;width:1px;background:var(--hair);order:1}
+.tools div button:last-child{order:2}
+.tools button{padding:0 10px;color:var(--green);font-size:clamp(12px,3.65cqw,15px)}
+.tools select{padding:0 5px;font-size:clamp(12px,3.65cqw,15px)}
+.table{padding:6px 7px 4px}
+.rowset{grid-template-columns:13% 22% 16% 16% 20% 13%}
+.rowset:not(.labels){font-size:clamp(14px,4.2cqw,17px)}
+.rowset button{font-size:inherit;min-width:44px}
+.rowset .rir{font-size:13px;color:var(--muted)}
+.rowset:not(.done,.now,.labels){color:#526962}
+.rowset .id{font-weight:600}
+.rowset input{font-size:inherit;width:100%;min-width:44px}
+.actions{margin:2px 5px 0;color:var(--green);padding:0 7px}
+.actions span{font-size:13px}
+.upcoming{margin-top:12px;padding:10px 15px}
+.upcoming .row{margin-bottom:7px;font-size:13px;color:var(--muted)}
+.upcoming .ringrow h3{font-size:16px}
+.upcoming .ringrow p{font-size:13px}
+.upcoming .ring{width:40px;height:40px;font-size:17px}
+.upcoming.pair{background:#f1ecffcf;box-shadow:inset 3px 0 #8964cb,inset 0 1px white}
+.pair .row,.pair h3{color:var(--purple)}
+.rest{position:relative;background:linear-gradient(118deg,#c3f2de,#e3f7f0);color:#084e40;box-shadow:inset 0 0 0 1px #80caac80;overflow:hidden;border-radius:17px}
+.timerbody{display:flex;align-items:center;gap:16px;padding:10px 17px}
+.timerbody>div+div{border-left:1px solid #0a6e5240;padding-left:16px}
+.rest small{display:block;font-size:13px;font-weight:550;margin-bottom:2px}
+.clock{font-size:clamp(28px,8.5cqw,36px);line-height:1.03;letter-spacing:-.06em;font-weight:650}
+.next b{font-size:clamp(18px,5.25cqw,23px);letter-spacing:-.04em}
+.track{height:4px;margin:0 14px;background:#28866b24;border-radius:8px;overflow:hidden}
+.track i{display:block;height:100%;background:#03795d;border-radius:8px}
+.note{font-size:13px;border-top:1px solid #0a6e5226;margin:0 16px;padding:7px 0 10px}
+.enter .rest,.exit .rest{border-radius:15px;background:linear-gradient(105deg,#ffedca,#dbf5e5 70%)}
+.enter .timerbody,.exit .timerbody{padding:8px 16px}
+.enter .clock,.exit .clock{font-size:21px}
+.exit .rest{background:linear-gradient(105deg,#fff1d3,#fff7e6)}
+.exit .timerbody{justify-content:space-between}
+.exit .next b{font-size:17px}
+.over .rest{background:#c9f5df}
+.mode1 .rest{background:radial-gradient(ellipse at 85% 130%,#157967,transparent 65%),linear-gradient(112deg,#082f2b,#095645);color:white;margin-bottom:5px;border-radius:21px;box-shadow:0 6px 14px #0e4b3726,inset 0 1px 1px #ffffff52}
+.mode1 .timerbody{gap:19px;padding:10px 15px}
+.mode1 .timerbody>div+div{border:none;padding:0}
+.mode1 .next small{color:#b6f4d8}
+.mode1 .next b{font-size:clamp(20px,6cqw,27px)}
+.mode1 .note{border:0;margin:6px 0 0;padding:0;font-size:12px;color:#d4ede4}
+.dial{position:relative;display:grid;place-content:center;width:92px;height:92px;flex:none;text-align:center}
+.dial svg{position:absolute;inset:0}
+.dial .clock{font-size:26px}
+.dial small{font-size:11px}
+.mode1.enter .dial,.mode1.exit .dial{width:58px;height:58px}
+.mode1.enter .clock,.mode1.exit .clock{font-size:16px}
+.mode1.exit .rest{color:var(--ink);background:var(--light)}
+.mode1.exit .rest small{color:#795019}
+.mode1.exit .timerbody{justify-content:flex-start}
+.mode1 .now{box-shadow:inset 4px 0 #dd9533;background:#fff2d6}
+.mode1 .stats{background:#ffffff87}
+.mode1 .table{background:#ffffffdf}
+.bar .glass{width:20%;color:var(--green)}
+.bar button{min-height:54px}
+.phone[aria-label] button:disabled{opacity:1}
+.static{pointer-events:none}
+.supertag{font-weight:600;font-size:12px;margin-left:6px}
+.summary{padding:18px;margin-top:20px}
+@container(max-width:350px){
+ .tools button{padding:0 6px}.table{padding:4px 2px}
+ .rowset{grid-template-columns:44px 1fr 44px 44px 50px 44px}
+ .labels{font-size:9px}
+ .timerbody{gap:9px;padding:10px}
+ .timerbody>div+div{padding-left:9px}
+ .stats{padding:12px 4px 9px}.metrics small{font-size:10px}
+ .mode1 .timerbody{gap:9px;padding:10px}
+ .head p{font-size:11px}.supertag{margin-left:3px;font-size:11px}
+}
+.pop{position:absolute;z-index:5;inset:auto 10px 12px;padding:24px;background:#f4fffc;box-shadow:0 0 0 900px #0e292755}
+.pop p{margin:14px 0}
+.table{max-height:357px;overflow:auto;scrollbar-width:none;flex-shrink:1}
+.bar{padding-top:10px}
+.mode1 .table{max-height:365px}
+.next b,.metrics b{white-space:nowrap}
+.metrics b{font-size:clamp(15px,4.55cqw,20px)}
+@container(max-width:359px){.metrics small{display:block;margin-top:1px}.tools select{max-width:39cqw}.tools div{padding:0 3px}.mode1 .note{font-size:11px}}
+.rowset{grid-template-columns:44px 1.24fr 1fr 1fr 1.18fr 44px}
+@container(max-width:350px){
+ .rowset{grid-template-columns:44px 1fr 44px 44px 50px 44px}
+ .rowset .last{font-size:11px}
+ .rowset .rir{font-size:12px}
+ .tools{gap:2px}
+ .tools select{font-size:11px;max-width:38cqw}
+}
+.phone.exit .returning{height:52px;display:grid;align-items:center;text-align:center;grid-template-columns:44px 1fr 1fr 1fr 44px;color:#492f09;background:linear-gradient(110deg,#ffedc8,#fff4d8 70%,#dbf6ed);border-radius:16px;box-shadow:inset 0 0 0 1px #e2a94750}
+.returnId{font-weight:700;color:var(--amber)}
+.returnLabel{font-size:13px;color:var(--green)}
+.returning .tick{box-shadow:inset 0 0 0 2px #c87b18}
+
+.metrics b{font-size:clamp(18px,5cqw,22px)}
+.metrics small{display:inline}
+.editpair{display:flex;align-items:center;gap:6px;min-width:0}
+.editpair label{display:flex;align-items:center;position:relative;background:#ffffffed;border-radius:13px;box-shadow:0 1px 3px #00352b14,inset 0 0 0 1px #0e594020;color:#0a4b3b}
+.editpair input{font-size:18px;width:100%;height:44px;padding-right:24px;border-radius:13px;letter-spacing:-.04em}
+.editpair span{position:absolute;right:6px;font-size:12px;pointer-events:none}
+.editpair label:last-child input{padding-right:33px}
+.editpair label:first-child{width:85px}
+.editpair label:last-child{width:76px}
+.editpair input:focus{background:white}
+.next{min-width:0}
+.next small{margin-bottom:5px}
+.table:has(.rest){max-height:392px}
+@container(max-width:365px){
+ .editpair{gap:3px}
+ .editpair input{font-size:16px;padding-right:19px}
+ .editpair label:last-child input{padding-right:28px}
+ .editpair span{right:4px;font-size:11px}
+ .editpair label:first-child{width:70px}
+ .editpair label:last-child{width:60px}
+ .mode1 .dial{width:80px;height:80px}
+ .mode1 .dial .clock{font-size:22px}
+}
+.switch{flex-wrap:wrap;border-radius:22px;align-items:center}
+.switch select{max-width:215px;padding:0 10px;color:#0a5847}
+.switch option{background:white}
+.switch [aria-pressed=true]{background:white}
+.equipment{display:grid;grid-template-columns:37% 1fr 44px 44px;align-items:center;gap:4px;padding:5px 9px;margin-bottom:8px;min-height:74px;border-radius:20px;background:linear-gradient(115deg,#f9fffded,#ffffffa3)}
+.equipment button,.bump{font-size:21px;color:var(--green);border-radius:16px;background:#ffffffc9;box-shadow:0 1px 5px #0e4d3212,inset 0 0 0 1px #00594114}
+button:disabled[data-shift]{opacity:.4}
+.rig{position:relative;display:grid;place-items:center;overflow:hidden;min-height:56px;pointer-events:none}
+.gearinfo{text-align:left;line-height:1.15;padding-left:4px}
+.gearinfo small{display:block;color:var(--muted);font-size:11px;font-weight:500;letter-spacing:-.01em}
+.gearinfo b{font-size:17px;display:block;margin:2px 0;letter-spacing:-.04em}
+.iron{width:126px;height:54px;display:grid;align-items:center;position:absolute;left:50%;transform:translateX(-50%)}
+.shaft,.iron:before,.iron:after,.bell:before{content:"";position:absolute;background:linear-gradient(#596661,#fafafa 29%,#b5bdbd 55%,#515e5c 95%);height:6px;left:1%;width:98%;border-radius:2px}
+.barRig .shaft{z-index:0}
+.iron.barRig{margin:0;padding:0}
+.iron.barRig:before,.iron.barRig:after{width:36%;height:10px}
+.iron:after{left:auto;right:1%}
+.iron.smithRig:before,.iron.smithRig:after{height:100%;width:7px;left:34%;background:linear-gradient(90deg,#586361,#edf2f2,#626a68)}
+.iron.smithRig:after{left:auto;right:34%}
+.disc{position:absolute;width:8px;border-radius:3px;box-shadow:inset 1px 1px 1px #fff9,inset -2px -1px 2px #071a2552,0 1px 1px #082b3144;background:linear-gradient(#ffffff44 0%,transparent 30%,#0002 95%),var(--tone);z-index:2}
+.stack{position:relative;width:min(100%,104px);height:54px;background:linear-gradient(90deg,#14191a 11%,white 14%,#121517 17% 83%,#e6eeee 86%,#14191a 89%);border-radius:10px}
+.slab{position:absolute;left:5px;right:5px;height:15px;padding-left:13%;font-size:11px;color:#faffff;line-height:15px;background:linear-gradient(#586467,#20262b);border-radius:4px;box-shadow:inset 0 1px 1px #fff4}
+.slab i,.pin{position:absolute;left:61%;border-radius:10px;background:#040708;width:8px;height:8px;top:3px}
+.pinned{background:linear-gradient(#2c8a78,#174941)}
+.pin{width:24%;height:9px;background:linear-gradient(#bdffed,#39cfa7 64%,#086858);box-shadow:0 1px 2px #000b}
+.bells{display:flex;gap:5px;width:100%;justify-content:center}
+.bell{display:flex;justify-content:space-between;align-items:center;position:relative;width:47%;max-width:60px}
+.bell b,.bell i{z-index:1;display:grid;place-items:center;background:linear-gradient(120deg,#596364,#142122 79%);height:var(--h);width:35%;color:white;font-size:11px;border-radius:5px;box-shadow:inset 1px 1px 2px #ffffff66,inset -2px -2px 1px #141618}
+.rirhelp{color:var(--muted);font-size:12px;padding:5px 8px 7px;text-align:center;border-top:1px solid var(--hair)}
+.tools{margin:7px var(--pad)}
+.tools .station{padding:0 13px;line-height:44px;font-weight:600;color:var(--green)}
+.steps{margin:5px 20px 8px}
+.upcoming{margin-top:7px;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:5px;flex-direction:row-reverse}
+.upcoming .row{margin:0;font-size:12px}
+.upcoming .row span,.upcoming .ringrow p{display:none}
+.upcoming .ringrow{gap:7px}
+.upcoming .ringrow h3{font-size:14px}
+.upcoming .ring{width:34px;height:34px;font-size:14px}
+.resting .rowset:not(.labels),.over .rowset:not(.labels){min-height:44px}
+.mode1 .table:has(.rest){max-height:390px}
+.rowset .rir{font-size:15px}
+.rowset.now button.rir{color:var(--amber);font-weight:700}
+.rowset.now input{background:#ffffff80;border-radius:12px}
+@container(max-width:365px){
+ .equipment{grid-template-columns:33% 1fr 44px 44px;padding:4px;gap:2px}
+ .gearinfo b{font-size:14px}
+ .gearinfo small{font-size:10px}
+ .iron{scale:.75;transform-origin:left center}
+ .bell b{font-size:9px}
+ .tools .station{padding:0 9px}
+ .rirhelp{font-size:11px}
+}
+
+.tools .station:before{display:none}
+
+.phone .tools .station{white-space:nowrap}
+.equipment .rig{min-width:0}
+
+.phone.resting .actions,.phone.over .actions{margin-top:0}
+.phone.resting .stats,.phone.over .stats{padding-top:10px;padding-bottom:7px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 6px}
+nav a{font-size:14px;min-height:44px;display:grid;align-items:center;text-decoration:none;padding:0 16px;border:1px solid #0e4b3430;color:var(--green);border-radius:24px}
+nav a:hover{background:white}
+@media(min-width:1830px){main{max-width:2160px}.deck{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:1141px) and (max-width:1829px){article:first-child{grid-row:span 2;position:sticky;align-self:start;top:10px}}
+.mode1 .rest.thumb{margin:0 var(--pad);background:linear-gradient(130deg,#08332b,#08644f);padding:0 11px 11px;border-radius:26px}
+.mode1 .thumb .track{background:#ffffff33;margin:0 8px}
+.mode1 .thumb .track i{background:#8ff0ca}
+.mode1.resting .bar,.mode1.over .bar{margin-top:0}
+.mode1.resting .upcoming,.mode1.over .upcoming{margin-bottom:auto}
+.mode1.resting .actions,.mode1.over .actions{display:none}
+.mode1.resting .upcoming,.mode1.over .upcoming{margin-top:6px;padding:5px 13px}
+.mode1 .thumb .resthead{padding:8px 7px 10px}
+.resthead,.resthead>div,.oneline,.twins,.stepper,.padfields{display:flex;align-items:center;justify-content:space-between}
+.resthead>div{gap:9px}
+.resthead small{margin:0;font-size:14px}
+.resthead .clock{font-size:27px}
+.resthead>b{font-size:14px}
+.twins{gap:7px}
+.stepper{flex:1;background:#ffffff17;border-radius:18px;padding:4px;text-align:center}
+.stepper button{border-radius:15px;background:#ffffff22;color:#e5fff7}
+.stepper b{display:block;font-size:19px;letter-spacing:-.045em}
+.stepper span{font-size:11px;opacity:.9}
+.slot{border-radius:16px;background:linear-gradient(120deg,#bcf1d8,#d9f6ec)}
+.oneline{padding:10px 15px}
+.oneline .clock{font-size:32px}
+.oneline small{font-weight:600}
+.oneline .editpair input{font-size:19px}
+.mode0 .now input{box-shadow:inset 0 0 0 1px #e6bb6d55}
+.mode0 .slot .editpair{gap:5px}
+.mode2 .rolls{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;align-items:center;padding:0 9px;margin-bottom:4px;background:linear-gradient(135deg,#d9f7f0,#bcead9)}
+.rolltime{text-align:center}
+.rolltime .clock{font-size:clamp(25px,8cqw,35px)}
+.rolltitle{margin-top:8px;font-size:13px;font-weight:600}
+.wheel{display:flex;flex-direction:column;text-align:center;touch-action:none;user-select:none;cursor:ns-resize}
+.wheel button{color:#447667;font-size:16px;font-weight:500;min-height:44px}
+.wheel button:first-child{background:linear-gradient(#c9f3e648,#ffffff36)}
+.chosen{min-height:44px;display:flex;gap:4px;justify-content:center;align-items:baseline;background:#ffffffda;padding-top:9px;border-radius:14px;box-shadow:0 2px 6px #0e4a3610}
+.chosen b{font-size:21px;letter-spacing:-.05em}
+.chosen small{font-size:11px}
+.mode2 .now{box-shadow:inset 4px 0 #e19a30}
+.mode2.resting .actions,.mode2.over .actions{display:none}
+.mode2.resting .table,.mode2.over .table{padding-bottom:8px}
+.mode3 .pad{padding:0 13px 10px;background:linear-gradient(120deg,#f9fffd,#def7ee)}
+.pad .resthead{padding:7px 2px}
+.padfields{gap:8px}
+.padfields button{background:#def4ec;flex:1;border-radius:14px}
+.padfields b{font-size:21px;letter-spacing:-.045em}
+.padfields .picked{color:white;background:#06634f}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px}
+.keypad button{font-size:19px;color:#0c382f;border-radius:14px;background:#ffffffdf;box-shadow:0 1px 2px #19473420}
+.keypad button:last-child{font-size:14px}
+.pad .context{text-align:center;font-size:12px;padding-top:8px}
+.mode3 .table:has(.pad){padding:0}
+.mode3 .now input{outline:1px solid #d5b17766;outline-offset:-2px}
+@container(max-width:365px){
+ .mode1 .rest.thumb{padding:0 4px 7px}
+ .stepper{padding:1px}
+ .twins{gap:3px}
+ .stepper b{font-size:16px}
+ .resthead>b{font-size:12px}
+ .resthead .clock{font-size:23px}
+ .mode0 .oneline{padding:9px}
+ .mode2 .rolls{gap:3px;padding:0 5px}
+ .chosen b{font-size:18px}
+ .rolltitle{font-size:11px}
+ .chosen small{font-size:10px}
+}
+
+.presets{display:flex;padding:0 10px 9px;gap:7px}
+.presets button{border-radius:14px;flex:1;background:#ffffffa8;color:var(--green);font-size:12px}
+.presets b{display:block;color:var(--ink);font-size:14px;margin-top:1px}
+.mode0.resting .actions,.mode0.over .actions{display:none}
+.mode0 .slot{margin:2px 0}
+</style>
+<main><header><h1>Aurin <i>Čtyři podoby pauzy</i></h1><p>Aurin 1.2 &nbsp; / &nbsp; Čistý přehled</p></header><div id="board"></div></main>
+<script>
+const silk=type=>`<svg class="silk" viewBox="0 0 396 425" aria-hidden="true">
+ <defs>
+  <linearGradient id="mint${type}" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#006858"/><stop offset=".52" stop-color="#16af89"/><stop offset="1" stop-color="#64ecc1"/></linearGradient>
+  <linearGradient id="wave${type}" x1=".2" y1=".1" x2=".8" y2=".8">
+   <stop stop-color="#f8ffff"/><stop offset=".34" stop-color="#acf2dd"/><stop offset=".6" stop-color="#49d6aa"/><stop offset=".74" stop-color="#0baf8a"/><stop offset="1" stop-color="#a1edf8"/>
+  </linearGradient>
+  <linearGradient id="veil${type}" x2=".1" y2="1"><stop stop-color="white" stop-opacity=".85"/><stop offset=".7" stop-color="#c5f5ee" stop-opacity="0"/></linearGradient>
+ </defs>
+ <path d="M-50 270 C210 265 183 70 320 37 Q385 19 450 77 L437 230 Q208 117 -50 310" fill="url(#wave${type})"/>
+ <path d="M-20 232 C239 72 237 259 440 48 V440 H-20Z" fill="url(#veil${type})" stroke="#ffffff70"/>
+ <path d="M-20 283 Q68 168 208 173 T432 114 V382 H-20Z" fill="url(#veil${type})"/>
+</svg>`
+const statusBar=`<div class="status">17:30<svg width="66" height="15" viewBox="0 0 66 15" fill="currentColor" aria-hidden="true"><path d="M0 13v-4h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V2h3v11zM22 5q8-8 16 0l-2 2q-6-6-12 0zm3 3q5-5 10 0l-2 2q-3-3-6 0zm3 3q2-2 4 0l-2 2z"/><rect x="42" y="2" width="21" height="11" rx="3" stroke="currentColor" fill="none"/><rect x="44" y="4" width="17" height="7" rx="1"/><path d="M65 6h1v3h-1z"/></svg></div>
+   `
+const board=document.querySelector('#board')
+const coach='<div class="coach" aria-label="Coach"><span class="orb"></span></div>'
+const tick='<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8l3.2 3.2L13 4.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>'
+function ring(n,val,key){
+ return `<span class="ring">${val}<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="url(#mint${key})" stroke-width="4" stroke-linecap="round" transform="rotate(-79 24 24)" pathLength="100" stroke-dasharray="${100/n-6.2} 6.2"/></svg></span>`
+}
+const stages=['set','enter','rest','over','exit']
+const labels=['Série','Úprava v pauze','Konec pauzy','Další série']
+const intro=[
+ ['Minule, nebo podle plánu','Jedním klepnutím převezmeš váhu a opakování z minula nebo se vrátíš k plánu. Obě čísla můžeš také přepsat.'],
+ ['Ovládání palcem','Pauza se přesune nad tlačítka. Váhu i opakování upravíš jedním klepnutím bez klávesnice.'],
+ ['Dvě stupnice','Čísla posuň prstem nahoru nebo dolů. Můžeš také klepnout na sousední hodnotu.'],
+ ['Číselná klávesnice','Tabulku při pauze vystřídá klávesnice. Vyber váhu nebo počet opakování a zadej nové číslo.']
+]
+// Equipment presets for this demo gym, in kg. Only the matching loader is shown.
+const stations=[
+ ['Bench press','Barbell',65,62.5,8,4,'bar'],
+ ['Seated row','Cable 1:1',45,40,10,3,'stack'],
+ ['Shoulder press','Dumbbells',16,14,10,3,'db'],
+ ['Smith press','Smith',65,62.5,8,4,'smith'],
+ ['Chest press','Machine',45,40,10,4,'stack']
+]
+const lifts=stations.map(([name,gear,kg,last,reps,n,kind])=>({name,gear,kg,last,reps,n,kind}))
+const gyms={bar:[20,2.5,250],smith:[15,2.5,245],stack:[5,5,120],db:[2,2,40]}
+function loadFor(s){
+ const ahead=['enter','rest','over','exit'].includes(s.phase)
+ return s.data[s.side][s.k-1+Number(ahead)]
+}
+function possible(e,x){
+ const [min,step,max]=gyms[e.kind]
+ return x>=min&&x<=max&&Number.isInteger((x-min)/step)
+}
+function discs(e){
+ let left=(e.kg-gyms[e.kind][0])/2
+ const out=[]
+ for(const n of [25,20,15,10,5,2.5,1.25])while(left>=n){left-=n;out.push(n)}
+ return out
+}
+function rig(e,firstVisible){
+ const {kind,kg}=e
+ if(kind==='stack'){
+  const first=firstVisible&&kg>=firstVisible&&kg<=firstVisible+10?firstVisible:Math.max(5,Math.min(110,kg-5))
+  const slot=(kg-first)/5
+  return `<div class="stack" data-slot="${slot}">${[0,1,2].map(j=>`<div class="slab ${j===slot?'pinned':''}" style="top:${j*16+(j>slot?4:0)+2}px">${first+5*j}<i></i></div>`).join('')}<span class="pin" style="top:${5+16*slot}px"></span></div>`
+ }
+ if(kind==='db')return `<div class="bells">${[0,1].map(()=>`<div class="bell" style="--h:${21+kg*.46}px"><i></i><b>${kg}</b></div>`).join('')}</div>`
+ const plates=discs(e)
+ const pitch=Math.min(9,33/Math.max(1,plates.length-1))
+ return `<div class="iron ${kind}Rig"><div class="shaft"></div>${[-1,1].map(dir=>plates.map((n,j)=>{
+  const [height,color]=({25:[50,'#996247'],20:[47,'#758ab8'],15:[43,'#64858c'],10:[38,'#639581'],5:[34,'#aeb2b9'],2.5:[29,'#85817b'],1.25:[25,'#aba8a0']})[n]
+  return `<i class="disc" data-piece="${dir}:${j}:${n}" style="--dir:${dir};--tone:${color};width:${Math.min(8,pitch-0.4)}px;height:${height}px;left:calc(50% + ${dir*(24+pitch*j)-4}px)"></i>`
+ }).join('')).join('')}</div>`
+}
+function equipment(e,firstVisible){
+ const step=gyms[e.kind][1]
+ const stack=e.kind==='stack',db=e.kind==='db',smith=e.kind==='smith'
+ const parts=stack?'Pin in '+e.kg+' kg slot':db?'Two dumbbells':(discs(e).length?discs(e).join(' + ')+' kg per side':'No plates')
+ const label=stack?'Weight stack':db?'Dumbbells':smith?'Smith, 15 kg base':'20 kg bar'
+ return `<div class="rig ${e.kind}View" role="img" aria-label="${label}, ${parts}, ${e.kg} kg${db?' each':''}">${rig(e,firstVisible)}</div>
+ <div class="gearinfo" aria-live="polite"><small>${label}</small><b>${e.kg} kg${db?' each':''}</b><small>${parts}</small></div>
+ ${[-1,1].map(dir=>`<button data-shift="${dir}" data-field="kg" aria-label="${dir<0?'Remove':'Add'} ${step} kg" ${possible(e,e.kg+dir*step)?'':'disabled'}>${dir<0?'−':'+'}</button>`).join('')}`
+}
+function redrawGear(el,e,old){
+ const box=el.querySelector('.equipment')
+ if(!box||old===e.kg)return
+ const prev=box.querySelector('.rig')
+ const oldPin=prev.querySelector('.pin')?.offsetTop
+ const firstVisible=Number(prev.querySelector(".slab")?.textContent)
+ box.innerHTML=equipment(e,firstVisible)
+ const fresh=box.querySelector('.rig')
+ const options={duration:330,easing:'cubic-bezier(.15,.7,.25,1)'}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||e.kind==='db'){
+  fresh.animate([{opacity:.25},{opacity:1}],options)
+ }else if(e.kind==='stack'){
+  const pin=fresh.querySelector('.pin')
+  const delta=oldPin-pin.offsetTop||Math.sign(old-e.kg)*16
+  const gap=Math.sign(Number(fresh.querySelector(".slab").textContent)-firstVisible)*16
+  for(const slab of fresh.querySelectorAll('.slab'))slab.animate([{transform:'translateY('+gap+'px)'},{transform:'none'}],options)
+  pin.animate([{transform:'translateY('+delta+'px)'},{transform:'none'}],options)
+  for(const slab of fresh.querySelectorAll('.slab'))slab.animate([{opacity:.5},{opacity:1}],options)
+ }else{
+  for(const piece of fresh.querySelectorAll('.disc')){
+   if(!prev.querySelector('[data-piece="'+piece.dataset.piece+'"]'))piece.animate([{translate:piece.style.getPropertyValue('--dir')*45+'px',opacity:0},{translate:'0px',opacity:1}],options)
+  }
+  for(const piece of prev.querySelectorAll('.disc')){
+   if(fresh.querySelector('[data-piece="'+piece.dataset.piece+'"]'))continue
+   const x=piece.style.getPropertyValue('--dir')*45
+   piece.removeAttribute('data-piece')
+   fresh.querySelector('.iron').append(piece)
+   piece.animate([{translate:'0px',opacity:1},{translate:x+'px',opacity:0}],options).onfinish=()=>piece.remove()
+  }
+ }
+}
+const clock=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+function init(v,phase,index,ss,station){
+ const side=ss?(index===1?2:1):station
+ return {v,phase,index,ss,side,k:ss?1:2,left:phase==='rest'?53:phase==='enter'?90:0,total:90,planned:90,
+  data:lifts.map(x=>Array.from({length:x.n},()=>({...x,rir:2})))}
+}
+function setrow(s,e,num,logged,active){
+ const cl=active?'now':logged?'done':''
+ const val=key=>active&&s.index===0?`<input aria-label="${key}" inputmode="${key==='kg'?'decimal':'numeric'}" data-key="${key}" value="${e[key]}">`:e[key]
+ return `<div data-num="${num}" class="rowset ${cl}"><span class="id">${num}</span><span class="last">${e.last} × ${lifts[s.side].reps}</span>
+ ${['kg','reps'].map(k=>`<b>${val(k)}</b>`).join('')}
+ <button class="rir" aria-label="RIR, reps in reserve" data-act="rir" ${active?'':'disabled'}>${active||logged?e.rir:'—'}</button>
+ <button aria-label="Log set ${num}" data-act="log" ${active?'':'disabled'}><span class="tick">${logged||active?tick:''}</span></button></div>`
+}
+function fields(next){
+ return '<div class="editpair">'+['kg','reps'].map(key=>
+  `<label><input aria-label="Next set ${key}" inputmode="${key==='kg'?'decimal':'numeric'}" data-next="${key}" value="${next[key]}"><span>${key}</span></label>`
+ ).join('<b aria-hidden="true">×</b>')+'</div>'
+}
+function restCell(s,next){
+ const {phase,v,left,k,ss,total}=s
+ if(phase==='exit'){
+  return `<div class="rest returning"><span class="returnId">${k+1}</span><span class="returnLabel">Ready</span><strong>${next.kg} kg</strong><strong>${next.reps} reps</strong><span class="tick"></span></div>`
+ }
+ const brief=phase==='enter'
+ const title=ss?'A1  Seated row, set '+(k+1):'Next set '+(k+1)
+ const timer=`<small>${phase==='over'?'Rest over':phase==='enter'?(ss?'Round ':'Set ')+k+' saved':'Rest'}</small><div class="clock">${clock(left)}</div>`
+ return variants(s,next,title,timer)
+}
+const variantLabels=['Minule, nebo podle plánu','Ovládání palcem','Dvě stupnice','Číselná klávesnice']
+function variants(s,next,title,timer){
+ const {v,left,total,k,side}=s
+ const line=`<div class="track"><i style="width:${100*(1-left/total)}%"></i></div>`
+ const header=`<div class="resthead"><div>${timer}</div><b>${title}</b></div>`
+ const unit=next.kind==='db'?'kg each':'kg'
+ const info=`<div class="context">Last time ${next.last} ${unit} × ${lifts[side].reps} reps</div>`
+ if(v===0)return `<div class="rest slot">${line}<div class="oneline"><div>${timer}</div><div><small>${title}</small>${fields(next)}</div></div><div class="presets"><button data-preset="last">Last time <b>${next.last} kg × ${lifts[side].reps}</b></button><button data-preset="plan">Plan <b>${lifts[side].kg} kg × ${lifts[side].reps}</b></button></div></div>`
+ if(v===1){
+  const stepper=key=>`<div class="stepper"><button class="bump" data-shift="-1" data-field="${key}" aria-label="Decrease ${key}">−</button>
+   <div><b data-val="${key}">${next[key]}</b><span>${key==='kg'?unit:key}</span></div>
+   <button class="bump" data-shift="1" data-field="${key}" aria-label="Increase ${key}">+</button></div>`
+  return `<div class="rest thumb">${line}${header}<div class="twins">${stepper('kg')}${stepper('reps')}</div></div>`
+ }
+ if(v===2){
+  return `<div class="rest rolls"><div class="rolltime">${timer}<div class="rolltitle">${title}</div></div>
+  ${['kg','reps'].map(key=>`<div class="wheel" data-wheel="${key}">${wheel(next,key)}</div>`).join('')}</div>`
+ }
+ const key=s.key||'kg'
+ return `<div class="rest pad">${line}${header}
+ <div class="padfields">${['kg','reps'].map(x=>`<button data-pick="${x}" class="${key===x?'picked':''}"><b data-val="${x}">${next[x]}</b> ${x==='kg'?unit:x}</button>`).join('<span>×</span>')}</div>
+ <div class="keypad">${['1','2','3','4','5','6','7','8','9','.','0','Delete'].map(d=>`<button data-digit="${d}">${d}</button>`).join('')}</div>
+ <div class="context">${info}</div></div>`
+}
+function wheel(e,key){
+ const delta=key==='kg'?gyms[e.kind][1]:1
+ const label=key==='kg'&&e.kind==='db'?'kg each':key
+ return [-1,0,1].map(i=>{
+  const n=e[key]+i*delta
+  const allowed=key==='kg'?possible(e,n):n>0&&n<=99
+  return i?`<button data-shift="${i}" data-field="${key}" ${allowed?'':'disabled'}>${allowed?n:''}</button>`:`<div class="chosen"><b>${n}</b><small>${label}</small></div>`
+ }).join('')
+}
+function refresh(el,s){
+ const x=loadFor(s)
+ el.querySelectorAll('[data-val]').forEach(b=>b.textContent=x[b.dataset.val])
+ el.querySelectorAll('[data-wheel]').forEach(w=>w.innerHTML=wheel(x,w.dataset.wheel))
+ for(const b of el.querySelectorAll('.stepper button')){
+  const dir=Number(b.dataset.shift)
+  b.disabled=b.dataset.field==='kg'?!possible(x,x.kg+dir*gyms[x.kind][1]):x.reps+dir<1||x.reps+dir>99
+ }
+ if(el.querySelector('.pad')){
+  el.querySelectorAll('[data-pick]').forEach(b=>b.classList.toggle('picked',b.dataset.pick===(s.key||'kg')))
+  el.querySelector('.pad .context').textContent='Last time '+x.last+' kg × '+lifts[s.side].reps+' reps'
+ }
+}
+function body(s){
+ const {phase,v,index,side,k,ss,data}=s
+ const key='l'+v+'i'+index
+ const rest=stages.slice(1).includes(phase),end=phase==='end'
+ const ex=lifts[side],list=data[side],next=list[k]
+ const logged=k-1+(rest||s.completed?1:0)
+ const segment=ss?side+1:0
+ const cell=rest?restCell(s,next):''
+ const rows=list.map((e,j)=>{
+  if(rest&&j===k)return ''
+  return setrow(s,e,j+1,j<logged,!rest&&j===k-1)+(rest&&!v&&j===k-1?cell:'')
+ }).join('')
+ const partner=side===1?lifts[2]:lifts[1]
+ const controls=phase==='exit'?'<button class="primary" disabled>Set done</button>':rest?`<button class="glass" data-act="less">−15 s</button><button class="primary" data-act="skip">${s.left?'Skip rest':'Start set'}</button><button class="glass" data-act="more">+15 s</button>`:`<button class="primary" data-act="${end?'reset':'log'}">${end?'Restart demo':'Set done'}</button>`
+ const gear=ex.gear
+ const metrics=[['Total',ss?'26:40':'10:52',''],['Heart rate',128,'bpm'],['Calories',ss?163:74,'kcal']]
+ return silk(key)+statusBar+`
+ <div class="head"><div><h2>${ex.name}</h2><p>This exercise 2:52 ${ss?'<span class="violet supertag">A'+side+'</span>':''}</p></div><button class="glass pill" data-act="finish">Finish</button>${coach}</div>
+ <div class="steps">${Array.from({length:8},(_,i)=>`<i class="${i===segment?'active':i<segment?'past':''}"></i>`).join('')}</div>
+ <div class="stats sheet card"><div class="metrics">${metrics.map(([n,x,u])=>`<div><span>${n}</span><b>${x} <small>${u}</small></b></div>`).join('')}</div>
+ <div class="zones"><i></i><i class="current"></i><i></i><i></i><i></i></div><div class="row source"><span><b>Zone 2</b>120–139 bpm</span><span>Apple Watch</span></div></div>
+ ${end?'<div class="card sheet summary"><h2>Demo complete</h2><p>No workout data was saved.</p></div>':`
+ <div class="tools"><div class="glass station">${gear}</div><div class="glass"><button data-act="tech">Technique</button><button data-act="history">History</button></div></div>
+ <div class="sheet card equipment">${equipment(loadFor(s))}</div>
+ <div class="table card sheet">
+ ${v===3&&rest?cell:` ${v===2?cell:''}
+ <div class="rowset labels"><span>Sets</span><span>Last</span><span>${side===2?'kg each':'kg'}</span><span>Reps</span><span>RIR</span><span>${tick}</span></div>
+ ${rows}
+ ${!rest&&s.k===(ss?1:2)?`<div class="rirhelp">RIR ${list[k-1].rir} means you could do ${list[k-1].rir} more ${list[k-1].rir===1?'rep':'reps'}.</div>`:''}
+ <div class="row actions">${rest?(phase==='enter'?'<span></span>':'<span>'+(ss?'Round ':'Set ')+k+' saved</span>'):ss&&side===1?'<span>No rest before A2</span>':'<button data-act="length">Rest '+clock(s.planned)+'</button>'}<button data-act="add">+ Set</button></div>`}</div>
+ ${ss?`<div class="upcoming sheet pair glass"><div class="row"><b>Superset A</b><span>Round ${k} of ${list.length}</span></div><div class="ringrow">${rest?'<h3>A1, then A2</h3>':ring(3,partner.kg,key)+'<div><h3>'+(side===1?'A2':'A1')+'  '+partner.name+'</h3><p>'+(side===1?'Next without rest':'After rest')+'</p></div>'}</div></div>`:
+ `<div class="upcoming sheet glass"><div class="row"><b>7 upcoming</b><span>Next exercise</span></div><div class="ringrow">${ring(5,40,key)}<div><h3>Lat pulldown</h3><p>5 sets × 12 reps, <strong>40 kg</strong></p></div></div></div>`}
+ `}
+ ${v===1&&rest?cell:''}
+ <div class="bar">${controls}</div>`
+}
+function render(el,s,animate=false){
+ const rects=new Map([...el.querySelectorAll('.rowset,.upcoming,.actions,.rest')].map(e=>[e.dataset.num||e.classList[0],e.getBoundingClientRect()]))
+ const from=el.querySelector('.rest,.now')?.getBoundingClientRect()
+ const previous=el.querySelector('.equipment')
+ const oldKg=Number.parseFloat(previous?.querySelector('.gearinfo b')?.textContent)
+ el.className='phone '+(s.index?'static ':'')+'mode'+s.v+' '+(s.phase==='rest'?'resting':s.phase)
+ el.innerHTML=body(s)
+ const box=el.querySelector('.equipment')
+ if(animate&&previous&&box&&previous.querySelector('.rig').className===box.querySelector('.rig').className&&oldKg!==loadFor(s).kg){
+  box.replaceWith(previous)
+  redrawGear(el,loadFor(s),oldKg)
+ }
+ if(s.index===0&&s.phase==='set'){
+  const table=el.querySelector('.table'),row=el.querySelector('.now')
+  if(row&&row.offsetTop+row.offsetHeight>table.clientHeight)table.scrollTop=row.offsetTop-48
+ }
+ if(s.phase==='rest'||s.phase==='over')refresh(el,s)
+ if(!animate)return
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const target=el.querySelector('.rest,.now')
+ const opts={duration:reduce?180:405,easing:'cubic-bezier(.22,.74,.15,1)'}
+ for(const e of el.querySelectorAll('.rowset,.upcoming,.actions,.rest,.bar')){
+  const old=e===target?from:rects.get(e.dataset.num||e.classList[0])
+  const r=e.getBoundingClientRect()
+  if(reduce){
+   if(e===target||!old)e.animate([{opacity:0},{opacity:1}],opts)
+   continue
+  }
+  if(!old){e.animate([{opacity:.35},{opacity:1}],opts);continue}
+  e.style.transformOrigin='top left'
+  const move='translate('+(old.x-r.x)+'px,'+(old.y-r.y)+'px) scale('+(old.width/r.width)+','+(old.height/r.height)+')'
+  e.animate([{transform:move},{transform:'none'}],opts)
+  if(e===target){
+   e.style.zIndex=3
+   for(const c of e.children)c.animate([{opacity:0},{opacity:1}],opts)
+  }
+ }
+}
+function setup(v){
+ const section=document.createElement('section');section.id='direction'+v
+ section.innerHTML=`<div class="intro"><div><h2>0${v+1} &nbsp; ${intro[v][0]}</h2><p>${intro[v][1]}</p></div><div class="switch"><button>Samostatně</button><select aria-label="Ukázkový cvik">${lifts.map((e,i)=>`<option value="${i}">${e.name} / ${e.gear}</option>`).join('')}</select><button>Supersérie A</button></div></div><div class="deck"></div>`
+ board.append(section)
+ let timeout,interval,s,el,station=0
+ function stop(){clearTimeout(timeout);clearInterval(interval)}
+ function draw(ss){
+  stop()
+  section.querySelector('.switch select').disabled=ss
+  const deck=section.querySelector('.deck')
+  deck.innerHTML=''
+  section.querySelectorAll('.switch button').forEach((b,i)=>b.setAttribute('aria-pressed',String(!!i===ss)))
+  const notes=[ss?'Zapiš A1 a potom A2. Až po druhém cviku začne pauza.':'Zkus Set done, uprav váhu i opakování a klepni na Skip rest.',
+   ss?'A2 začíná hned po přítahu. Pauza přijde až po tlacích.':'První série je hotová, druhou právě cvičíš.',
+   ss?'Po A2 se objeví čas do dalšího kola.':'Po zápisu druhé série se otevře odpočet.',
+   'V pauze klepni na váhu nebo počet opakování. Změna se přenese do příští série.',
+   'Posledních deset sekund se ukáže stručná rada k provedení.',
+   ss?'Další kolo začne přítahy A1.':'Odpočet ustoupí a třetí série se vrátí na své místo.']
+  notes.splice(2,4,'Během pauzy uprav váhu i počet opakování.','Po doběhnutí času vidíš obě nové hodnoty.',ss?'Změna platí pro A1 dalšího kola.':'Upravená je jen další série.')
+  ;['set','set','rest','over','set'].forEach((phase,index)=>{
+   const a=document.createElement('article')
+   a.innerHTML=`<div class="caption"><div><span>${index?'0'+index:'LIVE'}</span>${index?labels[index-1]:'Vyzkoušej si'} </div>${index?'':'<button>Od začátku</button>'}</div><div lang="en" ${index?'inert':''}></div><p class="copy">${notes[index]}</p>`
+   const state=init(v,phase,index,ss,station)
+   if(index>=2){
+    const changed=state.data[state.side][state.k]
+    changed.kg+=gyms[changed.kind][1];changed.reps--
+    if(index===4)state.k++
+   }
+   const phone=a.children[1]
+   deck.append(a)
+   render(phone,state)
+   if(!index){el=phone;s=state;a.querySelector('button').onclick=()=>draw(ss);let swipe=null,block=false
+    el.onpointerdown=e=>{
+     const w=e.target.closest('[data-wheel]')
+     if(w)swipe={y:e.clientY,key:w.dataset.wheel}
+    }
+    el.onpointercancel=()=>swipe=null
+    el.onpointerup=e=>{
+     if(!swipe)return
+     const {y,key}=swipe;swipe=null
+     const dy=y-e.clientY
+     if(Math.abs(dy)<12||!['rest','over'].includes(s.phase))return
+     block=true;setTimeout(()=>block=false,160)
+     const x=loadFor(s),step=key==='kg'?gyms[x.kind][1]:1
+     const bounds=key==='kg'?gyms[x.kind]:[1,1,99]
+     changeValue(key,Math.max(bounds[0],Math.min(bounds[2],x[key]+step*Math.sign(dy)*Math.max(1,Math.round(Math.abs(dy)/44)))))
+    }
+    el.onclick=e=>{if(!block)click(e)};el.oninput=edit;el.onchange=edit
+    el.onfocusin=e=>{if(e.target.matches('input'))e.target.select()}
+    el.onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('input'))e.target.blur()}}
+  })
+ }
+ function paint(phase){s.phase=phase;render(el,s,true)}
+ function next(){
+  stop()
+  paint('exit')
+  timeout=setTimeout(()=>{s.k++;if(s.ss)s.side=1;paint('set')},460)
+ }
+ function over(){stop();s.left=0;paint('over');timeout=setTimeout(next,1250)}
+ function run(){
+  stop();paint('rest')
+  let last=Date.now()
+  interval=setInterval(()=>{
+   const now=Date.now(),elapsed=Math.floor((now-last)/1000)
+   if(elapsed<1)return
+   last+=elapsed*1000
+   s.left=Math.max(0,s.left-elapsed)
+   if(!s.left)return over()
+   el.querySelector('.clock').textContent=clock(s.left)
+   const line=el.querySelector('.track i');if(line)line.style.width=100*(1-s.left/s.total)+'%'
+  },250)
+ }
+ function edit(e){
+  const key=e.target.dataset.next||e.target.dataset.key
+  if(!key)return
+  const x=s.data[s.side][e.target.dataset.next?s.k:s.k-1],num=Number(e.target.value.replace(',','.'))
+  if(e.type==='input'&&e.target.dataset.before===undefined)e.target.dataset.before=x[key]
+  const was=x.kg
+  const valid=key==='kg'?possible(x,num):num>0&&num<=99&&Number.isInteger(num)
+  if(valid)x[key]=num
+  else if(e.target.dataset.before!==undefined&&e.type==='change')x[key]=+e.target.dataset.before
+  if(e.type==='change')delete e.target.dataset.before
+  if(key==='kg'){
+   if(valid||e.type==='change')redrawGear(el,x,was)
+   if(e.type==='change'&&!valid){
+    const box=el.querySelector('.gearinfo small:last-child')
+    box.textContent=gyms[x.kind][1]+' kg steps only'
+   }
+  }
+  if(e.type==='change')e.target.value=x[key]
+ }
+ function changeValue(key,num){
+  const x=loadFor(s),before=x.kg
+  if(key==='kg'?!possible(x,num):num<1||num>99)return
+  x[key]=num
+  redrawGear(el,x,before)
+  el.querySelectorAll('input[data-key="'+key+'"],input[data-next="'+key+'"]').forEach(input=>{input.value=num})
+  s.buffer=''
+  refresh(el,s)
+ }
+ function click(e){
+  const btn=e.target.closest('button')
+  if(btn?.dataset.shift&&['set','rest','over'].includes(s.phase)){
+   const key=btn.dataset.field,x=loadFor(s),step=key==='kg'?gyms[x.kind][1]:1
+   changeValue(key,x[key]+step*Number(btn.dataset.shift));return
+  }
+  if(btn?.dataset.preset&&['rest','over'].includes(s.phase)){
+   const original=lifts[s.side]
+   changeValue('kg',btn.dataset.preset==='last'?original.last:original.kg)
+   changeValue('reps',original.reps)
+   return
+  }
+  if(btn?.dataset.pick){
+   s.key=btn.dataset.pick;s.buffer='';refresh(el,s);return
+  }
+  if(btn?.dataset.digit&&['rest','over'].includes(s.phase)){
+   const d=btn.dataset.digit,x=loadFor(s),key=s.key||'kg'
+   let str=s.buffer||''
+   if(d==='Delete')str=str.slice(0,-1)
+   else if(d!=='.'||(key==='kg'&&!str.includes('.')))str+=d
+   if(str.length>5)return
+   const num=Number(str)
+   const ok=key==='kg'?possible(x,num):num>=1&&num<=99
+   if(ok)changeValue(key,num)
+   s.buffer=str
+   el.querySelector('[data-val="'+key+'"]').textContent=str||x[key]
+   el.querySelector('.context').textContent=ok||!str?'Next set: '+x.kg+' kg × '+x.reps:(key==='kg'?'Choose '+gyms[x.kind][1]+' kg steps':'Choose 1 to 99 reps')+'. Keeping '+x[key]+(key==='kg'?' kg':' reps')
+   return
+  }
+  const act=btn?.dataset.act
+  if(!act)return
+  if(act==='reset')return draw(s.ss)
+  if(act==='finish'){stop();return paint('end')}
+  if(['enter','exit'].includes(s.phase))return
+  const list=s.data[s.side],item=list[s.k-1]
+  if(act==='log'&&s.phase==='set'){
+   if(s.ss&&s.side===1){s.side=2;return paint('set')}
+   if(s.k===list.length){s.completed=true;return paint('end')}
+   if(s.ss)s.side=1
+   s.key='kg';s.buffer=''
+   s.left=s.total=s.planned
+   paint('enter');timeout=setTimeout(run,470)
+  }else if(act==='skip')next()
+  else if(act==='more'||act==='less'){
+   const shift=act==='more'?15:-15
+   s.left=Math.max(0,s.left+shift)
+   s.total=Math.max(1,s.total+shift)
+   if(!s.left)over();else run()
+  }else if(act==='length'){s.planned=s.planned===150?60:s.planned+30;render(el,s)}
+  else if(act==='rir'){item.rir=(item.rir+1)%6;render(el,s)}
+  else if(act==='add'){
+   for(const group of s.ss?s.data.slice(1):[list])group.push({...group.at(-1)})
+   render(el,s)
+  }else if(act==='tech'||act==='history'){
+   const content=act==='tech'?['Lower the bar slowly. Keep your feet planted.','Keep your chest still. Pull your elbows back.','Press both dumbbells up without arching your back.','Keep both feet planted. Lower the bar slowly.','Keep your back against the pad.'][s.side]:'Last time: '+lifts[s.side].last+' kg × '+lifts[s.side].reps+' reps'
+   const pop=document.createElement('div')
+   pop.className='pop card';pop.innerHTML='<h3>'+e.target.textContent+'</h3><p>'+content+'</p><button class="glass pill">Done</button>'
+   pop.querySelector('button').onclick=()=>pop.remove()
+   el.append(pop)
+  }
+ }
+ section.querySelectorAll('.switch button').forEach((b,i)=>b.onclick=()=>draw(!!i))
+ section.querySelector('select').onchange=e=>{station=Number(e.target.value);draw(false)}
+ draw(false)
+}
+board.innerHTML='<nav>'+variantLabels.map((t,v)=>'<a href="#direction'+v+'">0'+(v+1)+' &nbsp; '+t+'</a>').join('')+'</nav>'
+intro.forEach((_,i)=>setup(i))
+</script>
+</html>
