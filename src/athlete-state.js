@@ -86,10 +86,11 @@ export async function updateAthleteState(db, patch,{date=localToday()}={}) {
   // illness is not asked about every three days).
   if (patch.keep != null && state.memories.includes(patch.keep) && state.memoryMeta[patch.keep]?.check && !heartSymptom(patch.keep)) state.memoryMeta[patch.keep] = Object.assign(state.memoryMeta[patch.keep], { check: shiftDate(date, Math.max(checkDays(patch.keep) || 0, KEEP_DAYS)), keptAt: date });
   // Settings → Oznámení: the morning readiness, the coach's own messages, the
-  // water push and hiding the values in them (push.js hidesValues), on until turned off.
+  // water push and hiding the values in them (push.js hidesValues), on until turned off;
+  // the stretch after a workout (stretch-push.js) only once an app that opens it says so.
   if (patch.notify && typeof patch.notify === 'object') {
     state.notify = { ...(state.notify || {}) };
-    for (const key of ['morning', 'coach', 'water', 'private']) if (typeof patch.notify[key] === 'boolean') state.notify[key] = patch.notify[key];
+    for (const key of ['morning', 'coach', 'water', 'private', 'stretch']) if (typeof patch.notify[key] === 'boolean') state.notify[key] = patch.notify[key];
   }
   // Kept by the coach's push (coach-push.js): the last time zone seen and the message waiting for an answer.
   if (patch.zone !== undefined) state.zone = patch.zone;

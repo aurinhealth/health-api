@@ -187,6 +187,7 @@ import { handleSupportReport, handleReportView } from "./support-report.js";
 import { handleUnsubscribe } from "./product-emails.js";
 import { saveAppleHealth, appleHealthStatus, disconnectAppleHealth, connectAppleHealth, appleBodyTooLarge } from "./apple-health.js";
 import { handlePushToken, sendMorningReadiness, hasLastNight, inMorningWindow, pushConfigured, listPushTokens, sendPush, deletePushToken, MORNING_READINESS, hidesValues, COACH_THREAD } from "./push.js";
+import { stretchPush, STRETCH_CATEGORY } from "./stretch-push.js";
 import { coachNudge, tiredCheck, TIRED_ANSWERS, swapOffer, easedCard, easedPush, hardSession, easierSwap, restDayOffer, REST_DAY, zoneShiftHours, COACH_PUSH, COACH_SWAP_CATEGORY, COACH_FROM_HOUR, COACH_TO_HOUR, EVENING_FROM_HOUR } from "./coach-push.js";
 import { waterNudge } from "./water-goal.js";
 import { overviewPage, privacyPage, termsPage, supportPage, healthDataPage, notFoundPage, robotsTxt, sitemapXml } from './site-pages.js';
@@ -424,6 +425,8 @@ const USER_JOBS = [
   { name: "coach-push", providers: [], push: true, due: every5, run: (scoped, ctx) => coachPush(scoped, ctx) },
   // Water Build-up: one push at 14:00 and one at 18:00 when the day is behind (water-goal.js).
   { name: "water-push", providers: [], push: true, due: every5, run: (scoped, ctx) => waterPush(scoped, ctx) },
+  // "Ready for a 6 min stretch?" after a synced ride, run or swim (stretch-push.js), once a day.
+  { name: "stretch-push", providers: [], push: true, due: every5, run: (scoped, ctx) => stretchAfter(scoped, ctx) },
   // The coach's note of each day with chats and the tidy-up of its memory, after
   // the user's midnight (coach-notes.js): hourly, for the users with a day due.
   { name: "coach-notes", providers: [], notes: true, due: (cron, now) => minute(cron, now, m => m === 12), run: (scoped, ctx, controller) => runCoachNotes(scoped, { now: controller?.scheduledTime || Date.now() }) },
@@ -1274,6 +1277,31 @@ async function waterPush(env, ctx) {
   }
   if (!sent) await release();
   return { sent };
+}
+
+// The stretch after a ride, run or swim that has just synced (stretch-push.js),
+// in the coach's hours; one of the coach's messages, so part of Aurin Pro.
+async function stretchAfter(env, ctx) {
+  if (!pushConfigured(env) || !env.DB) return { sent: 0, reason: 'not-configured' };
+  const db = env.DB, now = new Date(), hour = localHour(now), date = localToday(now);
+  if (hour < COACH_FROM_HOUR || hour >= COACH_TO_HOUR) return { sent: 0, reason: 'off' };
+  const state = await getAthleteState(db);
+  const read = path => handleDashboardApi(new Request('https://internal' + path, { headers: internalHeaders() }), env, ctx, new URL('https://internal' + path));
+  return stretchPush(db, {
+    state, date, now: now.getTime(),
+    allowed: async () => !paywallOn(env) || proActive(env, await subscriptionRow(env).catch(() => null)),
+    today: () => read('/app/api/today').then(r => r.ok ? r.json() : null),
+    send: async ({ sport, ...alert }) => {
+      let sent = 0;
+      for (const device of await listPushTokens(db)) {
+        const result = await sendPush(env, device, alert, { category: STRETCH_CATEGORY, data: { stretch: { date, sport, account: db.userId } }, hide: hidesValues(state) ? 'stretch' : null, thread: COACH_THREAD }).catch(error => ({ ok: false, error: error.message }));
+        if (result.ok) sent++;
+        else if (result.gone) await deletePushToken(db, device.token);
+        else console.error('Stretch push not delivered', result.status || '', result.reason || result.error || '');
+      }
+      return sent;
+    }
+  });
 }
 
 // Today's verdict (day-verdict.js) as the morning push and Today give it: on
