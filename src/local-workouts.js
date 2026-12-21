@@ -16,18 +16,46 @@ async function projection(db,id,event,remove=false){
   const start=event.start_date_local;
   return db.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,sample_time,start_time,end_time,payload_json) VALUES(?,'local','planned-workout',?,?,?,?,?) ON CONFLICT(user_id,source_family,data_type,external_id) DO UPDATE SET sample_time=excluded.sample_time,start_time=excluded.start_time,end_time=excluded.end_time,payload_json=excluded.payload_json,updated_at=CURRENT_TIMESTAMP").bind(db.userId,'planned:'+id,start,start,event.end_date_local||null,JSON.stringify({...event,id}));
 }
-export async function storeLocalEvent(db,event,{key=event.external_id,id=null}={}){
-  await ensureLocalWorkouts(db);
-  const existing=id?await localWorkout(db,id):await db.prepare('SELECT * FROM local_workouts WHERE user_id=? AND event_key=?').bind(db.userId,key).first();
-  if(id&&!existing)throw new Error(L('Trénink nebyl nalezen.', 'The workout wasn\'t found.'));
+const dayOf=event=>String(event?.start_date_local||'').slice(0,10);
+async function idOfKey(db,key){
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(db.userId+':'+key));
-  id=existing?.id||'local-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('').slice(0,40);
+  return 'local-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('').slice(0,40);
+}
+// The gym event of a day's plan: the one under the day's key (null once deleted), or,
+// when nothing of this day has the key, one moved here from another day.
+const GYM_KEY='health-strength-';
+export async function gymEventOn(db,date){
+  await ensureLocalWorkouts(db);
+  const own=await db.prepare('SELECT * FROM local_workouts WHERE user_id=? AND event_key=?').bind(db.userId,GYM_KEY+date).first();
+  if(own?.status==='deleted')return null;
+  if(own&&dayOf(JSON.parse(own.event_json))===date)return own;
+  return db.prepare("SELECT * FROM local_workouts WHERE user_id=? AND event_key LIKE 'health-strength-%' AND status='scheduled' AND substr(json_extract(event_json,'$.start_date_local'),1,10)=? LIMIT 1").bind(db.userId,date).first();
+}
+export async function storeLocalEvent(db,event,options={}){
+  try{return await writeLocalEvent(db,event,options);}
+  // The same workout stored by a parallel request meanwhile: this one updates it.
+  catch(error){if(options.id||!/UNIQUE constraint/i.test(String(error?.message)))throw error;return writeLocalEvent(db,event,options);}
+}
+async function writeLocalEvent(db,event,{key=event.external_id,id=null}={}){
+  await ensureLocalWorkouts(db);
+  let holder=await db.prepare('SELECT * FROM local_workouts WHERE user_id=? AND event_key=?').bind(db.userId,key).first();
+  let existing=id?await localWorkout(db,id):holder;
+  if(id&&!existing)throw new Error(L('Trénink nebyl nalezen.', 'The workout wasn\'t found.'));
+  if(!id&&String(key)===GYM_KEY+dayOf(event)&&holder?.status!=='deleted')existing=await gymEventOn(db,dayOf(event));
+  // A gym moved to a day that has its own: the day's key stays with that one, whose plan the day keeps.
+  if(id&&key===GYM_KEY+dayOf(event)&&holder&&holder.id!==existing.id&&holder.status!=='deleted'&&dayOf(JSON.parse(holder.event_json))===dayOf(event)){key+=':moved:'+existing.id;holder=null;}
+  // The key's own id, or the next free one: a workout moved to another day keeps the id of its first key.
+  id=existing?.id;
+  for(let n=1;!id;n++){const next=await idOfKey(db,n===1?key:key+':'+n);if(!await localWorkout(db,next))id=next;}
   // A workout sent before 2026-11 keeps its old id (LEGACY_EXTERNAL_PREFIX), which Intervals.icu knows it by.
   const payload={...event,id,external_id:(existing&&JSON.parse(existing.event_json||'{}').external_id)||EXTERNAL_PREFIX+db.userId+':'+id};
   await db.batch([
+    // Another workout under this key (moved to another day, or deleted) makes room for this one.
+    ...(holder&&holder.id!==id?[db.prepare("UPDATE local_workouts SET event_key=event_key||':moved:'||id WHERE user_id=? AND id=? AND event_key=?").bind(db.userId,holder.id,key)]:[]),
     db.prepare("INSERT INTO local_workouts(user_id,id,event_key,event_json) VALUES(?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET event_key=excluded.event_key,event_json=excluded.event_json,status='scheduled',revision=local_workouts.revision+1,updated_at=CURRENT_TIMESTAMP").bind(db.userId,id,key,JSON.stringify(payload)),
     await projection(db,id,payload),
-    db.prepare("INSERT INTO workout_exports(user_id,local_id,provider) VALUES(?,?,'intervals') ON CONFLICT(user_id,local_id,provider) DO UPDATE SET status='pending',attempts=0,updated_at=CURRENT_TIMESTAMP WHERE workout_exports.status!='running'").bind(db.userId,id)
+    // Deleted there before (synced): its event is gone, so it goes out as a new one.
+    db.prepare("INSERT INTO workout_exports(user_id,local_id,provider) VALUES(?,?,'intervals') ON CONFLICT(user_id,local_id,provider) DO UPDATE SET remote_id=CASE WHEN ? AND workout_exports.status='synced' THEN NULL ELSE workout_exports.remote_id END,status='pending',attempts=0,updated_at=CURRENT_TIMESTAMP WHERE workout_exports.status!='running'").bind(db.userId,id,existing?.status==='deleted'?1:0)
   ]);
   return {id,event:payload,existing:Boolean(existing)};
 }
@@ -73,6 +101,8 @@ export async function syncIntervalsWorkout(env,id,fetchImpl=intervalsFetch(env),
     }
     if(row.status==='deleted'){
       if(remoteId){const r=await fetchImpl('https://intervals.icu/api/v1/athlete/0/events/'+encodeURIComponent(remoteId),{method:'DELETE',headers});if(!r.ok&&r.status!==404)throw new Error('Intervals.icu HTTP '+r.status);}
+      // Gone there: added again meanwhile, it goes out as a new event.
+      remoteId=null;
     }else{
       // Keep a provider event id through date/environment edits.
       // Joined pairs (planned-links.js) and the race mark stay in the app.
@@ -120,7 +150,11 @@ export async function editLocalWorkout(env,id,change,fetchImpl=intervalsFetch(en
     const link=await db.prepare('SELECT workout_id FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=?').bind(db.userId,row.id).first();
     // Indoors: the place picked in the app, else the type (VirtualRide, VirtualRun, a pool Swim).
     const indoor=typeof next.indoor==='boolean'?next.indoor:/Virtual/.test(next.type)||next.type==='Swim';
-    const key=link?'pfd-library:'+link.workout_id+':'+next.start_date_local.slice(0,10)+(indoor?'':':outdoor'):row.event_key;
+    const key=link?'pfd-library:'+link.workout_id+':'+next.start_date_local.slice(0,10)+(indoor?'':':outdoor')
+      // A gym leaves its old day's key behind, so the next one there is another workout.
+      :row.event_key.startsWith(GYM_KEY)&&dayOf(next)!==dayOf(event)?GYM_KEY+dayOf(next):row.event_key;
+    if(link&&await db.prepare("SELECT 1 AS x FROM local_workouts WHERE user_id=? AND event_key=? AND id!=? AND status!='deleted'").bind(db.userId,key,row.id).first())
+      throw new Error(L('Tenhle trénink už na ten den v plánu je.', 'This workout is already planned for that day.'));
     await storeLocalEvent(db,next,{key,id:row.id});
     if(link)await db.prepare('UPDATE workout_schedule_links SET intervals_external_id=? WHERE user_id=? AND intervals_event_id=?').bind(key,db.userId,row.id).run();
     await db.prepare('UPDATE workout_schedule_links SET scheduled_date=?,environment=? WHERE user_id=? AND intervals_event_id=?').bind(next.start_date_local.slice(0,10),indoor?'indoor':'outdoor',db.userId,row.id).run();
