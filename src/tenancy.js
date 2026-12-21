@@ -30,6 +30,7 @@ export const PERSONAL_TABLES = {
   strength_sets: { unique: [["user_id", "source_key"]] },
   gym_plans: { pk: ["user_id", "workout_date"] },
   gym_coach_pending: { pk: ["user_id", "workout_date"] },
+  gym_morning_changes: { pk: ["user_id", "workout_date"] },
   gym_plan_cancellations: { pk: ["user_id", "workout_date"] },
   week_revisions: { pk: ["user_id", "date"] },
   week_checks: { pk: ["user_id", "date"] },
