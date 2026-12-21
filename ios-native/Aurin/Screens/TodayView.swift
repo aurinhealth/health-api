@@ -205,10 +205,16 @@ struct TodayContent: View {
         }
     }
 
+    /// By the date, not the steps' hour: after midnight a day kept from the
+    /// evening is yesterday (audit T8). The demo's sample day has a fixed date.
+    private var isToday: Bool {
+        model.demo ? today.steps.hour != nil : today.date == AppModel.localDate(Date())
+    }
+
     /// Readiness and, in the first two weeks, what fills Today.
     @ViewBuilder private var readiness: some View {
         RouteLink(route: .readiness) {
-            ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: today.steps.hour != nil, noWearable: model.noWearable)
+            ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: isToday, noWearable: model.noWearable)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }

@@ -20,6 +20,35 @@ import XCTest
         XCTAssertTrue(CoachTopic.age.prompts(sport: "ride", weighs: true, planned: true).allSatisfy { $0.intent == nil })
     }
 
+    /// "Your numbers" asks only what the data can answer; a newcomer gets no such topic (audit K17).
+    func testNumbersTopicNeedsData() {
+        func intents(sleeps: Bool, hrv: Bool, weighs: Bool, trained: Bool) -> [String?] {
+            CoachTopic.numbers.prompts(sport: "ride", weighs: weighs, planned: false, sleeps: sleeps, hrv: hrv, trained: trained).map(\.intent)
+        }
+        XCTAssertEqual(intents(sleeps: false, hrv: false, weighs: false, trained: false), [])
+        XCTAssertEqual(intents(sleeps: false, hrv: true, weighs: false, trained: true), ["hrv_rhr", "training_week"])
+        XCTAssertEqual(intents(sleeps: true, hrv: true, weighs: true, trained: true), ["sleep_avg", "hrv_rhr", "weight"])
+    }
+
+    /// The renewal by the server's day and the bought messages apart (audit K3).
+    func testAllowanceRenewalAndCounter() {
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let now = Date(), today = AppModel.localDate(now)
+        XCTAssertTrue(CoachAllowance.tomorrow(AppModel.shift(today, by: 1), now: now))
+        XCTAssertFalse(CoachAllowance.tomorrow(AppModel.shift(today, by: 3), now: now))
+        func counter(week: Int?, extra: Int?, left: Int) -> String {
+            CoachAllowance(limit: 30, used: 0, left: left, weekLeft: week, extra: extra, resetsOn: nil, near: true).counter
+        }
+        XCTAssertEqual(counter(week: 3, extra: 0, left: 3), "3 coach messages left this week.")
+        XCTAssertEqual(counter(week: 1, extra: 2, left: 3), "1 coach message left this week. Extra messages: 2.")
+        XCTAssertEqual(counter(week: 0, extra: 2, left: 2), "Your coach messages for this week are used up. Extra messages: 2.")
+        XCTAssertEqual(counter(week: nil, extra: nil, left: 4), "4 coach messages left this week.")
+    }
+
     func testDataAnswerDecodesAndOpensOnlyAMatchingScreen() throws {
         let json = #"{"status":"ok","kind":"data","question":"Q","chatId":5,"messageId":9,"card":{"intent":"hrv_rhr","value":"48 ms","sentence":"S","source":"From Apple Health, as of today","open":{"metric":"hrv","period":"30d"},"why":"W"}}"#
         let answer = try JSONDecoder().decode(DataAnswer.self, from: Data(json.utf8))

@@ -200,7 +200,7 @@ struct CoachView: View {
                             if needsSubscription { AISubscriptionCard { Paywall.present(model) } }
                             if usedUp {
                                 // The app's voice, not the coach's (D-KOUC-2), and no number (Petr, step 5).
-                                CoachSystemLine(text: L10n.tr(CoachAllowance.tomorrow ? "Zprávy na tento týden jsi vyčerpal. Nové přijdou zítra." : "Zprávy na tento týden jsi vyčerpal. Nové přijdou v pondělí."))
+                                CoachSystemLine(text: L10n.tr(CoachAllowance.tomorrow(allowance?.resetsOn) ? "Zprávy na tento týden jsi vyčerpal. Nové přijdou zítra." : "Zprávy na tento týden jsi vyčerpal. Nové přijdou v pondělí."))
                                 CoachUsedUpCard(more: packsOnSale ? { morePacks = true } : nil)
                             }
                             if let error { CoachSystemLine(text: error) }
@@ -417,8 +417,13 @@ struct CoachView: View {
     }
 
     private func topicPrompts(_ topic: CoachTopic) -> [CoachTopicPrompt] {
-        topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
-                      planned: (model.training?.sessions ?? []).contains { $0.status != "done" })
+        let sessions = model.training?.sessions
+        // Not loaded yet counts as data: only a known gap leaves a question out (audit K17).
+        return topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
+                             planned: (sessions ?? []).contains { $0.status != "done" },
+                             sleeps: model.health.map(CoachTopic.enoughNights) ?? true,
+                             hrv: model.health.map { !$0.hrv.series.isEmpty || !$0.restingHR.series.isEmpty } ?? true,
+                             trained: sessions.map { $0.contains { $0.status == "done" && $0.sport != "walk" } } ?? true)
     }
 
     /// The AI consent with the onboarding's full text (AIConsentCard); the
@@ -469,11 +474,11 @@ struct CoachView: View {
                                         send: { prompt in Task { await ask(prompt) } },
                                         fill: { prompt in input = prompt.text; filled = prompt; focused = true })
                 } else {
-                    CoachTopicCards { picked in withMotion { topic = picked } }.padding(.bottom, 4)
+                    CoachTopicCards(topics: CoachTopic.allCases.filter { !topicPrompts($0).isEmpty }) { picked in withMotion { topic = picked } }.padding(.bottom, 4)
                 }
             }
             if usedUp {
-                Text(CoachAllowance.placeholder).font(Typo.small).foregroundStyle(Palette.muted)
+                Text(CoachAllowance.placeholder(allowance?.resetsOn)).font(Typo.small).foregroundStyle(Palette.muted)
             } else if let allowance, allowance.left > 0, allowance.left <= 4 {
                 Text(allowance.counter).font(Typo.small).foregroundStyle(Palette.muted)
             }
@@ -523,7 +528,7 @@ struct CoachView: View {
             .disabled(!canSend)
             .padding(.bottom, 6)
             .accessibilityLabel("Odeslat")
-            .accessibilityValue(usedUp ? L10n.tr(CoachAllowance.tomorrow ? "nedostupné do zítřka" : "nedostupné do pondělí") : "")
+            .accessibilityValue(usedUp ? L10n.tr(CoachAllowance.tomorrow(allowance?.resetsOn) ? "nedostupné do zítřka" : "nedostupné do pondělí") : "")
         }
         .padding(.leading, 6).padding(.trailing, 4)
         .frame(minHeight: 56)
@@ -2549,7 +2554,7 @@ struct CoachSettingsSheet: View {
             // Only a loaded status without an allowance is no limit; before it loads, nothing yet.
             guard status != nil else { return usageFailed ? L10n.tr("Limit se nepodařilo načíst. Zkus to znovu později.") : " " }
             guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
-            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
+            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow(allowance?.resetsOn) ? "Obnoví se zítra." : "Obnoví se v pondělí.")
         }()
         return usageCard(title: "Týdenní limit", trailing: trailing, fraction: isPro ? used : 0.04,
                          color: used >= 0.9 ? Palette.amber : Palette.blue, subtitle: subtitle)

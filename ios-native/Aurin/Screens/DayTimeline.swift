@@ -52,12 +52,14 @@ struct DayTimeline: View {
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
-    /// The steps are as of the last Apple Health sync, when that was today.
-    private func stepsTime(_ date: Date) -> String? {
+    /// The steps are as of the last Apple Health sync, when that was today
+    /// (minutes after midnight).
+    private func stepsTime(_ date: Date) -> Int? {
         let health = AppleHealth.shared
         guard !model.demo, health.enabled, let last = health.lastSync, today.date == AppModel.localDate(date),
               Calendar.current.isDate(last, inSameDayAs: date) else { return nil }
-        return ClockText.format(last)
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: last)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
     private var day: String { today.date.isEmpty ? AppModel.localDate(Date()) : today.date }
@@ -401,7 +403,7 @@ enum DayTimelineRows {
     /// orders the plan the same way).
     /// past: a day gone by shows what happened, not the bedtime it planned
     /// (TF 671: "In bed by 9:15 PM, alarm at 6:00 AM" under Thursday on Friday).
-    static func make(_ today: TodaySnapshot, now: Int?, stepsTime: String? = nil, past: Bool = false) -> [Entry] {
+    static func make(_ today: TodaySnapshot, now: Int?, stepsTime: Int? = nil, past: Bool = false) -> [Entry] {
         var today = today
         if past { today.plan.removeAll { $0.kind == "bedtime" } }
         var rows: [Entry] = []
@@ -458,7 +460,19 @@ enum DayTimelineRows {
         }
 
         for item in today.plan where bedPast(item) { rows.append(.item(item)) }
-        if let steps = today.steps.today, steps > 0 { rows.append(.steps(steps, stepsTime)) }
+        // The steps by the time of their last sync: above what started after it (audit T11).
+        if let steps = today.steps.today, steps > 0 {
+            let later = stepsTime.flatMap { synced in
+                rows.firstIndex { entry in
+                    switch entry {
+                    case .workout(let item), .item(let item): return time(item).map { $0 > synced } ?? false
+                    case .nap(let nap): return minutes(nap.start).map { $0 > synced } ?? false
+                    default: return false
+                    }
+                }
+            }
+            rows.insert(.steps(steps, stepsTime.map { ClockText.format(minutes: $0) }), at: later ?? rows.count)
+        }
         // Planned with a time in the order of the clock; bedtime stays last.
         let timed = open.filter { $0.kind != "bedtime" }
         let ordered = timed.enumerated().sorted { a, b in
