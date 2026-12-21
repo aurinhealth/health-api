@@ -271,7 +271,12 @@ final class ProStore {
     /// permission, and planned again it only replaces itself.
     func planTrialReminder() async {
         guard !Self.hostsUnitTests, let due = trialReminderDue() else { return }
+        let started = generation
         await Self.remindTrialEnd(purchased: due.purchased, body: due.body, asks: false)
+        // Signed out or the renewal turned off meanwhile: its removal may have come before the plan.
+        if started != generation || trialReminderDue() == nil {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.trialReminderID])
+        }
     }
 
     /// The running free week that turns into the yearly plan, with the reminder's text.
