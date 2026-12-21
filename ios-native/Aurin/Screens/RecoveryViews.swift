@@ -214,6 +214,43 @@ struct RecoveryIcon: View {
     }
 }
 
+/// Today's stretch opened from the push after a ride, run or swim (StretchPush):
+/// the routine Today offers after that sport. Today may have loaded before the
+/// activity synced, then it loads again. Done or skipped meanwhile: back to Today.
+struct TodayStretchView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let sport: String
+    /// Kept once found, so ticking the last move does not take the page away.
+    @State private var item: RecoveryToday.Item?
+
+    static func item(in today: TodaySnapshot?, sport: String, date: String) -> RecoveryToday.Item? {
+        guard let today, today.date == date else { return nil }
+        return today.recovery?.items.first { $0.kind == "stretch" && $0.sport == sport && !$0.isDone && $0.routine != nil }
+    }
+
+    var body: some View {
+        Group {
+            if let item {
+                RecoveryRoutineView(item: item, date: AppModel.localDate(Date()))
+            } else {
+                DetailScreen(glow: Palette.Glow.today) { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
+            }
+        }
+        .task {
+            guard item == nil else { return }
+            let date = AppModel.localDate(Date())
+            item = Self.item(in: model.today, sport: sport, date: date)
+            if item != nil { return }
+            // Another day chosen on Today: back to today first (it loads it too).
+            if model.selectedDate != nil { await model.showToday() } else { await model.refresh() }
+            guard !Task.isCancelled else { return }
+            item = Self.item(in: model.today, sport: sport, date: date)
+            if item == nil { dismiss() }
+        }
+    }
+}
+
 /// The stretching routine: the moves with their hold or reps, a circle to
 /// tick each, and "Spustit s časovačem" (one countdown per move). Ticking the
 /// last move saves the routine into the day's plan as done.

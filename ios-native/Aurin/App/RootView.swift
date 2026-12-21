@@ -24,6 +24,7 @@ struct RootView: View {
     @State private var quickActions = QuickActions.shared
     /// A food the owner fixed, opened from its push (FoodPush).
     @State private var foodPush = FoodPush.shared
+    @State private var stretchPush = StretchPush.shared
     @State private var fixedFood: FoodProduct?
     /// The coach's chat answered from a push, opened from its notification (CoachPush).
     @State private var coachPush = CoachPushOpen.shared
@@ -438,6 +439,13 @@ struct RootView: View {
                 guard let product else { return }
                 foodPush.product = nil
                 closeSheets { fixedFood = product }
+            }
+            .onChange(of: stretchPush.sport, initial: true) { _, sport in
+                guard let sport else { return }
+                stretchPush.sport = nil
+                // A workout on the screen stays there.
+                guard !model.immersive, !LiveWorkout.shared.running else { return }
+                closeSheets { model.open(.stretch(sport)) }
             }
             .animation(.snappy, value: model.thanks)
             .task(id: model.thanks) {
