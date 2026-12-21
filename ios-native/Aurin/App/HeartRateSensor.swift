@@ -73,7 +73,8 @@ final class HeartRateSensor: NSObject {
 
     func pair(_ device: Found) {
         stopScan()
-        if let active, active.identifier != device.id { central?.cancelPeripheralConnection(active) }
+        // Another band: the old one's beat goes with it.
+        if let active, active.identifier != device.id { disconnect() }
         UserDefaults.standard.set(device.id.uuidString, forKey: Self.idKey)
         UserDefaults.standard.set(device.name, forKey: Self.nameKey)
         savedName = device.name
@@ -177,8 +178,9 @@ final class HeartRateSensor: NSObject {
         }
     }
 
-    fileprivate func beat(_ value: Double) {
-        guard value > 25, value < 250 else { return }
+    func beat(_ value: Double) {
+        // One already on its way when the sensor was switched off or forgotten doesn't count.
+        guard hasSaved, enabled, value > 25, value < 250 else { return }
         bpm = value
         lastBeat = Date()
         onBeat?(value)
