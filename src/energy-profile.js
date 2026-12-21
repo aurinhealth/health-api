@@ -80,6 +80,20 @@ export function ageFrom(birthDate, now = new Date()) {
   return age >= 16 && age <= 100 ? age : null;
 }
 
+// An age without a birth date is kept as a year of birth too, so it grows with
+// the years instead of staying at the day of the setup (audit H1). `before` is
+// the saved profile: an app that posts back the age it was given keeps the year.
+const yearAge = (p, now) => { const age = new Date(now).getUTCFullYear() - Number(p?.birthYear); return p?.birthYear && age >= 16 && age <= 100 ? age : null; };
+export function withBirthYear(profile, before = {}, now = new Date()) {
+  const { birthYear: _sent, ...p } = profile;
+  if (ageFrom(p.birthDate, now) != null || !(num(p.age) > 0)) return p;
+  const known = yearAge(before, now), same = known != null && (Number(p.age) === known || Number(p.age) === Number(before.age));
+  const birthYear = same ? Number(before.birthYear) : new Date(now).getUTCFullYear() - Math.round(Number(p.age));
+  return { ...p, birthYear, age: same ? known : p.age };
+}
+// The age today of a saved profile.
+export const withCurrentAge = (p, now = new Date()) => { const age = p ? ageFrom(p.birthDate, now) ?? (num(p.age) > 0 ? yearAge(p, now) : null) : null; return age == null ? p : { ...p, age }; };
+
 // Cleans a profile posted from the dashboard; unknown values become null.
 const clockText = v => { const m = String(v ?? "").trim().match(/^(\d{1,2}):(\d{2})$/); return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? m[1].padStart(2, "0") + ":" + m[2] : ""; };
 // The days an alarm rings, 0 = Sunday … 6 = Saturday (getUTCDay); without a
@@ -170,6 +184,7 @@ export function normalizeProfile(p = {}) {
     sex: ["male", "female"].includes(p.sex) ? p.sex : "",
     birthDate,
     age: birthDate ? ageFrom(birthDate) : inRange(p.age, 16, 100),
+    ...(!birthDate && inRange(p.birthYear, 1900, 2100) ? { birthYear: Number(p.birthYear) } : {}),
     height: inRange(p.height, 100, 230),
     hrmax: inRange(p.hrmax, 100, 230),
     rhr: inRange(p.rhr, 25, 120),
@@ -366,6 +381,5 @@ export function effectiveProfile(saved, suggested) {
   const hours = Number(history?.weeklyHours);
   if ((profile.weeklyHours == null || profile.weeklyHours === "") && hours >= 1) profile.weeklyHours = Math.round(hours * 2) / 2;
   profile.mainSport = normalizeFocus(profile).mainSport;
-  if (ageFrom(profile.birthDate) != null) profile.age = ageFrom(profile.birthDate);
-  return profile;
+  return withCurrentAge(profile);
 }

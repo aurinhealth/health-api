@@ -1,6 +1,6 @@
 import {METAGYM_KUTNA_HORA,OTHER_STATION_IDS} from './gym-equipment.js';
 import {cardioFavourites as cardioFavouritesOf,cardioLength as cardioLengthOf,cardioMode,FREE_ROUTINE,normalizeMyRoutines,routineLength} from './stretching.js';
-import {normalizeProfile,energyBaseline,effectiveProfile} from './energy-profile.js';
+import {normalizeProfile,energyBaseline,effectiveProfile,withBirthYear} from './energy-profile.js';
 import {readSuggestions} from './profile-suggestions.js';
 import {normalizeAvailability} from './training-availability.js';
 import { localToday } from "./user-time.js";
@@ -155,7 +155,7 @@ export async function completeOnboarding(env,input={}){
   // set only in Settings, where POST /app/api/profile checks Pro; here they stay as saved.
   const {proteinPerKg:_ownProtein,nutrientTargets:_ownTargets,...given}=input.profile||{};
   if(given.dietStyle==='custom')delete given.dietStyle;
-  const profile=normalizeProfile({...previous,...given,goal:given.goal||previous.goal||'maintain'}),oldSaved=JSON.parse(oldTraining?.training_json||'{}'),training=normalizeTraining({...oldSaved,...input.training,...mergeExperience(oldSaved,input.training||{})});
+  const profile=withBirthYear(normalizeProfile({...previous,...given,goal:given.goal||previous.goal||'maintain'}),previous),oldSaved=JSON.parse(oldTraining?.training_json||'{}'),training=normalizeTraining({...oldSaved,...input.training,...mergeExperience(oldSaved,input.training||{})});
   const supplied=input.weightKg!=null&&input.weightKg!=='';
   const previousWeight=await latestStoredWeight(db);
   const weight=supplied?Number(input.weightKg):previousWeight?.value_numeric;
