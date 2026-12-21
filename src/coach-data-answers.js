@@ -109,14 +109,20 @@ export function hrvRhrAnswer({ hrv, restingHR, date, range = '30d' }) {
   const parts = [L('Průměrné ' + (h.length ? 'HRV' : 'klidový tep') + ' za ' + rangeWords(range), 'Average ' + (h.length ? 'HRV' : 'resting heart rate') + ' over ' + rangeWords(range))
     + (h.length && r.length ? L(', klidový tep ' + Math.round(rAvg) + ' bpm', ', resting heart rate ' + Math.round(rAvg) + ' bpm') : '') + '.'];
   const states = [hrv?.latest && stateWords(hrv.latest) && 'HRV ' + stateWords(hrv.latest), restingHR?.latest && stateWords(restingHR.latest) && L('klidový tep ', 'resting heart rate ') + stateWords(restingHR.latest)].filter(Boolean);
-  const latest = [hrv?.latest?.date, restingHR?.latest?.date].filter(Boolean).sort().at(-1);
-  if (states.length) parts.push(L('Poslední ráno ', 'Latest morning ') + states.join(', ') + '.');
+  const hDate = hrv?.latest?.date, rDate = restingHR?.latest?.date, latest = [hDate, rDate].filter(Boolean).sort().at(-1);
+  // One sentence only for one morning; else each value with its own day.
+  const sameMorning = !hDate || !rDate || hDate === rDate;
+  if (states.length && sameMorning) parts.push(L('Poslední ráno ', 'Latest morning ') + states.join(', ') + '.');
+  else if (states.length) parts.push(L('Naposledy ', 'Latest: ') + [stateWords(hrv.latest) && 'HRV (' + dayText(hDate) + ') ' + stateWords(hrv.latest), stateWords(restingHR.latest) && L('klidový tep', 'resting heart rate') + ' (' + dayText(rDate) + ') ' + stateWords(restingHR.latest)].filter(Boolean).join(', ') + '.');
   // Weekly points (3 months and more) count weeks, not mornings.
-  if (!weekly) parts.push(L('Změřeno ' + Math.max(h.length, r.length) + ' z ' + DATA_RANGES[range] + ' rán.', Math.max(h.length, r.length) + ' of ' + DATA_RANGES[range] + ' mornings measured.'));
+  const mornings = new Set([...(hrv?.points || []), ...(restingHR?.points || [])].filter(p => num(p.value) > 0).map(p => p.date)).size;
+  const hSource = sourceName(hrv?.sources?.at(-1)?.source), rSource = sourceName(restingHR?.source);
+  const source = h.length && r.length && hSource && rSource && hSource !== rSource ? L(hSource + ' (HRV) a ' + rSource + ' (klidový tep)', hSource + ' (HRV) and ' + rSource + ' (resting heart rate)') : h.length ? hSource : rSource;
+  if (!weekly) parts.push(L('Změřeno ' + mornings + ' z ' + DATA_RANGES[range] + ' rán.', mornings + ' of ' + DATA_RANGES[range] + ' mornings measured.'));
   return {
     intent: 'hrv_rhr', value: lead.value, label: lead.name,
     sentence: parts.join(' '),
-    source: from(sourceName(hrv?.sources?.at(-1)?.source), latest, date),
+    source: from(source, latest, date),
     open: { metric: h.length ? 'hrv' : 'restingHR', period: range }, why: whyOf('hrv_rhr')
   };
 }

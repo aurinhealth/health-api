@@ -214,7 +214,7 @@ test("the morning push goes out once a local day, between 5:00 and 11:00", async
   const first = await sendMorningReadiness(env, { readiness, now: MORNING, fetchImpl });
   assert.equal(first.sent, 1);
   assert.equal(first.date, "2026-10-12");
-  assert.deepEqual(calls[0].body.aps.alert, { title: "Připravenost 72 · Dobrý den na tvrdý trénink", body: "Nic naplánováno. Dobrý den na těžší trénink." });
+  assert.deepEqual(calls[0].body.aps.alert, { title: "Připravenost 72, Dobrý den na tvrdý trénink", body: "Nic naplánováno. Dobrý den na těžší trénink." });
   // The app's notification extension draws the ring from the score and zone.
   assert.equal(calls[0].body.aps["mutable-content"], 1);
   // Held down, the app shows the morning in full (its content extension).
@@ -257,7 +257,7 @@ test("no push without a score, without a token, and in the user's stored languag
   assert.equal(raw.sqlite.prepare("SELECT COUNT(*) AS n FROM push_log").get().n, 0);
   // A Czech request does not change the English user's push.
   await withLang("cs", () => sendMorningReadiness(env, { readiness: () => ({ score: 25, zone: "red" }), now: MORNING, fetchImpl }));
-  assert.deepEqual(calls.map(c => c.body.aps.alert.title), ["Readiness 25 · Take it easy today"]);
+  assert.deepEqual(calls.map(c => c.body.aps.alert.title), ["Readiness 25, Take it easy today"]);
 });
 
 test("a token APNs calls dead (410, BadDeviceToken) is deleted", async () => {
@@ -289,28 +289,28 @@ test("when no phone got the push the day stays open for the next sync", async ()
 
 test("the advice follows the zone in both languages", () => {
   const alert = (v, lang = "cs") => withLang(lang, () => readinessMessage(v).alert);
-  assert.equal(alert({ score: 72, zone: "green" }).title, "Připravenost 72 · Dobrý den na tvrdý trénink");
-  assert.equal(alert({ score: 50, zone: "yellow" }).title, "Připravenost 50 · Dnes s mírou");
-  assert.equal(alert({ score: 20, zone: "red" }).title, "Připravenost 20 · Dnes v klidu");
-  assert.equal(alert({ score: 72, zone: "green" }, "en").title, "Readiness 72 · Good day for a hard workout");
-  assert.equal(alert({ score: 50, zone: "yellow" }, "en").title, "Readiness 50 · Keep it steady today");
+  assert.equal(alert({ score: 72, zone: "green" }).title, "Připravenost 72, Dobrý den na tvrdý trénink");
+  assert.equal(alert({ score: 50, zone: "yellow" }).title, "Připravenost 50, Dnes s mírou");
+  assert.equal(alert({ score: 20, zone: "red" }).title, "Připravenost 20, Dnes v klidu");
+  assert.equal(alert({ score: 72, zone: "green" }, "en").title, "Readiness 72, Good day for a hard workout");
+  assert.equal(alert({ score: 50, zone: "yellow" }, "en").title, "Readiness 50, Keep it steady today");
 });
 
 test("the subtitle shows the night and the baselines, the body today's plan", () => {
   const night = { sleep: { minutes: 400 }, hrv: { value: 48, baseline: 56 }, restingHR: { value: 54, baseline: 52.2 } };
   const ride = [{ title: "Threshold 4×8 min", sport: "ride" }];
   assert.deepEqual(withLang("en", () => readinessMessage({ score: 66, zone: "yellow", ...night, planned: ride })), {
-    alert: { title: "Readiness 66 · Keep it steady today", subtitle: "Sleep 6:40 · HRV −14% · Resting HR +2", body: "Today's plan: Threshold 4×8 min. Keep it easy in Z2 instead, intervals another day." },
+    alert: { title: "Readiness 66, Keep it steady today", subtitle: "Sleep 6:40, HRV −14%, Resting HR +2", body: "Today's plan: Threshold 4×8 min. Keep it easy in Z2 instead, intervals another day." },
     layout: { title: "Readiness 66", subtitle: "Keep it steady today", body: "Sleep 6 h 40. Today: Threshold 4×8 min. Keep it easy in Z2 instead, intervals another day.",
       label: "Readiness", pill: "below your usual range", night: "Sleep 6 h 40.", advice: "Keep it easy in Z2 instead, intervals another day.", workout: { title: "Threshold 4×8 min", sport: "ride" } },
     zone: "yellow", verdict: "steady"
   });
-  assert.deepEqual(readinessMessage({ score: 66, zone: "yellow", ...night, planned: ride }).alert.subtitle, "Spánek 6:40 · HRV −14 % · Klidový tep +2");
+  assert.deepEqual(readinessMessage({ score: 66, zone: "yellow", ...night, planned: ride }).alert.subtitle, "Spánek 6:40, HRV −14 %, Klidový tep +2");
   assert.match(readinessMessage({ score: 66, zone: "yellow", planned: [{ title: "Horní polovina", sport: "strength" }] }).alert.body, /^Dnešní plán: Horní polovina\. Lehčí váhy/);
   assert.match(withLang("en", () => readinessMessage({ score: 66, zone: "yellow" })).alert.body, /^Nothing planned/);
   assert.equal(withLang("en", () => readinessMessage({ score: 41, zone: "red", planned: ride })).alert.body, "Skip today's Threshold 4×8 min. A walk or easy mobility at most.");
   // Without a baseline the plain value; without the night a note.
-  assert.equal(withLang("en", () => readinessMessage({ score: 63, zone: "yellow", missing: ["sleep"], hrv: { value: 48 }, restingHR: { value: 54, baseline: 54 } })).alert.subtitle, "HRV 48 ms · Resting HR ±0 · no sleep yet");
+  assert.equal(withLang("en", () => readinessMessage({ score: 63, zone: "yellow", missing: ["sleep"], hrv: { value: 48 }, restingHR: { value: 54, baseline: 54 } })).alert.subtitle, "HRV 48 ms, Resting HR ±0, no sleep yet");
   assert.match(withLang("en", () => readinessMessage({ score: 63, zone: "yellow", missing: ["sleep"] })).alert.body, /^Open Aurin to sync last night/);
   // Nothing measured: no subtitle at all.
   assert.equal("subtitle" in readinessMessage({ score: 70, zone: "green" }).alert, false);
@@ -327,7 +327,7 @@ test("the push goes out with the numbers and plan details(date) adds", async () 
   assert.deepEqual(await sendMorningReadiness(env, { readiness: () => ({ score: 84, zone: "green", missing: ["sleep"] }), details, now: MORNING, fetchImpl }), { sent: 0, reason: "waiting-for-sleep", score: 84, missing: ["sleep"] });
   assert.equal(detailed, 0);
   await sendMorningReadiness(env, { readiness: () => ({ score: 84, zone: "green" }), details, now: MORNING, fetchImpl });
-  assert.deepEqual(calls[0].body.aps.alert, { title: "Readiness 84 · Good day for a hard workout", subtitle: "Sleep 8:05 · HRV +9% · Resting HR −2", body: "Today's plan: Threshold 4×8 min. Your body is ready, go for it." });
+  assert.deepEqual(calls[0].body.aps.alert, { title: "Readiness 84, Good day for a hard workout", subtitle: "Sleep 8:05, HRV +9%, Resting HR −2", body: "Today's plan: Threshold 4×8 min. Your body is ready, go for it." });
   assert.equal(detailed, 1);
 });
 
@@ -355,7 +355,7 @@ test("push tokens and the push log are personal data", () => {
 
 test("the morning push waits for last night and never says 'intervals' to a sick athlete", async () => {
   const signs = readinessMessage({ score: 80, zone: "green", flags: ["skin_temp_elevated"], planned: [{ title: "Intervaly", sport: "ride" }] });
-  assert.equal(signs.alert.title, "Připravenost 80 · Dnes bez intenzity");
+  assert.equal(signs.alert.title, "Připravenost 80, Dnes bez intenzity");
   assert.match(signs.alert.body, /nad tvým obvyklým rozmezím/);
   assert.doesNotMatch(signs.alert.body, /nemoc|odpočívej|kouči/);
   // Petr's answer to O22: no intensity, easy allowed, with the ordinary causes (MDR).
@@ -363,7 +363,7 @@ test("the morning push waits for last night and never says 'intervals' to a sick
   for (const lang of ["cs", "en"]) assert.doesNotMatch(withLang(lang, () => readinessMessage({ score: 80, zone: "green", flags: ["wrist_temp_elevated"] })).alert.body, /nemoc|sick|ill\b|infek|infect|fever|horečk|doctor|lékař|\brest\b|odpočív/i, lang);
   // A green score with a sign of illness gets an amber ring, never a green one.
   assert.equal(signs.zone, "yellow");
-  assert.deepEqual(readinessMessage({ score: 80, zone: "green", flags: ["checkin_sick"] }), { alert: { title: "Připravenost 80 · Dnes odpočinek", body: "Dej tělu klid." }, layout: { title: "Připravenost 80", subtitle: "Dnes odpočinek", body: "Dej tělu klid.", label: "Připravenost", pill: "pod obvyklým rozmezím", advice: "Dej tělu klid." }, zone: "red", verdict: "rest" });
+  assert.deepEqual(readinessMessage({ score: 80, zone: "green", flags: ["checkin_sick"] }), { alert: { title: "Připravenost 80, Dnes odpočinek", body: "Dej tělu klid." }, layout: { title: "Připravenost 80", subtitle: "Dnes odpočinek", body: "Dej tělu klid.", label: "Připravenost", pill: "pod obvyklým rozmezím", advice: "Dej tělu klid." }, zone: "red", verdict: "rest" });
   assert.equal(readinessMessage({ score: 80, zone: "green", athleteState: "injured", planned: [{ title: "Intervaly", sport: "ride" }] }).alert.body, "Intervaly dnes vynech a dej tělu klid.");
   _resetPushForTest();
   const { env } = setup();
@@ -435,7 +435,7 @@ test("the concept's morning banner: Readiness 78, the verdict, the night in word
     workout: { title: "Upper body strength", sport: "strength", time: "17:30", when: "Today at 17:30", minutes: 45 } });
   assert.doesNotMatch(JSON.stringify(m.layout), /·/);
   // Older builds keep parsing the old alert.
-  assert.match(m.alert.title, /^Readiness 78 · /);
+  assert.match(m.alert.title, /^Readiness 78, /);
 });
 
 test("the night in words: HRV below, in or above the usual range, never a cause", () => {

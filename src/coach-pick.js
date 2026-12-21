@@ -12,7 +12,7 @@ import { addRecovery, ensureRecoveryTable } from "./recovery-plan.js";
 import { returnAfterBreak, activityBefore } from "./threshold-check.js";
 
 const TABLE = "CREATE TABLE IF NOT EXISTS coach_picks (user_id INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, top TEXT, created_at TEXT NOT NULL, PRIMARY KEY (user_id, date))";
-const KINDS = ["ride", "run", "gym", "swim", "sauna", "rest"];
+const KINDS = ["ride", "run", "swim", "gym", "sauna", "rest"];
 const SKIP = "skip";
 const LESS_TABLE = "CREATE TABLE IF NOT EXISTS coach_pick_less (user_id INTEGER NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (user_id, kind))";
 const DETAILS_TABLE = "CREATE TABLE IF NOT EXISTS coach_pick_details (user_id INTEGER NOT NULL, date TEXT NOT NULL, signature TEXT NOT NULL, details_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, date))";
@@ -82,7 +82,7 @@ export function rankOptions({ ride, run, swim = null, mainSport = "general", mai
   }[status] || {};
   for (const o of options) {
     let score = base[o.kind] ?? 30;
-    if (["ride", "run", "gym", "swim"].includes(o.kind)) {
+    if (["ride", "run", "swim", "gym"].includes(o.kind)) {
       if (main.includes(o.kind)) score += 15;
       if (!practised.has(o.kind === "gym" ? "strength" : o.kind)) score -= main.includes(o.kind) ? 0 : 25;
       // A triathlete with tired legs: swimming trains without loading them.

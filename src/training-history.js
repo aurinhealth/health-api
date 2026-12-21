@@ -10,7 +10,7 @@ export const TRAINING_REFERENCES=[
   {name:'ACSM: postupná progrese silového tréninku podle zkušeností',url:'https://doi.org/10.1249/MSS.0b013e3181915670'}
 ];
 export const EXPERIENCE_LEVELS=['beginner','regular','experienced'];
-export const EXPERIENCE_SPORTS=['strength','ride','run','swim'];
+export const EXPERIENCE_SPORTS=['ride','run','swim','strength'];
 const EXPERIENCE_DAYS=730;
 // The experience thresholds are approximate rules of thumb, not exact classifications:
 // - Strength: bodyweight ratios of the estimated 1RM (Epley: kg*(1+reps/30)) after

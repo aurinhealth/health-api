@@ -39,7 +39,7 @@ test("one verdict: the push's title, Today's line and the coach card agree in bo
       assert.equal(v.key, key, name);
       assert.ok(VERDICT_KEYS.includes(key), name);
       assert.equal(push.verdict, key, name);
-      assert.ok(push.alert.title.endsWith(" · " + verdictText(key)), name + ": " + push.alert.title);
+      assert.ok(push.alert.title.endsWith(", " + verdictText(key)), name + ": " + push.alert.title);
       const card = readinessSummary({ headline: "x", text: "t", recommendation: "Stick to the plan." }, { zone: input.zone, flags: input.flags || [] }, input.checkin || null, Boolean(input.planned), false, push.changed || null, key);
       // Yellow, red, illness and anything the days before changed: the card's headline is the verdict.
       if (input.zone !== "green" || push.changed || input.flags?.length || input.athleteState) assert.equal(card.headline, verdictText(key), name);
@@ -54,7 +54,7 @@ test("one verdict: the push's title, Today's line and the coach card agree in bo
 
 test("no 'go hard' in the push any more; the strongest words are a good day for a hard workout", () => {
   const title = withLang("en", () => readinessMessage({ score: 90, zone: "green" }).alert.title);
-  assert.equal(title, "Readiness 90 · Good day for a hard workout");
+  assert.equal(title, "Readiness 90, Good day for a hard workout");
   assert.doesNotMatch(title, /go hard|full go/i);
 });
 

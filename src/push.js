@@ -175,9 +175,9 @@ export async function sendPush(env, device, alert, { fetchImpl = fetch, now = Da
 }
 
 // The morning push (Petr, 2026-10-25): the readiness with the day's verdict
-// (day-verdict.js) as the title ("Readiness 66 · Keep it steady today"), the night's
-// numbers against the athlete's normal as the subtitle ("Sleep 6:40 · HRV
-// −14% · Resting HR +2") and what to do with today's planned sessions as the
+// (day-verdict.js) as the title ("Readiness 66, Keep it steady today"), the night's
+// numbers against the athlete's normal as the subtitle ("Sleep 6:40, HRV
+// −14%, Resting HR +2") and what to do with today's planned sessions as the
 // body. Signs of illness (breathing or temperature up), a sick check-in or a
 // paused athlete never get a hard day. `zone` is the colour of the ring the
 // app's notification extension draws (ios-native ReadinessNotification).
@@ -198,7 +198,7 @@ export function readinessMessage(input) {
   const names = v.sessions.map(s => short(s.title)).join(", ");
   const sport = v.sessions.length === 1 ? v.sessions[0].sport : null;
   const advice = verdictText(v.key);
-  const title = L("Připravenost", "Readiness") + " " + Math.round(Number(score)) + (advice ? " · " + advice : "");
+  const title = L("Připravenost", "Readiness") + " " + Math.round(Number(score)) + (advice ? ", " + advice : "");
   const subtitle = nightNumbers({ sleep, hrv, restingHR, noSleep }) || undefined;
   let body;
   if (noSleep) body = L("Otevři Aurin, ať se noc nahraje; skóre se může změnit.", "Open Aurin to sync last night; the score may change.");
@@ -270,7 +270,7 @@ export function nightWords({ sleep = null, hrv = null, noSleep = false, signs = 
   return parts.length ? parts.join(", ") + "." : "";
 }
 
-// "Sleep 6:40 · HRV −14% · Resting HR +2": the night, and HRV and resting
+// "Sleep 6:40, HRV −14%, Resting HR +2": the night, and HRV and resting
 // heart rate against their baseline (the plain value until it has one).
 const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "±") + Math.abs(n);
 export function nightNumbers({ sleep = null, hrv = null, restingHR = null, noSleep = false } = {}) {
@@ -282,7 +282,7 @@ export function nightNumbers({ sleep = null, hrv = null, restingHR = null, noSle
   const r = Number(restingHR?.value), rb = Number(restingHR?.baseline);
   if (r > 0) parts.push(L("Klidový tep", "Resting HR") + " " + (rb > 0 ? signed(Math.round(r - rb)) : Math.round(r)));
   if (noSleep && !(minutes > 0)) parts.push(L("spánek zatím chybí", "no sleep yet"));
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 // Did the Apple Health upload bring the night that ended today?

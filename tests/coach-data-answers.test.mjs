@@ -157,3 +157,12 @@ test("data that failed to load is never answered as no workouts", async () => {
   assert.match(route, /if\(!r\.ok\)throw/);
   assert.match(route, /status:'failed'/);
 });
+
+test("HRV and resting heart rate of different mornings and devices are not one sentence", () => en(() => {
+  const hrv = { points: [{ date: shift(DAY, -3), value: 48 }, { date: shift(DAY, -2), value: 50 }], latest: { date: shift(DAY, -2), value: 50, state: "within" }, sources: [{ source: "whoop" }] };
+  const restingHR = { points: [{ date: shift(DAY, -1), value: 51 }, { date: DAY, value: 47 }], latest: { date: DAY, value: 47, state: "slightly", side: "below" }, source: "apple-health" };
+  const a = hrvRhrAnswer({ hrv, restingHR, date: DAY });
+  assert.doesNotMatch(a.sentence, /Latest morning/);
+  assert.match(a.sentence, /Latest: HRV \(\w+ \d+\) in your usual range, resting heart rate \(\w+ \d+\) below your usual range\. 4 of 30 mornings measured\./);
+  assert.equal(a.source, "From WHOOP (HRV) and Apple Health (resting heart rate), as of today");
+}));
