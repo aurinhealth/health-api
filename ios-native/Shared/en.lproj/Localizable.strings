@@ -6142,3 +6142,9 @@
 "Limit se nepodařilo načíst. Zkus to znovu později." = "Couldn't load the limit. Try again later.";
 "Hledání se nepodařilo." = "The search didn't work.";
 "Kouče se teď nepodařilo načíst" = "The coach couldn’t load right now";
+"Skrýt" = "Hide";
+"%@, obvykle %@" = "%@, usually %@";
+"Plánovaná námaha" = "Planned strain";
+"Počítá se do dnešní rady" = "Counts in today's advice";
+"Kouč o tom ví" = "Your coach knows this";
+"Uloženo pro dnešek" = "Saved for today";

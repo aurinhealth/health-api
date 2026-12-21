@@ -2,7 +2,7 @@ import XCTest
 @testable import Aurin
 
 /// Redesign part D (Today): the line under the readiness only describes the
-/// numbers, and the morning question goes after an answer or the ✕.
+/// numbers, and the morning question becomes one row after an answer and goes with the ✕.
 @MainActor
 final class TodayRedesignTests: XCTestCase {
     /// Every key of src/day-verdict.js NUMBERS_LINE_KEYS has its line, and no
@@ -63,6 +63,53 @@ final class TodayRedesignTests: XCTestCase {
         XCTAssertFalse(TodayMorningQuestion.shows(feeling: "tired", closedOn: "", date: "2026-11-12"))
         XCTAssertFalse(TodayMorningQuestion.shows(feeling: nil, closedOn: "2026-11-12", date: "2026-11-12"))
         XCTAssertTrue(TodayMorningQuestion.shows(feeling: nil, closedOn: "2026-11-11", date: "2026-11-12"))
+    }
+
+    /// After an answer one row says what happens with it: Tired is weighed by
+    /// the rules also without the AI, the others reach only the coach.
+    func testMorningAnswerRow() {
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        XCTAssertEqual(TodayMorningQuestion.answered("tired")?.id, "tired")
+        XCTAssertNil(TodayMorningQuestion.answered(nil))
+        XCTAssertNil(TodayMorningQuestion.answered("sick"), "Sick comes from the Journal, not from this question")
+        XCTAssertEqual(TodayMorningQuestion.use("tired", aiAllowed: false), "Counts in today's advice")
+        XCTAssertEqual(TodayMorningQuestion.use("fresh", aiAllowed: true), "Your coach knows this")
+        XCTAssertEqual(TodayMorningQuestion.use("fresh", aiAllowed: false), "Saved for today")
+        XCTAssertEqual(TodayMorningQuestion.use("normal", aiAllowed: nil), "Saved for today")
+    }
+
+    private func whyDay(_ why: String) throws -> TodaySnapshot {
+        let json = """
+        {"status":"ok","date":"2026-10-08","why":\(why),"readiness":{"score":78,"zone":"green","missing":[],"flags":[]},
+         "sleep":{"minutes":340,"inBedMinutes":360,"index":70,"need":485,"start":null,"end":null},
+         "strain":{"score":null,"planned":13.1},"hrv":{"value":64,"baseline":58,"low":null,"high":null,"trend":null,"series":[]},
+         "restingHR":{"value":47,"baseline":50,"series":[]},"summary":null,
+         "nutrition":{"kcal":null,"target":null,"trainingBonus":null,"protein":{"eaten":null,"target":null},"carbs":{"eaten":null,"target":null},
+         "fat":{"eaten":null,"target":null},"water":{"ml":null,"target":null}},"plan":[],"tonight":null,
+         "steps":{"today":null,"goal":10000,"week":[],"hourly":null,"usual":null,"hour":12},"weight":null}
+        """
+        return try JSONDecoder().decode(TodaySnapshot.self, from: Data(json.utf8))
+    }
+
+    /// "Why?": the server's reason and at most four numbers; the night is not
+    /// said twice, and without a reason (an older server) there is no row.
+    func testWhyRows() throws {
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let good = try XCTUnwrap(TodayWhy(whyDay("\"Nothing in your numbers holds you back today.\"")))
+        XCTAssertEqual(good.rows.map(\.label), ["HRV", "Sleep", "Resting heart rate", "Planned strain"])
+        XCTAssertEqual(good.rows.map { $0.value.replacingOccurrences(of: "\u{00A0}", with: " ") },
+                       ["64 ms, usually 58 ms", "5 h 40 min of 8 h 5 min needed", "47, usually 50", "13.1"])
+        let short = try XCTUnwrap(TodayWhy(whyDay("\"A short night: 5 h 40 min of the 8 h 5 min you need.\"")))
+        XCTAssertEqual(short.rows.map(\.label), ["HRV", "Resting heart rate", "Planned strain"])
+        XCTAssertNil(try TodayWhy(whyDay("null")))
     }
 
     /// The dials' lines: lengths as "6 h 54", the night against its need, the

@@ -43,6 +43,10 @@ extension DemoData {
             "Sleep 7 h 38 min, a little under your need. HRV is below your usual range and resting heart rate above it.",
         "Tempo dnes vyměň za lehkou jízdu, ať se tělo dotáhne.":
             "Swap today's tempo for an easy ride while your body catches up.",
+        "V číslech tě dnes nic nebrzdí.":
+            "Nothing in your numbers holds you back today.",
+        "Trénink je pozastavený kvůli tvému stavu.":
+            "Training is paused because of your status.",
         "Horní polovinu těla dej naplno, dřep jen krátce.":
             "Go all in on the upper body, keep the squat short.",
         "Silový trénink": "Strength training",

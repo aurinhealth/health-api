@@ -19,6 +19,7 @@ enum DemoData {
             .replacingOccurrences(of: #""headline": "Jak dnes začít""#, with: #""headline": "Dnes odpočinek""#)
             .replacingOccurrences(of: #""recommendation": "Horní polovinu těla dej naplno, dřep jen krátce.""#,
                                   with: "\"recommendation\": \"\(reason)\"")
+            .replacingOccurrences(of: #""why": "V číslech tě dnes nic nebrzdí.""#, with: #""why": "Trénink je pozastavený kvůli tvému stavu.""#)
         var day: TodaySnapshot = decode(L10n.isEnglish ? inEnglish(rest) : rest)
         day.plan.removeAll { $0.kind == "workout" && !$0.done }
         return day
@@ -186,6 +187,7 @@ enum DemoData {
         "text": "Spánek 7 h 12 min, kousek pod potřebou. HRV je třetí den nad obvyklým rozmezím.",
         "recommendation": "Horní polovinu těla dej naplno, dřep jen krátce."
       },
+      "why": "V číslech tě dnes nic nebrzdí.",
       "nutrition": {
         "kcal": 1380, "target": 2650, "trainingBonus": 350,
         "protein": { "eaten": 84, "target": 150 },
@@ -280,6 +282,8 @@ extension DemoData {
         day["summary"] = ["headline": "Jak dnes začít",
                           "text": "Spánek 7 h 38 min, kousek pod potřebou. HRV je pod obvyklým rozmezím a klidový tep nad ním.",
                           "recommendation": "Tempo dnes vyměň za lehkou jízdu, ať se tělo dotáhne."]
+        // An earlier day has no reason for today's advice.
+        day["why"] = nil
         if var plan = day["plan"] as? [[String: Any]] {
             for i in plan.indices {
                 guard var session = plan[i]["session"] as? [String: Any] else { continue }

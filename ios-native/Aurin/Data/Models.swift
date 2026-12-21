@@ -28,6 +28,9 @@ struct TodaySnapshot: Decodable, Equatable {
     /// The morning check-in: "fresh", "normal", "tired", "sick" or nil
     /// (not answered, or an older server).
     let checkin: String?
+    /// "Why?" on the coach card: the main reason behind today's advice in one
+    /// sentence (src/today-why.js); nil on another day or from an older server.
+    var why: String? = nil
     /// The active training plan in one line (GET /app/api/plans has the rest).
     let trainingPlan: PlanLine?
     /// Cycle tracking, nil when off (Data/CycleModels.swift).

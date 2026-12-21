@@ -279,7 +279,6 @@ struct TodayContent: View {
             TodayMorningQuestion(date: today.date, feeling: today.checkin)
                 // A new day is a new question, also past midnight in a running app.
                 .id(today.date)
-                .padding(.top, 20)
         }
 
         // The first two weeks after the setup: what fills Today (FirstDaysCard).
@@ -311,7 +310,7 @@ struct TodayContent: View {
             // (TodayTraining.swift). With the coach off on Dnes the action stands alone.
             if coachShown, let words = firstWords {
                 CoachTextCard(screen: "today", fallbackText: words.0, fallbackAdvice: words.1, live: false,
-                              tip: AnyView(VStack(alignment: .leading, spacing: 0) { TodayCoachAction(today: today); coachThings(plain: true) }))
+                              tip: AnyView(VStack(alignment: .leading, spacing: 0) { TodayCoachAction(today: today); coachThings(plain: true) }), why: TodayWhy(today))
                     .padding(.top, 12)
             } else if coachShown, !model.demo, let tired = today.tiredCheck {
                 // "Tired" this morning: the coach asks again before the session (Ranní otázka concept).
@@ -323,7 +322,7 @@ struct TodayContent: View {
                                       TodayCoachAction(today: today)
                                   }
                                   coachThings(plain: true)
-                              }), pinned: (tired.text, tired.advice ?? ""))
+                              }), pinned: (tired.text, tired.advice ?? ""), why: TodayWhy(today))
                     .padding(.top, 12)
             } else if coachShown, !model.demo, let back = today.illnessReturn {
                 // Back from Sick: "Easing back in" and how today's session felt (Kouč concept 4).
@@ -335,7 +334,7 @@ struct TodayContent: View {
                                       TodayCoachAction(today: today)
                                   }
                                   coachThings(plain: true)
-                              }), pinned: (L10n.tr("Postupný návrat"), back.text))
+                              }), pinned: (L10n.tr("Postupný návrat"), back.text), why: TodayWhy(today))
                     .padding(.top, 12)
             } else if coachShown, let shown = weekShown {
                 // Sunday evening to Monday noon: how the week went, Open leads to the chat's summary.
@@ -348,7 +347,7 @@ struct TodayContent: View {
                                       TodayCoachAction(today: today)
                                   }
                                   coachThings(plain: true)
-                              }), pinned: (text, advice))
+                              }), pinned: (text, advice), why: TodayWhy(today))
                     .padding(.top, 12)
             } else if coachShown, let missed = today.missedWorkout {
                 // A key workout missed this week: the card proposes its day (Petr 2026-11-21).
@@ -361,7 +360,7 @@ struct TodayContent: View {
                                       TodayCoachAction(today: today)
                                   }
                                   coachThings(plain: true)
-                              }), pinned: (missed.text, missed.advice))
+                              }), pinned: (missed.text, missed.advice), why: TodayWhy(today))
                     .padding(.top, 12)
             } else if coachShown, !model.demo, let played = today.played {
                 // Yesterday's practice or match nothing recorded (other sports): its
@@ -374,11 +373,11 @@ struct TodayContent: View {
                                       TodayCoachAction(today: today)
                                   }
                                   coachThings(plain: true)
-                              }))
+                              }), why: TodayWhy(today))
                     .padding(.top, 12)
             } else if coachShown {
                 CoachTextCard(screen: "today", fallbackText: TodayCoachWords.split(today.summary).text, fallbackAdvice: TodayCoachWords.split(today.summary).advice,
-                              tip: AnyView(VStack(alignment: .leading, spacing: 0) { TodayCoachAction(today: today); coachThings(plain: true) }))
+                              tip: AnyView(VStack(alignment: .leading, spacing: 0) { TodayCoachAction(today: today); coachThings(plain: true) }), why: TodayWhy(today))
                     .padding(.top, 12)
             } else {
                 TodayCoachAction(today: today)

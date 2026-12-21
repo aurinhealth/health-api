@@ -60,6 +60,25 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The row left by each morning answer, and "Why?" open in the coach card.
+    func testMorningAnswerAndWhy() throws {
+        let why = try XCTUnwrap(TodayWhy(DemoData.today))
+        for (name, size) in [("today-answer-why", DynamicTypeSize.large), ("today-answer-why-xxl", .accessibility1)] {
+            try render(name, height: size == .large ? 620 : 1100, typeSize: size) {
+                VStack(alignment: .leading, spacing: 0) {
+                    TodayMorningQuestion(date: "2026-11-12", feeling: "tired")
+                    TodayMorningQuestion(date: "2026-11-12", feeling: "fresh")
+                    TodayWhyRow(why: why, open: true)
+                        .padding(18)
+                        .cardSurface(cornerRadius: 22)
+                        .padding(.top, 20)
+                }
+                .padding(24)
+                .environment(AppModel(demo: true))
+            }
+        }
+    }
+
     /// Redesign D2: Today's Food, Day and Activity cards with the label above
     /// each card, in ink, and the steps through the day as one line.
     func testTodayCards() throws {
