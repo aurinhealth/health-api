@@ -187,6 +187,9 @@ test("two copies of one night on both sides of UTC midnight are one night of the
   await withTimeZone("Asia/Tokyo", () => resolveSources(db, 1, { since: day(30), now: NOW }));
   assert.equal(role(raw, "google-wearables", "g"), "primary");
   assert.equal(role(raw, "apple-health", "a"), "duplicate");
+  // A later upload that reaches back only to the watch's UTC day still sees both.
+  await withTimeZone("Asia/Tokyo", () => resolveSources(db, 1, { since: day(0), now: NOW }));
+  assert.equal(role(raw, "apple-health", "a"), "duplicate");
 });
 
 test("disconnecting Apple Health gives the stored days to the other source, connecting again takes them back", async () => {
