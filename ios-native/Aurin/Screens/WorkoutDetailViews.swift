@@ -1789,15 +1789,11 @@ struct ManualWorkoutSheet: View {
                     SettingsDivider()
                     durationRow
                 }
-                if !model.demo && draft.result(for: window) == nil {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else {
-                    watchCard
-                    heartCard
-                }
+                watchCard
+                heartCard
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
                 PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
-                    .disabled(saving || (!model.demo && draft.result(for: window) == nil))
+                    .disabled(saving)
                     .accessibilityIdentifier("log.save")
             }
             .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 30)
@@ -2012,9 +2008,13 @@ struct ManualWorkoutSheet: View {
 
     private func save() async {
         if model.demo { dismiss(); return }
-        guard !saving, let current = draft.result(for: window) else { return }
+        guard !saving else { return }
         saving = true
         defer { saving = false }
+        // Saved before the heart rate was read: read it now, so a watch's record is still paired.
+        let requested = window
+        if draft.result(for: requested) == nil { await loadHeart(for: requested) }
+        guard let current = draft.result(for: window) else { return }
         let type = sport == "other" ? other?.type : nil
         let title = sport == "other" ? (other?.name ?? L10n.tr("Trénink")) : L10n.tr(["ride": "Jízda", "run": "Běh", "swim": "Plavání"][sport] ?? "Posilovna")
         let start = startAt, date = AppModel.localDate(start)
