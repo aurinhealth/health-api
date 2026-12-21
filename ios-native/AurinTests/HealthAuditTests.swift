@@ -99,4 +99,14 @@ final class HealthAuditTests: XCTestCase {
         await WatchBridge.keepAndSend(item, api: api)
         XCTAssertEqual(OutboxStore.load().map(\.id), [item.id])
     }
+
+    // Food: drinks inside meals are in the day's total, so the list names them too.
+    func testDrinksInMealsMakeUpTheTotal() throws {
+        let json = #"{"ml":1230,"target":2500,"entries":1,"drunkMl":1250,"drinks":[{"id":3,"kind":"water","ml":1000,"hydrationMl":1000}]}"#
+        let meals = DrinkHistory.inMeals(try JSONDecoder().decode(FoodSnapshot.Water.self, from: Data(json.utf8)))
+        XCTAssertEqual(meals?.ml, 250)
+        XCTAssertEqual(meals?.hydrationMl, 230)
+        let plain = json.replacingOccurrences(of: "1250", with: "1000")
+        XCTAssertNil(DrinkHistory.inMeals(try JSONDecoder().decode(FoodSnapshot.Water.self, from: Data(plain.utf8))))
+    }
 }
