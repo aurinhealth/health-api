@@ -51,7 +51,7 @@ export function restFor(def = {}, goal = 'auto') {
   const [heavy, main, other] = GOAL_RESTS[goal] || [150, 120, 75];
   return def.fatigue >= 1.2 ? heavy : def.warmup ? main : other;
 }
-export function configureStrengthCoaching(rows, catalog, { factor = 1, muscleLoad = new Map(), protectedLegs = false, recoveryScore = null, firstSession = false, goal = 'auto' } = {}) {
+export function configureStrengthCoaching(rows, catalog, { factor = 1, muscleLoad = new Map(), protectedLegs = false, recoveryScore = null, firstSession = false, goal = 'auto', floors = new Map() } = {}) {
   for (let i = rows.length - 1; i >= 0; i--) if (rows[i][0] === 'DROP') rows.splice(i, 1);
   for (const r of rows) {
     const def = catalog[r[1]] || {}, warm = r[0] === 'WARMUP';
@@ -82,11 +82,12 @@ export function configureStrengthCoaching(rows, catalog, { factor = 1, muscleLoa
     const last = name && rows.filter(r => r[0] === 'WORK' && r[1] === name).at(-1);
     if (last) { last[11] = 'TRUE'; last[9] += L('; poslední série do technického selhání, jen při čistém provedení', '; last set to technical failure, only with clean technique'); }
     // For muscle, the set to failure goes on as a drop set: two lighter rows
-    // (about 80 and 60 %), as many reps as clean, no rest between.
+    // (about 80 and 60 %), as many reps as clean, no rest between. Never under
+    // the machine's lightest weight (floors: a cable stack's start, by exercise).
     const kg = Number(String(last?.[3] || '').replace(',', '.'));
     if (last && DROP_GOALS.has(goal) && !last[12] && kg > 0) {
       const at = rows.indexOf(last), load = f => { const x = kg * f; return String(EXERCISE_INTELLIGENCE[last[1]] ? resolveLoad(last[1], x) : Math.round(x * 2) / 2).replace('.', ','); };
-      const drops = [.8, .6].map(f => load(f)).filter((v, j, all) => Number(v.replace(',', '.')) > 0 && v !== last[3] && all.indexOf(v) === j);
+      const drops = [.8, .6].map(f => load(f)).filter((v, j, all) => Number(v.replace(',', '.')) > 0 && Number(v.replace(',', '.')) >= (floors.get(last[1]) || 0) && v !== last[3] && all.indexOf(v) === j);
       rows.splice(at + 1, 0, ...drops.map(v => ['DROP', last[1], last[2], v, 'max', '', '', '', 'FALSE', L('dropset: hned bez pauzy, co nejvíc čistých opakování', 'drop set: straight away, no rest, as many clean reps as you can'), '', 'FALSE', '', last[13] || '', 'D']));
     }
   }

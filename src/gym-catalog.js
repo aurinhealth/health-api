@@ -1,6 +1,6 @@
 import {EXERCISES,CATALOGUE_SCALE,FIRST_SESSION_LOAD,startingLoadScale,goalReps} from './strength-generator.js';
 import {restFor} from './strength-timing.js';
-import {EXERCISE_INTELLIGENCE,findExerciseAlternatives,estimateStartingLoad,resolveLoad} from './strength-intelligence.js';
+import {EXERCISE_INTELLIGENCE,LOAD_UNITS,cableStackFloor,findExerciseAlternatives,estimateStartingLoad,resolveLoad} from './strength-intelligence.js';
 import {L} from './lang.js';
 import {normalizeExerciseName} from './strength-normalization.js';
 import {availableAt,hasKnownStations,stationLabel} from './gym-equipment.js';
@@ -387,7 +387,7 @@ export function gymLoadEstimate(exercise,history=[],today=null,loadFactor=1,targ
   // From another exercise never more than twice the catalogue's start, as the
   // generator (Revize 2026-10-16, nález 21: a 150 kg back squat gave a 135 kg pendulum squat).
   const kg=estimate.source==='cross-exercise-estimate'&&def.baseKg>0?Math.min(estimate.kg,resolveLoad(name,def.baseKg*2)):estimate.kg;
-  return {kg,source:estimate.source,reference:estimate.referenceExercise||null};
+  return {kg:Math.max(kg,estimate.floorKg||0),source:estimate.source,reference:estimate.referenceExercise||null};
 }
 // An exercise with no own or similar history starts where the generator
 // starts it: the catalogue's load, lighter for a woman and below the
@@ -396,7 +396,9 @@ export function gymLoadEstimate(exercise,history=[],today=null,loadFactor=1,targ
 export function catalogueStartLoad(exercise,{sex='',experience=''}={},history=[]){
   const name=normalizeExerciseName(exercise),def=EXERCISES[name];if(!(def?.baseKg>0))return null;
   const scale=history.length?CATALOGUE_SCALE[experience]??CATALOGUE_SCALE.regular:FIRST_SESSION_LOAD;
-  return {kg:resolveLoad(name,def.baseKg*startingLoadScale(def.muscle,sex)*scale),source:'catalogue-default',reference:null};
+  // A cable stack's start holds here too.
+  const floor=EXERCISE_INTELLIGENCE[name]?.loadUnit===LOAD_UNITS.CABLE_STACK_KG?cableStackFloor(history):0;
+  return {kg:Math.max(resolveLoad(name,def.baseKg*startingLoadScale(def.muscle,sex)*scale),floor),source:'catalogue-default',reference:null};
 }
 // Exercises the athlete gave a thumbs down (taste.disliked) are offered only
 // when nothing else fits; liked ones come first among equally similar ones.
