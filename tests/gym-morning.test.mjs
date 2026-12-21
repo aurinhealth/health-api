@@ -13,6 +13,7 @@ import { scopedDb } from "../src/tenancy.js";
 
 const date = new Date(Date.parse(localToday() + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
 const shift = n => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const shiftToday = n => new Date(Date.parse(localToday() + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const history = [-16, -13, -10, -7, -5, -3].map(shift).flatMap(d => ["DB bench press", "Low row", "Pivot leg press", "Cable curl"].map(exercise => ({ workout_date: d, exercise, actual_kg: 20, actual_reps: 8, set_no: 1 })));
 const context = () => ({ status: "ok", date, cycling: { recentActivities: [], plannedWorkouts: [], recentRideTss: 0 }, strength: { recentCompletedSets: history, plannedSessions: [] }, athleteState: { status: "active", memories: [] }, trainingSetup: { experience: "regular", warmup: false, stretching: false, cardio: "none" } });
 const setup = async () => {
@@ -75,6 +76,32 @@ test("the athlete's own edit wins over the suggestion", async () => {
   assert.deepEqual(await morningGym(env, options), { state: "edited" });
   assert.deepEqual(await decideMorningGym(env, "apply", { date }), { state: "edited" });
   assert.equal((await readGymPlan(env.DB, date)).values[7][3], "99");
+});
+
+test("the day's own warm-up choices stay after Apply changes and Undo", async () => {
+  const { env, before } = await offered(), own = JSON.parse(before);
+  own[5] = ["Rozcvička a protažení", JSON.stringify({ off: ["warmup"], day: true })];
+  await saveGymPlan(env.DB, date, own);
+  const mine = JSON.stringify((await readGymPlan(env.DB, date)).values[5]);
+  assert.equal((await decideMorningGym(env, "apply", { date })).state, "applied");
+  assert.equal(JSON.stringify((await readGymPlan(env.DB, date)).values[5]), mine);
+  assert.equal((await decideMorningGym(env, "undo", { date })).state, "offered");
+  assert.equal(JSON.stringify((await readGymPlan(env.DB, date)).values[5]), mine);
+});
+
+test("a workout open in the app with no set done yet is left alone", async () => {
+  const { env, before } = await offered(), running = JSON.parse(before);
+  running[5] = ["Rozcvička a protažení", "{}", "", new Date(Date.now() - 60000).toISOString(), ""];
+  await saveGymPlan(env.DB, date, running);
+  assert.deepEqual(await morningGym(env, options), { state: "none" });
+  await assert.rejects(decideMorningGym(env, "apply", { date }));
+});
+
+test("Apply and Keep plan at the same moment end in one of them, whole", async () => {
+  const { env, before } = await offered();
+  await Promise.allSettled([decideMorningGym(env, "keep", { date }), decideMorningGym(env, "apply", { date })]);
+  const { status } = await env.DB.prepare("SELECT status FROM gym_morning_changes WHERE user_id=? AND workout_date=?").bind(1, date).first();
+  assert.equal(await stored(env) === before, status === "kept");
 });
 
 test("an edit after Apply changes is never undone", async () => {
@@ -160,6 +187,16 @@ test("the card names each kind of change", () => {
   assert.deepEqual(gymChanges(before, reordered), [], "the order alone is not offered");
 });
 
+test("sides, pulleys and set details do not pose as other changes", () => {
+  const side = (n, s, kg = 10) => { const r = row("DB row", n, kg); r[13] = s; return r; };
+  const pair = [side(1, "L"), side(1, "P"), side(2, "L"), side(2, "P")];
+  assert.deepEqual(gymChanges(values(pair), values([...pair, side(3, "L")])), [], "one more for the weaker side");
+  const cable = (kg, ratio) => { const r = row("Cable curl", 1, kg); r[15] = ratio; return r; };
+  assert.deepEqual(gymChanges(values([cable(32.5, "1")]), values([cable(65, "2")])), []);
+  const superset = row("Low row", 1, 40); superset[12] = "A";
+  assert.deepEqual(gymChanges(values([row("Low row", 1, 40), row("Cable curl", 1, 15)]), values([superset, row("Cable curl", 1, 17.5)])).map(c => c.kind), ["weight", "details"]);
+});
+
 test("the reason is at most two sentences", () => {
   const weight = { kind: "weight", from: 50, to: 52.5 }, sets = { kind: "sets", from: 3, to: 2 };
   assert.equal(changesReason([sets], "One. Two. Three."), "One.");
@@ -177,7 +214,8 @@ test("the route needs a signed-in athlete and the app's origin, and changes the 
   };
   assert.equal((await call("GET", null, { signedIn: false })).status, 401);
   assert.equal((await call("POST", { action: "apply" }, { origin: "https://evil.example" })).status, 403);
-  assert.deepEqual((await call("GET")).body, { state: "none" });
+  assert.deepEqual((await call("GET")).body, { date: today, state: "none" });
+  assert.equal((await call("POST", { action: "apply", date: shiftToday(-1) })).status, 409, "yesterday's card");
   assert.equal((await call("POST", { action: "apply" })).status, 409);
   // A suggestion for today, as the morning stored it.
   await writeStrengthPlanToDb(env.DB, { ...week, date: today });

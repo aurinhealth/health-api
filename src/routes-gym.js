@@ -4,7 +4,7 @@ import { trainingSetup, updateTrainingSetup } from "./onboarding.js";
 import { fitsEquipment, EXERCISES, recommendedGoal, gymDayFacts, painfulExercises, gymDayWarning } from "./strength-generator.js";
 import { trainingStatus } from "./training-status.js";
 import { buildStrengthContext } from "./strength-context.js";
-import { ROUTINES_ROW, cardioFavourites, cardioFor, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
+import { ROUTINES_ROW, cardioFavourites, cardioFor, cardioLength, cardioMode, cardioOptions, cardioType, myRoutinesView, readRoutines, routineMoves, routinesFor, routineSize, typicalExtraMinutes, withRoutines } from "./stretching.js";
 import app from "./strength-gateway.js";
 import { bumpCacheVersion } from "./api-cache.js";
 import { exercisePreferences, recentWorkoutRatings, exerciseLiked } from "./exercise-feedback.js";
@@ -30,7 +30,7 @@ import { L } from "./lang.js";
 import { effortScale } from "./gym-intensity.js";
 import { sideBalance, lastSideChoice } from "./gym-sides.js";
 import { localToday } from "./user-time.js";
-import { markGymForMorning, morningGym, decideMorningGym } from "./gym-morning.js";
+import { morningGym, decideMorningGym } from "./gym-morning.js";
 import { shiftDate } from "./dashboard-shared.js";
 import { ensureCoachInboxTable } from "./coach-inbox.js";
 import { syncGymActivity, removeGymActivity } from "./gym-session-activity.js";
@@ -449,20 +449,24 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     const headers={'Cache-Control':'no-store'};
     if(request.method==='GET'){
-      try{return Response.json(await morningGym(env,{build:buildStrengthContext,later:work=>ctx?.waitUntil?.(work)}),{headers});}
-      catch(error){console.error('Gym morning read failed',error.message);return Response.json({state:'none'},{headers});}
+      // Finished even when the app stops waiting: the next ask finds the suggestion.
+      const date=localToday(),work=morningGym(env,{build:buildStrengthContext,date}).catch(error=>{console.error('Gym morning read failed',error.message);return {state:'none'};});
+      ctx?.waitUntil?.(work);
+      return Response.json({date,...await work},{headers});
     }
     if(request.method!=='POST')return Response.json({message:'Method not allowed'},{status:405});
     if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     try{
       const body=await request.json(),date=localToday();
+      if(body?.date&&body.date!==date)throw new Error(L('Úprava už není k dispozici.', 'These changes are no longer available.'));
       // The day's own calendar event gets the changed exercises at its time; a day without one gets none.
       const sync=async values=>{
         const event=JSON.parse((await env.DB.prepare('SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=? AND status=\'scheduled\'').bind(env.USER_ID,'health-strength-'+date).first().catch(()=>null))?.event_json||'null');
         if(!event||String(event.start_date_local||'').slice(0,10)!==date)return;
-        await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||'Gym',rationale:values[3]?.[1]||''},{durationMinutes:gymPlanMinutes(values)||60,startTime:String(event.start_date_local).slice(11,16)||'00:00'});
+        const parts=readRoutines(values),on=k=>parts.off?.includes(k)?null:parts[k];
+        await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||'Gym',rationale:values[3]?.[1]||'',warmup:on('warmup'),stretching:on('stretching')},{durationMinutes:gymPlanMinutes(values)||60,startTime:String(event.start_date_local).slice(11,16)||'00:00'});
       };
-      return Response.json(await decideMorningGym(env,String(body?.action||''),{date,sync}),{headers});
+      return Response.json({date,...await decideMorningGym(env,String(body?.action||''),{date,sync})},{headers});
     }catch(error){return Response.json({message:error.message},{status:409})}
   }
 
@@ -478,8 +482,6 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       if(row.status==='confirmed')return Response.json({status:'ok',message:L('Návrh už je uložený.', 'The proposal is already saved.')});
       const draft=JSON.parse(row.draft_json),plan=draft.plan;
       if(draft.kind!=='gym_preview'||!plan||plan.date<localToday())throw new Error(L('Neplatný nebo starý návrh.', 'Invalid or outdated proposal.'));
-      // A week day saved as the rules built it gets the coach's suggestion on its morning (gym-morning.js).
-      const exercisesOf=rows=>(rows||[]).map(r=>String(r?.[0]||'').toUpperCase()+':'+(r?.[1]||'')).join('|'),asBuilt=exercisesOf(plan.rows);
       // The proposal as changed in its preview (exercises from the catalog or the proposal itself).
       if(Array.isArray(body.rows))plan.rows=cleanGymRows(body.rows,new Set([...catalogNames(),...(plan.rows||[]).map(r=>r?.[1]).filter(Boolean)]));
       // Stretching follows the exercises as changed in the preview.
@@ -507,7 +509,6 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         if((await readGymPlan(env.DB,plan.date)).stored)throw new Error(L('Na tento den již existuje gym plán. Otevři jej a uprav ho.', 'A gym plan already exists for this day. Open it and edit it.'));
         const r=await app.fetch(new Request('https://internal/strength/write-plan',{method:'POST',headers:{...internalAuth,'Content-Type':'application/json'},body:JSON.stringify(plan)}),env,ctx);
         if(!r.ok)throw new Error(L('Gym plán se nepodařilo uložit.', 'The gym plan couldn\'t be saved.'));
-        if(exercisesOf(plan.rows)===asBuilt)await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
       }
       const intervals=await writeStrengthPlanToIntervals(env,plan,{durationMinutes:draft.minutes,startTime}).catch(error=>({status:'error',message:error.message}));
       await env.DB.prepare("UPDATE coach_inbox SET status='confirmed',confirmed_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?").bind(env.USER_ID,row.id).run();

@@ -13,6 +13,8 @@ import { coachFirstGymOn, coachGymSession, sessionOf } from "./gym-compose.js";
 import { EXERCISES, generateStrengthPlan } from "./strength-generator.js";
 import { readGymPlan, storedPlanValues } from "./gym-plan-store.js";
 import { planStarted } from "./coach-gym-adjustment.js";
+import { gymRunning } from "./plan-context.js";
+import { exercisePreferences } from "./exercise-feedback.js";
 import { parseStrengthPlan } from "./strength-history.js";
 import { assertTrainingAllowed, getAthleteState } from "./athlete-state.js";
 import { localToday } from "./user-time.js";
@@ -29,7 +31,10 @@ export async function markGymForMorning(env, date) {
   const plan = await readGymPlan(env.DB, date);
   if (!plan.stored) return false;
   await ensure(env.DB);
-  await env.DB.prepare("INSERT INTO gym_coach_pending(user_id,workout_date,source_json) VALUES(?,?,?) ON CONFLICT(user_id,workout_date) DO UPDATE SET source_json=excluded.source_json").bind(env.USER_ID, date, JSON.stringify(plan.values)).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM gym_coach_pending WHERE user_id=? AND workout_date<?").bind(env.USER_ID, localToday()),
+    env.DB.prepare("INSERT INTO gym_coach_pending(user_id,workout_date,source_json) VALUES(?,?,?) ON CONFLICT(user_id,workout_date) DO UPDATE SET source_json=excluded.source_json").bind(env.USER_ID, date, JSON.stringify(plan.values))
+  ]);
   return true;
 }
 
@@ -37,25 +42,41 @@ export async function markGymForMorning(env, date) {
 const plannedSets = values => JSON.stringify((values || []).slice(7).filter(r => r?.[1]).map(r => [0, 1, 2, 3, 4, 11, 12, 13, 14, 15].map(i => String(r[i] ?? ""))));
 const sameSets = (a, b) => plannedSets(a) === plannedSets(b);
 
-// Each exercise's work sets in the plan's order, a left and right side as one set.
+// Logged sets, or the workout open in the app with none logged yet.
+const started = values => planStarted(values) || gymRunning(values);
+// The day's own warm-up, cardio and stretching choices and times (row 5) stay
+// as they are now, whichever sets the plan gets.
+const keepParts = (values, now) => values.map((row, i) => i === 5 ? now[5] : row);
+
+// Each exercise's work sets in the plan's order. A left and right side are one
+// set; a weaker side's extra set is only a detail (gym-sides.js).
 function workSets(values) {
   const out = new Map();
   for (const r of parseStrengthPlan(values).rows) {
-    if (r.type !== "WORK" || r.side === "P") continue;
-    if (!out.has(r.exercise)) out.set(r.exercise, []);
-    out.get(r.exercise).push({ kg: r.plannedKg, reps: String(r.plannedReps ?? "") });
+    if (r.type === "WARMUP") continue;
+    if (!out.has(r.exercise)) out.set(r.exercise, { sets: [], sides: new Map(), details: [], ratio: null });
+    const e = out.get(r.exercise);
+    e.ratio ||= r.cableRatio;
+    e.details.push([r.type, r.side || "", r.toFailure || false, r.superset || "", r.intensity || ""].join(":"));
+    if (r.type !== "WORK") continue;
+    const set = { kg: Number(r.plannedKg) || 0, reps: String(r.plannedReps ?? "") };
+    if (!r.side) { e.sets.push(set); continue; }
+    const other = e.sides.get(r.setNo);
+    if (other && other !== r.side) e.sets.push(set);
+    e.sides.set(r.setNo, r.side);
   }
   return out;
 }
-const topKg = sets => Math.max(0, ...sets.map(s => Number(s.kg) || 0));
-const repsOf = sets => sets.find(s => (Number(s.kg) || 0) === topKg(sets))?.reps || "";
+const topKg = sets => Math.max(0, ...sets.map(s => s.kg));
+const repsOf = sets => sets.find(s => s.kg === topKg(sets))?.reps || "";
 
 // What differs between two stored plans, one entry per row of the card. The
 // numbers go as they are (kg); the app writes them in the athlete's units.
 export function gymChanges(before, after) {
   const was = workSets(before), now = workSets(after), changes = [];
   const gone = [...was.keys()].filter(name => !now.has(name));
-  for (const [name, sets] of now) {
+  let details = false;
+  for (const [name, { sets, ratio, details: how }] of now) {
     const old = was.get(name);
     if (!old) {
       const at = gone.findIndex(g => EXERCISES[g] && EXERCISES[g].muscle === EXERCISES[name]?.muscle);
@@ -63,14 +84,19 @@ export function gymChanges(before, after) {
       changes.push({ kind: instead ? "swap" : "added", exercise: name, ...(instead ? { instead } : {}), sets: sets.length, reps: repsOf(sets), kg: topKg(sets) || null });
       continue;
     }
-    if (topKg(old) !== topKg(sets)) changes.push({ kind: "weight", exercise: name, from: topKg(old), to: topKg(sets) });
-    if (old.length !== sets.length) changes.push({ kind: "sets", exercise: name, from: old.length, to: sets.length });
-    if (repsOf(old) !== repsOf(sets)) changes.push({ kind: "reps", exercise: name, fromReps: repsOf(old), toReps: repsOf(sets) });
+    // The same resistance on another pulley is no change of the weight.
+    const scale = ratio && old.ratio ? ratio / old.ratio : 1, from = Math.round(topKg(old.sets) * scale * 100) / 100, to = topKg(sets);
+    if (Math.abs(from - to) > 0.01) changes.push({ kind: "weight", exercise: name, from: from || null, to: to || null });
+    if (old.sets.length !== sets.length) changes.push({ kind: "sets", exercise: name, from: old.sets.length, to: sets.length });
+    if (repsOf(old.sets) !== repsOf(sets)) changes.push({ kind: "reps", exercise: name, fromReps: repsOf(old.sets), toReps: repsOf(sets) });
+    if (old.sets.length === sets.length && old.details.join() !== how.join()) details = true;
   }
   for (const name of gone) changes.push({ kind: "removed", exercise: name });
-  // The order alone is no reason to ask; with other changes it is said too.
+  // The order, or a set's details (superset, drop set, to failure, one more for
+  // a side), alone is no reason to ask; with other changes it is said too.
   const kept = map => [...map.keys()].filter(name => was.has(name) && now.has(name)).join("|");
   if (changes.length && kept(was) !== kept(now)) changes.push({ kind: "order" });
+  if (changes.length && details) changes.push({ kind: "details" });
   return changes;
 }
 
@@ -94,7 +120,8 @@ async function compose(env, { build, ask, date, source }) {
   const name = String(source[2]?.[3] || "").trim() || null, exercises = sessionOf({ rows: source.slice(7) });
   if (!exercises.length) return "empty";
   // The week's session rebuilt for this morning: the brief the coach edits.
-  const options = { durationMinutes: (Number(source[4]?.[1]) || 60) + routineMinutes(source) };
+  const taste = await exercisePreferences(env.DB);
+  const options = { durationMinutes: (Number(source[4]?.[1]) || 60) + routineMinutes(source), likedExercises: taste.liked, dislikedExercises: taste.disliked };
   const plan = generateStrengthPlan(context, { ...options, coachSession: { exercises, name, why: null } });
   const own = await coachGymSession(env, { context, options, plan, ...(ask ? { ask } : {}) });
   // Without the coach the rebuilt session is still offered: its weights follow
@@ -109,6 +136,12 @@ async function compose(env, { build, ask, date, source }) {
   return own.coach?.composed ? "composed" : "rules";
 }
 
+// Ill, injured or on a break: nothing is offered.
+async function onBreak(env) {
+  const state = await getAthleteState(env.DB).catch(() => null);
+  return Boolean(state?.status && state.status !== "active");
+}
+
 // What the card shows now: { state: "offered", reason, changes }, "applied"
 // (with Undo), "edited", "writing", or "none". Never once the workout has started.
 async function shown(env, row, date) {
@@ -116,21 +149,21 @@ async function shown(env, row, date) {
   if (!row || !["writing", "offered", "applied"].includes(row.status)) return none;
   if (row.status === "writing") return Date.now() - Date.parse(row.updated_at.replace(" ", "T") + "Z") < WRITING_MS ? { state: "writing" } : none;
   const plan = await readGymPlan(env.DB, date);
-  if (!plan.stored || planStarted(plan.values)) return none;
+  if (!plan.stored || started(plan.values)) return none;
   const view = JSON.parse(row.view_json);
   if (row.status === "applied") return sameSets(plan.values, JSON.parse(row.plan_json)) ? { state: "applied", count: view.changes.length } : none;
+  if (await onBreak(env)) return none;
   return sameSets(plan.values, JSON.parse(row.source_json)) ? { state: "offered", ...view } : { state: "edited" };
 }
 
 const readRow = (env, date) => env.DB.prepare("SELECT status,source_json,plan_json,view_json,updated_at FROM gym_morning_changes WHERE user_id=? AND workout_date=?").bind(env.USER_ID, date).first().catch(() => null);
 
-export async function morningGym(env, { build, ask, date = localToday(), later = null } = {}) {
+export async function morningGym(env, { build, ask, date = localToday() } = {}) {
   if (!coachFirstGymOn(env)) return { state: "none" };
   const row = await readRow(env, date);
   if (row) return shown(env, row, date);
-  // Ill, injured or on a break: nothing is offered, and the mark waits.
-  const state = await getAthleteState(env.DB).catch(() => null);
-  if (state?.status && state.status !== "active") return { state: "none" };
+  // The mark waits until the break is over.
+  if (await onBreak(env)) return { state: "none" };
   // No table yet: nobody has saved a week day since this came out (made at marking).
   // The mark is taken and removed in one statement, so two requests at once run the coach once.
   const mark = await env.DB.prepare("DELETE FROM gym_coach_pending WHERE user_id=? AND workout_date=? RETURNING source_json").bind(env.USER_ID, date).first().catch(() => null);
@@ -141,13 +174,11 @@ export async function morningGym(env, { build, ask, date = localToday(), later =
     env.DB.prepare("DELETE FROM gym_morning_changes WHERE user_id=? AND workout_date<?").bind(env.USER_ID, date)
   ]);
   const source = JSON.parse(mark.source_json), current = await readGymPlan(env.DB, date);
-  if (!current.stored || planStarted(current.values) || !sameSets(current.values, source)) return { state: "none" };
+  if (!current.stored || started(current.values) || !sameSets(current.values, source)) return { state: "none" };
   await setRow(env, date, "writing");
-  // Finished even when the app stops waiting: the next ask finds it.
-  const work = compose(env, { build, ask, date, source }).catch(error => { console.error("Gym morning failed", error.message); return "error"; })
-    .then(async result => { console.log(JSON.stringify({ gym_morning: result })); if (["error", "context", "empty", "same"].includes(result)) await setRow(env, date, "none"); });
-  later?.(work);
-  await work;
+  const result = await compose(env, { build, ask, date, source }).catch(error => { console.error("Gym morning failed", error.message); return "error"; });
+  console.log(JSON.stringify({ gym_morning: result }));
+  if (["error", "context", "empty", "same"].includes(result)) await setRow(env, date, "none");
   return shown(env, await readRow(env, date), date);
 }
 
@@ -156,9 +187,8 @@ export async function morningGym(env, { build, ask, date = localToday(), later =
 // `sync` puts the changed session into the calendar's event (routes-gym.js).
 export async function decideMorningGym(env, action, { date = localToday(), sync = null } = {}) {
   const row = await readRow(env, date), gone = () => new Error(L("Úprava už není k dispozici.", "These changes are no longer available."));
-  const setStatus = async (from, to) => (await env.DB.prepare("UPDATE gym_morning_changes SET status=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND status=?").bind(to, env.USER_ID, date, from).run()).meta?.changes === 1;
   if (action === "keep") {
-    if (row?.status !== "kept" && !await setStatus("offered", "kept")) throw gone();
+    if (row?.status !== "kept" && (await env.DB.prepare("UPDATE gym_morning_changes SET status='kept',updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND status='offered'").bind(env.USER_ID, date).run()).meta?.changes !== 1) throw gone();
     return { state: "none" };
   }
   if (action !== "apply" && action !== "undo") throw new Error(L("Neplatná akce.", "Invalid action."));
@@ -169,12 +199,14 @@ export async function decideMorningGym(env, action, { date = localToday(), sync 
   if (action === "apply") assertTrainingAllowed(await getAthleteState(env.DB));
   const [old, next] = action === "apply" ? [row.source_json, row.plan_json] : [row.plan_json, row.source_json];
   const plan = await readGymPlan(env.DB, date);
-  if (!plan.stored || planStarted(plan.values)) throw new Error(L("Trénink už začal, plán zůstal beze změny.", "The workout has already started, so the plan stays as it is."));
+  if (!plan.stored || started(plan.values)) throw new Error(L("Trénink už začal, plán zůstal beze změny.", "The workout has already started, so the plan stays as it is."));
   if (!sameSets(plan.values, JSON.parse(old))) return shown(env, row, date);
-  const saved = await env.DB.prepare("UPDATE gym_plans SET values_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND values_json=?").bind(next, env.USER_ID, date, JSON.stringify(plan.values)).run();
-  if (saved.meta?.changes === 1) {
-    await setStatus(from, to);
-    await sync?.(JSON.parse(next)).catch(error => console.error("Gym morning calendar failed", error.message));
-  }
+  const values = keepParts(JSON.parse(next), plan.values), now = JSON.stringify(plan.values), then = JSON.stringify(values);
+  // The plan and the card's state in one transaction, each only when the other fits.
+  const [saved] = await env.DB.batch([
+    env.DB.prepare("UPDATE gym_plans SET values_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND values_json=? AND EXISTS (SELECT 1 FROM gym_morning_changes c WHERE c.user_id=? AND c.workout_date=? AND c.status=?)").bind(then, env.USER_ID, date, now, env.USER_ID, date, from),
+    env.DB.prepare("UPDATE gym_morning_changes SET status=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND status=? AND EXISTS (SELECT 1 FROM gym_plans p WHERE p.user_id=? AND p.workout_date=? AND p.values_json=?)").bind(to, env.USER_ID, date, from, env.USER_ID, date, then)
+  ]);
+  if (saved.meta?.changes === 1) await sync?.(values).catch(error => console.error("Gym morning calendar failed", error.message));
   return shown(env, await readRow(env, date), date);
 }
