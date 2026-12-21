@@ -106,11 +106,67 @@ footer{margin:auto var(--pad) 24px;text-align:center;line-height:53px;font-size:
  .status{padding:0 17px}
  .sub{font-size:11.5px}
 }
+.round{border-top:1px solid #21403226;margin-top:35px;padding-top:24px}
+.round h1{font-size:30px}
+.more{grid-template-columns:repeat(3,minmax(0,1fr));max-width:1290px;margin:auto}
+@media(max-width:1470px) and (min-width:1120px){
+ main{max-width:1300px}
+ .deck:first-of-type{max-width:845px;margin:auto}
+}
+@media(max-width:1119px){
+ .more{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:753px){.more{grid-template-columns:1fr}}
+/* Large weights share a baseline and each working set gets an equal tick. */
+.v4 .lift{justify-content:flex-start;gap:4cqw}
+.mass{width:clamp(72px,22cqw,93px);text-align:left;flex:none;color:#005944}
+.mass strong{font-size:clamp(24px,7.2cqw,30px);letter-spacing:-.06em;line-height:1}
+.mass small{display:inline-block;font-size:12px;margin-left:4px;line-height:1;font-weight:600;letter-spacing:-.02em}
+.mass .marks{justify-content:start;margin-top:4px}
+.mass i{flex:1;height:4px;background:linear-gradient(95deg,#037961,#4ed8ae)}
+/* One load for a bar or machine, two equal loads for a pair of dumbbells. */
+.v5 .list{background:linear-gradient(120deg,#fffd,#faffff8c)}
+.plates{display:flex;gap:3px;flex:none;justify-content:center;min-width:24cqw}
+.plate{display:grid;place-content:center;text-align:center;min-width:11.6cqw;height:40px;border-radius:13px;font-size:18px;font-weight:700;line-height:1;letter-spacing:-.045em;background:linear-gradient(145deg,#2c9479,#095647 70%);box-shadow:inset 0 1px 2px #dbfff8aa,inset 0 -2px 2px #003d32aa,0 2px 3px #10504125;color:#fff}
+.plate small{font-size:11px;letter-spacing:0;font-weight:500;line-height:1.15}
+.plate:only-child{width:100%;display:flex;align-items:baseline;line-height:40px;font-size:21px;gap:3px}
+.plate:only-child small{font-size:13px}
+.v5 .pair .plate{background:linear-gradient(145deg,#8863d4,#503391)}
+/* The comparison uses the same unit on both sides. */
+.v6 .list{background:#ffffffb8}
+.v6 .lift,.v6 .legend{display:grid;grid-template-columns:1fr 16% 20%;align-items:center;text-align:center;gap:5px}
+.v6 .lift{height:51px}
+.v6 .pair:before{top:46px;height:50px}
+.v6 .lift>div:first-child{text-align:left}
+.v6 .legend{border:0}
+.v6 .legend span:last-child{color:var(--green)}
+.previous{font-size:16px;letter-spacing:-.035em;color:#51695f}
+.today{font-size:21px;font-weight:700;letter-spacing:-.045em;border-radius:13px;line-height:37px;background:#caefe2;color:#035642;position:relative}
+.today.up{background:#05654f;color:white}
+.v6 .pair .today{background:#e2d9fe;color:#482a88}
+.v6 .pair .up{background:var(--violet);color:white}
+@container(max-width:364px){
+ .v4 .lift{gap:7px}
+ .v4 .sub,.v5 .sub,.v6 .sub{font-size:11.5px}
+ .v4 h4,.v5 h4,.v6 h4{font-size:14px}
+ .v6 .lift,.v6 .legend{grid-template-columns:1fr 46px 52px}
+ .v6 .legend{font-size:11px}
+ .v6 .today{font-size:18px}
+}
+.previous,.today{height:39px;line-height:1;display:grid;align-content:center;gap:1px}
+.previous small,.today small{font-size:11px;letter-spacing:0;font-weight:500}
+@container(max-width:331px){
+ .v6 h4{font-size:13px}
+ .v6 .lift,.v6 .legend{gap:2px}
+ .side:before{margin:0 4px}
+}
 
 </style>
 <main>
 <header><h1>Osm cviků <i>na jedné obrazovce</i></h1><p>Aurin 1.2 &nbsp; / &nbsp; Před startem &nbsp; / &nbsp; 25 pracovních sérií</p></header>
 <div class="deck"></div>
+<header class="round"><h1>Jak ukázat <i>váhu bez kruhu</i></h1><p>Stejný trénink ve třech dalších návrzích</p></header>
+<div class="deck more"></div>
 </main>
 <script>
 const silk=type=>`<svg class="silk" viewBox="0 0 396 425" aria-hidden="true">
@@ -173,25 +229,37 @@ const captions=[
  ['Váha v malém kruhu','Každý oblouk znamená jednu sérii. Pod názvem vidíš počet opakování i to, jestli cvičíš oběma rukama najednou.'],
  ['Série vlevo, váha vpravo','Váhy jsou pod sebou vpravo. U dřepu vidíš, že každá činka váží 16 kg a osm opakování platí pro každou nohu zvlášť.'],
  ['Tři sloupce','Váhu a počet opakování můžeš porovnat shora dolů. Krátké čárky pod čísly ukazují, kolik sérií tě čeká.'],
- ['Dva cviky vedle sebe','Supersérie zabere jeden společný řádek. Čteš zleva doprava, u delších názvů zbývá méně místa.']
+ ['Dva cviky vedle sebe','Supersérie zabere jeden společný řádek. Čteš zleva doprava, u delších názvů zbývá méně místa.'],
+ ['Váha na prvním místě','Váha je první údaj, který přečteš. Každý dílek pod ní znamená jednu sérii.'],
+ ['Jedna váha, nebo dvě činky','U tlaků na ramena vidíš dvě činky po 16 kg. U přítahu jednou rukou stačí jedna 18kg činka.'],
+ ['Minule a dnes','Oba sloupce ukazují kilogramy. Tmavší políčko upozorní na zvýšení váhy. Kromě benche jsou minulé váhy ilustrační.']
 ]
 function ring(v,n,value,unit){
  const step=100/n
  return `<div class="ring"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21.5" transform="rotate(-81 24 24)" pathLength="100" stroke="url(#mint${v})" fill="none" stroke-width="3.7" stroke-linecap="round" stroke-dasharray="${step-5} 5"/></svg><b>${value}</b>${unit?`<small>${unit}</small>`:''}</div>`
 }
-function lift(v,{name,kg,sets,reps,each,side}){
+const previous={0:62.5,3:40,1:42.5,2:16,8:18,10:14,4:8,5:10}
+function lift(v,{id,name,kg,sets,reps,each,side}){
  const weight=`<div class="load">${kg} <small>kg</small>${each?'<em>each</em>':''}</div>`
  const label=sub=>`<div><h4>${name}</h4><div class="sub">${sub}</div></div>`
  const where=`<span class="side">${side}</span>`
+ const ticks='<div class="marks" aria-hidden="true">'+ '<i></i>'.repeat(sets)+'</div>'
+ const plate='<div class="plate">'+kg+'<small>kg</small></div>'
+ const details=label(`${sets} sets × ${reps} reps${where}`)
  const content=[
-  label(`${sets} sets × ${reps} reps${where}`)+ring(v,sets,kg,each?'kg each':'kg'),
+  details+ring(v,sets,kg,each?'kg each':'kg'),
   ring(v,sets,sets,'sets')+label(`${reps} reps${where}`)+weight,
   label(side)+weight+`<div class="sets">${sets} × ${reps}<div class="marks" aria-hidden="true">${'<i></i>'.repeat(sets)}</div></div>`,
-  label(`${sets} × ${reps}${where}`)+weight+ring(v,sets,sets,'sets')
+  label(`${sets} × ${reps}${where}`)+weight+ring(v,sets,sets,'sets'),
+  `<div class="mass"><strong>${kg}</strong><small>kg${each?'<br>each':''}</small>${ticks}</div>`+details,
+  details+`<div class="plates" aria-label="${each?'Two dumbbells, ':''}${kg} kg${each?' each':''}">${plate.repeat(each?2:1)}</div>`,
+  label(`${sets} × ${reps}${where}`)+
+   `<div class="previous">${previous[id]}${each?'<small>each</small>':''}</div>
+    <div class="today ${kg>previous[id]?'up':''}">${kg}${each?'<small>each</small>':''}</div>`
  ]
  return `<div class="lift">${content[v]}</div>`
 }
-document.querySelector('.deck').innerHTML=captions.map(([title,copy],v)=>{
+const phones=captions.map(([title,copy],v)=>{
  const rows=plan.map(e=>lift(v,e))
  return `<article><div class="caption"><div><span>0${v+1}</span>${title}</div></div>
  <section class="phone v${v}" lang="en">
@@ -203,12 +271,15 @@ document.querySelector('.deck').innerHTML=captions.map(([title,copy],v)=>{
  <h3 class="row">25 working sets<span>Edit</span></h3>
  <div class="glass list">
  ${v===2?'<div class="legend"><span>Exercise</span><span>Weight</span><span>Sets × reps</span></div>':''}
+ ${v===6?'<div class="legend"><span>Exercise</span><span>Last (kg)</span><span>Today (kg)</span></div>':''}
  ${rows.slice(0,2).join('')}
  <div class="pair"><div class="band">Superset A</div>${rows.slice(2,4).join('')}</div>
  ${rows.slice(4).join('')}
  </div>
  <footer>Start workout</footer>
  </section><p class="copy">${copy}</p></article>`
-}).join('')
+})
+document.querySelector('.deck').innerHTML=phones.slice(0,4).join('')
+document.querySelector('.more').innerHTML=phones.slice(4).join('')
 </script>
 </html>
