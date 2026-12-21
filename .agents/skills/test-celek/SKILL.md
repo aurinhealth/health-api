@@ -19,7 +19,7 @@ one, wait once as the rules say, then run that step locally (`docs/test-runs.md`
 which steps ran locally. Never skip a step silently.
 
 ## 1. Suites
-`npm ci`, `npm run check`, `npm run lint` (after `npm run lint:install`), `npm test`. Report the real
+`npm ci`, then `bash scripts/check.sh` (syntax, lint and tests, as in CI). Report the real
 counts and every failure with its message. Look at the newest `ios-native` workflow run on `redesign`:
 did the smoke test pass, and do its screenshots look right?
 

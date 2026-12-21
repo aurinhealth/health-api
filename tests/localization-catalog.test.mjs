@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalog, scanServer, sources, languages } from '../localization/catalog.mjs';
 
-test('translations still match real iOS and server sources', () => {
+test('the catalog reads real iOS and server sources', () => {
   const source = sources();
-  const rows = catalog(source);
+  const rows = catalog(source, undefined, []);
   assert.ok(rows.some(r => r.refs.some(s => s.startsWith('ios-native/')) && r.refs.some(s => s.startsWith('src/'))));
   assert.ok(source.manual.length);
   for (const l of languages) assert.ok(rows.some(r => r[l]));
@@ -52,6 +52,9 @@ test('source changes, duplicates, unknown languages and damaged placeholders fai
   assert.equal(catalog(source, [good])[0].de, good.de);
   assert.throws(() => catalog(source, [good, good]), /Duplicate/);
   assert.throws(() => catalog(source, [{ ...good, en: 'changed' }]), /Source changed/);
+  const stale = [];
+  assert.equal(catalog(source, [{ ...good, en: 'changed' }], stale)[0].de, undefined);
+  assert.deepEqual(stale, [JSON.stringify([cs, 'changed'])]);
   for (const invalid of [{ it: 'It' }, { fr: ' ' }, { de: '%@ %d %%' }, { de: '%@ %lld' }, { de: '%@ %%' }])
     assert.throws(() => catalog(source, [{ ...good, ...invalid }]), /Invalid/);
 });

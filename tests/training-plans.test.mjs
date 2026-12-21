@@ -285,10 +285,14 @@ test("the plan follows the trend: a lighter week sooner, a level up, a red morni
   const template = getTemplate("run-10k"), recovery = template.weeks.findIndex((w, i) => i > 0 && w.phase === "recovery");
   const now = week(recovery - 1), build = planWeek(plan, now);
   assert.ok(!["recovery", "taper", "race"].includes(build.spec.phase));
-  // HRV below normal: the recovery week a week ahead comes now, applied at once and said so.
+  // HRV below normal: the recovery week a week ahead is proposed for now; "Apply" makes it.
   const hrv = { below: 5, values: Array(14).fill(50), low: 52, high: 64, sleep: 370 };
-  const lighter = planTrend(plan, now, { hrvDown: true, hrv });
-  assert.equal(lighter.proposal.type, "lighter");
+  const offered = planTrend(plan, now, { hrvDown: true, hrv });
+  assert.equal(offered.proposal.type, "lighter");
+  assert.equal(offered.proposal.applied, false);
+  assert.equal(planWeek(offered, now).spec.phase, build.spec.phase, "nothing changes before the answer");
+  assert.equal(proposalView(offered.proposal, offered, now).button, "Použít");
+  const lighter = { ...planChoice(offered, offered.proposal, "ok", { today: now }), proposal: offered.proposal };
   assert.equal(planWeek(lighter, now).spec.phase, "recovery");
   assert.equal(planWeek(lighter, now).week, recovery);
   assert.equal(planWeek(lighter, week(recovery)).spec.phase, build.spec.phase);
@@ -301,17 +305,19 @@ test("the plan follows the trend: a lighter week sooner, a level up, a red morni
   // Its sessions say what they were.
   const changed = planChanges(targets(lighter, now).items, targets(planOriginal(lighter), now).items, lighter, now).filter(x => x.plan?.change);
   assert.ok(changed.length >= 1 && changed.every(x => x.plan.change.kind === "easier" && /^Bylo: /.test(x.plan.change.line)));
-  // "Keep the plan" puts it back, checked for this week so not asked again.
-  const kept = planChoice(lighter, lighter.proposal, "keep", { today: now });
+  // "Keep" leaves the plan as it is, checked for this week so not asked again.
+  const kept = planChoice(offered, offered.proposal, "keep", { today: now });
   assert.equal(kept.pulled ?? null, null);
   assert.equal(kept.proposal, null);
   assert.equal(kept.trendChecked, now);
-  assert.equal(planChoice(lighter, lighter.proposal, "ok", { today: now }).pulled.at, now);
+  assert.equal(planChoice(offered, offered.proposal, "ok", { today: now }).pulled.at, now);
   // Nothing in a recovery week, without a recovery week ahead, or already asked.
   assert.equal(planTrend(plan, week(recovery), { hrvDown: true, hrv }).proposal, undefined);
   // Every key session done and easy, HRV steady: next week one level up.
-  const steady = planTrend(plan, week(1), { keysDone: true, rpe: [6, 5, 6.5] });
-  assert.equal(steady.proposal?.type, "harder");
+  const offeredUp = planTrend(plan, week(1), { keysDone: true, rpe: [6, 5, 6.5] });
+  assert.equal(offeredUp.proposal?.type, "harder");
+  assert.equal(offeredUp.stepUp ?? null, null, "nothing changes before the answer");
+  const steady = planChoice(offeredUp, offeredUp.proposal, "ok", { today: week(1) });
   assert.equal(steady.stepUp.from, week(2));
   assert.equal(planTrend(plan, week(1), { keysDone: true, rpe: [8, 7, 7] }).proposal, undefined);
   assert.equal(planTrend(plan, week(1), { keysDone: false, rpe: [5, 5, 5] }).proposal, undefined);

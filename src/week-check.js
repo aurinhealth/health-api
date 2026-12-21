@@ -28,7 +28,9 @@ const KIND_IF = { recovery: .55, endurance: .68, long: .7, tempo: .8, sweet_spot
 const GYM_TSS = 35;
 // A long session: from this length an easy ride or run counts as the long day.
 const LONG_MINUTES = { ride: 150, run: 90 };
-const MIN_MINUTES = { ride: 30, run: 20, gym: 30 };
+// Swim too: without it an easier swim was NaN minutes and the check skipped it
+// (training review 2026-12-18, point 8).
+const MIN_MINUTES = { ride: 30, run: 20, swim: 20, gym: 30 };
 
 // The kind of a planned session from its name and length, when no library
 // workout says it: hard by name (session-intensity.js), long by length.
@@ -320,8 +322,8 @@ export function checkSummary({ changes, reason, strain, lowest, today, overload 
     : reason === "form" && lowest ? L(`Forma by ${dayIn(lowest.date, today)} spadla na ${minus(lowest.tsb)}.`, `Your form would drop to ${minus(lowest.tsb)} ${dayIn(lowest.date, today)}.`)
     : (strain?.level || 0) >= 2 ? L("Tělo je po posledních dnech unavené.", "Your body is tired after the last few days.")
     : L("Po posledních dnech je toho dopředu moc.", "After the last few days there is too much ahead.");
-  const c = changes[0], when = dayIn(c.date, today), what = { ride: L("kolo", "the ride"), run: L("běh", "the run"), gym: L("posilovnu", "the gym") }[c.sport] || L("trénink", "the session");
-  const keep = { ride: L("jen gym", "only the gym"), run: L("jen gym", "only the gym"), gym: L("jen vytrvalost", "only the endurance session") }[c.sport];
+  const c = changes[0], when = dayIn(c.date, today), what = { ride: L("kolo", "the ride"), run: L("běh", "the run"), swim: L("plavání", "the swim"), gym: L("posilovnu", "the gym") }[c.sport] || L("trénink", "the session");
+  const keep = { ride: L("jen gym", "only the gym"), run: L("jen gym", "only the gym"), swim: L("jen gym", "only the gym"), gym: L("jen vytrvalost", "only the endurance session") }[c.sport];
   const act = c.type === "move" && c.to.minutes ? L(`${capital(when)} bych ${what} přesunul ${weekdayTo(c.to.date)} a zkrátil na ${c.to.minutes} min.`, `I'd move ${what} ${when} ${weekdayTo(c.to.date)} and cut it to ${c.to.minutes} min.`)
     : c.type === "move" ? L(`${capital(when)} bych ${what} přesunul ${weekdayTo(c.to.date)}.`, `I'd move ${what} ${when} ${weekdayTo(c.to.date)}.`)
     : c.type === "recovery" ? L(`${capital(when)} bych místo ${c.sport === "gym" ? "posilovny" : "tréninku"} dal protažení.`, `${capital(when)} I'd do stretching instead of ${what}.`)
@@ -351,12 +353,12 @@ export function checkSignature(sessions, strain, readiness, overload = null) {
 // change, so the chat's data stay small.
 export function weekCheckForCoach({ date, week, fitness, health, profile = null, readiness = null }) {
   const days = week?.days || [], wellness = fitness?.wellness || [], to = shift(date, 6);
-  const sportOf = a => /ride|bike|cycl/i.test(a?.type || "") ? "ride" : /run/i.test(a?.type || "") ? "run" : /weight|strength|gym/i.test(a?.type || "") ? "gym" : null;
+  const sportOf = a => /ride|bike|cycl/i.test(a?.type || "") ? "ride" : /run/i.test(a?.type || "") ? "run" : /swim/i.test(a?.type || "") ? "swim" : /weight|strength|gym/i.test(a?.type || "") ? "gym" : null;
   const sessions = [];
   for (const d of days.filter(d => d.date >= date && d.date <= to)) for (const a of d.daily?.training?.planned || []) {
     const sport = sportOf(a); if (!sport) continue;
     const minutes = Math.round((num(a.durationHours) || 1) * 60);
-    sessions.push({ id: String(a.id || d.date + ":" + sessions.length), date: d.date, sport, minutes, tss: num(a.tss), name: a.name || null, kind: kindOfPlanned({ sport, name: a.name, minutes }), fixed: /race|závod|zavod|\btest\b/i.test(String(a.name || "")) });
+    sessions.push({ id: String(a.id || d.date + ":" + sessions.length), date: d.date, sport, minutes, tss: num(a.tss), name: a.name || null, kind: kindOfPlanned({ sport, name: a.name, minutes }), fixed: a.race === true || /^RACE/i.test(String(a.category || "")) || /race|závod|zavod|\btest\b/i.test(String(a.name || "")) });
   }
   const past = [shift(date, -1), shift(date, -2)].map(d => ({ date: d, zone: readinessFor({ date: d, google: health?.wellness || [], intervals: wellness, sessions: health?.sleep || [], profile })?.zone || null }));
   const efforts = [];

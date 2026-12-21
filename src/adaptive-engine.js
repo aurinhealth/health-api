@@ -27,6 +27,8 @@ function latestRecovery(recovery,keyMatchers){
 // older rule set below fills in.
 function recoveryMetrics(context){
   const rows=context?.wellnessSeries,sleep=latestRecovery(context?.recovery,["sleep"]);
+  // Signs of illness (breathing, temperature) count even without a score: the gym leaves the day out by them.
+  let flags=null;
   if(Array.isArray(rows)&&rows.length&&context?.date){
     // The same readiness and inputs as Today (readiness.js): the night, the
     // sleep need with the sleep goal and the day before's strain, the check-in.
@@ -34,9 +36,11 @@ function recoveryMetrics(context){
     const r=readinessFor({date:context.date,rows,sessions,profile:context.profile,checkin:context.checkin});
     const night=r.night,sleepNeed=r.need.need;
     if(r.score!=null)return {score:r.score,zone:r.zone,model:"shared",flags:r.flags,provisional:!!r.provisional,sleepNeed,sleepMinutes:night?.durationMin??sleep?.value??null,hrv:r.components.hrv?.value??null,hrvBaseline:r.components.hrv?Math.round(r.components.hrv.baseline*10)/10:null,restingHr:r.components.restingHR?.value??null,restingHrBaseline:r.components.restingHR?Math.round(r.components.restingHR.baseline*10)/10:null,wristTempDeviation:r.components.wristTemp?.deviation??null};
+    flags=r.flags;
   }
   const legacy=legacyRecoveryMetrics(context),cap={tired:60,sick:25}[context?.checkin];
-  return cap!=null?{...legacy,score:Math.min(legacy.score,cap)}:legacy;
+  const out=cap!=null?{...legacy,score:Math.min(legacy.score,cap)}:legacy;
+  return flags?.length?{...out,flags}:out;
 }
 function legacyRecoveryMetrics(context){
   const sleep=latestRecovery(context?.recovery,["sleep"]);

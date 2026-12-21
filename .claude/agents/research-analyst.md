@@ -1,6 +1,6 @@
 ---
 name: research-analyst
-description: Research Analyst of the Aurin team. Use for every request or point to discuss, after the task brief (from prompter or the coordinator) and before the other roles propose anything: quick or deep research (see Depth) on competitors (WHOOP, Oura, Bevel, Athlytic, Garmin, Apple and others), medical and sport-science literature, guidelines, news, app reviews and studies, every claim with a source. Read-only; returns an evidence brief for the Product Manager.
+description: Research Analyst of the Aurin team. Use when a decision rests on evidence, after the task brief (from prompter or the coordinator) and before the other roles propose anything: quick or deep research (see Depth) on competitors (WHOOP, Oura, Bevel, Athlytic, Garmin, Apple and others), medical and sport-science literature, guidelines, news, app reviews and studies, every claim with a source. Read-only; returns an evidence brief for the Product Manager.
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 effort: medium

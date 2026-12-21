@@ -257,7 +257,7 @@ export function latestNightSource(nights, date) {
 // training: recovery-time.js todayRecovery (the last week's sets and
 // activities), only for today: Recovery and the day's decision
 // (day-decision.js) come from it. now: ms, for tests.
-export function buildToday({ date, hour = null, morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, trainingPlan = null, unavailable = [] }) {
+export function buildToday({ date, hour = null, morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, feeling = null, trainingPlan = null, unavailable = [] }) {
   const google = Array.isArray(health.wellness) ? health.wellness : [];
   const sessions = Array.isArray(sleep.sessions) ? sleep.sessions : [];
   const nights = primaryNights(sessions);
@@ -362,6 +362,8 @@ export function buildToday({ date, hour = null, morning = null, training: traine
     tomorrow: tomorrowSessions,
     gym: gymByDate,
     saved: savedRecovery,
+    mobility: profile?.mobility, skipped: profile?.mobilitySkip === date, zone: readiness.zone, tired: checkin === "tired" || Boolean(morning?.tired),
+    blocked: checkin === "sick" || Boolean(rec.risks?.injury || rec.risks?.sick) || ["sick", "injured"].includes(morning?.athleteState),
     less: Array.isArray(rec.less) ? rec.less : [],
     // No sauna with a warning sign, alcohol, Nemoc or an injury in the journal (coach-pick.js saunaSigns).
     noSauna: saunaSigns(readiness) || !!rec.risks?.alcohol || !!rec.risks?.injury || !!rec.risks?.sick || ["sick", "injured"].includes(morning?.athleteState)
@@ -378,6 +380,10 @@ export function buildToday({ date, hour = null, morning = null, training: traine
     done: r.done,
     status: r.done ? "done" : "planned"
   }));
+  if (recoveryCard?.suggestion?.automatic) {
+    recoveryItems.push({ kind: "recovery", recovery: "mobility", recoveryId: null, time: null,
+      title: recoveryCard.title, detail: recoveryCard.suggestion.minutes + " min", done: false, status: "planned" });
+  }
   // Cycle tracking (cycle-model.js, profile.cycle from dashboard-shared.js):
   // on a bleeding day with cramps or fatigue a hard ride, run or swim
   // shows as an easy one ("eased", the original kept for "vrátit") and a
@@ -502,8 +508,9 @@ export function buildToday({ date, hour = null, morning = null, training: traine
       // Without a watch or ring Today explains where readiness comes from instead of waiting for a night.
       noWearable },
     week,
-    // The morning check-in: fresh, normal, tired, sick or null (not answered).
-    checkin: checkin || null,
+    // The morning check-in: sick from the Journal first (Today's texts hold back on it),
+    // else fresh, normal or tired as answered (morning_checkins), else null (the app asks).
+    checkin: checkin || feeling || null,
     trainingPlan: trainingPlan || null,
     sleep: shown ? {
       minutes: num(shown.durationMin),

@@ -1,5 +1,23 @@
 // English technique texts for every exercise in exercise-technique-data.js (same keys and list lengths).
 export const TECHNIQUE_EN = {
+  "Wall Push-Up": {"setup": ["Place your palms on a wall at chest height."], "steps": ["Step back and brace your trunk.", "Bend your elbows and bring your chest towards the wall.", "Press away. Step closer for less resistance."], "mistakes": ["Keep your chin tucked."], "breathing": "Exhale on effort and inhale as you return."},
+  "Prone W Raise": {"setup": ["Lie face down with your arms bent into a W."], "steps": ["Look at the floor.", "Lift your hands and elbows slightly and draw your shoulder blades together.", "Pause, then lower your arms."], "mistakes": ["Keep your neck long."], "breathing": "Exhale on effort and inhale as you return."},
+  "Prone Lat Pulldown": {"setup": ["Lie face down with both arms overhead."], "steps": ["Lift your hands just off the floor.", "Draw your elbows down towards your ribs.", "Slowly reach overhead again."], "mistakes": ["Avoid arching your lower back."], "breathing": "Exhale on effort and inhale as you return."},
+  "Reverse Snow Angels": {"setup": ["Lie face down with your arms at your sides."], "steps": ["Lift your hands slightly.", "Sweep your arms overhead as far as feels comfortable.", "Reverse the arc slowly."], "mistakes": ["Keep your chest still."], "breathing": "Exhale on effort and inhale as you return."},
+  "Bent-Knee Pike Push-Up": {"setup": ["Set your hands shoulder-width apart on the floor, bend your knees and raise your hips."], "steps": ["Press through your palms.", "Bend your elbows and lower your head towards a point in front of your hands.", "Press back up with your hips high."], "mistakes": ["Keep your weight off your head."], "breathing": "Exhale on effort and inhale as you return."},
+  "Self-Resisted Biceps Curl": {"setup": ["Keep your elbow at your side, palm up. Rest your other hand on your forearm."], "steps": ["Curl against gentle pressure from your other hand.", "Lower slowly against the same resistance.", "Switch arms after the set."], "mistakes": ["Keep your wrist straight."], "breathing": "Exhale on effort and inhale as you return."},
+  "Close-Grip Wall Push-Up": {"setup": ["Put your hands on a wall slightly narrower than shoulder width."], "steps": ["Brace your body.", "Bend your arms close to your sides and move towards the wall.", "Press back smoothly."], "mistakes": ["Avoid flaring your elbows."], "breathing": "Exhale on effort and inhale as you return."},
+  "Hamstring Bridge": {"setup": ["Lie on your back with your heels farther from your hips than in a regular bridge."], "steps": ["Press your heels into the floor.", "Lift your hips and pause.", "Lower your hips slowly."], "mistakes": ["Avoid lifting by arching your back."], "breathing": "Exhale on effort and inhale as you return."},
+  "Hamstring Bridge Walkout": {"setup": ["Lie on your back with your knees bent."], "steps": ["Lift into a bridge.", "Walk your heels out in small steps while keeping your hips up.", "Walk back in. Out and back counts as one rep."], "mistakes": ["Keep your hips level."], "breathing": "Exhale on effort and inhale as you return."},
+  "Bodyweight Hip Hinge": {"setup": ["Stand with feet hip-width apart and knees soft."], "steps": ["Send your hips back.", "Tip forwards until you feel a gentle stretch in your hamstrings.", "Press through your feet to stand tall."], "mistakes": ["Keep your spine neutral."], "breathing": "Exhale on effort and inhale as you return."},
+  "Bodyweight Reverse Lunge": {"setup": ["Stand with feet hip-width apart."], "steps": ["Step back with one foot.", "Bend both knees, keeping your front foot flat.", "Push through your front foot to stand. Switch sides after the set."], "mistakes": ["Keep your front knee in line with your toes."], "breathing": "Exhale on effort and inhale as you return."},
+  "Squat to Calf Raise": {"setup": ["Stand with your feet shoulder-width apart."], "steps": ["Squat with your heels down.", "Stand tall before rising onto your toes.", "Lower your heels slowly."], "mistakes": ["Keep your toes on the floor."], "breathing": "Exhale on effort and inhale as you return."},
+  "Dead Bug Heel Taps": {"setup": ["Lie on your back with hips and knees bent to 90 degrees."], "steps": ["Brace your abdomen.", "Lower one heel towards the floor.", "Return and alternate legs. Count reps per side."], "mistakes": ["Keep your lower back against the floor."], "breathing": "Exhale on effort and inhale as you return."},
+  "Quadruped Shoulder Taps": {"setup": ["Start on all fours, hands under shoulders and knees under hips."], "steps": ["Shift your weight onto one hand.", "Tap the opposite shoulder with your free hand.", "Replace your hand and alternate sides. Count reps per side."], "mistakes": ["Keep your pelvis still."], "breathing": "Exhale on effort and inhale as you return."},
+  "Bodyweight Split Squat": {"setup": ["Take a split stance with feet hip-width apart."], "steps": ["Bend both knees and lower straight down.", "Keep your front foot flat as you stand back up.", "Switch feet after your set."], "mistakes": ["Keep your front knee in line with your toes."], "breathing": "Exhale on effort and inhale as you return."},
+  "Prone Y Raise": {"setup": ["Lie face down with your arms reaching diagonally forwards in a Y."], "steps": ["Turn your thumbs up.", "Lift your arms slightly with your shoulders away from your ears.", "Lower slowly."], "mistakes": ["Keep your neck neutral."], "breathing": "Exhale on effort and inhale as you return."},
+  "Side-Lying Shoulder Abduction": {"setup": ["Lie on your side with your head on your lower arm."], "steps": ["Rest your top arm along your thigh.", "Raise it out to the side towards the ceiling.", "Lower slowly and change sides after the set."], "mistakes": ["Avoid rolling backwards."], "breathing": "Exhale on effort and inhale as you return."},
+  "Quadruped Palm Lifts": {"setup": ["Start on all fours with fingers spread. Keep most of your weight on your knees."], "steps": ["Keep your fingers flat.", "Slowly lift your wrists and the heels of your hands.", "Set your palms back down."], "mistakes": ["Avoid rolling up onto your fingertips."], "breathing": "Exhale on effort and inhale as you return."},
  "Push-up": {
   setup: ["Hands under your shoulders, body in one straight line."],
   steps: [
@@ -1682,6 +1700,24 @@ export const TECHNIQUE_EN = {
    "Leaning back and swinging your torso.",
    "Elbows drifting forward.",
    "Lowering fast."
+  ],
+  breathing: "Exhale as you curl, inhale as you lower."
+ },
+ "EZ bar 21s": {
+  setup: [
+   "Grab the EZ bar underhand on the inner bends.",
+   "Stand tall, elbows at your sides, shoulders down.",
+   "Take about a third less weight than for a normal curl."
+  ],
+  steps: [
+   "7 bottom halves: from straight arms only up to a right angle at the elbow and back.",
+   "7 top halves: from the right angle up to your shoulders and back to the right angle.",
+   "7 full reps from straight arms to your shoulders, no break between the parts."
+  ],
+  mistakes: [
+   "Leaning back and swinging your torso when you tire.",
+   "Elbows drifting forward.",
+   "Halves that don't stop at the right angle."
   ],
   breathing: "Exhale as you curl, inhale as you lower."
  },

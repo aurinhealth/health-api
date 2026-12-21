@@ -5,7 +5,7 @@
 // lets the user move.
 import { daySessions } from "./app-training.js";
 import { clockOf } from "./app-today.js";
-import { groupOfType } from "./activity-type.js";
+import { groupOfType, watchType } from "./activity-type.js";
 import { carbsPerHour } from "./workout-explanation.js";
 import { isHardSession } from "./session-intensity.js";
 
@@ -39,7 +39,8 @@ export function usualTime(history, sport, date) {
     .map(h => minutes(h.time)).sort((a, b) => a - b);
   if (!starts.length) return null;
   const mid = starts[Math.floor((starts.length - 1) / 2)];
-  return clock(Math.round(mid / 15) * 15 % (24 * 60));
+  // A start late in the evening stays that evening: 23:53 is 23:45, not 00:00 (app audit F13).
+  return clock(Math.min(Math.round(mid / 15) * 15, 24 * 60 - 15));
 }
 
 // history(): [{ date, time, sport }] of done activities before the day, read
@@ -60,8 +61,11 @@ export async function foodWorkouts(date, training, history = async () => [], lev
 // The done activities of the 8 weeks before the day, start and type only.
 export async function workoutHistory(db, userId, date) {
   const from = new Date(Date.parse(date + "T00:00:00Z") - HISTORY_DAYS * 86400000).toISOString().slice(0, 10);
-  const rows = await db.prepare(`SELECT start_time, json_extract(payload_json, '$.type') AS type FROM health_datapoints
-    WHERE user_id = ? AND source_family IN ('intervals','local','wahoo') AND data_type = 'activity'
+  // Watch workouts from Apple Health and Google count too (app audit F4); a
+  // copy of a workout already in Intervals.icu is marked duplicate.
+  const rows = await db.prepare(`SELECT start_time, json_extract(payload_json, '$.type') AS type, json_extract(payload_json, '$.exercise.exerciseType') AS exercise FROM health_datapoints
+    WHERE user_id = ? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('activity','exercise')
+      AND ((source_family IN ('intervals','local','wahoo') AND data_type = 'activity') OR (source_family IN ('google-wearables','apple-health') AND data_type = 'exercise'))
       AND start_time >= ? AND start_time < ? AND (record_role IS NULL OR record_role != 'duplicate')`).bind(userId, from, date).all();
-  return (rows.results || []).map(r => ({ date: String(r.start_time || "").slice(0, 10), time: clockOf(r.start_time), sport: sportOf(r.type) }));
+  return (rows.results || []).map(r => ({ date: String(r.start_time || "").slice(0, 10), time: clockOf(r.start_time), sport: sportOf(r.type || watchType(r.exercise)) }));
 }

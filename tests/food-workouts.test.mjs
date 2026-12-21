@@ -53,3 +53,23 @@ test('a recovery ride eats by the recovery row: 30 g/h from 90 min, nothing belo
   assert.equal(workoutFuel({ sport: 'ride', minutes: 75, title: 'Regenerace' }).eatKcal, undefined);
   assert.equal(workoutFuel({ sport: 'ride', minutes: 120, title: 'Endurance' }).eatKcal, Math.round(60 * 2 * 4 / 10) * 10);
 });
+
+test('a late usual start stays that evening, not 00:00 of the same day (audit F13)', () => {
+  const late = [{ date: '2026-11-24', time: '23:55', sport: 'run' }];
+  assert.equal(usualTime(late, 'run', '2026-12-01'), '23:45');
+});
+
+test('the usual time reads watch workouts from Apple Health and Google too (audit F4)', async () => {
+  const { createD1 } = await import('./helpers/d1.mjs');
+  const { workoutHistory } = await import('../src/food-workouts.js');
+  const db = createD1();
+  db.sqlite.exec(`CREATE TABLE health_datapoints (id INTEGER PRIMARY KEY, user_id INTEGER, source_family TEXT, data_type TEXT, external_id TEXT, start_time TEXT, payload_json TEXT, record_role TEXT)`);
+  const add = (family, dataType, start, payload, role = null) => db.sqlite.prepare("INSERT INTO health_datapoints (user_id, source_family, data_type, external_id, start_time, payload_json, record_role) VALUES (7, ?, ?, ?, ?, ?, ?)")
+    .run(family, dataType, family + start, start, JSON.stringify(payload), role);
+  add('apple-health', 'exercise', '2026-11-24T06:30:00Z', { exercise: { exerciseType: 'RUNNING' } });
+  add('google-wearables', 'exercise', '2026-11-17T06:30:00Z', { exercise: { exerciseType: 'BIKING' } });
+  add('apple-health', 'exercise', '2026-11-10T06:30:00Z', { exercise: { exerciseType: 'RUNNING' } }, 'duplicate');
+  add('intervals', 'activity', '2026-11-03T16:00:00Z', { type: 'Ride' });
+  const rows = await workoutHistory(db, 7, '2026-12-01');
+  assert.deepEqual(rows.map(r => r.sport).sort(), ['ride', 'ride', 'run']);
+});

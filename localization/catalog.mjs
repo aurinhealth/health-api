@@ -77,14 +77,19 @@ function formats(text) {
     .map(([raw, pos, type]) => type ? (pos || ++index) + ':' + type : raw).sort().join(',');
 }
 
-export function catalog(source = sources(), translations = JSON.parse(read('translations.json'))) {
+// Pass a stale array to collect outdated pairs instead of failing: main and a release branch share one catalog.
+export function catalog(source = sources(), translations = JSON.parse(read('translations.json')), stale) {
   const seen = new Set();
   const rows = new Map([...source.entries].map(([id, row]) => [id, { ...row }]));
   for (const { cs, en, ...values } of translations) {
     const id = key(cs, en);
     if (seen.has(id)) throw Error('Duplicate translation ' + id);
     seen.add(id);
-    if (!rows.has(id)) throw Error('Source changed or removed ' + id);
+    if (!rows.has(id)) {
+      if (!stale) throw Error('Source changed or removed ' + id);
+      stale.push(id);
+      continue;
+    }
     for (const [lang, text] of Object.entries(values)) {
       const sourceDraft = lang === 'csDraft' || lang === 'enDraft';
       const original = lang === 'csDraft' ? cs : en;
@@ -97,11 +102,12 @@ export function catalog(source = sources(), translations = JSON.parse(read('tran
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const source = sources(), rows = catalog(source);
+  const source = sources(), stale = [], rows = catalog(source, undefined, stale);
   const [mode = 'status', lang] = process.argv.slice(2);
   if (mode === 'status') {
     console.log(rows.length, 'unique static pairs,', source.manual.length, 'dynamic server calls');
     console.log(rows.filter(r => r.csDraft || r.enDraft).length, 'pairs with suggested source edits');
+    console.log('Outdated pairs, not used:', stale);
     console.log('Conflicting iOS keys:', [...source.conflicts]);
     for (const l of languages) console.log(l, rows.filter(r => r[l]).length, 'manual,', rows.filter(r => !r[l]).length, 'outside manual glossary');
   } else if (mode === 'export') {

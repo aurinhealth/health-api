@@ -17,7 +17,7 @@ First read and follow `docs/test-runs.md` (read only: you report, you do not fix
   `git fetch origin <branch>` and read `origin/<branch>`. A fix may be on one branch and not yet on another
   (TF 675: a review of `main` described app code that `redesign` had already fixed).
 - Write the scope (branch, pull requests, commits, files) at the top of the report.
-- Run `npm run check`, `npm run lint` (after `npm run lint:install`) and `npm test`; report real counts.
+- Run `bash scripts/check.sh` (syntax, lint and tests, as in CI); report real counts.
   Swift cannot be built here: say which findings need the `ios-native` CI or a device to confirm.
 
 ## 2. Correctness first (every changed function)

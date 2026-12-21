@@ -3,6 +3,8 @@
 // brings) and one thing to do: the stretching routine for that session
 // (recovery-plan.js), or a sauna when the athlete wants stretching less often.
 // Pure: buildToday (app-today.js) passes the day's sessions and tomorrow's plan.
+import { mobilityPlan } from "./stretching.js";
+import { mobilityPreferences } from "./mobility-preferences.js";
 import { L } from "./lang.js";
 import { isHardSession } from "./session-intensity.js";
 import { recoveryRoutine, describeRecovery, routineAreas } from "./recovery-plan.js";
@@ -10,7 +12,7 @@ import { EXERCISES } from "./strength-generator.js";
 import { normalizeExerciseName } from "./strength-normalization.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-const sportOf = s => (s?.sport === "strength" ? "gym" : ["ride", "run", "swim"].includes(s?.sport) ? s.sport : null);
+const sportOf = s => (s?.sport === "strength" ? "gym" : ["ride", "run", "swim", "gym"].includes(s?.sport) ? s.sport : null);
 const LOWER = /nohy|dřep|leg|squat|lower|spodn|výpad|lunge|deadlift|mrtv/i;
 
 // A session that asks for recovery: any strength session, or 30 minutes or
@@ -98,7 +100,56 @@ const stretchTitle = sport => sport === "gym" ? L("Protažení po posilovně", "
 // (listRecovery), to mark what is done already; less: the kinds marked
 // "Doporučovat méně" (coach-pick.js); noSauna: a reason for no sauna today
 // (coach-pick.js saunaSigns), then stretching is the tip.
-export function recoveryToday({ today = [], yesterday = [], tomorrow = null, gym = {}, date = null, saved = [], less = [], noSauna = false } = {}) {
+// A recommendation never writes a completed session. Only explicit weekly
+// consent puts a virtual session in Today. Recalculate it from the latest sets.
+export function mobilityChoice({ date, today = [], yesterday = [], tomorrow = [], gym = {}, saved = [], less = [], mobility, skipped, blocked, tired, zone }) {
+  const prefs = mobilityPreferences(mobility);
+  if (blocked || skipped || prefs.mode === "manual" || (prefs.mode === "suggest" && less.includes("stretch")) ||
+      saved.some(r => r.kind === "stretch" || r.kind === "mobility")) return null;
+  const weekday = new Date(date + "T12:00:00Z").getUTCDay() || 7;
+  const automatic = prefs.mode === "auto" && prefs.days.includes(weekday);
+  const recent = today.filter(s => loaded(s));
+  const options = recent.length ? recent : yesterday.filter(s => loaded(s, true));
+  const session = options.find(s => sportOf(s) === "gym") ||
+    [...options].sort((a,b) => (num(b.tss) || 0) - (num(a.tss) || 0))[0];
+  if (!automatic && (!session || prefs.mode === "auto")) return null;
+  let area = "full";
+  const sport = sportOf(session);
+  if (sport === "gym") {
+    const sets = gym[session.date || (recent.length ? date : "")]?.done || {};
+    const load = { upper: 0, lower: 0, back: 0 };
+    for (const [name, count] of Object.entries(sets)) {
+      const ex = EXERCISES[normalizeExerciseName(name)] || EXERCISES[name];
+      if (!ex || !(Number(count) > 0)) continue;
+      const group = ["quads","hamstrings","calves","glutes","abductors","adductors"].includes(ex.muscle) ? "lower"
+        : ["back","lower_back","core"].includes(ex.muscle) ? "back" : "upper";
+      load[group] += Number(count);
+    }
+    const ranked = Object.keys(load).sort((a,b) => load[b]-load[a]);
+    if (load[ranked[0]] > load[ranked[1]]) area = ranked[0];
+    else if (!load[ranked[0]] && LOWER.test(session.title || "")) area = "lower";
+  } else if (sport === "swim") area = "upper";
+  else if (sport === "ride" || sport === "run") area = "lower";
+  const hard = (tomorrow || []).some(s => s.status !== "done" && isHardSession(String(s.title || ""),sportOf(s)));
+  const brief = tired || zone === "red";
+  const minutes = Math.min(prefs.minutes, brief ? 5 : hard || zone === "yellow" ? 10 : 30);
+  const reason = brief ? L("Podle dnešní únavy jen krátce.", "A shorter session given your fatigue today.")
+    : hard ? L("Zítra tě čeká náročný trénink.", "You have a hard session tomorrow.")
+    : sport === "gym" ? L("Podle odcvičených sérií.", "Based on your completed sets.")
+    : sport === "ride" ? L("Po jízdě na kole.", "After your ride.")
+    : sport === "run" ? L("Po běhu.", "After your run.")
+    : sport === "swim" ? L("Po plavání.", "After your swim.")
+    : L("Podle tvého týdenního plánu.", "From your weekly schedule.");
+  return { area, minutes, reason, automatic };
+}
+
+function recoveryBase({ today = [], yesterday = [], tomorrow = null, gym = {}, date = null, saved = [], less = [], noSauna = false } = {}) {
+  const scheduled = (saved || []).find(r => r.kind === "mobility" && !r.done && r.items?.length);
+  if (scheduled) {
+    const { id, title, minutes, items } = scheduled;
+    return { title, text: L("Dnes máš v plánu mobilitu.", "Mobility is on your plan today."), basedOn: "today",
+      items: [{ kind: "mobility", title, detail: minutes + " min", savedId: id, done: false, routine: { title, minutes, items } }] };
+  }
   const doneToday = (today || []).filter(s => loaded(s));
   const doneYesterday = (yesterday || []).filter(s => loaded(s, true));
   const when = doneToday.length ? "today" : doneYesterday.length ? "yesterday" : null;
@@ -136,4 +187,20 @@ export function recoveryToday({ today = [], yesterday = [], tomorrow = null, gym
   if (!items.length) return null;
 
   return { title: L("Regenerace na dnes", "Recovery for today"), text: loadText(main, when, worked) + tomorrowText(tomorrow), basedOn: when, items };
+}
+
+export function recoveryToday(input = {}) {
+  const prefs = mobilityPreferences(input.mobility);
+  const saved = input.saved || [];
+  const suggestion = mobilityChoice(input);
+  if (suggestion?.automatic) {
+    const routine = describeRecovery(mobilityPlan(suggestion.area, suggestion.minutes));
+    const { title, minutes, items } = routine;
+    return { title, text: suggestion.reason, basedOn: "today", suggestion,
+      items: [{ kind: "mobility", title, detail: minutes + " min", done: false, routine: { title, minutes, items } }] };
+  }
+  if (input.blocked) return null;
+  const hidden = input.skipped || prefs.mode === "manual" || saved.some(r => r.kind === "mobility" && r.done);
+  const base = recoveryBase(hidden ? { ...input, less: [...(input.less || []), "stretch"] } : input);
+  return base && suggestion ? { ...base, suggestion } : base;
 }

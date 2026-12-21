@@ -8,7 +8,7 @@ import { techniqueFor } from "../src/exercise-technique.js";
 const SWAPPED = {
   "Abs bench crunch": "Ab_Crunch_Machine", "Dumbbell Windmill": "Kettlebell_Windmill", "Barbell Split Squat": "Barbell_Lunge",
   "Band Pull-Through": "Pull_Through", "DB rear delt fly": "Dumbbell_Lying_Rear_Lateral_Raise",
-  "Cable lateral raise": "Standing_Low-Pulley_Deltoid_Raise", "Incline Machine Chest Press": "Leverage_Incline_Chest_Press",
+  "Incline Machine Chest Press": "Leverage_Incline_Chest_Press",
   "Decline Machine Chest Press": "Leverage_Decline_Chest_Press", "Glute bridge": "Butt_Lift_Bridge", "Box step-up": "Dumbbell_Step_Ups",
   "Medicine ball slam": "Overhead_Slam", "Single-Arm Cable Fly": "Single-Arm_Cable_Crossover",
 };

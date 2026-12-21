@@ -24,6 +24,24 @@ import { cardioFor, fitCardio, planRoutines, routinesFor, routineSize } from './
 const DEFAULT_EXECUTION = "BILATERAL";
 
 const EXERCISES = {
+  "Wall Push-Up": {"pattern": "push", "muscle": "chest", "unilateral": false, "sets": 2, "reps": "8–15", "baseKg": 0, "warmup": false, "note": "Klik o zeď. Nevystrkuj bradu.", "fatigue": 0.25},
+  "Prone W Raise": {"pattern": "pull", "muscle": "back", "unilateral": false, "sets": 2, "reps": "8–12", "baseKg": 0, "warmup": false, "note": "Zvedání paží do W vleže na břiše. Nezakláněj hlavu.", "fatigue": 0.25},
+  "Prone Lat Pulldown": {"pattern": "pull_vertical", "muscle": "back", "unilateral": false, "sets": 2, "reps": "8–12", "baseKg": 0, "warmup": false, "note": "Stahování loktů vleže na břiše. Neprohýbej se v bedrech.", "fatigue": 0.3},
+  "Reverse Snow Angels": {"pattern": "pull", "muscle": "back", "unilateral": false, "sets": 2, "reps": "6–10", "baseKg": 0, "warmup": false, "note": "Obrácený anděl vleže na břiše. Nezvedej hrudník švihem.", "fatigue": 0.3},
+  "Bent-Knee Pike Push-Up": {"pattern": "push_vertical", "muscle": "shoulders", "unilateral": false, "sets": 2, "reps": "4–8", "baseKg": 0, "warmup": false, "note": "Klik s boky nahoře a pokrčenými koleny. Nepřenášej váhu na hlavu.", "fatigue": 0.65},
+  "Self-Resisted Biceps Curl": {"pattern": "biceps", "muscle": "biceps", "unilateral": true, "sets": 2, "reps": "8–12", "baseKg": 0, "warmup": false, "note": "Bicepsový zdvih proti odporu druhé ruky. Neohýbej zápěstí.", "fatigue": 0.3},
+  "Close-Grip Wall Push-Up": {"pattern": "triceps", "muscle": "triceps", "unilateral": false, "sets": 2, "reps": "8–15", "baseKg": 0, "warmup": false, "note": "Úzký klik o zeď. Neroztahuj lokty do stran.", "fatigue": 0.25},
+  "Hamstring Bridge": {"pattern": "hamstring", "muscle": "hamstrings", "unilateral": false, "sets": 2, "reps": "8–12", "baseKg": 0, "warmup": false, "note": "Most s oporou o paty. Nezvedej pánev prohnutím zad.", "fatigue": 0.4},
+  "Hamstring Bridge Walkout": {"pattern": "hamstring", "muscle": "hamstrings", "unilateral": false, "sets": 2, "reps": "4–8", "baseKg": 0, "warmup": false, "note": "Kroky patami v mostu. Nenech pánev klesat na jednu stranu.", "fatigue": 0.55},
+  "Bodyweight Hip Hinge": {"pattern": "hinge", "muscle": "hamstrings", "unilateral": false, "sets": 2, "reps": "10–15", "baseKg": 0, "warmup": false, "note": "Předklon z kyčlí bez zátěže. Nezakulacuj záda.", "fatigue": 0.25},
+  "Bodyweight Reverse Lunge": {"pattern": "lunge", "muscle": "glutes", "unilateral": true, "sets": 2, "reps": "6–10", "baseKg": 0, "warmup": false, "note": "Výpad vzad bez zátěže. Přední koleno nenech padat dovnitř.", "fatigue": 0.5},
+  "Squat to Calf Raise": {"pattern": "quad", "muscle": "quads", "unilateral": false, "sets": 2, "reps": "8–12", "baseKg": 0, "warmup": false, "note": "Dřep s výponem. Neodrážej se do výskoku.", "fatigue": 0.45},
+  "Dead Bug Heel Taps": {"pattern": "core", "muscle": "core", "unilateral": false, "sets": 2, "reps": "6–10", "baseKg": 0, "warmup": false, "note": "Střídavé doteky patou vleže. Nenech bedra odlepit od podložky.", "fatigue": 0.25},
+  "Quadruped Shoulder Taps": {"pattern": "anti_rotation", "muscle": "core", "unilateral": false, "sets": 2, "reps": "6–10", "baseKg": 0, "warmup": false, "note": "Doteky ramen na všech čtyřech. Neotáčej pánev.", "fatigue": 0.3},
+  "Bodyweight Split Squat": {"pattern": "unilateral_quad", "muscle": "quads", "unilateral": true, "sets": 2, "reps": "6–10", "baseKg": 0, "warmup": false, "note": "Dřep ve výpadu bez zátěže. Přední koleno směřuj za špičkou.", "fatigue": 0.45},
+  "Prone Y Raise": {"pattern": "rear_delt", "muscle": "traps", "unilateral": false, "sets": 2, "reps": "8–12", "baseKg": 0, "warmup": false, "note": "Zvedání paží do Y vleže na břiše. Nezakláněj hlavu.", "fatigue": 0.25},
+  "Side-Lying Shoulder Abduction": {"pattern": "lateral_raise", "muscle": "side_delts", "unilateral": true, "sets": 2, "reps": "10–15", "baseKg": 0, "warmup": false, "note": "Upažování vleže na boku bez zátěže. Nepřetáčej trup dozadu.", "fatigue": 0.25},
+  "Quadruped Palm Lifts": {"pattern": "wrist_flexion", "muscle": "forearms", "unilateral": false, "sets": 2, "reps": "6–10", "baseKg": 0, "warmup": false, "note": "Zvedání dlaní na všech čtyřech. Nepřenášej celou váhu na konečky prstů.", "fatigue": 0.25},
   'Dead bug': {pattern:'core',muscle:'core',sets:2,reps:'8–12',baseKg:0,warmup:false,note:'Počet opakování na stranu; kontrolovaný pohyb',fatigue:.3},
   'Push-up': {pattern:'push',muscle:'chest',sets:2,reps:'6–12',baseKg:0,warmup:false,note:'Vlastní váha; podle potřeby opři ruce o vyšší plochu',fatigue:.6},
   'Bodyweight squat': {pattern:'quad',muscle:'quads',sets:2,reps:'10–15',baseKg:0,warmup:false,note:'Vlastní váha; pohyb bez bolesti',fatigue:.6},
@@ -121,6 +139,9 @@ const EXERCISES = {
   "Assisted dip": { pattern: "push", muscle: "triceps", unilateral: false, sets: 3, reps: "8–12", baseKg: null, warmup: false, note: "Triceps a prsa; kg = protizávaží stroje, čím méně, tím těžší", fatigue: 0.7 },
   "Kettlebell swing": { pattern: "hinge", muscle: "glutes", unilateral: false, sets: 3, reps: "10–15", baseKg: 16, warmup: false, note: "Hýždě a zadní stehna; švih z kyčlí, ne z ramen, kg = kettlebell", fatigue: 0.7 },
   "EZ bar curl": { pattern: "biceps", muscle: "biceps", unilateral: false, sets: 3, reps: "8–12", baseKg: 20, warmup: false, note: "Biceps; EZ osa ve stoje, kg = osa s kotouči", fatigue: 0.5 },
+  // 21s: one set = 7 in the bottom half, 7 in the top half, 7 full, no rest;
+  // the 21 is the set itself, so no gym goal changes it (ownReps).
+  "EZ bar 21s": { pattern: "biceps", muscle: "biceps", unilateral: false, sets: 2, reps: "21", ownReps: true, baseKg: 15, warmup: false, note: "Biceps; EZ osa ve stoje, 7× spodní polovina, 7× horní polovina, 7× celý pohyb bez pauzy, kg = osa s kotouči", fatigue: 0.55 },
   "EZ bar skull crusher": { pattern: "triceps", muscle: "triceps", unilateral: false, sets: 3, reps: "8–12", baseKg: 20, warmup: false, note: "Triceps; vleže na lavici spouštíš EZ osu za čelo, kg = osa s kotouči", fatigue: 0.5 },
   "Preacher curl": { pattern: "biceps", muscle: "biceps", unilateral: false, sets: 3, reps: "8–12", baseKg: 15, warmup: false, note: "Biceps; Scottova lavice s EZ osou, dole lokty nepropínej švihem, kg = osa s kotouči", fatigue: 0.45 },
   "Band pull-apart": { pattern: "rear_delt", muscle: "rear_delts", unilateral: false, sets: 3, reps: "15–20", baseKg: null, warmup: false, note: "Zadní ramena a lopatky; roztahování gumy před hrudníkem, tuhost gumy podle síly", fatigue: 0.25 },
@@ -382,22 +403,22 @@ const focusCap = group => SMALL_FOCUS_GROUPS.has(group) ? FOCUS_SMALL : FOCUS_BI
 // movement, so a forearm session takes one of them, not three.
 const focusPattern = name => ({ wrist_extension: 'overhand', reverse_curl: 'overhand' })[EXERCISES[name].pattern] || EXERCISES[name].pattern;
 export const FOCUS_GROUPS = {
-  chest: {label:'Hrudník', exercises:['DB bench press','Chest flat press Prime','Barbell bench press','DB incline press','Pec deck','Cable fly','Low-to-high cable fly','Smith machine incline press','Barbell incline bench press','Smith Machine Bench Press','Cable Bench Chest Fly','Cable Bench Press','Cable Chest Press','Cable Decline Bench Press','Cable High-to-Low Fly','Cable Incline Bench Press','Cable Standing Single Arm Chest Press','Single-Arm Cable Fly','Decline Machine Chest Press','Incline Machine Chest Press','Dumbbell Chest Fly']},
-  upper_back: {label:'Horní záda', exercises:['Low row','Standing rowing machine','One-arm DB row','Single-arm cable row','Wide-grip low row','Barbell row','T-bar row','Chest-supported row','TRX row','Inverted Row','Smith Machine Bent-Over Row','Cable Row Bar Standing Row','Cable Supinating Row','Machine Underhand Row','Hammer Strength Iso-Lateral Row','Seal Row','Kettlebell Gorilla Row','Kettlebell Renegade Rows','Band Row','Barbell Landmine Row','Meadows Row']},
-  lats: {label:'Široký sval zádový', exercises:['Lat pulldown','Cable pullover','Close-grip lat pulldown','Pull-up','Assisted pull-up','Chin-up','Straight-Arm Lat Pulldown','Neutral-Grip Lat Pulldown','Single-Arm Lat Pulldown','Wide-Grip Lat Pulldown','Hammer Strength High Row','Machine Lat Pullover','Dumbbell Pullover','Barbell Pullover','Band Kneeling Pulldown']},
-  front_delts: {label:'Přední ramena', exercises:['DB shoulder press','Shoulder press Prime','DB Arnold press','Barbell overhead press','Landmine press','Smith Machine Overhead Press','Cable Front Raise','Cable Overhead Press','Dumbbell Front Raise','Dumbbell Push Press','Dumbbell Single Arm Clean And Press','Kettlebell Clean & Press (Double)','Two-Arm Kettlebell Military Press','Band Overhead Press']},
-  side_delts: {label:'Boční ramena', exercises:['Standing multi flight','Cable lateral raise','DB lateral raise','Leaning Cable Lateral Raise','Band Lateral Raise','Cable upright row','Dumbbell Upright Row','Barbell Upright Row']},
+  chest: {label:'Hrudník', exercises:['DB bench press','Chest flat press Prime','Barbell bench press','DB incline press','Pec deck','Cable fly','Low-to-high cable fly','Smith machine incline press','Barbell incline bench press','Smith Machine Bench Press','Cable Bench Chest Fly','Cable Bench Press','Cable Chest Press','Cable Decline Bench Press','Cable High-to-Low Fly','Cable Incline Bench Press','Cable Standing Single Arm Chest Press','Single-Arm Cable Fly','Decline Machine Chest Press','Incline Machine Chest Press','Dumbbell Chest Fly', "Wall Push-Up", 'Push-up']},
+  upper_back: {label:'Horní záda', exercises:['Low row','Standing rowing machine','One-arm DB row','Single-arm cable row','Wide-grip low row','Barbell row','T-bar row','Chest-supported row','TRX row','Inverted Row','Smith Machine Bent-Over Row','Cable Row Bar Standing Row','Cable Supinating Row','Machine Underhand Row','Hammer Strength Iso-Lateral Row','Seal Row','Kettlebell Gorilla Row','Kettlebell Renegade Rows','Band Row','Barbell Landmine Row','Meadows Row', "Reverse Snow Angels", "Prone W Raise"]},
+  lats: {label:'Široký sval zádový', exercises:['Lat pulldown','Cable pullover','Close-grip lat pulldown','Pull-up','Assisted pull-up','Chin-up','Straight-Arm Lat Pulldown','Neutral-Grip Lat Pulldown','Single-Arm Lat Pulldown','Wide-Grip Lat Pulldown','Hammer Strength High Row','Machine Lat Pullover','Dumbbell Pullover','Barbell Pullover','Band Kneeling Pulldown', "Prone Lat Pulldown"]},
+  front_delts: {label:'Přední ramena', exercises:['DB shoulder press','Shoulder press Prime','DB Arnold press','Barbell overhead press','Landmine press','Smith Machine Overhead Press','Cable Front Raise','Cable Overhead Press','Dumbbell Front Raise','Dumbbell Push Press','Dumbbell Single Arm Clean And Press','Kettlebell Clean & Press (Double)','Two-Arm Kettlebell Military Press','Band Overhead Press', "Bent-Knee Pike Push-Up"]},
+  side_delts: {label:'Boční ramena', exercises:['Standing multi flight','Cable lateral raise','DB lateral raise','Leaning Cable Lateral Raise','Band Lateral Raise','Cable upright row','Dumbbell Upright Row','Barbell Upright Row', "Side-Lying Shoulder Abduction"]},
   rear_delts: {label:'Zadní ramena', exercises:['Rear delt pec deck','Cable rear delt fly','Face pull','DB rear delt fly','Band pull-apart','Cable External Rotation','Cable Single Arm Rear Delt Row','Cuban Press','Barbell Rear Delt Row','Prone Y-T Raises']},
-  biceps: {label:'Biceps', exercises:['Cable curl','DB curl','Hammer curl','DB incline curl','Cable rope hammer curl','EZ bar curl','Preacher curl','Machine Preacher Curl','Bayesian Curl','Dumbbell Concentration Curl','Zottman Curl','Barbell Curl','Spider Curl','Band Curl']},
-  triceps: {label:'Triceps', exercises:['Cable triceps extension','Cable overhead triceps extension','Cable triceps kickback','DB overhead triceps extension','EZ bar skull crusher','Dips','Assisted dip','Smith Machine Close Grip Bench Press','Cable Bar Pushdown','Cable Overhead Straight Bar Extensions','Cross-Body Cable Tricep Extension','Reverse-Grip Tricep Pushdown','Single-Arm Overhead Cable Extension','Machine Tricep Extension','Close-Grip Push-Up off a Dumbbell','Bench Dips','Diamond Push Ups','Barbell Close Grip Bench Press']},
-  abs: {label:'Břišní svaly', exercises:['Abs bench crunch','Cable crunch','Hanging leg raise','Medicine ball slam','Machine Crunch',"Captain's Chair Knee Raise",'Turkish Get-Up','Bird Dog','Crunches','Reverse Crunch','V-Up']},
-  obliques: {label:'Šikmé břišní svaly', exercises:['Pallof press','Cable woodchop','Cable Side Bend','Selectorized Torso Rotation Machine','Dumbbell Russian Twist','Dumbbell Windmill','Bicycle Crunches']},
-  quads: {label:'Přední stehna', exercises:['Pivot leg press','Pendulum squat','Leg extension Prime','DB Bulgarian split squat','Goblet squat','DB sumo squat','Barbell back squat','Barbell front squat','Smith machine squat','Hack squat','Smith Machine Front Squat','Belt Squat','Dumbbell Front Squat','Dumbbell Goblet Split Squat','Dumbbell Overhead Squat','Dumbbell Squat','Dumbbell Thruster','Barbell Split Squat','Barbell Thruster','Band Squat','TRX Squat','Single-Leg Step-Down','Box Jump','Squat Jump']},
-  hamstrings: {label:'Zadní stehna', exercises:['Prone leg curl Prime','DB Romanian deadlift','Barbell Romanian deadlift','DB single-leg Romanian deadlift','Seated leg curl','Trap bar deadlift','Smith Machine Sumo Romanian Deadlift','Band Leg Curl','Nordic Hamstring Curl','Stability Ball Leg Curl']},
-  hips: {label:'Hýždě a kyčle', exercises:['Hip thrust','Abduction machine','Adduction machine','Barbell hip thrust','Leg press high feet','Cable glute kickback','Glute hyperextension','Cable pull-through','Abduction machine forward lean','Cable hip abduction','DB reverse lunge','DB step-up','DB sumo squat','Smith machine hip thrust','Smith machine split squat','Glute kickback machine','Trap bar deadlift','Kettlebell swing','Box step-up','Reverse Hack Squat','Reverse Hyperextension','Dumbbell Cossack Squat','Dumbbell Deadlift','Dumbbell Goblet Alternating Curtsy Lunge','Dumbbell Lateral Lunge','Dumbbell Walking Lunges','Barbell Deadlift','Sumo Deadlift','Band Glute Bridge','Band Hip Abduction','Bodyweight Hip Abduction','Fire Hydrants','Forward Lunge']},
+  biceps: {label:'Biceps', exercises:['Cable curl','DB curl','Hammer curl','DB incline curl','Cable rope hammer curl','EZ bar curl','Preacher curl','Machine Preacher Curl','Bayesian Curl','Dumbbell Concentration Curl','Zottman Curl','Barbell Curl','Spider Curl','Band Curl', "Self-Resisted Biceps Curl"]},
+  triceps: {label:'Triceps', exercises:['Cable triceps extension','Cable overhead triceps extension','Cable triceps kickback','DB overhead triceps extension','EZ bar skull crusher','Dips','Assisted dip','Smith Machine Close Grip Bench Press','Cable Bar Pushdown','Cable Overhead Straight Bar Extensions','Cross-Body Cable Tricep Extension','Reverse-Grip Tricep Pushdown','Single-Arm Overhead Cable Extension','Machine Tricep Extension','Close-Grip Push-Up off a Dumbbell','Bench Dips','Diamond Push Ups','Barbell Close Grip Bench Press', "Close-Grip Wall Push-Up"]},
+  abs: {label:'Břišní svaly', exercises:['Abs bench crunch','Cable crunch','Hanging leg raise','Medicine ball slam','Machine Crunch',"Captain's Chair Knee Raise",'Turkish Get-Up','Bird Dog','Crunches','Reverse Crunch','V-Up', "Dead Bug Heel Taps", 'Dead bug']},
+  obliques: {label:'Šikmé břišní svaly', exercises:['Pallof press','Cable woodchop','Cable Side Bend','Selectorized Torso Rotation Machine','Dumbbell Russian Twist','Dumbbell Windmill','Bicycle Crunches', "Quadruped Shoulder Taps"]},
+  quads: {label:'Přední stehna', exercises:['Pivot leg press','Pendulum squat','Leg extension Prime','DB Bulgarian split squat','Goblet squat','DB sumo squat','Barbell back squat','Barbell front squat','Smith machine squat','Hack squat','Smith Machine Front Squat','Belt Squat','Dumbbell Front Squat','Dumbbell Goblet Split Squat','Dumbbell Overhead Squat','Dumbbell Squat','Dumbbell Thruster','Barbell Split Squat','Barbell Thruster','Band Squat','TRX Squat','Single-Leg Step-Down','Box Jump','Squat Jump', "Bodyweight Split Squat", "Squat to Calf Raise", 'Bodyweight squat']},
+  hamstrings: {label:'Zadní stehna', exercises:['Prone leg curl Prime','DB Romanian deadlift','Barbell Romanian deadlift','DB single-leg Romanian deadlift','Seated leg curl','Trap bar deadlift','Smith Machine Sumo Romanian Deadlift','Band Leg Curl','Nordic Hamstring Curl','Stability Ball Leg Curl', "Bodyweight Hip Hinge", "Hamstring Bridge Walkout", "Hamstring Bridge"]},
+  hips: {label:'Hýždě a kyčle', exercises:['Hip thrust','Abduction machine','Adduction machine','Barbell hip thrust','Leg press high feet','Cable glute kickback','Glute hyperextension','Cable pull-through','Abduction machine forward lean','Cable hip abduction','DB reverse lunge','DB step-up','DB sumo squat','Smith machine hip thrust','Smith machine split squat','Glute kickback machine','Trap bar deadlift','Kettlebell swing','Box step-up','Reverse Hack Squat','Reverse Hyperextension','Dumbbell Cossack Squat','Dumbbell Deadlift','Dumbbell Goblet Alternating Curtsy Lunge','Dumbbell Lateral Lunge','Dumbbell Walking Lunges','Barbell Deadlift','Sumo Deadlift','Band Glute Bridge','Band Hip Abduction','Bodyweight Hip Abduction','Fire Hydrants','Forward Lunge', "Bodyweight Reverse Lunge", 'Glute bridge']},
   calves: {label:'Lýtka', exercises:['Standing calf raise','Single-leg calf raise','Seated calf raise','Calf Press','Dumbbell Tibialis Raise','Bent-Knee Soleus Raise','Tibialis Raise','Pogo Hops']},
-  forearms: {label:'Předloktí', exercises:['DB wrist curl','DB reverse wrist curl','Cable reverse curl','Reverse Grip Barbell Curl','Wrist Roller','EZ Bar Reverse Preacher Curl']},
-  traps: {label:'Trapézy', exercises:['DB shrug','Barbell shrug','Smith machine shrug','Cable upright row','Dumbbell Upright Row','Barbell Upright Row']},
+  forearms: {label:'Předloktí', exercises:['DB wrist curl','DB reverse wrist curl','Cable reverse curl','Reverse Grip Barbell Curl','Wrist Roller','EZ Bar Reverse Preacher Curl', "Quadruped Palm Lifts"]},
+  traps: {label:'Trapézy', exercises:['DB shrug','Barbell shrug','Smith machine shrug','Cable upright row','Dumbbell Upright Row','Barbell Upright Row', "Prone Y Raise"]},
   lower_back: {label:'Spodní záda', exercises:['Hyperextension','Barbell good morning','Machine Back Extension','Supermans']}
 };
 // A grip comes through its machine's main exercise (variantFor), as other variants do.
@@ -405,6 +426,24 @@ for (const group of Object.values(FOCUS_GROUPS)) group.exercises = group.exercis
 // English exercise notes and muscle group labels: `note` and `label` follow the
 // app language (lang.js).
 const NOTE_EN = {
+  "Wall Push-Up": "Wall push-up. Keep your chin tucked.",
+  "Prone W Raise": "Prone W raise. Keep your neck long.",
+  "Prone Lat Pulldown": "Prone lat pulldown. Avoid arching your lower back.",
+  "Reverse Snow Angels": "Reverse snow angels. Keep your chest still.",
+  "Bent-Knee Pike Push-Up": "Bent-knee pike push-up. Keep your weight off your head.",
+  "Self-Resisted Biceps Curl": "Self-resisted biceps curl. Keep your wrist straight.",
+  "Close-Grip Wall Push-Up": "Close-grip wall push-up. Avoid flaring your elbows.",
+  "Hamstring Bridge": "Hamstring bridge. Avoid lifting by arching your back.",
+  "Hamstring Bridge Walkout": "Hamstring bridge walkout. Keep your hips level.",
+  "Bodyweight Hip Hinge": "Bodyweight hip hinge. Keep your spine neutral.",
+  "Bodyweight Reverse Lunge": "Bodyweight reverse lunge. Keep your front knee in line with your toes.",
+  "Squat to Calf Raise": "Squat to calf raise. Keep your toes on the floor.",
+  "Dead Bug Heel Taps": "Dead bug heel taps. Keep your lower back against the floor.",
+  "Quadruped Shoulder Taps": "Quadruped shoulder taps. Keep your pelvis still.",
+  "Bodyweight Split Squat": "Bodyweight split squat. Keep your front knee in line with your toes.",
+  "Prone Y Raise": "Prone Y raise. Keep your neck neutral.",
+  "Side-Lying Shoulder Abduction": "Side-lying shoulder abduction. Avoid rolling backwards.",
+  "Quadruped Palm Lifts": "Quadruped palm lifts. Avoid rolling up onto your fingertips.",
  "Dead bug": "Reps per side; controlled movement",
  "Push-up": "Bodyweight; rest your hands on a higher surface if needed",
  "Bodyweight squat": "Bodyweight; pain-free movement",
@@ -496,6 +535,7 @@ const NOTE_EN = {
  "Assisted dip": "Triceps and chest; kg = machine counterweight, less is harder",
  "Kettlebell swing": "Glutes and hamstrings; swing from the hips, not the shoulders, kg = kettlebell",
  "EZ bar curl": "Biceps; standing with an EZ bar, kg = bar with plates",
+ "EZ bar 21s": "Biceps; standing with an EZ bar, 7 bottom half, 7 top half, 7 full reps without a break, kg = bar with plates",
  "EZ bar skull crusher": "Triceps; lying on a bench, lower the EZ bar behind your forehead, kg = bar with plates",
  "Preacher curl": "Biceps; preacher bench with an EZ bar, don't snap the elbows straight at the bottom, kg = bar with plates",
  "Band pull-apart": "Rear delts and shoulder blades; pull a band apart in front of your chest, pick the band by strength",
@@ -1299,27 +1339,27 @@ function choosePlan(context, options = {}) {
   const acuteRecovery=readiness<55||sleepMin!=null&&(sleepMin<270||sleepMin<330&&readiness<70);
 
   const candidatesByPattern = {
-    horizontalPush: ["DB bench press", "Chest flat press Prime", "Barbell bench press", "DB incline press", "Pec deck", "Cable fly", "Low-to-high cable fly", "Smith machine incline press", "Barbell incline bench press", "Smith Machine Bench Press", "Cable Bench Chest Fly", "Cable Bench Press", "Cable Chest Press", "Cable Decline Bench Press", "Cable High-to-Low Fly", "Cable Incline Bench Press", "Cable Standing Single Arm Chest Press", "Single-Arm Cable Fly", "Decline Machine Chest Press", "Incline Machine Chest Press", "Dumbbell Chest Fly"],
-    horizontalPull: ["Low row", "Standing rowing machine", "One-arm DB row", "Single-arm cable row", "Wide-grip low row", "Barbell row", "Chest-supported row", "T-bar row", "TRX row", "Inverted Row", "Smith Machine Bent-Over Row", "Cable Row Bar Standing Row", "Cable Supinating Row", "Machine Underhand Row", "Hammer Strength Iso-Lateral Row", "Seal Row", "Kettlebell Gorilla Row", "Kettlebell Renegade Rows", "Band Row", "Barbell Landmine Row", "Meadows Row"],
-    verticalPush: ["DB shoulder press", "Shoulder press Prime", "DB Arnold press", "Barbell overhead press", "Landmine press", "Smith Machine Overhead Press", "Cable Overhead Press", "Dumbbell Push Press", "Two-Arm Kettlebell Military Press", "Band Overhead Press"],
-    verticalPull: ["Lat pulldown", "Cable pullover", "Close-grip lat pulldown", "Pull-up", "Assisted pull-up", "Chin-up", "Straight-Arm Lat Pulldown", "Neutral-Grip Lat Pulldown", "Single-Arm Lat Pulldown", "Wide-Grip Lat Pulldown", "Underhand Lat Pulldown", "Hammer Strength High Row", "Machine Lat Pullover", "Dumbbell Pullover", "Band Kneeling Pulldown"],
-    lateralRaise: ["Cable lateral raise", "Standing multi flight", "DB lateral raise", "Leaning Cable Lateral Raise", "Band Lateral Raise"],
-    biceps: ["DB curl", "Hammer curl", "Cable curl", "DB incline curl", "Cable rope hammer curl", "EZ bar curl", "Preacher curl", "Machine Preacher Curl", "Bayesian Curl", "Dumbbell Concentration Curl", "Zottman Curl", "Barbell Curl", "Spider Curl", "Band Curl"],
-    triceps: ["Cable triceps extension", "Cable overhead triceps extension", "Cable triceps kickback", "DB overhead triceps extension", "EZ bar skull crusher", "Dips", "Assisted dip", "Smith Machine Close Grip Bench Press", "Cable Bar Pushdown", "Cable Overhead Straight Bar Extensions", "Cross-Body Cable Tricep Extension", "Reverse-Grip Tricep Pushdown", "Single-Arm Overhead Cable Extension", "Machine Tricep Extension", "Close-Grip Push-Up off a Dumbbell", "Bench Dips", "Diamond Push Ups", "Barbell Close Grip Bench Press"],
+    horizontalPush: ["DB bench press", "Chest flat press Prime", "Barbell bench press", "DB incline press", "Pec deck", "Cable fly", "Low-to-high cable fly", "Smith machine incline press", "Barbell incline bench press", "Smith Machine Bench Press", "Cable Bench Chest Fly", "Cable Bench Press", "Cable Chest Press", "Cable Decline Bench Press", "Cable High-to-Low Fly", "Cable Incline Bench Press", "Cable Standing Single Arm Chest Press", "Single-Arm Cable Fly", "Decline Machine Chest Press", "Incline Machine Chest Press", "Dumbbell Chest Fly", "Wall Push-Up"],
+    horizontalPull: ["Low row", "Standing rowing machine", "One-arm DB row", "Single-arm cable row", "Wide-grip low row", "Barbell row", "Chest-supported row", "T-bar row", "TRX row", "Inverted Row", "Smith Machine Bent-Over Row", "Cable Row Bar Standing Row", "Cable Supinating Row", "Machine Underhand Row", "Hammer Strength Iso-Lateral Row", "Seal Row", "Kettlebell Gorilla Row", "Kettlebell Renegade Rows", "Band Row", "Barbell Landmine Row", "Meadows Row", "Reverse Snow Angels", "Prone W Raise"],
+    verticalPush: ["DB shoulder press", "Shoulder press Prime", "DB Arnold press", "Barbell overhead press", "Landmine press", "Smith Machine Overhead Press", "Cable Overhead Press", "Dumbbell Push Press", "Two-Arm Kettlebell Military Press", "Band Overhead Press", "Bent-Knee Pike Push-Up"],
+    verticalPull: ["Lat pulldown", "Cable pullover", "Close-grip lat pulldown", "Pull-up", "Assisted pull-up", "Chin-up", "Straight-Arm Lat Pulldown", "Neutral-Grip Lat Pulldown", "Single-Arm Lat Pulldown", "Wide-Grip Lat Pulldown", "Underhand Lat Pulldown", "Hammer Strength High Row", "Machine Lat Pullover", "Dumbbell Pullover", "Band Kneeling Pulldown", "Prone Lat Pulldown"],
+    lateralRaise: ["Cable lateral raise", "Standing multi flight", "DB lateral raise", "Leaning Cable Lateral Raise", "Band Lateral Raise", "Side-Lying Shoulder Abduction"],
+    biceps: ["DB curl", "Hammer curl", "Cable curl", "DB incline curl", "Cable rope hammer curl", "EZ bar curl", "Preacher curl", "Machine Preacher Curl", "Bayesian Curl", "Dumbbell Concentration Curl", "Zottman Curl", "Barbell Curl", "Spider Curl", "Band Curl", "Self-Resisted Biceps Curl"],
+    triceps: ["Cable triceps extension", "Cable overhead triceps extension", "Cable triceps kickback", "DB overhead triceps extension", "EZ bar skull crusher", "Dips", "Assisted dip", "Smith Machine Close Grip Bench Press", "Cable Bar Pushdown", "Cable Overhead Straight Bar Extensions", "Cross-Body Cable Tricep Extension", "Reverse-Grip Tricep Pushdown", "Single-Arm Overhead Cable Extension", "Machine Tricep Extension", "Close-Grip Push-Up off a Dumbbell", "Bench Dips", "Diamond Push Ups", "Barbell Close Grip Bench Press", "Close-Grip Wall Push-Up"],
     rearDelts: ["Rear delt pec deck", "Cable rear delt fly", "Face pull", "DB rear delt fly", "Band pull-apart", "Cable External Rotation", "Cable Single Arm Rear Delt Row", "Cuban Press", "Barbell Rear Delt Row", "Prone Y-T Raises"],
-    core: ["Abs bench crunch", "Cable crunch", "Pallof press", "Cable woodchop", "Hyperextension", "Hanging leg raise", "Medicine ball slam", "Cable Side Bend", "Machine Back Extension", "Machine Crunch", "Captain's Chair Knee Raise", "Selectorized Torso Rotation Machine", "Dumbbell Russian Twist", "Bicycle Crunches", "Bird Dog", "Crunches", "Reverse Crunch", "Supermans", "V-Up"],
-    quad: ["Pivot leg press", "Pendulum squat", "Leg extension Prime", "Goblet squat", "DB sumo squat", "Barbell back squat", "Smith machine squat", "Barbell front squat", "Hack squat", "Smith Machine Front Squat", "Belt Squat", "Dumbbell Front Squat", "Dumbbell Squat", "Dumbbell Thruster", "Band Squat"],
-    hinge: ["DB Romanian deadlift", "Barbell Romanian deadlift", "Hip thrust", "Barbell hip thrust", "Cable pull-through", "DB single-leg Romanian deadlift", "Trap bar deadlift", "Kettlebell swing", "Glute kickback machine", "Smith Machine Sumo Romanian Deadlift", "Reverse Hack Squat", "Reverse Hyperextension", "Dumbbell Deadlift", "Barbell Deadlift", "Sumo Deadlift"],
-    unilateral: ["DB Bulgarian split squat", "DB reverse lunge", "DB step-up", "Smith machine split squat", "Box step-up", "Dumbbell Cossack Squat", "Dumbbell Goblet Alternating Curtsy Lunge", "Dumbbell Goblet Split Squat", "Dumbbell Lateral Lunge", "Dumbbell Walking Lunges", "Barbell Split Squat", "Forward Lunge"],
-    posterior: ["Prone leg curl Prime", "Seated leg curl", "Band Leg Curl", "Stability Ball Leg Curl"],
+    core: ["Abs bench crunch", "Cable crunch", "Pallof press", "Cable woodchop", "Hyperextension", "Hanging leg raise", "Medicine ball slam", "Cable Side Bend", "Machine Back Extension", "Machine Crunch", "Captain's Chair Knee Raise", "Selectorized Torso Rotation Machine", "Dumbbell Russian Twist", "Bicycle Crunches", "Bird Dog", "Crunches", "Reverse Crunch", "Supermans", "V-Up", "Quadruped Shoulder Taps", "Dead Bug Heel Taps"],
+    quad: ["Pivot leg press", "Pendulum squat", "Leg extension Prime", "Goblet squat", "DB sumo squat", "Barbell back squat", "Smith machine squat", "Barbell front squat", "Hack squat", "Smith Machine Front Squat", "Belt Squat", "Dumbbell Front Squat", "Dumbbell Squat", "Dumbbell Thruster", "Band Squat", "Squat to Calf Raise"],
+    hinge: ["DB Romanian deadlift", "Barbell Romanian deadlift", "Hip thrust", "Barbell hip thrust", "Cable pull-through", "DB single-leg Romanian deadlift", "Trap bar deadlift", "Kettlebell swing", "Glute kickback machine", "Smith Machine Sumo Romanian Deadlift", "Reverse Hack Squat", "Reverse Hyperextension", "Dumbbell Deadlift", "Barbell Deadlift", "Sumo Deadlift", "Bodyweight Hip Hinge"],
+    unilateral: ["DB Bulgarian split squat", "DB reverse lunge", "DB step-up", "Smith machine split squat", "Box step-up", "Dumbbell Cossack Squat", "Dumbbell Goblet Alternating Curtsy Lunge", "Dumbbell Goblet Split Squat", "Dumbbell Lateral Lunge", "Dumbbell Walking Lunges", "Barbell Split Squat", "Forward Lunge", "Bodyweight Split Squat", "Bodyweight Reverse Lunge"],
+    posterior: ["Prone leg curl Prime", "Seated leg curl", "Band Leg Curl", "Stability Ball Leg Curl", "Hamstring Bridge Walkout", "Hamstring Bridge"],
     calves: ["Standing calf raise", "Single-leg calf raise", "Seated calf raise", "Calf Press", "Bent-Knee Soleus Raise"],
     // Inner and outer thighs take a turn with the calves and the core on a leg
     // day; before, only a hips focus had them (audit pestrosti 2026-11-30, chyba 5).
     hips: ["Abduction machine", "Adduction machine"],
     // Grip and upper traps help posture on the bike and in daily life; they
     // are not a priority, so they take a turn about every second week.
-    forearms: ["DB wrist curl", "Cable reverse curl", "DB reverse wrist curl", "Reverse Grip Barbell Curl", "Wrist Roller"],
-    traps: ["DB shrug", "Smith machine shrug", "Cable upright row", "Barbell shrug", "Dumbbell Upright Row", "Barbell Upright Row"]
+    forearms: ["DB wrist curl", "Cable reverse curl", "DB reverse wrist curl", "Reverse Grip Barbell Curl", "Wrist Roller", "Quadruped Palm Lifts"],
+    traps: ["DB shrug", "Smith machine shrug", "Cable upright row", "Barbell shrug", "Dumbbell Upright Row", "Barbell Upright Row", "Prone Y Raise"]
   };
 
   // Bodyweight work last in its pattern, and in its movement group like the rest: a
@@ -1419,7 +1459,7 @@ function choosePlan(context, options = {}) {
   // sessions, as core and shoulders took the three free places (Petr 2026-11-14).
   const upperSmall = () => {
     const small = accessories.filter(g => g !== "calves");
-    if ((Number(options.maxExercises) || exerciseCountFor(options.durationMinutes)) < 6) return small;
+    if ((Number(options.maxExercises) || exerciseCountFor(Number(options.sessionMinutes) || options.durationMinutes)) < 6) return small;
     return [...small.filter(g => g === "biceps" || g === "triceps"), ...small.filter(g => g !== "biceps" && g !== "triceps")];
   };
 
@@ -1757,7 +1797,10 @@ export function templateStrengthPlan(context, template, options = {}) {
   const policy = trainingStatus(context?.athleteState);
   if (policy.paused) throw new Error(policy.headline + '. ' + policy.guidance[0]);
   assertGymDay(context);
-  const factor = recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
+  // A return, Nemoc or a deload week makes a saved workout lighter too: a set less (fewer in a deload week),
+  // the weights held and reps in reserve, no set to failure.
+  const deload = gymDeload(context), beginner = context?.trainingSetup?.experience === 'beginner';
+  const factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
   const firstSession = !history.length, sex = athleteSex(context, options);
   // An exercise loading a part the coach remembers as painful is left out, as in a generated plan.
   const pain = painfulExercises(context?.athleteState?.memories), left = [];
@@ -1766,33 +1809,38 @@ export function templateStrengthPlan(context, template, options = {}) {
   for (const item of template.exercises || []) {
     const exercise = EXERCISES[item.name] ? item.name : normalizeExerciseName(item.name);
     if (pain.avoid.has(exercise)) { left.push(exercise); continue; }
-    const sets = Math.max(1, Math.min(10, Number(item.sets) || 3)), reps = String(item.reps || '10');
+    const asked = Math.max(1, Math.min(10, Number(item.sets) || 3)), reps = String(item.reps || '10');
+    const sets = !deload ? asked : Math.max(1, deload.illness || deload.gapReturn ? asked - 1 : Math.round(asked * 0.6));
     if (!EXERCISES[exercise]) {
       // An exercise the app doesn't know has no weight to start from: the
       // first set is a test set, and its weight sets the rest.
-      rows.push(["WORK", item.name, "1", "", reps, "", "", "", "FALSE", TEST_SET_NOTE(), "🎥 Video", "", DEFAULT_EXECUTION]);
-      for (let i = 1; i < sets; i++) rows.push(["WORK", item.name, String(i + 1), "", reps, "", "", "", "FALSE", L("váhu podle zkušební série", "weight from the test set"), "", "", DEFAULT_EXECUTION]);
+      const note = text => deload ? deloadNote(text, deload) : text;
+      rows.push(["WORK", item.name, "1", "", reps, "", "", "", "FALSE", note(TEST_SET_NOTE()), "🎥 Video", "", DEFAULT_EXECUTION]);
+      for (let i = 1; i < sets; i++) rows.push(["WORK", item.name, String(i + 1), "", reps, "", "", "", "FALSE", note(L("váhu podle zkušební série", "weight from the test set")), "", "", DEFAULT_EXECUTION]);
       continue;
     }
     const work = workRows(exercise, historyMap, factor, false, new Map(), 1, 10, sex, context.date, firstSession, reps, 'auto', '', context?.trainingSetup?.dumbbellWeights);
+    // A deload week: about 10 % lighter than last time, with its reps (deloadWork).
+    const deloadReps = deload && !deload.illness && !deload.gapReturn && work.estimate?.source === 'own-history' && work.estimate.referenceReps > 0;
+    const lighter = deload ? deloadWork(work, exercise, deload, context) : false;
     const first = work.rows[0];
-    const own = Array.from({ length: sets }, (_, i) => { const r = first.slice(); r[2] = String(i + 1); r[4] = CORE_PATTERNS.has(EXERCISES[exercise].pattern) ? first[4] : reps; r[10] = i === 0 ? first[10] : ""; return r; });
+    const own = Array.from({ length: sets }, (_, i) => { const r = first.slice(); r[2] = String(i + 1); r[4] = CORE_PATTERNS.has(EXERCISES[exercise].pattern) || deloadReps ? first[4] : reps; r[10] = i === 0 ? first[10] : ""; if (deload) r[9] = deloadNote(r[9], deload, lighter); return r; });
     const warmup = warmupRows(exercise, work.kg, !warmedUp, work.estimate?.step);
     if (warmup.length) warmedUp = true;
     rows.push(...warmup, ...own);
     loadEstimates.push({ exercise, sets, ...work.estimate });
   }
   if (!rows.some(r => r[0] === 'WORK')) throw new Error(left.length ? L('Všechny cviky tréninku zatěžují bolest ' + pain.parts.join(', ') + ', kterou si kouč pamatuje. Vyber jiný trénink.', 'Every exercise of this workout loads the ' + pain.parts.join(', ') + ' pain the coach remembers. Choose another workout.') : L('Trénink nemá žádný cvik.', 'The workout has no exercise.'));
-  configureStrengthCoaching(rows, EXERCISES, { factor, recoveryScore: context?.adaptive?.recovery?.score ?? null, firstSession });
+  configureStrengthCoaching(rows, EXERCISES, { factor, recoveryScore: context?.adaptive?.recovery?.score ?? null, firstSession: firstSession || beginner || Boolean(deload) });
   // The workout's own length, else the time its exercises take.
   const estimated = estimateStrengthTiming(rows, EXERCISES, 60).estimatedMinutes;
   const timing = estimateStrengthTiming(rows, EXERCISES, Number(template.minutes) || estimated);
   snapDumbbells(rows, context?.trainingSetup?.dumbbellWeights);
   // The warm-up, the cardio and the stretching as in a generated plan (Posilovna).
-  const routines = planRoutines(rows, name => EXERCISES[name]?.muscle, context?.trainingSetup || {}, timing.requestedMinutes || 60, { date: context.date, sport: context.profile?.mainSport || context.trainingSetup?.history?.mainSport || '' });
+  const routines = planRoutines(rows, name => EXERCISES[name]?.muscle, context?.trainingSetup || {}, timing.requestedMinutes || 60, { date: context.date, pain: painAreas(context?.athleteState?.memories).map(a => a.id), sport: context.profile?.mainSport || context.trainingSetup?.history?.mainSport || '' });
   const from = String(options.fromName || '').trim();
-  const rationale = (from ? L('Trénink ti posílá ' + from + '. ', from + ' sent you this workout. ') : '') + L('Cviky, série a opakování zůstaly, váhy jsou podle tvých tréninků a dnešní připravenosti.', 'The exercises, sets and reps stay; the weights follow your own workouts and today\'s readiness.') + (left.length ? ' ' + L('Kvůli bolesti ' + pain.parts.join(', ') + ' vynechávám: ' + left.join(', ') + '.', 'Because of the ' + pain.parts.join(', ') + ' pain I leave out: ' + left.join(', ') + '.') : '') + (firstSession ? ' ' + L('První trénink v aplikaci: váhy jsou opatrný odhad, uprav je tak, aby ti zbyla 2–3 opakování v rezervě.', 'Your first workout in the app: the weights are a careful estimate; adjust them so you keep 2–3 reps in reserve.') : '');
-  return { date: context.date, planName: String(template.name || L('Trénink', 'Workout')).slice(0, 80), deload: null, rationale, timing, focusMuscles: [], loadFactor: factor, protectedLegs: false, recentCompletedSets: history.length, loadEstimates, rows, template: true, ...routines };
+  const rationale = (from ? L('Trénink ti posílá ' + from + '. ', from + ' sent you this workout. ') : '') + (deload ? (deload.illness || deload.gapReturn ? L('Cviky zůstaly, tentokrát je méně sérií a víc opakování v rezervě.', 'The exercises stay; this time there are fewer sets and more reps in reserve.') : L('Cviky zůstaly, série, opakování a váhy jsou tento týden lehčí.', 'The exercises stay; sets, reps and weights are lighter this week.')) : L('Cviky, série a opakování zůstaly, váhy jsou podle tvých tréninků a dnešní připravenosti.', 'The exercises, sets and reps stay; the weights follow your own workouts and today\'s readiness.')) + (left.length ? ' ' + L('Kvůli bolesti ' + pain.parts.join(', ') + ' vynechávám: ' + left.join(', ') + '.', 'Because of the ' + pain.parts.join(', ') + ' pain I leave out: ' + left.join(', ') + '.') : '') + (firstSession ? ' ' + L('První trénink v aplikaci: váhy jsou opatrný odhad, uprav je tak, aby ti zbyla 2–3 opakování v rezervě.', 'Your first workout in the app: the weights are a careful estimate; adjust them so you keep 2–3 reps in reserve.') : '');
+  return { date: context.date, planName: String(template.name || L('Trénink', 'Workout')).slice(0, 80), deload, rationale: (deload ? deload.reason + ' ' : '') + rationale, timing, focusMuscles: [], loadFactor: factor, protectedLegs: false, recentCompletedSets: history.length, loadEstimates, rows, template: true, ...routines };
 }
 
 // Chest (coach eval run 43, S36): the heaviest press not done in the last
@@ -1819,6 +1867,62 @@ function afterIllness(context) {
   const days = (Date.parse(date + "T12:00:00Z") - Date.parse(back + "T12:00:00Z")) / 86400000;
   if (days > 13 || (context?.strength?.recentCompletedSets || []).some(r => dateKey(r.workout_date) >= back && dateKey(r.workout_date) < date)) return null;
   return { illness: true, reason: L("První trénink po nemoci: váhy se drží a série je o jednu méně. Když se potíže vrátí, přestaň a odpočívej.", "Your first workout after being ill: the weights hold and there is one set less. If the symptoms come back, stop and rest.") };
+}
+
+// Why today's gym is lighter, or null: the first session after Nemoc
+// (afterIllness), a return after a break (gymReturn), the shared recovery week
+// or the gym's own deload. A generated plan and a saved workout alike
+// (prověrka tréninků 2026-12-18, bod 25).
+function gymDeload(context) {
+  const shared = context?.recoveryWeek;
+  const back = gymReturn(context?.strength?.recentCompletedSets, context?.date);
+  return afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, lehčí váha, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, lighter weights, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
+}
+
+// A deload week's weight and reps for one exercise (generated and saved workouts alike), in place;
+// true when the weight went down.
+function deloadWork(work, exercise, deload, context) {
+  const est=work.estimate,assisted=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='assistance_kg';
+  let lighter=false;
+  if(deload&&!deload.illness&&!deload.gapReturn&&est?.source==='own-history'&&est.referenceReps>0){
+    if(est.referenceKg>0&&!assisted){
+      let kg=resolveLoad(exercise,est.referenceKg*.9,est.step);
+      if(kg>=est.referenceKg)kg=resolveLoad(exercise,est.referenceKg-(est.step||2.5),est.step);
+      // With the athlete's own dumbbells: the one nearest 90 % that is lighter.
+      const own=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='per_hand_kg'?(context?.trainingSetup?.dumbbellWeights||[]).map(Number).filter(w=>w>0):[];
+      if(own.length)kg=own.filter(w=>w<est.referenceKg).reduce((a,b)=>a==null||Math.abs(b-est.referenceKg*.9)<Math.abs(a-est.referenceKg*.9)?b:a,null)??est.referenceKg;
+      // At the machine's lightest weight there is nothing lighter (a cable: the lightest it ever carried).
+      if(est.floorKg>0)kg=Math.max(kg,est.floorKg);
+      lighter=kg<est.referenceKg;
+      if(lighter)work.kg=Math.min(work.kg??kg,kg);
+    }
+    // Lighter: last time's reps (one fewer after RPE 9), within the range, so
+    // the week after starts from a set in range. At the same weight (body
+    // weight, an assisted machine, nothing lighter) the reps alone make the
+    // 3 in reserve: one fewer per RPE point over 7 (RPE 9 × 8 → 6).
+    const rpe=est.referenceRpe??8,range=String(work.rows[0]?.[4]??'').split(/[–-]/).map(x=>parseInt(x,10)),lo=range[0],hi=range.at(-1);
+    let reps=lighter?est.referenceReps-(rpe>=9?1:0):est.referenceReps-Math.max(1,Math.round(rpe-7));
+    if(Number.isFinite(hi))reps=Math.min(reps,hi);
+    // Not up to a range far above last time's reps (a saved 12–15 after a
+    // set of 5): 90 % of that weight is no deload for 12 reps.
+    if(lighter&&Number.isFinite(lo)&&est.referenceReps>=lo-2)reps=Math.max(reps,lo);
+    reps=Math.max(1,reps);
+    const before=progressionNote(est);
+    if(lighter)work.estimate={...est,kg:work.kg,deload:true};
+    const after=progressionNote(work.estimate);
+    for(const row of work.rows){
+      if(lighter)row[3]=kgText(work.kg);
+      row[4]=String(reps);
+      // The note follows the weight: no "=" or "one more rep" for a weight 10 % lighter.
+      if(lighter&&before)row[9]=row[9].replace(before,after).replace(', váha jako obvykle,',',').replace(' at your usual weight,',',');
+    }
+  }
+  return lighter;
+}
+
+// The set's instruction in a lighter session: the reserve replaces "one more rep".
+function deloadNote(note, deload, lighter = false) {
+  return note.replace(/ – (?:cíl: o opakování víc|goal: one more rep)/,'')+(deload.illness?L('; po nemoci: stejná váha, 3 opakování v rezervě','; after being ill: same weight, 3 reps in reserve'):deload.gapReturn?L('; po pauze: 3 opakování v rezervě','; after a break: 3 reps in reserve'):(lighter?L('; odlehčený týden: lehčí váha, 3 opakování v rezervě','; deload week: lighter weight, 3 reps in reserve'):L('; odlehčený týden: 3 opakování v rezervě','; deload week: 3 reps in reserve')));
 }
 
 // R4 (Petr 2026-11-26): back in the gym after more than 21 days without it,
@@ -1870,11 +1974,23 @@ export function generateStrengthPlan(context, options = {}) {
   if (!(asked > 0) || options.sessionMinutes || routines <= 0) return whole;
   // Own long routines never take more than half: the session then runs over the chosen time, and says so.
   // A short session with chosen muscles can be too small to build without the routines' time: then they stay on top.
-  try { return buildStrengthPlan(context, { ...options, durationMinutes: Math.max(asked - routines, Math.ceil(asked / 2)), sessionMinutes: asked }); }
+  // The routines follow the exercises, so the plan for the rest can bring a minute more of them: built again a little shorter.
+  // A shorter build that fails keeps the last plan that was built.
+  let lift = Math.max(asked - routines, Math.ceil(asked / 2)), plan;
+  try { plan = buildStrengthPlan(context, { ...options, durationMinutes: lift, sessionMinutes: asked }); }
   catch { return whole; }
+  for (let tries = 0; tries < 3 && plan.timing.sessionMinutes > asked && lift > Math.ceil(asked / 2); tries++) {
+    lift = Math.max(lift - (plan.timing.sessionMinutes - asked), Math.ceil(asked / 2));
+    try { plan = buildStrengthPlan(context, { ...options, durationMinutes: lift, sessionMinutes: asked }); }
+    catch { break; }
+  }
+  return plan;
 }
 
 function buildStrengthPlan(context, options = {}) {
+  // Sets per exercise and the arms of an upper day follow the whole session the athlete chose, not the
+  // lifting left after the warm-up and stretching: 60 minutes gave 2 sets of everything (training review 2026-12-18, point 22).
+  const sessionLength = Number(options.sessionMinutes) || Number(options.durationMinutes) || 0;
   const policy=trainingStatus(context?.athleteState);
   // The gateway explicitly marks its read-only deployment diagnostic; ordinary
   // gym requests and previews still obey the athlete's status.
@@ -1891,10 +2007,7 @@ function buildStrengthPlan(context, options = {}) {
   if (broken.length) options = { ...options, excludeExercises: [...(options.excludeExercises || []), ...stationExercises(broken)] };
   // The shared recovery week decides when it is known; four solid gym weeks
   // in a row are the fallback for athletes without Intervals.icu loads.
-  const shared = context?.recoveryWeek;
-  // The first gym session after Nemoc holds the loads like a deload, with a set less (afterIllness).
-  const back = gymReturn(context?.strength?.recentCompletedSets, context?.date);
-  const deload = options.noDeload ? null : afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, lehčí váha, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, lighter weights, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
+  const deload = options.noDeload ? null : gymDeload(context);
   // A deload week holds the loads (no increase, no set to failure).
   const chosen = choosePlan(context, options), factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
   const firstSession = !history.length, afterBreak = gymBreak(history, context.date);
@@ -1960,7 +2073,7 @@ function buildStrengthPlan(context, options = {}) {
     // among them (Petr 2026-11-09). The session is shorter instead.
     for (let g = 0; g < ranked.length; g++) {
       const seen = new Set(), first = [], rest = [];
-      for (const name of ranked[g]) { const pattern = focusPattern(name); (seen.has(pattern) ? rest : first).push(name); seen.add(pattern); }
+      for (const name of ranked[g]) { const pattern = focusMuscles[g] === 'chest' ? chestAngle(name) : focusPattern(name); (seen.has(pattern) ? rest : first).push(name); seen.add(pattern); }
       ranked[g] = [...first, ...rest];
     }
     // Two or three shoulder parts take turns within one list: Ramena next to
@@ -2063,7 +2176,7 @@ function buildStrengthPlan(context, options = {}) {
   // tomorrow keeps a reserve, with three sets instead of two.
   const explicitLegs = options.focus === 'lower' || (focusMuscles || []).some(id => ['quads', 'hamstrings', 'hips', 'calves'].includes(id));
   const nearRide = legProtection(context);
-  const durationVolume = Number(options.durationMinutes) > 0 && Number(options.durationMinutes) <= 45 ? .75 : Number(options.durationMinutes) > 0 && Number(options.durationMinutes) <= 60 ? .9 : 1;
+  const durationVolume = sessionLength > 0 && sessionLength <= 45 ? .75 : sessionLength > 0 && sessionLength <= 60 ? .9 : 1;
   const volumeModifier = Math.min(Number(context?.adaptive?.strengthVolumeModifier) || 1, durationVolume, deload ? 0.6 : 1, chosen.lighterDay ? 0.7 : 1);
   // An exercise planned a few days before (the same one, 48 hours or more
   // apart) keeps that day's reps and is never heavier; a lighter day goes a step down.
@@ -2077,7 +2190,7 @@ function buildStrengthPlan(context, options = {}) {
   const goal = planPhase ? 'auto' : chosenGoal === 'auto' ? recommendedGoal(sport, experience) : chosenGoal;
   // A beginner's sets follow the chosen time too, at most 3 per exercise, so
   // 90 minutes are not cut to an hour of 2 sets each (audit 2026-11-06, 6.4).
-  const maxSets = Math.min(chosen.lighterDay ? 3 : 4, Number(options.durationMinutes) > 0 && Number(options.durationMinutes) <= 45 ? 2 : Number(options.durationMinutes) > 0 && Number(options.durationMinutes) <= 60 ? 3 : 4, experience === 'beginner' ? 3 : 4, goal === 'fitness' ? 3 : 4);
+  const maxSets = Math.min(chosen.lighterDay ? 3 : 4, sessionLength > 0 && sessionLength <= 45 ? 2 : sessionLength > 0 && sessionLength <= 60 ? 3 : 4, experience === 'beginner' ? 3 : 4, goal === 'fitness' ? 3 : 4);
   let warmedUp = false;
   for (const exercise of exercises) {
     const muscle=EXERCISES[exercise].muscle;
@@ -2098,10 +2211,10 @@ function buildStrengthPlan(context, options = {}) {
     if (chosen.lighterDay && work.rows.length > 2) { work.rows.splice(Math.max(2, Math.round(work.rows.length * 0.7))); work.sets = work.rows.length; }
     const earlier = earlierLoad.get(exercise);
     if (earlier) {
-      const cap = earlier.kg == null ? null : chosen.lighterDay ? earlier.kg * 0.9 : earlier.kg;
+      const floor = work.estimate?.floorKg || 0, cap = earlier.kg == null ? null : Math.max(chosen.lighterDay ? earlier.kg * 0.9 : earlier.kg, floor);
       for (const row of work.rows) {
         const kg = Number(String(row[3]).replace(",", "."));
-        if (cap != null && row[3] !== "" && Number.isFinite(kg) && kg > cap) row[3] = kgText(resolveLoad(exercise, cap, work.estimate?.step));
+        if (cap != null && row[3] !== "" && Number.isFinite(kg) && kg > cap) row[3] = kgText(Math.max(resolveLoad(exercise, cap, work.estimate?.step), floor));
         if (earlier.reps) row[4] = earlier.reps;
       }
       if (cap != null && work.kg != null) work.kg = Math.min(work.kg, cap);
@@ -2113,40 +2226,9 @@ function buildStrengthPlan(context, options = {}) {
     // an RPE 9 or harder: a best is never easy at its own weight (60 kg × 8 at
     // RPE 9 → 55 kg × 7; Low row 55, then 50 → 45; Petr 2026-11-30, Bell 2023
     // deload consensus). Not on an assisted machine, where less is harder.
-    const est=work.estimate,assisted=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='assistance_kg';
-    let lighter=false;
-    if(deload&&!deload.illness&&!deload.gapReturn&&est?.source==='own-history'&&est.referenceReps>0){
-      if(est.referenceKg>0&&!assisted){
-        let kg=resolveLoad(exercise,est.referenceKg*.9,est.step);
-        if(kg>=est.referenceKg)kg=resolveLoad(exercise,est.referenceKg-(est.step||2.5),est.step);
-        // With the athlete's own dumbbells: the one nearest 90 % that is lighter.
-        const own=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='per_hand_kg'?(context?.trainingSetup?.dumbbellWeights||[]).map(Number).filter(w=>w>0):[];
-        if(own.length)kg=own.filter(w=>w<est.referenceKg).reduce((a,b)=>a==null||Math.abs(b-est.referenceKg*.9)<Math.abs(a-est.referenceKg*.9)?b:a,null)??est.referenceKg;
-        // At the machine's lightest weight there is nothing lighter.
-        lighter=kg<est.referenceKg;
-        if(lighter)work.kg=Math.min(work.kg??kg,kg);
-      }
-      // Lighter: last time's reps (one fewer after RPE 9), within the range, so
-      // the week after starts from a set in range. At the same weight (body
-      // weight, an assisted machine, nothing lighter) the reps alone make the
-      // 3 in reserve: one fewer per RPE point over 7 (RPE 9 × 8 → 6).
-      const rpe=est.referenceRpe??8,range=String(work.rows[0]?.[4]??'').split(/[–-]/).map(x=>parseInt(x,10)),lo=range[0],hi=range.at(-1);
-      let reps=lighter?est.referenceReps-(rpe>=9?1:0):est.referenceReps-Math.max(1,Math.round(rpe-7));
-      if(Number.isFinite(hi))reps=Math.min(reps,hi);
-      if(lighter&&Number.isFinite(lo))reps=Math.max(reps,lo);
-      reps=Math.max(1,reps);
-      const before=progressionNote(est);
-      if(lighter)work.estimate={...est,kg:work.kg,deload:true};
-      const after=progressionNote(work.estimate);
-      for(const row of work.rows){
-        if(lighter)row[3]=kgText(work.kg);
-        row[4]=String(reps);
-        // The note follows the weight: no "=" or "one more rep" for a weight 10 % lighter.
-        if(lighter&&before)row[9]=row[9].replace(before,after).replace(', váha jako obvykle,',',').replace(' at your usual weight,',',');
-      }
-    }
+    const lighter=deloadWork(work,exercise,deload,context);
     // One instruction per set: the deload's reserve replaces "one more rep".
-    if(deload)for(const row of work.rows)row[9]=row[9].replace(/ – (?:cíl: o opakování víc|goal: one more rep)/,'')+(deload.illness?L('; po nemoci: stejná váha, 3 opakování v rezervě','; after being ill: same weight, 3 reps in reserve'):deload.gapReturn?L('; po pauze: 3 opakování v rezervě','; after a break: 3 reps in reserve'):(lighter?L('; odlehčený týden: lehčí váha, 3 opakování v rezervě','; deload week: lighter weight, 3 reps in reserve'):L('; odlehčený týden: 3 opakování v rezervě','; deload week: 3 reps in reserve')));
+    if(deload)for(const row of work.rows)row[9]=deloadNote(row[9],deload,lighter);
     if(moderated)for(const row of work.rows)row[9]+=explicitLegs?L('; blízko je náročný trénink: nech si 2–3 opakování v rezervě (RPE 7)','; a hard session is coming up: keep 2–3 reps in reserve (RPE 7)'):L('; nohy po vytrvalostním tréninku: nech si 2–3 opakování v rezervě (RPE 7)','; legs after endurance training: keep 2–3 reps in reserve (RPE 7)');
     if(stallSwaps[exercise])for(const row of work.rows)row[9]+=L('; místo '+stallSwaps[exercise]+': 3 tréninky bez posunu, nový podnět (k původnímu cviku se vrátíme)','; instead of '+stallSwaps[exercise]+': 3 sessions without progress, a new stimulus (we\'ll return to the original exercise)');
     const warmup = warmupRows(exercise, work.kg, !warmedUp, work.estimate?.step);
@@ -2155,7 +2237,7 @@ function buildStrengthPlan(context, options = {}) {
     loadEstimates.push({ exercise, sets: work.sets, reducedDose, moderated, ...work.estimate });
   }
   const requestedMinutes = Number(options.durationMinutes) > 0 ? Number(options.durationMinutes) : Math.max(60, (Number(options.maxExercises) || 5) * 12);
-  const configure = () => configureStrengthCoaching(rows, EXERCISES, { factor, muscleLoad, protectedLegs: chosen.protectedLegs, recoveryScore: context?.adaptive?.recovery?.score ?? null, firstSession: firstSession || experience === 'beginner', goal });
+  const configure = () => configureStrengthCoaching(rows, EXERCISES, { factor, muscleLoad, protectedLegs: chosen.protectedLegs, recoveryScore: context?.adaptive?.recovery?.score ?? null, firstSession: firstSession || experience === 'beginner', goal, floors: new Map(loadEstimates.filter(e => e.floorKg > 0).map(e => [e.exercise, e.floorKg])) });
   configure();
   // The warm-up before and the stretching after (each on unless turned off in
   // Posilovna) come on top of the chosen time, which is for the lifting.

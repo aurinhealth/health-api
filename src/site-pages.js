@@ -3,8 +3,8 @@
 // The overview shows the app's own screens (Training in the hero, then a chapter per tab of the app with its
 // screen), taken in CI from the sample data in English.
 // When the app changes what a section shows, change the section here too.
-// The site is in English only (Aurin is for the whole world); the privacy policy and the terms also
-// have a Czech version under /cs/ (/cs/privacy, /cs/terms), linked from the page and the footer.
+// The overview, privacy and terms use /cs/ for Czech. Other public documents are in English.
+import {overviewCopy} from './site-overview-copy.js';
 import {DARK_SITE, siteTokens} from './design-system.js';
 import {scriptPolicy} from './web-security.js';
 import {SITE_ORIGIN, SERVER_HOSTS} from './app-origin.js';
@@ -75,7 +75,6 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .sports .ride{--c:#7657D6}.sports .run{--c:#C8600A}.sports .swim{--c:#0B7FAB}.sports .gym{--c:#1F6B52}
 @media (prefers-color-scheme:dark){.sports .ride{--c:#B7A0F5}.sports .run{--c:#FF9238}.sports .swim{--c:#5CC8E8}.sports .gym{--c:#8FE6C4}}
 .lead{max-width:520px;margin:24px 0 32px;font-size:var(--fs-20);line-height:1.5;color:var(--sec)}
-.fine{max-width:460px;margin-top:16px;font-size:var(--fs-14);color:var(--muted)}
 .stage{position:relative;display:flex;flex-direction:column;align-items:center}
 .get{display:flex;align-items:center;gap:20px}
 .soon{display:inline-flex;align-items:center;gap:10px;font-size:var(--fs-17);font-weight:600;color:var(--green)}
@@ -86,15 +85,13 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 .qr{display:flex;align-items:center;gap:12px;font-size:var(--fs-14);color:var(--sec)}
 .qr img{display:block;width:116px;height:116px;padding:8px;background:#fff;border-radius:var(--r-16)}
 .final .soon{margin-top:24px}
-.hero .coach{position:static;transform:none;width:auto;max-width:460px;margin-top:28px}
 .coach .h span{margin-left:auto}
-.coach details{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.coach summary{cursor:pointer;color:var(--green);font-size:var(--fs-14);font-weight:600}
-.coach details p{margin-top:8px;font:var(--fs-17)/1.5 var(--sans);color:var(--sec)}
-.coach{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:370px;max-width:calc(100% - 16px);padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
+.coach details{margin-top:14px;margin-bottom:-10px;border-top:1px solid var(--line)}
+.coach summary{cursor:pointer;padding:12px 0;color:var(--green);font-size:var(--fs-14);font-weight:600}
+.coach details p{padding-bottom:10px;text-wrap:initial;font:var(--fs-17)/1.5 var(--sans);color:var(--sec)}
+.coach{max-width:460px;margin-top:24px;padding:18px 20px;border-radius:var(--r-22);background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow-float)}
 .coach .h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-14);color:var(--muted)}
-.coach p{font:400 var(--fs-20)/1.35 var(--serif)}
-.coach.inline{position:static;transform:none;width:auto;max-width:440px;margin:24px 0 0}
+.coach p{text-wrap:balance;font:400 var(--fs-20)/1.35 var(--serif)}
 
 /* Works with: the watches and rings Aurin reads, as names, or their makers' own wordmark where they allow it. */
 .works{padding:24px 0 40px;text-align:center}
@@ -203,10 +200,10 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 /* Tablet: one column, the screen under the words, everything centred. */
 @media (max-width:1000px){
   .wrap{padding:0 32px}
-  .hgrid,.cgrid{grid-template-columns:1fr;gap:48px}
+  .hgrid,.cgrid{grid-template-columns:minmax(0,1fr);gap:48px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:center}
-  .lead,.fine,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
-  .coach.inline,.hero .coach{margin-left:auto;margin-right:auto;text-align:left}
+  .lead,.ch .t,.ch .foot{margin-left:auto;margin-right:auto}
+  .hero .coach{margin-left:auto;margin-right:auto;text-align:left}
   .get{justify-content:center}
   .ch.rev .cgrid>.vis{order:0}
   .muscles .key{justify-content:center}
@@ -215,15 +212,63 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .ch{padding:72px 0}
   .priv{grid-template-columns:repeat(2,1fr)}
 }
-@media (max-width:760px){.pill-nav .links{display:none}}
+.locale[hidden]{display:none}
+.locale{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 10px;border-radius:var(--r-pill);color:var(--sec);background:none;border:0;cursor:pointer}
+.flag{display:block;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
+.locale:hover,.locale[aria-expanded=true]{background:var(--track)}
+.locale[aria-expanded=true] .chevron{transform:rotate(180deg)}
+.languages{position:fixed;inset:var(--top) var(--right) auto auto;margin:0;width:max-content;max-width:calc(100vw - var(--right) - 12px);max-height:calc(100dvh - var(--top) - 12px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--r-16);padding:5px;background:var(--panel);color:var(--text);box-shadow:var(--shadow-float)}
+.languages::backdrop{background:transparent}
+.languages button{display:none}
+.languages nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.languages nav a,.languages button,.site-head noscript a{align-items:center;justify-content:center;width:48px;height:44px;border-radius:var(--r-12)}
+.languages nav a,.site-head noscript a{display:flex}
+.languages nav a:hover,.languages button:hover{background:var(--track)}
+.languages :focus-visible{outline-offset:-2px}
+html:has(.languages[open]){overflow:hidden}
+@media(max-width:700px){
+  .locale{padding:0 7px;gap:4px}
+  .languages{inset:auto 0 0;width:100%;max-width:100%;max-height:90dvh;padding:14px 12px max(16px,env(safe-area-inset-bottom));border-radius:var(--r-22) var(--r-22) 0 0}
+  .languages[open]{display:flex;align-items:center;justify-content:center;gap:8px}
+  .languages::backdrop{background:color-mix(in srgb,black 25%,transparent)}
+  .languages button{display:flex;order:1;flex:none;border:0;color:inherit;background:var(--track);cursor:pointer}
+  .languages nav a{height:48px}
+  .languages .flag{width:33px;height:22px}
+}
+@media(max-width:700px) and (prefers-reduced-motion:no-preference){
+  .languages[open]{animation:show-languages .2s ease-out}
+  @keyframes show-languages{from{transform:translateY(100%)}}
+}
+h1,h2,h3,.lead,.coach p{text-wrap:balance}
+.wrap,.cgrid>div,.hgrid>div,.site-foot nav{min-width:0}
+.doc,.site-foot,.questions,.ch,.hero{overflow-wrap:anywhere}
+@media (max-width:880px){.pill-nav .links{display:none}}
+@media (max-width:390px){
+  .site-head{padding:0 6px}
+  .pill-nav{gap:2px;padding-left:9px}
+  .logo{margin-right:0;gap:5px}
+  .nav-cta{padding:0 12px}
+  .sports{gap:5px}
+  .sports li{padding:5px 8px;gap:4px}
+  .coach .h{flex-wrap:wrap;gap:4px}
+  .muscles .key{gap:8px}
+}
+@media (max-width:359px){
+  .sports:lang(cs){display:grid;grid-template-columns:repeat(2,max-content)}
+  .hero h1,.ch h2,.final h2,.doc h1{font-size:2.2rem}
+}
 /* Phone: 16 px from the edges, the steps and cards stacked, one Health screen. */
 @media (max-width:700px){
   .wrap{padding:0 16px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:left}
   .sports{justify-content:flex-start}
   .get{justify-content:flex-start}.hero .coach{margin-left:0}
-  /* The screen right after the badge, the coach's card under it. */
-  .hgrid{display:flex;flex-direction:column;align-items:stretch;gap:0}.hgrid>div:first-child{display:contents}.get{margin-top:0}.stage{order:1;margin-top:28px}.hero .coach{order:2;margin-top:24px}
+  .hero .coach{margin-top:18px;padding:16px}
+  .hero .sports{margin-top:14px}
+  .get{row-gap:4px}
+  .ch{padding:40px 0}
+  .cgrid{gap:28px}
+  .steps{gap:20px}
   .lead,.ch .t{font-size:var(--fs-17)}
   .steps,.priv,.site-foot .top{grid-template-columns:1fr}
   .site-foot .top{grid-template-columns:1fr 1fr}
@@ -231,7 +276,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
   .works ul{grid-template-columns:1fr 1fr}.works .wm img{height:16px}.works .wm.ultrahuman img{height:13px}
   .qr{display:none}
   .phone,.phone.s{width:300px}
-  .hero{padding:32px 0 56px}.hgrid{gap:0}.lead{margin:20px 0 24px}
+  .hero{padding:32px 0 36px}.hgrid{gap:22px}.lead{margin:16px 0 18px}
   /* Health shows tonight's sleep need on a phone, Aurin age stays on bigger screens. */
   .pair .phone:last-child{display:none}
   .data,.questions{padding-top:72px}
@@ -241,7 +286,7 @@ h2{font-size:clamp(var(--fs-44),4.6vw,var(--fs-64));line-height:1.02;letter-spac
 
 // Language of the app-facing pages (sign-in by e-mail, shared workouts): ?lang= in the link, then
 // the lw-lang cookie (shared with the app), then the browser's first language (Czech or Slovak → cs,
-// anything else → en). The public site itself is English; see pageLang.
+// anything else → en). Public pages use the URL instead, see pageLang.
 export function siteLang(request) {
   const url = new URL(request.url), asked = url.searchParams.get('lang');
   if (asked === 'cs' || asked === 'en') return asked;
@@ -260,22 +305,70 @@ const mark = width => `<svg class="mark" viewBox="6 10 88 80" width="${width}" h
 // in dark mode) in the hero, plain "Get the app" buttons in the nav and at the end.
 // Enable only once the listing is public. Staging previews the complete launch page.
 const APP_STORE_LIVE = false;
-const SOON = '<span class="soon">Coming soon to the App Store</span>';
+const soon = cs => `<span class="soon">${cs ? "Brzy v App Storu" : "Coming soon to the App Store"}</span>`;
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6827125354';
 const BADGE_IMG = '<img src="/site/badges/app-store-black.svg" alt="Download on the App Store" width="156" height="52">';
 const BADGE = `<a class="badge" href="${APP_STORE_URL}">${DARK_SITE ? `<picture><source srcset="/site/badges/app-store-white.svg" media="(prefers-color-scheme:dark)">${BADGE_IMG}</picture>` : BADGE_IMG}</a>`;
-// The coach's card beside the hero's Today: the sample morning's coach card (DemoEnglish.swift), the reason and
-// then the advice in green italic, as the screenshot under it shows it.
 // The sports, in the app's order, with their colours (.sports).
 export const SPORTS = [['ride', 'Ride'], ['run', 'Run'], ['swim', 'Swim'], ['gym', 'Gym']];
-// The coach's card beside Training's screen: the sample Thursday's gym workout as the app words it (gym-day.webp).
-// Not the easier-day swap: that is its own App Store scene (DemoData.easierDay), the sample week's Tuesday has
-// HRV above the usual range.
-export const TRAINING_COACH = ['Run this morning, long run on Saturday.', 'Squats kept short, 4 × 3.'];
-export const HERO_COACH = ['Sleep 7 h 12 min, a little under your need.', 'Go all in on the upper body, keep the squat short.'];
+// The sample Thursday's morning run and evening gym session (DemoData.swift and gym-day.webp).
+export const HERO_COACH = overviewCopy.en.coach;
 
-// The muscles' 3D figure is the page's only script.
+const siteLanguages = {cs:'Čeština', en:'English'};
+// Inline artwork also renders on systems without flag emoji.
+const usFlag = Array.from({length:7},(_,i) => `<rect width="30" height="1.54" y="${(i*40/13).toFixed(2)}" fill="rgb(178,34,52)"/>`).join('')
+  + '<path fill="rgb(60,59,110)" d="M0 0h13v10.77H0z"/>'
+  + Array.from({length:9},(_,i) => `<path stroke="white" stroke-width=".92" stroke-linecap="round" stroke-dasharray="0 2.16" d="M${i%2 ? 2.16 : 1.08} ${1+i*1.1}h${i%2 ? 9 : 11}"/>`).join('');
+
+const languageFlags = {
+  cs: '<path fill="rgb(215,20,26)" d="M0 10h30v10H0z"/><path fill="rgb(17,69,126)" d="M0 0l15 10L0 20z"/>',
+  en: usFlag
+};
+function languageFlag(code) {
+  const shape = languageFlags[code];
+  return `<svg class="flag" aria-hidden="true" width="27" height="18" viewBox="0 0 30 20"><path fill="white" d="M0 0h30v20H0z"/>${shape}</svg>`;
+}
+function languageOption(code, path) {
+  const name = siteLanguages[code];
+  return `<a lang="${code}" hreflang="${code}" href="${code === 'en' ? '' : '/' + code}${path}" aria-label="${name}" title="${name}">${languageFlag(code)}</a>`;
+}
+function languagePicker(lang, path) {
+  const title = lang === 'cs' ? 'Jazyk' : 'Language';
+  const options = Object.keys(siteLanguages).filter(code => code !== lang).map(code => languageOption(code, path)).join('');
+  return `<dialog class="languages" id="languages" aria-label="${title}">
+<button type="button" aria-label="${lang === 'cs' ? 'Zavřít' : 'Close'}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l10 10M14 4 4 14"/></svg></button>
+<nav aria-label="${title}">${options}</nav></dialog>`;
+}
+
+
 const siteScript = `<script>(function(){
+var picker=document.getElementById('languages'),trigger=document.querySelector('button.locale');
+if(picker && trigger && picker.showModal){
+  trigger.hidden=false;
+  var place=function(){
+    var rect=trigger.getBoundingClientRect();
+    picker.style.setProperty('--right',Math.max(12,innerWidth-rect.right)+'px');
+    picker.style.setProperty('--top',rect.bottom+14+'px');
+  };
+  trigger.addEventListener('click',function(){
+    place();
+    picker.showModal();
+    trigger.setAttribute('aria-expanded','true');
+    window.addEventListener('resize',place);
+  });
+  picker.querySelector('button').addEventListener('click',function(){picker.close()});
+  picker.addEventListener('click',function(event){
+    if(event.target!==picker)return;
+    var box=picker.getBoundingClientRect();
+    if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)picker.close();
+  });
+  picker.addEventListener('close',function(){
+    trigger.setAttribute('aria-expanded','false');
+    window.removeEventListener('resize',place);
+    trigger.focus({preventScroll:true});
+  });
+  window.addEventListener('pagehide',function(){if(picker.open)picker.close()});
+}
 // Muscles: frame k of 72 is the figure turned k × 5°; ids.png holds, per frame, which muscle each pixel is
 // (a quarter of the size, the index in NAMES). The frames load when the figure comes near.
 var fig=document.querySelector('.fig');if(!fig)return;
@@ -283,8 +376,14 @@ var N=72,IW=160,IH=250,base=fig.dataset.base,rm=matchMedia('(prefers-reduced-mot
 var NAMES=['quads','hamstrings','glutes','calves','adductors','abductors','chest','back','lower_back','traps','shoulders','side_delts','rear_delts','biceps','triceps','forearms','core','other','bone'];
 var LABEL={quads:'Quads',hamstrings:'Hamstrings',glutes:'Glutes',calves:'Calves',adductors:'Adductors',abductors:'Abductors',chest:'Chest',back:'Back',lower_back:'Lower back',traps:'Traps',shoulders:'Shoulders',side_delts:'Side delts',rear_delts:'Rear delts',biceps:'Biceps',triceps:'Triceps',forearms:'Forearms',core:'Core'};
 var TIRED='var(--rust)',RECOVERING='var(--amber)',RESTED=['rested','var(--green)'];
-var STATE={glutes:['26 % rested, in 2 days',TIRED],hamstrings:['35 % rested, in 2 days',TIRED],quads:['37 % rested, ≈ in 2 days',TIRED],
- calves:['47 % rested, ≈ tomorrow',TIRED],chest:['61 % rested, today',RECOVERING],back:['61 % rested, today',RECOVERING]};
+var STATE={glutes:['26% recovered · fully rested in 2 days',TIRED],hamstrings:['35% recovered · fully rested in 2 days',TIRED],quads:['37% recovered · fully rested in 2 days',TIRED],
+ calves:['47% recovered · fully rested tomorrow',TIRED],chest:['61% recovered · fully rested today',RECOVERING],back:['61% recovered · fully rested today',RECOVERING]};
+if(document.documentElement.lang==='cs'){
+ LABEL={quads:'Přední strana stehen',hamstrings:'Zadní strana stehen',glutes:'Hýždě',calves:'Lýtka',adductors:'Vnitřní strana stehen',abductors:'Vnější strana stehen',chest:'Hrudník',back:'Záda',lower_back:'Bedra',traps:'Trapézy',shoulders:'Ramena',side_delts:'Střední delty',rear_delts:'Zadní delty',biceps:'Biceps',triceps:'Triceps',forearms:'Předloktí',core:'Střed těla'};
+ RESTED=['Po odpočinku',RESTED[1]];
+ STATE={glutes:['26 % · za 2 dny',TIRED],hamstrings:['35 % · za 2 dny',TIRED],quads:['37 % · asi za 2 dny',TIRED],
+ calves:['47 % · asi zítra',TIRED],chest:['61 % · dnes',RECOVERING],back:['61 % · dnes',RECOVERING]};
+}
 var cv=fig.querySelector('canvas'),cx=cv.getContext('2d',{willReadFrequently:true}),bub=fig.querySelector('.bubble'),hint=document.querySelector('.muscles .hint'),card=document.querySelector('.muscle-card');
 var frames=[],ids=null,cur=0,vel=0,sel=null,spin=!still,drag=null,shown=-1,running=false;
 function load(){if(frames.length)return;
@@ -341,10 +440,14 @@ const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], 
 
 // The share image (link previews on X, Facebook, LinkedIn, Slack, iMessage). The networks keep an image
 // for days by its URL, so ?v= goes up whenever og-en.jpg is rendered again (a JPEG: a tenth of the PNG's size).
-const SHARE_IMAGE = '/site/og-en.jpg?v=17';
+const shareImage = lang => `/site/og-${lang}.jpg?v=18`;
 const SHARE_IMAGE_ALT = 'Aurin: Four sports. One plan. Built around your sleep. The Training screen with this morning’s 8.2 km run and tonight’s strength workout.';
 
 function sitePage({title, description, lang, origin, store, path, body, czech=false, index=true, jsonLd=null, status=200}) {
+  const cs = lang === 'cs';
+  const home = cs ? '/cs/' : '/';
+  const tabs = cs ? [['today','Dnes'],['coach','Kouč'],['training','Trénink'],['food','Jídlo'],['health','Zdraví']] : TABS;
+  const alt = cs ? 'Aurin na iPhonu. V tréninkovém plánu je ranní běh na 8,2 km a večerní posilovna.' : SHARE_IMAGE_ALT;
   const self = `${origin}${lang === 'cs' ? '/cs' : ''}${path}`;
   const html = `<!doctype html>
 <html lang="${lang}" class="site">
@@ -359,18 +462,18 @@ ${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-
 <meta property="og:type" content="website">
 <meta property="og:url" content="${self}">
 <meta property="og:site_name" content="Aurin">
-<meta property="og:image" content="${origin}${SHARE_IMAGE}">
+<meta property="og:image" content="${origin}${shareImage(lang)}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${SHARE_IMAGE_ALT}">
+<meta property="og:image:alt" content="${alt}">
 <meta property="og:locale" content="${lang === 'cs' ? 'cs_CZ' : 'en_US'}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@aurin_health">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
-<meta name="twitter:image" content="${origin}${SHARE_IMAGE}">
-<meta name="twitter:image:alt" content="${SHARE_IMAGE_ALT}">
+<meta name="twitter:image" content="${origin}${shareImage(lang)}">
+<meta name="twitter:image:alt" content="${alt}">
 <link rel="canonical" href="${self}">
 ${czech ? `<link rel="alternate" hreflang="en" href="${origin}${path}">\n<link rel="alternate" hreflang="cs" href="${origin}/cs${path}">` : ''}
 ${index ? '' : '<meta name="robots" content="noindex">'}
@@ -382,22 +485,29 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <style>${siteTokens}${siteCss}</style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="site-head"><nav class="pill-nav" aria-label="Main">
-<a class="logo" href="/">${mark(30)}<span translate="no">Aurin</span></a>
-<div class="links">${TABS.map(([id, name]) => `<a href="/#${id}">${name}</a>`).join('')}</div>
-${store ? `<a class="nav-cta" href="${APP_STORE_URL}">Get the app</a>` : '<a class="nav-cta" href="/#how">How it works</a>'}
+<a class="skip" href="#main">${cs ? "Přejít na obsah" : "Skip to content"}</a>
+<header class="site-head"><nav class="pill-nav" aria-label="${cs ? 'Hlavní navigace' : 'Main'}">
+<a class="logo" href="${home}">${mark(30)}<span translate="no">Aurin</span></a>
+<div class="links">${tabs.map(([id, name]) => `<a href="${home}#${id}">${name}</a>`).join('')}</div>
+${czech ? `<button hidden type="button" class="locale" aria-haspopup="dialog" aria-controls="languages" aria-expanded="false" title="${siteLanguages[lang]}" aria-label="${cs ? 'Jazyk' : 'Language'} – ${siteLanguages[lang]}">
+${languageFlag(lang)}<svg aria-hidden="true" class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m2 4 4 4 4-4"/></svg></button>
+<noscript>${languageOption(cs ? "en" : "cs",path)}</noscript>` : ''}
+<a class="nav-cta" href="${store ? APP_STORE_URL : home + '#how'}">${store ? (cs ? 'Stáhnout' : 'Get the app') : (cs ? 'Jak to funguje' : 'How it works')}</a>
 </nav></header>
+${czech ? languagePicker(lang, path) : ''}
 ${body}
 <footer class="site-foot"><div class="wrap">
-<p class="well">Aurin is a wellness and training app, not a medical device. Readiness, Aurin age and other numbers are estimates, not medical advice. Check with a doctor before making medical decisions.</p>
+<p class="well">${cs ? 'Aurin pomáhá s tréninkem a péčí o zdraví. Není to zdravotnický prostředek. Připravenost, Aurin Age a další hodnoty jsou odhady. O svém zdraví se poraď s lékařem.' : `Aurin is a wellness and training app, not a medical device. Readiness, Aurin age and other numbers are estimates, not medical advice. Check with a doctor before making medical decisions.`}</p>
 <div class="top">
-<nav aria-label="Aurin"><h3 translate="no">Aurin</h3><ul>${TABS.map(([id, name]) => `<li><a href="/#${id}">${name}</a></li>`).join('')}</ul></nav>
+<nav aria-label="Aurin"><h3 translate="no">Aurin</h3><ul>${tabs.map(([id, name]) => `<li><a href="${home}#${id}">${name}</a></li>`).join('')}</ul></nav>
+${cs ? `<nav aria-label="Dokumenty"><h3>Dokumenty</h3><ul><li><a href="/cs/privacy">Soukromí</a></li><li><a href="/cs/terms">Podmínky</a></li><li><a href="/health-data" hreflang="en">Zdravotní údaje (EN)</a></li></ul></nav>
+<nav aria-label="English" lang="en"><h3>English</h3><ul><li><a href="/">Overview</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/health-data">Consumer Health Data</a></li></ul></nav>
+<nav aria-label="Pomoc"><h3>Pomoc</h3><ul><li><a href="/support" hreflang="en">Podpora (EN)</a></li><li><a href="/support#problem" hreflang="en">Nahlásit problém (EN)</a></li><li><a href="mailto:${CONTACT_EMAIL}">Napiš nám</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin na X</a></li></ul></nav>` : `
 <nav aria-label="Documents"><h3>Legal</h3><ul><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/health-data">Consumer Health Data</a></li></ul></nav>
-<nav aria-label="Česky" lang="cs"><h3>Česky</h3><ul><li><a href="/cs/privacy" hreflang="cs">Soukromí</a></li><li><a href="/cs/terms" hreflang="cs">Podmínky</a></li></ul></nav>
-<nav aria-label="Help"><h3>Help</h3><ul><li><a href="/support">Support</a></li><li><a href="/support#problem">Report a problem</a></li><li><a href="mailto:${CONTACT_EMAIL}">Write to us</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin on X</a></li></ul></nav>
+<nav aria-label="Česky" lang="cs"><h3>Česky</h3><ul><li><a href="/cs/" hreflang="cs">Přehled</a></li><li><a href="/cs/privacy" hreflang="cs">Soukromí</a></li><li><a href="/cs/terms" hreflang="cs">Podmínky</a></li></ul></nav>
+<nav aria-label="Help"><h3>Help</h3><ul><li><a href="/support">Support</a></li><li><a href="/support#problem">Report a problem</a></li><li><a href="mailto:${CONTACT_EMAIL}">Write to us</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin on X</a></li></ul></nav>` }
 </div>
-<div class="base"><span>Apple, the Apple logo, iPhone and Apple Watch are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.</span><span>© 2026 Aurin</span></div>
+<div class="base"><span lang="en">Apple, the Apple logo, iPhone and Apple Watch are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.</span><span>© 2026 Aurin</span></div>
 </div></footer>
 ${siteScript}
 </body></html>`;
@@ -453,8 +563,9 @@ export const WEARABLES = ['Apple Watch', 'Fitbit', 'WHOOP', 'Ultrahuman'];
 export const WORDMARKS = {WHOOP: ['whoop', 200, 32], Ultrahuman: ['ultrahuman', 1280, 118]};
 // How each one connects, under its name.
 const VIA = {'Apple Watch': 'Via Apple Health', Fitbit: 'Via Google Health', WHOOP: 'Direct connection', Ultrahuman: 'Direct connection'};
-const wearable = w => {
-  const mark = WORDMARKS[w], via = `<small>${VIA[w]}</small>`;
+const wearable = (w, cs) => {
+  const label = cs ? ({'Apple Watch':'Přes Apple Health', Fitbit:'Přes Google Health'}[w] || 'Přímé připojení') : VIA[w];
+  const mark = WORDMARKS[w], via = `<small>${label}</small>`;
   if (!mark) return `<li><span class="nm">${w}</span>${via}</li>`;
   const [file, wd, ht] = mark;
   const img = `<img src="/site/logos/${file}-black.svg" alt="${w}" width="${wd}" height="${ht}">`;
@@ -469,10 +580,20 @@ export const googleDisclosure = () => `<details class="disclosure" lang="en"><su
 <p style="margin:12px 0 0">The use of information received from Google Health API and/or Developer Tools will adhere to the <a href="${HEALTH_POLICY}">Google Health API Developer and User Data Policy</a>, including the Limited Use requirements.</p></div></details>`;
 
 export function overviewPage(request) {
-  const {lang, origin, store} = pageLang(request);
-  // A screen of the app: CI's screenshot of the sample day (public/site/app/, scripts/site-screens.mjs), in dark
+  const {lang, origin, store} = pageLang(request, true);
+  const cs = lang === 'cs', copy = overviewCopy[lang];
+  const {steps, promises, faq, description, coach} = copy;
+  const sports = cs ? [['ride','Kolo'],['run','Běh'],['swim','Plavání'],['gym','Posilovna']] : SPORTS;
+  // A screen of the app: CI's screenshot of the sample day (public/site/app/, scripts/site-locales/), in dark
   // mode its dark shot.
-  const SHOT_ALT = {
+  const SHOT_ALT = cs ? {
+    'readiness-parts': 'Připravenost 78. Spánek, klidový tep a HRV ve srovnání s obvyklými hodnotami.',
+    'gym-day': 'Večerní trénink celého těla na 45 minut. Po ranním běhu jen čtyři série dřepů po třech opakováních.',
+    training: 'Trénink na tento týden, odpočet do závodu a dnešní posilovna.',
+    'food-day': 'Jídlo a přehled živin. Z denního cíle 2 650 kcal už je zapsáno 1 380 kcal.',
+    'sleep-need': 'Potřeba spánku 8 h 30 min, doporučená doba usnutí a spánkový dluh.',
+    health: 'Odhad Aurin Age 35,1 a vývoj za posledních 12 týdnů.'
+  } : {
     today: 'Aurin’s Today screen: readiness 78, good and in your usual range, with sleep 7 h 12 min, strain 8.4 and HRV 64 ms, and the coach’s card',
     'readiness-parts': 'Aurin’s readiness 78 and last night against your usual range: sleep, resting heart rate and HRV',
     'coach-chat': 'Aurin’s coach answering why upper body tonight, then moving Saturday’s long ride to Sunday with a card to confirm',
@@ -481,120 +602,95 @@ export function overviewPage(request) {
     'food-day': 'Aurin’s Food tab: 1,380 of 2,650 kcal eaten, a target that includes the day’s training, and the macros',
     'sleep-need': 'Aurin’s sleep: tonight’s sleep need of 8 h 30 min with a bedtime from the alarm, and the sleep debt',
     health: 'Aurin’s Health tab: Aurin age estimate 35.1 over the last 12 weeks and what shapes it'};
+  const appImages = lang === 'en' ? '/site/app' : `/site/app/${lang}`;
   const shot = (name, lazy = true) => {
-    const img = `<img src="/site/app/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
-    return DARK_SITE ? `<picture><source srcset="/site/app/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
+    const img = `<img src="${appImages}/${name}.webp" alt="${SHOT_ALT[name]}" width="600" height="1220"${lazy ? ' loading="lazy" decoding="async"' : ' fetchpriority="high"'}>`;
+    return DARK_SITE ? `<picture><source srcset="${appImages}/${name}-dark.webp" media="(prefers-color-scheme:dark)">${img}</picture>` : img;
   };
   const SB = '<div class="sb" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 64 14"><rect x="0" y="9" width="3.5" height="5" rx="1"/><rect x="5.5" y="6" width="3.5" height="8" rx="1"/><rect x="11" y="3" width="3.5" height="11" rx="1"/><rect x="16.5" y="0" width="3.5" height="14" rx="1"/><path d="M33 3.2a11 11 0 0 1 8 3.3l-1.5 1.5a9 9 0 0 0-13 0L25 6.5a11 11 0 0 1 8-3.3Zm0 4a7 7 0 0 1 5 2.1L36.6 11a5 5 0 0 0-7.2 0L28 9.3a7 7 0 0 1 5-2.1Zm0 4 1.8 1.8L33 14.8l-1.8-1.8Z"/><rect x="45" y="1.5" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="46.8" y="3.3" width="12.4" height="7.4" rx="1.6"/><rect x="62" y="5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div>';
-  const screen = (name, lazy = true) => `<div class="scr" style="--s:url(/site/app/${name}.webp)${DARK_SITE ? `;--sd:url(/site/app/${name}-dark.webp)` : ''}">${SB}${shot(name, lazy)}</div>`;
+  const screen = (name, lazy = true) => `<div class="scr" style="--s:url(${appImages}/${name}.webp)${DARK_SITE ? `;--sd:url(${appImages}/${name}-dark.webp)` : ''}">${SB}${shot(name, lazy)}</div>`;
   const phone = (name, cls = '') => `<div class="phone${cls}">${screen(name)}</div>`;
   // A chapter per tab of the app, in its order, Today's coach right after Today: [id, tag, tint, glow,
   // headline, text, small print, screens]. Sides alternate.
   const chapters = [
-    ['today', 'Today', 'green', 'glow-today', 'How ready are you today?',
-      'Aurin compares sleep, heart rate variability (HRV) and resting heart rate with your usual range. Tap your score to see what changed overnight.', '', ['readiness-parts']],
-    ['coach', 'AI coach', 'green', 'glow-today', 'Why upper body tonight <em class="g">and not legs?</em>',
-      'You ran 8.2 km this morning. The coach takes that run into account and keeps tonight’s strength session on the upper body, with a short squat block. Ask it why, any time.',
-      'Part of Aurin Pro. The coach is an AI and reads your data only once you allow it. <a href="/privacy">What it sees</a>', ['gym-day']],
-    ['training', 'Training', 'amber', 'glow-training', 'A plan that moves when your week does.',
-      'Ride, run, swim and gym sessions share one calendar. When sleep and HRV dip for several days, Aurin can bring your lighter week forward. Gym sessions match your recovery and the equipment you have.',
-      'Rides and runs go to Wahoo, Intervals.icu or your Apple Watch. Adaptive plans are part of Aurin Pro. <a href="#muscles">Explore muscle recovery</a>', ['training']],
+    ['today', cs ? 'Dnes' : 'Today', 'green', 'glow-today', ...copy.today, '', ['readiness-parts']],
+    ['coach', cs ? 'AI kouč' : 'AI coach', 'green', 'glow-today', ...copy.coachExample, ['gym-day']],
+    ['training', cs ? 'Trénink' : 'Training', 'amber', 'glow-training', ...copy.training, ['training']],
     ['muscles'],
-    ['food', 'Food', 'pink', 'glow-food', 'Eat for the training you actually did.',
-      '<span class="big"><b>350 kcal</b> more for training today: 200 for the morning run, 150 for tonight’s workout.</span>Your target adjusts with your training. Scan a barcode, search for a meal or take a photo. Log water from your Home Screen widget or with Siri Shortcuts.', 'Sample day, Thursday 8 October.', ['food-day']],
-    ['health', 'Health', 'indigo', 'glow-health', 'Know when to call it <em class="g">a day.</em>',
-      'Tonight’s sleep need is 8 h 30 min. With a 7:15 AM alarm, that means bed by 10:10 PM. Over weeks, sleep, HRV, resting heart rate and fitness add up to Aurin age, one estimate that follows your habits.',
-      'Aurin age is an estimate from your fitness, sleep and activity, for wellness only. It appears once Aurin has your VO2max and a few weeks of habits. It is not a medical measurement and says nothing about your health risk.', ['sleep-need', 'health']]];
+    ['food', cs ? 'Jídlo' : 'Food', 'pink', 'glow-food', ...copy.food, ['food-day']],
+    ['health', cs ? 'Zdraví' : 'Health', 'indigo', 'glow-health', ...copy.health, ['sleep-need', 'health']]];
   // The muscles sit under Training, as in the app: the app's 3D figure that turns and names a muscle on a tap.
-  // The bubble's words are the sample day's (DemoData.muscles), in English.
+  // The recovery values come from the sample day (DemoData.muscles).
   const muscles = n => `<section id="muscles" class="ch muscles${n % 2 ? '' : ' rev'}" style="--tone:var(--amber);--glow:var(--glow-training)"><div class="wrap cgrid">
-<div><span class="tag">Muscles</span><h2>Your legs ran this morning.</h2><p class="t">See which muscles are ready for tonight’s workout, from the gym and from your rides, runs and swims. Turn the figure and tap a muscle.</p>
-<div class="key" aria-hidden="true"><span style="--c:var(--rust)"><i></i>Tired</span><span style="--c:var(--amber-bar)"><i></i>Recovering</span><span style="--c:color-mix(in srgb,var(--text) 22%,var(--bg))"><i></i>Rested</span></div>
-<div class="mpick" role="group" aria-label="Open a muscle"></div></div>
-<div class="vis"><div class="fig" data-base="/site/muscles/"><canvas width="640" height="1000" role="img" aria-label="Aurin’s 3D figure of the muscles: legs and glutes tired, chest and back recovering, the rest rested"></canvas><p class="hint">Drag to turn, tap a muscle</p><button type="button" class="bubble"><span class="txt"><span class="vh">Muscle: </span><b></b><span></span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
+<div><span class="tag">${cs ? "Svaly" : "Muscles"}</span><h2>${copy.muscles[0]}</h2><p class="t">${copy.muscles[1]}</p>
+<div class="key" aria-hidden="true"><span style="--c:var(--rust)"><i></i>${cs ? 'Unavené' : 'Tired'}</span><span style="--c:var(--amber-bar)"><i></i>${cs ? 'Zotavují se' : 'Recovering'}</span><span style="--c:color-mix(in srgb,var(--text) 22%,var(--bg))"><i></i>${cs ? 'Odpočaté' : 'Rested'}</span></div>
+<div class="mpick" role="group" aria-label="${cs ? 'Vyber sval' : 'Open a muscle'}"></div></div>
+<div class="vis"><div class="fig" data-base="/site/muscles/"><canvas width="640" height="1000" role="img" aria-label="${cs ? 'Model svalů. Nohy a hýždě jsou unavené, hrudník a záda se zotavují, ostatní svaly odpočívají.' : 'Aurin’s 3D figure of the muscles: legs and glutes tired, chest and back recovering, the rest rested'}"></canvas><p class="hint">${cs ? 'Tažením otoč postavu a klepni na sval' : 'Drag to turn, tap a muscle'}</p><button type="button" class="bubble"><span class="txt"><span class="vh">${cs ? 'Sval: ' : 'Muscle: '}</span><b></b><span></span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
 </div></section>
-<div class="muscle-card" role="dialog" aria-modal="true" aria-labelledby="mc-name"><div class="card"><button type="button" class="close" aria-label="Close">×</button><div class="zoom"></div><h3 id="mc-name"></h3><p class="state"></p></div></div>`;
+<div class="muscle-card" role="dialog" aria-modal="true" aria-labelledby="mc-name"><div class="card"><button type="button" class="close" aria-label="${cs ? 'Zavřít' : 'Close'}">×</button><div class="zoom"></div><h3 id="mc-name"></h3><p class="state"></p></div></div>`;
   const chapter = ([id, tag, tone, glow, h, text, foot, screens], n) => id === 'muscles' ? muscles(n) : `<section id="${id}" class="ch${n % 2 ? '' : ' rev'}" style="--tone:var(--${tone});--glow:var(--${glow})"><div class="wrap cgrid">
-<div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${id === 'training' ? `<div class="coach inline"><div class="h">${mark(16)}Coach</div><p>${TRAINING_COACH[0]} <em class="g">${TRAINING_COACH[1]}</em></p></div>` : ''}${foot ? `<p class="foot">${foot}</p>` : ''}</div>
+<div><span class="tag">${tag}</span><h2>${h}</h2><p class="t">${text}</p>${foot ? `<p class="foot">${foot}</p>` : ''}</div>
 <div class="vis${screens.length > 1 ? ' pair' : ''}">${screens.map(s => phone(s, screens.length > 1 ? ' s' : '')).join('')}</div>
 </div></section>`;
 
-  const steps = [
-    ['Connect your watch or ring.', 'Aurin reads your sleep, HRV and workouts.'],
-    ['Check your morning readiness.', 'See how last night compares with your usual range.'],
-    ['Choose today’s session.', 'See what’s on the plan. With Pro, ask your coach why it changed.']];
-  const promises = [
-    ['Stored in the EU', 'Aurin’s database is in Europe, encrypted.'],
-    ['AI only if you allow it', 'When you use the AI coach, only the part a question needs goes to OpenAI, which does not train on it.'],
-    ['Never sold', 'We never sell your data or use it for ads.'],
-    ['Yours to delete', 'Download everything, withdraw your health data consent, or delete your account and all its data, in Settings.']];
-  const faq = [
-    ['Do I need an Apple Watch?', 'No. Any watch or ring that saves to Apple Health or Google Health works, and WHOOP and the Ultrahuman Ring connect directly. Readiness and sleep need something you wear at night.'],
-    ['Is there an Android app?', 'No, Aurin is iPhone only. A Fitbit works through Google Health.'],
-    ['How soon does Aurin know me?', 'By the next morning if your watch already has a few weeks of data. Starting fresh, readiness comes after about two weeks.'],
-    ['What is free?', 'Readiness, sleep, food logging, a starter plan and 5 food photos a month stay free. Aurin Pro adds the AI coach, adaptive plans, more food photos and food from words or the web. The App Store shows the price before you buy.'],
-    ['Is Aurin a medical device?', 'No. Aurin helps you plan training, food and rest. It does not diagnose or treat anything, so if you feel unwell, see a doctor.']];
-
-  const description = 'Aurin for iPhone reads sleep, HRV and workouts from your watch or ring, shows your readiness each morning and plans training and food.';
   // What search engines read about the app (schema.org); the overview text says the same.
   const jsonLd = {'@context': 'https://schema.org', '@graph': [
-    {'@type': 'SoftwareApplication', name: 'Aurin', url: origin, description, applicationCategory: 'HealthApplication',
-     operatingSystem: 'iOS', image: `${origin}${SHARE_IMAGE}`, screenshot: `${origin}/site/app/training.webp`, ...(store ? {downloadUrl: APP_STORE_URL} : {}),
+    {'@type': 'SoftwareApplication', name: 'Aurin', url: cs ? origin + '/cs/' : origin, description, applicationCategory: 'HealthApplication',
+     operatingSystem: 'iOS', image: `${origin}${shareImage(lang)}`, screenshot: `${origin}${appImages}/training.webp`, ...(store ? {downloadUrl: APP_STORE_URL} : {}),
      publisher: {'@id': `${origin}/#org`}},
     {'@type': 'Organization', '@id': `${origin}/#org`, name: 'Aurin', url: origin, logo: `${origin}/logo.svg`,
      email: CONTACT_EMAIL, sameAs: ['https://x.com/aurin_health']},
-    {'@type': 'WebSite', url: origin, name: 'Aurin', inLanguage: 'en', publisher: {'@id': `${origin}/#org`}}]};
+    {'@type': 'WebSite', url: origin, name: 'Aurin', inLanguage: lang, publisher: {'@id': `${origin}/#org`}}]};
 
-  return sitePage({lang, origin, store, path: '/', jsonLd,
-    title: 'Aurin: one week for ride, run, swim and gym',
+  return sitePage({lang, origin, store, path: '/', czech: true, jsonLd,
+    title: copy.title,
     description,
     body: `<main id="main" tabindex="-1">
 <section class="hero"><div class="wrap hgrid">
 <div>
-<h1>Four sports. One plan. <em class="g">Built around your sleep.</em></h1>
-<ul class="sports" aria-label="Sports">${SPORTS.map(([c, n]) => `<li class="${c}"><span>${n}</span></li>`).join('')}</ul>
-<p class="lead">Aurin turns sleep and workout data from your watch or ring into a plan for today’s training and meals.</p>
+<h1>${copy.heading}</h1>
+<ul class="sports" aria-label="${cs ? 'Sporty' : 'Sports'}">${sports.map(([c, n]) => `<li class="${c}"><span>${n}</span></li>`).join('')}</ul>
+<p class="lead">${copy.lead}</p>
 <div class="get">${store ? `
-  ${BADGE}
-  <div class="qr"><img src="/site/qr-app-store.svg" alt="QR code for Aurin on the App Store" width="116" height="116"><span>Scan with<br>your iPhone</span></div>` : `
-  ${SOON}
-  <a class="more" href="#today">Explore Aurin ↓</a>`}</div>
-<p class="fine">Free to use on iPhone. Aurin Pro adds AI coaching and adaptive plans.</p>
-<div class="coach"><div class="h">${mark(16)}Coach<span>Sample day, Thu 8 Oct</span></div><p>${HERO_COACH[0]} <em class="g">${HERO_COACH[1]}</em></p>
-<details><summary>Why upper body tonight?</summary><p>You ran 8.2 km this morning. Tonight’s 45-minute strength session keeps the focus on your upper body, with four short sets of three squats.</p></details></div>
+  ${cs ? `<a class="btn" href="${APP_STORE_URL}">Stáhnout v App Storu</a>` : BADGE}
+  <div class="qr"><img src="/site/qr-app-store.svg" alt="${cs ? 'QR kód pro Aurin v App Storu' : 'QR code for Aurin on the App Store'}" width="116" height="116"><span>${cs ? 'Naskenuj<br>iPhonem' : 'Scan with<br>your iPhone'}</span></div>` : `
+  ${soon(cs)}
+  <a class="more" href="#today">${copy.explore}</a>`}</div>
+<div class="coach"><div class="h">${mark(16)}${cs ? "AI kouč" : "AI coach"}<span>${copy.sample}</span></div><p>${coach[0]} <em class="g">${coach[1]}</em></p>
+<details><summary>${copy.why}</summary><p>${copy.reason}</p></details></div>
 </div>
 <div class="stage"><div class="phone">${screen('training', false)}</div></div>
 </div></section>
 
 <section class="works"><div class="wrap">
-<h2 id="works-t">Keep the watch or ring you love.</h2>
-<ul aria-labelledby="works-t">${WEARABLES.map(wearable).join('')}</ul>
-<p>For sleep and readiness, wear it overnight. Aurin is for iPhone.</p>
+<h2 id="works-t">${copy.devices}</h2>
+<ul aria-labelledby="works-t">${WEARABLES.map(w => wearable(w, cs)).join('')}</ul>
+<p>${copy.night}</p>
 </div></section>
 
 <section class="how"><div class="wrap" id="how">
-<h2 class="kick">How it works</h2>
+<h2 class="kick">${cs ? "Jak to funguje" : "How it works"}</h2>
 <ol class="steps">${steps.map(([h, p], i) => `<li><div class="n" aria-hidden="true">${i + 1}</div><h3>${h}</h3><p>${p}</p></li>`).join('')}</ol>
 </div></section>
 
 ${chapters.map(chapter).join('\n')}
 
 <section id="privacy" class="data"><div class="wrap">
-<div class="kick">Your data</div><h2>Private by default.</h2>
+<div class="kick">${cs ? "Soukromí" : "Privacy"}</div><h2>${copy.privacy}</h2>
 <div class="priv">${promises.map(([h, p]) => `<div><h3>${h}</h3><p>${p}</p></div>`).join('')}</div>
-<a class="more" href="/privacy">Read the privacy policy</a>
+<a class="more" href="${cs ? '/cs/privacy' : '/privacy'}">${cs ? "Zásady ochrany soukromí" : "Read the privacy policy"}</a>
 </div></section>
 
 <section id="faq" class="questions"><div class="wrap">
-<h2 class="kick">Questions</h2>
+<h2 class="kick">${cs ? "Časté otázky" : "Common questions"}</h2>
 <div class="faq">${faq.map(([q, a]) => `<div><h3>${q}</h3><p>${a}</p></div>`).join('')}</div>
 </div></section>
 ${GOOGLE_DISCLOSURE_ON_HOME ? `<section class="google"><div class="wrap">${googleDisclosure()}</div></section>` : ''}
 
 <section class="final"><div class="wrap">
-<h2>Wake up knowing <em class="g">what to train.</em></h2>
-<p>One week for every sport you do.</p>
-${store ? `<a class="btn" href="${APP_STORE_URL}">Get Aurin for iPhone</a>` : SOON}
+<h2>${copy.end}</h2>
+<p>${copy.endText}</p>
+${store ? `<a class="btn" href="${APP_STORE_URL}">${cs ? "Stáhnout Aurin pro iPhone" : "Get Aurin for iPhone"}</a>` : soon(cs)}
 </div></section>
 </main>`
   });
@@ -610,7 +706,7 @@ export function notFoundPage(request) {
 <section class="final"><div class="wrap">
 <h1>This page doesn’t exist.</h1>
 <p>The link may be old or mistyped. <a href="/">Go to the home page</a>.</p>
-${store ? `<a class="btn" href="${APP_STORE_URL}">Get the app</a>` : SOON}
+${store ? `<a class="btn" href="${APP_STORE_URL}">Get the app</a>` : soon(false)}
 </div></section>
 </main>`});
 }
@@ -1167,7 +1263,7 @@ export function healthDataPage(request) {
 
 // Search engines: the public pages are listed in the sitemap; sign-in, the app's API and shared
 // workouts are left out of the index.
-const PUBLIC_PAGES = ['/', '/support', '/privacy', '/terms', '/health-data', '/cs/privacy', '/cs/terms'];
+const PUBLIC_PAGES = ['/', '/cs/', '/support', '/privacy', '/terms', '/health-data', '/cs/privacy', '/cs/terms'];
 
 export function robotsTxt(request) {
   const {origin} = pageLang(request);

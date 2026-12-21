@@ -324,15 +324,15 @@ export async function savePick(db, userId, { date, kind, top, evening = null }) 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) || !(KINDS.includes(kind) || kind === SKIP)) throw new Error(L("Neplatná volba.", "Invalid choice."));
   await db.prepare(TABLE).run();
   const before = (await db.prepare("SELECT kind FROM coach_picks WHERE user_id=? AND date=?").bind(userId, date).first())?.kind || null;
-  if (before && before !== kind && PICK_PLAN[before]) {
-    await ensureRecoveryTable(db);
-    for (const k of PICK_PLAN[before]) await db.prepare("DELETE FROM recovery_sessions WHERE user_id=? AND date=? AND kind=? AND done_at IS NULL").bind(userId, date, k).run();
-  }
   const plan = kind === "rest" && LATE_REST[evening] ? LATE_REST[evening] : PICK_PLAN[kind];
+  if (before && PICK_PLAN[before]) {
+    await ensureRecoveryTable(db);
+    for (const k of PICK_PLAN[before]) if (!plan?.includes(k)) await db.prepare("DELETE FROM recovery_sessions WHERE user_id=? AND date=? AND kind=? AND done_at IS NULL AND json_extract(items_json,'$.source')='coach'").bind(userId, date, k).run();
+  }
   if (plan?.length) {
     await ensureRecoveryTable(db);
     const there = new Set(((await db.prepare("SELECT kind FROM recovery_sessions WHERE user_id=? AND date=?").bind(userId, date).all()).results || []).map(r => r.kind));
-    for (const k of plan) if (!there.has(k)) await addRecovery(db, { date, kind: k });
+    for (const k of plan) if (!there.has(k)) await addRecovery(db, { date, kind: k, source: "coach" });
   }
   if (LATE_REST[evening]) top = null;
   await db.prepare("INSERT INTO coach_picks (user_id, date, kind, top, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET kind=excluded.kind, top=COALESCE(coach_picks.top, excluded.top), created_at=excluded.created_at")

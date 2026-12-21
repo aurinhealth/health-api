@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
 import { scopedDb } from '../src/tenancy.js';
-import { withLang } from '../src/lang.js';
+import { withLang, withUnits } from '../src/lang.js';
 import { weekSummary, summaryWeek, summaryDue, summaryText, postWeekSummary, focusOptions } from '../src/coach-week-summary.js';
 import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, formatWeekDraftResponse, buildNextWeekDays, adjustWeekByChip, adjustWeekByTextRules, isConfirmationText, swapDates, claimWeekDraft } from '../src/coach-sunday-week.js';
 import { appendChatTurnIds } from '../src/assistant-chats.js';
@@ -85,6 +85,10 @@ test('stoodOut finds pace-at-HR gain and recurring missed weekday swap vs contin
   assert.equal(s.subline, 'One thing to fix: Thursday.');
   assert.match(s.stoodOut.wentWell[0].detail, /faster than .* at the same heart rate/);
   assert.match(s.stoodOut.wentWell[1].detail, /last half as strong as the first/);
+  assert.match(s.stoodOut.wentWell[0].detail, /^12\.5 km, \d+ s per km faster/);
+  // An imperial reader gets miles and seconds per mile, as Training shows them (Grok test 2026-12-20).
+  const miles = withUnits('imperial', () => weekSummary({ start: START, today: SUNDAY, days: historyDays, historyDays, sleep, prefs }));
+  assert.match(miles.stoodOut.wentWell[0].detail, /^7\.8 mi, \d+ s per mile faster/);
   assert.equal(s.stoodOut.missed[0].repeatCount, 2);
   assert.equal(s.stoodOut.suggestion.kind, 'swap_days');
   assert.equal(s.stoodOut.suggestion.fromWeekday, 3);

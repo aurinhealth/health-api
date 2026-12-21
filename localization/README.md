@@ -7,7 +7,7 @@ Run npm ci with Node 22 or later. No account or network is needed after installa
 - node localization/catalog.mjs missing de prints untranslated pairs. Substitute fr or es.
 - node --test tests/localization-catalog.test.mjs validates the checked-in translations against current sources.
 
-Keep translations.json as an array of objects. Copy cs and en exactly, omit refs, and add de, fr or es as each translation becomes available. Omit unfinished languages. Check references before translating ambiguous terms. A changed or removed source pair requires review of its existing translations. Keep printf arguments and literal %% intact. Number reordered arguments explicitly.
+Keep translations.json as an array of objects. Copy cs and en exactly, omit refs, and add de, fr or es as each translation becomes available. Omit unfinished languages. Check references before translating ambiguous terms. A changed or removed source pair requires review of its existing translations; until then the pair is skipped, falls back to English and shows up under npm run l10n, so editing a text never blocks another pull request. One catalog serves main and the release branch, so keep pairs that only one of them uses. Keep printf arguments and literal %% intact. Number reordered arguments explicitly.
 
 ## Review every language, including Czech and English
 

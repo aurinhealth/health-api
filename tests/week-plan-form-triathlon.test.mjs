@@ -98,7 +98,10 @@ test("triathlon key sessions of ride and run are spread out", () => {
     const items = triWeek(id, n), of = kind => items.filter(x => ["ride", "run"].includes(x.sport) && x.plan?.kind === kind).map(dayOf);
     const keys = of("quality"), longs = of("long");
     assert.equal(keys.length, both ? 2 : 1, id + " " + n);
-    if (keys.length === 2) assert.ok(apart(keys[0], keys[1]) >= 2, id + ": " + keys);
+    // Both keys kept: never three hard leg days in a row (the week repeats); apart where the week allows (B13).
+    const hard = new Set([...keys, ...longs]);
+    if (both) assert.ok(![0, 1, 2, 3, 4, 5, 6].some(i => hard.has(i) && hard.has((i + 1) % 7) && hard.has((i + 2) % 7)), id + ": " + keys + " / " + longs);
+    if (keys.length === 2 && clear) assert.ok(apart(keys[0], keys[1]) >= 2, id + ": " + keys);
     if (clear) for (const k of keys) for (const l of longs) assert.ok(apart(k, l) >= 2, id + ": " + keys + " / " + longs);
   }
   // Ride and run on neighbouring days only: their key sessions take turns by week.

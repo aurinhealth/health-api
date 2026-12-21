@@ -19,6 +19,10 @@ const STRETCHES = [
     cs: 'Zadní strana stehen v sedu', en: 'Seated hamstring stretch',
     stepsCs: ['Sedni si, jednu nohu natáhni před sebe, druhou pokrč chodidlem k vnitřní straně stehna.', 'S rovnými zády se předkloň z kyčlí ke kotníku natažené nohy.', 'Zastav se na mírném tahu pod kolenem, nehrb se.'],
     stepsEn: ['Sit with one leg straight in front of you and the other bent, foot against the inner thigh.', 'With a straight back, hinge forward from the hips towards the ankle.', 'Stop at a gentle pull behind the knee; don\'t round your back.'] },
+  { id: 'quad_side', photo: 'On_Your_Side_Quad_Stretch', muscles: ['quads'], seconds: 30, sides: true,
+    cs: 'Protažení přední strany stehna vleže na boku', en: 'Side-lying quad stretch',
+    stepsCs: ['Lehni si na bok a spodní koleno pokrč před tělem.', 'Pokrč horní nohu a stejnou rukou uchop nárt. Jemně posuň kyčel dopředu, záda nech rovná.'],
+    stepsEn: ['Lie on your side with your bottom knee bent in front of you.', 'Bend your top knee and hold your foot with the hand on that side. Ease your hip forward without arching your back.'] },
   { id: 'quad', photo: 'Standing_Elevated_Quad_Stretch', muscles: ['quads'], seconds: 30, sides: true,
     cs: 'Přední strana stehen s nohou na lavici', en: 'Elevated quad stretch',
     stepsCs: ['Postav se zády k lavici a nárt jedné nohy si polož za sebe na lavici.', 'Stojnou nohu mírně pokrč a podsaď pánev.', 'Tah má být v přední části stehna, ne v koleni.'],
@@ -83,7 +87,55 @@ const STRETCHES = [
   { id: 'foam_roller_thoracic', video: '9Y11Kc0E0og', needs: ['foam_roller'], muscles: ['back', 'traps', 'shoulders'], seconds: 40, sides: false,
     cs: 'Hrudní páteř na válci', en: 'Thoracic extension on a foam roller',
     stepsCs: ['Lehni si na záda s válcem napříč pod lopatkami, kolena pokrč.', 'Ruce dej za hlavu a pomalu se zakloň přes válec, bedra zůstanou na místě.', 'Vrať se, posuň válec o kousek výš a opakuj.'],
-    stepsEn: ['Lie on your back with the roller across your shoulder blades and your knees bent.', 'Put your hands behind your head and slowly lean back over the roller without moving your lower back.', 'Come back up, move the roller a little higher and repeat.'] }
+    stepsEn: ['Lie on your back with the roller across your shoulder blades and your knees bent.', 'Put your hands behind your head and slowly lean back over the roller without moving your lower back.', 'Come back up, move the roller a little higher and repeat.'] },
+  { id: 'soleus', photo: 'Standing_Soleus_And_Achilles_Stretch', muscles: ['calves'], seconds: 30, sides: true,
+    cs: "Lýtko s pokrčeným kolenem", en: "Bent-knee calf stretch",
+    stepsCs: ["Jednou nohou mírně ustup a obě chodidla namiř vpřed.", "Pokrč obě kolena a zadní patu nech na zemi. Vydrž v mírném tahu."],
+    stepsEn: ["Step one foot slightly back with both feet facing forwards.", "Bend both knees and keep your back heel down. Hold a gentle stretch."] },
+  { id: 'hamstring_supine', video: 'QL8FK8CsGc8', muscles: ['hamstrings'], seconds: 30, sides: true,
+    cs: "Protažení zadního stehna vleže", en: "Supine hamstring stretch",
+    stepsCs: ["Lehni si na záda a přidrž rukama zadní stranu stehna.", "Pomalu natahuj koleno, až ucítíš mírný tah. V poloze vydrž."],
+    stepsEn: ["Lie on your back and hold the back of one thigh.", "Gently straighten your knee until you feel a mild stretch and hold."] },
+  { id: 'knee_chest', photo: 'One_Knee_To_Chest', muscles: ['glutes', 'lower_back'], seconds: 30, sides: true,
+    cs: "Přitažení kolena k hrudníku", en: "Single knee to chest",
+    stepsCs: ["Vleže na zádech uchop jednu nohu pod stehnem.", "Přitáhni ji k hrudníku. Druhou nohu nech volně ležet a klidně dýchej."],
+    stepsEn: ["Lie on your back and hold one leg behind the thigh.", "Draw it towards your chest. Let the other leg rest on the floor and breathe evenly."] },
+  { id: 'hip_standing', video: 'WEb0pHYhfBY', muscles: ['glutes', 'quads'], seconds: 30, sides: true,
+    cs: "Protažení přední strany kyčle ve stoje", en: "Standing hip flexor stretch",
+    stepsCs: ["Ustup jednou nohou dozadu a lehce podsaď pánev.", "Posuň pánev vpřed, dokud neucítíš tah přední strany zadní kyčle. Nezakláněj se."],
+    stepsEn: ["Step one foot back and gently tuck your pelvis.", "Shift forwards until you feel the front of the trailing hip stretch. Stay upright."] },
+  { id: 'adductor_side', video: 'jiy7F8Z8WIA', muscles: ['adductors'], seconds: 30, sides: true,
+    cs: "Protažení vnitřní strany stehna v rozkročení", en: "Standing adductor stretch",
+    stepsCs: ["Rozkroč se a pomalu přenes váhu na pokrčenou nohu.", "Druhou nohu nech nataženou a obě chodidla na zemi. Vydrž."],
+    stepsEn: ["Take a wide stance and shift your weight onto one bent leg.", "Keep the other leg straight and both feet flat. Hold the position."] },
+  { id: 'upper_back_reach', photo: 'Upper_Back_Stretch', muscles: ['back', 'traps', 'rear_delts'], seconds: 30, sides: false,
+    cs: "Protažení mezi lopatkami", en: "Upper back reach",
+    stepsCs: ["Spoj ruce před hrudníkem a otoč dlaně ven.", "Natáhni paže před sebe a nech lopatky od sebe vzdálit. Ramena drž dole."],
+    stepsEn: ["Clasp your hands at chest height and turn your palms out.", "Reach forwards and let your shoulder blades spread. Keep your shoulders down."] },
+  { id: 'lat_side', photo: 'Standing_Lateral_Stretch', muscles: ['back', 'core'], seconds: 30, sides: true,
+    cs: "Úklon ve stoje s paží nad hlavou", en: "Standing side stretch",
+    stepsCs: ["Stůj s mírně pokrčenými koleny a jednu paži zvedni nad hlavu.", "Ukloň se na opačnou stranu bez otáčení trupu a klidně dýchej."],
+    stepsEn: ["Stand with knees soft and one arm overhead.", "Lean to the opposite side without twisting. Hold and breathe evenly."] },
+  { id: 'doorway_chest', video: 'ZrJSWATEWDo', muscles: ['chest', 'shoulders'], seconds: 30, sides: true,
+    cs: "Protažení hrudníku ve dveřích", en: "Doorway chest stretch",
+    stepsCs: ["Opři předloktí o zárubeň, loket nejvýš v úrovni ramene.", "Pomalu vykroč, až ucítíš mírný tah na hrudníku. Netlač rameno dopředu."],
+    stepsEn: ["Rest your forearm against a door frame with the elbow no higher than the shoulder.", "Step forwards until you feel a gentle stretch across your chest. Avoid forcing your shoulder forwards."] },
+  { id: 'biceps_wall', video: 'RXEeBsgjr1g', muscles: ['biceps'], seconds: 25, sides: true,
+    cs: "Protažení bicepsu u zdi", en: "Wall biceps stretch",
+    stepsCs: ["Postav se bokem ke zdi a polož na ni dlaň mírně za tělem.", "S lehce povoleným loktem otoč trup od zdi jen do mírného tahu."],
+    stepsEn: ["Stand sideways to a wall and rest your palm on it slightly behind you.", "Keep your elbow soft and turn away until you feel a gentle stretch."] },
+  { id: 'wrist_flexor', video: '63LEj3oP6lA', muscles: ['forearms'], seconds: 20, sides: true,
+    cs: "Protažení ohybačů zápěstí", en: "Wrist flexor stretch",
+    stepsCs: ["Předpaž jednu ruku dlaní vzhůru.", "Druhou rukou jemně veď prsty dolů. Vydrž bez pružení."],
+    stepsEn: ["Extend one arm in front of you with your palm up.", "Gently guide your fingers down with the other hand. Hold without bouncing."] },
+  { id: 'wrist_extensor', video: '_uINTR_7X-g', muscles: ['forearms'], seconds: 20, sides: true,
+    cs: "Protažení natahovačů zápěstí", en: "Wrist extensor stretch",
+    stepsCs: ["Předpaž ruku dlaní dolů a nech zápěstí klesnout.", "Druhou rukou jemně přitáhni hřbet ruky k sobě a vydrž."],
+    stepsEn: ["Reach forwards with your palm down and bend your wrist downwards.", "Use the other hand to gently draw the back of your hand towards you and hold."] },
+  { id: 'triceps_cross', photo: 'Tricep_Side_Stretch', muscles: ['triceps', 'rear_delts'], seconds: 25, sides: true,
+    cs: "Protažení tricepsu přes hrudník", en: "Cross-body triceps stretch",
+    stepsCs: ["Přesuň paži přes hrudník k opačnému rameni.", "Druhou rukou ji podepři nad loktem. Jemně přitáhni a vydrž."],
+    stepsEn: ["Bring one arm across your chest towards the opposite shoulder.", "Support the upper arm just above the elbow. Gently draw it closer and hold."] }
 ];
 const FINISH = { id: 'child', photo: 'Childs_Pose', muscles: ['back', 'lower_back'], seconds: 45, sides: false,
   cs: 'Dětská pozice', en: "Child's pose",
@@ -97,20 +149,28 @@ const FINISH_LYING = { id: 'breathing_90_90', video: 'YoTu_XJLSgM', muscles: ['c
   stepsEn: ['Lie on your back with your feet on a wall or a bench, hips and knees at right angles.', 'Breathe in slowly through your nose into your belly and sides.', 'Breathe out long through your mouth and let your ribs sink. Repeat at an easy pace.'] };
 // Moves contraindicated for specific remembered pain areas (pain-words.js ids).
 const PAIN_AVOID_MOVES = {
-  knee: new Set(['quad', 'child', 'squat', 'squat_to_stand', 'goblet_prying', 'worlds_greatest', 'spiderman', 'step_down_balance', 'hip_flexor_rock', 'hip_flexor', 'frog_rock_back']),
-  back: new Set(['abs_stretch', 'hamstring', 'jefferson_curl', 'band_good_morning', 'inchworm', 'hip_hinge_drill', 'goblet_prying']),
-  shoulder: new Set(['wall_shoulder_opener', 'dead_hang', 'lat', 'triceps', 'biceps', 'dumbbell_halo', 'band_dislocates', 'stick_pass_through', 'chest_openers', 'band_overhead_pull_apart', 'scapular_pullup', 'inchworm']),
-  hip: new Set(['hip_switch_90_90', 'frog_rock_back', 'butterfly', 'adductor_stretch', 'worlds_greatest', 'spiderman'])
+  knee: new Set(['adductor_side', 'knee_chest', 'soleus', 'scapular_knees', 'thread_needle', 'mini_steps', 'active_hamstring', 'march_in_place', 'ankle_rocks', 'quad_side', 'quad', 'child', 'squat', 'squat_to_stand', 'goblet_prying', 'worlds_greatest', 'spiderman', 'step_down_balance', 'hip_flexor_rock', 'hip_flexor', 'frog_rock_back']),
+  back: new Set(['lat_side', 'upper_back_reach', 'knee_chest', 'wall_angels', 'prone_w_y', 'thread_needle', 'hip_fallout', 'pelvic_tilt', 'sweep', 'abs_stretch', 'hamstring', 'jefferson_curl', 'band_good_morning', 'inchworm', 'hip_hinge_drill', 'goblet_prying']),
+  arm: new Set(['triceps_cross', 'wrist_extensor', 'wrist_flexor', 'biceps_wall', 'doorway_chest', 'upper_back_reach', 'scapular_knees', 'thread_needle', 'forearm_turns', 'elbow_circles', 'wall_slides', 'wrist_circles', 'dead_hang', 'inchworm', 'scapular_pullup', 'dumbbell_halo', 'biceps', 'triceps']),
+  neck: new Set(['upper_back_reach', 'wall_angels', 'prone_w_y', 'thread_needle', 'elbow_circles', 'shoulder_rolls', 'neck', 'foam_roller_thoracic']),
+  ankle: new Set(['soleus', 'mini_steps', 'march_in_place', 'ankle_rocks', 'ankle_circles', 'band_ankle', 'calf', 'step_down_balance', 'single_leg_balance', 'single_leg_reach']),
+  hamstring: new Set(['hamstring_supine', 'active_hamstring', 'sweep', 'hamstring', 'jefferson_curl', 'inchworm', 'leg_swings', 'band_good_morning', 'hip_hinge_drill']),
+  thigh: new Set(['adductor_side', 'hip_standing', 'quad_side', 'quad', 'squat', 'squat_to_stand', 'goblet_prying', 'step_down_balance', 'hip_flexor', 'hip_flexor_rock']),
+  glute: new Set(['knee_chest', 'figure_four', 'bridge', 'hip_switch_90_90', 'goblet_prying']),
+  ribs: new Set(['doorway_chest', 'lat_side', 'thread_needle', 'open_book', 'quadruped_rotation', 'worlds_greatest', 'foam_roller_thoracic', 'abs_stretch']),
+  shoulder: new Set(['triceps_cross', 'biceps_wall', 'doorway_chest', 'lat_side', 'upper_back_reach', 'wall_angels', 'prone_w_y', 'scapular_knees', 'thread_needle', 'elbow_circles', 'shoulder_rolls', 'wall_slides', 'cross_body', 'arm_circles', 'chest', 'wall_shoulder_opener', 'dead_hang', 'lat', 'triceps', 'biceps', 'dumbbell_halo', 'band_dislocates', 'stick_pass_through', 'chest_openers', 'band_overhead_pull_apart', 'scapular_pullup', 'inchworm']),
+  hip: new Set(['adductor_side', 'hip_standing', 'knee_chest', 'hamstring_supine', 'mini_steps', 'hip_fallout', 'pelvic_tilt', 'march_in_place', 'hip_switch_90_90', 'frog_rock_back', 'butterfly', 'adductor_stretch', 'worlds_greatest', 'spiderman'])
 };
 const painSafe = (catalog, pain) => {
   const list = Array.isArray(pain) ? pain.filter(p => PAIN_AVOID_MOVES[p]) : [];
   if (!list.length) return catalog;
-  const safe = catalog.filter(s => !list.some(p => PAIN_AVOID_MOVES[p].has(s.id)));
-  return safe.length ? safe : catalog;
+  const avoidBands = list.includes('shoulder') || list.includes('arm');
+  return catalog.filter(s => !(avoidBands && s.needs?.includes('resistance_bands')) &&
+    !list.some(p => PAIN_AVOID_MOVES[p].has(s.id)));
 };
 const LEG_MUSCLES = new Set(['quads', 'hamstrings', 'glutes', 'abductors', 'adductors', 'calves']);
 const finishFor = (sets, pain = []) => {
-  if (Array.isArray(pain) && pain.includes('knee')) return FINISH_LYING;
+  if (Array.isArray(pain) && pain.some(p => ['knee', 'shoulder', 'arm'].includes(p))) return FINISH_LYING;
   let legs = 0, other = 0;
   for (const [muscle, n] of sets) if (LEG_MUSCLES.has(muscle)) legs += n; else other += n;
   return legs > other ? FINISH_LYING : FINISH;
@@ -146,7 +206,7 @@ const WARMUPS = [
     cs: 'Housenka', en: 'Inchworm',
     stepsCs: ['Ze stoje se předkloň a dej ruce na zem.', 'Ručkuj dopředu do polohy kliku, pak nohama krátkými kroky za rukama.', 'Zvedni se a opakuj, asi 5×.'],
     stepsEn: ['From standing, bend forward and put your hands on the floor.', 'Walk the hands out to a push-up position, then walk the feet in after them.', 'Stand up and repeat, about 5 times.'] },
-  { id: 'arm_circles', video: 'JfJn-e2UYc4', photo: 'Arm_Circles', muscles: ['shoulders', 'side_delts', 'rear_delts', 'chest', 'triceps', 'biceps'], seconds: 30, sides: false,
+  { id: 'arm_circles', video: 'JfJn-e2UYc4', photo: 'Arm_Circles', muscles: ['shoulders', 'side_delts', 'rear_delts', 'chest', 'triceps', 'biceps', 'traps'], seconds: 30, sides: false,
     cs: 'Kroužení pažemi', en: 'Arm circles',
     stepsCs: ['Upaž do stran ve výšce ramen.', 'Začni malými kruhy a postupně je zvětšuj.', 'Po polovině času toč na druhou stranu.'],
     stepsEn: ['Raise your arms out to the sides at shoulder height.', 'Start with small circles and make them bigger.', 'Reverse halfway.'] },
@@ -154,8 +214,16 @@ const WARMUPS = [
     cs: 'Rozpažování', en: 'Chest openers',
     stepsCs: ['Ruce natáhni před sebe, dlaně k sobě.', 'Švihem je rozpaž dozadu, až ucítíš otevření hrudníku.', 'Vrať je zpátky a plynule opakuj.'],
     stepsEn: ['Hold your arms straight out in front, palms together.', 'Swing them open and back until the chest opens.', 'Bring them back and repeat smoothly.'] },
-  { id: 'band_pull_apart', photo: 'Band_Pull_Apart', needs: ['resistance_bands'], muscles: ['back', 'rear_delts', 'traps'], seconds: 30, sides: false,
-    cs: 'Roztahování gumy', en: 'Band pull-apart',
+  { id: 'band_single_arm_overhead_press', needs: ['resistance_bands'], muscles: ['shoulders', 'triceps'], seconds: 20, sides: true,
+    cs: 'Tlak jednou rukou nad hlavu s gumou pod opačnou nohou', en: 'Single-arm band press with the band under the opposite foot',
+    stepsCs: ['Dlouhou lehkou gumu přišlápni středem levého chodidla. Druhý konec drž v pravé ruce u ramene.', 'Zpevni trup a plynule vytlač ruku nad hlavu. Nezakláněj se a drž gumu stranou od obličeje.', 'Pomalu vrať ruku k rameni. Po zaznění signálu vyměň ruku i nohu.'],
+    stepsEn: ['Pin a long, light band under the middle of your left foot. Hold the other end in your right hand at shoulder height.', 'Brace your torso and press overhead without leaning back. Keep the band clear of your face.', 'Lower your hand slowly to your shoulder. Switch both hands and feet at the cue.'] },
+  { id: 'wrist_circles', video: 'TXhN-WC47F4', muscles: ['forearms'], seconds: 20, sides: false,
+    cs: 'Kroužení zápěstím', en: 'Wrist circles',
+    stepsCs: ['Lokty nech u těla a uvolni prsty.', 'Pomalu kruž oběma zápěstími. V polovině změň směr.'],
+    stepsEn: ['Keep your elbows by your sides and relax your fingers.', 'Circle both wrists slowly. Reverse direction halfway through.'] },
+  { id: 'band_pull_apart', photo: 'Band_Pull_Apart', needs: ['resistance_bands'], muscles: ['back', 'rear_delts', 'traps', 'shoulders', 'chest'], seconds: 30, sides: false,
+    cs: 'Roztahování gumy před hrudníkem', en: 'Chest-height band pull-apart',
     stepsCs: ['Chyť gumu na šířku ramen, paže před sebou.', 'Roztáhni ji k hrudníku stažením lopatek.', 'Pomalu povol, asi 15×.'],
     stepsEn: ['Hold a band shoulder-width apart, arms in front of you.', 'Pull it apart to your chest by squeezing the shoulder blades.', 'Return slowly, about 15 times.'] },
   { id: 'cat_cow', video: '1cs3SKwQZpM', photo: 'Cat_Stretch', muscles: ['core', 'lower_back', 'back'], seconds: 30, sides: false,
@@ -214,6 +282,10 @@ const WARMUPS = [
     cs: 'Z předklonu do dřepu', en: 'Squat to stand',
     stepsCs: ['Předkloň se a chyť se za špičky.', 'Drž se a sjeď do hlubokého dřepu, lokty mezi koleny, hrudník nahoru.', 'Zvedni boky a natáhni nohy, ruce stále na špičkách, a opakuj.'],
     stepsEn: ['Bend forward and hold your toes.', 'Keep hold and drop into a deep squat, elbows between the knees and chest up.', 'Lift your hips and straighten your legs with your hands still on your toes, then repeat.'] },
+  { id: 'wall_slides', video: 'LqWvJ_11zEs', muscles: ['shoulders', 'chest', 'rear_delts'], seconds: 30, sides: false,
+    cs: 'Posouvání předloktí po zdi', en: 'Forearm wall slides',
+    stepsCs: ['Postav se čelem ke zdi a opři o ni předloktí.', 'Pomalu je posouvej nahoru a zpět. Zastav dřív, než se začneš prohýbat v zádech.'],
+    stepsEn: ['Face a wall and rest your forearms against it.', 'Slide your forearms up and back down slowly. Stop before your back starts to arch.'] },
   { id: 'stick_pass_through', video: 'YW20zO__f_c', muscles: ['shoulders', 'chest', 'rear_delts'], seconds: 30, sides: false,
     cs: 'Přetahování tyče za hlavu', en: 'Broomstick pass-throughs',
     stepsCs: ['Tyč nebo násadu drž širokým úchopem před stehny.', 'S napjatými pažemi ji přenes přes hlavu za záda a zpět.', 'Pohyb veď pomalu, žebra drž dole a záda neprohýbej.'],
@@ -261,7 +333,67 @@ const WARMUPS = [
   { id: 'scapular_pullup', video: 'iKnjSB9VIGo', needs: ['pullup_bar'], muscles: ['back', 'traps', 'rear_delts'], seconds: 30, sides: false,
     cs: 'Stahování lopatek ve visu', en: 'Scapular pull-up',
     stepsCs: ['Zavěs se na hrazdu nadhmatem s nataženými pažemi.', 'Bez pokrčení loktů stáhni lopatky dolů, tělo se trochu zvedne.', 'Pomalu povol zpátky do visu a opakuj.'],
-    stepsEn: ['Hang from the bar overhand with straight arms.', 'Without bending your elbows, pull your shoulder blades down so your body rises a little.', 'Slowly let go back into the hang and repeat.'] }
+    stepsEn: ['Hang from the bar overhand with straight arms.', 'Without bending your elbows, pull your shoulder blades down so your body rises a little.', 'Slowly let go back into the hang and repeat.'] },
+  { id: 'ankle_circles', photo: 'Ankle_Circles', muscles: ['calves'], seconds: 20, sides: true,
+    cs: "Kroužení kotníkem", en: "Ankle circles",
+    stepsCs: ["Opři se o zeď a zvedni jedno chodidlo kousek nad zem.", "Pomalu kruž kotníkem na obě strany. Koleno drž v klidu."],
+    stepsEn: ["Steady yourself against a wall and lift one foot just off the floor.", "Circle your ankle slowly in both directions. Keep your knee still."] },
+  { id: 'ankle_rocks', video: '6uRSamokgX0', muscles: ['calves', 'quads'], seconds: 20, sides: true,
+    cs: "Přenášení váhy nad kotník v polokleku", en: "Half-kneeling ankle rocks",
+    stepsCs: ["V polokleku polož přední chodidlo celou plochou na zem.", "Posuň koleno ve směru prstů a vrať se. Pata zůstává dole."],
+    stepsEn: ["Start in a half-kneeling position with the front foot flat.", "Rock the front knee forwards over your toes and back. Keep your heel down."] },
+  { id: 'march_in_place', video: '0JROAaEiWgA', muscles: ['quads', 'glutes', 'calves'], seconds: 30, sides: false,
+    cs: "Chůze na místě", en: "March in place",
+    stepsCs: ["Stůj vzpřímeně a uvolni ramena.", "Střídavě zvedej kolena a přirozeně pohybuj pažemi."],
+    stepsEn: ["Stand tall with relaxed shoulders.", "Alternate lifting your knees and let your arms swing naturally."] },
+  { id: 'sweep', video: 'dsHS9oZ7CK8', muscles: ['hamstrings', 'calves'], seconds: 20, sides: true,
+    cs: "Předklony k předsunuté patě", en: "Hamstring sweeps",
+    stepsCs: ["Předsuň jednu patu a zvedni špičku.", "Posuň boky dozadu a veď ruce podél holeně. Narovnej se a opakuj."],
+    stepsEn: ["Set one heel in front of you with toes up.", "Push your hips back and sweep your hands along your shin. Stand tall and repeat."] },
+  { id: 'active_hamstring', photo: '90_90_Hamstring', muscles: ['hamstrings'], seconds: 25, sides: true,
+    cs: "Propínání kolena vleže", en: "Active 90/90 hamstring stretch",
+    stepsCs: ["Vleže na zádech přidrž jedno stehno kolmo k zemi.", "Pomalu propínej a pokrčuj koleno jen v pohodlném rozsahu."],
+    stepsEn: ["Lie on your back and hold one thigh upright.", "Slowly straighten and bend the knee within a comfortable range."] },
+  { id: 'pelvic_tilt', photo: 'Standing_Pelvic_Tilt', muscles: ['core', 'lower_back'], seconds: 25, sides: false,
+    cs: "Podsazování pánve ve stoje", en: "Standing pelvic tilts",
+    stepsCs: ["Postav se na šířku boků a povol kolena.", "Jemně podsaď pánev a vrať ji do střední polohy. Hrudník nech v klidu."],
+    stepsEn: ["Stand with feet hip-width apart and knees soft.", "Gently tuck your pelvis and return to neutral. Keep your chest still."] },
+  { id: 'hip_fallout', video: 'GX4fOSAvNTY', muscles: ['adductors', 'abductors', 'core'], seconds: 25, sides: true,
+    cs: "Pohyb kolena do strany vleže", en: "Bent-knee fallout",
+    stepsCs: ["Lehni si na záda, pokrč kolena a opři chodidla o zem.", "Nech jedno koleno pomalu klesat do strany a vrať ho zpět. Pánev drž v klidu."],
+    stepsEn: ["Lie on your back with knees bent and feet flat.", "Let one knee open out slowly and return. Keep your pelvis still."] },
+  { id: 'mini_steps', video: 'e2SJvb2Ujzc', needs: ['mini_band'], muscles: ['abductors', 'glutes'], seconds: 30, sides: false,
+    cs: "Úkroky s krátkou gumou", en: "Lateral mini-band walks",
+    stepsCs: ["Krátkou gumu dej nad kolena a mírně se podřepni.", "Udělej pár malých kroků stranou a stejný počet zpět. Gumu drž napnutou."],
+    stepsEn: ["Place a mini band above your knees and bend them slightly.", "Take a few small steps sideways and the same number back. Keep tension on the band."] },
+  { id: 'shoulder_rolls', photo: 'Shoulder_Circles', muscles: ['traps', 'shoulders', 'side_delts'], seconds: 25, sides: false,
+    cs: "Kroužení rameny", en: "Shoulder rolls",
+    stepsCs: ["Nech paže volně podél těla.", "Zvedni ramena k uším, posuň je dozadu a spusť. V polovině obrať směr."],
+    stepsEn: ["Let your arms hang at your sides.", "Lift your shoulders, roll them back and lower them. Reverse the circle halfway through."] },
+  { id: 'elbow_circles', photo: 'Elbow_Circles', muscles: ['shoulders', 'side_delts', 'triceps', 'biceps'], seconds: 25, sides: false,
+    cs: "Kroužení lokty", en: "Elbow circles",
+    stepsCs: ["Polož prsty na ramena a lokty namiř před sebe.", "Opisuj lokty malé kruhy a postupně je zvětšuj. V polovině změň směr."],
+    stepsEn: ["Rest your fingertips on your shoulders with your elbows pointing forwards.", "Start with small circles and gradually widen them. Reverse halfway through."] },
+  { id: 'forearm_turns', video: 'VV7zsl6LafM', muscles: ['forearms', 'biceps'], seconds: 25, sides: false,
+    cs: "Otáčení předloktí", en: "Forearm rotations",
+    stepsCs: ["Cvič bez činky. Lokty přitáhni k bokům a ohni je do pravého úhlu.", "Pomalu otáčej dlaně vzhůru a dolů. Lokty nech na místě."],
+    stepsEn: ["Use empty hands. Keep your elbows at your sides, bent to 90 degrees.", "Slowly turn your palms up and down without moving your elbows."] },
+  { id: 'thread_needle', video: 'rmPP1bVn5XM', muscles: ['back', 'rear_delts'], seconds: 25, sides: true,
+    cs: "Provlékání paže na všech čtyřech", en: "Thread the needle",
+    stepsCs: ["Začni na všech čtyřech, dlaně pod rameny.", "Provlékni jednu paži pod druhou, otoč hrudník a plynule se vrať."],
+    stepsEn: ["Start on all fours with hands beneath shoulders.", "Slide one arm underneath the other, rotate your chest and return smoothly."] },
+  { id: 'scapular_knees', video: 'PJtjNDgX4pM', muscles: ['chest', 'back', 'shoulders'], seconds: 25, sides: false,
+    cs: "Lopatkové kliky na kolenou", en: "Kneeling scapular push-ups",
+    stepsCs: ["Opři se o dlaně a kolena. Lokty nech natažené.", "Nech lopatky přiblížit k sobě a pak se dlaněmi odtlač od podložky."],
+    stepsEn: ["Support yourself on hands and knees with straight elbows.", "Let your shoulder blades come together, then push the floor away."] },
+  { id: 'prone_w_y', video: 'cxS633HchTc', muscles: ['back', 'traps', 'rear_delts'], seconds: 25, sides: false,
+    cs: "Přechod z W do Y vleže na břiše", en: "Prone W to Y",
+    stepsCs: ["Lehni si na břicho a pokrč paže do W, palce vzhůru.", "Natáhni paže šikmo dopředu do Y a pomalu vrať lokty k tělu."],
+    stepsEn: ["Lie face down with arms in a W and thumbs up.", "Reach diagonally forwards into a Y and slowly draw your elbows back."] },
+  { id: 'wall_angels', video: 'W0u97a30zwc', muscles: ['shoulders', 'back', 'chest'], seconds: 25, sides: false,
+    cs: "Anděl u zdi", en: "Wall angels",
+    stepsCs: ["Opři se zády o zeď a zvedni pokrčené paže do stran.", "Posouvej paže nahoru a dolů, aniž by ses prohnul v bedrech."],
+    stepsEn: ["Stand with your back against a wall, elbows bent out to the sides.", "Slide your arms up and down without arching your lower back."] }
 ];
 // Moving into the next move, and between the sides.
 const TRANSITION_SECONDS = 5;
@@ -343,13 +475,38 @@ function inTurn(catalog, sets, { date, sport, kind } = {}) {
     const i = options.length ? options[date ? Math.floor(seeded(date + '|' + kind + '|sport')() * options.length) : 0] : -1;
     if (i > 2) list.splice(2, 0, ...list.splice(i, 1));
   }
+  // In an unseeded four-move stretch, keep room for the sport's priority.
+  if (!date && kind === 'stretching' && sportIds.length) {
+    const priority = list.findIndex(x => x.s.id === sportIds[0]);
+    if (priority >= 4) list.splice(3, 0, ...list.splice(priority, 1));
+  }
+  // Keep the sport slot and rotate one band drill into an upper-body warm-up.
+  if (kind === 'warmup') {
+    const upper = ['chest', 'shoulders', 'side_delts', 'rear_delts', 'back', 'traps', 'triceps'];
+    const volume = muscles => muscles.reduce((n, m) => n + (sets.get(m) || 0), 0);
+    if (volume(upper) > volume([...LEG_MUSCLES])) {
+      const pool = list.filter(x => ['band_pull_apart', 'band_external_rotation', 'band_single_arm_overhead_press', 'band_face_pull', 'band_chest_press'].includes(x.s.id) &&
+        x.s.muscles.some(m => sets.has(m) && (m !== 'triceps' || sets.has('shoulders'))));
+      if (pool.length) {
+        const chosen = pool[date ? Math.floor(seeded(date + '|band')() * pool.length) : 0];
+        const index = list.indexOf(chosen);
+        if (index > 1) [list[1], list[index]] = [chosen, list[1]];
+        // When available, start with mobility before adding resistance.
+        const first = list.findIndex(x => !x.s.needs && x.s.muscles.some(m => sets.has(m)));
+        if (first > 0) [list[0], list[first]] = [list[first], list[0]];
+        if (index === 0 && first > 1) [list[1], list[first]] = [chosen, list[1]];
+      }
+    }
+    const pulls = ['band_pull_apart', 'band_overhead_pull_apart', 'band_face_pull'];
+    const keep = list.find(x => pulls.includes(x.s.id));
+    if (keep) list = list.filter(x => x === keep || !pulls.includes(x.s.id));
+  }
   return list;
 }
 /**
  * `count` moves, or with `minutes` as many as fill that time (`finish` already
  * counted in): best fit first. A short list repeats its moves, at most three
- * rounds of a move (ACSM: 2–4 holds a muscle), then takes the place's other
- * moves once each; when even those run out, the routine ends shorter.
+ * rounds each, then uses related moves only. A narrow day can finish early.
  */
 function pickMoves(catalog, sets, { count, minutes, finishSeconds = 0, ...turn }) {
   const order = inTurn(catalog, sets, turn);
@@ -358,10 +515,26 @@ function pickMoves(catalog, sets, { count, minutes, finishSeconds = 0, ...turn }
     const target = minutes * 60 - finishSeconds, full = () => total >= target - 20;
     picked = [];
     let total = 0;
-    const add = x => { if (full()) return; picked.push({ ...x, rounds: 1 }); total += itemSeconds({ ...x.s, rounds: 1 }); };
+    const add = x => {
+      const seconds = itemSeconds({ ...x.s, rounds: 1 });
+      if (full() || total + seconds > target) return;
+      picked.push({ ...x, rounds: 1 });
+      total += seconds;
+    };
     order.forEach(add);
-    for (let round = 2; round <= 3; round++) for (const x of picked) if (!full()) { total += itemSeconds({ ...x.s, rounds: 1 }); x.rounds++; }
-    catalog.forEach((s, i) => { if (!picked.some(x => x.s === s)) add({ s, score: 0, order: i }); });
+    for (let round = 2; round <= 3; round++) for (const x of picked) {
+      const seconds = itemSeconds({ ...x.s, rounds: 1 });
+      if (!full() && total + seconds <= target && x.rounds === round - 1) { total += seconds; x.rounds++; }
+    }
+    const related = new Set(sets.keys());
+    if (sets.has('glutes')) related.add('adductors');
+    if (sets.has('side_delts') || sets.has('rear_delts')) {
+      related.add('shoulders');
+      related.add('traps');
+    }
+    catalog.forEach((s, i) => {
+      if (!order.some(x => x.s === s) && !s.needs && s.muscles.some(m => related.has(m))) add({ s, score: 0, order: i });
+    });
   } else picked = order.slice(0, count).map(x => ({ ...x, rounds: 1 }));
   return picked.sort((a, b) => b.score - a.score || a.order - b.order).map(x => ({ ...x.s, rounds: x.rounds }));
 }
@@ -383,6 +556,8 @@ export function routineSize(minutes) {
   // Half an hour: one stretch, so two exercises still fit (strength coach 2026-12-10).
   if (minutes <= 30) return { warmup: { count: 2, cardioSeconds: 60 }, stretching: { count: 1, doubled: 0 }, cardio: { start: 5, end: 5 } };
   if (minutes <= 45) return { warmup: { count: 2, cardioSeconds: 120 }, stretching: { count: 2, doubled: 0 }, cardio: { start: 5, end: 10 } };
+  // Up to an hour: 5 min of cardio before, so the lifting keeps 3 sets of the main lifts (training review 2026-12-18, point 22).
+  if (minutes <= 60) return { warmup: { count: 3, cardioSeconds: 180 }, stretching: { count: 3, doubled: 1 }, cardio: { start: 5, end: 10 } };
   if (minutes <= 75) return { warmup: { count: 3, cardioSeconds: 180 }, stretching: { count: 3, doubled: 1 }, cardio: { start: 10, end: 10 } };
   return { warmup: {}, stretching: {}, cardio: { start: 10, end: 15 } };
 }
@@ -395,13 +570,16 @@ export function routineSize(minutes) {
 // Where a warm-up move is done: on the floor (lying, sitting, on all fours),
 // kneeling, else standing. The warm-up goes floor, kneeling, standing, so
 // nobody gets up and down again for nothing (audit pestrosti, bod 14e).
-const FLOOR = new Set(['worlds_greatest', 'bridge', 'cat_cow', 'hip_switch_90_90', 'frog_rock_back', 'open_book', 'quadruped_rotation', 'spiderman']);
-const position = s => FLOOR.has(s.id) ? 0 : s.id === 'hip_flexor_rock' ? 1 : 2;
+const FLOOR = new Set(['active_hamstring', 'hip_fallout', 'thread_needle', 'scapular_knees', 'prone_w_y', 'worlds_greatest', 'bridge', 'cat_cow', 'hip_switch_90_90', 'frog_rock_back', 'open_book', 'quadruped_rotation', 'spiderman']);
+const position = s => FLOOR.has(s.id) ? 0 : ['hip_flexor_rock', 'ankle_rocks'].includes(s.id) ? 1 : s.needs ? 3 : 2;
 export function warmupFor(rows, muscleOf, { count = 4, cardioSeconds = CARDIO.seconds, cardio = false, stations, minutes, date, sport, pain = [] } = {}) {
   const sets = workedMuscles(rows, muscleOf);
   if (!sets.size) return null;
-  const moves = pickMoves(painSafe(possible(WARMUPS, stations), pain), sets, { count, minutes, date, sport, kind: 'warmup' }).map((s, i) => ({ s, i }))
+  // The stick is available in saved routines only until places can list one.
+  const available = possible(WARMUPS, stations).filter(s => s.id !== 'stick_pass_through');
+  const moves = pickMoves(painSafe(available, pain), sets, { count, minutes, date, sport, kind: 'warmup' }).map((s, i) => ({ s, i }))
     .sort((a, b) => position(a.s) - position(b.s) || a.i - b.i).map(x => x.s);
+  if (!moves.length && !cardio) return null;
   return routine([...(cardio ? [{ ...CARDIO, seconds: cardioSeconds, rounds: 1 }] : []), ...moves]);
 }
 
@@ -414,7 +592,9 @@ export function stretchingFor(rows, muscleOf, { count = 4, doubled = 2, stations
   const sets = workedMuscles(rows, muscleOf);
   if (!sets.size) return null;
   const finish = { ...finishFor(sets, pain), rounds: 1 };
-  const moves = pickMoves(painSafe(possible(STRETCHES, stations), pain), sets, { count, minutes, finishSeconds: itemSeconds(finish), date, sport, kind: 'stretching' });
+  const bench = Array.isArray(stations) && stations.some(id => ['adjustable_bench', 'flat_bench'].includes(id));
+  const available = possible(STRETCHES, stations).filter(s => s.id !== (bench ? 'quad_side' : 'quad'));
+  const moves = pickMoves(painSafe(available, pain), sets, { count, minutes, finishSeconds: itemSeconds(finish), date, sport, kind: 'stretching' });
   const picked = minutes > 0 ? moves : moves.map((s, i) => ({ ...s, rounds: i < doubled ? 2 : 1 }));
   return routine([...picked, finish]);
 }
@@ -645,14 +825,14 @@ export function routineMinutes(values) {
 // A plan stored before saved workouts got their routines (or with a length
 // of 600 min, the old saved-workout limit) is read with the warm-up, the
 // cardio and the stretching from today's Posilovna and its real length.
-export function withRoutines(values, setup, muscleOf) {
+export function withRoutines(values, setup, muscleOf, options = {}) {
   if (!Array.isArray(values) || values[ROUTINES_ROW + 1]?.[0] !== 'Typ') return values;
   const out = values.map(r => Array.isArray(r) ? [...r] : r), timing = out[4];
   const limit = Number(timing?.[1]), estimate = Number(timing?.[3]);
   if (timing?.[0] === 'Časový limit (min)' && limit > 180 && estimate > 0) out[4] = [timing[0], estimate, timing[2], estimate];
   if (out[ROUTINES_ROW]?.[0] === ROUTINES_LABEL || out[ROUTINES_ROW]?.length) return out;
   const minutes = Number(out[4]?.[1]) > 0 ? Number(out[4][1]) : 60;
-  out[ROUTINES_ROW] = routinesRow(planRoutines(out.slice(ROUTINES_ROW + 2).filter(r => r?.[1]), muscleOf, setup || {}, minutes));
+  out[ROUTINES_ROW] = routinesRow(planRoutines(out.slice(ROUTINES_ROW + 2).filter(r => r?.[1]), muscleOf, setup || {}, minutes, options));
   return out;
 }
 
@@ -684,4 +864,36 @@ export function typicalExtraMinutes({ warmup = true, warmupCardio = true, cardio
     const fitted = fitCardio(parts, minutes, warm + stretch);
     return [minutes, { warmup: warm, cardio: (fitted?.start || 0) + (fitted?.end || 0), stretching: stretch }];
   }));
+}
+
+// Share the exact gym variation, including its bilingual instructions.
+export function movementGuide(id) {
+  const s = WARMUPS.find(m => m.id === id) || catalogOf('stretching').find(m => m.id === id);
+  if (!s) return null;
+  const { name, steps, photos, video, sides } = routine([{ ...s, rounds: 1 }]).items[0];
+  return { name, steps, photos, ...(video ? { video } : {}), sides };
+}
+
+const MOBILITY = {
+  upper: ['shoulder_rolls', 'arm_circles', 'chest_openers', 'wall_slides', 'wrist_circles', 'elbow_circles', 'forearm_turns', 'wall_angels'],
+  lower: ['march_in_place', 'hip_circles', 'walking_knee_hugs', 'ankle_circles', 'hip_hinge_drill', 'hip_switch_90_90', 'active_hamstring', 'hip_fallout'],
+  back: ['pelvic_tilt', 'cat_cow', 'open_book', 'quadruped_rotation', 'thread_needle']
+};
+
+// Slots include both sides. A repeat gets a distinct key so checking off one
+// round doesn't finish later rounds. Persist the sequence, not translated text.
+export function mobilityPlan(area, minutes, pain = []) {
+  if (!['full', ...Object.keys(MOBILITY)].includes(area) || ![5, 10, 15, 20, 30].includes(minutes)) throw new RangeError('Invalid mobility options');
+  const ids = area === 'full' ? ['march_in_place', 'shoulder_rolls', 'hip_circles', 'arm_circles', 'hip_hinge_drill', 'cat_cow', 'open_book', 'hip_switch_90_90', 'hip_fallout', 'pelvic_tilt'] : MOBILITY[area];
+  const moves = painSafe(ids.map(id => WARMUPS.find(s => s.id === id)), pain);
+  if (moves.length < 3) throw new RangeError('Too few movements');
+  let left = minutes * 60;
+  const items = [];
+  while (left > 0) {
+    const s = moves[items.length % moves.length];
+    const duration = Math.min(left, s.sides ? 60 : 30);
+    items.push({ id: s.id, duration });
+    left -= duration;
+  }
+  return { kind: 'mobility', items };
 }

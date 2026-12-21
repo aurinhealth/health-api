@@ -12,7 +12,7 @@
 // ask again on every visit and see a release at once; only the copy kept at the edge is public.
 import { SERVER_HOSTS, SITE_ORIGIN } from "./app-origin.js";
 
-export const CACHED_PAGES = new Set(["/", "/privacy", "/cs/privacy", "/terms", "/cs/terms", "/support", "/health-data"]);
+export const CACHED_PAGES = new Set(["/", "/cs/", "/privacy", "/cs/privacy", "/terms", "/cs/terms", "/support", "/health-data"]);
 // How long the edge keeps a copy; a new version uses a new key, so this only bounds stale storage.
 const EDGE_SECONDS = 86400;
 const BROWSER_HEADER = "x-aurin-browser-cache-control";
