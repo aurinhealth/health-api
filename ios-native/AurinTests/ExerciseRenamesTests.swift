@@ -19,7 +19,9 @@ final class ExerciseRenamesTests: XCTestCase {
         defaults.set(["Low row", "Pivot leg press", "My own lift"], forKey: "liftUnitsPounds")
         defaults.set(["DB curl"], forKey: "sidesBoth")
         defaults.set(["Low row|2026-12-10", "Low row|2026-12-14"], forKey: "cableNotSure")
+        defaults.set(["Low row|2026-12-10"], forKey: "watchCableAnswered")
         ExerciseName.moveKeptChoices(defaults)
+        XCTAssertEqual(defaults.stringArray(forKey: "watchCableAnswered"), ["Seated Cable Row|2026-12-10"])
         XCTAssertEqual(defaults.stringArray(forKey: "liftUnitsPounds"), ["Seated Cable Row", "Leg Press", "My own lift"])
         XCTAssertEqual(defaults.stringArray(forKey: "sidesBoth"), ["Dumbbell Curl"])
         XCTAssertEqual(defaults.stringArray(forKey: "cableNotSure"), ["Seated Cable Row|2026-12-10", "Seated Cable Row|2026-12-14"])
@@ -39,6 +41,17 @@ final class ExerciseRenamesTests: XCTestCase {
         ExerciseName.moveKeptChoices(defaults)
         XCTAssertEqual(defaults.stringArray(forKey: "liftUnitsPounds"), ["Seated Cable Row"])
         XCTAssertNil(defaults.object(forKey: "plateBars"))
+    }
+
+    func testADayKeptOnThePhoneOpensUnderTheNewNames() throws {
+        let row = { (name: String) -> [JSONValue] in ["WORK", name, "1", "50", "10"].map { .string($0) } }
+        let head = Array(repeating: [JSONValue.string("Low row"), .string("Low row")], count: GymDay.firstSetRow)
+        let old = head + [row("Low row"), row("My own lift"), []]
+        XCTAssertEqual(ExerciseName.current(rows: old), head + [row("Seated Cable Row"), row("My own lift"), []])
+        let date = "2001-01-01"
+        defer { GymDayCache.remove(date: date) }
+        GymDayCache.save(GymDay(date: date, values: old, cancelled: nil), date: date)
+        XCTAssertEqual(try XCTUnwrap(GymDayCache.load(date: date)).exercises.map(\.name), ["Seated Cable Row", "My own lift"])
     }
 
     func testANewNameIsNeverRenamedAgain() {

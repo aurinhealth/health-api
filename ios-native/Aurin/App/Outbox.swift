@@ -126,7 +126,7 @@ enum Outbox {
     static func gymDay(_ item: OutboxItem, date: String) -> GymDay? {
         guard case .array(let rows)? = item.fields["fullValues"] else { return nil }
         let values: [[JSONValue]] = rows.map { if case .array(let cells) = $0 { return cells } else { return [] } }
-        return GymDay(date: date, values: values, cancelled: nil)
+        return GymDay(date: date, values: ExerciseName.current(rows: values), cancelled: nil)
     }
 }
 
@@ -251,7 +251,7 @@ enum GymDayCache {
     static func load(date: String) -> GymDay? {
         guard AppRoute.isDay(date), let data = try? Data(contentsOf: directory.appending(path: date + ".json")),
               let values = try? JSONDecoder().decode([[JSONValue]].self, from: data) else { return nil }
-        return GymDay(date: date, values: values, cancelled: nil)
+        return GymDay(date: date, values: ExerciseName.current(rows: values), cancelled: nil)
     }
 
     static func remove(date: String) {

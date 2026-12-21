@@ -496,11 +496,12 @@ struct GymDay: Decodable, Equatable {
     /// iPhone takes the watch's sheet. Only a row of the same exercise and kind
     /// at the same place is taken; anything the watch changed stays the watch's.
     static func merged(_ watch: [[JSONValue]], keepingDoneFrom phone: [[JSONValue]]) -> [[JSONValue]] {
-        var out = watch
-        for row in out.indices where row >= firstSetRow && row < phone.count {
-            let mine = phone[row], theirs = out[row]
-            guard mine.count > 8, theirs.count > 1, rowType(mine) == rowType(theirs),
-                  mine[1].string.map(ExerciseName.current) == theirs[1].string.map(ExerciseName.current),
+        // A watch that went alone before the update still has the old names.
+        var out = ExerciseName.current(rows: watch)
+        let kept = ExerciseName.current(rows: phone)
+        for row in out.indices where row >= firstSetRow && row < kept.count {
+            let mine = kept[row], theirs = out[row]
+            guard mine.count > 8, theirs.count > 1, rowType(mine) == rowType(theirs), mine[1] == theirs[1],
                   isDone(mine[8].string), !(theirs.count > 8 && isDone(theirs[8].string)) else { continue }
             out[row] = mine
         }

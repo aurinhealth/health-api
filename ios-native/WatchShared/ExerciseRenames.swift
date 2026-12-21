@@ -6,12 +6,22 @@ import Foundation
 extension ExerciseName {
     static func current(_ name: String) -> String { renamed[name] ?? name }
 
-    /// Choices kept for each exercise on the phone (pounds, the bar, both sides,
+    /// A sheet kept from before the renaming (a day saved on the phone, a write
+    /// that waits, the watch's own copy): its rows under the new names.
+    static func current(rows: [[JSONValue]]) -> [[JSONValue]] {
+        var out = rows
+        for row in out.indices where row >= GymDay.firstSetRow && out[row].count > 1 {
+            if let name = out[row][1].string, let new = renamed[name] { out[row][1] = .string(new) }
+        }
+        return out
+    }
+
+    /// Choices kept for each exercise on the phone or the watch (pounds, the bar, both sides,
     /// "Not sure" about the cable) move to the new names. Runs at every start;
     /// with no old name left it writes nothing. A choice already made under the
     /// new name wins.
     static func moveKeptChoices(_ defaults: UserDefaults = .standard) {
-        for key in ["liftUnitsPounds", "sidesBoth", "cableNotSure"] {
+        for key in ["liftUnitsPounds", "sidesBoth", "cableNotSure", "watchCableAnswered"] {
             guard let kept = defaults.stringArray(forKey: key) else { continue }
             var seen = Set<String>()
             // "Not sure" is kept as the name and the date: "Low row|2026-12-10".
