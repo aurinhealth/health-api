@@ -123,14 +123,14 @@ enum WeatherText {
     static func windWord(_ kmh: Double?) -> String? {
         guard let kmh else { return nil }
         let level = kmh < 5 ? 0 : kmh < 20 ? 1 : kmh < 30 ? 2 : kmh < 50 ? 3 : 4
-        let words = L10n.isEnglish ? ["Calm", "Light", "Breezy", "Windy", "Strong"] : ["Bezvětří", "Slabý", "Mírný", "Větrno", "Silný"]
+        let words = L10n.isEnglish ? ["Calm", "Light", "Breezy", "Windy", "Strong"].map(L10n.added) : ["Bezvětří", "Slabý", "Mírný", "Větrno", "Silný"]
         return words[level]
     }
 
     /// "NW" (or "SZ"): where the wind blows from.
     static func compass(_ degrees: Double?) -> String? {
         guard let degrees, degrees.isFinite else { return nil }
-        let names = L10n.isEnglish ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] : ["S", "SV", "V", "JV", "J", "JZ", "Z", "SZ"]
+        let names = L10n.isEnglish ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map(L10n.added) : ["S", "SV", "V", "JV", "J", "JZ", "Z", "SZ"]
         let index = Int(((degrees.truncatingRemainder(dividingBy: 360) + 360 + 22.5) / 45).rounded(.down)) % 8
         return names[index]
     }

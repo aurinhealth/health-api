@@ -346,7 +346,7 @@ extension AppModel {
     /// (617 C8: a food said nothing). Another day than today is named under it.
     func confirmFood(_ names: [String], meal: String, day: String, ids: [Int]) {
         guard !demo, !ids.isEmpty else { return }
-        let mealName = L10n.tr(MealSlot.labels[meal] ?? "Jídlo").lowercased(with: L10n.locale)
+        let mealName = L10n.tr(MealSlot.labels[meal] ?? "Jídlo").inSentence
         let today = Self.localDate(Date())
         undoToast = PlanToast(title: L10n.f("Přidáno (%2$@): %1$@", names.joined(separator: ", "), mealName),
                               note: day == today ? nil : Fmt.weekdayDayMonthShort(day),

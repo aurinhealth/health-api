@@ -513,7 +513,7 @@ struct WeekPlanView: View {
                 if let sport = addSport {
                     WeekDayTiles(days: week.days, today: today, selected: nil) { date in Task { await add(sport, on: date) } }
                         .disabled(working != nil)
-                    Text(verbatim: L10n.f("Vyber den. Kouč přidá jeden trénink (%@), který se k němu hodí.", WeekPlanSport.name(sport).lowercased(with: Fmt.locale)))
+                    Text(verbatim: L10n.f("Vyber den. Kouč přidá jeden trénink (%@), který se k němu hodí.", WeekPlanSport.name(sport).inSentence))
                         .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(verbatim: L10n.tr("Nejdřív vyber sport.")).font(Typo.caption).foregroundStyle(Palette.muted)

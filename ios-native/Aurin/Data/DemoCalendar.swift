@@ -2,9 +2,9 @@ import Foundation
 
 // The sample training calendar: six weeks back and two ahead of the sample day.
 extension DemoData {
-    static var calendarByDate: [String: CalendarDay] { L10n.isEnglish ? calendarEnglish : calendarCzech }
-    private static let calendarCzech = Dictionary(uniqueKeysWithValues: calendar(around: training.date, english: false).map { ($0.date, $0) })
-    private static let calendarEnglish = Dictionary(uniqueKeysWithValues: calendar(around: training.date, english: true).map { ($0.date, $0) })
+    static var calendarByDate: [String: CalendarDay] {
+        sample("calendar") { Dictionary(uniqueKeysWithValues: calendar(around: training.date).map { ($0.date, $0) }) }
+    }
 
     static func calendar(around today: String, english: Bool = L10n.isEnglish) -> [CalendarDay] {
         // Per weekday (Monday first): what a usual week holds.
@@ -36,7 +36,7 @@ extension DemoData {
                 // Splnění plánu: near 100 % kept to the plan, well off it done differently.
                 let day = Int(date.suffix(2)) ?? 0
                 let compliance: Int? = adherence == "good" ? 88 + day % 25 : adherence == "off" ? (day % 2 == 0 ? 72 : 134) : nil
-                return CalendarActivity(id: date + "-\(i)", sport: item.0, status: done ? "done" : "planned", title: english ? Self.english[item.1] ?? item.1 : item.1, date: date,
+                return CalendarActivity(id: date + "-\(i)", sport: item.0, status: done ? "done" : "planned", title: english ? L10n.added(Self.english[item.1] ?? item.1) : item.1, date: date,
                                         time: time, minutes: item.2, km: item.3, kcal: done ? item.4 : nil,
                                         activityId: nil, eventId: nil, adherence: adherence,
                                         sources: done && date == today ? [Self.origin(item.0)] : nil, compliance: compliance)

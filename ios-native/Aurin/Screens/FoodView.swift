@@ -568,7 +568,7 @@ struct DrinksCard: View {
 
     private var quickLabel: String {
         guard let q = quick else { return L10n.tr("Přidat pití") }
-        return L10n.f("Přidat %@ %@", L10n.tr(DrinkKind.find(q.kind)?.label ?? q.kind).lowercased(with: L10n.locale), Units.volumeText(Double(q.ml)))
+        return L10n.f("Přidat %@ %@", L10n.tr(DrinkKind.find(q.kind)?.label ?? q.kind).inSentence, Units.volumeText(Double(q.ml)))
     }
 
     private func quickAdd() async {
@@ -581,7 +581,7 @@ struct DrinksCard: View {
     private func addWithUndo(ml: Int, kind: String) async -> Bool {
         let id = model.addDrinkForUndo(ml: ml, kind: kind)
         adds += 1
-        let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(kind)?.label ?? kind).lowercased(with: L10n.locale), Units.volumeText(Double(ml)))
+        let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(kind)?.label ?? kind).inSentence, Units.volumeText(Double(ml)))
         withMotion(.easeOut(duration: 0.2)) { added = (id, text) }
         let shown = adds
         // The favourite's button is free again at once; the line goes after 4 s.

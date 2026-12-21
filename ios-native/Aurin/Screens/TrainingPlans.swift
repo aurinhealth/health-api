@@ -732,8 +732,7 @@ struct ActivePlanSummary: View {
         guard days >= 0 else { return nil }
         let title = days == 0 ? L10n.tr("Závod dnes") : days == 1 ? L10n.tr("Závod zítra") : L10n.plural("Závod za %lld dní", days)
         let km = active.raceKm ?? active.template.race?.km
-        let heading = Fmt.dayHeading(race)
-        return (title, (L10n.isEnglish ? heading.capitalized : heading.lowercased()) + (km.map { ", " + raceDistance($0) } ?? ""))
+        return (title, Fmt.weekdayDayMonth(race) + (km.map { ", " + raceDistance($0) } ?? ""))
     }
 }
 

@@ -241,7 +241,7 @@ struct PlayedCard: View {
                                 .background(on ? Palette.button : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).lowercased(with: L10n.locale)))
+                        .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).inSentence))
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }

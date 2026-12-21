@@ -79,7 +79,7 @@ struct PlanComplianceRows: View {
             }
             if let steps = compliance.steps, steps.of > 0 {
                 line(run ? "Úseky v pásmu" : "Intervaly v pásmu",
-                     done: "\(steps.inBand) " + (L10n.isEnglish ? "of" : GymLiveActivity.preposition(steps.of)) + " \(steps.of)", plan: nil, percent: nil)
+                     done: "\(steps.inBand) " + (L10n.isEnglish ? L10n.added("of") : GymLiveActivity.preposition(steps.of)) + " \(steps.of)", plan: nil, percent: nil)
             }
             if let sets = compliance.sets {
                 line("Série", done: Fmt.int(sets.done), plan: Fmt.int(sets.plan), percent: sets.plan > 0 ? Int((sets.done / sets.plan * 100).rounded()) : nil)
@@ -371,7 +371,7 @@ struct GymComplianceSection: View {
 
     /// "4 z 4 sérií, 80 kg × 8, 8, 7, 7", "0 ze 3 sérií, vynecháno".
     static func detail(_ e: PlanCompliance.Exercise) -> String {
-        let count = L10n.isEnglish ? "\(e.doneSets) of \(e.plannedSets) " + (e.plannedSets == 1 ? "set" : "sets")
+        let count = L10n.isEnglish ? String(format: L10n.added(e.plannedSets == 1 ? "%1$@ of %2$@ set" : "%1$@ of %2$@ sets"), String(e.doneSets), String(e.plannedSets))
             : "\(e.doneSets) \(GymLiveActivity.preposition(e.plannedSets)) \(e.plannedSets) " + (e.plannedSets == 1 ? "série" : "sérií")
         guard !e.sets.isEmpty else { return count + ", " + L10n.tr("vynecháno") }
         let reps = e.sets.compactMap(\.reps).map { Fmt.int($0) }.joined(separator: ", ")

@@ -165,6 +165,7 @@ struct FoodWeekWidget: View {
             return bits.count == 3 ? (bits[1], bits[2]) : nil
         }
         guard let (m1, d1) = part(start), let (m2, d2) = part(end) else { return nil }
+        if L10n.usesOwnFormats { return Fmt.dayRange(start, end) }
         if L10n.isEnglish {
             let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
             return m1 == m2 ? "\(months[m1 - 1]) \(d1)–\(d2)" : "\(months[m1 - 1]) \(d1)–\(months[m2 - 1]) \(d2)"

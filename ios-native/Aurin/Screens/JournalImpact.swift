@@ -248,7 +248,7 @@ struct JournalItemView: View {
             if let effect = d.effect {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(verbatim: JournalText.percent(effect)).font(Typo.number(52)).foregroundStyle(tone(d))
-                    Text(verbatim: d.metricTitle.lowercased(with: Fmt.locale)).font(Typo.sentence(18)).foregroundStyle(Palette.secondary)
+                    Text(verbatim: d.metricTitle.inSentence).font(Typo.sentence(18)).foregroundStyle(Palette.secondary)
                 }
             } else {
                 Text(verbatim: L10n.f("Na srovnání potřebuju aspoň 5 dní s ✓ i s ✕. Teď je %@ s ✓ a %@ s ✕.", String(d.yes), String(d.no)))

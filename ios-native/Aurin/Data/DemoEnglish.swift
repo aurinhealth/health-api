@@ -5,7 +5,7 @@ import Foundation
 extension DemoData {
     /// A sample text in the app's language.
     static func local(_ text: String) -> String {
-        L10n.isEnglish ? english[text] ?? text : text
+        L10n.isEnglish ? english[text].map(L10n.added) ?? text : text
     }
 
     static func decode<T: Decodable>(_ json: String) -> T {
@@ -13,12 +13,34 @@ extension DemoData {
         try! JSONDecoder().decode(T.self, from: Data(json.utf8))
     }
 
-    /// The sample JSON with every whole Czech text value swapped for its English one.
+    /// The sample JSON with every whole Czech text value swapped for the app's language.
     static func inEnglish(_ json: String) -> String {
         english.keys.sorted { $0.count > $1.count }.reduce(json) { text, key in
-            text.replacingOccurrences(of: "\"\(key)\"", with: "\"\(english[key] ?? key)\"")
+            text.replacingOccurrences(of: "\"\(key)\"", with: "\"\(L10n.added(english[key] ?? key))\"")
         }
     }
+
+    /// A sample screen, read once per language: Settings → Jazyk can change it while the app runs.
+    static func sample<T>(_ name: String, make: () -> T) -> T {
+        let key = name + "|" + L10n.language
+        lock.lock()
+        let kept = samples[key] as? T
+        lock.unlock()
+        if let kept { return kept }
+        let value = make()
+        lock.lock()
+        samples[key] = value
+        lock.unlock()
+        return value
+    }
+
+    static func sample<T: Decodable>(_ name: String, _ json: @autoclosure () -> String) -> T {
+        sample(name) { decode(L10n.isEnglish ? inEnglish(json()) : json()) }
+    }
+
+    private static let lock = NSLock()
+    // Guarded by lock.
+    nonisolated(unsafe) private static var samples: [String: Any] = [:]
 
     static let english: [String: String] = [
         // Today

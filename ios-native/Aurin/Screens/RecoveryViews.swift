@@ -47,7 +47,7 @@ struct RecoveryTipRows: View {
                 }
                 if let pick = today.recovery?.suggestion, !pick.automatic, !items.isEmpty {
                     NavigationLink { MobilitySetup() } label: {
-                        Label((L10n.language == "cs" ? "Mobilita" : "Mobility") + " · " + String(pick.minutes) + " min", systemImage: "figure.flexibility")
+                        Label((L10n.pick("Mobilita", "Mobility")) + " · " + String(pick.minutes) + " min", systemImage: "figure.flexibility")
                             .font(Typo.small).padding(.vertical, 10)
                     }
                 }
@@ -64,7 +64,7 @@ struct RecoveryTipRows: View {
     @ViewBuilder
     private func menu(_ item: RecoveryToday.Item) -> some View {
         if item.kind == "mobility" && item.savedId == nil {
-            Button(L10n.language == "cs" ? "Dnes vynechat" : "Skip today") {
+            Button(L10n.pick("Dnes vynechat", "Skip today")) {
                 Task {
                     guard !model.demo else { return }
                     do {
@@ -766,7 +766,7 @@ struct RecoveryTimeContent: View {
 struct MobilityLink: View {
     var body: some View {
         NavigationLink { MobilitySetup() } label: {
-            Label(L10n.language == "cs" ? "Mobilita" : "Mobility", systemImage: "figure.flexibility")
+            Label(L10n.pick("Mobilita", "Mobility"), systemImage: "figure.flexibility")
                 .foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading).padding(16)
         }.buttonStyle(.plain)
     }
@@ -799,35 +799,35 @@ private struct MobilitySetup: View {
                 if let pick = model.today?.recovery?.suggestion, !customized {
                     Text(verbatim: pick.reason).font(.callout)
                 }
-                Picker(cs ? "Zaměření" : "Focus", selection: $area) {
-                    Text(verbatim: cs ? "Celé tělo" : "Full body").tag("full")
-                    Text(verbatim: cs ? "Ramena a paže" : "Shoulders and arms").tag("upper")
-                    Text(verbatim: cs ? "Kyčle a nohy" : "Hips and legs").tag("lower")
-                    Text(verbatim: cs ? "Záda" : "Back").tag("back")
+                Picker(L10n.pick("Zaměření", "Focus"), selection: $area) {
+                    Text(verbatim: L10n.pick("Celé tělo", "Full body")).tag("full")
+                    Text(verbatim: L10n.pick("Ramena a paže", "Shoulders and arms")).tag("upper")
+                    Text(verbatim: L10n.pick("Kyčle a nohy", "Hips and legs")).tag("lower")
+                    Text(verbatim: L10n.pick("Záda", "Back")).tag("back")
                 }
-                Picker(cs ? "Délka" : "Duration", selection: $minutes) {
+                Picker(L10n.pick("Délka", "Duration"), selection: $minutes) {
                     ForEach([5, 10, 15, 20, 30], id: \.self) { m in Text(verbatim: "\(m) min").tag(m) }
                 }
-                Button(cs ? "Prohlédnout a cvičit" : "Preview and start") {
+                Button(L10n.pick("Prohlédnout a cvičit", "Preview and start")) {
                     Task { await run { preview = try await model.api.mobilityPreview(area: area, minutes: minutes) } }
                 }
             } footer: {
-                Text(verbatim: cs ? "Bez náčiní. V náhledu najdeš u každého cviku postup a ukázku. Pokud tě pohyb bolí, zastav." : "No equipment needed. Preview each move for instructions and a demo. Stop if a movement hurts.")
+                Text(verbatim: L10n.pick("Bez náčiní. V náhledu najdeš u každého cviku postup a ukázku. Pokud tě pohyb bolí, zastav.", "No equipment needed. Preview each move for instructions and a demo. Stop if a movement hurts."))
             }
             Section {
-                Picker(cs ? "Režim" : "Mode", selection: $mode) {
-                    Text(verbatim: cs ? "Doporučovat" : "Suggest").tag("suggest")
-                    Text(verbatim: cs ? "Plánovat každý týden" : "Plan weekly").tag("auto")
-                    Text(verbatim: cs ? "Pouze ručně" : "Manual only").tag("manual")
+                Picker(L10n.pick("Režim", "Mode"), selection: $mode) {
+                    Text(verbatim: L10n.pick("Doporučovat", "Suggest")).tag("suggest")
+                    Text(verbatim: L10n.pick("Plánovat každý týden", "Plan weekly")).tag("auto")
+                    Text(verbatim: L10n.pick("Pouze ručně", "Manual only")).tag("manual")
                 }
                 if mode != "manual" {
-                    Picker(cs ? "Nejvýše" : "Up to", selection: $preferredMinutes) {
+                    Picker(L10n.pick("Nejvýše", "Up to"), selection: $preferredMinutes) {
                         ForEach([5, 10, 15, 20, 30], id: \.self) { m in Text(verbatim: String(m) + " min").tag(m) }
                     }
                 }
                 if mode == "auto" {
                     ForEach(1..<8, id: \.self) { n in
-                        let titles = cs ? ["Pondělí","Úterý","Středa","Čtvrtek","Pátek","Sobota","Neděle"] : ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
+                        let titles = cs ? ["Pondělí","Úterý","Středa","Čtvrtek","Pátek","Sobota","Neděle"] : ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map(L10n.added)
                         Button {
                             if !weekly.insert(n).inserted { weekly.remove(n) }
                         } label: {
@@ -839,12 +839,12 @@ private struct MobilitySetup: View {
                         }
                     }
                 }
-                Button(cs ? "Uložit režim" : "Save mode") { Task { await saveMode() } }
+                Button(L10n.pick("Uložit režim", "Save mode")) { Task { await saveMode() } }
                     .disabled(mode == "auto" && weekly.isEmpty)
             } header: {
-                Text(verbatim: cs ? "Mobilita na Dnes" : "Mobility on Today")
+                Text(verbatim: L10n.pick("Mobilita na Dnes", "Mobility on Today"))
             } footer: {
-                Text(verbatim: cs ? "Ve vybrané dny Aurin ráno sestaví mobilitu podle zátěže. Ruční plány mají přednost. Rozcvičení a protažení v posilovně nastavíš zvlášť." : "On selected days, Aurin builds a session from your training that morning. Manual plans take priority. Gym warm-ups and stretches have separate settings.")
+                Text(verbatim: L10n.pick("Ve vybrané dny Aurin ráno sestaví mobilitu podle zátěže. Ruční plány mají přednost. Rozcvičení a protažení v posilovně nastavíš zvlášť.", "On selected days, Aurin builds a session from your training that morning. Manual plans take priority. Gym warm-ups and stretches have separate settings."))
             }.disabled(!loaded)
             Section {
                 ForEach(dates, id: \.self) { day in
@@ -858,19 +858,19 @@ private struct MobilitySetup: View {
                         }
                     }
                 }
-                Button(cs ? "Naplánovat vybrané dny" : "Schedule selected days") {
+                Button(L10n.pick("Naplánovat vybrané dny", "Schedule selected days")) {
                     Task { await schedule() }
                 }.disabled(days.isEmpty)
             } header: {
-                Text(verbatim: cs ? "Na příštích sedm dní" : "Next seven days")
+                Text(verbatim: L10n.pick("Na příštích sedm dní", "Next seven days"))
             } footer: {
-                Text(verbatim: cs ? "Stávající mobilitu nepřepíšeme. Plán se další týden neopakuje." : "Existing mobility sessions are kept. This schedule does not repeat next week.")
+                Text(verbatim: L10n.pick("Stávající mobilitu nepřepíšeme. Plán se další týden neopakuje.", "Existing mobility sessions are kept. This schedule does not repeat next week."))
             }
             if let message { Text(verbatim: message) }
             if busy { ProgressView() }
         }
         .disabled(busy || model.demo)
-        .navigationTitle(cs ? "Mobilita" : "Mobility")
+        .navigationTitle(L10n.pick("Mobilita", "Mobility"))
         .task {
             guard !loaded && !model.demo else { return }
             if let pick = model.today?.recovery?.suggestion {
@@ -905,7 +905,7 @@ private struct MobilitySetup: View {
             let prefs = try await model.api.setMobilitySettings(mode: mode, days: weekly, minutes: preferredMinutes)
             if prefs.mode == "suggest" { try await model.api.recommendLess(kind: "stretch", less: false) }
             await model.refresh()
-            message = cs ? "Režim uložen." : "Mode saved."
+            message = L10n.pick("Režim uložen.", "Mode saved.")
         }
     }
 
@@ -915,7 +915,7 @@ private struct MobilitySetup: View {
                 try await model.api.saveMobility(date: day, area: area, minutes: minutes, token: UUID().uuidString, done: false)
                 days.remove(day)
             }
-            message = cs ? "Plán je uložený." : "Schedule saved."
+            message = L10n.pick("Plán je uložený.", "Schedule saved.")
         }
         await model.refresh()
     }

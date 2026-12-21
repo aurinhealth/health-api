@@ -463,7 +463,7 @@ enum ShareText {
 
     private static func format(_ iso: String, _ pattern: String) -> String {
         guard let date = day(iso) else { return iso }
-        return DateFormatters.make(pattern, locale: L10n.locale, timeZone: TimeZone(identifier: "UTC") ?? .gmt).string(from: date)
+        return DateFormatters.make(pattern, locale: L10n.locale, timeZone: TimeZone(identifier: "UTC") ?? .gmt, template: L10n.usesOwnFormats).string(from: date)
     }
 
     /// "15. 10." / "Oct 15".
@@ -483,6 +483,7 @@ enum ShareText {
 
     /// A week: "12.–18. 10.", "28. 9. – 4. 10." / "Oct 12–18".
     static func range(_ start: String, _ end: String) -> String {
+        if L10n.usesOwnFormats { return Fmt.dayRange(start, end) }
         let sameMonth = start.prefix(7) == end.prefix(7)
         if L10n.isEnglish {
             return sameMonth ? format(start, "MMM d") + "–" + format(end, "d") : format(start, "MMM d") + " – " + format(end, "MMM d")

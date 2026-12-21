@@ -512,7 +512,7 @@ struct DumbbellWeightsEditor: View {
                     preset("2–40 po 2") { Array(stride(from: 2.0, through: 40, by: 2)) }
                     preset("2,5–25 po 2,5") { Array(stride(from: 2.5, through: 25, by: 2.5)) }
                 }
-                preset(L10n.isEnglish ? "Clear" : "Zrušit") { [] }
+                preset(L10n.pick("Zrušit", "Clear")) { [] }
             }
             ChipFlow(items: Array(Set(EquipmentView.shownOptions).union(set)).sorted(), label: { EquipmentView.kg($0) },
                      isOn: { set.contains($0) },

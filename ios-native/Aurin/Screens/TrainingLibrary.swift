@@ -678,7 +678,7 @@ struct GymFocusCard: View {
             return data.lastGymText
         }
         let tired = (focus == .full ? BodyFigure.muscles.map(\.id) : focus.ids).compactMap { data.tired(body: $0) }.first
-        if let tired { return L10n.f("Ještě unavené: %@, odpočaté %@", L10n.tr(tired.label).lowercased(with: Fmt.locale), tired.readyText(today: data.date)) }
+        if let tired { return L10n.f("Ještě unavené: %@, odpočaté %@", L10n.tr(tired.label).inSentence, tired.readyText(today: data.date)) }
         return [L10n.tr("Vše odpočaté."), data.lastGymText].compactMap { $0 }.joined(separator: " ")
     }
 
@@ -898,7 +898,7 @@ struct LibraryBrickCard: View {
     static func legsLine(_ brick: LibraryBrick) -> String {
         brick.legs.enumerated().map { i, leg in
             let name = L10n.tr(LibrarySport.find(leg.sport)?.label ?? leg.sport)
-            let part = (i == 0 ? name : name.lowercased(with: Fmt.locale)) + "\u{00A0}" + LengthControl.short(leg.minutes)
+            let part = (i == 0 ? name : name.inSentence) + "\u{00A0}" + LengthControl.short(leg.minutes)
             return i == 0 ? part : L10n.f("pak %@", part)
         }
         .joined(separator: ", ")
