@@ -146,6 +146,18 @@ test("an answer without data offers no question for the coach (AI)", () => {
   }
 });
 
+test("data that failed to load is never answered as no workouts", async () => {
+  const fail = async () => { throw new Error("500"); };
+  const load = { sleep: fail, series: fail, training: fail, health: fail };
+  for (const intent of DATA_INTENTS) await assert.rejects(dataAnswer({ intent, date: DAY, load }), /500/);
+  for (const intent of ["training_week", "plan_compliance", "next_workout"])
+    await assert.rejects(dataAnswer({ intent, date: DAY, load: { training: async () => ({ sessions: [], degraded: true }) } }), /in part/);
+  const source = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  const at = source.indexOf("url.pathname==='/app/api/assistant/data-answer'"), route = source.slice(at, source.indexOf("\n  }\n", at));
+  assert.match(route, /if\(!r\.ok\)throw/);
+  assert.match(route, /status:'failed'/);
+});
+
 test("HRV and resting heart rate of different mornings and devices are not one sentence", () => en(() => {
   const hrv = { points: [{ date: shift(DAY, -3), value: 48 }, { date: shift(DAY, -2), value: 50 }], latest: { date: shift(DAY, -2), value: 50, state: "within" }, sources: [{ source: "whoop" }] };
   const restingHR = { points: [{ date: shift(DAY, -1), value: 51 }, { date: DAY, value: 47 }], latest: { date: DAY, value: 47, state: "slightly", side: "below" }, source: "apple-health" };
