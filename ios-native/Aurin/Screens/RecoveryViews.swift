@@ -29,7 +29,7 @@ struct RecoveryTipRows: View {
     /// (SportRoutines.swift), so it is not offered twice.
     static func shownItems(_ today: TodaySnapshot) -> [RecoveryToday.Item] {
         (today.recovery?.items ?? []).filter { item in
-            !(item.kind == "stretch" && today.recovery?.basedOn == "today" && item.sport.flatMap { today.sportRoutines?[$0]?.stretching } != nil)
+            !(item.kind == "stretch" && item.sport.flatMap { today.sportRoutines?[$0]?.stretching } != nil)
         }
     }
 
