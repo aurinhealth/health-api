@@ -85,7 +85,7 @@ final class SmokeTests: XCTestCase {
         _ = tab("Zdraví").waitForExistence(timeout: 20)
         tab("Zdraví").tap()
         pause()
-        let dials = app.descendants(matching: .any).matching(identifier: "monitor.restingHR")
+        let dials = app.buttons.matching(identifier: "monitor.restingHR")
         XCTAssertTrue(dials.firstMatch.waitForExistence(timeout: 8), "the Health monitor is missing")
         var dial = hittable(dials)
         for _ in 0..<3 where !dial.isHittable { app.swipeUp(); dial = hittable(dials) }
@@ -512,8 +512,10 @@ final class SmokeTests: XCTestCase {
     /// A card that opens a detail (RouteLink, identifier "open.<route>").
     private func open(_ route: String, _ file: String) {
         // On iOS 26 the other tabs stay in the tree, so the same card on Dnes
-        // also matches behind Zdraví: take the one on screen.
-        let cards = app.descendants(matching: .any).matching(identifier: "open.\(route)")
+        // also matches behind Zdraví: take the one on screen. Buttons only: a
+        // query over every element of Dnes took 7 to 31 s on a slow simulator
+        // and timed out ("Timed out while evaluating UI query"), buttons 0.3 s.
+        let cards = app.buttons.matching(identifier: "open.\(route)")
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 8), "the \(route) card is missing")
         var card = hittable(cards)
         // Zdraví's readiness is a row of Health monitor, under Aurin age.
