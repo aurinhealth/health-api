@@ -1160,6 +1160,126 @@ main{max-width:1360px}
 .phone.bigger .rest .bothQ>b{font-size:17px}
 .phone .rest .scopeRow{margin:3px 6px}
 
+
+/* FLOW 04C */
+.phone .rirTarget{display:inline-block;margin-left:6px;color:var(--muted);font-weight:550;white-space:nowrap}
+.phone .loggedSet{display:grid;grid-template-columns:1fr auto 44px;align-items:center;gap:6px;padding:0 6px 0 11px;font-size:14px;min-height:44px}
+.phone .loggedSet+.loggedSet{border-top:1px solid var(--hair)}
+.phone .loggedSet>span{color:var(--muted)}
+.phone .loggedSet button,.phone [data-act=log],.phone .rirHelp button,.phone .drawer .addline button,.phone .actions button,.phone .short .sectionOpt button{min-width:44px;min-height:44px;flex-shrink:0}
+.phone .loggedSet .tick{width:34px;height:26px}
+.phone .bridge .receipt{width:100%;margin:0 0 6px;text-align:left;border-radius:16px;min-height:50px;padding:7px 12px}
+.phone .receipt>.tick{margin:0}
+.phone .receipt>span:last-child{margin-left:auto;font-size:23px}
+.phone .bridge .slot{margin-top:3px!important}
+.phone .rest .compactQ{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 6px;padding:5px 0}
+.phone .rest .compactQ>span{grid-column:1/-1;font-weight:650;font-size:14px}
+.phone .rest .compactQ .rating{grid-column:1/-1;width:100%;gap:5px}
+.phone .rest .compactQ .rating button{flex:1}
+.phone .rest .compactQ .guidance{justify-content:space-between;max-width:none;white-space:normal;flex-wrap:nowrap;grid-column:2}
+.phone .rest .compactQ .rating+.guidance{grid-column:1/-1}
+.phone .rest .compactQ .guidance b{line-height:1.28}
+.phone .rest .compactQ .answer{justify-self:start}
+.phone .rest .compactQ .guidance button{flex:none}
+.phone.bigger .rest .compactQ .guidance{margin:0;max-width:none}
+.phone.bigger .rest .compactQ>span,.phone.bigger .loggedSet{font-size:17px}
+.phone.bigger .rest .compactQ .rating{gap:4px}
+.phone .rest .bothQ{padding-bottom:3px}
+.phone .table .rowset:not(.labels) :is(.editkg,input){font-variant-numeric:tabular-nums}
+.phone.bigger .table .rowset:not(.labels) :is(.editkg,input){font-size:22px}
+.phone.bigger .table .rowset.now :is(.editkg,input){font-size:25px}
+.phone.bigger .rest .editpair :is(input,.restkg){font-size:23px}
+.phone.bigger .rest .editpair :is(span,small){font-size:13px}
+.phone.bigger .rest .editpair input{padding-right:34px}
+.phone.bigger .rest .editpair label{width:80px}
+.phone.bigger .metrics b{font-size:23px}
+.phone.bigger .metrics small{font-size:13px}
+.phone .tools .liftRest{min-height:44px;width:95px;flex-shrink:1;max-width:none}
+.phone:is(.p-pause,.p-live) .tools{margin:5px var(--pad);flex-wrap:nowrap;gap:4px}
+.phone:is(.p-pause,.p-live) .tools>div{margin-left:auto}
+.phone .tools .moreBtn{width:44px}
+.phone.bigger .tools .liftRest{font-size:15px}
+.phone :is(.frow,.sectionOpt) .minus{display:grid;place-items:center;position:relative;min-width:44px;width:44px;height:44px;min-height:44px;font:500 22px var(--font);padding:0;border-radius:50%;background:radial-gradient(circle,#e1f3eb 0 14px,transparent 15px);color:#bf362a}
+.phone.night :is(.frow,.sectionOpt) .minus{background:radial-gradient(circle,#324b43 0 14px,transparent 15px);color:#ff998b}
+.phone .short .sectionOpt{grid-template-columns:1fr 48px 44px}
+.phone .picker .xClose{display:grid;place-items:center;width:44px;height:44px;color:var(--ink);background:#628b7c20;border-radius:50%;font-size:23px}
+.phone .picker .sheetHead{display:flex;align-items:center;justify-content:space-between;height:48px;flex-shrink:0}
+.phone .picker.short .sheetHead{padding-right:0}
+.phone .picker.short .sheetHead h2{font-size:25px}
+.phone .picker.short .edits{position:static;margin:0;height:48px}
+.phone .picker.short .listItem{padding-inline:6px}
+.phone .bar button:not(.primary),.phone .picker.short:not(.instant)>button:not(.primary),.phone .empty>button:not(.primary),.phone .guiding .sides button{display:grid;place-items:center;min-height:44px;border-radius:24px;padding:0 12px;background:#ffffffa8;color:var(--green);box-shadow:inset 0 0 0 1px #ffffff90;font-size:15px;font-weight:600;align-self:center}
+.phone .picker.short:not(.instant)>button:not(.primary){width:100%}
+.phone .bar button:not(.primary){white-space:nowrap}
+.phone.night .bar button:not(.primary),.phone.night .picker.short:not(.instant)>button:not(.primary),.phone.night .empty>button:not(.primary),.phone.night .guiding .sides button{background:#ffffff15;color:var(--green);box-shadow:inset 0 0 0 1px var(--hair)}
+.phone .picker.short button:is([data-a=discard],[data-a=reset],[data-a^="removeYes:"],[data-a^="removeAsk:"],[data-a^="deleteRow:"]){color:#c2362b!important}
+.phone.night .picker.short button:is([data-a=discard],[data-a=reset],[data-a^="removeYes:"],[data-a^="removeAsk:"],[data-a^="deleteRow:"]){color:#ff998b!important}
+.phone .prevAnswer .rating button{background:#e2f5ee}
+.phone.night .prevAnswer .rating button{background:#ffffff16}
+.phone .prevAnswer .rating button[aria-pressed=true]{background:var(--green);color:white}
+.phone.night .prevAnswer .rating button[aria-pressed=true]{color:#102a23}
+.phone .prevAnswer .qbox{margin:6px 0 0}
+.phone .rest .guidance button{white-space:nowrap}
+.phone .table .actions{min-height:44px}
+.phone .workScroll{overflow:auto;min-height:0;flex:0 1 auto;padding-bottom:16px;scroll-padding-block:16px;scrollbar-width:none;position:relative}
+.phone .workScroll .table{max-height:none!important;overflow:visible}
+.phone .workScroll>div{flex-shrink:0}
+.phone .workScroll .notice{margin-bottom:6px}
+.phone .workScroll .tools{margin-block:5px}
+.phone .workScroll .stats{margin-block:0}
+.phone .workScroll .rowset.labels{min-height:30px}
+.phone .workScroll .table .rowset:not(.labels){min-height:48px}
+.phone .workScroll .table .rowset.now{min-height:64px}
+.phone .workScroll+.upcoming,.phone .workScroll+.bar{flex-shrink:0}
+.phone .workScroll+.bar{padding-top:0}
+.phone .activityPanel>.row:first-child{font-size:12px}
+.phone .picker.short .sectionOpt .assist{min-width:1px;min-height:1px}
+
+.phone .picker.short .sheetHead .xClose{position:static;flex:none}
+.phone .picker .sheetHead,.phone .picker.short .edits{height:48px;min-height:48px}
+.phone .picker,.phone .picker.short,.phone .picker.short.instant{padding-top:14px}
+.phone .picker.short .sheetHead{height:auto}
+.phone .picker.short .sheetHead h2{flex:1}
+.phone .picker.short .edits button{padding-inline:0;min-width:44px}
+.phone .picker.short .edits button:first-child{text-align:left}
+.phone .picker.short textarea{min-height:140px}
+.phone .bar .glass{min-width:68px}
+.phone .compactQ .rating button,.phone .rating button{font-weight:550}
+.phone .rest .rating button,.phone .prevAnswer .rating button{background:#ffffffbf;box-shadow:inset 0 0 0 1px #0e604326}
+.phone .rest .rating button[aria-pressed=true],.phone .prevAnswer .rating button[aria-pressed=true]{background:#08684f;color:white}
+.phone.night :is(.rest,.prevAnswer) .rating button{background:#ffffff16;color:#ebfff7;box-shadow:inset 0 0 0 1px #ffffff12}
+.phone.night :is(.rest,.prevAnswer) .rating button[aria-pressed=true]{color:#102a23;background:#a4efd5}
+.phone .workScroll .rowset:not(.labels){min-height:48px}
+.phone.bigger .workScroll .rowset:not(.labels){min-height:56px}
+.phone.bigger .workScroll .rowset.now{min-height:68px}
+.phone .workScroll .table .rowset.labels{font-size:11px}
+.phone.bigger .workScroll .table .rowset.labels{font-size:13px}
+.phone .workScroll .table .actions{padding-bottom:2px}
+.phone .workScroll .table .actions button{min-width:50px}
+.phone .compactIsland i{flex:none}
+.phone .workScroll .table.bridge{padding-top:2px}
+.phone .prevAnswer .qbox{padding-inline:5px}
+
+
+/* Same baseline across the active and resting states. */
+.phone:is(.p-pause,.p-live) .stats{padding-block:13px 10px}
+@media(max-height:760px){.live .phone:is(.p-pause,.p-live) .stats{padding-block:7px}}
+.phone .picker .sheetHead h2{line-height:1.1}
+.phone.bigger .picker .sheetHead h2{font-size:30px}
+.phone .workScroll .table .actions{gap:4px;flex-wrap:wrap}
+.phone .workScroll .table .actions button,.phone .preTable .actions button{min-width:50px;min-height:44px}
+.phone .workScroll .table .actions>span:empty{display:none}
+.phone .workScroll .table .actions button:last-child{margin-left:auto}
+.phone .workScroll .table .actions{justify-content:flex-start}
+.phone .prevAnswer .rating button,.phone .rest .rating button{min-height:44px}
+.phone .bar .glass{font-size:15px}
+.phone.bigger .bar button:not(.primary){font-size:17px}
+.phone .short .sheetHead .xClose{font-size:23px}
+.phone.night .workScroll .loggedSet{color:var(--ink)}
+.phone .activityPanel .row:first-child span{white-space:nowrap}
+.phone .short .sectionOpt button.minus{font-size:22px}
+.phone.bigger .table .rowset .last{font-size:16px}
+
 </style>
 <main>
 <div id="board"></div></main><script>
@@ -1282,26 +1402,38 @@ const clock=s=>(s>=3600?Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padSt
 const eligible=r=>!r.warm&&!r.drop&&!r.failure
 const safeLift=e=>e.kind==='bar'&&/bench|squat|press/i.test(e.name)
 const safety='Use safety bars or a spotter before lifting to failure.'
-function recommendation(e,rows,days=7,live=false){
+// Logged reps are actuals. The prescription survives edits to the current set.
+function adjust(e,finished,next){
+ const base=e.reps,goal=finished.target??base,limit=base+4
+ const missed=finished.reps<goal,down=missed||finished.rir===0
+ const keep={kg:next.kg,reps:Math.min(limit,next.target??next.reps)}
+ const why=missed?'You got '+finished.reps+' of '+goal+'.':down?'No reps left.':''
+ const direction=down?-1:finished.rir===4?1:0
+ if(!direction||next.kind==='band'||next.kg==null&&next.kind!=='bw')return keep
+ if(next.kind==='bw')return {...keep,reps:Math.max(1,Math.min(limit,goal+direction)),why}
+ const kg=shifted(next,direction)
+ if(!possible(next,kg))return {...keep,why:why||'At the equipment limit.'}
+ if(down)return {kg,reps:base,why}
+ const reached=Math.max(goal,finished.reps)
+ if(kg>next.kg*1.07&&reached<limit)return {...keep,reps:Math.min(limit,reached+2)}
+ return {kg,reps:base}
+}
+function recommendation(e,rows,days=7){
  const done=rows.filter(r=>eligible(r)&&r.done)
  if(!done.length)return null
- const top=done.reduce((a,b)=>a.kg>b.kg?a:b)
- const goal=Math.max(...done.map(r=>r.target??e.reps))
- const keep={kg:live?done.at(-1).kg:top.kg,reps:goal,reason:'Repeat the target'}
- if(days>21&&top.kg&&top.kind!=='band'){
-  const [base,step]=bounds(top)
-  let kg=Math.max(base,base+Math.floor((top.kg*.9-base)/step)*step)
-  if(presets[top.kind])kg=presets[top.kind].filter(n=>n<=top.kg*.9).at(-1)??base
-  return {...keep,kg,reason:'Ease back in'}
+ const last=done.at(-1),keep={kg:last.kg,reps:Math.min(e.reps+4,last.target??e.reps)}
+ if(days>21&&last.kg&&last.kind!=='band'){
+  const [base,step]=bounds(last)
+  let kg=Math.max(base,base+Math.floor((last.kg*.9-base)/step)*step)
+  if(presets[last.kind])kg=presets[last.kind].filter(n=>n<=last.kg*.9).at(-1)??base
+  return {...keep,kg}
  }
- if(days>=14)return {...keep,reason:'Return at your last weight'}
- const last=done.at(-1),hard=done.filter(r=>r.rir!=null&&r.rir<=1).length
- if(done.some(r=>r.reps<goal)||hard>=2||done.some(r=>r.rir===0)||live&&last.rir!==4)return keep
- if(top.kind==='bw')return {...keep,reps:goal+1,reason:'Add one rep'}
- if(!top.kg||top.kind==='band'||live&&last.kg!==top.kg)return keep
- const up=shifted(top,1)
- if(!possible(top,up)||up>top.kg*1.07)return {...keep,reps:goal+2,reason:'Build reps first'}
- return {...keep,kg:up,reason:'All sets hit the target'}
+ if(days>=14)return keep
+ if(last.rir===0||last.reps<keep.reps)return adjust(e,last,last)
+ // A change already made in this workout isn't a second automatic increase.
+ if(last.rir==null&&done.some(r=>r.kg!==last.kg||r.target!==last.target))return keep
+ if(done.some(r=>r.reps<(r.target??e.reps)||r.rir===0)||done.filter(r=>r.rir===1).length>=2)return keep
+ return adjust(e,{...last,rir:last.rir??4},last)
 }
 function trimmed(list,minutes,overhead){
  const copy=structuredClone(list)
@@ -1309,22 +1441,32 @@ function trimmed(list,minutes,overhead){
  const category=e=>[12,13,14,15].includes(e.muscle)?'legs':[1,6,8].includes(e.muscle)?'push':[2,3,7].includes(e.muscle)?'pull':'other'
  const essentials=new Set(['legs','push','pull'].map(type=>(copy.find(e=>e.pair&&type==="pull"&&category(e)===type)??copy.find(e=>category(e)===type))?.id))
  const units=groups(copy)
- // Trim the longest exercises first, keeping equal rounds together.
- while(count(units.flat())>budget){
-  const g=units.filter(g=>g.every(e=>work(e).length>2)).sort((a,b)=>work(b[0]).length-work(a[0]).length)[0]
-  if(!g)break
-  for(const e of g)e.rows.pop()
+ // Remove isolation work before cutting compound lifts below three sets.
+ const over=()=>count(units.flat())>budget
+ const removeOne=predicate=>{
+  const i=units.findLastIndex(g=>g.length===1&&!essentials.has(g[0].id)&&predicate(g[0]))
+  if(i<0||units.length===1)return false
+  units.splice(i,1)
+  return true
  }
- while(count(units.flat())>budget){
-  const index=units.findLastIndex(g=>g.every(e=>!essentials.has(e.id))&&g.length===1)
-  if(index<0||units.length===1)break
-  units.splice(index,1)
+ const reduceTo=n=>{
+  while(over()){
+   const g=units.filter(g=>g.every(e=>work(e).length>n)).sort((a,b)=>work(b[0]).length-work(a[0]).length||a.length-b.length)[0]
+   if(!g)break
+   g.forEach(e=>e.rows.pop())
+  }
  }
- while(count(units.flat())>budget){
-  const group=units.find(g=>g.every(e=>work(e).length>1)&&!g.some(e=>e.id===0||e.id===24))||units.find(g=>g.every(e=>work(e).length>1))
-  if(!group)break
-  for(const e of group)e.rows.pop()
+ while(over()&&removeOne(e=>/curl|raise|extension|fly|pushdown/i.test(e.name))){}
+ reduceTo(3)
+ while(over()){
+  const extra=units.findLast(g=>g.length===1&&!essentials.has(g[0].id))
+  if(!extra)break
+  const excess=count(units.flat())-budget
+  if(work(extra[0]).length-excess>=2)extra[0].rows.splice(-excess)
+  else removeOne(()=>true)
  }
+ reduceTo(2)
+ reduceTo(1)
  return units.flat()
 }
 function exerciseResult(e){
@@ -2487,9 +2629,9 @@ for(const x of library)if(!catalog.some(e=>e.name===x.name)){
 }
 function makeBase(id){
  const x=catalog[id],each=x.kind==='db'&&id!==23
- const base={...x,each,pegs:['Landmine','One peg'].includes(x.gear)?1:2,base:id===7?10:id===8?25:undefined,dual:[4,9,13].includes(id),rir:null,done:false}
+ const base={...x,target:x.reps,each,pegs:['Landmine','One peg'].includes(x.gear)?1:2,base:id===7?10:id===8?25:undefined,dual:[4,9,13].includes(id),rir:null,done:false}
  const rest=id===0?150:[25,26].includes(id)?60:90
- const rows=id===0?[[20,10],[40,5],[55,3]].map(([kg,reps],i)=>({...base,kg,reps,warm:true,label:'W'+(i+1)})):[]
+ const rows=[]
  for(let i=1;i<=x.n;i++)rows.push({...base,label:i})
  return {...x,rows,rest}
 }
@@ -2678,7 +2820,7 @@ const pages=[
  ['guide','Rozcvička naživo','Čas běží pro každou stranu zvlášť.'],
  ['paused','Pozastavení','Časovač můžeš zastavit a znovu spustit.'],
  ['right','Druhá strana','Po levé straně se vystřídá pravá.'],
- ['warm','Zahřívací série','Lehčí série mají označení W1 až W3.'],
+ ['warm','Zahřívací série','Lehčí série mají označení W1 a W2.'],
  ['set','Pracovní série','Sérii potvrdíš fajfkou nebo tlačítkem.'],
  ['menu','Změny za běhu','Tady vyměníš, přesuneš, přidáš nebo přeskočíš cvik.'],
  ['replace','Výměna','Při obsazeném stroji najdi náhradu pro stejné svaly.'],
@@ -2717,7 +2859,7 @@ sample('over','Po pauze','Čas navíc běží do potvrzení další série.','re
 for(const [surface,name] of [['minimal','Minimální ostrůvek'],['lock','Zámek'],['compact','Ostrůvek'],['wide','Rozbalený ostrůvek']]){
  sample(surface+'Set',name+' při sérii',surface==='minimal'?'Kruh ukazuje postup sériemi.':surface==='compact'?'Vedle kruhu je pracovní váha.':'Aktuální váha a počet opakování.','set',surface)
  sample(surface+'Rest',name+' v pauze',surface==='minimal'?'Klepnutím na kruh zobrazíš pauzu.':surface==='compact'?'Postup a zbývající čas uvidíš i nad jinou aplikací.':'Pauzu můžeš prodloužit nebo přeskočit.','rest',surface)
- sample(surface+'Over',name+' po pauze',surface==='minimal'?'Po pauze zůstává stejný kruh.':'Čas navíc se počítá od konce pauzy.','rest',surface,'',true)
+ sample(surface+'Over',name+' po pauze',surface==='minimal'?'Plný kruh znamená konec pauzy.':'Čas navíc se počítá od konce pauzy.','rest',surface,'',true)
 }
 sample('watchOff','Bez hodinek','Čas a počet hotových sérií nahradí údaje z hodinek.','set','app','watch')
 sample('fresh','První trénink','První váhu vybereš bez nápovědy z historie.','overview','app','first')
@@ -2806,6 +2948,7 @@ function start(){
 function setup(el,preset,uid){
  const [step,initialSurface='app',appearance='']=variants[preset]||[preset]
  let detailSnapshot=null,editingLive=false,liveBackup,completed=false,breakDays=preset==='gap14'?14:preset==='gap22'?22:7
+ const movementSummary=()=>'Warm-up and stretching '+movementCount()+' of '+[0,2].reduce((n,i)=>n+(enabled[i]&&!sections[i].free?routines[i].length:0),0)
  const movementCount=()=>new Set(completedHolds.map(h=>h.m||h)).size
  let surface=initialSurface,dark=appearance==='dark',large=appearance==='large',noWatch=appearance==='watch',first=appearance==='first',free=appearance==='free'
  function make(id){
@@ -2815,6 +2958,7 @@ function setup(el,preset,uid){
    e.rows=e.rows.filter(r=>!r.warm)
    for(const r of e.rows)r.kg=r.last=null
   }
+  if(id===0&&!first)warmRows(e)
   return e
  }
  const still=uid!==0,key='flow'+uid
@@ -2881,7 +3025,7 @@ function setup(el,preset,uid){
   return bins.map((bin,i)=>bin.length?`<h3>${['Coach recommends','Done before','More exercises','Other muscles'][i]}</h3><div class="card">${bin.sort((a,b)=>b.vote-a.vote).map(e=>exercise(make(e.id),'add')).join('')}</div>`:'').join('')||'<p>No matches. Try another exercise or clear the filters.</p>'
  }
  function picker(){
-  return `<div class="overlay"><div class="picker"><div class="row"><h2>${swapTarget?'Swap exercise':'Add exercise'}</h2>${B('dismiss','Cancel')}</div>
+  return `<div class="overlay"><div class="picker"><div class="sheetHead"><h2>${swapTarget?'Swap exercise':'Add exercise'}</h2>${B('dismiss','×','xClose','aria-label="Close"')}</div>
    <input type="search" aria-label="Search exercise or machine" placeholder="Search exercise or machine">
    <div class="filters">${muscles.map((m,i)=>B('filter:'+i,m,i===filter?'chosen':'')).join('')}</div>
    <div class="row">${B('gear','Equipment　'+(gear?equipment[gear]:'All')+' ⌄','glass cap')}${B('clear','Reset')}</div>
@@ -2918,21 +3062,24 @@ function setup(el,preset,uid){
  }
  function futureRows(e){return work(e).filter(r=>eligible(r)&&!r.done)}
  function decision(e,r){
-  if(r.rir==null||!eligible(r)||page==='end'||!futureRows(e).length)return null
-  return recommendation(e,e.rows.slice(0,e.rows.indexOf(r)+1),Math.min(21,breakDays),true)
+  if((r.rir==null&&r.reps>=(r.target??e.reps))||!eligible(r)||page==='end'||!futureRows(e).length)return null
+  const next=futureRows(e)[0]
+  if(!next||next.kg==null&&next.kind!=='bw')return null
+  if(breakDays>=14&&r.rir===4&&r.reps>=(r.target??e.reps))return {kg:next.kg,reps:next.reps}
+  return adjust(e,r,next)
  }
  function adviceLine(e,r,i,compact){
   const tip=decision(e,r),key=e.id+':'+i
   if(!tip)return ''
   const rows=futureRows(e),next=rows[0],change=r.change
   const reps=tip.reps!==e.reps,weight=displayLoad(r,tip.kg)
-  const target=r.kind==='bw'?'Aim for '+tip.reps+' reps':reps?'Keep '+weight+', aim for '+tip.reps:tip.kg===next.kg?'Keep '+weight:'Next set '+weight
+  const target=(tip.why?tip.why+' ':'')+(r.kind==='bw'?'Aim for '+tip.reps+' reps':tip.kg!==next.kg?'Next set '+weight+(tip.reps!==next.reps?' × '+tip.reps:''):reps?'Keep '+weight+', aim for '+tip.reps:'Keep '+weight)
   const apply=tip.kg!==next.kg||tip.reps!==next.reps
   const applied=change?.changes.filter(c=>!c.row.done)
   if(compact){
    const load=applied?.[0]?.row||tip
    const goal=(r.kind==='bw'?'':displayLoad(r,load.kg)+' × ')+load.reps+(r.kind==='bw'?' reps':'')
-   return '<div class="guidance"><b>Next '+goal+'</b>'+(applied?.length?B('undo:'+key,'Undo'):apply?B('apply:'+key,'Apply'):'')+'</div>'
+   return '<div class="guidance"><b>'+(applied?.length?'':tip.why?tip.why+' ':'')+'Next '+goal+'</b>'+(applied?.length?B('undo:'+key,'Undo'):apply?B('apply:'+key,'Apply'):'')+'</div>'
   }
   if(applied?.length){
    const t=change.changes.map(c=>c.row).filter(row=>!row.done)
@@ -2945,7 +3092,7 @@ function setup(el,preset,uid){
   const {e,r,i}=t,n=r.rir
   const picks='<div class="rating" role="group" aria-label="'+e.name+', reps in reserve">'+[0,1,2,3,4].map(v=>B('rate:'+e.id+':'+i+':'+v,numberRir(v),'','aria-pressed="'+(v===n)+'"')).join('')+'</div>'
   const row=adviceLine(e,r,i,compact)
-  if(compact)return '<div class="compactQ"><span>'+e.name+'</span>'+(n==null?picks:B('rate:'+e.id+':'+i+':'+n,'RIR '+numberRir(n),'answer','aria-label="Change RIR for '+e.name+'"')+row)+'</div>'
+  if(compact)return '<div class="compactQ"><span>'+e.name+'</span>'+(n==null?picks:B('rate:'+e.id+':'+i+':'+n,'RIR '+numberRir(n),'answer','aria-label="Change RIR for '+e.name+'"'))+row+'</div>'
   const prefix=waiting()&&cross()?e.name+', set ':'Set '
   return '<div class="qbox"><div class="row"><b>'+prefix+r.label+': how many more could you do?</b></div>'+picks+row+'</div>'
  }
@@ -2960,7 +3107,7 @@ function setup(el,preset,uid){
  function applyLoad(e,r){
   const tip=decision(e,r)
   if(!tip)return
-  propagate(e,futureRows(e),{kg:tip.kg,reps:tip.reps,parts:null,typed:true},r)
+  propagate(e,futureRows(e),{kg:tip.kg,reps:tip.reps,target:tip.reps,parts:null,typed:true},r)
  }
 
 
@@ -2978,10 +3125,10 @@ function setup(el,preset,uid){
   return `<div class="rest slot">
    <div class="track"><i style="width:${100*(1-remaining/duration)}%"></i></div>
    <div class="oneline"><div><small>${remaining?'Rest':'Rest over'}</small><div class="clock">${restTime()}</div></div>
-   <div class="nextFields"><small>${between?'Next exercise / ':''}${label}</small>${between?'<b>'+e.name+'</b>':''}${multi?'':restFields(next)}</div></div>
+   <div class="nextFields"><small>${label}</small>${multi?'':restFields(next)}</div></div>
    ${nextFields}
    ${questions(done)}
-   ${between&&loadCue(r)?'<p class="loadCue">'+loadCue(r)+'</p>':''}${tempo(e)?'<p class="loadCue tempo" '+(!between&&remaining>10?'hidden':'')+'>'+tempo(e)+'</p>':''}
+   ${tempo(e)?'<p class="loadCue tempo" '+(!between&&remaining>10?'hidden':'')+'>'+tempo(e)+'</p>':''}
    </div>`
  }
  function table(e,pre=false){
@@ -3029,30 +3176,41 @@ function setup(el,preset,uid){
   const load=displayLoad(r)+(r.each?' each':'')+' × '+r.reps
   const hint=(r.warm?'Warm-up '+r.label:'Set '+r.label+' of '+work(e).length)+(r.side==='L'?', left':r.side==='R'?', right':'')
   const controls=rest?B('more','+15 s','glass cap')+B('skip','Start set','primary'):r.kg==null&&r.kind!=='bw'?B('toApp','Choose weight','primary'):B('log','Set done','primary')
-  const progress='<i style="--pct:'+100*(r.warm?0:r.label/work(e).length)+'%"></i>'
+  const progress='<i style="--pct:'+100*(rest&&surface==='minimal'?(remaining?Math.min(.95,1-remaining/duration):1):r.warm?0:r.label/work(e).length)+'%"></i>'
   const compact=B('island',progress+(surface==='minimal'?'':'<span class="'+(rest?'islandTime':'')+'">'+(rest?restTime():displayLoad(r))+'</span>'),'compactIsland','aria-label="Set progress"')
   const panel=`<section class="activityPanel">
-   <div class="row"><b>${rest?'Rest / Next, '+hint:hint}</b><span>${noWatch?'':pulse()+' bpm　'}<span class="totalClock">${clock(elapsed())}</span></span></div>
+   <div class="row"><b>${rest?'Rest / Next, '+hint:hint}</b><span>${noWatch?'':pulse()+' bpm　'}Total <span class="totalClock">${clock(elapsed())}</span></span></div>
    <div class="row activityInfo"><div><h3>${e.name}</h3><b>${load}</b></div>${rest?'<strong class="islandTime">'+restTime()+'</strong>':''}</div>
    <div class="sides">${controls}</div></section>`
   return `<div class="outside ${surface}">${lock?statusBar+'<p>Monday, December 21</p><div class="wallClock">'+clock(1050+Math.floor(elapsed()/60))+'</div>'+panel:surface==='wide'?panel:compact}</div>`
  }
 
+ function doneRow({e,r,i},title){
+  const key=e.id+':'+i
+  return '<div class="loggedSet done"><b>'+title+'</b><span>'+displayLoad(r)+(r.each?' each':'')+' × '+r.reps+'</span>'+B('unlog:'+key,'<span class="tick">'+tick+'</span>','','aria-label="Undo '+e.name+' set '+r.label+'"')+'</div>'
+ }
+ function finishedRound(done){
+  return queue.slice(0,at+1).filter(t=>t.e.pair===done.e.pair&&t.r.label===done.r.label&&t.r.done).map(t=>doneRow(t,t.e.name)).join('')
+ }
  function live(){
   const {e,r}=now(),list=plan.filter(x=>x.pair===e.pair),ss=e.pair,between=waiting()&&cross()
-  const pos=plan.indexOf(e),group=ss?ss+(1+list.indexOf(e)):''
+  const focus=between?after().e:e,paired=waiting()&&ss&&!between&&!r.warm
+  const pos=plan.indexOf(focus),group=ss?ss+(1+list.indexOf(e)):''
   const next=queue.slice(at+1).find(t=>t.e!==e)?.e
 
   const summary=work(e).every(y=>y.kg===r.kg)?displayLoad(r)+(r.each?' each':''):'Mixed weights'
 
-  return bg()+`<div class="head"><div><h2>${ss&&waiting()&&!between?'Superset '+ss:e.name}</h2><p>${ss&&waiting()&&!between?'Round '+r.label+' of '+work(e).filter(x=>!x.drop).length+' done':between?'Exercise complete':r.warm?'Warm-up sets':'This exercise <span class="elapsed">'+clock(Math.max(0,Math.floor((Date.now()-exerciseTime)/1000)))+'</span>'} ${ss&&!waiting()?'<span class="violet supertag">'+group+'</span>':''}</p></div>${B('finish','Finish','glass pill')}${coach}</div>
-  <div class="steps">${plan.map((item,i)=>`<i class="${i===pos&&!between?'active':work(item).every(y=>y.done)?'past':''}"></i>`).join('')}</div>
-  ${stats()}
-  <div class="tools">${workoutTools(e,r)}<div class="glass">${B('info:'+e.id,'Technique')}${B('history:'+e.id,'History')}</div>${B('menu','•••','glass moreBtn','aria-label="Edit workout"')}</div>
+  return bg()+`<div class="head"><div><h2>${paired?'Superset '+ss:focus.name}</h2><p>${paired?'Round '+r.label+' of '+work(e).filter(x=>!x.drop).length+' done':between?'Up next':r.warm?'Warm-up sets':'This exercise <span class="elapsed">'+clock(Math.max(0,Math.floor((Date.now()-exerciseTime)/1000)))+'</span>'} ${!(between?after().r:r).warm&&!paired?'<span class="rirTarget">Target RIR 2</span>':''}${ss&&!waiting()?'<span class="violet supertag">'+group+'</span>':''}</p></div>${B('finish','Finish','glass pill')}${coach}</div>
+  <div class="steps">${plan.map((item,i)=>`<i class="${i===pos||focus.pair&&item.pair===focus.pair?'active':work(item).every(y=>y.done)?'past':''}"></i>`).join('')}</div>
+  <div class="workScroll">${stats()}
+  <div class="tools">${workoutTools(focus,r)}<div class="glass">${B('info:'+focus.id,'Technique')}${B('history:'+focus.id,'History')}</div>${B('menu','•••','glass moreBtn','aria-label="Edit workout"')}</div>
   ${!waiting()&&r.kg==null&&r.kind!=='bw'?'<div class="sheet glass notice row">Pick a weight you could lift about '+(e.reps+4)+' times. Stop at '+e.reps+'.</div>':''}
   ${!waiting()&&tempo(e)&&r===e.rows[0]?'<div class="sheet notice glass row">'+tempo(e)+'</div>':''}
   ${breakDays>=14&&!undoChange?'<div class="sheet notice glass row">'+changeText+'</div>':''}${undoChange?'<div class="sheet notice glass row">'+changeText+B('undoChange','Undo')+'</div>':''}
-  ${between?`<div class="table card sheet bridge"><div class="receipt"><span class="tick">${tick}</span><div><b>${e.name}</b><small>${plural(work(e).length,'set')}, ${summary}</small></div></div>${rest()}</div>`:table(e)}
+  ${between||paired?`<div class="table card sheet bridge">
+   ${paired?finishedRound(now()):B('finished:'+e.id,'<span class="tick">'+tick+'</span><div><b>'+e.name+'</b><small>'+plural(work(e).length,'set')+', '+summary+'</small></div><span>›</span>','receipt')}
+   ${rest()}</div>`:table(e)}
+  </div>
   ${!between&&!waiting()&&next?`<button data-a="sets:${next.id}" class="upcoming sheet glass ${ss?'pair':''}"><div class="row"><b>${ss?'Superset '+ss:'Up next'}</b></div><div class="ringrow">${rr(next)}<h3>${next.name}</h3></div></button>`:''}
   <div class="bar">${waiting()&&!remaining?B('skip','Start set','primary')+B('more','+15 s','glass'):waiting()?B('less','−15 s','glass')+B('skip',remaining?'Skip rest':'Start set','primary')+B('more','+15 s','glass'):B('log',r.kg==null&&r.kind!=='bw'?'Choose starting weight':'Set done','primary')}</div>`
  }
@@ -3094,7 +3252,7 @@ function setup(el,preset,uid){
   const n=editIndex,cardio=n>2
   const choices=(a,names,val)=>'<div class="gearGrid">'+names.map((name,i)=>B(a+':'+i,name,i===val?'chosen':'glass')).join('')+'</div>'
   const routine=()=>`<div class="sides">${B('routineDefault','This workout',!draft.free?'chosen':'glass')}${B('routineSaved','My routines','glass')}${B('routineFree','Free time',draft.free?'chosen':'glass')}</div>
-   ${draft.free?'<p>Count up until you tap Done.</p>':draft.moves.map((m,i)=>`<div class="sectionOpt">${B('dose:'+i,m[0]+'<small>'+dose(m)+'</small>')}${B('omitMove:'+i,'−','',draft.moves.length===1?'disabled':'')}${B('grip:move:'+i,'≡','handle','aria-label="Reorder movement"')}${[-1,1].map(delta=>B('grip:move:'+i+':'+(i+delta),delta<0?'Move up':'Move down','assist','aria-label="'+(delta<0?'Move up ':'Move down ')+m[0]+'" '+(draft.moves[i+delta]?'':'disabled'))).join('')}</div>`).join('')+'<div class="sides">'+B('pickMove','Add movement','glass')+B('storeRoutine','Save routine','glass')+'</div>'}`
+   ${draft.free?'<p>Count up until you tap Done.</p>':draft.moves.map((m,i)=>`<div class="sectionOpt">${B('dose:'+i,m[0]+'<small>'+dose(m)+'</small>')}${B('omitMove:'+i,'−','minus',draft.moves.length===1?'disabled':'')}${B('grip:move:'+i,'≡','handle','aria-label="Reorder movement"')}${[-1,1].map(delta=>B('grip:move:'+i+':'+(i+delta),delta<0?'Move up':'Move down','assist','aria-label="'+(delta<0?'Move up ':'Move down ')+m[0]+'" '+(draft.moves[i+delta]?'':'disabled'))).join('')}</div>`).join('')+'<div class="sides">'+B('pickMove','Add movement','glass')+B('storeRoutine','Save routine','glass')+'</div>'}`
   modal('<h2>Edit '+sectionNames[n].toLowerCase()+'</h2>'+(cardio?choices('machine',machines,draft.machine)+'<div class="sides">'+B('changeTime:-1','−','glass')+'<b>'+ (draft.time?draft.time+' min':'No limit')+'</b>'+B('changeTime:1','+','glass')+'</div><div class="sides">'+[0,10,15,20].map(t=>B('minutes:'+t,t?t+' min':'Open','glass')).join('')+'</div><b>Target heart rate</b>'+choices('zone',['No target','Zone 1','Zone 2','Zone 3','Zone 4','Zone 5'],draft.zone):routine())+B('savePart','Done','primary'),'Cancel')
  }
  function runPart(n){
@@ -3183,7 +3341,7 @@ function setup(el,preset,uid){
  }
  function warmRows(e){
   const firstRow=work(e)[0],kg=firstRow.kg
-  if(!kg)return
+  if(!kg||kg<20||kg<=bounds(firstRow)[0])return
   const known=[...new Set([e.last,...e.rows.filter(y=>y.done).map(y=>y.kg)])].filter(Boolean)
   const rows=[]
   for(const [factor,reps] of kg>=40?[[.5,10],[.7,5]]:[[.5,10]]){
@@ -3191,7 +3349,7 @@ function setup(el,preset,uid){
    const near=known.filter(n=>n<=kg*.8&&Math.abs(goal-n)<=goal*.25).sort((a,b)=>Math.abs(a-goal)-Math.abs(b-goal))[0]
    const [base,step]=bounds(firstRow),suggested=Math.max(base,Math.round(goal/step)*step)
    const weight=near??((firstRow.kind==='stack'&&!first)||!possible(firstRow,suggested)?null:suggested)
-   if(weight&&rows[0]?.kg===weight)continue
+   if(weight!=null&&(weight>=kg||rows[0]?.kg===weight))continue
    rows.push({...firstRow,label:'W'+(rows.length+1),warm:true,kg:weight,reps,parts:null,done:false,rir:null})
   }
   e.rows.unshift(...rows)
@@ -3224,12 +3382,12 @@ function setup(el,preset,uid){
  function workoutTools(e,r){
   const next=after(),sec=plannedRest(now())
   const title=!sec&&next?.r.side==='R'?'Switch sides':!sec&&next?.r.drop?'No rest':!sec&&e.pair?'No rest before '+e.pair+(1+plan.filter(t=>t.pair===e.pair).indexOf(next?.e)):!sec?'No rest':'Rest '+clock(sec)
-  return waiting()?'<span></span>':B('restSetup',title,'liftRest glass')
+  return B('restSetup',waiting()?'Rest '+clock(duration):title,'liftRest glass')
  }
  function exerciseActions(e){
   const side=[23,24,17,18].includes(e.id)&&!e.rows.some(t=>t.done)
   return (side?B('sides:'+e.id,'Each side '+(e.sides?'on':'off')):'')+
-   (!e.rows.some(y=>y.done||y.warm)&&work(e)[0]?.kg>=20&&!['bw','band'].includes(e.kind)?B('addWarm:'+e.id,'Warm-up sets'):'')
+   (!e.rows.some(y=>y.done||y.warm)&&work(e)[0]?.kg>=20&&!['bw','band'].includes(e.kind)&&work(e)[0].kg>bounds(work(e)[0])[0]?B('addWarm:'+e.id,'Warm-up sets'):'')
  }
 
 
@@ -3281,7 +3439,7 @@ function setup(el,preset,uid){
 
  function menu(){
   const {e}=waiting()?after():now(),done=plan.filter(x=>x.rows.every(y=>y.done)).length
-  modal(`<h2>${e.name}</h2><p>Done ${done}　 To do ${plan.length-done}</p>
+  modal(`<h2>${e.name}</h2><p>${done} of ${plan.length} exercises done</p>
    ${B('replace:'+e.id,'Swap exercise','glass cap')}
    ${B('later',e.pair?'Move superset to the end':'Move to the end','glass cap',plan.at(-1)===e||e.pair&&plan.at(-1).pair===e.pair?'disabled':'')}
    ${B('omitLift',e.rows.some(t=>t.done)?'Skip remaining sets':'Skip exercise','glass cap')}
@@ -3355,9 +3513,9 @@ function setup(el,preset,uid){
   `${demo(x.name)}${safeLift(x)?'<p class="safety">'+safety+'</p>':''}<div class="insight"><div class="techMap"><div><b>${muscles[x.muscle]}</b><p>${x.machine}</p></div>${anatomy(target,'tech'+key)}</div><p>${cues[id]||x.tip||'Set up in a stable position. Use a comfortable range of motion and control the return.'}</p></div>
   <div class="sides">${instructions[x.name]?B('form:'+id,'Check form','glass'):''}${guide?B('tips:'+id,'Step by step','glass'):''}<a class="glass" href="${url}" target="_blank" rel="noopener noreferrer">${guide?.video?'Video on YouTube':'Find a video'}</a></div>
   <div class="sides">${B('like:'+id,'Like',x.vote>0?'chosen':'glass')}${B('avoid:'+id,'Avoid in plans',x.vote<0?'chosen':'glass')}</div>`}
-  <textarea placeholder="Add a note" aria-label="Exercise note" data-note="${id}"></textarea>
+  ${B('note:'+id,note?'Edit note':'Add a note','glass cap')}
   ${active?'<div class="sides">'+B('replace:'+id,'Swap','glass')+B('removeAsk:'+id,'Remove','glass')+'</div>':''}`)
-  el.querySelector('textarea').value=note
+
  }
  function finishEarly(){
   const logged=queue.filter(t=>t.r.done),sets=logged.filter(t=>!t.r.warm),names=[...new Set(logged.map(t=>t.e.name))]
@@ -3371,7 +3529,8 @@ function setup(el,preset,uid){
   const results=entries.map(exerciseResult),improved=first?[]:results.filter(x=>x.gain).sort((a,b)=>b.gain-a.gain)
   const best=improved.length?{e:improved[0].e,r:improved[0].done.find(r=>r.kg===improved[0].top)}:null
   const targets4=results.filter(t=>t.done.length).map(({e,full,done})=>{
-   const r=done.at(-1),tip=full&&!first?recommendation(e,done):{kg:r.kg,reps:e.reps}
+   const r=done.at(-1),pending=futureRows(e)[0]
+   const tip=first?{kg:(pending||r).kg,reps:(pending||r).target??e.reps}:full?recommendation(e,done):{kg:r.kg,reps:r.target??e.reps}
    return '<span class="target"><span>'+e.name+'</span><b>'+(r.kind==='bw'?tip.reps+' reps':displayLoad(r,tip.kg)+(r.each?' each':'')+' × '+tip.reps)+'</b></span>'
   })
   const next=targets4.length?targets4.slice(0,2).join('')+(targets4.length>2?'<details><summary>Show '+(targets4.length-2)+' more</summary>'+targets4.slice(2).join('')+'</details>':''):'Start with your planned sets.'
@@ -3381,7 +3540,7 @@ function setup(el,preset,uid){
   return bg()+`<div class="head"><div><h2>${first?'First workout logged':early?'Workout saved':'Workout complete'}</h2><p>${free?'Free workout':'Full body'}</p></div>${coach}</div>
    <div class="recap"><section class="gym sheet card">
    <div class="numbers"><div>Time<b>${time<60?clock(time):fmtTime(Math.floor(time/60))}</b></div><div>Exercises<b>${entries.length}</b></div><div>Sets<b>${sets.length}</b></div></div>
-   ${best?`<div class="gain"><small>${best.e.name} compared with last time</small><h2>+${best.r.kg-best.e.last} kg${best.r.each?' each':''}</h2><p>${best.e.last} kg × ${best.e.reps} → ${best.r.kg} kg × ${best.r.reps}</p><b>${plural(improved.length,"exercise")} improved</b></div>`:'<div class="gain"><h2>'+sets.reduce((n,t)=>n+t.r.reps,0)+' reps</h2><p>'+(movementCount()?plural(movementCount(),'movement')+' completed':'')+'</p></div>'}
+   ${best?`<div class="gain"><small>${best.e.name} compared with last time</small><h2>+${best.r.kg-best.e.last} kg${best.r.each?' each':''}</h2><p>${best.e.last} kg × ${best.e.reps} → ${best.r.kg} kg × ${best.r.reps}</p><b>${plural(improved.length,"exercise")} improved</b></div>`:'<div class="gain"><small>Total working reps</small><h2>'+sets.reduce((n,t)=>n+t.r.reps,0)+' reps</h2><p>'+(movementCount()?movementSummary():'')+'</p></div>'}
    </section>
    <div class="sheet card coachNote"><b>Next time</b><div>${next}</div></div>
 
@@ -3395,7 +3554,7 @@ function setup(el,preset,uid){
      else groups.push({n:1,label})
     }
     return B('logbook:'+e.id,'<span class="tick">'+tick+'</span><div><b>'+e.name+(first||!exerciseResult(e).gain?'':'<em> +'+exerciseResult(e).gain+' kg</em>')+'</b><small>'+groups.map(({n,label})=>(n>1?n+' sets of ':'')+label).join(', ')+'</small></div>','logLine')
-   }).join('')}${timedLog.map(([name,t])=>'<div class="logLine">'+name+' '+clock(t)+'</div>').join('')}${movementCount()?'<div class="logLine">'+plural(movementCount(),'movement')+' completed</div>':''}</div></div>
+   }).join('')}${timedLog.map(([name,t])=>'<div class="logLine">'+name+' '+clock(t)+'</div>').join('')}${movementCount()?'<div class="logLine">'+movementSummary()+'</div>':''}</div></div>
    <div class="bar">${early&&queue.some(t=>!t.r.done)?B('resumeSaved','Resume','cap glass'):''}${B('complete','Done','primary')}</div>`
  }
 
@@ -3449,17 +3608,30 @@ function setup(el,preset,uid){
   if(page==='add'){el.querySelector('.filters').scrollLeft=chips;el.querySelector('input[type=search]').value=query}
   const box=el.querySelector('.fList')
   if(box)box.scrollTop=added!=null?box.scrollHeight:scroll
-  const table=el.querySelector('.table'),row=el.querySelector('.rest,.now')
+  const table=el.querySelector('.workScroll,.table'),row=el.querySelector('.rest,.now')
+  // Reserve the footer and Up next in normal flex flow. Keep the header fixed
+  // whenever the complete active set or rest can fit below it.
+  if(table?.classList.contains('workScroll')){
+   const statsCard=table.querySelector('.stats'),tools=table.querySelector('.tools')
+   const fixed=statsCard.offsetHeight+tools.offsetHeight+10
+   if(!row||row.offsetHeight+28<=table.clientHeight-fixed){
+    table.before(statsCard,tools)
+   }
+  }
   const changed=el.querySelector('.scopeRow')
   if(changed&&table&&!waiting()&&changed.offsetTop+changed.offsetHeight>table.clientHeight)table.scrollTop=changed.getBoundingClientRect().bottom-table.getBoundingClientRect().bottom+18
-  if(row&&table&&row.getBoundingClientRect().bottom>table.getBoundingClientRect().bottom){
-   const room=table.clientHeight-row.offsetHeight
-   table.scrollTop+=row.getBoundingClientRect().top-table.getBoundingClientRect().top-Math.max(0,Math.min(50,room-14))
+  if(row&&table){
+   const target=changed&&!waiting()?changed:row
+   const bottom=table.getBoundingClientRect().bottom-16.5
+   const delta=target.getBoundingClientRect().bottom-bottom
+   if(delta>0){
+    const shift=table.querySelector('.stats')?.offsetHeight||0
+    table.scrollTop+=Math.max(delta,shift)
+   }
+   if(waiting()&&row.getBoundingClientRect().top<table.getBoundingClientRect().top&&!editingAnswer)
+    table.scrollTop+=row.getBoundingClientRect().top-table.getBoundingClientRect().top-6
   }
-  if(editingAnswer&&table&&row&&row.offsetHeight>table.clientHeight&&row.querySelector('.bothQ')){
-   table.scrollTop=table.scrollHeight
-  }
-  for(const node of el.querySelectorAll('.table,.fList,.recap,.guiding')){
+  for(const node of el.querySelectorAll('.workScroll,.preTable,.fList,.recap,.guiding')){
    const fade=()=>{
     node.classList.toggle('fadeStart',node.scrollTop>1)
     node.classList.toggle('fadeEnd',node.scrollHeight>node.clientHeight+node.scrollTop+1)
@@ -3486,18 +3658,24 @@ function setup(el,preset,uid){
   el.querySelector('.overlay.popup')?.remove()
   el.insertAdjacentHTML('beforeend',`<div class="overlay popup"><div class="picker short">${html}</div></div>`)
   const box=el.querySelector('.popup .short')
-  const edit=box.querySelector('[data-a=savePart]'),confirm=box.querySelector(':scope>.primary,[data-a^="removeYes:"],[data-a=reset]')
+  const edit=box.querySelector('[data-a=savePart],[data-a^="keepMove:"],[data-a^="saveNote:"]'),confirm=box.querySelector(':scope>.primary,[data-a^="removeYes:"],[data-a=reset]')
   if(edit){
-   box.insertAdjacentHTML('afterbegin','<div class="row edits">'+B('close','Cancel')+B('savePart','Done')+'</div>')
+   const cancel=edit.dataset.a.startsWith('keepMove:')?'toEditor':edit.dataset.a.startsWith('saveNote:')?'info:'+edit.dataset.a.split(':')[1]:'close'
+   box.insertAdjacentHTML('afterbegin','<div class="row edits">'+B(cancel,'Cancel')+B(edit.dataset.a,'Done')+'</div>')
    edit.remove()
   }else if(close&&confirm)box.insertAdjacentHTML('beforeend',B('close',close==='Done'?'Cancel':close,'cap glass'))
   else if(close){
    box.classList.add('instant')
    const heading=box.querySelector('.stepHeading')
-   const host=heading||box
-   host.insertAdjacentHTML(heading?'beforeend':'afterbegin',B('close','×','xClose','aria-label="Close"'))
+   const title=box.querySelector(':scope>h2')
+   if(title){
+    const head=document.createElement('div')
+    head.className='sheetHead'
+    title.before(head);head.append(title)
+   }
+   const host=heading||box.querySelector('.sheetHead')||box
+   host.insertAdjacentHTML(host===box?'afterbegin':'beforeend',B(close==='toEditor'?'toEditor':'close','×','xClose','aria-label="Close"'))
   }
-  const paths={replace:'M4 8h16l-4-4M20 16H4l4 4',later:'M12 3v14m-5-5 5 5 5-5M4 21h16',omitLift:'M5 5l11 7-11 7zM19 5v14',add:'M12 4v16M4 12h16',manage:'M4 6h16M4 12h16M4 18h16',pauseAll:'M8 5v14M16 5v14',prefs:'M3 7h18M3 17h18M8 4v6M16 14v6',partEdit:'M4 20l5-1L20 8l-4-4L5 15z',prevHold:'M19 6 8 12l11 6zM5 5v14',finish:'M5 21V4h14l-3 5 3 5H5',omit:'M5 5l11 7-11 7zM19 5v14',deleteRow:'M5 12h14',failure:'M5 21V4h14l-3 5 3 5H5',drop:'M12 3v17m-6-6 6 6 6-6'}
   for(const button of box.querySelectorAll('[data-a^="partOn:"]')){
    const on=button.classList.contains('chosen')
    button.setAttribute('role','switch')
@@ -3513,9 +3691,8 @@ function setup(el,preset,uid){
    if(action==='setting'||action==='kit'){
     b.setAttribute('role','switch');b.setAttribute('aria-checked',String(on))
     b.insertAdjacentHTML('beforeend','<i class="toggle"></i>')
-   }else if(paths[action])b.insertAdjacentHTML('afterbegin','<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[action]+'"/></svg>')
-   else if(on)b.insertAdjacentHTML('beforeend',tick)
-   else if(['rateDay','shareDay','discard','restSetup','sensor','equipment','parts','info','form','previewCoach','reschedule','pickMove','routineSaved','focus'].includes(action))b.insertAdjacentHTML('beforeend','<span aria-hidden="true">›</span>')
+   }else if(on)b.insertAdjacentHTML('beforeend',tick)
+   else if(['rateDay','shareDay','discard','restSetup','sensor','equipment','parts','info','note','form','previewCoach','reschedule','pickMove','routineSaved','focus'].includes(action))b.insertAdjacentHTML('beforeend','<span aria-hidden="true">›</span>')
   }
  }
 
@@ -3539,6 +3716,9 @@ function setup(el,preset,uid){
      }
     }
     Object.assign(r,result,{typed:true})
+    if(page==='detail'&&r===work(e)[0]&&!starting&&(e.rows.some(t=>t.warm)||e.id===0)&&!e.rows.some(t=>t.done)&&!r.warm){
+     e.rows=work(e);warmRows(e)
+    }
     if(starting&&first&&r.kg>=20&&!['bw','band'].includes(r.kind)){
      warmRows(e)
      if(during&&!editingLive&&page==='live')return rebuild()
@@ -3670,15 +3850,15 @@ function setup(el,preset,uid){
    editIndex=id;draft=structuredClone(sections[id]);return partEditor()
   }
   if(a==='routineDefault'){draft.moves=structuredClone(defaultMoves[editIndex]);draft.free=false;return partEditor()}
-  if(a==='routineSaved')return modal('<h2>My routines</h2>'+(savedRoutines[editIndex].map((x,i)=>B('useRoutine:'+i,x.title,'glass cap')).join('')||'<p>Save your first routine from the movement list.</p>')+B('toEditor','Back','glass cap'),'')
+  if(a==='routineSaved')return modal('<h2>My routines</h2>'+(savedRoutines[editIndex].map((x,i)=>B('useRoutine:'+i,x.title,'glass cap')).join('')||'<p>Save your first routine from the movement list.</p>'),'toEditor')
   if(a==='useRoutine'){draft=structuredClone(savedRoutines[editIndex][id]);return partEditor()}
   if(a==='toEditor')return partEditor()
   if(a==='routineFree'){draft.free=true;return partEditor()}
-  if(a==='storeRoutine'){draft.title=sectionNames[editIndex]+' '+(savedRoutines[editIndex].length+1);savedRoutines[editIndex].push(structuredClone(draft));return modal('<h2>Routine saved</h2><p>'+draft.title+' is in My routines.</p>'+B('toEditor','Back','glass cap'),'')}
+  if(a==='storeRoutine'){draft.title=sectionNames[editIndex]+' '+(savedRoutines[editIndex].length+1);savedRoutines[editIndex].push(structuredClone(draft));return modal('<h2>Routine saved</h2><p>'+draft.title+' is in My routines.</p>','toEditor')}
   if(a==='omitMove'){draft.moves.splice(id,1);return partEditor()}
   if(a==='dose'||a==='pickMove'){
    const m=a==='dose'?draft.moves[id]:['',30,false,'']
-   return modal('<h2>Movement</h2><input aria-label="Name" placeholder="Movement name" id="moveName'+uid+'" value="'+m[0]+'"><input aria-label="Seconds or reps" type="number" min="1" max="900" value="'+(m[4]||m[1])+'"><div class="sides">'+B('byReps',m[4]?'Reps':'Seconds','glass')+B('bySide',m[2]?'Each side':'Both sides','glass')+'</div>'+B('keepMove:'+(a==='dose'?id:-1),'Save movement','primary')+(a==='pickMove'?Object.values(defaultMoves).flat().map((x,i)=>B('appendMove:'+i,x[0],'glass cap')).join(''):'')+B('toEditor','Back','cap'),'')
+   return modal('<h2>Movement</h2><input aria-label="Name" placeholder="Movement name" id="moveName'+uid+'" value="'+m[0]+'"><input aria-label="Seconds or reps" type="number" min="1" max="900" value="'+(m[4]||m[1])+'"><div class="sides">'+B('byReps',m[4]?'Reps':'Seconds','glass')+B('bySide',m[2]?'Each side':'Both sides','glass')+'</div>'+B('keepMove:'+(a==='dose'?id:-1),'Save movement','primary')+(a==='pickMove'?Object.values(defaultMoves).flat().map((x,i)=>B('appendMove:'+i,x[0],'glass cap')).join(''):''),'')
   }
   if(a==='bySide'||a==='byReps'){hit.textContent=({Reps:'Seconds',Seconds:'Reps','Each side':'Both sides','Both sides':'Each side'})[hit.textContent];return}
   if(a==='appendMove'){draft.moves.push(structuredClone(Object.values(defaultMoves).flat()[id]));return partEditor()}
@@ -3724,7 +3904,7 @@ function setup(el,preset,uid){
   if(a==='pauseAll')return holdWorkout()
   if(a==='resumeAll')return resumeWorkout()
   if(a==='hideAll')return go('hidden')
-  if(a==='resumeSaved'){endTime=0;early=false;startTime+=Date.now()-savedAt;exerciseTime=Date.now();return rebuild()}
+  if(a==='resumeSaved'){endTime=0;early=false;startTime+=Date.now()-savedAt;exerciseTime+=Date.now()-savedAt;return rebuild()}
   if(a==='restSetup')return restSettings()
   if(a==='restSecs'||a==='restAcross'){if(a==='restSecs')setSec=id;else betweenSec=id;show();return restSettings()}
   if(a==='rowOps')return rowMenu(e,r,+j)
@@ -3738,7 +3918,15 @@ function setup(el,preset,uid){
    if(a==='addWarm')warmRows(e)
    if(a==='failure'){revert(r);r.failure=!r.failure}
    if(a==='deleteRow')e.rows.splice(+j,1)
-   if(a==='unlog'){revert(r);r.done=false;r.rir=null}
+   if(a==='unlog'){
+    revert(r);r.done=false;r.rir=null;scope=null
+    if(waiting()||page==='live'){
+     const undone=queue.find(t=>t.r===r)
+     const logged=queue.filter(t=>t.r.done)
+     queue=logged.concat(undone,queue.filter(t=>!t.r.done&&t!==undone))
+     at=logged.length;editingRest=false;return go('live')
+    }
+   }
    if(a==='drop'){
     const lighter=shifted(r,-1)
     e.rows.splice(+j+1,0,{...r,label:'D'+r.label,drop:true,kg:r.kg&&possible(r,lighter)?lighter:null,parts:null,done:false,rir:null})
@@ -3855,6 +4043,12 @@ function setup(el,preset,uid){
    else {filter=gear=0;query='';group.scrollLeft=0}
    return show()
   }
+  if(a==='note'){
+   modal('<h2>Exercise note</h2><textarea aria-label="Exercise note" placeholder="Add a note"></textarea>'+B('saveNote:'+id,'Done','primary'))
+   el.querySelector('textarea').value=catalog[id].note||''
+   el.querySelector('textarea').focus();return
+  }
+  if(a==='saveNote'){catalog[id].note=el.querySelector('textarea').value;return technique(id,false)}
   if(a==='info'||a==='history')return technique(id,a==='history')
   if(a==='close'){if(page==='add'){el.querySelector('.results').innerHTML=results()}if(page!=='add')editingRest=false;el.querySelector('.popup')?.remove();if(page==='guide'||page==='stretch')due=Date.now()+left*1000;return}
   if(a==='sets'){scope=null;detailSnapshot=structuredClone(e);current=e;info=page;return go('detail')}
@@ -3893,6 +4087,7 @@ function setup(el,preset,uid){
   }
   if(a==='finish')return finishEarly()
   if(a==='end')return go('end')
+  if(a==='finished')return modal('<h2>'+e.name+'</h2><p>Tap a check mark to undo a set.</p><div>'+e.rows.map((r,i)=>r.done?doneRow({e,r,i},r.warm?'Warm-up '+r.label:'Set '+r.label):'').join('')+'</div>')
   if(a==='logbook')return book(e)
   if(a==='rir'){
    editRir={e,r,i:+j}
@@ -3924,6 +4119,7 @@ function setup(el,preset,uid){
   if(statsBox&&statsBox.dataset.sec!==String(elapsed()))statsBox.outerHTML=stats()
   el.querySelectorAll('.totalClock').forEach(t=>t.textContent=clock(elapsed()))
   if(!waiting())return
+  if(surface==='minimal')el.querySelector('.compactIsland i')?.style.setProperty('--pct',(remaining?Math.min(95,100*(1-remaining/duration)):100)+'%')
   const was=remaining
   remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000))
   if(was&&!remaining)expired=true
@@ -3979,22 +4175,29 @@ function setup(el,preset,uid){
    page=step==='end'||step==='logbook'||early?'end':['rest','suggest','applied','between','round','both'].includes(step)?'pause':'live'
    queue.forEach(({r},idx)=>{r.done=idx<at||idx===at&&(waiting()||step==='end'||step==='logbook'||step==='stretch'||step==='ready')})
    if(step==='end'||step==='logbook'){
-    if(!first)plan[0].rows[6].rir=4
+    if(!first)work(plan[0]).at(-1).rir=4
     completedHolds=Object.values(routines).flatMap(list=>list.flatMap(m=>m[2]?[m,m]:[m]))
    }
-   if(first&&step==='end')for(const e of plan)for(const r of e.rows)r.kg=catalog[e.id].kg
+   if(first&&step==='end'){
+    for(const e of plan)for(const r of e.rows)r.kg=catalog[e.id].kg
+    warmRows(plan[0])
+    plan[0].rows.forEach(r=>r.done=true)
+    queue=sequence(plan);at=queue.length-1
+   }
    if(step==='suggest'||step==='applied')now().r.rir=4
    if(breakDays>=14){
     const e=now().e
     const base=recommendation(e,[{...now().r,done:true,kg:e.last}],breakDays)
     for(const row of work(e))row.kg=base.kg
+    e.rows=work(e);warmRows(e);e.rows.filter(r=>r.warm).forEach(r=>r.done=true)
+    queue=sequence(plan)
     changeText=breakDays>21?'22 days off. Start 10% lighter, rounded down.':'14 days off. Repeat your last weight.'
    }
    if(step==='applied')applyLoad(now().e,now().r)
    if(step==='both'){queue[at-1].r.rir=4;now().r.rir=0}
    const sec={paused:245,logbook:4080,guide:240,right:270,warm:480,set:850,rest:895,suggest:900,applied:905,between:1310,a1:1780,a2:1820,round:1865,both:1870,following:2280,last:3740,ready:3770,stretch:3780,end:4080}[step]||860
    startTime=Date.now()-sec*1000
-   if(page==='end')endTime=Date.now()
+   if(page==='end')savedAt=endTime=Date.now()
    exerciseTime=Date.now()-Math.max(0,Math.min(sec-480,172))*1000
    duration=plannedRest(now())||90;remaining=53;deadline=Date.now()+53000
    if(step==='paused'){guideStart(0,2);left=25}
@@ -4044,7 +4247,7 @@ function setup(el,preset,uid){
   if(step==='early')finishEarly()
   if(step==='discard')discard()
   if(page==='detail')detailSnapshot=structuredClone(current)
-  if(step==='weight')weightSheet(current,first?0:3)
+  if(step==='weight')weightSheet(current,current.rows.indexOf(work(current)[0]))
   if(step==='count'&&!still){during=true;begin()}
   if(!still)board.querySelector('.flowTop select').value=step
  }
@@ -4063,11 +4266,15 @@ function setup(el,preset,uid){
  el.onfocusin=ev=>{if(ev.target.dataset.reps)ev.target.select()}
  el.oninput=ev=>{
   const x=ev.target
-  if(x.matches('textarea'))catalog[+x.dataset.note].note=x.value
+
   if(x.type==='search'){query=x.value;el.querySelector('.results').innerHTML=results()}
   if(x.dataset.reps){
    const [id,i]=x.dataset.reps.split(':').map(Number)
-   if(/^[1-9]\d?$/.test(x.value))find(id).rows[i].reps=+x.value
+   if(/^[1-9]\d?$/.test(x.value)){
+    const row=find(id).rows[i]
+    row.reps=+x.value
+    if(!row.done&&(page==='detail'||row!==now()?.r))row.target=row.reps
+   }
   }
  }
  el.onchange=ev=>{
