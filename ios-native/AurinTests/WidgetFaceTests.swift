@@ -126,6 +126,31 @@ final class WidgetFaceTests: XCTestCase {
         }
     }
 
+    /// Another glass or other units: the Water widget's button follows without waiting for Today.
+    func testWaterWidgetFollowsTheGlass() throws {
+        let saved = WidgetSnapshot.load()
+        defer { if let saved { saved.save() } else { WidgetSnapshot.clear() } }
+        var old = day
+        old.glassMl = PendingDrinks.glassMl + 7
+        old.save()
+        guard WidgetSnapshot.load() != nil else { throw XCTSkip("no App Group in this run") }
+        WidgetBridge.reload()
+        XCTAssertEqual(WidgetSnapshot.load()?.glassMl, PendingDrinks.glassMl)
+        XCTAssertFalse(WidgetBridge.saveGlass(), "the same glass redraws nothing")
+    }
+
+    /// The setup's empty Sleep and HRV dials: "after tonight" only once something measures the nights.
+    @MainActor
+    func testSetupDialsSayWhatFillsThem() {
+        let tonight = "po dnešní noci", device = "hodinky nebo prsten"
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: nil, noWearable: true, watch: false), device)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: 0, noWearable: nil, watch: false), device)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: true, nights: nil, noWearable: true, watch: false), tonight)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: 6, noWearable: true, watch: false), tonight)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: nil, noWearable: false, watch: false), tonight)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: nil, noWearable: nil, watch: true), tonight)
+    }
+
     /// The widgets' line under the readiness is Today's, word for word (D-DNES-2).
     func testNumbersLineMatchesToday() {
         let cases: [(String?, [String])] = [("hard", []), ("steady", []), ("easy", []), ("signs", []), ("usual", []), ("paused", []),

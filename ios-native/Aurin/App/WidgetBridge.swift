@@ -56,10 +56,16 @@ enum WidgetBridge {
 
     /// Another glass size chosen in Jídlo → Pití: the Water widget's button shows it at once.
     static func updateGlass() {
-        guard var snapshot = WidgetSnapshot.load(), snapshot.glassMl != PendingDrinks.glassMl else { return }
+        if saveGlass() { WidgetCenter.shared.reloadTimelines(ofKind: "metric") }
+    }
+
+    /// The glass the Water widget's button adds; false when it is the same one.
+    @discardableResult
+    static func saveGlass() -> Bool {
+        guard var snapshot = WidgetSnapshot.load(), snapshot.glassMl != PendingDrinks.glassMl else { return false }
         snapshot.glassMl = PendingDrinks.glassMl
         snapshot.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: "metric")
+        return true
     }
 
     /// The usual steps a day for the Steps widget: the week's earlier days with steps.
@@ -150,8 +156,10 @@ enum WidgetBridge {
         }
     }
 
-    /// Redraws the widgets in a new language or new units.
+    /// Redraws the widgets in a new language or new units (the usual glass is
+    /// 250 ml or 8 fl oz, so it changes with them).
     static func reload() {
+        saveGlass()
         WidgetCenter.shared.reloadAllTimelines()
     }
 
