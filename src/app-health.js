@@ -9,6 +9,7 @@ import { readinessFor, readinessRows, primaryNights, sleepIndexFor } from "./rea
 import { sleepSettings, sleepGoalOn, tonightChoice } from "./energy-profile.js";
 import { localDate } from "./user-time.js";
 import { latestState, latestBand } from "./health-series.js";
+import { weightPoints, weightPace } from "./weight-trend.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
@@ -198,10 +199,8 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
 
   // Weight: 90 days of weighings, the 30-day change of the trend and body fat
   // from Intervals.icu wellness (Google Health body fat synced there).
-  const weights = (Array.isArray(weight.records) ? weight.records : [])
-    .map(r => ({ date: localDate(r.sample_time || r.start_time), value: num(r.value_numeric) }))
-    .filter(p => p.date && p.date <= date && p.date > shift(date, -90) && p.value > 0)
-    .sort((a, b) => a.date.localeCompare(b.date));
+  // The trend (weight-trend.js) is worked out over all of them first.
+  const weighings = weightPoints(weight.records, date), weights = weighings.filter(p => p.date > shift(date, -90));
   const avg = (from, to) => mean(weights.filter(p => p.date > from && p.date <= to).map(p => p.value));
   const nowAvg = avg(shift(date, -7), date), monthAgo = avg(shift(date, -37), shift(date, -30));
   const fat = series("bodyFat", 60, 1, intervals);
@@ -288,6 +287,8 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
       average: round(nowAvg, 1),
       change: nowAvg != null && monthAgo != null ? round(nowAvg - monthAgo, 1) : null,
       goal: num(profile.targetWeight),
+      trend: weights.at(-1).trend,
+      pace: weightPace(weighings, date),
       series: weights,
       bodyFat: fat.length ? { value: fat.at(-1).value, change: fat.length > 1 ? round(fat.at(-1).value - fat[0].value, 1) : null, series: fat } : null,
       muscle: lean.length ? { value: lean.at(-1).value, change: lean.length > 1 ? round(lean.at(-1).value - lean[0].value, 1) : null, series: lean } : null

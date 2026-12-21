@@ -45,6 +45,7 @@ import { buildShareMilestones, intervalsRecord } from './share-milestone.js';
 import {buildHealth} from './app-health.js';
 import {buildHealthSeries,SERIES_METRICS,SERIES_RANGES} from './health-series.js';
 import {seriesRows} from './health-series-store.js';
+import {buildWeightSeries} from './weight-trend.js';
 import {historyFacts,asksHistory} from './coach-history.js';
 import {translateMemories} from './memory-translate.js';
 import {vo2maxView,aurinAgeView,estimatePoints,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
@@ -4623,11 +4624,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   // A Health detail chart (health-series.js, DATA-6): one metric over 30 days,
   // 3, 6 or 12 months with the usual band and state per point, loaded when the
   // detail opens so /app/api/health stays light. Kept two minutes (a sync bumps
-  // the cache version). vo2max and aurinAge come from the daily estimates.
+  // the cache version). vo2max and aurinAge come from the daily estimates,
+  // weight from the weighings.
   if(url.pathname==='/app/api/health/series'&&request.method==='GET'){
     try{
       const metric=url.searchParams.get('metric'),range=url.searchParams.get('range')||'30d',date=localToday();
-      if(!SERIES_RANGES[range]||!(SERIES_METRICS[metric]||metric==='vo2max'||metric==='aurinAge'))return Response.json({message:'Unknown metric or range'},{status:400});
+      if(!SERIES_RANGES[range]||!(SERIES_METRICS[metric]||metric==='vo2max'||metric==='aurinAge'||metric==='weight'))return Response.json({message:'Unknown metric or range'},{status:400});
       const result=await cached(env,ctx,'health-series:'+metric+':'+range+':'+date,async()=>{
         if(metric==='vo2max'||metric==='aurinAge'){
           const [stored,profile]=await Promise.all([fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-Math.max(SERIES_RANGES[range]+13,97)-1)),dashboardProfile(env).catch(()=>null)]);
@@ -4637,6 +4639,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           return {status:'ok',metric,range,...(view?rest:{}),date,...(view?{estimateDate:view.date}:{}),weekly:SERIES_RANGES[range]>=91,...estimatePoints({rows,key:metric==='vo2max'?'vo2max':'compositeAge',days:SERIES_RANGES[range],date})};
         }
         const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
+        // Weight: the weighings Health reads too, with their trend (weight-trend.js).
+        if(metric==='weight'){
+          const weight=await api('/app/api/weight');
+          return {...buildWeightSeries({records:weight.records,range,days:SERIES_RANGES[range],date}),...(weight.records?{}:{degraded:true})};
+        }
         // Intervals.icu wellness reaches 90 days back (the cached read Health shares); a failed read is not kept.
         const fitness=SERIES_METRICS[metric].steps?{}:await cached(env,ctx,'fitness:90',()=>api('/app/api/fitness?days=90')).catch(()=>null);
         const rows=await seriesRows(env.DB,env.USER_ID,{metric,range,date,intervals:fitness?.wellness});
