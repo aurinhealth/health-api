@@ -97,16 +97,18 @@ struct ProOffer: Identifiable, Equatable {
 
     /// What Apple asks for by the button (guideline 3.1.2): the price, the
     /// period, what is charged when, that it renews and how cancelling works.
+    /// With the free week also its reminder (ProStore.remindTrialEnd), which needs notifications.
     @MainActor
     func terms(trialDays: Bool) -> String {
         guard priced else { return ProStore.shared.pricesFailed ? L10n.tr("Ceny z App Store se nenačetly. Zkontroluj připojení.") : L10n.tr("Načítám ceny z App Store…") }
+        let reminder = trialDays ? " " + L10n.tr("Když máš zapnutá oznámení, připomeneme ti konec 2 dny předem.") : ""
         switch kind {
         case .yearMonthly:
             let start = trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : ""
-            return start + L10n.f("%@ měsíčně po 12 měsíců (%@). Obnovuje se každých 12 měsíců, dokud ho nezrušíš; zrušení zastaví obnovení, platby za rok běží dál.", price, total ?? "")
+            return start + L10n.f("%@ měsíčně po 12 měsíců (%@). Obnovuje se každých 12 měsíců, dokud ho nezrušíš; zrušení zastaví obnovení, platby za rok běží dál.", price, total ?? "") + reminder
         case .yearOnce:
             let start = trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : ""
-            return start + L10n.f("%@ ročně. Obnovuje se automaticky, zrušíš kdykoli.", price)
+            return start + L10n.f("%@ ročně. Obnovuje se automaticky, zrušíš kdykoli.", price) + reminder
         case .monthly:
             return L10n.f("%@ měsíčně. Obnovuje se automaticky, zrušíš kdykoli.", price)
         }

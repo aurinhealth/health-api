@@ -1586,6 +1586,11 @@ final class SnapshotTests: XCTestCase {
         L10n.setLanguage("en")
         defer { L10n.setLanguage("cs"); UserDefaults.standard.removeObject(forKey: "AppleLanguages") }
         let american = ProOffer.plans(yearly: "$59.99", monthly: "$6.99", perMonth: "$5.00", commitment: nil, trial: true)
+        // The free week's reminder is told with the offer, only where there is a free week.
+        let reminder = L10n.tr("Když máš zapnutá oznámení, připomeneme ti konec 2 dny předem.")
+        XCTAssertTrue(american[0].terms(trialDays: true).hasSuffix(reminder))
+        XCTAssertFalse(american[0].terms(trialDays: false).contains(reminder))
+        XCTAssertFalse(american[1].terms(trialDays: american[1].trial).contains(reminder))
         try render("paywall-all-plans-us-en", height: 900, window: true) {
             AllProPlans(offers: american, selected: .constant(.yearOnce), buying: false, start: {}, redeem: {}, restore: {})
                 .background(Palette.background).environment(\.locale, L10n.locale)
