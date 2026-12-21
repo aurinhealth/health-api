@@ -298,6 +298,23 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The 1.2 goal card (a race, a long name, a plan without a race) and the card without a plan.
+    func testGoalCards() throws {
+        let race = try XCTUnwrap(DemoData.training.event.flatMap(PlanCardData.init(event:)))
+        let long = PlanCardData(name: "Half marathon in the mountains with a very long name", line: "week 3 of 20, Base", daysLeft: 120, raceDate: "2027-02-05",
+                                phases: [.init(weeks: 8, state: "now", week: 3), .init(weeks: 10, state: "next"), .init(weeks: 2, state: "next")])
+        let open = PlanCardData(name: "Stronger in 8 weeks", line: "week 1 of 8", phases: [.init(weeks: 8, state: "now", week: 1)])
+        try render("training-goal-cards", glow: Palette.Glow.training, height: 1100) {
+            VStack(spacing: 20) {
+                PlanCardBody(card: race)
+                PlanCardBody(card: long)
+                PlanCardBody(card: open)
+                OwnPaceCard(start: {}, choose: {})
+            }
+            .padding(20)
+        }
+    }
+
     func testTrainingScreen() throws {
         try render("training", glow: Palette.Glow.training) { TrainingContent(training: DemoData.training).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }
     }

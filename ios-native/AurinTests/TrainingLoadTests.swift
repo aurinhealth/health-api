@@ -79,4 +79,31 @@ final class TrainingLoadTests: XCTestCase {
         XCTAssertEqual(card.phases.map(\.state), ["done", "now", "next"])
         XCTAssertEqual(card.daysLeft, 24)
     }
+
+    /// The goal card's bars: one a week, the current one in its place; a phase
+    /// of unknown length (the sample's base) has none.
+    func testPlanCardWeeks() throws {
+        let event = try XCTUnwrap(DemoData.training.event)
+        let weeks = try XCTUnwrap(PlanCardData(event: event)).weeks
+        XCTAssertEqual(weeks.count, 12)
+        XCTAssertEqual(weeks.firstIndex(of: "now"), 8)
+        XCTAssertEqual(weeks.filter { $0 == "done" }.count, 8)
+        XCTAssertEqual(weeks.filter { $0 == "next" }.count, 3)
+    }
+
+    func testStrainGoalWord() {
+        func word(_ after: Double) -> String { NextSession.StrainGoal(now: 8.4, after: after, low: 10, high: 13).word }
+        XCTAssertEqual(word(9.9), "Pod cílem")
+        XCTAssertEqual(word(10), "V cíli")
+        XCTAssertEqual(word(13), "V cíli")
+        XCTAssertEqual(word(13.3), "Nad cílem")
+    }
+
+    func testSessionHours() {
+        XCTAssertNil(NextSession.hours("00:00", minutes: 45))
+        XCTAssertNil(NextSession.hours(nil, minutes: 45))
+        XCTAssertEqual(NextSession.hours("17:30", minutes: nil), ClockText.format("17:30"))
+        XCTAssertEqual(NextSession.hours("17:30", minutes: 45), ClockText.format("17:30") + " – " + ClockText.format("18:15"))
+        XCTAssertEqual(NextSession.hours("23:40", minutes: 45), ClockText.format("23:40") + " – " + ClockText.format("00:25"))
+    }
 }
