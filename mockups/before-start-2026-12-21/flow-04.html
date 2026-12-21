@@ -1212,7 +1212,7 @@ main{max-width:1360px}
 .phone .bar button:not(.primary),.phone .picker.short:not(.instant)>button:not(.primary),.phone .empty>button:not(.primary),.phone .guiding .sides button{display:grid;place-items:center;min-height:44px;border-radius:24px;padding:0 12px;background:#ffffffa8;color:var(--green);box-shadow:inset 0 0 0 1px #ffffff90;font-size:15px;font-weight:600;align-self:center}
 .phone .picker.short:not(.instant)>button:not(.primary){width:100%}
 .phone .bar button:not(.primary){white-space:nowrap}
-.phone.night .bar button:not(.primary),.phone.night .picker.short:not(.instant)>button:not(.primary),.phone.night .empty>button:not(.primary),.phone.night .guiding .sides button{background:#ffffff15;color:var(--green);box-shadow:inset 0 0 0 1px var(--hair)}
+.phone.night .bar button:not(.primary),.phone.night .picker.short:not(.instant)>button:not(.primary),.phone.night .empty>button:not(.primary),.phone.night .guiding .sides button{background:#365854;color:#f0fff9;box-shadow:inset 0 0 0 1px #baf7dd40}
 .phone .picker.short button:is([data-a=discard],[data-a=reset],[data-a^="removeYes:"],[data-a^="removeAsk:"],[data-a^="deleteRow:"]){color:#c2362b!important}
 .phone.night .picker.short button:is([data-a=discard],[data-a=reset],[data-a^="removeYes:"],[data-a^="removeAsk:"],[data-a^="deleteRow:"]){color:#ff998b!important}
 .phone .prevAnswer .rating button{background:#e2f5ee}
@@ -1289,6 +1289,27 @@ main{max-width:1360px}
 @media(max-height:710px){
  .live .phone .picker.short:has(.liftActions) .demo{max-width:232px;margin-block:3px}
 }
+
+/* Column names stay with their table, including when the stats scroll out. */
+.phone .table>.labels{position:sticky;top:0;z-index:5;background:#f4fcf9;color:#44665e;border-radius:14px 14px 0 0;box-shadow:0 1px 0 var(--hair)}
+.phone .table .labels .rirTitle{height:44px;width:100%;padding:0;font:inherit;color:inherit}
+.phone .table .roundLabels{display:flex;align-items:center;justify-content:space-between;padding:0 56px 0 11px;font-size:11px}
+.phone.bigger .table .roundLabels{font-size:15px}
+.phone .workScroll,.phone .preTable{scroll-padding-top:50px}
+.phone .preTable .actions .liftRest{margin-right:auto;min-width:95px;white-space:nowrap;border-radius:24px;padding:0 12px;font-size:13px;font-weight:600;background:#e1f6ef;color:#225c4e}
+.phone .preTable .actions{flex-wrap:wrap}
+.phone .gainTitle{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.phone .gainTitle svg{width:37%;min-width:62px;flex-shrink:1;color:var(--green)}
+.phone .gainTitle h2{flex:none}
+.phone .restkg .loadValue{position:relative;display:inline-block;font:inherit;color:inherit;line-height:1.15}
+.phone .restkg{overflow:hidden}
+.phone.night .table>.labels{background:#203c39;color:#d4ede6}
+.phone.night button.glass.cap:not(.primary,.chosen,.listItem),.phone.night .liftActions button.glass,.phone.night .tools .glass,.phone.night .head button.glass,.phone.night .preTable .actions .liftRest,
+.phone.night .rest .answer,.phone.night .guidance button,.phone.night .scopeRow button,.phone.night .rating button:not([aria-pressed=true]){
+ background:#365854;color:#f0fff9;box-shadow:inset 0 0 0 1px #baf7dd40}
+.phone.night .tools .glass button{color:#f0fff9}
+.phone.night :is(.rest,.prevAnswer) .rating button:not([aria-pressed=true]){background:#40645f;color:#f0fff9}
+.phone.night .rest .guidance{color:#e4fff5}
 </style>
 <main>
 <div id="board"></div></main><script>
@@ -3091,14 +3112,15 @@ function setup(el,preset,uid){
   if(!tip)return ''
   const rows=futureRows(e),next=rows[0],change=r.change
   const reps=tip.reps!==e.reps,weight=displayLoad(r,tip.kg)
-  const target=(tip.why?tip.why+' ':'')+(r.kind==='bw'?'Aim for '+tip.reps+' reps':tip.kg!==next.kg?'Next set '+weight+(tip.reps!==next.reps?' × '+tip.reps:''):reps?'Keep '+weight+', aim for '+tip.reps:'Keep '+weight)
   const apply=tip.kg!==next.kg||tip.reps!==next.reps
+  const delta=tip.kg!==next.kg?displayLoad(next,next.kg,false)+' → '+weight+(tip.reps!==next.reps?' × '+tip.reps:''):next.reps+' → '+tip.reps+' reps'
+  const target=(tip.why?tip.why+' ':'')+(apply?delta:r.kind==='bw'?'Aim for '+tip.reps+' reps':'Keep '+weight)
   const applied=change?.changes.filter(c=>!c.row.done)
   if(tip.silent&&!applied?.length)return ''
   if(compact){
    const load=applied?.[0]?.row||tip
    const goal=(r.kind==='bw'?'':displayLoad(r,load.kg)+' × ')+load.reps+(r.kind==='bw'?' reps':'')
-   return '<div class="guidance"><b>'+(applied?.length?'':tip.why?tip.why+' ':'')+'Next '+goal+'</b>'+(applied?.length?B('undo:'+key,'Undo'):apply?B('apply:'+key,'Apply'):'')+'</div>'
+   return '<div class="guidance"><b>'+(applied?.length?'':tip.why?tip.why+' ':'')+(apply&&!applied?.length?delta:'Next '+goal)+'</b>'+(applied?.length?B('undo:'+key,'Undo'):apply?B('apply:'+key,'Apply'):'')+'</div>'
   }
   if(applied?.length){
    const t=change.changes.map(c=>c.row).filter(row=>!row.done)
@@ -3132,7 +3154,7 @@ function setup(el,preset,uid){
 
  function restFields({e,r,i}){
   const unit=r.kind==='band'?'':'<small>kg'+(r.each?' each':'')+'</small>'
-  const kg=r.kind==='bw'?'<b>Bodyweight</b>':B('kg:'+e.id+':'+i,(r.kg==null?'—':displayLoad(r,r.kg,false))+unit,'restkg','data-weight="'+i+'" aria-label="'+e.name+', '+displayLoad(r)+'"')
+  const kg=r.kind==='bw'?'<b>Bodyweight</b>':B('kg:'+e.id+':'+i,'<b class="loadValue">'+(r.kg==null?'—':displayLoad(r,r.kg,false))+'</b>'+unit,'restkg','data-weight="'+i+'" aria-label="'+e.name+', '+displayLoad(r)+'"')
   return `<div class="editpair">${kg} × <label>${reps(e,r,i)}<span>reps</span></label></div>`
  }
  function rest(){
@@ -3150,6 +3172,7 @@ function setup(el,preset,uid){
    ${tempo(e)?'<p class="loadCue tempo" '+(!between&&remaining>10?'hidden':'')+'>'+tempo(e)+'</p>':''}
    </div>`
  }
+ const rirNote=()=>'<div class="rirHelp">RIR is how many more reps you could do.'+B('explain','×','','aria-label="Dismiss RIR explanation"')+'</div>'
  function table(e,pre=false){
   const pair=e.pair&&plan.filter(t=>t.pair===e.pair),ahead=waiting()?after():null
   const collapsed=!pre&&e.rows.some(t=>t.warm)&&e.rows.filter(t=>t.warm).every(t=>t.done)&&!now().r.warm
@@ -3164,11 +3187,11 @@ function setup(el,preset,uid){
     </div>${waiting()&&r===now().r?rest():!waiting()&&r===scope?.changes[0]?.row?manualScope(e):''}`
   }).join('')
   return `<div class="table card sheet ${pre?'preTable':''} ${e.kind==='band'?'bandTable':''}">
-   <div class="rowset labels"><span>Sets</span><span>Last</span><span>${e.kind==='band'?'Band':e.kind==='bw'?'Load':e.rows[0].each?'kg each':'kg'}</span><span>Reps</span>${pre?'':'<span>RIR</span><span>'+tick+'</span>'}</div>
+   <div class="rowset labels"><span>Sets</span><span>Last</span><span>${e.kind==='band'?'Band':e.kind==='bw'?'Load':e.rows[0].each?'kg each':'kg'}</span><span>Reps</span>${pre?'':B('showRir','RIR','rirTitle','aria-label="Explain RIR"')+'<span>'+tick+'</span>'}</div>
    ${collapsed?B('expand',expandWarm?'Hide warm-up sets':plural(e.rows.filter(r=>r.warm).length,'warm-up set')+' completed','showWarm','aria-expanded="'+expandWarm+'"'):''}
    ${rowHTML}
-   ${!pre&&(still||!noteClosed)&&!waiting()&&!now().r.warm?'<div class="rirHelp">RIR is how many more reps you could do.'+B('explain','×','','aria-label="Dismiss RIR explanation"')+'</div>':''}
-   ${!waiting()?`<div class="actions row"><span>${pre?(pair&&pair[0]===e?'No rest':'Rest '+clock(e.rest)):''}</span>${exerciseActions(e)}${B('plus:'+e.id,'+ Set')}</div>`:''}</div>`
+   ${!pre&&(still||!noteClosed)&&!waiting()&&!now().r.warm?rirNote():''}
+   ${!waiting()?`<div class="actions row">${pre?(pair&&pair[0]===e?'<span>No rest</span>':B('restSetup','Rest '+clock(setSec||e.rest),'glass liftRest')):'<span></span>'}${exerciseActions(e)}${B('plus:'+e.id,'+ Set')}</div>`:''}</div>`
  }
  function details(){
   return bg()+header('Sets','cancelDetail','Cancel')+`<div class="exerciseHead">${rr(current)}<div><h2>${current.name}</h2><p>${line(current)}</p></div></div>
@@ -3194,7 +3217,7 @@ function setup(el,preset,uid){
   const rest=waiting(),{e,r}=rest?after():now(),lock=surface==='lock'
   const load=displayLoad(r)+(r.each?' each':'')+' × '+r.reps
   const hint=(r.warm?'Warm-up '+r.label:'Set '+r.label+' of '+work(e).length)+(r.side==='L'?', left':r.side==='R'?', right':'')
-  const controls=rest?B('more','+15 s','glass cap')+B('skip','Start set','primary'):r.kg==null&&r.kind!=='bw'?B('toApp','Choose weight','primary'):B('log','Set done','primary')
+  const controls=rest?(remaining?B('more','+15 s','glass cap'):'')+B('skip','Start set','primary'):r.kg==null&&r.kind!=='bw'?B('toApp','Choose weight','primary'):B('log','Set done','primary')
   const progress='<i style="--pct:'+100*(rest?(remaining?Math.min(.95,1-remaining/duration):1):r.warm?0:r.label/work(e).length)+'%"></i>'
   const compact=B('island',progress+(surface==='minimal'?'':'<span class="'+(rest?'islandTime':'')+'">'+(rest?restTime():displayLoad(r))+'</span>'),'compactIsland','aria-label="Set progress"')
   const panel=`<section class="activityPanel">
@@ -3227,11 +3250,12 @@ function setup(el,preset,uid){
   ${!waiting()&&tempo(e)&&r===e.rows[0]?'<div class="sheet notice glass row">'+tempo(e)+'</div>':''}
   ${breakDays>=14&&!waiting()&&!undoChange?'<div class="sheet notice glass row">'+changeText+'</div>':''}${undoChange?'<div class="sheet notice glass row">'+changeText+B('undoChange','Undo')+'</div>':''}
   ${between||paired?`<div class="table card sheet bridge">
+   ${paired?'<div class="labels roundLabels"><span>Exercise</span><span>Load × reps</span></div>':''}
    ${paired?finishedRound(now()):B('finished:'+e.id,'<span class="tick">'+tick+'</span><div><b>'+e.name+'</b><small>'+plural(work(e).length,'set')+', '+summary+'</small></div><span>›</span>','receipt')}
    ${rest()}</div>`:table(e)}
   </div>
   ${!between&&!waiting()&&next?`<button data-a="sets:${next.id}" class="upcoming sheet glass ${ss?'pair':''}"><div class="row"><b>${ss?'Superset '+ss:'Up next'}</b></div><div class="ringrow">${rr(next)}<h3>${next.name}</h3></div></button>`:''}
-  <div class="bar">${waiting()&&!remaining?B('skip','Start set','primary')+B('more','+15 s','glass'):waiting()?B('less','−15 s','glass')+B('skip',remaining?'Skip rest':'Start set','primary')+B('more','+15 s','glass'):B('log',r.kg==null&&r.kind!=='bw'?'Choose starting weight':'Set done','primary')}</div>`
+  <div class="bar">${waiting()&&!remaining?B('skip','Start set','primary'):waiting()?B('less','−15 s','glass')+B('skip','Skip rest','primary')+B('more','+15 s','glass'):B('log',r.kg==null&&r.kind!=='bw'?'Choose starting weight':'Set done','primary')}</div>`
  }
  let early=false,editingRest=false
  const routines={
@@ -3320,6 +3344,7 @@ function setup(el,preset,uid){
  }
  function restSettings(){
   const opts=(a,value)=>'<div class="restGrid">'+[0,30,60,90,120,150,180,240].map(n=>B(a+':'+n,n?clock(n):a==='restSecs'?'Plan':'Off',n===value?'chosen':'glass')).join('')+'</div>'
+  if(page==='detail')return modal('<h2>Rest length</h2><b>'+current.name+'</b>'+opts('liftSeconds',current.rest))
   modal('<h2>Rest length</h2><b>Between working sets</b>'+opts('restSecs',setSec)+'<b>Between exercises</b>'+opts('restAcross',betweenSec)+'<p>Warm-up sets get one minute. Paired exercises run back to back.</p>')
  }
  function settings(){
@@ -3559,7 +3584,7 @@ function setup(el,preset,uid){
   return bg()+`<div class="head"><div><h2>${first?'First workout logged':early?'Workout saved':'Workout complete'}</h2><p>${free?'Free workout':'Full body'}</p></div>${coach}</div>
    <div class="recap"><section class="gym sheet card">
    <div class="numbers"><div>Time<b>${time<60?clock(time):metricTime(Math.floor(time/60))}</b></div><div>Exercises<b>${entries.length}</b></div><div>Sets<b>${sets.length}</b></div></div>
-   ${best?`<div class="gain"><small>${best.e.name} compared with last time</small><h2>+${best.r.kg-best.e.last} kg${best.r.each?' each':''}</h2><p>${best.e.last} kg × ${best.e.reps} → ${best.r.kg} kg × ${best.r.reps}</p><b>${plural(improved.length,"exercise")} improved</b></div>`:'<div class="gain"><small>Total working reps</small><h2>'+sets.reduce((n,t)=>n+t.r.reps,0)+' reps</h2><p>'+(movementCount()?movementSummary():'')+'</p></div>'}
+   ${best?`<div class="gain"><small>${best.e.name} compared with last time</small><div class="gainTitle"><h2>+${best.r.kg-best.e.last} kg${best.r.each?' each':''}</h2>${gainTrend(best)}</div><p>${best.e.last} kg × ${best.e.reps} → ${best.r.kg} kg × ${best.r.reps}</p><b>${plural(improved.length,"exercise")} improved</b></div>`:'<div class="gain"><small>Total working reps</small><h2>'+sets.reduce((n,t)=>n+t.r.reps,0)+' reps</h2><p>'+(movementCount()?movementSummary():'')+'</p></div>'}
    </section>
    <div class="sheet card coachNote"><b>Next time</b><div>${next}</div></div>
 
@@ -3630,10 +3655,15 @@ function setup(el,preset,uid){
   const table=el.querySelector('.workScroll,.table'),row=el.querySelector('.rest,.now')
   // Reserve the footer and Up next in normal flex flow. Keep the header fixed
   // whenever the complete active set or rest can fit below it.
+  const labelHeight=table?.querySelector('.labels')?.offsetHeight||0
   if(table?.classList.contains('workScroll')){
    const statsCard=table.querySelector('.stats'),tools=table.querySelector('.tools')
    const fixed=statsCard.offsetHeight+tools.offsetHeight+10
-   if(!row||row.offsetHeight+28<=table.clientHeight-fixed){
+   const previous=row?.previousElementSibling
+   const neighbours=waiting()&&previous?.matches('.rowset.done')
+    ? previous.offsetHeight+(previous.previousElementSibling?.matches('.done')?previous.previousElementSibling.offsetHeight:0)+(row.nextElementSibling?.offsetHeight||0)
+    : 0
+   if(!row||row.offsetHeight+labelHeight+neighbours+28<=table.clientHeight-fixed){
     table.before(statsCard,tools)
    }
   }
@@ -3641,20 +3671,28 @@ function setup(el,preset,uid){
   if(changed&&table&&!waiting()&&changed.offsetTop+changed.offsetHeight>table.clientHeight)table.scrollTop=changed.getBoundingClientRect().bottom-table.getBoundingClientRect().bottom+18
   if(row&&table){
    const following=row.nextElementSibling
-   const fitLast=waiting()&&following?.matches('.rowset:last-child')&&following.getBoundingClientRect().bottom-row.getBoundingClientRect().top+24<=table.clientHeight
+   const fitLast=waiting()&&following?.matches('.rowset:last-child')&&following.getBoundingClientRect().bottom-row.getBoundingClientRect().top+labelHeight+24<=table.clientHeight
    const target=fitLast?following:changed&&!waiting()?changed:row
    const bottom=table.getBoundingClientRect().bottom-16.5
    const delta=target.getBoundingClientRect().bottom-bottom
    if(delta>0){
-    const shift=table.querySelector('.stats')?.offsetHeight||0
-    table.scrollTop+=Math.max(delta,shift)
+    const tools=table.querySelector('.tools')
+    let shift=delta
+    if(tools){
+     // Land on a whole toolbar or the table, never on part of the stats card.
+     const grid=table.querySelector('.table'),top=table.getBoundingClientRect().top
+     const toolTop=tools.getBoundingClientRect().top-top
+     shift=toolTop>=delta?toolTop:Math.max(delta,grid.getBoundingClientRect().top-top)
+     grid.style.marginBottom=Math.max(0,Math.ceil(shift+table.clientHeight-table.scrollHeight))+'px'
+    }
+    table.scrollTop+=shift
    }
-   if(waiting()&&row.getBoundingClientRect().top<table.getBoundingClientRect().top&&!editingAnswer)
-    table.scrollTop+=row.getBoundingClientRect().top-table.getBoundingClientRect().top-6
+   if(row.getBoundingClientRect().top<table.getBoundingClientRect().top+labelHeight&&!editingAnswer)
+    table.scrollTop+=row.getBoundingClientRect().top-table.getBoundingClientRect().top-labelHeight-6
   }
   for(const node of el.querySelectorAll('.workScroll,.preTable,.fList,.recap,.guiding')){
    const fade=()=>{
-    node.classList.toggle('fadeStart',node.scrollTop>1)
+    node.classList.toggle('fadeStart',node.scrollTop>1&&!node.querySelector('.labels'))
     node.classList.toggle('fadeEnd',node.scrollHeight>node.clientHeight+node.scrollTop+1)
    }
    node.onscroll=fade;fade()
@@ -3825,6 +3863,14 @@ function setup(el,preset,uid){
    if(inMenu&&editRir)return modal('<h2>'+e.name+'</h2>'+question(editRir))
    return
   }
+  if(a==='showRir'){
+   noteClosed=false
+   const table=hit.closest('.table')
+   table.querySelector('.rirHelp')?.remove()
+   hit.closest('.labels').insertAdjacentHTML('afterend',rirNote())
+   table.parentElement.scrollTop+=table.getBoundingClientRect().top-table.parentElement.getBoundingClientRect().top
+   return
+  }
   if(a==='explain'){noteClosed=true;return show()}
   if(a==='complete'){completed=true;go('card');board.querySelector('.flowTop select').value='completed';return}
   if(a==='viewSummary'){page='end';return show()}
@@ -3928,6 +3974,7 @@ function setup(el,preset,uid){
   if(a==='resumeAll')return resumeWorkout()
   if(a==='hideAll')return go('hidden')
   if(a==='resumeSaved'){endTime=0;early=false;startTime+=Date.now()-savedAt;exerciseTime+=Date.now()-savedAt;return rebuild()}
+  if(a==='liftSeconds'){current.rest=id;show();return}
   if(a==='restSetup')return restSettings()
   if(a==='restSecs'||a==='restAcross'){if(a==='restSecs')setSec=id;else betweenSec=id;show();return restSettings()}
   if(a==='rowOps')return rowMenu(e,r,+j)
@@ -4126,9 +4173,32 @@ function setup(el,preset,uid){
   }
   if(a==='apply'||a==='undo'){
    const popup=!!hit.closest('.popup')
+   const next=futureRows(e)[0],oldKg=next?.kg
    if(a==='apply')applyLoad(e,r);else revert(r)
-
    show()
+   if(a==='apply'&&next&&r.change){
+    const changedKg=next.kg!==oldKg
+    const key=e.id+':'+e.rows.indexOf(next)
+    const field=el.querySelector(changedKg?'[data-a="kg:'+key+'"] .loadValue':'[data-reps="'+key+'"]')
+    if(field){
+     const from=reduced()?{opacity:0}:{opacity:0,transform:'translateY('+(next.kg<oldKg?'-':'')+'75%)'}
+     const timing={duration:reduced()?150:260,easing:'ease-out'}
+     if(changedKg&&!reduced()){
+      const prior=field.cloneNode(false)
+      prior.className=''
+      prior.textContent=displayLoad(next,oldKg,false)
+      prior.setAttribute('aria-hidden','true')
+      prior.style.cssText='position:absolute;inset:0;text-align:center'
+      const slot=document.createElement('b')
+      slot.style.cssText='position:relative;right:auto;display:inline-grid;font:inherit;overflow:hidden'
+      field.replaceWith(slot)
+      slot.append(field,prior)
+      prior.animate([{opacity:1,transform:'none'},{opacity:0,transform:next.kg<oldKg?'translateY(100%)':'translateY(-100%)'}],timing).onfinish=()=>slot.replaceWith(field)
+     }
+     field.animate([from,{opacity:1,transform:'none'}],timing)
+    }
+    if(!still)navigator.vibrate?.(8)
+   }
    if(popup)modal('<h2>'+e.name+'</h2>'+question(editRir))
   }
  }
@@ -4155,20 +4225,34 @@ function setup(el,preset,uid){
   if(track)track.style.width=100*(1-remaining/duration)+'%'
  }
   function gearPicker(){return modal('<h2>Equipment</h2><div class="gearGrid">'+equipment.map((m,i)=>B('equip:'+i,m,i===gear?'chosen':'glass')).join('')+'</div>','Cancel')}
- function historyPanel(x){
-  if(first||x.last==null)return '<div class="insight"><b>No sessions yet</b><p>Your completed sets will appear here after your first workout.</p></div>'
+ function pastSessions(x){
+  if(first||x.last==null)return []
   // Sample work sets, following the GymHistory.Session and Lift fields.
   const row=make(x.id).rows.at(-1),step=bounds(row)[1]
-  const sessions=[3,2,2,1,0,0].map((delta,i)=>{
+  return [3,2,2,1,0,0].map((delta,i)=>{
    const kg=possible(row,x.last-delta*step)?x.last-delta*step:x.last
    return {date:['Nov 9','Nov 16','Nov 23','Nov 30','Dec 7','Dec 14'][i],sets:Array.from({length:x.n},(_,j)=>({kg,reps:x.reps-(j===x.n-1&&[1,4].includes(i)?1:0)}))}
   })
+ }
+ function weightChart(weights,compact=false){
+  const low=Math.min(...weights),high=Math.max(...weights)
+  const points=weights.map((w,i)=>[18+i*260/(weights.length-1),58-35*(w-low)/(high-low||1)])
+  return `<svg viewBox="0 0 296 72" role="img" aria-label="Working weight in kg, ${weights.join(', ')}"><polyline points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="${compact?5:2.5}" stroke-linejoin="round"/>${points.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${compact?7:4}" fill="currentColor"/>`+(compact?'':`<text x="${x}" y="${y-10}" text-anchor="middle" fill="currentColor" font-size="12">${weights[i]}</text>`)).join('')}</svg>`
+ }
+ function gainTrend(best){
+  const past=pastSessions(catalog[best.e.id])
+  if(past.length<4||best.r.kind==='band')return ''
+  return weightChart([...past.slice(-5).map(s=>s.sets[0].kg),best.r.kg],true)
+ }
+ function historyPanel(x){
+  const sessions=pastSessions(x)
+  if(!sessions.length)return '<div class="insight"><b>No sessions yet</b><p>Your completed sets will appear here after your first workout.</p></div>'
+  const row=make(x.id).rows.at(-1)
   const best=sessions.flatMap(s=>s.sets).sort((a,b)=>b.kg-a.kg||b.reps-a.reps)[0]
   const weights=sessions.map(s=>s.sets[0].kg),low=Math.min(...weights),high=Math.max(...weights)
-  const points=weights.map((w,i)=>[18+i*52,58-35*(w-low)/(high-low||1)])
   return `<div class="trend"><small>Best working set</small><h2>${displayLoad(row,best.kg)} × ${best.reps} reps</h2>
    ${row.kind==='band'?'':`<div class="row"><b>Working weight${row.each?' per hand':''}</b><b>${high>low?'+'+Number((high-low).toFixed(2))+' kg':'Steady'}</b></div>
-   <svg viewBox="0 0 296 72" aria-label="Working weight in kg"><polyline points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="2.5"/>${points.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="4" fill="currentColor"/><text x="${x}" y="${y-10}" text-anchor="middle" fill="currentColor" font-size="12">${weights[i]}</text>`).join('')}</svg>
+   ${weightChart(weights)}
    <div class="row"><small>Nov 9</small><small>Dec 14</small></div>`}</div>
    <div><b>Past sessions</b>${sessions.reverse().map(({date,sets})=>`<div class="historyLine row"><span>${date}</span><b>${displayLoad(row,sets[0].kg)}</b><span>${sets.map(r=>r.reps).join(', ')} reps</span></div>`).join('')}</div>`
  }
