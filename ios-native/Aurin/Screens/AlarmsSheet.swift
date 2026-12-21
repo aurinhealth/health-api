@@ -273,6 +273,7 @@ struct AlarmsSheet: View {
             Text(verbatim: note ?? ringSentence)
                 .font(Typo.small).foregroundStyle(note == nil ? Palette.muted : Palette.rust)
                 .fixedSize(horizontal: false, vertical: true)
+            if note != nil, SystemAlarm.denied { OpenSettingsLink() }
         }
     }
 
@@ -376,7 +377,15 @@ struct AlarmsSheet: View {
                 OtherAlarm(time: SleepSettingsForm.text($0.time), days: $0.days, goal: $0.goal > 0 ? $0.goal : nil)
             })
         ]
-        if onceChanged, let date = tonight?.date {
+        if onceChanged {
+            // Tonight's plan comes with Health (its evening and the length chosen for it):
+            // loaded first when it isn't yet, and without it the sheet stays open and says
+            // so, instead of dropping the change and closing as saved (audit T2).
+            if tonight == nil { await model.refreshHealth() }
+            guard let date = tonight?.date else {
+                note = L10n.tr("Změnu jen na zítřek se nepodařilo uložit. Zkus to znovu.")
+                return
+            }
             let chosen = tonight?.chosen
             let wake = once.map { SleepSettingsForm.text($0) } ?? ""
             let length: JSONValue = chosen.map { JSONValue.number(Double($0)) } ?? JSONValue.null

@@ -417,10 +417,12 @@ struct LiveGymView: View {
         }
         day = next
         // Into a drop set straight away, no rest.
-        let intoDrop = upcoming.flatMap { row in next.exercises.flatMap(\.sets).first(where: { $0.row == row }) }?.drop == true
-        let rest = intoDrop ? 0 : set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
+        let following = upcoming.flatMap { row in next.exercises.flatMap(\.sets).first(where: { $0.row == row }) }
+        let intoDrop = following?.drop == true && following?.side == set.side
+        // Left done: the right side after the plan's short switch (none without it).
+        let otherSide = set.side == "L" && following?.side == "P" && following?.number == set.number && following?.warmup == set.warmup && following?.drop == set.drop
+        let rest = intoDrop ? 0 : otherSide ? (set.plannedSideRest ?? 0) : set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
         if rest > 0 {
-            let following: GymSet? = upcoming.flatMap { row in next.exercises.flatMap { $0.sets }.first { $0.row == row } }
             restNext = following.map { Self.describe($0) }
             restEnd = Date().addingTimeInterval(TimeInterval(rest))
         }
@@ -542,6 +544,7 @@ struct LiveGymView: View {
     /// shows the session done.
     private func finish() async {
         guard var next = day else { return }
+        let before = next
         saving = true
         defer { saving = false }
         saveTask?.cancel()
@@ -553,10 +556,18 @@ struct LiveGymView: View {
         day = next
         if !model.demo {
             do {
-                try await model.saveGym(next, date: date)
+                // Waits for a set still being saved, so a refusal shows here (bod 30.2).
+                try await model.saveGym(next, date: date, wait: true)
                 error = nil
             } catch {
                 self.error = L10n.f("Trénink se nepodařilo uložit: %@", error.localizedDescription)
+                // Not saved and not waiting in the queue either: the sets not done
+                // yet come back, on screen and in the day's copy (bod 30.3). A
+                // finished sheet the queue sends later stays finished here too.
+                if !model.writes.gymQueued.contains(date) && !model.writes.items.contains(where: { $0.key == "gym:" + date }) {
+                    day = before
+                    GymDayCache.save(before, date: date)
+                }
                 return
             }
             // A session with sets goes to the apps chosen in Zdroje dat (Aurin posílá).

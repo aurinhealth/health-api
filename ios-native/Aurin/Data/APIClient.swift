@@ -327,6 +327,19 @@ final class APIClient: @unchecked Sendable {
     /// The same wrapped, so a failed read (nil from try?) differs from never asked (.some(nil)).
     func productEmailsChoice() async throws -> Bool?? { .some(try await productEmails()) }
 
+    /// "Share usage data" (src/usage-stats.js): true while counted, false once
+    /// turned off, .some(nil) while the app has not told this account yet.
+    func usageSharing() async throws -> Bool?? {
+        struct Consent: Decodable { let usage: Bool? }
+        struct Me: Decodable { let consent: Consent? }
+        let me: Me = try await get("/app/api/me")
+        return .some(me.consent?.usage)
+    }
+
+    func setUsageSharing(_ on: Bool) async throws {
+        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["usage": JSONValue.bool(on)])
+    }
+
     func setProductEmails(_ wanted: Bool) async throws {
         let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["productEmails": JSONValue.bool(wanted)])
     }
@@ -634,10 +647,11 @@ final class APIClient: @unchecked Sendable {
         return response.recipes ?? []
     }
 
-    /// A new recipe: the ingredients with their values for the amount used.
-    func saveRecipe(name: String, servings: Double, ingredients: [JSONValue]) async throws {
-        let _: JSONValue = try await send("/app/api/food/recipes", method: "POST",
-                                          body: ["name": JSONValue.string(name), "servings": .number(servings), "ingredients": .array(ingredients)])
+    /// A new recipe, or a saved one changed (id): the ingredients with their values for the amount used.
+    func saveRecipe(id: String? = nil, name: String, servings: Double, ingredients: [JSONValue]) async throws {
+        var body: JSONObject = ["name": .string(name), "servings": .number(servings), "ingredients": .array(ingredients)]
+        if let id { body["id"] = .string(id) }
+        let _: JSONValue = try await send("/app/api/food/recipes", method: "POST", body: body)
     }
 
     func deleteRecipe(id: String) async throws {
@@ -847,8 +861,25 @@ final class APIClient: @unchecked Sendable {
 
     /// Ends the session on the server too; the cookie goes either way.
     func logout() async {
-        _ = try? await session.data(for: makeRequest("/app/logout", method: "POST"))
+        let value = HTTPCookieStorage.shared.cookies(for: baseURL)?.first { $0.name == Self.sessionCookie }?.value
+        let answer = try? await session.data(for: makeRequest("/app/logout", method: "POST"))
+        let heard = (answer?.1 as? HTTPURLResponse).map { $0.statusCode < 500 } ?? false
+        // No signal: the server ends that session at the next one (endLeftSession).
+        if !heard, let value, let host = baseURL.host() { SessionKeychain.endLater(value, host: host) }
         signOut()
+    }
+
+    /// A sign-out that had no signal ends its session now. Only while this phone
+    /// has no session of its own: the server's sign-out ends every session of the
+    /// account, so a sign-in made since keeps working (it replaced that session here).
+    func endLeftSession() async {
+        guard let host = baseURL.host(), let value = SessionKeychain.leftToEnd(host) else { return }
+        guard !hasSession else { SessionKeychain.forgetLeft(host); return }
+        var request = makeRequest("/app/logout", method: "POST")
+        request.httpShouldHandleCookies = false
+        request.setValue("\(Self.sessionCookie)=\(value)", forHTTPHeaderField: "Cookie")
+        guard let (_, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse, http.statusCode < 500 else { return }
+        SessionKeychain.forgetLeft(host)
     }
 
     func signOut() {
@@ -1090,7 +1121,7 @@ struct GymNext: Decodable, Equatable {
         let localKg = local.work.first?.kg
         if let kg = item(name)?.kg, kg > 0, localKg != nil, kg != localKg {
             out.work = local.work.map { GymSuggestion.Planned(kg: kg, reps: $0.reps) }
-            out.warmups = GymCoach.warmups(for: kg)
+            out.warmups = GymCoach.warmups(for: kg, known: local.known, machine: local.machine)
             out.line = L10n.f("Dnes %@ %@ podle tvých posledních tréninků.", GymCoach.shown(kg), Units.weightUnit)
         }
         if let warning, !warning.isEmpty { out.line = warning }

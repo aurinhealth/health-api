@@ -738,8 +738,16 @@ struct TrainingModeView: View {
                 }
             }
             // The rest before this exercise, after the last set of the one before.
-            if let end = restEnd, !exercise.sets.contains(where: { $0.row == restAfter }) {
-                LiveRestGap(end: end, total: restTotal)
+            // The rest's cell here whenever the table can't show it (the rest
+            // before this exercise, another exercise open, a rest begun on the
+            // watch): the cell is the rest's only clock.
+            if let end = restEnd, viewing != nil || restRow(exercise) == nil {
+                if exercise.sets.contains(where: \.done), let set = nextSet(exercise) {
+                    LiveRestCell(info: restInfo(next: set, in: exercise, last: cableShown(history.last(exercise.name, before: date), exercise)),
+                                 end: end, total: restTotal) { keepFromRest(set, in: exercise) }
+                } else {
+                    LiveRestCell(info: restInfo(before: exercise, in: day), end: end, total: restTotal)
+                }
             }
             if let partner, let letter = ExerciseOrder.letter(exercise.superset) {
                 LiveSupersetClasp(letter: letter) {
@@ -839,14 +847,24 @@ struct TrainingModeView: View {
     private func card(_ exercise: GymExercise, offset: Int, running: Bool) -> some View {
         let named = !running
         return VStack(alignment: .leading, spacing: 8) {
+            // Before the first set, the warm-up too: how to move (without a rest its cell is not there to say it).
+            if running, restEnd == nil, !exercise.sets.contains(where: \.done), let cue = cue(exercise) {
+                HStack(spacing: 8) {
+                    TwoLights(size: 14).accessibilityHidden(true)
+                    Text(verbatim: cue).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
+                }
+                .padding(.horizontal, 8)
+            }
             LiveSetCard(title: named ? exercise.name : nil,
                         onFold: running ? nil : { withMotion(.snappy) { viewing = nil } },
                         onHistory: { historyFor = exercise.name },
                         onTechnique: { technique = exercise.name },
                         onFilm: formOn && FormExercise.of(exercise.name) != nil ? { filming = exercise.name } : nil,
                         // Each side only for a one-sided exercise (or one done by sides): never on a push-up (617 C15).
-                        sidesTitle: sidesOpen(exercise) && showsSides(exercise) ? L10n.tr(exercise.sidesAhead ? "Obě strany" : "Každá strana") : nil,
+                        sidesOn: sidesOpen(exercise) && showsSides(exercise) ? exercise.sidesAhead : nil,
                         onSides: { Task { await setSides(exercise, !exercise.sidesAhead) } },
+                        restTitle: running ? restTitle(exercise, offset: offset) : nil,
+                        onRest: { workoutSettings = true },
                         onAddSet: { Task { await addSet(at: offset) } },
                         disabled: saving,
                         cable: cableChip(exercise)) {
@@ -974,7 +992,7 @@ struct TrainingModeView: View {
             } else if waiting {
                 EmptyView()
             } else if let end = restEnd {
-                LiveRestButton(title: startTitle(exercise), end: end, total: restTotal, shift: { shiftRest($0) }) {
+                LiveRestButton(end: end, shift: { shiftRest($0) }) {
                     viewing = nil
                     restEnd = nil
                 }
@@ -993,11 +1011,93 @@ struct TrainingModeView: View {
         .padding(.top, 8).padding(.bottom, 6)
     }
 
-    /// "Start set 3", "Start warm-up set" on the rest's button.
-    private func startTitle(_ exercise: GymExercise) -> String {
-        guard let set = nextSet(exercise) else { return L10n.tr("Začít") }
-        if set.warmup { return L10n.tr("Začít rozcvičkovou sérii") }
-        return L10n.f("Začít sérii %@", set.number)
+    /// The done set the running rest's cell stands under in the exercise's
+    /// table: the one the rest began after, with a set still to do after it.
+    private func restRow(_ exercise: GymExercise) -> Int? {
+        guard restEnd != nil, let row = restAfter, exercise.sets.contains(where: { $0.row == row }),
+              exercise.sets.first(where: { $0.row > row })?.done == false else { return nil }
+        return row
+    }
+
+    /// "Keep 27,5 kg" in the rest's cell: as under the set at hand.
+    private func keepFromRest(_ set: GymSet, in exercise: GymExercise) {
+        if let change = adjusted(set, in: exercise) { keep(change.from, in: exercise) } else { keepPlan(in: exercise) }
+    }
+
+    /// "Rest 1:30" under the sets: the rest planned after the set at hand
+    /// (a tap opens the rest lengths). Nil while a rest runs (its cell has the
+    /// time) and in a superset where the partner follows with no rest.
+    private func restTitle(_ exercise: GymExercise, offset: Int) -> String? {
+        guard restEnd == nil, let set = nextSet(exercise),
+              set.warmup || day.flatMap({ Self.supersetTurn($0.exercises, from: offset) })?.rest != SupersetRest.none,
+              let seconds = plannedRest(after: set, next: exercise.sets.first { $0.row > set.row }, offset: offset), seconds > 0 else { return nil }
+        return L10n.f("Odpočinek %@", Self.clock(seconds))
+    }
+
+    /// The rest's cell between two sets: the next set's target, how its weight
+    /// moved and one line to compare (why it moved, else what last time was).
+    private func restInfo(next set: GymSet, in exercise: GymExercise, last: GymHistory.Session?) -> LiveRestInfo {
+        let pounds = lb(exercise.name)
+        let unit = LiftWeight.unit(machineLb: pounds)
+        let weight = restKg(set, in: exercise)
+        let reps = Fmt.range(carried(set, in: exercise)?.reps ?? set.plannedReps ?? "")
+        var info = LiveRestInfo(label: L10n.tr(set.warmup ? "Rozcvička" : "Další série"),
+                                title: weight.isEmpty ? L10n.f("%@ opak.", reps) : weight + " " + unit + (reps.isEmpty ? "" : " × " + reps))
+        if let change = adjusted(set, in: exercise) {
+            let before = exercise.sets.first { $0.row == change.from }?.kg
+            info.delta = LiveRestInfo.delta(from: LiftWeight.shown(before, machineLb: pounds), to: weight)
+            info.keep = change.keep + " " + unit
+            info.lines = [change.text]
+        } else if let change = warmupMoved(set, in: exercise) {
+            info.keep = change.keep + " " + unit
+            info.lines = [change.text]
+        } else if let before = GymSessionMath.lastTime(set, in: exercise, last: last) {
+            info.lines = [L10n.f("Minule %@", before)]
+        }
+        info.cue = cue(exercise)
+        return info
+    }
+
+    /// The rest's cell before an exercise: its name and first weight, what to
+    /// load on the bar, and what the exercise just done added up to.
+    private func restInfo(before exercise: GymExercise, in day: GymDay) -> LiveRestInfo {
+        let pounds = lb(exercise.name)
+        // The first set to do, a warm-up too: its weight is what goes on the bar now.
+        let weight = exercise.sets.first { !$0.done }.map { restKg($0, in: exercise) } ?? ""
+        var info = LiveRestInfo(label: L10n.tr("Další cvik"),
+                                title: weight.isEmpty ? exercise.name : exercise.name + " " + weight + " " + LiftWeight.unit(machineLb: pounds))
+        info.cue = cue(exercise)
+        info.cueSeconds = nil
+        if let setup = setupText(exercise, weight) { info.lines.append(setup) }
+        // Only an exercise that is over: in a superset its sets so far would be compared with all of last time's.
+        if let done = day.exercises.first(where: { $0.sets.contains { $0.row == restAfter } }), done.sets.allSatisfy(\.done),
+           let top = done.sets.filter(\.done).compactMap({ $0.kg.flatMap(LiftWeight.number) }).max(), top > 0 {
+            let reps = String(GymSessionMath.doneReps([done]))
+            let kg = (LiftWeight.shown(GymDay.kgText(top), machineLb: lb(done.name)) ?? "") + " " + LiftWeight.unit(machineLb: lb(done.name))
+            let before = history.last(done.name, before: date)?.sets.compactMap(\.reps).reduce(0, +) ?? 0
+            info.lines.append(before > 0 ? L10n.f("%@: %@ opak. na %@, minule %@.", done.name, reps, kg, Fmt.int(before))
+                              : L10n.f("%@: %@ opak. na %@.", done.name, reps, kg))
+        }
+        return info
+    }
+
+    /// "Lower in 2–3 s, explode up": the tempo the plan gives the exercise's work sets (GymCue).
+    private func cue(_ exercise: GymExercise) -> String? {
+        GymCue.tempo(exercise.sets.first { $0.work }?.note)
+    }
+
+    /// "Set up: 20 kg bar and 20 + 5 kg per side." for a lift done with plates, at a weight as shown.
+    private func setupText(_ exercise: GymExercise, _ weight: String) -> String? {
+        guard let usual = usualBar(exercise), let shown = LiftWeight.number(weight) else { return nil }
+        let bar = PlateBar.saved(exercise.name) ?? usual
+        let unit = LiftWeight.unit()
+        // One sleeve (a T-bar row): the plates are the weight, counted once, like platesText.
+        if bar == .machine, PlateBar.onePeg(exercise.name, stations: catalog.first(where: { $0.name == exercise.name })?.stations ?? []) {
+            return PlateLoad.perSide(shown * 2, bar: 0, sizes: PlateLoad.sizes).map { L10n.f("Nachystej: %@.", $0 + " " + unit) }
+        }
+        guard shown > bar.weight, let plates = PlateLoad.perSide(shown, bar: bar.weight, sizes: PlateLoad.sizes) else { return nil }
+        guard bar.weight > 0 else { return L10n.f("Nachystej: %@ na každou stranu.", plates + " " + unit) }
+        return L10n.f("Nachystej: tyč %@ a %@ na každou stranu.", PlateLoad.text(bar.weight) + " " + unit, plates + " " + unit)
     }
 
     private func showsSides(_ exercise: GymExercise) -> Bool {
@@ -1026,11 +1126,14 @@ struct TrainingModeView: View {
         }
     }
 
-    /// The sets with the rest between the rows: taken in ink, planned in grey,
-    /// the one running now filling in green. The coach's change for the set at
-    /// hand ("Set 2 felt moderate. Try 102.5 kg.") under its row.
+    /// The sets, with no rest lines between the rows (set screen v13): the
+    /// rest running now is a cell under the set just done, with the next set's
+    /// target. Without a rest the coach's change for the set at hand ("Set 1
+    /// only 6 of 8. Next one lighter.") is under its row.
     private func setTable(_ exercise: GymExercise, offset: Int, current set: GymSet?) -> some View {
         let last = cableShown(history.last(exercise.name, before: date), exercise)
+        // The rest after one of these sets: its cell says how the next set's weight moved.
+        let resting = restEnd != nil && exercise.sets.contains { $0.row == restAfter }
         return VStack(spacing: 0) {
             if let asked = cableAsks(exercise), let top = asked.sets.compactMap(\.kg).max() {
                 CableLastTimeCard(kg: (LiftWeight.shown(GymDay.kgText(top), machineLb: lb(exercise.name)) ?? "") + " " + LiftWeight.unit(machineLb: lb(exercise.name))) { r in
@@ -1045,14 +1148,20 @@ struct TrainingModeView: View {
                 setRow(s, exercise, current: set, last: last, offset: offset)
                     .modifier(SwipeToDelete(enabled: !saving) { Task { await deleteSet(s) } })
                     .id(s.row == set?.row ? Self.atHandID : "set\(s.row)")
-                if s.row == set?.row, let change = adjusted(s, in: exercise) {
+                if !resting, s.row == set?.row, let change = adjusted(s, in: exercise) {
                     AdjustmentNote(text: change.text, keep: change.keep) { keep(change.from, in: exercise) }
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                } else if s.row == set?.row, let change = warmupMoved(s, in: exercise) {
+                } else if !resting, s.row == set?.row, let change = warmupMoved(s, in: exercise) {
                     AdjustmentNote(text: change.text, keep: change.keep) { keepPlan(in: exercise) }
                         .padding(.horizontal, 8).padding(.vertical, 2)
                 }
-                gap(after: s, in: exercise, offset: offset)
+                if let end = restEnd, viewing == nil, restRow(exercise) == s.row, let next = exercise.sets.first(where: { $0.row > s.row }) {
+                    LiveRestCell(info: restInfo(next: next, in: exercise, last: last), end: end, total: restTotal) { keepFromRest(next, in: exercise) }
+                    .padding(.horizontal, 4).padding(.vertical, 4)
+                } else if s.row != exercise.sets.last?.row {
+                    Rectangle().fill(Palette.hairline).frame(height: 1).padding(.horizontal, 8)
+                        .accessibilityHidden(true)
+                }
             }
             if let from = cableFrom[exercise.name], let last = history.last(exercise.name, before: date) {
                 CableConvertedRow(from: from) { r in Task { await relabelLast(exercise, last.date, r) } }
@@ -1063,29 +1172,16 @@ struct TrainingModeView: View {
         .padding(.horizontal, 4)
     }
 
-    /// The line under a set: the rest after it.
-    @ViewBuilder
-    private func gap(after s: GymSet, in exercise: GymExercise, offset: Int) -> some View {
-        let next = exercise.sets.first { $0.row > s.row }
-        if let end = restEnd, restAfter == s.row, next?.done == false {
-            LiveRestGap(end: end, total: restTotal)
-        } else if s.done, next?.done != false, let taken = restTaken[s.row] {
-            LiveRestGap(seconds: taken, taken: true)
-        } else {
-            // The longer rest after the last set says why it is longer (617 C15).
-            LiveRestGap(seconds: plannedRest(after: s, next: next, offset: offset), note: next == nil ? L10n.tr("před dalším cvikem") : nil)
-        }
-    }
-
     /// The rest the app gives after a set (as Set done starts it): none into a
-    /// drop set or the other side, a minute after a warm-up, the longer one
+    /// drop set, the plan's switch into the other side, a minute after a warm-up, the longer one
     /// before the next exercise after the last set.
     private func plannedRest(after s: GymSet, next: GymSet?, offset: Int) -> Int? {
         guard let next else {
             guard let day, let after = Self.nextUndone(day.exercises, after: offset), after > offset else { return nil }
             return GymRestSettingsView.before(day.exercises[safe: after], setting: restExercises)
         }
-        if next.drop || (s.side == "L" && next.side == "P") { return 0 }
+        if next.drop && next.side == s.side { return 0 }
+        if s.side == "L" && next.side == "P" && next.number == s.number && next.warmup == s.warmup && next.drop == s.drop { return s.plannedSideRest ?? 0 }
         return s.warmup ? 60 : GymRestSettingsView.between(s, setting: restSets)
     }
 
@@ -1288,7 +1384,7 @@ struct TrainingModeView: View {
         guard let usual = usualBar(exercise) ?? (stack || (machine && !lb(exercise.name)) ? .machine : nil) else { return nil }
         return PlateTarget(id: set.row, exercise: exercise.name, title: set.warmup ? exercise.name : L10n.f("%@, série %@", exercise.name, set.number),
                            kg: LiftWeight.number(LiftWeight.kgText(shown, machineLb: lb(exercise.name))), usual: usual, stack: machine ? stack : nil,
-                           oneSide: !PlateBar.oneSided.isDisjoint(with: stations))
+                           oneSide: PlateBar.onePeg(exercise.name, stations: stations))
     }
 
     /// The bar loaded: the set at hand takes the weight, and so do the work
@@ -1313,7 +1409,7 @@ struct TrainingModeView: View {
         guard let usual = usualBar(exercise), let shown = LiftWeight.number(weight) else { return nil }
         let bar = PlateBar.saved(exercise.name) ?? usual
         // One sleeve (a T-bar row): the plates are the weight, counted once.
-        if bar == .machine, !PlateBar.oneSided.isDisjoint(with: catalog.first(where: { $0.name == exercise.name })?.stations ?? []) {
+        if bar == .machine, PlateBar.onePeg(exercise.name, stations: catalog.first(where: { $0.name == exercise.name })?.stations ?? []) {
             return PlateLoad.perSide(shown * 2, bar: 0, sizes: PlateLoad.sizes).map { L10n.f("Kotouče: %@", $0) }
         }
         guard shown > bar.weight, let plates = PlateLoad.perSide(shown, bar: bar.weight, sizes: PlateLoad.sizes) else { return nil }
@@ -1496,6 +1592,11 @@ struct TrainingModeView: View {
         let key = part.kind.key + id
         if !StretchingCard.done(stretchesDone, date: date).contains(key) {
             stretchesDone = StretchingCard.toggled(stretchesDone, date: date, id: key)
+            if part.kind == .stretching, let day,
+               let routine = GymDayParts.resolved(day, stored: dayParts, date: date).routine(part, day: day),
+               routineDone(routine, kind: .stretching) {
+                UserDefaults.standard.set(date, forKey: "gym.cooldown.completed")
+            }
         }
     }
 
@@ -2712,12 +2813,17 @@ struct TrainingModeView: View {
     private func swapExercise(_ name: String, for alt: GymAlternative) async {
         guard var next = day else { return }
         let before = next, swapsBefore = swaps, indexBefore = index
-        let rows = Set(next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row))
+        let open = next.exercises.filter { $0.name == name }.flatMap(\.sets).filter { !$0.done }.map(\.row)
         let onScreen = next.exercises[safe: index]?.name == name
-        next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string)
+        let gone = next.replace(exercise: name, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string,
+            isolation: alt.isolation, warmup: alt.warmup)
+        rowsGone(gone)
+        var added: [Int] = []
+        let rows = Set(open.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
         if GymSides.splitsItself(alt.name), let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }),
            let swapped = next.exercises[safe: at], !swapped.bySides, !swapped.sets.contains(where: \.done) {
-            next.setSides(at: at, true)
+            added = next.setSides(at: at, true)
+            rowsBack(added)
         }
         // Swapped before a set was done: its time so far goes with it (the watch keeps it by the row).
         if !next.exercises.contains(where: { $0.name == name }) { live.rename(name, to: alt.name) }
@@ -2726,7 +2832,8 @@ struct TrainingModeView: View {
         swaps = GymSwaps.list(date)
         // The timer goes back only when it moved and the new exercise had no time of its own before.
         lastSwap = SwapUndo(from: name, to: alt.name, day: before, after: next, swaps: swapsBefore, index: indexBefore,
-                            renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }))
+                            renamed: !next.exercises.contains(where: { $0.name == name }) && !before.exercises.contains(where: { $0.name == alt.name }),
+                            gone: gone, added: added)
         swapToast = alt.name
         // The exercise on screen stays on screen, now as the alternative.
         if onScreen, let at = next.exercises.firstIndex(where: { $0.sets.contains { rows.contains($0.row) } }) {
@@ -2750,6 +2857,8 @@ struct TrainingModeView: View {
         guard let undo = lastSwap, Self.canUndo(undo, in: day) else { lastSwap = nil; return }
         lastSwap = nil
         if undo.renamed { live.rename(undo.to, to: undo.from) }
+        rowsGone(undo.added)
+        rowsBack(undo.gone)
         day = undo.day
         swaps = undo.swaps
         GymSwaps.save(undo.swaps, date: date)
@@ -3170,16 +3279,34 @@ struct TrainingModeView: View {
         }
     }
 
+    /// Rows taken out of the day (a set swiped away, a swap's drop sets or
+    /// warm-ups, Undo of a swap's side rows): what is kept by row follows the rows after them.
+    private func rowsGone(_ gone: [Int]) {
+        guard !gone.isEmpty else { return }
+        let move: (Int) -> Int? = { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
+        picked = Set(picked.compactMap(move))
+        planLetters = Self.moved(planLetters, move)
+        kept = Set(kept.compactMap(move))
+        typed.move(move)
+        moveRests(move)
+    }
+
+    /// The other way, when rows come in (Undo puts them back, a swap's side rows).
+    private func rowsBack(_ gone: [Int]) {
+        guard !gone.isEmpty else { return }
+        let move: (Int) -> Int? = { row in gone.sorted().reduce(row) { at, back in back <= at ? at + 1 : at } }
+        picked = Set(picked.compactMap(move))
+        planLetters = Self.moved(planLetters, move)
+        kept = Set(kept.compactMap(move))
+        typed.move(move)
+        moveRests(move)
+    }
+
     /// A set swiped away (with its drop sets). The fields follow
     /// the set now at hand.
     private func deleteSet(_ set: GymSet) async {
         guard var next = day else { return }
-        let gone = next.deleteSet(row: set.row)
-        picked = Set(picked.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
-        planLetters = Self.moved(planLetters) { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
-        kept = Set(kept.compactMap { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count })
-        typed.move { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
-        moveRests { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
+        rowsGone(next.deleteSet(row: set.row))
         // As after Set done: the next exercise with sets left, else the stretching
         // or cardio after the exercises, never back to the first one (Petr 2026-11-28).
         var part: GymDayPart?
@@ -3372,14 +3499,16 @@ struct TrainingModeView: View {
         if !started { Task { await start() } }
         // The last set of the exercise: on to the next one after a longer rest.
         var rest = set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
-        let otherSide = set.side == "L" && next.exercises[safe: index]?.sets.contains { $0.number == set.number && $0.side == "P" && !$0.done } == true
         // A drop set after it: straight on with the lighter weight.
-        let intoDrop = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })?.drop == true
+        let upcomingSet = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })
+        let intoDrop = upcomingSet?.drop == true && upcomingSet?.side == set.side
+        // The same set's right side next (as the rest preview and the gym live screen check it).
+        let otherSide = set.side == "L" && upcomingSet?.side == "P" && upcomingSet?.number == set.number && upcomingSet?.warmup == set.warmup && upcomingSet?.drop == set.drop
         if intoDrop {
             rest = 0
         } else if otherSide {
-            // Left done: the right side straight after, no rest.
-            rest = 0
+            // Left done: the right side after the plan's short switch (none without it).
+            rest = set.plannedSideRest ?? 0
         } else if !set.warmup, let turn = Self.supersetTurn(next.exercises, from: index) {
             // A superset: A1, B1, A2, B2…, the rest only after each round.
             index = turn.index
@@ -3498,6 +3627,10 @@ struct SwapUndo: Equatable {
     let index: Int
     /// The old exercise left the day, so the watch's time went with it.
     let renamed: Bool
+    /// Rows the swap took out (drop sets, warm-ups): Undo puts the rows after them back.
+    var gone: [Int] = []
+    /// Rows it put in (the P rows of an exercise done by sides): Undo takes them out first.
+    var added: [Int] = []
 }
 
 /// The yes for "Odebrat tento cvik", apart from the screen's long chain of modifiers.

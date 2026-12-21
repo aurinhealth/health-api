@@ -10,6 +10,8 @@ struct WeekRecalcResponse: Decodable, Sendable {
 
 struct WeekRecalcApplyResponse: Decodable, Sendable {
     let count: Int?
+    /// Set when only part of the week was recalculated (the server says what to do).
+    let message: String?
 }
 
 struct WeekRecalc: Decodable, Equatable, Sendable {
@@ -91,10 +93,12 @@ extension APIClient {
         let _: JSONValue = try await send("/app/api/coach/week-recalc", method: "POST", body: body)
     }
 
-    func applyWeekRecalc(weekStart: String, mode: String, dates: [String], choices: [String: String]) async throws -> WeekRecalcApplyResponse {
+    /// signature: the offer shown, so the server saves only that one (409 when the week changed since).
+    func applyWeekRecalc(weekStart: String, signature: String, mode: String, dates: [String], choices: [String: String]) async throws -> WeekRecalcApplyResponse {
         let body: JSONObject = [
             "decision": .string("apply"),
             "weekStart": .string(weekStart),
+            "signature": .string(signature),
             "mode": .string(mode),
             "dates": .array(dates.map { .string($0) }),
             "choices": .object(choices.mapValues { .string($0) })
@@ -500,7 +504,7 @@ struct WeekRecalcSheet: View {
         let sentChoices = mode == .rethink ? choices : [:]
         let weekStart = recalc.weekStart
         do {
-            _ = try await model.api.applyWeekRecalc(weekStart: weekStart, mode: mode.rawValue, dates: dates, choices: sentChoices)
+            let answer = try await model.api.applyWeekRecalc(weekStart: weekStart, signature: recalc.signature, mode: mode.rawValue, dates: dates, choices: sentChoices)
             model.weekRecalc = nil
             async let training: Void = model.refreshTraining()
             await model.refresh()
@@ -508,7 +512,8 @@ struct WeekRecalcSheet: View {
             let appModel = model
             appModel.undoToast = PlanToast(
                 title: L10n.tr("Týden přepočítán"),
-                note: L10n.tr("Upravené tréninky jsou v plánu."),
+                // Part of the week only: the server's note says so and points to Undo.
+                note: answer.message ?? L10n.tr("Upravené tréninky jsou v plánu."),
                 cancelled: false,
                 symbol: "arrow.triangle.2.circlepath",
                 undo: {
@@ -523,6 +528,8 @@ struct WeekRecalcSheet: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
+            // The week may have changed since the offer: the card under the sheet gets the new one.
+            await model.loadWeekRecalc()
         }
     }
 }

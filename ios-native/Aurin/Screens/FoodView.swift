@@ -37,14 +37,8 @@ struct FoodView: View {
                         HeaderIcon(systemImage: "barcode.viewfinder", label: "Skenovat čárový kód") { scanning = true }
                     }
                 }
-            } else if let message = model.foodError {
-                VStack(spacing: 16) {
-                    Text(message).font(Typo.sentence(20)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                    Button("Zkusit znovu") { Task { await model.refreshFood() } }.font(Typo.bodyStrong)
-                }
-                .padding(32)
             } else {
-                ProgressView()
+                TabWaiting(message: model.foodError, coach: actions.coach, settings: actions.settings) { await model.refreshFood() }
             }
         }
     }
@@ -199,7 +193,7 @@ struct FoodContent: View {
                 // The coach: today and the days ahead; a day gone by shows only its data.
                 let day = page.map(\.selectedDate) ?? model.selectedDate
                 if day.map({ $0 > today }) ?? true {
-                    CoachTextCard(screen: "food", fallbackText: food.target == nil ? L10n.tr("Zapiš první jídlo a pomůžu ti s energií na trénink.") : food.sentence,
+                    CoachTextCard(screen: "food", fallbackText: food.target == nil ? (food.missingText ?? L10n.tr("Zapiš první jídlo a pomůžu ti s energií na trénink.")) : food.sentence,
                                   live: day == nil, tip: day == nil && coachShown ? nextMeal.map { meal in AnyView(NextMealRow(meal: meal, add: { add($0.type) })) } : nil)
                         .accessibilityElement(children: .contain).accessibilityIdentifier("food.coach")
                 }
@@ -551,7 +545,7 @@ struct DrinksCard: View {
             }
             // Horko: today's ride or run outdoors on a hot day (src/heat-advice.js); the goal stays as it is.
             if let heat = water.heat { HeatLine(text: heat, compact: true) }
-            DrinkPresetRow(add: { ml, kind in await model.addDrink(ml: ml, kind: kind) })
+            DrinkPresetRow(add: { ml, kind in await addWithUndo(ml: ml, kind: kind) })
         }
         .sensoryFeedback(.impact(weight: .light), trigger: adds)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: water.ml)
@@ -579,15 +573,23 @@ struct DrinksCard: View {
 
     private func quickAdd() async {
         guard let q = quick else { other = true; return }
-        let before = Set((model.food?.water.drinks ?? []).map(\.id))
-        guard await model.addDrink(ml: q.ml, kind: q.kind) else { return }
+        await addWithUndo(ml: q.ml, kind: q.kind)
+    }
+
+    /// The glass and the favourite drinks both show "Přidáno" with "Vrátit" (audit F21).
+    @discardableResult
+    private func addWithUndo(ml: Int, kind: String) async -> Bool {
+        let id = model.addDrinkForUndo(ml: ml, kind: kind)
         adds += 1
-        let id = (model.food?.water.drinks ?? []).first { !before.contains($0.id) && $0.kind == q.kind }?.id
-        let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(q.kind)?.label ?? q.kind).lowercased(with: L10n.locale), Units.volumeText(Double(q.ml)))
+        let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(kind)?.label ?? kind).lowercased(with: L10n.locale), Units.volumeText(Double(ml)))
         withMotion(.easeOut(duration: 0.2)) { added = (id, text) }
         let shown = adds
-        try? await Task.sleep(nanoseconds: 4_000_000_000)
-        if adds == shown { withMotion(.easeOut(duration: 0.2)) { added = nil } }
+        // The favourite's button is free again at once; the line goes after 4 s.
+        Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if adds == shown { withMotion(.easeOut(duration: 0.2)) { added = nil } }
+        }
+        return true
     }
 }
 
@@ -599,7 +601,7 @@ struct DrinkLine: View {
         let kind = DrinkKind.find(drink.kind)
         HStack(spacing: 10) {
             Image(systemName: kind?.symbol ?? "drop.fill").scaledFont(13, cap: .denseCap).foregroundStyle(Palette.blue).frame(width: 20)
-            Text(kind?.label ?? drink.kind).font(Typo.small).foregroundStyle(Palette.secondary)
+            Text(verbatim: L10n.tr(kind?.label ?? drink.kind)).font(Typo.small).foregroundStyle(Palette.secondary)
             if let t = drink.time { Text(ClockText.format(t)).font(Typo.tiny).foregroundStyle(Palette.faint) }
             if let app = drink.app { AppTag(name: app) }
             Spacer()
@@ -741,7 +743,7 @@ struct MealRow: View {
     }
 
     private var mealName: some View {
-        Text(meal.label).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+        Text(verbatim: L10n.tr(meal.label)).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
     }
 
     private var mealTime: some View {

@@ -272,14 +272,14 @@ jobs:
           # The redesign shows a spinner for longer than 6 s on a fresh launch
           # (Today, Health, Readiness and the gym came out as a spinner): 12 s.
           for tab in today training health food; do
-            xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -tab "$tab" -AppleLanguages "(en)" -AppleLocale en_US -language en
+            xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -tab "$tab" -AppleLanguages "(en)" -AppleLocale en_US -language en -units metric
             sleep 12
             shoot "$GITHUB_WORKSPACE/screens/site/$tab.png"
           done
           # Screens one tap deeper, opened as their link would (-open; simctl openurl
           # stops on the system's "Open in Aurin?" question): readiness, strain, muscles, the gym session.
           for route in readiness strain muscles gym/2026-10-08; do
-            xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -open "$route" -AppleLanguages "(en)" -AppleLocale en_US -language en
+            xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -open "$route" -AppleLanguages "(en)" -AppleLocale en_US -language en -units metric
             sleep 12
             shoot "$GITHUB_WORKSPACE/screens/site/${route%%/*}.png"
           done
@@ -314,12 +314,12 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/screens/site-dark"
           xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularMode active --cellularBars 4 || true
           for tab in today training health food; do
-            xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -tab "$tab" -AppleLanguages "(en)" -AppleLocale en_US -language en -appearance dark
+            xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -tab "$tab" -AppleLanguages "(en)" -AppleLocale en_US -language en -units metric -appearance dark
             sleep 12
             xcrun simctl io "$udid" screenshot "$GITHUB_WORKSPACE/screens/site-dark/$tab.png"
           done
           for route in readiness strain muscles gym/2026-10-08; do
-            xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -open "$route" -AppleLanguages "(en)" -AppleLocale en_US -language en -appearance dark
+            xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -open "$route" -AppleLanguages "(en)" -AppleLocale en_US -language en -units metric -appearance dark
             sleep 12
             xcrun simctl io "$udid" screenshot "$GITHUB_WORKSPACE/screens/site-dark/${route%%/*}.png"
           done
@@ -370,7 +370,7 @@ jobs:
             # The system's own texts (the time to the next workout, the clock) in
             # the shot's language too, not the simulator's English.
             dir=watch locale=en_US; [ "$lang" = cs ] && dir=watch-cs locale=cs_CZ
-            set -- -language $lang -AppleLanguages "($lang)" -AppleLocale $locale
+            set -- -language $lang -AppleLanguages "($lang)" -AppleLocale $locale -units metric
             shoot $dir 1-morning "$@"
             shoot $dir 2-training "$@" -page training -week
             shoot $dir 3-food "$@" -page food
@@ -504,7 +504,7 @@ jobs:
             && DEVELOPER_DIR="$(xcode-select -p)" limit 30 "$RUNNER_TEMP/duo-hinge" -d "$udid" flat; then
             sleep 3
             for tab in today training; do
-              limit 30 xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -tab "$tab" -AppleLanguages "(en)" -AppleLocale en_US -language en || continue
+              limit 30 xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -tab "$tab" -AppleLanguages "(en)" -AppleLocale en_US -language en -units metric || continue
               sleep 7
               shoot "open-$tab"
               # A blank (white, under 300 kB) inner shot, as on the iPhone above
@@ -523,14 +523,14 @@ jobs:
             echo "::warning::Could not unfold the iPhone Duo simulator; open shots skipped"
           fi
           for tab in today training health food; do
-            limit 30 xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -tab "$tab" -AppleLanguages "(en)" -AppleLocale en_US -language en || continue
+            limit 30 xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -tab "$tab" -AppleLanguages "(en)" -AppleLocale en_US -language en -units metric || continue
             sleep 7
             shoot "$tab"
           done
           # Muscles last and with a longer wait: its 3D figure loads after launch,
           # and a screenshot taken meanwhile on the Duo hung past its limit.
           for route in readiness gym/2026-10-08 muscles; do
-            limit 30 xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -open "$route" -AppleLanguages "(en)" -AppleLocale en_US -language en || continue
+            limit 30 xcrun simctl launch --terminate-running-process "$udid" health.aurin.app -demo -open "$route" -AppleLanguages "(en)" -AppleLocale en_US -language en -units metric || continue
             if [ "$route" = muscles ]; then sleep 20; else sleep 7; fi
             shoot "${route%%/*}"
           done

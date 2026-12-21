@@ -15,6 +15,14 @@ enum SystemAlarm {
     /// Tomorrow's own wake time ("Jen zítra"): when it has passed, the app's start sets the alarms again.
     private static let onceKey = "systemAlarmOnce"
 
+    /// The alarm's permission was turned off in iOS Settings.
+    static var denied: Bool {
+        #if canImport(AlarmKit)
+        if #available(iOS 26, *) { return AlarmManager.shared.authorizationState == .denied }
+        #endif
+        return false
+    }
+
     /// Whether this iPhone can have the app's alarm.
     static var supported: Bool {
         #if canImport(AlarmKit)
@@ -128,6 +136,20 @@ enum SystemAlarm {
         UserDefaults.standard.removeObject(forKey: idsKey)
         UserDefaults.standard.removeObject(forKey: titlesKey)
         UserDefaults.standard.removeObject(forKey: onceKey)
+    }
+
+    /// Signing out or deleting the account: its alarms and the watch's backup
+    /// stop ringing, and "Wake me on iPhone" waits for the next account to turn it on.
+    static func forget() {
+        cancel()
+        #if canImport(AlarmKit)
+        if #available(iOS 26, *), let text = UserDefaults.standard.string(forKey: backupKey), let id = UUID(uuidString: text) {
+            try? AlarmManager.shared.cancel(id: id)
+        }
+        #endif
+        for key in [backupKey, backupKey + "Time", "systemAlarmBackupSnoozed", "systemAlarm", "systemAlarmOnWatch"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
     private static let backupKey = "systemAlarmBackup"

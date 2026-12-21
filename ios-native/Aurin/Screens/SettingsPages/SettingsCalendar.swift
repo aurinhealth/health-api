@@ -44,7 +44,10 @@ struct CalendarSettingsView: View {
                     }
                 }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+            if let error {
+                Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                if CalendarTime.denied { OpenSettingsLink() }
+            }
         }
     }
 

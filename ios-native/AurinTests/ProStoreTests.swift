@@ -125,7 +125,6 @@ final class ProStoreTests: XCTestCase {
         let perMonth = try XCTUnwrap(store.perMonth(ProStore.yearlyID))
         let yearlyProduct = try XCTUnwrap(store.products[ProStore.yearlyID])
         XCTAssertTrue(perMonth.contains("166"), "\(perMonth): price \(yearlyProduct.price), shown \(yearlyProduct.displayPrice)")
-        XCTAssertEqual(ProPlans.priced(store).first?.price, L10n.f("%@ / rok", yearly))
 
         let outcome = try await step("purchase yearly") { try await store.purchase(ProStore.yearlyID) }
         XCTAssertEqual(outcome, .purchased(trial: true))

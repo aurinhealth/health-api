@@ -72,7 +72,8 @@ struct BarcodeScanSheet: View {
     /// before the first permission prompt, so the app asks first).
     @State private var cameraAllowed: Bool?
 
-    enum ScanState { case scanning, searching, found, notFound }
+    /// offline: the code could not be looked up without signal; it is kept for "Zkusit znovu" (audit F1).
+    enum ScanState { case scanning, searching, found, notFound, offline }
 
     private var scannerReady: Bool { cameraAllowed == true && BarcodeScanner.device != nil }
 
@@ -447,6 +448,23 @@ struct BarcodeScanSheet: View {
                     }
                     .buttonStyle(.plain)
                 }
+            case .offline:
+                Text(L10n.f("Bez internetu kód %@ nedohledám.", code ?? "")).font(Typo.heading(22)).foregroundStyle(Palette.ink)
+                Text("Až budeš online, zkus to znovu.").font(Typo.caption).foregroundStyle(Palette.muted)
+                HStack(spacing: 10) {
+                    Button { reset() } label: {
+                        Text("Skenovat znovu").font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
+                            .frame(maxWidth: .infinity).frame(height: 46)
+                            .overlay { Capsule().stroke(Palette.ink.opacity(0.2), lineWidth: 1) }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    Button { if let code { error = nil; Task { await find(code) } } } label: {
+                        Text("Zkusit znovu").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
+                            .frame(maxWidth: .infinity).frame(height: 46).background(Palette.button, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             case .scanning:
                 EmptyView()
             }
@@ -515,6 +533,9 @@ struct BarcodeScanSheet: View {
         do {
             let found = try await model.api.searchFood(name: "", barcode: code)
             if let first = found.first { show(first) } else { state = .notFound }
+        } catch where Outbox.isNoConnection(error) {
+            // Not "code unknown": the code may well be known, the phone just can't ask.
+            state = .offline
         } catch {
             self.error = error.localizedDescription
             state = .notFound

@@ -66,11 +66,13 @@ struct FormCameraSheet: View {
                 }
                 .padding(32)
             }
-            edge.ignoresSafeArea().allowsHitTesting(false)
+            // Without the camera only the message and the close button: no frame, no
+            // card saying the recording starts by itself (app review O14).
+            if cameraAllowed != false { edge.ignoresSafeArea().allowsHitTesting(false) }
             VStack(spacing: 0) {
                 top
                 Spacer()
-                card
+                if cameraAllowed != false { card }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
