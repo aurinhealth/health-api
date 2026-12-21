@@ -47,6 +47,9 @@ production changes without testing them first, and users' health data (never to 
 repository (`aurin-prompts`) is open to Codex too, and every agent may write to the shared home's `pamet/` and
 the roadmap (owner decision 2026-12-13); check the latest version first so two agents do not overwrite each other.
 
+- Start every task from the latest code; a cloud snapshot can be days old. Run `git fetch origin` and branch
+  from `origin/main` (or the branch the task names), then `git pull --ff-only` in `src/private` and in
+  `aurin-domov` when they are there. Never overwrite uncommitted work.
 - Work on your own branch and open a pull request. Never commit straight to `main` or `redesign`, never
   force-push a branch someone else pushed.
 - Before a pull request, run `bash scripts/check.sh` (the same script CI runs as the required job `scripts-check`)
