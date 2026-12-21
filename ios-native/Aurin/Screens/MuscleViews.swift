@@ -43,6 +43,10 @@ struct MuscleFigurePair: View {
             MuscleBody(colors: colors, selected: selected, onTap: onTap)
             MuscleBody(back: true, colors: colors, selected: selected, onTap: onTap)
         }
+        // A picture: its words and the muscles' buttons are in the text and the list beside it.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.tr("Postava se svaly"))
+        .accessibilityHidden(onTap == nil)
     }
 }
 
