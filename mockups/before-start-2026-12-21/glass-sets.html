@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurin 1.2 — Váha a série</title>
+<style>
+*{box-sizing:border-box}
+:root{--serif:"New York",Georgia,"Times New Roman",serif;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif}
+body{margin:0;color:#192921;background:radial-gradient(ellipse at 38% 30%,#e0efe6,transparent 58%),#eeeae3;font:15px var(--sans);font-variant-numeric:tabular-nums}
+main{max-width:1340px;margin:auto;padding:26px 18px 48px}
+header,.row,.bar,nav,footer,.steps,.status,.item,.cells,.editrow,.meter{display:flex;align-items:center}
+header,.row,.bar,.status,.item,.meter{justify-content:space-between}
+header{margin:0 12px 20px;gap:12px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}
+h1,h2,h3,.title{font:400 40px/1.05 var(--serif);letter-spacing:-.04em}
+h1{font-size:32px}h1 i{color:#246249}
+header p,.copy{font-size:14px;line-height:1.55;color:#42554b}
+.deck{display:flex;justify-content:space-evenly;flex-wrap:wrap;gap:28px 8px}
+article{width:min(410px,100%);min-width:0}
+.caption{margin:0 12px;font-size:17px;font-weight:600;letter-spacing:-.03em}
+.caption span{color:#387158;margin-right:10px;font-size:13px;letter-spacing:.08em}
+.copy{margin:18px 12px}
+button{color:inherit;background:none;border:none;padding:0;cursor:pointer;min-height:44px;min-width:44px;font:600 15px var(--sans);letter-spacing:-.02em;transition:transform .16s,opacity .16s}
+button:active{transform:scale(.975);opacity:.8}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible{outline:3px solid #358a70;outline-offset:-3px}
+.reset{color:#38634f;font-size:14px;font-weight:500}
+.phone{--ink:#172820;--muted:#54665c;--green:#136047;--paper:#f8f7f1;--card:#fffefaed;--soft:#dfefe6;--line:#1e46361c;--violet:#6544ad;--pair:#eee9fb;--now:#995211;--glass:#ffffff83;--bg:radial-gradient(ellipse 105% 35% at 90% 0,#a8e8ce,transparent),radial-gradient(ellipse 110% 42% at 0 0,#dcf4e9,transparent),var(--paper);height:868px;border-radius:56px;border:7px solid #141614;box-shadow:0 0 0 2px #8e928b,0 0 0 3px #353934,0 21px 38px -20px #342e2859;position:relative;overflow:hidden;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;letter-spacing:-.02em;container-type:inline-size}
+.phone:after{content:"";position:absolute;bottom:7px;background:currentColor;border-radius:8px;width:119px;height:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none}
+.status{padding:0 32px;height:49px;flex:none;font-weight:600}
+.status:before{content:"";position:absolute;top:11px;width:108px;height:30px;background:#070807;border-radius:30px;left:50%;transform:translateX(-50%)}
+.bar{margin:0 19px;height:46px;flex:none}
+.orb{border-radius:100%;background:radial-gradient(at 33% 24%,white,transparent 23%),radial-gradient(at 70% 70%,#1d674d,transparent 54%),conic-gradient(#62ceab,#d2f6d8,#419e80,#aff7de,#62ceab);box-shadow:inset 0 0 0 1px #ffffff90,inset 0 -3px 6px #31725a66,0 2px 6px #23503928;width:37px;height:37px;display:block;margin:auto}
+small,.small{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
+.tag{font-size:11px;text-transform:uppercase;letter-spacing:.12em;font-weight:700;color:var(--muted)}
+.hero{padding:5px 21px 14px}
+h2{font-size:45px}
+.hero .row{align-items:baseline;margin-top:7px;font-size:15px}
+.hero strong{font-size:18px;font-weight:600}
+nav,.glass{background:var(--glass);border-radius:40px;box-shadow:inset 0 0 0 1px #ffffff60,0 3px 12px #1636210b;backdrop-filter:blur(20px)}
+nav{margin:0 16px;padding:4px;flex:none}
+nav button{flex:1;font-size:14px}
+nav small{display:block;font-size:12px;margin-top:2px}
+nav .selected{background:var(--card);border-radius:32px;color:var(--green);box-shadow:0 2px 6px #1e3a2815}
+.scroll{overflow:auto;scrollbar-width:none;flex:1;min-height:0;padding:0 16px 6px}
+.section{margin:4px 5px 1px;font-weight:600;font-size:17px}
+.link{color:var(--green)}
+.item{width:100%;text-align:left;gap:6px;position:relative}
+.name{font-weight:600;font-size:17px;letter-spacing:-.035em}
+.panel,.editrow{border-radius:21px;background:var(--card);box-shadow:0 1px 3px #312f2509,inset 0 0 0 1px var(--line);padding:13px 15px}
+.weight{font-size:20px;letter-spacing:-.045em}
+.weight small{font-size:13px}
+.cells{gap:5px;margin-top:9px}
+.cell{flex:1;display:grid;place-items:center;min-height:29px;background:linear-gradient(115deg,#dbf3e7,#bfe9d5);border-radius:10px;color:#164e3c;font-size:15px;font-weight:600}
+.cell em{font-size:12px;font-style:normal;font-weight:500}
+.panel .cell{display:flex;justify-content:center;gap:4px}
+.group{position:relative;color:var(--violet);border-radius:24px;background:var(--pair);padding:5px 4px 4px 20px;margin-bottom:8px}
+.group .item{color:var(--ink)}
+.group .item:last-child{margin:0}
+.ribbon{font-size:12px;font-weight:600;line-height:20px;padding:0 5px 3px;letter-spacing:.01em;color:var(--violet)}
+.wire{position:absolute;left:8px;top:34%;bottom:21%;width:11px;border:2px solid var(--violet);border-right:0;border-radius:9px 0 0 9px}
+.new .wire{animation:draw .65s ease-out both}
+@keyframes draw{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+footer{padding:9px 18px 23px;gap:10px;flex:none}
+.primary{border-radius:40px;background:var(--ink);color:var(--paper);height:55px;font-size:17px;width:100%;box-shadow:0 6px 12px #14281e14}
+.shade,.count{position:absolute;inset:0;background:#08171255;z-index:3;display:flex;align-items:flex-end;animation:fade .22s}
+.sheet{width:100%;max-height:93%;overflow:auto;scrollbar-width:none;background:var(--bg);border-radius:34px 34px 0 0;padding:12px 17px 30px;animation:rise .32s ease-out}
+.sheet:before{content:"";display:block;width:40px;height:5px;border-radius:4px;background:var(--line);margin:auto}
+h3{font-size:33px;margin:6px 0 10px}
+.sheet p,.panel p{line-height:1.45;color:var(--muted);margin:7px 0 14px}
+.panel{margin:12px 0;padding:17px}
+.panel .row+.row{margin-top:13px}
+.steps{gap:10px}
+.steps button{border-radius:50%;background:var(--soft);color:var(--green);font-size:23px}
+.steps strong{min-width:50px;text-align:center;font-size:23px;font-weight:500;letter-spacing:-.04em}
+.editrow{gap:4px;padding:8px 4px;margin:6px 0;min-height:62px;width:100%;text-align:left;color:var(--ink);border-radius:16px}
+.editrow>div{flex:1}
+.editrow small{display:block;margin-top:3px}
+.editrow button{font-size:22px}
+.editrow b{font-size:16px}
+.editrow.picked{box-shadow:inset 0 0 0 2px var(--violet)}
+.editrow.picked span{color:var(--violet)}
+.editrow span{width:44px;text-align:center;font-size:22px}
+.editrow [data-a^=move]{touch-action:none;color:var(--muted)}
+.sheet .group{margin:6px 0;padding-top:0}
+.sheet .group .row{height:44px;padding:0 10px}
+.sheet .group .editrow{margin:0 0 4px}
+.sheet .group .wire{top:42%;bottom:18%}
+.sheet .primary{margin-top:12px}
+.count{background:var(--glass);backdrop-filter:blur(32px);align-items:center;justify-content:center;flex-direction:column;text-align:center}
+.count button:first-child{width:100%;height:84%;font-size:18px}
+.count strong{display:block;font:140px var(--serif);animation:pop .5s}
+.count small{display:block;margin-top:28px}
+.live{text-align:center;padding:24px 18px 0;flex:1;overflow:auto}
+.live h2{margin:16px 0 8px}
+.live .cells,.live .meter{margin:28px auto;justify-content:center;gap:8px}
+.live .cell{height:55px;font-size:19px;border-radius:16px}
+.now{color:var(--now)}
+.cell.now{background:var(--now);color:var(--paper)}
+.cell.finished{background:var(--green);color:var(--paper)}
+.live .ring{width:104px;height:104px;font-size:38px}
+.live .panel{padding:21px 14px}
+.live .steps{flex:1;justify-content:space-between}
+.live .steps strong{font-size:48px}
+.live .steps button{width:48px;height:48px}
+.live .tag{display:block;margin:10px}
+.live .panel hr{border:0;border-bottom:1px solid var(--line);margin:21px 0}
+.live p{margin:16px 0;color:var(--muted)}
+.clock{font-size:74px;letter-spacing:-.06em;font-weight:500}
+@keyframes rise{from{transform:translateY(25px);opacity:0}}
+@keyframes pop{from{transform:scale(.8);opacity:0}}
+@keyframes fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.count strong,.new .wire,.sheet,.shade,.count{animation:fade .2s!important}button:active{transform:none}}
+@media(max-width:450px){main{padding:15px 6px}.phone{height:880px}.copy{font-size:13px}}
+@media(min-width:1120px){article{width:min(410px,calc(33.33% - 9px))}}
+body{background:linear-gradient(112deg,#eeeae2,#e3ece5 48%,#dfe5e2);min-height:100vh}
+header{margin-bottom:14px}
+h1{font-size:35px}
+.caption{font-size:18px;margin:0 10px 6px}
+.copy{margin-top:22px}
+.phone{isolation:isolate}
+.phone>*{flex-shrink:0}
+.phone .scroll,.phone .live{flex-shrink:1}
+.bar{margin:0 20px}
+.orb{box-shadow:inset 1px 2px 3px #ffffffbe,inset -2px -3px 6px #164c4066,0 0 0 3px #ffffff6e,0 4px 10px #103d3230}
+.name{display:block;font-size:18px}
+.item{width:100%;text-align:left}
+.item small{display:block;margin-top:3px}
+.weight{font-size:26px;line-height:1;font-weight:600;white-space:nowrap;letter-spacing:-.05em}
+.weight small{font-size:13px;font-weight:500;display:inline}
+.section{font-size:20px;margin:5px 4px;letter-spacing:-.04em}
+.section button{font-size:15px}
+.group .item{color:var(--ink)}
+.scroll .group{margin:0;padding:0;position:relative}
+.scroll .ribbon{display:block;padding:0;line-height:23px;margin-left:20px}
+.scroll .wire{top:34%;bottom:22%;left:6px;width:10px}
+.scroll .group .item{padding-left:20px}
+nav button{line-height:1.15}
+nav{margin:0 18px}
+nav small{font-size:13px}
+footer{padding:10px 18px 24px}
+.count{background:color-mix(in srgb,var(--paper) 76%,transparent)}
+.a{--bg:radial-gradient(ellipse 105% 45% at 92% 10%,#a7f5d6,transparent),linear-gradient(151deg,#f7fcfc,#d2eee9 47%,#eff6fa 70%,#caf3e7);--green:#00694f;--ink:#0c2824;--card:#ffffffd9}
+.a .bar .tag,.b .bar .tag{text-transform:none;font-size:15px;letter-spacing:-.02em;color:var(--ink);font-weight:550}
+.a .bar .tag{background:#ffffff60;border-radius:20px;padding:8px 14px;box-shadow:inset 0 1px 1px white,0 3px 10px #12382c0c}
+.silk{position:absolute;z-index:-1;top:0;right:0;width:100%;pointer-events:none}
+.a h2,.a h3{font-family:var(--sans);font-weight:700;letter-spacing:-.055em}
+.a .hero{padding:14px 22px 18px}
+.a .hero h2{font-size:43px}
+.a .hero{position:relative}
+.a .hero p{color:#102d25}
+.a .hero p{margin-top:6px;font-size:16px;display:flex;gap:14px;letter-spacing:-.025em}
+.a .hero p span{border-left:1px solid #134f4640;padding-left:14px}
+.a nav,.a .section button,.a .list,.a .panel,.a .live .meter button{background:linear-gradient(115deg,#ffffffaf,#ffffff47);box-shadow:inset 0 1px 1.5px #fff,inset 0 -1px 2px #ffffffd9,0 6px 16px #1048380a;backdrop-filter:saturate(140%) blur(17px)}
+.a nav{border-radius:34px;padding:5px}
+.a nav .selected{background:#fffffff0}
+.a .section{height:51px;margin:4px 5px}
+.a .section button{padding:0 16px;border-radius:24px}
+.a .list{border-radius:30px;overflow:hidden;background:#ffffffa8}
+.a .item{height:84px;padding:0 16px;gap:13px;justify-content:flex-start}
+.a .item+.item{border-top:1px solid var(--line)}
+.a .scroll .group{border-radius:23px;background:linear-gradient(110deg,#ede9fa,#f7f6ff);margin:0 5px}
+.a .scroll .group .item{height:79px;padding-right:11px}
+.a .scroll .group .ribbon{padding-top:4px}
+.a .scroll .group .wire{top:36%;bottom:21%;left:5px;width:11px}
+.a .weight{text-align:right;margin-left:auto;font-size:22px}
+.a .weight small{display:block;text-align:right}
+.ring{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;width:55px;height:55px;flex-shrink:0;line-height:1;font-size:21px;letter-spacing:-.05em;font-weight:650}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg);filter:drop-shadow(0 1px 1px #00765821)}
+.a .ring small{font-size:10px;color:var(--green);margin-top:0;letter-spacing:0}
+.a .primary{background:linear-gradient(165deg,#057960,#005847);color:white;box-shadow:inset 0 2px 3px #ffffff70,0 5px 15px #0053422e,0 0 0 5px #ffffff8a}
+.a .live .meter{position:relative}
+.a .live .ring{width:min(222px,55cqw);height:min(222px,55cqw);font-size:74px}
+.a .live .ring small{font-size:18px}
+.a .meter button{border-radius:50%;font-size:26px}
+.a .live .panel{border-radius:30px}
+main{max-width:1750px}
+header{margin-bottom:14px}
+header p{margin-top:5px}
+.tools,.switch,.caps,.levels,.choose{display:flex;align-items:center;gap:6px}
+.tools{flex-wrap:wrap;gap:12px}
+.tools button,.choose button{padding:0 14px;border-radius:24px;color:#245b46;background:#ffffffa8;font-size:14px}
+.switch{background:#ffffff80;border-radius:27px;padding:4px;gap:0}
+.switch button{background:none}
+.switch [aria-pressed=true],.tools #launch,.choose [aria-pressed=true]{color:white;background:#145842}
+.deck{gap:26px 14px}
+article{width:min(410px,100%)}
+.caption{margin-inline:6px}
+.copy{margin:18px 6px 0}
+@media(min-width:1350px){article{width:calc(25% - 11px)}}
+@media(min-width:820px) and (max-width:1349px){article{width:min(410px,calc(50% - 12px))}.deck{justify-content:center;gap:24px}}
+.a .item{gap:13px}
+.a .item .name{font-size:17px}
+.a .item .sub{font-size:14px;letter-spacing:-.01em;color:var(--muted);margin-top:5px;line-height:1.15}
+.a .item .sub b{color:var(--ink);font-weight:600}
+.a .ring{width:64px;height:64px;font-size:22px}
+.a .ring.decimal{font-size:18px}
+.a .ring small{font-size:11px}
+.a .live .ring{width:min(215px,55cqw);height:min(215px,55cqw);font-size:66px}
+.a .live .ring.decimal{font-size:55px}
+.a .live .ring small{font-size:17px}
+.a .item .weight{font-size:28px}
+.a .item .weight small{font-size:12px;margin-top:3px}
+.a .item .variation{font-size:12px;font-weight:550;color:var(--green);margin-top:4px}
+.a .item .row{width:100%;gap:3px}
+.a .item .row small{margin:0;font-size:12px}
+.a.v1 .item{flex-direction:column;justify-content:center;gap:7px}
+.caps{width:100%;gap:4px}
+.caps .pill{flex:1;min-width:0;display:block;text-align:center;padding:8px 0;border-radius:12px;background:linear-gradient(140deg,#d9f7ee,#bcead9);box-shadow:inset 0 1px 2px #ffffffcc,0 1px 2px #0f443411;color:#0d4f40;font-size:15px;letter-spacing:-.045em;font-weight:600;white-space:nowrap}
+.pill em{font-size:12px;font-weight:500;opacity:.82;margin:0 3px;font-style:normal}
+.pill small{font-size:11px;color:inherit}
+.a .live .caps{margin:8px 0 16px}
+.live .pill{padding:12px 0;line-height:1.45}
+.live .pill small{display:block}
+.a .item .measure{flex:1}
+.levels{width:100%;margin-top:5px;gap:4px}
+.levels span{flex:1;white-space:nowrap;font-size:12px;line-height:1;color:#165d48;text-align:center;padding:4px 0;border-bottom:4px solid #24ae88;background:linear-gradient(transparent,#def6ec);border-radius:4px}
+.levels em{font-style:normal;font-size:10px;font-weight:500}
+.delta{font-size:12px;font-weight:600;letter-spacing:-.015em;color:var(--green);display:block;margin-top:4px}
+.a.v2 .weight small{display:inline}
+.a.v2 .weight{font-size:27px}
+.live .levels{margin:24px auto 16px}
+.live .levels span{font-size:21px;padding:11px 0;border-width:6px}
+.live .levels em{font-size:12px}
+.live .levels .current{border-color:var(--now);color:var(--now);background:linear-gradient(transparent,#fff0d9)}
+.live .pill.current,.plate.current{background:#98500c;color:white}
+.live .pill.past,.plate.past{background:#13634d;color:white}
+.live .levels .past{border-color:var(--green)}
+.stack{display:flex;flex-direction:column-reverse;width:66px;flex-shrink:0;gap:2px;align-items:center}
+.plate{width:100%;height:13px;display:block;text-align:center;border-radius:8px;background:linear-gradient(175deg,#b7f4df,#79dbbb 50%,#5fc9aa);box-shadow:inset 0 -2px 2px #005e4d24,inset 0 1px 1px #ffffffa6,0 1px 2px #16413619;color:#0e4438;font-size:11px;font-weight:650;line-height:13px}
+.plate:nth-child(2){width:94%}.plate:nth-child(3){width:88%}.plate:nth-child(4){width:82%}
+.a.v3 .item .weight{font-size:24px}
+.a.v3 .item .stack{margin-left:auto}
+.a.v3 .item .weight{margin:0}
+.live .stack{width:78%;margin:22px auto 12px;gap:5px}
+.live .plate{height:34px;font-size:15px;line-height:34px;border-radius:18px;letter-spacing:-.02em}
+.live .stack:has(.plate:nth-child(3):last-child){margin-top:61px}
+.live .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.a .controls .panel{padding:16px 6px}
+.controls .steps{gap:0;flex-wrap:wrap;justify-content:space-evenly}
+.controls .steps strong{order:-1;width:100%;font-size:42px;margin-bottom:12px}
+.controls .tag{font-size:11px;margin:6px 0}
+.a.v2 .focus strong{font-size:58px}
+.focus .delta{font-size:15px;margin-top:11px}
+.a.v2 .live .panel{padding:12px 14px}
+.a.v2 .live .tag{margin-block:6px}
+.choose{margin:14px 0 16px;justify-content:space-between}
+.choose button{background:#e2f0e9;padding:0 5px}
+.sheet .caps{margin-top:10px}
+.sheet .caps .pill{font-size:14px}
+.sheet .caps .chosen{box-shadow:inset 0 0 0 2px var(--green)}
+.a .live .restplan{margin-top:30px;font-size:28px}
+@container(max-width:365px){
+ .a .item{gap:8px;padding-inline:11px}
+ .a .item .name{font-size:15px}
+ .a .item .sub{font-size:13px}
+ .a.v3 .item .variation{font-size:10px}
+ .a .item .row small{font-size:11px}
+ .a .item .weight,.a.v2 .weight{font-size:23px}
+ .a.v3 .item .stack{width:48px}
+ .a.v3 .item .weight{font-size:21px}
+ .a .ring{width:58px;height:58px}
+ .a .ring.decimal{font-size:16px}
+ .a .item .ring small{font-size:9px}
+ .status{padding-inline:26px}
+ .status:before{width:93px}
+ .status svg{width:58px}
+ .live .levels span{font-size:17px}
+ .live .levels em{font-size:10px}
+ .live .pill{font-size:13px}
+ .a .live .ring.decimal{font-size:45px}
+ .caps .pill{font-size:14px}
+ .pill em{margin:0 2px}
+ .choose{gap:2px}
+ .sheet .panel{padding:13px}
+ .steps{gap:4px}
+ .levels em{font-size:9px}
+ .delta{font-size:11px}
+ .a .item .variation{font-size:11px}
+}
+</style>
+<main>
+<header><div><h1>Aurin <i>1.2</i>　Váha a série</h1><p>Klepni na cvik a uprav jednu sérii nebo všechny. Start přeskočí rozcvičení.</p></div>
+<div class="tools"><div class="switch" aria-label="Příklad pro bench press"><button aria-pressed="true" id="same">Stejná váha</button><button aria-pressed="false" id="vary">Různé váhy na benchi</button></div><button id="launch">Spustit všechny</button><button id="return">Zpět na plán</button></div></header>
+<div class="deck"></div>
+</main>
+<script>
+const concepts=[
+ ['Váha v kruhu','Uprostřed vidíš váhu. Každý dílek kruhu odpovídá jedné pracovní sérii.'],
+ ['Série vedle sebe','V každém políčku máš váhu i opakování. Hned vidíš, kdy přidat nebo ubrat.'],
+ ['Oproti minule','Vedle váhy vidíš změnu od posledního benche. Pod názvem jsou opakování pro každou sérii.'],
+ ['Série na sobě','Každá vrstva představuje jednu sérii. Při cvičení postupuješ odspodu nahoru.']
+]
+let varied=false
+const phones=[]
+const example=()=>varied?[[60,10],[65,8],[67.5,6],[65,8]]:[[65,8],[65,8],[65,8],[65,8]]
+const catalog=[
+ ['Bench press',65,4,8],['Seated row',45,3,10,'A'],['Shoulder press',16,3,10,'A',true],
+ ['Lat pulldown',40,3,12],['Lateral raise',8,3,15,'',true],['Biceps curl',10,3,10,'',true],['Push-up',0,3,12]
+].map(([name,kg,n,reps,pair='',each=false],id)=>({name,kg,n,reps,pair,each,id}))
+const btn=(a,t,c='',extra='')=>`<button data-a="${a}" class="${c}" ${extra}>${t}</button>`
+const clock=s=>[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')
+const makeSets=e=>e.id===0?example().map(([kg,reps])=>({kg,reps})):Array.from({length:e.n},()=>({kg:e.kg,reps:e.reps}))
+const values=(e,k)=>e.sets.map(set=>set[k])
+const varies=(e,k)=>new Set(values(e,k)).size>1
+const unit=e=>e.each?'kg each':'kg'
+const description=e=>varies(e,'reps')?e.n+' sets, '+values(e,'reps').join(' / ')+' reps':e.n+' sets × '+e.reps+' reps'
+function difference(kg){
+ const d=kg-62.5
+ return `<span class="delta">${d===0?'Same as last time':(d>0?'+':'')+d+' kg vs last time'}</span>`
+}
+const sum=list=>list.reduce((v,e)=>v+e.n,0)
+const copy=list=>list.map(e=>({...e}))
+function groups(list){
+ const result=[]
+ for(const e of list){
+  if(e.pair && result.at(-1)?.[0].pair===e.pair)result.at(-1).push(e)
+  else result.push([e])
+ }
+ return result
+}
+// Each arc is one working set. Its text equivalent stays visible.
+function ring(e,current=-1){
+ const length=100/e.n
+ const arcs=Array.from({length:e.n},(_,i)=>{
+  const stroke=current===-1?'url(#mint0)':i===current?'var(--now)':i<current?'var(--green)':'#b6d6cc'
+  return `<circle cx="32" cy="32" r="28" fill="none" stroke="${stroke}" stroke-width="5.6" stroke-linecap="round" pathLength="100" stroke-dasharray="${length-5} 100" stroke-dashoffset="${-i*length-2.5}"/>`
+ })
+ return `<span class="ring ${Number.isInteger(e.kg)?'':'decimal'}"><svg viewBox="0 0 64 64" aria-hidden="true">${arcs.join('')}</svg>${e.kg}<small>${unit(e)}</small></span>`
+}
+function series(sets,kind,current=-1,chosen=-1){
+ const items=sets.map(({kg,reps},i)=>{
+  const state=i===current?'current':i<current?'past':i===chosen?'chosen':''
+  const done=i<current?'✓ ':''
+  if(kind==='levels')return `<span class="${state}">${done}${reps}<em> reps</em></span>`
+  if(kind==='stack')return `<span class="plate ${state}">${current<0?reps:done+'Set '+(i+1)+'　'+kg+' kg × '+reps}</span>`
+  return `<span class="pill ${state}">${current<0?'':`<small>${done}Set ${i+1}</small>`}${kg}<em>×</em>${reps}</span>`
+ })
+ return `<span class="${kind}">${items.join('')}</span>`
+}
+const silk=type=>`<svg class="silk" viewBox="0 0 396 425" aria-hidden="true">
+ <defs>
+  <linearGradient id="mint${type}" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#006858"/><stop offset=".52" stop-color="#16af89"/><stop offset="1" stop-color="#64ecc1"/></linearGradient>
+  <linearGradient id="wave${type}" x1=".2" y1=".1" x2=".8" y2=".8">
+   <stop stop-color="#f8ffff"/><stop offset=".34" stop-color="#acf2dd"/><stop offset=".6" stop-color="#49d6aa"/><stop offset=".74" stop-color="#0baf8a"/><stop offset="1" stop-color="#a1edf8"/>
+  </linearGradient>
+  <linearGradient id="veil${type}" x2=".1" y2="1"><stop stop-color="white" stop-opacity=".85"/><stop offset=".7" stop-color="#c5f5ee" stop-opacity="0"/></linearGradient>
+ </defs>
+ <path d="M-50 270 C210 265 183 70 320 37 Q385 19 450 77 L437 230 Q208 117 -50 310" fill="url(#wave${type})"/>
+ <path d="M-20 232 C239 72 237 259 440 48 V440 H-20Z" fill="url(#veil${type})" stroke="#ffffff70"/>
+ <path d="M-20 283 Q68 168 208 173 T432 114 V382 H-20Z" fill="url(#veil${type})"/>
+</svg>`
+function setup([title,...lines],type){
+ const article=document.createElement('article')
+ document.querySelector('.deck').append(article)
+ article.innerHTML=`<div class="caption row"><div><span>0${type+1}</span>${title}</div>${btn('reset','Obnovit','reset')}</div><div lang="en" class="phone a v${type}"></div><div class="copy">${lines.join('<br>')}</div>`
+ const phone=article.querySelector('.phone')
+ let chosen=-1,plan,draft,picks,mode,overlay,selected,linked,timer,turn,queue,startTime,restEnd,actual
+ function reset(){
+  clearInterval(timer)
+  plan=catalog.slice(0,5).map(e=>({...e,sets:makeSets(e)}));mode='plan';overlay='';linked='';render()
+ }
+ function exercise(e){
+  const name=`<span class="name">${e.name}</span>`
+  const mixed=varies(e,'kg')
+  const variation=mixed?`<small class="variation">${values(e,'kg').join(' / ')} kg</small>`:''
+  const weight=`<span class="weight">${e.kg}<small>${mixed?'kg first':unit(e)}</small></span>`
+  const contents=[
+   `${ring(e)}<span>${name}<small class="sub">${description(e)}</small>${variation}</span>`,
+   `<span class="row">${name}<small>${e.n} sets, ${unit(e)} × reps</small></span>${series(e.sets,'caps')}`,
+   `<span class="measure">${name}${series(e.sets,'levels')}${variation}</span><span class="weight">${e.kg} <small>${mixed?'kg first':unit(e)}</small>${e.id===0?difference(e.kg):`<small style="display:block">${e.n} sets</small>`}</span>`,
+   `<span>${name}<small class="sub">${description(e)}</small>${variation}</span>${series(e.sets,'stack')}${weight}`
+  ]
+  return btn('detail'+e.id,contents[type],'item',`aria-label="${e.name}, ${e.n} sets, ${e.sets.map(s=>s.kg+' '+unit(e)+' × '+s.reps+' reps').join(', ')}"`)
+ }
+ function grouped(list,editing=false){
+  return groups(list).map(g=>{
+   const letter=g[0].pair,rows=g.map(editing?editRow:exercise).join('')
+   if(!letter)return rows
+   const label=`<span class="ribbon">Superset ${letter}</span>`
+   return `<div class="group ${letter===linked?'new':''}"><span class="wire"></span>${editing?`<div class="row">${label}${btn('unpair'+letter,'Unpair')}</div>`:label}${rows}</div>`
+  }).join('')
+ }
+ function overview(){
+  const heading=sum(plan)+' working sets'
+  return `<div class="hero"><h2>Upper body</h2><p><b>53 min</b><span>Done by 18:23</span></p></div>
+   <nav aria-label="Workout parts">${['Warm-up','Exercises','Stretching'].map((name,i)=>btn('part'+i,name+'<small>'+[8,40,5][i]+' min</small>',i===1?'selected':'')).join('')}</nav>
+   <div class="scroll"><div class="section row">${heading}${btn('edit','Edit','link')}</div>
+   <div class="list">${grouped(plan)}</div>
+   </div>
+   <footer>${btn('start','Start workout','primary')}</footer>`
+ }
+ function step(key,value){
+  return `<div class="steps">${btn(key+'-', '−','',`aria-label="Decrease ${key}"`)}<strong>${value}</strong>${btn(key+'+','+','',`aria-label="Increase ${key}"`)}</div>`
+ }
+ function detail(){
+  const e=selected
+  return `<h3>${e.name}</h3>${e.id===0?'<p>Last time: 62.5 kg × 8 reps</p><div class="panel"><div class="row"><b>Lighter sets first</b><small>Before set 1</small></div><div class="row"><span>Bar × 10</span><span>40 kg × 5</span><span>55 kg × 3</span></div></div>':''}
+  <div class="panel"><div class="row"><b>${e.n} working sets</b>${e.id===0?'<small>Rest 2:30</small>':''}</div>
+  <small>${unit(e)} × reps</small>${series(e.sets,'caps',-1,chosen)}
+  <div class="choose">${[-1,...e.sets.keys()].map(i=>btn('choose'+(i+1),i<0?'All':'Set '+(i+1),'',`aria-pressed="${chosen===i}"`)).join('')}</div>
+  <div class="row">Kg${e.each?' each':''}${step('kg',chosen<0&&varies(e,'kg')?'Mixed':e.sets[Math.max(0,chosen)].kg)}</div>
+  <div class="row">Reps${step('reps',chosen<0&&varies(e,'reps')?'Mixed':e.sets[Math.max(0,chosen)].reps)}</div></div>${btn('apply','Save changes','primary')}`
+ }
+ function editRow(e){
+  const info=`<div><b>${e.name}</b><small>${description(e)}, ${varies(e,'kg')?'varied weight':e.kg+' '+unit(e)}</small></div>`
+  if(overlay==='pick')return btn('pick'+e.id,`<span>${picks.includes(e.id)?'✓':'○'}</span>${info}`,'editrow '+(picks.includes(e.id)?'picked':''),e.pair?'disabled':'')
+  return `<div class="editrow">${btn('remove'+e.id,'−','',draft.length===1?'disabled':`aria-label="Remove ${e.name}"`)}${info}${btn('move'+e.id,'≡','',`aria-label="Move ${e.name} up or drag"`)}</div>`
+ }
+ function editor(){
+  const picking=overlay==='pick'
+  return `<h3>${picking?'Make superset':'Edit exercises'}</h3><p>${picking?'Choose two exercises to alternate.':'Drag to reorder. Tap minus to remove.'}</p>
+  ${grouped(draft,true)}
+  ${picking?btn('join',picks.length===2?'Pair 2 exercises':'Select two exercises','primary',picks.length!==2?'disabled':''):`<div class="row">${btn('add','Add exercise','link',draft.length===catalog.length?'disabled':'')}${btn('pair','Make superset','link')}</div>`}`
+ }
+ function sheet(){
+  if(!overlay)return ''
+  if(overlay==='count')return `<div class="count">${btn('go',`Upper body starts in<strong aria-live="polite">3</strong>${plan[0].name}<small>Tap to start now</small>`)}${btn('cancel','Cancel','glass','style="width:120px"')}</div>`
+  let content
+  switch(overlay){
+   case 'detail':content=detail();break
+   case 'edit':case 'pick':content=editor();break
+   case 'add':content='<h3>Add exercise</h3>'+catalog.filter(e=>!draft.some(d=>d.id===e.id)).map(e=>btn('insert'+e.id,e.name,'editrow')).join('');break
+   case 'coach':content='<h3>Coach</h3><p>In a superset, alternate the two exercises. Finish one set of each before you rest.</p>';break
+   case 'upcoming':content='<h3>Upcoming sets</h3>'+queue.slice(turn+1).map(({e,i})=>`<div class="row panel">${e.name}<small>Set ${i+1} of ${e.n}</small></div>`).join('');break
+   case 'end':content='<h3>Leave workout?</h3><p>This returns you to the plan and clears your live sets.</p>'+btn('back','Return to plan','primary');break
+   default:content=['<h3>Warm-up</h3><p>8 minutes before your first exercise.</p>','<h3>Exercises</h3><p>40 minutes for '+plan.length+' exercises and '+sum(plan)+' working sets.</p>','<h3>Stretching</h3><p>5 minutes after your last set.</p>'][Number(overlay.at(-1))]
+  }
+  return `<div class="shade"><div class="sheet" role="dialog" aria-modal="true"><div class="row">${btn('close',['edit','pick','detail'].includes(overlay)?'Cancel':'Close','link')}${overlay==='edit'?btn('save','Done','link'):''}</div>${content}</div></div>`
+ }
+ function readout(e,i){
+  const sets=queue.filter(q=>q.e===e).map(q=>q.i===i?actual:q.logged||q.e.sets[q.i])
+  const kg=`<div class="panel focus"><span class="tag">Weight in ${unit(e)}</span>${step('kg',actual.kg)}${type===2&&e.id===0?difference(actual.kg):''}</div>`
+  const reps=`<div class="panel"><span class="tag">Reps</span>${step('reps',actual.reps)}</div>`
+  if(type===0)return `<div class="meter">${btn('kg-','−','','aria-label="Decrease kg"')}${ring(actual,i)}${btn('kg+','+','','aria-label="Increase kg"')}</div>${reps}`
+  if(type===2)return series(sets,'levels',i)+kg+reps
+  return (type===1?`<div class="small" style="margin-top:18px">${unit(e)} × reps</div>`:'')+series(sets,type===1?'caps':'stack',i)+`<div class="controls">${kg}${reps}</div>`
+ }
+ function live(){
+  if(turn===queue.length)return '<div class="live"><h2>Sets complete</h2><p>'+turn+' working sets</p><div class="panel">Up next: Stretching, 5 min</div></div><footer>'+btn('back','Return to plan','primary')+'</footer>'
+  const {e,i}=queue[turn],next=queue[turn+1]
+  const rest=mode==='rest'
+  return `<div class="live"><span class="tag">${e.pair?`<span class="ribbon">Superset ${e.pair}</span>`:''}${rest?'Up next':'<span class="now">Now</span>'}　Set ${i+1} of ${e.n}</span>
+   <h2>${e.name}</h2><small>${e.id===0?'Last time: 62.5 kg × 8 reps':'Target: '+e.sets[i].kg+' '+unit(e)+' × '+e.sets[i].reps+' reps'}</small>
+   ${rest?`<div class="restplan">${actual.kg} ${unit(e)} × ${actual.reps} reps</div><div class="panel"><div class="tag">Rest</div><div class="clock">${clock(remaining())}</div><div class="row">${btn('less','−15 s')}${btn('more','+15 s')}</div></div>`:`<div class="readout">${readout(e,i)}</div>`}
+   ${!rest&&e.id===0?'<p>Rest 2:30 after this set</p>':''}
+   ${next?btn('upcoming',`Up next: ${next.e.name}, set ${next.i+1}　›`,'link'):''}</div>
+   <footer>${btn(rest?'skip':'done',rest?'Skip rest':'Set done','primary')}</footer>`
+ }
+ function render(){
+  const oldSheet=phone.querySelector('.sheet')
+  const sameSheet=oldSheet?.dataset.screen===overlay
+  const scrollTop=sameSheet?oldSheet.scrollTop:0
+  const planning=mode==='plan'
+  phone.innerHTML=`${silk(type)}<div class="status">17:30<svg width="66" height="15" viewBox="0 0 66 15" fill="currentColor" aria-hidden="true"><path d="M0 13v-4h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V2h3v11zM22 5q8-8 16 0l-2 2q-6-6-12 0zm3 3q5-5 10 0l-2 2q-3-3-6 0zm3 3q2-2 4 0l-2 2z"/><rect x="42" y="2" width="21" height="11" rx="3" stroke="currentColor" fill="none"/><rect x="44" y="4" width="17" height="7" rx="1"/><path d="M65 6h1v3h-1z"/></svg></div>
+   <div class="bar">${planning?'<span class="tag">Before the start</span>':btn('end','End','link')+'<b class="elapsed"></b>'}${btn('coach','<span class="orb"></span>','','aria-label="Coach"')}</div>
+   ${planning?overview():live()}${sheet()}`
+  const sheetNode=phone.querySelector('.sheet')
+  if(sheetNode){
+   sheetNode.dataset.screen=overlay
+   if(oldSheet){
+    sheetNode.parentNode.style.animation=sheetNode.style.animation='none'
+    sheetNode.scrollTop=scrollTop
+   }
+  }
+  if(overlay)for(const child of phone.children)child.inert=child!==phone.lastElementChild
+  linked=''
+  tick()
+ }
+ function remaining(){return Math.max(0,Math.ceil((restEnd-Date.now())/1000))}
+ function tick(){
+  const elapsed=phone.querySelector('.elapsed')
+  if(elapsed)elapsed.textContent=clock(Math.floor((Date.now()-startTime)/1000))
+  if(mode==='rest'){
+   if(!remaining()){mode='live';render()}
+   else phone.querySelector('.clock').textContent=clock(remaining())
+  }
+ }
+ function begin(){
+  clearInterval(timer);overlay='';mode='live';turn=0;startTime=Date.now()
+  queue=groups(plan).flatMap(g=>Array.from({length:Math.max(...g.map(e=>e.n))},(_,i)=>g.filter(e=>e.n>i).map(e=>({e,i}))).flat())
+  actual={...queue[0].e,...queue[0].e.sets[0]};timer=setInterval(tick,500);render()
+ }
+ function unpair(letter){draft.forEach(e=>{if(e.pair===letter)e.pair=''})}
+ function move(id,to){
+  const blocks=groups(draft),from=blocks.findIndex(g=>g.some(e=>e.id===id))
+  const dest=to===undefined?(from||blocks.length)-1:blocks.findIndex(g=>g.some(e=>e.id===to))
+  blocks.splice(dest,0,...blocks.splice(from,1));draft=blocks.flat()
+ }
+ let drag
+ article.onpointerdown=ev=>{
+  const handle=ev.target.closest('[data-a^=move]')
+  if(handle){drag={handle,y:ev.clientY};handle.setPointerCapture(ev.pointerId)}
+ }
+ article.onpointermove=ev=>{
+  if(!drag)return
+  const dy=ev.clientY-drag.y
+  const row=drag.handle.parentNode
+  Object.assign(row.style,{position:'relative',zIndex:4,transform:'translateY('+dy+'px)',pointerEvents:'none'})
+ }
+ article.onpointercancel=()=>{drag=null;render()}
+ article.onpointerup=ev=>{
+  if(!drag)return
+  const {handle,y}=drag;drag=null
+  if(Math.abs(ev.clientY-y)<6)return
+  const target=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.editrow')?.querySelector('[data-a^=move]')
+  if(target)move(+handle.dataset.a.slice(4),+target.dataset.a.slice(4))
+  render()
+ }
+ article.onclick=ev=>{
+  const a=ev.target.closest('button')?.dataset.a
+  if(!a)return
+  const id=Number(a.at(-1))
+  if(a==='reset')return reset()
+  if(a==='close')overlay=['pick','add'].includes(overlay)?'edit':''
+  else if(a==='edit'){draft=copy(plan);overlay='edit'}
+  else if(a==='save'){linked=draft.find(e=>e.pair&&plan.find(d=>d.id===e.id)?.pair!==e.pair)?.pair;plan=draft;overlay=''}
+  else if(a.startsWith('detail')){chosen=-1;selected=structuredClone(plan.find(e=>e.id===id));overlay='detail'}
+  else if(a.startsWith('choose'))chosen=id-1
+  else if(a==='apply'){Object.assign(selected,selected.sets[0]);Object.assign(plan.find(e=>e.id===selected.id),selected);overlay=''}
+  else if(a==='pair'){overlay='pick';picks=[]}
+  else if(a.startsWith('pick')){
+   if(picks.includes(id))picks=picks.filter(i=>i!==id)
+   else if(picks.length<2)picks.push(id)
+  }
+  else if(a==='join'){
+   linked=['A','B','C'].find(l=>!draft.some(e=>e.pair===l))
+   const pair=draft.filter(e=>picks.includes(e.id)),at=draft.indexOf(pair[0])
+   pair.forEach(e=>e.pair=linked)
+   draft=draft.filter(e=>!pair.includes(e));draft.splice(at,0,...pair);overlay='edit'
+  }
+  else if(a.startsWith('unpair'))unpair(a.at(-1))
+  else if(a.startsWith('move'))move(id)
+  else if(a.startsWith('remove')){unpair(draft.find(e=>e.id===id).pair);draft=draft.filter(e=>e.id!==id)}
+  else if(a.startsWith('insert')){draft.push({...catalog[id],sets:makeSets(catalog[id]),pair:''});overlay='edit'}
+  else if(a.startsWith('kg')||a.startsWith('reps')){
+   const e=overlay==='detail'?selected:actual,k=a.slice(0,-1)
+   const delta=(a.endsWith('+')?1:-1)*(k==='kg'&&!e.each?2.5:1)
+   const change=s=>s[k]=Math.max(k==='kg'?0:1,s[k]+delta)
+   if(overlay==='detail'){
+    if(chosen<0)e.sets.forEach(change)
+    else change(e.sets[chosen])
+   }else{
+    change(e)
+    phone.querySelector('.readout').innerHTML=readout(queue[turn].e,queue[turn].i)
+    return
+   }
+  }
+  else if(a==='start'){
+   overlay='count';let n=3
+   timer=setInterval(()=>{
+    if(!--n)return begin()
+    phone.querySelector('.count strong').outerHTML='<strong>'+n+'</strong>'
+   },1000)
+  }
+  else if(a==='go')return begin()
+  else if(a==='cancel'){clearInterval(timer);overlay=''}
+  else if(a==='done'){
+   const prev=queue[turn];prev.logged=actual;turn++
+   if(turn<queue.length){
+    actual={...queue[turn].e,...queue[turn].e.sets[queue[turn].i]}
+    if(prev.e.id===0&&actual.id===0){mode='rest';restEnd=Date.now()+150000}
+   }
+  }
+  else if(a==='skip')mode='live'
+  else if(a==='more'||a==='less'){restEnd+=a==='more'?15000:-15000;return tick()}
+  else if(a==='back'){clearInterval(timer);mode='plan';overlay=''}
+  else overlay=a
+  render()
+ }
+ phones.push({
+  example(){
+   clearInterval(timer);mode='plan';overlay=''
+   const bench=plan.find(e=>e.id===0)
+   if(bench){bench.sets=makeSets(bench);Object.assign(bench,bench.sets[0])}
+   render()
+  },
+  back(){clearInterval(timer);mode='plan';overlay='';render()},
+  launch(){this.back();phone.querySelector('[data-a=start]').click()}
+ })
+ reset()
+}
+concepts.forEach(setup)
+for(const id of ['same','vary','launch','return']){
+ document.getElementById(id).onclick=()=>{
+  if(id==='same'||id==='vary'){
+   varied=id==='vary'
+   for(const option of ['same','vary'])document.getElementById(option).setAttribute('aria-pressed',option===id)
+   phones.forEach(f=>f.example())
+  }else phones.forEach(f=>id==='launch'?f.launch():f.back())
+ }
+}
+</script>
+</html>
