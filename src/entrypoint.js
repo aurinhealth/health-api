@@ -3989,7 +3989,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     if(!DATA_INTENTS.includes(intent))return Response.json({message:L('Neznámá otázka.', 'Unknown question.')},{status:400});
     try{
       const date=localToday(),range=dataRange(intent,String(body.range||''));
-      const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
+      // A failed read throws: "no workouts" may be said only when the data did load.
+      const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>{if(!r.ok)throw new Error(path.split('?')[0]+' '+r.status);return r.json();});
       const card=await dataAnswer({intent,range,date,load:{
         sleep:(start,end)=>api('/app/api/sleep?start='+start+'&end='+end),
         series:(metric,r)=>api('/app/api/health/series?metric='+metric+'&range='+r),
@@ -4000,7 +4001,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const ghost=body.ghost===true||Boolean(body.chatId&&(await ensureAssistantChats(env.DB).then(()=>ownedChat(env.DB,body.chatId)).catch(()=>null))?.ghost);
       const saved=await appendChatTurnIds(env.DB,body.chatId,question,dataAnswerText(card),{ghost}).catch(error=>{console.error('Chat save failed',error.message);return {chatId:null,messageId:null};});
       return Response.json({status:'ok',kind:'data',question,card,...saved},{headers:{'Cache-Control':'no-store'}});
-    }catch(error){console.error('Data answer failed',error.message);return Response.json({message:L('Odpověď z dat se teď nepodařilo načíst.', 'Couldn\'t load the answer from your data.')},{status:500});}
+    }catch(error){
+      // Nothing is kept in the chat; the app shows the sentence with Try again (status "failed"), never a paid AI answer instead.
+      console.error('Data answer failed',error.message);
+      return Response.json({status:'failed',kind:'data',message:L('Tvoje data se teď nepodařilo načíst. Zkus to znovu.', 'Couldn\'t load your data right now. Try again.')},{headers:{'Cache-Control':'no-store'}});
+    }
   }
   // The thumbs under a coach answer: the answer's id, up or down and a reason
   // from a short list; no AI, no message counted (assistant-chats.js).
@@ -4708,11 +4713,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // Sick, injured or on a break: the load advice adds no session (load-advice.js).
         getAthleteState(env.DB).catch(()=>null)
       ]);
+      // A day that failed to load is not an empty day: the answer says so (coach-data-answers.js) and the next read tries again.
+      const degraded=days.some(d=>!d.daily?.status);
+      if(degraded)ctx.waitUntil(forgetCached(env,'training-days:'+start+':'+date));
       // Without a main race in the profile, the race of the running plan is the one Training counts down to.
       const planTemplate=plans.active&&getTemplate(plans.active.templateId),planRace=planTemplate?.race&&plans.active.raceDate>=date?{name:planTemplate.name,date:plans.active.raceDate}:null;
       // The saved profile says whether the athlete has set a focus yet ("Nastav si zaměření a cíle").
       // Hard sets per muscle group, the last 7 days against the 4 weeks before (Svaly → Hard sets, C1, app 1.1.2), from the same sets.
-      return Response.json({...buildTraining({date,days,gym,health,fitness,insights,coaches,profile:profiles.effective||{},savedProfile:profiles.saved,planRace,gymSets,gymSince,athleteStatus:athlete?.status||'active'}),...(Array.isArray(gymSets)?{hardSets:hardSets(gymSets,date,gymSince)}:{})},{headers:{'Cache-Control':'no-store'}});
+      return Response.json({...buildTraining({date,days,gym,health,fitness,insights,coaches,profile:profiles.effective||{},savedProfile:profiles.saved,planRace,gymSets,gymSince,athleteStatus:athlete?.status||'active'}),...(Array.isArray(gymSets)?{hardSets:hardSets(gymSets,date,gymSince)}:{}),...(degraded?{degraded:true}:{})},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
 

@@ -145,3 +145,15 @@ test("an answer without data offers no question for the coach (AI)", () => {
     assert.equal(a.why, null, a.intent);
   }
 });
+
+test("data that failed to load is never answered as no workouts", async () => {
+  const fail = async () => { throw new Error("500"); };
+  const load = { sleep: fail, series: fail, training: fail, health: fail };
+  for (const intent of DATA_INTENTS) await assert.rejects(dataAnswer({ intent, date: DAY, load }), /500/);
+  for (const intent of ["training_week", "plan_compliance", "next_workout"])
+    await assert.rejects(dataAnswer({ intent, date: DAY, load: { training: async () => ({ sessions: [], degraded: true }) } }), /in part/);
+  const source = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  const at = source.indexOf("url.pathname==='/app/api/assistant/data-answer'"), route = source.slice(at, source.indexOf("\n  }\n", at));
+  assert.match(route, /if\(!r\.ok\)throw/);
+  assert.match(route, /status:'failed'/);
+});

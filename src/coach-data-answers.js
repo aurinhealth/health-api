@@ -214,6 +214,8 @@ export async function dataAnswer({ intent, range = '30d', date, load }) {
   }
   if (intent === 'weight') return weightAnswer({ weight: (await load.health())?.weight, date });
   const training = await load.training();
+  // A day of the week did not load: no count of workouts from the rest.
+  if (training?.degraded) throw new Error('training loaded only in part');
   if (intent === 'training_week') return trainingWeekAnswer({ training, date });
   if (intent === 'plan_compliance') return planComplianceAnswer({ training, date });
   return nextWorkoutAnswer({ training, date });
