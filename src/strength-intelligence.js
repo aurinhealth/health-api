@@ -716,16 +716,25 @@ function oneArmOf(from, to) {
 // lightest weight the athlete ever logged on a cable and he logged that weight
 // instead, it is the stack's start: no cable exercise is planned lighter. The
 // lightest weight alone says nothing (one heavy pushdown is no stack minimum).
+const MAX_STACK_START_KG = 10;
 export function estimateStartingLoad(args) {
   const estimate = estimateLoad(args);
   const def = EXERCISE_INTELLIGENCE[normalizeExerciseName(args.exercise)];
   if (def?.loadUnit !== LOAD_UNITS.CABLE_STACK_KG || !(estimate.kg > 0)) return estimate;
-  const cable = (args.history || []).filter(r => EXERCISE_INTELLIGENCE[normalizeExerciseName(r.exercise)]?.loadUnit === LOAD_UNITS.CABLE_STACK_KG
-    && String(r.type || "WORK").toUpperCase() === "WORK" && Number(r.completed) === 1 && n(r.actual_kg) > 0);
-  if (!cable.length) return estimate;
-  const lightest = Math.min(...cable.map(r => n(r.actual_kg)));
-  const bumped = cable.some(r => n(r.planned_kg) > 0 && n(r.planned_kg) < lightest - 1e-9 && Math.abs(n(r.actual_kg) - lightest) < 1e-9);
-  return bumped ? { ...estimate, kg: Math.max(estimate.kg, lightest), floorKg: lightest } : estimate;
+  const floor = cableStackFloor(args.history);
+  return floor ? { ...estimate, kg: Math.max(estimate.kg, floor), floorKg: floor } : estimate;
+}
+// The cable stack's start in kg, or 0 when the history shows none.
+// The stack's own numbers (before a pulley ratio rescales them), and a stack starts at 10 kg at most:
+// one heavy face pull logged above its plan is no stack start for a lateral raise.
+export function cableStackFloor(history) {
+  const cable = (history || []).filter(r => EXERCISE_INTELLIGENCE[normalizeExerciseName(r.exercise)]?.loadUnit === LOAD_UNITS.CABLE_STACK_KG
+    && String(r.type || "WORK").toUpperCase() === "WORK" && Number(r.completed) === 1 && n((r.cable_raw || r).actual_kg) > 0)
+    .map(r => ({ planned: n((r.cable_raw || r).planned_kg), actual: n((r.cable_raw || r).actual_kg) }));
+  if (!cable.length) return 0;
+  const lightest = Math.min(...cable.map(r => r.actual));
+  if (lightest > MAX_STACK_START_KG) return 0;
+  return cable.some(r => r.planned > 0 && r.planned < lightest - 1e-9 && Math.abs(r.actual - lightest) < 1e-9) ? lightest : 0;
 }
 
 function estimateLoad({ exercise, history = [], targetReps = "8–15", fallbackKg = null, loadFactor = 1, today = null, phaseRpe = null }) {

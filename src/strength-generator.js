@@ -2211,7 +2211,7 @@ function buildStrengthPlan(context, options = {}) {
     if (chosen.lighterDay && work.rows.length > 2) { work.rows.splice(Math.max(2, Math.round(work.rows.length * 0.7))); work.sets = work.rows.length; }
     const earlier = earlierLoad.get(exercise);
     if (earlier) {
-      const cap = earlier.kg == null ? null : chosen.lighterDay ? earlier.kg * 0.9 : earlier.kg;
+      const cap = earlier.kg == null ? null : Math.max(chosen.lighterDay ? earlier.kg * 0.9 : earlier.kg, work.estimate?.floorKg || 0);
       for (const row of work.rows) {
         const kg = Number(String(row[3]).replace(",", "."));
         if (cap != null && row[3] !== "" && Number.isFinite(kg) && kg > cap) row[3] = kgText(resolveLoad(exercise, cap, work.estimate?.step));
@@ -2237,7 +2237,7 @@ function buildStrengthPlan(context, options = {}) {
     loadEstimates.push({ exercise, sets: work.sets, reducedDose, moderated, ...work.estimate });
   }
   const requestedMinutes = Number(options.durationMinutes) > 0 ? Number(options.durationMinutes) : Math.max(60, (Number(options.maxExercises) || 5) * 12);
-  const configure = () => configureStrengthCoaching(rows, EXERCISES, { factor, muscleLoad, protectedLegs: chosen.protectedLegs, recoveryScore: context?.adaptive?.recovery?.score ?? null, firstSession: firstSession || experience === 'beginner', goal });
+  const configure = () => configureStrengthCoaching(rows, EXERCISES, { factor, muscleLoad, protectedLegs: chosen.protectedLegs, recoveryScore: context?.adaptive?.recovery?.score ?? null, firstSession: firstSession || experience === 'beginner', goal, floors: new Map(loadEstimates.filter(e => e.floorKg > 0).map(e => [e.exercise, e.floorKg])) });
   configure();
   // The warm-up before and the stretching after (each on unless turned off in
   // Posilovna) come on top of the chosen time, which is for the lifting.
