@@ -341,7 +341,7 @@ main{max-width:1420px}
 .loadtext{display:grid;place-content:center;height:27px;text-align:center;color:#c0c6c5;font-size:15px;padding-inline:12px;line-height:1.14}
 .preview:has(canvas){height:235px;display:flex;align-items:center;justify-content:center}
 .preview canvas{height:100%;width:100%;display:block;mask-image:linear-gradient(transparent,black 9%,black 90%,transparent)}
-.preview canvas.reference{mask-image:linear-gradient(transparent,black 7%,black 93%,transparent)}
+.preview canvas.hack{mask-image:linear-gradient(to right,transparent 6%,black 28%,black 78%,transparent 93%),linear-gradient(transparent,black 13%,black 87%,transparent);mask-composite:intersect}
 .choices{padding:0 var(--gutter)}
 .addline{display:flex;align-items:center;gap:16px;min-height:44px;margin:-7px 0 -3px}
 .addline b,.footline{color:#e0e3e3;font-size:15px;font-weight:450}
@@ -686,8 +686,6 @@ function placeDisc(ctx,n,x,y,scale){
  ctx.drawImage(photos.atlas,sx,sy,w,h,0,0,w,h)
  ctx.restore()
 }
-// The supplied v3 compositions show a 25 and a 5 on each loaded sleeve.
-// Other combinations use the unloaded equipment atlas and individual plates.
 const views={
  0:['front',602,282,532,296],
  1:['types',29,238,363,202],
@@ -696,21 +694,116 @@ const views={
  4:['list',970,222,291,140],
  10:['list',1286,222,290,137]
 }
+// Fixed camera coordinates for the v3 photographs. Each sleeve has its own
+// direction, hub heights, plate silhouettes and strip of clean background.
+// root, red hub, outer hub, tip, hub Y, slope, radius, height, background X, erase bounds
+const sleeves={
+ 0:[[126,195,231,313,126,0,11,190,340,127,318]],
+ 1:[[111,82,64,27,136,0,9,117,6,21,111],[278,305,330,358,132,-.02,5,100,370,278,360]],
+ 2:[[120,87,68,33,153,-.2,8,129,9,27,121],[265,294,322,350,100,-.2,5,114,366,264,355]],
+ 3:[[217,252,282,348,134,0,14,183,371,219,355]],
+ 4:[[110,183,218,305,140,.135,20,248,323,110,319]],
+ 10:[[116,155,183,294,142,.185,30,188,340,116,309]]
+}
+// The two visible ends of an EZ or trap bar load in opposite directions.
+const outlines={
+ 0:['M128 126Q128 28 185 30C253 21 255 223 188 222Q128 224 128 126','M200 126C200 46 256 49 256 126S200 208 200 126'],
+ 1:['M64 78Q110 69 111 135T66 194Q31 137 64 78','M48 136C48 70 90 72 90 136S48 201 48 136'],
+ 2:['M61 91Q106 53 118 140T78 210Q45 194 61 91','M54 155C47 83 92 85 98 148S60 218 54 155'],
+ 3:['M220 134Q220 42 247 42L261 42C294 42 294 225 261 225L247 225Q220 225 220 134','M264 134C264 53 300 53 300 134S264 216 264 134'],
+ 4:['M110 137C109 62 144 6 198 9C300 8 285 257 193 257Q111 257 110 137','M178 138C179 39 259 36 259 138S178 242 178 138'],
+ 10:['M117 142C117 69 140 30 180 40C240 40 222 232 166 229Q112 225 117 142','M150 140C153 50 222 49 215 147S145 222 150 140']
+}
 function referenceScene(ctx,type,loading){
  const crop=views[type]
- if(!crop||loading.length!==2||loading[0].n!==25||loading[1].n!==5||loading.some(p=>p.offset))return false
+ if(!crop)return false
  const [sheet,x,y,w,h]=crop
- ctx.drawImage(photos[sheet],x,y,w,h,0,0,384,257)
+ const photo=()=>ctx.drawImage(photos[sheet],x,y,w,h,0,0,384,257)
+ photo()
+ for(const [side,spec] of sleeves[type].entries()){
+  const [root,red,white,tip,cy,slope,r,H,bg,left,right]=spec
+  const dir=Math.sign(tip-root),at=x=>cy+(x-white)*slope
+  const pair=loading[0]?.n===25&&loading[1]?.n===5&&!loading[0].offset&&!loading[1].offset
+  // Reveal the metal under the plates using the lighting of the exposed sleeve.
+  function metal(start){
+   if((tip-start)*dir<=0)return
+   ctx.save()
+   ctx.translate(start,at(start));ctx.transform(dir,slope*dir,0,1,0,0)
+   const len=Math.abs(tip-start)
+   // Extend the clean chrome near the tip back to the moving hub.
+   const sample=tip-dir*(side?4:r*1.25)
+   ctx.beginPath();ctx.roundRect(-r*.34,-r,len+r*.39,r*2,r*.34);ctx.clip()
+   ctx.drawImage(photos[sheet],x+(sample-1)*w/384,y+(at(sample)-r)*h/257,2*w/384,2*r*h/257,-r*.34,-r,len+r*.4,2*r)
+   ctx.restore()
+   const stop=dir>0?Math.max(start,side?sample:white+(type===4?2.6:1.6)*r):Math.min(start,white-1.6*r)
+   if((tip-stop)*dir>0){
+    ctx.save();ctx.beginPath();ctx.moveTo(stop,at(stop)-r)
+    ctx.lineTo(tip+dir*r*.45,at(tip)-r);ctx.lineTo(tip+dir*r*.45,at(tip)+r)
+    ctx.lineTo(stop,at(stop)+r);ctx.clip();photo();ctx.restore()
+   }
+  }
+  if(!pair){
+   ctx.drawImage(photos[sheet],x+bg*w/384,y,2,h,left,0,right-left,257)
+   metal(root)
+  }
+  let hub=root
+  for(const [i,{n,offset}] of loading.entries()){
+   const original=i===0&&n===25||i===1&&n===5&&loading[0].n===25
+   const step=(sprites[sizes.indexOf(n)][6]+5)*H/130
+   hub=original?(i?white:red):hub+dir*Math.min(step,Math.abs(tip-hub)*.5)
+   if(pair&&i<2)continue
+   const face=hub+dir*offset,dy=at(face)
+   ctx.save()
+   if(original){
+    ctx.translate(face-hub,dy-at(hub))
+    if(side){
+     ctx.beginPath()
+     if(i)ctx.ellipse(white,at(white),15,H*.44,0,0,Math.PI*2)
+     else ctx.ellipse(red+1,at(red),29,H*.5,0,0,Math.PI*2)
+    }else ctx.clip(new Path2D(outlines[type][i]))
+    if(side)ctx.clip()
+    photo()
+    if(!i&&!side){
+     // Fill the portion of the red face hidden by the small silver plate.
+     const radius=H*.49
+     ctx.save()
+     const faceWidth=({0:58,1:35,2:37,3:36,4:72,10:66})[type]
+     ctx.translate(red,at(red));ctx.scale(dir*faceWidth/radius,1)
+     const shade=ctx.createRadialGradient(0,0,0,0,0,radius)
+     ;['#421a16','#8c342d','#b55147','#9a372e','#be544a','#df7767','#e58071','#a84338','#d66859'].forEach((c,j)=>shade.addColorStop(j/8,c))
+     ctx.fillStyle=shade
+     ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill()
+     ctx.strokeStyle='#ffccae60';ctx.lineWidth=1.6
+     for(const k of [.31,.81,.95]){
+      ctx.beginPath();ctx.arc(0,0,radius*k,Math.PI,Math.PI*2);ctx.stroke()
+     }
+     ctx.restore()
+    }
+   }else{
+    ctx.translate(face,dy);ctx.scale(dir*(type===3?.62:.87),1)
+    ctx.shadowColor='#0009';ctx.shadowBlur=9;ctx.shadowOffsetX=-dir*4
+    placeDisc(ctx,n,0,0,H/101)
+   }
+   ctx.restore()
+   if(!side)metal(face)
+  }
+  // The frame is in front of the far plates on the trap bar.
+  if(side){
+   ctx.save()
+   ctx.clip(new Path2D(type===2?'M262 88L276 97L276 106L294 102L294 110L277 116L271 135L262 135Z':'M276 125L307 132L307 138L276 135Z'))
+   photo();ctx.restore()
+  }
+ }
  return true
 }
 
-function scene(canvas,e,loading,detail=false){
+function scene(canvas,e,loading){
  const ctx=canvas.getContext('2d')
  const type=viewOf(e),sx=[12,409,806,1203][type%4],sy=[12,319,626][Math.floor(type/4)]
  const [x0,y0,tip,end,r]=axes[type],slope=(end-y0)/(tip-x0)
  ctx.setTransform(2,0,0,2,0,0)
  ctx.clearRect(0,0,384,257)
- if(!detail&&referenceScene(ctx,type,loading))return
+ if(referenceScene(ctx,type,loading))return
  const tile=()=>ctx.drawImage(photos.atlas,sx+1,sy+1,382,255,0,0,384,257)
  tile()
  let x=x0
@@ -758,6 +851,7 @@ function drawSleeve(preview,e){
  }
  const prev=canvas.loaded,previousType=canvas.view
  const type=viewOf(e)
+ canvas.classList.toggle("hack",type===4)
  canvas.view=type
  canvas.loaded=current.slice()
  canvas.setAttribute('aria-label',e.name+', '+e.kg+' kg, '+(current.join(' + ')||'no plates')+(e.pegs===1?' on one peg':' per side'))
@@ -771,31 +865,15 @@ function drawSleeve(preview,e){
  let same=0
  while(same<Math.min(prev.length,current.length)&&prev[same]===current[same])same++
  const remove=prev.length>same,add=current.length>same
- // Crossfade between the supplied wide shot and the animated close-up.
- const wide=list=>views[type]&&list.length===2&&list[0]===25&&list[1]===5
- const lead=wide(prev)?165:0,tail=wide(current)?165:0
- const duration=remove&&add?430:330
  const start=performance.now()
  function animate(t){
   if(!canvas.isConnected)return
-  const elapsed=t-start-lead
-  if(elapsed>=duration+tail){scene(canvas,e,final);return}
-  if(elapsed<0||elapsed>=duration){
-   const ctx=canvas.getContext('2d')
-   const frame=elapsed<0?prev.map(n=>({n,offset:0})):final
-   scene(canvas,e,frame,true)
-   ctx.save()
-   ctx.globalAlpha=Math.min(1,elapsed<0?-elapsed/lead:(elapsed-duration)/tail)
-   referenceScene(ctx,type,frame)
-   ctx.restore()
-   canvas.frame=requestAnimationFrame(animate)
-   return
-  }
-  const part=elapsed/duration
+  const part=Math.max(0,(t-start)/(remove&&add?430:330))
+  if(part>=1){scene(canvas,e,final);return}
   const out=remove&&(!add||part<.5)
   const f=remove&&add?(out?part*2:part*2-1):part
   const dist=out?f*f:(1-f)**3
-  scene(canvas,e,(out?prev:current).map((n,j)=>({n,offset:j<same?0:dist*(315+(j-same)*26)})),true)
+  scene(canvas,e,(out?prev:current).map((n,j)=>({n,offset:j<same?0:dist*(315+(j-same)*26)})))
   canvas.frame=requestAnimationFrame(animate)
  }
  canvas.frame=requestAnimationFrame(animate)
