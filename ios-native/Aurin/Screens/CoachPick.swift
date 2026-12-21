@@ -206,6 +206,8 @@ struct CoachPickCard: View {
     var top: CGFloat = 0
     /// Inside the coach's card on Today (Today audit 10): the full pick without its own card.
     var inCard = false
+    /// Whether the suggestion under the plan shows (one suggestion per card, GymMorningCard).
+    var offered: Binding<Bool> = .constant(false)
     @State private var pick: CoachPick? = CoachPick.stored
     @State private var busy = false
     @State private var error: String?
@@ -213,6 +215,12 @@ struct CoachPickCard: View {
     /// After ⋯: what changed, with "Vrátit" for a moment.
     @State private var notice: Notice?
     @AppStorage("activity-of-the-day-folded") private var folded = false
+
+    /// The pick is a suggestion under today's plan (not one that only confirms it).
+    private var suggests: Bool {
+        guard !planned.isEmpty, let pick, pick.chosen == nil, let best = pick.best else { return false }
+        return red || !plannedKinds.contains(best.kind)
+    }
 
     /// The pick's kinds of today's planned workouts ("gym" for strength).
     private var plannedKinds: Set<String> {
@@ -223,7 +231,7 @@ struct CoachPickCard: View {
         // A stack, not a Group: hidden under a plan it agrees with, the task still runs.
         VStack(alignment: .leading, spacing: 0) {
             if let pick, pick.chosen == nil, let best = pick.best, !planned.isEmpty {
-                if red || !plannedKinds.contains(best.kind) {
+                if suggests {
                     suggestion(best, pick).transition(.opacity)
                 }
             } else if let pick, pick.chosen == nil, let best = pick.best {
@@ -286,6 +294,7 @@ struct CoachPickCard: View {
                 .transition(.opacity)
             }
         }
+        .onChange(of: suggests, initial: true) { _, now in offered.wrappedValue = now }
         // Again whenever Today comes from the server (a new workout, a sync, pull
         // to refresh); a meal or drink shown before it is sent does not ask.
         .task(id: model.todayRevision) {
