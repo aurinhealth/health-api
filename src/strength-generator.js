@@ -2211,10 +2211,10 @@ function buildStrengthPlan(context, options = {}) {
     if (chosen.lighterDay && work.rows.length > 2) { work.rows.splice(Math.max(2, Math.round(work.rows.length * 0.7))); work.sets = work.rows.length; }
     const earlier = earlierLoad.get(exercise);
     if (earlier) {
-      const cap = earlier.kg == null ? null : Math.max(chosen.lighterDay ? earlier.kg * 0.9 : earlier.kg, work.estimate?.floorKg || 0);
+      const floor = work.estimate?.floorKg || 0, cap = earlier.kg == null ? null : Math.max(chosen.lighterDay ? earlier.kg * 0.9 : earlier.kg, floor);
       for (const row of work.rows) {
         const kg = Number(String(row[3]).replace(",", "."));
-        if (cap != null && row[3] !== "" && Number.isFinite(kg) && kg > cap) row[3] = kgText(resolveLoad(exercise, cap, work.estimate?.step));
+        if (cap != null && row[3] !== "" && Number.isFinite(kg) && kg > cap) row[3] = kgText(Math.max(resolveLoad(exercise, cap, work.estimate?.step), floor));
         if (earlier.reps) row[4] = earlier.reps;
       }
       if (cap != null && work.kg != null) work.kg = Math.min(work.kg, cap);
