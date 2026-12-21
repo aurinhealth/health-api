@@ -11,7 +11,7 @@ import { sleepSettings, sleepGoalOn, tonightChoice } from "./energy-profile.js";
 import { L } from "./lang.js";
 import { dayCalories, entryTime, mealOf } from "./app-food.js";
 import { readinessMessage } from "./push.js";
-import { verdictText, signsAdvice, numbersLine, numbersOff } from "./day-verdict.js";
+import { dayVerdict, verdictText, signsAdvice, numbersLine, numbersOff } from "./day-verdict.js";
 import { activityKindOf } from "./activity-match.js";
 import { daySessions, deviceEnergyExtra, withHeartRateLoad } from "./app-training.js";
 export { withHeartRateLoad };
@@ -21,6 +21,8 @@ import { cycleState, askPeriodToday, cycleTrainingCaution } from "./cycle-model.
 import { isHardSession } from "./session-intensity.js";
 import { heatAdvice, indoorText } from "./heat-advice.js";
 import { dayDecision, recoveringText } from "./day-decision.js";
+import { todayWhy } from "./today-why.js";
+import { returnDay } from "./illness-return.js";
 
 const STEP_GOAL = 10000;
 
@@ -439,8 +441,9 @@ export function buildToday({ date, hour = null, morning = null, training: traine
   // the same signals (entrypoint.js morningContext) and the sessions still
   // planned in this plan (todayWorkouts), so both name the same workouts.
   // Only for today: an earlier day has nothing left to decide.
-  const message = hour != null && readiness.score != null ? readinessMessage({ score: readiness.score, zone: readiness.zone, flags: readiness.flags || [], missing: readiness.missing || [], checkin, athleteState: morning?.athleteState || null,
-    sleep: night ? { minutes: num(night.durationMin) } : null, planned: todayWorkouts(planItems), tomorrow: morning?.tomorrow || [], context: morning?.context || null, date }) : null;
+  const weighed = hour != null && readiness.score != null ? { score: readiness.score, zone: readiness.zone, flags: readiness.flags || [], missing: readiness.missing || [], checkin, athleteState: morning?.athleteState || null,
+    sleep: night ? { minutes: num(night.durationMin) } : null, planned: todayWorkouts(planItems), tomorrow: morning?.tomorrow || [], context: morning?.context || null, date } : null;
+  const message = weighed ? readinessMessage(weighed) : null;
   const readinessVerdict = message?.verdict || null;
   // Regenerace (recovery-time.js) from the last days' training and last night,
   // for an active athlete only (Today audit 15), and the muscles of Trénink → Svaly.
@@ -479,6 +482,11 @@ export function buildToday({ date, hour = null, morning = null, training: traine
 
   // Never the "hard" line when the day's decision says otherwise or the training is done.
   const line = verdict ? numbersLine({ zone: readiness.body?.zone ?? readiness.zone, flags: readiness.flags || [], missing: readiness.missing || [], rest: verdict === "rest", hold: Boolean(decision && (decision.key !== "hard" || decision.done)) }) : null;
+  const off = numbersOff(line, readiness.body?.components || readiness.components, readiness.body?.flags || readiness.flags);
+  // "Why?" on the coach card (today-why.js), null on an earlier day or without a score.
+  const tiredIds = new Set((decision?.sessions || []).flatMap(s => s.muscles || []));
+  const why = weighed ? todayWhy({ verdict: dayVerdict(weighed), decision, sick: checkin === "sick" || (readiness.flags || []).includes("checkin_sick"), off, sleep: night ? { minutes: num(night.durationMin), need } : null, hrv, restingHR,
+    tired: muscles.filter(m => tiredIds.has(m.id)).map(m => m.label || m.id), eased, back: returnDay(morning?.stateRow, date) != null }) : null;
   return {
     status: "ok",
     date,
@@ -501,7 +509,7 @@ export function buildToday({ date, hour = null, morning = null, training: traine
       // key of day-verdict.js NUMBERS_LINE_KEYS, never advice; null with the verdict.
       numbersLine: line,
       // Which numbers make a yellow or red line (day-verdict.js NUMBERS_OFF_KEYS), so the app names them (p7).
-      numbersOff: numbersOff(line, readiness.body?.components || readiness.components, readiness.body?.flags || readiness.flags),
+      numbersOff: off,
       // Nights with HRV or resting heart rate in the 30 days before today: an
       // account with the watch's history skips "Wear your watch tonight" (FirstDaysCard).
       pastNights: rows.filter(r => r.id < date && r.id > shift(date, -30) && (num(r.hrv) > 0 || num(r.restingHR) > 0)).length,
@@ -528,6 +536,7 @@ export function buildToday({ date, hour = null, morning = null, training: traine
     hrv: hrv ? { value: round(hrv.value), baseline: round(hrv.baseline), low: round(hrv.low), high: round(hrv.high), trend: hrv.trend, metric: hrvMetric(rows.find(r => r.id === date)), series: last(30, "hrv") }
       : num(rows.find(r => r.id === date)?.hrv) > 0 ? { value: round(num(rows.find(r => r.id === date).hrv)), baseline: null, low: null, high: null, trend: null, metric: hrvMetric(rows.find(r => r.id === date)), series: last(30, "hrv") } : null,
     restingHR: restingHR ? { value: round(restingHR.value), baseline: round(restingHR.baseline, 1), low: round(restingHR.low, 1), high: round(restingHR.high, 1), series: last(14, "restingHR") } : null,
+    why,
     // remember: the injury sentence inside the recommendation (push.js), which the coach's AI text leaves out (screen-texts.js).
     summary: summary ? { headline: summary.headline || null, text: summary.text || null, recommendation: summary.recommendation || null, ...(summary.remember && String(summary.recommendation || "").includes(summary.remember) ? { remember: summary.remember } : {}) } : null,
     nutrition: {
