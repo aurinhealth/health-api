@@ -15,6 +15,8 @@ struct FormCameraSheet: View {
     let title: String
     /// Under the title on the result, e.g. "Set 2, 25 kg × 10".
     let setLine: String?
+    var draft: String? = nil
+    var useCount: ((Int) -> Void)? = nil
 
     @State private var camera = FormCamera()
     @State private var cameraAllowed: Bool?
@@ -25,7 +27,7 @@ struct FormCameraSheet: View {
     @State private var phase: Phase = .adjusting
     @State private var setSince: Double?
     @State private var lastBody: Double?
-    @State private var result: FormResultData?
+    @State private var result: FormReview?
     @State private var lost = false
 
     enum Phase: Equatable { case adjusting, countdown(Int), recording(Double), analysing }
@@ -71,8 +73,9 @@ struct FormCameraSheet: View {
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .fullScreenCover(item: $result) { data in
-            FormResultView(data: data, title: title, setLine: setLine) {
-                FormCamera.discard(data.video)
+            FormResultView(review: data, title: title, setLine: setLine, draft: draft) { value in
+                if let value { useCount?(value) }
+                FormCamera.discard(data.data.video)
                 result = nil
                 dismiss()
             }
@@ -88,7 +91,7 @@ struct FormCameraSheet: View {
                     .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.55)))
             }
             .accessibilityLabel(L10n.tr("Zavřít"))
-            Text(L10n.tr(exercise.placement))
+            Text(verbatim: L10n.tr(exercise.placement) + " " + FormReview.preview(for: exercise))
                 .font(.system(size: 16)).foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -122,6 +125,8 @@ struct FormCameraSheet: View {
                 ProgressView().tint(.white)
             } else {
                 FlowChecks(items: checks)
+                Text(verbatim: formText("Po odpočtu začne záznam. Na první pohyb máš čas. Video zůstane v telefonu.", "Recording starts after the countdown. Take your time before the first rep. Video stays on your phone."))
+                    .font(.footnote).foregroundStyle(.white)
             }
         }
         .padding(18)
@@ -221,7 +226,8 @@ struct FormCameraSheet: View {
         }
         let exercise = self.exercise, aspect = camera.aspect
         let data = await Task.detached(priority: .userInitiated) {
-            FormResultData.make(exercise: exercise, frames: done.frames, video: done.url, aspect: aspect)
+            let result = FormResultData.make(exercise: exercise, frames: done.frames, video: done.url, aspect: aspect)
+            return FormReview(data: result, frames: done.frames, aspect: aspect)
         }.value
         camera.pause()
         result = data
@@ -314,12 +320,14 @@ struct FormEntry: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var filming: String?
     @Binding var on: Bool
+    var draft: String? = nil
+    var useCount: ((Int) -> Void)? = nil
 
     func body(content: Content) -> some View {
         content
             .fullScreenCover(item: Binding(get: { filming.map { Named(name: $0) } }, set: { filming = $0?.name })) { item in
                 if let exercise = FormExercise.of(item.name) {
-                    FormCameraSheet(exercise: exercise, title: item.name, setLine: nil)
+                    FormCameraSheet(exercise: exercise, title: item.name, setLine: nil, draft: draft, useCount: useCount)
                 }
             }
             .task {

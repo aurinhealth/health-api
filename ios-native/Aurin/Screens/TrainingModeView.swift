@@ -68,6 +68,9 @@ struct TrainingModeView: View {
     @State private var historyFor: String?
     /// My form films this exercise's next set (Check form); formOn: owner and internal testers in TestFlight.
     @State private var filming: String?
+    @State private var filmedRow: Int?
+    @State private var filmedReps: String?
+    @State private var formHistory: String?
     @State private var formOn = false
     /// "Odebrat tento cvik" from the menu, waiting for the yes.
     @State private var confirmRemove: String?
@@ -342,7 +345,7 @@ struct TrainingModeView: View {
         if showsParts(day, GymDayParts.resolved(day, stored: dayParts, date: date)) { startWhole(day) } else { Task { await start() } }
     }
 
-    var body: some View {
+    private var workoutContent: some View {
         ZStack {
             ScreenBackground(glow: Palette.Glow.gym)
             // The Live Activity follows the heart rate from here: read in this
@@ -411,6 +414,10 @@ struct TrainingModeView: View {
             // Over (ran out, skipped or a set began): its length stays between the rows.
             if let old, end == nil { keepRest(until: old) }
         }
+    }
+
+    private var workoutWithForm: some View {
+        workoutContent
         // The rest's ticks and end, whatever is open on the screen.
         .task(id: restEnd) { if let end = restEnd { await runRest(end) } }
         // A set ticked or a change: "Still working out?" waits another 10 min (IdleWorkout).
@@ -428,7 +435,14 @@ struct TrainingModeView: View {
         }
         .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { techniqueSheet($0) }
         .sheet(item: Binding(get: { historyFor.map { Named(name: $0) } }, set: { historyFor = $0?.name })) { techniqueSheet($0, history: true) }
-        .modifier(FormEntry(filming: $filming, on: $formOn))
+        .modifier(FormEntry(filming: $filming, on: $formOn, draft: filmedReps, useCount: applyFormCount))
+        .sheet(item: Binding(get: { formHistory.map { Named(name: $0) } }, set: { formHistory = $0?.name })) { item in
+            FormNotesView(title: item.name)
+        }
+    }
+
+    var body: some View {
+        workoutWithForm
         // Zavřít waits for the sending, at most closeWait.
         .task(id: sendStarted) { await freeCloseLater() }
         .confirmationDialog("Ukončit trénink?", isPresented: $confirmClose, titleVisibility: .visible) {
@@ -831,6 +845,21 @@ struct TrainingModeView: View {
         .id(Self.runningID)
     }
 
+    private func applyFormCount(_ value: Int) {
+        guard let filmedRow, atHand?.row == filmedRow, let day,
+              current(day)?.name == filming, reps == filmedReps, !saving else {
+            model.notice = formText("Série se změnila. Počet doplň ručně.", "The set changed. Enter the count manually.")
+            return
+        }
+        reps = String(value)
+    }
+
+    private func film(_ exercise: GymExercise, running: Bool) {
+        filmedRow = running ? atHand?.row : nil
+        filmedReps = filmedRow == nil ? nil : reps
+        filming = exercise.name
+    }
+
     /// An exercise's sets on the two layers. The one under way has no title:
     /// the header carries it, and a title put in when a list opened made the
     /// card jump (617 C22).
@@ -841,7 +870,7 @@ struct TrainingModeView: View {
                         onFold: running ? nil : { withMotion(.snappy) { viewing = nil } },
                         onHistory: { historyFor = exercise.name },
                         onTechnique: { technique = exercise.name },
-                        onFilm: formOn && FormExercise.of(exercise.name) != nil ? { filming = exercise.name } : nil,
+                        onFilm: formOn && FormExercise.of(exercise.name) != nil ? { film(exercise, running: running) } : nil,
                         // Each side only for a one-sided exercise (or one done by sides): never on a push-up (617 C15).
                         sidesTitle: sidesOpen(exercise) && showsSides(exercise) ? L10n.tr(exercise.sidesAhead ? "Obě strany" : "Každá strana") : nil,
                         onSides: { Task { await setSides(exercise, !exercise.sidesAhead) } },
@@ -849,6 +878,10 @@ struct TrainingModeView: View {
                         disabled: saving,
                         cable: cableChip(exercise)) {
                 setTable(exercise, offset: offset, current: running ? nextSet(exercise) : nil)
+            }
+            if formOn, FormExercise.of(exercise.name) != nil {
+                Button(formText("Moje technika · historie", "My form · history")) { formHistory = exercise.name }
+                    .font(Typo.caption).frame(minHeight: 44)
             }
             if running, !effortHintSeen, exercise.sets.contains(where: { !$0.done }) {
                 Text("Klepnutím na ovál ve sloupci Úsilí zapíšeš, jak těžká série byla.")
