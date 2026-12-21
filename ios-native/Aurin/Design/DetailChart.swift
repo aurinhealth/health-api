@@ -28,6 +28,9 @@ struct DetailChart: View {
     /// of them however far apart, and no average line, as they have no usual
     /// range (concepts 39 to 41).
     var measurements = false
+    /// The athlete's goal as a dashed line (weight); nil also when it is too
+    /// far from the points to fit without flattening them.
+    var goal: Double? = nil
     /// Minimum Y-axis span (e.g. 1.0 year for Aurin Age) so tiny 0.1 oscillations don't fill the chart.
     var minSpan: Double? = nil
     /// The period's average line and pill; off where the number on top already
@@ -65,6 +68,7 @@ struct DetailChart: View {
                                          list.last.flatMap { MetricState(state: $0.state, side: $0.side)?.words }].compactMap { $0 }.joined(separator: ", "))
                     .accessibilityChartDescriptor(TrendAudioGraph(points: list.map { Point(date: $0.date, value: $0.value) }, unit: unit, digits: digits, days: period.days))
             }
+            if Self.hasTrend(list) { legend }
             if periods.count > 1 { PeriodControl(periods: periods, period: $period) }
             if let note {
                 Text(verbatim: L10n.tr(note)).font(Typo.caption).foregroundStyle(Palette.muted)
@@ -126,10 +130,15 @@ struct DetailChart: View {
 
     private func plot(_ list: [ChartPoint]) -> some View {
         let segments = measurements ? list.map { _ in 0 } : ChartBuckets.segments(list, weekly: weekly)
-        let dated = list.enumerated().compactMap { i, p in ISODay.date(p.date).map { Dated(point: p, date: $0, segment: segments[i]) } }
+        let dated = list.enumerated().compactMap { i, p in ISODay.date(p.date).map { Dated(point: p, date: $0, segment: segments[i], line: p.trend ?? p.value) } }
         // One point has no average: the Avg pill would hide the only dot (review 2026-11-25).
         let average = !showsAverage || measurements || list.count < 2 ? nil : ChartBuckets.mean(list.map(\.value))
-        let values = list.map(\.value) + list.compactMap(\.low) + list.compactMap(\.high)
+        // The server's smoothed trend is the line, the weigh-ins stay single dots.
+        let trending = Self.hasTrend(list)
+        var values = list.map(\.value) + list.compactMap(\.low) + list.compactMap(\.high)
+        values += list.compactMap(\.trend)
+        if let goal { values.append(goal) }
+        let lineWidth: CGFloat = trending ? 2.6 : 1.6
         let rawLo = values.min() ?? 0, rawHi = values.max() ?? 1
         let span = max(rawHi - rawLo, minSpan ?? 0)
         let mid = (rawLo + rawHi) / 2
@@ -162,13 +171,22 @@ struct DetailChart: View {
                     .foregroundStyle(Palette.faint)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
             }
-            ForEach(dated) { d in
-                LineMark(x: .value("Den", d.date), y: .value("Hodnota", d.point.value), series: .value("Úsek", d.segment))
-                    .foregroundStyle(color)
-                    .lineStyle(StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+            if let goal {
+                RuleMark(y: .value("Cíl", goal))
+                    .foregroundStyle(Palette.ink)
+                    .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [6, 5]))
             }
             ForEach(dated) { d in
-                if dotsAll || d.point.isOff {
+                LineMark(x: .value("Den", d.date), y: .value("Hodnota", d.line), series: .value("Úsek", d.segment))
+                    .foregroundStyle(color)
+                    .lineStyle(StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(dated) { d in
+                if trending {
+                    PointMark(x: .value("Den", d.date), y: .value("Hodnota", d.point.value))
+                        .foregroundStyle(Palette.muted)
+                        .symbolSize(dotsAll ? 18 : 8)
+                } else if dotsAll || d.point.isOff {
                     PointMark(x: .value("Den", d.date), y: .value("Hodnota", d.point.value))
                         .symbol { HollowDot(color: dotColor(d.point), size: 6) }
                 }
@@ -228,10 +246,41 @@ struct DetailChart: View {
         return low...high
     }
 
+    /// Two points with the server's trend: enough for its line.
+    static func hasTrend(_ points: [ChartPoint]) -> Bool { points.filter { $0.trend != nil }.count > 1 }
+
+    /// What the dots, the line and the dashes are, under a chart with a trend.
+    private var legend: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { legendItems }
+            VStack(alignment: .leading, spacing: 6) { legendItems }
+        }
+        .font(Typo.caption).foregroundStyle(Palette.muted)
+    }
+
+    @ViewBuilder private var legendItems: some View {
+        HStack(spacing: 6) {
+            Circle().fill(Palette.muted).frame(width: 6, height: 6)
+            Text("Vážení")
+        }
+        HStack(spacing: 6) {
+            Capsule().fill(color).frame(width: 18, height: 2.6)
+            Text("Trend")
+        }
+        if let goal {
+            HStack(spacing: 6) {
+                HStack(spacing: 3) { ForEach(0..<2, id: \.self) { _ in Rectangle().fill(Palette.ink).frame(width: 7, height: 1.4) } }
+                Text(verbatim: L10n.f("Cíl %@ %@", Fmt.decimal(goal, digits: digits), unit))
+            }
+        }
+    }
+
     private struct Dated: Identifiable {
         let point: ChartPoint
         let date: Date
         let segment: Int
+        /// Where the line goes: the trend, else the value itself.
+        let line: Double
         var id: String { point.date }
     }
 

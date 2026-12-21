@@ -43,7 +43,7 @@ enum HealthValue: String, CaseIterable, Identifiable {
     /// Health, Today or Training snapshot already has.
     var seriesKey: String? {
         switch self {
-        case .restingHR, .hrv, .respiration, .oxygen, .steps: return rawValue
+        case .restingHR, .hrv, .respiration, .oxygen, .steps, .weight: return rawValue
         default: return nil
         }
     }
@@ -150,7 +150,15 @@ struct HealthValuePage: View {
         .task { if value.group.first == .steps, model.today == nil { await model.refresh() } }
         .task { if value.group.first == .steps, model.training == nil { await model.refreshTraining() } }
         .sheet(isPresented: $info) { HealthValueInfo(value: value) }
-        .sheet(isPresented: $adding) { WeightEntrySheet() }
+        .sheet(isPresented: $adding, onDismiss: reloadSeries) { WeightEntrySheet() }
+    }
+
+    /// After a weigh-in is written the charts load again with it.
+    private func reloadSeries() {
+        guard value.seriesKey != nil, !model.demo else { return }
+        model.dropSeries()
+        loaded = [:]
+        Task { await load() }
     }
 
     /// The period's series from the server, once per value and period; the
@@ -197,10 +205,25 @@ struct HealthValueContent: View {
                                state: reading.state, usual: reading.usual, spoken: reading.spoken)
                 if value == .weight { addEntry }
                 let points = chartPoints(reading)
+                // The goal is a line only where it leaves the points readable.
+                let goal = value == .weight ? model.health?.weight?.goal.map { Units.weight($0) } : nil
+                let inPeriod = points.filter { $0.date > ISODay.shift(today, -period.days) }
+                let goalLine = goal.flatMap { WeightTrend.fits(goal: $0, points: inPeriod) ? $0 : nil }
                 Card {
+                    if value == .weight, let line = WeightTrend.line(trend: loaded?.trend ?? model.health?.weight?.trend,
+                                                                     pace: loaded?.trend == nil ? model.health?.weight?.pace : loaded?.pace,
+                                                                     latest: model.health?.weight?.date, today: today) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: line.text).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                            Text(verbatim: line.note).font(Typo.caption).foregroundStyle(Palette.muted)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                    }
                     DetailChart(points: points, today: today, period: $period, unit: L10n.tr(value.unit), digits: value.digits,
-                                note: note(points.filter { $0.date > ISODay.shift(today, -period.days) }.count), source: source,
-                                periods: value.measured ? [.days30, .months3] : ChartPeriod.allCases, measurements: value.measured)
+                                note: note(inPeriod), source: source,
+                                periods: value.measured && value != .weight ? [.days30, .months3] : weightPeriods, measurements: value.measured, goal: goalLine)
+                    if value == .weight { WeightGoalRow(goal: goal, shown: goalLine != nil, points: inPeriod) }
                 }
                 .padding(.top, 12)
                 if value.measured {
@@ -234,6 +257,7 @@ struct HealthValueContent: View {
     private func chartPoints(_ reading: HealthValueReading) -> [ChartPoint] {
         var points = loaded?.shown ?? reading.local
         if value == .oxygen { points = Self.oxygenPoints(points) } else { points = Self.shownPoints(points, digits: value.digits) }
+        if value == .weight, loaded?.shown != nil { points = points.map(Self.shownWeight) }
         if value.partialToday { return points.filter { $0.date < today } }
         // Weekly points are the server's own weeks: a day's value stays out of them.
         if period.weekly { return points }
@@ -280,7 +304,15 @@ struct HealthValueContent: View {
         value.partialToday ? ISODay.shift(today, -1) : (points.last?.date ?? today)
     }
 
-    private func note(_ count: Int) -> String {
+    /// A server without the weight series (before 1.2) has only the snapshot's 90 days.
+    private var weightPeriods: [ChartPeriod] {
+        value == .weight && model.health?.weight?.trend == nil ? [.days30, .months3] : ChartPeriod.allCases
+    }
+
+    private func note(_ points: [ChartPoint]) -> String? {
+        let count = points.count
+        // The legend already says what the dots and the line are.
+        if DetailChart.hasTrend(points) { return nil }
         switch value {
         // One measurement says so, the line needs a second (DES-11).
         case .weight, .bodyFat, .muscle: return count == 1 ? "Zatím jediné měření. Čára se začne kreslit od druhého." : "Každý bod je jedno měření."
@@ -422,6 +454,11 @@ struct HealthValueContent: View {
         return L10n.f("Obvyklé rozmezí %@ až %@", Fmt.decimal(low, digits: value.digits), Fmt.decimal(high, digits: value.digits)) + unit
     }
 
+    /// The server's weigh-in (kg) in the athlete's unit.
+    static func shownWeight(_ p: ChartPoint) -> ChartPoint {
+        ChartPoint(date: p.date, value: Units.weight(p.value), trend: p.trend.map { Units.weight($0) })
+    }
+
     static func points(_ list: [Point], low: Double? = nil, high: Double? = nil, map: (Double) -> Double = { $0 }) -> [ChartPoint] {
         list.map { ChartPoint(date: $0.date, value: map($0.value), low: low, high: high) }
     }
@@ -521,8 +558,7 @@ struct HealthValueContent: View {
             guard let w = health?.weight else { return HealthValueReading(text: "–") }
             let v = Units.weight(w.latest)
             return HealthValueReading(value: v, text: text(v), label: L10n.f("Poslední vážení, %@", Fmt.dayMonth(w.date)), state: nil,
-                                      usual: w.goal.map { L10n.f("Cíl %@ %@", Fmt.decimal(Units.weight($0), digits: 1), Units.weightUnit) },
-                                      local: points(w.series, map: Units.weight))
+                                      local: w.series.map { shownWeight(ChartPoint(date: $0.date, value: $0.value, trend: $0.trend)) })
         case .bodyFat:
             guard let f = health?.weight?.bodyFat else { return HealthValueReading(text: "–") }
             return HealthValueReading(value: f.value, text: text(f.value), label: f.series.last.map { L10n.f("Poslední měření, %@", Fmt.dayMonth($0.date)) },
@@ -541,6 +577,122 @@ struct HealthValueContent: View {
             return HealthValueReading(value: v, text: Fmt.int(v), label: "Aktivní energie dnes, zatím",
                                       usual: a.usual.map { L10n.f("Obvykle %@ kcal za den", Fmt.int($0)) }, local: points(a.days ?? a.week))
         }
+    }
+}
+
+/// Weight's trend in words. The numbers are the server's (src/weight-trend.js);
+/// no day is promised for the goal and no direction is called good or bad.
+enum WeightTrend {
+    struct Line: Equatable {
+        let text: String
+        let note: String
+    }
+
+    /// "Trend 82.8 kg, down 0.2 kg per week" with what the pace is taken from,
+    /// or what it still needs. kg in, the athlete's unit out; nil without a trend.
+    static func line(trend: Double?, pace: Double?, latest: String?, today: String) -> Line? {
+        guard let trend else { return nil }
+        let now = Fmt.decimal(Units.weight(trend), digits: 1) + " " + Units.weightUnit
+        guard let pace else {
+            // PACE_MIN_SPAN: nothing measured in two weeks says nothing about now.
+            let old = latest.map { $0 < ISODay.shift(today, -14) } ?? false
+            return Line(text: L10n.f("Trend %@", now),
+                        note: L10n.tr(old ? "Za poslední 2 týdny žádné vážení." : "Týdenní tempo potřebuje 5 dní s vážením během 2 týdnů."))
+        }
+        let change = (abs(Units.weight(pace)) * 10).rounded() / 10
+        let amount = Fmt.decimal(change, digits: 1) + " " + Units.weightUnit
+        let text = change == 0 ? L10n.f("Trend %@, beze změny", now)
+            : L10n.f(pace < 0 ? "Trend %@, dolů o %@ za týden" : "Trend %@, nahoru o %@ za týden", now, amount)
+        return Line(text: text, note: L10n.tr("Tempo za poslední 4 týdny"))
+    }
+
+    /// The goal shares the chart while it is within 5 kg of the period's
+    /// points; farther, it would press them into a flat line.
+    static func fits(goal: Double, points: [ChartPoint]) -> Bool {
+        guard let low = points.map(\.value).min(), let high = points.map(\.value).max() else { return false }
+        let reach = Units.weight(5)
+        return goal >= low - reach && goal <= high + reach
+    }
+}
+
+/// The weight goal under its chart: what it is, and the way to set or remove it.
+struct WeightGoalRow: View {
+    @Environment(AppModel.self) private var model
+    /// In the athlete's unit, nil without a goal.
+    let goal: Double?
+    /// The chart draws it.
+    let shown: Bool
+    let points: [ChartPoint]
+    @State private var store: SettingsStore?
+    @State private var asking = false
+    @State private var setting = false
+
+    private var goalText: String { goal.map { Fmt.decimal($0, digits: 1) + " " + Units.weightUnit } ?? "" }
+
+    private var words: String {
+        guard let goal else { return L10n.tr("Cíl není nastavený") }
+        if shown || points.isEmpty { return L10n.f("Cíl %@", goalText) }
+        return L10n.f(goal < (points.map(\.value).min() ?? goal) ? "Cíl %@, pod tímto grafem" : "Cíl %@, nad tímto grafem", goalText)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Rectangle().fill(Palette.hairline).frame(height: 1)
+            ViewThatFits(in: .horizontal) {
+                HStack { label; Spacer(minLength: 12); button }
+                VStack(alignment: .leading, spacing: 0) { label.padding(.top, 8); button }
+            }
+            if let error = store?.errorMessage {
+                Text(verbatim: error).font(Typo.caption).foregroundStyle(Palette.rust)
+            }
+        }
+        .confirmationDialog(L10n.f("Odebrat cíl %@?", goalText), isPresented: $asking, titleVisibility: .visible) {
+            Button("Odebrat cíl", role: .destructive) { Task { await remove() } }
+            Button("Zrušit", role: .cancel) {}
+        } message: {
+            Text("Vážení i cíl kalorií zůstanou.")
+        }
+        .sheet(isPresented: $setting, onDismiss: { Task { await reload() } }) {
+            if let store { TargetWeightSheet(store: store, latest: model.health?.weight?.latest) }
+        }
+    }
+
+    private var label: some View {
+        Text(verbatim: words).font(Typo.body).foregroundStyle(Palette.ink)
+    }
+
+    private var button: some View {
+        Button {
+            if goal == nil { Task { await open() } } else { asking = true }
+        } label: {
+            Text(goal == nil ? "Nastavit cílovou váhu" : "Odebrat cíl").font(Typo.bodyStrong).foregroundStyle(Palette.green)
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(store?.saving == true)
+    }
+
+    private func settings() -> SettingsStore {
+        if let store { return store }
+        let made = SettingsStore(api: model.api, demo: model.demo)
+        store = made
+        return made
+    }
+
+    private func open() async {
+        let store = settings()
+        if !store.profileLoaded { await store.load() }
+        setting = true
+    }
+
+    private func remove() async {
+        if await settings().saveProfile(["targetWeight": .null]) { await reload() }
+    }
+
+    /// Health's page and Today's weight widget carry the goal.
+    private func reload() async {
+        await model.refreshHealth()
+        await model.reloadToday()
     }
 }
 

@@ -12,6 +12,9 @@ struct HealthSeries: Decodable, Equatable {
     var change90: Double? = nil
     /// HRV: which service measured which stretch of days.
     var sources: [SourceStretch]? = nil
+    // weight only: the smoothed weight now and its change in kg a week.
+    var trend: Double? = nil
+    var pace: Double? = nil
     /// An Intervals.icu read failed: the points can be incomplete.
     var degraded: Bool? = nil
     // vo2max only
@@ -32,7 +35,7 @@ struct HealthSeries: Decodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case points, latest, change90, sources, degraded, value, change3m, estimateDate, compared
+        case points, latest, change90, sources, trend, pace, degraded, value, change3m, estimateDate, compared
     }
 
     init(points: [ChartPoint] = [], latest: ChartPoint? = nil, change90: Double? = nil) {
@@ -46,6 +49,8 @@ struct HealthSeries: Decodable, Equatable {
         points = (try? c.decode([ChartPoint].self, forKey: .points)) ?? []
         latest = try? c.decode(ChartPoint.self, forKey: .latest)
         change90 = try? c.decode(Double.self, forKey: .change90)
+        trend = try? c.decode(Double.self, forKey: .trend)
+        pace = try? c.decode(Double.self, forKey: .pace)
         degraded = try? c.decode(Bool.self, forKey: .degraded)
         value = try? c.decode(Double.self, forKey: .value)
         change3m = try? c.decode(Double.self, forKey: .change3m)
@@ -140,7 +145,7 @@ struct HealthState: Decodable, Equatable {
 }
 
 extension APIClient {
-    /// metric: hrv, restingHR, respiration, oxygen, walkingHR, hrRecovery, steps, vo2max or aurinAge.
+    /// metric: hrv, restingHR, respiration, oxygen, walkingHR, hrRecovery, steps, weight, vo2max or aurinAge.
     func healthSeries(metric: String, period: ChartPeriod) async throws -> HealthSeries {
         try await get("/app/api/health/series?metric=" + metric + "&range=" + period.key)
     }

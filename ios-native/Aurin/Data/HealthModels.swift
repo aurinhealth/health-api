@@ -245,6 +245,10 @@ struct HealthSnapshot: Decodable, Equatable {
         let bodyFat: BodyFat?
         /// Muscle mass (lean body mass, kg) from a scale through Apple Health.
         var muscle: BodyFat? = nil
+        /// The smoothed weight now and its change in kg a week over the last 4
+        /// weeks (src/weight-trend.js); no pace while the weigh-ins are too few or old.
+        var trend: Double? = nil
+        var pace: Double? = nil
     }
 }
 
