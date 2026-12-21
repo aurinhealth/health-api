@@ -56,7 +56,8 @@ final class LanguageTests: XCTestCase {
             XCTAssertEqual(Fmt.onWeekday("2026-10-16"), texts[1])
             XCTAssertEqual(WidgetSize.small.title, texts[2])
             XCTAssertEqual(String(format: L10n.added("set %1$@ of %2$@"), "3", "4"), texts[3])
-            XCTAssertEqual(Fmt.dayMonthNumbers("2026-10-14"), texts[4])
+            // In the language's own region; the simulator's is the US.
+            XCTAssertEqual(Fmt.dayMonthNumbers("2026-10-14", locale: Locale(identifier: language + "_" + language.uppercased())), texts[4])
             XCTAssertEqual("Salat".inSentence, texts[5])
             XCTAssertEqual(L10n.watchLanguage, "en")
             XCTAssertTrue(L10n.isEnglish)

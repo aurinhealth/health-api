@@ -25,6 +25,7 @@
 "Friday" = "viernes";
 "Full body" = "Cuerpo completo";
 "Grateful" = "Gratitud";
+"Heart rate" = "FC";
 "HR" = "FC";
 "Happy" = "Alegría";
 "Hard" = "Duro";
@@ -127,7 +128,7 @@
 "Go all in on the upper body, keep the squat short." = "Dalo todo en el tren superior y haz pocas sentadillas.";
 "Sleep 7 h 38 min, a little under your need. HRV is below your usual range and resting heart rate above it." = "7 h 38 min de sueño, algo menos de lo que necesitas. La HRV está por debajo de tu rango habitual y la frecuencia cardíaca en reposo, por encima.";
 "Swap today's tempo for an easy ride while your body catches up." = "Cambia el tempo de hoy por una salida suave mientras tu cuerpo se recupera.";
-"Strength training" = "Entrenamiento de fuerza";
+"Strength training" = "Sesión de fuerza";
 "45 min, full body" = "45 min, cuerpo completo";
 "Bedtime" = "Hora de dormir";
 "Morning run" = "Carrera matutina";

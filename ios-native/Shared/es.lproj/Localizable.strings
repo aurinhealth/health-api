@@ -673,7 +673,7 @@
 "Sestavit krátký trénink" = "Crear una sesión corta";
 "Sestavuji…" = "Creando…";
 "Seznam" = "Lista";
-"Silový trénink" = "Entrenamiento de fuerza";
+"Silový trénink" = "Sesión de fuerza";
 "Skener potřebuje kameru. Povol Aurinu přístup ke kameře v Nastavení iPhonu." = "El escáner necesita la cámara. Permite que Aurin use la cámara en Ajustes del iPhone.";
 "Skenovat" = "Escanear";
 "Skenovat znovu" = "Volver a escanear";
@@ -1179,13 +1179,13 @@
 "Časté" = "Frecuentes";
 "Časté chyby" = "Errores comunes";
 "Čeká na dnešní noc" = "Esperando la última noche";
-"Čeština" = "Checo";
+"Čeština" = "Čeština";
 "Čtu fotku…" = "Leyendo la foto…";
 "Čtu fotky…" = "Leyendo las fotos…";
 "ČÁROVÝ KÓD" = "CÓDIGO DE BARRAS";
 "Čárový kód" = "Código de barras";
 "Část historie se nepodařilo načíst. Import zopakuješ v Nastavení → Zdroje dat." = "No se pudo cargar parte del historial. Puedes repetir la importación en Ajustes → Fuentes de datos.";
-"čeština" = "checo";
+"čeština" = "čeština";
 "Šikmé břišní svaly" = "Oblicuos";
 "Široký sval zádový" = "Dorsales";
 "Žena" = "Femenino";
@@ -4337,7 +4337,7 @@
 "Plán od %@" = "Plan desde el %@";
 "závod dnes" = "competición hoy";
 "do závodu" = "días para la competición";
-"%@ do závodu" = "faltan %@";
+"%@ do závodu" = "%@ por delante";
 "Zátěž a přehled jsou u dneška" = "La carga y el resumen están en Hoy";
 "Obvyklé od" = "Habitual desde";
 "Obvyklé do" = "Habitual hasta";

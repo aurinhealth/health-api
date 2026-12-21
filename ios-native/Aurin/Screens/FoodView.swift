@@ -286,7 +286,7 @@ struct MacroCells: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 7, height: 7)
-                Text(L10n.tr(title)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(L10n.tr(title)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(verbatim: Fmt.int(eaten)).font(Typo.number(30)).foregroundStyle(Palette.ink)

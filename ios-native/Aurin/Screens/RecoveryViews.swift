@@ -142,7 +142,7 @@ struct RecoveryTipRows: View {
             Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Palette.green)
                 .accessibilityLabel("Hotovo")
         } else {
-            Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
+            Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton).lineLimit(1).fixedSize()
                 .padding(.horizontal, 14).frame(height: 30)
                 .background(Palette.button, in: Capsule())
         }

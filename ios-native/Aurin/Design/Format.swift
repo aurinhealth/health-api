@@ -125,8 +125,9 @@ enum Fmt {
         return text.prefix(1).uppercased(with: locale) + text.dropFirst()
     }
 
-    /// "14/10", "14.10.": a day in numbers, in the order its language writes it.
-    static func dayMonthNumbers(_ isoDate: String) -> String {
+    /// "14/10", "14.10.": a day in numbers, in the order the language writes it in the phone's
+    /// region (German on a US phone has the month first, as every number there).
+    static func dayMonthNumbers(_ isoDate: String, locale: Locale = Fmt.locale) -> String {
         guard let date = parse(isoDate) else { return isoDate }
         return DateFormatters.make("Md", locale: locale, timeZone: utc, template: true).string(from: date)
     }

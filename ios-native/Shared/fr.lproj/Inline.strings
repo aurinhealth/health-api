@@ -25,6 +25,7 @@
 "Friday" = "vendredi";
 "Full body" = "Corps entier";
 "Grateful" = "Gratitude";
+"Heart rate" = "FC";
 "HR" = "FC";
 "Happy" = "Joie";
 "Hard" = "Difficile";
@@ -158,7 +159,7 @@
 "Breakfast" = "Petit-déjeuner";
 "Morning snack" = "Collation du matin";
 "Lunch" = "Déjeuner";
-"Afternoon snack" = "Collation de l’après-midi";
+"Afternoon snack" = "Goûter";
 "Dinner" = "Dîner";
 "Oatmeal with yogurt" = "Porridge au yaourt";
 "Banana" = "Banane";

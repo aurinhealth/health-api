@@ -1179,13 +1179,13 @@
 "Časté" = "Häufig";
 "Časté chyby" = "Häufige Fehler";
 "Čeká na dnešní noc" = "Wartet auf die letzte Nacht";
-"Čeština" = "Tschechisch";
+"Čeština" = "Čeština";
 "Čtu fotku…" = "Foto wird gelesen…";
 "Čtu fotky…" = "Fotos werden gelesen…";
 "ČÁROVÝ KÓD" = "BARCODE";
 "Čárový kód" = "Barcode";
 "Část historie se nepodařilo načíst. Import zopakuješ v Nastavení → Zdroje dat." = "Ein Teil des Verlaufs konnte nicht geladen werden. Du kannst den Import unter Einstellungen → Datenquellen erneut starten.";
-"čeština" = "Tschechisch";
+"čeština" = "čeština";
 "Šikmé břišní svaly" = "Schräge Bauchmuskeln";
 "Široký sval zádový" = "Breiter Rückenmuskel";
 "Žena" = "Weiblich";
@@ -4337,7 +4337,7 @@
 "Plán od %@" = "Plan ab %@";
 "závod dnes" = "Rennen heute";
 "do závodu" = "Tage bis zum Rennen";
-"%@ do závodu" = "noch %@";
+"%@ do závodu" = "%@ übrig";
 "Zátěž a přehled jsou u dneška" = "Last und Übersicht findest du unter Heute";
 "Obvyklé od" = "Üblich ab";
 "Obvyklé do" = "Üblich bis";
@@ -4737,7 +4737,7 @@
 "Adaptivní plány tréninku" = "Adaptive Trainingspläne";
 "Další týden" = "Nächste Woche";
 "Předchozí týden" = "Vorherige Woche";
-"mimo plán" = "außerhalb des Plans";
+"mimo plán" = "ungeplant";
 "%@ kcal k ověření" = "%@ kcal zu prüfen";
 "Tento měsíc zatím bez tréninku." = "Diesen Monat noch kein Training.";
 "celkem %@." = "Insgesamt %@.";

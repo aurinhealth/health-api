@@ -1179,13 +1179,13 @@
 "Časté" = "Fréquents";
 "Časté chyby" = "Erreurs fréquentes";
 "Čeká na dnešní noc" = "En attente de la nuit dernière";
-"Čeština" = "Tchèque";
+"Čeština" = "Čeština";
 "Čtu fotku…" = "Lecture de la photo…";
 "Čtu fotky…" = "Lecture des photos…";
 "ČÁROVÝ KÓD" = "CODE-BARRES";
 "Čárový kód" = "Code-barres";
 "Část historie se nepodařilo načíst. Import zopakuješ v Nastavení → Zdroje dat." = "Une partie de l’historique n’a pas pu être chargée. Tu peux relancer l’import dans Réglages → Sources de données.";
-"čeština" = "tchèque";
+"čeština" = "čeština";
 "Šikmé břišní svaly" = "Obliques";
 "Široký sval zádový" = "Grands dorsaux";
 "Žena" = "Féminin";
@@ -4337,7 +4337,7 @@
 "Plán od %@" = "Plan à partir du %@";
 "závod dnes" = "compétition aujourd’hui";
 "do závodu" = "jours avant la compétition";
-"%@ do závodu" = "encore %@";
+"%@ do závodu" = "%@ avant le départ";
 "Zátěž a přehled jsou u dneška" = "La charge et l’aperçu sont dans Aujourd’hui";
 "Obvyklé od" = "Habituel à partir de";
 "Obvyklé do" = "Habituel jusqu’à";
