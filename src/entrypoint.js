@@ -195,6 +195,7 @@ import { overviewPage, privacyPage, termsPage, supportPage, healthDataPage, notF
 import { cachedPage } from './page-cache.js';
 import { lang, textLang, withLang, storedLanguage, rememberLanguage, withUnits, storedUnits, rememberUnits, units, L } from "./lang.js";
 import { appUpdateRequired, appApiLevel } from "./app-version.js";
+import { namesForApp } from "./exercise-names-for-app.js";
 import { compactOldData } from "./heart-rate-compaction.js";
 import { upkeepHourSummary } from "./hour-summary.js";
 import { DEFAULT_TIME_ZONE, validTimeZone, withTimeZone, storedTimeZone, rememberTimeZone, localNow, localToday, localDate, localHour, timeZone, zoneOffsetMs, dayStartUtc } from "./user-time.js";
@@ -846,7 +847,8 @@ export default {
         // The owner's report names why (the route's own error text), before it is made plain.
         if (answered.status >= 500 && answered.status !== 503) count(await serverErrorReason(answered));
         // A database or code error never reaches the app word for word (error-text.js).
-        const response = withTiming(await withPlainErrors(request, answered), work, route, env, ctx);
+        // An app older than 1.1.2 gets the exercise names it knows (exercise-names-for-app.js).
+        const response = await namesForApp(request, withTiming(await withPlainErrors(request, answered), work, route, env, ctx));
         return isStaging(env) ? markStaging(response) : response;
       } catch (error) { count(error); throw error; }
     });

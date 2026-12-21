@@ -5,6 +5,7 @@ import {normalizeProfile,energyBaseline,effectiveProfile,withBirthYear} from './
 import {readSuggestions} from './profile-suggestions.js';
 import {normalizeAvailability} from './training-availability.js';
 import { localToday } from "./user-time.js";
+import {currentName} from "./strength-normalization.js";
 import {trainingHistory,starterPlan,experienceChoices,EXPERIENCE_SPORTS} from './training-history.js';
 import {latestStoredWeight} from './athlete-weight.js';
 export async function ensureOnboarding(db){
@@ -15,7 +16,7 @@ export async function ensureOnboarding(db){
 export async function trainingSetup(db,history=trainingHistory(db)){
   const [row,trained]=await Promise.all([ensureOnboarding(db).then(()=>db.prepare('SELECT training_json FROM user_setup WHERE user_id=?').bind(db.userId).first()),history]);history=trained;
   let saved={};try{saved=JSON.parse(row?.training_json||'{}');}catch{}
-  const places=Array.isArray(saved.places)&&saved.places.length?{places:saved.places,activePlace:saved.activePlace}:legacyPlaces(saved);
+  const places=Array.isArray(saved.places)&&saved.places.length?{places:normalizePlaces(saved.places),activePlace:saved.activePlace}:legacyPlaces(saved);
   // Experience per sport, auto unless chosen. The single "experience" of older
   // versions was set in the gym settings: it is the gym's manual level.
   const chosen=experienceChoices(saved),auto=history.sportExperience||{};
@@ -48,7 +49,9 @@ const cleanRatio=v=>[1,2].includes(Number(v))?Number(v):null;
 const PLATE_SIZES={kg:[25,20,15,10,5,2.5,1.25],lb:[45,35,25,10,5,2.5]},PLATE_BARS=['barbell','womens','ez','trap','smith'];
 const cleanPlates=v=>{if(!v||typeof v!=='object'||Array.isArray(v))return null;const out={};for(const u of ['kg','lb'])if(Array.isArray(v[u]))out[u]=[...new Set(v[u].map(Number))].filter(n=>PLATE_SIZES[u].includes(n)).sort((a,b)=>b-a);return Object.keys(out).length?out:null;};
 const cleanBars=v=>Array.isArray(v)?[...new Set(v.map(String))].filter(b=>PLATE_BARS.includes(b)):null;
-const cleanOwn=v=>Object.fromEntries(Object.entries(v&&typeof v==='object'&&!Array.isArray(v)?v:{}).filter(([k,r])=>k.trim()&&k.length<=120&&r!==null&&r!==''&&[0,1,2].includes(Number(r))).slice(0,120).map(([k,r])=>[k.trim(),Number(r)]));
+// Kept under an exercise's old name: read under the new one (an own choice made under the new name wins).
+const cleanOwn=v=>{const kept=Object.entries(v&&typeof v==='object'&&!Array.isArray(v)?v:{}).map(([k,r])=>[k.trim(),r]).filter(([k,r])=>k&&k.length<=120&&r!==null&&r!==''&&[0,1,2].includes(Number(r))).slice(0,120);
+  return Object.fromEntries([...kept.filter(([k])=>currentName(k)!==k),...kept.filter(([k])=>currentName(k)===k)].map(([k,r])=>[currentName(k),Number(r)]));};
 const cleanWeights=v=>[...new Set((Array.isArray(v)?v:[]).map(Number).filter(kg=>Number.isFinite(kg)&&kg>0&&kg<=100).map(kg=>Math.round(kg*4)/4))].sort((a,b)=>a-b).slice(0,60);
 export function normalizePlaces(input){
   const seen=new Set();
