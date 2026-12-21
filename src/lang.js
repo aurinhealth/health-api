@@ -61,7 +61,8 @@ export function paceText(secondsPerKm) {
 // Czech plural: 1 trénink, 2–4 tréninky, 5+ tréninků; English: 1 workout, 2 workouts.
 export function plural(count, cs1, cs2, cs5, en1, en2) {
   const n = Math.abs(Math.round(Number(count) || 0));
-  if (lang() === 'en') return fromEnglish(n === 1 ? en1 : en2);
+  // French counts zero as one: "0 jour".
+  if (lang() === 'en') return fromEnglish(n === 1 || (n === 0 && previewLang() === 'fr') ? en1 : en2);
   return n === 1 ? cs1 : n >= 2 && n <= 4 ? cs2 : cs5;
 }
 // A number in the current language: 1.5 in English, 1,5 in the others.

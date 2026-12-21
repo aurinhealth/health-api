@@ -49,7 +49,10 @@ export class LanguagePack {
     if (!Array.isArray(value) && (Object.getPrototypeOf(value) !== Object.prototype || 'id' in value)) return value;
     if (!this.lists.has(value)) {
       const change = v => typeof v === 'string' ? this.words.get(v) ?? v : typeof v === 'function' ? (...args) => this.translate('', v(...args)) : v && typeof v === 'object' ? this.list(v) : v;
-      this.lists.set(value, Array.isArray(value) ? value.map(change) : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, change(v)])));
+      // Kept before it is filled: a table that points back to itself ends here.
+      const copy = Array.isArray(value) ? [] : {};
+      this.lists.set(value, copy);
+      for (const [k, v] of Object.entries(value)) copy[k] = change(v);
     }
     return this.lists.get(value);
   }

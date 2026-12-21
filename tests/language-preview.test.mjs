@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { packs, LanguagePack } from '../src/language-packs.js';
-import { L, withLang, withUnits, normalizeLang, previewLang, textLang, lang, num } from '../src/lang.js';
+import { L, withLang, withUnits, normalizeLang, previewLang, textLang, lang, num, plural } from '../src/lang.js';
 import { buildCyclingCoachV2, engineForAI } from '../src/cycling-coach-v2.js';
 
 test('the server knows Czech, English, German, French and Spanish', () => {
@@ -60,4 +60,21 @@ test('the generated languages hold the same sentences', () => {
   assert.equal(keys('fr'), keys('de'));
   assert.equal(keys('es'), keys('de'));
   for (const code of packs.keys()) assert.match(readFileSync(new URL('../src/languages/' + code + '.js', import.meta.url), 'utf8'), /^\/\/ Generated/);
+});
+
+test('French counts zero as one, the others as many', () => {
+  const days = () => plural(0, 'den', 'dny', 'dní', 'day', 'days');
+  assert.equal(withLang('fr', days), 'jour');
+  assert.equal(withLang('de', days), 'Tage');
+  assert.equal(withLang('es', days), 'días');
+  assert.equal(withLang('en', days), 'days');
+});
+
+test('a table that points back to itself is translated once', () => {
+  const table = { title: 'day', rows: ['days'] };
+  table.self = table;
+  const shown = withLang('de', () => L(table, table));
+  assert.equal(shown.title, 'Tag');
+  assert.deepEqual(shown.rows, ['Tage']);
+  assert.equal(shown.self, shown);
 });
