@@ -360,9 +360,67 @@ article{width:100%;min-width:0}
  .stripMap{gap:6px;padding-inline:7px 12px}
  .sheet .anatomy{height:256px}
 }
+/* The add sheet sits over the active editor, keeping its draft and scroll position. */
+.inline .pickerLayer{background:#153a3233;backdrop-filter:blur(1px);z-index:5}
+.inline .picker{height:76%;padding:10px 16px 21px;display:flex;flex-direction:column;isolation:isolate;overflow:hidden;
+ background:radial-gradient(ellipse 96% 44% at 92% 0%,#a7f5d6,transparent),linear-gradient(151deg,#f7fcfc,#d2eee9 47%,#eff6fa 70%,#caf3e7);
+ border-radius:38px 38px 0 0;box-shadow:inset 0 1px 2px white,0 -10px 35px #0e493524}
+.picker:before{flex:none}
+.picker h3{margin:0;font-size:clamp(25px,8cqw,31px)}
+.picker .row{margin:11px 1px 14px;gap:6px}
+.picker input{width:100%;height:46px;flex:none;border:0;border-radius:25px;padding:0 18px;font:16px var(--sans);letter-spacing:-.02em;color:var(--ink);background:#ffffffac;box-shadow:inset 0 1px 2px white,0 2px 6px #18352e09}
+.picker input::placeholder{color:#4d675d}
+.picker input:focus{outline:2px solid #177359}
+.results{overflow:auto;scrollbar-width:none;overscroll-behavior:contain;flex:1;padding:2px 0 5px}
+.results h4{margin:9px 12px 4px;font-size:15px;letter-spacing:-.02em;font-weight:600}
+.a .results .item{height:68px;padding-inline:12px;gap:11px}
+.results .item .info{flex:1}
+.results .item:after{content:"+";background:linear-gradient(135deg,#d9faf0,#a5ebd3);box-shadow:inset 0 1px 1px white;border-radius:50%;width:30px;height:30px;flex:none;text-align:center;color:#085440;font:500 23px/30px var(--sans)}
+.results .item .ring{width:57px;height:57px}
+.results .empty{text-align:center;margin:40px 10px 0}
+.a .item .bodyweight{font-size:12px;color:var(--green);font-weight:550;display:block;margin-top:3px}
+.inline .editor .arrived{animation:insertRow .48s cubic-bezier(.2,.8,.25,1) both}
+.inline .editor .updated .anatomy{animation:fade .38s ease-out}
+@keyframes insertRow{from{opacity:0;transform:translateX(42px)}to{opacity:1;transform:translateX(0)}}
+.inline .editor .group.splitting{animation:clearPair .56s ease both}
+.inline .editor .splitting .wire{animation:draw .33s ease-in reverse both}
+.inline .editor .splitting .row{animation:fade .25s ease reverse both}
+.inline .editor .splitting .item{animation:apart .56s ease both}
+.inline .editor .splitting .row+.item{--distance:-7px}
+.inline .editor .splitting .item:last-child{--distance:7px}
+@keyframes clearPair{0%,30%{background-color:#eee9fb}100%{background-color:transparent}}
+.inline .editor .group.splitting{background-image:none}
+@keyframes apart{0%,32%{transform:translateY(0)}100%{transform:translateY(var(--distance,0))}}
+@media(prefers-reduced-motion:reduce){
+ .inline .editor .arrived,.inline .editor .group.splitting,.inline .editor .splitting .item,.inline .editor .splitting .wire,.inline .editor .splitting .row{animation:none}
+ .inline .editor .arrived{animation:fade .2s both}
+ .inline .editor .group.splitting{animation:clearPair .18s linear both}
+ .inline .editor .splitting .wire,.inline .editor .splitting .row{animation:fade .18s linear reverse both}
+}
+.snapshots{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,410px));gap:22px;justify-content:center;border-top:1px solid #1b392629;padding-top:12px}
+.snapshot .caption{min-height:44px;font-size:17px;color:var(--ink,#143e32)}
+.snapshot .phone{pointer-events:none}
+.snapshot .copy{margin:19px 6px 0}
+.snapshot *{animation:none!important}
+@media(min-width:1361px){.snapshots{grid-row:2}}
+@media(max-width:1360px){.snapshots{grid-row:2;display:flex;flex-wrap:wrap;justify-content:center}.snapshot{width:min(410px,calc(50% - 12px))}}
+@media(max-width:729px){.snapshot{width:100%}}
+@container(max-width:365px){.picker .frost{padding:0 12px}.a .results .item{gap:7px;padding-inline:9px}.picker h3{font-size:25px}}
+@media(min-width:1710px){
+ main{max-width:2150px}
+ .deck{grid-template-columns:repeat(5,minmax(0,1fr));gap:36px 16px}
+ .pair{grid-column:span 2}
+ .snapshots{grid-row:1;grid-column:3/6;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding-top:47px}
+}
+@media(min-width:1030px) and (max-width:1360px){
+ main{max-width:1300px}
+ .pair{width:min(100%,850px);justify-self:center}
+ .snapshots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+ .snapshot{width:100%}
+}
 </style>
 <main>
-<header><div><h1>Aurin <i>1.2</i>　Úpravy tréninku</h1><p>Vpravo je otevřený editor. Zkus přesunout cvik za úchyt nebo spojit poslední dva cviky do supersérie.</p></div></header>
+<header><div><h1>Aurin <i>1.2</i>　Úpravy tréninku</h1><p>Ve variantě 01 zkus Add exercise nebo Unpair. Tři ukázky zachycují jednotlivé kroky bez klikání.</p></div></header>
 <div class="deck"></div>
 </main>
 <script>
@@ -377,7 +435,8 @@ const paths={"front":[["traps","M89 58 C82 63 73 66 64 69 L73 73.5 C81 70 87 67 
 const loads=[
  {chest:1,triceps:.5,shoulders:.4},{back:1,biceps:.45,rear_delts:.4},
  {shoulders:1,triceps:.4,side_delts:.3},{back:1,biceps:.4},
- {side_delts:1},{biceps:1},{chest:1,triceps:.5,shoulders:.4}
+ {side_delts:1},{biceps:1},{chest:1,triceps:.5,shoulders:.4},
+ {triceps:1},{back:1,biceps:.45,rear_delts:.4},{rear_delts:1}
 ]
 const names={chest:'Chest',back:'Back',shoulders:'Shoulders',side_delts:'Shoulders',rear_delts:'Shoulders',biceps:'Biceps',triceps:'Triceps'}
 function targets(list){
@@ -406,6 +465,12 @@ const catalog=[
  ['Bench press',65,4,8],['Seated row',45,3,10,'A'],['Shoulder press',16,3,10,'A',true],
  ['Lat pulldown',40,3,12],['Lateral raise',8,3,15,'',true],['Biceps curl',10,3,10,'',true],['Push-up',0,3,12]
 ].map(([name,kg,n,reps,pair='',each=false],id)=>({name,kg,n,reps,pair,each,id}))
+const library=catalog.concat([
+ {id:7,name:'Triceps pushdown',kg:20,n:3,reps:12},
+ {id:8,name:'One-arm row',kg:18,n:3,reps:10,each:true},
+ {id:9,name:'Rear delt fly',kg:6,n:3,reps:12,each:true}
+])
+const muscles=['Chest','Back','Shoulders','Back','Shoulders','Biceps','Chest','Triceps','Back','Shoulders']
 const btn=(a,t,c='',extra='')=>`<button data-a="${a}" class="${c}" ${extra}>${t}</button>`
 const clock=s=>[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')
 const makeSets=e=>e.id===0?example().map(([kg,reps])=>({kg,reps})):Array.from({length:e.n},()=>({kg:e.kg,reps:e.reps}))
@@ -424,13 +489,13 @@ function groups(list){
  return result
 }
 // Each arc is one working set. Its text equivalent stays visible.
-function ring(e,current,uid){
+function ring(e,current,uid,showSets=false){
  const length=100/e.n
  const arcs=Array.from({length:e.n},(_,i)=>{
   const stroke=current===-1?`url(#mint${uid})`:i===current?'var(--now)':i<current?'var(--green)':'#b6d6cc'
   return `<circle cx="32" cy="32" r="28" fill="none" stroke="${stroke}" stroke-width="5.6" stroke-linecap="round" pathLength="100" stroke-dasharray="${length-5} 100" stroke-dashoffset="${-i*length-2.5}"/>`
  })
- return `<span class="ring ${Number.isInteger(e.kg)?'':'decimal'}"><svg viewBox="0 0 64 64" aria-hidden="true">${arcs.join('')}</svg>${e.kg}<small>${unit(e)}</small></span>`
+ return `<span class="ring ${Number.isInteger(e.kg)?'':'decimal'}"><svg viewBox="0 0 64 64" aria-hidden="true">${arcs.join('')}</svg>${showSets?e.n:e.kg}<small>${showSets?'sets':unit(e)}</small></span>`
 }
 function series(sets,chosen){
  return '<span class="caps">'+sets.map(({kg,reps},i)=>
@@ -449,24 +514,43 @@ const silk=type=>`<svg class="silk" viewBox="0 0 396 425" aria-hidden="true">
  <path d="M-20 232 C239 72 237 259 440 48 V440 H-20Z" fill="url(#veil${type})" stroke="#ffffff70"/>
  <path d="M-20 283 Q68 168 208 173 T432 114 V382 H-20Z" fill="url(#veil${type})"/>
 </svg>`
-function setup(parent,variant,editing){
- const uid=variant*2+Number(editing)
+function setup(parent,variant,editing,preview){
+ const uid=preview?preview.id:variant*2+Number(editing)
+ const options=variant?catalog:library
+ const bodyweight=e=>!variant&&e.id===6
  const article=document.createElement('article')
  parent.append(article)
  article.innerHTML=`<div class="caption row">${editing?'Po klepnutí na Edit':'Přehled'}${btn('reset','Obnovit','reset')}</div><div lang="en" class="phone a v0"></div>`
+ if(preview){
+  article.className='snapshot'
+  article.querySelector('.caption').textContent=preview.title
+  article.insertAdjacentHTML('beforeend',`<p class="copy">${preview.note}</p>`)
+ }
  const phone=article.querySelector('.phone')
  let chosen=-1,plan,draft,picks,mode,overlay,selected,linked,timer,turn,queue,startTime,restEnd,actual
  function reset(){
   clearInterval(timer)
-  plan=catalog.slice(0,5).map(e=>({...e,sets:makeSets(e)}));mode='plan';overlay=editing?'edit':'';draft=copy(plan);linked='';render()
+  plan=catalog.slice(0,5).map(e=>({...e,sets:makeSets(e)}));mode='plan';overlay=editing?'edit':'';draft=copy(plan);linked=''
+  if(preview){
+   if(preview.id===4){overlay='pick';picks=[3,4]}
+   if(preview.id===5)overlay='add'
+   if(preview.id===6)unpair('A')
+  }
+  render()
+  if(preview)phone.inert=true
  }
  function exerciseContent(e){
   const name=`<span class="name">${e.name}</span>`
+  if(bodyweight(e)){
+   const arcs=ring(e,-1,uid,true)
+   return `${arcs}<span class="info">${name}<span class="bodyweight">Bodyweight</span><small class="sub">${description(e)}</small></span>`
+  }
   const mixed=varies(e,'kg')
   const variation=mixed?`<small class="variation">${values(e,'kg').join(' / ')} kg</small>`:''
   return `${ring(e,-1,uid)}<span class="info">${name}<small class="sub">${description(e)}</small>${variation}</span>`
  }
  function exercise(e){
+  if(bodyweight(e))return btn('detail'+e.id,exerciseContent(e),'item')
   return btn('detail'+e.id,exerciseContent(e),'item',`aria-label="${e.name}, ${e.n} sets, ${e.sets.map(s=>s.kg+' '+unit(e)+' × '+s.reps+' reps').join(', ')}"`)
  }
  function grouped(list,editing=false){
@@ -499,9 +583,9 @@ function setup(parent,variant,editing){
   const e=selected
   return `<h3>${e.name}</h3>${e.id===0?'<p>Last time: 62.5 kg × 8 reps</p><div class="panel"><div class="row"><b>Lighter sets first</b><small>Before set 1</small></div><div class="row"><span>Bar × 10</span><span>40 kg × 5</span><span>55 kg × 3</span></div></div>':''}
   <div class="panel"><div class="row"><b>${e.n} working sets</b>${e.id===0?'<small>Rest 2:30</small>':''}</div>
-  <small>${unit(e)} × reps</small>${series(e.sets,chosen)}
+  ${bodyweight(e)?'<small>Bodyweight</small>':`<small>${unit(e)} × reps</small>${series(e.sets,chosen)}`}
   <div class="choose">${[-1,...e.sets.keys()].map(i=>btn('choose'+(i+1),i<0?'All':'Set '+(i+1),'',`aria-pressed="${chosen===i}"`)).join('')}</div>
-  <div class="row">Kg${e.each?' each':''}${step('kg',chosen<0&&varies(e,'kg')?'Mixed':e.sets[Math.max(0,chosen)].kg)}</div>
+  ${bodyweight(e)?'':`<div class="row">Kg${e.each?' each':''}${step('kg',chosen<0&&varies(e,'kg')?'Mixed':e.sets[Math.max(0,chosen)].kg)}</div>`}
   <div class="row">Reps${step('reps',chosen<0&&varies(e,'reps')?'Mixed':e.sets[Math.max(0,chosen)].reps)}</div></div>${btn('apply','Save changes','primary')}`
  }
  function editRow(e){
@@ -520,7 +604,7 @@ function setup(parent,variant,editing){
   const done=btn('save','Done','primary')
   const title=`<h3>${picking?'Make superset':'Edit exercises'}</h3>`
   const actions=`<div class="row actions">
-   ${btn('add','Add exercise','link',draft.length===catalog.length?'disabled':'')}
+   ${btn('add','Add exercise','link',draft.length===options.length?'disabled':'')}
    ${btn('pair','Make superset','link',draft.filter(e=>!e.pair).length<2?'disabled':'')}
   </div>`
   const join=picking&&btn('join',picks.length>=2?'Pair '+picks.length+' exercises':'Select at least two','primary',picks.length<2?'disabled':'')
@@ -536,6 +620,32 @@ function setup(parent,variant,editing){
    ${picking?join:variant?done:actions}
   </div></div>`
  }
+ function results(query=''){
+  const clean=t=>t.toLowerCase().replace(/[- ]/g,'')
+  const rows=options.filter(e=>!draft.some(d=>d.id===e.id)&&clean(e.name+' '+muscles[e.id]+(bodyweight(e)?' bodyweight':'')).includes(clean(query)))
+  if(!rows.length)return '<p class="empty">No matches. Try an exercise or muscle name.</p>'
+  return [...new Set(rows.map(e=>muscles[e.id]))].sort().map(muscle=>{
+   const items=rows.filter(e=>muscles[e.id]===muscle).map(e=>
+    btn('insert'+e.id,exerciseContent({...e,sets:makeSets(e)}),'item')).join('')
+   return `<h4>${muscle}</h4><div class="list">${items}</div>`
+  }).join('')
+ }
+ function picker(){
+  return `<div class="shade pickerLayer"><div class="sheet picker" role="dialog" aria-modal="true" aria-label="Add exercise">
+   <div class="row"><h3>Add exercise</h3>${btn('dismiss','Cancel','frost')}</div>
+   <input type="search" aria-label="Search exercises or muscles" placeholder="Search exercises or muscles" autocomplete="off">
+   <div class="results" aria-live="polite">${results()}</div>
+  </div></div>`
+ }
+ article.onkeydown=ev=>{
+  if(ev.key==='Escape'&&!variant&&overlay==='add')phone.querySelector('[data-a=dismiss]').click()
+ }
+ article.oninput=ev=>{
+  if(!ev.target.matches('.picker input'))return
+  const list=phone.querySelector('.results')
+  list.innerHTML=results(ev.target.value)
+  list.scrollTop=0
+ }
  function sheet(){
   if(!overlay)return ''
   if(overlay==='count')return `<div class="count">${btn('go',`Upper body starts in<strong aria-live="polite">3</strong>${plan[0].name}<small>Tap to start now</small>`)}${btn('cancel','Cancel','glass','style="width:120px"')}</div>`
@@ -549,7 +659,8 @@ function setup(parent,variant,editing){
    }
    case 'detail':content=detail();break
    case 'edit':case 'pick':return editor()
-   case 'add':content='<h3>Add exercise</h3>'+catalog.filter(e=>!draft.some(d=>d.id===e.id)).map(e=>btn('insert'+e.id,exerciseContent({...e,sets:makeSets(e)}),'item editrow')).join('');break
+   case 'add':if(!variant)return editor()+picker()
+    content='<h3>Add exercise</h3>'+catalog.filter(e=>!draft.some(d=>d.id===e.id)).map(e=>btn('insert'+e.id,exerciseContent({...e,sets:makeSets(e)}),'item editrow')).join('');break
    case 'coach':content='<h3>Coach</h3><p>In a superset, alternate the two exercises. Finish one set of each before you rest.</p>';break
    case 'upcoming':content='<h3>Upcoming sets</h3>'+queue.slice(turn+1).map(({e,i})=>`<div class="row panel">${e.name}<small>Set ${i+1} of ${e.n}</small></div>`).join('');break
    case 'end':content='<h3>Leave workout?</h3><p>This returns you to the plan and clears your live sets.</p>'+btn('back','Return to plan','primary');break
@@ -559,6 +670,7 @@ function setup(parent,variant,editing){
  }
  function readout(e,i){
   const reps=`<div class="panel"><span class="tag">Reps</span>${step('reps',actual.reps)}</div>`
+  if(bodyweight(e))return '<div class="panel">Bodyweight</div>'+reps
   return `<div class="meter">${btn('kg-','−','','aria-label="Decrease kg"')}${ring(actual,i,uid)}${btn('kg+','+','','aria-label="Increase kg"')}</div>${reps}`
  }
  function live(){
@@ -566,7 +678,7 @@ function setup(parent,variant,editing){
   const {e,i}=queue[turn],next=queue[turn+1]
   const rest=mode==='rest'
   return `<div class="live"><span class="tag">${e.pair?`<span class="ribbon">Superset ${e.pair}</span>`:''}${rest?'Up next':'<span class="now">Now</span>'}　Set ${i+1} of ${e.n}</span>
-   <h2>${e.name}</h2><small>${e.id===0?'Last time: 62.5 kg × 8 reps':'Target: '+e.sets[i].kg+' '+unit(e)+' × '+e.sets[i].reps+' reps'}</small>
+   <h2>${e.name}</h2><small>${e.id===0?'Last time: 62.5 kg × 8 reps':bodyweight(e)?'Bodyweight':'Target: '+e.sets[i].kg+' '+unit(e)+' × '+e.sets[i].reps+' reps'}</small>
    ${rest?`<div class="restplan">${actual.kg} ${unit(e)} × ${actual.reps} reps</div><div class="panel"><div class="tag">Rest</div><div class="clock">${clock(remaining())}</div><div class="row">${btn('less','−15 s')}${btn('more','+15 s')}</div></div>`:`<div class="readout">${readout(e,i)}</div>`}
    ${!rest&&e.id===0?'<p>Rest 2:30 after this set</p>':''}
    ${next?btn('upcoming',`Up next: ${next.e.name}, set ${next.i+1}　›`,'link'):''}</div>
@@ -598,6 +710,10 @@ function setup(parent,variant,editing){
     }
    }
   }
+  if(overlay==='add'&&!variant){
+   sheetNode.dataset.screen='edit'
+   if(!preview)phone.querySelector('.picker input').focus({preventScroll:true})
+  }
   if(overlay)for(const child of phone.children)child.inert=child!==phone.lastElementChild
   linked=''
   tick()
@@ -617,6 +733,25 @@ function setup(parent,variant,editing){
   actual={...queue[0].e,...queue[0].e.sets[0]};timer=setInterval(tick,500);render()
  }
  function unpair(letter){draft.forEach(e=>{if(e.pair===letter)e.pair=''})}
+ // Animate the existing group first, then settle the ungrouped rows into place.
+ async function separate(button,letter){
+  const block=button.closest('.group'),editor=block.closest('.editor')
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+  editor.inert=true
+  block.classList.add('splitting')
+  await Promise.allSettled(block.getAnimations({subtree:true}).map(a=>a.finished))
+  if(!phone.contains(block))return
+  const positions=new Map([...editor.querySelectorAll('.editrow')].map(row=>[
+   row.querySelector('button')?.dataset.a||row.dataset.a,row.getBoundingClientRect().top
+  ]))
+  unpair(letter)
+  render()
+  if(reduce)return
+  for(const row of phone.querySelectorAll('.editor .editrow')){
+   const offset=positions.get(row.querySelector('button')?.dataset.a||row.dataset.a)-row.getBoundingClientRect().top
+   if(offset)row.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:245,easing:'ease-out'})
+  }
+ }
  function move(id,to){
   const blocks=groups(draft),from=blocks.findIndex(g=>g.some(e=>e.id===id))
   const dest=to===undefined?(from||blocks.length)-1:blocks.findIndex(g=>g.some(e=>e.id===to))
@@ -653,6 +788,7 @@ function setup(parent,variant,editing){
   if(!a)return
   const id=Number(a.at(-1))
   if(a==='reset')return reset()
+  if(a==='dismiss'){overlay='edit';render();phone.querySelector('[data-a=add]').focus({preventScroll:true});return}
   if(a==='close')overlay=['pick','add'].includes(overlay)?'edit':''
   else if(a==='edit'){draft=copy(plan);overlay='edit'}
   else if(a==='save'){linked=draft.find(e=>e.pair&&plan.find(d=>d.id===e.id)?.pair!==e.pair)?.pair;plan=draft;overlay=''}
@@ -670,14 +806,29 @@ function setup(parent,variant,editing){
    pair.forEach(e=>e.pair=linked)
    draft=draft.filter(e=>!pair.includes(e));draft.splice(at,0,...pair);overlay='edit'
   }
-  else if(a.startsWith('unpair'))unpair(a.at(-1))
+  else if(a.startsWith('unpair')){
+   if(!variant)return separate(ev.target.closest('button'),a.at(-1))
+   unpair(a.at(-1))
+  }
   else if(a.startsWith('move'))move(id)
   else if(a.startsWith('remove')){
    const letter=draft.find(e=>e.id===id).pair
    draft=draft.filter(e=>e.id!==id)
    if(letter&&draft.filter(e=>e.pair===letter).length<2)unpair(letter)
   }
-  else if(a.startsWith('insert')){draft.push({...catalog[id],sets:makeSets(catalog[id]),pair:''});overlay='edit'}
+  else if(a.startsWith('insert')){
+   const e=options.find(item=>item.id===id)
+   draft.push({...e,sets:makeSets(e),pair:''})
+   overlay='edit'
+   if(!variant){
+    render()
+    const list=phone.querySelector('.worklist')
+    list.scrollTop=list.scrollHeight
+    list.querySelector('.list').lastElementChild.classList.add('arrived')
+    phone.querySelector('.editor .heroMap').classList.add('updated')
+    return
+   }
+  }
   else if(a.startsWith('kg')||a.startsWith('reps')){
    const e=overlay==='detail'?selected:actual,k=a.slice(0,-1)
    const delta=(a.endsWith('+')?1:-1)*(k==='kg'&&!e.each?2.5:1)
@@ -722,5 +873,14 @@ concepts.forEach(([title,caption],variant)=>{
  document.querySelector('.deck').append(pair)
  for(const editing of [false,true])setup(pair.querySelector('.duo'),variant,editing)
 })
+const snapshots=document.createElement('section')
+snapshots.className='snapshots inline'
+snapshots.setAttribute('aria-label','Ukázky úprav ve variantě 01')
+document.querySelector('.deck').append(snapshots)
+for(const preview of [
+ {id:4,title:'01　Make superset',note:'Vybereš dva cviky a potvrdíš spojení. Mezi cviky se vykreslí fialová linka.'},
+ {id:5,title:'01　Add exercise',note:'Hledáš podle cviku nebo svalu. Vybraný cvik se přidá na konec seznamu a mapa se aktualizuje.'},
+ {id:6,title:'01　Po klepnutí na Unpair',note:'Linka se stáhne a fialové pozadí zmizí. Oba cviky zůstanou v původním pořadí.'}
+])setup(snapshots,0,true,preview)
 </script>
 </html>
