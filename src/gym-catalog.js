@@ -2,7 +2,7 @@ import {EXERCISES,CATALOGUE_SCALE,FIRST_SESSION_LOAD,startingLoadScale,goalReps}
 import {restFor} from './strength-timing.js';
 import {EXERCISE_INTELLIGENCE,LOAD_UNITS,cableStackFloor,findExerciseAlternatives,estimateStartingLoad,resolveLoad} from './strength-intelligence.js';
 import {L} from './lang.js';
-import {normalizeExerciseName} from './strength-normalization.js';
+import {exerciseAliases,normalizeExerciseName} from './strength-normalization.js';
 import {availableAt,hasKnownStations,stationLabel} from './gym-equipment.js';
 import {withoutDisliked} from './exercise-feedback.js';
 
@@ -366,7 +366,7 @@ export function gymExerciseCatalog(){
   // usual equipment of other gyms), with the station; the app offers the
   // athlete those of their own gym (the stations of each exercise);
   // standardGym: METAGYM Kutná Hora (the "gym" preset) has it.
-  return Object.entries(EXERCISES).filter(([name])=>EXERCISE_INTELLIGENCE[name]&&hasKnownStations(name)).map(([name,def])=>({name,muscle:muscleLabel(def.muscle),sets:def.sets,reps:def.reps,search:[searchTerms[name]||'',stationLabel(name)||''].join(' ').trim(),note:def.note||'',station:stationLabel(name),standardGym:availableAt(name)}));
+  return Object.entries(EXERCISES).filter(([name])=>EXERCISE_INTELLIGENCE[name]&&hasKnownStations(name)).map(([name,def])=>({name,muscle:muscleLabel(def.muscle),sets:def.sets,reps:def.reps,search:[searchTerms[name]||'',stationLabel(name)||'',...exerciseAliases(name).filter(a=>a!==name.toLowerCase())].join(' ').trim(),note:def.note||'',station:stationLabel(name),standardGym:availableAt(name)}));
 }
 
 // What can take the place of an exercise in the plan: the same muscle,

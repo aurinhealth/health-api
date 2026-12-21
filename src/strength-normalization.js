@@ -519,12 +519,11 @@ export function normalizeExerciseName(value) {
   return ALIASES.get(key(raw)) || raw;
 }
 
+const ALIASES_OF = new Map();
+for (const [alias, name] of ALIASES) ALIASES_OF.set(name, [...(ALIASES_OF.get(name) || []), alias]);
 export function exerciseAliases(canonical) {
   const target = normalizeExerciseName(canonical);
-  return [...new Set([...ALIASES.entries()]
-    .filter(([, value]) => value === target)
-    .map(([alias]) => alias)
-    .concat(key(target)))];
+  return [...new Set([...(ALIASES_OF.get(target) || []), key(target)])];
 }
 
 // A name as the catalogue has it today; any other name (the athlete's own too) stays as it is.

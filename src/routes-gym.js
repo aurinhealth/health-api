@@ -21,7 +21,7 @@ import { assertTrainingAllowed, getAthleteState, usedMemories, brokenStations } 
 import { isStrengthEvent, deletePlannedEvent, movePlannedEvent } from "./planned-events.js";
 import { exerciseMuscles } from "./fitness-insights.js";
 import { EXERCISE_INTELLIGENCE, historyFamily } from "./strength-intelligence.js";
-import { normalizeExerciseName, placeholders, renamedPlan, storedNames } from "./strength-normalization.js";
+import { exerciseAliases, normalizeExerciseName, placeholders, renamedPlan, storedNames } from "./strength-normalization.js";
 import { cleanGymRows, catalogNames, adjustGymPlan } from "./gym-adjust.js";
 import { readGymPlan, moveGymPlan, swapGymPlans, cancelGymPlan, restoreGymPlan, discardGymPlan, replaceStrengthPlanInDb, withFreeTook } from "./gym-plan-store.js";
 import { writeStrengthPlanToIntervals } from "./intervals-strength.js";
@@ -138,7 +138,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     const q=String(url.searchParams.get('q')||'').trim().slice(0,60);
     if(q){
       const fold=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),key=fold(q);
-      const found=gymExerciseCatalog().filter(e=>fold(e.name).includes(key)&&!pain.has(e.name)).map(e=>({name:e.name,sets:e.sets??null,reps:e.reps??null,fits:fitsEquipment(e.name,setup)}))
+      const found=gymExerciseCatalog().filter(e=>[e.name,...exerciseAliases(e.name)].some(n=>fold(n).includes(key))&&!pain.has(e.name)).map(e=>({name:e.name,sets:e.sets??null,reps:e.reps??null,fits:fitsEquipment(e.name,setup)}))
         .sort((a,b)=>(a.fits===false)-(b.fits===false)||a.name.localeCompare(b.name)).slice(0,20);
       return Response.json({status:'ok',exercises:found},{headers:{'Cache-Control':'no-store'}});
     }

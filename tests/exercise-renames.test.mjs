@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
 import { RENAMED_EXERCISES, EXERCISE_ALIASES, currentName, normalizeExerciseName, renamedPlan, storedNames } from '../src/strength-normalization.js';
 import { EXERCISES, fitsEquipment, painfulExercises, unwantedExercises } from '../src/strength-generator.js';
+import { gymExerciseCatalog } from '../src/gym-catalog.js';
 import { stationExercises } from '../src/gym-equipment.js';
 import { exercisePhotos } from '../src/exercise-photos.js';
 import { exerciseNotes, saveExerciseNote } from '../src/exercise-notes.js';
@@ -34,6 +35,13 @@ test('every renamed exercise resolves to a catalogue exercise and no name keeps 
     assert.doesNotMatch(name, /(?:^|[\s-])(?!on\b|to\b|a\b|and\b|with\b)[a-z]/, name + ' is not in title case');
   }
   for (const [alias, name] of Object.entries(EXERCISE_ALIASES)) assert.ok(EXERCISES[name], alias + ' leads to ' + name);
+});
+
+test('the exercise picker finds an exercise by its old and other usual names', () => {
+  const find = q => gymExerciseCatalog().filter(e => (e.name + ' ' + e.search).toLowerCase().includes(q)).map(e => e.name);
+  assert.ok(find('pivot leg press').includes('Leg Press'));
+  assert.ok(find('low row').includes('Seated Cable Row'));
+  assert.ok(find('suspension row').includes('TRX Row'));
 });
 
 test('video frames moved with their exercises', () => {
