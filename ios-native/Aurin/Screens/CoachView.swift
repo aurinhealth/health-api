@@ -131,6 +131,8 @@ struct CoachView: View {
         var rating: String? = nil
         /// The athlete's message got no answer: why, and Try again under it.
         var failed: String? = nil
+        /// The data question that failed: Try again asks the data again, not the AI.
+        var prompt: CoachTopicPrompt? = nil
         /// What the answer was made from, small under it (a live answer only).
         var sources: AssistantResult.Sources? = nil
         /// The chips of the server's question under this message (ChatDetail.question): one tap answers.
@@ -751,6 +753,10 @@ struct CoachView: View {
     /// Try again under a message that got no answer: it goes out once more.
     private func retry(_ bubble: Bubble) {
         guard bubble.mine, bubble.failed != nil, !sending else { return }
+        if let prompt = bubble.prompt {
+            Task { await ask(prompt, again: true) }
+            return
+        }
         photo = failedPhoto
         failedPhoto = nil
         // The failed text goes out as it was; a draft typed meanwhile stays in the field (audit K1).
@@ -1100,20 +1106,27 @@ struct CoachView: View {
 
     /// A topic's question: one with an intent is answered from data (no AI,
     /// not counted), the others go to the coach as typed.
-    private func ask(_ prompt: CoachTopicPrompt) async {
+    /// `again`: Try again under one that failed; a draft typed meanwhile stays.
+    private func ask(_ prompt: CoachTopicPrompt, again: Bool = false) async {
         guard let intent = prompt.intent, !model.demo, !sending else {
             input = prompt.text
             await send()
             return
         }
-        input = ""
+        if !again { input = "" }
         error = nil
         aiNoteSeen = true
+        messages.removeAll { $0.mine && $0.failed != nil }
         let mine = Bubble(mine: true, text: prompt.text)
         messages.append(mine)
         sending = true
         let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: ghost)
         sending = false
+        // The data did not load: said under the question with Try again, no AI instead.
+        if let failure = result?.failure {
+            edit(mine.id) { $0.failed = failure; $0.prompt = prompt }
+            return
+        }
         guard let result, let card = result.card else {
             // An older server or Chat v1 off: the coach answers it as before.
             messages.removeAll { $0.id == mine.id }

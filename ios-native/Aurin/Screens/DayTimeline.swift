@@ -237,7 +237,8 @@ struct DayTimeline: View {
         } else if item.status == "missed" {
             Text("Nesplněno").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.rust)
         } else {
-            Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
+            // Only the gym starts here; a ride, run or swim opens its detail (WorkoutLink).
+            Text(item.sport == "strength" ? "Začít" : "Otevřít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
                 .padding(.horizontal, 14).frame(height: 30)
                 .background(Palette.button, in: Capsule())
         }

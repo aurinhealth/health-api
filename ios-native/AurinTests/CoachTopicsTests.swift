@@ -49,6 +49,15 @@ import XCTest
         XCTAssertEqual(counter(week: nil, extra: nil, left: 4), "4 coach messages left this week.")
     }
 
+    /// Data that did not load is said, with no card and nothing for the AI.
+    func testDataAnswerFailure() throws {
+        let failed = try JSONDecoder().decode(DataAnswer.self, from: Data(#"{"status":"failed","kind":"data","message":"Couldn't load your data right now. Try again."}"#.utf8))
+        XCTAssertNil(failed.card)
+        XCTAssertEqual(failed.failure, "Couldn't load your data right now. Try again.")
+        let ok = try JSONDecoder().decode(DataAnswer.self, from: Data(#"{"status":"ok","question":"Q"}"#.utf8))
+        XCTAssertNil(ok.failure)
+    }
+
     func testDataAnswerDecodesAndOpensOnlyAMatchingScreen() throws {
         let json = #"{"status":"ok","kind":"data","question":"Q","chatId":5,"messageId":9,"card":{"intent":"hrv_rhr","value":"48 ms","sentence":"S","source":"From Apple Health, as of today","open":{"metric":"hrv","period":"30d"},"why":"W"}}"#
         let answer = try JSONDecoder().decode(DataAnswer.self, from: Data(json.utf8))
