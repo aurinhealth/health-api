@@ -27,20 +27,20 @@ final class GymMorningTests: XCTestCase {
     func testAWeightSaysWhatItWasAndIsGreenOnlyWhenRaised() {
         let unit = LiftWeight.unit()
         let up = GymMorningLine(.init(kind: "weight", exercise: "Low row", from: 50, to: 52.5))
-        XCTAssertEqual(up.title, "Low row")
+        XCTAssertEqual(up.title, ExerciseCatalog.shownName("Low row"))
         XCTAssertEqual(up.value, GymCoach.shown(50) + " → " + GymCoach.shown(52.5) + "\u{00A0}" + unit)
-        XCTAssertTrue(up.raised)
-        XCTAssertFalse(GymMorningLine(.init(kind: "weight", exercise: "Low row", from: 30, to: 27.5)).raised)
+        XCTAssertEqual(up.tone, .raised)
+        XCTAssertEqual(GymMorningLine(.init(kind: "weight", exercise: "Low row", from: 30, to: 27.5)).tone, .quiet)
         // From the body weight: never "0 kg".
         let added = GymMorningLine(.init(kind: "weight", exercise: "Pull-up", from: nil, to: 5))
         XCTAssertEqual(added.value, L10n.tr("vlastní váha") + " → " + GymCoach.shown(5) + "\u{00A0}" + unit)
-        XCTAssertTrue(added.raised)
+        XCTAssertEqual(added.tone, .raised)
     }
 
     func testASwapNamesTheExerciseItReplaces() {
         let swap = GymMorningLine(.init(kind: "swap", exercise: "Hack squat", instead: "Leg press", sets: 3, reps: "10", kg: 60))
-        XCTAssertEqual(swap.title, "Hack squat")
-        XCTAssertEqual(swap.note, L10n.f("místo %@", "Leg press"))
+        XCTAssertEqual(swap.title, ExerciseCatalog.shownName("Hack squat"))
+        XCTAssertEqual(swap.note, L10n.f("místo %@", ExerciseCatalog.shownName("Leg press")))
         XCTAssertEqual(swap.value, "3×10, " + GymCoach.shown(60) + "\u{00A0}" + LiftWeight.unit())
         XCTAssertEqual(GymMorningLine(.init(kind: "added", exercise: "Plank", sets: 2, reps: "")).value, "2")
     }

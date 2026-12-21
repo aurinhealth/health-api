@@ -32,18 +32,19 @@ struct GymMorningLine: Equatable, Identifiable {
     let title: String
     var note: String? = nil
     var value: String? = nil
-    /// A heavier weight is green, a lighter one grey.
-    var raised = false
+    /// A heavier weight is green, a lighter one grey, a new exercise plain.
+    enum Tone { case raised, plain, quiet }
+    var tone = Tone.quiet
     /// VoiceOver: "from 50 to 52.5 kg" instead of an arrow.
     var spoken: String? = nil
     var id: String { title + (note ?? "") + (value ?? "") }
 
-    init(title: String, note: String? = nil, value: String? = nil, raised: Bool = false, spoken: String? = nil) {
-        self.title = title; self.note = note; self.value = value; self.raised = raised; self.spoken = spoken
+    init(title: String, note: String? = nil, value: String? = nil, tone: Tone = .quiet, spoken: String? = nil) {
+        self.title = title; self.note = note; self.value = value; self.tone = tone; self.spoken = spoken
     }
 
     init(_ change: GymMorning.Change) {
-        let name = change.exercise ?? "", pounds = LiftUnits.pounds(name)
+        let raw = change.exercise ?? "", name = ExerciseCatalog.shownName(raw), pounds = LiftUnits.pounds(raw)
         let weight: (Double?) -> String = { kg in
             guard let kg, kg > 0 else { return L10n.tr("vlastní váha") }
             return GymCoach.shown(kg, machineLb: pounds) + "\u{00A0}" + LiftWeight.unit(machineLb: pounds)
@@ -52,7 +53,7 @@ struct GymMorningLine: Equatable, Identifiable {
         case "weight":
             // The unit once, unless one side is the body weight: "50 → 52.5 kg".
             let from = change.from.flatMap { $0 > 0 && (change.to ?? 0) > 0 ? GymCoach.shown($0, machineLb: pounds) : nil } ?? weight(change.from)
-            self.init(title: name, value: from + " → " + weight(change.to), raised: (change.to ?? 0) > (change.from ?? 0),
+            self.init(title: name, value: from + " → " + weight(change.to), tone: (change.to ?? 0) > (change.from ?? 0) ? .raised : .quiet,
                       spoken: L10n.f("z %@ na %@", weight(change.from), weight(change.to)))
         case "sets":
             let from = Int(change.from ?? 0), to = Int(change.to ?? 0)
@@ -62,8 +63,8 @@ struct GymMorningLine: Equatable, Identifiable {
             self.init(title: name, value: L10n.f("%@ opak.", from + " → " + to), spoken: L10n.f("%@ opak.", L10n.f("z %@ na %@", from, to)))
         case "swap", "added":
             let size = [change.sets.map(String.init), change.reps].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "×")
-            self.init(title: name, note: change.instead.map { L10n.f("místo %@", $0) } ?? L10n.tr("přidáno"),
-                      value: [size, change.kg == nil ? nil : weight(change.kg)].compactMap { $0 }.joined(separator: ", "))
+            self.init(title: name, note: change.instead.map { L10n.f("místo %@", ExerciseCatalog.shownName($0)) } ?? L10n.tr("přidáno"),
+                      value: [size, change.kg == nil ? nil : weight(change.kg)].compactMap { $0 }.joined(separator: ", "), tone: .plain)
         case "removed":
             self.init(title: name, note: L10n.tr("odebráno"))
         case "order":
@@ -81,7 +82,8 @@ extension APIClient {
 
     /// "apply", "keep" or "undo", for the day the card shows.
     func decideGymMorning(_ action: String, date: String) async throws -> GymMorning {
-        try await send("/app/api/gym/morning", method: "POST", body: ["action": JSONValue.string(action), "date": .string(date)])
+        try await send("/app/api/gym/morning", method: "POST", body: ["action": JSONValue.string(action), "date": .string(date)],
+                       repeatable: true)
     }
 }
 
@@ -102,7 +104,7 @@ struct GymMorningCard: View {
     var body: some View {
         // A stack, not a Group: with nothing to show the task still runs.
         VStack(alignment: .leading, spacing: 0) {
-            if !hidden, let morning, morning.date == AppModel.localDate(Date()) {
+            if !hidden, let morning, let date = morning.date, date == AppModel.localDate(Date()), !locked(date) {
                 switch morning.state {
                 case "offered":
                     divided { offer(morning) }
@@ -122,6 +124,13 @@ struct GymMorningCard: View {
             await model.afterTodayLoads()
             await load()
         }
+    }
+
+    /// A workout under way (also one put aside), or a change of the day not
+    /// sent yet: the plan is the athlete's then, nothing here may replace it.
+    private func locked(_ date: String) -> Bool {
+        LiveWorkout.shared.running || model.minimizedGym?.date == date
+            || model.writes.waitingGym(date: date) != nil || model.writes.gymSaving.contains(date)
     }
 
     private func divided(@ViewBuilder _ content: () -> some View) -> some View {
@@ -162,22 +171,36 @@ struct GymMorningCard: View {
     }
 
     private func row(_ line: GymMorningLine) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        // Side by side while it fits; with a long name or large text the change goes under it.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                rowName(line)
+                Spacer(minLength: 8)
+                rowValue(line)
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: line.title).font(Typo.small).foregroundStyle(Palette.ink)
-                if let note = line.note { Text(verbatim: note).font(Typo.caption).foregroundStyle(Palette.muted) }
+                rowName(line)
+                rowValue(line)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            if let value = line.value, !value.isEmpty {
-                Text(verbatim: value).font(Typo.small.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(line.raised ? Palette.green : Palette.secondary)
-                    .multilineTextAlignment(.trailing)
-                    .layoutPriority(1)
-                    .accessibilityLabel(Text(verbatim: line.spoken ?? value))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func rowName(_ line: GymMorningLine) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: line.title).font(Typo.small).foregroundStyle(Palette.ink)
+            if let note = line.note { Text(verbatim: note).font(Typo.caption).foregroundStyle(Palette.muted) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func rowValue(_ line: GymMorningLine) -> some View {
+        if let value = line.value, !value.isEmpty {
+            Text(verbatim: value).font(Typo.small.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(line.tone == .raised ? Palette.green : line.tone == .plain ? Palette.ink : Palette.secondary)
+                .accessibilityLabel(Text(verbatim: line.spoken ?? value))
+        }
     }
 
     private func applied(_ count: Int) -> some View {
@@ -207,7 +230,7 @@ struct GymMorningCard: View {
     private func load() async {
         let date = AppModel.localDate(Date())
         // A change of the day still waiting to be sent is newer than any suggestion.
-        guard !model.demo, !saving, model.writes.waitingGym(date: date) == nil else { return }
+        guard !model.demo, !saving, !locked(date) else { return }
         guard var fresh = try? await model.api.gymMorning() else { return }
         // Another request (the watch, a second screen) is writing it: asked again, at most three times.
         for _ in 0..<3 where fresh.state == "writing" {
@@ -216,22 +239,33 @@ struct GymMorningCard: View {
             fresh = next
         }
         guard !Task.isCancelled, !saving else { return }
+        error = nil
+        if fresh.date != morning?.date { expanded = false }
         withMotion(.easeOut(duration: 0.2)) { morning = fresh }
     }
 
     private func decide(_ action: String) async {
-        guard !model.demo, !saving, let date = morning?.date else { return }
+        guard !model.demo, !saving, let date = morning?.date, !locked(date) else { return }
+        let account = model.scope
         saving = true; error = nil
         defer { saving = false }
         do {
             let answer = try await model.api.decideGymMorning(action, date: date)
             withMotion(.easeOut(duration: 0.2)) { morning = answer; expanded = false }
-            guard action != "keep" else { return }
+            guard action != "keep", model.stillSignedIn(account) else { return }
             // The workout as it is now, for Training mode without signal and for the watch.
-            if let day = try? await model.gymDay(date: date) { WatchBridge.shared.gymSaved(day, date: date) }
-            await model.refreshTraining()
+            // The copies from before go first: without signal now, the next Today fetches the new one.
+            GymDayCache.remove(date: date)
+            WatchBridge.shared.gymDays[date] = nil
+            if let day = try? await model.gymDay(date: date), !locked(date), model.stillSignedIn(account) { WatchBridge.shared.gymSaved(day, date: date) }
+            Task { await model.refreshTraining() }
         } catch {
-            self.error = error.localizedDescription
+            let message = error.localizedDescription
+            // Decided on another device or started meanwhile: the card as it is now.
+            if !Outbox.isNoConnection(error), let fresh = try? await model.api.gymMorning() {
+                withMotion(.easeOut(duration: 0.2)) { morning = fresh }
+            }
+            self.error = message
         }
     }
 

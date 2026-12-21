@@ -10,8 +10,9 @@ import SwiftUI
 /// hard training must still wait. The weather is in the readiness row (part D).
 struct TodayCoachAction: View {
     let today: TodaySnapshot
-    /// The activity of the day is offered under the plan: the gym's changes wait.
-    @State private var pickOffered = false
+    /// The activity of the day is offered under the plan: the gym's changes
+    /// wait, also while it is not known yet (nil).
+    @State private var pickOffered: Bool?
 
     /// Today's workouts still ahead.
     static func planned(_ today: TodaySnapshot) -> [TodaySnapshot.PlanItem] {
@@ -32,7 +33,7 @@ struct TodayCoachAction: View {
                     TodayTrainingRow(item: item)
                     // The day has one gym plan: its changes go under its first row.
                     if item.sport == "strength", item.id == planned.first(where: { $0.sport == "strength" })?.id {
-                        GymMorningCard(hidden: pickOffered || item.lighter != nil)
+                        GymMorningCard(hidden: pickOffered != false || item.lighter != nil)
                     }
                 }
                 CoachPickCard(planned: planned, red: today.readiness.zone == "red", offered: $pickOffered)
