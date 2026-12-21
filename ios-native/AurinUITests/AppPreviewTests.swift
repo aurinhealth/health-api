@@ -126,7 +126,7 @@ final class AppPreviewTests: XCTestCase {
 
     private func launch(_ arguments: String...) {
         let locale = language == "en" ? "en_US" : "cs_CZ"
-        app.launchArguments = ["-demo"] + arguments + ["-language", language, "-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+        app.launchArguments = ["-demo"] + arguments + ["-language", language, "-AppleLanguages", "(\(language))", "-AppleLocale", locale, "-units", "metric"]
         app.launch()
     }
 

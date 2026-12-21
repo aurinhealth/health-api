@@ -166,10 +166,42 @@ struct GymDay: Decodable, Equatable {
     /// With note and reps (the new exercise's own), its work sets take them; of
     /// the old note only a deload's or a break's instruction stays (a machine
     /// curl kept "kg = 1 dumbbell" of the DB curl; audit pestrosti 2026-11-30, chyba 3).
-    mutating func replace(exercise: String, with name: String, kg: String? = nil, note: String? = nil, reps: String? = nil) {
+    /// isolation false (the server's word for a lift that is not an isolation
+    /// exercise): no drop set and no set to failure go over to it, and without
+    /// warmup (the new exercise needs none) its warm-ups go. Its sets still to
+    /// do count from 1 again, so a half-done exercise shows no "3/2"
+    /// (training review 2026-12-18, point 23).
+    /// Returns the rows taken out, so row-keyed state can follow (as after a set swiped away).
+    @discardableResult
+    mutating func replace(exercise: String, with name: String, kg: String? = nil, note: String? = nil, reps: String? = nil,
+                          isolation: Bool? = nil, warmup: Bool? = nil) -> [Int] {
         var before = kg ?? ""
-        let open = values.indices.filter { $0 >= Self.firstSetRow && values[$0].count > 1 && values[$0][1].string == exercise
-            && !(values[$0].count > 8 && Self.isDone(values[$0][8].string)) }
+        func isOpen(_ rows: [[JSONValue]], _ i: Int) -> Bool {
+            i >= Self.firstSetRow && rows[i].count > 1 && rows[i][1].string == exercise
+                && !(rows[i].count > 8 && Self.isDone(rows[i][8].string))
+        }
+        let rows = values
+        let gone = rows.indices.filter { isOpen(rows, $0) && ((isolation == false && Self.rowType(rows[$0]) == "DROP")
+            || (warmup == false && Self.isWarmupRow(rows[$0]))) }
+        for index in gone.reversed() { values.remove(at: index) }
+        let kept = values
+        let open = kept.indices.filter { isOpen(kept, $0) }
+        // One number per set of the new exercise (the done sets stay the old
+        // one's): both sides of a set share it, and a right side whose left
+        // side was done before the swap is a set of its own.
+        var number = 0, afterLeft = false
+        for index in open where !Self.isWarmupRow(values[index]) {
+            if Self.rowType(values[index]) == "WORK" {
+                let side = cell(values[index], 13) ?? ""
+                if !(side == "P" && afterLeft) { number += 1 }
+                afterLeft = side == "L"
+            }
+            set(row: index, column: 2, String(max(number, 1)))
+            guard isolation == false else { continue }
+            if values[index].count > 11 { set(row: index, column: 11, "FALSE") }
+            // The plan's letter too: F (to failure) or D would bring them back when the set is done.
+            if let letter = cell(values[index], 14), ["F", "D"].contains(letter.uppercased()) { set(row: index, column: 14, "") }
+        }
         let warmups = Set(open.filter { Self.isWarmupRow(values[$0]) }.map { cell(values[$0], 2) ?? "" }).count
         for index in open {
             values[index][1] = .string(name)
@@ -189,6 +221,7 @@ struct GymDay: Decodable, Equatable {
                 set(row: index, column: 9, note + day)
             }
         }
+        return gone
     }
 
     /// A warm-up's weight from the work weight, as the generator ramps it
@@ -416,17 +449,21 @@ struct GymDay: Decodable, Equatable {
     /// "Každá strana zvlášť": the sets not done yet (warm-ups too) become an
     /// L and a P row each; back to "Obě strany najednou" keeps one row per
     /// set. Done sets stay as they were logged.
-    mutating func setSides(at offset: Int, _ on: Bool) {
+    /// Returns the rows it put in (each P row after its L row), as they now
+    /// stand, so what the screen keeps by row can follow.
+    @discardableResult
+    mutating func setSides(at offset: Int, _ on: Bool) -> [Int] {
         var (list, rest) = blocks
-        guard list.indices.contains(offset) else { return }
-        var out: [[JSONValue]] = []
+        guard list.indices.contains(offset) else { return [] }
+        let start = Self.firstSetRow + list[..<offset].reduce(0) { $0 + $1.count }
+        var out: [[JSONValue]] = [], added: [Int] = []
         for var row in list[offset] {
             while row.count < Self.columns.count { row.append(.string("")) }
             let side = cell(row, 13) ?? ""
             guard !Self.isDone(cell(row, 8)) else { out.append(row); continue }
             if on, side.isEmpty {
                 row[13] = .string("L"); out.append(row)
-                row[13] = .string("P"); out.append(row)
+                row[13] = .string("P"); added.append(start + out.count); out.append(row)
             } else if !on, !side.isEmpty {
                 // The L row stands for the set; the P row goes.
                 if side == "L" || !out.contains(where: { Self.rowType($0) == Self.rowType(row) && cell($0, 2) == cell(row, 2) && !Self.isDone(cell($0, 8)) }) {
@@ -438,6 +475,7 @@ struct GymDay: Decodable, Equatable {
         }
         list[offset] = out
         write(list, rest)
+        return added
     }
 
     /// Adds an exercise at the end: its work sets with the planned reps.
@@ -533,6 +571,12 @@ struct GymSet: Equatable, Identifiable {
     /// (src/strength-timing.js: by the kind of exercise and the gym goal).
     var plannedRest: Int? {
         guard let note, let range = note.range(of: #"\[Pauza (\d+) s\]"#, options: .regularExpression) else { return nil }
+        return Int(note[range].filter(\.isNumber))
+    }
+    /// The rest between the left and the right side, "[Strany 30 s]" in its note
+    /// (src/strength-timing.js sideRestFor: by the load and the reps); none without it.
+    var plannedSideRest: Int? {
+        guard let note, let range = note.range(of: #"\[Strany (\d+) s\]"#, options: .regularExpression) else { return nil }
         return Int(note[range].filter(\.isNumber))
     }
 }

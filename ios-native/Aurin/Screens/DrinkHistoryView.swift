@@ -23,6 +23,9 @@ struct DrinkHistoryView: View {
 
     private var water: FoodSnapshot.Water? { model.food?.water }
     private var drinks: [FoodSnapshot.Drink] { water?.drinks ?? [] }
+    /// Another day picked on Food: no "today" in the texts (app audit F12).
+    private var isToday: Bool { (model.food?.date ?? AppModel.localDate(Date())) == AppModel.localDate(Date()) }
+    private var title: String { isToday ? "Pití dnes" : "Pití" }
 
     var body: some View {
         ZStack {
@@ -32,7 +35,7 @@ struct DrinkHistoryView: View {
                     HStack {
                         BackSlot { dismiss() }
                         Spacer()
-                        SectionLabel(text: "Pití dnes")
+                        SectionLabel(text: title)
                         Spacer()
                         // The pinned bar carries the coach (SelectionBar).
                         Color.clear.frame(width: 36, height: 36)
@@ -44,7 +47,7 @@ struct DrinkHistoryView: View {
                     }
                     .padding(.top, 22)
                     if drinks.isEmpty {
-                        Text("Dnes zatím nic.").font(Typo.body).foregroundStyle(Palette.muted).padding(.top, 20)
+                        Text(verbatim: L10n.tr(isToday ? "Dnes zatím nic." : "Zatím nic.")).font(Typo.body).foregroundStyle(Palette.muted).padding(.top, 20)
                     } else if byTime {
                         timeList.padding(.top, 14)
                     } else {
@@ -56,7 +59,7 @@ struct DrinkHistoryView: View {
                 .padding(.bottom, selecting ? 190 : 100)
             }
         }
-        .modifier(SelectionBar(selecting: $selecting, selected: $selected, allIds: drinks.map(\.id), title: "Pití dnes", back: { dismiss() }))
+        .modifier(SelectionBar(selecting: $selecting, selected: $selected, allIds: drinks.map(\.id), title: title, back: { dismiss() }))
         .overlay(alignment: .bottom) {
             if selecting {
                 BulkActionBar(count: selected.count, copy: { moving = "Kopírovat" }, move: { moving = "Přesunout" }, delete: { confirmDelete = true })
