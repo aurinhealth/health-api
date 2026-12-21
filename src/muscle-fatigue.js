@@ -143,7 +143,7 @@ export function fatigueDoses({ sets = [], activities = [], now }) {
     if (!sources.has(key)) sources.set(key, { key, kind: "gym", date, at, muscles: {} });
     const source = sources.get(key);
     for (const [muscle, share] of Object.entries(muscles)) {
-      doses.push({ at, muscle, dose: share * effort, failure, estimated: false, source: key, exercise: s.exercise });
+      doses.push({ at, muscle, dose: share * effort, failure, estimated: false, source: key, exercise: normalizeExerciseName(s.exercise) });
       source.muscles[muscle] = (source.muscles[muscle] || 0) + share * effort;
     }
   }

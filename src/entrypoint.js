@@ -129,7 +129,7 @@ import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overload
 import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, appendWeekRecalcApplied, settleWeekRecalcUndo } from './week-recalc.js';
 import { undoRecalcBackups } from './week-recalc-undo.js';
 import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
-import { normalizeExerciseName } from './strength-normalization.js';
+import { normalizeExerciseName, parseRenamed } from './strength-normalization.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
 import { screenText, SCREENS, markScreenTextsStale } from "./screen-texts.js";
 import { nightDetail } from "./night-detail.js";
@@ -3960,7 +3960,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // change's token while it is still there and not undone (activity-chat-edits.js).
       const undoRows=rows.some(r=>r.status==='confirmed')?((await env.DB.prepare("SELECT token,change_json FROM activity_undo WHERE user_id=? AND change_json LIKE ?").bind(env.USER_ID,'%"chatId":'+chat.id+',%').all().catch(()=>({results:[]}))).results||[]):[];
       const undoOf=new Map(undoRows.map(u=>{try{const c=JSON.parse(u.change_json);return c.chatId===chat.id&&c.draftId&&!c.undone?[c.draftId,u.token]:null;}catch{return null;}}).filter(Boolean));
-      chat.actions=rows.map(r=>{try{const d=JSON.parse(r.draft_json);return d.kind==='coach_action'&&d.chatId===chat.id&&d.messageId?{...d.action,draftId:r.id,draftStatus:r.status,messageId:d.messageId,...(r.status==='confirmed'&&undoOf.has(r.id)?{undo:undoOf.get(r.id)}:{})}:null;}catch{return null;}}).filter(Boolean);
+      chat.actions=rows.map(r=>{try{const d=parseRenamed(r.draft_json);return d.kind==='coach_action'&&d.chatId===chat.id&&d.messageId?{...d.action,draftId:r.id,draftStatus:r.status,messageId:d.messageId,...(r.status==='confirmed'&&undoOf.has(r.id)?{undo:undoOf.get(r.id)}:{})}:null;}catch{return null;}}).filter(Boolean);
       // "Plan around your knee?" is a card of the redesign app (API level 3) only.
       if(!(Number(appApiLevel(request))>=3))chat.actions=chat.actions.filter(a=>a.type!=='plan_around');
       if(!(Number(appApiLevel(request))>=4))chat.actions=chat.actions.filter(a=>a.type!=='other_event');
@@ -4035,7 +4035,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const body=await request.json();await ensureCoachInboxTable(env.DB);
       const row=await env.DB.prepare('SELECT * FROM coach_inbox WHERE user_id=? AND id=?').bind(env.USER_ID,Number(body.draftId)).first();
       if(!row)throw new Error(L('Návrh neexistuje.', 'The proposal doesn\'t exist.'));
-      const draft=JSON.parse(row.draft_json);if(draft.kind!=='coach_action')throw new Error(L('Neplatný návrh.', 'Invalid proposal.'));
+      const draft=parseRenamed(row.draft_json);if(draft.kind!=='coach_action')throw new Error(L('Neplatný návrh.', 'Invalid proposal.'));
       if(row.status!=='draft'&&(row.status!=='applying'||body.decision==='adjust'))return Response.json({status:'ok',message:L('Návrh už byl vyřízen.', 'The proposal has already been handled.')});
       // Kratší, Delší, Lehčí, Těžší, Jiný den and Zpět: the card changes by rules,
       // without the AI and without counting as a message.
@@ -4136,6 +4136,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           }
           if(a.sport==='gym'&&a.trim){
             assertTrainingAllowed(await getAthleteState(env.DB));
+            // Reading it gives the stored plan today's exercise names, as the proposal has them.
+            await readGymPlan(env.DB,a.date);
             const saved=await env.DB.prepare('UPDATE gym_plans SET values_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND values_json=?').bind(JSON.stringify(a.trim.values),env.USER_ID,a.date,JSON.stringify(a.trim.source)).run();
             if(saved.meta?.changes!==1)throw new Error(L('Plán se mezitím změnil. Požádej o nový návrh.', 'The plan has changed in the meantime. Ask for a new proposal.'));
             result={status:'ok',date:a.date,values:a.trim.values,preview,...await gymUndo(env,draft,a.trim.source,a.trim.values,row.id)};
@@ -5296,7 +5298,7 @@ async function adjustCoachDraft(env,ctx,row,draft,body){
 async function scaledGymPreview(env,preview,step){
   if(!preview?.draftId||!preview.plan?.rows)throw new Error(L('Gym plán se nepodařilo připravit. Požádej o nový návrh.', 'The gym plan couldn\'t be prepared. Ask for a new proposal.'));
   const row=await env.DB.prepare('SELECT draft_json FROM coach_inbox WHERE user_id=? AND id=?').bind(env.USER_ID,Number(preview.draftId)).first();
-  const gym=row?JSON.parse(row.draft_json):null;
+  const gym=row?parseRenamed(row.draft_json):null;
   if(gym?.kind!=='gym_preview'||!gym.plan?.rows)throw new Error(L('Gym plán se nepodařilo připravit. Požádej o nový návrh.', 'The gym plan couldn\'t be prepared. Ask for a new proposal.'));
   const rows=scaleGymRows(gym.plan.rows,step);
   if(JSON.stringify(rows)===JSON.stringify(gym.plan.rows))throw new Error(L('Váhy už upravit nejde.', 'The weights can\'t be changed.'));

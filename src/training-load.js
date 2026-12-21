@@ -23,6 +23,7 @@
 //
 // With Intervals.icu connected its CTL stays the base and the workouts only
 // the watch recorded are added to it (watchOnly, addLoads).
+import { normalizeExerciseName } from "./strength-normalization.js";
 import { estimateStrengthTiming } from "./strength-timing.js";
 
 const n = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -85,7 +86,7 @@ export function gymSessions(sets, ratings = {}) {
   }
   const out = [];
   for (const [date, list] of byDay) {
-    const rows = list.map(s => [String(s.type || "WORK").toUpperCase() === "WARMUP" ? "WARMUP" : "WORK", s.exercise, s.set_no, s.actual_kg, n(s.actual_reps) > 0 ? String(Math.round(n(s.actual_reps))) : ""]);
+    const rows = list.map(s => [String(s.type || "WORK").toUpperCase() === "WARMUP" ? "WARMUP" : "WORK", normalizeExerciseName(s.exercise), s.set_no, s.actual_kg, n(s.actual_reps) > 0 ? String(Math.round(n(s.actual_reps))) : ""]);
     const minutes = estimateStrengthTiming(rows, {}, 0).estimatedMinutes;
     const work = list.filter(s => String(s.type || "WORK").toUpperCase() !== "WARMUP");
     const rpes = work.map(s => n(s.rpe)).filter(v => v != null && v >= 1 && v <= 10);

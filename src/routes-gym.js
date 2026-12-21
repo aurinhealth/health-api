@@ -21,7 +21,7 @@ import { assertTrainingAllowed, getAthleteState, usedMemories, brokenStations } 
 import { isStrengthEvent, deletePlannedEvent, movePlannedEvent } from "./planned-events.js";
 import { exerciseMuscles } from "./fitness-insights.js";
 import { EXERCISE_INTELLIGENCE, historyFamily } from "./strength-intelligence.js";
-import { exerciseAliases, normalizeExerciseName, placeholders, renamedPlan, storedNames } from "./strength-normalization.js";
+import { exerciseAliases, normalizeExerciseName, parseRenamed, placeholders, renamedPlan, storedNames } from "./strength-normalization.js";
 import { cleanGymRows, catalogNames, adjustGymPlan } from "./gym-adjust.js";
 import { readGymPlan, moveGymPlan, swapGymPlans, cancelGymPlan, restoreGymPlan, discardGymPlan, replaceStrengthPlanInDb, withFreeTook } from "./gym-plan-store.js";
 import { writeStrengthPlanToIntervals } from "./intervals-strength.js";
@@ -154,7 +154,7 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
     // its estimate for the same reps without the day (a yellow day or a deload
     // plans it lighter). Per exercise, also for the watch's list.
     const dayFactorOf=name=>{
-      const own=(plan?.values||[]).slice(7).find(r=>r?.[1]===name&&String(r?.[0]).toUpperCase()==='WORK'),planned=Number(String(own?.[3]||'').replace(',','.'));
+      const own=(plan?.values||[]).slice(7).find(r=>normalizeExerciseName(r?.[1])===normalizeExerciseName(name)&&String(r?.[0]).toUpperCase()==='WORK'),planned=Number(String(own?.[3]||'').replace(',','.'));
       if(!(planned>0)||EXERCISE_INTELLIGENCE[normalizeExerciseName(name)]?.loadUnit==='assistance_kg')return 1;
       const usual=gymLoadEstimate(name,recent,date,1,String(own?.[4]||'')||null)?.kg;
       return usual>0&&planned/usual<.97?Math.max(.6,planned/usual):1;
@@ -480,7 +480,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       const row=await env.DB.prepare('SELECT * FROM coach_inbox WHERE user_id=? AND id=?').bind(env.USER_ID,Number(body.draftId)).first();
       if(!row)throw new Error(L('Návrh už neexistuje.', 'The proposal no longer exists.'));
       if(row.status==='confirmed')return Response.json({status:'ok',message:L('Návrh už je uložený.', 'The proposal is already saved.')});
-      const draft=JSON.parse(row.draft_json),plan=draft.plan;
+      const draft=parseRenamed(row.draft_json),plan=draft.plan;
       if(draft.kind!=='gym_preview'||!plan||plan.date<localToday())throw new Error(L('Neplatný nebo starý návrh.', 'Invalid or outdated proposal.'));
       // The proposal as changed in its preview (exercises from the catalog or the proposal itself).
       if(Array.isArray(body.rows))plan.rows=cleanGymRows(body.rows,new Set([...catalogNames(),...(plan.rows||[]).map(r=>r?.[1]).filter(Boolean)]));

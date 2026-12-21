@@ -2,7 +2,7 @@
 // úchop"), shown each time the exercise comes (Režim tréninku, its Další card
 // in the rest, the exercise detail). One note per exercise; empty removes it.
 import { L } from './lang.js';
-import { byCurrentName, currentName, placeholders, storedNames } from './strength-normalization.js';
+import { byCurrentName, currentName, oldNames, placeholders } from './strength-normalization.js';
 
 export const MAX_NOTE = 300;
 const missingTable = error => /no such table/i.test(String(error?.message || error));
@@ -38,7 +38,7 @@ export async function saveExerciseNote(db, body) {
     await db.prepare("INSERT INTO exercise_notes(user_id,exercise,note,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id,exercise) DO UPDATE SET note=excluded.note, updated_at=excluded.updated_at")
       .bind(db.userId, exercise, note, new Date().toISOString()).run();
   } else {
-    const names = storedNames(exercise);
+    const names = [exercise, ...oldNames(exercise)];
     await db.prepare(`DELETE FROM exercise_notes WHERE user_id=? AND exercise IN (${placeholders(names)})`).bind(db.userId, ...names).run();
   }
   return { status: 'ok', exercise, note };

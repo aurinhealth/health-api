@@ -228,7 +228,7 @@ export async function appGymPlanWorkout(db, userId, date) {
     db.prepare("SELECT 1 AS x FROM gym_plan_cancellations WHERE user_id=? AND workout_date=?").bind(userId, date).first()]);
   if (!row?.values_json || cancellation) return null;
   let values = null;
-  try { values = JSON.parse(row.values_json); } catch { return null; }
+  try { values = renamedPlan(JSON.parse(row.values_json)); } catch { return null; }
   const rows = Array.isArray(values) ? values.slice(7).filter(r => r?.[1]) : [];
   if (!rows.length) return null;
   const minutes = estimateStrengthTiming(rows, EXERCISES, 90).estimatedMinutes;

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
-import { RENAMED_EXERCISES, EXERCISE_ALIASES, currentName, normalizeExerciseName, renamedPlan, storedNames } from '../src/strength-normalization.js';
+import { RENAMED_EXERCISES, EXERCISE_ALIASES, currentName, normalizeExerciseName, parseRenamed, renamedPlan, storedNames } from '../src/strength-normalization.js';
 import { EXERCISES, fitsEquipment, painfulExercises, unwantedExercises } from '../src/strength-generator.js';
 import { gymExerciseCatalog } from '../src/gym-catalog.js';
 import { stationExercises } from '../src/gym-equipment.js';
@@ -14,7 +14,9 @@ import { exerciseLiked, exercisePreferences, saveExerciseFeedback } from '../src
 import { pinnedExercises, savePinnedExercises } from '../src/pinned-exercises.js';
 import { ownExerciseVideo, saveOwnExerciseVideo } from '../src/exercise-technique.js';
 import { ensureGymPlans, planValues, readGymPlan, saveGymPlan } from '../src/gym-plan-store.js';
-import { getStrengthHistory, importStrengthHistory } from '../src/strength-history.js';
+import { getStrengthHistory, importStrengthHistory, withHistoryOf } from '../src/strength-history.js';
+import { rememberChange, undoActivityChange } from '../src/activity-chat-edits.js';
+import { applyGymChange, prepareGymRemove } from '../src/coach-gym-adjustment.js';
 import { cleanTemplate } from '../src/workout-templates.js';
 
 const db = () => Object.assign(createD1(), { userId: 1 });
@@ -137,4 +139,39 @@ test('a saved workout is copied with the new names', () => {
 
 test('code that looks up saved sets by name asks for the old names too', () => {
   for (const file of ['strength-history.js', 'routes-gym.js']) assert.doesNotMatch(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'), /strength_sets[^`"]*exercise=\?/, file);
+});
+
+test('a coach change stored before the renaming can still be confirmed and undone', async () => {
+  const d = db(), date = '2026-12-22', env = { DB: d, USER_ID: 1 };
+  await ensureGymPlans(d);
+  const row = (name, n = '1') => ['WORK', name, n, '100', '8–12', '', '', '', 'FALSE', '', '', 'FALSE', '', '', ''];
+  const withOld = names => { const v = planValues({ date, planName: 'Legs', rows: names.map(() => row('Leg Press')) }); names.forEach((n, i) => { v[7 + i][1] = n; }); return v; };
+  const before = withOld(['Pivot leg press', 'Low row', 'Hack Squat']);
+  // The card: made from the old plan, kept in the inbox as text, confirmed after the release.
+  const action = JSON.stringify(prepareGymRemove({ values: before }, 'Leg Press', 'x')).replaceAll('Leg Press', 'Pivot leg press');
+  assert.match(action, /Pivot leg press/);
+  await saveGymPlan(d, date, before);
+  const after = applyGymChange((await readGymPlan(d, date)).values, parseRenamed(action));
+  assert.deepEqual(after.slice(7).map(r => r[1]), ['Seated Cable Row', 'Hack Squat']);
+  // The undo: both plans stored under the old names, the day opened since.
+  const token = await rememberChange(env, { kind: 'gym_plan', date, before, after: withOld(['Low row', 'Hack Squat']) });
+  await saveGymPlan(d, date, withOld(['Low row', 'Hack Squat']));
+  await readGymPlan(d, date);
+  const back = await undoActivityChange(env, token);
+  assert.deepEqual(back.values.slice(7).map(r => r[1]), ['Leg Press', 'Seated Cable Row', 'Hack Squat']);
+  assert.deepEqual((await readGymPlan(d, date)).values, back.values);
+});
+
+test('a long list of exercises still finds the older sets of every one', async () => {
+  const names = Object.values(RENAMED_EXERCISES).filter((n, i, all) => all.indexOf(n) === i).slice(0, 80), asked = [];
+  const d = { userId: 1, prepare: () => ({ bind: (...v) => { assert.ok(v.length <= 100); asked.push(...v); return { all: async () => ({ results: [] }) }; } }) };
+  await withHistoryOf(d, Array.from({ length: 500 }, () => ({ workout_date: '2026-12-01' })), names);
+  for (const n of names) for (const stored of storedNames(n)) assert.ok(asked.includes(stored), stored);
+});
+
+test('removing a note removes only that exercise\'s note', async () => {
+  const d = db();
+  await saveExerciseNote(d, { exercise: 'Barbell Overhead Press', note: 'rack 4' }); await saveExerciseNote(d, { exercise: 'Overhead Press', note: 'mine' });
+  await saveExerciseNote(d, { exercise: 'Overhead Press', note: '' });
+  assert.deepEqual(await exerciseNotes(d), { 'Barbell Overhead Press': 'rack 4' });
 });

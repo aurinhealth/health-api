@@ -541,8 +541,9 @@ export function byCurrentName(rows) {
 // (SQL that looks an exercise up by its exact name).
 export function storedNames(name) {
   const current = normalizeExerciseName(name);
-  return [current, ...Object.keys(RENAMED_EXERCISES).filter(old => RENAMED_EXERCISES[old] === current)];
+  return [current, ...oldNames(current)];
 }
+export const oldNames = current => Object.keys(RENAMED_EXERCISES).filter(old => RENAMED_EXERCISES[old] === current);
 export const placeholders = list => list.map(() => "?").join(",");
 
 // A stored gym plan (the sheet: seven header rows, then type, exercise, …) with
@@ -552,5 +553,9 @@ export function renamedPlan(values) {
   if (!Array.isArray(values) || !values.slice(7).some(old)) return values;
   return values.map((r, i) => i >= 7 && old(r) ? Object.assign([...r], { 1: currentName(r[1]) }) : r);
 }
+
+// A coach's proposal or an undo stored before the renaming, with today's names:
+// it is compared with the day's plan, which readGymPlan has renamed.
+export const parseRenamed = json => JSON.parse(json, (_, value) => typeof value === "string" ? currentName(value) : value);
 
 export const EXERCISE_ALIASES = Object.fromEntries(ALIASES);
