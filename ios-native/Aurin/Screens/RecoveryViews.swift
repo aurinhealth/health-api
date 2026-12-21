@@ -25,9 +25,11 @@ struct RecoveryTipRows: View {
         selectedDate == nil && (shownTime(today) != nil || !(today.recovery?.items.isEmpty ?? true))
     }
 
-    /// Regenerace's row, unless hard training is fine already (RecoveryTime.readyNow).
+    /// Regenerace's row, unless hard training is fine already (RecoveryTime.readyNow)
+    /// or the card at the top shows it beside the readiness (ReadinessHero).
     static func shownTime(_ today: TodaySnapshot) -> RecoveryTime? {
-        today.recoveryTime.flatMap { RecoveryTime.readyNow($0, zone: today.readiness.zone) ? nil : $0 }
+        guard today.readiness.score == nil else { return nil }
+        return today.recoveryTime.flatMap { RecoveryTime.readyNow($0, zone: today.readiness.zone) ? nil : $0 }
     }
 
     var body: some View {
@@ -47,7 +49,7 @@ struct RecoveryTipRows: View {
                 }
                 if let pick = today.recovery?.suggestion, !pick.automatic, !items.isEmpty {
                     NavigationLink { MobilitySetup() } label: {
-                        Label((L10n.language == "cs" ? "Mobilita" : "Mobility") + " · " + String(pick.minutes) + " min", systemImage: "figure.flexibility")
+                        Label((L10n.language == "cs" ? "Mobilita" : "Mobility") + ", " + String(pick.minutes) + " min", systemImage: "figure.flexibility")
                             .font(Typo.small).padding(.vertical, 10)
                     }
                 }
@@ -530,6 +532,17 @@ extension RecoveryTime {
     /// it, so the coach's card leaves the row out (Today audit 10).
     static func readyNow(_ time: RecoveryTime, zone: String?, now: Date = Date()) -> Bool {
         !waitsForGreener(zone) && (time.ready.map { $0 <= now } ?? true)
+    }
+
+    /// Today's card: "≈8 h, until hard effort". On a yellow or red morning a
+    /// greener one has to come too; the hours are always an estimate.
+    func short(zone: String?, sample: Bool = false, now: Date = Date()) -> (value: String, note: String) {
+        let left = sample ? hours : ready.map { Int(($0.timeIntervalSince(now) / 3600).rounded(.up)) } ?? 0
+        let greener = Self.waitsForGreener(zone)
+        guard left > 0 else {
+            return greener ? (L10n.tr("Ještě ne"), L10n.tr("po zelenějším ránu")) : (L10n.tr("Zotaveno"), L10n.tr("na tvrdý trénink"))
+        }
+        return ("≈" + String(left) + "\u{00A0}h", L10n.tr(greener ? "do tvrdého tréninku, při zelené" : "do tvrdého tréninku"))
     }
 
     /// "tvrdý trénink zítra odpoledne" / "hard training tomorrow afternoon".

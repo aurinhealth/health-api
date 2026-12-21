@@ -818,7 +818,7 @@ struct NextSession: View {
         return start + " – " + ClockText.format(minutes: clock[0] * 60 + clock[1] + minutes)
     }
 
-    private static func sportName(_ sport: String) -> String? {
+    static func sportName(_ sport: String) -> String? {
         ["ride": "Kolo", "run": "Běh", "swim": "Plavání", "strength": "Posilovna"][sport].map { L10n.tr($0) }
     }
 

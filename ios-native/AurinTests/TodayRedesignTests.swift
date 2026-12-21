@@ -42,6 +42,13 @@ final class TodayRedesignTests: XCTestCase {
         XCTAssertNil(ReadinessText.verdictWord("yellow", key: "signs"))
         XCTAssertNil(ReadinessText.verdictWord("green", key: "paused"))
         XCTAssertNil(ReadinessText.verdictWord(nil, key: "usual"))
+        // Today's card (1.2): a usual day has no line under the numbers.
+        XCTAssertEqual(ReadinessText.shortWord("green", key: "hard", off: nil), L10n.tr("V obvyklém rozmezí"))
+        XCTAssertNil(ReadinessText.noteLine("hard", off: nil))
+        XCTAssertEqual(ReadinessText.shortWord("green", key: "hard", off: ["sleep"]), String(L10n.tr("Dobrá.").dropLast()))
+        XCTAssertEqual(ReadinessText.noteLine("hard", off: ["sleep"]), ReadinessText.offLine(["sleep"]))
+        XCTAssertNil(ReadinessText.shortWord("yellow", key: "signs", off: nil))
+        XCTAssertNotNil(ReadinessText.noteLine("signs", off: nil))
         // Yellow and red differ in words, not only in colour (Petr 2026-11-30).
         XCTAssertEqual(ReadinessText.pill("yellow")?.0, "partly below your usual range")
         XCTAssertEqual(ReadinessText.pill("red")?.0, "below your usual range")
@@ -121,5 +128,25 @@ final class TodayRedesignTests: XCTestCase {
         XCTAssertTrue(Fmt.signed(2).hasPrefix("+"))
         XCTAssertEqual(DebtStrip.scaleHours(200), 6)
         XCTAssertEqual(DebtStrip.scaleHours(430), 8)
+    }
+
+    func testGreeting() {
+        XCTAssertEqual(TodayGreeting.greeting(hour: 4), L10n.tr("Dobré ráno"))
+        XCTAssertEqual(TodayGreeting.greeting(hour: 12), L10n.tr("Dobré odpoledne"))
+        XCTAssertEqual(TodayGreeting.greeting(hour: 18), L10n.tr("Dobrý večer"))
+        XCTAssertEqual(TodayGreeting.greeting(hour: 1), L10n.tr("Dobrý večer"))
+        XCTAssertEqual(TodayGreeting.firstName("Jan Novak"), "Jan")
+        XCTAssertNil(TodayGreeting.firstName("jan@example.com"))
+        XCTAssertNil(TodayGreeting.firstName(" "))
+    }
+
+    func testRecoveryHoursOnToday() throws {
+        let time = try XCTUnwrap(DemoData.today.recoveryTime)
+        let ready = try XCTUnwrap(time.ready)
+        XCTAssertEqual(time.short(zone: "green", now: ready.addingTimeInterval(-7.5 * 3600)).value, "≈8\u{00A0}h")
+        XCTAssertEqual(time.short(zone: "green", now: ready).value, L10n.tr("Zotaveno"))
+        // A yellow or red morning never says it is ready, whatever the hours.
+        XCTAssertEqual(time.short(zone: "red", now: ready).value, L10n.tr("Ještě ne"))
+        XCTAssertEqual(time.short(zone: "yellow", now: ready.addingTimeInterval(-3600)).note, L10n.tr("do tvrdého tréninku, při zelené"))
     }
 }

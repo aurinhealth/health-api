@@ -219,30 +219,16 @@ struct TodayContent: View {
 
     /// Readiness and, in the first two weeks, what fills Today.
     @ViewBuilder private var readiness: some View {
-        RouteLink(route: .readiness) {
-            ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: today.steps.hour != nil, noWearable: model.noWearable, learningInCard: journey)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+        // The greeting over the landscape with the weather and the athlete's
+        // status (1.2 concept), for today only; another day starts with its numbers.
+        if selectedDate == nil {
+            TodayGreeting(weather: today.weather, wide: wide)
+                .padding(.top, 8)
         }
-        // Row 1 (weather concept, Petr 2026-11-13): "Readiness", then the
-        // athlete's status and the weather capsule at the right edge, on top of
-        // the link so their taps open the status and the forecast. The status's
-        // note takes a second line under it; the number does not move.
-        .overlay(alignment: .top) {
-            if selectedDate == nil {
-                HStack(alignment: .center, spacing: 8) {
-                    // The label's width, so a long injury note stops short of it.
-                    Text("Připravenost").font(Typo.body).hidden().accessibilityHidden(true)
-                    Spacer(minLength: 0)
-                    AthleteStatusRow(showsNote: today.readiness.score != nil) { WeatherCapsule(weather: today.weather) }
-                }
-                // The row is 44 pt tall around the label's line.
-                .padding(.top, -12)
-                .dynamicTypeSize(...DynamicTypeSize.denseCap)
-            }
-        }
-        // Close under the week strip, as Food's "Eaten today" (Petr, 611: the gap was too big).
-        .padding(.top, 24)
+        ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: today.steps.hour != nil, noWearable: model.noWearable, learningInCard: journey,
+                      recovery: selectedDate == nil ? today.recoveryTime : nil, sample: model.demo)
+            // Over the landscape's faded foot.
+            .padding(.top, selectedDate == nil ? -10 : 16)
 
         // Readiness still learning: the First days card counts the nights in the headline's place (A1 part b).
         if journey {
@@ -803,8 +789,9 @@ struct TabHeader<Extra: View>: View {
     }
 
     @ViewBuilder private var title: some View {
-        let text = Text(verbatim: Fmt.monthTitle(date))
-            .font(Typo.heading(30, relativeTo: .title))
+        // "Thu, Oct 8" (1.2 concept): the short month, so it never cuts beside the capsule.
+        let text = Text(verbatim: Fmt.weekdayDayMonthShort(date))
+            .font(Typo.heading(28, relativeTo: .title))
             .foregroundStyle(Palette.ink)
             .lineLimit(1).minimumScaleFactor(0.7)
         let withChevron = HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -820,7 +807,7 @@ struct TabHeader<Extra: View>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Fmt.monthTitleSpoken(date))
+            .accessibilityLabel(Fmt.capitalized(Fmt.weekdayDayMonth(date)) + ", " + Fmt.monthTitleSpoken(date))
             .accessibilityHint(L10n.tr("Otevře kalendář měsíce"))
             .accessibilityAddTraits(.isHeader)
         } else if month != nil {
@@ -828,11 +815,11 @@ struct TabHeader<Extra: View>: View {
             // (a disabled button would grey the month out).
             withChevron
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Fmt.monthTitleSpoken(date))
+                .accessibilityLabel(Fmt.capitalized(Fmt.weekdayDayMonth(date)) + ", " + Fmt.monthTitleSpoken(date))
                 .accessibilityAddTraits(.isHeader)
         } else {
             text
-                .accessibilityLabel(Fmt.monthTitleSpoken(date))
+                .accessibilityLabel(Fmt.capitalized(Fmt.weekdayDayMonth(date)) + ", " + Fmt.monthTitleSpoken(date))
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -1045,6 +1032,11 @@ struct ReadinessHero: View {
     var noWearable = false
     /// The First days card under it counts the nights (A1 part b): no learning headline here.
     var learningInCard = false
+    /// Today: how long until hard training is fine again, beside the number.
+    var recovery: RecoveryTime? = nil
+    /// The sample day: its recovery hours as they came, not counted from this moment.
+    var sample = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The setup on this phone (FirstDays) and the day the first number showed:
     /// a new athlete's first Readiness says where it comes from (part O).
     @AppStorage(FirstDays.sinceKey) private var setupSince: Double = 0
@@ -1057,47 +1049,137 @@ struct ReadinessHero: View {
     private var setupDay: String { AppModel.localDate(Date(timeIntervalSince1970: setupSince)) }
 
     var body: some View {
+        Group {
+            if readiness.score == nil, learningInCard {
+                // The First days card right under it says the rest.
+                RouteLink(route: .readiness) {
+                    Text("Připravenost").font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+            } else {
+                card
+            }
+        }
+        // Also when the number comes in while Today is open.
+        .onChange(of: readiness.score, initial: true) { _, score in
+            if newAthlete, score != nil, firstScoreDay.isEmpty { firstScoreDay = date }
+        }
+    }
+
+    private var card: some View {
+        Group {
+            if let score = readiness.score {
+                VStack(alignment: .leading, spacing: 0) {
+                    let halves = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(spacing: 12))
+                    halves {
+                        RouteLink(route: .readiness) { scoreHalf(score) }
+                        if let recovery {
+                            if !typeSize.isAccessibilitySize { Rectangle().fill(Palette.hairline).frame(width: 1, height: 56) }
+                            RouteLink(route: .recoveryTime) { recoveryHalf(recovery) }
+                        }
+                    }
+                    if noteLine != nil || !extraNotes.isEmpty { RouteLink(route: .readiness) { notes } }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 14)
+            } else {
+                RouteLink(route: .readiness) { waiting }
+                    .padding(16)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(cornerRadius: 22)
+        .shadow(color: .black.opacity(0.05), radius: 15, y: 10)
+    }
+
+    /// The number in its ring, both in the zone's colour (Petr 2026-11-28);
+    /// ink with temperature/breathing signs or a pause.
+    private func scoreHalf(_ score: Int) -> some View {
+        let word = ReadinessText.verdictWord(readiness.zone, key: readiness.numbersLine)
+        let color = word?.1 ?? Palette.ink
+        return half(title: "Připravenost", value: String(score), color: color, note: ReadinessText.shortWord(readiness.zone, key: readiness.numbersLine, off: readiness.numbersOff)) {
+            ZStack {
+                Circle().stroke(Palette.track, lineWidth: 4)
+                Circle().trim(from: 0, to: max(0.02, min(1, Double(score) / 100)))
+                    .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: "waveform.path.ecg").font(.system(size: 15, weight: .medium)).foregroundStyle(color)
+            }
+        }
+    }
+
+    private func recoveryHalf(_ time: RecoveryTime) -> some View {
+        let words = time.short(zone: readiness.zone, sample: sample)
+        return half(title: "Regenerace", value: words.value, color: Palette.ink, note: words.note) {
+            ZStack {
+                Circle().fill(Palette.track)
+                Image(systemName: "water.waves").font(.system(size: 18, weight: .medium)).foregroundStyle(Palette.green)
+            }
+        }
+    }
+
+    private func half(title: String, value: String, color: Color, note: String?, @ViewBuilder icon: () -> some View) -> some View {
+        HStack(spacing: 10) {
+            icon().frame(width: 42, height: 42).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: L10n.tr(title)).font(Typo.small.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
+                Text(verbatim: value).font(Typo.number(32)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
+                if let note {
+                    Text(verbatim: note).font(Typo.caption).foregroundStyle(Palette.muted)
+                        .lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Under the number: what is off (D-DNES-2, only for today; what to do is
+    /// the coach card's alone), a short night, a number that may still move,
+    /// a new athlete's first one. Nothing on a usual day.
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Rectangle().fill(Palette.hairline).frame(height: 1).padding(.bottom, 6)
+            if let noteLine {
+                Text(verbatim: noteLine).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("today.verdict")
+            }
+            ForEach(extraNotes, id: \.self) { note in
+                Text(verbatim: note).font(Typo.small).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.top, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var noteLine: String? { ReadinessText.noteLine(readiness.numbersLine, off: readiness.numbersOff) }
+
+    private var extraNotes: [String] {
+        var out: [String] = []
+        if readiness.flags?.contains("short_night") == true { out.append(L10n.tr("Krátká noc: méně než 3 hodiny spánku.")) }
+        if readiness.provisional == true { out.append(provisionalLine) }
+        if newAthlete, date == setupDay, let nights = readiness.pastNights, nights > 0 {
+            // The watch's history made it on day 1 (screen 02-todayh).
+            out.append(L10n.plural("Z minulé noci a tvých předchozích %lld nocí", nights))
+        } else if newAthlete, firstScoreDay == date {
+            // Learnt from scratch: the day the number first comes.
+            out.append(L10n.tr("Tvoje první Připravenost. Klepni a uvidíš, jak funguje."))
+        }
+        return out
+    }
+
+    /// No number: learning, no watch or ring, no night yet.
+    private var waiting: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Připravenost").font(Typo.body).foregroundStyle(Palette.muted)
-            if let score = readiness.score {
-                HStack(alignment: .lastTextBaseline, spacing: 14) {
-                    // The number in its zone's colour (Petr 2026-11-28, top-2 mockup point 2);
-                    // ink with temperature/breathing signs or a pause.
-                    Text(String(score))
-                        .font(Typo.number(120)).lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(ReadinessText.verdictWord(readiness.zone, key: readiness.numbersLine)?.1 ?? Palette.ink)
-                }
-                .padding(.bottom, Typo.numberTrim(120))
-                // One line instead of the pill and the sentence: the zone's word,
-                // then what the numbers say (D-DNES-2, only for today); what to
-                // do is the coach card's alone.
-                if let line = ReadinessText.verdictLine(readiness.zone, key: readiness.numbersLine, off: readiness.numbersOff) {
-                    line
-                        .font(Typo.heading(24, relativeTo: .title2))
-                        .foregroundStyle(Palette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
-                        .accessibilityIdentifier("today.verdict")
-                }
-                if readiness.flags?.contains("short_night") == true {
-                    Text("Krátká noc: méně než 3 hodiny spánku.")
-                        .font(Typo.small).foregroundStyle(Palette.muted)
-                }
-                if readiness.provisional == true {
-                    Text(provisionalLine)
-                        .font(Typo.small).foregroundStyle(Palette.muted)
-                }
-                if newAthlete, date == setupDay, let nights = readiness.pastNights, nights > 0 {
-                    // The watch's history made it on day 1 (screen 02-todayh).
-                    Text(L10n.plural("Z minulé noci a tvých předchozích %lld nocí", nights))
-                        .font(Typo.small).foregroundStyle(Palette.muted)
-                } else if newAthlete, firstScoreDay == date {
-                    // Learnt from scratch: the day the number first comes.
-                    Text("Tvoje první Připravenost. Klepni a uvidíš, jak funguje.")
-                        .font(Typo.small).foregroundStyle(Palette.muted)
-                }
-            } else if let days = readiness.learningDays {
-                if !learningInCard { ReadinessLearning(days: days) }
+            if let days = readiness.learningDays {
+                ReadinessLearning(days: days)
             } else if noWearable {
                 NoWearableText()
             } else if readiness.flags?.contains("no_night") == true && (!isToday || Calendar.current.component(.hour, from: Date()) >= 12) {
@@ -1119,11 +1201,9 @@ struct ReadinessHero: View {
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        // Also when the number comes in while Today is open.
-        .onChange(of: readiness.score, initial: true) { _, score in
-            if newAthlete, score != nil, firstScoreDay.isEmpty { firstScoreDay = date }
-        }
     }
 
     /// Why the number may still move: a new data source without 14 days of its own.

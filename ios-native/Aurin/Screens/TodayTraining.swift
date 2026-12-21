@@ -26,8 +26,7 @@ struct TodayCoachAction: View {
                 CoachPickCard(inCard: true)
             } else {
                 ForEach(Array(planned.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 10) }
-                    TodayTrainingRow(item: item)
+                    TodayTrainingRow(item: item).padding(.top, index > 0 ? 10 : 0)
                 }
                 CoachPickCard(planned: planned, red: today.readiness.zone == "red")
             }
@@ -54,8 +53,8 @@ struct TodayCoachAction: View {
     }
 }
 
-/// One planned workout: "Today, 5:30 PM, 45 min", its name, and Start for
-/// the gym (Training mode). A tap elsewhere opens it as the day's timeline does.
+/// One planned workout on its sport's wash (1.2 concept): "GYM, 17:30 – 18:15",
+/// its name, and Start for the gym (Training mode). A tap elsewhere opens it as the day's timeline does.
 struct TodayTrainingRow: View {
     let item: TodaySnapshot.PlanItem
 
@@ -90,7 +89,13 @@ struct TodayTrainingRow: View {
                 }
             }
         }
+        .padding(12)
+        .background(LinearGradient(colors: [SportDisc.color(sport).opacity(0.2), SportDisc.color(sport).opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1).allowsHitTesting(false))
     }
+
+    private var sport: String { item.sport ?? "other" }
 
     private func lighterLine(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -132,22 +137,30 @@ struct TodayTrainingRow: View {
 
     private var info: some View {
         HStack(spacing: 12) {
-            // The concept's sport disc, pale while ahead, as Week plan (never a dashed ring).
-            SportDisc(sport: item.sport ?? "other", type: item.session?.type, state: .ahead, size: 36)
+            Image(systemName: SportDisc.symbol(sport, type: item.session?.type)).font(.system(size: 17, weight: .medium))
+                .foregroundStyle(SportDisc.color(sport))
+                .frame(width: 36, height: 36)
+                .background(Palette.card, in: Circle())
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: meta).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(verbatim: meta).font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.6)
+                    .foregroundStyle(Palette.secondary).lineLimit(2).minimumScaleFactor(0.8)
                 // An eased session's title is already the easy one (the original is eased.title).
-                Text(verbatim: item.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(2)
+                Text(verbatim: item.title).font(Typo.heading(24, relativeTo: .title2)).foregroundStyle(Palette.ink)
+                    .lineLimit(2).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
     }
 
-    /// "Today, 5:30 PM, 45 min": the time and length only when known.
+    /// "Gym, 17:30 – 18:15"; without an hour "Gym, today, 45 min".
     private var meta: String {
-        let time = (item.session?.time ?? item.time).map { ClockText.format($0) }
-        let length = (item.session?.minutes).map { Fmt.duration($0) }
-        return [L10n.tr("Dnes"), time, length].compactMap { $0 }.joined(separator: ", ")
+        let minutes = item.session?.minutes
+        let name = NextSession.sportName(sport)
+        if let hours = NextSession.hours(item.session?.time ?? item.time, minutes: minutes) {
+            return [name, hours].compactMap { $0 }.joined(separator: ", ")
+        }
+        return [name, L10n.tr("dnes"), minutes.map { Fmt.duration($0) }].compactMap { $0 }.joined(separator: ", ")
     }
 }
