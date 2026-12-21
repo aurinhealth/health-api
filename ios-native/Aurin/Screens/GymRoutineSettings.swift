@@ -17,6 +17,13 @@ extension GymPreferences.MyRoutine {
     }
 }
 
+/// The last change of the preferences on its way: the next one waits for it, so
+/// two quick taps cannot overwrite each other on the server, and a page opened
+/// meanwhile does not read the old choice.
+@MainActor private enum RoutineSaves {
+    static var last: Task<Void, Never>?
+}
+
 /// Nastavení → Rozcvička a protažení: which sports have each; a row opens the
 /// same page as its row in Posilovna.
 struct RoutineSportsSettingsView: View {
@@ -34,6 +41,7 @@ struct RoutineSportsSettingsView: View {
         // Again on every return: the pages it opens change it.
         .task {
             guard !model.demo else { return }
+            await RoutineSaves.last?.value
             if let fresh = try? await model.api.gymPreferences() { prefs = fresh }
         }
     }
@@ -51,10 +59,9 @@ struct GymRoutineSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var prefs: GymPreferences?
     @State private var error: String?
-    /// The last change on its way: the next one waits for it, so two quick
-    /// taps cannot overwrite each other on the server.
-    @State private var saving: Task<Void, Never>?
     @State private var changes = 0
+    /// A sport was switched: the rows on Today follow once all is saved.
+    @State private var sportsChanged = false
 
     private var on: Bool { prefs?.isOn(kind) ?? true }
     private var current: String? { prefs?.routine(kind) }
@@ -142,8 +149,9 @@ struct GymRoutineSettingsView: View {
     private func save(_ change: JSONObject) {
         guard !model.demo else { return }
         changes += 1
-        let number = changes, before = saving
-        saving = Task {
+        if change["routineSports"] != nil { sportsChanged = true }
+        let number = changes, before = RoutineSaves.last
+        RoutineSaves.last = Task {
             await before?.value
             do {
                 let saved = try await model.api.saveGymPreferences(change)
@@ -153,8 +161,10 @@ struct GymRoutineSettingsView: View {
                 self.error = error.localizedDescription
                 if number == changes, let kept = try? await model.api.gymPreferences() { prefs = kept }
             }
-            // The rows on Today follow the sports.
-            if number == changes, change["routineSports"] != nil { await model.reloadToday() }
+            if number == changes, sportsChanged {
+                sportsChanged = false
+                await model.reloadToday()
+            }
         }
     }
 }

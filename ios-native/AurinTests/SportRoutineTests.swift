@@ -84,6 +84,19 @@ final class SportRoutineTests: XCTestCase {
         XCTAssertEqual(one.state(log), .done)
     }
 
+    /// The same ride from the watch first and then from Intervals.icu gets another id.
+    func testTheSameWorkoutFromAnotherSourceKeepsItsState() {
+        let row = { (workout: String, sport: String, at: Int?) in
+            SportRoutine(kind: .stretching, sport: sport, workout: workout, date: "2026-12-21", routine: self.routine, workoutStart: at)
+        }
+        let log = SportRoutineLog.skipping(row("session|watch", "ride", 450), true, in: "")
+        XCTAssertEqual(row("session|intervals", "ride", 452).state(log), .skipped)
+        XCTAssertEqual(SportRoutineLog.skipping(row("session|intervals", "ride", 452), false, in: log), SportRoutineLog.skipping(row("session|watch", "ride", 450), false, in: log))
+        XCTAssertEqual(row("session|evening", "ride", 1080).state(log), .open)
+        XCTAssertEqual(row("session|brick", "run", 452).state(log), .open)
+        XCTAssertEqual(row("session|untimed", "ride", nil).state(log), .open)
+    }
+
     func testTheLogKeepsOnlyTheLastDays() {
         let old = SportRoutine(kind: .warmup, sport: "ride", workout: "w", date: "2026-12-01", routine: routine)
         let new = SportRoutine(kind: .warmup, sport: "ride", workout: "w", date: "2026-12-21", routine: routine)

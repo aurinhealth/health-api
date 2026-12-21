@@ -29,17 +29,42 @@ struct SportRoutine: Equatable, Identifiable {
     let routine: GymStretching
     /// Minutes after midnight a warm-up starts at, nil without the workout's time.
     var start: Int? = nil
+    /// Minutes after midnight the workout itself starts at.
+    var workoutStart: Int? = nil
 
     var id: String { "routine|" + kind.id + "|" + workout }
-    fileprivate var logKey: String { date + "|" + id }
+
+    private var logPrefix: String { [date, kind.id, sport, ""].joined(separator: "|") }
+
+    /// The workout's key in the log. One recorded by two sources (the watch,
+    /// then Intervals.icu) changes its id: then the entry of the same sport
+    /// starting within ten minutes is its own.
+    fileprivate func logKey(in log: [String: [String]]) -> String {
+        let own = logPrefix + (workoutStart.map(String.init) ?? "") + "|" + workout
+        if log[own] != nil { return own }
+        let same = log.keys.sorted().first { key in
+            guard key.hasPrefix(logPrefix) else { return false }
+            let rest = key.dropFirst(logPrefix.count).split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            guard rest.count == 2 else { return false }
+            if rest[1] == workout { return true }
+            guard let workoutStart, let other = Int(rest[0]) else { return false }
+            return abs(other - workoutStart) <= 10
+        }
+        return same ?? own
+    }
+
+    private func entry(_ log: String) -> [String] {
+        let all = SportRoutineLog.read(log)
+        return all[logKey(in: all)] ?? []
+    }
 
     /// The moves done, by their ids.
     func done(_ log: String) -> Set<String> {
-        Set(SportRoutineLog.read(log)[logKey] ?? []).intersection(routine.items.map(\.id))
+        Set(entry(log)).intersection(routine.items.map(\.id))
     }
 
     func state(_ log: String) -> State {
-        if SportRoutineLog.read(log)[logKey]?.contains(SportRoutineLog.skipped) == true { return .skipped }
+        if entry(log).contains(SportRoutineLog.skipped) { return .skipped }
         let count = done(log).count
         return count == 0 ? .open : count == Set(routine.items.map(\.id)).count ? .done : .partly(count)
     }
@@ -48,7 +73,8 @@ struct SportRoutine: Equatable, Identifiable {
     static func stretching(in today: TodaySnapshot) -> [SportRoutine] {
         today.plan.compactMap { item in
             guard item.kind == "workout", item.done, let sport = item.sport, let routine = today.sportRoutines?[sport]?.stretching else { return nil }
-            return SportRoutine(kind: .stretching, sport: sport, workout: item.id, date: today.date, routine: routine)
+            return SportRoutine(kind: .stretching, sport: sport, workout: item.id, date: today.date, routine: routine,
+                                workoutStart: DayTimelineRows.minutes(item.time ?? item.session?.time))
         }
     }
 
@@ -56,13 +82,14 @@ struct SportRoutine: Equatable, Identifiable {
     static func warmup(for item: TodaySnapshot.PlanItem, in today: TodaySnapshot) -> SportRoutine? {
         guard item.kind == "workout", !item.done, item.status == "planned", item.eased == nil,
               let sport = item.sport, let routine = today.sportRoutines?[sport]?.warmup else { return nil }
-        let start = DayTimelineRows.minutes(item.time ?? item.session?.time).map { ($0 - routine.minutes + 24 * 60) % (24 * 60) }
-        return SportRoutine(kind: .warmup, sport: sport, workout: item.id, date: today.date, routine: routine, start: start)
+        let begins = DayTimelineRows.minutes(item.time ?? item.session?.time)
+        return SportRoutine(kind: .warmup, sport: sport, workout: item.id, date: today.date, routine: routine,
+                            start: begins.map { ($0 - routine.minutes + 24 * 60) % (24 * 60) }, workoutStart: begins)
     }
 }
 
 /// The moves done and the routines skipped, as JSON under one key: the
-/// routine's day, kind and workout → its moves' ids.
+/// routine's day, kind, sport and workout → its moves' ids.
 enum SportRoutineLog {
     static let key = "today.sport.routines"
     fileprivate static let skipped = "#skipped"
@@ -83,7 +110,8 @@ enum SportRoutineLog {
     /// Only the day of the last change is kept: a routine is offered on its day alone.
     private static func change(_ routine: SportRoutine, in log: String, _ edit: ([String]) -> [String]) -> String {
         var all = read(log).filter { $0.key.hasPrefix(routine.date + "|") }
-        all[routine.logKey] = edit(all[routine.logKey] ?? [])
+        let key = routine.logKey(in: all)
+        all[key] = edit(all[key] ?? [])
         guard let data = try? JSONEncoder().encode(all) else { return log }
         return String(decoding: data, as: UTF8.self)
     }
