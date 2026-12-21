@@ -1891,7 +1891,8 @@ function deloadWork(work, exercise, deload, context) {
       // With the athlete's own dumbbells: the one nearest 90 % that is lighter.
       const own=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='per_hand_kg'?(context?.trainingSetup?.dumbbellWeights||[]).map(Number).filter(w=>w>0):[];
       if(own.length)kg=own.filter(w=>w<est.referenceKg).reduce((a,b)=>a==null||Math.abs(b-est.referenceKg*.9)<Math.abs(a-est.referenceKg*.9)?b:a,null)??est.referenceKg;
-      // At the machine's lightest weight there is nothing lighter.
+      // At the machine's lightest weight there is nothing lighter (a cable: the lightest it ever carried).
+      if(est.floorKg>0)kg=Math.max(kg,est.floorKg);
       lighter=kg<est.referenceKg;
       if(lighter)work.kg=Math.min(work.kg??kg,kg);
     }
