@@ -542,7 +542,7 @@ main{max-width:1360px}
 .numbers div,.parts div{flex:1;font-size:clamp(11px,3.1cqw,13px);color:var(--muted)}
 .numbers div+div{border-left:1px solid var(--hair)}
 .numbers b{display:block;font-size:clamp(19px,6cqw,25px);letter-spacing:-.05em;color:var(--ink);margin-top:4px}
-.numbers small{font-size:12px;letter-spacing:0}
+.numbers b small{font-size:.6em;letter-spacing:0;font-weight:600}
 .parts{gap:9px;margin:32px 0}
 .parts div{border-top:5px solid #78908873;padding-top:10px;font-weight:600;color:var(--ink)}
 .parts small{font-size:12px}
@@ -799,8 +799,9 @@ main{max-width:1360px}
 .journal>*{display:grid;grid-template-columns:16% 38% 23% 23%;width:100%;align-items:center;text-align:center;min-height:44px;border-bottom:1px solid var(--hair);font-size:15px;font-variant-numeric:tabular-nums}
 .journal>*:first-child{color:var(--muted);font-size:12px;text-transform:uppercase}
 .journal button span:last-child{color:var(--green)}
-.p-card .numbers div:first-child{flex:1.25}
-.p-card .numbers{align-items:baseline}
+.numbers div:first-child{flex:1.15;min-width:max-content}
+.p-card .numbers div:first-child{flex:1.45}
+.numbers{align-items:baseline}
 .outside{height:100%;background:radial-gradient(ellipse at 75% 26%,#3c9279,transparent 58%),linear-gradient(140deg,#193c39,#122529 70%);display:flex;flex-direction:column;align-items:center;color:#fff;text-align:center;position:relative;overflow:auto}
 .outside:before{content:'';position:absolute;inset:30% -52% -10%;border-radius:50%;box-shadow:0 -36px 80px #73d6b43b,inset 0 12px 48px #69e3bf38;transform:rotate(-28deg);pointer-events:none}
 .outside>.status{width:100%}
@@ -924,7 +925,7 @@ main{max-width:1360px}
 .notice{min-height:44px}
 .phone .actions{flex-wrap:wrap;gap:3px;padding:0}
 .phone .actions button{font-size:13px;padding:0 6px}
-.phone .p-card .numbers b{white-space:nowrap}
+.numbers b{white-space:nowrap}
 .p-end .bar .glass{width:32%}
 .tools .liftRest{font-size:13px;flex-shrink:1}
 .p-pause .tools>span{margin-right:auto}
@@ -2995,6 +2996,7 @@ function setup(el,preset,uid){
  const extras=()=>order.filter(n=>n!==1).reduce((sum,n)=>sum+partDuration(n),0)
  const minutes=()=>order.reduce((sum,n)=>sum+partDuration(n),0)
  const fmtTime=m=>m>=60?Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':''):m+' min'
+ const metricTime=m=>fmtTime(m).replace(/ (h|min)/g,' <small>$1</small>')
  const hero=()=>`<div class="fhero"><h2>Full body</h2><p>${fmtTime(minutes())}<span>Done by ${clock(1050+minutes())}</span></p><div class="heroMap">${map()}</div></div>`
  const parts=()=>['Warm-up','Exercises','Stretching'].map((t,i)=>B('part:'+i,t+'<small>'+(!enabled[i]?'Off':partDuration(i)?partDuration(i)+' min':'Free time')+'</small>',i===part?'chosen':'')).join('')
  function card(){
@@ -3005,9 +3007,9 @@ function setup(el,preset,uid){
   <div class="todayLabel">${trainingDate===21?'Today, ':''}December ${trainingDate}</div>
   ${completed?`<section class="gym card sheet" data-a="viewSummary"><div class="row"><b>Gym</b><span>${early?'Saved':'Completed'}</span></div>
   <div class="fhero"><h2>${free?'Free workout':'Full body'}</h2><p>Strength training</p><div class="heroMap">${map()}</div></div>
-  <div class="numbers"><div>Time<b>${elapsed()<60?clock(elapsed()):fmtTime(Math.floor(elapsed()/60))}</b></div><div>Exercises<b>${new Set(logged.map(t=>t.e)).size}</b></div><div>Sets<b>${logged.length}</b></div></div>
+  <div class="numbers"><div>Time<b>${elapsed()<60?clock(elapsed()):metricTime(Math.floor(elapsed()/60))}</b></div><div>Exercises<b>${new Set(logged.map(t=>t.e)).size}</b></div><div>Sets<b>${logged.length}</b></div></div>
   ${B('viewSummary','View summary','primary')}</section><div class="coachNote card sheet"><b>From your coach</b><p>${recap}</p></div>`:`<section class="gym card sheet" data-a="open"><div class="row"><b>Gym</b><span>17:30</span></div><div class="fhero"><h2>Full body</h2><p>Strength training</p><div class="heroMap">${map()}</div></div>
-  <div class="numbers">${[['Time',fmtTime(minutes())],['Exercises',plan.length],['Sets',count(plan)],['Est. strain','12.4']].map(([t,n])=>`<div>${t}<b>${n}</b></div>`).join('')}</div>
+  <div class="numbers">${[['Time',metricTime(minutes())],['Exercises',plan.length],['Sets',count(plan)],['Est. strain','12.4']].map(([t,n])=>`<div>${t}<b>${n}</b></div>`).join('')}</div>
   <div class="parts">${['Warm-up','Exercises','Stretching'].map((t,i)=>`<div>${t}<small>${partDuration(i)?partDuration(i)+' min':'Off'}</small></div>`).join('')}</div>
   ${B('open','View workout','primary')}</section>
   ${!first&&plan[0].id===0&&work(plan[0])[0].kg===65?'<div class="coachNote card sheet"><b>From your coach</b><p>Bench press goes from 62.5 to 65 kg today. Keep all four sets at 8 reps.</p></div>':''}`}
@@ -3556,7 +3558,7 @@ function setup(el,preset,uid){
   const time=elapsed()
   return bg()+`<div class="head"><div><h2>${first?'First workout logged':early?'Workout saved':'Workout complete'}</h2><p>${free?'Free workout':'Full body'}</p></div>${coach}</div>
    <div class="recap"><section class="gym sheet card">
-   <div class="numbers"><div>Time<b>${time<60?clock(time):fmtTime(Math.floor(time/60))}</b></div><div>Exercises<b>${entries.length}</b></div><div>Sets<b>${sets.length}</b></div></div>
+   <div class="numbers"><div>Time<b>${time<60?clock(time):metricTime(Math.floor(time/60))}</b></div><div>Exercises<b>${entries.length}</b></div><div>Sets<b>${sets.length}</b></div></div>
    ${best?`<div class="gain"><small>${best.e.name} compared with last time</small><h2>+${best.r.kg-best.e.last} kg${best.r.each?' each':''}</h2><p>${best.e.last} kg × ${best.e.reps} → ${best.r.kg} kg × ${best.r.reps}</p><b>${plural(improved.length,"exercise")} improved</b></div>`:'<div class="gain"><small>Total working reps</small><h2>'+sets.reduce((n,t)=>n+t.r.reps,0)+' reps</h2><p>'+(movementCount()?movementSummary():'')+'</p></div>'}
    </section>
    <div class="sheet card coachNote"><b>Next time</b><div>${next}</div></div>
