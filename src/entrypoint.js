@@ -32,7 +32,7 @@ import { watchDetail, withWatch } from './watch-detail.js';
 import {googleDashboard} from './google-dashboard.js';
 import {applyEnergyBudget} from './energy-budget.js';
 import {buildToday,todayUnavailable,todayWorkouts} from './app-today.js';
-import {withIdempotency} from './idempotency.js';
+import {withIdempotency,requestIdOf,keepAnswer} from './idempotency.js';
 import {buildTraining, weekStart, eventPlan} from './app-training.js';
 import {buildCalendar,walkWindows} from './app-calendar.js';
 import {buildYear,hasHistory,yearRange} from './app-year.js';
@@ -222,7 +222,8 @@ import { pausedRefusal, consentRefusal, finishHealthPauses } from "./health-paus
 import { firstImport } from "./first-imports.js";
 import { connectedTo } from "./connect-return.js";
 import { handleSyncApi } from "./routes-sync.js";
-import { handleGymToolsApi, handleGymPlanApi } from "./routes-gym.js";
+import { handleGymToolsApi, handleGymPlanApi, confirmableGym } from "./routes-gym.js";
+import { saveWeek } from "./week-save.js";
 import { handleTrainingEditsApi, handleThresholdApi } from "./routes-training.js";
 import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-workout.js";
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
@@ -2273,8 +2274,20 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const [weather,history,triathlon,openWater]=await Promise.all([weekForecast(env,ctx,prefs.location,start),planningHistory(env,start<localToday()?start:localToday(),84),inputs.focus?.sport==='triathlon'?triathlonHistory(env):null,swimOpenWater(env,inputs.focus,plan.plan)]),proposal=weekProposal({triathlon,openWater,prefs,state,start,today:localToday(),week:replanDays?withoutPlannedOn(inputs.week,replanDays):replanFrom?withoutPlannedFrom(inputs.week,replanFrom):inputs.week,fitness:inputs.fitness,health:inputs.health,focus:inputs.focus,weather,history,plan,strain});
       // "Vygenerovat tréninky": the week's sessions to prepare. Reviewing the plan is the AI chat's job.
       const affects=replanDays?replanAffects({week:{days:inputs.week.days.filter(d=>d.date>=start&&d.date<=shiftDate(start,6))},items:proposal.items||[],dates:replanDays,today}):null;
-      return Response.json({status:'ok',start,proposal,...(replanFrom||replanDays?{replan:true}:{}),...(replanDays?{affects}:{})},{headers:{'Cache-Control':'no-store'}});
+      return Response.json({status:'ok',start,proposal,save:true,...(replanFrom||replanDays?{replan:true}:{}),...(replanDays?{affects}:{})},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
+  }
+  // Generate's workouts in place of the days' old ones, all or nothing (week-save.js).
+  if(url.pathname==='/app/api/coach/week-save'&&request.method==='POST'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    try{
+      const body=await request.json(),state=await getAthleteState(env.DB);
+      // A day off only clears the days, which is always allowed.
+      if(body.add?.length)assertTrainingAllowed(state);
+      await ensureCoachInboxTable(env.DB);
+      return Response.json(await saveWeek(env,{add:body.add,remove:body.remove},{today:localToday(),gymDraft:x=>confirmableGym(env,x,state),later:ctx?.waitUntil?p=>ctx.waitUntil(p):null,done:requestIdOf(body)?answer=>keepAnswer(env.DB,url.pathname,requestIdOf(body),answer):null}),{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({message:error.message},{status:409})}
   }
   // "Plán týdne → Navrhne AI" (week-ai.js): the AI lays out the week from the
   // same data as the coach, the rules' proposal and the athlete's note; the

@@ -23,7 +23,7 @@ async function idOfKey(db,key){
 }
 // The gym event of a day's plan: the one under the day's key (null once deleted), or,
 // when nothing of this day has the key, one moved here from another day.
-const GYM_KEY='health-strength-';
+export const GYM_KEY='health-strength-';
 export async function gymEventOn(db,date){
   await ensureLocalWorkouts(db);
   const own=await db.prepare('SELECT * FROM local_workouts WHERE user_id=? AND event_key=?').bind(db.userId,GYM_KEY+date).first();
@@ -36,6 +36,20 @@ export async function storeLocalEvent(db,event,options={}){
   // The same workout stored by a parallel request meanwhile: this one updates it.
   catch(error){if(options.id||!/UNIQUE constraint/i.test(String(error?.message)))throw error;return writeLocalEvent(db,event,options);}
 }
+export async function freeId(db,key){
+  for(let n=1;;n++){const id=await idOfKey(db,n===1?key:key+':'+n);if(!await localWorkout(db,id))return id;}
+}
+// The writes that save an event under a key (the caller's batch); `holder` is the key's row so far.
+export async function insertion(db,{id,key,event,holder=null,wasDeleted=false}){
+  return [
+    // Another workout under this key (moved to another day, or deleted) makes room for this one.
+    ...(holder&&holder.id!==id?[db.prepare("UPDATE local_workouts SET event_key=event_key||':moved:'||id WHERE user_id=? AND id=? AND event_key=?").bind(db.userId,holder.id,key)]:[]),
+    db.prepare("INSERT INTO local_workouts(user_id,id,event_key,event_json) VALUES(?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET event_key=excluded.event_key,event_json=excluded.event_json,status='scheduled',revision=local_workouts.revision+1,updated_at=CURRENT_TIMESTAMP").bind(db.userId,id,key,JSON.stringify(event)),
+    await projection(db,id,event),
+    // Deleted there before (synced): its event is gone, so it goes out as a new one.
+    db.prepare("INSERT INTO workout_exports(user_id,local_id,provider) VALUES(?,?,'intervals') ON CONFLICT(user_id,local_id,provider) DO UPDATE SET remote_id=CASE WHEN ? AND workout_exports.status='synced' THEN NULL ELSE workout_exports.remote_id END,status='pending',attempts=0,updated_at=CURRENT_TIMESTAMP WHERE workout_exports.status!='running'").bind(db.userId,id,wasDeleted?1:0)
+  ];
+}
 async function writeLocalEvent(db,event,{key=event.external_id,id=null}={}){
   await ensureLocalWorkouts(db);
   let holder=await db.prepare('SELECT * FROM local_workouts WHERE user_id=? AND event_key=?').bind(db.userId,key).first();
@@ -46,17 +60,10 @@ async function writeLocalEvent(db,event,{key=event.external_id,id=null}={}){
   if(id&&key===GYM_KEY+dayOf(event)&&holder&&holder.id!==existing.id&&holder.status!=='deleted'&&dayOf(JSON.parse(holder.event_json))===dayOf(event)){key+=':moved:'+existing.id;holder=null;}
   // The key's own id, or the next free one: a workout moved to another day keeps the id of its first key.
   id=existing?.id;
-  for(let n=1;!id;n++){const next=await idOfKey(db,n===1?key:key+':'+n);if(!await localWorkout(db,next))id=next;}
+  id??=await freeId(db,key);
   // A workout sent before 2026-11 keeps its old id (LEGACY_EXTERNAL_PREFIX), which Intervals.icu knows it by.
   const payload={...event,id,external_id:(existing&&JSON.parse(existing.event_json||'{}').external_id)||EXTERNAL_PREFIX+db.userId+':'+id};
-  await db.batch([
-    // Another workout under this key (moved to another day, or deleted) makes room for this one.
-    ...(holder&&holder.id!==id?[db.prepare("UPDATE local_workouts SET event_key=event_key||':moved:'||id WHERE user_id=? AND id=? AND event_key=?").bind(db.userId,holder.id,key)]:[]),
-    db.prepare("INSERT INTO local_workouts(user_id,id,event_key,event_json) VALUES(?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET event_key=excluded.event_key,event_json=excluded.event_json,status='scheduled',revision=local_workouts.revision+1,updated_at=CURRENT_TIMESTAMP").bind(db.userId,id,key,JSON.stringify(payload)),
-    await projection(db,id,payload),
-    // Deleted there before (synced): its event is gone, so it goes out as a new one.
-    db.prepare("INSERT INTO workout_exports(user_id,local_id,provider) VALUES(?,?,'intervals') ON CONFLICT(user_id,local_id,provider) DO UPDATE SET remote_id=CASE WHEN ? AND workout_exports.status='synced' THEN NULL ELSE workout_exports.remote_id END,status='pending',attempts=0,updated_at=CURRENT_TIMESTAMP WHERE workout_exports.status!='running'").bind(db.userId,id,existing?.status==='deleted'?1:0)
-  ]);
+  await db.batch(await insertion(db,{id,key,event:payload,holder,wasDeleted:existing?.status==='deleted'}));
   return {id,event:payload,existing:Boolean(existing)};
 }
 export async function localWorkout(db,id){
@@ -140,11 +147,15 @@ export async function localExportIndex(db,userId=db.userId){
 export async function importedEventIsLocal(db,event,userId=db.userId){
   const index=await localExportIndex(db,userId);return index.remote.has(String(event.id??event.event_id??''))||index.external.has(event.external_id);
 }
+// The writes that take a workout off the plan (the caller's batch).
+export async function removal(db,row,event=JSON.parse(row.event_json)){
+  return [db.prepare("UPDATE local_workouts SET status='deleted',revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?").bind(db.userId,row.id),await projection(db,row.id,event,true),db.prepare("DELETE FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=?").bind(db.userId,row.id),db.prepare("UPDATE workout_exports SET status='pending',attempts=0 WHERE user_id=? AND local_id=? AND status!='running'").bind(db.userId,row.id)];
+}
 export async function editLocalWorkout(env,id,change,fetchImpl=intervalsFetch(env)){
   const db=env.DB,row=await localWorkout(db,id);if(!row||row.status==='deleted')throw new Error(L('Trénink nebyl nalezen.', 'The workout wasn\'t found.'));
   const event=JSON.parse(row.event_json);
   if(change.deleted){
-    await db.batch([db.prepare("UPDATE local_workouts SET status='deleted',revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?").bind(db.userId,row.id),await projection(db,row.id,event,true),db.prepare("DELETE FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=?").bind(db.userId,row.id),db.prepare("UPDATE workout_exports SET status='pending',attempts=0 WHERE user_id=? AND local_id=? AND status!='running'").bind(db.userId,row.id)]);
+    await db.batch(await removal(db,row,event));
   }else{
     const next={...event,...change};
     const link=await db.prepare('SELECT workout_id FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=?').bind(db.userId,row.id).first();

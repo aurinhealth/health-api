@@ -50,8 +50,9 @@ export async function readGymPlan(db, date, { includeCancelled = false } = {}) {
 export async function cancelGymPlan(db, date, event = null) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw new Error(L("Neplatné datum.", "Invalid date."));
   await ensureGymPlans(db);
-  await db.prepare("INSERT INTO gym_plan_cancellations(user_id,workout_date,event_json) VALUES(?,?,?) ON CONFLICT(user_id,workout_date) DO UPDATE SET event_json=COALESCE(excluded.event_json,gym_plan_cancellations.event_json),cancelled_at=CURRENT_TIMESTAMP").bind(db.userId, date, event ? JSON.stringify(event) : null).run();
+  await cancelStatement(db, date, event).run();
 }
+export const cancelStatement = (db, date, event = null) => db.prepare("INSERT INTO gym_plan_cancellations(user_id,workout_date,event_json) VALUES(?,?,?) ON CONFLICT(user_id,workout_date) DO UPDATE SET event_json=COALESCE(excluded.event_json,gym_plan_cancellations.event_json),cancelled_at=CURRENT_TIMESTAMP").bind(db.userId, date, event ? JSON.stringify(event) : null);
 
 // Zahodit trénink: the day's plan goes with its cancellation and its
 // completed sets, so the day is as if the workout was never planned.
@@ -115,8 +116,7 @@ export async function swapGymPlans(db, a, b) {
   if (loggedRows(first.values)) return { swapped: false, reason: "logged" };
   if (loggedRows(second.values)) return { swapped: false, reason: "target_logged" };
   // One batch: a failed second write must not leave both days with the same plan.
-  const save = (date, values) => db.prepare("INSERT INTO gym_plans(user_id,workout_date,values_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET values_json=excluded.values_json,updated_at=CURRENT_TIMESTAMP").bind(db.userId, date, JSON.stringify(values));
-  await db.batch([save(b, redated(first.values, a, b)), save(a, redated(second.values, b, a))]);
+  await db.batch([saveStatement(db, b, redated(first.values, a, b)), saveStatement(db, a, redated(second.values, b, a))]);
   return { swapped: true };
 }
 
@@ -124,8 +124,9 @@ export async function saveGymPlan(db, date, values) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw new Error("Invalid date; expected YYYY-MM-DD");
   if (!Array.isArray(values)) throw new Error("values must be a 2D array");
   await ensureGymPlans(db);
-  await db.prepare("INSERT INTO gym_plans(user_id,workout_date,values_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET values_json=excluded.values_json,updated_at=CURRENT_TIMESTAMP").bind(db.userId, date, JSON.stringify(values)).run();
+  await saveStatement(db, date, values).run();
 }
+export const saveStatement = (db, date, values) => db.prepare("INSERT INTO gym_plans(user_id,workout_date,values_json,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET values_json=excluded.values_json,updated_at=CURRENT_TIMESTAMP").bind(db.userId, date, JSON.stringify(values));
 
 const videoUrl = exercise => "https://www.youtube.com/results?search_query=" + encodeURIComponent(String(exercise || "").trim() + " exercise technique");
 
