@@ -24,7 +24,7 @@ message since 2026-11-11).
 1. **Understand the request.** Read the owner's words and the context the PM gives you (project
    rules, `CLAUDE.md`, `docs/ai-team.md`, the files the request touches). Say in one sentence what
    the owner wants to achieve, not only what he literally asked for. His request is input, not a
-   finished brief: if it looks wrong or not needed, say so and why, as `docs/ai-team.md` asks.
+   finished brief: if it looks wrong or not needed, say so and why, as `AGENTS.md` asks.
 2. **Ask only what changes the work.** If an answer would change the goal, the scope or what "done"
    means, and neither the context nor the code answers it, write it as a question for the owner. At
    most 3 questions, each one short, in Czech, with your recommended answer, so he can reply "ano".

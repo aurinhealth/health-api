@@ -8,18 +8,25 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-const SCREENS = /^ios-native\/(Aurin\/(Screens|Design)|Aurin(Watch|Widgets?)[^/]*)\/.*\.swift$/;
+const SCREENS = new RegExp("^ios-native/(" + [
+  "Aurin/(Screens|Design)/.*",
+  "Aurin/App/(RootView|AurinTips)",
+  "(AurinWatch|AurinWatchWidgets|AurinWidgets|AurinMorning)/.*",
+  "Shared/(WidgetFaces|Palette|OrbPainter)",
+].join("|") + ")\\.swift$");
+const PLACEHOLDER = /^(tbd|todo|yes|no|ok|id|n-?a|unknown|same)$/;
 
 export const changedScreens = files => files.filter(file => SCREENS.test(file));
 
 export function approvedScreen(body) {
-  const text = (body ?? "").replace(/<!--[\s\S]*?-->/g, "");
-  const line = text.match(/^[ \t>*-]*Approved screen:[ \t*]*(.+?)[ \t\r]*$/mi)?.[1].replace(/`/g, "").trim();
+  const text = (body ?? "").replace(/<!--[\s\S]*?-->/g, "").replace(/[*`]/g, "");
+  const line = text.match(/^[ \t>-]*Approved screen[ \t]*:[ \t]*(.+?)[ \t\r.]*$/mi)?.[1];
   if (!line) return null;
-  if (/^no visual change\.?$/i.test(line)) return "no visual change";
-  if (/^none,? *(<|$)/i.test(line)) return null;
-  if (/^none, *\S{3}/i.test(line)) return line;
-  return /^(?!none$)[a-z0-9]+(-[a-z0-9]+)*(, ?[a-z0-9]+(-[a-z0-9]+)*)*$/.test(line) ? line : null;
+  if (/^no visual changes?$/i.test(line)) return "no visual change";
+  const none = line.match(/^none\b[ ,:-]*(.*)$/i);
+  if (none) return /^[^<].{2}/.test(none[1]) ? `none, ${none[1]}` : null;
+  const ids = line.split(/\s*,\s*/);
+  return ids.every(id => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) && !PLACEHOLDER.test(id)) ? ids.join(", ") : null;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

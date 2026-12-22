@@ -30,7 +30,9 @@ At most 3 rounds of rework, 2 for a mockup. What is still open goes to the owner
 
 ## Which role
 
-Pick what the task needs, at most 3 roles. Only the main thread starts them. Model and effort are in the role's file.
+Pick what the task needs, at most 3 roles; for a new screen or mockup the skill in the table below
+names its own. Only the main thread starts them. Model and effort are in the role's file;
+only the pentest before a release runs `security-red-team` at effort `max`.
 
 | Change | Role |
 |---|---|
@@ -41,7 +43,8 @@ Pick what the task needs, at most 3 roles. Only the main thread starts them. Mod
 | Coach prompts | `ai-coach-engineer`, coach eval in 3 rounds |
 | AI limits, paywall, prices | `monetization-analyst` |
 | Legal texts, consents, subscriptions, AI disclosures, other companies' names | `privacy-compliance` |
-| Store, web, social posts | `marketing`, `visual-designer`, `qa-tester` |
+| Social posts | `marketing`, `visual-designer`, `qa-tester` |
+| App Store page, screenshots, website | `marketing`, `visual-designer`, `privacy-compliance` |
 | Invoices, taxes | `finance-controller` |
 
 Everything a customer will see gets the customer check of `qa-tester`. "Nezaplatil bych" sends the work back.
@@ -53,6 +56,7 @@ owner's "ano" does not replace the fix. A user who costs more than they pay stop
 
 - **Coach eval:** a prompt change never edits the eval's situations or expected answers, and the other way round. A new
   situation goes in its own pull request, merged first. A prompt fix never looks at the held-out answers (`isHoldout`).
+  A failed safety check there is still a bug: it gets a general fix, not one written for that answer.
 - **Migrations** only add, run on staging and on every user database, and old rows still read.
 - **New UI texts** are in English and Czech. Only one open thread changes `Localizable.strings`.
 - **A bug that two fixes did not solve** first gets a test that shows it, then a stronger model.
