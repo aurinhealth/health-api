@@ -140,9 +140,9 @@ struct SetupBuildToday: View {
     /// Sleep, strain and HRV as on Today; each answers the chips' arrival.
     private var dials: some View {
         HStack(alignment: .top, spacing: 0) {
-            dial("Spánek", night ? nil : "po dnešní noci", value: nil, 0)
+            dial("Spánek", night ? nil : nightNote, value: nil, 0)
             dial("Námaha", "dnes zatím", value: poured ? (model.today?.strain.score ?? 0) : 0, 1)
-            dial("HRV", night ? nil : "po dnešní noci", value: nil, 2)
+            dial("HRV", night ? nil : nightNote, value: nil, 2)
         }
         .padding(.vertical, 16)
         .cardSurface(cornerRadius: 22)
@@ -150,8 +150,20 @@ struct SetupBuildToday: View {
         .accessibilityHidden(true)
     }
 
-    /// Last night is in already (the watch's history): no "after tonight".
+    /// Last night is in already (the watch's history).
     private var night: Bool { AppleHealth.shared.readyToScore }
+
+    private var nightNote: String {
+        let health = AppleHealth.shared
+        return Self.nightNote(importing: health.importingHistory, nights: health.nightsFound,
+                              noWearable: model.today?.readiness.noWearable, watch: WatchBridge.shared.watchState.paired)
+    }
+
+    /// What fills an empty Sleep or HRV dial: "after tonight" once something
+    /// measures the nights, else the watch or ring it needs (nothing would come).
+    static func nightNote(importing: Bool, nights: Int?, noWearable: Bool?, watch: Bool) -> String {
+        importing || (nights ?? 0) > 0 || noWearable == false || watch ? "po dnešní noci" : "hodinky nebo prsten"
+    }
 
     private func dial(_ name: String, _ note: String?, value: Double?, _ i: Int) -> some View {
         VStack(spacing: 6) {
