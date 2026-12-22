@@ -49,6 +49,11 @@ enum CoachTopic: String, CaseIterable, Identifiable {
         (health.sleep.index?.nights.count ?? 0) >= 10
     }
 
+    /// The questions to offer: with the week's messages used up only those answered from data.
+    static func offered(_ prompts: [CoachTopicPrompt], usedUp: Bool) -> [CoachTopicPrompt] {
+        usedUp ? prompts.filter { $0.intent != nil } : prompts
+    }
+
     /// Three questions, built in the app from the day, never by the AI.
     /// `sport`: the athlete's main endurance sport this week ("ride", "run", "swim").
     /// `sleeps`, `hrv`, `trained`: there is data for the question; "Your numbers"
@@ -147,12 +152,13 @@ struct CoachTopicCards: View {
     }
 }
 
-/// A topic's three questions: a tap sends one, the arrow puts it in the field to finish (Bevel).
+/// A topic's three questions: a tap sends one, the arrow puts it in the field to finish (Bevel);
+/// no arrow with the messages used up, when a finished question could not be sent.
 struct CoachTopicQuestions: View {
     let prompts: [CoachTopicPrompt]
     var back: () -> Void
     var send: (CoachTopicPrompt) -> Void
-    var fill: (CoachTopicPrompt) -> Void
+    var fill: ((CoachTopicPrompt) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -176,12 +182,14 @@ struct CoachTopicQuestions: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    Button { fill(prompt) } label: {
-                        Image(systemName: "arrow.down.left").scaledFont(13, weight: .medium).foregroundStyle(Palette.muted)
-                            .frame(width: 44, height: 46).contentShape(Rectangle())
+                    if let fill {
+                        Button { fill(prompt) } label: {
+                            Image(systemName: "arrow.down.left").scaledFont(13, weight: .medium).foregroundStyle(Palette.muted)
+                                .frame(width: 44, height: 46).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.tr("Vložit do pole"))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.tr("Vložit do pole"))
                 }
             }
         }
