@@ -590,7 +590,7 @@ main:focus{outline:none}
  #ridge .layout,#run .layout{display:grid;grid-template-columns:1fr auto;align-items:end;text-align:left;margin-top:calc(var(--f)*6.4)}
  #ridge .layout p{margin-inline:0}
  .live #ridge .layout{margin-top:calc(var(--f)*6.4)}
- .levels{left:calc((100vw - var(--wide))/2);font-size:max(14px,calc(var(--f)*.86))}
+ .levels{left:calc(50% - var(--wide)/2);font-size:max(14px,calc(var(--f)*.86))}
  #run .layout{grid-template-columns:auto 1fr;column-gap:calc(var(--f)*5)}
  #run h2{font-size:min(calc(var(--u)*17),34svh)}
  #run p{display:none}
@@ -663,6 +663,8 @@ main:focus{outline:none}
  .night{--line:#cfeee444}
  #horizon .layout{display:block;text-align:center}
  .key{font-size:calc(var(--f)*1.05)}
+ .live #horizon .key{width:var(--wide);left:calc(50% - var(--wide)/2)}
+ .live #ridge .levels{opacity:1}
 
  .paper .wrap,footer.wrap,footer .wrap{width:min(var(--wide),1760px)}
  .paper,.promises,footer{font-size:max(16px,calc(var(--f)*.94))}

@@ -294,7 +294,47 @@ function recap(t){
  if(t<e)return gym((t-d)/(e-d));
  return mix(gym(1),.76,ease((t-e)/(1-e)));
 }
-function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[]){
+// The whole night as a chart, drawn as it arrives, between its labels and the edge of the words.
+function nightChart(p,deep){
+ const start=labelsEnd+.012,end=column[1],far=mix(start,end,ease((p+.6)/.55));
+ for(let j=0;j<4;j++){
+  ctx.fillStyle=deep?'#defbfa40':'#04362e38';
+  ctx.fillRect(start*W,H*(.475+j*.05),(end-start)*W,1);
+ }
+ if(far>start)line(t=>sleepTrace((t-start)/(end-start))-.15,start,far,deep?'#ffebad':'#094c3c',2.5);
+}
+function running(p,[l,right]){
+ const progress=clamp(p/.93);
+ const at=k=>mix(l,right,k),hill=x=>path(.07+.85*(x-l)/(right-l)),u=at(progress);
+ for(let k=1;k<=8;k++){
+  const m=at(k/8.2);
+  ctx.beginPath();ctx.arc(m*W,hill(m)*H,3.5,0,7);
+  ctx.strokeStyle='#28584e99';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle=k<=progress*8.2?'#fffad4':'#fff9';ctx.fill();
+ }
+ line(hill,l,right,'#0e57496b',4);
+ line(hill,l,right,'#fff1c8cc',2);
+ line(hill,l,u,'#10443a77',7);
+ line(hill,l,u,'#ffe79c',4);
+ glow(ctx,u*W,hill(u)*H,55,'#ffbd30');
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(u*W,hill(u)*H,7,0,7);ctx.fill();
+}
+function wholeDay([l,right]){
+ // Past the day itself the hills run on at both sides.
+ const at=u=>mix(l,right,u);
+ const trace=x=>{
+  const u=(x-l)/(right-l),t=clamp(u),out=Math.abs(u-t);
+  return recap(t)+(out?ease(out*3)*(.05+.16*crags(u*2.1)):0);
+ };
+ line(trace,0,1,'#ffdf95',2,gradient(ctx,H*.56,H*.36,['#286063','#061c2b']),true);
+ for(const u of [.125,.375,.625,.875].map(at)){
+  const y=trace(u)*H;
+  ctx.fillStyle=gradient(ctx,.46*H,y-.46*H,['#fff1c100','#fff1c1']);
+  ctx.fillRect(u*W,.46*H,1,y-.46*H);
+  glow(ctx,u*W,y,22,'#ffb955');
+  ctx.fillStyle='#fffbde';ctx.beginPath();ctx.arc(u*W,y,3.8,0,7);ctx.fill();
+ }
+}
+function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[],charts=[]){
  const deep=dark.matches;
  const x=sunX*W,z=sunY*H,r=Math.min(W*.088,H*.085);
  const key=[night,dusk,x,z,veil,alarm,alarmLight].join('/');
@@ -392,6 +432,7 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[
  }
  const fade=ease((p+.5)*8)*(1-ease((p-1)*(name==='horizon'?16:name==='ridge'?2.6:3.5)));
  ctx.save();
+ if(charts.some(c=>c[0]===name))name='';
  const drift=H*(clamp(p)-p);
  ctx.globalAlpha=fade;
  p=clamp(p);
@@ -403,7 +444,7 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[
  }
  if(name==='ridge'||name==='run'||name==='horizon')ctx.translate(0,drift);
  if(name==='ridge'){
-  const sink=ease((p-.39)/.48),start=mix(mobile.matches?.155:roomy.matches?labelsEnd/W+.012:.085,0,sink);
+  const sink=ease((p-.39)/.48),start=mix(mobile.matches?.155:.085,0,sink);
   const ridge=t=>sleepTrace((t-start)/(1-start))-.15*(1-sink);
   if(sink<1){
    ctx.globalAlpha=fade*(1-sink);
@@ -417,20 +458,7 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[
   ctx.globalAlpha=fade;
   line(ridge,start,1,deep||sink>.42?'#ffebad':'#094c3c',2.5);
  }
- if(name==='run'){
-  const progress=clamp(p/.93),u=.07+.85*progress;
-  for(let k=1;k<=8;k++){
-   const m=.07+.85*k/8.2;
-   ctx.beginPath();ctx.arc(m*W,path(m)*H,3.5,0,7);
-   ctx.strokeStyle='#28584e99';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle=k<=progress*8.2?'#fffad4':'#fff9';ctx.fill();
-  }
-  line(path,.07,.92,'#0e57496b',4);
-  line(path,.07,.92,'#fff1c8cc',2);
-  line(path,.07,u,'#10443a77',7);
-  line(path,.07,u,'#ffe79c',4);
-  glow(ctx,u*W,path(u)*H,55,'#ffbd30');
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(u*W,path(u)*H,7,0,7);ctx.fill();
- }
+ if(name==='run')running(p,[.07,.92]);
  if(name==="training"){
   ctx.globalAlpha*=ease((evening-.98)*9);
   const stair=t=>mix(.875+.014*crags(t*5),steps(t)+.18,ease(p*2));
@@ -440,18 +468,18 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[
    if(p*36>i)glow(ctx,W*u,stair(u)*H,15,'#ffedab');
   }
  }
- if(name==='horizon'){
-  const trace=recap;
-  line(trace,0,1,'#ffdf95',2,gradient(ctx,H*.56,H*.36,['#286063','#061c2b']),true);
-  for(const u of [.125,.375,.625,.875]){
-   const y=trace(u)*H;
-   ctx.fillStyle=gradient(ctx,.46*H,y-.46*H,['#fff1c100','#fff1c1']);
-   ctx.fillRect(u*W,.46*H,1,y-.46*H);
-   glow(ctx,u*W,y,22,'#ffb955');
-   ctx.fillStyle='#fffbde';ctx.beginPath();ctx.arc(u*W,y,3.8,0,7);ctx.fill();
-  }
- }
+ if(name==='horizon')wholeDay([0,1]);
  ctx.restore();ctx.globalAlpha=1;
+ // On a computer each chart keeps to the column and travels with its own words, whichever scene is active.
+ for(const [chart,at] of charts){
+  ctx.save();
+  ctx.globalAlpha=chart==='ridge'?1:ease((at+.5)*8)*(chart==='run'?1-ease((at-1)*2.4):1);
+  ctx.translate(0,H*(clamp(at)-at));
+  if(chart==='ridge')nightChart(at,deep);
+  else if(chart==='run')running(clamp(at),column);
+  else wholeDay(column);
+  ctx.restore();
+ }
  // A single, full-width wash at the foot of the landscape during transitions.
  const lower=boxes.reduce((v,b)=>b.phone||b.night||b.top>=H+80?v:
   Math.max(v,ease((b.bottom/H-(deep?.55:.71))*6)*ease((H+80-b.top)/80)),0);
@@ -787,7 +815,7 @@ function measure(s){
   s.boxes.push({left,right,clock:el.matches(".clock"),top:r.top-rect.top,bottom:r.bottom-rect.top,night:s.el.classList.contains('night'),id:s.id});
  }
 }
-let lastPaint,lastDark,scenes,scheduled=false,started=null,labelsEnd=0;
+let lastPaint,lastDark,scenes,scheduled=false,started=null,labelsEnd=0,column=[0,1],span=1;
 function size(){
  const anchor=live&&W!==innerWidth&&scenes?.find(s=>s.start<=scrollY&&s.start+s.length>scrollY);
  const fraction=anchor&&(scrollY-anchor.start)/anchor.length;
@@ -797,7 +825,8 @@ function size(){
   const updated=scenes.find(s=>s.id===anchor.id);
   scrollTo(0,updated.start+fraction*updated.length);
  }
- labelsEnd=$('.levels').getBoundingClientRect().right;
+ span=sky.clientWidth;labelsEnd=$('.levels').getBoundingClientRect().right/span;
+ const box=$('#ridge .layout').getBoundingClientRect();column=[box.left/span,box.right/span];
  links();scenes.forEach(measure);lastPaint=null;queue();
 }
 // Use document positions, never wheel deltas. A scene can be entered
@@ -828,7 +857,7 @@ function render(t){
   s.last=playing?null:p;
   switch(s.id){
    case 'today':today(p,t-started);if(t-started<3800)queue();break;
-   case 'ridge':s.el.style.setProperty('--labels',1-ease((p-.34)*6));break;
+   case 'ridge':if(!roomy.matches)s.el.style.setProperty('--labels',1-ease((p-.34)*6));break;
    case 'run':
     $('#run span').textContent=(8.2*clamp(p/.93)).toFixed(1).replace('.',words.point);
     fade($('#run p'),p>=.93?1:0);fade($('#run .side'),ease((p-.8)*6));break;
@@ -873,7 +902,7 @@ function render(t){
  }
  // On a computer the sun stands behind the edge of the phone and lights it from there.
  if(roomy.matches){
-  const edge=(name,side)=>scenes.find(s=>s.id===name).device[side]/W;
+  const edge=(name,side)=>scenes.find(s=>s.id===name).device[side]/span;
   const go=name=>ease(at(name)+1);
   const tuck=.3*Math.min(.088,.085*H/W);
   sx=mix(edge('today','left'),.5,go('ridge'));sy=mix(.6,.17,go('ridge'));
@@ -883,7 +912,7 @@ function render(t){
   if(at('training')>-1){
    sx=mix(edge('training','right')-tuck,edge('health','left'),go('health'));sy=.24;
    sx=mix(sx,.47,go('alarm'));sy=mix(sy,.17-alarmLight*.1,go('alarm'));
-   sx=mix(sx,.87,go('horizon'));sy=mix(sy,.53,go('horizon'));
+   sx=mix(sx,mix(...column,.87),go('horizon'));sy=mix(sy,.53,go('horizon'));
   }
  }
  if(id==='end'){sx=.5;sy=.78-.24*ease(at('end')+.95);lift=.14}
@@ -892,8 +921,13 @@ function render(t){
   const t=-at(name);
   if(t>0&&t<1)lift+=.105*ease(t*3)*ease((1-t)*3);
  }
- const progress=p>0&&p<1?p:pos<0?pos/H:pos>length-h?1+(pos-length+h)/H:p;
- if(id==='run'&&pos<0)sy+=.15*ease(-pos/H*3);
+ const travel=(p,pos,length,h)=>p>0&&p<1?p:pos<0?pos/H:pos>length-h?1+(pos-length+h)/H:p;
+ const progress=travel(p,pos,length,h);
+ const charts=roomy.matches?scenes.filter(s=>['ridge','run','horizon'].includes(s.id)&&y-s.start>-H&&y-s.start<s.length)
+  .map(s=>[s.id,travel(clamp((y-s.start)/Math.max(1,s.length-s.h)),y-s.start,s.length,s.h)]):[];
+ const near=at('run');
+ if(roomy.matches){if(near>-1&&near<0)sy+=.15*ease(-near*3)*ease((1+near)*3)}
+ else if(id==='run'&&pos<0)sy+=.15*ease(-pos/H*3);
  // The night rises over the sun, then the moon climbs with its edge.
  const evening=at('health');
  if(evening>-1&&evening<0){
@@ -901,7 +935,7 @@ function render(t){
  }
  const veil=covered(boxes,sx,sy,night);
  const alarm=clamp(1-Math.abs(at('alarm')));
- paint(id,progress,y,night,dusk,lift,sx,sy,-evening,veil,alarm,boxes);
+ paint(id,progress,y,night,dusk,lift,sx,sy,-evening,veil,alarm,boxes,charts);
 }
 function queue(){if(!scheduled){scheduled=true;requestAnimationFrame(render)}}
 edges();sports();size();slider.oninput();
