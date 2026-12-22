@@ -13312,6 +13312,7 @@
 "d271f5757e87fb873aa2":["Este entrenamiento dura unos {0} min en lugar de {1}. ", "reviewed"],
 "208292ebbe99e111944d":["Este entrenamiento dura unos {0} min en lugar de {1}: tu recuperación es más baja hoy, así que tiene menos series. ", "reviewed"],
 "11a0e57988208d3209ea":["Este entrenamiento dura unos {0} min en lugar de {1}: llevas varios días seguidos de gimnasio, así que tiene menos series. ", "reviewed"],
-"b8b28332ee38941a6476":["Este entrenamiento dura unos {0} min en lugar de {1}: los músculos cansados por otro deporte tienen menos series. ", "reviewed"],
+"f5c7f77c7fae4e166954":["Este entrenamiento dura unos {0} min en lugar de {1}: reservo tus piernas para una sesión dura. ", "reviewed"],
+"130680f1dc5af230c686":["Este entrenamiento dura unos {0} min en lugar de {1}: los músculos cansados por los últimos entrenamientos tienen menos series. ", "reviewed"],
 "eda2417120826d9dd1ad":["Este entrenamiento dura unos {0} min en lugar de {1}; añade otro grupo muscular para uno más largo. ", "reviewed"]
 }

@@ -13312,6 +13312,7 @@
 "d271f5757e87fb873aa2":["Cette séance dure environ {0} min au lieu de {1}. ", "reviewed"],
 "208292ebbe99e111944d":["Cette séance dure environ {0} min au lieu de {1} : ta récupération est plus basse aujourd'hui, donc il y a moins de séries. ", "reviewed"],
 "11a0e57988208d3209ea":["Cette séance dure environ {0} min au lieu de {1} : tu enchaînes plusieurs jours de musculation, donc il y a moins de séries. ", "reviewed"],
-"b8b28332ee38941a6476":["Cette séance dure environ {0} min au lieu de {1} : les muscles fatigués par un autre sport ont moins de séries. ", "reviewed"],
+"f5c7f77c7fae4e166954":["Cette séance dure environ {0} min au lieu de {1} : je ménage tes jambes pour une séance difficile. ", "reviewed"],
+"130680f1dc5af230c686":["Cette séance dure environ {0} min au lieu de {1} : les muscles fatigués par les derniers entraînements ont moins de séries. ", "reviewed"],
 "eda2417120826d9dd1ad":["Cette séance dure environ {0} min au lieu de {1} ; ajoute un autre groupe musculaire pour une séance plus longue. ", "reviewed"]
 }

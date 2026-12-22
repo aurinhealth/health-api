@@ -2090,12 +2090,16 @@ function buildStrengthPlan(context, options = {}) {
     const next = ranked.map(() => 0);
     exercises = [];
     const total = Math.max(ranked.length, maxExercises);
+    // Two parts of the shoulder picked by themselves each get an exercise once every group has one: with six
+    // groups' worth of time side and rear shoulders came as side only. All three are one group, Ramena.
+    const partsLeft = parts.length === 2 ? ranked[parts[0]][1] : null;
     for (let added = true; added && exercises.length < total;) {
       added = false;
       for (let g = 0; g < ranked.length && exercises.length < total; g++) {
         while (next[g] < ranked[g].length && exercises.includes(ranked[g][next[g]])) next[g]++;
         if (next[g] < ranked[g].length) { exercises.push(ranked[g][next[g]++]); added = true; }
       }
+      if (partsLeft && !exercises.includes(partsLeft) && exercises.length < total) exercises.push(partsLeft);
     }
   } else if (planPhase) {
     // A training plan's phase (training-plans.js): its exercises, each the first
@@ -2313,12 +2317,16 @@ function buildStrengthPlan(context, options = {}) {
   // A session well under the chosen time says its real length and why, before the goal: the app folds the
   // text to two lines, and 65 minutes with 10 sets looked like a mistake (Petr 2026-12-22).
   const realMinutes = timing.estimatedMinutes + routineMinutes();
+  const spares = chosen.protectedLegs && loadEstimates.some(e => LEG_MUSCLES.has(EXERCISES[e.exercise]?.muscle));
+  const tired = factor < .9 || loadEstimates.some(e => e.reducedDose || (muscleLoad.get(EXERCISES[e.exercise]?.muscle) || 0) >= 2.5);
+  const canAdd = focusMuscles && focusMuscles.length - (wholeShoulder ? 2 : 0) < 5;
   const lengthText = !(Number(options.durationMinutes) > 0) || realMinutes >= sessionMinutes - 10 ? ''
     : deload ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ')
     : chosen.lighterForRecovery || !chosen.lighterDay && Number(context?.adaptive?.strengthVolumeModifier) < .9 ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': regenerace je dnes slabší, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': your recovery is lower today, so it has fewer sets. ')
     : chosen.lighterDay ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': cvičíš několik dní v řadě, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': you have several gym days in a row, so it has fewer sets. ')
-    : loadEstimates.some(e => e.reducedDose) ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': svaly unavené z jiného sportu mají méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': muscles tired from another sport get fewer sets. ')
-    : focusMuscles ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '; na delší trénink přidej další partii. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '; add another muscle group for a longer one. ')
+    : legCaution || spares ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': nohy šetřím kvůli náročnému tréninku. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': I\'m sparing your legs for a hard session. ')
+    : tired ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': svaly unavené z posledních tréninků mají méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': muscles tired from recent training get fewer sets. ')
+    : canAdd ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '; na delší trénink přidej další partii. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '; add another muscle group for a longer one. ')
     : L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ');
   const baseRationale = focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
   const fmtDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString(L('cs-CZ', 'en-GB'), { weekday: 'short', day: 'numeric', month: L('numeric', 'short'), timeZone: 'UTC' });

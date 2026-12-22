@@ -13312,6 +13312,7 @@
 "d271f5757e87fb873aa2":["Dieses Training dauert etwa {0} statt {1} Min. ", "reviewed"],
 "208292ebbe99e111944d":["Dieses Training dauert etwa {0} statt {1} Minuten: Deine Erholung ist heute niedriger, daher sind es weniger Sätze. ", "reviewed"],
 "11a0e57988208d3209ea":["Dieses Training dauert etwa {0} statt {1} Minuten: Du trainierst mehrere Tage in Folge im Gym, daher sind es weniger Sätze. ", "reviewed"],
-"b8b28332ee38941a6476":["Dieses Training dauert etwa {0} statt {1} Minuten: Muskeln, die von einem anderen Sport müde sind, bekommen weniger Sätze. ", "reviewed"],
+"f5c7f77c7fae4e166954":["Dieses Training dauert etwa {0} statt {1} Minuten: Ich schone deine Beine für eine harte Einheit. ", "reviewed"],
+"130680f1dc5af230c686":["Dieses Training dauert etwa {0} statt {1} Minuten: Muskeln, die vom letzten Training müde sind, bekommen weniger Sätze. ", "reviewed"],
 "eda2417120826d9dd1ad":["Dieses Training dauert etwa {0} statt {1} Minuten; füge für ein längeres Training eine weitere Muskelgruppe hinzu. ", "reviewed"]
 }
