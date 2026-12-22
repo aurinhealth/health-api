@@ -7,7 +7,7 @@ import {homeCopy} from './site-home-copy.js';
 import {overviewCopy} from './site-overview-copy.js';
 
 // Goes up with every change of home.css or home.js, so a browser never mixes an old one with a new page.
-const VERSION = 3;
+const VERSION = 4;
 export const HOME_SCRIPT = `/site/home/home.js?v=${VERSION}`;
 export const HOME_STYLES = `/site/home/home.css?v=${VERSION}`;
 // The rest between two sets, one screen every ten seconds.

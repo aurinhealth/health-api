@@ -403,7 +403,7 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[
  }
  if(name==='ridge'||name==='run'||name==='horizon')ctx.translate(0,drift);
  if(name==='ridge'){
-  const sink=ease((p-.39)/.48),start=mix(mobile.matches?.155:roomy.matches?(1-Math.min(.9,2.25*H/W))/2+.065:.085,0,sink);
+  const sink=ease((p-.39)/.48),start=mix(mobile.matches?.155:roomy.matches?labelsEnd/W+.012:.085,0,sink);
   const ridge=t=>sleepTrace((t-start)/(1-start))-.15*(1-sink);
   if(sink<1){
    ctx.globalAlpha=fade*(1-sink);
@@ -787,7 +787,7 @@ function measure(s){
   s.boxes.push({left,right,clock:el.matches(".clock"),top:r.top-rect.top,bottom:r.bottom-rect.top,night:s.el.classList.contains('night'),id:s.id});
  }
 }
-let lastPaint,lastDark,scenes,scheduled=false,started=null;
+let lastPaint,lastDark,scenes,scheduled=false,started=null,labelsEnd=0;
 function size(){
  const anchor=live&&W!==innerWidth&&scenes?.find(s=>s.start<=scrollY&&s.start+s.length>scrollY);
  const fraction=anchor&&(scrollY-anchor.start)/anchor.length;
@@ -797,6 +797,7 @@ function size(){
   const updated=scenes.find(s=>s.id===anchor.id);
   scrollTo(0,updated.start+fraction*updated.length);
  }
+ labelsEnd=$('.levels').getBoundingClientRect().right;
  links();scenes.forEach(measure);lastPaint=null;queue();
 }
 // Use document positions, never wheel deltas. A scene can be entered
