@@ -28,6 +28,8 @@ final class LiveWorkout: NSObject {
     /// What measures the heart rate shown: the paired sensor's name, or the
     /// device Apple Health has the beat from (AirPods, a watch). Nil: not known.
     private(set) var heartSource: String?
+    /// The beat shown came from the paired sensor, not from Apple Health or the watch.
+    private(set) var beatFromSensor = false
     private(set) var avgHeartRate: Double?
     private(set) var maxHeartRate: Double?
     /// Every heart rate seen, for the rest's recovery line and the zones.
@@ -704,7 +706,7 @@ final class LiveWorkout: NSObject {
             // The live session's beats come from a device iOS reads (AirPods, the watch).
             // AirPods leave no name on the beats: the headphones playing now say it.
             // A gap in the beats keeps the source it had (Petr 2026-11-30: AirPods' name came and went).
-            if heartRate != nil { heartSource = latest?.source ?? heartSource ?? (builder != nil ? Self.heartHeadphones() : nil) }
+            if heartRate != nil, !beatFromSensor { heartSource = latest?.source ?? heartSource ?? (builder != nil ? Self.heartHeadphones() : nil) }
         }
         // AirPods skip beats for a minute or more mid-set (fit, sweat: Apple's
         // "poor reading"); the last beat stays, dimmed (heartQuiet). Nothing for
@@ -760,7 +762,7 @@ final class LiveWorkout: NSObject {
 
     private func sensorBeat(_ bpm: Double) {
         guard start != nil else { return }
-        note(bpm)
+        note(bpm, fromSensor: true)
         heartSource = sensor.savedName
         if let last = sensorBeats.last?.0, Date().timeIntervalSince(last) < 5 { return }
         sensorBeats.append((Date(), bpm))
@@ -771,8 +773,31 @@ final class LiveWorkout: NSObject {
     /// go; the next AirPods or watch beat shows with its own source.
     func useSensor(_ on: Bool) {
         sensor.setEnabled(on)
-        if !on, heartSource == sensor.savedName { heartSource = nil; heartRate = nil }
+        if !on { dropSensorBeat() }
     }
+
+    func pairSensor(_ device: HeartRateSensor.Found) {
+        sensor.pair(device)
+        dropSensorBeat()
+    }
+
+    func forgetSensor() {
+        sensor.forget()
+        dropSensorBeat()
+    }
+
+    private func dropSensorBeat() {
+        guard beatFromSensor else { return }
+        heartSource = nil; heartRate = nil; beatFromSensor = false
+    }
+
+    #if DEBUG
+    /// Unit tests: a running workout without Apple Health, whose permission sheet would stop them.
+    func beginForTests() {
+        start = Date()
+        sensor.onBeat = { [weak self] bpm in self?.sensorBeat(bpm) }
+    }
+    #endif
 
     private func stopSensor() {
         sensor.onBeat = nil
@@ -795,7 +820,9 @@ final class LiveWorkout: NSObject {
         }
     }
 
-    private func note(_ bpm: Double, at date: Date = Date()) {
+    private func note(_ bpm: Double, at date: Date = Date(), fromSensor: Bool = false) {
+        // Another source took over: the old one's name goes with its beat.
+        if fromSensor != beatFromSensor { heartSource = nil; beatFromSensor = fromSensor }
         heartRate = bpm
         trail.append((date, bpm))
         hrSum += bpm; hrCount += 1
@@ -983,7 +1010,7 @@ final class LiveWorkout: NSObject {
         return workout != nil
     }
 
-    fileprivate func collected(energy: Double?, bpm: Double?) {
+    func collected(energy: Double?, bpm: Double?) {
         if let energy, energy > 0 { kcal = energy; liveKcal = true }
         // A sensor that connected but sends nothing doesn't hide the others.
         if let bpm, bpm > 0, sensor.liveBpm == nil { note(bpm) }

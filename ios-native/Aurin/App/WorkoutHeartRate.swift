@@ -22,6 +22,23 @@ struct WatchMatch: Decodable, Equatable {
     var key: String { source + ":" + id }
 }
 
+/// One presentation owns one server event, even if the first response is lost.
+struct ManualWorkoutDraft {
+    struct Window: Equatable {
+        let start: Date
+        let minutes: Int
+        var end: Date { start.addingTimeInterval(Double(minutes) * 60) }
+    }
+
+    let requestId = UUID()
+    var reading: (window: Window, heart: WindowHeartRate?, watch: WatchMatch?)?
+
+    func result(for window: Window) -> (heart: WindowHeartRate?, watch: WatchMatch?)? {
+        guard let reading, reading.window == window else { return nil }
+        return (reading.heart, reading.watch)
+    }
+}
+
 enum WorkoutHeartRate {
     private static let store = HKHealthStore()
 
