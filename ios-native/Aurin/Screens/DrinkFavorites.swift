@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The favourite drinks and the amounts each one is usually drunk in, kept on
-/// the phone. A tap on a drink shows its amounts, a tap on an amount adds it.
+/// The amounts each drink is usually drunk in, kept on the phone. The one-tap
+/// buttons themselves are the shelf (DrinkShelf.swift).
 enum DrinkPrefs {
     static let favoritesKey = "drinkFavorites"
     static let defaultFavorites = "water,coffee,tea"
@@ -38,6 +38,7 @@ enum DrinkPrefs {
 
     /// The one-tap choices in Jídlo → Pití: the favourite drinks in the glasses
     /// they are usually drunk in (the amounts saved for a drink win), at most 8.
+    /// Only the way to the shelf for who chose them before 1.2.
     static func presets(favorites: [String], saved: (String) -> [Int]? = DrinkPrefs.savedAmounts) -> [DrinkPreset] {
         let all = favorites.flatMap { kind -> [DrinkPreset] in
             glasses(kind, saved: saved).map { DrinkPreset(kind: kind, ml: $0) }
@@ -58,23 +59,39 @@ enum DrinkPrefs {
 }
 
 struct DrinkPreset: Hashable, Identifiable {
+    /// The DrinkChoice on the shelf (espresso), and the kind it is logged as (coffee).
+    let drink: String
     let kind: String
-    let ml: Int
-    var id: String { kind + "." + String(ml) }
+    var ml: Int
+    var id: String { drink + "." + String(ml) }
+    var label: String { DrinkChoice.find(drink)?.label ?? DrinkKind.find(kind)?.label ?? kind }
+
+    init(kind: String, ml: Int) {
+        drink = kind
+        self.kind = kind
+        self.ml = ml
+    }
+
+    init(drink: DrinkChoice, ml: Int) {
+        self.drink = drink.id
+        kind = drink.kind
+        self.ml = ml
+    }
 }
 
 /// Jídlo → Pití: the favourite drinks in their usual glasses, one tap adds one.
 struct DrinkPresetRow: View {
     /// true when the drink was saved (or waits for signal).
     let add: (Int, String) async -> Bool
-    @AppStorage(DrinkPrefs.favoritesKey) private var favorites = DrinkPrefs.defaultFavorites
+    @AppStorage(DrinkPrefs.shelfKey) private var shelf = ""
     @State private var busy: String?
     @State private var done: String?
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(DrinkPrefs.presets(favorites: DrinkPrefs.list(favorites))) { preset($0) }
+                // By place: two places may hold the same drink and amount.
+                ForEach(Array(DrinkPrefs.shelf(shelf).enumerated()), id: \.offset) { preset($0.element) }
             }
             .padding(.vertical, 1)
         }
@@ -82,8 +99,7 @@ struct DrinkPresetRow: View {
     }
 
     private func preset(_ p: DrinkPreset) -> some View {
-        let kind = DrinkKind.find(p.kind)
-        return Button {
+        Button {
             Task {
                 busy = p.id
                 let saved = await add(p.ml, p.kind)
@@ -99,7 +115,7 @@ struct DrinkPresetRow: View {
             HStack(spacing: 6) {
                 if busy == p.id { ProgressView().controlSize(.small) }
                 else if done == p.id { Image(systemName: "checkmark").scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(Palette.blue) }
-                Text(verbatim: L10n.tr(kind?.label ?? p.kind) + " " + Units.volumeText(Double(p.ml)))
+                Text(verbatim: L10n.tr(p.label) + " " + Units.volumeText(Double(p.ml)))
                     .font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(Palette.ink).lineLimit(1)
             }
             .padding(.horizontal, 14)
@@ -108,45 +124,6 @@ struct DrinkPresetRow: View {
         }
         .buttonStyle(.plain)
         .disabled(busy != nil)
-        .accessibilityLabel(L10n.f("Přidat %@ %@", L10n.tr(kind?.label ?? p.kind).inSentence, Units.volumeText(Double(p.ml))))
-    }
-}
-
-/// Nastavení → Oblíbené nápoje: which drinks are in the quick row and the
-/// amounts each one shows.
-struct DrinkSettingsView: View {
-    @AppStorage(DrinkPrefs.favoritesKey) private var favorites = DrinkPrefs.defaultFavorites
-    @State private var amounts: [String: [Int]] = [:]
-
-    var body: some View {
-        SettingsPage(title: "Oblíbené nápoje") {
-            SettingsGroup(title: "V rychlé nabídce") {
-                ForEach(Array(DrinkKind.all.enumerated()), id: \.element.id) { index, d in
-                    if index > 0 { SettingsDivider() }
-                    SettingsToggle(title: d.label, isOn: Binding(
-                        get: { DrinkPrefs.list(favorites).contains(d.id) },
-                        set: { on in
-                            var list = DrinkPrefs.list(favorites).filter { $0 != d.id }
-                            if on { list.append(d.id) }
-                            favorites = list.joined(separator: ",")
-                        }))
-                }
-            }
-            ForEach(DrinkPrefs.list(favorites), id: \.self) { id in
-                if let d = DrinkKind.find(id) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label(L10n.f("%@: množství", L10n.tr(d.label)), systemImage: d.symbol).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                        ChipFlow(items: DrinkPrefs.choices, label: { Units.volumeText(Double($0)) },
-                                 isOn: { (amounts[id] ?? DrinkPrefs.amounts(id)).contains($0) },
-                                 toggle: { ml in
-                                     var list = amounts[id] ?? DrinkPrefs.amounts(id)
-                                     if list.contains(ml) { if list.count > 1 { list.removeAll { $0 == ml } } } else if list.count < 5 { list.append(ml) }
-                                     amounts[id] = list.sorted()
-                                     DrinkPrefs.setAmounts(id, list)
-                                 })
-                    }
-                }
-            }
-        }
+        .accessibilityLabel(L10n.f("Přidat %@ %@", L10n.tr(p.label).inSentence, Units.volumeText(Double(p.ml))))
     }
 }

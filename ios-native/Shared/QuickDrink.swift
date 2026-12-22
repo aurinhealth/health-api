@@ -70,10 +70,14 @@ enum PendingDrinks {
         await sendNow?()
     }
 
-    /// The user's glass of water: the smallest amount saved for water in Jídlo →
+    /// The smallest water in Favorite drinks, once they were edited (DrinkPrefs.save).
+    static let glassKey = "drinkGlass"
+
+    /// The user's glass of water: that one, or the smallest amount saved for water in Jídlo →
     /// Pití (DrinkPrefs, the app's own defaults), else 250 ml or 8 fl oz.
     static var glassMl: Int {
-        glassMl(saved: UserDefaults.standard.string(forKey: "drinkAmounts.water"), imperial: Units.imperial)
+        if let chosen = UserDefaults.standard.object(forKey: glassKey) as? Int, range.contains(chosen) { return chosen }
+        return glassMl(saved: UserDefaults.standard.string(forKey: "drinkAmounts.water"), imperial: Units.imperial)
     }
 
     static func glassMl(saved: String?, imperial: Bool) -> Int {

@@ -1301,7 +1301,11 @@ final class SnapshotTests: XCTestCase {
         try render("body-map-legend", height: 360) {
             BodyMap(load: ["quads": 1, "hips": 0.6, "hamstrings": 0.35, "calves": 0.2], height: 280, legend: true).padding(20)
         }
-        try render("drink-settings", height: 1000) { NavigationStack { DrinkSettingsView() } }
+        let cups = [DrinkPreset(kind: "water", ml: 330), DrinkPreset(kind: "juice", ml: 250), DrinkPreset(kind: "coffee", ml: 200)]
+        try render("drink-shelf", height: 700) { DrinkShelfSheet(demo: DrinkPrefs.firstShelf) }
+        try render("drink-shelf-juice", height: 700) { DrinkShelfSheet(demo: cups, place: 1) }
+        try render("drink-shelf-eight", height: 700) { DrinkShelfSheet(demo: cups + cups + cups.prefix(2), place: 4) }
+        try render("drink-shelf-xxxl", height: 1100, typeSize: .accessibility1) { DrinkShelfSheet(demo: DrinkPrefs.firstShelf) }
         try render("gym-rest-settings", height: 500) { NavigationStack { GymRestSettingsView() } }
         try render("food-amount-edit", height: 1100) {
             NavigationStack { FoodAmountView(product: DemoData.foods[0], meal: "snack_late", editing: true) }.environment(AppModel(demo: true))
