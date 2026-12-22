@@ -10,7 +10,7 @@ final class GymTypeAheadTests: XCTestCase {
     }
 
     private func exercise(_ sets: [GymSet]) -> GymExercise {
-        GymExercise(name: "Rear delt pec deck", superset: nil, sets: sets)
+        GymExercise(name: "Reverse Pec Deck", superset: nil, sets: sets)
     }
 
     func testTheSameMachineWeightIsCarried() {
@@ -51,7 +51,7 @@ final class GymTypeAheadTests: XCTestCase {
     private func day() -> (day: GymDay, work: Int, drops: [Int]) {
         var day = GymDay(date: "2026-11-07", values: [], cancelled: nil)
         day.ensureHeader(date: "2026-11-07")
-        day.appendExercise("Rear delt pec deck", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 35, reps: 12)], line: ""))
+        day.appendExercise("Reverse Pec Deck", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 35, reps: 12)], line: ""))
         let work = day.exercises[0].sets[0].row
         let first = day.addDrop(after: work)!
         let second = day.addDrop(after: work)!

@@ -24,13 +24,13 @@ final class WorkoutShareTests: XCTestCase {
             [type, name, set, kg, reps, "", "", "", "FALSE", "", "", "FALSE", ""].map { JSONValue.string($0) }
         }
         let proposal = GymProposal(draftId: 1, planName: "Nohy", rationale: nil, rows: [
-            row("WARMUP", "Pivot leg press", "1", "40", "8"),
-            row("WORK", "Pivot leg press", "1", "80", "8-12"),
-            row("WORK", "Pivot leg press", "2", "80", "8-12"),
+            row("WARMUP", "Leg Press", "1", "40", "8"),
+            row("WORK", "Leg Press", "1", "80", "8-12"),
+            row("WORK", "Leg Press", "2", "80", "8-12"),
             row("WORK", "Plank", "1", "", "AMRAP")
-        ], muscles: ["Pivot leg press": ["quads": 1, "hips": 0.6]])
+        ], muscles: ["Leg Press": ["quads": 1, "hips": 0.6]])
         let template = WorkoutTemplate.from(proposal, minutes: 45)
-        XCTAssertEqual(template.exercises, [TemplateExercise(name: "Pivot leg press", sets: 2, reps: "8–12"), TemplateExercise(name: "Plank", sets: 1, reps: "10")])
+        XCTAssertEqual(template.exercises, [TemplateExercise(name: "Leg Press", sets: 2, reps: "8–12"), TemplateExercise(name: "Plank", sets: 1, reps: "10")])
         XCTAssertEqual(template.minutes, 45)
         XCTAssertNil(template.json["kg"])
         XCTAssertEqual(WorkoutSharing.groups(proposal.muscles, template: template).first, L10n.tr("Stehna"))

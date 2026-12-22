@@ -74,7 +74,8 @@ struct ReplaceList {
             let e = entry(name)
             if e?.fits == false { return false }
             if let equipment, ExerciseEquipment.of(e) != equipment { return false }
-            return words.allSatisfy { ExerciseCatalog.fold(name).contains($0) }
+            let text = ExerciseCatalog.fold(name + " " + (e?.search ?? ""))
+            return words.allSatisfy { text.contains($0) }
         }
         let worksMuscles = { (name: String) -> Bool in
             guard let e = entry(name) else { return false }

@@ -496,9 +496,11 @@ struct GymDay: Decodable, Equatable {
     /// iPhone takes the watch's sheet. Only a row of the same exercise and kind
     /// at the same place is taken; anything the watch changed stays the watch's.
     static func merged(_ watch: [[JSONValue]], keepingDoneFrom phone: [[JSONValue]]) -> [[JSONValue]] {
-        var out = watch
-        for row in out.indices where row >= firstSetRow && row < phone.count {
-            let mine = phone[row], theirs = out[row]
+        // A watch that went alone before the update still has the old names.
+        var out = ExerciseName.current(rows: watch)
+        let kept = ExerciseName.current(rows: phone)
+        for row in out.indices where row >= firstSetRow && row < kept.count {
+            let mine = kept[row], theirs = out[row]
             guard mine.count > 8, theirs.count > 1, rowType(mine) == rowType(theirs), mine[1] == theirs[1],
                   isDone(mine[8].string), !(theirs.count > 8 && isDone(theirs[8].string)) else { continue }
             out[row] = mine
@@ -700,24 +702,9 @@ enum GymIntensity {
 
 /// An exercise's name as the app shows it.
 enum ExerciseName {
-    /// A catalog name as a sentence: "Cable Single Arm Rear Delt Row" from the
-    /// exercise database reads "Cable single arm rear delt row", like "Face
-    /// pull". Names already written so, letters (EZ, DB, V) and digits stay.
-    static func shown(_ name: String) -> String {
-        let words = name.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        // The parts after the first, "Leg" of "Single-Leg Press" too (638 swap list).
-        let titled = name.split(whereSeparator: { $0 == " " || $0 == "-" }).dropFirst().filter { $0.first?.isLetter == true }
-        guard titled.count >= 2, titled.allSatisfy({ $0.first?.isUppercase == true }) else { return name }
-        // "Single-Arm" as a part of a word too: "Single-arm cable fly".
-        let lower: (String) -> String = { part in
-            part.count > 1 && part.dropFirst().allSatisfy({ !$0.isUppercase && !$0.isNumber }) ? part.lowercased() : part
-        }
-        return words.enumerated().map { index, word in
-            word.split(separator: "-", omittingEmptySubsequences: false).enumerated().map { at, part in
-                index == 0 && at == 0 ? String(part) : lower(String(part))
-            }.joined(separator: "-")
-        }.joined(separator: " ")
-    }
+    /// The catalogue writes every name one way ("Single-Arm Cable Rear Delt Row"),
+    /// so it is shown as it is.
+    static func shown(_ name: String) -> String { name }
 }
 
 // MARK: - The sheet for the watch, and what the watch does to it

@@ -64,7 +64,7 @@ final class GymSetEditTests: XCTestCase {
     /// of the lateral raise stayed in the pec deck's 35 kg set).
     func testTheSetAtHandChangesWhenARowMovesUp() throws {
         var d = day([row("WORK", "Lateral raise", "1", "7,5", done: true), row("WORK", "Lateral raise", "2", "7,5"),
-                     row("WORK", "Rear delt pec deck", "1", "35"), row("WORK", "Rear delt pec deck", "2", "35")])
+                     row("WORK", "Reverse Pec Deck", "1", "35"), row("WORK", "Reverse Pec Deck", "2", "35")])
         let before = d.exercises[0].sets[1]
         d.deleteSet(row: before.row)
         let after = try XCTUnwrap(d.exercises[1].sets.first)
@@ -117,38 +117,38 @@ final class GymSetEditTests: XCTestCase {
     }
 
     func testTheLastSetGoneTakesItsWarmupsAlong() {
-        var d = day([row("WARMUP", "Hip thrust", "1", "12,5"), row("WORK", "Hip thrust", "1", "40"), row("WORK", "Row", "1", "40")])
+        var d = day([row("WARMUP", "Hip Thrust Machine", "1", "12,5"), row("WORK", "Hip Thrust Machine", "1", "40"), row("WORK", "Row", "1", "40")])
         let gone = d.deleteSet(row: d.exercises[0].sets[1].row)
         XCTAssertEqual(gone.count, 2)
         XCTAssertEqual(d.exercises.map(\.name), ["Row"])
         // A warm-up done stays recorded.
-        var e = day([row("WARMUP", "Hip thrust", "1", "12,5", done: true), row("WORK", "Hip thrust", "1", "40")])
+        var e = day([row("WARMUP", "Hip Thrust Machine", "1", "12,5", done: true), row("WORK", "Hip Thrust Machine", "1", "40")])
         e.deleteSet(row: e.exercises[0].sets[1].row)
         XCTAssertEqual(e.exercises[0].sets.map(\.warmup), [true])
     }
 
     func testRemovingTheLastSetTakesTheExercise() {
-        var d = day([row("WARMUP", "Hip thrust", "1", "12,5"), row("WORK", "Hip thrust", "1", "40"), row("WORK", "Row", "1", "40")])
+        var d = day([row("WARMUP", "Hip Thrust Machine", "1", "12,5"), row("WORK", "Hip Thrust Machine", "1", "40"), row("WORK", "Row", "1", "40")])
         d.removeSet(at: 0)
         XCTAssertEqual(d.exercises.map(\.name), ["Row"])
         // Warm-ups left alone from before go with the exercise.
-        var e = day([row("WARMUP", "Hip thrust", "1", "12,5"), row("WORK", "Row", "1", "40")])
+        var e = day([row("WARMUP", "Hip Thrust Machine", "1", "12,5"), row("WORK", "Row", "1", "40")])
         e.removeExercise(at: 0)
         XCTAssertEqual(e.exercises.map(\.name), ["Row"])
     }
 
     func testDeletingAnExerciseTakesItsDoneSetsToo() {
-        var d = day([row("WORK", "Standing Dumbbell Press", "1", "17,5", done: true), row("WORK", "Row", "1", "40")])
+        var d = day([row("WORK", "Standing Dumbbell Shoulder Press", "1", "17,5", done: true), row("WORK", "Row", "1", "40")])
         d.deleteExercise(at: 0)
         XCTAssertEqual(d.exercises.map(\.name), ["Row"])
         d.deleteExercise(at: 0)
         XCTAssertTrue(d.exercises.isEmpty)
         // A superset partner left alone is no superset any more.
-        var p = day([row("WORK", "Curl", "1", "12"), row("WORK", "Dips", "1", ""), row("WORK", "Row", "1", "40")])
+        var p = day([row("WORK", "Curl", "1", "12"), row("WORK", "Dip", "1", ""), row("WORK", "Row", "1", "40")])
         p.toggleSuperset(at: 0)
         XCTAssertNotNil(ExerciseOrder.letter(p.exercises[1].superset))
         p.deleteExercise(at: 0)
-        XCTAssertEqual(p.exercises.map(\.name), ["Dips", "Row"])
+        XCTAssertEqual(p.exercises.map(\.name), ["Dip", "Row"])
         XCTAssertNil(ExerciseOrder.letter(p.exercises[0].superset))
     }
 

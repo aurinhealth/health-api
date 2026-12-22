@@ -275,10 +275,10 @@ struct GymMorningCard: View {
         guard let state = UserDefaults.standard.string(forKey: "gymMorning") else { return nil }
         return GymMorning(date: AppModel.localDate(Date()), state: state,
                           reason: "Low row goes up after strong rows on Friday, and the stalled shoulder press eases a step.",
-                          changes: [.init(kind: "weight", exercise: "Low row", from: 50, to: 52.5),
+                          changes: [.init(kind: "weight", exercise: "Seated Cable Row", from: 50, to: 52.5),
                                     .init(kind: "weight", exercise: "Shoulder press", from: 30, to: 27.5),
-                                    .init(kind: "swap", exercise: "Hack squat", instead: "Leg press", sets: 3, reps: "10", kg: 60),
-                                    .init(kind: "sets", exercise: "Cable curl", from: 3, to: 2)], count: 4)
+                                    .init(kind: "swap", exercise: "Hack Squat", instead: "Leg Press", sets: 3, reps: "10", kg: 60),
+                                    .init(kind: "sets", exercise: "Cable Curl", from: 3, to: 2)], count: 4)
         #else
         return nil
         #endif
