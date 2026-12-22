@@ -24,7 +24,7 @@ import { withIntervalsSleep, intervalsWellness } from './intervals-sleep.js';
 import { dayVerdict } from './day-verdict.js';
 import { relocalizeGymPlans } from "./gym-language.js";
 import { markGymForMorning } from "./gym-morning.js";
-import { buildStrengthContext } from './strength-context.js';
+import { buildStrengthContext, d1WeightTrend } from './strength-context.js';
 import { cached, cachedOnly, keepCached, forgetCached, bumpCacheVersion, cacheVersion, FOOD_WRITE, UNCHANGED_HEADER, closedDay, CLOSED_DAY_TTL_SECONDS } from './api-cache.js';
 import { manualPairs } from './manual-pairs.js';
 import { activityDetail, rideIntervals } from './activity-detail.js';
@@ -52,9 +52,9 @@ import {vo2maxView,aurinAgeView,estimatePoints,profileAge,withNorm,fitnessNormOf
 import {buildDays,DAYS_MAX} from './app-days.js';
 import {buildFood, entryTime, mealOf} from './app-food.js';
 import {topicHistory} from './today-topic.js';
-import {buildFoodWeek} from './app-food-week.js';
+import {buildFoodWeek,weekDay} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports,withBirthYear,withCurrentAge} from './energy-profile.js';
-import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
+import { planNote, weekKeepsTargets, mondayOf as skipMonday } from './deficit-guard.js';
 import {withoutProDiet, cleanAvoid, avoidedIn, dietSummary} from './diet.js';
 import {athleteFocus,racePhase,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
 import { splitFacts, triathlonSplit } from './triathlon-split.js';
@@ -138,7 +138,7 @@ import { nightDetail } from "./night-detail.js";
 import { applyGymChange } from './coach-gym-adjustment.js';
 import { dashboardSyncStatus,startDashboardSync } from './dashboard-sync.js';
 import { assistantStreamResponse } from './assistant-stream.js';
-import legacyHealthApi, { googleToken, matchActivities } from "./index.js";
+import legacyHealthApi, { googleToken, loggedKcalBefore, matchActivities } from "./index.js";
 import { handleGoogleLogin } from "./google-login.js";
 import { handleNativeConnect } from "./native-connect.js";
 import { reviewRefusal, isReviewAccount, isStagingSampleAccount } from "./app-review.js";
@@ -4573,6 +4573,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const requested=url.searchParams.get('date'),today=localToday(),start=mondayOfDate(validTrainingDay(requested)?requested:today);
       const dates=Array.from({length:7},(_,i)=>shiftDate(start,i));
       const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():{}).catch(()=>({}));
+      const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():null).catch(()=>null);
       // One Google Health read covers the week up to today, as on /app/api/week;
       // in this week it is the Food screen's own read of today, so today's
       // target matches it. A week ahead has nothing measured and reads none.
@@ -4580,15 +4581,23 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         dates[0]<=today?googleHealthFor(env,ctx,dates[6]<today?dates[6]:today).catch(()=>null):null]);
       const healthToday=dates.includes(today)?health:null;
       const day=async date=>{
-        const [daily,food]=await Promise.all([read('/analysis/daily?date='+date),read('/food/log?date='+date)]);
+        // The day's drinks with the same goal as on Food; a day ahead has none yet.
+        const [daily,food,drinks]=await Promise.all([read('/analysis/daily?date='+date),read('/food/log?date='+date),date>today?{}:api('/app/api/fluids?date='+date)]);
         applyEnergyBudget(daily,profile,date===today?healthToday:{today:health?.wellness?.find(w=>w.id===date)||{}});
-        const {kcal,target,trainingBonus,everyday,meals}=buildFood({date,daily,food});
+        const built=buildFood({date,daily,food,fluids:drinks||{}});
         // A day with nothing logged is "nezapsáno", not 0 kcal (app-food-week.js).
-        return {date,kcal,target,trainingBonus,everyday,logged:meals.some(m=>m.entries.length>0)};
+        // Drinks that could not be read: the day is not kept in the cache.
+        return {...weekDay(built),...(drinks?{}:{degraded:true})};
       };
       // Days gone by are cached until the user changes something (the cache version).
-      const days=await mapLimit(dates,3,date=>date<today?cached(env,ctx,'food-week-day:'+date,()=>day(date),{ttl:600}):day(date));
-      return Response.json(buildFoodWeek({today,days}),{headers:{'Cache-Control':'no-store'}});
+      const days=await mapLimit(dates,3,date=>date<today?cached(env,ctx,'food-week-day2:'+date,()=>day(date),{ttl:600}):day(date));
+      // Whether the week may take anything off a day (weekKeepsTargets): read once for all seven.
+      const floor=Math.min(...days.map(d=>d.minimum).filter(v=>v>0));
+      const [state,trend,loggedKcal]=Number.isFinite(floor)?await Promise.all([getAthleteState(env.DB).catch(()=>null),d1WeightTrend(env,today).catch(()=>null),
+        loggedKcalBefore(env,today,7).catch(()=>[])]):[];
+      const keeps=date=>weekKeepsTargets({date,state,goal:profile?.goal,age:profile?.age,skipWeek:profile?.deficitSkipWeek,eventDate:profile?.eventDate,
+        weeklyRateKg:trend?.weeklyRateKg,samples:trend?.samples,weightKg:trend?.latestKg,loggedKcal,floor});
+      return Response.json(buildFoodWeek({today,days,keeps}),{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
 

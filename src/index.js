@@ -2049,7 +2049,7 @@ async function coachMemories(env) {
 }
 // The kcal eaten on each of the n days before the date that has food logged;
 // a day with nothing logged is left out (deficit-guard.js counts logged days only).
-async function loggedKcalBefore(env, date, n) {
+export async function loggedKcalBefore(env, date, n) {
   const rows = await env.DB.prepare("SELECT consumed_date AS d, SUM(kcal) AS k FROM food_logs WHERE user_id=? AND consumed_date>=? AND consumed_date<? AND (status IS NULL OR status='eaten') GROUP BY consumed_date")
     .bind(env.USER_ID, dateDaysFromDate(date, -n), date).all().catch(() => ({ results: [] }));
   return (rows.results || []).map(r => Number(r.k) || 0);
