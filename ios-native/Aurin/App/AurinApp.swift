@@ -18,6 +18,7 @@ struct AurinApp: App {
         // Začít posilovnu in Control Center or on the Lock Screen (Shared/AurinControls.swift).
         ControlInbox.startGym = { QuickActions.shared.pick = QuickActions.Pick(id: "liveGym") }
         AurinTips.configure()
+        DrinkPrefs.settle()
     }
 
     var body: some Scene {

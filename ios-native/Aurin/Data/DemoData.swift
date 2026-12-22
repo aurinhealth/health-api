@@ -52,7 +52,47 @@ enum DemoData {
     /// The sample day's week for Týdenní kalorie (src/app-food-week.js with the
     /// day's 2650 kcal target and 1380 kcal eaten on Thursday).
     static let foodWeek = FoodWeek(start: "2026-10-05", end: "2026-10-11", today: "2026-10-08", target: 18720, base: 16100, exercise: 2620,
-                                   eaten: 9130, byToday: 10620, left: 9590, over: 0, perDay: 2740, todayLeft: 1360)
+                                   eaten: 9130, byToday: 10620, left: 9590, over: 0, perDay: 2740, todayLeft: 1360, days: foodWeekDays)
+
+    /// A day of the sample week in its sheet: the sample day itself, else three meals that add up to what the week says.
+    static func food(_ day: FoodWeek.Day) -> FoodSnapshot {
+        if day.date == food.date { return food }
+        let whole = day.eaten ?? 0
+        let plan: [(String, String, String, Double, String)] = [
+            ("breakfast", "Snídaně", "07:30", 0.25, "Ovesná kaše s jogurtem"),
+            ("lunch", "Oběd", "12:30", 0.4, "Rýže s kuřecím masem"),
+            ("dinner", "Večeře", "19:00", 0.35, "Losos s bramborem")
+        ]
+        let meals = plan.enumerated().map { i, part in
+            let kcal = (whole * part.3).rounded()
+            let entry = FoodSnapshot.Entry(id: 900 + i, name: local(part.4), time: part.2, meal: part.0, kcal: kcal, protein: nil, carbs: nil, fat: nil, amount: nil, brand: nil)
+            return FoodSnapshot.Meal(type: part.0, label: local(part.1), time: part.2, kcal: kcal, entries: whole > 0 ? [entry] : [], suggestion: nil)
+        }
+        let none = FoodSnapshot.Amount(eaten: 0, target: nil)
+        return FoodSnapshot(date: day.date, kcal: whole, target: day.target, trainingBonus: nil, sentence: nil,
+                            macros: FoodSnapshot.Macros(carbs: day.macros?.carbs ?? none, protein: day.macros?.protein ?? none, fat: day.macros?.fat ?? none),
+                            meals: meals, water: FoodSnapshot.Water(ml: day.water?.ml, target: day.water?.target, entries: 0))
+    }
+
+    private static let foodWeekDays: [FoodWeek.Day] = {
+        func day(_ n: Int, _ eaten: Double?, _ water: Double?, _ workout: FoodWeek.Day.Workout? = nil, _ grams: [Double] = []) -> FoodWeek.Day {
+            let extra = workout?.kcal ?? 0
+            let macros = grams.isEmpty ? nil : FoodWeek.Day.Macros(carbs: .init(eaten: grams[0], target: 286 + (extra / 8).rounded()),
+                                                                   protein: .init(eaten: grams[1], target: 150),
+                                                                   fat: .init(eaten: grams[2], target: 62 + (extra / 18).rounded()))
+            return FoodWeek.Day(date: "2026-10-" + (n < 10 ? "0" : "") + String(n), target: 2300 + extra, eaten: eaten, minimum: 2080, macros: macros,
+                                water: water.map { FoodWeek.Day.Water(ml: $0, target: 2500) }, workouts: workout.map { [$0] })
+        }
+        return [
+            day(5, 2320, 2600, nil, [290, 148, 63]),
+            day(6, 2980, 2700, .init(kind: "done", type: "Ride", minutes: 95, kcal: 720), [382, 158, 91]),
+            day(7, 2450, 2100, .init(kind: "done", type: "WeightTraining", minutes: 55, kcal: 350), [296, 162, 69]),
+            day(8, 1380, 1500, .init(kind: "done", type: "Run", minutes: 42, kcal: 350), [177, 84, 36]),
+            day(9, nil, nil),
+            day(10, nil, nil, .init(kind: "planned", type: "Run", minutes: 110, kcal: 1200)),
+            day(11, nil, nil)
+        ]
+    }()
 
     /// The same day once the Pro demo's lunch from a photo is added (540 kcal:
     /// 60 g carbs, 54 g protein, 8 g fat), Pro concept v29.

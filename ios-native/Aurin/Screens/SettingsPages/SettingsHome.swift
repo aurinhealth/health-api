@@ -420,6 +420,7 @@ struct GymSettingsView: View {
 /// Výživa: the meals of the day, the favourite drinks, the figure and the food region.
 struct FoodDrinkSettingsView: View {
     @AppStorage(FoodRegion.key) private var foodRegion = FoodRegion.automatic
+    @State private var shelfOpen = false
 
     var body: some View {
         SettingsPage(title: "Výživa", hero: SettingsHero(systemImage: "fork.knife", color: Palette.amber, text: "Jídlo a pití nastavené tak, jak jíš.")) {
@@ -432,9 +433,11 @@ struct FoodDrinkSettingsView: View {
                     SettingsRow(icon: SettingsIcon(systemImage: "fork.knife", color: Palette.amber, disc: true), title: "Jídla dne")
                 }
                 SettingsDivider()
-                NavigationLink { DrinkSettingsView() } label: {
+                Button { shelfOpen = true } label: {
                     SettingsRow(icon: SettingsIcon(systemImage: "cup.and.saucer.fill", color: Palette.coffee, disc: true), title: "Oblíbené nápoje")
                 }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $shelfOpen) { DrinkShelfSheet() }
                 SettingsDivider()
                 NavigationLink { DrinkFigureSettingsView() } label: {
                     SettingsRow(icon: SettingsIcon(systemImage: "face.smiling", color: Palette.blue, disc: true), title: "Postavička pití")

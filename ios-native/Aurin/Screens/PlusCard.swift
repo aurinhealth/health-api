@@ -68,6 +68,10 @@ struct PlusCard: View {
         .chromeShadow(0.14, radius: 24, y: 10)
         .sensoryFeedback(.impact(weight: .medium), trigger: editing)
         .accessibilityAction(.escape) { editing ? finishEditing() : close() }
+        // Taken back in the celebration of the water goal.
+        .onChange(of: DrinkGoalShow.shared.takenBack) { _, id in
+            if let id, let p = poured, p.localId == id { markUndone(p) }
+        }
         // What "+" adds goes to today (RootView sets writesToday while the card or its sheet is open).
         .onDisappear {
             // Closed by a tap beside it or the ×: the edit is kept, as on the home screen.
@@ -254,7 +258,7 @@ struct PlusCard: View {
     @ViewBuilder private var slot: some View {
         if let pouring {
             HStack(spacing: 8) {
-                ForEach(DrinkPrefs.glasses(pouring), id: \.self) { ml in
+                ForEach(DrinkPrefs.pours(pouring), id: \.self) { ml in
                     Button { pour(ml, pouring) } label: {
                         Text(Units.volumeText(Double(ml))).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onAccent)
                             .padding(.horizontal, 16).frame(minHeight: 44).background(Palette.blue, in: Capsule())
@@ -301,6 +305,10 @@ struct PlusCard: View {
     private func undo() {
         guard let p = poured else { return }
         if let id = p.localId { Task { _ = await model.deleteDrink(id: id) } }
+        markUndone(p)
+    }
+
+    private func markUndone(_ p: Poured) {
         withMotion(.easeOut(duration: 0.2)) {
             poured = Poured(name: p.name, amount: p.amount, localId: nil, undone: true)
         }
@@ -601,7 +609,7 @@ struct DrinkSheet: View {
         _kind = State(initialValue: kind)
         _ml = State(initialValue: ml)
     }
-    @AppStorage(DrinkPrefs.favoritesKey) private var favorites = DrinkPrefs.defaultFavorites
+    @AppStorage(DrinkPrefs.shelfKey) private var shelf = ""
     @State private var presetSaved = false
 
     private let amounts = [100, 150, 200, 250, 330, 500, 750]
@@ -640,13 +648,12 @@ struct DrinkSheet: View {
                 ChipFlow(items: Array(Set(amounts + DrinkPrefs.amounts(kind))).sorted(), label: { Units.volumeText(Double($0)) }, isOn: { $0 == ml }, toggle: { ml = $0 })
                 HStack(spacing: 16) {
                     Button {
-                        var list = DrinkPrefs.list(favorites).filter { $0 != kind }
-                        if !DrinkPrefs.list(favorites).contains(kind) { list.append(kind) }
-                        favorites = list.joined(separator: ",")
+                        DrinkPrefs.save(DrinkPrefs.toggle(kind, ml: ml, on: DrinkPrefs.shelf(shelf)))
                     } label: {
-                        Label(L10n.tr(DrinkPrefs.list(favorites).contains(kind) ? "V oblíbených" : "Do oblíbených"),
-                              systemImage: DrinkPrefs.list(favorites).contains(kind) ? "star.fill" : "star")
+                        Label(L10n.tr(favorite ? "V oblíbených" : "Do oblíbených"),
+                              systemImage: favorite ? "star.fill" : "star")
                     }
+                    .disabled(!favorite && DrinkPrefs.shelf(shelf).count >= DrinkPrefs.mostOnShelf)
                     Button {
                         DrinkPrefs.setAmounts(kind, Array((DrinkPrefs.amounts(kind) + [ml]).suffix(5)))
                         presetSaved = true
@@ -685,6 +692,8 @@ struct DrinkSheet: View {
         }
         .glassSheetBackground()
     }
+
+    private var favorite: Bool { DrinkPrefs.shelf(shelf).contains { $0.kind == kind } }
 
     /// −/+ by 50 ml, or by 1 fl oz in imperial units; the amount stays in ml.
     private func step(_ direction: Int) {

@@ -1441,5 +1441,85 @@
 			<string>%lld active days</string>
 		</dict>
 	</dict>
+	<key>%lld zapsaných dnů</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld logged day</string>
+			<key>other</key>
+			<string>%lld logged days</string>
+		</dict>
+	</dict>
+	<key>Počítáme %lld celých zapsaných dnů.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Based on %lld fully logged day.</string>
+			<key>other</key>
+			<string>Based on %lld fully logged days.</string>
+		</dict>
+	</dict>
+	<key>%lld dnů se nepočítá.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld day isn't counted.</string>
+			<key>other</key>
+			<string>%lld days aren't counted.</string>
+		</dict>
+	</dict>
+	<key>další %lld dny</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld more day</string>
+			<key>other</key>
+			<string>%lld more days</string>
+		</dict>
+	</dict>
+	<key>%lld celých dnů</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld complete day</string>
+			<key>other</key>
+			<string>%lld complete days</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

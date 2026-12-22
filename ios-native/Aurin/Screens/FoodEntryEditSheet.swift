@@ -202,7 +202,7 @@ struct FoodEntryEditSheet: View {
     private func delete() async {
         if model.demo { dismiss(); return }
         working = true
-        let deleted = await model.deleteFood(id: entry.id)
+        let deleted = await model.deleteFood(id: entry.id, day: date, known: entry)
         working = false
         // On a refusal the sheet stays open with the reason.
         if deleted { dismiss() } else { error = model.notice }

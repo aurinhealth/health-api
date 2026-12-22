@@ -102,12 +102,15 @@ struct RecipeEditorView: View {
                         // In large text the amount goes under the name.
                         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
                         layout {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text(item.product.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(large ? 2 : 1)
-                                    if item.product.isEstimate { AIEstimateTag().fixedSize() }
+                            HStack(spacing: 10) {
+                                FoodThumb(product: item.product)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        Text(item.product.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(large ? 2 : 1)
+                                        if item.product.isEstimate { AIEstimateTag().fixedSize() }
+                                    }
+                                    Text(Fmt.int(item.product.kcal(for: item.value)) + " kcal").font(Typo.caption).foregroundStyle(Palette.muted)
                                 }
-                                Text(Fmt.int(item.product.kcal(for: item.value)) + " kcal").font(Typo.caption).foregroundStyle(Palette.muted)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             HStack(spacing: 10) {

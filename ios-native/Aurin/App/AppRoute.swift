@@ -81,6 +81,8 @@ enum AppRoute: Hashable {
     case journal(String)
     case journalImpact
     case journalItem(String, String)
+    /// Food → Week: the week's energy, its balance and water.
+    case foodWeek
     /// The running plan, from "Otevřít plán" under a plan the coach started.
     case trainingPlan
     /// Training → Load: "balance" (every workout) or "muscle" (gym sets only).
@@ -151,6 +153,7 @@ enum AppRoute: Hashable {
         case "gym-builder": self = .gymBuilder
         case "exercises": self = .exerciseLibrary
         case "week-plan": self = .weekPlan
+        case "food-week": self = .foodWeek
         case "day-review": self = .dayReview
         case "records": self = .insights
         case "muscles": self = .muscles
@@ -216,6 +219,7 @@ struct RouteScreen: View {
         case .zones:
             if let training = model.training { ZonesDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
         case .steps: HealthValuePage(value: .steps)
+        case .foodWeek: FoodWeekView()
         case .strain: StrainDetailView()
         case .strainDay(let date): StrainDetailView(date: date)
         case .recoveryTime: RecoveryTimeView()
