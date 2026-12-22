@@ -24,7 +24,7 @@ export const themeTokens = `
   --night:#F3EFE8;--stars:0;--sun:#E09A55;--metal:#BDB7AC;
   --plate-25:#C98A7C;--plate-25-line:#A86A5C;--plate-20:#7E8DB5;--plate-20-line:#5F6F98;--plate-15:#B39A5E;--plate-15-line:#937A40;
   --plate-10:#8AA58C;--plate-10-line:#6A866D;--plate-5:#AEB2B9;--plate-5-line:#8E939B;--plate-2-5:#85817B;--plate-2-5-line:#66625C;--plate-1-25:#A8A39B;--plate-1-25-line:#88837B;
-  /* Type scale of the site's own text (DESIGN.md): nothing outside it. Headlines grow fluidly from one step to the
+  /* Type scale of the site's own text (docs/design-web.md): nothing outside it. Headlines grow fluidly from one step to the
      next. */
   --fs-12:12px;--fs-14:14px;--fs-17:17px;--fs-20:20px;--fs-28:28px;--fs-44:44px;--fs-64:64px;--fs-88:88px;
   --serif:Newsreader,"New York",Georgia,serif;
@@ -39,7 +39,7 @@ export const themeTokens = `
 
 // The same tokens in the app's dark palette (Palette.swift, WelcomePages.swift, AurinMark.swift, PlateLoader.swift),
 // for a phone set to dark mode. It needs CI's dark screenshots of the sample day in public/site/app/*-dark.webp:
-// light screenshots would glare on a dark page (DESIGN.md, "Dark mode"). Shadows turn into light rings, since a
+// light screenshots would glare on a dark page (docs/design-web.md, "Dark mode"). Shadows turn into light rings, since a
 // shadow does not show on near black, and the glows are the app's dark tints.
 export const DARK_SITE = true;
 export const darkTokens = `

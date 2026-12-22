@@ -48,7 +48,7 @@ could read the screen wrong (e.g. two unrelated items look grouped); not a reaso
 
 ## 5. Consistency
 The same thing looks the same on every screen (cards, headers, buttons, charts, colours of one metric).
-The website shows the current app (`docs/website-follows-app.md`) and follows `DESIGN.md`.
+The website shows the current app (`docs/website-follows-app.md`) and follows `docs/design-web.md`.
 
 ## 6. Proof
 Every finding names the screenshot file (or page and mode) and the SwiftUI `file:line` behind it. Put the
