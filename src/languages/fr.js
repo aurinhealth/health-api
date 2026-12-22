@@ -1749,7 +1749,7 @@ export default {"texts":[
 ["Cílený trénink: ","Targeted workout: ","Séance ciblée : "],
 [", po nemoci",", after being ill",", après une maladie"],
 [", po pauze",", after a break",", après une pause"],
-[", odlehčený týden",", deload week",", semaine allégée"],
+[", odlehčený týden",", deload week",", semaine de décharge"],
 ["; poslední série do technického selhání, jen při čistém provedení","; last set to technical failure, only with clean technique","; dernière série jusqu’à l’échec technique, seulement avec une technique propre"],
 ["Tento plán je součástí Aurin Pro.","This plan is part of Aurin Pro.","Ce plan fait partie d’Aurin Pro."],
 ["AI funkce potřebují tvůj souhlas. Zapneš je v Nastavení → Soukromí a data.","AI features need your consent. Turn them on in Settings → Privacy & data.","Les fonctions IA nécessitent ton accord. Active-les dans Réglages → Confidentialité et données."],

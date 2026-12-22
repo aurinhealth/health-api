@@ -28,7 +28,7 @@ const LONG_MINUTES = { ride: 150, run: 90, swim: 60 };
 // The sports a hard session can be swapped in (an easy one from the generator).
 const SWAP_SPORTS = ['ride', 'run', 'swim'];
 // A key gym day (Petr's answer to O23, 2026-11-06): heavy legs or the whole body.
-export const KEY_GYM = /dolní|nohy|celé tělo|lower body|\blegs?\b|full[ -]?body/i;
+export const KEY_GYM = /dolní|nohy|celé tělo|beine|unterkörper|jambes|bas du corps|piernas|tren inferior|ganzkörper|corps entier|cuerpo completo|lower body|\blegs?\b|full[ -]?body/i;
 
 const round5 = m => Math.round(m / 5) * 5;
 const shift = (day, days) => new Date(Date.parse(day + 'T12:00:00Z') + days * 864e5).toISOString().slice(0, 10);

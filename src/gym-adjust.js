@@ -77,7 +77,7 @@ export function rowsFromModel(exercises, original, catalog) {
 const DROP_NOTE = () => L('dropset: hned bez pauzy, co nejvíc čistých opakování', 'drop set: straight away, no rest, as many clean reps as you can');
 
 // The generator's progression part of a note ("↑ minule 3× 10 op. @ 20 kg → +2,5 kg", "= minule …", a return after a break).
-export const withoutProgression = note => String(note || '').replace(/;\s*(?:[↑↓=] |po delší pauze lehčeji \(|lighter after a longer break \()[^;\[]*\)?/g, ' ').replace(/\s+/g, ' ').replace(/ ;/g, ';').trim();
+export const withoutProgression = note => String(note || '').replace(/;\s*(?:[↑↓=] |po delší pauze lehčeji \(|lighter after a longer break \(|leichter nach einer längeren Pause \(|plus léger après une longue pause \(|más ligero tras un descanso largo \()[^;\[]*\)?/g, ' ').replace(/\s+/g, ' ').replace(/ ;/g, ';').trim();
 
 // A session longer than the time it has loses work sets, one at a time from
 // the exercise with the most (the later one on a tie); each keeps at least one.

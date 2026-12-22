@@ -35,7 +35,7 @@ const ROUTINES = {
 // more often legs than upper body (core left out); a name outside the
 // catalogue falls back to the words of the name.
 const LEG_MUSCLES = new Set(["quads", "hamstrings", "glutes", "abductors", "adductors", "calves", "lower_back"]);
-const LOWER_WORDS = /nohy|dřep|squat|lower|spodn|výpad|lunge|deadlift|mrtv|leg press|leg curl|leg extension/i;
+const LOWER_WORDS = /nohy|beine|unterkörper|jambes|bas du corps|piernas|tren inferior|dřep|squat|lower|spodn|výpad|lunge|deadlift|mrtv|leg press|leg curl|leg extension/i;
 function legDay(focus) {
   let legs = 0, upper = 0;
   for (const name of String(focus).split(",").map(n => n.trim()).filter(Boolean)) {

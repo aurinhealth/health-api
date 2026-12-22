@@ -4,7 +4,7 @@
 // Czech app (1.1.1 check). Such a day, nothing logged yet, gets its name and
 // rationale in the language now. Its sets stay exactly as stored (edits,
 // swaps, typed reps), in one conditional write, so a change meanwhile wins.
-import { lang } from "./lang.js";
+import { L, textLang, withLang } from "./lang.js";
 import { localToday } from "./user-time.js";
 import { generateStrengthPlan } from "./strength-generator.js";
 import { sessionOf } from "./gym-compose.js";
@@ -24,17 +24,24 @@ const NAME_PARTS = [
   ["Dnešní trénink", "Today's workout"]
 ];
 
-// A stored plan name in `language`; "Nohy" / "Legs" only as the whole name or its start.
+const LANGUAGES = ["cs", "en", "de", "fr", "es"];
+const partIn = ([cs, en], language) => withLang(language, () => L(cs, en));
+
+// A stored plan name in `language`, whichever of ours it was written in;
+// "Nohy" / "Legs" only as the whole name or its start.
 export function planNameIn(name, language) {
   let out = String(name || "");
-  for (const [cs, en] of NAME_PARTS) out = language === "en" ? out.split(cs).join(en) : out.split(en).join(cs);
-  return language === "en" ? out.replace(/^Nohy(?=$|,)/, "Legs") : out.replace(/^Legs(?=$|,)/, "Nohy");
+  for (const part of NAME_PARTS) for (const from of LANGUAGES) if (from !== language) out = out.split(partIn(part, from)).join(partIn(part, language));
+  const legs = ["Nohy", "Legs"];
+  for (const from of LANGUAGES) { const word = partIn(legs, from); if (out === word || out.startsWith(word + ",")) return partIn(legs, language) + out.slice(word.length); }
+  return out;
 }
 
-// The language a stored plan was written in: its mark (planValues), else its rationale.
+// The language a stored plan was written in: its mark (planValues), else its rationale
+// (plans without a mark are from before the other languages, so Czech or English).
 export function planLanguage(values) {
   const mark = values?.[0]?.[1];
-  if (mark === "cs" || mark === "en") return mark;
+  if (LANGUAGES.includes(mark)) return mark;
   const text = String(values?.[3]?.[1] || "") + " " + String(values?.[1]?.[0] || "");
   return text.trim() ? (/[áčďéěíňóřšťúůýž]/i.test(text) ? "cs" : "en") : null;
 }
@@ -48,7 +55,7 @@ const logged = values => values.slice(7).some(r => DONE.has(String(r?.[8] ?? "")
 // Marked only after a check that ran through, so a failed read is tried again.
 const checked = new Map();
 
-export async function relocalizeGymPlans(env, { build, language = lang(), from = localToday() } = {}) {
+export async function relocalizeGymPlans(env, { build, language = textLang(), from = localToday() } = {}) {
   const key = String(env.USER_ID);
   if (checked.get(key) === language) return { rebuilt: 0 };
   const { results = [] } = await env.DB.prepare("SELECT workout_date, values_json FROM gym_plans WHERE user_id=? AND workout_date>? ORDER BY workout_date LIMIT 21").bind(env.USER_ID, from).all();

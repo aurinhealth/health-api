@@ -12,7 +12,7 @@
 // "Upravit s AI" in a session's detail: a chip (shorter, easier, harder,
 // indoor) is a rule; a sentence goes to the AI, which answers with the new
 // sport, length, place, kind or day of that one session, checked the same way.
-import { L } from "./lang.js";
+import { L, textLang } from "./lang.js";
 import { MEMORY_RULE } from "./athlete-state.js";
 import { callOpenAI, complexModel, lightModel } from "./coach-assistant.js";
 import { withFocus } from "./athlete-focus.js";
@@ -56,6 +56,12 @@ const round5 = m => Math.round(m / 5) * 5;
 // list won't have. Sentences that name them are dropped (Petr, 2026-10-14:
 // the note said Romanian deadlift and Bulgarian squat, the list had neither).
 const GYM_DETAIL = /(dřep|mrtv\S* tah|výpad|tlak\S* (na|nad|v)|bench|přítah|shyb|kli[kc]|zákopy|addukc|abdukc|plank|bicep|tricep|hip thrust|celé tělo|full body|horní|dolní|upper|lower body|\bnoh|\blegs?\b|záda|hrudník|ramen|selhání|séri|opakování|cvik|squat|deadlift|press\b|\brow\b|lunge|curl|crunch|pull-?up|push-?up|\breps?\b|\bsets?\b|exercise|failure)/i;
+// The same in the other languages, only for a text written in them: "remo" is in "remove".
+const GYM_DETAIL_IN = {
+  de: /kniebeuge|kreuzheben|ausfallschritt|bankdrücken|schulterdrücken|klimmz|liegestütz|ganzkörper|oberkörper|unterkörper|beine|rücken|brust|schulter|wiederholung|sätze|übung|versagen/i,
+  fr: /soulevé de terre|fente|développé|tirage|traction|pompe|gainage|corps entier|haut du corps|bas du corps|jambes|le dos|pectoraux|épaule|répétition|séries|exercice|échec/i,
+  es: /sentadilla|peso muerto|zancada|dominada|flexiones|remo|cuerpo completo|tren superior|tren inferior|piernas|espalda|pecho|hombro|repeticion|series|ejercicio|al fallo/i
+};
 // A ride or run note says why the day, not the intervals: the library picks
 // the sets, so "3×12 at threshold" could promise a structure it doesn't have.
 const STRUCTURE = /\d+\s*[x×]\s*\d+|\b\d{2,3}\s*W\b|%\s*FTP|\d:\d{2}\s*\/\s*km/i;
@@ -77,7 +83,7 @@ const easedNote = why => L("Lehčí trénink: ", "An easier session: ") + {
   recovery: L("tento týden je odpočinkový.", "this is a recovery week.")
 }[why];
 export function gymNote(text) {
-  const kept = String(text || "").split(/(?<=[.!?])\s+/).filter(s => s.trim() && !GYM_DETAIL.test(s));
+  const kept = String(text || "").split(/(?<=[.!?])\s+/).filter(s => s.trim() && !GYM_DETAIL.test(s) && !GYM_DETAIL_IN[textLang()]?.test(s));
   return kept.join(" ").trim() || null;
 }
 

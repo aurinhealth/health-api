@@ -1,4 +1,5 @@
 import { L } from './lang.js';
+import { HELD_NAME, HELD_NOTE } from './gym-words.js';
 import { parseStrengthPlan } from './strength-history.js';
 import { EXERCISES, FOCUS_GROUPS, fitsEquipment, painfulExercises } from './strength-generator.js';
 import { findExerciseAlternatives, resolveLoad } from './strength-intelligence.js';
@@ -117,7 +118,7 @@ export function extendGymPlan(gym,minutes,memories=[],broken=[]){
   // an exercise under its usual count gets one more per round, in the plan's
   // order, while the time holds. Not one in a superset or already begun.
   // A deload week or a return after illness or a break cut them on purpose: those stay.
-  const held=/odlehčený týden|deload week|po nemoci|after being ill|po pauze|after a break/i.test(String(gym.values.find(r=>r?.[0]==='Datum')?.[3]||''));
+  const held=HELD_NAME.test(String(gym.values.find(r=>r?.[0]==='Datum')?.[3]||''));
   for(let grew=!held;grew;){
     grew=false;
     for(const name of inPlan){
@@ -229,7 +230,7 @@ export function prepareGymSwap(gym,fromExercise,toExercise,reason,memories=[],br
   // The note is the new exercise's own ("kg = one dumbbell" of a DB curl on a
   // machine curl misled; audit pestrosti 2026-11-30, chyba 3); only a
   // deload's or a break's instruction carries over.
-  const note=set=>def.note+(String(set.note||'').match(/; (?:odlehčený týden|po pauze|po nemoci|deload week|after a break|after being ill):[^;]*$/)?.[0]||'');
+  const note=set=>def.note+(String(set.note||'').match(HELD_NOTE)?.[0]||'');
   // A drop set stays after its set, as much lighter as it was (audit chyba 19);
   // one-sided rows go WORK L, WORK P, DROP L, DROP P, so the other side is skipped.
   const dropsAfter=set=>{const out=[];for(const r of source.slice(source.indexOf(set)+1)){if(sided&&r.side!==set.side)continue;if(r.type!=='DROP')break;out.push(r);}return out;};
