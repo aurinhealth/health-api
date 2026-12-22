@@ -152,12 +152,19 @@ final class DrinkGoalPlaces {
 
     /// What of it can be seen on the open page.
     func visible(tab: AppTab, screen: CGRect) -> (figure: CGRect?, cards: [CGRect]) {
-        guard let panel = [WidgetPanel.today, .health, .training, .food].first(where: { $0.tab == tab }) else { return (nil, []) }
-        let figure = figures[panel].map(\.frame).flatMap { screen.insetBy(dx: 0, dy: 50).contains(CGPoint(x: $0.midX, y: $0.midY)) ? $0 : nil }
-        let shown = (cards[panel] ?? [:]).values.map(\.frame)
-            .filter { $0.width > screen.width * 0.7 && $0.height > 30 && $0.height < 390 && $0.maxY > 70 && $0.minY < screen.height * 0.9 }
-            .sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
+        let panels: [WidgetPanel] = [.today, .health, .training, .food]
+        guard let panel = panels.first(where: { $0.tab == tab }) else { return (nil, []) }
+        let inside = screen.insetBy(dx: 0, dy: 50)
+        var figure = figures[panel]?.frame
+        if let frame = figure, !inside.contains(CGPoint(x: frame.midX, y: frame.midY)) { figure = nil }
+        let shown = (cards[panel] ?? [:]).values.map(\.frame).filter { Self.carries($0, screen) }.sorted { $0.minY < $1.minY }
         return (figure, shown)
+    }
+
+    /// A wide card of a usual height that can be seen.
+    private static func carries(_ card: CGRect, _ screen: CGRect) -> Bool {
+        guard card.width > screen.width * 0.7, card.height > 30, card.height < 390 else { return false }
+        return card.maxY > 70 && card.minY < screen.height * 0.9
     }
 }
 
