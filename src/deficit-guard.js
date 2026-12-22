@@ -1,7 +1,6 @@
 // The food version's limits on losing weight (Close testers, RECIPES_ENABLED;
 // NAVRH.md §4, the scientist's review 2026-11-25). Estimates throughout.
-import { BREASTFEEDING_WORDS, PREGNANCY_WORDS } from './pain-words.js';
-import { weeklyGoalKg } from './energy-profile.js';
+import { PREGNANCY_WORDS } from './pain-words.js';
 
 // Energy left after training stays at 30 kcal per kg of lean mass or more,
 // where low energy availability begins (Loucks 2003, Mountjoy 2018/2023).
@@ -40,18 +39,6 @@ export function deficitStop({ date, age, memories = [], skipWeek, eventDate, wee
   if (Number(samples) >= 4 && Number(weightKg) > 0 && Number(weeklyRateKg) < -FAST_LOSS_SHARE * Number(weightKg)) return 'fast';
   if (Number(floor) > 0 && loggedKcal.filter(k => Number(k) > 0 && Number(k) < LOW_LOG_SHARE * floor).length >= LOW_LOG_DAYS) return 'low';
   return null;
-}
-
-// Food → Week takes nothing off a day whenever a losing goal would stop too
-// (whatever the goal is), while gaining, breastfeeding, ill or injured, and
-// when the coach's memory could not be read (state null).
-export function weekKeepsTargets({ state, goal, ...rest }) {
-  if (!state) return 'unknown';
-  if (state.status === 'sick' || state.status === 'injured') return state.status;
-  if (weeklyGoalKg(goal) > 0) return 'gain';
-  const memories = state.memories || [];
-  if (memories.some(m => BREASTFEEDING_WORDS.test(String(m)))) return 'breastfeeding';
-  return deficitStop({ ...rest, memories });
 }
 
 // What the Food screen says (the scientist's texts W1, W2, W3).

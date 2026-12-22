@@ -234,7 +234,6 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
     // For the coach's text (screen-texts.js): the hour, the safe minimum and the weight goal.
     hour,
     minimumKcal: num(breakdown.floorTarget ?? breakdown.minTarget),
-    hardDay: Boolean(breakdown.hardDay),
     goal: {
       weightKg: num(weight.current ?? nutrition.currentWeight), average7dKg: num(weight.average7d), average30dKg: num(weight.average30d),
       targetWeightKg: num(nutrition.targetWeightKg), deficitKcal: num(breakdown.weightLossDeficit)
@@ -257,8 +256,6 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
     meals,
     water: {
       ml: num(fluids.hydrationMl ?? fluids.totalMl), target: num(fluids.target?.ml), drunkMl: num(fluids.totalMl),
-      // The part of the goal the day's training adds (Food → Week, a day's water).
-      ...(num(fluids.target?.exerciseMl) > 0 ? { extra: num(fluids.target.exerciseMl) } : {}),
       entries: (Array.isArray(fluids.entries) ? fluids.entries : []).filter(f => f && f.kind !== "food").length,
       drinks: (Array.isArray(fluids.entries) ? fluids.entries : []).filter(f => f && f.kind !== "food" && Number(f.id) > 0)
         .map(f => ({ id: Number(f.id), kind: f.kind, ml: num(f.ml), hydrationMl: num(f.hydrationMl ?? f.ml), time: entryTime(f.consumedAt), ...(f.app ? { app: String(f.app) } : {}) })),

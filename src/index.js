@@ -2067,7 +2067,7 @@ async function coachMemories(env) {
   try { const m = JSON.parse(row?.m || "[]"); return Array.isArray(m) ? m : []; } catch { return []; }
 }
 // Each of the n days before the date: the kcal eaten (0 for a day with nothing logged).
-export async function loggedKcalBefore(env, date, n) {
+async function loggedKcalBefore(env, date, n) {
   const rows = await env.DB.prepare("SELECT consumed_date AS d, SUM(kcal) AS k FROM food_logs WHERE user_id=? AND consumed_date>=? AND consumed_date<? AND (status IS NULL OR status='eaten') GROUP BY consumed_date")
     .bind(env.USER_ID, dateDaysFromDate(date, -n), date).all().catch(() => ({ results: [] }));
   return (rows.results || []).map(r => Number(r.k) || 0);
