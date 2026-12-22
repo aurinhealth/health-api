@@ -3424,7 +3424,6 @@
 "Pauza %@" = "Descanso %@";
 "Záloha na iPhonu" = "Alarma de respaldo en el iPhone";
 "Hodinky zvoní první. Když je nevypneš, za 5 minut zazvoní iPhone. Čas budíku je stejný jako v Nastavení → Spánek." = "Primero suena el reloj. Si no lo paras, tu iPhone suena 5 minutos después. La hora de despertar es la de Ajustes → Sueño.";
-"Snímky z videa: %@" = "Fotogramas del vídeo: %@";
 "Ranní běh: 8,2 km za 42 minut, tempo 5:07/km. Den po 14 km to nebylo úplně lehké a nohy se ještě zotavují, tak dnes dřep jen krátce, 4×3. K odpolední svačině si dej sacharidy." = "Carrera de esta mañana: 8,2 km en 42 minutos a 5:07/km. Un día después de 14 km no fue del todo suave y tus piernas aún se recuperan, así que las sentadillas de esta tarde serán cortas, 4×3. Toma carbohidratos en la merienda.";
 "Zítra jen lehká jízda v Z2, ať máš v sobotu čerstvé nohy na dlouhý běh." = "Mañana solo una salida en bici suave en Z2, para que tengas las piernas frescas en la tirada larga del sábado.";
 "Proč mám 78 po pouhých 7 hodinách spánku?" = "¿Por qué 78 con solo 7 horas de sueño?";
@@ -5923,3 +5922,4 @@
 "Každý bod je týdenní průměr odhadu Aurinu." = "Cada punto es una media semanal de la estimación de Aurin.";
 "změřené noci za posledních 7 dní: %@" = "noches medidas en los últimos 7 días: %@";
 "Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí." = "El punto es la última noche con medición. El arco verde es tu rango habitual.";
+"Posilovna už na tenhle den je. Vyber jiný den." = "Este día ya tiene un entrenamiento de fuerza. Elige otro día.";
