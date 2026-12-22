@@ -25,6 +25,8 @@ enum AppRoute: Hashable {
     case strainDay(String)
     /// Regenerace from the coach's card on Today (RecoveryViews.swift).
     case recoveryTime
+    /// Today's stretch after a ride, run or swim (its sport), from the push after it (StretchPush).
+    case stretch(String)
     case gym(String)
     /// The day's gym sheet opened from one of its done lifting activities: a
     /// day can have several, and ⋯ Smazat aktivitu deletes this one.
@@ -88,7 +90,7 @@ enum AppRoute: Hashable {
     var tab: AppTab {
         switch self {
         case .readiness, .sleep, .metric, .weight, .cycle, .aurinAge: return .health
-        case .sleepSettings, .dayReview, .steps, .strain, .recoveryTime, .coachPick, .journal, .journalImpact, .journalItem: return .today
+        case .sleepSettings, .dayReview, .steps, .strain, .recoveryTime, .stretch, .coachPick, .journal, .journalImpact, .journalItem: return .today
         default: return .training
         }
     }
@@ -207,6 +209,7 @@ struct RouteScreen: View {
         case .strain: StrainDetailView()
         case .strainDay(let date): StrainDetailView(date: date)
         case .recoveryTime: RecoveryTimeView()
+        case .stretch(let sport): TodayStretchView(sport: sport)
         case .gym(let date): GymSessionView(date: date)
         case .gymSession(let session): GymSessionView(date: session.date, session: session)
         case .activity(let session): ActivityDetailView(session: session)
