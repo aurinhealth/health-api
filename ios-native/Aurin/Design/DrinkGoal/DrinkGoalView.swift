@@ -139,6 +139,7 @@ struct DrinkGoalView: View {
     }
 }
 
+@MainActor
 enum DrinkGoalWords {
     /// How visible the words without a scene are.
     static func quiet(_ t: Double) -> Double { ramp(0, 0.12, t) * (1 - ramp(0.94, 1.22, t)) }
