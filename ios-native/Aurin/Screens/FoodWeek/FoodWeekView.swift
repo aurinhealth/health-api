@@ -420,24 +420,28 @@ struct WeekLegend: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 9) { items }
             HStack(spacing: 6) { items }
+            // All five on one line, as approved (a closed week).
+            HStack(spacing: 5) { items(gap: 3) }
             FlowLayout(spacing: 9, centered: true) { items }
         }
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private var items: some View {
-        if eaten { item("Snědeno") { swatch(WeekLook.eaten) } }
-        if plain { item("Cíl na den") { line(dashed: false) } }
+    private var items: some View { items(gap: 4) }
+
+    @ViewBuilder private func items(gap: CGFloat) -> some View {
+        if eaten { item("Snědeno", gap) { swatch(WeekLook.eaten) } }
+        if plain { item("Cíl na den", gap) { line(dashed: false) } }
         if let sport {
-            item(sport) { swatch(WeekLook.rideFill).overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(WeekLook.ride, lineWidth: 1.5) } }
-            if sportEaten { item(L10n.f("%@: snědeno", L10n.tr(sport))) { swatch(WeekLook.rideEaten) } }
+            item(sport, gap) { swatch(WeekLook.rideFill).overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(WeekLook.ride, lineWidth: 1.5) } }
+            if sportEaten { item(L10n.f("%@: snědeno", L10n.tr(sport)), gap) { swatch(WeekLook.rideEaten) } }
         }
-        if adjusted { item("Upravený cíl") { line(dashed: true) } }
+        if adjusted { item("Upravený cíl", gap) { line(dashed: true) } }
     }
 
-    private func item(_ title: String, @ViewBuilder _ sign: () -> some View) -> some View {
-        HStack(spacing: 4) {
+    private func item(_ title: String, _ gap: CGFloat, @ViewBuilder _ sign: () -> some View) -> some View {
+        HStack(spacing: gap) {
             sign()
             Text(verbatim: L10n.tr(title)).font(.caption.weight(.medium)).foregroundStyle(WeekLook.ink).lineLimit(1).fixedSize()
         }
