@@ -38,6 +38,7 @@ enum AccountCaches {
         CoachPick.forget()
         GymDayCache.clear()
         CoachTextMemory.values = [:]
+        AIUse.shared.allowed = nil
         ThresholdCheckMemory.kept = nil
         GymHistoryCache.clear()
         ActivityDetailMemory.values = [:]
