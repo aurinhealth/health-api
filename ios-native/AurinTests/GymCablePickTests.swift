@@ -5,7 +5,7 @@ import XCTest
 /// today's weights and on Last time, also with the sets by sides. Petr
 /// 2026-12-10: always on 2:1 and never labelled, picking 2:1 doubled both.
 final class GymCablePickTests: XCTestCase {
-    private let lift = "Cable curl"
+    private let lift = "Cable Curl"
 
     private func row(_ number: String, kg: String = "30", side: String = "", ratio: String = "", done: Bool = false) -> [JSONValue] {
         ["WORK", lift, number, kg, "8-15", done ? kg : "", done ? "12" : "", "", done ? "TRUE" : "FALSE", "", "", "FALSE", "", side, "", ratio].map { JSONValue.string($0) }

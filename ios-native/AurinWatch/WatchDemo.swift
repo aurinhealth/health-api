@@ -164,8 +164,8 @@ enum WatchDemo {
                 WatchGym.Exercise(name: "Dřep", shown: tr("Dřep", "Squat"), lifts: squat),
                 WatchGym.Exercise(name: "Tlak na lavici", shown: tr("Tlak na lavici", "Bench press"), lifts: sets(12, 4, 62.5, 6, "6", rest: 90)),
                 WatchGym.Exercise(name: "Přítahy", shown: tr("Přítahy", "Rows"), lifts: sets(16, 4, 50, 8, "8", rest: 90)),
-                WatchGym.Exercise(name: "Tlaky s jednoručkami nad hlavu", shown: tr("Tlaky s jednoručkami nad hlavu", "DB shoulder press"), lifts: sets(20, 3, 16, 10, "10", rest: 75)),
-                WatchGym.Exercise(name: "Pallof press", shown: "Pallof press", lifts: sets(23, 3, 10, 10, "10", rest: 60))])
+                WatchGym.Exercise(name: "Tlaky s jednoručkami nad hlavu", shown: tr("Tlaky s jednoručkami nad hlavu", "Seated Dumbbell Shoulder Press"), lifts: sets(20, 3, 16, 10, "10", rest: 75)),
+                WatchGym.Exercise(name: "Pallof Press", shown: "Pallof Press", lifts: sets(23, 3, 10, 10, "10", rest: 60))])
         if superset { gym.exercises[0].superset = "A"; gym.exercises[1].superset = "A" }
         return gym
     }

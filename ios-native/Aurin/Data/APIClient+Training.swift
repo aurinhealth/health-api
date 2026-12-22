@@ -93,7 +93,7 @@ extension APIClient {
     // MARK: Exercises and the AI builder
 
     private struct ExercisesResponse: Decodable { let exercises: [GymCatalogExercise]? }
-    private static let exercisesKey = "gym-exercises"
+    private static let exercisesKey = "gym-exercises-2"
 
     /// The exercise list of the gym. The copy on the phone answers at once and
     /// is refreshed behind (at most once a minute); without one, the server.

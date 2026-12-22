@@ -4,10 +4,10 @@ import XCTest
 /// The proposal left without saving comes back with its edits, for a day to come only.
 final class GymKeptProposalTests: XCTestCase {
     private func kept(day: String = "2026-11-08", focus: String = "upper") -> GymKeptProposal {
-        let row: [JSONValue] = ["WORK", "Pull-up", "1", "", "6-8", "", "", "", "FALSE", "", "", "FALSE", ""].map { JSONValue.string($0) }
+        let row: [JSONValue] = ["WORK", "Pull-Up", "1", "", "6-8", "", "", "", "FALSE", "", "", "FALSE", ""].map { JSONValue.string($0) }
         let proposal = GymProposal(draftId: 7, planName: "Upper body strength", rationale: nil, rows: [row],
-                                   muscles: ["Pull-up": ["lats": 1]], minutes: 60)
-        return GymKeptProposal(proposal: proposal, day: day, minutes: 60, focus: focus, muscles: [], shown: ["Lat pulldown"],
+                                   muscles: ["Pull-Up": ["lats": 1]], minutes: 60)
+        return GymKeptProposal(proposal: proposal, day: day, minutes: 60, focus: focus, muscles: [], shown: ["Lat Pulldown"],
                                lengthPicked: false, at: Date(timeIntervalSince1970: 1_800_000_000))
     }
 
@@ -17,7 +17,7 @@ final class GymKeptProposalTests: XCTestCase {
         XCTAssertNil(GymKeptProposal.load(defaults))
         kept().save(defaults)
         XCTAssertEqual(GymKeptProposal.load(defaults), kept())
-        XCTAssertEqual(GymKeptProposal.load(defaults)?.proposal.exercises.map { $0.name }, ["Pull-up"])
+        XCTAssertEqual(GymKeptProposal.load(defaults)?.proposal.exercises.map { $0.name }, ["Pull-Up"])
         GymKeptProposal.clear(defaults)
         XCTAssertNil(GymKeptProposal.load(defaults))
     }
