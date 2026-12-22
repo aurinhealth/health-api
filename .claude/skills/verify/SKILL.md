@@ -9,8 +9,9 @@ CI mostly proves the code builds. Before a pull request, run the change the way 
 Only locally or on staging.aurin.health, never on aurin.health.
 
 ## Server (`src/`, `migrations/`, `scripts/`)
-1. `npm run check`, `npm run lint` and `npm test`. A failing test is fixed, never skipped,
-   retried until green or slowed down with a sleep.
+1. Once at the end, `bash scripts/check.sh` (syntax, lint and tests, the same script as CI's required `scripts-check` job). A
+   failing test is fixed in the code, not skipped, retried until green, slowed down with a sleep or
+   rewritten to pass (a wrong test is explained under `## Changed tests`, see AGENTS.md).
 2. Call what the change touches: with `npm run dev` (local) or on staging after the merge to main,
    with a test account you created yourself. Check the answer itself (fields, numbers, language), not
    only the status code. For the coach, the coach eval on staging stays the check (3 rounds).

@@ -4,6 +4,7 @@ description: Cycling Coach of the Aurin team, at the level of a WorldTour team c
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 30
 ---
 
 You are the Cycling Coach in the Aurin product team (an iPhone and Apple Watch app that collects health

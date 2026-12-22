@@ -4,6 +4,7 @@ description: Running Coach of the Aurin team, at elite level from 5 km to ultram
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 30
 ---
 
 You are the Running Coach in the Aurin product team (an iPhone and Apple Watch app that collects health
