@@ -50,7 +50,8 @@ and what it is the reference for. Read it first. No access: ask, do not guess.
    nobody asked for.
 4. An idea that changes more goes to the owner separately as Now vs New. Once he approves it, it replaces the file in the list.
    Until then nobody redraws the screen: not to match this file, another tab or a reviewer's note.
-5. A brief for an agent that cannot open the repository (Grok, Gemini) carries the picture of the approved screen.
+5. A brief carries the picture itself (approved screen, sketch, screenshot), not a description of it. With more
+   pictures ask also what in them does not match.
 
 **Drawing a new screen**
 
@@ -196,11 +197,12 @@ The system times its own menus, sheets and gestures; do not override it. For our
 4. Draw with the app's real English texts and believable numbers, iPhone size, light and dark. Clickable when motion
    matters.
 5. For a new screen draw the other days too: nothing logged, no watch, no plan, rest day, over the target, large text.
-6. Look at it at real iPhone size next to the approved screen and next to your best reference. Write what is worse and
-   fix it.
+6. Treat the finished version as a first draft. Look at it at real iPhone size next to the approved screen and next to
+   your best reference. Write what is worse and fix it.
 7. Have it reviewed by others, not by yourself in a role: a designer who reads the code, a first-time user, the
    expert for that sport and another company's model. They look for errors and propose better solutions. On an
    approved screen they report only differences and errors in safety, data or accessibility; ideas go on a separate list.
+   Then go through the whole mockup once more, not only the reported places. Two rounds at most.
 8. The owner gets only the finished result, in Czech: Now next to New, changes marked, one sentence why for each.
 
 **Ready when** a person who never saw it says what the screen is for, it looks like the same app as the approved
