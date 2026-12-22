@@ -6261,7 +6261,7 @@
 "Otevře den" = "Opens the day";
 "Otevře týden po dnech" = "Opens the week day by day";
 "Snědeno" = "Eaten";
-"Snědeno na trénink" = "Training eaten";
+"%@: snědeno" = "%@ eaten";
 "Upravený cíl" = "Adjusted target";
 "Jak počítáme týden" = "How the week is counted";
 "Bez zápisu" = "Nothing logged";

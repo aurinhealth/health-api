@@ -415,7 +415,8 @@ struct WeekLegend: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 9) { items }
-            FlowLayout(spacing: 9) { items }
+            HStack(spacing: 6) { items }
+            FlowLayout(spacing: 9, centered: true) { items }
         }
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
@@ -426,7 +427,7 @@ struct WeekLegend: View {
         if plain { item("Cíl na den") { line(dashed: false) } }
         if let sport {
             item(sport) { swatch(WeekLook.rideFill).overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(WeekLook.ride, lineWidth: 1.5) } }
-            if sportEaten { item("Snědeno na trénink") { swatch(WeekLook.rideEaten) } }
+            if sportEaten { item(L10n.f("%@: snědeno", L10n.tr(sport))) { swatch(WeekLook.rideEaten) } }
         }
         if adjusted { item("Upravený cíl") { line(dashed: true) } }
     }
@@ -665,7 +666,7 @@ private struct WeekWater: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: L10n.tr(page.balance.closed ? "Pití" : "Pití tento týden")).font(.headline)
+                    Text(verbatim: L10n.tr(page.balance.closed ? "Voda" : "Pití tento týden")).font(.headline)
                     Text(verbatim: score.of == 0 ? L10n.tr("Zatím žádný den") : L10n.f(page.balance.closed ? "%@ z %@ dnů v cíli" : "%@ z %@ minulých dnů v cíli",
                                                                                       Fmt.int(Double(score.met)), Fmt.int(Double(score.of))))
                         .font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
