@@ -983,6 +983,7 @@
 "automaticky" = "automatic";
 "barva = tvoje připravenost ten den" = "colour = your readiness that day";
 "bez cíle" = "no goal set";
+"Cíl splněn" = "Goal met";
 "bez dat" = "no data";
 "bez pauzy" = "no rest";
 "budík %@" = "alarm %@";
@@ -1353,7 +1354,7 @@
 "Nákupy se nepodařilo obnovit: %@" = "Couldn't restore purchases: %@";
 "Aurin Pro je obnovené a aktivní." = "Aurin Pro is restored and active.";
 "Na tomto Apple ID jsme žádné aktivní předplatné Aurin Pro nenašli." = "We found no active Aurin Pro subscription on this Apple ID.";
-"Týden zdarma končí za 2 dny" = "Your free week ends in 2 days";
+"Týden zdarma končí za 3 dny" = "Your free week ends in 3 days";
 "Pak začne roční předplatné Aurin Pro za %@. Zrušit ho můžeš v Nastavení → Aurin Pro." = "Then your yearly Aurin Pro plan starts at %@. You can cancel it in Settings → Aurin Pro.";
 "Domácí" = "Home";
 "Místo" = "Place";
@@ -3280,12 +3281,15 @@
 "Můžu ho dát jiný den?" = "Can I do it on another day?";
 "Prší, můžu ho dát na trenažéru?" = "It's raining, can I do it on the trainer?";
 "Můžu ho dát na pásu?" = "Can I do it on a treadmill?";
+"Můžu ho dát v kratším bazénu?" = "Can I do it in a shorter pool?";
 "Čím nahradit cvik, na který nemám stroj?" = "What can replace an exercise I have no machine for?";
 "Co sníst před ním?" = "What should I eat before it?";
 "Jak se mi tahle jízda povedla?" = "How did this ride go?";
 "Proč jsem měl tak vysoký tep?" = "Why was my heart rate so high?";
 "Co mám dát zítra po ní?" = "What should I do tomorrow after it?";
 "Jak se mi tenhle běh povedl?" = "How did this run go?";
+"Jak se mi tohle plavání povedlo?" = "How did this swim go?";
+"Jak se mi povedlo dnešní plavání?" = "How did today's swim go?";
 "Bylo tempo na mě rozumné?" = "Was the pace right for me?";
 "Co mám dát zítra po něm?" = "What should I do tomorrow after it?";
 "Jak se mi tahle posilovna povedla?" = "How did this gym session go?";
@@ -3357,7 +3361,6 @@
 "AI poznává vybavení…" = "AI is recognising the equipment…";
 
 /* Warm-up and stretching: own routines, length, after the exercises */
-"Ve výchozím stavu" = "By default";
 "Moje rozcvičky" = "My warm-ups";
 "Moje protažení" = "My stretching";
 "Moje rozcvička" = "My warm-up";
@@ -3822,7 +3825,6 @@
 "Oblíbené časy" = "Favourite times";
 "Přidat čas" = "Add a time";
 "Volný čas spustí hodiny a neukáže žádné cviky. Zastavíš je, až skončíš." = "Free time starts a clock and shows no moves. You stop it when you are done.";
-"Jak dlouho trvá Auto" = "How long Auto lasts";
 "Auto rozcvička" = "Auto warm-up";
 "Auto protažení" = "Auto stretching";
 "Podle tréninku" = "Fits workout";
@@ -3895,6 +3897,7 @@
 "Celé Aurin Pro zdarma do %@" = "All of Pro, free until %@";
 "DNES" = "TODAY";
 "Dnes se nic neúčtuje. Po 7 dnech " = "Nothing is charged today. After 7 days ";
+"Když máš zapnutá oznámení, připomeneme ti konec 3 dny předem." = "With notifications on, we remind you 3 days before it ends.";
 "Dnes zdarma, připomínka za 4 dny, první platba %@." = "Free today, a reminder in 4 days, first payment %@.";
 "Dobré ráno. Spal jsi 7:12 a HRV je nahoře. Dnes klidně naplno." = "Good morning. You slept 7:12 and your HRV is up. Go for full today.";
 "HRV ↑" = "HRV ↑";
@@ -4684,7 +4687,8 @@
 "V %@" = "At %@";
 "Tvůj plán jede dál" = "Your plan keeps going";
 "Co funguje i bez zpráv" = "What still works without messages";
-"Karty kouče dál potvrdíš a plán na týden přijde jako obvykle." = "You can still confirm the coach's cards, and your week plan arrives as usual.";
+"Karty kouče dál potvrdíš, plán na týden přijde jako obvykle a otázky na tvoje data dole jsou zdarma." = "You can still confirm the coach's cards, your week plan arrives as usual, and the questions about your data below are free.";
+"Odpověď z dat se teď nepodařilo načíst." = "Couldn't load the answer from your data.";
 "Cvik" = "Exercise";
 "Nově" = "New";
 "%@: teď %@, nově %@" = "%1$@: now %2$@, new %3$@";
@@ -4863,6 +4867,7 @@
 "Nastavuji denní cíle" = "Setting your daily targets";
 "Skládám tvůj den" = "Building your Today";
 "po dnešní noci" = "after tonight";
+"hodinky nebo prsten" = "watch or ring";
 "Na začátek číslo nepotřebuješ." = "You don't need a number to start.";
 "Nastav si cíl a kouč ti naplánuje první týden." = "Set your goal and the coach plans your first week.";
 "Tvoje první Připravenost je tady." = "Your first Readiness is in.";
@@ -5348,7 +5353,7 @@
 "Po probuzení, až se data synchronizují" = "After you wake and your data syncs";
 "Zprávy kouče" = "Coach messages";
 "Součást Aurin Pro" = "Part of Aurin Pro";
-"Tipy od kouče, nejvýš jednou denně. Odpovědi přijdou vždy." = "Tips from Coach, at most once a day. Replies always arrive.";
+"Tip nejvýš jednou denně a výzva k protažení po aktivitě. Odpovědi přijdou vždy." = "A tip at most once a day and a stretch after a workout. Replies always arrive.";
 "Připomínka prášku" = "Pill reminder";
 "Na zamčené obrazovce jako Denní připomínka" = "Shows as Daily reminder on the lock screen";
 "Skrýt zdravotní údaje v oznámeních" = "Hide health values in notifications";
@@ -6180,3 +6185,26 @@
 "odebráno" = "removed";
 "Zprávy navíc: %lld." = "Extra messages: %lld.";
 "Otevřít" = "Open";
+"%@: zatím bez tréninku" = "%@: no workout yet";
+"Trénink přidán" = "Workout added";
+"Týden se mezitím změnil. Vygeneruj ho znovu v Nastavení plánu." = "Your week has changed since. Generate it again in Plan settings.";
+"Trénink se nepodařilo vrátit. Smaž ho v plánu." = "Couldn't take the workout back. Remove it in the plan.";
+"Navázat" = "Resume";
+"Přeskočit rozcvičku" = "Skip warm-up";
+"Přeskočit protažení" = "Skip stretching";
+"Hotovo %@ z %@ cviků" = "%@ of %@ moves done";
+"Asi %@ min, před jízdou" = "About %@ min, before your ride";
+"Asi %@ min, před během" = "About %@ min, before your run";
+"Asi %@ min, před plaváním" = "About %@ min, before your swim";
+"Asi %@ min, po jízdě" = "About %@ min, after your ride";
+"Asi %@ min, po běhu" = "About %@ min, after your run";
+"Asi %@ min, po plavání" = "About %@ min, after your swim";
+"Rozcvička a protažení" = "Warm-up & Stretching";
+"Použít před" = "Use before";
+"Použít po" = "Use after";
+"Kolo, běh a plavání mají krátkou pevnou sestavu." = "Ride, Run and Swim get a short fixed routine.";
+"Posilovna: ve výchozím stavu" = "Gym: By default";
+"Posilovna: jak dlouho trvá Auto" = "Gym: How long Auto lasts";
+"Posilovna: moje rozcvičky" = "Gym: My warm-ups";
+"Posilovna: moje protažení" = "Gym: My stretching";
+"Ve výchozím stavu" = "By default";

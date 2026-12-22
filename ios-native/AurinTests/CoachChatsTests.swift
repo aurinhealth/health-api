@@ -109,6 +109,23 @@ import SwiftUI
         XCTAssertFalse(CoachSuggestions.forDay(today: DemoData.today, sessions: [], date: date, limit: 8).contains(L10n.tr("Proč mám nízkou připravenost?")))
     }
 
+    /// A swim has its own symbol, questions and sport, like a ride, a run and the gym.
+    func testAskCoachKnowsASwim() {
+        let date = AppModel.localDate(Date())
+        func session(_ sport: String, _ status: String) -> WeekSession {
+            WeekSession(id: sport, kind: "activity", status: status, date: date, time: nil, title: sport, sport: sport, minutes: 40, tss: nil, activityId: sport, eventId: nil)
+        }
+        let done = CoachSubject.activity(session("swim", "done")), planned = CoachSubject.planned(session("swim", "planned"))
+        for subject in [done, planned] {
+            XCTAssertEqual(subject.sport, "swim")
+            XCTAssertEqual(subject.symbol, "figure.pool.swim")
+        }
+        XCTAssertNotEqual(done.questions, CoachSubject.activity(session("other", "done")).questions)
+        XCTAssertNotEqual(planned.questions, CoachSubject.planned(session("other", "planned")).questions)
+        XCTAssertEqual(CoachSuggestions.forDay(today: nil, sessions: [session("swim", "done")], date: date).first, L10n.tr("Jak se mi povedlo dnešní plavání?"))
+        for question in done.questions + planned.questions { XCTAssertNotEqual(L10n.tr(question, in: "en"), question) }
+    }
+
     /// The questions under an answer follow the language the athlete writes in, whatever the app's.
     func testSuggestionsFollowTheWrittenLanguage() {
         XCTAssertEqual(L10n.written("Můžu dnes dát intervaly?"), "cs")

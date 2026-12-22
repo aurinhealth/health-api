@@ -176,7 +176,7 @@ struct CoachUsedUpCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Tvůj plán jede dál").font(Typo.heading(24, relativeTo: .title2)).foregroundStyle(Palette.ink)
             Text("Co funguje i bez zpráv").font(Typo.caption).foregroundStyle(Palette.muted)
-            Text("Karty kouče dál potvrdíš a plán na týden přijde jako obvykle.")
+            Text("Karty kouče dál potvrdíš, plán na týden přijde jako obvykle a otázky na tvoje data dole jsou zdarma.")
                 .font(Typo.small).foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)

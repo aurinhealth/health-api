@@ -616,6 +616,15 @@ final class SnapshotTests: XCTestCase {
                                 CoachView.Bubble(mine: true, text: "And move Saturday's ride to Sunday"), move, failed])
                 .environment(model).environment(\.locale, L10n.locale)
         }
+        // The week's messages used up: the free questions from data stay above the field.
+        try render("coach-used-up", window: true) {
+            CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer], previewUsedUp: true)
+                .environment(model).environment(\.locale, L10n.locale)
+        }
+        try render("coach-used-up-large", window: true) {
+            CoachView(previewUsedUp: true)
+                .environment(model).environment(\.locale, L10n.locale).environment(\.dynamicTypeSize, .accessibility1)
+        }
         try render("coach-chat-cards", height: 1500) {
             VStack(spacing: 18) {
                 ActionCard(action: actions[0], result: nil, decide: { _ in })
@@ -1688,6 +1697,11 @@ final class SnapshotTests: XCTestCase {
         L10n.setLanguage("en")
         defer { L10n.setLanguage("cs"); UserDefaults.standard.removeObject(forKey: "AppleLanguages") }
         let american = ProOffer.plans(yearly: "$59.99", monthly: "$6.99", perMonth: "$5.00", commitment: nil, trial: true)
+        // The free week's reminder is told with the offer, only where there is a free week.
+        let reminder = L10n.tr("Když máš zapnutá oznámení, připomeneme ti konec 3 dny předem.")
+        XCTAssertTrue(american[0].terms(trialDays: true).hasSuffix(reminder))
+        XCTAssertFalse(american[0].terms(trialDays: false).contains(reminder))
+        XCTAssertFalse(american[1].terms(trialDays: american[1].trial).contains(reminder))
         try render("paywall-all-plans-us-en", height: 900, window: true) {
             AllProPlans(offers: american, selected: .constant(.yearOnce), buying: false, start: {}, redeem: {}, restore: {})
                 .background(Palette.background).environment(\.locale, L10n.locale)
@@ -1792,6 +1806,9 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(calendar.dateComponents([.month, .day], from: first), DateComponents(month: 11, day: 5), "Thursday to Thursday")
         // The reminder (ProStore, day 5) comes before the first payment.
         XCTAssertLessThan(try XCTUnwrap(ProStore.trialReminderDate(purchased: bought, calendar: calendar)), first)
+        // Three days before, as the offer and the notification say ("2 days" was wrong).
+        let fire = try XCTUnwrap(ProStore.trialReminderDate(purchased: bought, calendar: calendar))
+        XCTAssertEqual(calendar.dateComponents([.day], from: calendar.startOfDay(for: fire), to: calendar.startOfDay(for: first)).day, 3)
     }
 
     @MainActor

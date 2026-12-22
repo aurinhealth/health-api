@@ -530,6 +530,8 @@ struct GymPreferences: Decodable, Equatable {
     var stretchingRoutine: String?
     /// The athlete's own warm-ups and stretchings.
     var myRoutines: MyRoutines?
+    /// warmup and stretching → which of ride, run and swim have the short one (src/sport-routines.js).
+    var routineSports: [String: [String: Bool]]?
 
     struct MyRoutines: Decodable, Equatable {
         var warmup: [MyRoutine] = []
