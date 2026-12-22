@@ -6110,3 +6110,11 @@
 "Limit se nepodařilo načíst. Zkus to znovu později." = "Couldn't load the limit. Try again later.";
 "Hledání se nepodařilo." = "The search didn't work.";
 "Kouče se teď nepodařilo načíst" = "The coach couldn’t load right now";
+"Dnešní změny" = "Today's changes";
+"Použít úpravy" = "Apply changes";
+"přidáno" = "added";
+"Jiné pořadí cviků" = "New exercise order";
+"Upravené detaily sérií" = "Set details adjusted";
+"z %@ na %@" = "from %@ to %@";
+"Trénink jsi mezitím upravil, takže se změny od kouče nepoužily." = "You edited this workout, so the coach's changes were not applied.";
+"odebráno" = "removed";
