@@ -181,6 +181,7 @@ struct TodayMorningQuestion: View {
                 }
                 VStack(alignment: .leading, spacing: 2) { words(answer) }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
             }
             Button { withMotion(.snappy) { changing = true } } label: {
                 Text("Změnit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.green)
