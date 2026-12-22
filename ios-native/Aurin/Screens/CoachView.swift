@@ -1121,7 +1121,9 @@ struct CoachView: View {
     /// not counted), the others go to the coach as typed.
     /// `again`: Try again under one that failed; a draft typed meanwhile stays.
     private func ask(_ prompt: CoachTopicPrompt, again: Bool = false) async {
-        guard let intent = prompt.intent, !model.demo, !sending else {
+        // A second tap before the topics hide: the first question is on its way, the draft in the field stays.
+        guard !sending else { return }
+        guard let intent = prompt.intent, !model.demo else {
             input = prompt.text
             await send()
             return
