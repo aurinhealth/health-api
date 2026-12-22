@@ -47,6 +47,56 @@ final class GymSetEditTests: XCTestCase {
         XCTAssertEqual(e.exercises[0].sets.map(\.number), ["1", "1", "1", "2"])
     }
 
+    /// Build 696 in the simulator: L of set 1 done, Both sides, Each side again gave set 1 three rows.
+    func testASetWithOneSideDoneKeepsItsOtherSide() {
+        var d = day([row("WORK", "Lunge", "1", "10", done: true, side: "L"), row("WORK", "Lunge", "1", "10", side: "P"),
+                     row("WORK", "Lunge", "2", "10", side: "L"), row("WORK", "Lunge", "2", "10", side: "P")])
+        let start = d
+        let second = d.exercises[0].sets[3].row
+        let gone = d.setSides(at: 0, false)
+        XCTAssertEqual(gone, [second])
+        XCTAssertEqual(d.exercises[0].sets.map(\.number), ["1", "1", "2"])
+        XCTAssertEqual(d.exercises[0].sets.map(\.side), ["L", "P", nil])
+        XCTAssertFalse(d.exercises[0].sidesAhead)
+        // A set added now goes as the ones ahead, not as the half done one.
+        var more = d
+        more.addSet(at: 0)
+        XCTAssertEqual(more.exercises[0].sets.map(\.side), ["L", "P", nil, nil])
+        let back = d.setSides(at: 0, true)
+        XCTAssertEqual(back, [second])
+        XCTAssertEqual(d.exercises, start.exercises)
+        XCTAssertTrue(d.exercises[0].sidesAhead)
+    }
+
+    func testDropSetsSwitchSidesInPairs() {
+        var d = day([row("WORK", "Lunge", "1", "10", done: true, side: "L"), row("WORK", "Lunge", "1", "10", done: true, side: "P"),
+                     row("DROP", "Lunge", "1", "8", done: true, side: "L"), row("DROP", "Lunge", "1", "8", side: "P"),
+                     row("DROP", "Lunge", "1", "6", side: "L"), row("DROP", "Lunge", "1", "6", side: "P")])
+        let start = d.exercises
+        d.setSides(at: 0, false)
+        XCTAssertEqual(d.exercises[0].sets.map(\.side), ["L", "P", "L", "P", nil])
+        d.setSides(at: 0, true)
+        XCTAssertEqual(d.exercises, start)
+    }
+
+    func testOnlyTheOtherSideLeftCannotSwitch() {
+        let d = day([row("WORK", "Lunge", "1", "10", done: true, side: "L"), row("WORK", "Lunge", "1", "10", side: "P")])
+        XCTAssertTrue(d.exercises[0].switchable.isEmpty)
+    }
+
+    /// A discarded workout closes with the plan under it, which still showed its sets.
+    @MainActor
+    func testADiscardedWorkoutLeavesItsPlanToo() {
+        let model = AppModel(demo: true)
+        model.paths[.training] = [.muscles, .gym("2026-10-18"), .trainingMode("2026-10-18")]
+        XCTAssertTrue(model.leaveDiscardedGym(date: "2026-10-18"))
+        XCTAssertEqual(model.paths[.training], [.muscles])
+        model.paths[.training] = [.gym("2026-10-17"), .trainingMode("2026-10-18")]
+        XCTAssertTrue(model.leaveDiscardedGym(date: "2026-10-18"))
+        XCTAssertEqual(model.paths[.training], [.gym("2026-10-17")])
+        XCTAssertFalse(model.leaveDiscardedGym(date: "2026-10-18"))
+    }
+
     func testBySidesWarmupsFollowTheOrderOnBothSides() {
         var d = day([row("WARMUP", "Bench", "1", "35"), row("WORK", "Bench", "1", "55"),
                      row("WARMUP", "Lunge", "1", "13", side: "L"), row("WARMUP", "Lunge", "1", "13", side: "P"),
