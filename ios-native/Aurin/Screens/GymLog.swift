@@ -461,7 +461,7 @@ struct GymExerciseTable: View {
             if let coachLine { GymCoachLine(text: coachLine) }
             HStack(spacing: 10) {
                 Text("#").frame(width: 22, alignment: .leading)
-                Text("KG").frame(width: 84, alignment: .leading)
+                Text(verbatim: LiftWeight.unit().uppercased()).frame(width: 84, alignment: .leading)
                 Text("OPAK.").frame(width: 70, alignment: .leading)
                 Spacer()
             }
