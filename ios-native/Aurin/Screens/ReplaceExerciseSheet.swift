@@ -161,6 +161,8 @@ struct ReplaceExerciseSheet: View {
                     doneBefore: history.recent(before: date).map(\.name), used: Set(inPlan), fromPlan: fromPlan)
     }
     private var otherMuscle: Bool { muscle.map { !list.ownMuscles.contains($0) } ?? false }
+    /// A plan of another day is not changed "for today".
+    private var today: Bool { date == AppModel.localDate(Date()) }
     private var left: Int { max(0, total - done) }
 
     var body: some View {
@@ -338,7 +340,7 @@ struct ReplaceExerciseSheet: View {
         VStack(spacing: 10) {
             Text(verbatim: helper).font(Typo.small).foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: L10n.tr("Nahradit pro dnešek")) { commit(every: false) }
+            PrimaryButton(title: L10n.tr(today ? "Nahradit pro dnešek" : "Nahradit v tomto tréninku")) { commit(every: false) }
                 .disabled(selected == nil)
             if selected != nil, everyWorkout, !otherMuscle, selected != fromPlan {
                 SecondaryButton(title: "Nahradit ve všech trénincích") { commit(every: true) }
@@ -363,7 +365,7 @@ struct ReplaceExerciseSheet: View {
             return done > 0 ? L10n.f("Hotové série zůstanou u cviku %@.", name) : L10n.tr("Vyber cvik, kterým ho nahradíš.")
         }
         let start = kg.map { L10n.f("Začni na %@ %@.", GymCoach.shown($0), Units.weightUnit) } ?? L10n.tr("Ještě nemáš zapsanou sérii, tak začni zlehka a přidávej.")
-        if otherMuscle { return L10n.f("Jen dnes, tvůj plán si nechá %@.", name) + " " + start }
+        if otherMuscle { return L10n.f(today ? "Jen dnes, tvůj plán si nechá %@." : "Jen v tomto tréninku, tvůj plán si nechá %@.", name) + " " + start }
         let into = left > 0 && done > 0 ? L10n.f("Zbylé série budou %@.", ExerciseCatalog.shownName(selected)) : ""
         return [into, start].filter { !$0.isEmpty }.joined(separator: " ")
     }
