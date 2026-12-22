@@ -93,6 +93,8 @@ final class FoodShortcutsTests: XCTestCase {
         XCTAssertEqual(RecipeEditorView.nameAfterReturn("\n", before: "Oats, banana"), "Oats, banana")
         XCTAssertEqual(RecipeEditorView.nameAfterReturn("Oats\n", before: "Oats"), "Oats")
         XCTAssertEqual(RecipeEditorView.nameAfterReturn("Oats\nbanana", before: ""), "Oats banana")
+        XCTAssertEqual(RecipeEditorView.nameAfterReturn("Oats\nbanana\n", before: ""), "Oats banana")
+        XCTAssertEqual(RecipeEditorView.nameAfterReturn("Oa\nts", before: "Oats"), "Oats", "Return inside a word")
     }
 
     @MainActor func testACorrectedFoodOffersTheRecipeAgain() {
