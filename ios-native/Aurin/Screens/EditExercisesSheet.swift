@@ -298,7 +298,7 @@ struct ExercisePicker: View {
     private var filtered: [GymCatalogExercise] {
         let words = ExerciseCatalog.fold(query).split(separator: " ")
         let found: [GymCatalogExercise] = catalog.filter { ex in
-            let text = ExerciseCatalog.fold([ex.name, ex.muscle ?? "", ex.station ?? ""].joined(separator: " "))
+            let text = ExerciseCatalog.fold([ex.name, ex.muscle ?? "", ex.station ?? "", ex.search ?? ""].joined(separator: " "))
             guard words.allSatisfy({ text.contains($0) }) else { return false }
             if let muscle, !ExerciseCatalog.works(ex, muscle) { return false }
             return true
