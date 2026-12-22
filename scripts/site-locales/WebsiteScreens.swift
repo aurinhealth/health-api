@@ -54,32 +54,43 @@ final class WebsiteScreens: XCTestCase {
     /// The squat of the evening workout as it really runs, set by set with the whole rest, so the
     /// homepage shows the app and never a number written over it.
     func testWorkout() throws {
-        let words = ["en": (start: "Start workout", done: "Set done", next: "Start set"),
-                     "cs": (start: "Začít trénink", done: "Série hotová", next: "Začít sérii")]
+        let words = ["en": (start: "Start workout", done: "Set done"),
+                     "cs": (start: "Začít trénink", done: "Série hotová")]
+        var asked = false
         try eachLook { lang, look in
             let word = try XCTUnwrap(words[lang])
             // From Training: its card is the sample day's. The day's own page compares it with the
             // real date and offers to move a past workout instead of starting it.
-            look.launch("-tab", "training")
-            look.tap(word.start)
-            Thread.sleep(forTimeInterval: 3)
-            look.tap(word.done)
-            // The first rest asks to send notifications.
+            func open() {
+                look.launch("-tab", "training")
+                look.tap(word.start)
+                Thread.sleep(forTimeInterval: 3)
+            }
+            // The first rest asks to send notifications: answered before the pictures, and the
+            // sample day starts again with the next launch.
             let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(
                 NSPredicate(format: "label IN %@", ["Allow", "Povolit"])).firstMatch
-            if allow.waitForExistence(timeout: 5) { allow.tap() }
-            look.tap(word.next)
-            Thread.sleep(forTimeInterval: 2)
+            if !asked {
+                open()
+                look.tap(word.done)
+                if allow.waitForExistence(timeout: 5) { allow.tap() }
+                asked = true
+            }
+            open()
             try look.shot("training-set")
             look.tap(word.done)
             let rest = Date()
+            // Half a second past the whole one: the clock's digits roll when the second changes.
+            func wait(_ seconds: Double) {
+                let left = rest.addingTimeInterval(seconds + 0.5).timeIntervalSinceNow
+                if left > 0 { Thread.sleep(forTimeInterval: left) }
+            }
             for step in 0..<9 {
-                let wait = rest.addingTimeInterval(1 + Double(step) * 10).timeIntervalSinceNow
-                if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                wait(1 + Double(step) * 10)
                 try look.shot("training-rest-\(step)")
             }
-            look.tap(word.next)
-            Thread.sleep(forTimeInterval: 2)
+            // The rest runs out by itself and the next set is on.
+            wait(92)
             try look.shot("training-set-2")
         }
     }
