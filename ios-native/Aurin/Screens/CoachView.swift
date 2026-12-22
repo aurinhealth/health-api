@@ -133,6 +133,8 @@ struct CoachView: View {
         var rating: String? = nil
         /// The athlete's message got no answer: why, and Try again under it.
         var failed: String? = nil
+        /// The data question that failed: Try again asks the data again, not the AI.
+        var prompt: CoachTopicPrompt? = nil
         /// What the answer was made from, small under it (a live answer only).
         var sources: AssistantResult.Sources? = nil
         /// The chips of the server's question under this message (ChatDetail.question): one tap answers.
@@ -205,7 +207,7 @@ struct CoachView: View {
                             if needsSubscription { AISubscriptionCard { Paywall.present(model) } }
                             if usedUp {
                                 // The app's voice, not the coach's (D-KOUC-2), and no number (Petr, step 5).
-                                CoachSystemLine(text: L10n.tr(CoachAllowance.tomorrow ? "Zprávy na tento týden jsi vyčerpal. Nové přijdou zítra." : "Zprávy na tento týden jsi vyčerpal. Nové přijdou v pondělí."))
+                                CoachSystemLine(text: L10n.tr(CoachAllowance.tomorrow(allowance?.resetsOn) ? "Zprávy na tento týden jsi vyčerpal. Nové přijdou zítra." : "Zprávy na tento týden jsi vyčerpal. Nové přijdou v pondělí."))
                                 CoachUsedUpCard(more: packsOnSale ? { morePacks = true } : nil)
                             }
                             if let error { CoachSystemLine(text: error) }
@@ -425,8 +427,13 @@ struct CoachView: View {
     }
 
     private func topicPrompts(_ topic: CoachTopic) -> [CoachTopicPrompt] {
-        topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
-                      planned: (model.training?.sessions ?? []).contains { $0.status != "done" })
+        let sessions = model.training?.sessions
+        // Not loaded yet counts as data: only a known gap leaves a question out (audit K17).
+        return topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
+                             planned: (sessions ?? []).contains { $0.status != "done" },
+                             sleeps: model.health.map(CoachTopic.enoughNights) ?? true,
+                             hrv: model.health.map { $0.hrv?.series.isEmpty == false || $0.restingHR?.series.isEmpty == false } ?? true,
+                             trained: sessions.map { $0.contains { $0.status == "done" && $0.sport != "walk" } } ?? true)
     }
 
     /// The AI consent with the onboarding's full text (AIConsentCard); the
@@ -477,11 +484,11 @@ struct CoachView: View {
                                         send: { prompt in Task { await ask(prompt) } },
                                         fill: { prompt in input = prompt.text; filled = prompt; focused = true })
                 } else {
-                    CoachTopicCards { picked in withMotion { topic = picked } }.padding(.bottom, 4)
+                    CoachTopicCards(topics: CoachTopic.allCases.filter { !topicPrompts($0).isEmpty }) { picked in withMotion { topic = picked } }.padding(.bottom, 4)
                 }
             }
             if usedUp {
-                Text(CoachAllowance.placeholder).font(Typo.small).foregroundStyle(Palette.muted)
+                Text(CoachAllowance.placeholder(allowance?.resetsOn)).font(Typo.small).foregroundStyle(Palette.muted)
             } else if let allowance, allowance.left > 0, allowance.left <= 4 {
                 Text(allowance.counter).font(Typo.small).foregroundStyle(Palette.muted)
             }
@@ -531,7 +538,7 @@ struct CoachView: View {
             .disabled(!canSend)
             .padding(.bottom, 6)
             .accessibilityLabel("Odeslat")
-            .accessibilityValue(usedUp ? L10n.tr(CoachAllowance.tomorrow ? "nedostupné do zítřka" : "nedostupné do pondělí") : "")
+            .accessibilityValue(usedUp ? L10n.tr(CoachAllowance.tomorrow(allowance?.resetsOn) ? "nedostupné do zítřka" : "nedostupné do pondělí") : "")
         }
         .padding(.leading, 6).padding(.trailing, 4)
         .frame(minHeight: 56)
@@ -754,6 +761,10 @@ struct CoachView: View {
     /// Try again under a message that got no answer: it goes out once more.
     private func retry(_ bubble: Bubble) {
         guard bubble.mine, bubble.failed != nil, !sending else { return }
+        if let prompt = bubble.prompt {
+            Task { await ask(prompt, again: true) }
+            return
+        }
         photo = failedPhoto
         failedPhoto = nil
         // The failed text goes out as it was; a draft typed meanwhile stays in the field (audit K1).
@@ -1103,20 +1114,27 @@ struct CoachView: View {
 
     /// A topic's question: one with an intent is answered from data (no AI,
     /// not counted), the others go to the coach as typed.
-    private func ask(_ prompt: CoachTopicPrompt) async {
+    /// `again`: Try again under one that failed; a draft typed meanwhile stays.
+    private func ask(_ prompt: CoachTopicPrompt, again: Bool = false) async {
         guard let intent = prompt.intent, !model.demo, !sending else {
             input = prompt.text
             await send()
             return
         }
-        input = ""
+        if !again { input = "" }
         error = nil
         aiNoteSeen = true
+        messages.removeAll { $0.mine && $0.failed != nil }
         let mine = Bubble(mine: true, text: prompt.text)
         messages.append(mine)
         sending = true
         let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: ghost)
         sending = false
+        // The data did not load: said under the question with Try again, no AI instead.
+        if let failure = result?.failure {
+            edit(mine.id) { $0.failed = failure; $0.prompt = prompt }
+            return
+        }
         guard let result, let card = result.card else {
             // An older server or Chat v1 off: the coach answers it as before.
             messages.removeAll { $0.id == mine.id }
@@ -2646,7 +2664,7 @@ struct CoachSettingsSheet: View {
             // Only a loaded status without an allowance is no limit; before it loads, nothing yet.
             guard status != nil else { return usageFailed ? L10n.tr("Limit se nepodařilo načíst. Zkus to znovu později.") : " " }
             guard allowance != nil else { return L10n.tr("Bez týdenního limitu") }
-            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
+            return L10n.f("Zbývá %lld %% týdenního limitu", 100 - percent) + ". " + L10n.tr(CoachAllowance.tomorrow(allowance?.resetsOn) ? "Obnoví se zítra." : "Obnoví se v pondělí.")
         }()
         return usageCard(title: "Týdenní limit", trailing: trailing, fraction: isPro ? used : 0.04,
                          color: used >= 0.9 ? Palette.amber : Palette.blue, subtitle: subtitle)

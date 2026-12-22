@@ -67,7 +67,7 @@ extension DemoData {
         "Přítahy v předklonu": "Bent-over rows",
         "Rumunský mrtvý tah": "Romanian deadlift",
         "Výpady": "Lunges",
-        "Tlaky s jednoručkami nad hlavu": "DB shoulder press",
+        "Tlaky s jednoručkami nad hlavu": "Seated Dumbbell Shoulder Press",
         "Ramena": "Shoulders",
         "Přední stehna": "Quads",
         "Hrudník": "Chest",

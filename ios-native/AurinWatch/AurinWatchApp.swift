@@ -10,6 +10,11 @@ struct AurinWatchApp: App {
     @Environment(\.scenePhase) private var phase
     @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var delegate
 
+    init() {
+        // "Not sure" answers kept under an old exercise name (WatchShared/ExerciseRenames.swift).
+        ExerciseName.moveKeptChoices()
+    }
+
     var body: some Scene {
         WindowGroup {
             WatchRoot()

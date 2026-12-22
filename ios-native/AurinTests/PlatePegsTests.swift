@@ -10,15 +10,15 @@ final class PlatePegsTests: XCTestCase {
     }
 
     func testTheMachinesKindDecidesUntilChosen() {
-        XCTAssertTrue(PlateBar.onePeg("T-bar row", stations: ["t_bar_row"]))
-        XCTAssertFalse(PlateBar.onePeg("Hack squat", stations: ["hack_squat"]))
+        XCTAssertTrue(PlateBar.onePeg("T-Bar Row", stations: ["t_bar_row"]))
+        XCTAssertFalse(PlateBar.onePeg("Hack Squat", stations: ["hack_squat"]))
     }
 
     func testTheChoiceIsKeptForTheExercise() {
-        PlateBar.savePegs(1, for: "Hack squat")
-        PlateBar.savePegs(2, for: "T-bar row")
-        XCTAssertTrue(PlateBar.onePeg("Hack squat", stations: ["hack_squat"]))
-        XCTAssertFalse(PlateBar.onePeg("T-bar row", stations: ["t_bar_row"]))
-        XCTAssertFalse(PlateBar.onePeg("Pivot leg press", stations: ["pivot_leg_press"]))
+        PlateBar.savePegs(1, for: "Hack Squat")
+        PlateBar.savePegs(2, for: "T-Bar Row")
+        XCTAssertTrue(PlateBar.onePeg("Hack Squat", stations: ["hack_squat"]))
+        XCTAssertFalse(PlateBar.onePeg("T-Bar Row", stations: ["t_bar_row"]))
+        XCTAssertFalse(PlateBar.onePeg("Leg Press", stations: ["pivot_leg_press"]))
     }
 }

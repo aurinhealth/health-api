@@ -14,7 +14,7 @@ final class CoachGymCardTests: XCTestCase {
 
     func testCellsCountExercisesAndWorkSets() {
         let rows = [row("WARMUP", "Bench press"), row("WORK", "Bench press"), row("WORK", "Bench press"),
-                    row("WORK", "Lunge", side: "L"), row("WORK", "Lunge", side: "P"), row("DROP", "Lat pulldown"), row("WORK", "Lat pulldown")]
+                    row("WORK", "Lunge", side: "L"), row("WORK", "Lunge", side: "P"), row("DROP", "Lat Pulldown"), row("WORK", "Lat Pulldown")]
         let proposal = GymProposal(draftId: nil, planName: "Upper Body", rationale: nil, rows: rows, muscles: [:])
         let cells = CoachGymCard.cells(proposal, minutes: 75)
         XCTAssertEqual(cells.map(\.value), [GymCoach.clock(75).value, "3", "4"])
