@@ -85,7 +85,7 @@ struct FoodHero: View {
     private func parts(_ target: Double) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             FoodTargetBar(eaten: eaten, target: target, parts: food.targetParts)
-            TargetPartsRow(parts: food.targetParts, target: target, more: linked)
+            TargetPartsRow(parts: food.targetParts, target: target, week: food.weekChange?.kcal ?? 0, more: linked)
         }
         .contentShape(Rectangle())
     }

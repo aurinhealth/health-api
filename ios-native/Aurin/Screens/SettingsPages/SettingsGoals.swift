@@ -136,7 +136,7 @@ struct GoalsSettingsView: View {
         .settingsSaveBar(enabled: changes != original, saving: store.saving) { Task { await save() } }
         .sheet(item: $editing) { goal in
             switch goal {
-            case .kcal: CalorieGoalSheet(store: store, auto: model.settingsToday?.nutrition.autoTarget ?? model.todayGoals?.kcal)
+            case .kcal: CalorieGoalSheet(store: store, auto: model.settingsToday?.nutrition.autoTarget ?? model.todayGoals?.ownKcal)
             case .water: WaterGoalSheet(store: store, water: model.settingsToday?.nutrition.water, goalMl: model.todayGoals?.waterMl, today: AppModel.localDate(Date()))
             }
         }
@@ -157,7 +157,7 @@ struct GoalsSettingsView: View {
         // A changed goal shows on Today and in the rows above.
         .onChange(of: store.profile) { old, new in
             if ["kcalGoal", "waterMode", "waterGoal", "waterStart", "waterStep"].contains(where: { old[$0] != new[$0] }) {
-                Task { await model.reloadToday() }
+                Task { await model.goalsChanged() }
             }
         }
         // Once: coming back from Spánek keeps what was typed here.
@@ -220,7 +220,7 @@ struct GoalsSettingsView: View {
     /// "Auto, 2 450 kcal" or "Vlastní, 2 200 kcal".
     private var kcalValue: String {
         let own = store.profile["kcalGoal"]?.number
-        let value = own ?? model.todayGoals?.kcal
+        let value = own ?? model.todayGoals?.ownKcal
         return L10n.tr(own != nil ? "Vlastní" : "Auto") + (value.map { ", " + Fmt.int($0) + " kcal" } ?? "")
     }
 

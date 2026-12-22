@@ -139,13 +139,13 @@ struct SettingsGoalsCard: View {
         // A goal saved in a sheet shows on Today and on the card, as from Cíle.
         .sheet(item: $editing, onDismiss: {
             if ["kcalGoal", "waterMode", "waterGoal", "waterStart", "targetWeight"].contains(where: { before[$0] != store.profile[$0] }) {
-                Task { await model.reloadToday() }
+                Task { await model.goalsChanged() }
             }
         }) { goal in
             let today = model.settingsToday
             switch goal {
             case .sleep: SleepGoalSheet(store: store)
-            case .kcal: CalorieGoalSheet(store: store, auto: today?.nutrition.autoTarget ?? model.todayGoals?.kcal)
+            case .kcal: CalorieGoalSheet(store: store, auto: today?.nutrition.autoTarget ?? model.todayGoals?.ownKcal)
             case .water: WaterGoalSheet(store: store, water: today?.nutrition.water, goalMl: model.todayGoals?.waterMl, today: AppModel.localDate(Date()))
             case .weight: TargetWeightSheet(store: store, latest: today?.weight?.latest)
             }
@@ -195,8 +195,8 @@ struct SettingsGoalsCard: View {
         let today = model.settingsToday
         // Tonight's need, as the Sleep planner shows it, not last night's (617 #3).
         let sleepGoal = store.profile["sleepGoal"]?.number ?? today?.tonight?.need.map(Double.init)
-        // The day's one set of goals, the numbers Today and Food show (617 #3).
-        let kcal = model.todayGoals?.kcal
+        // The day's one set of goals, the numbers Today and Food show (617 #3), without what only this week adds.
+        let kcal = model.todayGoals?.ownKcal
         let water = Self.waterGoal(store, model.todayGoals?.waterMl)
         let weightGoal = store.profile["targetWeight"]?.number ?? today?.weight?.goal
         return [

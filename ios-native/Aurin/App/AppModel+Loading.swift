@@ -125,6 +125,7 @@ extension AppModel {
             // New nights or workouts reach the other tabs too: the sleep
             // detail opened from Today, Training's day, Food's calories.
             if changed { followOtherTabs() }
+            scope.task { await self.followWeek() }
             async let status = try? api.athleteStatus()
             if !aiConsentLoaded { scope.task { await self.loadAIConsent() } }
             if selectedDate == nil, let today {
@@ -368,6 +369,9 @@ extension AppModel {
     func setAthleteStatus(_ status: String, until: String?, note: String?, cancel: [String] = []) async throws {
         guard !demo else { athleteStatus = AthleteStatus(status: status, note: note, statusUntil: until); today = DemoData.today(status: status); return }
         athleteStatus = try await api.setAthleteStatus(status, until: until, note: note, cancel: cancel)
+        // The week never takes food off a sick or injured athlete.
+        WeekTarget.keep(WeekTarget.withoutCuts(WeekTarget.header() ?? ""))
+        weekBehind = true
         await refresh()
         if training != nil { await refreshTraining() }
     }

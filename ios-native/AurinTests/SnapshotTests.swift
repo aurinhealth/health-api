@@ -462,6 +462,17 @@ final class SnapshotTests: XCTestCase {
         let water = #"{"ml":0,"target":2600,"entries":0}"#
         let over = try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"2026-10-05","kcal":2420,"target":2300,"trainingBonus":0,"sentence":null,"macros":\#(macros),"meals":[],"water":\#(water),"targetParts":{"base":2300,"workouts":0,"planned":0}}"#.utf8))
         try render("food-over", glow: Palette.Glow.food) { FoodHero(food: over, linked: false).padding(24).padding(.top, 30) }
+        // What the week adds: its own part under the bar and in the detail.
+        let added = try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"2026-10-05","kcal":1200,"target":2480,"weekChange":{"kcal":180},"trainingBonus":0,"sentence":null,"macros":\#(macros),"meals":[],"water":\#(water),"targetParts":{"base":2300,"workouts":0,"planned":0}}"#.utf8))
+        try render("food-week-added", glow: Palette.Glow.food) {
+            VStack(alignment: .leading, spacing: 30) {
+                FoodHero(food: added, linked: false)
+                TargetPartsRow(parts: DemoData.food.targetParts, target: 2830, week: 180, more: true)
+                TargetPartsRow(parts: nil, target: 2280, week: 180)
+                TargetSourceCard(parts: DemoData.food.targetParts!, target: 2830, week: 180, isToday: true)
+            }
+            .padding(24).padding(.top, 30)
+        }
         let empty = #"{"carbs":{"eaten":0,"target":null},"protein":{"eaten":0,"target":null},"fat":{"eaten":0,"target":null}}"#
         let newUser = try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"2026-10-08","kcal":0,"target":null,"trainingBonus":null,"sentence":null,"macros":\#(empty),"meals":[],"water":\#(water)}"#.utf8))
         try render("food-no-target", glow: Palette.Glow.food) { FoodContent(food: newUser).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }

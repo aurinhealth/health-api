@@ -18,6 +18,7 @@ struct FoodWeekView: View {
     @State private var sent: [OutboxOverlay] = []
     @State private var opened: WeekDayTarget?
     @State private var logging: WeekDayTarget?
+    @AppStorage(WeekDayAnswers.key) private var answers = ""
 
     private var today: String { model.demo ? DemoData.foodWeek.today : AppModel.localDate(Date()) }
     /// Monday of the week on screen: the shown week never carries another one's numbers.
@@ -43,6 +44,8 @@ struct FoodWeekView: View {
             sent += gone.flatMap(\.overlays)
             attempt += 1
         }
+        // An answer about a day moves the targets of the days left, on Food and Today too.
+        .onChange(of: answers) { if let week { model.scope.task { await model.weekLoaded(week) } } }
         // Back after midnight the week has another today.
         .onChange(of: phase) { _, now in if now == .active { attempt += 1 } }
         // Not onDisappear: a scanner or camera over the sheet hides it too, and the day must stay chosen.
@@ -98,6 +101,7 @@ struct FoodWeekView: View {
             sent.removeFirst(min(had, sent.count))
             // An open day keeps its own numbers, loaded by its sheet.
             if opened == nil { live = [:] }
+            await model.weekLoaded(answer)
         } catch {
             if !Task.isCancelled, asked == monday { failed = true }
         }

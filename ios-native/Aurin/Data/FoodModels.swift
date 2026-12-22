@@ -23,6 +23,12 @@ struct FoodSnapshot: Decodable, Equatable {
     var missingText: String? = nil
     /// From 10 h of sport a week: why the losing goal goes slower (app-food.js heavyTraining).
     var heavyTraining: String? = nil
+    /// What Food → Week adds to the day's own target, already in `target` (src/food-week-change.js).
+    var weekChange: WeekChange? = nil
+
+    struct WeekChange: Decodable, Equatable {
+        let kcal: Double
+    }
 
     struct TargetParts: Decodable, Equatable {
         let base: Double
