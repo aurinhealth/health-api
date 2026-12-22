@@ -6053,3 +6053,7 @@
 "Kouče se teď nepodařilo načíst" = "The coach couldn’t load right now";
 "Zprávy navíc: %lld." = "Extra messages: %lld.";
 "Otevřít" = "Open";
+"%@: zatím bez tréninku" = "%@: no workout yet";
+"Trénink přidán" = "Workout added";
+"Týden se mezitím změnil. Vygeneruj ho znovu v Nastavení plánu." = "Your week has changed since. Generate it again in Plan settings.";
+"Trénink se nepodařilo vrátit. Smaž ho v plánu." = "Couldn't take the workout back. Remove it in the plan.";
