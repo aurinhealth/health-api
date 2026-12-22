@@ -2003,6 +2003,7 @@
 "Zatím žádné cviky" = "No exercises yet";
 "Rychlost" = "Speed";
 "Zahodit trénink?" = "Discard workout?";
+"Zahodit trénink smaže i hotové série." = "Discard workout also deletes the sets you finished.";
 "Dokončit trénink?" = "Finish workout?";
 "Ještě nemáš hotové všechny série." = "Some sets aren't done yet.";
 "Trénink zmizí z plánu dne, smažou se zapsané série i trénink uložený do Apple Health." = "The workout leaves the day's plan; the logged sets and the workout saved to Apple Health will be deleted.";
