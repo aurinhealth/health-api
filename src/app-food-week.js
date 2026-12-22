@@ -102,6 +102,8 @@ export function buildFoodWeek({ today, days, keeps = () => null }) {
     // rest is the days after today's). None on Sunday.
     todayLeft: left > 0 && share != null ? Math.max(0, Math.round((share - eatenToday) / 10) * 10) : null,
     unlogged: unlogged.length,
+    // A part of a day could not be read: the app changes no target by such a week.
+    ...(days.some(d => d.degraded) ? { incomplete: true } : {}),
     days: list
   };
 }

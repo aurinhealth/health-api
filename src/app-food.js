@@ -11,6 +11,7 @@ import { typeName } from "./activity-type.js";
 import { heatAdvice, indoorText } from "./heat-advice.js";
 import { isHardSession } from "./session-intensity.js";
 import { mealSplit } from "./fuel-day.js";
+import { withWeekChange } from "./food-week-change.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
@@ -65,7 +66,8 @@ function noteOf(entry) {
 // adds nothing, so the day never shows "+433 trénink" on a target it did not move.
 export function dayCalories(nutrition = {}) {
   const breakdown = nutrition.calorieBreakdown || {};
-  const target = num(nutrition.calorieTarget);
+  // What the week adds (food-week-change.js) is neither: the day's own target is split.
+  const target = num(nutrition.weekChange?.target ?? nutrition.calorieTarget);
   const raw = num(breakdown.activityAdjustment) != null ? Math.round(num(breakdown.activityAdjustment) * (num(breakdown.trainingCoverage) ?? 0.7)) : null;
   if (target == null) return { target: null, everyday: null, bonus: raw };
   // An own goal (Cíle → Kalorie) is the same every day.
@@ -123,12 +125,14 @@ export function targetParts(nutrition = {}, { past = false } = {}) {
   return { base, workouts: done.total, planned: planned.total, coverage, lines, items: [...done.items, ...planned.items] };
 }
 
-export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {}, slots = null, forecast = null }) {
+// ownTarget: the day's own target, without what Food → Week adds to it (the week itself works that out).
+export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {}, slots = null, forecast = null, ownTarget = false }) {
+  if (!ownTarget) daily = withWeekChange(daily, date);
   const chosen = Array.isArray(slots) && slots.length ? MEALS.filter(m => slots.includes(m.type)).map(m => m.type) : USUAL;
   const nutrition = daily.nutrition || {};
   const macros = nutrition.macros || {};
   const breakdown = nutrition.calorieBreakdown || {};
-  const { target, everyday, bonus } = dayCalories(nutrition);
+  const { everyday, bonus } = dayCalories(nutrition), target = num(nutrition.calorieTarget);
 
   const entries = (Array.isArray(food.entries) ? food.entries : [])
     .filter(e => e && !["planned", "cancelled"].includes(e.status))
@@ -240,6 +244,8 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
     everyday,
     // The target in its parts: base, workouts done and planned (Food screen).
     targetParts: targetParts(nutrition, { past: date < localToday() }),
+    // What the week adds to the parts, or takes off them (food-week-change.js).
+    ...(nutrition.weekChange ? { weekChange: nutrition.weekChange } : {}),
     // For the coach's text (screen-texts.js): the hour, the safe minimum and the weight goal.
     hour,
     minimumKcal: num(breakdown.floorTarget ?? breakdown.minTarget),

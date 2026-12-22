@@ -7,6 +7,7 @@ import { generateStrengthPlan, plannedSessionFromRows, weeklyGymDays } from "./s
 import { readGymPlan, writeStrengthPlanToDb, syncGymPlanHistory } from "./gym-plan-store.js";
 import { buildNutritionPlan, withAppTarget } from "./nutrition-intelligence.js";
 import { applyEnergyBudget } from "./energy-budget.js";
+import { withWeekChange } from "./food-week-change.js";
 import { googleDashboard } from "./google-dashboard.js";
 import { loadEffectiveProfile } from "./profile-suggestions.js";
 import { writeStrengthPlanToIntervals } from "./intervals-strength.js";
@@ -44,7 +45,7 @@ async function appDailyTarget(env, ctx, date) {
     const daily = await response.json();
     const profile = await loadEffectiveProfile(env.DB, env.USER_ID);
     if (profile) applyEnergyBudget(daily, profile, await googleDashboard(env.DB, day).catch(() => null));
-    return daily;
+    return withWeekChange(daily, day);
   } catch (error) {
     console.error("App calorie target unavailable", error.message);
     return null;
