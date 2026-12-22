@@ -43,6 +43,19 @@ final class ExerciseRenamesTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "plateBars"))
     }
 
+    func testTheStackAndPegsKeptForAGymMove() {
+        defaults.set(["gym1|Low row|lb": [15.0, 2.5, 10, 2], "|Low row|kg": [5.0, 0, 5, 0]], forKey: "weightStacks")
+        defaults.set(["gym1|Low row": true, "gym1|Seated Cable Row": false, "gym2|Low row": true], forKey: "machineUses")
+        defaults.set(["Hack squat": 1], forKey: "platePegs")
+        ExerciseName.moveKeptChoices(defaults)
+        XCTAssertEqual(defaults.dictionary(forKey: "weightStacks") as? [String: [Double]],
+                       ["gym1|Seated Cable Row|lb": [15, 2.5, 10, 2], "|Seated Cable Row|kg": [5, 0, 5, 0]])
+        // The choice already made under the new name wins.
+        XCTAssertEqual(defaults.dictionary(forKey: "machineUses") as? [String: Bool],
+                       ["gym1|Seated Cable Row": false, "gym2|Seated Cable Row": true])
+        XCTAssertEqual(defaults.dictionary(forKey: "platePegs") as? [String: Int], ["Hack Squat": 1])
+    }
+
     func testADayKeptOnThePhoneOpensUnderTheNewNames() throws {
         let row = { (name: String) -> [JSONValue] in ["WORK", name, "1", "50", "10"].map { .string($0) } }
         let head = Array(repeating: [JSONValue.string("Low row"), .string("Low row")], count: GymDay.firstSetRow)

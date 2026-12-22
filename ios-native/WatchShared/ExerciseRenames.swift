@@ -16,7 +16,7 @@ extension ExerciseName {
         return out
     }
 
-    /// Choices kept for each exercise on the phone or the watch (pounds, the bar, both sides,
+    /// Choices kept for each exercise on the phone or the watch (pounds, the bar, the stack, both sides,
     /// "Not sure" about the cable) move to the new names. Runs at every start;
     /// with no old name left it writes nothing. A choice already made under the
     /// new name wins.
@@ -31,10 +31,14 @@ extension ExerciseName {
             }.filter { seen.insert($0).inserted }
             if moved != kept { defaults.set(moved, forKey: key) }
         }
-        if let bars = defaults.dictionary(forKey: "plateBars") as? [String: String] {
-            var moved = bars.filter { current($0.key) == $0.key }
-            for name in bars.keys.sorted() where moved[current(name)] == nil { moved[current(name)] = bars[name] }
-            if moved != bars { defaults.set(moved, forKey: "plateBars") }
+        // The bar, the pegs, stack or plates and the stack's setup. The last two
+        // are kept as "gym|name" and "gym|name|kg".
+        for key in ["plateBars", "platePegs", "machineUses", "weightStacks"] {
+            guard let kept = defaults.dictionary(forKey: key) else { continue }
+            let renamedKey = { (item: String) in item.components(separatedBy: "|").map(current).joined(separator: "|") }
+            var moved = kept.filter { renamedKey($0.key) == $0.key }
+            for item in kept.keys.sorted() where moved[renamedKey(item)] == nil { moved[renamedKey(item)] = kept[item] }
+            if Set(moved.keys) != Set(kept.keys) { defaults.set(moved, forKey: key) }
         }
     }
 
