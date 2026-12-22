@@ -41,6 +41,8 @@ extension DemoData {
             "Sleep 7 h 12 min, a little under your need. HRV is above your usual range for the third day.",
         "Spánek 7 h 38 min, kousek pod potřebou. HRV je pod obvyklým rozmezím a klidový tep nad ním.":
             "Sleep 7 h 38 min, a little under your need. HRV is below your usual range and resting heart rate above it.",
+        "Lehká jízda místo Tempa, ať se tělo dotáhne.":
+            "An easy ride instead of tempo while your body catches up.",
         "Tempo dnes vyměň za lehkou jízdu, ať se tělo dotáhne.":
             "Swap today's tempo for an easy ride while your body catches up.",
         "Horní polovinu těla dej naplno, dřep jen krátce.":
@@ -63,6 +65,10 @@ extension DemoData {
             "Why today: high readiness and a rested upper body. Legs get only a short squat block after this morning's run, to stay fresh for Saturday's long run.",
         "Dřep": "Squat",
         "Tlak na lavici": "Bench press",
+        "Tlak s jednoručkami na lavici": "Dumbbell bench press",
+        "Kliky": "Push-ups",
+        "Tlak na hrudník na stroji": "Machine chest press",
+        "Lavička obsazená? Stejné svaly, stejná váha na ruku.": "Bench taken? Same muscles, same load per arm.",
         "Přítahy": "Rows",
         "Přítahy v předklonu": "Bent-over rows",
         "Rumunský mrtvý tah": "Romanian deadlift",
