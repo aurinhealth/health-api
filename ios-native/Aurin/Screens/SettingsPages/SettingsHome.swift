@@ -258,7 +258,7 @@ struct SettingsSectionTiles: View {
                 // a little smaller if it must; two at the accessibility sizes
                 // (one tile a row there).
                 Text(L10n.tr(title)).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
-                    .lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.8)
+                    .lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.65)
                     .fixedSize(horizontal: false, vertical: true)
                     .layoutPriority(1)
                 Spacer(minLength: 4)
