@@ -6,7 +6,7 @@ import { openWeekDays, clearDraftWeek, undoDraftWeek } from '../src/coach-sunday
 import { scheduleWorkoutInIntervals, ensureTrainingTables, CYCLING_WORKOUTS } from '../src/workout-library.js';
 import { writeStrengthPlanToDb, readGymPlan, saveGymPlan, cancelGymPlan } from '../src/gym-plan-store.js';
 import { writeStrengthPlanToIntervals } from '../src/intervals-strength.js';
-import { completeLocalWorkout, editLocalWorkout, localWorkout } from '../src/local-workouts.js';
+import { completeLocalWorkout, editLocalWorkout, localWorkout, storeLocalEvent } from '../src/local-workouts.js';
 import { gymRunning } from '../src/plan-context.js';
 import { shiftDate } from '../src/dashboard-shared.js';
 import { localToday } from '../src/user-time.js';
@@ -248,4 +248,42 @@ test('a repeated Undo leaves a gym logged since the first tap', async () => {
   await s.log(today);
   await s.undo([{ date: today, gymDate: today, newEventId: null, newGym: true }]);
   assert.equal(await s.gymOn(today), 'Own gym');
+});
+
+const bodyPump = (s, date, time = '12:00') => storeLocalEvent(s.db, { name: 'BodyPump', type: 'WeightTraining', moving_time: 3600, start_date_local: `${date}T${time}:00` }, { key: 'manual:' + date });
+
+for (const older of [false, true]) test('a class planned by hand next to the gym comes back too' + (older ? ', from an older backup' : ''), async () => {
+  const s = await setup();
+  await s.gym(D[0], 'Old gym', '18:00');
+  await bodyPump(s, D[0]);
+  const before = s.live(), { backups } = await s.clear();
+  assert.deepEqual(s.live(), []);
+  if (older) backups.forEach(b => { delete b.oldGymEventId; delete b.start; });
+  backups.push({ date: D[0], gymDate: D[0], newEventId: await s.gym(D[0], 'New gym', '07:00') });
+  assert.deepEqual(await s.undo(backups), []);
+  assert.deepEqual(s.live(), before);
+  assert.equal(await s.gymOn(D[0]), 'Old gym');
+});
+
+test('the class comes back also when the new gym of that day was trained', async () => {
+  const s = await setup();
+  await s.gym(today, 'Old gym');
+  await bodyPump(s, today);
+  const { backups } = await s.clear();
+  backups.push({ date: today, gymDate: today, newEventId: await s.gym(today, 'New gym') });
+  await s.log(today);
+  await s.undo(backups);
+  assert.equal(await s.gymOn(today), 'New gym');
+  assert.deepEqual(s.live().map(x => x.slice(17)), ['BodyPump', 'Strength — New gym']);
+});
+
+test('a gym moved to a day with its own comes back next to it', async () => {
+  const s = await setup();
+  await s.gym(D[1], 'Own gym', '18:00');
+  const moved = await s.gym(D[0], 'Moved gym', '07:00');
+  await editLocalWorkout(s.env, moved.replace('planned:', ''), { start_date_local: D[1] + 'T07:00:00' });
+  const before = s.live(), { backups } = await s.clear();
+  assert.equal(before.length, 2);
+  await s.undo(backups);
+  assert.deepEqual(s.live(), before);
 });
