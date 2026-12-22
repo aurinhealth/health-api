@@ -805,7 +805,7 @@ final class GymStore: ObservableObject {
     func cableAsk(_ exercise: WatchGym.Exercise) -> WatchGym.CableAsk? {
         guard let ask = exercise.cableAsk else { return nil }
         let answered = UserDefaults.standard.stringArray(forKey: Self.cableKey) ?? []
-        return answered.contains(exercise.name + "|" + ask.date) ? nil : ask
+        return answered.contains(ExerciseName.current(exercise.name) + "|" + ask.date) ? nil : ask
     }
 
     /// The answer: kept here; Full or Half weight also to the iPhone or the
@@ -813,7 +813,7 @@ final class GymStore: ObservableObject {
     func answerCable(exercise e: Int, ratio: Double?) {
         guard let ex = gym?.exercises[safe: e], let ask = ex.cableAsk else { return }
         let answered = UserDefaults.standard.stringArray(forKey: Self.cableKey) ?? []
-        UserDefaults.standard.set(Array((answered + [ex.name + "|" + ask.date]).suffix(100)), forKey: Self.cableKey)
+        UserDefaults.standard.set(Array((answered + [ExerciseName.current(ex.name) + "|" + ask.date]).suffix(100)), forKey: Self.cableKey)
         objectWillChange.send()
         guard let ratio else { return }
         let step = GymCable.step(pounds: ex.pounds == true || W.imperial)

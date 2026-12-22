@@ -40,16 +40,16 @@ extension ReadinessText {
     }
 
     /// The line under the number on Today: the zone's word in its colour, then
-    /// what the numbers say ("Good. In your usual range", "Good. Short sleep");
+    /// what the numbers say ("Good. In your usual range.", "Good. Short sleep.");
     /// another day only the word (the numbers line is today's).
     static func verdictLine(_ zone: String?, key: String?, off: [String]?) -> Text? {
         let rest: String? = key == "hard" || key == "usual"
             ? offLine(off ?? []) ?? L10n.tr("V obvyklém rozmezí")
             : numbersLine(key, off: off)
-        guard let word = verdictWord(zone, key: key) else { return rest.map { Text($0) } }
+        guard let word = verdictWord(zone, key: key) else { return rest.map { Text($0 + ".") } }
         let lead = Text(word.0).foregroundStyle(word.1)
         guard let rest else { return lead }
-        return lead + Text(" " + rest)
+        return lead + Text(" " + rest + ".")
     }
 
     /// A green, yellow or red line names what is off (p7, Petr 2026-11-23): "Short
@@ -82,7 +82,7 @@ struct WeatherCapsule: View {
         Button { open = true } label: {
             HStack(spacing: 5) {
                 if let weather {
-                    Image(systemName: WeatherText.symbol(weather.now?.code ?? weather.code, night: WeatherText.isNight))
+                    Image(systemName: WeatherText.symbol(weather.now?.code ?? weather.code, night: WeatherText.isNight(weather)))
                         .symbolRenderingMode(.multicolor)
                         .scaledFont(14, weight: .semibold, cap: .denseCap)
                     Text(verbatim: WeatherText.degrees(weather.now?.temp ?? weather.max))
@@ -181,6 +181,7 @@ struct TodayMorningQuestion: View {
                 }
                 VStack(alignment: .leading, spacing: 2) { words(answer) }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
             }
             Button { withMotion(.snappy) { changing = true } } label: {
                 Text("Změnit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.green)

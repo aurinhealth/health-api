@@ -5875,3 +5875,12 @@
 "Počítá se do dnešní rady" = "Fließt in den heutigen Rat ein";
 "Kouč o tom ví" = "Dein Coach weiß das";
 "Uloženo pro dnešek" = "Für heute gespeichert";
+"Dnešní změny" = "Änderungen heute";
+"Použít úpravy" = "Änderungen übernehmen";
+"přidáno" = "hinzugefügt";
+"Jiné pořadí cviků" = "Neue Reihenfolge der Übungen";
+"Upravené detaily sérií" = "Details der Sätze angepasst";
+"z %@ na %@" = "von %1$@ auf %2$@";
+"Trénink jsi mezitím upravil, takže se změny od kouče nepoužily." = "Du hast das Training inzwischen bearbeitet, deshalb wurden die Änderungen vom Coach nicht übernommen.";
+"odebráno" = "entfernt";
+"Zprávy navíc: %lld." = "Zusätzliche Nachrichten: %lld.";

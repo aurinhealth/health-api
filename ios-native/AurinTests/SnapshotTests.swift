@@ -213,6 +213,16 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(DayTimelineRows.stats(today.plan[0].session).map(\.label), ["Vzdálenost", "Čas", "Energie"])
     }
 
+    /// The steps by the time of their last sync: above what came after it (audit T11).
+    func testDayTimelineStepsByTheirSync() {
+        var today = DemoData.today
+        today.naps = [TodaySnapshot.Nap(start: "14:05", end: "15:43", minutes: 92)]
+        XCTAssertEqual(DayTimelineRows.make(today, now: 17 * 60, stepsTime: 13 * 60).map(\.id).prefix(6),
+                       ["sleep", "readiness", today.plan[0].id, "strain", "steps", "nap-14:05"])
+        XCTAssertEqual(DayTimelineRows.make(today, now: 17 * 60, stepsTime: 16 * 60 + 30).map(\.id).prefix(6),
+                       ["sleep", "readiness", today.plan[0].id, "strain", "nap-14:05", "steps"])
+    }
+
     /// A workout still to come reads as its card on Training: "1 h 18", Strain,
     /// never "78 min, 47 TSS" (611 retest, point 3).
     func testDayTimelinePlannedLine() {
@@ -496,7 +506,7 @@ final class SnapshotTests: XCTestCase {
         var day = DemoData.gym
         XCTAssertEqual(day.planName, "Celé tělo")
         let exercises = day.exercises
-        XCTAssertEqual(exercises.map(\.name), ["Dřep", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof press"])
+        XCTAssertEqual(exercises.map(\.name), ["Dřep", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof Press"])
         XCTAssertEqual(exercises[0].sets.count, 5)
         XCTAssertTrue(exercises[0].sets[0].warmup)
         XCTAssertEqual(exercises[0].doneCount, 1)
@@ -512,12 +522,12 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(day.exercises[0].doneCount, 1)
 
         day.replace(exercise: "Dřep", with: "Leg press")
-        XCTAssertEqual(day.exercises.map(\.name), ["Dřep", "Leg press", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof press"], "done sets keep the old name")
+        XCTAssertEqual(day.exercises.map(\.name), ["Dřep", "Leg press", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof Press"], "done sets keep the old name")
 
         let body = day.saveBody
         guard case .array(let rows) = body["values"], case .array(let full) = body["fullValues"] else { return XCTFail("body") }
         XCTAssertEqual(full.count, rows.count + 7)
-        XCTAssertEqual(rows.count, 19, "warm-up + 4 squat, 4 bench, 4 rows, 3 DB shoulder press, 3 Pallof")
+        XCTAssertEqual(rows.count, 19, "warm-up + 4 squat, 4 bench, 4 rows, 3 shoulder press, 3 Pallof")
     }
 
     func testTrainingSessionsDecode() {
@@ -772,12 +782,12 @@ final class SnapshotTests: XCTestCase {
         }
         // Exercise history (doc "Historie cviku: návrh"): Next time, records, sessions, chart.
         let historyDay = APIClient.localToday()
-        let pecDeck = GymHistory.Exercise(name: "Rear delt pec deck", sessions: [
+        let pecDeck = GymHistory.Exercise(name: "Reverse Pec Deck", sessions: [
             GymHistory.Session(date: historyDay, sets: [GymHistory.Lift(kg: 38, reps: 9, target: 9, rpe: nil), GymHistory.Lift(kg: 38, reps: 9, target: 9, rpe: nil), GymHistory.Lift(kg: 38, reps: 7, target: 9, rpe: nil)]),
             GymHistory.Session(date: ISODay.shift(historyDay, -15), sets: Array(repeating: GymHistory.Lift(kg: 31.7, reps: 12, target: nil, rpe: nil), count: 3)),
             GymHistory.Session(date: ISODay.shift(historyDay, -21), sets: [GymHistory.Lift(kg: 25, reps: 12, target: nil, rpe: nil), GymHistory.Lift(kg: 25, reps: 8, target: nil, rpe: nil)])
         ])
-        try render("gym-history", height: 1250) { ExerciseHistorySheet(name: "Rear delt pec deck", exercise: pecDeck).environment(AppModel(demo: true)) }
+        try render("gym-history", height: 1250) { ExerciseHistorySheet(name: "Reverse Pec Deck", exercise: pecDeck).environment(AppModel(demo: true)) }
         // The planned gym detail as concept K04/017: hero, coach sentence, parts, folded cards, figure, pinned Start.
         var plan = DemoData.gym
         for set in plan.exercises.flatMap(\.sets) where set.done { plan.undo(row: set.row) }
@@ -1183,9 +1193,9 @@ final class SnapshotTests: XCTestCase {
     func testPlanEditing() {
         var day = DemoData.gym
         day.moveExercise(from: 0, to: 3)
-        XCTAssertEqual(day.exercises.map(\.name), ["Tlak na lavici", "Přítahy", "Dřep", "Tlaky s jednoručkami nad hlavu", "Pallof press"])
+        XCTAssertEqual(day.exercises.map(\.name), ["Tlak na lavici", "Přítahy", "Dřep", "Tlaky s jednoručkami nad hlavu", "Pallof Press"])
         day.moveExercise(from: 2, to: 0)
-        XCTAssertEqual(day.exercises.map(\.name), ["Dřep", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof press"])
+        XCTAssertEqual(day.exercises.map(\.name), ["Dřep", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof Press"])
         XCTAssertEqual(day.planName, "Celé tělo", "the head of the sheet stays")
 
         let sets = day.exercises[1].sets.count
@@ -1224,7 +1234,7 @@ final class SnapshotTests: XCTestCase {
 
     func testEquipmentAndLibrary() throws {
         let home = GymEquipment(equipment: "home", selected: ["dumbbells", "adjustable_bench"], gymName: "", gymUrl: "", dumbbellWeights: [5, 10])
-        let curl = try JSONDecoder().decode(GymCatalogExercise.self, from: Data(#"{"name":"DB curl","muscle":"Biceps","stations":["dumbbells"]}"#.utf8))
+        let curl = try JSONDecoder().decode(GymCatalogExercise.self, from: Data(#"{"name":"Dumbbell Curl","muscle":"Biceps","stations":["dumbbells"]}"#.utf8))
         let press = try JSONDecoder().decode(GymCatalogExercise.self, from: Data(#"{"name":"Leg press","muscle":"Přední stehna","stations":["pivot_leg_press"],"muscles":{"quads":1,"hips":0.5}}"#.utf8))
         XCTAssertTrue(EquipmentView.fits(curl, home))
         XCTAssertFalse(EquipmentView.fits(press, home))
@@ -1976,7 +1986,7 @@ final class SnapshotTests: XCTestCase {
         try render("plan-gym-five", height: 2000) {
             NavigationStack { PlanDetailView(template: strength, active: nil, days: [0, 1, 2, 3, 4], gymPreview: gymPreview) }.environment(model)
         }
-        let gymResultJSON = #"{"id":10,"templateId":"gym-strength","name":"Síla","sport":"gym","startDate":"2026-10-19","endDate":"2027-01-10","ftpStart":null,"ftpEnd":null,"ctlStart":null,"ctlEnd":null,"sessionsDone":33,"sessionsPlanned":34,"minutesDone":0,"minutesPlanned":null,"completion":{"1":100,"2":100,"3":67,"4":100,"5":100,"6":100,"7":100,"8":100,"9":67,"10":100,"11":100,"12":100},"weeks":[\#(strengthWeeks)],"next":[],"lifts":[{"exercise":"Barbell back squat","before":136,"after":148},{"exercise":"Barbell bench press","before":104,"after":110},{"exercise":"Barbell Deadlift","before":158,"after":171}]}"#
+        let gymResultJSON = #"{"id":10,"templateId":"gym-strength","name":"Síla","sport":"gym","startDate":"2026-10-19","endDate":"2027-01-10","ftpStart":null,"ftpEnd":null,"ctlStart":null,"ctlEnd":null,"sessionsDone":33,"sessionsPlanned":34,"minutesDone":0,"minutesPlanned":null,"completion":{"1":100,"2":100,"3":67,"4":100,"5":100,"6":100,"7":100,"8":100,"9":67,"10":100,"11":100,"12":100},"weeks":[\#(strengthWeeks)],"next":[],"lifts":[{"exercise":"Barbell Back Squat","before":136,"after":148},{"exercise":"Barbell Bench Press","before":104,"after":110},{"exercise":"Barbell Deadlift","before":158,"after":171}]}"#
         let gymResult = try decoder.decode(PlanResult.self, from: Data(gymResultJSON.utf8))
         try render("plan-result-gym", glow: Palette.Glow.today, height: 1100) {
             NavigationStack { PlanResultContent(result: gymResult).padding(.horizontal, 24) }.environment(model)

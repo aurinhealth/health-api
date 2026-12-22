@@ -193,6 +193,7 @@ struct PlayedCard: View {
     let played: TodaySnapshot.Played
     /// Inside Today's coach card (its own block, as a missed workout's): no card of its own.
     var plain = false
+    @State private var requestId = UUID()
     @State private var rpe: Int?
     @State private var minutes: Double
     @State private var saving = false
@@ -282,13 +283,13 @@ struct PlayedCard: View {
     }
 
     private func save() async {
-        guard let rpe else { return }
+        guard !saving, !done, let rpe else { return }
         saving = true
         defer { saving = false }
         do {
             // The server's name of the type, in the app's language (the names may not be read yet on Today).
             let name = L10n.f(played.kind == "match" ? "%@: zápas" : "%@: trénink", played.name)
-            try await model.api.manualWorkout(name: name, date: played.date, sport: "other", type: played.type,
+            try await model.api.manualWorkout(requestId: requestId, name: name, date: played.date, sport: "other", type: played.type,
                                               minutes: Int(minutes), completed: true, rpe: rpe, notes: "")
             error = nil
             withMotion(.snappy) { done = true }

@@ -59,7 +59,8 @@ final class APIClient: @unchecked Sendable {
     /// 10: the coach's Zítra vstávání and Změnit typ aktivity cards (sleep_wake, activity_type).
     /// 11: the coach's Ukončit plán, Posunout závod, Přidat do vybavení, Vypnout oznámení and Venku/Uvnitř cards.
     /// 13: the coach's Zapsat prášek and Zrušit záznam prášku cards (pill_log, pill_clear).
-    static let apiLevel = 13
+    /// 14: the exercise names of 1.1.2; older apps still get the old ones (src/exercise-names-for-app.js).
+    static let apiLevel = 14
 
     /// An AI feature answered 402: AppModel shows the Aurin Pro offer.
     var onSubscriptionRequired: (@Sendable () -> Void)?
@@ -550,10 +551,10 @@ final class APIClient: @unchecked Sendable {
     /// A done one comes back with where it was sent (Aurin posílá).
     @discardableResult
     /// `type`: an Intervals.icu type picked under More (sport "other") or a kind of the sport itself.
-    func manualWorkout(name: String, date: String, sport: String, type: String? = nil, minutes: Int, completed: Bool, rpe: Int?, notes: String,
+    func manualWorkout(requestId: UUID, name: String, date: String, sport: String, type: String? = nil, minutes: Int, completed: Bool, rpe: Int?, notes: String,
                        start: Date? = nil, heart: WindowHeartRate? = nil, pairWith: String? = nil) async throws -> ManualWorkoutResult {
         var body: JSONObject = ["name": .string(name), "date": .string(date), "sport": .string(sport), "minutes": .number(Double(minutes)),
-                                "completed": .bool(completed), "notes": .string(notes), "requestId": .string(UUID().uuidString)]
+                                "completed": .bool(completed), "notes": .string(notes), "requestId": .string(requestId.uuidString)]
         if let type { body["type"] = .string(type) }
         if let rpe { body["rpe"] = .number(Double(rpe)) }
         if let start {

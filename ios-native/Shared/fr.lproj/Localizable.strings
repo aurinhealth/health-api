@@ -4264,8 +4264,8 @@
 "Aktualizováno %@." = "Mis à jour %@.";
 "Tvůj věk %@." = "Ton âge %@.";
 "Aurin age, odhad %@" = "Aurin Age, estimation %@";
-"Odhad Aurin age" = "Estimation de l’Aurin Age";
-"Odhad Aurin age %@" = "Estimation de l’Aurin Age %@";
+"Odhad Aurin age" = "Aurin Age estimé";
+"Odhad Aurin age %@" = "Aurin Age estimé %@";
 "stejně jako tvůj věk" = "comme ton âge";
 "Aurin age je odhad podle tvé kondice, síly a spánku ve srovnání s lidmi různého věku. Nejde o lékařské hodnocení." = "L’Aurin Age est une estimation basée sur ta forme, ta force et ton sommeil, comparés à des personnes de différents âges. Ce n’est pas une évaluation médicale.";
 "Aurin age potřebuje jeden odhad VO2max a pár týdnů tréninku a spánku." = "L’Aurin Age a besoin d’une estimation de VO2max et de quelques semaines d’entraînement et de sommeil.";
@@ -4282,7 +4282,7 @@
 "Pohyb přes den je tvoje největší šance." = "Bouger au quotidien est ton meilleur levier.";
 "Kondice je tvoje největší šance." = "La forme physique est ton meilleur levier.";
 "Mohl by ti ubrat asi %@ roku z Aurin age." = "Cela pourrait retirer environ %@ ans à ton Aurin Age.";
-"Nejvíc pro tebe dělá %@." = "%@ t’apporte le plus.";
+"Nejvíc pro tebe dělá %@." = "Ce qui t’apporte le plus : %@.";
 "Drž to tak dál." = "Continue comme ça.";
 "posilovna každý týden" = "musculation chaque semaine";
 "zatím bez pravidelné posilovny" = "pas encore de musculation régulière";
@@ -5875,3 +5875,12 @@
 "Počítá se do dnešní rady" = "Compte dans le conseil du jour";
 "Kouč o tom ví" = "Ton coach le sait";
 "Uloženo pro dnešek" = "Enregistré pour aujourd’hui";
+"Dnešní změny" = "Changements du jour";
+"Použít úpravy" = "Appliquer les changements";
+"přidáno" = "ajouté";
+"Jiné pořadí cviků" = "Nouvel ordre des exercices";
+"Upravené detaily sérií" = "Détails des séries ajustés";
+"z %@ na %@" = "de %1$@ à %2$@";
+"Trénink jsi mezitím upravil, takže se změny od kouče nepoužily." = "Tu as modifié la séance entre-temps, les changements du coach n’ont donc pas été appliqués.";
+"odebráno" = "retiré";
+"Zprávy navíc: %lld." = "Messages supplémentaires : %lld.";

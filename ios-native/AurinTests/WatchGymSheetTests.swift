@@ -84,16 +84,30 @@ final class WatchGymSheetTests: XCTestCase {
         XCTAssertEqual(merged.exercises[0].sets[1].reps, "7")
         // An exercise the watch swapped meanwhile stays the watch's.
         watch.apply(WatchGym.Change(date: "2026-11-01", kind: .swap, exercise: 1,
-                                    option: WatchGym.Option(name: "Lat Pulldown", shown: "Lat pulldown", kg: 45, sets: 1, reps: "10")))
+                                    option: WatchGym.Option(name: "Lat Pulldown", shown: "Lat Pulldown", kg: 45, sets: 1, reps: "10")))
         phone.complete(row: phone.exercises[1].sets[0].row, kg: "50", reps: "10", rpe: "")
         merged.values = GymDay.merged(watch.values, keepingDoneFrom: phone.values)
         XCTAssertEqual(merged.exercises[1].name, "Lat Pulldown")
         XCTAssertFalse(merged.exercises[1].sets[0].done)
     }
 
+    /// The watch went alone with a sheet from before the renaming of 1.1.2.
+    func testASetTickedMeanwhileIsKeptWhenTheWatchHasTheOldName() {
+        let watch = day()
+        var phone = day()
+        let set = phone.exercises[1].sets[0].row
+        XCTAssertEqual(phone.exercises[1].name, "Seated Cable Row")
+        phone.complete(row: set, kg: "50", reps: "10", rpe: "")
+        var values = watch.values
+        values[set][1] = .string("Low row")
+        let merged = GymDay(date: "2026-11-01", values: GymDay.merged(values, keepingDoneFrom: phone.values), cancelled: nil)
+        XCTAssertEqual(merged.values[set][1].string, "Seated Cable Row")
+        XCTAssertTrue(merged.exercises[1].sets[0].done)
+    }
+
     func testANameFromTheCatalogReadsAsASentence() {
-        XCTAssertEqual(ExerciseName.shown("Cable Single Arm Rear Delt Row"), "Cable single arm rear delt row")
-        XCTAssertEqual(ExerciseName.shown("Face pull"), "Face pull")
+        XCTAssertEqual(ExerciseName.shown("Single-Arm Cable Rear Delt Row"), "Single-Arm Cable Rear Delt Row")
+        XCTAssertEqual(ExerciseName.shown("Face Pull"), "Face Pull")
     }
 
     /// A superset on the watch goes round by round as in Training mode on the

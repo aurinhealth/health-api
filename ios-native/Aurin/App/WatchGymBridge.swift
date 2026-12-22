@@ -323,7 +323,7 @@ extension WatchBridge {
         if let query = request.query?.trimmingCharacters(in: .whitespaces), !query.isEmpty {
             let key = Self.folded(query)
             let catalog = (try? await api.gymExercises()) ?? []
-            return catalog.filter { Self.folded($0.name).contains(key) && !inPlan.contains($0.name) }
+            return catalog.filter { Self.folded($0.name + " " + ($0.search ?? "")).contains(key) && !inPlan.contains($0.name) }
                 .sorted { ($0.fits != false ? 0 : 1, $0.name) < ($1.fits != false ? 0 : 1, $1.name) }
                 .prefix(20)
                 .map { WatchGym.Option(name: $0.name, shown: ExerciseCatalog.shownName($0.name), kg: nil,

@@ -1425,5 +1425,21 @@
 			<string>%lld aktive Tage</string>
 		</dict>
 	</dict>
+	<key>Dnešní posilovna upravena, %lld změn</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Krafttraining heute angepasst, %lld Änderung</string>
+			<key>other</key>
+			<string>Krafttraining heute angepasst, %lld Änderungen</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
