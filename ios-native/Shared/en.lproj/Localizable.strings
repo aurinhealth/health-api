@@ -4591,6 +4591,7 @@
 "Nastavení plánu" = "Plan settings";
 "Nastavit můj plán" = "Set up my plan";
 "Nejdřív vyber sport." = "Pick a sport first.";
+"Posilovna už na tenhle den je. Vyber jiný den." = "This day already has a gym workout. Pick another day.";
 "Plán se nepodařilo sestavit. Nastavení je uložené." = "Couldn't build your plan. Your settings are saved.";
 "Přeplánuje %@ až %@. Hotové tréninky zůstanou." = "Replans %1$@ to %2$@. Finished workouts stay.";
 "Přidat trénink" = "Add workout";
