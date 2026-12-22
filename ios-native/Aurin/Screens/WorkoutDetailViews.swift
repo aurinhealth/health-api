@@ -1871,7 +1871,8 @@ struct ManualWorkoutSheet: View {
         }
         .buttonStyle(.plain)
         if pickingStart {
-            DatePicker("Začátek", selection: Binding(get: { start }, set: { start = $0; startMoved = true }), displayedComponents: .hourAndMinute)
+            // On the day shown: a length changed later never moves it to another one.
+            DatePicker("Začátek", selection: Binding(get: { start }, set: { day = startAt; start = $0; startMoved = true }), displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel).labelsHidden()
                 .environment(\.locale, Fmt.locale)
                 .frame(maxWidth: .infinity)

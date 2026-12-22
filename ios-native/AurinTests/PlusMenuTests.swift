@@ -45,6 +45,8 @@ final class PlusMenuTests: XCTestCase {
         XCTAssertEqual(start(now: noon), at(22, 11, 15))
         XCTAssertEqual(start(day: at(20, 9, 0), now: noon), at(20, 11, 15))
         XCTAssertEqual(start(day: at(20, 9, 0), clock: at(22, 7, 30), now: noon), at(20, 7, 30))
+        // 21:00 picked for yesterday stays there when a shorter length would fit today.
+        XCTAssertEqual(start(day: at(21, 23, 50), clock: at(21, 21, 0), now: at(22, 0, 50)), at(21, 21, 0))
         // Never in the future.
         XCTAssertEqual(start(clock: at(22, 18, 0), now: noon), at(22, 11, 15))
     }
