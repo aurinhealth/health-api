@@ -489,6 +489,7 @@ test('the new homepage is on staging only, tells one day in order and loads only
     assert.equal(response.status,200);
     assert.equal(response.headers.get('content-language'),lang);
     assert.ok(html.includes('<html lang="'+lang+'"'));
+    assert.doesNotMatch(html,/["(]\/site\/app\//,'its own pictures, so today’s page keeps its own');
     const ids=[...html.matchAll(/<section(?: class="[^"]*")? id="([a-z]+)"/g)].map(m=>m[1]);
     assert.deepEqual(ids,['today','ridge','week','run','food','muscles','coach','training','health','alarm','horizon','devices','privacy','faq','end']);
     // Every link inside the page has its target.
@@ -497,9 +498,9 @@ test('the new homepage is on staging only, tells one day in order and loads only
     for(const name of ['home.css','home.js'])for(const [,file] of readFileSync(new URL('../public/site/home/'+name,import.meta.url),'utf8').matchAll(/\/site\/([\w./-]+\.\w+)/g))files.add(file);
     for(const file of files)assert.ok(existsSync(new URL('../public/site/'+file,import.meta.url)),file);
     // The phones show the app in the page's language, in both looks.
-    const shots=[...files].filter(f=>f.startsWith('app/'));
+    const shots=[...files].filter(f=>f.startsWith('home/app/'));
     assert.ok(shots.length>=30,'screens: '+shots.length);
-    for(const shot of shots)assert.equal(shot.startsWith('app/cs/'),lang==='cs',shot);
+    for(const shot of shots)assert.equal(shot.startsWith('home/app/cs/'),lang==='cs',shot);
     assert.doesNotMatch(html,/undefined|\[object/);
     assert.doesNotMatch(html.replace(/<style[\s\S]*?<\/style>/g,''),/·/);
     assert.doesNotMatch(html,/unlimited|neomezen|waitlist|TestFlight|[$€]\s?\d|\d\s?Kč/i);

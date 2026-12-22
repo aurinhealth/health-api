@@ -545,3 +545,12 @@ main:focus{outline:none}
  #muscles figcaption{font-size:11px;white-space:nowrap;margin-inline:-12px}
  header nav{gap:10px}
 }
+
+/* A phone turned on its side: the words fit under the header and the store badge stays in the picture. */
+@media(max-height:500px) and (min-width:761px){
+ #today .layout{padding-top:64px}
+ #today h1{font-size:44px}
+ #today .intro p,#today .morning p{font-size:15px;margin-top:.6em}
+ #today .sports,#today .qr,#today .explain{display:none}
+ #today .phone{--p:min(24vw,36svh)}
+}

@@ -21,7 +21,8 @@ as guidance, applying judgment in each language.
    dates, workouts, sleep need, food total, units, truncation, popups and missing content. The originals
    directory keeps full 1206 × 2622 PNGs for App Store artwork. Only demo data belongs here.
 3. Run `node scripts/site-import-locales.mjs <unzipped-directory>` to check and copy all WebP pairs.
-   English stays in public/site/app and each other locale gets a language subdirectory. Run scripts/render-overview.mjs
+   English stays in public/site/app and each other locale gets a language subdirectory. The new homepage keeps its
+   own pictures in public/site/home/app; `node scripts/site-import-locales.mjs <dir> home` imports only those. Run scripts/render-overview.mjs
    to regenerate og-en.jpg and og-cs.jpg, copy these to public/site and bump the share image version.
    Include localized Apple artwork when available. Run tests/site-pages.test.mjs before merging.
 4. Check the deployed staging links and images in both appearances. A capture never publishes anything.

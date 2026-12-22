@@ -28,7 +28,7 @@ const hours = cs => Array.from({length: 24}, (_, h) => {
 // `head` is the shared <head> content and `footer` the shared footer (site-pages.js).
 export function homeHtml({lang, store, storeUrl, head, footer, mark, devices}) {
   const cs = lang === 'cs', t = homeCopy[lang], shared = overviewCopy[lang];
-  const shots = cs ? '/site/app/cs' : '/site/app';
+  const shots = cs ? '/site/home/app/cs' : '/site/home/app';
   // The bedtime planner is dark in both looks.
   const image = (name, dark = name + '-dark', extra = '') =>
     `<picture${extra}><source media="(prefers-color-scheme:dark)" srcset="${shots}/${dark}.webp"><img src="${shots}/${name}.webp" alt="" width="600" height="1220" decoding="async"${name === 'today' ? ' fetchpriority="high"' : ' loading="lazy"'}></picture>`;

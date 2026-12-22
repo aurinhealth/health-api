@@ -548,6 +548,8 @@ const live=!reduced.matches;
 document.body.classList.toggle('live',live);
 reduced.onchange=()=>location.reload();
 function show(el,t){el.style.opacity=t;el.style.visibility=t>0?'visible':'hidden'}
+// Words only fade: a screen reader reads them wherever the page is scrolled.
+function fade(el,t){el.style.opacity=t;el.style.pointerEvents=t>0?'':'none'}
 function reveal(el,v){el.style.clipPath='inset(0 0 0 '+clamp(v)*100+'%)'}
 function wipe(el,v){el.style.background='conic-gradient(transparent '+360*clamp(v)+'deg,var(--cover) 0deg)'}
 function touch(el,p){show(el,Math.sin(Math.PI*clamp(p))*.89)}
@@ -555,7 +557,7 @@ function touch(el,p){show(el,Math.sin(Math.PI*clamp(p))*.89)}
 // scroll progress and can be replaced individually with recorded footage.
 function today(p,t){
  const a=ease((p-.18)/.21);
- show($('.intro'),mobile.matches?1:clamp(1-2*a));show($('.morning'),mobile.matches?1:clamp(2*a-1));
+ show($('.intro'),mobile.matches?1:clamp(1-2*a));fade($('.morning'),mobile.matches?1:clamp(2*a-1));
  const q=ease((p-.25)/.29);
  const sleep=$('#sleep-screen');
  show(sleep,q>0?1:0);sleep.style.clipPath='circle('+114*q+'% at 20% 62%)';
@@ -706,12 +708,16 @@ for(const grip of grips){
   setAlarm(m+1440*Math.round((420-m)/1440));
  };
 }
+// On a touch screen, also one turned on its side, the button opens the App Store; on a computer it shows the code.
+const touchScreen=matchMedia('(max-width:760px),(pointer:coarse)');
+// The heading counts the kilometres; its name stays the whole run.
+$('#run h2').setAttribute('aria-label',$('#run h2').textContent.trim());
 function links(){
  all('a.button').forEach(link=>{
   const store=$('.download a');if(!store)return;
-  link.href=mobile.matches?store.href:'#download';
+  link.href=touchScreen.matches?store.href:'#download';
   link.onclick=()=>{
-   if(!mobile.matches){
+   if(!touchScreen.matches){
     const badge=$('.download');badge.classList.remove('flash');
     requestAnimationFrame(()=>badge.classList.add('flash'));
    }
@@ -796,7 +802,7 @@ function render(t){
    case 'ridge':s.el.style.setProperty('--labels',1-ease((p-.34)*6));break;
    case 'run':
     $('#run span').textContent=(8.2*clamp(p/.93)).toFixed(1).replace('.',words.point);
-    show($('#run p'),p>=.93?1:0);break;
+    fade($('#run p'),p>=.93?1:0);break;
    case 'food':food(p);break;
    case 'muscles':muscles(p);break;
    case 'coach':coach(p);break;
