@@ -1,5 +1,6 @@
 // Gym routes of the dashboard API: equipment, exercises, history and loads, the
 // day's plan, its confirmation and exercise technique.
+import { gymEventOn } from './local-workouts.js';
 import { trainingSetup, updateTrainingSetup } from "./onboarding.js";
 import { fitsEquipment, EXERCISES, recommendedGoal, gymDayFacts, painfulExercises, gymDayWarning } from "./strength-generator.js";
 import { trainingStatus } from "./training-status.js";
@@ -461,8 +462,9 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       if(body?.date&&body.date!==date)throw new Error(L('Úprava už není k dispozici.', 'These changes are no longer available.'));
       // The day's own calendar event gets the changed exercises at its time; a day without one gets none.
       const sync=async values=>{
-        const event=JSON.parse((await env.DB.prepare('SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=? AND status=\'scheduled\'').bind(env.USER_ID,'health-strength-'+date).first().catch(()=>null))?.event_json||'null');
-        if(!event||String(event.start_date_local||'').slice(0,10)!==date)return;
+        const own=await gymEventOn(env.DB,date).catch(()=>null);
+        if(own?.status!=='scheduled')return;
+        const event=JSON.parse(own.event_json);
         const parts=readRoutines(values),on=k=>parts.off?.includes(k)?null:parts[k];
         await writeStrengthPlanToIntervals(env,{date,rows:values.slice(7),planName:values[2]?.[3]||'Gym',rationale:values[3]?.[1]||'',warmup:on('warmup'),stretching:on('stretching')},{durationMinutes:gymPlanMinutes(values)||60,startTime:String(event.start_date_local).slice(11,16)||'00:00'});
       };
@@ -502,7 +504,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       if(body.replaceSource){
         const current=await readGymPlan(env.DB,plan.date,{includeCancelled:true}),changed=L('Plán se mezitím změnil nebo už začal. Požádej o nový návrh.', 'The plan has changed or already started. Ask for a new proposal.');
         if(!current.stored||current.cancelled||JSON.stringify(current.values)!==JSON.stringify(body.replaceSource)||planStarted(current.values))throw new Error(changed);
-        const event=await env.DB.prepare('SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+plan.date).first().catch(()=>null);
+        const event=await gymEventOn(env.DB,plan.date).catch(()=>null);
         startTime=/T(\d{2}:\d{2})/.exec(JSON.parse(event?.event_json||'{}').start_date_local||'')?.[1]||startTime;
         if(!await replaceStrengthPlanInDb(env.DB,plan,body.replaceSource))throw new Error(changed);
       }else{

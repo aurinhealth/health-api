@@ -11,7 +11,7 @@ import { takeChipAnswer, giveChipBack, questionChips } from './coach-questions.j
 import { buildNutrients, buildNutrientDetail, buildNutrientHistory, loadNutrientRows, nutrientFavorites, saveNutrientFavorites, microTop, FREE_KEYS } from './micronutrients.js';
 import { listRecipes, saveRecipe, deleteRecipe } from './personal-recipes.js';
 import {deletePersonalFood} from './personal-foods.js';
-import {retryWorkoutExports,syncLocalWorkout,completeLocalWorkout,storeLocalEvent,localWorkout,restoreLocalWorkout} from './local-workouts.js';
+import {retryWorkoutExports,syncLocalWorkout,completeLocalWorkout,storeLocalEvent,localWorkout,restoreLocalWorkout,gymEventOn} from './local-workouts.js';
 import {heartRateWindow,heartRateKcal,watchWorkoutIn} from './manual-heart-rate.js';
 import {latestStoredWeight} from './athlete-weight.js';
 import {runRaceSeconds,rideRace,runEstimates,rideEstimates,goalVerdict,goalCheck} from './race-estimate.js';
@@ -4060,7 +4060,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           assertTrainingAllowed(await getAthleteState(env.DB));
           const latest=await readGymPlan(env.DB,a.date),values=applyGymChange(latest.values,a);
           // The day's gym event as it was (or none, when it had none), so Vrátit puts it back too; read before the save, and a failed read stops the change.
-          const oldEvent=await env.DB.prepare('SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+a.date).first();
+          const oldEvent=await gymEventOn(env.DB,a.date);
           const saved=await env.DB.prepare('UPDATE gym_plans SET values_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND workout_date=? AND values_json=?').bind(JSON.stringify(values),env.USER_ID,a.date,JSON.stringify(latest.values)).run();
           if(saved.meta?.changes!==1)throw new Error(L('Plán se mezitím změnil. Požádej o nový návrh.', 'The plan has changed in the meantime. Ask for a new proposal.'));
           // The calendar, Intervals.icu and the watch get the changed workout too, at its time (prověrka tréninků bod 7).
@@ -4145,7 +4145,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           }else if(a.sport==='gym'){
             if(!preview.draftId)throw new Error(L('Gym plán se nepodařilo připravit. Požádej o nový návrh.', 'The gym plan couldn\'t be prepared. Ask for a new proposal.'));
             // Another focus (Chat v1): the new plan takes the place of the one the card was made against.
-            const oldEvent=a.replace&&chatV1On(env)?await env.DB.prepare('SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=?').bind(env.USER_ID,'health-strength-'+a.date).first().catch(()=>null):null;
+            const oldEvent=a.replace&&chatV1On(env)?await gymEventOn(env.DB,a.date).catch(()=>null):null;
             const confirmUrl=new URL('https://internal/app/api/gym/confirm'),saved=await handleDashboardApi(new Request(confirmUrl,{method:'POST',headers:{Origin:confirmUrl.origin,'Content-Type':'application/json'},body:JSON.stringify({draftId:preview.draftId,...(a.replace?{replaceSource:a.replace.source}:{})})}),env,ctx,confirmUrl,{signedIn:true});
             const savedBody=await saved.json().catch(()=>({}));if(!saved.ok)throw new Error(savedBody.message||L('Gym plán se nepodařilo uložit.', 'The gym plan couldn\'t be saved.'));
             result={...savedBody,preview};

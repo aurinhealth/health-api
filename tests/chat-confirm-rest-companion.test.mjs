@@ -46,10 +46,11 @@ test('Undo of a chat gym change puts the calendar event back too', () => {
   const src = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
   const part = src.slice(src.indexOf("else if(['gym_swap','gym_add','gym_remove'].includes(a.type)){"), src.indexOf("else if(a.type==='other_event'){"));
   assert.match(part, /gymUndo\(env,draft,latest\.values,values,row\.id,oldEvent\?\{event:JSON\.parse\(oldEvent\.event_json\)\}:\{noEvent:true\}\)/);
-  assert.ok(part.indexOf("event_key=?") < part.indexOf('writeStrengthPlanToIntervals('));
+  // The day's gym event (gymEventOn, tests/local-workout-ids.test.mjs), also one moved there from another day.
+  const read = part.indexOf('const oldEvent=await gymEventOn(env.DB,a.date);');
+  assert.ok(read > 0 && read < part.indexOf('writeStrengthPlanToIntervals('));
   // Read before the plan is saved, and a failed read stops the change (never saved as "the day had none").
-  assert.ok(part.indexOf("event_key=?") < part.indexOf("UPDATE gym_plans"));
-  assert.match(part, /'health-strength-'\+a\.date\)\.first\(\);/);
+  assert.ok(read < part.indexOf("UPDATE gym_plans"));
 });
 
 test('Undo of a chat gym change on a day that had no calendar event removes the event the change made', () => {

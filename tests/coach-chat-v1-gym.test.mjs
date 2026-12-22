@@ -163,7 +163,7 @@ test('the gym confirm replaces only the plan the card was made against, at its t
   assert.match(src, /!current\.stored\|\|current\.cancelled\|\|JSON\.stringify\(current\.values\)!==JSON\.stringify\(body\.replaceSource\)\|\|planStarted\(current\.values\)/);
   assert.match(src, /readGymPlan\(env\.DB,plan\.date,\{includeCancelled:true\}\)/);
   assert.match(src, /if\(!await replaceStrengthPlanInDb\(env\.DB,plan,body\.replaceSource\)\)throw/);
-  assert.match(src, /'health-strength-'\+plan\.date/);
+  assert.match(src, /gymEventOn\(env\.DB,plan\.date\)/);
   const entry = readFileSync(new URL('../src/entrypoint.js', import.meta.url), 'utf8');
   assert.match(entry, /a\.replace\?\{replaceSource:a\.replace\.source\}:\{\}/);
 });
