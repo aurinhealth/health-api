@@ -29,8 +29,16 @@ struct WeekPage {
 
     var peaks: [WeekMountains.Peak] { days.indices.map(peak) }
 
+    /// A day as it is shown. The change is an offer for today and the days ahead: a day
+    /// gone by stands at its own target until the week closes and shows them all.
+    func day(_ i: Int) -> WeekBalance.Day {
+        var d = balance.days[i]
+        if let today = balance.todayIndex, i < today { d.added = 0 }
+        return d
+    }
+
     func peak(_ i: Int) -> WeekMountains.Peak {
-        let d = balance.days[i]
+        let d = day(i)
         return WeekMountains.Peak(eaten: d.eaten, goal: d.goal, target: d.target, base: d.target - days[i].training, training: d.training,
                                   adjusted: d.added != 0, partial: d.state == .partial)
     }

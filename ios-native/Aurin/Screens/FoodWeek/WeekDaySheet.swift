@@ -179,7 +179,7 @@ struct WeekDayContent: View {
     @State private var expanded: Int?
     @State private var deleting: FoodSnapshot.Entry?
 
-    private var day: WeekBalance.Day { page.balance.days[index] }
+    private var day: WeekBalance.Day { page.day(index) }
     private var data: FoodWeek.Day { page.days[index] }
     private var large: Bool { typeSize.isAccessibilitySize }
 
@@ -225,7 +225,7 @@ struct WeekDayContent: View {
                 .overlay { labels(peak) }
                 .accessibilityHidden(true)
                 WeekLegend(sport: day.training ? (data.workouts?.count == 1 ? data.workouts?.first?.sport : "Trénink") : nil, eaten: day.eaten > 0,
-                           sportEaten: day.training && day.eaten > peak.base, plain: day.added == 0, adjusted: day.added != 0)
+                           sportEaten: peak.sportEaten, plain: day.added == 0, adjusted: day.added != 0)
                     .padding(.top, 8)
             }
             VStack(alignment: .leading, spacing: 6) {

@@ -145,7 +145,24 @@ final class WeekBalanceTests: XCTestCase {
         var food = DemoData.food(try XCTUnwrap(week.days?[2]))
         XCTAssertEqual(WeekPage(week, live: [food.date: food])?.balance.days[2].eaten, 2450)
         food = DemoData.food(FoodWeek.Day(date: "2026-10-07", target: 2650, eaten: 2850))
-        XCTAssertEqual(WeekPage(week, live: [food.date: food])?.balance.difference, 350)
+        XCTAssertEqual(WeekPage(week, live: [food.date: food])?.balance.difference, 180)
+    }
+
+    /// Days gone by show their own target; the change is for today and the days ahead.
+    func testADayGoneByShowsItsOwnTarget() throws {
+        func page(_ today: String) throws -> WeekPage {
+            let eaten: [Double?] = [2100, 1600, nil, 2200, 2140, 2160, nil]
+            let days = eaten.enumerated().map { i, kcal in
+                FoodWeek.Day(date: day(i), target: 2100, eaten: kcal, minimum: 1890)
+            }
+            return try XCTUnwrap(WeekPage(FoodWeek(start: day(0), end: day(6), today: today, target: 14700, base: 14700,
+                                                   exercise: 0, eaten: 0, days: days)))
+        }
+        let open = try page(day(5))
+        XCTAssertNotEqual(open.balance.days[3].added, 0)
+        XCTAssertTrue(open.peaks[..<5].allSatisfy { !$0.adjusted && $0.goal == 2100 })
+        XCTAssertTrue(open.peaks[5].adjusted)
+        XCTAssertTrue(try page("2026-10-19").peaks[3].adjusted)
     }
 
     func testWhatTheCardSays() throws {

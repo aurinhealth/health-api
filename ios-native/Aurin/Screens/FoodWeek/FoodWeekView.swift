@@ -282,7 +282,7 @@ private struct WeekEnergy: View {
     private var legend: some View {
         let peaks = page.peaks
         return WeekLegend(sport: page.sport, eaten: peaks.contains { $0.eaten > 0 },
-                          sportEaten: peaks.contains { $0.training && $0.eaten > $0.base },
+                          sportEaten: peaks.contains(where: \.sportEaten),
                           plain: peaks.contains { !$0.adjusted }, adjusted: peaks.contains { $0.adjusted })
     }
 
@@ -331,7 +331,7 @@ private struct WeekEnergy: View {
             Text(verbatim: Fmt.weekdayBrief(day.date)).font(.footnote.weight(.semibold)).foregroundStyle(WeekLook.ink)
             if !empty && !(today && day.eaten == 0) {
                 Text(verbatim: Fmt.int(ahead ? day.goal : day.eaten))
-                    .font(.callout.weight(ahead ? .regular : .bold).monospacedDigit())
+                    .font(.subheadline.weight(ahead ? .regular : .bold).monospacedDigit())
                     .foregroundStyle(ahead ? WeekLook.muted : WeekLook.ink)
             }
             Text(verbatim: WeekWords.status(day, closed: balance.closed))
@@ -356,6 +356,7 @@ private struct WeekEnergy: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: Fmt.weekdayTitle(day.date)).font(.body.weight(.semibold)).foregroundStyle(WeekLook.ink)
                         Text(verbatim: WeekWords.spoken(day, closed: balance.closed)).font(.body).foregroundStyle(WeekLook.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                         if let work = page.days.first(where: { $0.date == day.date }), work.training > 0 {
                             Text(verbatim: "+" + Fmt.int(work.training) + " kcal, " + L10n.tr(work.workouts?.first?.sport ?? "Trénink"))
                                 .font(.body).foregroundStyle(WeekLook.ride)
@@ -466,6 +467,7 @@ private struct WeekBalanceCard: View {
             if let partial = balance.partial { question(partial) }
             HStack(spacing: 4) {
                 Text(verbatim: words.head).font(.subheadline.weight(.bold)).foregroundStyle(WeekLook.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 WeekInfoButton(label: "Jak počítáme týden", action: rules)
             }
@@ -511,7 +513,7 @@ private struct WeekBalanceCard: View {
         .accessibilityElement(children: .combine)
         if let note = words.note {
             Rectangle().fill(WeekLook.hairline).frame(height: 1).padding(.vertical, 7)
-            Text(verbatim: note).font(.footnote).foregroundStyle(WeekLook.muted).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: note).font(.caption).foregroundStyle(WeekLook.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -669,15 +671,23 @@ private struct WeekWater: View {
                         .font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 8)
+                if figure != .line { Color.clear.frame(width: 72, height: 46) }
+            }
+            // Over the corner, so the figure is large without making the card taller.
+            .overlay(alignment: .topTrailing) {
                 if figure != .line {
-                    DrinkFigure(kind: figure, fraction: score.of == 0 ? 0 : Double(score.met) / Double(score.of), size: 68, animate: animate, idle: animate ? .once : .off)
+                    // The whale's drawing keeps room over it for the spout.
+                    DrinkFigure(kind: figure, fraction: score.of == 0 ? 0 : Double(score.met) / Double(score.of), size: figure == .whale ? 88 : 62,
+                                animate: animate, idle: animate ? .once : .off)
+                        .offset(x: figure == .whale ? 5 : 0, y: figure == .whale ? -28 : -4)
+                        .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 0) { drops }
             } else {
-                HStack(alignment: .top, spacing: 0) { drops }
+                HStack(alignment: .top, spacing: 3) { drops }.padding(.horizontal, -7)
             }
         }
         .foregroundStyle(WeekLook.waterInk)
@@ -698,7 +708,7 @@ private struct WeekWater: View {
                     if let note = note(drop, today: today) { Text(verbatim: note).font(.caption.weight(.semibold)) }
                 }
                 .lineLimit(1).minimumScaleFactor(0.65)
-                .padding(.vertical, 5)
+                .padding(.vertical, 5).padding(.horizontal, large ? 8 : 1)
                 .frame(maxWidth: .infinity, minHeight: 60, alignment: large ? .leading : .top)
                 .background {
                     if today || isShort(drop) { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.3)) }
@@ -716,7 +726,7 @@ private struct WeekWater: View {
 
     private func note(_ drop: WeekPage.Drop, today: Bool) -> String? {
         if today { return L10n.tr("Dnes") }
-        if case .short(let ml) = drop { return "−" + Units.volumeText(ml) }
+        if case .short(let ml) = drop { return "−" + Units.volumeShort(ml) }
         return nil
     }
 
@@ -826,21 +836,32 @@ enum WeekGuide: String, Identifiable {
 struct WeekGuideSheet: View {
     let guide: WeekGuide
     let page: WeekPage
-    @State private var height: CGFloat = 420
+    @State private var height: CGFloat = 340
+    @State private var head: CGFloat = 72
 
     var body: some View {
+        VStack(spacing: 0) {
+            // Over the scrolled text: inside it the system blurs the head as an edge.
+            WeekSheetHead(title: L10n.tr(guide == .chart ? "Energie po dnech" : "Bilance týdne"))
+                .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { head = $0 }
+            text
+        }
+        .presentationDetents([.height(head + height), .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(WeekLook.ground)
+    }
+
+    private var text: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                WeekSheetHead(title: L10n.tr(guide == .chart ? "Energie po dnech" : "Bilance týdne"))
                 ForEach(lines, id: \.self) { Text(verbatim: $0).font(.body).foregroundStyle(WeekLook.ink).fixedSize(horizontal: false, vertical: true) }
             }
-            .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.height(height), .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(WeekLook.ground)
     }
 
     private var lines: [String] {

@@ -97,6 +97,12 @@ enum Units {
         return number(volume(ml), digits: imperial ? 1 : 0) + " " + volumeUnit
     }
 
+    /// For narrow places: "400 ml", "1.6 l" or "17 fl oz".
+    static func volumeShort(_ ml: Double) -> String {
+        if imperial { return number(volume(ml), digits: 0) + " " + volumeUnit }
+        return ml < 1000 ? volumeText(ml) : number(ml / 1000, digits: 1) + " l"
+    }
+
     /// "180 cm" or "70.9 in".
     static func lengthText(_ cm: Double?, digits: Int = 0) -> String {
         guard let cm else { return "–" }

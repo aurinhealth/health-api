@@ -18,6 +18,8 @@ struct WeekMountains {
         var adjusted: Bool
         /// Gone by with too little logged: drawn in its own green.
         var partial = false
+        /// Enough of the training is eaten to be seen in the picture (and named under it).
+        var sportEaten: Bool { training && eaten - base >= (target - base) * 0.1 }
     }
 
     static let size = (w: 428.0, h: 238.0)
