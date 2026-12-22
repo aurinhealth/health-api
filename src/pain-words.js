@@ -17,7 +17,7 @@ export const PASSING_WORDS = word([...PAIN_PARTS, ...ILLNESS_PARTS, ...PREGNANCY
 // passes in days, a pain in a week or so, a pregnancy lasts months.
 const ILLNESS_WORDS = word(ILLNESS_PARTS);
 export const PREGNANCY_WORDS = word(PREGNANCY_PARTS);
-export const BREASTFEEDING_WORDS = word(['koj(?:[íe]|it)', 'breast-?\\s?fe', 'lactat']);
+export const BREASTFEEDING_WORDS = word(['koj[íie]', 'breast-?\\s?fe', 'lactat', 'nursing(?!\\s+(?:home|school|student|degree|job|shift))']);
 // Chest pain, pressure or stabbing, a near blackout or fainting, a pounding or
 // irregular heartbeat: the coach asks the next day and after the next training
 // whether it is still there (Petr 2026-11-11), not in a week like other pains.

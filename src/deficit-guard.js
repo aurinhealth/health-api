@@ -51,10 +51,12 @@ export function deficitStop({ date, age, memories = [], skipWeek, eventDate, wee
 }
 
 // Food → Week takes nothing off a day whenever a losing goal would stop too
-// (whatever the goal is), while gaining, breastfeeding, ill or injured, and
-// when the coach's memory could not be read (state null).
-export function weekKeepsTargets({ state, goal, ...rest }) {
-  if (!state) return 'unknown';
+// (whatever the goal is), while gaining, breastfeeding, ill or injured, on a
+// day that keeps its food for the training around it (fuel-day.js keepsFood),
+// and when any of it could not be read (known false, or no state).
+export function weekKeepsTargets({ state, known = true, training = false, goal, ...rest }) {
+  if (!state || !known) return 'unknown';
+  if (training) return 'training';
   if (state.status === 'sick' || state.status === 'injured') return state.status;
   if (weeklyGoalKg(goal) > 0) return 'gain';
   const memories = state.memories || [];

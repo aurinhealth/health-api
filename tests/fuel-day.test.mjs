@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fuelDay, sessionType, dayBefore, twoDaysBefore, dayAfter, eveningsKept, mealSplit, profileRaceSession, carbLoadPlan, CARBS_PER_KG } from '../src/fuel-day.js';
+import { fuelDay, keepsFood, sessionType, dayBefore, twoDaysBefore, dayAfter, eveningsKept, mealSplit, profileRaceSession, carbLoadPlan, CARBS_PER_KG } from '../src/fuel-day.js';
 import { withLang, L } from '../src/lang.js';
 import { dayMacros } from '../src/diet.js';
 
@@ -176,4 +176,15 @@ test("the day before openers keeps a rest day's carbohydrate and no raised minim
   assert.equal(day.before, null);
   assert.equal(day.carbsPerKg, CARBS_PER_KG.rest);
   assert.equal(day.minimum, false);
+});
+
+test("Food → Week keeps the food of a hard or long day and of the days next to it", () => {
+  const hard = ride(75, { name: "VO2max 5x4" }), long = ride(180), easy = ride(45);
+  assert.equal(fuelDay([hard]).type, "hard");
+  for (const w of [hard, long]) {
+    assert.equal(keepsFood([w]), true);
+    assert.equal(keepsFood([], [w]), true, "the day before");
+    assert.equal(keepsFood([], [], { yesterday: [w] }), true, "the day after");
+  }
+  assert.equal(keepsFood([easy], [easy], { yesterday: [easy] }), false);
 });

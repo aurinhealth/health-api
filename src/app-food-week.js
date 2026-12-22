@@ -16,9 +16,8 @@ export function weekDay(food) {
     trainingBonus: food.trainingBonus,
     everyday: food.everyday,
     logged: food.meals.some(m => m.entries.length > 0),
-    // What the week may take a day down to. None (nothing is taken off) with an
-    // own goal and on a hard or long day, the day before and after it and a race.
-    minimum: food.targetParts && !food.hardDay ? num(food.minimumKcal) : null,
+    // What the week may take a day down to. None (nothing is taken off) with an own goal.
+    minimum: food.targetParts ? num(food.minimumKcal) : null,
     macros: { carbs: macro("carbs"), protein: macro("protein"), fat: macro("fat") },
     ...(num(water.target) != null ? { water: { ml: num(water.ml) ?? 0, target: num(water.target) } } : {}),
     // Only the part of its burn the target counts, so the day's parts add up.

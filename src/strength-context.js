@@ -48,7 +48,7 @@ export async function d1WeightTrend(env, endDate) {
     const sxx=xs.reduce((s,x)=>s+(x-mx)**2,0),slope=sxx>0?xs.reduce((s,x,i)=>s+(x-mx)*(daily[i].kg-my),0)/sxx:0;
     const weeklyRateKg=Math.round(slope*7*100)/100;
     return {samples:daily.length,spanDays:Math.round(days),latestKg:Math.round(latest.kg*10)/10,average7Kg:mean(last)==null?null:Math.round(mean(last)*10)/10,average28Kg:mean(last28)==null?null:Math.round(mean(last28)*10)/10,weeklyRateKg,points:daily.slice(-14)};
-  } catch (_) { return {samples:0,latestKg:null,weeklyRateKg:null,average7Kg:null,average28Kg:null}; }
+  } catch (_) { return {samples:0,latestKg:null,weeklyRateKg:null,average7Kg:null,average28Kg:null,failed:true}; }
 }
 function durationHours(a) {
   for (const key of ["duration", "duration_seconds", "moving_time", "elapsed_time"]) {

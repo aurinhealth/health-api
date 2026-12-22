@@ -138,7 +138,7 @@ import { nightDetail } from "./night-detail.js";
 import { applyGymChange } from './coach-gym-adjustment.js';
 import { dashboardSyncStatus,startDashboardSync } from './dashboard-sync.js';
 import { assistantStreamResponse } from './assistant-stream.js';
-import legacyHealthApi, { googleToken, loggedKcalBefore, matchActivities } from "./index.js";
+import legacyHealthApi, { daysKeepingFood, googleToken, loggedKcalRead, matchActivities } from "./index.js";
 import { handleGoogleLogin } from "./google-login.js";
 import { handleNativeConnect } from "./native-connect.js";
 import { reviewRefusal, isReviewAccount, isStagingSampleAccount } from "./app-review.js";
@@ -4572,7 +4572,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     try{
       const requested=url.searchParams.get('date'),today=localToday(),start=mondayOfDate(validTrainingDay(requested)?requested:today);
       const dates=Array.from({length:7},(_,i)=>shiftDate(start,i));
-      const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():{}).catch(()=>({}));
+      const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():null).catch(()=>null);
       const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():null).catch(()=>null);
       // One Google Health read covers the week up to today, as on /app/api/week;
       // in this week it is the Food screen's own read of today, so today's
@@ -4582,20 +4582,22 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const healthToday=dates.includes(today)?health:null;
       const day=async date=>{
         // The day's drinks with the same goal as on Food; a day ahead has none yet.
-        const [daily,food,drinks]=await Promise.all([read('/analysis/daily?date='+date),read('/food/log?date='+date),date>today?{}:api('/app/api/fluids?date='+date)]);
+        const [analysis,food,drinks]=await Promise.all([read('/analysis/daily?date='+date),read('/food/log?date='+date),date>today?{}:api('/app/api/fluids?date='+date)]);
+        const daily=analysis||{};
         applyEnergyBudget(daily,profile,date===today?healthToday:{today:health?.wellness?.find(w=>w.id===date)||{}});
-        const built=buildFood({date,daily,food,fluids:drinks||{}});
+        const built=buildFood({date,daily,food:food||{},fluids:drinks||{}});
         // A day with nothing logged is "nezapsáno", not 0 kcal (app-food-week.js).
-        // Drinks that could not be read: the day is not kept in the cache.
-        return {...weekDay(built),...(drinks?{}:{degraded:true})};
+        // A day with a part that could not be read is not kept in the cache.
+        return {...weekDay(built),...(analysis&&food&&drinks?{}:{degraded:true})};
       };
       // Days gone by are cached until the user changes something (the cache version).
       const days=await mapLimit(dates,3,date=>date<today?cached(env,ctx,'food-week-day2:'+date,()=>day(date),{ttl:600}):day(date));
       // Whether the week may take anything off a day (weekKeepsTargets): read once for all seven.
       const floor=Math.min(...days.map(d=>d.minimum).filter(v=>v>0));
-      const [state,trend,loggedKcal]=Number.isFinite(floor)?await Promise.all([getAthleteState(env.DB).catch(()=>null),d1WeightTrend(env,today).catch(()=>null),
-        loggedKcalBefore(env,today,7).catch(()=>[])]):[];
-      const keeps=date=>weekKeepsTargets({date,state,goal:profile?.goal,age:profile?.age,skipWeek:profile?.deficitSkipWeek,eventDate:profile?.eventDate,
+      const [state,trend,loggedKcal,training]=Number.isFinite(floor)?await Promise.all([getAthleteState(env.DB).catch(()=>null),d1WeightTrend(env,today).catch(()=>null),
+        loggedKcalRead(env,today,7).catch(()=>null),daysKeepingFood(env,dates,profile).catch(()=>null)]):[];
+      const known=Boolean(profile&&trend&&!trend.failed&&loggedKcal&&training);
+      const keeps=date=>weekKeepsTargets({date,state,known,training:training?.has(date),goal:profile?.goal,age:profile?.age,skipWeek:profile?.deficitSkipWeek,eventDate:profile?.eventDate,
         weeklyRateKg:trend?.weeklyRateKg,samples:trend?.samples,weightKg:trend?.latestKg,loggedKcal,floor});
       return Response.json(buildFoodWeek({today,days,keeps}),{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
