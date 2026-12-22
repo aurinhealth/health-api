@@ -66,3 +66,50 @@ test("the reason is the real one: a hard ride tomorrow or tired muscles, never \
   assert.match(plan({ focus: ["biceps"], history: Array.from({ length: 3 }, () => done("Barbell Curl", 1)).flat() }).rationale, /^This workout takes about \d+ min instead of 65: muscles tired from recent training get fewer sets\. /);
   assert.doesNotMatch(plan({ focus: ["biceps", "triceps", "forearms", "calves", "abs"], minutes: 120 }).rationale, /add another/);
 });
+
+// The independent review of #1882 (2026-12-22).
+test("two shoulder parts next to four other groups both get an exercise when the time allows it", () => {
+  for (const [focus, minutes, setup, day] of [
+    [["chest", "side_delts", "rear_delts", "biceps", "abs", "lower_back"], 65, {}, { score: 60, volume: .85 }],
+    [["chest", "side_delts", "rear_delts", "biceps", "abs", "lower_back"], 65, {}, {}],
+    [["side_delts", "rear_delts", "biceps", "quads", "calves", "lower_back"], 65, { cardio: "both" }, { score: 50, volume: .75 }],
+    [["lats", "front_delts", "rear_delts", "biceps", "abs", "calves"], 75, { cardio: "both" }, { score: 50, volume: .75 }],
+    [["front_delts", "side_delts", "triceps", "traps"], 45, {}, {}],
+    [["side_delts", "rear_delts", "triceps", "quads"], 50, { cardio: "both" }, {}]
+  ]) {
+    const p = plan({ focus, minutes, setup, ...day });
+    for (const group of focus) assert.ok(trains(p, group), `${group} missing at ${minutes}: ${names(p).join(", ")}`);
+    assert.ok(p.timing.sessionMinutes <= minutes, `${p.timing.sessionMinutes} of ${minutes}`);
+  }
+});
+
+test("a lighter day keeps an exercise that two chosen groups share", () => {
+  const history = [...["Hip Thrust Machine", "Trap Bar Deadlift"].flatMap(e => done(e, 1))], focus = ["quads", "hips", "lower_back"];
+  const p = plan({ focus, history, score: 45, volume: .75, setup: { equipment: "dumbbells" }, context: { profile: { mainSport: "triathlon" } } });
+  for (const group of focus) assert.ok(trains(p, group), `${group} missing: ${names(p).join(", ")}`);
+});
+
+test("a session over the chosen time says so first", () => {
+  const p = plan({ focus: ["chest", "triceps", "obliques", "hips", "forearms"], minutes: 35, score: 50, volume: .75 });
+  assert.ok(p.timing.sessionMinutes > 40);
+  assert.ok(p.rationale.startsWith(`This workout takes about ${p.timing.sessionMinutes} min instead of 35; pick fewer muscle groups for a shorter one. `), p.rationale);
+});
+
+test("a long own warm-up is not blamed on the muscle groups", () => {
+  const p = plan({ focus: ["biceps"], minutes: 60, setup: { warmupRoutine: "free", stretchingRoutine: "free", warmupLength: 25, stretchingLength: 25 } });
+  assert.match(p.rationale, /^This workout takes about \d+ min instead of 60\. /);
+});
+
+test("few chosen groups and tired legs are not blamed on recovery or a session ahead", () => {
+  assert.match(plan({ focus: ["biceps"], minutes: 90, score: 60, volume: .85 }).rationale, /^This workout takes about \d+ min instead of 90: that is enough for the chosen muscle groups today\. /);
+  // A fresh day would fill the time with the same group, so here the lighter day is the reason.
+  assert.match(plan({ focus: ["chest"], minutes: 60, history: inARow }).rationale, /instead of 60: you have several gym days in a row/);
+  assert.match(plan({ focus: ["chest"], minutes: 60, score: 60, volume: .85 }).rationale, /instead of 60: your recovery is lower today/);
+  const rode = { cycling: { recentActivities: [], plannedWorkouts: [], lastRide: { date: day(3), ctl: 50, atl: 80 } } };
+  assert.match(plan({ focus: ["quads", "hamstrings"], context: rode }).rationale, /^This workout takes about \d+ min instead of 65: muscles tired from recent training get fewer sets\. /);
+});
+
+test("the real length comes before the coach's own words", () => {
+  const coachSession = { name: "Upper", why: "You rowed on Sunday.", exercises: ["Dumbbell Bench Press", "Lat Pulldown", "Barbell Curl"].map(name => ({ name, sets: 2 })) };
+  assert.match(plan({ focus: undefined, options: { focusMuscles: undefined, coachSession } }).rationale, /^This workout takes about \d+ min instead of 65.*You rowed on Sunday\./);
+});

@@ -48,7 +48,9 @@ test("the website's sign-up stores an address once and answers the same either w
   assert.deepEqual(pending.map(p => p.email), ["jana.novak@gmail.com"]);
 });
 
-test("one caller can't fill the list", async () => {
+test("one caller can't fill the list", async t => {
+  // The limit counts calendar minutes: started just before a full minute, the five calls fell into two of them.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-22T12:00:30Z") });
   const env = { DB: createD1(), SESSION_SECRET: "s" };
   const codes = [];
   for (let i = 0; i < 5; i++) codes.push((await signup(env, `p${i}@x.cz`)).status);

@@ -1351,7 +1351,7 @@ export async function runGymScenario(env, scenario, { ask = callOpenAI, date = C
   const list = s => s.map(e => `${e.name} ${e.sets}×`).join(', ');
   const times = n => new Set(recentCompletedSets.filter(r => r.exercise === n && r.workout_date >= day(-42)).map(r => r.workout_date)).size;
   const fresh = l => l.filter(e => !times(e.name)).length, swapped = mine.filter(e => !rules.some(r => r.name === e.name));
-  const rulesKg = kg(plan), why = composed ? String(own.rationale || '').split(/(?<=\.)\s/)[0] : '';
+  const rulesKg = kg(plan), why = composed ? String(own.coach.why || '') : '';
   const checks = c.held ? [quality(`zůstala pravidla (${c.held})`, !composed && tried.reason === c.held, tried.reason || tried.result || 'kouč psal')]
     : [quality('kouč napsal trénink, který prošel kontrolami', Boolean(composed), tried.rejected || tried.result || ''),
       ...(composed ? [
