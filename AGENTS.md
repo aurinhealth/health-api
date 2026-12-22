@@ -75,14 +75,18 @@ and what is not done.
    Never overwrite uncommitted work. Run `bash scripts/agent-checkpoint.sh` before you edit and before every larger
    change; only Claude Code and Gemini CLI on a computer have a hook that does it for them.
 3. **Say how it will be checked**, then write the tests that define done before the code and have another agent read
-   them. Do not change an existing test to make your code pass; if a test is wrong, say why under `## Changed
-   tests`.
-4. **Write the simplest code that does the job.** Touch only what the task needs, match the existing style, mention
-   unrelated dead code instead of deleting it (adapted from
+   them. A big task gets a goal that can be measured (a time, a score, a failing test) and what must stay the same; the
+   way there stays open. Do not change an existing test to make your code pass; if a test is wrong, say why under
+   `## Changed tests`.
+4. **Write the simplest code that does the job.** Touch only what the task needs, match the existing style. Other work
+   worth doing, dead code included, goes on a list at the end and stays untouched (adapted from
    [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), MIT). Several small pull requests
    beat one big one.
-5. **Check it.** Run `bash scripts/check.sh` and follow the `verify` skill. The pull request says what ran and what
-   you saw. A change in `ios-native/` has the `## TestFlight` section. A change in the app's screens also has the line
+5. **Check it.** While you work, run only the tests for what you changed. Once at the end run `bash scripts/check.sh`
+   and follow the `verify` skill; after a later code change check again what it touches. Do not repeat a passed run on
+   unchanged code or add benchmarks nobody needs; step 6 and the 3 rounds of the coach eval still apply. Migrations,
+   payments, accounts, sign-in, users' data and bugs that are hard to reproduce: check as much as they need. The pull
+   request says what ran and what you saw. A change in `ios-native/` has the `## TestFlight` section. A change in the app's screens also has the line
    `Approved screen: <id from design/schvalene.md>`; `Approved screen: none, <what the owner approved instead>` for a
    screen not in the list yet; or `Approved screen: no visual change`. CI fails without it.
 6. **State the cost.** A server or data-loading change: speed, D1 rows read and written, Cloudflare limits. A change
