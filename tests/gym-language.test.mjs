@@ -6,7 +6,9 @@ import { relocalizeGymPlans, planNameIn, planLanguage } from "../src/gym-languag
 import { readGymPlan, writeStrengthPlanToDb, saveGymPlan } from "../src/gym-plan-store.js";
 import { L, withLang } from "../src/lang.js";
 import { gymSplitFocus } from "../src/week-recalc.js";
-import { HELD_NAME, HELD_NOTE } from "../src/gym-words.js";
+import { DELOAD, HELD_NAME, HELD_NOTE } from "../src/gym-words.js";
+import { gymNote } from "../src/week-ai.js";
+import { withoutProgression } from "../src/gym-adjust.js";
 import { localToday } from "../src/user-time.js";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
@@ -95,4 +97,21 @@ test("a German plan is rebuilt after a switch to English", async () => {
   const after = await readGymPlan(env.DB, date);
   assert.equal(after.values[0][1], "en");
   assert.notEqual(after.values[3][1], before.values[3][1]);
+});
+
+test("split names, lighter weeks and coach notes are recognised in every language", () => {
+  const plain = { de: "Heute bist du ausgeruht.", fr: "Tu es en forme aujourd’hui.", es: "Hoy estás descansado." };
+  const detailed = { de: "Kreuzheben mit weniger Sätzen.", fr: "Du soulevé de terre avec moins de séries.", es: "Peso muerto con menos series." };
+  for (const language of ["cs", "en", "de", "fr", "es"]) withLang(language, () => {
+    assert.equal(gymSplitFocus(L("Horní polovina těla", "Upper Body")), "upper", language);
+    assert.equal(gymSplitFocus(L("Dolní polovina těla", "Lower Body")), "lower", language);
+    assert.equal(gymSplitFocus(planNameIn("Push: chest, shoulders, triceps", language)), "push", language);
+    assert.equal(gymSplitFocus(planNameIn("Pull: back, biceps", language)), "pull", language);
+    assert.ok(DELOAD.test(L("; odlehčený týden: 3 opakování v rezervě", "; deload week: 3 reps in reserve")), language);
+    const back = "8–10 op.; " + L("po delší pauze lehčeji (", "lighter after a longer break (") + "20 kg → 18 kg)";
+    assert.equal(withoutProgression(back), "8–10 op.", language);
+    if (plain[language]) assert.equal(gymNote(plain[language] + " " + detailed[language]), plain[language]);
+  });
+  // Spanish words are no reason to drop an English sentence.
+  assert.equal(withLang("en", () => gymNote("We remove one session.")), "We remove one session.");
 });

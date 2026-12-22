@@ -1,5 +1,6 @@
 import { normalizeExerciseName } from "./strength-normalization.js";
 import { strengthSetOptions } from "./gym-set-options.js";
+import { DELOAD } from "./gym-words.js";
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
@@ -561,7 +562,7 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   }
   // A deload week's sessions are lighter on purpose: the next weeks go on from
   // the work before it, not from 90 % of it (Gemini review 2026-11-30, 1).
-  const deloads = new Set((rows || []).filter(r => /odlehčený týden|deload week/i.test(String(r.note || ""))).map(r => dateKey(r.workout_date)));
+  const deloads = new Set((rows || []).filter(r => DELOAD.test(String(r.note || ""))).map(r => dateKey(r.workout_date)));
   const all = [...sessions.keys()].sort((a, b) => b.localeCompare(a)), full = all.filter(d => !deloads.has(d));
   const dates = full.length ? full : all;
   if (!dates.length) return null;

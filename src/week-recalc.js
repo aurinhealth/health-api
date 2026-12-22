@@ -93,8 +93,8 @@ export function gymSplitFocus(title) {
   const t = String(title || "");
   if (/\bpush\b|prsa|hrudník|tlak|drücken|poussée|empuje/i.test(t)) return "push";
   if (/\bpull\b|záda|tah|ziehen|tirage|tracción|tirón/i.test(t)) return "pull";
-  if (/\blegs?\b|nohy|beine|jambes|piernas|doln[ií]|lower/i.test(t)) return "lower";
-  if (/\bupper\b|horn[ií]|vršek/i.test(t)) return "upper";
+  if (/\blegs?\b|nohy|beine|unterkörper|jambes|bas du corps|piernas|tren inferior|doln[ií]|lower/i.test(t)) return "lower";
+  if (/\bupper\b|horn[ií]|vršek|oberkörper|haut du corps|tren superior/i.test(t)) return "upper";
   return null;
 }
 
@@ -327,9 +327,9 @@ export function buildWeekRecalc({ weekStart, today, days = [], gymPlans = {}, pr
   let runRoomRethink = runCap?.cap != null ? Math.max(0, Number(runCap.cap) - (Number(runCap.committed) || 0)) : Infinity;
   const upcomingGyms = upcoming.filter(u => u.sport === "gym");
   const lastGymId = upcomingGyms.at(-1)?.id || null;
-  const missedLegs = missed.some(m => m.sport === "gym" && /legs|nohy|beine|jambes|piernas|lower/i.test(m.title));
-  const missedUpper = missed.some(m => m.sport === "gym" && /push|pull|upper|prsa|záda/i.test(m.title));
-  const missedBack = missed.some(m => m.sport === "gym" && /pull|záda/i.test(m.title));
+  const missedLegs = missed.some(m => m.sport === "gym" && /legs|nohy|beine|unterkörper|jambes|bas du corps|piernas|tren inferior|lower/i.test(m.title));
+  const missedUpper = missed.some(m => m.sport === "gym" && /push|pull|upper|prsa|záda|drücken|poussée|empuje|ziehen|tirage|tracción|tirón|oberkörper|haut du corps|tren superior/i.test(m.title));
+  const missedBack = missed.some(m => m.sport === "gym" && /pull|záda|ziehen|tirage|tracción|tirón/i.test(m.title));
   const missedEnduranceOption = missedEndurance.find(m => !upcoming.some(u => u.sport === m.sport)) || null;
   const hardDates = new Set([...done.filter(x => x.hard).map(x => x.date), ...upcoming.filter(x => x.hard).map(x => x.date)]);
   const missedHardBySport = new Set(missed.filter(m => m.sport !== "gym" && (m.hard || m.long)).map(m => m.sport));

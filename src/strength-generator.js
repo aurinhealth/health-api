@@ -1757,7 +1757,7 @@ export function strengthDeload(history, date, experience = "") {
   for (const r of history || []) {
     if (r.planned || String(r.type || "WORK").toUpperCase() !== "WORK" || !dateKey(r.workout_date)) continue;
     const w = monday(r.workout_date); if (w >= thisWeek) continue;
-    const e = weeks.get(w) || { sets: 0, days: new Set(), marked: false }; e.sets++; e.days.add(dateKey(r.workout_date)); if (/odlehčen|deload/i.test(String(r.note || ""))) e.marked = true; weeks.set(w, e);
+    const e = weeks.get(w) || { sets: 0, days: new Set(), marked: false }; e.sets++; e.days.add(dateKey(r.workout_date)); if (/odlehčen|deload|semaine de décharge|semana de descarga/i.test(String(r.note || ""))) e.marked = true; weeks.set(w, e);
   }
   const last = Array.from({ length: n }, (_, i) => i + 1).map(k => weeks.get(new Date(Date.parse(thisWeek + "T12:00:00Z") - k * 7 * DAY).toISOString().slice(0, 10)));
   if (last.some(w => !w || w.days.size < 2)) return null;
