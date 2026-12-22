@@ -118,9 +118,9 @@ struct WeatherCapsule: View {
 
 /// "How do you feel today?" under the readiness, for today only (concept
 /// g-ranni-otazka; S3 QA-2): the answer never changes the readiness, the coach
-/// keeps it for the day. It goes after an answer or the ✕ (for that day), and
-/// works with the Journal off. The readiness detail keeps its own question,
-/// where the answer can be changed (MorningCheckinCard).
+/// keeps it for the day. After an answer one row stays: the answer, what happens
+/// with it and Change, which opens the three options again. The ✕ hides the
+/// question for that day. It works with the Journal off.
 struct TodayMorningQuestion: View {
     @Environment(AppModel.self) private var model
     let date: String
@@ -130,6 +130,8 @@ struct TodayMorningQuestion: View {
     @State private var chosen: String?
     @State private var saving = false
     @State private var answers = 0
+    /// Change was tapped: the options again, with the answer marked.
+    @State private var changing = false
 
     struct Option: Identifiable {
         let id: String
@@ -143,10 +145,62 @@ struct TodayMorningQuestion: View {
         feeling == nil && closedOn != date
     }
 
+    /// The answer the row shows; nil without one and for Sick from the Journal.
+    static func answered(_ feeling: String?) -> Option? {
+        options.first { $0.id == feeling }
+    }
+
+    /// What happens with the answer. Tired is one of the rules' reasons to hold
+    /// back (src/morning-advice.js), with the AI or without it; Fresh and Normal
+    /// only reach the coach, so without the consent they are just saved.
+    static func use(_ feeling: String, aiAllowed: Bool?) -> String {
+        if feeling == "tired" { return L10n.tr("Počítá se do dnešní rady") }
+        return L10n.tr(aiAllowed == true ? "Kouč o tom ví" : "Uloženo pro dnešek")
+    }
+
     var body: some View {
-        if Self.shows(feeling: chosen ?? feeling, closedOn: closedOn, date: date) || saving {
-            card
+        // Stays in place while empty, so an answer from elsewhere brings the row.
+        VStack(spacing: 0) {
+            if let answer = Self.answered(chosen ?? feeling), !changing {
+                row(answer).padding(.top, 20)
+            } else if changing || Self.shows(feeling: chosen ?? feeling, closedOn: closedOn, date: date) {
+                card.padding(.top, 20)
+            }
         }
+        .onChange(of: feeling) { _, _ in if !saving { chosen = nil } }
+        .sensoryFeedback(.impact(weight: .light), trigger: answers)
+    }
+
+    private func row(_ answer: Option) -> some View {
+        HStack(spacing: 12) {
+            // Side by side, under each other when the text is large.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    words(answer)
+                    Spacer(minLength: 0)
+                }
+                VStack(alignment: .leading, spacing: 2) { words(answer) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button { withMotion(.snappy) { changing = true } } label: {
+                Text("Změnit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.green)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(saving)
+            .accessibilityIdentifier("today.morning-question.change")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(cornerRadius: 22)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("today.morning-answer")
+    }
+
+    @ViewBuilder private func words(_ answer: Option) -> some View {
+        Text(L10n.tr(answer.label)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+        Text(verbatim: Self.use(answer.id, aiAllowed: AIUse.shared.allowed)).font(Typo.caption).foregroundStyle(Palette.muted)
     }
 
     private var card: some View {
@@ -155,7 +209,7 @@ struct TodayMorningQuestion: View {
                 Text("Jak se dnes cítíš?").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Button { withMotion(.snappy) { closedOn = date } } label: {
+                Button { withMotion(.snappy) { if changing { changing = false } else { closedOn = date } } } label: {
                     Image(systemName: "xmark").scaledFont(12, weight: .semibold).foregroundStyle(Palette.muted)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -167,7 +221,7 @@ struct TodayMorningQuestion: View {
             }
             HStack(spacing: 8) {
                 ForEach(Self.options) { option in
-                    let on = chosen == option.id
+                    let on = (chosen ?? feeling) == option.id
                     Button { Task { await choose(option.id) } } label: {
                         Text(L10n.tr(option.label))
                             .font(.subheadline.weight(.medium))
@@ -186,19 +240,21 @@ struct TodayMorningQuestion: View {
         .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(cornerRadius: 22)
-        .sensoryFeedback(.impact(weight: .light), trigger: answers)
         .accessibilityIdentifier("today.morning-question")
     }
 
     private func choose(_ id: String) async {
-        chosen = id
+        // The answer it already has: nothing to save.
+        guard id != (chosen ?? feeling) else { return withMotion(.snappy) { changing = false } }
+        let before = chosen
+        withMotion(.snappy) { chosen = id; changing = false }
         saving = true
         answers += 1
         defer { saving = false }
         do {
             try await model.setMorningCheckin(id)
         } catch {
-            chosen = nil
+            chosen = before
             model.notice = error.localizedDescription
         }
     }

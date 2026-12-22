@@ -61,7 +61,110 @@ enum TodayCoachWords {
 /// The answers of this launch, so switching tabs does not ask again.
 @MainActor
 enum CoachTextMemory {
-    static var values: [String: (text: CoachText, at: Date, revision: Int)] = [:]
+    static var values: [String: (text: CoachText, at: Date, revision: Int)] = [:] {
+        // Not back to unknown while a new text is being written.
+        didSet { if let today { AIUse.shared.allowed = today.reason != "consent" } }
+    }
+
+    private static var today: CoachText? { values["today|" + AppModel.localDate(Date())]?.text }
+}
+
+/// Whether the AI may see the day, as Today's coach text last answered: nil
+/// until it did (the coach off on Today, no signal), so nothing claims the
+/// coach knows an answer the consent keeps from it.
+@MainActor @Observable
+final class AIUse {
+    static let shared = AIUse()
+    var allowed: Bool?
+}
+
+/// "Why?" on Today's coach card, the same with Aurin Pro and without it: the
+/// main reason in one sentence (src/today-why.js) and at most four numbers
+/// behind it, from the Today already on the screen.
+struct TodayWhy: Equatable {
+    let reason: String
+    let rows: [CoachText.Basis]
+
+    /// Nil without a reason: another day, no score yet or an older server.
+    init?(_ today: TodaySnapshot) {
+        guard let reason = today.why?.nilIfBlank else { return nil }
+        self.reason = reason
+        var rows: [CoachText.Basis] = []
+        if let value = today.hrv?.value {
+            rows.append(.init(label: "HRV", value: Self.against(value, today.hrv?.baseline, unit: "\u{00A0}ms")))
+        }
+        // Not twice: a short night is already in the sentence with its numbers.
+        if let minutes = today.sleep?.minutes {
+            let length = Fmt.duration(Int(minutes.rounded()))
+            if !reason.replacingOccurrences(of: "\u{00A0}", with: " ").contains(length.replacingOccurrences(of: "\u{00A0}", with: " ")) {
+                let need = today.sleep?.need.map { Fmt.duration(Int($0)) }
+                rows.append(.init(label: L10n.tr("Spánek"), value: need.map { L10n.f("%@ z potřebných %@", length, $0) } ?? length))
+            }
+        }
+        if let value = today.restingHR?.value {
+            rows.append(.init(label: L10n.tr("Klidový tep"), value: Self.against(value, today.restingHR?.baseline, unit: "")))
+        }
+        if let planned = today.strain.planned {
+            rows.append(.init(label: L10n.tr("Plánovaná námaha"), value: Fmt.decimal(planned)))
+        }
+        self.rows = Array(rows.prefix(4))
+    }
+
+    private static func against(_ value: Double, _ usual: Double?, unit: String) -> String {
+        guard let usual else { return Fmt.int(value) + unit }
+        return L10n.f("%@, obvykle %@", Fmt.int(value) + unit, Fmt.int(usual) + unit)
+    }
+}
+
+/// The row "Why?" of Today's coach card that opens in place: the reason, then the numbers.
+struct TodayWhyRow: View {
+    let why: TodayWhy
+    @State var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withMotion(.easeInOut(duration: 0.2)) { open.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Proč?").font(Typo.bodyStrong)
+                    Spacer(minLength: 8)
+                    if open {
+                        Text("Skrýt").font(Typo.caption.weight(.semibold))
+                    } else {
+                        Image(systemName: "chevron.down").scaledFont(12, weight: .semibold).accessibilityHidden(true)
+                    }
+                }
+                .foregroundStyle(Palette.green)
+                // 44 pt to tap, laid out as the row's own height.
+                .frame(minHeight: 44).contentShape(Rectangle()).padding(.vertical, -11)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Proč?"))
+            .accessibilityHint(Text(verbatim: L10n.tr(open ? "Sbalit" : "Rozbalit")))
+            .accessibilityIdentifier("coach-text.why")
+
+            if open {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: why.reason).font(Typo.body).foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(why.rows, id: \.self) { row in
+                        Divider().overlay(Palette.hairline)
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(verbatim: row.label).font(Typo.caption).foregroundStyle(Palette.muted)
+                            Spacer(minLength: 8)
+                            Text(verbatim: row.value).font(Typo.caption.weight(.medium)).foregroundStyle(Palette.ink)
+                                .multilineTextAlignment(.trailing)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.opacity)
+            }
+        }
+    }
 }
 
 struct CoachTextCard: View {
@@ -78,6 +181,8 @@ struct CoachTextCard: View {
     /// Words the day needs said instead of the coach's text (a missed key workout,
     /// MissedWorkoutBlock): the sentence and the green one.
     var pinned: (String, String)? = nil
+    /// Why today's advice, for everyone; nil elsewhere and from an older server.
+    var why: TodayWhy? = nil
 
     @Environment(\.tabActions) private var actions
     @State private var loaded: CoachText?
@@ -87,8 +192,9 @@ struct CoachTextCard: View {
     @AppStorage private var shown: Bool
     @AppStorage private var folded: Bool
 
-    init(screen: String, fallbackText: String? = nil, fallbackAdvice: String? = nil, live: Bool = true, tip: AnyView? = nil, pinned: (String, String)? = nil) {
+    init(screen: String, fallbackText: String? = nil, fallbackAdvice: String? = nil, live: Bool = true, tip: AnyView? = nil, pinned: (String, String)? = nil, why: TodayWhy? = nil) {
         self.pinned = pinned
+        self.why = why
         self.screen = screen
         self.fallbackText = fallbackText
         self.fallbackAdvice = fallbackAdvice
@@ -116,7 +222,8 @@ struct CoachTextCard: View {
         return nil
     }
     private var chips: [String] { shown && live && !folded && pinned == nil ? (loaded?.chips ?? []) : [] }
-    private var basis: [CoachText.Basis] { shown && live && !folded && pinned == nil ? (loaded?.basis ?? []) : [] }
+    /// An older server sends no reason: the numbers of the AI's text, as before.
+    private var basis: [CoachText.Basis] { why == nil && shown && live && !folded && pinned == nil ? (loaded?.basis ?? []) : [] }
 
     var body: some View {
         // A stack, not a Group: on an empty Group the task never runs.
@@ -182,6 +289,11 @@ struct CoachTextCard: View {
                     }
                 }
                 .scrollIndicators(.hidden)
+            }
+
+            if let why, shown, !folded, text != nil || advice != nil {
+                Divider().overlay(Palette.hairline)
+                TodayWhyRow(why: why)
             }
 
             if let tip {
