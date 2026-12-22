@@ -151,7 +151,9 @@ struct DayTimeline: View {
                            future: state != .done, first: first, last: last) {
             withAction {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.kind.title).font(Typo.bodyStrong).foregroundStyle(state == .skipped ? Palette.muted : Palette.ink).lineLimit(2)
+                    // One word: at the largest text sizes it gets smaller instead of breaking ("War-m-up").
+                    Text(row.kind.title).font(Typo.bodyStrong).foregroundStyle(state == .skipped ? Palette.muted : Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.5)
                     Text(verbatim: Self.routineLine(row, state)).font(Typo.caption).foregroundStyle(Palette.muted)
                 }
             } action: {
@@ -655,6 +657,8 @@ enum DayTimelineRows {
 
 private enum Rail {
     static let timeWidth: CGFloat = 46
+    /// The largest text size a time fits the column at ("10:10 PM" was cut to "10:1…").
+    static let timeCap = DynamicTypeSize.denseCap
     static let width: CGFloat = 22
     static let dot: CGFloat = 13
     /// Space above and below a span's dots.
@@ -710,7 +714,7 @@ private struct DayPointRow<Content: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Text(time ?? "").font(Typo.tiny.weight(.medium)).foregroundStyle(future ? Palette.faint : Palette.muted)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .lineLimit(1).minimumScaleFactor(0.5).dynamicTypeSize(...Rail.timeCap)
                 .frame(width: Rail.timeWidth, alignment: .trailing)
             ZStack {
                 TrackLine(first: first, last: last)
@@ -757,7 +761,7 @@ private struct DaySpanRow<Content: View>: View {
                 Text(end ?? "")
             }
             .font(Typo.tiny.weight(.medium)).foregroundStyle(future ? Palette.faint : Palette.muted)
-            .lineLimit(1).minimumScaleFactor(0.7)
+            .lineLimit(1).minimumScaleFactor(0.5).dynamicTypeSize(...Rail.timeCap)
             .padding(.vertical, Rail.inset - 1)
             .frame(width: Rail.timeWidth, alignment: .trailing)
             .frame(maxHeight: .infinity)
@@ -807,7 +811,7 @@ private struct DayNowRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Text(time).font(Typo.tiny.weight(.bold)).foregroundStyle(Palette.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .lineLimit(1).minimumScaleFactor(0.5).dynamicTypeSize(...Rail.timeCap)
                 .frame(width: Rail.timeWidth, alignment: .trailing)
             ZStack {
                 TrackLine(first: first, last: last)
