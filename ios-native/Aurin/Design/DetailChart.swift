@@ -47,7 +47,23 @@ struct DetailChart: View {
     }
     /// A point is a week's average (from 91 days on, never for measurements).
     private var weekly: Bool { period.weekly && !measurements }
-    private var hasOlder: Bool { points.contains { $0.date < start } }
+    private var hasOlder: Bool { Self.hasOlder(points, period: period, start: start, measurements: measurements) }
+
+    /// A period before `start` has something to draw (also behind a gap, the
+    /// arrow goes one period at a time): a line of at least two
+    /// points (one single measurement is enough). The server's weekly points
+    /// begin on the Monday before the period, so that one alone led to an
+    /// empty chart.
+    static func hasOlder(_ points: [ChartPoint], period: ChartPeriod, start: String, measurements: Bool = false) -> Bool {
+        let older = points.filter { $0.date < start }
+        guard !measurements, let first = older.map(\.date).min() else { return !older.isEmpty }
+        var end = ISODay.shift(start, -1)
+        while end >= first {
+            if ChartBuckets.shown(older, period: period, end: end).count >= 2 { return true }
+            end = ISODay.shift(end, -period.days)
+        }
+        return false
+    }
 
     var body: some View {
         let list = shown
